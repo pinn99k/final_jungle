@@ -6,7 +6,7 @@ on:
   issues:
     types: [opened, edited, reopened, closed, deleted, transferred]
   push:
-    branches: [main, docs/calendar-assets]
+    branches: [main]
     paths: ['.github/workflows/calendar.yml']
 permissions:
   contents: write
@@ -128,9 +128,6 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          if [ "$GITHUB_REF_NAME" = 'docs/calendar-assets' ] && [ -f docs/team-calendar.svg ]; then
-            git rm -- docs/team-calendar.svg
-          fi
           git add -- docs/일정관리.md .github/assets/team-calendar.svg
           if ! git diff --cached --quiet; then
             git commit -m 'docs: 팀 일정 달력 갱신'
