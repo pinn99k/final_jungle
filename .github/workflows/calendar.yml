@@ -6,7 +6,7 @@ on:
   issues:
     types: [opened, edited, reopened, closed, deleted, transferred]
   push:
-    branches: [main, docs/move-team-calendar]
+    branches: [main]
     paths: ['.github/workflows/calendar.yml']
 permissions:
   contents: write
@@ -121,19 +121,12 @@ jobs:
           else:
               output=base.rstrip()+'\n\n'+block+'\n'
           schedule.write_text(output,encoding='utf-8')
-          # One-time relocation on the migration branch only.
-          if os.environ['GITHUB_REF_NAME'] == 'docs/move-team-calendar' and Path('team-calendar.svg').exists():
-              home = Path('README.md')
-              old = home.read_text(encoding='utf-8')
-              assert old.count(start) == old.count(end) == 1 and old.index(start) < old.index(end)
-              home.write_text(old.split(start)[0]+'[📅 팀 일정 관리](docs/일정관리.md)'+old.split(end)[1], encoding='utf-8')
-              Path('team-calendar.svg').unlink()
           PY
       - name: Update team calendar in docs
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -A -- README.md team-calendar.svg docs/일정관리.md docs/team-calendar.svg
+          git add -- docs/일정관리.md docs/team-calendar.svg
           if ! git diff --cached --quiet; then
             git commit -m 'docs: 팀 일정 달력 갱신'
             git push origin "HEAD:$GITHUB_REF"
