@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1260 790" width="1260" height="790" font-family="Arial, Malgun Gothic, sans-serif">
+<rect x="0" y="0" width="1260" height="790" rx="12" fill="white"/>
+<text x="20" y="47" font-size="36" font-weight="600" fill="#1f2328" text-anchor="start">2026년 12월</text>
+<rect x="840" y="10" width="405" height="51" rx="12" fill="#ddf4ff"/>
+<text x="1042" y="43" font-size="21" font-weight="600" fill="#0550ae" text-anchor="middle">다음 일정 미등록</text>
+<text x="20" y="101" font-size="21" font-weight="600" fill="#1f2328" text-anchor="start">이번 주 진행률</text>
+<rect x="200" y="85" width="768" height="16" rx="8" fill="#eaeef2"/>
+<rect x="200" y="85" width="0" height="16" rx="8" fill="#2da44e"/>
+<text x="1236" y="101" font-size="20" font-weight="600" fill="#57606a" text-anchor="end">이번 주 일정 없음</text>
+<rect x="0" y="126" width="1260" height="39" rx="0" fill="#f6f8fa"/>
+<text x="90" y="153" font-size="20" font-weight="600" fill="#cf222e" text-anchor="middle">일</text>
+<text x="270" y="153" font-size="20" font-weight="600" fill="#24292f" text-anchor="middle">월</text>
+<text x="450" y="153" font-size="20" font-weight="600" fill="#24292f" text-anchor="middle">화</text>
+<text x="630" y="153" font-size="20" font-weight="600" fill="#24292f" text-anchor="middle">수</text>
+<text x="810" y="153" font-size="20" font-weight="600" fill="#24292f" text-anchor="middle">목</text>
+<text x="990" y="153" font-size="20" font-weight="600" fill="#24292f" text-anchor="middle">금</text>
+<text x="1170" y="153" font-size="20" font-weight="600" fill="#0969da" text-anchor="middle">토</text>
+<rect x="0" y="165" width="1260" height="581" rx="0" fill="#d0d7de"/>
+<rect x="1" y="166" width="179" height="115" rx="0" fill="#f6f8fa"/>
+<rect x="181" y="166" width="179" height="115" rx="0" fill="#f6f8fa"/>
+<rect x="361" y="166" width="179" height="115" rx="0" fill="white"/>
+<text x="386" y="192" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">1</text>
+<rect x="541" y="166" width="179" height="115" rx="0" fill="white"/>
+<text x="566" y="192" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">2</text>
+<rect x="721" y="166" width="179" height="115" rx="0" fill="white"/>
+<text x="746" y="192" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">3</text>
+<rect x="901" y="166" width="179" height="115" rx="0" fill="white"/>
+<text x="926" y="192" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">4</text>
+<rect x="1081" y="166" width="179" height="115" rx="0" fill="white"/>
+<text x="1106" y="192" font-size="21" font-weight="600" fill="#0969da" text-anchor="middle">5</text>
+<rect x="1" y="282" width="179" height="115" rx="0" fill="white"/>
+<text x="26" y="308" font-size="21" font-weight="600" fill="#cf222e" text-anchor="middle">6</text>
+<rect x="181" y="282" width="179" height="115" rx="0" fill="white"/>
+<text x="206" y="308" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">7</text>
+<rect x="361" y="282" width="179" height="115" rx="0" fill="white"/>
+<text x="386" y="308" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">8</text>
+<rect x="541" y="282" width="179" height="115" rx="0" fill="white"/>
+<text x="566" y="308" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">9</text>
+<rect x="721" y="282" width="179" height="115" rx="0" fill="white"/>
+<text x="746" y="308" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">10</text>
+<rect x="901" y="282" width="179" height="115" rx="0" fill="white"/>
+<text x="926" y="308" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">11</text>
+<rect x="1081" y="282" width="179" height="115" rx="0" fill="white"/>
+<text x="1106" y="308" font-size="21" font-weight="600" fill="#0969da" text-anchor="middle">12</text>
+<rect x="1" y="398" width="179" height="115" rx="0" fill="white"/>
+<text x="26" y="424" font-size="21" font-weight="600" fill="#cf222e" text-anchor="middle">13</text>
+<rect x="181" y="398" width="179" height="115" rx="0" fill="white"/>
+<text x="206" y="424" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">14</text>
+<rect x="361" y="398" width="179" height="115" rx="0" fill="white"/>
+<text x="386" y="424" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">15</text>
+<rect x="541" y="398" width="179" height="115" rx="0" fill="white"/>
+<text x="566" y="424" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">16</text>
+<rect x="721" y="398" width="179" height="115" rx="0" fill="#eaf5ff"/>
+<rect x="727" y="402" width="38" height="30" rx="14" fill="#0969da"/>
+<text x="746" y="424" font-size="21" font-weight="600" fill="white" text-anchor="middle">17</text>
+<rect x="901" y="398" width="179" height="115" rx="0" fill="white"/>
+<text x="926" y="424" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">18</text>
+<rect x="1081" y="398" width="179" height="115" rx="0" fill="white"/>
+<text x="1106" y="424" font-size="21" font-weight="600" fill="#0969da" text-anchor="middle">19</text>
+<rect x="1" y="514" width="179" height="115" rx="0" fill="white"/>
+<text x="26" y="540" font-size="21" font-weight="600" fill="#cf222e" text-anchor="middle">20</text>
+<rect x="181" y="514" width="179" height="115" rx="0" fill="white"/>
+<text x="206" y="540" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">21</text>
+<rect x="361" y="514" width="179" height="115" rx="0" fill="white"/>
+<text x="386" y="540" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">22</text>
+<rect x="541" y="514" width="179" height="115" rx="0" fill="white"/>
+<text x="566" y="540" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">23</text>
+<rect x="721" y="514" width="179" height="115" rx="0" fill="white"/>
+<text x="746" y="540" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">24</text>
+<rect x="901" y="514" width="179" height="115" rx="0" fill="white"/>
+<text x="926" y="540" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">25</text>
+<rect x="1081" y="514" width="179" height="115" rx="0" fill="white"/>
+<text x="1106" y="540" font-size="21" font-weight="600" fill="#0969da" text-anchor="middle">26</text>
+<rect x="1" y="630" width="179" height="115" rx="0" fill="white"/>
+<text x="26" y="656" font-size="21" font-weight="600" fill="#cf222e" text-anchor="middle">27</text>
+<rect x="181" y="630" width="179" height="115" rx="0" fill="white"/>
+<text x="206" y="656" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">28</text>
+<rect x="361" y="630" width="179" height="115" rx="0" fill="white"/>
+<text x="386" y="656" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">29</text>
+<rect x="541" y="630" width="179" height="115" rx="0" fill="white"/>
+<text x="566" y="656" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">30</text>
+<rect x="721" y="630" width="179" height="115" rx="0" fill="white"/>
+<text x="746" y="656" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">31</text>
+<rect x="901" y="630" width="179" height="115" rx="0" fill="#f6f8fa"/>
+<rect x="1081" y="630" width="179" height="115" rx="0" fill="#f6f8fa"/>
+<text x="18" y="775" font-size="16" font-weight="600" fill="#57606a" text-anchor="start">GitHub Actions   /   2026-12-17 KST</text>
+<text x="734" y="775" font-size="16" font-weight="600" fill="#0969da" text-anchor="start">● 민구</text>
+<text x="821" y="775" font-size="16" font-weight="600" fill="#bc4c00" text-anchor="start">● 민기</text>
+<text x="908" y="775" font-size="16" font-weight="600" fill="#bf3989" text-anchor="start">● 우진</text>
+<text x="995" y="775" font-size="16" font-weight="600" fill="#8250df" text-anchor="start">● 도영</text>
+<text x="1082" y="775" font-size="16" font-weight="600" fill="#1a7f37" text-anchor="start">● 환</text>
+<text x="1169" y="775" font-size="16" font-weight="600" fill="#cf222e" text-anchor="start">● 팀</text>
+</svg>

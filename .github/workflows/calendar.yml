@@ -1,0 +1,133 @@
+name: Team calendar
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7 15 * * *'
+  issues:
+    types: [opened, edited, reopened, closed, deleted, transferred]
+  push:
+    branches: [main, feat/readme-calendar]
+    paths: ['.github/workflows/calendar.yml']
+permissions:
+  contents: write
+  issues: read
+concurrency:
+  group: calendar-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Read issue schedule
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" | jq -e 'add // []' > "$RUNNER_TEMP/issues.json"
+      - name: Render calendar
+        run: |
+          python3 - "$RUNNER_TEMP/issues.json" <<'PY'
+          import calendar, datetime as dt, json, os, re, sys
+          from html import escape
+          from pathlib import Path
+
+          today = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()
+          repo = 'https://github.com/' + os.environ['GITHUB_REPOSITORY']
+          colors = {'민구':'#0969da', '민기':'#bc4c00', '우진':'#bf3989', '도영':'#8250df', '환':'#1a7f37', '팀':'#cf222e'}
+          items = []
+          for issue in json.loads(Path(sys.argv[1]).read_text()):
+              if 'pull_request' in issue or issue.get('state_reason') == 'not_planned':
+                  continue
+              if issue.get('author_association') not in ('OWNER','MEMBER','COLLABORATOR'):
+                  continue
+              m = re.fullmatch(r'\[(\d{4}-\d\d-\d\d)\]\s*(?:\[(민구|민기|우진|도영|환|팀)\])?\s*(.+)', issue['title'].strip())
+              if not m:
+                  continue
+              try:
+                  day = dt.date.fromisoformat(m[1])
+              except ValueError:
+                  continue
+              items.append((day, issue['number'], m[2] or '팀', m[3], issue['state']=='closed'))
+          items.sort()
+          week = [i for i in items if i[0].isocalendar()[:2] == today.isocalendar()[:2]]
+          done = sum(i[4] for i in week)
+          ratio = done / len(week) if week else 0
+          upcoming = [i for i in items if i[0]>=today and not i[4]]
+          next_event = next((i for i in upcoming if '발표' in i[3]), next(iter(upcoming), None))
+          caption = '다음 일정 미등록'
+          if next_event:
+              days = (next_event[0]-today).days
+              caption = next_event[3][:15] + ('  D-'+str(days) if days else '  D-Day')
+          weeks = calendar.Calendar(6).monthdayscalendar(today.year,today.month)
+          height = 210+len(weeks)*116
+          svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1260 {height}" width="1260" height="{height}" font-family="Arial, Malgun Gothic, sans-serif">']
+          def box(x,y,w,h,bg,r=0):
+              svg.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{bg}"/>')
+          def label(x,y,s,size=18,color='#1f2328',align='start'):
+              svg.append(f'<text x="{x}" y="{y}" font-size="{size}" font-weight="600" fill="{color}" text-anchor="{align}">{escape(str(s))}</text>')
+          box(0,0,1260,height,'white',12)
+          label(20,47,f'{today.year}년 {today.month}월',36)
+          box(840,10,405,51,'#ddf4ff',12)
+          label(1042,43,caption,21,'#0550ae','middle')
+          label(20,101,'이번 주 진행률',21)
+          box(200,85,768,16,'#eaeef2',8)
+          box(200,85,round(768*ratio),16,'#2da44e',8)
+          label(1236,101,f'{ratio:.0%}    {done} / {len(week)} 완료' if week else '이번 주 일정 없음',20,'#57606a','end')
+          box(0,126,1260,39,'#f6f8fa')
+          def ink(c):
+              return {0:'#cf222e',6:'#0969da'}.get(c,'#24292f')
+          for c,name in enumerate('일월화수목금토'):
+              label(90+180*c,153,name,20,ink(c),'middle')
+          box(0,165,1260,116*len(weeks)+1,'#d0d7de')
+          for row,dates in enumerate(weeks):
+              for c,n in enumerate(dates):
+                  x,y = 180*c,165+116*row
+                  active = n==today.day
+                  box(x+1,y+1,179,115,'#eaf5ff' if active else ('white' if n else '#f6f8fa'))
+                  if not n:
+                      continue
+                  if active:
+                      box(x+7,y+5,38,30,'#0969da',14)
+                  label(x+26,y+27,n,21,'white' if active else ink(c),'middle')
+                  slots = [i for i in items if i[0]==today.replace(day=n)]
+                  for j,(_,num,who,title,closed) in enumerate(slots[:2]):
+                      color = '#57606a' if closed else colors[who]
+                      short = title[:6]+('…' if len(title)>6 else '')
+                      box(x+7,y+39+j*28,166,25,color,6)
+                      label(x+13,y+57+j*28,('✓ ' if closed else '')+who+' · '+short,14,'white')
+                  if len(slots)>2:
+                      label(x+10,y+111,f'+{len(slots)-2}건',14,'#0969da')
+          label(18,height-15,'GitHub Actions   /   '+str(today)+' KST',16,'#57606a')
+          for k,(name,col) in enumerate(colors.items()):
+              label(734+87*k,height-15,'● '+name,16,col)
+          svg.append('</svg>')
+          Path('team-calendar.svg').write_text('\n'.join(svg)+'\n', encoding='utf-8')
+          start,end = '<!-- team-calendar:start -->','<!-- team-calendar:end -->'
+          readme = Path('README.md')
+          base = readme.read_text(encoding='utf-8') if readme.exists() else '# Final Jungle · 나만의 무기\n\n[기획안](docs/) · [진행 가이드](가이드/) · [주제 탐색 조건](나만무%20주제%20탐색%20조건.md)\n'
+          lines = [start,'', '![팀 월간 일정](./team-calendar.svg)', '', f'[일정 등록]({repo}/issues/new?title=%5B{today}%5D%20%5B팀%5D%20) · [전체 이슈]({repo}/issues?q=is%3Aissue)', '', '팀원은 이슈 제목을 **[YYYY-MM-DD] [담당자] 할 일** 형식으로 작성해 주세요. 담당자는 민구, 민기, 우진, 도영, 환, 팀 중 하나입니다.','', '월~일 기준으로 진행률을 계산합니다. 완료한 이슈는 닫고, 취소할 때는 Not planned를 선택하세요. 제목에 ‘발표’가 들어간 다음 일정을 D-Day로 우선 표시합니다.', '']
+          for day,num,who,title,closed in items:
+              if day.replace(day=1)==today.replace(day=1) or (day>=today and not closed):
+                  safe = ''.join(ch if ch.isalnum() or ch==' ' else f'&#{ord(ch)};' for ch in title)
+                  lines.append(f'- {day} · {who} · [{safe} #{num}]({repo}/issues/{num})'+(' ✓ 완료' if closed else ''))
+          lines.extend(['',end])
+          block='\n'.join(lines)
+          if start in base or end in base:
+              assert base.count(start)==base.count(end)==1 and base.index(start)<base.index(end)
+              output=base.split(start)[0]+block+base.split(end)[1]
+          else:
+              output=base.rstrip()+'\n\n'+block+'\n'
+          readme.write_text(output,encoding='utf-8')
+          PY
+      - name: Update README and calendar
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- README.md team-calendar.svg
+          if ! git diff --cached --quiet; then
+            git commit -m 'docs: 팀 일정 달력 갱신'
+            git push origin "HEAD:$GITHUB_REF"
+          fi
