@@ -89,6 +89,8 @@
 <text x="386" y="656" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">29</text>
 <rect x="541" y="630" width="179" height="115" rx="0" fill="white"/>
 <text x="566" y="656" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">30</text>
+<rect x="547" y="668" width="166" height="25" rx="6" fill="#cf222e"/>
+<text x="553" y="686" font-size="14" font-weight="600" fill="white" text-anchor="start">팀 · MVP 1차…</text>
 <rect x="721" y="630" width="179" height="115" rx="0" fill="white"/>
 <text x="746" y="656" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">31</text>
 <rect x="901" y="630" width="179" height="115" rx="0" fill="#f6f8fa"/>
