@@ -65,6 +65,8 @@
 <text x="26" y="540" font-size="21" font-weight="600" fill="#cf222e" text-anchor="middle">20</text>
 <rect x="181" y="514" width="179" height="115" rx="0" fill="white"/>
 <text x="206" y="540" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">21</text>
+<rect x="187" y="552" width="166" height="25" rx="6" fill="#cf222e"/>
+<text x="193" y="570" font-size="14" font-weight="600" fill="white" text-anchor="start">팀 · 기획리뷰 2…</text>
 <rect x="361" y="514" width="179" height="115" rx="0" fill="white"/>
 <text x="386" y="540" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">22</text>
 <rect x="541" y="514" width="179" height="115" rx="0" fill="white"/>
