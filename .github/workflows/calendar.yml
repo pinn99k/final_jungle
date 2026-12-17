@@ -6,7 +6,7 @@ on:
   issues:
     types: [opened, edited, reopened, closed, deleted, transferred]
   push:
-    branches: [main, feat/readme-calendar]
+    branches: [main, docs/move-team-calendar]
     paths: ['.github/workflows/calendar.yml']
 permissions:
   contents: write
@@ -104,10 +104,10 @@ jobs:
           for k,(name,col) in enumerate(colors.items()):
               label(734+87*k,height-15,'● '+name,16,col)
           svg.append('</svg>')
-          Path('team-calendar.svg').write_text('\n'.join(svg)+'\n', encoding='utf-8')
+          Path('docs/team-calendar.svg').write_text('\n'.join(svg)+'\n', encoding='utf-8')
           start,end = '<!-- team-calendar:start -->','<!-- team-calendar:end -->'
-          readme = Path('README.md')
-          base = readme.read_text(encoding='utf-8') if readme.exists() else '# Final Jungle · 나만의 무기\n\n[기획안](docs/) · [진행 가이드](가이드/) · [주제 탐색 조건](나만무%20주제%20탐색%20조건.md)\n'
+          schedule = Path('docs/일정관리.md')
+          base = schedule.read_text(encoding='utf-8') if schedule.exists() else '# 팀 일정 관리\n\n[저장소 홈](../README.md)\n'
           lines = [start,'', '![팀 월간 일정](./team-calendar.svg)', '', f'[일정 등록]({repo}/issues/new?title=%5B{today}%5D%20%5B팀%5D%20) · [전체 이슈]({repo}/issues?q=is%3Aissue)', '', '팀원은 이슈 제목을 **[YYYY-MM-DD] [담당자] 할 일** 형식으로 작성해 주세요. 담당자는 민구, 민기, 우진, 도영, 환, 팀 중 하나입니다.','', '월~일 기준으로 진행률을 계산합니다. 완료한 이슈는 닫고, 취소할 때는 Not planned를 선택하세요. 제목에 ‘발표’가 들어간 다음 일정을 D-Day로 우선 표시합니다.', '']
           for day,num,who,title,closed in items:
               if day.replace(day=1)==today.replace(day=1) or (day>=today and not closed):
@@ -120,13 +120,20 @@ jobs:
               output=base.split(start)[0]+block+base.split(end)[1]
           else:
               output=base.rstrip()+'\n\n'+block+'\n'
-          readme.write_text(output,encoding='utf-8')
+          schedule.write_text(output,encoding='utf-8')
+          # One-time relocation on the migration branch only.
+          if os.environ['GITHUB_REF_NAME'] == 'docs/move-team-calendar' and Path('team-calendar.svg').exists():
+              home = Path('README.md')
+              old = home.read_text(encoding='utf-8')
+              assert old.count(start) == old.count(end) == 1 and old.index(start) < old.index(end)
+              home.write_text(old.split(start)[0]+'[📅 팀 일정 관리](docs/일정관리.md)'+old.split(end)[1], encoding='utf-8')
+              Path('team-calendar.svg').unlink()
           PY
-      - name: Update README and calendar
+      - name: Update team calendar in docs
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- README.md team-calendar.svg
+          git add -A -- README.md team-calendar.svg docs/일정관리.md docs/team-calendar.svg
           if ! git diff --cached --quiet; then
             git commit -m 'docs: 팀 일정 달력 갱신'
             git push origin "HEAD:$GITHUB_REF"
