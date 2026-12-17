@@ -6,7 +6,7 @@
 <text x="20" y="101" font-size="21" font-weight="600" fill="#1f2328" text-anchor="start">이번 주 진행률</text>
 <rect x="200" y="85" width="768" height="16" rx="8" fill="#eaeef2"/>
 <rect x="200" y="85" width="0" height="16" rx="8" fill="#2da44e"/>
-<text x="1236" y="101" font-size="20" font-weight="600" fill="#57606a" text-anchor="end">0%    0 / 1 완료</text>
+<text x="1236" y="101" font-size="20" font-weight="600" fill="#57606a" text-anchor="end">0%    0 / 2 완료</text>
 <rect x="0" y="126" width="1260" height="39" rx="0" fill="#f6f8fa"/>
 <text x="90" y="153" font-size="20" font-weight="600" fill="#cf222e" text-anchor="middle">일</text>
 <text x="270" y="153" font-size="20" font-weight="600" fill="#24292f" text-anchor="middle">월</text>
@@ -53,6 +53,8 @@
 <rect x="721" y="398" width="179" height="115" rx="0" fill="#eaf5ff"/>
 <rect x="727" y="402" width="38" height="30" rx="14" fill="#0969da"/>
 <text x="746" y="424" font-size="21" font-weight="600" fill="white" text-anchor="middle">17</text>
+<rect x="727" y="436" width="166" height="25" rx="6" fill="#cf222e"/>
+<text x="733" y="454" font-size="14" font-weight="600" fill="white" text-anchor="start">팀 · 채용설명회</text>
 <rect x="901" y="398" width="179" height="115" rx="0" fill="white"/>
 <text x="926" y="424" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">18</text>
 <rect x="907" y="436" width="166" height="25" rx="6" fill="#cf222e"/>
