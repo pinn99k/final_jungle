@@ -73,6 +73,8 @@
 <text x="926" y="540" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">25</text>
 <rect x="1081" y="514" width="179" height="115" rx="0" fill="white"/>
 <text x="1106" y="540" font-size="21" font-weight="600" fill="#0969da" text-anchor="middle">26</text>
+<rect x="1087" y="552" width="166" height="25" rx="6" fill="#cf222e"/>
+<text x="1093" y="570" font-size="14" font-weight="600" fill="white" text-anchor="start">팀 · [국환] O…</text>
 <rect x="1" y="630" width="179" height="115" rx="0" fill="white"/>
 <text x="26" y="656" font-size="21" font-weight="600" fill="#cf222e" text-anchor="middle">27</text>
 <rect x="181" y="630" width="179" height="115" rx="0" fill="white"/>
