@@ -2,7 +2,7 @@
 <rect x="0" y="0" width="1260" height="790" rx="12" fill="white"/>
 <text x="20" y="47" font-size="36" font-weight="600" fill="#1f2328" text-anchor="start">2026년 12월</text>
 <rect x="840" y="10" width="405" height="51" rx="12" fill="#ddf4ff"/>
-<text x="1042" y="43" font-size="21" font-weight="600" fill="#0550ae" text-anchor="middle">기획리뷰 1차 발표  D-Day</text>
+<text x="1042" y="43" font-size="21" font-weight="600" fill="#0550ae" text-anchor="middle">기획리뷰 2차 발표  D-2</text>
 <text x="20" y="101" font-size="21" font-weight="600" fill="#1f2328" text-anchor="start">이번 주 진행률</text>
 <rect x="200" y="85" width="768" height="16" rx="8" fill="#eaeef2"/>
 <rect x="200" y="85" width="384" height="16" rx="8" fill="#2da44e"/>
@@ -54,13 +54,13 @@
 <text x="746" y="424" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">17</text>
 <rect x="727" y="436" width="166" height="25" rx="6" fill="#57606a"/>
 <text x="733" y="454" font-size="14" font-weight="600" fill="white" text-anchor="start">✓ 팀 · 크래프톤 채…</text>
-<rect x="901" y="398" width="179" height="115" rx="0" fill="#eaf5ff"/>
-<rect x="907" y="402" width="38" height="30" rx="14" fill="#0969da"/>
-<text x="926" y="424" font-size="21" font-weight="600" fill="white" text-anchor="middle">18</text>
+<rect x="901" y="398" width="179" height="115" rx="0" fill="white"/>
+<text x="926" y="424" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">18</text>
 <rect x="907" y="436" width="166" height="25" rx="6" fill="#cf222e"/>
 <text x="913" y="454" font-size="14" font-weight="600" fill="white" text-anchor="start">팀 · 기획리뷰 1…</text>
-<rect x="1081" y="398" width="179" height="115" rx="0" fill="white"/>
-<text x="1106" y="424" font-size="21" font-weight="600" fill="#0969da" text-anchor="middle">19</text>
+<rect x="1081" y="398" width="179" height="115" rx="0" fill="#eaf5ff"/>
+<rect x="1087" y="402" width="38" height="30" rx="14" fill="#0969da"/>
+<text x="1106" y="424" font-size="21" font-weight="600" fill="white" text-anchor="middle">19</text>
 <rect x="1" y="514" width="179" height="115" rx="0" fill="white"/>
 <text x="26" y="540" font-size="21" font-weight="600" fill="#cf222e" text-anchor="middle">20</text>
 <rect x="181" y="514" width="179" height="115" rx="0" fill="white"/>
@@ -95,7 +95,7 @@
 <text x="746" y="656" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">31</text>
 <rect x="901" y="630" width="179" height="115" rx="0" fill="#f6f8fa"/>
 <rect x="1081" y="630" width="179" height="115" rx="0" fill="#f6f8fa"/>
-<text x="18" y="775" font-size="16" font-weight="600" fill="#57606a" text-anchor="start">GitHub Actions   /   2026-12-18 KST</text>
+<text x="18" y="775" font-size="16" font-weight="600" fill="#57606a" text-anchor="start">GitHub Actions   /   2026-12-19 KST</text>
 <text x="734" y="775" font-size="16" font-weight="600" fill="#0969da" text-anchor="start">● 민구</text>
 <text x="821" y="775" font-size="16" font-weight="600" fill="#bc4c00" text-anchor="start">● 민기</text>
 <text x="908" y="775" font-size="16" font-weight="600" fill="#bf3989" text-anchor="start">● 우진</text>
