@@ -52,3 +52,9 @@ sh scripts/setup.sh
 - Settings → General → Pull Requests (또는 Ruleset `allowed_merge_methods`)
   - Allow squash merging만 켜고 나머지 끄기
   - Default commit message: Pull request title
+
+## 이슈
+- 템플릿: [`.github/ISSUE_TEMPLATE/`](../../.github/ISSUE_TEMPLATE/) (`일정 · 할 일`, `기능 개발`, `버그 리포트`)
+- 팀 달력에 반영할 이슈는 제목을 `[YYYY-MM-DD] [담당자] 할 일` 형식으로 작성한다 (`민구`, `민기`, `우진`, `도영`, `환`, `팀`).
+- 완료 시 `Close`, 취소 시 `Not planned`로 닫는다.
+
