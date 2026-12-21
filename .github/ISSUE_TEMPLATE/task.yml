@@ -1,0 +1,46 @@
+name: 일정 · 할 일 (팀 달력 연동)
+description: 개인 할 일 또는 팀 일정을 등록합니다. 제목 형식에 맞추면 팀 달력에 자동 반영됩니다.
+title: "[YYYY-MM-DD] [담당자] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        - **제목 형식:** `[YYYY-MM-DD] [담당자] 할 일` (담당자: `민구`, `민기`, `우진`, `도영`, `환`, `팀`)
+        - 제목에 **`발표`**가 들어가면 팀 달력 D-Day에 우선 표시됩니다.
+        - 완료 시 `Close`, 취소 시 **`Not planned`**로 닫아 주세요.
+
+  - type: dropdown
+    id: owner
+    attributes:
+      label: 담당자
+      options:
+        - 팀
+        - 민구
+        - 민기
+        - 우진
+        - 도영
+        - 환
+    validations:
+      required: true
+
+  - type: textarea
+    id: tasks
+    attributes:
+      label: 할 일 체크리스트
+      placeholder: |
+        - [ ] 작업 1
+        - [ ] 작업 2
+    validations:
+      required: true
+
+  - type: textarea
+    id: deliverable
+    attributes:
+      label: 완료 조건 · 산출물 (선택)
+      placeholder: 예) PR 머지, 문서 반영, 발표 장표 업데이트
+
+  - type: input
+    id: refs
+    attributes:
+      label: 관련 문서 · 이슈 (선택)
+      placeholder: 예) docs/product/plan.md, #21
