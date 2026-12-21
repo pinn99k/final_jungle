@@ -5,8 +5,8 @@
 <text x="1042" y="43" font-size="21" font-weight="600" fill="#0550ae" text-anchor="middle">최종 기획 발표  D-2</text>
 <text x="20" y="101" font-size="21" font-weight="600" fill="#1f2328" text-anchor="start">이번 주 진행률</text>
 <rect x="200" y="85" width="768" height="16" rx="8" fill="#eaeef2"/>
-<rect x="200" y="85" width="192" height="16" rx="8" fill="#2da44e"/>
-<text x="1236" y="101" font-size="20" font-weight="600" fill="#57606a" text-anchor="end">25%    1 / 4 완료</text>
+<rect x="200" y="85" width="154" height="16" rx="8" fill="#2da44e"/>
+<text x="1236" y="101" font-size="20" font-weight="600" fill="#57606a" text-anchor="end">20%    1 / 5 완료</text>
 <rect x="0" y="126" width="1260" height="39" rx="0" fill="#f6f8fa"/>
 <text x="90" y="153" font-size="20" font-weight="600" fill="#cf222e" text-anchor="middle">일</text>
 <text x="270" y="153" font-size="20" font-weight="600" fill="#24292f" text-anchor="middle">월</text>
@@ -69,6 +69,7 @@
 <text x="193" y="570" font-size="14" font-weight="600" fill="white" text-anchor="start">✓ 팀 · 기획리뷰 2…</text>
 <rect x="187" y="580" width="166" height="25" rx="6" fill="#0969da"/>
 <text x="193" y="598" font-size="14" font-weight="600" fill="white" text-anchor="start">민구 · 피피티 완성</text>
+<text x="190" y="624" font-size="14" font-weight="600" fill="#0969da" text-anchor="start">+1건</text>
 <rect x="361" y="514" width="179" height="115" rx="0" fill="white"/>
 <text x="386" y="540" font-size="21" font-weight="600" fill="#24292f" text-anchor="middle">22</text>
 <rect x="541" y="514" width="179" height="115" rx="0" fill="white"/>
