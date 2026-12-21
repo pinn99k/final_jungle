@@ -5,7 +5,7 @@
 *.pem
 *.key
 
-# Personal IDE / AI tool local settings (team skills in .agents/ and .claude/skills/ remain tracked)
+# Personal IDE / AI tool local settings (team skills in .agents/skills/ remain tracked)
 .claude/settings.local.json
 .vscode/
 .idea/
