@@ -1,0 +1,13 @@
+#!/bin/sh
+# 커밋 제목 형식 검사: <type>: <요약>
+first=$(head -n1 "$1")
+case "$first" in
+  Merge*|Revert*|fixup!*|squash!*) exit 0 ;;
+esac
+if ! printf '%s' "$first" | grep -Eq '^(feat|fix|refactor|docs|style|test|chore): .+'; then
+  echo "커밋 제목 형식이 틀렸습니다: $first"
+  echo "형식: <type>: <한글 요약>"
+  echo "type: feat | fix | refactor | docs | style | test | chore"
+  echo "규칙: docs/conventions/git.md"
+  exit 1
+fi

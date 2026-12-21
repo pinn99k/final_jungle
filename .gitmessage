@@ -1,0 +1,5 @@
+# <type>: <한글 요약>
+# type: feat | fix | refactor | docs | style | test | chore
+# 예) feat: 한정 딜 Redis 원자 차감
+#
+# 본문(선택): 왜 바꿨는지

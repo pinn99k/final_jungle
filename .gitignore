@@ -1,0 +1,30 @@
+# Secrets & environment variables (Public repo — never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Personal IDE / AI tool local settings (team skills in .agents/ and .claude/skills/ remain tracked)
+.claude/settings.local.json
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Dependencies & build artifacts
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+dist/
+build/
+.next/
+coverage/
+*.log
