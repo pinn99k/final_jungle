@@ -54,6 +54,7 @@ EC2 → 보안 그룹에서 `tcomuse-vpc` 안에 아래 5개를 생성합니다.
 |---|---|---|---|---|
 | `tcomuse-sg-alb` | ALB | `80`, `443` | `0.0.0.0/0` | 외부 진입 유일 창구 |
 | `tcomuse-sg-app` | EC2 `#1` (`#1-b`) | `80`, `8080` | `tcomuse-sg-alb` | 프론트·Spring |
+| `tcomuse-sg-app` | EC2 `#1` (`#1-b`) | `8080` | `tcomuse-sg-ai` | `ai-engine`의 상품 정보 내부 조회(`/internal/*`) |
 | `tcomuse-sg-app` | EC2 `#1` (`#1-b`) | `8081` | *(추후 `tcomuse-sg-monitoring`)* | Actuator 퍼블릭 차단 |
 | `tcomuse-sg-ai` | EC2 `#2` | `8000` | `tcomuse-sg-alb`, `tcomuse-sg-app` | STT WSS·헬스체크 |
 | `tcomuse-sg-rds` | RDS (PG) | `5432` | **`tcomuse-sg-app`만 허용** | `ai-engine` DB 접속 원천 차단 |
@@ -291,7 +292,7 @@ STT_API_KEY=
    - 리스너 `HTTP :80` → `HTTPS :443` 영구 리다이렉트(301)
    - 리스너 `HTTPS :443` → ACM 인증서 연결, 기본 작업: `tcomuse-tg-frontend` 전달
 3. **HTTPS `:443` 경로 기반 규칙 추가**:
-   - 우선순위 `10`: 경로 패턴 `/api/*` 또는 `/ws/*` → `tcomuse-tg-backend` 전달
+   - 우선순위 `10`: 경로 패턴 `/api/*`, `/ws`, `/ws/*` 중 하나 → `tcomuse-tg-backend` 전달
    - 우선순위 `20`: 경로 패턴 `/stt-ws*` 또는 `/stt-health` → `tcomuse-tg-ai` 전달
    - 기본 규칙 (`/*`): `tcomuse-tg-frontend` 전달
 4. **ALB 속성 편집 (WebSocket 유지)**:

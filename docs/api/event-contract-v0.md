@@ -9,6 +9,7 @@
 3. [Redis Streams 계약 (`ai-engine ↔ backend`)](#3-redis-streams-계약)
 4. [STOMP 토픽 및 권한 계약 (`backend ↔ frontend`)](#4-stomp-토픽-및-권한-계약)
 5. [공통 REST 응답 및 재동기화 규약](#5-공통-rest-응답-및-재동기화-규약)
+6. [합의가 필요한 점](#6-합의가-필요한-점)
 
 ---
 
@@ -18,7 +19,7 @@
   - `/*` → 프론트엔드 정적 파일 (Nginx)
   - `/api/*` → `backend` REST API
   - `/ws` → `backend` STOMP WebSocket
-  - `/stt-ws/*` → `ai-engine` 쇼호스트 분석용 PCM 음성 WebSocket (`ADR-0007`)
+  - `/stt-ws/*` → `ai-engine` 쇼호스트 분석용 PCM 음성 WebSocket (`ADR-0007`). 인증 방식은 [6장](#6-합의가-필요한-점) 참고
 - **인증 · 보안 (`ADR-0008`):** 단일 도메인 세션 쿠키(`HttpOnly; Secure; SameSite=Lax`)로 REST와 `/ws`를 함께 인증한다. 상태 변경 REST(`POST`, `PATCH`, `DELETE`)와 STOMP `CONNECT`에는 CSRF 토큰 헤더(`X-XSRF-TOKEN`)를 포함한다.
 - **시각 규약:** 모든 서버 간 이벤트·API 시각은 **UTC ISO-8601 밀리초**(`2026-12-22T04:30:05.120Z`)로 통일한다. 화면 표시 시점에만 프론트가 KST로 변환한다.
 - **계약 진화 (`v0 → v1`):** 새 필드 추가(`Additive Change`)는 수신 측이 모르는 필드를 무시(`FAIL_ON_UNKNOWN_PROPERTIES = false`)하는 전제로 허용한다. 기존 필드 이름·타입 변경(`Breaking Change`)은 이 문서와 영향받는 앱 코드를 같은 PR에서 수정하고 해당 담당자 리뷰를 받는다.
@@ -27,10 +28,10 @@
 
 ## 2. 상품 스냅샷 계약 (`backend → Redis → ai-engine`)
 
-`ai-engine`은 RDS(PostgreSQL)에 직접 접속하지 않는다(`ADR-0005`, `ADR-0009`). 방송이 `LIVE`로 시작되거나 현재 판매 상품이 전환될 때 `backend`가 공식 상품 컨텍스트 스냅샷을 Redis에 기록한다.
+`ai-engine`은 RDS(PostgreSQL)에 직접 접속하지 않는다(`ADR-0005`, `ADR-0009`). 방송이 `LIVE`로 시작될 때, 현재 판매 상품이 전환될 때, 방송 중 그 상품의 정보(가격·조건·기능성 상태 등)가 수정될 때 `backend`가 공식 상품 컨텍스트 스냅샷을 Redis에 기록한다.
 
 - **Redis Key:** `broadcast:{broadcastId}:product-context` (`TTL: 6시간`)
-- **캐시 미스 폴백:** Redis에 키가 없으면 `ai-engine`이 내부 읽기 API `GET /internal/broadcasts/{broadcastId}/product-context`를 1회 호출한다.
+- **캐시 미스 폴백:** Redis에 키가 없으면 `ai-engine`이 내부 읽기 API `GET /internal/broadcasts/{broadcastId}/product-context`를 1회 호출한다. `/internal/*`은 ALB에 연결하지 않고, 보안그룹에서 AI 서버(`tcomuse-sg-ai`)의 `:8080` 접근만 추가로 연다([infra/README.md](../../infra/README.md)).
 
 ```json
 {
@@ -42,12 +43,13 @@
   "functionalCertifications": [],
   "verifiedClaimScope": null,
   "ingredients": ["히알루론산", "판테놀"],
-  "discountConditions": "방송 중 한정 100개, 1인 최대 2개",
+  "discountConditions": "방송 중 한정 100개",
   "updatedAt": "2026-12-22T04:20:00.000Z"
 }
 ```
 
 - `functionalStatus` (`ADR-0004`): `VERIFIED_FUNCTIONAL` | `VERIFIED_NON_FUNCTIONAL` | `UNKNOWN`
+  - `functionalCertifications`는 확인된 일반 제품이면 `[]`, `UNKNOWN`이면 `null`이다. 둘을 같은 뜻으로 처리하지 않는다.
   - `UNKNOWN` 상품에서 기능성 관련 발언이 감지되면 위반을 단정하지 않고 `reviewRequired: true`로 전달한다.
 
 ---
@@ -91,6 +93,7 @@
 }
 ```
 
+- **`spokenAt`:** 해당 발화가 **끝난 시각**이다. 지연 목표(발화 종료 → 경고 p95 5초)를 재는 기준이고, 플레이어는 이 시각이 재생될 때 안내를 띄운다(`ADR-0002`). 브라우저의 음성 캡처 시각을 기준으로 계산하며 서버 도착 시각을 쓰지 않는다.
 - **`violationTypes` (6종 코드 배열, `ADR-0003`):** `MEDICAL_MISCONCEPTION` · `EXPERIENCE_CLAIM` · `UNSUPPORTED_SUPERLATIVE` · `SPEC_MISMATCH` · `PROFANITY_SLANDER` · `CONDITION_OMITTED`
 - **`criterionIds`:** `ai-engine/app/data/criteria.json`의 세부 기준 ID 배열(예: `["C01", "C02"]`)
 - **`stage`:** `RULE` | `CLASSIFIER` | `LLM_RAG`
@@ -101,12 +104,18 @@
 - **요청 (`CHAT_MESSAGE`):** `{"chatMessageId": 9012, "memberId": 7, "message": "...", "sentAt": "...Z"}`
 - **결과 (`CHAT_JUDGMENT_RESULT`):** `{"chatMessageId": 9012, "action": "HIDE", "violationTypes": ["PROFANITY_SLANDER"], "severity": "HIGH", "reason": "...", "judgedAt": "...Z"}` (`action`: `NONE` | `HIDE`)
 
+### 3.5 `payload` — 미검증 구간 (`eventType = "ANALYSIS_GAP"`)
+- `{"broadcastSessionId": "sess-42-01", "gapStartedAt": "...Z", "gapEndedAt": "...Z", "reason": "STT_DISCONNECTED"}` (`reason`: `AUDIO_LOST` | `STT_DISCONNECTED`)
+- 이 구간은 "위반 없음"이 아니라 **"검사하지 못함"**이다(`ADR-0007`). `backend`는 운영자 화면에 표시하고 정상 판정으로 집계하지 않는다.
+- STT가 빠뜨린 말은 아직 알아챌 수 없으므로(`ADR-0012`), 이 이벤트가 없다고 모든 발화를 검사했다는 뜻은 아니다.
+
 ---
 
 ## 4. STOMP 토픽 및 권한 계약 (`backend ↔ frontend`)
 
 ### 4.1 토픽 및 역할별 접근 규칙 (`ADR-0008`, `ADR-0010`)
-- 클라이언트가 `/sub/**` · `/topic/**` · `/queue/**`로 직접 `SEND`(발행)하는 것은 Spring Security에서 **모두 거부**한다.
+- **기본은 모두 거부하고 아래 표의 경로만 연다**([Spring Security 예시](https://docs.spring.io/spring-security/reference/servlet/integrations/websocket.html)). 클라이언트의 `SEND`는 `/pub/**`만 허용한다. `/sub/**` · `/topic/**` · `/queue/**`뿐 아니라 **`/user/**`로 보내는 것도 거부**해야 다른 사용자에게 가짜 경고를 보낼 수 없다.
+- `SUBSCRIBE`도 표에 있는 경로만 허용한다. 개인 알림은 `/user/queue/alerts`로만 구독하고 `/queue/**` 직접 구독은 거부한다.
 
 | STOMP 경로 | 방향 | 허용 권한 | 전달 이벤트 (`type`) |
 |---|---|---|---|
@@ -115,7 +124,7 @@
 | `/sub/broadcast/{id}/deal` | 서버 → 방송 전체 | 방송 시청자 | `DEAL_STOCK_UPDATED`, `PRODUCT_CHANGED` |
 | `/sub/broadcast/{id}/alerts` | 서버 → 방송 전체 | 방송 시청자 | `VIEWER_ALERT`, `RESYNC_REQUIRED` |
 | `/user/queue/alerts` | 서버 → 본인 1명 | 로그인 본인 (방송 소유권 검증) | `HOST_WARNING`(해당 방송 쇼호스트 전용), `PURCHASE_CONFIRMED`, `RESYNC_REQUIRED` |
-| `/sub/admin/alerts` | 서버 → 운영자 전체 | **`ADMIN` 전용** | `ADMIN_INCIDENT`, `AI_STATUS_CHANGED` |
+| `/sub/admin/alerts` | 서버 → 운영자 전체 | **`ADMIN` 전용** | `ADMIN_INCIDENT`, `AI_STATUS_CHANGED`, `RESYNC_REQUIRED` |
 
 ### 4.2 공통 STOMP 메시지 봉투
 ```json
@@ -138,6 +147,8 @@
 - **시청자 분기:** `/sub/broadcast/{id}/alerts`로 `buyerMessage`와 `viewerMessage`를 1회 브로드캐스트하고, 프론트가 구매 상태(`hasPurchased`)에 따라 배너를 분기한다.
 - **쇼호스트 경고 격리:** `HOST_WARNING`은 반드시 해당 방송 쇼호스트의 `/user/queue/alerts`로만 전송한다(공통 방 발송 금지).
 - **Redis Pub/Sub 복구 재동기화 (`ADR-0010`):** Spring과 Redis Pub/Sub 연결이 끊겼다가 복구되면 Spring은 연결된 클라이언트에 `type: "RESYNC_REQUIRED"`(`data: { "reason": "PUBSUB_RECOVERED" }`)를 전송하고, 클라이언트는 아래 REST 재동기화를 호출하며 `eventId`로 중복 표시를 막는다.
+  - 여러 경로에서 신호를 받아도 재동기화는 **한 번만** 하고, 호출 전 **0~5초 `[제안값]` 무작위로 기다린다.** 기다리지 않으면 동시 연결 1만 명이 같은 순간에 REST를 호출한다.
+  - 운영자 화면은 `/sync` 대신 미처리 사건 목록을 다시 조회한다(경로는 운영 관제 구현 PR에서 추가).
 
 ---
 
@@ -146,7 +157,23 @@
 - **공통 JSON 응답:**
   - 성공: `{"success": true, "data": {}, "error": null}`
   - 실패: `{"success": false, "data": null, "error": {"code": "OUT_OF_STOCK", "message": "재고가 부족합니다."}}`
-- **최소 공통 에러 코드 (6종):** `400 VALIDATION_ERROR` · `401 UNAUTHORIZED` · `403 FORBIDDEN` · `404 NOT_FOUND` · `409 OUT_OF_STOCK | DUPLICATE_PAYMENT | INVALID_STATE` · `500 INTERNAL_ERROR`
-- **중복 방지 헤더:** 주문·결제 등 비멱등 변경 요청에는 `Idempotency-Key` (UUID) 헤더를 포함한다.
+- **최소 공통 에러 코드:** `400 VALIDATION_ERROR` · `401 UNAUTHORIZED` · `403 FORBIDDEN` · `404 NOT_FOUND` · `409 OUT_OF_STOCK | DUPLICATE_PAYMENT | IDEMPOTENCY_KEY_REUSED | INVALID_STATE` · `500 INTERNAL_ERROR` · `503 RETRY_LATER`
+- **중복 방지 헤더:** 주문·결제 등 비멱등 변경 요청에는 `Idempotency-Key` (UUID) 헤더를 포함한다. T13 제안(#84)에 맞춰 아래처럼 응답한다.
+  - 같은 키 + 같은 내용: 오류가 아니라 **기존 주문을 성공으로** 응답한다.
+  - 같은 키 + 다른 상품·수량: `409 IDEMPOTENCY_KEY_REUSED`.
+  - 이미 결제된 주문을 다른 키로 또 결제: `409 DUPLICATE_PAYMENT`.
+  - 재고 잠금 대기 시간 초과: `503 RETRY_LATER`. 프론트는 **같은 키로** 다시 시도한다.
 - **실시간 재동기화 엔드포인트 (`ADR-0010`):** WebSocket 재연결 또는 `RESYNC_REQUIRED` 수신 시 클라이언트는 `GET /api/broadcasts/{broadcastId}/sync`로 최근 채팅·현재 상품·딜 잔여 수량·활성 주의/정정 알림을 일괄 복구한다.
 - **v1 확장:** 회원·상품·주문·외주 마켓·운영 관제별 상세 REST 엔드포인트는 각 기능 구현 PR에서 `docs/api/`에 추가한다.
+
+---
+
+## 6. 합의가 필요한 점
+
+v0로 병렬 개발을 시작하되, 아래는 해당 기능을 구현하기 전에 정한다.
+
+| 항목 | 왜 필요한가 | 제안 | 합의할 사람 |
+|---|---|---|---|
+| `/stt-ws` 인증 | `ai-engine`은 DB와 로그인 세션을 해석하지 않는데, `ADR-0007`은 로그인·방송 권한 확인을 요구한다. 없으면 아무나 남의 방송에 음성을 보낼 수 있다 | `backend`가 방송 진행자에게 60초짜리 1회용 티켓을 발급해 Redis에 두고, `ai-engine`이 연결 때 확인하고 지운다 | 민구 · 국환 · 도영 |
+| `criterionIds` → `violationTypes` 대응 | 현재 코드의 기준 7개는 6종 유형과 아직 연결되지 않았다(`ai-engine/README.md`) | 대응표를 `criteria.json`에 둔다 | 도영 |
+| 나머지 STOMP 이벤트의 `data` 필드 | `VIEWER_ALERT` 외에는 필드가 정해지지 않았다 | 각 기능 구현 PR에서 이 문서에 추가한다. `HOST_WARNING`부터 정한다 | 민구 · 각 기능 담당 |
