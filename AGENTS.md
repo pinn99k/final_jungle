@@ -19,6 +19,14 @@
 - 판정 3단계: 규칙 → 경량 분류기 → LLM + RAG. 목표 지연 p95 5초.
 - 결제는 모의 결제만. 실제 결제·송금 코드는 넣지 않는다.
 
+### 앱 폴더 경계 (초안 · ADR-0005)
+| 폴더 | 역할 · 스택 | 소유 경계 |
+|---|---|---|
+| `frontend/` | React · TypeScript · Vite (SPA) | 뼈대(민구) · 기능별 화면(담당자) |
+| `backend/` | Java 21 · Spring Boot 3.5.x · Gradle(Kotlin DSL) · 단일 앱 | 커머스 · 라이브 · 외주 마켓 · 관리 엔진 (PG 쓰기 소유) |
+| `ai-engine/` | Python (STT + 1·2·3단계 판정, 1단계 규칙 포함) | 도영 (PostgreSQL 직접 접속 금지) |
+| `infra/` | Docker 컨테이너 · 로컬 `docker-compose.yml` · 배포 | 우진 |
+
 ## 1. 문서 위치
 정본은 한 곳에만 쓰고, 다른 곳에서는 링크한다.
 
