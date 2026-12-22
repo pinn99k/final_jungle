@@ -60,8 +60,8 @@ export function useUpdateBroadcast(id: string) {
   });
 }
 
-/** 예시 주문이 남은 수량을 바꾼다. 서버를 붙이면 서버가 알려 주므로 지운다. */
-export function changeSampleStock(
+/** 예시 주문이 딜의 남은 수량을 바꾼다. 서버를 붙이면 서버가 알려 주므로 지운다. */
+export function changeSampleDeal(
   broadcastId: number,
   productId: number,
   change: number,

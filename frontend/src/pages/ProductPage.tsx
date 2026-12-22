@@ -28,8 +28,21 @@ export function ProductPage() {
         <p className="text-[13px] text-gray-500">{product.brand}</p>
         <h1 className="text-[28px] leading-tight font-bold">{product.name}</h1>
         <Price product={product} />
-        <BuySheet product={product} />
+        <BuySheet product={product} remaining={product.stock} />
       </div>
+      {product.notices && (
+        <section className="flex flex-col gap-4 border-t border-gray-200 pt-6 lg:col-span-2">
+          <h2 className="text-xl font-bold">상품 정보</h2>
+          <dl className="grid grid-cols-[112px_1fr] gap-x-4 gap-y-3 text-sm">
+            {product.notices.map(({ name, value }) => (
+              <div key={name} className="contents">
+                <dt className="text-gray-500">{name}</dt>
+                <dd className="min-w-0 break-words">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
     </article>
   );
 }

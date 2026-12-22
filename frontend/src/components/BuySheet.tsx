@@ -12,7 +12,7 @@ import { won } from "./won";
 
 type Props = {
   product: Product;
-  /** 남은 수량. 딜이 아니면 null이고 개수를 막지 않는다. */
+  /** 남은 수량. 모르면 비워 두고, 그때는 개수를 막지 않는다. */
   remaining?: number | null;
   /** 방송에서 살 때만 넘긴다. */
   broadcast?: NewOrder["broadcast"];

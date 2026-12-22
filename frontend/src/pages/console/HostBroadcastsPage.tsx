@@ -3,10 +3,10 @@ import { Link } from "react-router";
 import { type Broadcast, useBroadcasts } from "../../api/broadcasts";
 import {
   type BroadcastRequest,
-  sampleHost,
   useCancelConfirmed,
   useRequests,
 } from "../../api/requests";
+import { sampleHost } from "../../api/sampleUser";
 import { Badge } from "../../components/Badge";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ConsolePage } from "../../components/ConsolePage";

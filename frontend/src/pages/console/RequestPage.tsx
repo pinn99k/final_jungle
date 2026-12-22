@@ -2,9 +2,9 @@ import { useParams } from "react-router";
 import {
   type BroadcastRequest,
   hasApplied,
-  sampleHost,
   useRequest,
 } from "../../api/requests";
+import { sampleHost } from "../../api/sampleUser";
 import { ApplyDialog } from "../../components/ApplyDialog";
 import { Badge } from "../../components/Badge";
 import { ConsolePage } from "../../components/ConsolePage";

@@ -44,6 +44,8 @@ stompjs와 IVS SDK는 실제로 쓰는 PR에서 설치한다.
 | `/console/host/requests` | 의뢰 마켓 (1월) | 콘솔 | `SHOWHOST` | 반응형 |
 | `/console/host/requests/:id` | 의뢰 상세와 지원 (1월) | 콘솔 | `SHOWHOST` | 반응형 |
 | `/console/host/broadcasts` | 내 방송 (1월) | 콘솔 | `SHOWHOST` | 반응형 |
+| `/console/company/products` | 상품 관리 (1월) | 콘솔 | `COMPANY` | 반응형 |
+| `/console/company/products/new` | 상품 등록 (1월) | 콘솔 | `COMPANY` | 반응형 |
 
 - 콘솔 주소는 제안이다. `/console/host` 아래는 쇼호스트, `/console/company` 아래는 기업이 쓴다. `/console`은 로그인이 생기기 전까지 역할을 고르는 화면이다.
 - 비회원도 방송 시청과 채팅 읽기를 할 수 있다. QR로 바로 들어오게 하기 위해서다.

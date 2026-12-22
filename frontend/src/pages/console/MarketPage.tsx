@@ -3,9 +3,9 @@ import { Link } from "react-router";
 import {
   type BroadcastRequest,
   hasApplied,
-  sampleHost,
   useRequests,
 } from "../../api/requests";
+import { sampleHost } from "../../api/sampleUser";
 import { Badge } from "../../components/Badge";
 import { ConsolePage } from "../../components/ConsolePage";
 import { FilterButtons } from "../../components/FilterButtons";

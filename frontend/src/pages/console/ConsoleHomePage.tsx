@@ -7,6 +7,11 @@ const roles = [
     name: "쇼호스트",
     text: "의뢰를 찾아 지원해요.",
   },
+  {
+    to: "/console/company/products",
+    name: "기업",
+    text: "상품을 등록하고 관리해요.",
+  },
 ];
 
 export function ConsoleHomePage() {

@@ -13,6 +13,10 @@ const roles = {
       { to: "/console/host/broadcasts", label: "내 방송" },
     ],
   },
+  company: {
+    name: "기업",
+    menus: [{ to: "/console/company/products", label: "상품 관리" }],
+  },
 };
 
 type Role = keyof typeof roles;

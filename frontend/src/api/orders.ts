@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { changeSampleStock } from "./broadcasts";
+import { changeSampleDeal } from "./broadcasts";
 import { ApiError } from "./client";
 import { isSample } from "./isSample";
-import type { Product } from "./products";
+import { changeSampleStock, type Product } from "./products";
 import { sampleCorrections, sampleOrders } from "./sampleShop";
 
 // 화면에 필요한 값만 적었다. API 모양을 제안하는 것이 아니다.
@@ -67,7 +67,7 @@ export function useCreateOrder() {
         corrections: broadcast ? sampleCorrections : [],
       };
       orders = [order, ...orders];
-      if (broadcast) changeSampleStock(broadcast.id, product.id, -quantity);
+      changeStock(broadcast?.id, product.id, -quantity);
       return order;
     },
     onSuccess: refresh,
@@ -82,7 +82,7 @@ export function useCancelOrder(id: string) {
       orders = orders.map((order) =>
         String(order.id) === id ? { ...order, status: "CANCELLED" } : order,
       );
-      if (broadcast) changeSampleStock(broadcast.id, product.id, quantity);
+      changeStock(broadcast?.id, product.id, quantity);
     },
     onSuccess: refresh,
   });
@@ -94,11 +94,22 @@ function findOrder(id: string) {
   return order;
 }
 
+// 방송에서 사면 그 방송의 딜 수량이, 상품 화면에서 사면 일반 재고가 바뀐다.
+function changeStock(
+  broadcastId: number | undefined,
+  productId: number,
+  change: number,
+) {
+  if (broadcastId) changeSampleDeal(broadcastId, productId, change);
+  else changeSampleStock(productId, change);
+}
+
 // 주문이 바뀌면 남은 수량도 바뀐다.
 function useRefresh() {
   const queryClient = useQueryClient();
   return () => {
     void queryClient.invalidateQueries({ queryKey: ["orders"] });
     void queryClient.invalidateQueries({ queryKey: ["broadcasts"] });
+    void queryClient.invalidateQueries({ queryKey: ["products"] });
   };
 }

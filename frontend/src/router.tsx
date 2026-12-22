@@ -10,9 +10,11 @@ import { OrderPage } from "./pages/OrderPage";
 import { OrdersPage } from "./pages/OrdersPage";
 import { ProductPage } from "./pages/ProductPage";
 import { ProductsPage } from "./pages/ProductsPage";
+import { CompanyProductsPage } from "./pages/console/CompanyProductsPage";
 import { ConsoleHomePage } from "./pages/console/ConsoleHomePage";
 import { HostBroadcastsPage } from "./pages/console/HostBroadcastsPage";
 import { MarketPage } from "./pages/console/MarketPage";
+import { ProductNewPage } from "./pages/console/ProductNewPage";
 import { RequestPage } from "./pages/console/RequestPage";
 
 const loading = (
@@ -69,6 +71,13 @@ export const router = createBrowserRouter([
       { path: "/console/host/requests", element: <MarketPage /> },
       { path: "/console/host/requests/:id", element: <RequestPage /> },
       { path: "/console/host/broadcasts", element: <HostBroadcastsPage /> },
+    ],
+  },
+  {
+    element: <ConsoleLayout role="company" />,
+    children: [
+      { path: "/console/company/products", element: <CompanyProductsPage /> },
+      { path: "/console/company/products/new", element: <ProductNewPage /> },
     ],
   },
 ]);

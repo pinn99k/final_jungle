@@ -4,6 +4,7 @@ import { ApiError } from "./client";
 import { isSample } from "./isSample";
 import type { Product } from "./products";
 import { sampleRequests } from "./sampleRequests";
+import { sampleHost } from "./sampleUser";
 
 export type Applicant = { host: string; intro: string };
 
@@ -24,9 +25,6 @@ export type BroadcastRequest = {
   /** 선정된 쇼호스트와 만들어진 방송. 없으면 '모집 중'이다. */
   confirmed?: { host: string; broadcastId: number };
 };
-
-// 로그인(#95)이 생기면 로그인한 사람으로 바꾼다.
-export const sampleHost = "하윤";
 
 // 의뢰 API를 붙일 때는 이 파일만 바꾼다. 그 전에는 예시 실행에서만 값이 있고,
 // 바꾼 값은 새로고침하면 처음으로 돌아간다.
