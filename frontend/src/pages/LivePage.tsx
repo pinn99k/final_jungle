@@ -3,8 +3,8 @@ import { useEffect } from "react";
 import { useParams } from "react-router";
 import { useProduct } from "../api/products";
 import { sampleEvents, sampleProduct } from "../api/sample";
+import { BuySheet } from "../components/BuySheet";
 import { Price } from "../components/Price";
-import { BuySheet } from "../live/BuySheet";
 import { ChatPanel } from "../live/ChatPanel";
 import { ViewerNotice } from "../live/ViewerNotice";
 import { useLiveStore } from "../live/store";
@@ -13,6 +13,7 @@ const isSample = import.meta.env.MODE === "sample";
 
 export function LivePage() {
   const { id = "" } = useParams();
+  const markPurchased = useLiveStore((state) => state.markPurchased);
   const purchased = useLiveStore((state) => state.purchased);
   // 지금 소개 중인 상품 번호는 실시간 계약(#59)이 정해지면 서버에서 받는다.
   const product = useProduct(String(sampleProduct.id), isSample).data;
@@ -41,7 +42,7 @@ export function LivePage() {
                 <Check size={20} aria-hidden /> 구매함
               </p>
             ) : (
-              <BuySheet product={product} />
+              <BuySheet product={product} onPaid={markPurchased} />
             )}
           </div>
         )}

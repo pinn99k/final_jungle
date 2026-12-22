@@ -5,6 +5,7 @@ import { LiveLayout } from "./layouts/LiveLayout";
 import { ShopLayout } from "./layouts/ShopLayout";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
+import { OrderPage } from "./pages/OrderPage";
 import { ProductPage } from "./pages/ProductPage";
 
 // 화면 목록의 정본: docs/conventions/frontend.md §2
@@ -15,7 +16,7 @@ export const router = createBrowserRouter([
       { path: "/", element: <HomePage /> },
       { path: "/login", element: <LoginPage /> },
       { path: "/products/:id", element: <ProductPage /> },
-      { path: "/orders/:id", element: <Placeholder title="주문 상세" /> },
+      { path: "/orders/:id", element: <OrderPage /> },
       { path: "*", element: <Placeholder title="없는 주소예요" /> },
     ],
   },

@@ -1,6 +1,7 @@
 import { useParams } from "react-router";
 import { useProduct } from "../api/products";
 import { Button } from "../components/Button";
+import { BuySheet } from "../components/BuySheet";
 import { Price } from "../components/Price";
 
 // 조회 화면의 기준 예시: 기다림 → 실패 → 성공 순서로 나눠 그린다.
@@ -26,7 +27,7 @@ export function ProductPage() {
         <p className="text-[13px] text-gray-500">{product.brand}</p>
         <h1 className="text-[28px] leading-tight font-bold">{product.name}</h1>
         <Price product={product} />
-        <Button disabled>바로 구매 (준비 중)</Button>
+        <BuySheet product={product} />
       </div>
     </article>
   );

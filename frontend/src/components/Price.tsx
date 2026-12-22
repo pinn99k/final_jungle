@@ -1,6 +1,5 @@
 import type { Product } from "../api/products";
-
-const won = (value: number) => `${value.toLocaleString("ko-KR")}원`;
+import { won } from "./won";
 
 export function Price({ product }: { product: Product }) {
   const rate = Math.round((1 - product.price / product.listPrice) * 100);
