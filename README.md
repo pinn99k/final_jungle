@@ -2,7 +2,7 @@
 
 말을 믿고 살 수 있는 라이브커머스. 쇼호스트의 과장·허위 광고 발언을 AI가 방송 중에 실시간으로 잡아냅니다.
 
-[📅 팀 일정 관리](docs/일정관리.md) · [기획안 정본](docs/product/plan.md) · [진행 가이드](가이드/)
+[📋 프로젝트 보드](https://github.com/users/pinn99k/projects/13) · [기획안 정본](docs/product/plan.md) · [진행 가이드](가이드/)
 
 ## 목차
 
@@ -45,7 +45,7 @@ sh scripts/setup.sh
 
 | 알고 싶은 것 | 문서 |
 |---|---|
-| 팀 일정 · 달력 | [docs/일정관리.md](docs/일정관리.md) |
+| 프로젝트 보드 | [GitHub Projects #13](https://github.com/users/pinn99k/projects/13) |
 | 기획과 범위 | [docs/product/](docs/product/) |
 | 구조와 흐름 | [docs/architecture/](docs/architecture/) |
 | 왜 이렇게 정했나 (ADR) | [docs/adr/](docs/adr/) |
