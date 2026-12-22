@@ -70,6 +70,7 @@ docker compose -f infra/docker-compose.yml up -d
 | 구조와 흐름 | [docs/architecture/](docs/architecture/) |
 | 왜 이렇게 정했나 (ADR) | [docs/adr/](docs/adr/) |
 | API · 이벤트 계약 | [docs/api/](docs/api/) |
+| AWS 인프라 · 배포 가이드 | [infra/README.md](infra/README.md) |
 | 브랜치·커밋·PR 규칙 | [docs/conventions/](docs/conventions/) |
 | 와이어프레임·디자인 체크리스트 | [docs/디자인/](docs/디자인/) |
 | 정글 진행 가이드 | [가이드/](가이드/) |

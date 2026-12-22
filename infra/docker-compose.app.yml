@@ -1,0 +1,66 @@
+# EC2 #1 (및 T20 수평 확장 시 #1-b) 운영용 Docker Compose (ADR-0009)
+# - PostgreSQL은 외부 AWS RDS, Redis는 외부 AWS ElastiCache 사용 (이 파일에 DB/Redis 컨테이너 없음)
+# - 환경변수는 서버 로컬 `/opt/tcomuse/.env` 및 배포 태그 `/opt/tcomuse/.deploy.env`에서 주입
+name: tcomuse-app
+
+services:
+  frontend:
+    image: ${ECR_REGISTRY:-local}/tcomuse-frontend:${FRONTEND_IMAGE_TAG:-latest}
+    container_name: tcomuse-frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    mem_limit: 256m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/health || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  backend:
+    image: ${ECR_REGISTRY:-local}/tcomuse-backend:${BACKEND_IMAGE_TAG:-latest}
+    container_name: tcomuse-backend
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+      # ADR-0009: Actuator 포트는 내부 보안그룹(모니터링) 전용 — 퍼블릭 차단 필수
+      - "8081:8081"
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      TZ: Asia/Seoul
+      BACKEND_PORT: 8080
+      BACKEND_ACTUATOR_PORT: 8081
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=70.0 -XX:+UseG1GC}
+      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-}
+      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-}
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-}
+      SPRING_DATA_REDIS_HOST: ${REDIS_HOST:-}
+      SPRING_DATA_REDIS_PORT: ${REDIS_PORT:-6379}
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      SPRING_DATA_REDIS_SSL_ENABLED: ${REDIS_SSL_ENABLED:-false}
+      AWS_REGION: ${AWS_REGION:-ap-northeast-2}
+      APP_CORS_ALLOWED_ORIGIN: ${APP_CORS_ALLOWED_ORIGIN:-}
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    mem_limit: 5g
+    cpus: 1.5
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/actuator/health | grep -q UP || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
