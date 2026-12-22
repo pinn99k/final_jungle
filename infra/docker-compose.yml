@@ -1,0 +1,83 @@
+name: tcomuse
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: tcomuse-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tcomuse}
+      POSTGRES_USER: ${POSTGRES_USER:-tcomuse}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tcomuse_local_dev}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tcomuse} -d ${POSTGRES_DB:-tcomuse}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: tcomuse-redis
+    # ADR-0008 Spring Session 종료 시 WebSocket 연동 이벤트용 Keyspace Notification 활성화
+    command: ["redis-server", "--notify-keyspace-events", "Egx"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    profiles: ["apps"]
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: tcomuse-backend
+    environment:
+      BACKEND_PORT: 8080
+      BACKEND_ACTUATOR_PORT: 8081
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
+      - "127.0.0.1:${BACKEND_ACTUATOR_PORT:-8081}:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    profiles: ["apps"]
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+    container_name: tcomuse-frontend
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:80"
+
+  # ADR-0005 경계: ai-engine은 PostgreSQL에 직접 접속하지 않는다 (Redis만 연동)
+  ai-engine:
+    profiles: ["apps"]
+    build:
+      context: ../ai-engine
+      dockerfile: Dockerfile
+    container_name: tcomuse-ai-engine
+    environment:
+      AI_ENGINE_PORT: 8000
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    ports:
+      - "127.0.0.1:${AI_ENGINE_PORT:-8000}:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:

@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: tcomuse-backend
+
+server:
+  port: ${BACKEND_PORT:8080}
+  # ADR-0008 / ADR-0009: ALB 뒤 HTTPS 환경에서 Secure 쿠키 및 X-Forwarded-* 헤더 처리
+  forward-headers-strategy: native
+
+management:
+  server:
+    # ADR-0009: Actuator 포트를 내부 전용(:8081)으로 분리
+    port: ${BACKEND_ACTUATOR_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,info

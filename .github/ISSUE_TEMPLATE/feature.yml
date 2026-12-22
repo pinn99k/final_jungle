@@ -1,0 +1,67 @@
+name: 기능 개발 · 작업
+description: 새 기능 구현, 리팩터링, 문서/인프라 작업을 등록합니다.
+title: "[YYYY-MM-DD] [담당자] feat: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        - 마감일이 있는 작업이면 제목 앞 `[YYYY-MM-DD] [담당자]`를 채워 주세요 (`민구`, `민기`, `우진`, `도영`, `환`, `팀`).
+        - 백로그 작업이면 앞 날짜·담당자 태그를 빼고 `<type>: <한글 요약>`으로 적어도 됩니다.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 작업 영역
+      options:
+        - 판정 엔진 (AI · STT)
+        - 라이브 송출 · 시청
+        - 구매 · 한정 딜
+        - 외주 마켓
+        - 운영 관제
+        - 프론트엔드 · UI
+        - 인프라 · 공통
+    validations:
+      required: true
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: 무엇을 만드나 (목표)
+      placeholder: 이 이슈가 해결하는 문제와 구현할 내용을 1~3줄로 적어 주세요.
+    validations:
+      required: true
+
+  - type: textarea
+    id: ac
+    attributes:
+      label: 완료 조건 (AC)
+      placeholder: |
+        - [ ] 동작·검증 기준 (가능하면 수치 포함, 예: 초과판매 0, p95 5초 이내)
+        - [ ] 관련 문서(docs/api, docs/architecture 등) 함께 갱신
+    validations:
+      required: true
+
+  - type: textarea
+    id: checklist
+    attributes:
+      label: 세부 작업 체크리스트 (선택)
+      description: PR 1개는 300~500줄 이내로 나누어 올리는 것을 권장합니다.
+      placeholder: |
+        - [ ] 단계 1
+        - [ ] 단계 2
+
+  - type: input
+    id: refs
+    attributes:
+      label: 관련 문서 · ADR · API 계약 (선택)
+      placeholder: 예) docs/adr/0002-correction-timing.md, docs/api/
+
+  - type: checkboxes
+    id: guardrails
+    attributes:
+      label: 작업 전 확인
+      options:
+        - label: 기획 범위의 "제외" 목록에 해당하는 기능이 아님을 확인했습니다.
+          required: true
+        - label: 되돌리기 비싼 결정(스키마·API·동시성 등)이 있으면 코드 전에 ADR 초안을 먼저 올립니다.
+          required: false

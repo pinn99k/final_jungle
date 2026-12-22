@@ -1,0 +1,50 @@
+name: 버그 · 장애 리포트
+description: 재현 가능한 오류, 비정상 동작, 장애 상황을 기록합니다.
+title: "[YYYY-MM-DD] [담당자] fix: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        - **보안 주의 (Public 레포):** 로그나 스크린샷에 `.env`, API 키, 토큰, 비밀번호가 포함되지 않도록 가려 주세요.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 발생 영역
+      options:
+        - 판정 엔진 (AI · STT)
+        - 라이브 송출 · 시청
+        - 구매 · 한정 딜
+        - 외주 마켓
+        - 운영 관제
+        - 프론트엔드 · UI
+        - 인프라 · 공통
+    validations:
+      required: true
+
+  - type: textarea
+    id: symptom
+    attributes:
+      label: 증상 (기대 동작 vs 실제 동작)
+      placeholder: |
+        - 기대 동작:
+        - 실제 동작:
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: 재현 방법
+      placeholder: |
+        1. ...
+        2. ...
+        3. 오류 발생
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 로그 · 스크린샷 · 환경 (선택)
+      placeholder: 브라우저/OS, 커밋 해시, 에러 로그(민감 정보 제거)

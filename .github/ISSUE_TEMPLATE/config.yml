@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 팀 프로젝트 보드
+    url: https://github.com/users/pinn99k/projects/13
+    about: 전체 이슈와 진행 현황을 보드로 확인합니다.
