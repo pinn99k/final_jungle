@@ -30,8 +30,8 @@
 
 | ID | 결정 항목 | 선택지 / 확인할 것 | 전제 | ADR | 결과 |
 |---|---|---|---|---|---|
-| **T01** | **영상 송출 방식** | 처음부터 **AWS IVS (LL-HLS)** 채택 vs **MediaMTX** 3채널 먼저 검증(~12/26) 후 불가 시 IVS 전환 *(확정 결과가 ADR-0002 전제)* | P04, P19 | ADR | `TODO` |
-| **T02** | **판정용 음성 분기 경로** | 브라우저(WebRTC/WS) 별도 음성 송출 vs OBS 이중 송출 vs 미디어 서버(FFmpeg/MediaMTX) 오디오 추출 | T01 | ADR | `TODO` |
+| **T01** | **영상 송출 방식** | 처음부터 **AWS IVS (LL-HLS)** 채택 vs **MediaMTX** 3채널 먼저 검증(~12/26) 후 불가 시 IVS 전환 *(확정 결과가 ADR-0002 전제)* | P04, P19 | [0006](../adr/0006-streaming-architecture.md) | **제안:** AWS IVS Low-Latency + Web Broadcast/Player SDK. IVS 콘솔 재생·음성 확인(체감 3~4초), MediaMTX 로컬 3채널 PoC 비교. 브라우저 연동·지연 p95·실제 할당량/비용 검증 및 팀 승인 대기 |
+| **T02** | **판정용 음성 분기 경로** | 브라우저(WebRTC/WS) 별도 음성 송출 vs OBS 이중 송출 vs 미디어 서버(FFmpeg/MediaMTX) 오디오 추출 | T01 | [0007](../adr/0007-audio-split-path.md) | **제안:** 브라우저 공유 음성 → AudioWorklet PCM/WSS → Python AI/STT 수신 모듈 → AWS 관리형 STT. 별도 STT EC2 없음; 동일 음성·타임스탬프·재접속 검증 및 팀 승인 대기 (서비스/청킹 T05) |
 | **T03** | **지연 목표 & 구간별 지연 예산** *(도영 공동)* | 전체 `p95 5초` 목표 기준, 구간별 ms 예산 확정 (`음성전송 + 청킹 + STT + 1~3단계 판정 + 브로드캐스트`) | P19, T01 | ADR | `TODO` |
 | **T04** | **정정 시점 동기화 구현 검증** | IVS Timed Metadata 또는 플레이어 스트림 시각 취득 가능 여부 확인. 불가 시 고정 지연 폴백으로 [ADR-0002](../adr/0002-correction-timing.md) 대체 | T01 | ADR-0002 검증 | `TODO` |
 
