@@ -25,6 +25,8 @@
 | 아이콘 | lucide-react |
 | 송출 · 재생 | IVS Web Broadcast SDK · IVS Player SDK ([ADR-0006](../adr/0006-streaming-architecture.md)) |
 
+stompjs와 IVS SDK는 실제로 쓰는 PR에서 설치한다.
+
 ## 2. 화면과 주소
 12/30까지 만드는 화면은 7개다. 시간이 모자라면 `/admin/live`부터 뺀다. 상품과 방송은 미리 넣어 둔 데이터로 시작하고, 기업·외주 마켓 화면은 1월에 만든다.
 
@@ -38,6 +40,7 @@
 | `/studio/:id` | 송출 · 경고 | 라이브 | 그 방송의 `SHOWHOST` | PC 전용 |
 | `/admin/live` | 방송 관제 | 라이브 | `ADMIN` | PC 전용 |
 
+- `/console`은 콘솔 틀을 확인하는 빈 주소다. 1월에 기업·쇼호스트 관리 화면으로 바꾼다.
 - 비회원도 방송 시청과 채팅 읽기를 할 수 있다. QR로 바로 들어오게 하기 위해서다.
 - 화면에서 막는 것은 안내일 뿐이다. 실제 권한은 서버가 확인한다 ([ADR-0008](../adr/0008-session-cookie-auth.md)).
 - 모바일 범위의 근거는 [ADR-0015](../adr/0015-mobile-scope.md)다.
