@@ -56,7 +56,7 @@
 |---|---|---|---|---|---|
 | **T12** | **인증·인가 방식 (REST + STOMP)** *(민구 공동)* | JWT(`Authorization: Bearer`) vs 세션 쿠키, WebSocket(`/ws`) 핸드셰이크 인증 방식, 4역할 RBAC 가드 확정 | P04, T11 | ADR | `TODO` |
 | **T13** | **한정 딜 동시성 & 재고 복구 전략** | **차감**: PG 조건부 `UPDATE` vs Redisson 분산 락 vs Redis 원자 차감(Lua) *(단계적 적용 여부 포함)*<br>**복구**: 결제 실패·취소 시 즉시 롤백 vs TTL 예약 회수 + `Idempotency-Key` | P22 | [0013](../adr/0013-limited-deal-concurrency.md) | `제안` ([ADR-0013](../adr/0013-limited-deal-concurrency.md)): PG 조건부 `UPDATE`로 확정(1단계) → 재고보다 많은 요청이 DB를 막으면 Redis Lua 앞단 추가(2단계) · `Idempotency-Key` 유니크 제약 · 즉시 복구 + 만료 회수 병행. 팀 합의·부하 테스트 대기 |
-| **T14** | **주문·결제 상태 머신 & TX 경계** | `PENDING_PAYMENT → PAID → CANCELLED` 상태 전이, 외부 I/O 분리 및 `AFTER_COMMIT` 이벤트 규약 확정 | P22, T13 | [0014](../adr/0014-order-state-and-transaction-boundary.md) | `제안` ([ADR-0014](../adr/0014-order-state-and-transaction-boundary.md)): 3상태 + `cancel_reason` · 주문·재고 커밋 → 트랜잭션 밖 모의 결제 → 결과 반영 · 조건부 상태 전이 · 알림은 `AFTER_COMMIT` + REST 재동기화. 팀 합의 대기 |
+| **T14** | **주문·결제 상태 머신 & TX 경계** | `PENDING_PAYMENT → PAID → CANCELLED` 상태 전이, 외부 I/O 분리 및 `AFTER_COMMIT` 이벤트 규약 확정 | P22, T13 | [0016](../adr/0016-order-state-and-transaction-boundary.md) | `제안` ([ADR-0016](../adr/0016-order-state-and-transaction-boundary.md)): 3상태 + `cancel_reason` · 주문·재고 커밋 → 트랜잭션 밖 모의 결제 → 결과 반영 · 조건부 상태 전이 · 알림은 `AFTER_COMMIT` + REST 재동기화. 팀 합의 대기 |
 | **T15** | **50만 상품 조회·검색 설계** | 커서(No-Offset) 페이징 + `pg_trgm` 인덱스 구성, 시드 생성 및 개선 전후 `p95` 측정 기준 | P22 | | `TODO` |
 | **T17** | **감사 로그 스키마 & 롤백 범위** *(우진 공동)* | 필수 기록 필드(판정 경로·`ruleVersion`·근거·실행자/승인자), 되돌리기(Revert) 지원 조치 범위(채팅 가림·정정·제재) | P15 | ADR | `TODO` |
 
