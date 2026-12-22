@@ -60,7 +60,7 @@ B를 고른다. MVP 속도를 해치지 않으면서도, `1만 명` 가상 WebSo
 
 ## 트레이드오프
 - **At-most-once 전달 및 재연결 보완**: Redis Pub/Sub은 메시지를 영속 저장하지 않으므로 순단 시 순간 채팅·알림이 유실될 수 있다. 재연결 시 최근 채팅·활성 경고·딜 잔여 수량은 REST로 재동기화하고, 구매자 정정 안내는 주문 상세 DB에 영구 저장(`plan.md §4.2`)하며, 클라이언트에서 이벤트 ID 기준으로 중복 표시를 방지한다.
-- **세션 공유·개인 알림 제약**: 다중 Spring 전환 전 [ADR-0008](0008-session-cookie-auth.md)의 `Spring Session + Redis` 공유 및 세션 종료 이벤트 연동(`enableIndexingAndEvents = true`, ElastiCache 전환 시 `notify-keyspace-events` 파라미터 설정 포함)을 검증해야 하며, 개인 알림(`/user/queue/alerts`)은 Pub/Sub 수신 후 해당 사용자 세션 보유 노드만 전달하는 매핑이 필요하다.
+- **세션 공유·개인 알림 제약**: 다중 Spring 전환 전 [ADR-0008](0008-session-cookie-auth.md)의 `Spring Session + Redis` 공유 및 세션 종료 이벤트 연동(`enableIndexingAndEvents = true`, ElastiCache 파라미터 그룹 `notify-keyspace-events=Egx` 설정 포함)을 검증해야 하며, 개인 알림(`/user/queue/alerts`)은 Pub/Sub 수신 후 해당 사용자 세션 보유 노드만 전달하는 매핑이 필요하다.
 - **3만 명 확장 제외**: 공식 목표치는 **가상 WebSocket 동시 연결 `1만 명`**으로 단일화하고, `3만 명`은 범위에서 제외한다.
 
 ## 검증
