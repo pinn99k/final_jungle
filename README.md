@@ -59,7 +59,7 @@ docker compose -f infra/docker-compose.yml up -d
 |---|---|---|
 | `backend/` | `./gradlew spotlessApply` | `./gradlew check` |
 | `frontend/` | `npx prettier --write .` | `npx prettier --check . && npm run lint && npm run build` |
-| `ai-engine/` | `ruff format . && ruff check --fix .` | `ruff format --check . && ruff check .` |
+| `ai-engine/` | `ruff format . && ruff check --fix .` | `ruff format --check . && ruff check . && python -m unittest discover -s tests` |
 
 ## 5. 문서 지도
 
