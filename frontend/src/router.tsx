@@ -8,12 +8,6 @@ import { LoginPage } from "./pages/LoginPage";
 import { OrderPage } from "./pages/OrderPage";
 import { ProductPage } from "./pages/ProductPage";
 
-const loading = (
-  <p className="h-dvh bg-dark-bg p-4 text-dark-text">
-    화면을 불러오는 중이에요.
-  </p>
-);
-
 // 화면 목록의 정본: docs/conventions/frontend.md §2
 export const router = createBrowserRouter([
   {
@@ -28,7 +22,11 @@ export const router = createBrowserRouter([
   },
   {
     element: <LiveLayout />,
-    hydrateFallbackElement: loading,
+    hydrateFallbackElement: (
+      <p className="h-dvh bg-dark-bg p-4 text-dark-text">
+        화면을 불러오는 중이에요.
+      </p>
+    ),
     children: [
       {
         path: "/live/:id",
@@ -37,12 +35,6 @@ export const router = createBrowserRouter([
           Component: (await import("./pages/LivePage")).LivePage,
         }),
       },
-    ],
-  },
-  {
-    element: <LiveLayout desktopOnly />,
-    hydrateFallbackElement: loading,
-    children: [
       {
         path: "/studio/:id",
         // 송출 SDK도 크다. 스튜디오에 들어올 때만 내려받는다 (ADR-0014)

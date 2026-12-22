@@ -1,16 +1,9 @@
 import { TriangleAlert } from "lucide-react";
-
-export type HostWarning = {
-  id: string;
-  /** 문제가 된 발언 */
-  quote: string;
-  reason: string;
-  /** 대신 쓸 표현 */
-  suggestion: string;
-};
+import { type HostWarning, useLiveStore } from "./store";
 
 // 방송 중에 곁눈으로 읽는 카드라 한 말 → 이유 → 바꿔 말할 표현 순서로 둔다.
 export function WarningCard({ warning }: { warning: HostWarning }) {
+  const confirm = useLiveStore((state) => state.confirm);
   return (
     <article className="flex flex-col gap-3 border border-l-3 border-dark-danger bg-dark-panel p-4">
       <h3 className="flex items-start gap-2 text-sm font-bold">
@@ -32,6 +25,13 @@ export function WarningCard({ warning }: { warning: HostWarning }) {
         <p className="text-xs text-dark-muted">이렇게 바꿔 말해 보세요</p>
         <p>“{warning.suggestion}”</p>
       </div>
+      <button
+        type="button"
+        onClick={() => confirm(warning.id)}
+        className="min-h-11 bg-dark-text px-4 font-bold text-dark-bg"
+      >
+        확인
+      </button>
     </article>
   );
 }

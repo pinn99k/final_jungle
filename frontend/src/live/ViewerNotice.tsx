@@ -11,7 +11,7 @@ const tones = {
 export function ViewerNotice() {
   const alerts = useLiveStore((state) => state.alerts);
   const purchased = useLiveStore((state) => state.purchased);
-  const confirmAlert = useLiveStore((state) => state.confirmAlert);
+  const confirm = useLiveStore((state) => state.confirm);
   const alert = alerts.at(-1);
   if (!alert) return null;
 
@@ -40,7 +40,7 @@ export function ViewerNotice() {
       </div>
       <button
         type="button"
-        onClick={() => confirmAlert(alert.id)}
+        onClick={() => confirm(alert.id)}
         className="min-h-11 shrink-0 bg-dark-text px-4 font-bold text-dark-bg"
       >
         확인

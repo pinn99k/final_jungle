@@ -1,5 +1,4 @@
 import type { LiveEvent } from "../live/store";
-import type { HostWarning } from "../live/WarningCard";
 
 /** 예시 방송 중 연결이 끊긴 상태로 여는 방송 */
 export const sampleLostBroadcastId = "45";
@@ -26,17 +25,19 @@ export const sampleEvents: LiveEvent[] = [
   },
 ];
 
-export const sampleWarnings: HostWarning[] = [
+export const sampleWarnings: LiveEvent[] = [
   {
-    id: "w2",
-    quote: "여드름 치료에 좋아요",
-    reason: "의약품 오인 표현 · 식약처 기준",
-    suggestion: "피부를 산뜻하게 정돈해 줘요",
-  },
-  {
+    type: "warning",
     id: "w1",
     quote: "바르면 피부 재생됩니다",
     reason: "의약품 오인 표현 · 식약처 기준",
     suggestion: "피부 결을 촉촉하게 정돈해 줘요",
+  },
+  {
+    type: "warning",
+    id: "w2",
+    quote: "여드름 치료에 좋아요",
+    reason: "의약품 오인 표현 · 식약처 기준",
+    suggestion: "피부를 산뜻하게 정돈해 줘요",
   },
 ];

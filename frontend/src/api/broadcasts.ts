@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./client";
 import { isSample } from "./isSample";
 import type { Product } from "./products";
@@ -21,8 +21,11 @@ export type Broadcast = {
   products: BroadcastProduct[];
 };
 
-// 방송 API(#92)를 붙일 때는 이 파일만 바꾼다. 그 전에는 예시 실행에서만 값이 있다.
-const broadcasts: Broadcast[] = isSample ? sampleBroadcasts : [];
+type BroadcastChange = Partial<Pick<Broadcast, "status" | "featuredProductId">>;
+
+// 방송 API(#92)를 붙일 때는 이 파일만 바꾼다. 그 전에는 예시 실행에서만 값이 있고,
+// 바꾼 값은 새로고침하면 처음으로 돌아간다.
+let broadcasts: Broadcast[] = isSample ? sampleBroadcasts : [];
 
 export function useBroadcasts() {
   return useQuery({
@@ -41,6 +44,19 @@ export function useBroadcast(id: string) {
       return broadcast;
     },
     enabled: isSample,
+  });
+}
+
+export function useUpdateBroadcast(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (change: BroadcastChange) => {
+      broadcasts = broadcasts.map((item) =>
+        String(item.id) === id ? { ...item, ...change } : item,
+      );
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["broadcasts"] }),
   });
 }
 
