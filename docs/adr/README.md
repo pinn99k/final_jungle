@@ -39,3 +39,4 @@ sh scripts/new-adr.sh correction-timing "정정 안내는 시청자 재생 시�
 - 템플릿: [0000-template.md](0000-template.md)
 - 1호 ADR (협업·AI 개발 환경): [0001-ai-collaboration-and-repo-conventions.md](0001-ai-collaboration-and-repo-conventions.md)
 - 2호 ADR (정정 안내 시점): [0002-correction-timing.md](0002-correction-timing.md)
+- 8호 ADR (세션 쿠키 인증): [0008-session-cookie-auth.md](0008-session-cookie-auth.md)
