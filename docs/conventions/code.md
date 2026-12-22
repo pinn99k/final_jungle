@@ -30,6 +30,8 @@ orders.findByIdAndBuyerId(orderId, loginUserId).orElseThrow().cancel();
 ```
 
 ## TypeScript · React (`frontend/`) — 민구 확인 완료
+도구, 화면 목록, 데이터 규칙은 [프론트 스펙](frontend.md)을 따른다.
+
 - **R1** 서버 호출은 API 함수로 모은다. 화면 컴포넌트에 직접 쓰지 않는다.
 
 ## Python (`ai-engine/`) — 도영 확인 대기
