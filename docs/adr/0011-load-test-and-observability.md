@@ -36,7 +36,7 @@
   1. **관측·부하 스택 역할 분리**:
      - **k6 (`#3`)**: HTTP REST(한정 딜·50만 상품)와 WebSocket/STOMP(가상 1만 채팅) 부하를 단일 JS 스크립트로 실행하고 Prometheus Remote Write로 실시간 전송한다([ADR-0008](0008-session-cookie-auth.md)의 세션 쿠키·CSRF 토큰 처리 포함).
      - **Prometheus + Grafana (`#3`)**: Spring Actuator(`:8081`, 내부 보안그룹 전용)·Node/Redis/RDS Exporter·AI 단계별 지연 지표를 수집·시각화한다(특히 세션·Pub/Sub·Streams·재고가 집중되는 Redis CPU/메모리/지연 병목 여부를 상시 관측).
-     - **AWS CloudWatch + Budgets**: AWS 관리형 리소스(IVS·ALB·RDS) 기본 지표와 예산 경보(50%·80%)만 담당한다.
+     - **AWS CloudWatch + Budgets**: AWS 관리형 리소스(IVS·ALB·RDS·ElastiCache) 기본 지표와 예산 경보(50%·80%)만 담당한다.
   2. **IVS 대규모 영상 부하 제외**: 대규모 영상 배포는 관리형 AWS IVS에 위임했으므로 대규모 영상 송출·시청 부하는 수행하지 않는다([ADR-0006](0006-streaming-architecture.md)과 일치). 대신 다채널 AI 파이프라인 부하는 **실제 라이브 1~3채널 + Mock 전사 스트림 10채널 동시 재생**(영상·STT 과금 0원)으로 검증한다.
   3. **핵심 증명 7대 지표 단일 기준표**:
 
