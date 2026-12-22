@@ -4,8 +4,8 @@ import type { Product } from "./products";
 
 export const sampleProduct: Product = {
   id: 101,
-  brand: "ROUND LAB",
-  name: "1025 독도 토너 200ml 1+1",
+  brand: "모아결",
+  name: "수분 진정 토너 200ml 1+1",
   price: 15600,
   listPrice: 25200,
 };
