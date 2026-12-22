@@ -36,7 +36,7 @@
 | docs/architecture/ | 전체 그림, 흐름, 지연 예산 |
 | docs/api/ | 앱 사이 계약 (엔드포인트, 이벤트 형식) |
 | docs/adr/ | 되돌리기 비싼 결정 기록 |
-| docs/conventions/ | 브랜치·커밋·PR 규칙 |
+| docs/conventions/ | 브랜치·커밋·PR·코딩 스탠다드 |
 | docs/디자인/ | 와이어프레임·UI 디자인 체크리스트 |
 
 - 작업 전 관련 문서를 먼저 읽는다.
@@ -66,6 +66,7 @@
 - 이슈·기능 1개, 300~500줄 이내. 작성자 제외 1명 이상 승인 후 squash merge.
 - 요청 범위 밖 파일 수정·리팩터링을 섞지 않는다. 테스트를 삭제·스킵해 통과시키지 않는다.
 - 작성자가 모든 변경 코드(AI 생성 포함)를 설명할 수 없으면 머지하지 않는다.
+- 코딩 스탠다드(포매터·핵심 규칙): [docs/conventions/code.md](docs/conventions/code.md)
 - 상세: [docs/conventions/pr.md](docs/conventions/pr.md) / 템플릿: [.github/pull_request_template.md](.github/pull_request_template.md)
 - AI로 리뷰할 때는 [코드](docs/conventions/review-code.md)·[문서](docs/conventions/review-doc.md) 리뷰 템플릿을 채워 보고한다. 승인은 사람이 한다.
 
