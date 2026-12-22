@@ -30,8 +30,8 @@
 
 | ID | 결정 항목 | 선택지 / 확인할 것 | 전제 | ADR | 결과 |
 |---|---|---|---|---|---|
-| **T01** | **영상 송출 방식** | 처음부터 **AWS IVS (LL-HLS)** 채택 vs **MediaMTX** 3채널 먼저 검증(~12/26) 후 불가 시 IVS 전환 *(확정 결과가 ADR-0002 전제)* | P04, P19 | ADR | `TODO` |
-| **T02** | **판정용 음성 분기 경로** | 브라우저(WebRTC/WS) 별도 음성 송출 vs OBS 이중 송출 vs 미디어 서버(FFmpeg/MediaMTX) 오디오 추출 | T01 | ADR | `TODO` |
+| **T01** | **영상 송출 방식** | 처음부터 **AWS IVS (LL-HLS)** 채택 vs **MediaMTX** 3채널 먼저 검증(~12/26) 후 불가 시 IVS 전환 *(확정 결과가 ADR-0002 전제)* | P04, P19 | [0006](../adr/0006-streaming-architecture.md) | **제안:** AWS IVS Low-Latency + Web Broadcast/Player SDK. IVS 콘솔 재생·음성 확인(체감 3~4초), MediaMTX 로컬 3채널 PoC 비교. 브라우저 연동·지연 p95·실제 할당량/비용 검증 및 팀 승인 대기 |
+| **T02** | **판정용 음성 분기 경로** | 브라우저(WebRTC/WS) 별도 음성 송출 vs OBS 이중 송출 vs 미디어 서버(FFmpeg/MediaMTX) 오디오 추출 | T01 | [0007](../adr/0007-audio-split-path.md) | **제안:** 브라우저 공유 음성 → AudioWorklet PCM/WSS → Python AI/STT 수신 모듈 → AWS 관리형 STT. 별도 STT EC2 없음; 동일 음성·타임스탬프·재접속 검증 및 팀 승인 대기 (서비스/청킹 T05) |
 | **T03** | **지연 목표 & 구간별 지연 예산** *(도영 공동)* | 전체 `p95 5초` 목표 기준, 구간별 ms 예산 확정 (`음성전송 + 청킹 + STT + 1~3단계 판정 + 브로드캐스트`) | P19, T01 | ADR | `TODO` |
 | **T04** | **정정 시점 동기화 구현 검증** | IVS Timed Metadata 또는 플레이어 스트림 시각 취득 가능 여부 확인. 불가 시 고정 지연 폴백으로 [ADR-0002](../adr/0002-correction-timing.md) 대체 | T01 | ADR-0002 검증 | `TODO` |
 
@@ -66,17 +66,18 @@
 
 | ID | 결정 항목 | 선택지 / 확인할 것 | 전제 | ADR | 결과 |
 |---|---|---|---|---|---|
-| **T19** | **서버 배치 · 배포(CI/CD) 구조** | EC2 분리 구성(#1 웹/Spring · #2 AI/STT · #3 모니터링 vs 2대), DB·Redis 배치, 도메인·HTTPS(`wss://`), `paths` 기반 자동 배포 | T01, T11 | ADR | `TODO` |
+| **T19** | **서버 배치 · 배포(CI/CD) 구조** | EC2 분리 구성(#1 웹/Spring · #2 AI/STT · #3 모니터링 vs 2대), DB·Redis 배치, 도메인·HTTPS(`wss://`), `paths` 기반 자동 배포 | T01, T11 | [0009](../adr/0009-infra-deployment-topology.md) | `제안` ([ADR-0009](../adr/0009-infra-deployment-topology.md)): CPU EC2 3대 역할 분리(단계 기동) · RDS(PG) · Redis · 단일 도메인 ALB/ACM(`wss://`) · `paths` CI/CD |
 | **T20** | **대규모 채팅·경고 중계 아키텍처** | 단일 Spring STOMP vs 다중 인스턴스 + Redis Pub/Sub(또는 Streams) 팬아웃, 동시 연결 목표치 통일(`5,000명` vs `1만 명`) | T19 | ADR | `TODO` |
 | **T21** | **부하 테스트 & 핵심 증명 기준 통일** *(민기·도영 공동)* | 핵심 증명 수치 단일화(가상 구독·채팅 동시 접속·한정 딜·50만 상품·Mock 전사 다채널), k6 + Prometheus/Grafana 구성 | P22, T01, T20 | ADR | `TODO` |
 
 ---
 
+
 ### 2-5. 풀스택 · 공통 계약 (담당: 민구 + 팀 공통)
 
 | ID | 결정 항목 | 선택지 / 확인할 것 | 전제 | ADR | 결과 |
 |---|---|---|---|---|---|
-| **T11** | **기술 스택 · 폴더 구조 · 앱 경계** | `frontend/`(React+TS+Vite), `backend/`(Spring Boot 3/Java 21), `ai-engine/`(Python), PostgreSQL, Redis 확정 및 `AGENTS.md` 폴더 소유권·린터 규칙 반영 | P04 | ADR | `TODO` |
+| **T11** | **기술 스택 · 폴더 구조 · 앱 경계** | `frontend/`(React+TS+Vite), `backend/`(Spring Boot 3/Java 21), `ai-engine/`(Python), PostgreSQL, Redis 확정 및 `AGENTS.md` 폴더 소유권·린터 규칙 반영 | P04 | ADR | [ADR-0005](../adr/0005-tech-stack-and-repo-layout.md) 제안 |
 | **T16** | **위반 점수식 · 사건 임계치** *(도영 공동)* | P09 확정 유형별 가중치(6종 분리 제안 검토), 사건 자동 생성 임계치, 집계 단위(방송당 vs 쇼호스트 누적) | P09, P10, P21 | ADR | `TODO` |
 | **T18** | **REST · STOMP · Redis Streams 계약 고정** | `docs/api/` 정본 신규 작성: 4역할·경량 외주 마켓 반영, **발화 시각(`spokenAt`)** 필드 추가(ADR-0002 정합성), P06 구매자 정정/미구매자 주의 이벤트 포맷 확정 | P04, P06, T04, T11 | ADR / API 정본 | `TODO` |
 
