@@ -11,6 +11,7 @@ import { OrdersPage } from "./pages/OrdersPage";
 import { ProductPage } from "./pages/ProductPage";
 import { ProductsPage } from "./pages/ProductsPage";
 import { ConsoleHomePage } from "./pages/console/ConsoleHomePage";
+import { HostBroadcastsPage } from "./pages/console/HostBroadcastsPage";
 import { MarketPage } from "./pages/console/MarketPage";
 import { RequestPage } from "./pages/console/RequestPage";
 
@@ -67,6 +68,7 @@ export const router = createBrowserRouter([
     children: [
       { path: "/console/host/requests", element: <MarketPage /> },
       { path: "/console/host/requests/:id", element: <RequestPage /> },
+      { path: "/console/host/broadcasts", element: <HostBroadcastsPage /> },
     ],
   },
 ]);

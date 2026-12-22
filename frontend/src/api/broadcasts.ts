@@ -80,6 +80,11 @@ export function changeSampleStock(
   );
 }
 
+/** 쇼호스트가 취소하면 그 방송은 없어진다. 서버를 붙이면 지운다. */
+export function removeSampleBroadcast(id: number) {
+  broadcasts = broadcasts.filter((broadcast) => broadcast.id !== id);
+}
+
 /** 지금 방송에서 파는 상품. 같은 상품은 한 번만 나온다. */
 export function liveProducts(broadcasts: Broadcast[]) {
   const products = broadcasts

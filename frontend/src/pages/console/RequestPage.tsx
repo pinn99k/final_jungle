@@ -1,5 +1,11 @@
 import { useParams } from "react-router";
-import { hasApplied, sampleHost, useRequest } from "../../api/requests";
+import {
+  type BroadcastRequest,
+  hasApplied,
+  sampleHost,
+  useRequest,
+} from "../../api/requests";
+import { ApplyDialog } from "../../components/ApplyDialog";
 import { Badge } from "../../components/Badge";
 import { ConsolePage } from "../../components/ConsolePage";
 import { RequestInfo } from "../../components/RequestInfo";
@@ -19,11 +25,28 @@ export function RequestPage() {
           <p className="text-sm text-gray-500">
             선정된 뒤 취소하면 이 의뢰는 다시 모집 중이 돼요.
           </p>
-          {hasApplied(request, sampleHost) && (
-            <Badge tone="muted">지원함</Badge>
-          )}
+          <MyStatus request={request} />
         </aside>
       </div>
     </ConsolePage>
+  );
+}
+
+// 이 의뢰에서 지금 내가 할 수 있는 것
+function MyStatus({ request }: { request: BroadcastRequest }) {
+  const { confirmed } = request;
+  if (confirmed)
+    return confirmed.host === sampleHost ? (
+      <Badge>선정됨</Badge>
+    ) : (
+      <Badge tone="muted">모집 끝</Badge>
+    );
+  if (!hasApplied(request, sampleHost))
+    return <ApplyDialog request={request} />;
+  return (
+    <>
+      <Badge tone="muted">지원함</Badge>
+      <p className="text-sm">기업이 선정하면 '내 방송'에 나와요.</p>
+    </>
   );
 }

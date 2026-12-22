@@ -8,7 +8,10 @@ import { Placeholder } from "../components/Placeholder";
 const roles = {
   host: {
     name: "쇼호스트",
-    menus: [{ to: "/console/host/requests", label: "의뢰 마켓" }],
+    menus: [
+      { to: "/console/host/requests", label: "의뢰 마켓" },
+      { to: "/console/host/broadcasts", label: "내 방송" },
+    ],
   },
 };
 
