@@ -39,7 +39,27 @@
 sh scripts/setup.sh
 ```
 
-(TBD: 로컬 실행 방법)
+### 로컬 DB · Redis 기동 (`infra/docker-compose.yml`)
+
+```sh
+cp .env.example .env
+docker compose -f infra/docker-compose.yml up -d
+```
+
+- PostgreSQL 16 (`pg_trgm` 확장 자동 설치): `localhost:5432`
+- Redis 7 (`notify-keyspace-events Egx` 활성화): `localhost:6379`
+- 3개 앱 Hello World까지 컨테이너로 함께 띄우려면:
+  ```sh
+  docker compose -f infra/docker-compose.yml --profile apps up --build -d
+  ```
+
+### 앱별 로컬 검사 · 포맷 정리
+
+| 폴더 | 자동 포맷 정리 | 검사 (CI 동일) |
+|---|---|---|
+| `backend/` | `./gradlew spotlessApply` | `./gradlew check` |
+| `frontend/` | `npx prettier --write .` | `npx prettier --check . && npm run lint && npm run build` |
+| `ai-engine/` | `ruff format . && ruff check --fix .` | `ruff format --check . && ruff check . && python -m unittest discover -s tests` |
 
 ## 5. 문서 지도
 
