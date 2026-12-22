@@ -49,6 +49,7 @@ stompjs와 IVS SDK는 실제로 쓰는 PR에서 설치한다.
 | `/console/company/requests` | 방송 의뢰 목록 (1월) | 콘솔 | `COMPANY` | 반응형 |
 | `/console/company/requests/new` | 방송 의뢰 등록 (1월) | 콘솔 | `COMPANY` | 반응형 |
 | `/console/company/requests/:id` | 지원자 선정 (1월) | 콘솔 | `COMPANY` | 반응형 |
+| `/console/company/deals` | 한정 딜 (1월) | 콘솔 | `COMPANY` | 반응형 |
 
 - 콘솔 주소는 제안이다. `/console/host` 아래는 쇼호스트, `/console/company` 아래는 기업이 쓴다. `/console`은 로그인이 생기기 전까지 역할을 고르는 화면이다.
 - 비회원도 방송 시청과 채팅 읽기를 할 수 있다. QR로 바로 들어오게 하기 위해서다.

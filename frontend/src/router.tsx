@@ -14,6 +14,7 @@ import { ApplicantsPage } from "./pages/console/ApplicantsPage";
 import { CompanyProductsPage } from "./pages/console/CompanyProductsPage";
 import { CompanyRequestsPage } from "./pages/console/CompanyRequestsPage";
 import { ConsoleHomePage } from "./pages/console/ConsoleHomePage";
+import { DealsPage } from "./pages/console/DealsPage";
 import { HostBroadcastsPage } from "./pages/console/HostBroadcastsPage";
 import { MarketPage } from "./pages/console/MarketPage";
 import { ProductNewPage } from "./pages/console/ProductNewPage";
@@ -84,6 +85,7 @@ export const router = createBrowserRouter([
       { path: "/console/company/requests", element: <CompanyRequestsPage /> },
       { path: "/console/company/requests/new", element: <RequestNewPage /> },
       { path: "/console/company/requests/:id", element: <ApplicantsPage /> },
+      { path: "/console/company/deals", element: <DealsPage /> },
     ],
   },
 ]);

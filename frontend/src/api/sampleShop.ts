@@ -117,7 +117,7 @@ export const sampleProducts: Product[] = [
   },
 ];
 
-const [toner, serum, tint, cream] = sampleProducts;
+const [toner, serum, tint, cream, pad] = sampleProducts;
 
 // 방송 상태를 하나씩 열어 볼 수 있게 섞어 두었다. 주소는 README에 있다.
 export const sampleBroadcasts: Broadcast[] = [
@@ -131,7 +131,7 @@ export const sampleBroadcasts: Broadcast[] = [
     status: "LIVE",
     featuredProductId: 101,
     products: [
-      { ...toner, remaining: 37 },
+      { ...toner, remaining: 37, dealQuantity: 100 },
       { ...serum, remaining: 50 },
       { ...tint, remaining: null },
       { ...cream, remaining: null },
@@ -180,8 +180,9 @@ export const sampleBroadcasts: Broadcast[] = [
     status: "SCHEDULED",
     featuredProductId: 101,
     products: [
-      { ...toner, remaining: 100 },
-      { ...serum, remaining: 50 },
+      { ...toner, remaining: 100, dealQuantity: 100 },
+      { ...serum, remaining: 50, dealQuantity: 50 },
+      { ...pad, remaining: null },
     ],
   },
   {

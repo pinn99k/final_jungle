@@ -68,7 +68,7 @@ export const sampleRequests: BroadcastRequest[] = [
     company: "모아결",
     startsAt: "2026-12-30T19:00:00+09:00",
     minutes: 60,
-    products: pick(101, 102),
+    products: pick(101, 102, 105),
     pay: "40만원",
     deadline: "2026-12-27T23:59:00+09:00",
     guide,

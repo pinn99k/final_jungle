@@ -7,6 +7,8 @@ import { sampleBroadcasts } from "./sampleShop";
 export type BroadcastProduct = Product & {
   /** 한정 딜의 남은 수량. 딜이 아니면 null */
   remaining: number | null;
+  /** 딜로 내놓은 수량 */
+  dealQuantity?: number;
 };
 
 // 화면에 필요한 값만 적었다. API 모양을 제안하는 것이 아니다.
@@ -61,19 +63,50 @@ export function useUpdateBroadcast(id: string) {
   });
 }
 
+type NewDeal = {
+  broadcastId: number;
+  productId: number;
+  price: number;
+  quantity: number;
+};
+
+export function useCreateDeal() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ broadcastId, productId, price, quantity }: NewDeal) =>
+      changeProduct(broadcastId, productId, () => ({
+        price,
+        remaining: quantity,
+        dealQuantity: quantity,
+      })),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["broadcasts"] }),
+  });
+}
+
 /** 예시 주문이 딜의 남은 수량을 바꾼다. 서버를 붙이면 서버가 알려 주므로 지운다. */
 export function changeSampleDeal(
   broadcastId: number,
   productId: number,
   change: number,
 ) {
+  changeProduct(broadcastId, productId, ({ remaining }) => ({
+    remaining: remaining === null ? null : remaining + change,
+  }));
+}
+
+function changeProduct(
+  broadcastId: number,
+  productId: number,
+  change: (product: BroadcastProduct) => Partial<BroadcastProduct>,
+) {
   broadcasts = broadcasts.map((broadcast) =>
     broadcast.id === broadcastId
       ? {
           ...broadcast,
           products: broadcast.products.map((product) =>
-            product.id === productId && product.remaining !== null
-              ? { ...product, remaining: product.remaining + change }
+            product.id === productId
+              ? { ...product, ...change(product) }
               : product,
           ),
         }

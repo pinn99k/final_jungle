@@ -18,6 +18,7 @@ const roles = {
     menus: [
       { to: "/console/company/products", label: "상품 관리" },
       { to: "/console/company/requests", label: "방송 의뢰" },
+      { to: "/console/company/deals", label: "한정 딜" },
     ],
   },
 };
