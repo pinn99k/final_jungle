@@ -1,5 +1,6 @@
 """규칙 검사와 LLM 응답 검증. 실제 모델을 부르지 않는다."""
 
+import http.client
 import json
 import socket
 import unittest
@@ -88,6 +89,8 @@ class JudgeTest(unittest.TestCase):
             (socket.timeout(), TIMEOUT),
             (urllib.error.URLError(ConnectionRefusedError()), UNREACHABLE),
             (urllib.error.HTTPError("u", 404, "not found", None, None), UNREACHABLE),
+            (http.client.RemoteDisconnected("closed"), UNREACHABLE),
+            (http.client.IncompleteRead(b""), UNREACHABLE),
         ):
             with mock.patch("urllib.request.urlopen", side_effect=error):
                 self.assertEqual(client.complete("p", UTTERANCE).status, status)
