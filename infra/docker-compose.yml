@@ -9,7 +9,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-tcomuse}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tcomuse_local_dev}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -25,7 +25,7 @@ services:
     # ADR-0008 Spring Session 종료 시 WebSocket 연동 이벤트용 Keyspace Notification 활성화
     command: ["redis-server", "--notify-keyspace-events", "Egx"]
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -44,8 +44,8 @@ services:
       BACKEND_PORT: 8080
       BACKEND_ACTUATOR_PORT: 8081
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
-      - "${BACKEND_ACTUATOR_PORT:-8081}:8081"
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
+      - "127.0.0.1:${BACKEND_ACTUATOR_PORT:-8081}:8081"
     depends_on:
       postgres:
         condition: service_healthy
@@ -59,7 +59,7 @@ services:
       dockerfile: frontend/Dockerfile
     container_name: tcomuse-frontend
     ports:
-      - "${FRONTEND_PORT:-3000}:80"
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:80"
 
   # ADR-0005 경계: ai-engine은 PostgreSQL에 직접 접속하지 않는다 (Redis만 연동)
   ai-engine:
@@ -73,7 +73,7 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
     ports:
-      - "${AI_ENGINE_PORT:-8000}:8000"
+      - "127.0.0.1:${AI_ENGINE_PORT:-8000}:8000"
     depends_on:
       redis:
         condition: service_healthy
