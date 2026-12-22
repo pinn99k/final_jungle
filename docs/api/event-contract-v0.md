@@ -145,6 +145,8 @@
 ```
 
 - **시청자 분기:** `/sub/broadcast/{id}/alerts`로 `buyerMessage`와 `viewerMessage`를 1회 브로드캐스트하고, 프론트가 구매 상태(`hasPurchased`)에 따라 배너를 분기한다.
+  - `hasPurchased`는 그 방송 상품의 `PAID` 주문이 있을 때만 참이다(T14 제안, #89).
+- **잔여 수량 순서:** `DEAL_STOCK_UPDATED`의 `data`는 `{"dealId": 7, "remaining": 42, "version": 58}`이다. `version`은 딜 재고가 바뀔 때마다 DB에서 1씩 커진다. 프론트는 가진 값보다 `version`이 작거나 같으면 버린다. `/sync` 응답에도 같은 값을 담는다.
 - **쇼호스트 경고 격리:** `HOST_WARNING`은 반드시 해당 방송 쇼호스트의 `/user/queue/alerts`로만 전송한다(공통 방 발송 금지).
 - **Redis Pub/Sub 복구 재동기화 (`ADR-0010`):** Spring과 Redis Pub/Sub 연결이 끊겼다가 복구되면 Spring은 연결된 클라이언트에 `type: "RESYNC_REQUIRED"`(`data: { "reason": "PUBSUB_RECOVERED" }`)를 전송하고, 클라이언트는 아래 REST 재동기화를 호출하며 `eventId`로 중복 표시를 막는다.
   - 여러 경로에서 신호를 받아도 재동기화는 **한 번만** 하고, 호출 전 **0~5초 `[제안값]` 무작위로 기다린다.** 기다리지 않으면 동시 연결 1만 명이 같은 순간에 REST를 호출한다.
@@ -157,12 +159,14 @@
 - **공통 JSON 응답:**
   - 성공: `{"success": true, "data": {}, "error": null}`
   - 실패: `{"success": false, "data": null, "error": {"code": "OUT_OF_STOCK", "message": "재고가 부족합니다."}}`
-- **최소 공통 에러 코드:** `400 VALIDATION_ERROR` · `401 UNAUTHORIZED` · `403 FORBIDDEN` · `404 NOT_FOUND` · `409 OUT_OF_STOCK | DUPLICATE_PAYMENT | IDEMPOTENCY_KEY_REUSED | INVALID_STATE` · `500 INTERNAL_ERROR` · `503 RETRY_LATER`
+- **최소 공통 에러 코드:** `400 VALIDATION_ERROR` · `401 UNAUTHORIZED` · `403 FORBIDDEN` · `404 NOT_FOUND` · `409 OUT_OF_STOCK | IDEMPOTENCY_KEY_REUSED | INVALID_STATE` · `500 INTERNAL_ERROR` · `503 RETRY_LATER`
 - **중복 방지 헤더:** 주문·결제 등 비멱등 변경 요청에는 `Idempotency-Key` (UUID) 헤더를 포함한다. [ADR-0013](../adr/0013-limited-deal-concurrency.md)에 맞춰 아래처럼 응답한다.
   - 같은 키 + 같은 내용: 오류가 아니라 **기존 주문을 성공으로** 응답한다.
   - 같은 키 + 다른 상품·수량: `409 IDEMPOTENCY_KEY_REUSED`.
-  - 이미 결제된 주문을 다른 키로 또 결제: `409 DUPLICATE_PAYMENT`.
   - 재고 잠금 대기 시간 초과: `503 RETRY_LATER`. 프론트는 자동으로 재시도하지 않고, 사용자가 다시 누르면 **같은 키로** 보낸다.
+- **구매 응답 (T14 제안, #89):** 구매 요청 한 번에 주문과 결제를 함께 처리하므로 결제 요청을 따로 두지 않는다. 주문이 만들어졌으면 결제 결과와 상관없이 성공 형식으로 `data`에 `orderId`, `status`, `cancelReason`을 담는다.
+  - `PAID`: 구매 완료. `PENDING_PAYMENT`: 결제 확인 중(주문 상세를 다시 조회). `CANCELLED` + `PAYMENT_FAILED`: 결제 거절.
+  - **키를 바꾸는 때:** 결과를 받지 못했거나(연결 끊김) `503`이면 같은 키를 쓴다. 주문이 `CANCELLED`가 된 뒤 다시 사면 **새 키**를 만든다. 같은 키를 쓰면 취소된 주문만 계속 돌아온다.
 - **실시간 재동기화 엔드포인트 (`ADR-0010`):** WebSocket 재연결 또는 `RESYNC_REQUIRED` 수신 시 클라이언트는 `GET /api/broadcasts/{broadcastId}/sync`로 최근 채팅·현재 상품·딜 잔여 수량·활성 주의/정정 알림을 일괄 복구한다.
 - **v1 확장:** 회원·상품·주문·외주 마켓·운영 관제별 상세 REST 엔드포인트는 각 기능 구현 PR에서 `docs/api/`에 추가한다.
 
