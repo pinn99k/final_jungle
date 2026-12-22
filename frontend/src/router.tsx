@@ -8,6 +8,12 @@ import { LoginPage } from "./pages/LoginPage";
 import { OrderPage } from "./pages/OrderPage";
 import { ProductPage } from "./pages/ProductPage";
 
+const loading = (
+  <p className="h-dvh bg-dark-bg p-4 text-dark-text">
+    화면을 불러오는 중이에요.
+  </p>
+);
+
 // 화면 목록의 정본: docs/conventions/frontend.md §2
 export const router = createBrowserRouter([
   {
@@ -22,6 +28,7 @@ export const router = createBrowserRouter([
   },
   {
     element: <LiveLayout />,
+    hydrateFallbackElement: loading,
     children: [
       {
         path: "/live/:id",
@@ -34,6 +41,7 @@ export const router = createBrowserRouter([
   },
   {
     element: <LiveLayout desktopOnly />,
+    hydrateFallbackElement: loading,
     children: [
       {
         path: "/studio/:id",

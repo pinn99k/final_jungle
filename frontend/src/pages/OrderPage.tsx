@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router";
+import { isSample } from "../api/isSample";
 import type { Product } from "../api/products";
 import { sampleOrder } from "../api/sampleShop";
 import { Button } from "../components/Button";
@@ -22,8 +23,6 @@ const statusLabels = {
   PAID: "결제 완료",
   CANCELLED: "주문 취소됨",
 };
-
-const isSample = import.meta.env.MODE === "sample";
 
 // 주문 조회·취소 API(#97)를 붙이기 전에는 예시 실행에서만 내용이 보인다.
 export function OrderPage() {

@@ -1,14 +1,8 @@
 import type { LiveEvent } from "../live/store";
 import type { HostWarning } from "../live/WarningCard";
-import type { Product } from "./products";
 
-export const sampleProduct: Product = {
-  id: 101,
-  brand: "모아결",
-  name: "수분 진정 토너 200ml 1+1",
-  price: 15600,
-  listPrice: 25200,
-};
+/** 예시 방송 중 연결이 끊긴 상태로 여는 방송 */
+export const sampleLostBroadcastId = "45";
 
 export const sampleEvents: LiveEvent[] = [
   { type: "chat", id: "c1", name: "kiki", text: "오늘 몇 시까지 해요?" },

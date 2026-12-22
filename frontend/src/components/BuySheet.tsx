@@ -2,17 +2,27 @@ import { Minus, Plus } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useState } from "react";
 import { Link } from "react-router";
+import { isSample } from "../api/isSample";
 import type { Product } from "../api/products";
 import { Button } from "./Button";
 import { Price } from "./Price";
 import { won } from "./won";
 
-const isSample = import.meta.env.MODE === "sample";
-
-type Props = { product: Product; onPaid?: () => void };
+type Props = {
+  product: Product;
+  /** 남은 수량. 딜이 아니면 null이고 개수를 막지 않는다. */
+  remaining?: number | null;
+  disabled?: boolean;
+  onPaid?: () => void;
+};
 
 // 모바일은 아래에서, PC는 가운데에서 열린다. 방송을 떠나지 않고 사게 하려고 창으로 띄운다.
-export function BuySheet({ product, onPaid }: Props) {
+export function BuySheet({
+  product,
+  remaining = null,
+  disabled = false,
+  onPaid,
+}: Props) {
   const [open, setOpen] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [paid, setPaid] = useState(false);
@@ -31,7 +41,9 @@ export function BuySheet({ product, onPaid }: Props) {
   return (
     <Dialog.Root open={open} onOpenChange={changeOpen}>
       <Dialog.Trigger asChild>
-        <Button>바로 구매</Button>
+        <Button disabled={disabled || remaining === 0} className="shrink-0">
+          {remaining === 0 ? "품절" : "바로 구매"}
+        </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/50" />
@@ -76,8 +88,9 @@ export function BuySheet({ product, onPaid }: Props) {
                   <button
                     type="button"
                     aria-label="수량 늘리기"
+                    disabled={quantity === remaining}
                     onClick={() => setQuantity(quantity + 1)}
-                    className="flex size-11 items-center justify-center"
+                    className="flex size-11 items-center justify-center disabled:opacity-40"
                   >
                     <Plus size={16} strokeWidth={1.5} aria-hidden />
                   </button>

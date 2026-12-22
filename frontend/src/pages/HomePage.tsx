@@ -1,18 +1,20 @@
 import type { ReactNode } from "react";
-import { sampleBroadcasts, sampleProducts } from "../api/sampleShop";
+import { useBroadcasts } from "../api/broadcasts";
+import { isSample } from "../api/isSample";
+import { sampleProducts } from "../api/sampleShop";
 import { BroadcastCard } from "../components/BroadcastCard";
 import { ProductCard } from "../components/ProductCard";
 
-// 방송 목록(#92)과 상품 목록(#96) API를 붙이기 전에는 예시 실행에서만 채워진다.
-const isSample = import.meta.env.MODE === "sample";
-const broadcasts = isSample ? sampleBroadcasts : [];
+// 상품 목록 API(#96)를 붙이기 전에는 예시 실행에서만 채워진다.
 const products = isSample ? sampleProducts : [];
 
 export function HomePage() {
+  const { data: broadcasts = [] } = useBroadcasts();
+  const live = broadcasts.filter((item) => item.status === "LIVE");
   return (
     <div className="flex flex-col gap-12 p-4 lg:py-16">
       <Section title="지금 라이브 중" empty="방송 목록은 준비 중이에요.">
-        {broadcasts.map((broadcast) => (
+        {live.map((broadcast) => (
           <BroadcastCard key={broadcast.id} broadcast={broadcast} />
         ))}
       </Section>
