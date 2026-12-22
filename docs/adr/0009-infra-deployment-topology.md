@@ -65,6 +65,7 @@ C를 고른다. IVS와 외부 STT API 방향으로 GPU·미디어 서버 부담�
 - **초기 세팅 시간**: VPC·보안그룹·ALB/ACM·RDS·ElastiCache 구성에 약 반나절~1일이 선행 투자된다.
 - **관리형 고정비**: Docker DB·Redis·Nginx 대비 월 약 USD 110 `[추측]` 추가 비용이 발생한다.
 - **ElastiCache 파라미터·접근 제약**: 프라이빗 서브넷 격리로 인해 로컬에서 직접 접속할 수 없으며(점검 시 EC2/SSM 경유 필요), [ADR-0008](0008-session-cookie-auth.md)의 세션 종료 → WebSocket 끊기 이벤트를 위해 파라미터 그룹(`notify-keyspace-events=Egx`)을 반드시 설정해야 한다.
+- **ElastiCache의 `CONFIG` 명령 차단**: Spring Session은 이벤트를 쓸 때 기본으로 Redis 설정을 직접 바꾸려 하는데 [ElastiCache는 `CONFIG` 명령을 막는다](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/ClientConfig.RestrictedCommands.html). 로컬 Docker에서는 되고 배포에서만 앱 시작이 실패할 수 있으므로, `backend`에 `ConfigureRedisAction.NO_OP` 빈을 등록해 자동 설정을 끄고 `12/25` 배포 확인 때 함께 점검한다.
 
 ## 검증
 - `12/25`까지 `Hello World` 기준 ALB `https://`·`wss://` 헬스체크 및 GitHub Actions `paths` 자동 배포 동작을 확인한다.
@@ -73,7 +74,7 @@ C를 고른다. IVS와 외부 STT API 방향으로 GPU·미디어 서버 부담�
 
 ## 다시 볼 조건
 - `T08` 경량 분류기 추론 시 `#2`(`t3.medium`, 4GB RAM)에서 OOM이나 리소스 경합이 실측되면 `#2` 스케일업(`t3.large`/`c6i.xlarge`)을 우선 적용하고, 필요 시 분리된 `stt-bridge` 컨테이너만 별도 경량 EC2로 이전한다.
-- `1/6~1/13` 본격 부하 테스트 중 `t3` 계열 CPU 크레딧 소진으로 지연이 왜곡되면 측정 구간 동안 `#1`·`#2`·`#3`을 고정 성능 인스턴스(`c6i`/`m6i`)로 일시 전환한다.
+- `1/6~1/13` 본격 부하 테스트 중 `t3` 계열 CPU 크레딧 소진으로 지연이 왜곡되면 측정 구간 동안 `#1`·`#2`·`#3`을 고정 성능 인스턴스(`c6i`/`m6i`)로 일시 전환한다. 같은 버스트 계열인 ElastiCache `cache.t4g.small`도 CPU 크레딧을 함께 관측하고, 소진되면 고정 성능 노드(`m` 계열)로 일시 전환한다.
 - AWS 누적 비용이 프로젝트 중반에 크레딧의 60%를 넘으면 RDS 스펙 하향(`db.t3.small`)·ElastiCache 스펙 조정(`cache.t4g.micro`) 및 비테스트 시간 `#3`·`#1-b` 중지를 적용한다.
 - `T10` 협의 결과 `#2` 다운 시에도 1단계 규칙 보호를 유지하기 위해 규칙 엔진을 `#1`(Spring)에 이중화하기로 하면 배포 구성에 반영한다.
 
