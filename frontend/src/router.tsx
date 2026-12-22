@@ -1,0 +1,46 @@
+import { createBrowserRouter } from "react-router";
+import { Placeholder } from "./components/Placeholder";
+import { ConsoleLayout } from "./layouts/ConsoleLayout";
+import { LiveLayout } from "./layouts/LiveLayout";
+import { ShopLayout } from "./layouts/ShopLayout";
+import { HomePage } from "./pages/HomePage";
+import { ProductPage } from "./pages/ProductPage";
+
+// 화면 목록의 정본: docs/conventions/frontend.md §2
+export const router = createBrowserRouter([
+  {
+    element: <ShopLayout />,
+    children: [
+      { path: "/", element: <HomePage /> },
+      { path: "/login", element: <Placeholder title="로그인" /> },
+      { path: "/products/:id", element: <ProductPage /> },
+      { path: "/orders/:id", element: <Placeholder title="주문 상세" /> },
+      { path: "*", element: <Placeholder title="없는 주소예요" /> },
+    ],
+  },
+  {
+    element: <LiveLayout />,
+    children: [
+      {
+        path: "/live/:id",
+        // 영상 SDK가 커서 방송에 들어올 때만 내려받는다 (ADR-0014)
+        lazy: async () => ({
+          Component: (await import("./pages/LivePage")).LivePage,
+        }),
+      },
+    ],
+  },
+  {
+    element: <LiveLayout desktopOnly />,
+    children: [
+      { path: "/studio/:id", element: <Placeholder title="방송 스튜디오" /> },
+      { path: "/admin/live", element: <Placeholder title="실시간 관제" /> },
+    ],
+  },
+  {
+    element: <ConsoleLayout />,
+    children: [
+      { path: "/console", element: <Placeholder title="관리 화면 틀" /> },
+    ],
+  },
+]);
