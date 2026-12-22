@@ -11,7 +11,6 @@
 - 추가 기준: AI가 같은 실수를 2번 이상 했을 때만. 린터·포매터로 막을 수 있는 규칙은 넣지 않는다.
 - 주간 회고 때 낡은 내용 정리. 100~150줄 유지.
 - AI 도구·IDE는 각자 자유. 런타임·패키지 매니저·lockfile·린터/포매터 설정·이 파일은 통일. 개인 IDE·AI 로컬 설정은 `.gitignore`.
-- 코딩 스탠다드(포매터·핵심 규칙): [docs/conventions/code.md](docs/conventions/code.md)
 - **보안(Public 레포):** 시크릿·API 키·`.env` 파일은 절대 커밋하지 않는다 (키 목록 예시는 `.env.example`만).
 
 ## Project
@@ -68,6 +67,7 @@
 - 이슈·기능 1개, 300~500줄 이내. 작성자 제외 1명 이상 승인 후 squash merge.
 - 요청 범위 밖 파일 수정·리팩터링을 섞지 않는다. 테스트를 삭제·스킵해 통과시키지 않는다.
 - 작성자가 모든 변경 코드(AI 생성 포함)를 설명할 수 없으면 머지하지 않는다.
+- 코딩 스탠다드(포매터·핵심 규칙): [docs/conventions/code.md](docs/conventions/code.md)
 - 상세: [docs/conventions/pr.md](docs/conventions/pr.md) / 템플릿: [.github/pull_request_template.md](.github/pull_request_template.md)
 
 ## 6. 코드와 문서를 같이 고친다
