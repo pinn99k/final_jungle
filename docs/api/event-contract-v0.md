@@ -158,7 +158,7 @@
   - 성공: `{"success": true, "data": {}, "error": null}`
   - 실패: `{"success": false, "data": null, "error": {"code": "OUT_OF_STOCK", "message": "재고가 부족합니다."}}`
 - **최소 공통 에러 코드:** `400 VALIDATION_ERROR` · `401 UNAUTHORIZED` · `403 FORBIDDEN` · `404 NOT_FOUND` · `409 OUT_OF_STOCK | DUPLICATE_PAYMENT | IDEMPOTENCY_KEY_REUSED | INVALID_STATE` · `500 INTERNAL_ERROR` · `503 RETRY_LATER`
-- **중복 방지 헤더:** 주문·결제 등 비멱등 변경 요청에는 `Idempotency-Key` (UUID) 헤더를 포함한다. T13 제안(#84)에 맞춰 아래처럼 응답한다.
+- **중복 방지 헤더:** 주문·결제 등 비멱등 변경 요청에는 `Idempotency-Key` (UUID) 헤더를 포함한다. [ADR-0013](../adr/0013-limited-deal-concurrency.md)에 맞춰 아래처럼 응답한다.
   - 같은 키 + 같은 내용: 오류가 아니라 **기존 주문을 성공으로** 응답한다.
   - 같은 키 + 다른 상품·수량: `409 IDEMPOTENCY_KEY_REUSED`.
   - 이미 결제된 주문을 다른 키로 또 결제: `409 DUPLICATE_PAYMENT`.
