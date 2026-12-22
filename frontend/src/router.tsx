@@ -3,6 +3,7 @@ import { Placeholder } from "./components/Placeholder";
 import { ConsoleLayout } from "./layouts/ConsoleLayout";
 import { LiveLayout } from "./layouts/LiveLayout";
 import { ShopLayout } from "./layouts/ShopLayout";
+import { AdminLivePage } from "./pages/AdminLivePage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { OrderPage } from "./pages/OrderPage";
@@ -52,7 +53,7 @@ export const router = createBrowserRouter([
           Component: (await import("./pages/StudioPage")).StudioPage,
         }),
       },
-      { path: "/admin/live", element: <Placeholder title="실시간 관제" /> },
+      { path: "/admin/live", element: <AdminLivePage /> },
     ],
   },
   {

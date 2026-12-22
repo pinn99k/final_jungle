@@ -1,4 +1,5 @@
 import type { Broadcast } from "./broadcasts";
+import type { LatestWarning } from "./monitor";
 import type { Order } from "./orders";
 import type { Product } from "./products";
 
@@ -156,3 +157,17 @@ export const sampleOrders: Order[] = [
     corrections: [],
   },
 ];
+
+/** 방송 번호별 최근 경고 */
+export const sampleLatestWarnings: Record<number, LatestWarning | undefined> = {
+  42: {
+    reason: "의약품 오인 표현 · 식약처 기준",
+    quote: "여드름 치료에 좋아요",
+    at: "2026-12-28T19:42:00+09:00",
+  },
+  44: {
+    reason: "상품 정보와 다름 · 상품 DB 기준",
+    quote: "전 색상 자외선 차단 돼요",
+    at: "2026-12-28T19:31:00+09:00",
+  },
+};
