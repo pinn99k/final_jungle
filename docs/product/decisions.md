@@ -68,7 +68,7 @@
 |---|---|---|---|---|---|
 | **T19** | **서버 배치 · 배포(CI/CD) 구조** | EC2 분리 구성(#1 웹/Spring · #2 AI/STT · #3 모니터링 vs 2대), DB·Redis 배치, 도메인·HTTPS(`wss://`), `paths` 기반 자동 배포 | T01, T11 | [0009](../adr/0009-infra-deployment-topology.md) | `제안` ([ADR-0009](../adr/0009-infra-deployment-topology.md)): CPU EC2 3대 역할 분리(단계 기동) · RDS(PG) · Redis · 단일 도메인 ALB/ACM(`wss://`) · `paths` CI/CD |
 | **T20** | **대규모 채팅·경고 중계 아키텍처** | 단일 Spring STOMP vs 다중 인스턴스 + Redis Pub/Sub(또는 Streams) 팬아웃, 동시 연결 목표치 통일(`5,000명` vs `1만 명`) | T19 | ADR | `TODO` |
-| **T21** | **부하 테스트 & 핵심 증명 기준 통일** *(민기·도영 공동)* | 핵심 증명 수치 단일화(가상 구독·채팅 동시 접속·한정 딜·50만 상품·Mock 전사 다채널), k6 + Prometheus/Grafana 구성 | P22, T01, T20 | ADR | `TODO` |
+| **T21** | **부하 테스트 & 핵심 증명 기준 통일** *(민기·도영 공동)* | 핵심 증명 수치 단일화(가상 구독·채팅 동시 접속·한정 딜·50만 상품·Mock 전사 다채널), k6 + Prometheus/Grafana 구성 | P22, T01, T20 | [0011](../adr/0011-load-test-and-observability.md) | `제안` ([ADR-0011](../adr/0011-load-test-and-observability.md)): k6 + Prometheus/Grafana(+ CloudWatch) · 핵심 증명 7대 지표 단일화(다채널 10채널 Mock · IVS 영상 부하 제외) |
 
 ---
 
