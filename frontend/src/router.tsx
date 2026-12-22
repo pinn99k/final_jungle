@@ -10,11 +10,14 @@ import { OrderPage } from "./pages/OrderPage";
 import { OrdersPage } from "./pages/OrdersPage";
 import { ProductPage } from "./pages/ProductPage";
 import { ProductsPage } from "./pages/ProductsPage";
+import { ApplicantsPage } from "./pages/console/ApplicantsPage";
 import { CompanyProductsPage } from "./pages/console/CompanyProductsPage";
+import { CompanyRequestsPage } from "./pages/console/CompanyRequestsPage";
 import { ConsoleHomePage } from "./pages/console/ConsoleHomePage";
 import { HostBroadcastsPage } from "./pages/console/HostBroadcastsPage";
 import { MarketPage } from "./pages/console/MarketPage";
 import { ProductNewPage } from "./pages/console/ProductNewPage";
+import { RequestNewPage } from "./pages/console/RequestNewPage";
 import { RequestPage } from "./pages/console/RequestPage";
 
 const loading = (
@@ -78,6 +81,9 @@ export const router = createBrowserRouter([
     children: [
       { path: "/console/company/products", element: <CompanyProductsPage /> },
       { path: "/console/company/products/new", element: <ProductNewPage /> },
+      { path: "/console/company/requests", element: <CompanyRequestsPage /> },
+      { path: "/console/company/requests/new", element: <RequestNewPage /> },
+      { path: "/console/company/requests/:id", element: <ApplicantsPage /> },
     ],
   },
 ]);

@@ -1,11 +1,11 @@
 import { Dialog } from "radix-ui";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { type BroadcastRequest, useApply } from "../api/requests";
 import { Button } from "./Button";
 import { DialogPanel } from "./DialogPanel";
+import { TextAreaField } from "./TextAreaField";
 
 export function ApplyDialog({ request }: { request: BroadcastRequest }) {
-  const id = useId();
   const [intro, setIntro] = useState("");
   const { mutate, isPending } = useApply(request.id);
   return (
@@ -24,19 +24,12 @@ export function ApplyDialog({ request }: { request: BroadcastRequest }) {
           }}
           className="flex flex-col gap-4"
         >
-          <div className="flex flex-col gap-2">
-            <label htmlFor={id} className="text-sm font-medium">
-              자기소개
-            </label>
-            <textarea
-              id={id}
-              rows={4}
-              value={intro}
-              onChange={(event) => setIntro(event.target.value)}
-              placeholder="최근 화장품 방송 경력을 적어 주세요."
-              className="border border-gray-200 bg-white p-4 text-base"
-            />
-          </div>
+          <TextAreaField
+            label="자기소개"
+            value={intro}
+            onChange={(event) => setIntro(event.target.value)}
+            placeholder="최근 화장품 방송 경력을 적어 주세요."
+          />
           <div className="grid grid-cols-2 gap-2">
             <Dialog.Close asChild>
               <Button variant="secondary">돌아가기</Button>

@@ -10,7 +10,7 @@ const roles = [
   {
     to: "/console/company/products",
     name: "기업",
-    text: "상품을 등록하고 관리해요.",
+    text: "상품을 올리고 방송을 맡겨요.",
   },
 ];
 

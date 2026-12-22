@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { removeSampleBroadcast } from "./broadcasts";
+import { addSampleBroadcast, removeSampleBroadcast } from "./broadcasts";
 import { ApiError } from "./client";
 import { isSample } from "./isSample";
 import type { Product } from "./products";
 import { sampleRequests } from "./sampleRequests";
-import { sampleHost } from "./sampleUser";
+import { sampleCompany, sampleHost } from "./sampleUser";
 
 export type Applicant = { host: string; intro: string };
 
@@ -57,9 +57,48 @@ export function useApply(id: number) {
   });
 }
 
+export type NewRequest = Omit<
+  BroadcastRequest,
+  "id" | "company" | "applicants" | "confirmed"
+>;
+
+export function useCreateRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (request: NewRequest) => {
+      const id = Math.max(...requests.map((item) => item.id)) + 1;
+      requests = [
+        { ...request, id, company: sampleCompany, applicants: [] },
+        ...requests,
+      ];
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["requests"] }),
+  });
+}
+
+/** 기업이 지원자 한 명을 선정한다. 시간이 겹치면 막힌다(plan.md 4.1). */
+export function useSelectHost(request: BroadcastRequest) {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: async (host: string) => {
+      const { id, title, company, startsAt, minutes, products } = request;
+      const broadcastId = addSampleBroadcast({
+        title,
+        company,
+        host,
+        startsAt,
+        minutes,
+        products: products.map((item) => ({ ...item, remaining: null })),
+      });
+      changeRequest(id, () => ({ confirmed: { host, broadcastId } }));
+    },
+    onSuccess: refresh,
+  });
+}
+
 /** 선정된 쇼호스트가 방송 전에 취소한다. 의뢰는 다시 모집 중이 된다(plan.md 4.1). */
 export function useCancelConfirmed() {
-  const queryClient = useQueryClient();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: async ({ id, confirmed }: BroadcastRequest) => {
       if (!confirmed) return;
@@ -69,12 +108,18 @@ export function useCancelConfirmed() {
       }));
       removeSampleBroadcast(confirmed.broadcastId);
     },
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["requests"] }),
-        queryClient.invalidateQueries({ queryKey: ["broadcasts"] }),
-      ]),
+    onSuccess: refresh,
   });
+}
+
+// 선정과 취소는 의뢰와 방송을 함께 바꾼다.
+function useRefresh() {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["requests"] }),
+      queryClient.invalidateQueries({ queryKey: ["broadcasts"] }),
+    ]);
 }
 
 function changeRequest(

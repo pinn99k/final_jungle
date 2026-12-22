@@ -15,7 +15,10 @@ const roles = {
   },
   company: {
     name: "기업",
-    menus: [{ to: "/console/company/products", label: "상품 관리" }],
+    menus: [
+      { to: "/console/company/products", label: "상품 관리" },
+      { to: "/console/company/requests", label: "방송 의뢰" },
+    ],
   },
 };
 
@@ -84,6 +87,13 @@ function SideMenu({ role, onMove }: { role: Role; onMove?: () => void }) {
           </NavLink>
         ))}
       </nav>
+      {/* 로그인(#95)이 생기면 뺀다. */}
+      <Link
+        to="/console"
+        className="flex min-h-11 items-center px-3 text-sm text-gray-500"
+      >
+        역할 바꾸기
+      </Link>
     </div>
   );
 }
