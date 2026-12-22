@@ -13,6 +13,7 @@ jobs:
       backend: ${{ steps.diff.outputs.backend }}
       frontend: ${{ steps.diff.outputs.frontend }}
       ai: ${{ steps.diff.outputs.ai }}
+      infra: ${{ steps.diff.outputs.infra }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -31,8 +32,9 @@ jobs:
           }
           {
             echo "backend=$(has backend '^(backend/|\.github/workflows/ci\.yml)')"
-            echo "frontend=$(has frontend '^(frontend/|\.github/workflows/ci\.yml)')"
+            echo "frontend=$(has frontend '^(frontend/|infra/nginx/|\.github/workflows/ci\.yml)')"
             echo "ai=$(has ai-engine '^(ai-engine/|\.github/workflows/ci\.yml)')"
+            echo "infra=$(has infra '^(infra/|\.github/workflows/(ci|deploy)\.yml)')"
           } >> "$GITHUB_OUTPUT"
 
   backend:
@@ -88,9 +90,29 @@ jobs:
       - run: ruff format --check .
       - run: python -m unittest discover -s tests
 
+  infra:
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate Docker Compose configs
+        run: |
+          docker compose -f infra/docker-compose.yml config -q
+          docker compose -f infra/docker-compose.app.yml config -q
+          docker compose -f infra/docker-compose.ai.yml config -q
+      - name: Check deploy shell script syntax
+        run: bash -n infra/scripts/ssm-deploy.sh
+      - name: Enforce ADR-0005 ai-engine DB isolation
+        run: |
+          if grep -v '^[[:space:]]*#' infra/docker-compose.ai.yml | grep -qiE 'POSTGRES|DATASOURCE|DB_HOST|DB_PASSWORD'; then
+            echo "ADR-0005 violation: ai-engine must not have PostgreSQL connection config" >&2
+            exit 1
+          fi
+
   ci-gate:
     if: always()
-    needs: [changes, backend, frontend, ai-engine]
+    needs: [changes, backend, frontend, ai-engine, infra]
     runs-on: ubuntu-latest
     steps:
       - env:

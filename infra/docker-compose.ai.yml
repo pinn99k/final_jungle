@@ -1,0 +1,42 @@
+# EC2 #2 (AI / STT) 운영용 Docker Compose (ADR-0005, ADR-0009)
+# - 경계: ai-engine은 PostgreSQL(RDS)에 직접 접속하지 않는다 (ElastiCache Redis만 연동)
+# - 리소스 상한을 적용해 AI 추론 OOM 시 호스트 및 추후 분리될 stt-bridge 영향을 차단한다
+# - 추후 T02/T05 구현 시 stt-bridge를 별도 서비스 컨테이너로 분리한다
+name: tcomuse-ai
+
+services:
+  ai-engine:
+    image: ${ECR_REGISTRY:-local}/tcomuse-ai-engine:${AI_ENGINE_IMAGE_TAG:-latest}
+    container_name: tcomuse-ai-engine
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      TZ: Asia/Seoul
+      AI_ENGINE_PORT: 8000
+      REDIS_HOST: ${REDIS_HOST:-}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_SSL_ENABLED: ${REDIS_SSL_ENABLED:-false}
+      AWS_REGION: ${AWS_REGION:-ap-northeast-2}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      STT_API_KEY: ${STT_API_KEY:-}
+    mem_limit: 2560m
+    cpus: 1.5
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/stt-health', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s

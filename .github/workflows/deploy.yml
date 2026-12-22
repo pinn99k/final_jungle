@@ -1,0 +1,213 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "배포할 서비스 선택"
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - frontend
+          - backend
+          - ai-engine
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'ap-northeast-2' }}
+
+jobs:
+  changes:
+    # AWS 리소스·OIDC Role 세팅 완료 후 Repository Variable `DEPLOY_ENABLED=true`를 설정하면 자동 배포 활성화
+    if: github.event_name == 'workflow_dispatch' || vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.diff.outputs.frontend }}
+      backend: ${{ steps.diff.outputs.backend }}
+      ai: ${{ steps.diff.outputs.ai }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TARGET: ${{ inputs.target }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            {
+              echo "frontend=$([ "$TARGET" = "all" ] || [ "$TARGET" = "frontend" ] && echo true || echo false)"
+              echo "backend=$([ "$TARGET" = "all" ] || [ "$TARGET" = "backend" ] && echo true || echo false)"
+              echo "ai=$([ "$TARGET" = "all" ] || [ "$TARGET" = "ai-engine" ] && echo true || echo false)"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            files=$(git diff --name-only HEAD~1 HEAD || true)
+          else
+            files=$(git diff --name-only "$BEFORE" "$SHA")
+          fi
+
+          has() {
+            if grep -qE "$1" <<<"$files"; then
+              echo true
+            else
+              echo false
+            fi
+          }
+
+          {
+            echo "frontend=$(has '^(frontend/|infra/nginx/|infra/docker-compose\.app\.yml)')"
+            echo "backend=$(has '^(backend/|infra/docker-compose\.app\.yml)')"
+            echo "ai=$(has '^(ai-engine/|infra/docker-compose\.ai\.yml)')"
+          } >> "$GITHUB_OUTPUT"
+
+  deploy-frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: frontend/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/tcomuse-frontend:${{ github.sha }}
+            ${{ steps.login-ecr.outputs.registry }}/tcomuse-frontend:latest
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+      - name: Deploy frontend via SSM
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          TARGET_ROLE: app
+          SERVICE_NAME: frontend
+          TAG_VAR: FRONTEND_IMAGE_TAG
+          IMAGE_TAG: ${{ github.sha }}
+          COMPOSE_FILE: infra/docker-compose.app.yml
+          HEALTHCHECK_CMD: curl -fsS http://127.0.0.1:80/health >/dev/null
+        run: bash infra/scripts/ssm-deploy.sh
+
+  deploy-backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: backend
+          file: backend/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/tcomuse-backend:${{ github.sha }}
+            ${{ steps.login-ecr.outputs.registry }}/tcomuse-backend:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Deploy backend via SSM
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          TARGET_ROLE: app
+          SERVICE_NAME: backend
+          TAG_VAR: BACKEND_IMAGE_TAG
+          IMAGE_TAG: ${{ github.sha }}
+          COMPOSE_FILE: infra/docker-compose.app.yml
+          HEALTHCHECK_CMD: curl -fsS http://127.0.0.1:8080/api/health >/dev/null && curl -fsS http://127.0.0.1:8081/actuator/health | grep -q UP
+        run: bash infra/scripts/ssm-deploy.sh
+
+  deploy-ai:
+    needs: changes
+    if: needs.changes.outputs.ai == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: ai-engine
+          file: ai-engine/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/tcomuse-ai-engine:${{ github.sha }}
+            ${{ steps.login-ecr.outputs.registry }}/tcomuse-ai-engine:latest
+          cache-from: type=gha,scope=ai-engine
+          cache-to: type=gha,mode=max,scope=ai-engine
+      - name: Deploy ai-engine via SSM
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          TARGET_ROLE: ai
+          SERVICE_NAME: ai-engine
+          TAG_VAR: AI_ENGINE_IMAGE_TAG
+          IMAGE_TAG: ${{ github.sha }}
+          COMPOSE_FILE: infra/docker-compose.ai.yml
+          HEALTHCHECK_CMD: curl -fsS http://127.0.0.1:8000/stt-health >/dev/null
+        run: bash infra/scripts/ssm-deploy.sh
+
+  smoke-check:
+    needs: [changes, deploy-frontend, deploy-backend, deploy-ai]
+    if: >-
+      always() &&
+      vars.SERVICE_DOMAIN != '' &&
+      !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled') &&
+      (
+        needs.changes.outputs.frontend == 'true' ||
+        needs.changes.outputs.backend == 'true' ||
+        needs.changes.outputs.ai == 'true'
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify ALB HTTPS endpoints
+        env:
+          SERVICE_DOMAIN: ${{ vars.SERVICE_DOMAIN }}
+          CHECK_FRONTEND: ${{ needs.changes.outputs.frontend }}
+          CHECK_BACKEND: ${{ needs.changes.outputs.backend }}
+          CHECK_AI: ${{ needs.changes.outputs.ai }}
+        run: |
+          if [ "$CHECK_FRONTEND" = "true" ]; then
+            curl -fsS --retry 5 --retry-delay 3 "https://${SERVICE_DOMAIN}/health"
+          fi
+          if [ "$CHECK_BACKEND" = "true" ]; then
+            curl -fsS --retry 5 --retry-delay 3 "https://${SERVICE_DOMAIN}/api/health"
+          fi
+          if [ "$CHECK_AI" = "true" ]; then
+            curl -fsS --retry 5 --retry-delay 3 "https://${SERVICE_DOMAIN}/stt-health"
+          fi
