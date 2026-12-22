@@ -79,7 +79,7 @@
 |---|---|---|---|---|---|
 | **T11** | **기술 스택 · 폴더 구조 · 앱 경계** | `frontend/`(React+TS+Vite), `backend/`(Spring Boot 3/Java 21), `ai-engine/`(Python), PostgreSQL, Redis 확정 및 `AGENTS.md` 폴더 소유권·린터 규칙 반영 | P04 | ADR | [ADR-0005](../adr/0005-tech-stack-and-repo-layout.md) 제안 |
 | **T16** | **위반 점수식 · 사건 임계치** *(도영 공동)* | P09 확정 유형별 가중치(6종 분리 제안 검토), 사건 자동 생성 임계치, 집계 단위(방송당 vs 쇼호스트 누적) | P09, P10, P21 | ADR | `TODO` |
-| **T18** | **REST · STOMP · Redis Streams 계약 고정** | `docs/api/` 정본 신규 작성: 4역할·경량 외주 마켓 반영, **발화 시각(`spokenAt`)** 필드 추가(ADR-0002 정합성), P06 구매자 정정/미구매자 주의 이벤트 포맷 확정 | P04, P06, T04, T11 | ADR / API 정본 | `TODO` |
+| **T18** | **REST · STOMP · Redis Streams 계약 고정** | `docs/api/` 정본 신규 작성: 4역할·경량 외주 마켓 반영, **발화 시각(`spokenAt`)** 필드 추가(ADR-0002 정합성), P06 구매자 정정/미구매자 주의 이벤트 포맷 확정 | P04, P06, T04, T11 | ADR / API 정본 | [event-contract-v0.md](../api/event-contract-v0.md) 초안 제안 |
 
 ---
 
