@@ -60,7 +60,7 @@
 | `frontend/` | **React + TypeScript + Vite** (SPA) | 프론트 뼈대(민구), 세부 라이브러리·토큰·3셸은 `#66` |
 | `backend/` | **Java 21 · Spring Boot 3.5.x · Gradle(Kotlin DSL) · Spring Data JPA** *(성능 쿼리는 `@Query`/SQL 혼합)* | 커머스 · 라이브 · 경량 외주 마켓 · 관리 엔진(판정 결과 수신·경고/주의·정정 전파·감사 로그). 내부 패키지 세부는 백엔드 스캐폴드 시 합의 |
 | `ai-engine/` | **Python** | **STT 수신·발화 청킹 + 1·2·3단계 판정 파이프라인(1단계 규칙 엔진 포함)**. 세부 프레임워크·도구는 도영 확정 |
-| `infra/` | 앱별 독립 Docker 컨테이너 + 로컬 `docker-compose.yml` | 로컬 PG(`pg_trgm`)·Redis 통일. EC2 2대 물리 배치·CI/CD는 우진 `#60` |
+| `infra/` | 앱별 독립 Docker 컨테이너 + 로컬 `docker-compose.yml` | 로컬 PG(`pg_trgm`)·Redis 통일. EC2 물리 배치·CI/CD는 우진 `#60` |
 | 데이터 · 통신 | **PostgreSQL + Redis** | `ai-engine` PostgreSQL 직접 접속 금지. 앱 간 이벤트·STOMP 계약은 `#59 (T18)` |
 
 ```text
