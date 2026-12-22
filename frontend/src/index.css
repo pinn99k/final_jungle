@@ -30,6 +30,8 @@
   --color-dark-muted: #8a8f98;
   --color-dark-warning: #fbbf24;
   --color-dark-warning-soft: #3a2e12;
+  --color-dark-danger: #f87171;
+  --color-dark-danger-soft: #3a1d1f;
   --color-dark-success: #4ade80;
   --color-dark-success-soft: #16301f;
 }
