@@ -11,6 +11,7 @@
 - 추가 기준: AI가 같은 실수를 2번 이상 했을 때만. 린터·포매터로 막을 수 있는 규칙은 넣지 않는다.
 - 주간 회고 때 낡은 내용 정리. 100~150줄 유지.
 - AI 도구·IDE는 각자 자유. 런타임·패키지 매니저·lockfile·린터/포매터 설정·이 파일은 통일. 개인 IDE·AI 로컬 설정은 `.gitignore`.
+- 코딩 스탠다드(포매터·핵심 규칙): [docs/conventions/code.md](docs/conventions/code.md)
 - **보안(Public 레포):** 시크릿·API 키·`.env` 파일은 절대 커밋하지 않는다 (키 목록 예시는 `.env.example`만).
 
 ## Project
@@ -36,7 +37,7 @@
 | docs/architecture/ | 전체 그림, 흐름, 지연 예산 |
 | docs/api/ | 앱 사이 계약 (엔드포인트, 이벤트 형식) |
 | docs/adr/ | 되돌리기 비싼 결정 기록 |
-| docs/conventions/ | 브랜치·커밋·PR 규칙 |
+| docs/conventions/ | 브랜치·커밋·PR·코딩 스탠다드 |
 | docs/디자인/ | 와이어프레임·UI 디자인 체크리스트 |
 
 - `docs/일정관리.md`는 GitHub Actions 달력 워크플로우가 직접 갱신하므로 경로를 유지한다.
