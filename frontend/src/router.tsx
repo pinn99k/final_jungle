@@ -6,6 +6,7 @@ import { ShopLayout } from "./layouts/ShopLayout";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { OrderPage } from "./pages/OrderPage";
+import { OrdersPage } from "./pages/OrdersPage";
 import { ProductPage } from "./pages/ProductPage";
 
 const loading = (
@@ -22,6 +23,7 @@ export const router = createBrowserRouter([
       { path: "/", element: <HomePage /> },
       { path: "/login", element: <LoginPage /> },
       { path: "/products/:id", element: <ProductPage /> },
+      { path: "/orders", element: <OrdersPage /> },
       { path: "/orders/:id", element: <OrderPage /> },
       { path: "*", element: <Placeholder title="없는 주소예요" /> },
     ],

@@ -1,17 +1,18 @@
-import { Check } from "lucide-react";
 import { Link } from "react-router";
-import type { BroadcastProduct } from "../api/broadcasts";
+import type { Broadcast, BroadcastProduct } from "../api/broadcasts";
 import { BuySheet } from "../components/BuySheet";
 import { Price } from "../components/Price";
 import { ProductImage } from "../components/ProductImage";
 import type { LivePhase } from "./phase";
-import { useLiveStore } from "./store";
 
-type Props = { product: BroadcastProduct; phase: LivePhase };
+type Props = {
+  broadcast: Broadcast;
+  product: BroadcastProduct;
+  phase: LivePhase;
+  purchased: boolean;
+};
 
-export function ProductBar({ product, phase }: Props) {
-  const purchased = useLiveStore((state) => state.purchased);
-  const markPurchased = useLiveStore((state) => state.markPurchased);
+export function ProductBar({ broadcast, product, phase, purchased }: Props) {
   const onAir = phase === "live" || phase === "lost";
   return (
     <section
@@ -28,16 +29,13 @@ export function ProductBar({ product, phase }: Props) {
           </p>
         )}
       </div>
-      {purchased ? (
-        <p className="flex shrink-0 items-center gap-1 font-bold text-success">
-          <Check size={20} aria-hidden /> 구매함
-        </p>
-      ) : onAir ? (
+      {onAir ? (
         <BuySheet
           product={product}
           remaining={product.remaining}
           disabled={phase === "lost"}
-          onPaid={markPurchased}
+          broadcast={{ id: broadcast.id, title: broadcast.title }}
+          purchased={purchased}
         />
       ) : (
         <Link

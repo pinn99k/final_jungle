@@ -60,6 +60,26 @@ export function useUpdateBroadcast(id: string) {
   });
 }
 
+/** 예시 주문이 남은 수량을 바꾼다. 서버를 붙이면 서버가 알려 주므로 지운다. */
+export function changeSampleStock(
+  broadcastId: number,
+  productId: number,
+  change: number,
+) {
+  broadcasts = broadcasts.map((broadcast) =>
+    broadcast.id === broadcastId
+      ? {
+          ...broadcast,
+          products: broadcast.products.map((product) =>
+            product.id === productId && product.remaining !== null
+              ? { ...product, remaining: product.remaining + change }
+              : product,
+          ),
+        }
+      : broadcast,
+  );
+}
+
 export function featuredProduct(broadcast: Broadcast) {
   return broadcast.products.find(
     (product) => product.id === broadcast.featuredProductId,

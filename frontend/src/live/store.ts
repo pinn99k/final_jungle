@@ -31,11 +31,9 @@ type LiveState = {
   warnings: HostWarning[];
   /** 확인한 안내와 경고의 id. 같은 것이 다시 와도 또 띄우지 않는다. */
   confirmedIds: string[];
-  purchased: boolean;
   receive: (event: LiveEvent) => void;
   confirm: (id: string) => void;
   setConnected: (connected: boolean) => void;
-  markPurchased: () => void;
   reset: () => void;
 };
 
@@ -45,7 +43,6 @@ const empty = {
   alerts: [],
   warnings: [],
   confirmedIds: [],
-  purchased: false,
 };
 
 // 재연결 뒤 같은 것이 다시 와도 한 번만 보인다.
@@ -75,6 +72,5 @@ export const useLiveStore = create<LiveState>((set) => ({
       confirmedIds: [...state.confirmedIds, id],
     })),
   setConnected: (connected) => set({ connected }),
-  markPurchased: () => set({ purchased: true }),
   reset: () => set(empty),
 }));

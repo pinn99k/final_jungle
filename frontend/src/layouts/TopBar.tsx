@@ -2,6 +2,7 @@ import { Link, NavLink } from "react-router";
 
 const menus = [
   { to: "/", label: "홈" },
+  { to: "/orders", label: "내 주문" },
   { to: "/login", label: "로그인" },
 ];
 

@@ -1,5 +1,5 @@
-import type { Order } from "../pages/OrderPage";
 import type { Broadcast } from "./broadcasts";
+import type { Order } from "./orders";
 import type { Product } from "./products";
 
 export const sampleProducts: Product[] = [
@@ -36,26 +36,6 @@ export const sampleProducts: Product[] = [
     shape: "jar",
   },
 ];
-
-export const sampleOrder: Order = {
-  number: "20261222-0042",
-  status: "PAID",
-  product: sampleProducts[0],
-  quantity: 1,
-  broadcastTitle: "진정 토너 1+1, 오늘 방송에서만",
-  corrections: [
-    {
-      id: "a1",
-      message:
-        '방송 중 "피부 재생" 표현이 정정됐어요. 화장품에 쓸 수 없는 의약품 오인 표현이에요.',
-    },
-    {
-      id: "a2",
-      message:
-        '방송 중 "여드름 치료" 표현이 정정됐어요. 화장품에 쓸 수 없는 의약품 오인 표현이에요.',
-    },
-  ],
-};
 
 const [toner, serum, tint, cream] = sampleProducts;
 
@@ -128,5 +108,51 @@ export const sampleBroadcasts: Broadcast[] = [
     status: "ENDED",
     featuredProductId: 104,
     products: [{ ...cream, remaining: 8 }],
+  },
+];
+
+export const sampleCorrections: Order["corrections"] = [
+  {
+    id: "a1",
+    message:
+      '방송 중 "피부 재생" 표현이 정정됐어요. 화장품에 쓸 수 없는 의약품 오인 표현이에요.',
+  },
+  {
+    id: "a2",
+    message:
+      '방송 중 "여드름 치료" 표현이 정정됐어요. 화장품에 쓸 수 없는 의약품 오인 표현이에요.',
+  },
+];
+
+const pastBroadcast = { id: 41, title: "겨울철 수딩 크림 고르는 법" };
+
+export const sampleOrders: Order[] = [
+  {
+    id: 3,
+    number: "20261222-0003",
+    orderedAt: "2026-12-22T20:14:00+09:00",
+    status: "PAID",
+    product: cream,
+    quantity: 1,
+    broadcast: pastBroadcast,
+    corrections: sampleCorrections,
+  },
+  {
+    id: 2,
+    number: "20261220-0002",
+    orderedAt: "2026-12-20T11:32:00+09:00",
+    status: "PAID",
+    product: tint,
+    quantity: 2,
+    corrections: [],
+  },
+  {
+    id: 1,
+    number: "20261218-0001",
+    orderedAt: "2026-12-18T21:05:00+09:00",
+    status: "CANCELLED",
+    product: serum,
+    quantity: 1,
+    corrections: [],
   },
 ];

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Link, useParams } from "react-router";
 import { featuredProduct, useBroadcast } from "../api/broadcasts";
 import { isSample } from "../api/isSample";
+import { usePaidOrders } from "../api/orders";
 import { sampleEvents, sampleLostBroadcastId } from "../api/sample";
 import { LiveBadge } from "../components/LiveBadge";
 import { ChatPanel } from "../live/ChatPanel";
@@ -23,6 +24,7 @@ export function LivePage() {
   const connected = useLiveStore((state) => state.connected);
   const phase = livePhase(broadcast?.status ?? "LIVE", connected);
   const product = broadcast && featuredProduct(broadcast);
+  const paidOrders = usePaidOrders(id);
 
   // 실시간 연결(#94)을 붙이면 이 자리를 바꾼다.
   const status = broadcast?.status;
@@ -58,8 +60,19 @@ export function LivePage() {
             </div>
           </div>
         )}
-        <ViewerNotice />
-        {product && <ProductBar product={product} phase={phase} />}
+        <ViewerNotice purchased={paidOrders.length > 0} />
+        {product && (
+          <ProductBar
+            // 소개 상품이 바뀌면 열려 있던 구매 창을 새로 시작한다
+            key={product.id}
+            broadcast={broadcast}
+            product={product}
+            phase={phase}
+            purchased={paidOrders.some(
+              (order) => order.product.id === product.id,
+            )}
+          />
+        )}
       </div>
       <div className="flex min-h-48 flex-1 lg:min-h-0 lg:w-[360px] lg:flex-none">
         <ChatPanel

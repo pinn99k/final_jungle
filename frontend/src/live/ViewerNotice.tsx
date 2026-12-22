@@ -8,9 +8,8 @@ const tones = {
 
 // 같은 안내라도 구매한 사람에게는 정정, 아직 안 산 사람에게는 주의로 보인다.
 // 최근 안내부터 보여 주고, 확인을 누르면 그 전 안내가 나온다.
-export function ViewerNotice() {
+export function ViewerNotice({ purchased }: { purchased: boolean }) {
   const alerts = useLiveStore((state) => state.alerts);
-  const purchased = useLiveStore((state) => state.purchased);
   const confirm = useLiveStore((state) => state.confirm);
   const alert = alerts.at(-1);
   if (!alert) return null;

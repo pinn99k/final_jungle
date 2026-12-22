@@ -1,40 +1,27 @@
-import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useParams } from "react-router";
 import { isSample } from "../api/isSample";
-import type { Product } from "../api/products";
-import { sampleOrder } from "../api/sampleShop";
+import { type Order, useCancelOrder, useOrder } from "../api/orders";
 import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Placeholder } from "../components/Placeholder";
 import { ProductImage } from "../components/ProductImage";
+import { dateTime } from "../components/dateTime";
+import { orderStatusLabels } from "../components/orderStatus";
 import { won } from "../components/won";
 
-export type Order = {
-  number: string;
-  status: keyof typeof statusLabels;
-  product: Product;
-  quantity: number;
-  broadcastTitle: string;
-  corrections: { id: string; message: string }[];
-};
-
-// 주문 상태 3개는 ADR-0016을 따른다.
-const statusLabels = {
-  PENDING_PAYMENT: "결제 확인 중",
-  PAID: "결제 완료",
-  CANCELLED: "주문 취소됨",
-};
-
-// 주문 조회·취소 API(#97)를 붙이기 전에는 예시 실행에서만 내용이 보인다.
 export function OrderPage() {
-  const [order, setOrder] = useState(sampleOrder);
+  const { id = "" } = useParams();
+  const { data: order, error } = useOrder(id);
+  const { mutate: cancel } = useCancelOrder(id);
   if (!isSample) return <Placeholder title="주문 상세" />;
-  return (
-    <OrderDetail
-      order={order}
-      onCancel={() => setOrder({ ...order, status: "CANCELLED" })}
-    />
-  );
+  if (error) {
+    return (
+      <p role="alert" className="p-4">
+        {error.message}
+      </p>
+    );
+  }
+  return order && <OrderDetail order={order} onCancel={() => cancel()} />;
 }
 
 type Props = { order: Order; onCancel: () => void };
@@ -45,12 +32,14 @@ function OrderDetail({ order, onCancel }: Props) {
     <article className="mx-auto flex max-w-[800px] flex-col gap-8 p-4 lg:py-16">
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">주문 상세</h1>
-        <p className="text-sm text-gray-500 tabular-nums">{order.number}</p>
+        <p className="text-sm text-gray-500 tabular-nums">
+          {dateTime(order.orderedAt)} · {order.number}
+        </p>
       </header>
 
       <section className="flex flex-col gap-4 border border-gray-200 p-5">
         <p role="status" className="font-bold text-brand-600">
-          {statusLabels[order.status]}
+          {orderStatusLabels[order.status]}
         </p>
         <div className="flex items-center gap-4">
           <ProductImage product={product} className="size-16" />
@@ -61,9 +50,11 @@ function OrderDetail({ order, onCancel }: Props) {
             >
               {product.name}
             </Link>
-            <p className="text-[13px] text-gray-500">
-              {order.broadcastTitle} 방송에서 구매
-            </p>
+            {order.broadcast && (
+              <p className="text-[13px] text-gray-500">
+                {order.broadcast.title} 방송에서 구매
+              </p>
+            )}
           </div>
         </div>
         <dl className="grid grid-cols-[1fr_auto] gap-2 border-t border-gray-200 pt-4 text-sm">
