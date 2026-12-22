@@ -6,7 +6,7 @@ type Props = { product: Product; dark?: boolean };
 export function Price({ product, dark = false }: Props) {
   const rate = Math.round((1 - product.price / product.listPrice) * 100);
   return (
-    <p className="flex items-baseline gap-2 font-bold tabular-nums">
+    <p className="flex flex-wrap items-baseline gap-x-2 font-bold tabular-nums">
       {rate > 0 && (
         <span className={dark ? "text-brand-400" : "text-brand-600"}>
           {rate}%

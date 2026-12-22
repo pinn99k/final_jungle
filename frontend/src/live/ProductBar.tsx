@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { BroadcastProduct } from "../api/broadcasts";
 import { BuySheet } from "../components/BuySheet";
 import { Price } from "../components/Price";
+import { ProductImage } from "../components/ProductImage";
 import type { LivePhase } from "./phase";
 import { useLiveStore } from "./store";
 
@@ -15,9 +16,10 @@ export function ProductBar({ product, phase }: Props) {
   return (
     <section
       aria-label="소개 상품"
-      className="flex items-center justify-between gap-4 bg-white p-4 text-gray-900"
+      className="flex items-center gap-3 bg-white p-4 text-gray-900"
     >
-      <div className="flex min-w-0 flex-col gap-1">
+      <ProductImage product={product} className="size-14 lg:size-18" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="truncate text-sm">{product.name}</p>
         <Price product={product} />
         {product.remaining !== null && (

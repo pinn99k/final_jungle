@@ -9,6 +9,7 @@ export const sampleProducts: Product[] = [
     name: "수분 진정 토너 200ml 1+1",
     price: 15600,
     listPrice: 25200,
+    shape: "bottle",
   },
   {
     id: 102,
@@ -16,6 +17,7 @@ export const sampleProducts: Product[] = [
     name: "촉촉 히알루론산 세럼 50ml",
     price: 13900,
     listPrice: 23500,
+    shape: "dropper",
   },
   {
     id: 103,
@@ -23,6 +25,7 @@ export const sampleProducts: Product[] = [
     name: "물빛 틴트 04 자몽",
     price: 9100,
     listPrice: 13000,
+    shape: "tube",
   },
   {
     id: 104,
@@ -30,6 +33,7 @@ export const sampleProducts: Product[] = [
     name: "어성초 수딩 크림 100ml",
     price: 18800,
     listPrice: 29000,
+    shape: "jar",
   },
 ];
 

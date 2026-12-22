@@ -1,5 +1,6 @@
 import type { Broadcast } from "../api/broadcasts";
 import { Price } from "../components/Price";
+import { ProductImage } from "../components/ProductImage";
 
 type Props = {
   broadcast: Broadcast;
@@ -17,9 +18,10 @@ export function ProductQueue({ broadcast, onFeature }: Props) {
           <li
             key={product.id}
             aria-current={featured}
-            className={`flex items-center justify-between gap-4 border p-4 ${featured ? "border-brand-400" : "border-dark-line"}`}
+            className={`flex items-center gap-4 border p-4 ${featured ? "border-brand-400" : "border-dark-line"}`}
           >
-            <div className="flex min-w-0 flex-col gap-1">
+            <ProductImage product={product} className="size-14" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
               <p className="text-[13px] text-dark-muted">{product.brand}</p>
               <p className="truncate text-sm">{product.name}</p>
               <div className="flex flex-wrap items-baseline gap-x-3">

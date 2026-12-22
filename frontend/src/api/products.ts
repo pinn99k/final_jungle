@@ -9,6 +9,8 @@ export type Product = {
   name: string;
   price: number;
   listPrice: number;
+  /** 예시 상품 그림의 용기 모양 */
+  shape?: "bottle" | "dropper" | "tube" | "jar";
 };
 
 // `npm run dev:sample`이면 백엔드 없이 예시 값을 쓴다. 배포 빌드에는 해당하지 않는다.

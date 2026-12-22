@@ -6,6 +6,7 @@ import { sampleOrder } from "../api/sampleShop";
 import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Placeholder } from "../components/Placeholder";
+import { ProductImage } from "../components/ProductImage";
 import { won } from "../components/won";
 
 export type Order = {
@@ -52,9 +53,12 @@ function OrderDetail({ order, onCancel }: Props) {
           {statusLabels[order.status]}
         </p>
         <div className="flex items-center gap-4">
-          <div className="size-16 shrink-0 bg-gray-100" />
+          <ProductImage product={product} className="size-16" />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <Link to={`/products/${product.id}`} className="font-medium">
+            <Link
+              to={`/products/${product.id}`}
+              className="flex min-h-11 items-center font-medium"
+            >
               {product.name}
             </Link>
             <p className="text-[13px] text-gray-500">
