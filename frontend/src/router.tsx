@@ -9,6 +9,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { OrderPage } from "./pages/OrderPage";
 import { OrdersPage } from "./pages/OrdersPage";
 import { ProductPage } from "./pages/ProductPage";
+import { ProductsPage } from "./pages/ProductsPage";
 
 const loading = (
   <p className="h-dvh bg-dark-bg p-4 text-dark-text">
@@ -23,6 +24,7 @@ export const router = createBrowserRouter([
     children: [
       { path: "/", element: <HomePage /> },
       { path: "/login", element: <LoginPage /> },
+      { path: "/products", element: <ProductsPage /> },
       { path: "/products/:id", element: <ProductPage /> },
       { path: "/orders", element: <OrdersPage /> },
       { path: "/orders/:id", element: <OrderPage /> },

@@ -80,6 +80,14 @@ export function changeSampleStock(
   );
 }
 
+/** 지금 방송에서 파는 상품. 같은 상품은 한 번만 나온다. */
+export function liveProducts(broadcasts: Broadcast[]) {
+  const products = broadcasts
+    .filter(({ status }) => status === "LIVE")
+    .flatMap((broadcast) => broadcast.products);
+  return [...new Map(products.map((item) => [item.id, item])).values()];
+}
+
 export function featuredProduct(broadcast: Broadcast) {
   return broadcast.products.find(
     (product) => product.id === broadcast.featuredProductId,
