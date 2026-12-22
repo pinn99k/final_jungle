@@ -120,7 +120,7 @@
 | STOMP 경로 | 방향 | 허용 권한 | 전달 이벤트 (`type`) |
 |---|---|---|---|
 | `/pub/broadcast/{id}/chat` | 클라 → 서버 | 로그인 사용자 + 채팅 제한 미해당 | 채팅 메시지 발송 |
-| `/sub/broadcast/{id}/chat` | 서버 → 방송 전체 | 방송 시청자 *(비로그인 허용 여부는 추후 확정)* | `CHAT_MESSAGE`, `CHAT_HIDDEN`, `CHAT_RESTORED` |
+| `/sub/broadcast/{id}/chat` | 서버 → 방송 전체 | 방송 시청자 *(비로그인도 읽기 허용, `#85`)* | `CHAT_MESSAGE`, `CHAT_HIDDEN`, `CHAT_RESTORED` |
 | `/sub/broadcast/{id}/deal` | 서버 → 방송 전체 | 방송 시청자 | `DEAL_STOCK_UPDATED`, `PRODUCT_CHANGED` |
 | `/sub/broadcast/{id}/alerts` | 서버 → 방송 전체 | 방송 시청자 | `VIEWER_ALERT`, `RESYNC_REQUIRED` |
 | `/user/queue/alerts` | 서버 → 본인 1명 | 로그인 본인 (방송 소유권 검증) | `HOST_WARNING`(해당 방송 쇼호스트 전용), `PURCHASE_CONFIRMED`, `RESYNC_REQUIRED` |
