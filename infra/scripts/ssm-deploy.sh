@@ -87,7 +87,8 @@ done
 
 if [ "\$ok" != "true" ]; then
   echo "Healthcheck failed for ${SERVICE_NAME}" >&2
-  docker logs --tail 50 "tcomuse-${SERVICE_NAME}" || true
+  # 이 출력은 Public 레포의 Actions 로그에 공개되므로 앱 로그를 싣지 않는다.
+  echo "Check on the instance via SSM Session Manager: docker logs --tail 50 tcomuse-${SERVICE_NAME}" >&2
   exit 1
 fi
 

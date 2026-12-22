@@ -23,6 +23,8 @@ permissions:
 concurrency:
   group: deploy-prod
   cancel-in-progress: false
+  # 기본값은 대기 실행을 1개만 남기고 취소한다. 각 실행은 자기 push의 변경분만 배포하므로 취소되면 그 서비스 배포가 누락된다.
+  queue: max
 
 env:
   AWS_REGION: ${{ vars.AWS_REGION || 'ap-northeast-2' }}

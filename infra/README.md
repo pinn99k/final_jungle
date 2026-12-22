@@ -93,13 +93,15 @@ IAM → 자격 증명 공급자 → 공급자 추가 → **OpenID Connect**:
       "Condition": {
         "StringEquals": {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": "repo:pinn99k/final_jungle:ref:refs/heads/main"
+          "token.actions.githubusercontent.com:sub": "repo:pinn99k@267234140/final_jungle@1499143478:ref:refs/heads/main"
         }
       }
     }
   ]
 }
 ```
+
+> `sub`에 숫자 ID가 들어가는 이유: 2026-07-15 이후 만든 레포는 GitHub이 [소유자·레포 ID를 붙인 형식](https://docs.github.com/en/actions/reference/security/oidc)으로 토큰을 발급합니다. ID 없는 옛 형식을 쓰면 `AssumeRoleWithWebIdentity`가 거부됩니다. 레포 이름을 바꾸거나 이전하면 이 값도 다시 확인합니다.
 
 **권한 정책 (인라인 정책 `tcomuse-github-deploy-policy`):**
 ```json
@@ -250,7 +252,7 @@ SPRING_PROFILES_ACTIVE=prod
 JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=70.0 -XX:+UseG1GC
 SPRING_DATASOURCE_URL=jdbc:postgresql://<RDS_ENDPOINT>:5432/tcomuse
 SPRING_DATASOURCE_USERNAME=tcomuse
-SPRING_DATASOURCE_PASSWORD=<RDS_PASSWORD>
+SPRING_DATASOURCE_PASSWORD='<RDS_PASSWORD>'
 REDIS_HOST=<ELASTICACHE_PRIMARY_ENDPOINT>
 REDIS_PORT=6379
 REDIS_PASSWORD=
@@ -269,6 +271,7 @@ AWS_REGION=ap-northeast-2
 LLM_API_KEY=
 STT_API_KEY=
 ```
+비밀번호·키는 작은따옴표로 감쌉니다. 따옴표가 없으면 Docker Compose가 값 안의 `$`를 변수로 바꿔 다른 비밀번호가 됩니다.
 작성 후 `chmod 600 /opt/tcomuse/.env` 실행.
 
 ---
