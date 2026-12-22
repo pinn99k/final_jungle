@@ -39,7 +39,6 @@
 | docs/conventions/ | 브랜치·커밋·PR 규칙 |
 | docs/디자인/ | 와이어프레임·UI 디자인 체크리스트 |
 
-- `docs/일정관리.md`는 GitHub Actions 달력 워크플로우가 직접 갱신하므로 경로를 유지한다.
 - 작업 전 관련 문서를 먼저 읽는다.
 - 문서와 코드가 다르면 멈추고 사람에게 묻는다. 임의로 한쪽에 맞추지 않는다.
 - 범위의 "제외" 목록 기능은 만들지 않는다.
@@ -68,6 +67,7 @@
 - 요청 범위 밖 파일 수정·리팩터링을 섞지 않는다. 테스트를 삭제·스킵해 통과시키지 않는다.
 - 작성자가 모든 변경 코드(AI 생성 포함)를 설명할 수 없으면 머지하지 않는다.
 - 상세: [docs/conventions/pr.md](docs/conventions/pr.md) / 템플릿: [.github/pull_request_template.md](.github/pull_request_template.md)
+- AI로 리뷰할 때는 [코드](docs/conventions/review-code.md)·[문서](docs/conventions/review-doc.md) 리뷰 템플릿을 채워 보고한다. 승인은 사람이 한다.
 
 ## 6. 코드와 문서를 같이 고친다
 같은 PR 안에서 고친다.

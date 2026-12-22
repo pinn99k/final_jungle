@@ -47,14 +47,14 @@ sh scripts/setup.sh
 로컬 검사는 설정을 안 한 사람에게는 동작하지 않으므로, GitHub에서도 막는다.
 - Settings → Rules → Rulesets (`main` 대상)
   - Require a pull request before merging, 작성자 제외 승인 1명 이상 (`require_last_push_approval`)
-  - 관리자 포함 우회 불가 (`bypass_actors` 없음; 단 자동 달력 봇용 Deploy Key 우회는 예외 검토)
+  - 관리자 포함 우회 불가 (`bypass_actors` 없음)
   - 브랜치 삭제 · 강제 푸시 차단
 - Settings → General → Pull Requests (또는 Ruleset `allowed_merge_methods`)
   - Allow squash merging만 켜고 나머지 끄기
   - Default commit message: Pull request title
 
 ## 이슈
-- 템플릿: [`.github/ISSUE_TEMPLATE/`](../../.github/ISSUE_TEMPLATE/) (`일정 · 할 일`, `기능 개발`, `버그 리포트`)
-- 팀 달력에 반영할 이슈는 제목을 `[YYYY-MM-DD] [담당자] 할 일` 형식으로 작성한다 (`민구`, `민기`, `우진`, `도영`, `환`, `팀`).
+- 템플릿: [`.github/ISSUE_TEMPLATE/`](../../.github/ISSUE_TEMPLATE/) (`할 일 · 태스크`, `기능 개발`, `버그 리포트`)
+- 마감일이 있는 이슈는 제목을 `[YYYY-MM-DD] [담당자] 할 일` 형식으로 작성한다 (`민구`, `민기`, `우진`, `도영`, `환`, `팀`).
 - 완료 시 `Close`, 취소 시 `Not planned`로 닫는다.
 
