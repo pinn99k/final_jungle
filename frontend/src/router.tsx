@@ -10,6 +10,9 @@ import { OrderPage } from "./pages/OrderPage";
 import { OrdersPage } from "./pages/OrdersPage";
 import { ProductPage } from "./pages/ProductPage";
 import { ProductsPage } from "./pages/ProductsPage";
+import { ConsoleHomePage } from "./pages/console/ConsoleHomePage";
+import { MarketPage } from "./pages/console/MarketPage";
+import { RequestPage } from "./pages/console/RequestPage";
 
 const loading = (
   <p className="h-dvh bg-dark-bg p-4 text-dark-text">
@@ -28,6 +31,7 @@ export const router = createBrowserRouter([
       { path: "/products/:id", element: <ProductPage /> },
       { path: "/orders", element: <OrdersPage /> },
       { path: "/orders/:id", element: <OrderPage /> },
+      { path: "/console", element: <ConsoleHomePage /> },
       { path: "*", element: <Placeholder title="없는 주소예요" /> },
     ],
   },
@@ -59,9 +63,10 @@ export const router = createBrowserRouter([
     ],
   },
   {
-    element: <ConsoleLayout />,
+    element: <ConsoleLayout role="host" />,
     children: [
-      { path: "/console", element: <Placeholder title="관리 화면 틀" /> },
+      { path: "/console/host/requests", element: <MarketPage /> },
+      { path: "/console/host/requests/:id", element: <RequestPage /> },
     ],
   },
 ]);

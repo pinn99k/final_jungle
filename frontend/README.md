@@ -18,3 +18,4 @@
 | 내 주문   | `/orders` · 방송에서 사면 여기에 생긴다                                                       |
 | 관제      | `/admin/live`                                                                                 |
 | 상품 목록 | `/products` · 검색은 `/products?q=토너`                                                       |
+| 콘솔      | `/console`에서 역할을 고른다                                                                  |
