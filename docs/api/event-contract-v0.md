@@ -1,7 +1,7 @@
 # 앱 간 연동 계약 v0 (초안)
 
 상태: 초안  
-작성일: 2026-12-22 · 관련: 이슈 `#59` (`T18`), [ADR-0002](../adr/0002-correction-timing.md), [ADR-0003](../adr/0003-violation-categories.md), [ADR-0004](../adr/0004-functional-cosmetics-handling.md), [ADR-0005](../adr/0005-tech-stack-and-repo-layout.md), [ADR-0007](../adr/0007-audio-split-path.md), [ADR-0008](../adr/0008-session-cookie-auth.md), [ADR-0009](../adr/0009-infra-deployment-topology.md), [ADR-0010](../adr/0010-realtime-chat-fanout.md)
+작성일: 2026-12-22 · 관련: 이슈 `#59` (`T18`), [ADR-0002](../adr/0002-correction-timing.md), [ADR-0003](../adr/0003-violation-categories.md), [ADR-0004](../adr/0004-functional-cosmetics-handling.md), [ADR-0005](../adr/0005-tech-stack-and-repo-layout.md), [ADR-0007](../adr/0007-audio-split-path.md), [ADR-0008](../adr/0008-session-cookie-auth.md), [ADR-0009](../adr/0009-infra-deployment-topology.md), [ADR-0010](../adr/0010-realtime-chat-fanout.md), [ADR-0013](../adr/0013-limited-deal-concurrency.md), [ADR-0016](../adr/0016-order-state-and-transaction-boundary.md)
 
 ## 목차
 1. [공통 규약 (경로 · 인증 · 시각 · 진화 규칙)](#1-공통-규약)
@@ -189,5 +189,6 @@ v0로 병렬 개발을 시작하되, 아래는 해당 기능을 구현하기 전
 | 항목 | 왜 필요한가 | 제안 | 합의할 사람 |
 |---|---|---|---|
 | `/stt-ws` 인증 | `ai-engine`은 DB와 로그인 세션을 해석하지 않는데, `ADR-0007`은 로그인·방송 권한 확인을 요구한다. 없으면 아무나 남의 방송에 음성을 보낼 수 있다 | `backend`가 방송 진행자에게 60초짜리 1회용 티켓을 발급해 Redis에 두고, `ai-engine`이 연결 때 확인하고 지운다 | 민구 · 국환 · 도영 |
+| `/internal/**` 호출 확인 | ALB 규칙이 잘못 바뀌면 내부 API가 외부에 열린다. ALB도 VPC 안에서 요청을 넘기므로 IP 대역만으로는 외부 요청을 확실히 구분하기 어렵다 | 보안그룹에 더해 Spring Security가 내부 토큰 헤더를 확인한다. `ai-engine`은 `BACKEND_INTERNAL_URL`(MVP는 EC2 `#1` 사설 IP)로 호출하고, 백엔드가 2대가 되면 주소 전환 방법을 정한다 | 민기 · 우진 · 도영 |
 | `criterionIds` → `violationTypes` 대응 | 현재 코드의 기준 7개는 6종 유형과 아직 연결되지 않았다(`ai-engine/README.md`) | 대응표를 `criteria.json`에 둔다 | 도영 |
 | 나머지 STOMP 이벤트의 `data` 필드 | `VIEWER_ALERT` 외에는 필드가 정해지지 않았다 | 각 기능 구현 PR에서 이 문서에 추가한다. `HOST_WARNING`부터 정한다 | 민구 · 각 기능 담당 |
