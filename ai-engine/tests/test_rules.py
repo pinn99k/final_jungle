@@ -222,8 +222,6 @@ DISEASE = (["C01"], [MEDICAL], False)
 
 
 class Functional(Judged):
-    """기능성으로 확인된 상품."""
-
     def lines(self, text: str, *snapshots: str | bytes, final_s: float = 0.4) -> list[Any]:
         """snapshots를 차례로 본 방송의 결과: [(걸린 기준, 위반 유형, 운영자에게만)]."""
         self.no_poll()
@@ -242,7 +240,6 @@ class Functional(Judged):
         return self.lines(text, *snapshots, final_s=0.4 * len(text.split()))
 
     def test_every_word_of_the_criterion_against_every_kind_of_product(self) -> None:
-        """걸린 말 네 개 × 상품 상태."""
         words = ["미백 효과", "주름 개선", "주름이 사라", "자외선 차단"]
         criteria = {c["id"]: c for c in hub.load("criteria.json")["criteria"]}
         self.assertEqual(criteria["C03"]["rule_words"], words)

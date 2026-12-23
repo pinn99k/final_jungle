@@ -81,7 +81,7 @@ class Snapshot(Received):
 
 class Product(NamedTuple):
     id: int | None
-    functional: str  # 기능성 확인 상태
+    functional: str
     scope: frozenset[str] = frozenset()  # 확인된 기능의 코드
 
 
@@ -128,7 +128,6 @@ def check_claims(line: Line, functions: dict[str, str | None]) -> Claims:
 
 
 def mismatched(criterion: dict[str, Any]) -> dict[str, Any]:
-    """기능성화장품 기준의 위반 유형만 상품 정보 불일치로 바꾼다."""
     if criterion["id"] != FUNCTIONAL:
         return criterion
     return criterion | {"violation_type": "SPEC_MISMATCH"}
@@ -372,7 +371,6 @@ class Broadcast:
 
     # 발언과 판정 ---------------------------------------------------------------------------
     def _lines(self) -> None:
-        """완성된 줄마다 규칙을 바로 검사한다."""
         criteria = self.parts.criteria
         for start, end, said in self.stream.lines.take():
             # 짝 없는 유니코드 조각은 이벤트로 보낼 수 없다: '?'로 바꿔 줄이 빠지지 않게 한다

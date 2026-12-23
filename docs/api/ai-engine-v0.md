@@ -51,7 +51,7 @@
 
 ### 기능성 기준(C03)과 상품 정보
 
-[ADR-0004](../adr/0004-functional-cosmetics-handling.md)(제안 상태)를 따른다. 발언한 때의 상품 정보로 본다.
+[ADR-0004](../adr/0004-functional-cosmetics-handling.md)를 따른다. 발언한 때의 상품 정보로 본다.
 
 | `functionalStatus` | 말한 기능 | 결과 |
 |---|---|---|
