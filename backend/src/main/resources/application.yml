@@ -29,11 +29,23 @@ spring:
     deserialization:
       # 상대 앱이 새 필드를 먼저 추가해도 오류가 나지 않게 한다 (연동 계약 v0 1장)
       fail-on-unknown-properties: false
+  session:
+    redis:
+      # ADR-0008: 세션 종료 이벤트가 있어야 WebSocket도 함께 끊을 수 있다. 기본값은 이벤트를 보내지 않는다.
+      repository-type: indexed
+      # ElastiCache는 CONFIG 명령을 막는다. 알림(Egx)은 Redis 쪽에서 켠다 (infra/README.md).
+      configure-action: none
 
 server:
   port: ${BACKEND_PORT:8080}
   # HTTPS는 ALB에서 끝난다. X-Forwarded-*를 읽어야 원래 요청이 HTTPS인 것을 안다 (ADR-0008, ADR-0009)
   forward-headers-strategy: native
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        secure: true
+        same-site: lax
 
 management:
   server:
@@ -43,3 +55,14 @@ management:
     web:
       exposure:
         include: health,info
+
+app:
+  test-accounts:
+    # 비어 있으면 테스트 계정을 만들지 않는다. 저장소에 값을 적지 않는다.
+    password: ${TEST_ACCOUNT_PASSWORD:}
+    # 빈 DB에서는 적힌 순서대로 ID가 1부터 붙는다. 시연용 방송(#92)의 쇼호스트가 1번이라 쇼호스트를 맨 앞에 둔다.
+    members:
+      - { email: showhost@tcomuse.test, nickname: 쇼호스트, role: SHOWHOST }
+      - { email: buyer@tcomuse.test, nickname: 구매자, role: BUYER }
+      - { email: company@tcomuse.test, nickname: 기업, role: COMPANY }
+      - { email: admin@tcomuse.test, nickname: 운영자, role: ADMIN }

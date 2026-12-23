@@ -6,6 +6,7 @@
 
 ## 문서 목록
 - [앱 간 연동 계약 v0 (초안)](event-contract-v0.md) — 단일 도메인 경로, Redis 상품 스냅샷, Redis Streams 판정/채팅 이벤트, STOMP 토픽·권한, 공통 REST 응답 및 `RESYNC_REQUIRED` 규약 (`#59 T18`)
+- [로그인 API](auth.md) — 로그인·로그아웃·내 정보, CSRF 토큰, 역할별 접근 규칙 (`#95`)
 
 ## 변경 규칙
 - **새 필드 추가 (`Additive Change`):** 기존 수신 코드가 모르는 필드를 무시하는 전제로 자유롭게 추가한다.
