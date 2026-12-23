@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { Connection } from "./realtime";
 
 type Chat = { type: "chat"; id: string; name: string; text: string };
 type Alert = {
@@ -20,7 +21,7 @@ export type LiveEvent = Chat | Alert | HostWarning;
 const MAX_CHATS = 200;
 
 type LiveState = {
-  connected: boolean;
+  connection: Connection;
   chats: Chat[];
   /** 아직 '확인'을 누르지 않은 시청자 안내. 마지막이 가장 최근이다. */
   alerts: Alert[];
@@ -30,12 +31,12 @@ type LiveState = {
   confirmedIds: string[];
   receive: (event: LiveEvent) => void;
   confirm: (id: string) => void;
-  setConnected: (connected: boolean) => void;
+  setConnection: (connection: Connection) => void;
   reset: () => void;
 };
 
 const empty = {
-  connected: true,
+  connection: "connecting" as const,
   chats: [],
   alerts: [],
   warnings: [],
@@ -68,6 +69,6 @@ export const useLiveStore = create<LiveState>((set) => ({
       warnings: state.warnings.filter((warning) => warning.id !== id),
       confirmedIds: [...state.confirmedIds, id],
     })),
-  setConnected: (connected) => set({ connected }),
+  setConnection: (connection) => set({ connection }),
   reset: () => set(empty),
 }));

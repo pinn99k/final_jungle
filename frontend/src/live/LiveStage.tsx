@@ -1,4 +1,3 @@
-import { RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { dateTime } from "../components/dateTime";
 import type { LivePhase } from "./phase";
@@ -19,14 +18,6 @@ export function LiveStage({ phase, startsAt }: Props) {
           시간이 되면 이 화면에서 방송이 시작돼요.
         </Message>
       )}
-      {phase === "lost" && (
-        <Message
-          icon={<RefreshCw size={24} strokeWidth={1.5} aria-hidden />}
-          title="방송 연결이 잠시 끊겼어요"
-        >
-          다시 연결하는 중이에요. 이 화면에서 기다려 주세요.
-        </Message>
-      )}
       {phase === "ended" && (
         <Message title="방송이 끝났어요">
           소개한 상품은 상품 상세에서 볼 수 있어요.
@@ -36,12 +27,11 @@ export function LiveStage({ phase, startsAt }: Props) {
   );
 }
 
-type MessageProps = { icon?: ReactNode; title: string; children: ReactNode };
+type MessageProps = { title: string; children: ReactNode };
 
-function Message({ icon, title, children }: MessageProps) {
+function Message({ title, children }: MessageProps) {
   return (
     <div className="flex flex-col items-center gap-2">
-      {icon}
       <p className="text-xl font-bold lg:text-2xl">{title}</p>
       <p className="text-sm text-dark-muted">{children}</p>
     </div>

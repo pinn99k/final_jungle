@@ -1,4 +1,4 @@
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { useBroadcast, useUpdateBroadcast } from "../api/broadcasts";
 import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -6,6 +6,7 @@ import { LiveBadge } from "../components/LiveBadge";
 import { ChatPanel } from "../live/ChatPanel";
 import { ProductQueue } from "../live/ProductQueue";
 import { WarningCard } from "../live/WarningCard";
+import type { Connection } from "../live/realtime";
 import { useLiveStore } from "../live/store";
 import { useLiveConnection } from "../live/useLiveConnection";
 
@@ -17,12 +18,14 @@ const stageTexts = {
 
 export function StudioPage() {
   const { id = "" } = useParams();
-  const { data: broadcast, error } = useBroadcast(id);
+  const { data: broadcast, error, isLoading } = useBroadcast(id);
   const { mutate: update, error: updateError } = useUpdateBroadcast(id);
   // 방송 정보가 없으면(예시 실행이 아니면) 송출 자리만 보인다.
   const status = broadcast?.status ?? "LIVE";
   const live = broadcast?.status === "LIVE";
-  useLiveConnection(id, live, "host");
+  // 방송 정보를 아직 못 받는 실제 실행(#92)에서도 연결은 열어 둔다.
+  const onAir = !isLoading && status === "LIVE";
+  useLiveConnection(id, onAir, "host");
 
   if (error) {
     return (
@@ -91,7 +94,7 @@ export function StudioPage() {
         </section>
       </div>
       <div className="contents lg:flex lg:w-[360px] lg:shrink-0 lg:flex-col lg:gap-5">
-        <EngineWarnings />
+        <EngineWarnings onAir={onAir} />
         <div className="order-3 flex h-80 shrink-0 lg:order-none lg:h-auto lg:min-h-0 lg:flex-1 lg:shrink">
           <ChatPanel />
         </div>
@@ -100,8 +103,11 @@ export function StudioPage() {
   );
 }
 
-function EngineWarnings() {
+function EngineWarnings({ onAir }: { onAir: boolean }) {
   const warnings = useLiveStore((state) => state.warnings);
+  const connection = useLiveStore((state) => state.connection);
+  // 받지 못하는 동안 "경고가 없어요"가 보이면 쇼호스트가 문제없다고 착각한다.
+  const receiving = !onAir || connection === "member";
   return (
     <section
       aria-label="관리 엔진 경고"
@@ -115,16 +121,47 @@ function EngineWarnings() {
           </span>
         )}
       </h2>
+      {!receiving && <NotReceiving connection={connection} />}
       <div role="log" className="flex min-h-0 flex-col gap-3 overflow-y-auto">
         {warnings.toReversed().map((warning) => (
           <WarningCard key={warning.id} warning={warning} />
         ))}
-        {warnings.length === 0 && (
+        {receiving && warnings.length === 0 && (
           <p className="border border-dark-line p-4 text-sm text-dark-muted">
             지금은 경고가 없어요.
           </p>
         )}
       </div>
     </section>
+  );
+}
+
+function NotReceiving({ connection }: { connection: Connection }) {
+  if (connection === "connecting") {
+    return (
+      <p className="border border-dark-line p-4 text-sm text-dark-muted">
+        경고를 받을 준비를 하고 있어요.
+      </p>
+    );
+  }
+  return (
+    <div
+      role="alert"
+      className="border border-dark-warning bg-dark-warning-soft p-4 text-sm"
+    >
+      <p className="font-bold">경고를 받지 못하고 있어요.</p>
+      {connection === "lost" ? (
+        <p>다시 연결하는 중이에요.</p>
+      ) : (
+        // 이 화면을 떠나면 송출이 멈추므로 새 탭에서 로그인한다. 돌아오면 저절로 다시 연결된다.
+        <Link
+          to="/login"
+          target="_blank"
+          className="flex min-h-11 items-center underline"
+        >
+          로그인이 필요해요. 새 탭에서 로그인하기
+        </Link>
+      )}
+    </div>
   );
 }

@@ -12,18 +12,17 @@ import { useLiveConnection } from "../live/useLiveConnection";
 
 const chatNotes: Record<Exclude<LivePhase, "live">, string> = {
   before: "방송이 시작되면 채팅을 쓸 수 있어요.",
-  lost: "연결되면 채팅을 쓸 수 있어요.",
   ended: "방송이 끝나 채팅을 쓸 수 없어요.",
 };
 
 export function LivePage() {
   const { id = "" } = useParams();
-  const { data: broadcast, error } = useBroadcast(id);
-  const connected = useLiveStore((state) => state.connected);
-  const phase = livePhase(broadcast?.status ?? "LIVE", connected);
+  const { data: broadcast, error, isLoading } = useBroadcast(id);
+  const lost = useLiveStore((state) => state.connection === "lost");
+  const phase = livePhase(broadcast?.status ?? "LIVE");
   const product = broadcast && featuredProduct(broadcast);
   const paidOrders = usePaidOrders(id);
-  useLiveConnection(id, broadcast?.status === "LIVE", "viewer");
+  useLiveConnection(id, !isLoading && phase === "live", "viewer");
 
   if (error) {
     return (
@@ -66,12 +65,14 @@ export function LivePage() {
       <div className="flex min-h-48 flex-1 lg:min-h-0 lg:w-[360px] lg:flex-none">
         <ChatPanel
           footer={
-            phase === "live" ? (
+            phase !== "live" ? (
+              chatNotes[phase]
+            ) : lost ? (
+              <p role="status">채팅을 다시 연결하는 중이에요.</p>
+            ) : (
               <Link to="/login" className="flex min-h-14 flex-1 items-center">
                 로그인하고 채팅 쓰기
               </Link>
-            ) : (
-              chatNotes[phase]
             )
           }
         />

@@ -16,7 +16,6 @@ type Props = {
   /** 방송에서 살 때만 넘긴다. */
   broadcast?: NewOrder["broadcast"];
   purchased?: boolean;
-  disabled?: boolean;
 };
 
 // 방송을 떠나지 않고 사게 하려고 페이지 대신 창으로 띄운다.
@@ -25,7 +24,6 @@ export function BuySheet({
   remaining = null,
   broadcast,
   purchased = false,
-  disabled = false,
 }: Props) {
   const { mutate, data: order, isPending, error, reset } = useCreateOrder();
   return (
@@ -37,7 +35,7 @@ export function BuySheet({
         </p>
       ) : (
         <Dialog.Trigger asChild>
-          <Button disabled={disabled || remaining === 0} className="shrink-0">
+          <Button disabled={remaining === 0} className="shrink-0">
             {remaining === 0 ? "품절" : "바로 구매"}
           </Button>
         </Dialog.Trigger>

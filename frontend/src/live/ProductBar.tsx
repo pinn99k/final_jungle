@@ -13,7 +13,6 @@ type Props = {
 };
 
 export function ProductBar({ broadcast, product, phase, purchased }: Props) {
-  const onAir = phase === "live" || phase === "lost";
   return (
     <section
       aria-label="소개 상품"
@@ -29,11 +28,10 @@ export function ProductBar({ broadcast, product, phase, purchased }: Props) {
           </p>
         )}
       </div>
-      {onAir ? (
+      {phase === "live" ? (
         <BuySheet
           product={product}
           remaining={product.remaining ?? product.stock}
-          disabled={phase === "lost"}
           broadcast={{ id: broadcast.id, title: broadcast.title }}
           purchased={purchased}
         />
