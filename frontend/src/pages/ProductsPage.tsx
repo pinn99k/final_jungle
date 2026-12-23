@@ -1,6 +1,7 @@
 import { Search } from "lucide-react";
 import { useSearchParams } from "react-router";
-import { liveProducts, useBroadcasts } from "../api/broadcasts";
+import { useBroadcasts } from "../api/broadcasts";
+import { liveProducts } from "../api/deals";
 import { isSample } from "../api/isSample";
 import {
   categories,

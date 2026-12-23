@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { sampleDealPrice } from "./broadcasts";
 import { ApiError, get } from "./client";
 import { isSample } from "./isSample";
 import type { Notice } from "./notices";
@@ -83,11 +84,17 @@ export function useProducts(filter: ProductFilter) {
 }
 
 function findSampleProducts({ q, category, sort }: ProductFilter) {
-  const found = products.filter(
-    (product) =>
-      includesWord(`${product.brand} ${product.name}`, q) &&
-      (!category || product.category === category),
-  );
+  const found = products
+    .filter(
+      (product) =>
+        includesWord(`${product.brand} ${product.name}`, q) &&
+        (!category || product.category === category),
+    )
+    // 상세와 같은 가격으로 보이고 정렬되게 한다.
+    .map((product) => ({
+      ...product,
+      price: sampleDealPrice(product.id) ?? product.price,
+    }));
   if (sort === "default") return found;
   const direction = sort === "priceAsc" ? 1 : -1;
   return found.toSorted((a, b) => (a.price - b.price) * direction);

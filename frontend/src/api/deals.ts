@@ -32,6 +32,15 @@ export function liveOffer(broadcasts: Broadcast[], productId: number) {
   );
 }
 
+/** 지금 방송에서 파는 상품. 여러 방송이 같은 상품을 팔아도 상세에 나오는 것 하나만 남긴다. */
+export function liveProducts(broadcasts: Broadcast[]) {
+  const live = broadcasts.filter(({ status }) => status === "LIVE");
+  const ids = new Set(
+    live.flatMap((item) => item.products.map(({ id }) => id)),
+  );
+  return [...ids].flatMap((id) => liveOffer(live, id)?.product ?? []);
+}
+
 const companyProducts = (broadcasts: Broadcast[], company: string): Deal[] =>
   broadcasts.flatMap((broadcast) =>
     broadcast.products

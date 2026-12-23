@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "./client";
+import { liveOffer } from "./deals";
 import { isSample } from "./isSample";
 import type { Product } from "./products";
 import { sampleBroadcasts } from "./sampleShop";
@@ -58,8 +59,12 @@ export function useUpdateBroadcast(id: string) {
         String(item.id) === id ? { ...item, ...change } : item,
       );
     },
+    // 방송이 시작하거나 끝나면 상품 목록의 딜 가격도 바뀐다.
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["broadcasts"] }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["broadcasts"] }),
+        queryClient.invalidateQueries({ queryKey: ["products"] }),
+      ]),
   });
 }
 
@@ -165,12 +170,10 @@ export function removeSampleBroadcast(id: number) {
   broadcasts = broadcasts.filter((broadcast) => broadcast.id !== id);
 }
 
-/** 지금 방송에서 파는 상품. 같은 상품은 한 번만 나온다. */
-export function liveProducts(broadcasts: Broadcast[]) {
-  const products = broadcasts
-    .filter(({ status }) => status === "LIVE")
-    .flatMap((broadcast) => broadcast.products);
-  return [...new Map(products.map((item) => [item.id, item])).values()];
+/** 지금 방송 중인 한정 딜의 가격. 서버를 붙이면 서버가 하므로 지운다. */
+export function sampleDealPrice(productId: number) {
+  const product = liveOffer(broadcasts, productId)?.product;
+  return product && product.remaining !== null ? product.price : undefined;
 }
 
 export function featuredProduct(broadcast: Broadcast) {
