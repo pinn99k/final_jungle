@@ -5,6 +5,7 @@ import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
@@ -36,6 +37,8 @@ public class GlobalExceptionHandler {
         String message =
                 ex.getBindingResult().getFieldErrors().stream()
                         .findFirst()
+                        // 형식이 틀린 값의 기본 문구는 내부 타입 이름이 담긴 영어라 내보내지 않는다.
+                        .filter(error -> !error.isBindingFailure())
                         .map(FieldError::getDefaultMessage)
                         .orElse(ErrorCode.VALIDATION_ERROR.defaultMessage());
         log.warn("Validation exception: {}", message);
@@ -70,13 +73,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnexpectedException(Exception ex) {
-        // 405, 415처럼 Spring이 상태 코드를 정해 둔 요청 오류를 500으로 바꾸지 않는다.
-        if (ex instanceof ErrorResponse response && response.getStatusCode().is4xxClientError()) {
+        // 405, 415처럼 Spring이 상태 코드를 정해 둔 오류를 500으로 바꾸지 않는다.
+        if (ex instanceof ErrorResponse response && isPassedThrough(response.getStatusCode())) {
             log.warn("Request error: {}", ex.getMessage());
-            ErrorCode errorCode =
-                    response.getStatusCode().isSameCodeAs(HttpStatus.NOT_FOUND)
-                            ? ErrorCode.NOT_FOUND
-                            : ErrorCode.VALIDATION_ERROR;
+            ErrorCode errorCode = toErrorCode(response.getStatusCode());
             return ResponseEntity.status(response.getStatusCode())
                     .headers(response.getHeaders())
                     .body(ApiResponse.error(errorCode.name(), errorCode.defaultMessage()));
@@ -87,5 +87,20 @@ public class GlobalExceptionHandler {
                         ApiResponse.error(
                                 ErrorCode.INTERNAL_ERROR.name(),
                                 ErrorCode.INTERNAL_ERROR.defaultMessage()));
+    }
+
+    private static boolean isPassedThrough(HttpStatusCode status) {
+        return status.is4xxClientError() || status.isSameCodeAs(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
+    private static ErrorCode toErrorCode(HttpStatusCode status) {
+        return switch (status.value()) {
+            case 401 -> ErrorCode.UNAUTHORIZED;
+            case 403 -> ErrorCode.FORBIDDEN;
+            case 404 -> ErrorCode.NOT_FOUND;
+            case 409 -> ErrorCode.INVALID_STATE;
+            case 503 -> ErrorCode.RETRY_LATER;
+            default -> ErrorCode.VALIDATION_ERROR;
+        };
     }
 }

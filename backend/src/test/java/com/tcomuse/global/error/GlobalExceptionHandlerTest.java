@@ -10,16 +10,22 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @WebMvcTest(controllers = GlobalExceptionHandlerTest.TestController.class)
 @Import({GlobalExceptionHandlerTest.TestController.class, GlobalExceptionHandler.class})
@@ -60,6 +66,16 @@ class GlobalExceptionHandlerTest {
             return ApiResponse.ok(size);
         }
 
+        @GetMapping("/test/search")
+        ApiResponse<Integer> search(@Valid @ModelAttribute SearchRequest request) {
+            return ApiResponse.ok(request.size());
+        }
+
+        @GetMapping("/test/status/{code}")
+        ApiResponse<Void> status(@PathVariable int code) {
+            throw new ResponseStatusException(HttpStatusCode.valueOf(code), "internal detail");
+        }
+
         @GetMapping("/test/boom")
         ApiResponse<Void> boom() {
             throw new IllegalStateException("sensitive internal db detail");
@@ -67,6 +83,8 @@ class GlobalExceptionHandlerTest {
     }
 
     record SampleRequest(@NotBlank(message = "제목은 필수입니다.") String title) {}
+
+    record SearchRequest(Integer size) {}
 
     record SamplePayload(String value) {}
 
@@ -147,6 +165,33 @@ class GlobalExceptionHandlerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void hidesInternalMessageWhenModelAttributeTypeIsWrong() throws Exception {
+        mockMvc.perform(get("/test/search").param("size", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"))
+                .andExpect(
+                        jsonPath("$.error.message")
+                                .value(ErrorCode.VALIDATION_ERROR.defaultMessage()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "401, UNAUTHORIZED",
+        "403, FORBIDDEN",
+        "404, NOT_FOUND",
+        "409, INVALID_STATE",
+        "415, VALIDATION_ERROR",
+        "503, RETRY_LATER"
+    })
+    void matchesErrorCodeToResponseStatus(int status, ErrorCode errorCode) throws Exception {
+        mockMvc.perform(get("/test/status/" + status))
+                .andExpect(status().is(status))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value(errorCode.name()))
+                .andExpect(jsonPath("$.error.message").value(errorCode.defaultMessage()));
     }
 
     @Test
