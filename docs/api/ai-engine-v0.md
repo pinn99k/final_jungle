@@ -4,7 +4,7 @@
 
 형식의 정본은 [앱 간 연동 계약 v0](event-contract-v0.md)의 3장이다. 이 문서는 엔진이 그 형식을 채우는 방법과 백엔드 테스트에 쓸 파일을 적는다.
 
-**지금은 보내는 코드만 있고 이벤트는 나가지 않는다.** 음성 수신과 규칙 판정은 다음 PR에서 잇는다.
+**지금은 `ANALYSIS_GAP`만 나간다.** `STT_JUDGMENT_RESULT`는 규칙 판정을 잇는 다음 PR부터 나간다. 엔진을 모의(`ENGINE_MODE=mock`)로 켜면 `stream:analysis:results:mock`으로만 보낸다. 음성을 보내는 형식은 [음성 연결 v0](ai-engine-audio-v0.md)에 있다.
 
 - 스키마(JSON Schema 2020-12): [envelope](ai-engine-v0/envelope.schema.json), [stt-judgment-result](ai-engine-v0/stt-judgment-result.schema.json), [analysis-gap](ai-engine-v0/analysis-gap.schema.json)
 - 예시(모두 지어낸 문장): [스트림 항목 하나](ai-engine-v0/examples/envelope.json), [규칙에 걸림](ai-engine-v0/examples/stt-judgment-result-rule.json), [운영자에게만 보낼 경고](ai-engine-v0/examples/stt-judgment-result-review-required.json), [소리가 오지 않음](ai-engine-v0/examples/analysis-gap-audio-lost.json), [받아쓰기가 끊김](ai-engine-v0/examples/analysis-gap-stt-disconnected.json)
