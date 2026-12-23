@@ -5,3 +5,6 @@ spring:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/tcomuse}
     username: ${SPRING_DATASOURCE_USERNAME:tcomuse}
     password: ${SPRING_DATASOURCE_PASSWORD:tcomuse_local_dev}
+  flyway:
+    # db/local에는 시연용 데이터가 있다. 운영 설정에는 넣지 않는다.
+    locations: classpath:db/migration,classpath:db/local
