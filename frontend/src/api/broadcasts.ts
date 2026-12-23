@@ -1,12 +1,17 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { ApiError } from "./client";
+import { isDeal, liveOffer } from "./deals";
 import { isSample } from "./isSample";
 import type { Product } from "./products";
 import { sampleBroadcasts } from "./sampleShop";
+import { findById, nextId, updateById } from "./sampleStore";
+import { useRefresh } from "./useRefresh";
 
 export type BroadcastProduct = Product & {
   /** 한정 딜의 남은 수량. 딜이 아니면 null */
   remaining: number | null;
+  /** 딜로 내놓은 수량 */
+  dealQuantity?: number;
 };
 
 // 화면에 필요한 값만 적었다. API 모양을 제안하는 것이 아니다.
@@ -16,6 +21,7 @@ export type Broadcast = {
   company: string;
   host: string;
   startsAt: string;
+  minutes: number;
   status: "SCHEDULED" | "LIVE" | "ENDED";
   featuredProductId: number;
   products: BroadcastProduct[];
@@ -38,46 +44,116 @@ export function useBroadcasts() {
 export function useBroadcast(id: string) {
   return useQuery({
     queryKey: ["broadcasts", id],
-    queryFn: () => {
-      const broadcast = broadcasts.find((item) => String(item.id) === id);
-      if (!broadcast) throw new ApiError("NOT_FOUND", "없는 방송이에요.");
-      return broadcast;
-    },
+    queryFn: () => findById(broadcasts, id, "없는 방송이에요."),
     enabled: isSample,
   });
 }
 
 export function useUpdateBroadcast(id: string) {
-  const queryClient = useQueryClient();
+  // 방송이 시작하거나 끝나면 상품 목록의 딜 가격도 바뀐다.
+  const refresh = useRefresh("broadcasts", "products");
   return useMutation({
     mutationFn: async (change: BroadcastChange) => {
-      broadcasts = broadcasts.map((item) =>
-        String(item.id) === id ? { ...item, ...change } : item,
-      );
+      broadcasts = updateById(broadcasts, id, () => change);
     },
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["broadcasts"] }),
+    onSuccess: refresh,
   });
 }
 
-/** 예시 주문이 남은 수량을 바꾼다. 서버를 붙이면 서버가 알려 주므로 지운다. */
-export function changeSampleStock(
+export type NewDeal = {
+  broadcastId: number;
+  productId: number;
+  price: number;
+  quantity: number;
+};
+
+export function useCreateDeal() {
+  const refresh = useRefresh("broadcasts");
+  return useMutation({
+    mutationFn: async ({ broadcastId, productId, price, quantity }: NewDeal) =>
+      changeProduct(broadcastId, productId, {
+        price,
+        remaining: quantity,
+        dealQuantity: quantity,
+      }),
+    onSuccess: refresh,
+  });
+}
+
+/** 예시 주문이 딜의 남은 수량을 바꾼다. 딜이 아니면 false. 서버를 붙이면 지운다. */
+export function changeSampleDeal(
   broadcastId: number,
   productId: number,
   change: number,
 ) {
-  broadcasts = broadcasts.map((broadcast) =>
-    broadcast.id === broadcastId
-      ? {
-          ...broadcast,
-          products: broadcast.products.map((product) =>
-            product.id === productId && product.remaining !== null
-              ? { ...product, remaining: product.remaining + change }
-              : product,
-          ),
-        }
-      : broadcast,
-  );
+  const remaining = broadcasts
+    .find(({ id }) => id === broadcastId)
+    ?.products.find(({ id }) => id === productId)?.remaining;
+  if (remaining == null) return false;
+  changeProduct(broadcastId, productId, { remaining: remaining + change });
+  return true;
+}
+
+function changeProduct(
+  broadcastId: number,
+  productId: number,
+  change: Partial<BroadcastProduct>,
+) {
+  broadcasts = updateById(broadcasts, broadcastId, ({ products }) => ({
+    products: updateById(products, productId, () => change),
+  }));
+}
+
+/** 이 시간에 확정된 다른 방송이 있는지. 끝나는 시각에 바로 시작하면 겹치지 않는다. */
+export function isBusy(
+  broadcasts: Broadcast[],
+  host: string,
+  slot: Pick<Broadcast, "startsAt" | "minutes">,
+) {
+  const range = ({ startsAt, minutes }: typeof slot) => {
+    const start = Date.parse(startsAt);
+    return { start, end: start + minutes * 60_000 };
+  };
+  const wanted = range(slot);
+  return broadcasts.some((broadcast) => {
+    const { start, end } = range(broadcast);
+    return (
+      broadcast.host === host &&
+      broadcast.status !== "ENDED" &&
+      start < wanted.end &&
+      wanted.start < end
+    );
+  });
+}
+
+/** 선정하면 방송이 확정된다. 서버를 붙이면 서버가 하므로 지운다. */
+export function addSampleBroadcast(
+  broadcast: Omit<Broadcast, "id" | "status" | "featuredProductId">,
+) {
+  if (isBusy(broadcasts, broadcast.host, broadcast))
+    throw new ApiError("CONFLICT", "이 시간에 확정된 다른 방송이 있어요.");
+  const id = nextId(broadcasts);
+  broadcasts = [
+    ...broadcasts,
+    {
+      ...broadcast,
+      id,
+      status: "SCHEDULED",
+      featuredProductId: broadcast.products[0].id,
+    },
+  ];
+  return id;
+}
+
+/** 쇼호스트가 취소하면 그 방송은 없어진다. 서버를 붙이면 지운다. */
+export function removeSampleBroadcast(id: number) {
+  broadcasts = broadcasts.filter((broadcast) => broadcast.id !== id);
+}
+
+/** 지금 방송 중인 한정 딜의 가격. 서버를 붙이면 서버가 하므로 지운다. */
+export function sampleDealPrice(productId: number) {
+  const offer = liveOffer(broadcasts, productId);
+  return offer && isDeal(offer) ? offer.product.price : undefined;
 }
 
 export function featuredProduct(broadcast: Broadcast) {
