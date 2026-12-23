@@ -2,14 +2,16 @@
 
 import datetime as dt
 import json
+import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from app import transcribe as tr
-from app.usage import Usage
+from app.usage import LIMIT, Usage
 
 RATE = 0.0001667
 
@@ -34,7 +36,7 @@ class LinesTest(unittest.TestCase):
         lines = tr.Lines()
         lines.update(result([item(0, "가"), item(0.4, "나."), item(0.8, "다", False)], False), 10.0)
         self.assertEqual(lines.take(), [(10.0, 10.7, "가 나.")])
-        self.assertEqual(lines.partial(), "다")
+        self.assertEqual(lines.pending_spans(), [(10.8, 11.1)])
         lines.update(result([item(0, "카"), item(0.4, "나."), item(0.8, "라")], True), 10.0)
         self.assertEqual(lines.take(), [(10.8, 11.1, "라")])
         self.assertEqual(len(lines.revised), 1)
@@ -54,6 +56,7 @@ class LinesTest(unittest.TestCase):
         lines.take()
         lines.update(result([item(0, "가"), item(0.3, "."), item(0.9, "나")], True), 0.0)
         self.assertEqual([text for _, _, text in lines.take()], ["나"])
+        self.assertEqual((lines.take_stops(), lines.take_stops()), ([0.3], []))
 
 
 class EngineTest(unittest.TestCase):
@@ -87,21 +90,21 @@ class EngineTest(unittest.TestCase):
         service = tr.MockService(drops=[(1.0, tr.NETWORK), (1.0, tr.NETWORK)])
         engine = self.play(service, 4)
         self.assertEqual((service.connects, engine.error), (2, tr.NETWORK))
-        self.assertEqual(engine.stats()["gaps"][-1][1], 4.0)
+        self.assertAlmostEqual(engine.gaps[-1][1], 4.0)
 
     def test_login_and_permission_errors_do_not_reconnect(self) -> None:
         for kind in (tr.LOGIN, tr.DENIED):
             service = tr.MockService(fail=[kind])
             engine = self.play(service, 1)
             self.assertEqual((service.connects, engine.error), (1, kind))
-            self.assertEqual(engine.stats()["gaps"], [[0.0, 1.0]])
+            self.assertEqual([[round(s, 1), round(e, 1)] for s, e in engine.gaps], [[0.0, 1.0]])
 
     def test_daily_limit_stops_sending_and_survives_restart(self) -> None:
         engine = self.play(tr.MockService(), 4, limit=RATE * 2)
-        self.assertEqual((engine.error, engine.stats()["sent_s"]), (tr.LIMIT, 2.0))
+        self.assertEqual((engine.error, round(engine.sent_s, 1)), (LIMIT, 2.0))
         service = tr.MockService()
         again = self.play(service, 1, limit=RATE * 2)
-        self.assertEqual((again.error, service.sent), (tr.LIMIT, 0.0))
+        self.assertEqual((again.error, service.sent), (LIMIT, 0.0))
 
 
 class ProtocolTest(unittest.TestCase):
@@ -134,6 +137,21 @@ class ProtocolTest(unittest.TestCase):
             self.assertEqual((caught.exception.kind, str(caught.exception)), (kind, kind))
         keys = {"AccessKeyId": "a", "SecretAccessKey": "b", "SessionToken": "c", "Expiration": "x"}
         self.assertEqual(tr.credentials("p", cli(0, json.dumps(keys))), keys)
+
+    def test_aws_keys_from_the_environment_come_first(self) -> None:
+        env = {"AWS_ACCESS_KEY_ID": "a", "AWS_SECRET_ACCESS_KEY": "b", "AWS_SESSION_TOKEN": "c"}
+        with mock.patch.dict(os.environ, env):
+            got = tr.env_credentials("p")
+            self.assertEqual((got["AccessKeyId"], got["SessionToken"]), ("a", "c"))
+        empty = dict.fromkeys(env, "")
+        with (
+            mock.patch.dict(os.environ, empty),
+            mock.patch.object(tr, "credentials", return_value={"x": "cli"}) as cli,
+        ):
+            self.assertEqual(tr.env_credentials("p"), {"x": "cli"})
+            cli.assert_called_once_with("p")
+            with self.assertRaises(tr.AwsError):
+                tr.env_credentials("")
 
 
 if __name__ == "__main__":
