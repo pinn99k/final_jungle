@@ -13,7 +13,7 @@
 | `infra/nginx/default.conf` | 프론트 Nginx SPA + `/health` 설정 |
 | `infra/postgres/init.sql` | 로컬 PostgreSQL `pg_trgm` 확장 초기화 |
 | `infra/scripts/ssm-deploy.sh` | GitHub Actions에서 호출하는 AWS SSM 태그 기반 롤링 배포 스크립트 |
-| `.github/workflows/deploy.yml` | `main` push 시 `paths` 필터 기반 ECR 푸시 + SSM 자동 배포 |
+| `.github/workflows/deploy.yml` | `main` push 시 변경 서비스, 예약 실행 시 전체 서비스 ECR 푸시 + SSM 자동 배포 |
 
 ---
 
@@ -310,6 +310,7 @@ STT_API_KEY=
      - `SERVICE_DOMAIN` = `<서비스 도메인>` (예: `tcomuse.kr`)
      - `DEPLOY_ENABLED` = `true` *(Step 1~8 준비 완료 후 활성화)*
 2. **최초 배포 실행**: GitHub Actions → `deploy` → **Run workflow** (`target: all`) 실행.
+   - **예약 배포**: EC2 기동 5분 뒤인 오전 `10:05 KST` (`01:05 UTC`)에 최신 `main` 전체 서비스를 자동 배포합니다. `DEPLOY_ENABLED=true`일 때 2026-12-24~2027-01-24에만 배포합니다.
 3. **`12/25` 검증 체크리스트**:
    ```bash
    curl -i "https://<SERVICE_DOMAIN>/health"
