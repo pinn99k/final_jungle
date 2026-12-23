@@ -43,6 +43,10 @@ services:
     environment:
       BACKEND_PORT: 8080
       BACKEND_ACTUATOR_PORT: 8081
+      # 컨테이너 안에서 localhost는 자기 자신이므로 postgres 서비스 이름으로 접속한다
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-tcomuse}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-tcomuse}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-tcomuse_local_dev}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
       - "127.0.0.1:${BACKEND_ACTUATOR_PORT:-8081}:8081"
