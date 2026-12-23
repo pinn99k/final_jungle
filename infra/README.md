@@ -12,9 +12,10 @@
 | `infra/docker-compose.ai.yml` | 운영 EC2 `#2` (AI/STT)용 — `ai-engine` (RDS 미접속, 리소스 상한 적용) |
 | `infra/nginx/default.conf` | 프론트 Nginx SPA + `/health` 설정 |
 | `infra/postgres/init.sql` | 로컬 PostgreSQL `pg_trgm` 확장 초기화 |
-| `infra/scripts/ssm-deploy.sh` | GitHub Actions에서 호출하는 AWS SSM 태그 기반 롤링 배포 스크립트 |
-| `infra/scripts/boot-deploy.sh` · `infra/systemd/tcomuse-boot-deploy@.service` | EC2 기동 시 ECR 최신 이미지 자동 적용 |
-| `.github/workflows/deploy.yml` | `main` push 시 변경 서비스, 예약 실행 시 전체 서비스 ECR 푸시 + SSM 자동 배포 |
+| `infra/scripts/deploy-targets.sh` · `infra/scripts/publish-deploy-manifest.sh` | 마지막 배포 정보 이후 변경 감지 및 역할별 Compose·이미지 SHA 게시 |
+| `infra/scripts/ssm-deploy.sh` | GitHub Actions에서 실행 중인 EC2에 게시한 배포 정보 적용 및 기동 서비스 등록 |
+| `infra/scripts/boot-deploy.sh` · `infra/systemd/tcomuse-boot-deploy@.service` | EC2 기동 시 게시된 Compose·ECR 이미지 SHA를 읽어 자동 적용 |
+| `.github/workflows/deploy.yml` | `main` push 시 변경 서비스 ECR 빌드와 배포 정보 게시, 실행 중인 EC2에 즉시 적용 |
 
 ---
 
@@ -156,6 +157,30 @@ IAM → 자격 증명 공급자 → 공급자 추가 → **OpenID Connect**:
       "Effect": "Allow",
       "Action": ["ssm:ListCommands", "ssm:ListCommandInvocations"],
       "Resource": "*"
+    }
+  ]
+}
+```
+
+**추가 인라인 정책 `tcomuse-github-deploy-manifest`:** 역할별 배포 정보를 SSM Parameter Store에 게시하고 실행 중인 EC2만 찾기 위한 권한입니다. 기존 인스턴스 역할의 `AmazonSSMManagedInstanceCore`로 배포 정보를 읽습니다. 표준 String 파라미터에는 비밀값 없이 Compose 템플릿과 이미지 SHA만 담습니다.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["ssm:GetParameters", "ssm:PutParameter"],
+      "Resource": [
+        "arn:aws:ssm:ap-northeast-2:<ACCOUNT_ID>:parameter/tcomuse/deploy/app",
+        "arn:aws:ssm:ap-northeast-2:<ACCOUNT_ID>:parameter/tcomuse/deploy/ai"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["ec2:DescribeInstances", "ssm:DescribeInstanceInformation"],
+      "Resource": "*",
+      "Condition": {"StringEquals": {"aws:RequestedRegion": "ap-northeast-2"}}
     }
   ]
 }
@@ -312,9 +337,9 @@ STT_API_KEY=
      - `SERVICE_DOMAIN` = `<서비스 도메인>` (예: `tcomuse.kr`)
      - `DEPLOY_ENABLED` = `true` *(Step 1~8 준비 완료 후 활성화)*
 2. **최초 배포 실행**: GitHub Actions → `deploy` → **Run workflow** (`target: all`) 실행.
-   - **EC2 기동 배포**: 성공한 SSM 배포에서 `tcomuse-boot-deploy@app.service` 또는 `tcomuse-boot-deploy@ai.service`를 등록합니다. 이후 EC2가 켜지면 기존 IAM 역할로 ECR의 `latest`가 가리키는 SHA 이미지를 내려받아 해당 서버의 컨테이너를 실행합니다. 헬스체크를 통과한 SHA를 보존하고, 실패 시 직전 이미지로 복구를 시도합니다. 정상 배포와 같은 잠금을 사용합니다.
-   - 기동 배포는 기존 서버의 Compose 파일과 환경변수를 사용합니다. 미빌드 커밋이나 Compose 변경은 `main` push 배포 또는 오전 예약 배포에서 반영됩니다. 별도의 GitHub 토큰은 필요하지 않습니다.
-   - **예약 배포**: EC2 기동 5분 뒤인 오전 `10:05 KST` (`01:05 UTC`)에 최신 `main` 전체 서비스를 자동 배포합니다. `DEPLOY_ENABLED=true`일 때 2026-12-24~2027-01-24에만 배포합니다.
+   - **상시 배포**: `main` 머지 시 마지막 게시 커밋 이후 바뀐 이미지를 빌드해 ECR에 저장합니다. 해당 역할에 필요한 빌드가 모두 성공하면 이미지 SHA와 Compose 파일을 `/tcomuse/deploy/app` 또는 `/tcomuse/deploy/ai` 표준 String 파라미터에 함께 게시합니다(값 한도 4 KiB). 서버가 켜져 있으면 즉시 SSM 배포하고, 꺼져 있으면 다음 기동까지 대기합니다.
+   - **EC2 기동 배포**: 최초 SSM 배포에서 `tcomuse-boot-deploy@app.service` 또는 `tcomuse-boot-deploy@ai.service`를 등록합니다. 이후 기동 시 기존 IAM 역할로 게시된 배포 정보를 읽어 Compose와 정확한 SHA 이미지를 함께 적용합니다. 서버의 `.env`는 유지하며, 헬스체크 성공 시에만 복구 기준을 갱신하고 실패 시 직전 설정으로 복구를 시도합니다. 즉시 배포와 같은 잠금을 사용하며 별도의 GitHub 토큰은 필요하지 않습니다.
+   - **전환 기간 예약 배포**: 기동 배포 설치 및 검증이 완료될 때까지 기존 오전 `10:05 KST` (`01:05 UTC`) 예약 배포를 유지합니다. `DEPLOY_ENABLED=true`일 때 2026-12-24~2027-01-24에만 배포합니다.
 3. **`12/25` 검증 체크리스트**:
    ```bash
    curl -i "https://<SERVICE_DOMAIN>/health"
@@ -323,4 +348,5 @@ STT_API_KEY=
    ```
    - 3개 타깃 그룹 모두 ALB에서 `healthy` 확인
    - Actuator(`:8081`), RDS(`:5432`), ElastiCache(`:6379`) 외부 접속 차단 확인
-   - `frontend/`만 수정한 커밋을 `main`에 머지했을 때 `deploy-frontend`만 실행되는지 확인
+   - `frontend/`만 수정한 커밋을 `main`에 머지했을 때 `build-frontend`와 `deploy-app`만 실행되는지 확인
+   - 서버가 중지된 동안 머지한 변경이 다음 기동 시 해당 역할의 배포 정보로 적용되는지 확인
