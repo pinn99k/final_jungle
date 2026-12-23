@@ -1,0 +1,19 @@
+[Unit]
+Description=TCOMUSE boot deployment (%i)
+Wants=network-online.target
+Requires=docker.service
+After=network-online.target docker.service
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/opt/tcomuse/.boot-deploy-config
+ExecStart=/opt/tcomuse/boot-deploy.sh %i
+TimeoutStartSec=15min
+Restart=on-failure
+RestartSec=30s
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

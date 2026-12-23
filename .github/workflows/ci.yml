@@ -102,7 +102,11 @@ jobs:
           docker compose -f infra/docker-compose.app.yml config -q
           docker compose -f infra/docker-compose.ai.yml config -q
       - name: Check deploy shell script syntax
-        run: bash -n infra/scripts/ssm-deploy.sh
+        run: |
+          bash -n infra/scripts/ssm-deploy.sh
+          bash -n infra/scripts/boot-deploy.sh
+          bash -n infra/scripts/deploy-targets.sh
+          bash -n infra/scripts/publish-deploy-manifest.sh
       - name: Enforce ADR-0005 ai-engine DB isolation
         run: |
           if grep -v '^[[:space:]]*#' infra/docker-compose.ai.yml | grep -qiE 'POSTGRES|DATASOURCE|DB_HOST|DB_PASSWORD'; then

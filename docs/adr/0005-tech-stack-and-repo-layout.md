@@ -49,7 +49,7 @@
 
 ### 4. DB 및 실시간·큐 저장소
 - **A. PostgreSQL + Redis (선택)**
-  - 장점: PostgreSQL은 `pg_trgm` GIN 인덱스로 50만 화장품 한글 부분 검색(`LIKE '%…%'`)을 별도 검색 서버 없이 풀고, `JSONB`로 화장품 성분·기능성 인증·감사 로그 근거를 유연하게 저장한다. Redis는 한정 딜 원자 차감(PostgreSQL MVCC `UPDATE` 부하 차단)·상품 스냅샷 캐시(`TTL`)·채팅 Pub/Sub·AI 연동 Streams(`MAXLEN ~ 10000`) 4가지를 컨테이너 1대로 해결한다.
+  - 장점: PostgreSQL은 `pg_trgm` GIN 인덱스로 50만 화장품 한글 부분 검색(`LIKE '%…%'`)을 별도 검색 서버 없이 풀고, `JSONB`로 화장품 성분·기능성 인증·감사 로그 근거를 유연하게 저장한다. Redis는 한정 딜 앞단 거르기(부하 시험에서 필요할 때, [ADR-0013](0013-limited-deal-concurrency.md))·상품 스냅샷 캐시(`TTL`)·채팅 Pub/Sub·AI 연동 Streams(`MAXLEN ~ 10000`) 4가지를 컨테이너 1대로 해결한다.
 - **B. MySQL 8 + Apache Kafka**
   - 탈락 이유: MySQL에서 50만 한글 부분 검색을 풀려면 별도 검색 엔진이나 `ngram` 튜닝 부담이 커지고, 동시 방송 10~30채널 규모에서 Kafka 브로커 운영·메모리 추가는 과투자다.
 
@@ -74,7 +74,7 @@ final_jungle/
 
 ## 트레이드오프
 - **Spring Boot 3.5.x OSS 보안 패치 종료:** 5주 모의 결제·테스트 계정 시연 범위에서 8일 MVP 속도와 호환성을 우선했다. Actuator 외부 비노출, HTTPS, 권한 검증, 발표 종료 후 서버 내림으로 리스크를 통제한다. 상용 장기 운영 전환 시 4.1.x 업그레이드가 필요하다.
-- **PostgreSQL MVCC·커넥션 비용:** 한 행에 집중되는 `UPDATE`(한정 딜 재고)는 Redis 원자 차감으로 앞단에서 차단하고, HikariCP 커넥션 풀 상한을 제한한다.
+- **PostgreSQL MVCC·커넥션 비용:** 한 행에 집중되는 `UPDATE`(한정 딜 재고)는 PostgreSQL 조건부 `UPDATE`로 시작하고, 재고보다 많은 요청이 DB를 막는 것이 부하 시험에서 확인되면 Redis 원자 차감을 앞단에 붙인다([ADR-0013](0013-limited-deal-concurrency.md)). HikariCP 커넥션 풀 상한을 제한한다.
 - **Redis 다역할 집중(메모리·SPOF):** Streams에 `MAXLEN ~ 10000`, 캐시에 `TTL`을 강제하고, 주문·상품 원본은 PostgreSQL에 둔다. AI Streams 발행 예외는 삼켜 방송·주문을 격리한다.
 - **모노레포 빌드 중복 & 단일 백엔드 빌드 파급:** GitHub Actions `paths` 필터(`#60`)와 PR별 빌드 체크로 완화한다.
 

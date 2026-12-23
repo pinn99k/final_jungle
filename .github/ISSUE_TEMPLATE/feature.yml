@@ -45,7 +45,6 @@ body:
     id: checklist
     attributes:
       label: 세부 작업 체크리스트 (선택)
-      description: PR 1개는 300~500줄 이내로 나누어 올리는 것을 권장합니다.
       placeholder: |
         - [ ] 단계 1
         - [ ] 단계 2
