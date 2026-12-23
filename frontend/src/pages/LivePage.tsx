@@ -1,9 +1,6 @@
-import { useEffect } from "react";
 import { Link, useParams } from "react-router";
 import { featuredProduct, useBroadcast } from "../api/broadcasts";
-import { isSample } from "../api/isSample";
 import { usePaidOrders } from "../api/orders";
-import { sampleEvents, sampleLostBroadcastId } from "../api/sample";
 import { LiveBadge } from "../components/LiveBadge";
 import { ChatPanel } from "../live/ChatPanel";
 import { LiveStage } from "../live/LiveStage";
@@ -11,6 +8,7 @@ import { type LivePhase, livePhase } from "../live/phase";
 import { ProductBar } from "../live/ProductBar";
 import { ViewerNotice } from "../live/ViewerNotice";
 import { useLiveStore } from "../live/store";
+import { useLiveConnection } from "../live/useLiveConnection";
 
 const chatNotes: Record<Exclude<LivePhase, "live">, string> = {
   before: "방송이 시작되면 채팅을 쓸 수 있어요.",
@@ -25,16 +23,7 @@ export function LivePage() {
   const phase = livePhase(broadcast?.status ?? "LIVE", connected);
   const product = broadcast && featuredProduct(broadcast);
   const paidOrders = usePaidOrders(id);
-
-  // 실시간 연결(#94)을 붙이면 이 자리를 바꾼다.
-  const status = broadcast?.status;
-  useEffect(() => {
-    if (!isSample || status !== "LIVE") return;
-    const { receive, setConnected, reset } = useLiveStore.getState();
-    sampleEvents.forEach(receive);
-    setConnected(id !== sampleLostBroadcastId);
-    return reset;
-  }, [id, status]);
+  useLiveConnection(id, broadcast?.status === "LIVE", "viewer");
 
   if (error) {
     return (

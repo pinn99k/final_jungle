@@ -1,6 +1,34 @@
 spring:
   application:
     name: tcomuse-backend
+  profiles:
+    default: local
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:}
+    username: ${SPRING_DATASOURCE_USERNAME:}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    hikari:
+      # ADR-0005: PostgreSQL 커넥션 풀 상한 제한
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+  jpa:
+    # ADR-0016 구현 규칙 4: 트랜잭션 밖 외부 I/O 시 DB 커넥션 점유 방지
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # 늦게 머지된 PR의 파일 시각이 더 이르면 기본값(false)에서는 앱이 켜지지 않는다. 빠진 파일을 뒤늦게라도 적용한다.
+    out-of-order: true
+  jackson:
+    time-zone: UTC
+    deserialization:
+      # 연동 계약 v0 1장: Additive Change 시 수신 측이 알 수 없는 필드 무시
+      fail-on-unknown-properties: false
 
 server:
   port: ${BACKEND_PORT:8080}

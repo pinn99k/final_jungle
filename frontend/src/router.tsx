@@ -9,6 +9,17 @@ import { LoginPage } from "./pages/LoginPage";
 import { OrderPage } from "./pages/OrderPage";
 import { OrdersPage } from "./pages/OrdersPage";
 import { ProductPage } from "./pages/ProductPage";
+import { ProductsPage } from "./pages/ProductsPage";
+import { ApplicantsPage } from "./pages/console/ApplicantsPage";
+import { CompanyProductsPage } from "./pages/console/CompanyProductsPage";
+import { CompanyRequestsPage } from "./pages/console/CompanyRequestsPage";
+import { ConsoleHomePage } from "./pages/console/ConsoleHomePage";
+import { DealsPage } from "./pages/console/DealsPage";
+import { HostBroadcastsPage } from "./pages/console/HostBroadcastsPage";
+import { MarketPage } from "./pages/console/MarketPage";
+import { ProductNewPage } from "./pages/console/ProductNewPage";
+import { RequestNewPage } from "./pages/console/RequestNewPage";
+import { RequestPage } from "./pages/console/RequestPage";
 
 const loading = (
   <p className="h-dvh bg-dark-bg p-4 text-dark-text">
@@ -23,9 +34,11 @@ export const router = createBrowserRouter([
     children: [
       { path: "/", element: <HomePage /> },
       { path: "/login", element: <LoginPage /> },
+      { path: "/products", element: <ProductsPage /> },
       { path: "/products/:id", element: <ProductPage /> },
       { path: "/orders", element: <OrdersPage /> },
       { path: "/orders/:id", element: <OrderPage /> },
+      { path: "/console", element: <ConsoleHomePage /> },
       { path: "*", element: <Placeholder title="없는 주소예요" /> },
     ],
   },
@@ -57,9 +70,22 @@ export const router = createBrowserRouter([
     ],
   },
   {
-    element: <ConsoleLayout />,
+    element: <ConsoleLayout role="host" />,
     children: [
-      { path: "/console", element: <Placeholder title="관리 화면 틀" /> },
+      { path: "/console/host/requests", element: <MarketPage /> },
+      { path: "/console/host/requests/:id", element: <RequestPage /> },
+      { path: "/console/host/broadcasts", element: <HostBroadcastsPage /> },
+    ],
+  },
+  {
+    element: <ConsoleLayout role="company" />,
+    children: [
+      { path: "/console/company/products", element: <CompanyProductsPage /> },
+      { path: "/console/company/products/new", element: <ProductNewPage /> },
+      { path: "/console/company/requests", element: <CompanyRequestsPage /> },
+      { path: "/console/company/requests/new", element: <RequestNewPage /> },
+      { path: "/console/company/requests/:id", element: <ApplicantsPage /> },
+      { path: "/console/company/deals", element: <DealsPage /> },
     ],
   },
 ]);
