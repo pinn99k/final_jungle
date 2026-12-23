@@ -4,11 +4,9 @@ import { ProductImage } from "../components/ProductImage";
 
 type Props = {
   broadcast: Broadcast;
-  /** 없으면 바꾸기 버튼을 끈다. */
   onFeature?: (productId: number) => void;
 };
 
-// 쇼호스트가 지금 소개할 상품을 고르는 목록
 export function ProductQueue({ broadcast, onFeature }: Props) {
   return (
     <ul className="flex flex-col gap-2">

@@ -1,23 +1,23 @@
-# Secrets & environment variables (Public repo — never commit)
+# 비밀값과 환경 변수 (Public 레포라 절대 커밋하지 않는다)
 .env
 .env.*
 !.env.example
 *.pem
 *.key
 
-# Personal IDE / AI tool local settings (team skills in .agents/skills/ remain tracked)
+# 개인 IDE·AI 도구 설정 (팀이 같이 쓰는 .agents/skills/는 커밋한다)
 .claude/settings.local.json
 .vscode/
 .idea/
 *.swp
 *.swo
 
-# OS files
+# OS 파일
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# Dependencies & build artifacts
+# 의존성과 빌드 결과물
 node_modules/
 __pycache__/
 *.py[cod]

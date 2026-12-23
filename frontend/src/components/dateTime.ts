@@ -11,7 +11,6 @@ const format = new Intl.DateTimeFormat("ko-KR", {
 /** "12월 28일 (월) 19:00" */
 export const dateTime = (iso: string) => format.format(new Date(iso));
 
-/** 먼저 시작하는 것이 앞에 온다. */
 export const byStartsAt = (a: { startsAt: string }, b: { startsAt: string }) =>
   Date.parse(a.startsAt) - Date.parse(b.startsAt);
 

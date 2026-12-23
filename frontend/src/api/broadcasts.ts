@@ -10,7 +10,6 @@ import { useRefresh } from "./useRefresh";
 export type BroadcastProduct = Product & {
   /** 한정 딜의 남은 수량. 딜이 아니면 null */
   remaining: number | null;
-  /** 딜로 내놓은 수량 */
   dealQuantity?: number;
 };
 

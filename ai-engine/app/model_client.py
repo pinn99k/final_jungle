@@ -33,11 +33,11 @@ class OllamaClient:
     """
 
     label = "실제"
-    # localhost로 두면 Windows가 IPv6(::1)를 먼저 시도해 접속마다 약 2초가 더 걸린다
 
     def __init__(
         self,
         model: str = "gpt-oss:120b-cloud",
+        # localhost로 두면 Windows가 IPv6(::1)를 먼저 시도해 접속마다 약 2초가 더 걸린다
         host: str = "http://127.0.0.1:11434",
         timeout: float = 60.0,
         think: str | None = "low",

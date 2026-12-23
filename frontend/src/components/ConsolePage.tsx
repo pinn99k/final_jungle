@@ -3,12 +3,10 @@ import type { ReactNode } from "react";
 type Props = {
   title: string;
   description?: string;
-  /** 제목 오른쪽의 주 버튼 */
   action?: ReactNode;
   children: ReactNode;
 };
 
-// 콘솔 화면의 공통 머리와 여백
 export function ConsolePage({ title, description, action, children }: Props) {
   return (
     <>

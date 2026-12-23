@@ -1,4 +1,4 @@
-# VCS & secrets
+# Git 이력과 비밀값
 .git
 .env
 .env.*
@@ -6,7 +6,7 @@
 *.pem
 *.key
 
-# Dependencies & build artifacts
+# 의존성과 빌드 결과물
 **/node_modules
 **/dist
 **/.vite
@@ -19,7 +19,7 @@ backend/.gradle
 **/.ruff_cache
 **/.pytest_cache
 
-# OS & IDE
+# OS와 IDE 파일
 .DS_Store
 .vscode
 .idea

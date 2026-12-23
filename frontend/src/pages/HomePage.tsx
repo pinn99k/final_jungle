@@ -15,7 +15,7 @@ export function HomePage() {
     (item) => item.remaining !== null,
   );
   const dealIds = new Set(deals.map(({ id }) => id));
-  // 위에 나온 딜 상품은 빼고 한 줄만 보여 준다.
+  // '한정 딜 상품'에 이미 나온 상품이 두 번 보이지 않게 뺀다.
   const products = all.filter(({ id }) => !dealIds.has(id)).slice(0, 4);
   return (
     <div className="flex flex-col gap-12 p-4 lg:py-16">

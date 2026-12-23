@@ -13,7 +13,6 @@ import { ConsolePage } from "../../components/ConsolePage";
 import { RequestInfo } from "../../components/RequestInfo";
 import { dateTime } from "../../components/dateTime";
 
-// 기업이 자기 의뢰의 지원자를 보고 한 명을 선정한다.
 export function ApplicantsPage() {
   const { id = "" } = useParams();
   const { data: request, error } = useRequest(id);

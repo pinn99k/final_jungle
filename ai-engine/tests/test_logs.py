@@ -18,7 +18,6 @@ SECRETS = ("비밀 자막", "AKIDEXAMPLE", "SECRETKEY", "TOKENVALUE", "비밀폴
 
 class Logs(unittest.TestCase):
     def check(self, logs: list[str], *words: str) -> None:
-        """logs에 words가 있고 SECRETS는 없다."""
         text = "\n".join(logs)
         for word in words:
             self.assertIn(word, text)

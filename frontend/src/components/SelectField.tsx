@@ -6,7 +6,7 @@ type Props = ComponentProps<"select"> & {
   options: readonly { value: string; label: string }[];
 };
 
-// 처음에는 아무것도 고르지 않은 상태다. required면 골라야 보낼 수 있다.
+// 빈 값으로 시작해야 고르지 않고 보내는 것을 required가 막는다.
 export function SelectField({ label, options, ...rest }: Props) {
   const id = useId();
   return (

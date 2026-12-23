@@ -11,10 +11,8 @@ type Alert = {
 export type HostWarning = {
   type: "warning";
   id: string;
-  /** 문제가 된 발언 */
   quote: string;
   reason: string;
-  /** 대신 쓸 표현 */
   suggestion: string;
 };
 export type LiveEvent = Chat | Alert | HostWarning;
@@ -22,7 +20,6 @@ export type LiveEvent = Chat | Alert | HostWarning;
 const MAX_CHATS = 200;
 
 type LiveState = {
-  /** 실시간 연결이 살아 있는지. 끊기면 시청 화면이 다시 연결 중으로 바뀐다. */
   connected: boolean;
   chats: Chat[];
   /** 아직 '확인'을 누르지 않은 시청자 안내. 마지막이 가장 최근이다. */

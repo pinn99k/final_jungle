@@ -5,7 +5,6 @@ type Props<T extends string> = {
   onChange: (value: T) => void;
 };
 
-// 하나만 고르는 필터. 좁은 화면에서는 다음 줄로 넘어간다.
 export function FilterButtons<T extends string>({
   label,
   options,

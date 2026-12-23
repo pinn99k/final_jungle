@@ -31,7 +31,7 @@ env:
 
 jobs:
   changes:
-    # AWS 리소스·OIDC Role 세팅 완료 후 Repository Variable `DEPLOY_ENABLED=true`를 설정하면 자동 배포 활성화
+    # AWS 리소스와 OIDC Role이 없으면 배포가 실패한다. 준비가 끝난 뒤 Repository Variable `DEPLOY_ENABLED=true`로 자동 배포를 켠다.
     if: github.event_name == 'workflow_dispatch' || vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     outputs:
