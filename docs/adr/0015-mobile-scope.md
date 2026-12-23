@@ -1,6 +1,6 @@
 # 0015. 12/30까지 모바일은 라이브 시청 1화면만 완성한다
 
-상태: 제안
+상태: 확정
 날짜: 2026-12-22
 결정한 사람: 강민구
 관련: [#41 (P23)](https://github.com/pinn99k/final_jungle/issues/41), [기획안](../product/plan.md) §6, [프론트 스펙](../conventions/frontend.md)

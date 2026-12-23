@@ -1,6 +1,6 @@
 # 0002. 정정 안내는 시청자 재생 시점에 맞춰 띄운다
 
-상태: 제안
+상태: 확정
 날짜: 2026-12-21
 결정한 사람: 강민구
 관련: [TCOMUSE 기획안](../product/plan.md) §4.2·§5, [decisions.md](../product/decisions.md) T01·T04

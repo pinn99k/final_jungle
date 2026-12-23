@@ -1,6 +1,6 @@
 # 0011. 부하 검증은 k6·Prometheus/Grafana 기반 7대 지표로 단일화하고 IVS 대규모 영상 부하는 제외한다
 
-상태: 제안
+상태: 확정
 날짜: 2026-12-22
 결정한 사람: 김우진 (민기·도영 공동)
 관련: [#62 (T21)](https://github.com/pinn99k/final_jungle/issues/62), docs/product/decisions.md (T01, T10, T12, T19, T20, T21), docs/product/plan.md §7, [ADR-0003](0003-violation-categories.md), [ADR-0004](0004-functional-cosmetics-handling.md), [ADR-0006](0006-streaming-architecture.md), [ADR-0008](0008-session-cookie-auth.md), [ADR-0009](0009-infra-deployment-topology.md), [ADR-0010](0010-realtime-chat-fanout.md)
