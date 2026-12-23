@@ -93,10 +93,11 @@ jobs:
             fi
           }
 
+          shared_deploy='infra/(scripts/(ssm-deploy|boot-deploy)\.sh|systemd/tcomuse-boot-deploy@\.service)$'
           {
-            echo "frontend=$(has '^(frontend/|infra/nginx/|infra/docker-compose\.app\.yml)')"
-            echo "backend=$(has '^(backend/|infra/docker-compose\.app\.yml)')"
-            echo "ai=$(has '^(ai-engine/|infra/docker-compose\.ai\.yml)')"
+            echo "frontend=$(has "^(frontend/|infra/nginx/|infra/docker-compose\.app\.yml|$shared_deploy)")"
+            echo "backend=$(has "^(backend/|infra/docker-compose\.app\.yml|$shared_deploy)")"
+            echo "ai=$(has "^(ai-engine/|infra/docker-compose\.ai\.yml|$shared_deploy)")"
           } >> "$GITHUB_OUTPUT"
 
   deploy-frontend:

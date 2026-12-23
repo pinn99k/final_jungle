@@ -39,6 +39,9 @@ fi
 
 COMPOSE_BASENAME="$(basename "$COMPOSE_FILE")"
 COMPOSE_B64="$(base64 < "$COMPOSE_FILE" | tr -d '\n')"
+INFRA_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+BOOT_DEPLOY_B64="$(base64 < "$INFRA_DIR/scripts/boot-deploy.sh" | tr -d '\n')"
+BOOT_UNIT_B64="$(base64 < "$INFRA_DIR/systemd/tcomuse-boot-deploy@.service" | tr -d '\n')"
 
 read -r -d '' REMOTE_SCRIPT <<EOF || true
 set -euo pipefail
@@ -91,6 +94,17 @@ if [ "\$ok" != "true" ]; then
   echo "Check on the instance via SSM Session Manager: docker logs --tail 50 tcomuse-${SERVICE_NAME}" >&2
   exit 1
 fi
+
+# 다음 EC2 기동부터 ECR 최신 이미지를 적용한다. 현재 배포 중에는 실행하지 않는다.
+printf '%s' '${BOOT_DEPLOY_B64}' | base64 -d > /opt/tcomuse/boot-deploy.sh.tmp
+chmod 700 /opt/tcomuse/boot-deploy.sh.tmp
+mv /opt/tcomuse/boot-deploy.sh.tmp /opt/tcomuse/boot-deploy.sh
+printf '%s' '${BOOT_UNIT_B64}' | base64 -d > /etc/systemd/system/tcomuse-boot-deploy@.service.tmp
+chmod 644 /etc/systemd/system/tcomuse-boot-deploy@.service.tmp
+mv /etc/systemd/system/tcomuse-boot-deploy@.service.tmp /etc/systemd/system/tcomuse-boot-deploy@.service
+systemctl daemon-reload
+systemctl enable "tcomuse-boot-deploy@${TARGET_ROLE}.service"
+systemctl is-enabled "tcomuse-boot-deploy@${TARGET_ROLE}.service"
 
 docker image prune -f >/dev/null || true
 echo "Deployed ${SERVICE_NAME}:${IMAGE_TAG} successfully on \$(hostname)"

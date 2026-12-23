@@ -13,6 +13,7 @@
 | `infra/nginx/default.conf` | 프론트 Nginx SPA + `/health` 설정 |
 | `infra/postgres/init.sql` | 로컬 PostgreSQL `pg_trgm` 확장 초기화 |
 | `infra/scripts/ssm-deploy.sh` | GitHub Actions에서 호출하는 AWS SSM 태그 기반 롤링 배포 스크립트 |
+| `infra/scripts/boot-deploy.sh` · `infra/systemd/tcomuse-boot-deploy@.service` | EC2 기동 시 ECR 최신 이미지 자동 적용 |
 | `.github/workflows/deploy.yml` | `main` push 시 변경 서비스, 예약 실행 시 전체 서비스 ECR 푸시 + SSM 자동 배포 |
 
 ---
@@ -311,6 +312,8 @@ STT_API_KEY=
      - `SERVICE_DOMAIN` = `<서비스 도메인>` (예: `tcomuse.kr`)
      - `DEPLOY_ENABLED` = `true` *(Step 1~8 준비 완료 후 활성화)*
 2. **최초 배포 실행**: GitHub Actions → `deploy` → **Run workflow** (`target: all`) 실행.
+   - **EC2 기동 배포**: 성공한 SSM 배포에서 `tcomuse-boot-deploy@app.service` 또는 `tcomuse-boot-deploy@ai.service`를 등록합니다. 이후 EC2가 켜지면 기존 IAM 역할로 ECR의 `latest`가 가리키는 SHA 이미지를 내려받아 해당 서버의 컨테이너를 실행합니다. 헬스체크를 통과한 SHA를 보존하고, 실패 시 직전 이미지로 복구를 시도합니다. 정상 배포와 같은 잠금을 사용합니다.
+   - 기동 배포는 기존 서버의 Compose 파일과 환경변수를 사용합니다. 미빌드 커밋이나 Compose 변경은 `main` push 배포 또는 오전 예약 배포에서 반영됩니다. 별도의 GitHub 토큰은 필요하지 않습니다.
    - **예약 배포**: EC2 기동 5분 뒤인 오전 `10:05 KST` (`01:05 UTC`)에 최신 `main` 전체 서비스를 자동 배포합니다. `DEPLOY_ENABLED=true`일 때 2026-12-24~2027-01-24에만 배포합니다.
 3. **`12/25` 검증 체크리스트**:
    ```bash
