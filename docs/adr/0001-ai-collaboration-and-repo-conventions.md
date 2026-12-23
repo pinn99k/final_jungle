@@ -48,9 +48,9 @@
   1. **단일 AI·협업 규칙(`AGENTS.md`, `CLAUDE.md`):** 도구·IDE는 자유로 두되 공통 규칙은 `AGENTS.md`(100~150줄) 한 곳에만 작성. `CLAUDE.md`는 `@AGENTS.md` 1줄만 참조.
   2. **문서 정본 지도 + 문서 간 충돌 AI 사전 점검:** `docs/product/`, `docs/architecture/`, `docs/api/`, `docs/adr/`, `docs/conventions/`, `docs/디자인/`으로 정본을 분리(`docs/일정관리.md`는 달력 봇 경로 유지). 문서 PR 전 기존 `docs/` 정본과 수치·용어·범위 충돌을 AI로 교차 점검하고, 문서와 코드가 다르면 AI가 임의 수정하지 않고 사람에게 묻는다.
   3. **로컬·원격 이중 가드레일:**
-     - 로컬(`sh scripts/setup.sh` 1회): `.githooks/commit-msg`(`<type>: <한글 요약>`), `.githooks/pre-push`(`main` push 차단, 브랜치명 `<type>/<영문-소문자>` 검사, 원격 삭제 제외, lockfile 제외 500줄 초과 경고), `.gitmessage`.
+     - 로컬(`sh scripts/setup.sh` 1회): `.githooks/commit-msg`(`<type>: <한글 요약>`), `.githooks/pre-push`(`main` push 차단, 브랜치명 `<type>/<영문-소문자>` 검사, 원격 삭제 제외), `.gitmessage`.
      - 원격(GitHub Ruleset `#30101012`): `main` PR 필수, 작성자 제외 1명 이상 승인, 관리자 포함 우회 불가, 브랜치 삭제·force push 차단, `squash merge` 지향.
-  4. **바이브 코딩 품질·범위 제한(`docs/conventions/pr.md`, `.github/pull_request_template.md`):** PR당 이슈·기능 1개(300~500줄 권장), 요청 범위 밖 리팩터링·테스트 스킵 금지, PR 본문 3칸 작성자 직접 기재(AI 요약 복붙 금지), AI 생성 코드 포함 작성자가 설명 못 하면 머지 금지.
+  4. **바이브 코딩 품질·범위 제한(`docs/conventions/pr.md`, `.github/pull_request_template.md`):** PR당 이슈·기능 1개, 요청 범위 밖 리팩터링·테스트 스킵 금지, PR 본문 3칸 작성자 직접 기재(AI 요약 복붙 금지), AI 생성 코드 포함 작성자가 설명 못 하면 머지 금지.
   5. **Public 레포 보안 + 크로스 플랫폼 보호:** `.gitignore`로 `.env*`·키·개인 로컬 설정(`.claude/settings.local.json`, IDE 폴더) 차단 및 `AGENTS.md`에 시크릿 커밋 금지 명시. `.gitattributes`로 `*.sh`·`.githooks/*` LF 줄바꿈 강제.
   6. **ADR 프로세스(`docs/adr/`, `scripts/new-adr.sh`):** 되돌리기 비싼 결정(개발 환경·스키마·API·동시성·지연 예산)은 코드 전에 선택지 2개+, 탈락 이유, 트레이드오프를 적어 합의한다.
 - 장점: 외부 패키지 의존성 0개로 지금 즉시 적용 가능. 도구 자유도를 지키면서도 AI 바이브 코딩의 핵심 사고(문서 모순·범위 이탈·시크릿 유출·대형 PR)를 구조적으로 막는다.
@@ -79,7 +79,6 @@ C를 고른다. 5명이 AI로 고속 개발할 때 가장 비싼 비용은 "규�
 ## 검증
 - `sh scripts/setup.sh` 실행 후 잘못된 커밋 제목·`main` 직접 push·잘못된 브랜치 이름이 로컬 훅에서 차단되는지 1회 확인한다.
 - 첫 1주(12/21~12/28) 동안 머지된 PR을 점검한다:
-  - 500줄 이하(lockfile 제외) 비율 80% 이상
   - 시크릿·개인 로컬 설정 커밋 0건
   - 문서 간 수치·범위 충돌로 인한 재작업 0건
 - 주간 회고 때 팀원 체감 마찰과 `AGENTS.md` 줄 수(100~150줄 유지 여부)를 점검한다.
