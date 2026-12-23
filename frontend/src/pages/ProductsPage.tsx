@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router";
 import { liveProducts, useBroadcasts } from "../api/broadcasts";
 import { isSample } from "../api/isSample";
 import {
-  categories,
+  categoryOptions,
   includesWord,
   type ProductFilter,
   productSorts,
@@ -14,10 +14,7 @@ import { CardGrid } from "../components/CardGrid";
 import { FilterButtons } from "../components/FilterButtons";
 import { ProductCard } from "../components/ProductCard";
 
-const categoryOptions = [
-  { value: "", label: "전체" },
-  ...categories.map((name) => ({ value: name, label: name })),
-];
+const filters = [{ value: "", label: "전체" }, ...categoryOptions];
 
 const isSort = (value: string): value is ProductFilter["sort"] =>
   Object.hasOwn(productSorts, value);
@@ -58,32 +55,7 @@ export function ProductsPage() {
         <h1 className="text-2xl font-bold break-words">
           {q ? `'${q}' 검색 결과` : "전체 상품"}
         </h1>
-        <form
-          role="search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const word = new FormData(event.currentTarget).get("q");
-            change("q", String(word).trim());
-          }}
-          className="flex border-b border-gray-900 lg:w-80"
-        >
-          <input
-            key={q}
-            name="q"
-            type="search"
-            aria-label="상품과 방송 검색"
-            placeholder="브랜드, 상품, 방송"
-            defaultValue={q}
-            className="min-h-11 min-w-0 flex-1 text-base"
-          />
-          <button
-            type="submit"
-            aria-label="검색"
-            className="flex size-11 items-center justify-center"
-          >
-            <Search size={18} strokeWidth={1.5} aria-hidden />
-          </button>
-        </form>
+        <SearchForm q={q} onSearch={(word) => change("q", word)} />
       </header>
 
       {q && matched.length > 0 && (
@@ -97,7 +69,7 @@ export function ProductsPage() {
       <div className="flex flex-col gap-3">
         <FilterButtons
           label="종류"
-          options={categoryOptions}
+          options={filters}
           value={category}
           onChange={(value) => change("category", value)}
         />
@@ -150,5 +122,38 @@ export function ProductsPage() {
         ))}
       </CardGrid>
     </div>
+  );
+}
+
+type SearchProps = { q: string; onSearch: (word: string) => void };
+
+function SearchForm({ q, onSearch }: SearchProps) {
+  return (
+    <form
+      role="search"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const word = new FormData(event.currentTarget).get("q");
+        onSearch(String(word).trim());
+      }}
+      className="flex border-b border-gray-900 lg:w-80"
+    >
+      <input
+        key={q}
+        name="q"
+        type="search"
+        aria-label="상품과 방송 검색"
+        placeholder="브랜드, 상품, 방송"
+        defaultValue={q}
+        className="min-h-11 min-w-0 flex-1 text-base"
+      />
+      <button
+        type="submit"
+        aria-label="검색"
+        className="flex size-11 items-center justify-center"
+      >
+        <Search size={18} strokeWidth={1.5} aria-hidden />
+      </button>
+    </form>
   );
 }

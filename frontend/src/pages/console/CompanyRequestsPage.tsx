@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import { type BroadcastRequest, useRequests } from "../../api/requests";
 import { sampleCompany } from "../../api/sampleUser";
 import { Badge } from "../../components/Badge";
+import { LinkButton } from "../../components/Button";
 import { ConsolePage } from "../../components/ConsolePage";
 import { FilterButtons } from "../../components/FilterButtons";
-import { dateTime } from "../../components/dateTime";
+import { byStartsAt, dateTime } from "../../components/dateTime";
 
 const filters = [
   { value: "all", label: "전체" },
@@ -24,17 +24,12 @@ export function CompanyRequestsPage() {
         company === sampleCompany &&
         (filter === "all" || Boolean(confirmed) === (filter === "confirmed")),
     )
-    .toSorted((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+    .toSorted(byStartsAt);
   return (
     <ConsolePage
       title="방송 의뢰"
       action={
-        <Link
-          to="/console/company/requests/new"
-          className="flex min-h-11 items-center bg-brand-600 px-5 text-[15px] font-bold text-white"
-        >
-          의뢰 등록
-        </Link>
+        <LinkButton to="/console/company/requests/new">의뢰 등록</LinkButton>
       }
     >
       <FilterButtons
@@ -74,12 +69,13 @@ function RequestRow({ request }: { request: BroadcastRequest }) {
             : `지원 ${applicants.length}명`}
         </p>
       </div>
-      <Link
+      <LinkButton
         to={`/console/company/requests/${id}`}
-        className="flex min-h-11 items-center self-start border border-gray-900 px-5 text-sm font-bold lg:self-auto"
+        variant="secondary"
+        className="self-start lg:self-auto"
       >
         {confirmed ? "의뢰 보기" : "지원자 보기"}
-      </Link>
+      </LinkButton>
     </li>
   );
 }

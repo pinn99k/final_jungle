@@ -1,4 +1,5 @@
 import { type ComponentProps, useId } from "react";
+import { Field } from "./Field";
 
 type Props = ComponentProps<"select"> & {
   label: string;
@@ -9,10 +10,7 @@ type Props = ComponentProps<"select"> & {
 export function SelectField({ label, options, ...rest }: Props) {
   const id = useId();
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <label htmlFor={id} className="text-sm font-medium">
-        {label}
-      </label>
+    <Field id={id} label={label}>
       <select
         id={id}
         defaultValue=""
@@ -28,6 +26,6 @@ export function SelectField({ label, options, ...rest }: Props) {
           </option>
         ))}
       </select>
-    </div>
+    </Field>
   );
 }

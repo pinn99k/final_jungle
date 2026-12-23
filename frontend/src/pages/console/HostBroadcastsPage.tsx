@@ -8,11 +8,12 @@ import {
 } from "../../api/requests";
 import { sampleHost } from "../../api/sampleUser";
 import { Badge } from "../../components/Badge";
+import { LinkButton } from "../../components/Button";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ConsolePage } from "../../components/ConsolePage";
 import { FilterButtons } from "../../components/FilterButtons";
 import { LiveBadge } from "../../components/LiveBadge";
-import { dateTime } from "../../components/dateTime";
+import { byStartsAt, dateTime } from "../../components/dateTime";
 
 const filters = [
   { value: "upcoming", label: "방송 중 · 예정" },
@@ -28,7 +29,7 @@ export function HostBroadcastsPage() {
       ({ host, status }) =>
         host === sampleHost && (status === "ENDED") === (filter === "ended"),
     )
-    .toSorted((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+    .toSorted(byStartsAt);
   return (
     <ConsolePage title="내 방송">
       <FilterButtons
@@ -103,12 +104,9 @@ function BroadcastRow({ broadcast, request }: RowProps) {
           />
         )}
         {status !== "ENDED" && (
-          <Link
-            to={`/studio/${id}`}
-            className="flex min-h-11 items-center border border-gray-900 px-5 font-bold"
-          >
+          <LinkButton to={`/studio/${id}`} variant="secondary">
             스튜디오 열기
-          </Link>
+          </LinkButton>
         )}
       </div>
     </li>

@@ -1,5 +1,6 @@
 import { Dialog } from "radix-ui";
 import type { ReactNode } from "react";
+import { Button } from "./Button";
 
 type Props = { title: string; description: ReactNode; children: ReactNode };
 
@@ -14,5 +15,26 @@ export function DialogPanel({ title, description, children }: Props) {
         {children}
       </Dialog.Content>
     </Dialog.Portal>
+  );
+}
+
+type ActionsProps = {
+  closeLabel?: string;
+  /** 오른쪽에 놓는 주 버튼 */
+  children: ReactNode;
+};
+
+/** 창 아래의 두 버튼. 왼쪽은 늘 창을 닫는다. */
+export function DialogActions({
+  closeLabel = "돌아가기",
+  children,
+}: ActionsProps) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <Dialog.Close asChild>
+        <Button variant="secondary">{closeLabel}</Button>
+      </Dialog.Close>
+      {children}
+    </div>
   );
 }

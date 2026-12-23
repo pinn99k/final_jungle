@@ -53,7 +53,9 @@ export function StudioPage() {
           {live && (
             <ConfirmDialog
               trigger={
-                <Button className="shrink-0 bg-danger">방송 종료</Button>
+                <Button variant="danger" className="shrink-0">
+                  방송 종료
+                </Button>
               }
               title="방송을 끝낼까요?"
               description="끝내면 시청자 화면도 바로 종료되고 다시 시작할 수 없어요."

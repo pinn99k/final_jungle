@@ -1,7 +1,7 @@
 import { Dialog } from "radix-ui";
 import type { ReactNode } from "react";
 import { Button } from "./Button";
-import { DialogPanel } from "./DialogPanel";
+import { DialogActions, DialogPanel } from "./DialogPanel";
 
 type Props = {
   trigger: ReactNode;
@@ -23,14 +23,11 @@ export function ConfirmDialog({
     <Dialog.Root>
       <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
       <DialogPanel title={title} description={description}>
-        <div className="grid grid-cols-2 gap-2">
-          <Dialog.Close asChild>
-            <Button variant="secondary">돌아가기</Button>
-          </Dialog.Close>
+        <DialogActions>
           <Dialog.Close asChild>
             <Button onClick={onConfirm}>{confirmLabel}</Button>
           </Dialog.Close>
-        </div>
+        </DialogActions>
       </DialogPanel>
     </Dialog.Root>
   );

@@ -1,5 +1,5 @@
-import { Link } from "react-router";
 import type { Broadcast, BroadcastProduct } from "../api/broadcasts";
+import { LinkButton } from "../components/Button";
 import { BuySheet } from "../components/BuySheet";
 import { Price } from "../components/Price";
 import { ProductImage } from "../components/ProductImage";
@@ -38,12 +38,13 @@ export function ProductBar({ broadcast, product, phase, purchased }: Props) {
           purchased={purchased}
         />
       ) : (
-        <Link
+        <LinkButton
           to={`/products/${product.id}`}
-          className="flex min-h-11 shrink-0 items-center border border-gray-900 px-5 text-[15px] font-bold"
+          variant="secondary"
+          className="shrink-0"
         >
           상품 보기
-        </Link>
+        </LinkButton>
       )}
     </section>
   );

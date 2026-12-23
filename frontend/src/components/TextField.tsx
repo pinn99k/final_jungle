@@ -1,14 +1,12 @@
 import { type ComponentProps, useId } from "react";
+import { Field } from "./Field";
 
 type Props = ComponentProps<"input"> & { label: string; error?: string };
 
 export function TextField({ label, error, ...rest }: Props) {
   const id = useId();
   return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor={id} className="text-sm font-medium">
-        {label}
-      </label>
+    <Field id={id} label={label}>
       <input
         id={id}
         aria-invalid={error !== undefined}
@@ -21,6 +19,6 @@ export function TextField({ label, error, ...rest }: Props) {
           {error}
         </p>
       )}
-    </div>
+    </Field>
   );
 }

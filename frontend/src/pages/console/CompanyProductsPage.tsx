@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { type Product, useCompanyProducts } from "../../api/products";
 import { Badge } from "../../components/Badge";
+import { LinkButton } from "../../components/Button";
 import { ConsolePage } from "../../components/ConsolePage";
 import { FilterButtons } from "../../components/FilterButtons";
 import { Price } from "../../components/Price";
@@ -25,12 +26,7 @@ export function CompanyProductsPage() {
     <ConsolePage
       title="상품 관리"
       action={
-        <Link
-          to="/console/company/products/new"
-          className="flex min-h-11 items-center bg-brand-600 px-5 text-[15px] font-bold text-white"
-        >
-          상품 등록
-        </Link>
+        <LinkButton to="/console/company/products/new">상품 등록</LinkButton>
       }
     >
       <FilterButtons
