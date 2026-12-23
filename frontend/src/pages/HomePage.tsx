@@ -8,13 +8,11 @@ import { ProductCard } from "../components/ProductCard";
 
 export function HomePage() {
   const { data: broadcasts = [] } = useBroadcasts();
-  const { data: all = [] } = useProducts({
-    q: "",
-    category: "",
-    sort: "default",
-  });
+  const { data: all = [] } = useProducts();
   const live = broadcasts.filter((item) => item.status === "LIVE");
-  const deals = liveProducts(live).filter((item) => item.remaining !== null);
+  const deals = liveProducts(broadcasts).filter(
+    (item) => item.remaining !== null,
+  );
   const dealIds = new Set(deals.map(({ id }) => id));
   // 위에 나온 딜 상품은 빼고 한 줄만 보여 준다.
   const products = all.filter(({ id }) => !dealIds.has(id)).slice(0, 4);

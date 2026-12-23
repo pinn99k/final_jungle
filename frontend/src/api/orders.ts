@@ -1,9 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { changeSampleDeal } from "./broadcasts";
-import { ApiError } from "./client";
 import { isSample } from "./isSample";
 import { changeSampleStock, type Product } from "./products";
 import { sampleCorrections, sampleOrders } from "./sampleShop";
+import { findById, nextId, updateById } from "./sampleStore";
+import { useRefresh } from "./useRefresh";
 
 // 화면에 필요한 값만 적었다. API 모양을 제안하는 것이 아니다.
 export type Order = {
@@ -52,10 +53,10 @@ export function usePaidOrders(broadcastId: string) {
 }
 
 export function useCreateOrder() {
-  const refresh = useRefresh();
+  const refresh = useOrderRefresh();
   return useMutation({
     mutationFn: async ({ product, quantity, broadcast }: NewOrder) => {
-      const id = Math.max(0, ...orders.map((order) => order.id)) + 1;
+      const id = nextId(orders);
       const order: Order = {
         id,
         number: `예시-${String(id).padStart(4, "0")}`,
@@ -75,24 +76,18 @@ export function useCreateOrder() {
 }
 
 export function useCancelOrder(id: string) {
-  const refresh = useRefresh();
+  const refresh = useOrderRefresh();
   return useMutation({
     mutationFn: async () => {
       const { broadcast, product, quantity } = findOrder(id);
-      orders = orders.map((order) =>
-        String(order.id) === id ? { ...order, status: "CANCELLED" } : order,
-      );
+      orders = updateById(orders, id, () => ({ status: "CANCELLED" }));
       changeStock(broadcast?.id, product.id, quantity);
     },
     onSuccess: refresh,
   });
 }
 
-function findOrder(id: string) {
-  const order = orders.find((item) => String(item.id) === id);
-  if (!order) throw new ApiError("NOT_FOUND", "없는 주문이에요.");
-  return order;
-}
+const findOrder = (id: string) => findById(orders, id, "없는 주문이에요.");
 
 // 한정 딜이면 그 방송의 딜 수량이, 아니면 일반 재고가 바뀐다.
 function changeStock(
@@ -106,12 +101,8 @@ function changeStock(
   if (!isDeal) changeSampleStock(productId, change);
 }
 
-// 주문이 바뀌면 남은 수량도 바뀐다.
-function useRefresh() {
-  const queryClient = useQueryClient();
-  return () => {
-    void queryClient.invalidateQueries({ queryKey: ["orders"] });
-    void queryClient.invalidateQueries({ queryKey: ["broadcasts"] });
-    void queryClient.invalidateQueries({ queryKey: ["products"] });
-  };
+// 주문이 바뀌면 남은 수량도 바뀐다. 구매 완료 안내가 늦지 않게 다시 받기를 기다리지 않는다.
+function useOrderRefresh() {
+  const refresh = useRefresh("orders", "broadcasts", "products");
+  return () => void refresh();
 }

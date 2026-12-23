@@ -1,5 +1,5 @@
 import { type Broadcast, useBroadcasts } from "../../api/broadcasts";
-import { type Deal, companyDeals } from "../../api/deals";
+import { type Offer, companyDeals, offerKey } from "../../api/deals";
 import { sampleCompany } from "../../api/sampleUser";
 import { Badge } from "../../components/Badge";
 import { ConsolePage } from "../../components/ConsolePage";
@@ -27,7 +27,7 @@ export function DealsPage() {
           </thead>
           <tbody>
             {deals.map((deal) => (
-              <Row key={`${deal.broadcast.id}-${deal.product.id}`} {...deal} />
+              <Row key={offerKey(deal)} {...deal} />
             ))}
           </tbody>
         </table>
@@ -39,7 +39,7 @@ export function DealsPage() {
 }
 
 // 좁은 화면에서는 가격 칸을 숨기고 상품 이름 아래에 둔다.
-function Row({ broadcast, product }: Deal) {
+function Row({ broadcast, product }: Offer) {
   return (
     <tr className="border-b border-gray-200">
       <td className="py-3">

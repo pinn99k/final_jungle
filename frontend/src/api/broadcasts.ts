@@ -1,8 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { ApiError } from "./client";
 import { isSample } from "./isSample";
 import type { Product } from "./products";
 import { sampleBroadcasts } from "./sampleShop";
+import { findById, nextId, updateById } from "./sampleStore";
+import { useRefresh } from "./useRefresh";
 
 export type BroadcastProduct = Product & {
   /** 한정 딜의 남은 수량. 딜이 아니면 null */
@@ -41,25 +43,18 @@ export function useBroadcasts() {
 export function useBroadcast(id: string) {
   return useQuery({
     queryKey: ["broadcasts", id],
-    queryFn: () => {
-      const broadcast = broadcasts.find((item) => String(item.id) === id);
-      if (!broadcast) throw new ApiError("NOT_FOUND", "없는 방송이에요.");
-      return broadcast;
-    },
+    queryFn: () => findById(broadcasts, id, "없는 방송이에요."),
     enabled: isSample,
   });
 }
 
 export function useUpdateBroadcast(id: string) {
-  const queryClient = useQueryClient();
+  const refresh = useRefresh("broadcasts");
   return useMutation({
     mutationFn: async (change: BroadcastChange) => {
-      broadcasts = broadcasts.map((item) =>
-        String(item.id) === id ? { ...item, ...change } : item,
-      );
+      broadcasts = updateById(broadcasts, id, () => change);
     },
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["broadcasts"] }),
+    onSuccess: refresh,
   });
 }
 
@@ -71,16 +66,15 @@ type NewDeal = {
 };
 
 export function useCreateDeal() {
-  const queryClient = useQueryClient();
+  const refresh = useRefresh("broadcasts");
   return useMutation({
     mutationFn: async ({ broadcastId, productId, price, quantity }: NewDeal) =>
-      changeProduct(broadcastId, productId, () => ({
+      changeProduct(broadcastId, productId, {
         price,
         remaining: quantity,
         dealQuantity: quantity,
-      })),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["broadcasts"] }),
+      }),
+    onSuccess: refresh,
   });
 }
 
@@ -94,29 +88,18 @@ export function changeSampleDeal(
     .find(({ id }) => id === broadcastId)
     ?.products.find(({ id }) => id === productId)?.remaining;
   if (remaining == null) return false;
-  changeProduct(broadcastId, productId, () => ({
-    remaining: remaining + change,
-  }));
+  changeProduct(broadcastId, productId, { remaining: remaining + change });
   return true;
 }
 
 function changeProduct(
   broadcastId: number,
   productId: number,
-  change: (product: BroadcastProduct) => Partial<BroadcastProduct>,
+  change: Partial<BroadcastProduct>,
 ) {
-  broadcasts = broadcasts.map((broadcast) =>
-    broadcast.id === broadcastId
-      ? {
-          ...broadcast,
-          products: broadcast.products.map((product) =>
-            product.id === productId
-              ? { ...product, ...change(product) }
-              : product,
-          ),
-        }
-      : broadcast,
-  );
+  broadcasts = updateById(broadcasts, broadcastId, ({ products }) => ({
+    products: updateById(products, productId, () => change),
+  }));
 }
 
 /** 이 시간에 확정된 다른 방송이 있는지. 끝나는 시각에 바로 시작하면 겹치지 않는다. */
@@ -147,7 +130,7 @@ export function addSampleBroadcast(
 ) {
   if (isBusy(broadcasts, broadcast.host, broadcast))
     throw new ApiError("CONFLICT", "이 시간에 확정된 다른 방송이 있어요.");
-  const id = Math.max(...broadcasts.map((item) => item.id)) + 1;
+  const id = nextId(broadcasts);
   broadcasts = [
     ...broadcasts,
     {

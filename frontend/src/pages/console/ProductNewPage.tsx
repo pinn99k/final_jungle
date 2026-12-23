@@ -1,16 +1,15 @@
 import { useNavigate } from "react-router";
 import { noticeNames } from "../../api/notices";
-import { categories, useCreateProduct } from "../../api/products";
+import {
+  categories,
+  categoryOptions,
+  useCreateProduct,
+} from "../../api/products";
 import { Button } from "../../components/Button";
 import { ConsolePage } from "../../components/ConsolePage";
 import { SelectField } from "../../components/SelectField";
 import { TextField } from "../../components/TextField";
 import { notBlank, readForm } from "../../components/form";
-
-const categoryOptions = categories.map((name) => ({
-  value: name,
-  label: name,
-}));
 
 export function ProductNewPage() {
   const navigate = useNavigate();

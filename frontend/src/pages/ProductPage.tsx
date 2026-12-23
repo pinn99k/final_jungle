@@ -1,7 +1,7 @@
 import { Link, useParams } from "react-router";
 import { useBroadcasts } from "../api/broadcasts";
-import { liveOffer } from "../api/deals";
-import { useProduct } from "../api/products";
+import { isDeal, liveOffer } from "../api/deals";
+import { type Product, useProduct } from "../api/products";
 import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
 import { BuySheet } from "../components/BuySheet";
@@ -13,7 +13,6 @@ import { ProductImage } from "../components/ProductImage";
 export function ProductPage() {
   const { id = "" } = useParams();
   const { data: product, isPending, error, refetch } = useProduct(id);
-  const { data: broadcasts = [] } = useBroadcasts();
 
   if (isPending) return <p className="p-4">상품을 불러오는 중이에요.</p>;
   if (error) {
@@ -26,8 +25,13 @@ export function ProductPage() {
       </div>
     );
   }
+  return <ProductDetail product={product} />;
+}
+
+function ProductDetail({ product }: { product: Product }) {
+  const { data: broadcasts = [] } = useBroadcasts();
   const offer = liveOffer(broadcasts, product.id);
-  const deal = offer?.product.remaining == null ? undefined : offer;
+  const deal = offer && isDeal(offer) ? offer : undefined;
   const selling = deal?.product ?? product;
   return (
     <article className="grid gap-6 p-4 lg:grid-cols-2 lg:gap-10 lg:py-16">

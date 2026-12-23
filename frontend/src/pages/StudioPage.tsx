@@ -1,8 +1,5 @@
-import { useEffect } from "react";
 import { useParams } from "react-router";
 import { useBroadcast, useUpdateBroadcast } from "../api/broadcasts";
-import { isSample } from "../api/isSample";
-import { sampleEvents, sampleWarnings } from "../api/sample";
 import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { LiveBadge } from "../components/LiveBadge";
@@ -10,6 +7,7 @@ import { ChatPanel } from "../live/ChatPanel";
 import { ProductQueue } from "../live/ProductQueue";
 import { WarningCard } from "../live/WarningCard";
 import { useLiveStore } from "../live/store";
+import { useLiveConnection } from "../live/useLiveConnection";
 
 const stageTexts = {
   SCHEDULED: "방송 시작 전이에요.",
@@ -23,15 +21,8 @@ export function StudioPage() {
   const { mutate: update } = useUpdateBroadcast(id);
   // 방송 정보가 없으면(예시 실행이 아니면) 송출 자리만 보인다.
   const status = broadcast?.status ?? "LIVE";
-
-  // 실시간 연결(#94)을 붙이면 이 자리를 바꾼다.
   const live = broadcast?.status === "LIVE";
-  useEffect(() => {
-    if (!isSample || !live) return;
-    const { receive, reset } = useLiveStore.getState();
-    sampleEvents.concat(sampleWarnings).forEach(receive);
-    return reset;
-  }, [id, live]);
+  useLiveConnection(id, live, "host");
 
   if (error) {
     return (

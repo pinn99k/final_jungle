@@ -1,10 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, get } from "./client";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { get } from "./client";
 import { isSample } from "./isSample";
 import type { Notice } from "./notices";
 import { sampleNotices } from "./sampleNotices";
 import { sampleProducts } from "./sampleShop";
+import { findById, nextId, updateById } from "./sampleStore";
 import { sampleCompany } from "./sampleUser";
+import { useRefresh } from "./useRefresh";
 
 export const categories = [
   "토너·패드",
@@ -15,6 +17,12 @@ export const categories = [
   "마스크팩",
   "메이크업",
 ] as const;
+
+/** 종류를 고르는 버튼과 목록에 쓴다. */
+export const categoryOptions = categories.map((name) => ({
+  value: name,
+  label: name,
+}));
 
 export type Product = {
   id: number;
@@ -50,31 +58,24 @@ export type NewProduct = Pick<
 >;
 
 // 새로 등록한 상품과 바뀐 재고는 새로고침하면 처음으로 돌아간다.
-let products: Product[] = sampleProducts.map((product) => ({
-  ...product,
-  notices: sampleNotices(product),
-}));
-
-// `npm run dev:sample`이면 백엔드 없이 예시 값을 쓴다. 배포 빌드에는 해당하지 않는다.
-function getProduct(id: string): Promise<Product> {
-  if (isSample) {
-    const product = products.find((item) => String(item.id) === id);
-    return product
-      ? Promise.resolve(product)
-      : Promise.reject(new ApiError("NOT_FOUND", "없는 상품이에요."));
-  }
-  return get<Product>(`/products/${encodeURIComponent(id)}`);
-}
+let products: Product[] = isSample
+  ? sampleProducts.map((item) => ({ ...item, notices: sampleNotices(item) }))
+  : [];
 
 export function useProduct(id: string) {
   return useQuery({
     queryKey: ["products", id],
-    queryFn: () => getProduct(id),
+    queryFn: () =>
+      isSample
+        ? findById(products, id, "없는 상품이에요.")
+        : get<Product>(`/products/${encodeURIComponent(id)}`),
   });
 }
 
+const noFilter: ProductFilter = { q: "", category: "", sort: "default" };
+
 // 목록 API(#96)를 붙일 때는 findSampleProducts 자리를 서버 호출로 바꾼다.
-export function useProducts(filter: ProductFilter) {
+export function useProducts(filter = noFilter) {
   return useQuery({
     queryKey: ["products", "list", filter],
     queryFn: () => findSampleProducts(filter),
@@ -106,25 +107,23 @@ export function useCompanyProducts() {
 }
 
 export function useCreateProduct() {
-  const queryClient = useQueryClient();
+  const refresh = useRefresh("products");
   return useMutation({
     mutationFn: async (product: NewProduct) => {
-      const id = Math.max(...products.map((item) => item.id)) + 1;
+      const id = nextId(products);
       products = [
         ...products,
         { ...product, id, brand: sampleCompany, price: product.listPrice },
       ];
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["products"] }),
+    onSuccess: refresh,
   });
 }
 
 /** 예시 주문이 재고를 바꾼다. 서버를 붙이면 서버가 하므로 지운다. */
 export function changeSampleStock(id: number, change: number) {
-  products = products.map((product) =>
-    product.id === id && product.stock !== undefined
-      ? { ...product, stock: product.stock + change }
-      : product,
+  products = updateById(products, id, ({ stock }) =>
+    stock === undefined ? {} : { stock: stock + change },
   );
 }
 
