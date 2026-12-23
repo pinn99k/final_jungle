@@ -7,7 +7,7 @@ import { TextAreaField } from "./TextAreaField";
 
 export function ApplyDialog({ request }: { request: BroadcastRequest }) {
   const [intro, setIntro] = useState("");
-  const { mutate, isPending } = useApply(request.id);
+  const { mutate, isPending, error } = useApply(request.id);
   return (
     <Dialog.Root>
       <Dialog.Trigger asChild>
@@ -30,6 +30,11 @@ export function ApplyDialog({ request }: { request: BroadcastRequest }) {
             onChange={(event) => setIntro(event.target.value)}
             placeholder="최근 화장품 방송 경력을 적어 주세요."
           />
+          {error && (
+            <p role="alert" className="text-sm text-danger">
+              {error.message}
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <Dialog.Close asChild>
               <Button variant="secondary">돌아가기</Button>

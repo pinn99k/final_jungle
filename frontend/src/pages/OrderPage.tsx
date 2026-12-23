@@ -12,7 +12,7 @@ import { won } from "../components/won";
 export function OrderPage() {
   const { id = "" } = useParams();
   const { data: order, error } = useOrder(id);
-  const { mutate: cancel } = useCancelOrder(id);
+  const { mutate: cancel, error: cancelError } = useCancelOrder(id);
   if (!isSample) return <Placeholder title="주문 상세" />;
   if (error) {
     return (
@@ -21,12 +21,24 @@ export function OrderPage() {
       </p>
     );
   }
-  return order && <OrderDetail order={order} onCancel={() => cancel()} />;
+  return (
+    order && (
+      <OrderDetail
+        order={order}
+        onCancel={() => cancel()}
+        cancelError={cancelError}
+      />
+    )
+  );
 }
 
-type Props = { order: Order; onCancel: () => void };
+type Props = {
+  order: Order;
+  onCancel: () => void;
+  cancelError: Error | null;
+};
 
-function OrderDetail({ order, onCancel }: Props) {
+function OrderDetail({ order, onCancel, cancelError }: Props) {
   const { product, quantity, corrections } = order;
   return (
     <article className="mx-auto flex max-w-[800px] flex-col gap-8 p-4 lg:py-16">
@@ -65,6 +77,11 @@ function OrderDetail({ order, onCancel }: Props) {
             {won(product.price * quantity)}
           </dd>
         </dl>
+        {cancelError && (
+          <p role="alert" className="text-sm text-danger">
+            {cancelError.message}
+          </p>
+        )}
         {order.status !== "CANCELLED" && (
           <ConfirmDialog
             trigger={
