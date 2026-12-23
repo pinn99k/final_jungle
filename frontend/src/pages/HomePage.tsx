@@ -1,21 +1,45 @@
-import { Link } from "react-router";
+import type { ReactNode } from "react";
+import { useBroadcasts } from "../api/broadcasts";
+import { isSample } from "../api/isSample";
+import { sampleProducts } from "../api/sampleShop";
+import { BroadcastCard } from "../components/BroadcastCard";
+import { ProductCard } from "../components/ProductCard";
+
+// 상품 목록 API(#96)를 붙이기 전에는 예시 실행에서만 채워진다.
+const products = isSample ? sampleProducts : [];
 
 export function HomePage() {
+  const { data: broadcasts = [] } = useBroadcasts();
+  const live = broadcasts.filter((item) => item.status === "LIVE");
   return (
-    <section className="flex flex-col gap-6 p-4 lg:py-16">
-      <h1 className="text-2xl font-bold">지금 방송 중</h1>
-      <Link
-        to="/live/42"
-        className="flex min-h-11 items-center gap-3 border border-gray-200 p-4"
-      >
-        <span className="rounded-[2px] bg-signal px-2 py-0.5 text-xs font-bold text-white">
-          LIVE
-        </span>
-        독도 토너 1+1, 오늘 방송에서만
-      </Link>
-      <Link to="/products/101" className="flex min-h-11 items-center underline">
-        상품 상세 예시 보기
-      </Link>
+    <div className="flex flex-col gap-12 p-4 lg:py-16">
+      <Section title="지금 라이브 중" empty="방송 목록은 준비 중이에요.">
+        {live.map((broadcast) => (
+          <BroadcastCard key={broadcast.id} broadcast={broadcast} />
+        ))}
+      </Section>
+      <Section title="한정 딜 상품" empty="상품 목록은 준비 중이에요.">
+        {products.map((product) => (
+          <ProductCard key={product.id} product={product} />
+        ))}
+      </Section>
+    </div>
+  );
+}
+
+type SectionProps = { title: string; empty: string; children: ReactNode[] };
+
+function Section({ title, empty, children }: SectionProps) {
+  return (
+    <section className="flex flex-col gap-4">
+      <h2 className="text-xl font-bold">{title}</h2>
+      {children.length > 0 ? (
+        <div className="grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4 lg:gap-x-6">
+          {children}
+        </div>
+      ) : (
+        <p className="text-sm text-gray-500">{empty}</p>
+      )}
     </section>
   );
 }

@@ -1,53 +1,91 @@
-import { Check } from "lucide-react";
 import { useEffect } from "react";
-import { useParams } from "react-router";
-import { useProduct } from "../api/products";
-import { sampleEvents, sampleProduct } from "../api/sample";
-import { Price } from "../components/Price";
-import { BuySheet } from "../live/BuySheet";
+import { Link, useParams } from "react-router";
+import { featuredProduct, useBroadcast } from "../api/broadcasts";
+import { isSample } from "../api/isSample";
+import { usePaidOrders } from "../api/orders";
+import { sampleEvents, sampleLostBroadcastId } from "../api/sample";
+import { LiveBadge } from "../components/LiveBadge";
 import { ChatPanel } from "../live/ChatPanel";
+import { LiveStage } from "../live/LiveStage";
+import { type LivePhase, livePhase } from "../live/phase";
+import { ProductBar } from "../live/ProductBar";
 import { ViewerNotice } from "../live/ViewerNotice";
 import { useLiveStore } from "../live/store";
 
-const isSample = import.meta.env.MODE === "sample";
+const chatNotes: Record<Exclude<LivePhase, "live">, string> = {
+  before: "방송이 시작되면 채팅을 쓸 수 있어요.",
+  lost: "연결되면 채팅을 쓸 수 있어요.",
+  ended: "방송이 끝나 채팅을 쓸 수 없어요.",
+};
 
 export function LivePage() {
   const { id = "" } = useParams();
-  const purchased = useLiveStore((state) => state.purchased);
-  // 지금 소개 중인 상품 번호는 실시간 계약(#59)이 정해지면 서버에서 받는다.
-  const product = useProduct(String(sampleProduct.id), isSample).data;
+  const { data: broadcast, error } = useBroadcast(id);
+  const connected = useLiveStore((state) => state.connected);
+  const phase = livePhase(broadcast?.status ?? "LIVE", connected);
+  const product = broadcast && featuredProduct(broadcast);
+  const paidOrders = usePaidOrders(id);
 
+  // 실시간 연결(#94)을 붙이면 이 자리를 바꾼다.
+  const status = broadcast?.status;
   useEffect(() => {
-    const { receive, reset } = useLiveStore.getState();
-    if (isSample) sampleEvents.forEach(receive);
+    if (!isSample || status !== "LIVE") return;
+    const { receive, setConnected, reset } = useLiveStore.getState();
+    sampleEvents.forEach(receive);
+    setConnected(id !== sampleLostBroadcastId);
     return reset;
-  }, [id]);
+  }, [id, status]);
 
+  if (error) {
+    return (
+      <p role="alert" className="p-8">
+        {error.message}
+      </p>
+    );
+  }
   return (
-    <div className="flex h-full flex-col lg:flex-row">
-      <div className="flex shrink-0 flex-col lg:min-w-0 lg:flex-1">
-        <div className="flex aspect-video items-center justify-center bg-black text-sm text-dark-muted lg:aspect-auto lg:flex-1">
-          영상 자리 (IVS 플레이어)
-        </div>
-        <ViewerNotice />
-        {product && (
-          <div className="flex items-center justify-between gap-4 bg-white p-4 text-gray-900">
-            <div className="flex min-w-0 flex-col gap-1">
-              <p className="truncate text-sm">{product.name}</p>
-              <Price product={product} />
-            </div>
-            {purchased ? (
-              <p className="flex shrink-0 items-center gap-1 font-bold text-success">
-                <Check size={20} aria-hidden /> 구매함
+    <div className="flex h-full flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+      <div className="flex shrink-0 flex-col lg:min-h-0 lg:min-w-0 lg:flex-1 lg:shrink">
+        <LiveStage phase={phase} startsAt={broadcast?.startsAt} />
+        {broadcast && (
+          <div className="flex items-center gap-3 px-4 py-2 lg:order-last lg:py-4">
+            {phase === "live" && <LiveBadge />}
+            <div className="min-w-0">
+              <h1 className="truncate font-bold lg:text-xl">
+                {broadcast.title}
+              </h1>
+              <p className="truncate text-[13px] text-dark-muted">
+                {broadcast.company} · 쇼호스트 {broadcast.host}
               </p>
-            ) : (
-              <BuySheet product={product} />
-            )}
+            </div>
           </div>
         )}
+        <ViewerNotice purchased={paidOrders.length > 0} />
+        {product && (
+          <ProductBar
+            // 소개 상품이 바뀌면 열려 있던 구매 창을 새로 시작한다
+            key={product.id}
+            broadcast={broadcast}
+            product={product}
+            phase={phase}
+            purchased={paidOrders.some(
+              (order) => order.product.id === product.id,
+            )}
+          />
+        )}
       </div>
-      <div className="flex min-h-0 flex-1 lg:w-[360px] lg:flex-none">
-        <ChatPanel />
+      <div className="flex min-h-48 flex-1 lg:min-h-0 lg:w-[360px] lg:flex-none">
+        <ChatPanel
+          footer={
+            phase === "live" ? (
+              <Link to="/login" className="flex min-h-14 flex-1 items-center">
+                로그인하고 채팅 쓰기
+              </Link>
+            ) : (
+              chatNotes[phase]
+            )
+          }
+        />
       </div>
     </div>
   );

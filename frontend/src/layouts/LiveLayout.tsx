@@ -1,19 +1,16 @@
-import { Link, Outlet } from "react-router";
+import { Outlet } from "react-router";
+import { TopBar } from "./TopBar";
 
-export function LiveLayout({ desktopOnly = false }: { desktopOnly?: boolean }) {
+type Props = {
+  /** 쇼핑 메뉴를 보일지. 방송하거나 관제하는 사람에게는 필요 없다. */
+  menu: boolean;
+};
+
+export function LiveLayout({ menu }: Props) {
   return (
     <div className="flex h-dvh flex-col bg-dark-bg text-dark-text">
-      <header className="flex h-14 shrink-0 items-center border-b border-dark-line px-4 lg:h-16 lg:px-8">
-        <Link to="/" className="text-lg tracking-[0.2em]">
-          TCOMUSE
-        </Link>
-      </header>
-      {desktopOnly && (
-        <p className="p-8 lg:hidden">이 화면은 PC에서 열어 주세요.</p>
-      )}
-      <main
-        className={`min-h-0 flex-1 ${desktopOnly ? "hidden lg:block" : ""}`}
-      >
+      <TopBar tone="dark" menu={menu} />
+      <main className="min-h-0 flex-1">
         <Outlet />
       </main>
     </div>

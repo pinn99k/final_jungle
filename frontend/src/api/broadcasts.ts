@@ -1,0 +1,87 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "./client";
+import { isSample } from "./isSample";
+import type { Product } from "./products";
+import { sampleBroadcasts } from "./sampleShop";
+
+export type BroadcastProduct = Product & {
+  /** 한정 딜의 남은 수량. 딜이 아니면 null */
+  remaining: number | null;
+};
+
+// 화면에 필요한 값만 적었다. API 모양을 제안하는 것이 아니다.
+export type Broadcast = {
+  id: number;
+  title: string;
+  company: string;
+  host: string;
+  startsAt: string;
+  status: "SCHEDULED" | "LIVE" | "ENDED";
+  featuredProductId: number;
+  products: BroadcastProduct[];
+};
+
+type BroadcastChange = Partial<Pick<Broadcast, "status" | "featuredProductId">>;
+
+// 방송 API(#92)를 붙일 때는 이 파일만 바꾼다. 그 전에는 예시 실행에서만 값이 있고,
+// 바꾼 값은 새로고침하면 처음으로 돌아간다.
+let broadcasts: Broadcast[] = isSample ? sampleBroadcasts : [];
+
+export function useBroadcasts() {
+  return useQuery({
+    queryKey: ["broadcasts"],
+    queryFn: () => broadcasts,
+    enabled: isSample,
+  });
+}
+
+export function useBroadcast(id: string) {
+  return useQuery({
+    queryKey: ["broadcasts", id],
+    queryFn: () => {
+      const broadcast = broadcasts.find((item) => String(item.id) === id);
+      if (!broadcast) throw new ApiError("NOT_FOUND", "없는 방송이에요.");
+      return broadcast;
+    },
+    enabled: isSample,
+  });
+}
+
+export function useUpdateBroadcast(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (change: BroadcastChange) => {
+      broadcasts = broadcasts.map((item) =>
+        String(item.id) === id ? { ...item, ...change } : item,
+      );
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["broadcasts"] }),
+  });
+}
+
+/** 예시 주문이 남은 수량을 바꾼다. 서버를 붙이면 서버가 알려 주므로 지운다. */
+export function changeSampleStock(
+  broadcastId: number,
+  productId: number,
+  change: number,
+) {
+  broadcasts = broadcasts.map((broadcast) =>
+    broadcast.id === broadcastId
+      ? {
+          ...broadcast,
+          products: broadcast.products.map((product) =>
+            product.id === productId && product.remaining !== null
+              ? { ...product, remaining: product.remaining + change }
+              : product,
+          ),
+        }
+      : broadcast,
+  );
+}
+
+export function featuredProduct(broadcast: Broadcast) {
+  return broadcast.products.find(
+    (product) => product.id === broadcast.featuredProductId,
+  );
+}
