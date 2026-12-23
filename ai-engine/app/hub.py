@@ -1,5 +1,3 @@
-"""여러 방송을 맡는다: 설정, 연결 허가, 방송 목록, 헬스에 적을 상태."""
-
 import datetime as dt
 import logging
 import os
@@ -76,7 +74,7 @@ class Ticket(Received):
 
 
 class Refused(Exception):
-    """받을 수 없는 연결."""
+    pass
 
 
 class Hub:

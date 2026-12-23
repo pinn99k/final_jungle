@@ -54,8 +54,6 @@ class Hello(Received):
 
 
 class Line(NamedTuple):
-    """완성된 줄 하나(발언)."""
-
     id: int  # 방송의 첫 소리부터 발언 시작까지의 밀리초
     start: float
     end: float
@@ -151,10 +149,8 @@ class Broadcast:
         self.rest = rest  # 끝나면 이 방송이 멈춘 곳으로 바뀐다
         if rest:
             self.stream.pos = self.stream.told = rest.pos
-        # 음성
-        self.next: int | None = None  # 다음 순번
+        self.next: int | None = None
         self.heard, self.flowing, self.retry_at = time.monotonic(), True, 0.0
-        # 자막
         self.last: int | None = None
         self.told_mode = ""
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -174,7 +170,6 @@ class Broadcast:
             self.inbox.put(None)
 
     def stop(self) -> None:
-        """서버가 꺼진다."""
         self.stopped = True
         self.end()
 

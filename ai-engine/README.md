@@ -6,7 +6,7 @@
 
 | 안건 | 상태 | `ai-engine/app/`의 코드 |
 |---|---|---|
-| **T05** STT·청킹 | 측정을 마치고 결정 제안 ([ADR-0012](../docs/adr/0012-stt-and-chunking-strategy.md)) | `broadcast.py`, `transcribe.py`, `usage.py` |
+| **T05** STT·청킹 | 측정을 마치고 결정이 확정됨 ([ADR-0012](../docs/adr/0012-stt-and-chunking-strategy.md)) | `broadcast.py`, `transcribe.py`, `usage.py` |
 | **T06** 3단계 판정·라우팅 | **진행 중.** 1단계 규칙과 3단계 LLM 호출·검증만 구현. 라우팅 기준은 정하지 않음 | `judge.py`, `model_client.py`, `data/criteria.json` |
 
 ## 실행

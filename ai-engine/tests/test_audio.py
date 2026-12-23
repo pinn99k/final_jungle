@@ -318,7 +318,6 @@ class Returning(Base):
             self.addCleanup(patch.stop)
 
     def silence(self, h: Hub, name: str = "1") -> None:
-        """이은 방송이 소리 없이 침묵으로 끝난다."""
         self.open(h, name).thread.join(10)
         self.assertNotIn(f"s{name}", h.broadcasts)
 
@@ -404,7 +403,6 @@ class Returning(Base):
         h = self.hub(words("아토피"))
 
         def go(seed: int) -> tuple[str, list[str], list[tuple[float, float]]]:
-            """말하기, 침묵, end를 섞고 말하기나 서버 종료로 끝낸다."""
             rng, name = random.Random(seed), str(seed)
             did, heard, seq, b = [], [], 0, None
             for step in ["말", *rng.choices(["말", "침묵", "쉼", "end"], k=7), "말"]:
@@ -438,8 +436,6 @@ class Returning(Base):
 
 
 class Failures(Base):
-    """명세의 실패 표."""
-
     def test_unexpected_errors_do_not_end_the_broadcast(self) -> None:
         b = self.open(self.hub(words("아토피")))
         with mock.patch.object(b.stream, "skip_to", side_effect=RuntimeError):
@@ -588,8 +584,6 @@ class Failures(Base):
 
 
 class Server(Base):
-    """실제 WebSocket과 HTTP로 붙어 본다."""
-
     GOOD = {"broadcastId": "b1", "sessionId": "s1", "capturedAt": at(0), "token": TICKET}
 
     def serve(self, h: Hub | None) -> str:
@@ -733,8 +727,6 @@ class Server(Base):
 
 
 class Secrets(Base):
-    """티켓, 비밀번호, AWS 키, 자막이 로그와 헬스에 없다."""
-
     def test_nothing_secret_in_logs_or_health(self) -> None:
         settings = Settings(usage_dir=self.folder, redis_password="비밀번호", redis_port=1)
         self.assertNotIn("비밀번호", repr(settings))
