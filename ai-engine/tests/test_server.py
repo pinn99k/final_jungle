@@ -103,6 +103,31 @@ class Sending(unittest.TestCase):
             wait(lambda: not self.hub.outbox.q)
         self.assertEqual(self.ids(), [e.id for e in sent[7:]])
 
+    def test_a_broken_event_does_not_hold_back_the_others(self) -> None:
+        """형식이 틀린 이벤트만 버리고, Redis가 멈춰 모아 둔 것은 순서대로 보낸다."""
+        a, b, c = gaps(3)
+        broken = [
+            events.Event(events.event_id("x"), "ANALYSIS_GAP", "", "비밀 자막"),
+            events.Event("틀린 ID", "틀린 종류", "42\n가짜 줄", "비밀 자막\ud800"),
+        ]
+        self.redis.error = RedisDown("꺼짐")
+        with self.assertLogs("app.outbox", "WARNING") as logs:
+            for e in (broken[0], a, broken[1], b, broken[0]):
+                self.hub.outbox.put(e)
+            wait(lambda: not self.hub.outbox.ok)
+            self.assertEqual(self.hub.health(), IDLE | {"queued": 4, "dropped": 1})
+            self.redis.error = None
+            self.hub.outbox.put(c)
+            wait(lambda: not self.hub.outbox.q)
+        self.assertEqual(self.ids(), [a.id, b.id, c.id])
+        self.assertEqual(self.hub.health(), IDLE | {"dropped": 3})
+        text = "".join(logs.output)
+        self.assertEqual(text.count("보낼 수 없는 이벤트를 버렸다"), 3)
+        self.assertIn("'42\\n가짜 줄' 틀린 종류", text)  # 방송 ID의 줄바꿈이 로그를 나누지 않는다
+        self.assertIn("broadcastId", text)  # 무엇이 틀렸는지 알 수 있다
+        self.assertNotIn("비밀", text)
+        self.assertNotIn("넘어", text)  # 넘쳐서 버린 것으로 세지 않는다
+
     def test_closing_sends_what_is_left(self) -> None:
         sent = gaps(50)
         for e in sent:

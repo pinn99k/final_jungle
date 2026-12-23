@@ -22,6 +22,8 @@
 
 엔진은 이벤트를 1,000개까지 모아 두고 1초마다 다시 보낸다. 넘으면 오래된 것부터 버리고 로그에 개수를 남긴다. 그때 서버를 끄면 못 보낸 이벤트는 사라진다. 모아 둔 수와 버린 수는 `/stt-health`의 `queued`, `dropped`에 있다.
 
+형식이 틀려 늘 실패할 이벤트는 다시 보내지 않고 버린다. 다른 이벤트는 막히지 않고, 버린 수는 `dropped`에, 방송 ID와 틀린 필드는 로그에 남는다.
+
 ## 형식을 바꿀 때
 
 계약을 먼저 고치고 [events.py](../../ai-engine/app/events.py)를 맞춘다. `ai-engine/`에서 `python -m app.events`로 스키마를 다시 만들고 예시를 고친다. 어긋나면 `ai-engine/tests/test_events.py`가 실패한다.
