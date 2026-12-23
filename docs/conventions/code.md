@@ -9,7 +9,7 @@
 |---|---|---|
 | `backend/` | `./gradlew spotlessApply` | `./gradlew check` |
 | `frontend/` | `npx prettier --write .` | `npx prettier --check . && npm run lint && npm run build` |
-| `ai-engine/` | `ruff format . && ruff check --fix .` | `ruff format --check . && ruff check . && python -m unittest discover -s tests` |
+| `ai-engine/` | `ruff format . && ruff check --fix .` | `pip install -r requirements.txt`(처음 한 번) 뒤 `ruff format --check . && ruff check . && python -m unittest discover -s tests` |
 
 ## 공통
 - **C1** 키와 비밀번호는 코드와 로그에 남기지 않는다.
