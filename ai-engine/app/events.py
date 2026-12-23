@@ -8,16 +8,19 @@
 """
 
 import datetime as dt
+import hashlib
 import json
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 STREAM, MAXLEN = "stream:analysis:results", 10_000
 SCHEMAS = Path(__file__).resolve().parents[2] / "docs/api/ai-engine-v0"
+SEVERITY = ("LOW", "MEDIUM", "HIGH")  # 높은 것이 뒤
 # eventId를 만드는 고정값. 바꾸면 이미 보낸 이벤트와 같은 것인지 알 수 없게 된다
 NAMESPACE = uuid.UUID("6f1b0c52-2c1e-5d0a-9a55-6d1f3f0f4283")
 
@@ -148,6 +151,28 @@ def position_ms(start_s: float, last: int | None) -> int:
     """
     ms = int(start_s * 1000 + 1e-6)  # 1e-6: 4.35초가 4349.999…로 계산되는 오차
     return ms if last is None else max(ms, last + 1)
+
+
+def rule_version(*docs: object) -> str:
+    """기준 목록이나 부정·인용 말 목록이 바뀌면 달라지는 값."""
+    return hashlib.sha256(
+        json.dumps(docs, ensure_ascii=False, sort_keys=True).encode()
+    ).hexdigest()[:12]
+
+
+def findings(criteria: list[dict[str, Any]], ids: Collection[str]) -> dict[str, Any]:
+    """걸린 기준 → 이벤트에 적을 값. 기준이 여러 개면 심각도는 가장 높은 것이다.
+
+    근거 조항과 대신 쓸 표현은 겹치지 않게 모두 잇는다. 확인하지 못해 비워 둔 조항은 뺀다.
+    """
+    got = [c for c in criteria if c["id"] in ids]
+    return {
+        "criterionIds": [c["id"] for c in got],
+        "violationTypes": list(dict.fromkeys(c["violation_type"] for c in got)),
+        "severity": max((c["severity"] for c in got), key=SEVERITY.index),
+        "lawRef": " / ".join(dict.fromkeys(c["law_ref"] for c in got if c["law_ref"])),
+        "alternative": " / ".join(dict.fromkeys(c["alternative"] for c in got)),
+    }
 
 
 def schemas() -> dict[str, str]:

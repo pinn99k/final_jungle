@@ -24,10 +24,12 @@ from app.hub import Hub, Settings
 IDLE = {
     "mode": "real",
     "analysis": "IDLE",
-    "broadcasts": {"TRANSCRIBING": 0, "NOT_ANALYZING": 0},
+    "broadcasts": {"RULE_ONLY": 0, "NOT_ANALYZING": 0},
+    "redis": "OK",
     "queued": 0,
     "dropped": 0,
 }
+DOWN = IDLE | {"redis": "UNAVAILABLE"}
 
 
 def wait(check: Callable[[], object], sec: float = 8.0) -> None:
@@ -86,7 +88,7 @@ class Sending(unittest.TestCase):
                 for e in sent:
                     self.hub.outbox.put(e)
                 wait(lambda: not self.hub.outbox.ok)
-                self.assertEqual(self.hub.health(), IDLE | {"queued": 25})
+                self.assertEqual(self.hub.health(), DOWN | {"queued": 25})
                 self.redis.error = None
                 wait(lambda: self.hub.outbox.ok and not self.hub.outbox.q)
             self.assertEqual(self.ids(), [e.id for e in sent])
@@ -98,7 +100,7 @@ class Sending(unittest.TestCase):
             for e in sent:
                 self.hub.outbox.put(e)
             wait(lambda: "모두 7개" in "".join(logs.output))
-            self.assertEqual(self.hub.health(), IDLE | {"queued": 1000, "dropped": 7})
+            self.assertEqual(self.hub.health(), DOWN | {"queued": 1000, "dropped": 7})
             self.redis.error = None
             wait(lambda: not self.hub.outbox.q)
         self.assertEqual(self.ids(), [e.id for e in sent[7:]])
@@ -115,7 +117,7 @@ class Sending(unittest.TestCase):
             for e in (broken[0], a, broken[1], b, broken[0]):
                 self.hub.outbox.put(e)
             wait(lambda: not self.hub.outbox.ok)
-            self.assertEqual(self.hub.health(), IDLE | {"queued": 4, "dropped": 1})
+            self.assertEqual(self.hub.health(), DOWN | {"queued": 4, "dropped": 1})
             self.redis.error = None
             self.hub.outbox.put(c)
             wait(lambda: not self.hub.outbox.q)

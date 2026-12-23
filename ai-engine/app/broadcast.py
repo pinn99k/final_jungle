@@ -1,7 +1,7 @@
-"""방송 하나의 처리: 음성 → Transcribe → 완성된 줄(발언)과 검사하지 못한 구간.
+"""방송 하나의 처리: 음성 → Transcribe → 완성된 줄(발언) → 규칙 → 이벤트.
 
-규칙 판정은 다음 PR에서 Broadcast._said에 잇는다.
-방송마다 스레드, 자막, 한도를 따로 둔다. 로그에는 ID, 시간, 상태만 적고 자막은 적지 않는다.
+방송마다 스레드, 자막, 앞줄, 상품, 한도를 따로 둔다.
+로그에는 ID, 시간, 상태만 적고 자막은 적지 않는다.
 """
 
 import datetime as dt
@@ -11,19 +11,24 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Annotated, NamedTuple
+from typing import Annotated, Any, NamedTuple
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .events import (
     AnalysisGap,
     Event,
+    Judgment,
     Text,
     Time,
+    findings,
     gap_event,
+    judgment_event,
     position_ms,
+    rule_version,
     utc,
 )
+from .judge import NEGATION, doubted, joined_hits, rule_hits
 from .transcribe import NETWORK, STALLED, Engine, MockService, Service
 from .usage import Usage
 
@@ -36,6 +41,8 @@ RETRY_S, RETRY_LONG_S = 1.0, 30.0
 FINISH_S = 5.0  # 방송이 끝났을 때 남은 자막을 기다리는 시간
 STOP_S = 1.2  # 서버가 꺼질 때는 이만큼만 기다린다. Hub.close는 3초를 기다린다
 AUDIO_LOST, STT_DISCONNECTED = "AUDIO_LOST", "STT_DISCONNECTED"  # events.GapReason
+FUNCTIONAL = "C03"  # 기능성화장품 기준. 상품의 기능성 정보와 맞춰 본다
+IS_FUNCTIONAL, NOT_FUNCTIONAL = "VERIFIED_FUNCTIONAL", "VERIFIED_NON_FUNCTIONAL"
 
 
 class Received(BaseModel):
@@ -53,17 +60,85 @@ class Hello(Received):
     token: Annotated[str, Field(min_length=1, max_length=256, repr=False)]  # 1회용 티켓
 
 
+class Snapshot(Received):
+    """백엔드가 Redis에 넣는 소개 중인 상품. 엔진이 쓰는 것만 읽는다."""
+
+    productId: int | None
+    functionalStatus: str
+    functionalCertifications: Any = None  # 틀려도 상품 번호는 쓴다: 형식은 product()가 본다
+    updatedAt: Time
+
+    def product(self) -> "Product":
+        """상태와 범위가 계약과 맞지 않으면 기능성은 확인 안 됨으로 본다."""
+        status, codes = self.functionalStatus, self.functionalCertifications
+        if status == NOT_FUNCTIONAL and codes == []:
+            return Product(self.productId, status)
+        if status == IS_FUNCTIONAL and isinstance(codes, list) and codes:
+            if all(isinstance(c, str) for c in codes):
+                return Product(self.productId, status, frozenset(codes))
+        return Product(self.productId, "UNKNOWN")
+
+
+class Product(NamedTuple):
+    id: int | None
+    functional: str  # 기능성 확인 상태
+    scope: frozenset[str] = frozenset()  # 확인된 기능의 코드
+
+
+NO_PRODUCT = Product(None, "UNKNOWN")
+
+
 class Line(NamedTuple):
     id: int  # 방송의 첫 소리부터 발언 시작까지의 밀리초
     start: float
     end: float
     text: str
+    product: Product
+    rules: list[tuple[str, str]]
+    doubt: bool  # 부정·인용·정정하는 말이 있다
+    mixed: bool = False  # 말하는 동안 상품의 기능성 정보가 바뀌었다
+
+
+class Claims(NamedTuple):
+    """기능성화장품 기준에 걸린 말을 상품 정보와 맞춰 본 결과."""
+
+    rules: list[tuple[str, str]]  # 통과한 말을 뺀 나머지
+    mismatch: bool = False  # 확인된 상품 정보와 다르다
+    unsure: bool = False  # 확인할 수 없어 운영자에게만 보낸다
+
+
+def check_claims(line: Line, functions: dict[str, str | None]) -> Claims:
+    """functions: 규칙 단어 → 기능 코드(criteria.json의 rule_word_functions)."""
+    p, words = line.product, [w for i, w in line.rules if i == FUNCTIONAL]
+    if not words:
+        return Claims(line.rules)
+    if line.mixed or p.functional not in (IS_FUNCTIONAL, NOT_FUNCTIONAL):
+        return Claims(line.rules, unsure=True)
+    if p.functional == NOT_FUNCTIONAL:
+        return Claims(line.rules, mismatch=True)
+    inside = {w for w in words if functions.get(w) in p.scope}
+    undecided = {w for w in words if functions.get(w, "") is None}
+    # 모르는 코드가 있으면 그 말이 확인된 기능인지 알 수 없다
+    known = p.scope <= set(functions.values())
+    mismatch = known and bool(set(words) - inside - undecided)
+    # 부정하거나 인용한 말은 통과시키지 않고 운영자에게 보낸다
+    passed = set() if line.doubt else inside
+    rules = [(i, w) for i, w in line.rules if i != FUNCTIONAL or w not in passed]
+    return Claims(rules, mismatch, not mismatch and bool(set(words) - passed))
+
+
+def mismatched(criterion: dict[str, Any]) -> dict[str, Any]:
+    """기능성화장품 기준의 위반 유형만 상품 정보 불일치로 바꾼다."""
+    if criterion["id"] != FUNCTIONAL:
+        return criterion
+    return criterion | {"violation_type": "SPEC_MISMATCH"}
 
 
 @dataclass
 class Parts:
     """모든 방송이 함께 쓰는 것."""
 
+    criteria: list[dict[str, Any]]
     usage: Usage
     send: Callable[[Event], None]
 
@@ -140,6 +215,7 @@ class Broadcast:
         self.id, self.session = hello.broadcastId, hello.sessionId
         self.captured_at, self.parts, self.on_done = hello.capturedAt, parts, on_done
         self.first = dt.datetime.fromisoformat(hello.capturedAt)
+        self.rule_version = rule_version(parts.criteria, NEGATION)
         self.stream = Stream(stt, parts.usage)
         self.inbox: queue.SimpleQueue[tuple[int, bytes] | None] = queue.SimpleQueue()
         self.stopped = False  # 서버가 꺼진다
@@ -152,6 +228,9 @@ class Broadcast:
         self.next: int | None = None
         self.heard, self.flowing, self.retry_at = time.monotonic(), True, 0.0
         self.last: int | None = None
+        self.prev: dict[str, Any] | None = None
+        self.products: list[tuple[str, Product]] = []  # (이때부터, 상품). 늘 시각 순서다
+        self.product_raw: bytes | None = None
         self.told_mode = ""
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
@@ -177,7 +256,28 @@ class Broadcast:
         """헬스와 로그에만 쓴다. 계약에 값이 없어 백엔드로 보내지 않는다."""
         if self.stream.error or self.stream.cut() or not self.flowing:
             return "NOT_ANALYZING"
-        return "TRANSCRIBING"
+        return "RULE_ONLY"
+
+    def see_product(self, raw: bytes | None) -> None:
+        """Redis 키의 지금 값. 바뀐 때를 남겨 두고 발언한 시각의 상품을 찾는다."""
+        if raw == self.product_raw:
+            return
+        self.product_raw = raw
+        now = utc(dt.datetime.now(dt.UTC))
+        since, product = now, NO_PRODUCT
+        if raw is not None:
+            try:
+                p = Snapshot.model_validate_json(raw)
+                since, product = p.updatedAt, p.product()
+            except ValidationError:
+                log.warning("상품 키의 형식이 맞지 않는다: %r", self.id)
+                # 앞의 상품 번호는 두지만, 기능성이 아니라고 확인된 것으로 치지 않는다
+                before = self.products[-1][1] if self.products else NO_PRODUCT
+                product = Product(before.id, "UNKNOWN")
+        if self.products and since <= self.products[-1][0]:
+            # updatedAt이 상품을 바꾼 때가 아니라 상품 정보를 고친 때일 수 있다: 본 때부터로 친다
+            since = max(now, self.products[-1][0])
+        self.products.append((since, product))
 
     # 음성 ---------------------------------------------------------------------------------
     def _run(self) -> None:
@@ -270,16 +370,66 @@ class Broadcast:
         if not self.flowing and not s.closing:
             s.lines.flush()
 
-    # 발언 ---------------------------------------------------------------------------------
+    # 발언과 판정 ---------------------------------------------------------------------------
     def _lines(self) -> None:
-        for start, end, text in self.stream.lines.take():
+        """완성된 줄마다 규칙을 바로 검사한다."""
+        criteria = self.parts.criteria
+        for start, end, said in self.stream.lines.take():
+            # 짝 없는 유니코드 조각은 이벤트로 보낼 수 없다: '?'로 바꿔 줄이 빠지지 않게 한다
+            text = said.encode("utf-8", "replace").decode()
             self.last = position_ms(start, self.last)
-            self._said(Line(self.last, start, end, text))
+            now = {"start": start, "end": end, "text": text}
+            # 닫힌 연결의 줄이 새 연결의 줄보다 늦게 올 수 있다: 순서가 뒤집힌 두 줄은 잇지 않는다
+            prev = self.prev if self.prev and self.prev["start"] <= start else None
+            across = joined_hits(prev, now, criteria)
+            hits = rule_hits(text, criteria) + across
+            doubt = doubted(text, prev["text"]) if prev and across else doubted(text)
+            self.prev = now
+            product, seen = self._product(start), [self._product(end)]
+            if prev and any(i == FUNCTIONAL for i, _ in across):
+                seen.append(self._product(prev["end"]))
+            mixed = any(p[1:] != product[1:] for p in seen)
+            line = Line(self.last, start, end, text, product, hits, doubt, mixed)
+            try:
+                self._said(line)
+            except Exception as e:  # 한 줄이 실패해도 함께 온 다음 줄은 검사한다
+                log.error("결과를 못 보냈다: %r %d %s", self.session, line.id, type(e).__name__)
+
+    def _product(self, start: float) -> Product:
+        at = self._at(start)
+        return next((p for since, p in reversed(self.products) if since <= at), NO_PRODUCT)
 
     def _said(self, line: Line) -> None:
-        """발언 하나가 완성됐다. 아직 판정하지 않으므로 번호와 말이 끝난 시각만 적는다."""
+        """발언 하나가 완성됐다. 걸린 것이 없으면 이벤트가 없으므로 로그로만 알 수 있다."""
         utterance, spoken = f"utt-{self.id}-{line.id}", self._at(line.end)
         log.info("발언: %r %r spokenAt=%s %d자", self.session, utterance, spoken, len(line.text))
+        criteria = self.parts.criteria
+        functions = next((c for c in criteria if c["id"] == FUNCTIONAL), {})
+        claims = check_claims(line, functions.get("rule_word_functions", {}))
+        if not claims.rules:
+            return
+        ids = {i for i, _ in claims.rules}
+        names = ", ".join(c["name"] for c in criteria if c["id"] in ids)
+        words = ", ".join(dict.fromkeys(w for _, w in claims.rules))
+        found = [mismatched(c) for c in criteria] if claims.mismatch else criteria
+        self.parts.send(
+            judgment_event(
+                self.id,
+                Judgment(
+                    broadcastSessionId=self.session,
+                    utteranceId=utterance,
+                    productId=line.product.id,
+                    spokenAt=spoken,
+                    judgedAt=utc(dt.datetime.now(dt.UTC)),
+                    stage="RULE",
+                    ruleVersion=self.rule_version,
+                    reviewRequired=line.doubt or claims.unsure,
+                    utteranceText=line.text,
+                    reason=f"검토 후보: {names} (걸린 말: {words})",
+                    **findings(found, ids),
+                ),
+            )
+        )
 
     # 검사하지 못한 구간 ----------------------------------------------------------------------
     def _at(self, pos: float) -> str:

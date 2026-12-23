@@ -48,6 +48,12 @@ class FakeRedis:
             raise RedisDown("꺼짐")
         self.items.append((stream, dict(item)))
 
+    def mget(self, keys: list[str]) -> list[bytes | None]:
+        if self.down:
+            raise RedisDown("꺼짐")
+        raws = [self.keys.get(k) for k in keys]
+        return [v.encode() if isinstance(v, str) else v for v in raws]
+
     def getdel(self, key: str) -> bytes | None:
         if self.down:
             raise RedisDown(f"꺼짐 {key}")
@@ -107,13 +113,15 @@ class Base(unittest.TestCase):
         """완성된 발언. at은 발언 번호의 밀리초다."""
         return [said for s, said in list(self.said) if s == session]
 
-    def gaps(self, session: str = "s1") -> list[tuple[str, str, str]]:
-        got = [json.loads(i["payload"]) for _, i in list(self.redis.items)]
-        return [
-            (e["gapStartedAt"], e["gapEndedAt"], e["reason"])
-            for e in got
-            if e["broadcastSessionId"] == session
+    def payloads(self, kind: str, session: str = "s1") -> list[Event]:
+        got = [
+            json.loads(i["payload"]) for _, i in list(self.redis.items) if i["eventType"] == kind
         ]
+        return [e for e in got if e["broadcastSessionId"] == session]
+
+    def gaps(self, session: str = "s1") -> list[tuple[str, str, str]]:
+        got = self.payloads("ANALYSIS_GAP", session)
+        return [(e["gapStartedAt"], e["gapEndedAt"], e["reason"]) for e in got]
 
 
 def at(sec: float) -> str:
@@ -268,7 +276,7 @@ class Sound(Base):
             self.assertEqual(self.gaps(), [])  # 아직 끝나지 않았다
             self.feed(b, range(43, 63))
             wait(self.gaps)
-            self.assertEqual(b.mode(), "TRANSCRIBING")
+            self.assertEqual(b.mode(), "RULE_ONLY")
             self.finish(b)
         self.assertEqual(self.gaps(), [(at(1.3), at(4.3), AUDIO_LOST)])
         self.assertEqual([c.alive for c in conns], [False, False])
@@ -556,7 +564,7 @@ class Failures(Base):
                 b.feed(seq, PCM)
                 time.sleep(0.02)
             wait(self.gaps)
-            self.assertEqual(b.mode(), "TRANSCRIBING")
+            self.assertEqual(b.mode(), "RULE_ONLY")
             self.finish(b)
         ((start, end, why),) = self.gaps()
         self.assertEqual((start, why, stt.connects), (at(0), STT_DISCONNECTED, 4))
@@ -626,7 +634,7 @@ class Server(Base):
                 ws.send(seq.to_bytes(4, "big") + PCM)
             wait(lambda: self.results() and self.gaps())
             got = self.health(address)
-            self.assertEqual((got["mode"], got["analysis"]), ("mock", "TRANSCRIBING"))
+            self.assertEqual((got["mode"], got["analysis"]), ("mock", "RULE_ONLY"))
             ws.send('{"type": "end"}')
             with self.assertRaises(ConnectionClosed):
                 ws.recv(timeout=5)

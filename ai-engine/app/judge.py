@@ -8,6 +8,7 @@ from collections.abc import Collection
 from typing import Any
 
 from .model_client import OK, CallResult, Client
+from .resources import load
 
 VALID, INVALID, NOT_JUDGED = "유효", "판정 무효", "미판정"
 JOIN_GAP_S = 1.0  # 이보다 떨어진 두 줄은 규칙 검사에서 잇지 않는다
@@ -118,3 +119,15 @@ def joined_hits(
             if n and (c["id"], w) not in own and _found(w, c, a[cut:] + b[:n], near):
                 out.append((c["id"], w))
     return out
+
+
+def doubted(*texts: str) -> bool:
+    """부정·인용·정정하는 말이 있는가. 있으면 경고는 두고 운영자에게만 보낸다.
+
+    띄어쓰기는 무시한다. 말 목록은 data/negation.json에 있다.
+    """
+    flat = [_flat(t)[0] for t in texts]
+    return any(w in t for t in flat for w in NEGATION)
+
+
+NEGATION = ["".join(w.split()) for words in load("negation.json")["words"].values() for w in words]

@@ -14,6 +14,7 @@ from redis import Redis
 from .broadcast import Broadcast, Hello, Parts, Received, Rest
 from .events import STREAM, Text
 from .outbox import Outbox, connect
+from .resources import load
 from .transcribe import MockService, Service, env_credentials
 from .usage import Usage, price
 
@@ -21,9 +22,10 @@ log = logging.getLogger(__name__)
 
 KST = dt.timezone(dt.timedelta(hours=9))
 DAILY_LIMIT_USD = 1.0
+PRODUCT_POLL_S = 0.2
 KEEP_RESTS = 1000  # 끝난 방송이 멈춘 곳을 기억하는 수
 TICKET = "stt-ticket:"  # 뒤에 티켓을 붙인 것이 Redis 키다
-MODES = ("TRANSCRIBING", "NOT_ANALYZING")  # 나쁜 것이 뒤
+MODES = ("RULE_ONLY", "NOT_ANALYZING")  # 나쁜 것이 뒤
 
 
 @dataclass
@@ -100,11 +102,12 @@ class Hub:
             DAILY_LIMIT_USD,
             lambda: dt.datetime.now(KST).date().isoformat(),  # 컨테이너의 시계는 UTC다
         )
-        self.parts = Parts(self.usage, self.outbox.put)
+        self.parts = Parts(load("criteria.json")["criteria"], self.usage, self.outbox.put)
         self.lock, self.broadcasts = threading.Lock(), dict[str, Broadcast]()
         # 끝난 방송의 세션 → (방송 ID, capturedAt, 멈춘 곳). 다시 이을 때 쓴다
         self.rests: dict[str, tuple[str, str, Rest]] = {}
-        self.closed = threading.Event()
+        self.closed, self.reading = threading.Event(), True
+        threading.Thread(target=self._products, daemon=True).start()
 
     def admit(self, hello: Hello) -> Broadcast:
         """티켓을 쓰고 방송을 연다. 확인하지 못하면 거절한다. 티켓은 로그에 적지 않는다."""
@@ -152,12 +155,27 @@ class Hub:
         with self.lock:
             return list(self.broadcasts.values())
 
+    def _products(self) -> None:
+        while not self.closed.wait(PRODUCT_POLL_S):
+            if not (now := self._all()):
+                continue
+            try:
+                raws = self.redis.mget([f"broadcast:{b.id}:product-context" for b in now])
+                for b, raw in zip(now, raws, strict=True):
+                    b.see_product(raw)
+                self.reading = True
+            except Exception as e:  # 이 스레드가 끝나면 모든 방송의 상품이 멈춘다
+                if self.reading:
+                    log.warning("상품을 읽지 못해 마지막 값을 쓴다: %s", type(e).__name__)
+                self.reading = False
+
     def health(self) -> dict[str, object]:
         modes = [b.mode() for b in self._all()]
         return {
             "mode": "mock" if self.settings.mock else "real",
             "analysis": max(modes, key=MODES.index, default="IDLE"),
             "broadcasts": {m: modes.count(m) for m in MODES},
+            "redis": "OK" if self.outbox.ok and self.reading else "UNAVAILABLE",
             "queued": len(self.outbox.q),
             "dropped": self.outbox.dropped,
         }
