@@ -5,3 +5,7 @@ spring:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/tcomuse}
     username: ${SPRING_DATASOURCE_USERNAME:tcomuse}
     password: ${SPRING_DATASOURCE_PASSWORD:tcomuse_local_dev}
+  data:
+    redis:
+      host: localhost
+      port: ${REDIS_PORT:6379}

@@ -53,6 +53,19 @@ docker compose -f infra/docker-compose.yml up -d
   docker compose -f infra/docker-compose.yml --profile apps up --build -d
   ```
 
+### 백엔드 실행 · 테스트 계정
+
+PostgreSQL과 Redis를 먼저 띄우고, 테스트 계정의 비밀번호를 직접 정해 실행합니다. 비워 두면 테스트 계정을 만들지 않습니다.
+
+```sh
+cd backend
+TEST_ACCOUNT_PASSWORD=<직접 정한 값> ./gradlew bootRun
+```
+
+- 계정: `buyer`, `company`, `showhost`, `admin` 뒤에 `@tcomuse.test`
+- `./gradlew check`는 테스트용 PostgreSQL과 Redis를 Docker로 띄웁니다. Docker가 꺼져 있으면 로그인·DB 테스트를 건너뜁니다.
+- 로그인 요청 방법: [docs/api/auth.md](docs/api/auth.md)
+
 ### 앱별 로컬 검사 · 포맷 정리
 
 | 폴더 | 자동 포맷 정리 | 검사 (CI 동일) |
