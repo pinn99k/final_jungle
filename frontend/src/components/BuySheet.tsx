@@ -58,7 +58,7 @@ export function BuySheet({
         title={order ? "구매했어요" : "바로 구매"}
         description={
           order
-            ? `${product.name} ${order.quantity}개, ${won(product.price * order.quantity)}`
+            ? `${order.product.name} ${order.quantity}개, ${won(order.product.price * order.quantity)}`
             : product.name
         }
       >

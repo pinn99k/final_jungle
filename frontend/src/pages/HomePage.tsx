@@ -1,5 +1,6 @@
 import { Link } from "react-router";
-import { liveProducts, useBroadcasts } from "../api/broadcasts";
+import { useBroadcasts } from "../api/broadcasts";
+import { liveProducts } from "../api/deals";
 import { isSample } from "../api/isSample";
 import { useProducts } from "../api/products";
 import { BroadcastCard } from "../components/BroadcastCard";

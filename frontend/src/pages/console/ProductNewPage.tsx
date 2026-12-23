@@ -13,7 +13,7 @@ import { notBlank, readForm } from "../../components/form";
 
 export function ProductNewPage() {
   const navigate = useNavigate();
-  const { mutate, isPending } = useCreateProduct();
+  const { mutate, isPending, error } = useCreateProduct();
 
   function submit(form: HTMLFormElement) {
     const read = readForm(form);
@@ -77,6 +77,11 @@ export function ProductNewPage() {
             <TextField key={name} label={name} name={name} {...notBlank} />
           ))}
         </fieldset>
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error.message}
+          </p>
+        )}
         <Button type="submit" disabled={isPending} className="md:self-end">
           등록
         </Button>
