@@ -13,7 +13,7 @@ import { notBlank, readForm } from "../../components/form";
 export function RequestNewPage() {
   const navigate = useNavigate();
   const { data: products = [] } = useCompanyProducts();
-  const { mutate, isPending } = useCreateRequest();
+  const { mutate, isPending, isSuccess } = useCreateRequest();
   const [error, setError] = useState("");
 
   function submit(form: HTMLFormElement) {
@@ -116,7 +116,12 @@ export function RequestNewPage() {
             {error}
           </p>
         )}
-        <Button type="submit" disabled={isPending} className="md:self-end">
+        {/* 저장한 뒤 목록으로 넘어가는 사이에 또 눌리지 않게 한다. */}
+        <Button
+          type="submit"
+          disabled={isPending || isSuccess}
+          className="md:self-end"
+        >
           등록
         </Button>
       </form>

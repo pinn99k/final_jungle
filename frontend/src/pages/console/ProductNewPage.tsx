@@ -14,7 +14,7 @@ const categoryOptions = categories.map((name) => ({
 
 export function ProductNewPage() {
   const navigate = useNavigate();
-  const { mutate, isPending, error } = useCreateProduct();
+  const { mutate, isPending, isSuccess, error } = useCreateProduct();
 
   function submit(form: HTMLFormElement) {
     const read = readForm(form);
@@ -83,7 +83,12 @@ export function ProductNewPage() {
             {error.message}
           </p>
         )}
-        <Button type="submit" disabled={isPending} className="md:self-end">
+        {/* 저장한 뒤 목록으로 넘어가는 사이에 또 눌리지 않게 한다. */}
+        <Button
+          type="submit"
+          disabled={isPending || isSuccess}
+          className="md:self-end"
+        >
           등록
         </Button>
       </form>
