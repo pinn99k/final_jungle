@@ -5,7 +5,6 @@ import type { LivePhase } from "./phase";
 
 type Props = { phase: LivePhase; startsAt?: string };
 
-// 영상이 들어가는 자리. 영상을 보여 줄 수 없는 상태에서는 이유를 대신 보여 준다.
 export function LiveStage({ phase, startsAt }: Props) {
   return (
     <div

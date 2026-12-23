@@ -66,7 +66,6 @@ class EngineTest(unittest.TestCase):
         self.ledger = Path(folder.name) / "usage.json"
 
     def play(self, service: tr.MockService, seconds: float, limit: float = 1.0) -> tr.Engine:
-        """0.1초씩 보내고 끝낸다."""
         engine = tr.Engine(service, Usage(self.ledger, RATE, limit))
         for i in range(round(seconds * 10)):
             engine.append(b"\0" * tr.PIECE)

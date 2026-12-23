@@ -19,7 +19,7 @@ type Props = {
   disabled?: boolean;
 };
 
-// 모바일은 아래에서, PC는 가운데에서 열린다. 방송을 떠나지 않고 사게 하려고 창으로 띄운다.
+// 방송을 떠나지 않고 사게 하려고 페이지 대신 창으로 띄운다.
 export function BuySheet({
   product,
   remaining = null,

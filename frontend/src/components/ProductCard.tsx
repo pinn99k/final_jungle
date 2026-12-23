@@ -6,7 +6,6 @@ import { ProductImage } from "./ProductImage";
 
 type Props = {
   product: Product;
-  /** 지금 방송에서 파는 상품이면 배지를 붙인다. */
   live?: boolean;
 };
 

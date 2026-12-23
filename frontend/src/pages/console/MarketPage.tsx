@@ -16,7 +16,7 @@ const filters = [
   { value: "applied", label: "지원한 의뢰" },
 ] as const;
 
-// 모집 중인 의뢰만 나온다. 확정된 방송은 '내 방송'에서 본다.
+// 확정된 의뢰는 '내 방송'에서 보므로 여기서는 뺀다.
 export function MarketPage() {
   const [filter, setFilter] = useState<"all" | "applied">("all");
   const { data = [] } = useRequests();

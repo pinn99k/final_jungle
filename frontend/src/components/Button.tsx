@@ -25,7 +25,6 @@ export function Button({
   );
 }
 
-/** 누르면 다른 화면으로 가는 버튼 */
 export function LinkButton({
   variant = "primary",
   className = "",

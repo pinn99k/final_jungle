@@ -41,7 +41,6 @@ export function ProductsPage() {
       status !== "ENDED" && includesWord(`${title} ${company}`, q),
   );
 
-  // 빈 값은 주소에서 지운다.
   function change(name: string, value: string) {
     setParams((prev) => {
       if (value) prev.set(name, value);

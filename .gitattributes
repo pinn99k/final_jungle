@@ -1,8 +1,8 @@
-# Normalize line endings across Windows/macOS/Linux
+# OS가 달라도 줄바꿈 차이로 diff가 생기지 않게 LF로 맞춘다
 * text=auto eol=lf
 *.bat text eol=crlf
 
-# Enforce LF line endings for shell scripts and Git hooks across Windows/macOS/Linux
+# 셸 스크립트와 Git 훅은 CRLF면 실행되지 않으므로 Windows에서도 LF로 받는다
 *.sh text eol=lf
 .githooks/* text eol=lf
 .gitmessage text eol=lf

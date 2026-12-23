@@ -17,8 +17,6 @@ UTTERANCE = {"id": "U1", "text": "시험 발언"}
 
 
 class Fixed:
-    """정해 둔 응답 하나만 돌려준다."""
-
     def __init__(self, result: CallResult) -> None:
         self.result = result
 

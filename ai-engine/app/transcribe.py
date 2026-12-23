@@ -176,6 +176,7 @@ def decode_event(data: bytes) -> tuple[dict[str, str | bytes], bytes]:
     ):
         raise ValueError("이벤트 검사값")
     heads, i, end = {}, 12, 12 + hlen
+    # 값 종류 번호마다 정해진 길이. 6(바이트)과 7(글자)은 값 앞에 길이가 붙어 따로 읽는다
     sizes = {0: 0, 1: 0, 2: 1, 3: 2, 4: 4, 5: 8, 8: 8, 9: 16}
     while i < end:
         n = data[i]
@@ -279,7 +280,7 @@ class WebSocket:
             if mask:
                 data = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
             kind = h[0] & 0x0F
-            if kind == 9:
+            if kind == 9:  # RFC 6455: ping(9)에는 pong(10)으로 답해야 한다
                 self.send(data, 10)
                 continue
             if kind == 10:
@@ -464,7 +465,7 @@ class Lines:
 
     def __init__(self, line_s: float = LINE_S) -> None:
         self.line_s, self.results, self.out, self.revised, self.n = line_s, {}, [], set(), 0
-        self.stops: list[float] = []  # 줄이 나간 뒤에 온 문장 끝(마침표)의 시각. units.py가 쓴다
+        self.stops: list[float] = []  # 줄이 나간 뒤에 온 문장 끝(마침표)의 시각
         self.lock = threading.Lock()
 
     def update(self, r: dict[str, Any], offset: float) -> None:

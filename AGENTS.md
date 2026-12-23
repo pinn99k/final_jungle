@@ -67,6 +67,7 @@
 - 요청 범위 밖 파일 수정·리팩터링을 섞지 않는다. 테스트를 삭제·스킵해 통과시키지 않는다.
 - 작성자가 모든 변경 코드(AI 생성 포함)를 설명할 수 없으면 머지하지 않는다.
 - 코딩 스탠다드(포매터·핵심 규칙): [docs/conventions/code.md](docs/conventions/code.md)
+- 주석은 한국어로, 코드만 봐서는 알 수 없는 이유와 제약만 적는다. ([code.md](docs/conventions/code.md) C4)
 - 상세: [docs/conventions/pr.md](docs/conventions/pr.md) / 템플릿: [.github/pull_request_template.md](.github/pull_request_template.md)
 - AI로 리뷰할 때는 [코드](docs/conventions/review-code.md)·[문서](docs/conventions/review-doc.md) 리뷰 템플릿을 채워 보고한다. 승인은 사람이 한다.
 
