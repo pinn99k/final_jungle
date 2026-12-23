@@ -18,7 +18,6 @@ export type BroadcastRequest = {
   minutes: number;
   products: Product[];
   pay: string;
-  /** 모집 마감 */
   deadline: string;
   /** 방송에서 지켜야 할 것 */
   guide: string;

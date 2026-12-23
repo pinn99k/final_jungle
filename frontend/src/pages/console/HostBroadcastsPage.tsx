@@ -63,7 +63,6 @@ export function HostBroadcastsPage() {
 
 type RowProps = {
   broadcast: Broadcast;
-  /** 이 방송을 만든 의뢰 */
   request?: BroadcastRequest;
 };
 

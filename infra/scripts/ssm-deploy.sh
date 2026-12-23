@@ -58,7 +58,7 @@ systemctl daemon-reload
 systemctl enable "tcomuse-boot-deploy@${TARGET_ROLE}.service"
 systemctl is-enabled "tcomuse-boot-deploy@${TARGET_ROLE}.service"
 
-# 기동 서비스와 즉시 배포는 같은 스크립트로 적용한다.
+# boot-deploy.sh가 같은 잠금을 다시 잡으므로, 부르기 전에 풀어야 서로 기다리지 않는다.
 flock -u 9
 exec 9>&-
 systemctl start docker.service

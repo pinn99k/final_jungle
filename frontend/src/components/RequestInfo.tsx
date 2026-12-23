@@ -3,7 +3,6 @@ import { Price } from "./Price";
 import { ProductImage } from "./ProductImage";
 import { dateTime } from "./dateTime";
 
-// 의뢰 조건, 방송할 상품, 지켜야 할 것. 쇼호스트와 기업 화면이 같이 쓴다.
 export function RequestInfo({ request }: { request: BroadcastRequest }) {
   const rows = [
     ["일시", `${dateTime(request.startsAt)} · ${request.minutes}분`],

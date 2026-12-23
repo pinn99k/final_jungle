@@ -4,7 +4,6 @@ import { Button } from "./Button";
 
 type Props = { title: string; description: ReactNode; children: ReactNode };
 
-// 모든 창의 모양. 좁은 화면은 아래에서, 넓은 화면은 가운데에서 열린다.
 export function DialogPanel({ title, description, children }: Props) {
   return (
     <Dialog.Portal>
@@ -20,11 +19,9 @@ export function DialogPanel({ title, description, children }: Props) {
 
 type ActionsProps = {
   closeLabel?: string;
-  /** 오른쪽에 놓는 주 버튼 */
   children: ReactNode;
 };
 
-/** 창 아래의 두 버튼. 왼쪽은 늘 창을 닫는다. */
 export function DialogActions({
   closeLabel = "돌아가기",
   children,

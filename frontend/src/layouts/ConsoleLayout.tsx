@@ -25,7 +25,6 @@ const roles = {
 
 type Role = keyof typeof roles;
 
-// 넓은 화면은 왼쪽 메뉴, 좁은 화면은 버튼으로 여는 서랍 메뉴를 쓴다.
 export function ConsoleLayout({ role }: { role: Role }) {
   const [open, setOpen] = useState(false);
   return (

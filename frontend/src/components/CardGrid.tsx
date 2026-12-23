@@ -2,11 +2,8 @@ import type { ReactNode } from "react";
 
 type Props = {
   title: string;
-  /** 제목 오른쪽에 놓는 것 */
   action?: ReactNode;
-  /** 카드가 하나도 없을 때 보이는 말 */
   empty: string;
-  /** 한 줄에 더 많이 놓는다. */
   dense?: boolean;
   children: ReactNode[];
 };

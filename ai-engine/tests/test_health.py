@@ -1,5 +1,3 @@
-"""AI Engine 헬스 페이로드 단위 테스트."""
-
 import unittest
 
 from app.main import build_health_payload
