@@ -1,5 +1,3 @@
-"""app/data의 파일을 읽는다."""
-
 import json
 from pathlib import Path
 from typing import Any

@@ -18,7 +18,7 @@
 
 라이브 방송은 사전 검수가 어렵습니다. 화장품법상 부당 광고의 1차 행정·실증 책임은 판매 주체인 기업에 돌아가지만, 외주 쇼호스트의 실시간 발언을 방송 중에 막을 수단이 없습니다. TCOMUSE는 발화를 실시간으로 판정해 쇼호스트에게 경고하고, 구매자에게는 정정 안내·미구매자에게는 주의 안내를 띄웁니다.
 
-판정 대상은 화장품 광고로 한정합니다. (법적 처분을 대신하지 않고, 방송 중 예방과 플랫폼 내부 제재만 운영자 승인으로 집행합니다.)
+상품 종류는 제한하지 않고, 발언 판정은 화장품으로 먼저 검증합니다. (법적 처분을 대신하지 않고, 방송 중 예방과 플랫폼 내부 제재만 운영자 승인으로 집행합니다.)
 
 ## 2. 핵심 기능
 
@@ -59,7 +59,7 @@ docker compose -f infra/docker-compose.yml up -d
 |---|---|---|
 | `backend/` | `./gradlew spotlessApply` | `./gradlew check` |
 | `frontend/` | `npx prettier --write .` | `npx prettier --check . && npm run lint && npm run build` |
-| `ai-engine/` | `ruff format . && ruff check --fix .` | `ruff format --check . && ruff check . && python -m unittest discover -s tests` |
+| `ai-engine/` | `ruff format . && ruff check --fix .` | `pip install -r requirements.txt`(처음 한 번) 뒤 `ruff format --check . && ruff check . && python -m unittest discover -s tests` |
 
 ## 5. 문서 지도
 

@@ -5,7 +5,6 @@ export const notBlank = {
   title: "내용을 적어 주세요.",
 };
 
-/** 입력칸의 name으로 값을 꺼낸다. */
 export function readForm(form: HTMLFormElement) {
   const data = new FormData(form);
   return (name: string) => String(data.get(name) ?? "").trim();

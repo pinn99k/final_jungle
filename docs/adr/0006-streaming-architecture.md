@@ -1,8 +1,8 @@
 # 0006. 영상 송출은 AWS IVS Low-Latency Streaming으로 구성한다
 
-상태: 제안
+상태: 확정
 날짜: 2026-12-22
-결정한 사람: 국환 (제안 · 팀 승인 대기)
+결정한 사람: 국환
 관련: [#42 (T01)](https://github.com/pinn99k/final_jungle/issues/42), [#43 (T02)](https://github.com/pinn99k/final_jungle/issues/43), P04 · P19, [ADR-0002](0002-correction-timing.md), [ADR-0007](0007-audio-split-path.md)
 
 ## 한 줄 요약

@@ -9,12 +9,13 @@
 |---|---|---|
 | `backend/` | `./gradlew spotlessApply` | `./gradlew check` |
 | `frontend/` | `npx prettier --write .` | `npx prettier --check . && npm run lint && npm run build` |
-| `ai-engine/` | `ruff format . && ruff check --fix .` | `ruff format --check . && ruff check . && python -m unittest discover -s tests` |
+| `ai-engine/` | `ruff format . && ruff check --fix .` | `pip install -r requirements.txt`(처음 한 번) 뒤 `ruff format --check . && ruff check . && python -m unittest discover -s tests` |
 
 ## 공통
 - **C1** 키와 비밀번호는 코드와 로그에 남기지 않는다.
 - **C2** 외부 호출(LLM, STT, AWS)에는 타임아웃과 실패했을 때의 동작을 정한다.
 - **C3** 예외를 잡고 조용히 넘기지 않는다. 처리하거나 로그를 남긴다.
+- **C4** 주석은 한국어로, 코드만 봐서는 알 수 없는 이유와 제약만 적는다. 코드를 바꾸면 관련 주석도 같이 고치거나 지운다.
 
 ## Java (`backend/`) — 민기 확인 완료
 - **J1** Controller는 요청과 응답만 맡고, 업무 규칙은 Service에 둔다.

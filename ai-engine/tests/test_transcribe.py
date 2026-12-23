@@ -66,7 +66,6 @@ class EngineTest(unittest.TestCase):
         self.ledger = Path(folder.name) / "usage.json"
 
     def play(self, service: tr.MockService, seconds: float, limit: float = 1.0) -> tr.Engine:
-        """0.1초씩 보내고 끝낸다."""
         engine = tr.Engine(service, Usage(self.ledger, RATE, limit))
         for i in range(round(seconds * 10)):
             engine.append(b"\0" * tr.PIECE)
@@ -147,11 +146,11 @@ class ProtocolTest(unittest.TestCase):
         with (
             mock.patch.dict(os.environ, empty),
             mock.patch.object(tr, "credentials", return_value={"x": "cli"}) as cli,
+            mock.patch.object(tr, "instance_credentials", return_value={"x": "ec2"}),
         ):
             self.assertEqual(tr.env_credentials("p"), {"x": "cli"})
             cli.assert_called_once_with("p")
-            with self.assertRaises(tr.AwsError):
-                tr.env_credentials("")
+            self.assertEqual(tr.env_credentials(""), {"x": "ec2"})
 
 
 if __name__ == "__main__":

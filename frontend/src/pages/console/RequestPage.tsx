@@ -32,7 +32,6 @@ export function RequestPage() {
   );
 }
 
-// 이 의뢰에서 지금 내가 할 수 있는 것
 function MyStatus({ request }: { request: BroadcastRequest }) {
   const { confirmed } = request;
   if (confirmed)

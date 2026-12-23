@@ -1,10 +1,6 @@
 package com.tcomuse.global.error;
 
-/**
- * 업무 규칙 위반 시 던지는 런타임 예외.
- *
- * <p>ADR-0016 구현 규칙에 따라 Spring {@code @Transactional} 기본 롤백 대상이 되도록 {@link RuntimeException}을 상속한다.
- */
+/** 체크 예외는 {@code @Transactional} 기본 설정에서 롤백되지 않아 {@link RuntimeException}을 상속한다 (ADR-0016). */
 public class BusinessException extends RuntimeException {
 
     private final ErrorCode errorCode;

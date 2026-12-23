@@ -19,7 +19,6 @@ export const categories = [
   "메이크업",
 ] as const;
 
-/** 종류를 고르는 버튼과 목록에 쓴다. */
 export const categoryOptions = categories.map((name) => ({
   value: name,
   label: name,
@@ -101,7 +100,7 @@ function findSampleProducts({ q, category, sort }: ProductFilter) {
   return found.toSorted((a, b) => (a.price - b.price) * direction);
 }
 
-/** 로그인한 기업이 파는 상품. 새로 등록한 것이 위에 온다. */
+/** 번호가 클수록 나중에 등록한 상품이라, 새로 등록한 것이 위에 온다. */
 export function useCompanyProducts() {
   return useQuery({
     queryKey: ["products", "company"],

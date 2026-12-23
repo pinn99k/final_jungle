@@ -13,7 +13,6 @@ const allOffers = (broadcasts: Broadcast[]) =>
     broadcast.products.map((product): Offer => ({ broadcast, product })),
   );
 
-/** 우리 상품으로 만든 딜 */
 export const companyDeals = (broadcasts: Broadcast[], company: string) =>
   allOffers(broadcasts).filter(
     (offer) => offer.product.brand === company && isDeal(offer),

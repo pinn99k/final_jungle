@@ -26,12 +26,13 @@ revision_for() {
 changes_since() {
   local revision="$1"
   if [[ -z "$revision" ]] || ! git cat-file -e "$revision^{commit}" 2>/dev/null; then
-    # 초기 설치 또는 조회할 수 없는 기준 커밋은 전체 빌드로 복구한다.
+    # 비교할 기준 커밋이 없으면, 공통 파일이 바뀐 것처럼 알려 전체를 빌드하게 한다.
     echo infra/scripts/deploy-targets.sh
   elif [[ "$revision" != "$SHA" ]] && git merge-base --is-ancestor "$SHA" "$revision"; then
     # 오래된 실행의 재시도로 이미 게시한 최신 배포 정보를 되돌리지 않는다.
     return 2
   elif ! git merge-base --is-ancestor "$revision" "$SHA"; then
+    # 두 커밋의 이력이 갈라졌을 때도 같은 방법으로 전체를 빌드하게 한다.
     echo infra/scripts/deploy-targets.sh
   else
     git diff --name-only "$revision" "$SHA"

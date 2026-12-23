@@ -2,7 +2,7 @@ import { Outlet } from "react-router";
 import { TopBar } from "./TopBar";
 
 type Props = {
-  /** 쇼핑 메뉴를 보일지. 방송하거나 관제하는 사람에게는 필요 없다. */
+  /** 방송하거나 관제하는 사람에게는 쇼핑 메뉴가 필요 없어 끈다. */
   menu: boolean;
 };
 

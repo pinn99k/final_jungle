@@ -172,7 +172,7 @@
   - 같은 키 + 같은 내용: 오류가 아니라 **기존 주문을 성공으로** 응답한다.
   - 같은 키 + 다른 상품·수량: `409 IDEMPOTENCY_KEY_REUSED`.
   - 재고 잠금 대기 시간 초과: `503 RETRY_LATER`. 프론트는 자동으로 재시도하지 않고, 사용자가 다시 누르면 **같은 키로** 보낸다.
-- **구매 응답 ([ADR-0016](../adr/0016-order-state-and-transaction-boundary.md) 제안):** 구매 요청 한 번에 주문과 결제를 함께 처리하므로 결제 요청을 따로 두지 않는다. 주문이 만들어졌으면 결제 결과와 상관없이 성공 형식으로 `data`에 `orderId`, `status`, `cancelReason`을 담는다.
+- **구매 응답 ([ADR-0016](../adr/0016-order-state-and-transaction-boundary.md)):** 구매 요청 한 번에 주문과 결제를 함께 처리하므로 결제 요청을 따로 두지 않는다. 주문이 만들어졌으면 결제 결과와 상관없이 성공 형식으로 `data`에 `orderId`, `status`, `cancelReason`을 담는다.
   - `PAID`: 구매 완료. `PENDING_PAYMENT`: 결제 확인 중(주문 상세를 다시 조회). `CANCELLED` + `PAYMENT_FAILED`: 결제 거절.
   - **키를 바꾸는 때:** 결과를 받지 못했거나(연결 끊김) `503`이면 같은 키를 쓴다. 주문이 `CANCELLED`가 된 뒤 다시 사면 **새 키**를 만든다. 같은 키를 쓰면 취소된 주문만 계속 돌아온다.
 - **실시간 재동기화 엔드포인트 (`ADR-0010`):** WebSocket 재연결 또는 `RESYNC_REQUIRED` 수신 시 클라이언트는 `GET /api/broadcasts/{broadcastId}/sync`로 최근 채팅·현재 상품·딜 잔여 수량·활성 주의/정정 알림을 일괄 복구한다.
