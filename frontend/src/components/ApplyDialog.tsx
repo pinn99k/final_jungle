@@ -7,7 +7,7 @@ import { DialogPanel } from "./DialogPanel";
 export function ApplyDialog({ request }: { request: BroadcastRequest }) {
   const id = useId();
   const [intro, setIntro] = useState("");
-  const { mutate, isPending } = useApply(request.id);
+  const { mutate, isPending, error } = useApply(request.id);
   return (
     <Dialog.Root>
       <Dialog.Trigger asChild>
@@ -37,6 +37,11 @@ export function ApplyDialog({ request }: { request: BroadcastRequest }) {
               className="border border-gray-200 bg-white p-4 text-base"
             />
           </div>
+          {error && (
+            <p role="alert" className="text-sm text-danger">
+              {error.message}
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <Dialog.Close asChild>
               <Button variant="secondary">돌아가기</Button>
