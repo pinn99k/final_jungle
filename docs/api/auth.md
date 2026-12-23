@@ -40,6 +40,7 @@ await fetch("/api/auth/login", {
 |---|---|
 | `GET /api/health`, 로그인, 로그아웃 | 누구나 |
 | `GET /api/auth/me` | 로그인한 회원 |
+| `GET /ws` (웹소켓 연결) | 누구나. 연결한 뒤 볼 수 있는 주소는 [연동 계약 v0](event-contract-v0.md) 4.1을 따른다 |
 | `/api/admin/**` | `ADMIN` |
 
 - 새 API를 만들 때 `SecurityConfig`에 규칙을 추가하고 역할별 허용·거부를 테스트한다.

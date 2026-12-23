@@ -229,6 +229,22 @@ class WebSocketTest {
                 .hasMessageContaining("403");
     }
 
+    // 배포에서는 로드밸런서가 HTTPS를 풀어 http로 넘긴다. 원래 주소를 못 알아보면 우리 화면의 연결까지 거부한다.
+    @Test
+    void acceptsOurOwnHttpsSiteBehindTheLoadBalancer() throws Exception {
+        Browser viewer = visit();
+        WebSocketHttpHeaders headers = cookieHeader(viewer);
+        headers.setOrigin("https://localhost");
+        headers.set("X-Forwarded-Proto", "https");
+        headers.set("X-Forwarded-Port", "443");
+
+        StompSession session =
+                client.connectAsync(url(), headers, csrfHeader(viewer), new Handler())
+                        .get(5, TimeUnit.SECONDS);
+
+        assertThat(session.isConnected()).isTrue();
+    }
+
     @Test
     void rejectsConnectWithoutTheRightCsrfToken() throws Exception {
         Browser host = login(HOST);
@@ -292,6 +308,10 @@ class WebSocketTest {
         return headers;
     }
 
+    private static StompHeaders csrfHeader(Browser browser) {
+        return csrfHeader(browser.cookies.get("XSRF-TOKEN"));
+    }
+
     private static StompHeaders csrfHeader(String token) {
         StompHeaders headers = new StompHeaders();
         headers.add(CSRF_HEADER, token);
@@ -301,11 +321,7 @@ class WebSocketTest {
     private Connection connect(Browser browser) throws Exception {
         Handler handler = new Handler();
         StompSession session =
-                client.connectAsync(
-                                url(),
-                                cookieHeader(browser),
-                                csrfHeader(browser.cookies.get("XSRF-TOKEN")),
-                                handler)
+                client.connectAsync(url(), cookieHeader(browser), csrfHeader(browser), handler)
                         .get(5, TimeUnit.SECONDS);
         // 서버가 CONNECTED를 다 보내기 전에 거부하면 이유(ERROR)는 못 받고 연결만 닫힐 수 있다.
         Thread.sleep(100);

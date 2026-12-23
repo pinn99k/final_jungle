@@ -119,8 +119,10 @@
 - `SUBSCRIBE`도 표에 있는 경로만 허용한다. 개인 알림은 `/user/queue/alerts`로만 구독하고 `/queue/**` 직접 구독은 거부한다.
 - **연결(`CONNECT`)은 비로그인도 허용한다**(`ADR-0008`의 비로그인 시청). 위 예시의 `nullDestMatcher().authenticated()`를 그대로 쓰면 비로그인 시청자가 연결부터 막히므로, `CONNECT`는 열고 로그인 확인은 경로별로 한다. CSRF 토큰은 비로그인 연결에도 필요하다.
 - 비로그인은 방송 전체 경로 3개(`/chat`, `/deal`, `/alerts`)의 구독만 할 수 있다. `SEND`와 `/user/queue/alerts`, `/sub/admin/alerts`는 거부한다.
-- 거부하면 `ERROR` 프레임의 `message`에 5장의 에러 코드(`UNAUTHORIZED`, `FORBIDDEN`)를 담아 보내고 **연결을 끊는다.** 화면은 `UNAUTHORIZED`(로그인이 풀림)면 개인 알림을 빼고 비로그인으로 다시 붙고 다시 로그인하라고 알린다. `FORBIDDEN`(볼 수 없는 주소)이면 다시 붙지 않는다.
-- 서버는 로그인한 사용자의 `Principal` 이름을 **회원 ID 숫자 문자열**로 본다. 개인 알림이 이 이름으로 배달되므로 로그인(`#95`)도 같은 값을 써야 한다. 로그인 전 로컬에서는 `CONNECT`의 `X-Dev-Member-Id`를 대신 쓰고, 운영에서는 읽지 않는다.
+- **CSRF 토큰은 `CONNECT`의 `X-XSRF-TOKEN` 헤더로 보낸다.** 값은 REST와 같은 쿠키에서 읽는다([auth.md](auth.md)). 로그인할 때 바뀌므로 연결할 때마다 새로 읽는다. 없거나 다르면 `FORBIDDEN`으로 거부한다.
+- **누구로 연결됐는지는 서버가 알려 준다.** 로그인한 연결이면 `CONNECTED`의 `user-name` 헤더에 회원 ID를 담는다. 화면은 이 값이 있을 때만 `/user/queue/alerts`를 구독한다.
+- 세션이 끝나면(로그아웃, 만료, 계정 정지) 서버가 그 세션의 연결을 닫는다. 화면은 비로그인으로 다시 연결한다.
+- 거부하면 `ERROR` 프레임의 `message`에 5장의 에러 코드(`UNAUTHORIZED`, `FORBIDDEN`)를 담아 보내고 **연결을 끊는다.** 연결된 뒤에 `FORBIDDEN`(볼 수 없는 주소)을 받으면 화면은 다시 연결하지 않는다. 이유는 [ADR-0017](../adr/0017-websocket-connection-lifecycle.md)에 있다.
 
 | STOMP 경로 | 방향 | 허용 권한 | 전달 이벤트 (`type`) |
 |---|---|---|---|
