@@ -20,7 +20,7 @@ const stageTexts = {
 export function StudioPage() {
   const { id = "" } = useParams();
   const { data: broadcast, error } = useBroadcast(id);
-  const { mutate: update } = useUpdateBroadcast(id);
+  const { mutate: update, error: updateError } = useUpdateBroadcast(id);
   // 방송 정보가 없으면(예시 실행이 아니면) 송출 자리만 보인다.
   const status = broadcast?.status ?? "LIVE";
 
@@ -71,6 +71,11 @@ export function StudioPage() {
             />
           )}
         </header>
+        {updateError && (
+          <p role="alert" className="text-sm text-dark-danger">
+            {updateError.message}
+          </p>
+        )}
         <div className="flex aspect-video shrink-0 items-center justify-center bg-black text-sm text-dark-muted lg:aspect-auto lg:min-h-0 lg:flex-1 lg:shrink">
           {stageTexts[status]}
         </div>
