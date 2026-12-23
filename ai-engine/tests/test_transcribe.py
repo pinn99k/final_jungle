@@ -146,11 +146,11 @@ class ProtocolTest(unittest.TestCase):
         with (
             mock.patch.dict(os.environ, empty),
             mock.patch.object(tr, "credentials", return_value={"x": "cli"}) as cli,
+            mock.patch.object(tr, "instance_credentials", return_value={"x": "ec2"}),
         ):
             self.assertEqual(tr.env_credentials("p"), {"x": "cli"})
             cli.assert_called_once_with("p")
-            with self.assertRaises(tr.AwsError):
-                tr.env_credentials("")
+            self.assertEqual(tr.env_credentials(""), {"x": "ec2"})
 
 
 if __name__ == "__main__":

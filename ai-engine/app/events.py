@@ -140,6 +140,16 @@ def entry(event: Event) -> dict[str, str]:
     ).model_dump()
 
 
+def position_ms(start_s: float, last: int | None) -> int:
+    """발언 번호의 숫자: 방송의 첫 소리부터 발언 시작까지의 밀리초. last는 같은 연결의 앞 번호다.
+
+    서버가 다시 켜져도 소리의 위치는 앞서므로 번호가 겹치지 않는다. 1ms보다 작은 값은 버린다:
+    올리면 끊기기 직전의 발언이 다시 이은 뒤 첫 발언과 같은 번호가 될 수 있다.
+    """
+    ms = int(start_s * 1000 + 1e-6)  # 1e-6: 4.35초가 4349.999…로 계산되는 오차
+    return ms if last is None else max(ms, last + 1)
+
+
 def schemas() -> dict[str, str]:
     """파일 이름 → 스키마 글."""
     out = {}

@@ -72,7 +72,9 @@ EC2 → 보안 그룹에서 `tcomuse-vpc` 안에 아래 5개를 생성합니다.
    - *(추후 AWS IVS 연동 시 IVS 최소 권한 인라인 정책 추가)*
 2. **`tcomuse-ec2-ai-role`** (`#2`용)
    - 권한 연결: `AmazonSSMManagedInstanceCore`, `AmazonEC2ContainerRegistryReadOnly`
-   - *(추후 AWS Transcribe/Bedrock 채택 시 해당 최소 권한 인라인 정책 추가)*
+   - 인라인 정책: 작업 `transcribe:StartStreamTranscriptionWebSocket`, 리소스 `*` (음성 인식)
+   - EC2 `#2`의 인스턴스 메타데이터 옵션에서 **응답 홉 제한을 `2`** 로 둡니다. `1`이면 컨테이너가 이 권한을 읽지 못합니다.
+   - *(추후 AWS Bedrock 채택 시 해당 최소 권한 인라인 정책 추가)*
 
 #### 3-2. GitHub Actions OIDC 공급자 등록
 IAM → 자격 증명 공급자 → 공급자 추가 → **OpenID Connect**:
