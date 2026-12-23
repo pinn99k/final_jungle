@@ -8,3 +8,7 @@ spring:
   flyway:
     # db/local에는 시연용 데이터가 있다. 운영 설정에는 넣지 않는다.
     locations: classpath:db/migration,classpath:db/local
+  data:
+    redis:
+      host: localhost
+      port: ${REDIS_PORT:6379}
