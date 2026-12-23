@@ -339,7 +339,7 @@ STT_API_KEY=
 2. **최초 배포 실행**: GitHub Actions → `deploy` → **Run workflow** (`target: all`) 실행.
    - **상시 배포**: `main` 머지 시 마지막 게시 커밋 이후 바뀐 이미지를 빌드해 ECR에 저장합니다. 해당 역할에 필요한 빌드가 모두 성공하면 이미지 SHA와 Compose 파일을 `/tcomuse/deploy/app` 또는 `/tcomuse/deploy/ai` 표준 String 파라미터에 함께 게시합니다(값 한도 4 KiB). 서버가 켜져 있으면 즉시 SSM 배포하고, 꺼져 있으면 다음 기동까지 대기합니다.
    - **EC2 기동 배포**: 최초 SSM 배포에서 `tcomuse-boot-deploy@app.service` 또는 `tcomuse-boot-deploy@ai.service`를 등록합니다. 이후 기동 시 기존 IAM 역할로 게시된 배포 정보를 읽어 Compose와 정확한 SHA 이미지를 함께 적용합니다. 서버의 `.env`는 유지하며, 헬스체크 성공 시에만 복구 기준을 갱신하고 실패 시 직전 설정으로 복구를 시도합니다. 즉시 배포와 같은 잠금을 사용하며 별도의 GitHub 토큰은 필요하지 않습니다.
-   - **전환 기간 예약 배포**: 기동 배포 설치 및 검증이 완료될 때까지 기존 오전 `10:05 KST` (`01:05 UTC`) 예약 배포를 유지합니다. `DEPLOY_ENABLED=true`일 때 2026-12-24~2027-01-24에만 배포합니다.
+   - **EC2 전원 자동화**: 기존 오전 10시 시작·오후 11시 중지 스케줄을 유지하며 배포는 `main` 머지 또는 EC2 기동을 기준으로 실행합니다.
 3. **`12/25` 검증 체크리스트**:
    ```bash
    curl -i "https://<SERVICE_DOMAIN>/health"

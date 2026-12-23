@@ -10,12 +10,9 @@ TARGET="${TARGET:-all}"
 frontend=false
 backend=false
 ai=false
-if [[ "$EVENT_NAME" == schedule ]]; then
-  today="$(TZ=Asia/Seoul date +%F)"
-  if [[ "$today" < 2026-12-24 || "$today" > 2027-01-24 ]]; then
-    printf 'frontend=false\nbackend=false\nai=false\n' >> "$GITHUB_OUTPUT"
-    exit 0
-  fi
+if [[ "$EVENT_NAME" != push && "$EVENT_NAME" != workflow_dispatch ]]; then
+  echo "Unsupported deployment event: $EVENT_NAME" >&2
+  exit 1
 fi
 
 parameters="$(aws ssm get-parameters --region "$AWS_REGION" \
@@ -55,7 +52,7 @@ if [[ "$EVENT_NAME" != workflow_dispatch || "$TARGET" != ai-engine ]]; then
   if files="$(changes_since "$app_revision")"; then
     frontend="$(has "^(frontend/|infra/nginx/|infra/docker-compose\.app\.yml|$shared)")"
     backend="$(has "^(backend/|infra/docker-compose\.app\.yml|$shared)")"
-    if [[ "$EVENT_NAME" == schedule || ( "$EVENT_NAME" == workflow_dispatch && "$TARGET" == all ) ]]; then
+    if [[ "$EVENT_NAME" == workflow_dispatch && "$TARGET" == all ]]; then
       frontend=true
       backend=true
     elif [[ "$EVENT_NAME" == workflow_dispatch ]]; then
@@ -71,7 +68,7 @@ if [[ "$EVENT_NAME" != workflow_dispatch || "$TARGET" == all || "$TARGET" == ai-
   ai_revision="$(revision_for ai)"
   if files="$(changes_since "$ai_revision")"; then
     ai="$(has "^(ai-engine/|infra/docker-compose\.ai\.yml|$shared)")"
-    if [[ "$EVENT_NAME" == schedule || "$EVENT_NAME" == workflow_dispatch ]]; then ai=true; fi
+    if [[ "$EVENT_NAME" == workflow_dispatch ]]; then ai=true; fi
   elif [[ "$?" != 2 ]]; then
     exit 1
   fi

@@ -3,10 +3,6 @@ name: deploy
 on:
   push:
     branches: [main]
-  schedule:
-    # EC2 기동(10:00 KST) 5분 뒤, 12/24~1/24에만 실행한다.
-    - cron: '5 1 24-31 12 *'
-    - cron: '5 1 1-24 1 *'
   workflow_dispatch:
     inputs:
       target:
