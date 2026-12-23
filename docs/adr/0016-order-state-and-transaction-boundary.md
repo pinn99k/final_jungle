@@ -1,8 +1,8 @@
 # 0016. 주문은 세 상태로 관리하고 결제 호출은 두 트랜잭션 사이에 둔다
 
-상태: 제안
+상태: 확정
 날짜: 2026-12-22
-결정한 사람: 김민기 (팀 합의 대기)
+결정한 사람: 김민기
 관련: [#55 (T14)](https://github.com/pinn99k/final_jungle/issues/55), [decisions.md](../product/decisions.md) T14 (전제 P22·T13, 연관 T17·T18·T20), [TCOMUSE 기획안](../product/plan.md) §4.2·§6, [ADR-0010](0010-realtime-chat-fanout.md), [ADR-0013](0013-limited-deal-concurrency.md)
 
 ## 한 줄 요약
@@ -18,7 +18,7 @@
 
 ### 제약
 - 12/30 MVP에 `바로구매`가 들어간다. 결제는 모의 결제만 한다.
-- 재고 차감·멱등키·만료 회수 방식은 [ADR-0013](0013-limited-deal-concurrency.md)(제안)을 따른다.
+- 재고 차감·멱등키·만료 회수 방식은 [ADR-0013](0013-limited-deal-concurrency.md)을 따른다.
 - 주문 내역·취소는 P0다. 반품·교환은 제외, 가상 배송은 P1이다.
 - Spring이 2대로 늘 수 있다.
 

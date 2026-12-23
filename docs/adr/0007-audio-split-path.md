@@ -1,8 +1,8 @@
 # 0007. 판정용 음성은 쇼호스트 브라우저에서 PCM/WSS로 분기한다
 
-상태: 제안
+상태: 확정
 날짜: 2026-12-22
-결정한 사람: 국환 (제안 · 팀 승인 대기)
+결정한 사람: 국환
 관련: [#43 (T02)](https://github.com/pinn99k/final_jungle/issues/43), [#42 (T01)](https://github.com/pinn99k/final_jungle/issues/42), [ADR-0006](0006-streaming-architecture.md), [ADR-0002](0002-correction-timing.md), T03 · T04 · T05 · T18 · T19
 
 ## 한 줄 요약

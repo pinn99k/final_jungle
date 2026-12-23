@@ -1,6 +1,6 @@
 # 0009. EC2 3대 역할 분리·RDS·ElastiCache·ALB/ACM·paths 기반 CI/CD로 인프라를 구성한다
 
-상태: 제안
+상태: 확정
 날짜: 2026-12-22
 결정한 사람: 김우진
 관련: [#60 (T19)](https://github.com/pinn99k/final_jungle/issues/60), docs/product/decisions.md (T01, T02, T05, T11, T12, T19, T20, T21), docs/product/plan.md §8.2
