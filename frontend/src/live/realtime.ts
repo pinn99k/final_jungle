@@ -11,6 +11,8 @@ export type RealtimeMessage = {
 type Options = {
   /** 로그인했을 때만 켠다. 비로그인이 개인 알림을 구독하면 서버가 연결을 끊는다. */
   personalAlerts?: boolean;
+  /** 보는 동안 로그인이 풀렸을 때. 시청과 채팅 읽기는 비로그인으로 이어진다. */
+  onLoginExpired?: () => void;
   onMessage: (message: RealtimeMessage) => void;
   onConnectedChange: (connected: boolean) => void;
   /** 로그인(#95) 전 로컬 확인용. 운영 서버는 이 값을 읽지 않는다. */
@@ -18,14 +20,15 @@ type Options = {
 };
 
 const HEARTBEAT_MS = 10_000;
+const MY_ALERTS = "/user/queue/alerts";
 
 /** 방송 하나의 실시간 연결. 채팅, 딜, 안내 화면이 이 연결 하나를 같이 쓴다. */
 export function openRealtime(broadcastId: string, options: Options) {
   const { onMessage, onConnectedChange, personalAlerts, devMemberId } = options;
-  const topics = ["chat", "deal", "alerts"].map(
+  let topics = ["chat", "deal", "alerts"].map(
     (name) => `/sub/broadcast/${broadcastId}/${name}`,
   );
-  if (personalAlerts) topics.push("/user/queue/alerts");
+  if (personalAlerts) topics.push(MY_ALERTS);
 
   const client = new Client({
     brokerURL: `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`,
@@ -46,10 +49,14 @@ export function openRealtime(broadcastId: string, options: Options) {
     },
     onWebSocketClose: () => onConnectedChange(false),
     onStompError: ({ headers }) => {
-      // 권한이 없어 거부된 연결은 다시 붙어도 또 거부된다.
       const code = headers.message;
       console.error("실시간 연결 거부:", code);
-      if (code === "UNAUTHORIZED" || code === "FORBIDDEN") {
+      if (code === "UNAUTHORIZED") {
+        // 개인 알림만 빼고 자동으로 다시 붙는다.
+        topics = topics.filter((topic) => topic !== MY_ALERTS);
+        options.onLoginExpired?.();
+      } else if (code === "FORBIDDEN") {
+        // 볼 수 없는 주소를 요청했다. 다시 붙어도 또 거부된다.
         void client.deactivate();
       }
     },
