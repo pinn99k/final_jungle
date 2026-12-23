@@ -1,6 +1,6 @@
 import { Dialog } from "radix-ui";
 import { useState } from "react";
-import { type Broadcast, useCreateDeal } from "../api/broadcasts";
+import { type Broadcast, type NewDeal, useCreateDeal } from "../api/broadcasts";
 import { type Offer, dealCandidates, offerKey } from "../api/deals";
 import { sampleCompany } from "../api/sampleUser";
 import { Button } from "./Button";
@@ -13,9 +13,16 @@ import { won } from "./won";
 
 export function DealDialog({ broadcasts }: { broadcasts: Broadcast[] }) {
   const [open, setOpen] = useState(false);
+  const { mutate, isPending, error, reset } = useCreateDeal();
   const candidates = dealCandidates(broadcasts, sampleCompany);
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) reset();
+      }}
+    >
       <Dialog.Trigger asChild>
         <Button>딜 만들기</Button>
       </Dialog.Trigger>
@@ -28,32 +35,41 @@ export function DealDialog({ broadcasts }: { broadcasts: Broadcast[] }) {
         }
       >
         {candidates.length > 0 && (
-          <DealForm candidates={candidates} onDone={() => setOpen(false)} />
+          <DealForm
+            candidates={candidates}
+            pending={isPending}
+            error={error}
+            // 마지막 상품이면 폼이 먼저 사라지므로 창은 여기서 닫는다.
+            onCreate={(deal) =>
+              mutate(deal, { onSuccess: () => setOpen(false) })
+            }
+          />
         )}
       </DialogPanel>
     </Dialog.Root>
   );
 }
 
-type FormProps = { candidates: Offer[]; onDone: () => void };
+type FormProps = {
+  candidates: Offer[];
+  pending: boolean;
+  error: Error | null;
+  onCreate: (deal: NewDeal) => void;
+};
 
-function DealForm({ candidates, onDone }: FormProps) {
+function DealForm({ candidates, pending, error, onCreate }: FormProps) {
   const [picked, setPicked] = useState("");
-  const { mutate, isPending, error } = useCreateDeal();
   const target = candidates.find((offer) => offerKey(offer) === picked);
 
   function submit(form: HTMLFormElement) {
     if (!target) return;
     const read = readForm(form);
-    mutate(
-      {
-        broadcastId: target.broadcast.id,
-        productId: target.product.id,
-        price: Number(read("price")),
-        quantity: Number(read("quantity")),
-      },
-      { onSuccess: onDone },
-    );
+    onCreate({
+      broadcastId: target.broadcast.id,
+      productId: target.product.id,
+      price: Number(read("price")),
+      quantity: Number(read("quantity")),
+    });
   }
 
   return (
@@ -102,7 +118,7 @@ function DealForm({ candidates, onDone }: FormProps) {
         </p>
       )}
       <DialogActions>
-        <Button type="submit" disabled={isPending}>
+        <Button type="submit" disabled={pending}>
           만들기
         </Button>
       </DialogActions>

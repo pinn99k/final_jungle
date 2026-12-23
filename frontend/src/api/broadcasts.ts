@@ -60,7 +60,7 @@ export function useUpdateBroadcast(id: string) {
   });
 }
 
-type NewDeal = {
+export type NewDeal = {
   broadcastId: number;
   productId: number;
   price: number;
