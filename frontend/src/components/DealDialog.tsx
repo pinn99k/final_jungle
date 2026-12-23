@@ -39,7 +39,7 @@ type FormProps = { candidates: Offer[]; onDone: () => void };
 
 function DealForm({ candidates, onDone }: FormProps) {
   const [picked, setPicked] = useState("");
-  const { mutate, isPending } = useCreateDeal();
+  const { mutate, isPending, error } = useCreateDeal();
   const target = candidates.find((offer) => offerKey(offer) === picked);
 
   function submit(form: HTMLFormElement) {
@@ -94,6 +94,11 @@ function DealForm({ candidates, onDone }: FormProps) {
         <p className="text-[13px] text-gray-500">
           정가는 {won(target.product.listPrice)}이에요. 딜 가격은 정가를 넘을 수
           없어요.
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error.message}
         </p>
       )}
       <DialogActions>

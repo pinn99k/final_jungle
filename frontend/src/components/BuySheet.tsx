@@ -45,7 +45,7 @@ export function BuySheet({
       {order ? (
         <DialogPanel
           title="구매했어요"
-          description={`${product.name} ${order.quantity}개, ${won(product.price * order.quantity)}`}
+          description={`${order.product.name} ${order.quantity}개, ${won(order.product.price * order.quantity)}`}
         >
           <DialogActions closeLabel="닫기">
             <LinkButton to={`/orders/${order.id}`}>주문 상세 보기</LinkButton>

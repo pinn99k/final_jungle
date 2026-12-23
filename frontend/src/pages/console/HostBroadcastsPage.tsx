@@ -68,7 +68,7 @@ type RowProps = {
 };
 
 function BroadcastRow({ broadcast, request }: RowProps) {
-  const { mutate: cancel } = useCancelConfirmed();
+  const { mutate: cancel, error } = useCancelConfirmed();
   const { id, title, company, startsAt, status } = broadcast;
   return (
     <li className="flex flex-col gap-4 border-b border-gray-200 py-5 lg:flex-row lg:items-center lg:justify-between">
@@ -80,6 +80,11 @@ function BroadcastRow({ broadcast, request }: RowProps) {
         <p className="text-sm text-gray-500">
           {company} · {dateTime(startsAt)}
         </p>
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error.message}
+          </p>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         {request && (

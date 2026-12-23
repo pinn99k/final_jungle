@@ -79,7 +79,9 @@ export function useCancelOrder(id: string) {
   const refresh = useOrderRefresh();
   return useMutation({
     mutationFn: async () => {
-      const { broadcast, product, quantity } = findOrder(id);
+      const { status, broadcast, product, quantity } = findOrder(id);
+      // 수량은 한 번만 돌아온다 (ADR-0016).
+      if (status === "CANCELLED") return;
       orders = updateById(orders, id, () => ({ status: "CANCELLED" }));
       changeStock(broadcast?.id, product.id, quantity);
     },
