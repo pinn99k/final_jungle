@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.tcomuse.global.response.ApiResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @WebMvcTest(controllers = GlobalExceptionHandlerTest.TestController.class)
@@ -51,6 +53,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/retry-later")
         ApiResponse<Void> retryLater() {
             throw new BusinessException(ErrorCode.RETRY_LATER);
+        }
+
+        @GetMapping("/test/page")
+        ApiResponse<Integer> page(@RequestParam @Min(1) int size) {
+            return ApiResponse.ok(size);
         }
 
         @GetMapping("/test/boom")
@@ -132,6 +139,22 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.data").isEmpty())
                 .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
                 .andExpect(jsonPath("$.error.message").value(ErrorCode.NOT_FOUND.defaultMessage()));
+    }
+
+    @Test
+    void returns400ValidationErrorOnInvalidRequestParam() throws Exception {
+        mockMvc.perform(get("/test/page").param("size", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void returns405OnUnsupportedMethod() throws Exception {
+        mockMvc.perform(post("/test/ok"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
     }
 
     @Test

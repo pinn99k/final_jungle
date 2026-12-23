@@ -22,6 +22,8 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    # 늦게 머지된 PR의 파일 시각이 더 이르면 기본값(false)에서는 앱이 켜지지 않는다. 빠진 파일을 뒤늦게라도 적용한다.
+    out-of-order: true
   jackson:
     time-zone: UTC
     deserialization:

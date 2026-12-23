@@ -4,9 +4,11 @@ import com.tcomuse.global.response.ApiResponse;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -68,6 +70,17 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnexpectedException(Exception ex) {
+        // 405, 415처럼 Spring이 상태 코드를 정해 둔 요청 오류를 500으로 바꾸지 않는다.
+        if (ex instanceof ErrorResponse response && response.getStatusCode().is4xxClientError()) {
+            log.warn("Request error: {}", ex.getMessage());
+            ErrorCode errorCode =
+                    response.getStatusCode().isSameCodeAs(HttpStatus.NOT_FOUND)
+                            ? ErrorCode.NOT_FOUND
+                            : ErrorCode.VALIDATION_ERROR;
+            return ResponseEntity.status(response.getStatusCode())
+                    .headers(response.getHeaders())
+                    .body(ApiResponse.error(errorCode.name(), errorCode.defaultMessage()));
+        }
         log.error("Unhandled exception", ex);
         return ResponseEntity.status(ErrorCode.INTERNAL_ERROR.status())
                 .body(
