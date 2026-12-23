@@ -40,6 +40,8 @@ await fetch("/api/auth/login", {
 |---|---|
 | `GET /api/health`, 로그인, 로그아웃 | 누구나 |
 | `GET /api/auth/me` | 로그인한 회원 |
+| `GET /api/broadcasts`, `GET /api/broadcasts/{id}` | 누구나 |
+| 방송 만들기, 시작, 종료 ([방송 API](broadcasts.md)) | `SHOWHOST` |
 | `/api/admin/**` | `ADMIN` |
 
 - 새 API를 만들 때 `SecurityConfig`에 규칙을 추가하고 역할별 허용·거부를 테스트한다.

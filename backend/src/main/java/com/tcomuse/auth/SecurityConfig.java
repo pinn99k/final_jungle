@@ -48,6 +48,15 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me")
                         .authenticated()
+                        // 방송은 누구나 보고, 만들고 켜고 끄는 것은 쇼호스트만 한다. 자기 방송인지는 BroadcastService가 확인한다.
+                        .requestMatchers(HttpMethod.GET, "/api/broadcasts", "/api/broadcasts/*")
+                        .permitAll()
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/broadcasts",
+                                "/api/broadcasts/*/start",
+                                "/api/broadcasts/*/end")
+                        .hasRole(Role.SHOWHOST.name())
                         // 운영자 API는 이 주소 아래에 만든다.
                         .requestMatchers("/api/admin/**")
                         .hasRole(Role.ADMIN.name())

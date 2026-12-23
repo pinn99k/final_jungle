@@ -1,12 +1,13 @@
 package com.tcomuse.broadcast;
 
-import com.tcomuse.global.auth.CurrentMember;
+import com.tcomuse.auth.LoginMember;
 import com.tcomuse.global.response.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,11 +22,9 @@ import org.springframework.web.bind.annotation.RestController;
 class BroadcastController {
 
     private final BroadcastService broadcastService;
-    private final CurrentMember currentMember;
 
-    BroadcastController(BroadcastService broadcastService, CurrentMember currentMember) {
+    BroadcastController(BroadcastService broadcastService) {
         this.broadcastService = broadcastService;
-        this.currentMember = currentMember;
     }
 
     record CreateRequest(
@@ -34,8 +33,9 @@ class BroadcastController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    ApiResponse<BroadcastResponse> create(@Valid @RequestBody CreateRequest request) {
-        return ApiResponse.ok(broadcastService.create(request.title(), currentMember.requireId()));
+    ApiResponse<BroadcastResponse> create(
+            @Valid @RequestBody CreateRequest request, @AuthenticationPrincipal LoginMember host) {
+        return ApiResponse.ok(broadcastService.create(request.title(), host.getId()));
     }
 
     @GetMapping
@@ -50,12 +50,14 @@ class BroadcastController {
     }
 
     @PostMapping("/{id}/start")
-    ApiResponse<BroadcastResponse> start(@PathVariable long id) {
-        return ApiResponse.ok(broadcastService.start(id, currentMember.requireId()));
+    ApiResponse<BroadcastResponse> start(
+            @PathVariable long id, @AuthenticationPrincipal LoginMember host) {
+        return ApiResponse.ok(broadcastService.start(id, host.getId()));
     }
 
     @PostMapping("/{id}/end")
-    ApiResponse<BroadcastResponse> end(@PathVariable long id) {
-        return ApiResponse.ok(broadcastService.end(id, currentMember.requireId()));
+    ApiResponse<BroadcastResponse> end(
+            @PathVariable long id, @AuthenticationPrincipal LoginMember host) {
+        return ApiResponse.ok(broadcastService.end(id, host.getId()));
     }
 }
