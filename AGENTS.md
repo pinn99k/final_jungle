@@ -63,7 +63,7 @@
 - 상세: [docs/conventions/git.md](docs/conventions/git.md)
 
 ## 5. PR
-- 이슈·기능 1개, 300~500줄 이내. 작성자 제외 1명 이상 승인 후 squash merge.
+- 이슈·기능 1개. 작성자 제외 1명 이상 승인 후 squash merge.
 - 요청 범위 밖 파일 수정·리팩터링을 섞지 않는다. 테스트를 삭제·스킵해 통과시키지 않는다.
 - 작성자가 모든 변경 코드(AI 생성 포함)를 설명할 수 없으면 머지하지 않는다.
 - 코딩 스탠다드(포매터·핵심 규칙): [docs/conventions/code.md](docs/conventions/code.md)

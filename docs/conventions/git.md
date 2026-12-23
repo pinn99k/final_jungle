@@ -39,7 +39,6 @@ sh scripts/setup.sh
 | 커밋할 때 | 제목이 `<type>: <요약>` 형식인지 | 커밋 막힘 |
 | push할 때 | `main`에 직접 push하는지 | push 막힘 |
 | push할 때 | 브랜치 이름이 규칙에 맞는지 (원격 삭제 제외) | push 막힘 |
-| push할 때 | `main` 대비 변경이 500줄 넘는지 (lockfile 제외) | 경고만 |
 
 커밋 창을 열면 형식과 type 목록이 미리 적혀 있다 (`.gitmessage`).
 
