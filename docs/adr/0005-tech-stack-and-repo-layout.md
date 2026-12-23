@@ -1,6 +1,6 @@
 # 0005. 기술 스택·모노레포 구조·앱 책임 경계를 고정한다
 
-상태: 제안
+상태: 확정
 날짜: 2026-12-22
 결정한 사람: 강민구
 관련: 이슈 #52 (T11), [decisions.md](../product/decisions.md) T11·T12·T18·T19, [ADR-0001](0001-ai-collaboration-and-repo-conventions.md)

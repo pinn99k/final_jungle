@@ -1,8 +1,8 @@
 # 0013. 한정 딜 재고는 PostgreSQL 조건부 UPDATE로 지키고 Redis 원자 차감은 필요할 때 앞단에 붙인다
 
-상태: 제안
+상태: 확정
 날짜: 2026-12-22
-결정한 사람: 김민기 (팀 합의 대기)
+결정한 사람: 김민기
 관련: [#54 (T13)](https://github.com/pinn99k/final_jungle/issues/54), [decisions.md](../product/decisions.md) T13 (전제 P22, 연관 T14·T18·T20·T21), [TCOMUSE 기획안](../product/plan.md) §5·§6·§7, [ADR-0005](0005-tech-stack-and-repo-layout.md), [ADR-0011](0011-load-test-and-observability.md)
 
 ## 한 줄 요약
@@ -19,8 +19,8 @@
 ### 제약
 - MVP 1차 발표 12/30까지 8일 남았고, 최소 시연에 `바로구매`가 들어 있다.
 - 결제는 모의 결제만 한다. 실제 결제·송금은 없다.
-- 저장소는 PostgreSQL 16과 Redis 7이다([ADR-0005](0005-tech-stack-and-repo-layout.md) 제안).
-- Spring은 1대로 시작해 2대로 늘어날 수 있다([ADR-0010](0010-realtime-chat-fanout.md) 제안). 서버 메모리 안의 락은 쓸 수 없다.
+- 저장소는 PostgreSQL 16과 Redis 7이다([ADR-0005](0005-tech-stack-and-repo-layout.md)).
+- Spring은 1대로 시작해 2대로 늘어날 수 있다([ADR-0010](0010-realtime-chat-fanout.md)). 서버 메모리 안의 락은 쓸 수 없다.
 
 ## 판단 기준
 1. 서버가 죽거나 Redis가 틀려도 초과판매 `0`이 지켜지는가

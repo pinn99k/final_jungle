@@ -1,6 +1,6 @@
 # 0014. 프론트는 Tailwind·React Router·TanStack Query·Zustand·Radix로 만든다
 
-상태: 제안
+상태: 확정
 날짜: 2026-12-22
 결정한 사람: 강민구
 관련: [#66](https://github.com/pinn99k/final_jungle/issues/66), [ADR-0005](0005-tech-stack-and-repo-layout.md)(React·TypeScript·Vite), [ADR-0006](0006-streaming-architecture.md)(IVS), [ADR-0010](0010-realtime-chat-fanout.md)(STOMP), [프론트 스펙](../conventions/frontend.md)

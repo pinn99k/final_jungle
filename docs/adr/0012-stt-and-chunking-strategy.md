@@ -1,6 +1,6 @@
 # 0012. 음성 인식은 Amazon Transcribe로 하고, 자막은 확정·문장 끝·3초 중 먼저 되는 때에 끊는다
 
-상태: 제안
+상태: 확정
 날짜: 2026-12-22
 결정한 사람: 이도영
 관련: [#46 (T05)](https://github.com/pinn99k/final_jungle/issues/46), [ADR-0007](0007-audio-split-path.md), [ADR-0009](0009-infra-deployment-topology.md), T03 · T06 · T10

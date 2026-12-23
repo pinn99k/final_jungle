@@ -1,6 +1,6 @@
 # 0010. 채팅·경고 중계는 단일 STOMP에서 다중 Spring + Redis Pub/Sub(목표 1만 명)로 단계 확장한다
 
-상태: 제안
+상태: 확정
 날짜: 2026-12-22
 결정한 사람: 김우진
 관련: [#61 (T20)](https://github.com/pinn99k/final_jungle/issues/61), docs/product/decisions.md (T12, T18, T19, T20, T21), [ADR-0005](0005-tech-stack-and-repo-layout.md), [ADR-0006](0006-streaming-architecture.md), [ADR-0008](0008-session-cookie-auth.md), [ADR-0009](0009-infra-deployment-topology.md), [ADR-0011](0011-load-test-and-observability.md)
