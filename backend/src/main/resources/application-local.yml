@@ -1,0 +1,7 @@
+# 로컬 개발 전용 기본값 (infra/docker-compose.yml 및 .env.example 기준)
+# 운영(SPRING_PROFILES_ACTIVE=prod)에서는 이 파일이 적용되지 않으며 환경변수 주입이 필수다.
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/tcomuse}
+    username: ${SPRING_DATASOURCE_USERNAME:tcomuse}
+    password: ${SPRING_DATASOURCE_PASSWORD:tcomuse_local_dev}
