@@ -1,7 +1,11 @@
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
+import { useBroadcasts } from "../api/broadcasts";
+import { liveOffer } from "../api/deals";
 import { useProduct } from "../api/products";
+import { Badge } from "../components/Badge";
 import { Button } from "../components/Button";
 import { BuySheet } from "../components/BuySheet";
+import { LiveBadge } from "../components/LiveBadge";
 import { Price } from "../components/Price";
 import { ProductImage } from "../components/ProductImage";
 
@@ -9,6 +13,7 @@ import { ProductImage } from "../components/ProductImage";
 export function ProductPage() {
   const { id = "" } = useParams();
   const { data: product, isPending, error, refetch } = useProduct(id);
+  const { data: broadcasts = [] } = useBroadcasts();
 
   if (isPending) return <p className="p-4">상품을 불러오는 중이에요.</p>;
   if (error) {
@@ -21,14 +26,40 @@ export function ProductPage() {
       </div>
     );
   }
+  const offer = liveOffer(broadcasts, product.id);
+  const deal = offer?.product.remaining == null ? undefined : offer;
+  const selling = deal?.product ?? product;
   return (
     <article className="grid gap-6 p-4 lg:grid-cols-2 lg:gap-10 lg:py-16">
       <ProductImage product={product} className="aspect-square w-full" />
       <div className="flex flex-col gap-4">
         <p className="text-[13px] text-gray-500">{product.brand}</p>
         <h1 className="text-[28px] leading-tight font-bold">{product.name}</h1>
-        <Price product={product} />
-        <BuySheet product={product} remaining={product.stock} />
+        <Price product={selling} />
+        {deal && (
+          <p className="flex items-center gap-2 text-sm tabular-nums">
+            <Badge>한정 딜</Badge> 남은 수량 {deal.product.remaining}개
+          </p>
+        )}
+        <BuySheet
+          product={selling}
+          remaining={deal ? deal.product.remaining : product.stock}
+          broadcast={
+            deal && { id: deal.broadcast.id, title: deal.broadcast.title }
+          }
+        />
+        {offer && (
+          <Link
+            to={`/live/${offer.broadcast.id}`}
+            className="flex min-h-14 items-center gap-3 border border-gray-200 px-4 text-sm"
+          >
+            <LiveBadge />
+            <span className="min-w-0 flex-1 truncate">
+              {offer.broadcast.title}
+            </span>
+            <b className="shrink-0">방송 보기</b>
+          </Link>
+        )}
       </div>
       {product.notices && (
         <section className="flex flex-col gap-4 border-t border-gray-200 pt-6 lg:col-span-2">

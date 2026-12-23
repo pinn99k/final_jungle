@@ -94,14 +94,16 @@ function findOrder(id: string) {
   return order;
 }
 
-// 방송에서 사면 그 방송의 딜 수량이, 상품 화면에서 사면 일반 재고가 바뀐다.
+// 한정 딜이면 그 방송의 딜 수량이, 아니면 일반 재고가 바뀐다.
 function changeStock(
   broadcastId: number | undefined,
   productId: number,
   change: number,
 ) {
-  if (broadcastId) changeSampleDeal(broadcastId, productId, change);
-  else changeSampleStock(productId, change);
+  const isDeal =
+    broadcastId !== undefined &&
+    changeSampleDeal(broadcastId, productId, change);
+  if (!isDeal) changeSampleStock(productId, change);
 }
 
 // 주문이 바뀌면 남은 수량도 바뀐다.

@@ -84,15 +84,20 @@ export function useCreateDeal() {
   });
 }
 
-/** 예시 주문이 딜의 남은 수량을 바꾼다. 서버를 붙이면 서버가 알려 주므로 지운다. */
+/** 예시 주문이 딜의 남은 수량을 바꾼다. 딜이 아니면 false. 서버를 붙이면 지운다. */
 export function changeSampleDeal(
   broadcastId: number,
   productId: number,
   change: number,
 ) {
-  changeProduct(broadcastId, productId, ({ remaining }) => ({
-    remaining: remaining === null ? null : remaining + change,
+  const remaining = broadcasts
+    .find(({ id }) => id === broadcastId)
+    ?.products.find(({ id }) => id === productId)?.remaining;
+  if (remaining == null) return false;
+  changeProduct(broadcastId, productId, () => ({
+    remaining: remaining + change,
   }));
+  return true;
 }
 
 function changeProduct(

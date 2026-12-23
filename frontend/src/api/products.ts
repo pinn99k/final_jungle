@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, get } from "./client";
 import { isSample } from "./isSample";
+import type { Notice } from "./notices";
+import { sampleNotices } from "./sampleNotices";
 import { sampleProducts } from "./sampleShop";
 import { sampleCompany } from "./sampleUser";
 
@@ -24,7 +26,7 @@ export type Product = {
   /** 일반 재고. 방송의 한정 딜 수량과는 따로 센다. */
   stock?: number;
   /** 화장품 고시 정보 */
-  notices?: { name: string; value: string }[];
+  notices?: Notice[];
   /** 예시 상품 그림의 용기 모양 */
   shape?: "bottle" | "dropper" | "tube" | "jar";
 };
@@ -48,7 +50,10 @@ export type NewProduct = Pick<
 >;
 
 // 새로 등록한 상품과 바뀐 재고는 새로고침하면 처음으로 돌아간다.
-let products = sampleProducts;
+let products: Product[] = sampleProducts.map((product) => ({
+  ...product,
+  notices: sampleNotices(product),
+}));
 
 // `npm run dev:sample`이면 백엔드 없이 예시 값을 쓴다. 배포 빌드에는 해당하지 않는다.
 function getProduct(id: string): Promise<Product> {

@@ -16,6 +16,22 @@ export const dealCandidates = (broadcasts: Broadcast[], company: string) =>
       broadcast.status === "SCHEDULED" && product.remaining === null,
   );
 
+/** 지금 이 상품을 파는 방송. 남아 있는 한정 딜을 먼저 고른다. */
+export function liveOffer(broadcasts: Broadcast[], productId: number) {
+  const offers = broadcasts
+    .filter(({ status }) => status === "LIVE")
+    .flatMap((broadcast): Deal[] =>
+      broadcast.products
+        .filter(({ id }) => id === productId)
+        .map((product) => ({ broadcast, product })),
+    );
+  return (
+    offers.find(({ product }) => product.remaining) ??
+    offers.find(({ product }) => product.remaining !== null) ??
+    offers.at(0)
+  );
+}
+
 const companyProducts = (broadcasts: Broadcast[], company: string): Deal[] =>
   broadcasts.flatMap((broadcast) =>
     broadcast.products

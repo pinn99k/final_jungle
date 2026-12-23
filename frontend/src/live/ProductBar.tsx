@@ -32,7 +32,7 @@ export function ProductBar({ broadcast, product, phase, purchased }: Props) {
       {onAir ? (
         <BuySheet
           product={product}
-          remaining={product.remaining}
+          remaining={product.remaining ?? product.stock}
           disabled={phase === "lost"}
           broadcast={{ id: broadcast.id, title: broadcast.title }}
           purchased={purchased}
