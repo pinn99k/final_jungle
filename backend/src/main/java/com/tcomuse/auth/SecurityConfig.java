@@ -46,6 +46,9 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/health")
                         .permitAll()
+                        // 비로그인 시청자도 연결한다. 볼 수 있는 주소는 StompAccessInterceptor가 가린다.
+                        .requestMatchers(HttpMethod.GET, "/ws")
+                        .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me")
                         .authenticated()
                         // 운영자 API는 이 주소 아래에 만든다.

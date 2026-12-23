@@ -39,7 +39,7 @@ class StompAccessInterceptor implements ChannelInterceptor {
         return message;
     }
 
-    // 운영자 주소(/sub/admin/alerts)는 역할(#95)이 생기면 ADMIN에게만 연다. 그전까지는 모두 거부한다.
+    // 운영자 주소(/sub/admin/alerts)는 운영 관제를 만들 때 ADMIN에게만 연다. 그전까지는 모두 거부한다.
     private static void checkSubscribe(StompHeaderAccessor accessor) {
         String destination = String.valueOf(accessor.getDestination());
         if (destination.equals(MY_ALERTS)) {

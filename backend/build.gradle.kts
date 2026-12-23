@@ -29,6 +29,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
     implementation("org.springframework.session:spring-session-data-redis")
+    // STOMP 연결의 CSRF 확인(ADR-0008)에만 쓴다.
+    implementation("org.springframework.security:spring-security-messaging")
 
     runtimeOnly("org.postgresql:postgresql")
 

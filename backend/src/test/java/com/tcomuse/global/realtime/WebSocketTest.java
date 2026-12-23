@@ -5,28 +5,33 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.lang.reflect.Type;
+import java.net.HttpCookie;
 import java.security.Principal;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
-import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.ComponentScan;
-import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.converter.MappingJackson2MessageConverter;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
 import org.springframework.messaging.handler.annotation.MessageMapping;
@@ -37,31 +42,42 @@ import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.stereotype.Controller;
-import org.springframework.test.context.ActiveProfiles;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 
-/** 서버를 실제로 켜고 WebSocket으로 접속해 확인한다. DB는 쓰지 않는다. */
+/** 서버를 실제로 켜고, 실제 로그인 쿠키로 접속해 확인한다. Docker가 없는 PC에서는 건너뛰고 CI에서 실행한다. */
 @SpringBootTest(
-        classes = WebSocketTest.App.class,
         webEnvironment = WebEnvironment.RANDOM_PORT,
-        properties = "management.server.port=")
-@ActiveProfiles("local")
+        properties = {
+            "management.server.port=0",
+            "app.test-accounts.password=" + WebSocketTest.PASSWORD
+        })
+@Import(WebSocketTest.EchoChat.class)
+@Testcontainers(disabledWithoutDocker = true)
 class WebSocketTest {
 
-    private static final String HOST = "7";
-    private static final String VIEWER = "8";
+    static final String PASSWORD = "only-for-this-test";
+    private static final String HOST = "showhost@tcomuse.test";
+    private static final String VIEWER = "buyer@tcomuse.test";
+    private static final String CSRF_HEADER = "X-XSRF-TOKEN";
 
-    @Configuration
-    @EnableAutoConfiguration(
-            exclude = {
-                DataSourceAutoConfiguration.class,
-                HibernateJpaAutoConfiguration.class,
-                FlywayAutoConfiguration.class
-            })
-    @ComponentScan(basePackageClasses = WebSocketConfig.class)
-    static class App {}
+    @Container @ServiceConnection
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    // 로컬·배포 Redis와 같은 알림 설정. 이것이 없으면 로그아웃해도 연결이 닫히지 않는다 (ADR-0008).
+    @Container
+    @ServiceConnection(name = "redis")
+    static final GenericContainer<?> REDIS =
+            new GenericContainer<>("redis:7-alpine")
+                    .withCommand("redis-server", "--notify-keyspace-events", "Egx")
+                    .withExposedPorts(6379);
 
     /** 채팅 기능(#99)을 흉내 낸다. 받은 글을 그 방송의 모두에게 보낸다. */
     @Controller
@@ -80,6 +96,7 @@ class WebSocketTest {
 
     @LocalServerPort int port;
     @Autowired RealtimePublisher publisher;
+    @Autowired TestRestTemplate http;
 
     private WebSocketStompClient client;
     private ThreadPoolTaskScheduler scheduler;
@@ -101,9 +118,9 @@ class WebSocketTest {
 
     @Test
     void chatReachesEveryViewerOfThatBroadcastOnly() throws Exception {
-        Connection sender = connect(VIEWER);
-        Connection anonymous = connect(null);
-        Connection otherBroadcast = connect(null);
+        Connection sender = connect(login(VIEWER));
+        Connection anonymous = connect(visit());
+        Connection otherBroadcast = connect(visit());
         var senderInbox = sender.subscribe("/sub/broadcast/42/chat");
         var anonymousInbox = anonymous.subscribe("/sub/broadcast/42/chat");
         var otherInbox = otherBroadcast.subscribe("/sub/broadcast/43/chat");
@@ -123,15 +140,40 @@ class WebSocketTest {
 
     @Test
     void personalWarningReachesOnlyThatMember() throws Exception {
-        var hostInbox = connect(HOST).subscribe("/user/queue/alerts");
-        var viewerInbox = connect(VIEWER).subscribe("/user/queue/alerts");
+        Browser host = login(HOST);
+        var hostInbox = connect(host).subscribe("/user/queue/alerts");
+        var viewerInbox = connect(login(VIEWER)).subscribe("/user/queue/alerts");
 
-        publisher.toMember(7, RealtimeMessage.of("HOST_WARNING", 42, Map.of("reason", "의약품 오인")));
+        publisher.toMember(
+                host.memberId(),
+                RealtimeMessage.of("HOST_WARNING", 42, Map.of("reason", "의약품 오인")));
 
         JsonNode received = hostInbox.poll(5, TimeUnit.SECONDS);
         assertThat(received).isNotNull();
         assertThat(received.path("type").asText()).isEqualTo("HOST_WARNING");
         assertThat(viewerInbox.poll(300, TimeUnit.MILLISECONDS)).isNull();
+    }
+
+    @Test
+    void tellsTheClientWhoItIsConnectedAs() throws Exception {
+        Browser host = login(HOST);
+
+        assertThat(connect(host).handler.userName()).isEqualTo(String.valueOf(host.memberId()));
+        assertThat(connect(visit()).handler.userName()).isNull();
+    }
+
+    @Test
+    void logoutClosesOnlyTheConnectionsOfThatSession() throws Exception {
+        Browser loggedOut = login(HOST);
+        Browser otherDevice = login(HOST);
+        Connection closed = connect(loggedOut);
+        Connection kept = connect(otherDevice);
+
+        assertThat(post("/api/auth/logout", loggedOut, Map.of()).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        closed.handler.lost.get(5, TimeUnit.SECONDS);
+        assertThat(kept.session.isConnected()).isTrue();
     }
 
     @ParameterizedTest
@@ -148,7 +190,7 @@ class WebSocketTest {
                 "/topic/anything"
             })
     void rejectsSubscribingToAnyOtherAddress(String destination) throws Exception {
-        Connection connection = connect(VIEWER);
+        Connection connection = connect(login(VIEWER));
         connection.session.subscribe(destination, connection.handler);
         assertThat(connection.rejection.get(5, TimeUnit.SECONDS)).isEqualTo("FORBIDDEN");
     }
@@ -162,18 +204,18 @@ class WebSocketTest {
                 "/pub/broadcast/42/warning"
             })
     void rejectsSendingFakeAlerts(String destination) throws Exception {
-        Connection connection = connect(VIEWER);
+        Connection connection = connect(login(VIEWER));
         connection.session.send(destination, Map.of("type", "HOST_WARNING"));
         assertThat(connection.rejection.get(5, TimeUnit.SECONDS)).isEqualTo("FORBIDDEN");
     }
 
     @Test
     void anonymousCannotChatOrReadPersonalAlerts() throws Exception {
-        Connection chat = connect(null);
+        Connection chat = connect(visit());
         chat.session.send("/pub/broadcast/42/chat", Map.of("message", "x"));
         assertThat(chat.rejection.get(5, TimeUnit.SECONDS)).isEqualTo("UNAUTHORIZED");
 
-        Connection alerts = connect(null);
+        Connection alerts = connect(visit());
         alerts.session.subscribe("/user/queue/alerts", alerts.handler);
         assertThat(alerts.rejection.get(5, TimeUnit.SECONDS)).isEqualTo("UNAUTHORIZED");
     }
@@ -187,18 +229,83 @@ class WebSocketTest {
                 .hasMessageContaining("403");
     }
 
+    @Test
+    void rejectsConnectWithoutTheRightCsrfToken() throws Exception {
+        Browser host = login(HOST);
+        for (StompHeaders headers : List.of(new StompHeaders(), csrfHeader("wrong"))) {
+            Handler handler = new Handler();
+            client.connectAsync(url(), cookieHeader(host), headers, handler);
+            assertThat(handler.rejection.get(5, TimeUnit.SECONDS)).isEqualTo("FORBIDDEN");
+        }
+    }
+
     private String url() {
         return "ws://localhost:" + port + "/ws";
     }
 
-    private Connection connect(String memberId) throws Exception {
+    /** 브라우저 하나가 가진 쿠키. 로그인하지 않았으면 회원 번호가 없다. */
+    private record Browser(Map<String, String> cookies, Long memberId) {}
+
+    private Browser visit() {
+        ResponseEntity<JsonNode> response = http.getForEntity("/api/health", JsonNode.class);
+        return new Browser(keepCookies(Map.of(), response), null);
+    }
+
+    private Browser login(String email) {
+        Browser visitor = visit();
+        ResponseEntity<JsonNode> response =
+                post("/api/auth/login", visitor, Map.of("email", email, "password", PASSWORD));
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return new Browser(
+                keepCookies(visitor.cookies, response), response.getBody().at("/data/id").asLong());
+    }
+
+    private ResponseEntity<JsonNode> post(String path, Browser browser, Map<String, String> form) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.putAll(cookieHeader(browser));
+        headers.set(CSRF_HEADER, browser.cookies.get("XSRF-TOKEN"));
+        MultiValueMap<String, String> body = new LinkedMultiValueMap<>();
+        form.forEach(body::add);
+        return http.exchange(
+                path, HttpMethod.POST, new HttpEntity<>(body, headers), JsonNode.class);
+    }
+
+    // 로그인 응답은 이전 CSRF 쿠키를 지운 뒤 새 쿠키를 준다. 브라우저처럼 마지막 값을 남긴다.
+    private static Map<String, String> keepCookies(
+            Map<String, String> before, ResponseEntity<?> response) {
+        Map<String, String> cookies = new HashMap<>(before);
+        response.getHeaders()
+                .getOrEmpty(HttpHeaders.SET_COOKIE)
+                .forEach(line ->
+                        HttpCookie.parse(line)
+                                .forEach(c -> cookies.put(c.getName(), c.getValue())));
+        return cookies;
+    }
+
+    private static WebSocketHttpHeaders cookieHeader(Browser browser) {
+        WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
+        String cookies =
+                browser.cookies.entrySet().stream()
+                        .map(cookie -> cookie.getKey() + "=" + cookie.getValue())
+                        .collect(Collectors.joining("; "));
+        headers.set(HttpHeaders.COOKIE, cookies);
+        return headers;
+    }
+
+    private static StompHeaders csrfHeader(String token) {
         StompHeaders headers = new StompHeaders();
-        if (memberId != null) {
-            headers.add(LocalStompUserInterceptor.HEADER, memberId);
-        }
+        headers.add(CSRF_HEADER, token);
+        return headers;
+    }
+
+    private Connection connect(Browser browser) throws Exception {
         Handler handler = new Handler();
         StompSession session =
-                client.connectAsync(url(), new WebSocketHttpHeaders(), headers, handler)
+                client.connectAsync(
+                                url(),
+                                cookieHeader(browser),
+                                csrfHeader(browser.cookies.get("XSRF-TOKEN")),
+                                handler)
                         .get(5, TimeUnit.SECONDS);
         // 서버가 CONNECTED를 다 보내기 전에 거부하면 이유(ERROR)는 못 받고 연결만 닫힐 수 있다.
         Thread.sleep(100);
@@ -231,6 +338,22 @@ class WebSocketTest {
 
     private static class Handler extends StompSessionHandlerAdapter {
         final CompletableFuture<String> rejection = new CompletableFuture<>();
+        final CompletableFuture<Void> lost = new CompletableFuture<>();
+        private StompHeaders connected;
+
+        String userName() {
+            return connected.getFirst("user-name");
+        }
+
+        @Override
+        public void afterConnected(StompSession session, StompHeaders headers) {
+            connected = headers;
+        }
+
+        @Override
+        public void handleTransportError(StompSession session, Throwable ex) {
+            lost.complete(null);
+        }
 
         @Override
         public void handleFrame(StompHeaders headers, Object payload) {
