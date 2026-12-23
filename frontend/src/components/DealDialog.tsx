@@ -14,7 +14,7 @@ import { won } from "./won";
 export function DealDialog({ broadcasts }: { broadcasts: Broadcast[] }) {
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState("");
-  const { mutate, isPending } = useCreateDeal();
+  const { mutate, isPending, error } = useCreateDeal();
   const candidates = dealCandidates(broadcasts, sampleCompany);
   const product = candidates[Number(picked || -1)]?.product;
 
@@ -90,6 +90,11 @@ export function DealDialog({ broadcasts }: { broadcasts: Broadcast[] }) {
               <p className="text-[13px] text-gray-500">
                 정가는 {won(product.listPrice)}이에요. 딜 가격은 정가를 넘을 수
                 없어요.
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="text-sm text-danger">
+                {error.message}
               </p>
             )}
             <div className="grid grid-cols-2 gap-2">

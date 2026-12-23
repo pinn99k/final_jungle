@@ -25,6 +25,8 @@ export function RequestNewPage() {
       return setError("방송할 상품을 하나 이상 골라 주세요.");
     if (Date.parse(deadline) >= Date.parse(startsAt))
       return setError("모집 마감을 방송 시작보다 앞으로 바꿔 주세요.");
+    if (Date.parse(deadline) <= Date.now())
+      return setError("모집 마감을 지금보다 뒤로 바꿔 주세요.");
     if (!read("guide")) return setError("방송에서 지켜야 할 것을 적어 주세요.");
     mutate(
       {
@@ -36,7 +38,10 @@ export function RequestNewPage() {
         deadline,
         guide: read("guide"),
       },
-      { onSuccess: () => navigate("/console/company/requests") },
+      {
+        onSuccess: () => navigate("/console/company/requests"),
+        onError: ({ message }) => setError(message),
+      },
     );
   }
 
