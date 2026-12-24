@@ -10,7 +10,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
+import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -40,14 +42,17 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         webEnvironment = WebEnvironment.RANDOM_PORT,
         properties = {
             "management.server.port=0",
-            "app.test-accounts.password=" + AuthIntegrationTest.PASSWORD
+            "TEST_ACCOUNT_PASSWORD=" + AuthIntegrationTest.PASSWORD,
+            "TEST_ADMIN_PASSWORD=" + AuthIntegrationTest.ADMIN_PASSWORD
         })
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
 class AuthIntegrationTest {
 
     static final String PASSWORD = "only-for-this-test";
+    static final String ADMIN_PASSWORD = "only-for-admin-test";
     private static final String BUYER = "buyer@tcomuse.test";
+    private static final String ADMIN = "admin@tcomuse.test";
 
     @Container @ServiceConnection
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
@@ -77,7 +82,7 @@ class AuthIntegrationTest {
         "admin@tcomuse.test, ADMIN"
     })
     void 네_역할_모두_로그인하고_내_정보를_본다(String email, String role) throws Exception {
-        Cookie session = session(login(email, PASSWORD).andExpect(status().isOk()));
+        Cookie session = session(login(email, passwordOf(email)).andExpect(status().isOk()));
 
         mockMvc.perform(get("/api/auth/me").cookie(session))
                 .andExpect(status().isOk())
@@ -125,6 +130,33 @@ class AuthIntegrationTest {
     }
 
     @Test
+    void 다른_테스트_계정의_비밀번호로는_운영자로_로그인할_수_없다() throws Exception {
+        login(ADMIN, PASSWORD).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 비밀번호가_비어_있는_테스트_계정은_만들지_않는다() {
+        String email = "blank@tcomuse.test";
+        var blank = new TestAccountProperties.Account(email, "빈 비밀번호", Role.ADMIN, "");
+
+        new TestAccountInitializer(new TestAccountProperties(List.of(blank)), members, encoder)
+                .run(null);
+
+        assertThat(members.findByEmail(email)).isEmpty();
+    }
+
+    @Test
+    void 마지막_활동_뒤_12시간_동안_로그인이_유지된다() throws Exception {
+        int memberId = JsonPath.read(body(login(BUYER, PASSWORD)), "$.data.id");
+
+        assertThat(sessions.findByPrincipalName(String.valueOf(memberId)).values())
+                .isNotEmpty()
+                .allSatisfy(session ->
+                        assertThat(session.getMaxInactiveInterval())
+                                .isEqualTo(Duration.ofHours(12)));
+    }
+
+    @Test
     void DB_장애는_비밀번호_오류로_안내하지_않는다() throws Exception {
         String email = "broken@tcomuse.test";
         doThrow(new DataAccessResourceFailureException("db down")).when(members).findByEmail(email);
@@ -143,7 +175,7 @@ class AuthIntegrationTest {
         "admin@tcomuse.test, 404, NOT_FOUND"
     })
     void 운영자_주소는_운영자만_쓸_수_있다(String email, int status, String code) throws Exception {
-        Cookie session = session(login(email, PASSWORD));
+        Cookie session = session(login(email, passwordOf(email)));
 
         mockMvc.perform(get("/api/admin/anything").cookie(session))
                 .andExpect(status().is(status))
@@ -242,6 +274,10 @@ class AuthIntegrationTest {
 
         assertThat(health.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(health.getBody()).satisfies(b -> assertThat(b).contains("UP"));
+    }
+
+    private static String passwordOf(String email) {
+        return email.equals(ADMIN) ? ADMIN_PASSWORD : PASSWORD;
     }
 
     private String passwordHash(String email) {

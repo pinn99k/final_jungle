@@ -57,7 +57,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         webEnvironment = WebEnvironment.RANDOM_PORT,
         properties = {
             "management.server.port=0",
-            "app.test-accounts.password=" + WebSocketTest.PASSWORD
+            "TEST_ACCOUNT_PASSWORD=" + WebSocketTest.PASSWORD
         })
 @Import(WebSocketTest.EchoChat.class)
 @Testcontainers(disabledWithoutDocker = true)

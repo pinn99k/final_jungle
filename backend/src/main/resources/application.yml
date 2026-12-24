@@ -42,6 +42,8 @@ server:
   forward-headers-strategy: native
   servlet:
     session:
+      # 방송만 보는 동안에는 REST 요청이 없다. 기본값 30분이면 시청 중에 로그인이 풀린다.
+      timeout: 12h
       cookie:
         http-only: true
         secure: true
@@ -58,11 +60,11 @@ management:
 
 app:
   test-accounts:
-    # 비어 있으면 테스트 계정을 만들지 않는다. 저장소에 값을 적지 않는다.
-    password: ${TEST_ACCOUNT_PASSWORD:}
+    # 비밀번호가 비어 있는 계정은 만들지 않는다. 저장소에 값을 적지 않는다.
+    # 체험하는 사람에게 알려 준 비밀번호로 운영자까지 로그인하지 못하게 운영자만 따로 받는다.
     # 빈 DB에서는 적힌 순서대로 ID가 1부터 붙는다. 시연용 방송(#92)의 쇼호스트가 1번이라 쇼호스트를 맨 앞에 둔다.
     members:
-      - { email: showhost@tcomuse.test, nickname: 쇼호스트, role: SHOWHOST }
-      - { email: buyer@tcomuse.test, nickname: 구매자, role: BUYER }
-      - { email: company@tcomuse.test, nickname: 기업, role: COMPANY }
-      - { email: admin@tcomuse.test, nickname: 운영자, role: ADMIN }
+      - { email: showhost@tcomuse.test, nickname: 쇼호스트, role: SHOWHOST, password: "${TEST_ACCOUNT_PASSWORD:}" }
+      - { email: buyer@tcomuse.test, nickname: 구매자, role: BUYER, password: "${TEST_ACCOUNT_PASSWORD:}" }
+      - { email: company@tcomuse.test, nickname: 기업, role: COMPANY, password: "${TEST_ACCOUNT_PASSWORD:}" }
+      - { email: admin@tcomuse.test, nickname: 운영자, role: ADMIN, password: "${TEST_ADMIN_PASSWORD:}" }

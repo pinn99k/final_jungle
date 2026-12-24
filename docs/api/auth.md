@@ -4,7 +4,7 @@
 
 작성일: 2026-12-23 · 관련: 이슈 [#95](https://github.com/pinn99k/final_jungle/issues/95), [ADR-0008](../adr/0008-session-cookie-auth.md)
 
-로그인 상태는 `SESSION` 쿠키 하나로 확인한다. 응답과 에러 코드는 [연동 계약 v0](event-contract-v0.md) 5장의 공통 형식을 따른다.
+로그인 상태는 `SESSION` 쿠키 하나로 확인한다. 마지막 요청 뒤 12시간이 지나면 로그인이 풀린다. 응답과 에러 코드는 [연동 계약 v0](event-contract-v0.md) 5장의 공통 형식을 따른다.
 
 | 요청 | 보내는 값 | 성공 | 실패 |
 |---|---|---|---|
@@ -47,4 +47,13 @@ await fetch("/api/auth/login", {
 - 주소 규칙은 역할만 확인한다. 본인의 주문이나 방송인지는 Service에서 따로 확인한다.
 
 ## 테스트 계정
-`TEST_ACCOUNT_PASSWORD`를 정하고 앱을 켜면 `showhost`, `buyer`, `company`, `admin`(`@tcomuse.test`)을 회원 테이블에 넣는다. 값을 바꾸고 다시 켜면 비밀번호도 바뀐다. 값을 비워도 이미 만든 계정은 지워지지 않는다.
+앱을 켤 때 아래 환경변수로 계정을 회원 테이블에 넣는다. 이메일은 뒤에 `@tcomuse.test`가 붙는다.
+
+| 환경변수 | 계정 |
+|---|---|
+| `TEST_ACCOUNT_PASSWORD` | `showhost`, `buyer`, `company` |
+| `TEST_ADMIN_PASSWORD` | `admin` |
+
+- 두 값은 **다르게 정한다.** 같으면 구매자 비밀번호를 아는 사람이 운영자로 로그인할 수 있다.
+- 비워 두면 그 계정을 만들지 않는다. 이미 만든 계정은 지워지지 않는다.
+- 값을 바꾸고 다시 켜면 비밀번호도 바뀐다.
