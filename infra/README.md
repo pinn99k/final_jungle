@@ -286,7 +286,8 @@ REDIS_HOST=<ELASTICACHE_PRIMARY_ENDPOINT>
 REDIS_PORT=6379
 REDIS_PASSWORD=
 REDIS_SSL_ENABLED=false
-TEST_ACCOUNT_PASSWORD='<시연용 계정 4개의 공통 비밀번호, 비우면 만들지 않음>'
+TEST_ACCOUNT_PASSWORD='<시연용 쇼호스트·구매자·기업 비밀번호, 비우면 만들지 않음>'
+TEST_ADMIN_PASSWORD='<시연용 운영자 비밀번호, 위와 다른 값, 비우면 만들지 않음>'
 AWS_REGION=ap-northeast-2
 APP_CORS_ALLOWED_ORIGIN=https://<SERVICE_DOMAIN>
 ```
