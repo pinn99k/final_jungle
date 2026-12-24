@@ -12,13 +12,11 @@ body:
     attributes:
       label: 발생 영역
       options:
-        - 판정 엔진 (AI · STT)
-        - 라이브 송출 · 시청
-        - 구매 · 한정 딜
-        - 외주 마켓
-        - 운영 관제
-        - 프론트엔드 · UI
-        - 인프라 · 공통
+        - 화면 (frontend)
+        - 서버 (backend)
+        - AI (ai-engine)
+        - 배포 (infra)
+        - 문서 · 규칙
     validations:
       required: true
 

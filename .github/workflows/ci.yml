@@ -37,6 +37,18 @@ jobs:
             echo "infra=$(has infra '^(infra/|\.github/workflows/(ci|deploy)\.yml)')"
           } >> "$GITHUB_OUTPUT"
 
+  # 문서 8종 밖의 문서와 새 폴더를 막는다. 어떤 파일을 고친 PR이든 돈다.
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: sh scripts/check-docs.sh "$BASE"
+      - run: sh scripts/test-check-docs.sh
+
   backend:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
@@ -117,7 +129,7 @@ jobs:
 
   ci-gate:
     if: always()
-    needs: [changes, backend, frontend, ai-engine, infra]
+    needs: [changes, docs, backend, frontend, ai-engine, infra]
     runs-on: ubuntu-latest
     steps:
       - env:

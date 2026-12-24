@@ -12,6 +12,11 @@
 *.swp
 *.swo
 
+# 디자인 스킬(impeccable)이 만드는 파일. 문서는 8종만 두므로 커밋하지 않는다
+PRODUCT.md
+DESIGN.md
+.impeccable/
+
 # OS 파일
 .DS_Store
 Thumbs.db

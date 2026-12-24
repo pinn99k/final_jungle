@@ -42,4 +42,4 @@ body:
     id: refs
     attributes:
       label: 관련 문서 · 이슈 (선택)
-      placeholder: 예) docs/product/plan.md, #21
+      placeholder: 예) docs/requirements.md, #21
