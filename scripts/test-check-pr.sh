@@ -1,0 +1,82 @@
+#!/bin/sh
+# check-pr.sh가 막아야 할 PR을 막고, 멀쩡한 PR은 통과시키는지 임시 레포에서 확인한다.
+set -eu
+checker="$(git rev-parse --show-toplevel)/scripts/check-pr.sh"
+repo=$(mktemp -d "${TMPDIR:-/tmp}/check-pr-test.XXXXXXXX")
+trap 'rm -rf "$repo"' EXIT
+cd "$repo"
+git init -q
+git config user.name test
+git config user.email test@example.com
+mkdir -p docs infra backend/src/test backend/src/main/order backend/src/main/resources ai-engine/tests frontend/src
+cat > docs/test-scenarios.md <<'DOC'
+```text
+### T-90 적는 법의 예시
+- 확인하는 법: 자동
+```
+### T-01 시험이 있다
+- 확인하는 법: 자동 (OrderTest)
+### T-02 시험이 없다
+- 확인하는 법: 자동
+### T-03 사람이 본다
+- 확인하는 법: 손으로
+DOC
+echo '@DisplayName("T-01 재고") // T-020, GPT-02' > backend/src/test/OrderTest.java
+echo 'T-02' > frontend/src/App.tsx
+git add .
+git commit -qm base
+base=$(git rev-parse HEAD)
+
+# change <파일>: 기준 커밋에서 그 파일만 바꾼 PR을 만든다
+change() {
+  git reset -q --hard "$base"
+  mkdir -p "$(dirname "$1")"
+  echo x >> "$1"
+  git add .
+  git commit -qm change
+}
+run() { output=$(PR_TITLE="$1" PR_BODY="$2" sh "$checker" "$base" 2>&1); }
+blocked() {
+  if run "$2" "$3"; then echo "막아야 하는데 통과했습니다: $1" >&2; exit 1; fi
+  printf '%s\n' "$output" | grep -Fq "$1" || { echo "다른 이유로 막혔습니다: $output" >&2; exit 1; }
+}
+passed() { run "$1" "$2" || { echo "통과해야 하는데 막혔습니다: $output" >&2; exit 1; }; }
+# GitHub 화면에서 쓴 본문은 줄 끝에 \r이 붙어 온다
+windows() { awk '{ printf "%s\r\n", $0 }'; }
+body() { printf '## 어떻게 확인했나\n%s\n\n## 사람이 직접 눌러 본 것\n%s\n\n## 리뷰어가 볼 곳\n끝\n' "$1" "$2"; }
+
+change frontend/src/App.tsx
+passed 'feat: 재고' "$(body 'T-01 통과' '')"
+passed 'feat: 재고' "$(body 'T-01 통과' '' | windows)"
+passed 'fix: 문구' "$(body '안 돌림' '')"
+passed 'fix: 문구' "$(body 'GPT-5로 리뷰함' '')"
+passed 'feat: 손동작' "$(body 'T-03' '핑구가 손을 들었더니 다음 상품으로 넘어감')"
+blocked '시나리오 번호' 'feat: 재고' ''
+blocked '시나리오 번호' 'feat: 재고' "$(body '<!-- 번호(T-01) -->' '')"
+blocked '시나리오 번호' 'feat: 재고' "$(body '<!-- 번호
+T-01 -->' '')"
+blocked '시나리오 번호' 'feat: 재고' "$(body '안 돌림' 'T-01')"
+blocked 'T-99: docs' 'fix: 재고' "$(body 'T-99' '')"
+blocked 'T-90: docs' 'fix: 재고' "$(body 'T-90' '')"
+blocked 'T-02: 이 번호를' 'feat: 재고' "$(body 'T-01, T-02' '')"
+blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03' '')"
+
+for f in backend/src/main/order/OrderService.java backend/src/main/resources/V1.sql infra/app.yml \
+  .github/workflows/deploy.yml frontend/src/LoginPage.tsx ai-engine/app/payment.py; do
+  change "$f"
+  blocked '바뀌었습니다' 'fix: 수정' "$(body 'T-01' '')"
+  blocked '바뀌었습니다' 'fix: 수정' "$(body 'T-01' '' | windows)"
+  blocked '바뀌었습니다' 'fix: 수정' "$(body 'T-01' '- 해당 없음')"
+  blocked '바뀌었습니다' 'fix: 수정' "$(printf '## 사람이 직접 눌러 본 것\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/x\n')"
+  passed 'fix: 수정' "$(body 'T-01' '- 우진: 두 창에서 구매를 눌렀더니 한쪽만 주문됨')"
+done
+for f in infra/AGENTS.md backend/src/test/LoginTest.java ai-engine/tests/test_payment.py; do
+  change "$f"
+  passed 'test: 시험' "$(body 'T-01' '')"
+done
+
+# 본문은 글자일 뿐 실행되지 않아야 한다
+change docs/api.md
+passed 'fix: $(touch hacked)' "$(body '$(touch hacked) `touch hacked`' '"; touch hacked; "')"
+[ ! -e hacked ] || { echo '본문이 실행됐습니다' >&2; exit 1; }
+echo 'PR 검사 시험 통과'

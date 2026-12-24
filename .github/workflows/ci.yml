@@ -2,6 +2,8 @@ name: ci
 
 on:
   pull_request:
+    # edited: 본문을 고치면 PR 검사를 다시 한다
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
@@ -48,6 +50,21 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: sh scripts/check-docs.sh "$BASE"
       - run: sh scripts/test-check-docs.sh
+
+  # PR 본문의 시나리오 번호와 시험이 이어졌는지, 위험한 변경을 사람이 확인했는지 본다
+  pr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # 본문은 누구나 쓰는 글이라 명령에 끼워 넣지 않고 환경 변수로만 넘긴다
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: sh scripts/check-pr.sh "$BASE"
+      - run: sh scripts/test-check-pr.sh
 
   backend:
     needs: changes
@@ -129,7 +146,7 @@ jobs:
 
   ci-gate:
     if: always()
-    needs: [changes, docs, backend, frontend, ai-engine, infra]
+    needs: [changes, docs, pr, backend, frontend, ai-engine, infra]
     runs-on: ubuntu-latest
     steps:
       - env:
