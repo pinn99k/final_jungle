@@ -50,7 +50,8 @@ for d in . $APPS; do
 done
 broken=$(git -c core.quotepath=off ls-files -- '*.md' ':!.agents' | while IFS= read -r f; do
   [ -f "$f" ] || continue
-  case "$f" in */*) dir=${f%/*} ;; *) dir=. ;; esac
+  # macOS 기본 /bin/sh(Bash 3.2)는 $(...) 안의 case 패턴을 파싱하지 못해 if로 분기한다
+  if [ "${f#*/}" != "$f" ]; then dir=${f%/*}; else dir=.; fi
   awk '
     /^```/ { fence = !fence }
     !fence {
