@@ -72,7 +72,7 @@ TEST_ACCOUNT_PASSWORD=<직접 정한 값> ./gradlew bootRun
 |---|---|---|
 | `backend/` | `./gradlew spotlessApply` | `./gradlew check` |
 | `frontend/` | `npx prettier --write .` | `npx prettier --check . && npm run lint && npm run build` |
-| `ai-engine/` | `ruff format . && ruff check --fix .` | `ruff format --check . && ruff check . && python -m unittest discover -s tests` |
+| `ai-engine/` | `ruff format . && ruff check --fix .` | `pip install -r requirements.txt`(처음 한 번) 뒤 `ruff format --check . && ruff check . && python -m unittest discover -s tests` |
 
 ## 5. 문서 지도
 
