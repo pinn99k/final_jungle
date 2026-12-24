@@ -1,12 +1,15 @@
 import unittest
 
-from app.main import build_health_payload
+from app.main import app, health
 
 
-class HealthPayloadTest(unittest.TestCase):
-    def test_build_health_payload_returns_ok(self) -> None:
-        payload = build_health_payload()
-        self.assertEqual(payload, {"status": "ok", "service": "ai-engine"})
+class HealthTest(unittest.TestCase):
+    def test_returns_ok(self) -> None:
+        self.assertEqual(health(), {"status": "ok", "service": "ai-engine"})
+
+    def test_keeps_paths_used_by_deploy(self) -> None:
+        paths = {getattr(route, "path", "") for route in app.routes}
+        self.assertLessEqual({"/health", "/stt-health"}, paths)
 
 
 if __name__ == "__main__":

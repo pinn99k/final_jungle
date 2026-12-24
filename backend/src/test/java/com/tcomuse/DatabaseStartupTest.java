@@ -1,4 +1,4 @@
-package com.tcomuse.global.db;
+package com.tcomuse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

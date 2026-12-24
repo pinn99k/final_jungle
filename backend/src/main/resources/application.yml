@@ -11,7 +11,7 @@ spring:
       # PostgreSQL은 커넥션마다 비용이 들어 상한을 둔다 (ADR-0005)
       maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
   jpa:
-    # 기본값(true)은 결제를 트랜잭션 밖으로 빼도 요청이 끝날 때까지 DB 커넥션을 잡고 있을 수 있다 (ADR-0016 구현 규칙 4)
+    # 기본값(true)은 결제를 트랜잭션 밖으로 빼도 요청이 끝날 때까지 DB 커넥션을 잡고 있을 수 있다
     open-in-view: false
     hibernate:
       ddl-auto: validate
@@ -27,12 +27,12 @@ spring:
   jackson:
     time-zone: UTC
     deserialization:
-      # 상대 앱이 새 필드를 먼저 추가해도 오류가 나지 않게 한다 (연동 계약 v0 1장)
+      # 상대 앱이 새 필드를 먼저 추가해도 오류가 나지 않게 한다
       fail-on-unknown-properties: false
 
 server:
   port: ${BACKEND_PORT:8080}
-  # HTTPS는 ALB에서 끝난다. X-Forwarded-*를 읽어야 원래 요청이 HTTPS인 것을 안다 (ADR-0008, ADR-0009)
+  # HTTPS는 ALB에서 끝난다. X-Forwarded-*를 읽어야 원래 요청이 HTTPS인 것을 안다 (ADR-0009)
   forward-headers-strategy: native
 
 management:

@@ -1,4 +1,4 @@
-# EC2 #1 (및 T20 수평 확장 시 #1-b) 운영용 Docker Compose (ADR-0009)
+# EC2 #1 운영용 Docker Compose (ADR-0009)
 # - PostgreSQL은 외부 AWS RDS, Redis는 외부 AWS ElastiCache 사용 (이 파일에 DB/Redis 컨테이너 없음)
 # - 환경변수는 서버 로컬 `/opt/tcomuse/.env` 및 배포 태그 `/opt/tcomuse/.deploy.env`에서 주입
 name: tcomuse-app
