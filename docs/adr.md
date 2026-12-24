@@ -1,4 +1,5 @@
 # ADR: 기술 결정과 이유
+상태: 초안
 
 ADR(Architecture Decision Record)은 "왜 이 방법을 골랐나"를 남기는 기록이다. 코드에는 고른 결과만 남고 버린 방법과 이유는 남지 않는다. 그래서 고를 때 바로 적어 둔다.
 
@@ -57,16 +58,16 @@ ADR(Architecture Decision Record)은 "왜 이 방법을 골랐나"를 남기는 
 
 ## 3. 지금 쓰고 있는 기본값
 
-2026-12-24에 기획을 바꾸면서 예전 결정 16개는 효력이 없어졌다. 원문은 [예전 ADR 폴더](https://github.com/pinn99k/final_jungle/tree/f9df895f4f13c752523e53b6b5bc769eac3432a1/docs/adr)에 있다. 다만 빈 앱과 서버가 이미 아래 값으로 돌고 있다. 사람이 바꾸기로 하기 전까지만 그대로 쓴다. 코드 주석에 있는 `ADR-0005` 같은 번호는 이 표의 예전 번호다.
+2026-12-24에 기획을 바꾸면서 예전 결정 16개는 효력이 없어졌다. 원문은 [예전 ADR 폴더](https://github.com/pinn99k/final_jungle/tree/f9df895f4f13c752523e53b6b5bc769eac3432a1/docs/adr)에 있다. 새 기획에서 다시 정할 때까지 아래 설정을 유지한다. 코드 주석에 있는 `ADR-0005` 같은 번호는 이 표의 예전 번호다.
 
 | 지금 값 | 바꾸면 다시 만들 것 | 예전 번호 |
 |---|---|---|
 | 프론트: React, TypeScript, Vite, Tailwind | `frontend/` | ADR-0005, 0014 |
 | 백엔드: Java 21, Spring Boot 3.5 | `backend/` | ADR-0005 |
 | AI: Python 3.12, FastAPI. PostgreSQL에는 직접 접속하지 않는다 | `ai-engine/`, CI의 접속 정보 검사 | ADR-0005 |
-| 저장소: PostgreSQL 16, Redis 7 | 로컬 Docker, RDS, ElastiCache | ADR-0005 |
+| 저장소: PostgreSQL 16, 로컬 Redis 7, 운영 Valkey 8.2 | 로컬 Docker, RDS, ElastiCache | ADR-0005 |
 | 서버: EC2 2대, RDS, ElastiCache, 로드밸런서. `main`이 바뀌면 배포 | `infra/`, `deploy.yml`, AWS 설정 | ADR-0009 |
-| Redis가 "값이 만료됐다"는 알림을 보내도록 켜 둠 (`Egx`) | 로컬 Docker, ElastiCache 설정 | ADR-0008 |
+| Redis와 Valkey에서 키 만료 알림을 켜 둠 (`Egx`) | 로컬 Docker, ElastiCache 설정 | ADR-0008 |
 
 ## 4. 정한 것
 

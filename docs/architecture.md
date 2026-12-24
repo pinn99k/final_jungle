@@ -1,4 +1,5 @@
 # 아키텍처 구성도
+상태: 초안
 
 서버가 어떻게 놓여 있고, 한 장면에서 데이터가 어디를 지나가는지 그린 문서다. 왜 그렇게 정했는지는 [adr.md](adr.md)에 있다.
 
@@ -17,14 +18,14 @@
 flowchart LR
   user["브라우저"] -->|HTTPS| alb["로드밸런서 (ALB)"]
   alb -->|"그 밖의 주소"| front["frontend<br/>화면"]
-  alb -->|"/api, /ws"| back["backend<br/>업무 규칙"]
-  alb -->|"/stt-ws, /stt-health"| ai["ai-engine<br/>AI 처리"]
+  alb -->|"/api/*, /ws, /ws/*"| back["backend<br/>업무 규칙"]
+  alb -->|"/stt-ws*, /stt-health"| ai["ai-engine<br/>AI 처리"]
   back --> pg[("PostgreSQL")]
-  back -.-> redis[("Redis")]
+  back -.-> redis[("Valkey")]
   ai -.-> redis
 ```
 
-로드밸런서는 들어온 요청을 주소를 보고 알맞은 앱으로 나눠 보내는 서버다. PostgreSQL은 회원, 주문처럼 오래 남길 데이터를 두는 DB이고, Redis는 잠깐 쓰는 데이터를 빠르게 주고받는 저장소다.
+로드밸런서는 들어온 요청을 주소를 보고 알맞은 앱으로 나눠 보내는 서버다. PostgreSQL은 회원, 주문처럼 오래 남길 데이터를 두는 DB이고, Valkey는 잠깐 쓰는 데이터를 빠르게 주고받는 저장소다. 로컬에서는 같은 용도로 Redis를 쓴다.
 
 ## 2. 앱이 맡는 일과 넘지 않는 선
 
@@ -45,7 +46,7 @@ flowchart LR
 | 멈춘 것 | 사용자가 보는 것 | 다시 살아나는 방법 | 결정 |
 |---|---|---|---|
 | ai-engine | | | |
-| Redis | | | |
+| Valkey (로컬 Redis) | | | |
 | backend | | | |
 | PostgreSQL | | | |
 
@@ -55,15 +56,15 @@ AWS 서울 리전에 있다. 비밀번호와 키는 레포에 없고 각 서버�
 
 | 서버 | 크기 | 올라간 것 (포트) | 들어올 수 있는 곳 |
 |---|---|---|---|
-| EC2 1번 `tcomuse-app-1` | t3.large | frontend(80), backend(8080, 상태 확인 8081) | 80은 로드밸런서, 8080은 로드밸런서와 EC2 2번. 8081은 닫혀 있다 |
+| EC2 1번 `tcomuse-app-1` | t3.large | frontend(80), backend(8080, 상태 확인 8081) | 80은 로드밸런서, 8080은 로드밸런서와 EC2 2번. 8081은 서버 내부에서만 사용한다 |
 | EC2 2번 `tcomuse-ai-1` | t3.medium | ai-engine(8000) | 로드밸런서와 EC2 1번 |
 | RDS `tcomuse-pg` | db.t3.medium | PostgreSQL 16 (5432) | EC2 1번 |
-| ElastiCache | cache.t4g.small | Redis 7 호환 (6379) | EC2 1번과 2번 |
+| ElastiCache | cache.t4g.small | Valkey 8.2.0 (6379) | EC2 1번과 2번 |
 
-배포는 `main`이 바뀌면 저절로 시작된다.
+EC2와 RDS는 매일 한국 시간 오전 10시에 시작하고 오후 11시에 중지한다.
 
-1. GitHub Actions가 바뀐 앱만 이미지로 만들어 AWS의 이미지 저장소(ECR)에 올린다.
-2. 어떤 이미지를 쓸지 적은 배포 정보를 AWS(SSM)에 올린다.
-3. 켜져 있는 서버는 바로 받아서 바꾼다. 꺼져 있으면 다음에 켜질 때 바꾼다. EC2는 오전 10시에 켜지고 오후 11시에 꺼진다.
-4. 새 앱이 헬스체크(켜졌는지 묻는 주소)에 답하지 않으면 직전 이미지로 되돌린다.
-5. 마지막으로 바깥에서 `/health`, `/api/health`, `/stt-health`를 불러 확인한다.
+1. `DEPLOY_ENABLED=true`일 때 `main`이 바뀌면 [GitHub Actions](../.github/workflows/deploy.yml)가 배포를 시작한다. 변경된 앱의 이미지를 만들어 AWS 이미지 저장소(ECR)에 올린다.
+2. 앱 서버와 AI 서버별로 이미지 버전과 Compose 설정을 AWS Systems Manager(SSM)에 저장한다.
+3. [배포 스크립트](../infra/scripts/ssm-deploy.sh)는 실행 중인 EC2에 바로 적용한다. 꺼진 서버는 다음 부팅 때 등록된 서비스가 SSM에서 최신 설정을 가져와 적용한다.
+4. [서버 안에서](../infra/scripts/boot-deploy.sh) Docker Compose가 컨테이너 상태를 최대 180초간 확인한다. 이 단계가 실패하면 이전 설정과 이미지가 남아 있을 때 복구를 시도한다.
+5. 배포 작업이 실패하거나 취소되지 않았고 `SERVICE_DOMAIN`이 설정돼 있으면, GitHub Actions가 이번에 바로 적용한 서버만 외부 HTTPS로 확인한다. 앱 서버는 `/health`와 `/api/health`, AI 서버는 `/stt-health`를 호출한다. 부팅 때 적용한 서버는 이 검사를 건너뛴다. 외부 검사 실패 시 자동으로 되돌리지 않는다.

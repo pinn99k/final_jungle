@@ -36,6 +36,19 @@ if [ -n "$extra" ]; then
   fail=1
 fi
 
+# 파일 목록과 본문, 상대 링크의 대상까지 같은 버전에서 검사한다.
+# CI는 체크아웃한 PR을 쓰고, 로컬은 부분 커밋에 포함된 내용만 임시 폴더에 꺼낸다.
+markdown=$(git -c core.quotepath=off ls-files -- '*.md' ':!.agents') || exit 1
+if [ -n "$1" ]; then
+  changed=$(git diff --name-only "$1"...HEAD) || exit 1
+else
+  changed=$(git diff --cached --name-only) || exit 1
+  snapshot=$(mktemp -d "${TMPDIR:-/tmp}/check-docs.XXXXXXXX") || exit 1
+  trap 'rm -rf "$snapshot"' EXIT
+  git checkout-index --all --prefix="$snapshot/" || exit 1
+  cd "$snapshot" || exit 1
+fi
+
 # 2) 8종이 모두 있고, 규칙 파일이 짧고, 문서 안의 링크가 살아 있는지
 for f in $DOCS AGENTS.md; do [ -f "$f" ] || bad "문서가 없습니다: $f"; done
 for d in . $APPS; do
@@ -48,7 +61,7 @@ for d in . $APPS; do
   n=$(awk 'END { print NR }' "${f}AGENTS.md")
   [ "$n" -le "$max" ] || bad "${f}AGENTS.md가 ${n}줄입니다. ${max}줄까지만 둡니다."
 done
-broken=$(git -c core.quotepath=off ls-files -- '*.md' ':!.agents' | while IFS= read -r f; do
+broken=$(printf '%s\n' "$markdown" | while IFS= read -r f; do
   [ -f "$f" ] || continue
   # macOS 기본 /bin/sh(Bash 3.2)는 $(...) 안의 case 패턴을 파싱하지 못해 if로 분기한다
   if [ "${f#*/}" != "$f" ]; then dir=${f%/*}; else dir=.; fi
@@ -99,7 +112,6 @@ if [ -f docs/adr.md ]; then
 fi
 
 # 4) 기술 스택이나 서버 설정이 바뀌었는데 결정 기록이 그대로면 알린다. 버전만 올릴 때도 있어 막지는 않는다.
-if [ -n "$1" ]; then changed=$(git diff --name-only "$1"...HEAD); else changed=$(git diff --cached --name-only); fi
 if ! printf '%s\n' "$changed" | grep -qx 'docs/adr.md'; then
   printf '%s\n' "$changed" |
     grep -E '^(frontend/package\.json|backend/build\.gradle\.kts|backend/src/main/resources/db/migration/.+|ai-engine/requirements\.txt|infra/docker-compose.*\.yml|infra/nginx/.+|\.github/workflows/deploy\.yml)$' |
