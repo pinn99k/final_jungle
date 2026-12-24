@@ -8,6 +8,6 @@ if ! printf '%s' "$first" | grep -Eq '^(feat|fix|refactor|docs|style|test|chore)
   echo "커밋 제목 형식이 틀렸습니다: $first"
   echo "형식: <type>: <한글 요약>"
   echo "type: feat | fix | refactor | docs | style | test | chore"
-  echo "규칙: docs/conventions/git.md"
+  echo "규칙: AGENTS.md 5장"
   exit 1
 fi

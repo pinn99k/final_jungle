@@ -1,86 +1,72 @@
 # TCOMUSE
 
-말을 믿고 살 수 있는 라이브커머스. 쇼호스트의 과장·허위 광고 발언을 AI가 방송 중에 실시간으로 잡아냅니다.
+라이브커머스 서비스입니다. 무엇을 만드는지는 [요구사항 명세서](docs/requirements.md)에 있습니다.
 
-[📋 프로젝트 보드](https://github.com/users/pinn99k/projects/13) · [기획안 정본](docs/product/plan.md) · [진행 가이드](가이드/)
+> 2026년 12월 24일에 기획을 바꾸고 처음부터 다시 만들고 있습니다. 지금은 켜지기만 하는 빈 앱만 있습니다. 예전 코드와 문서는 [여기](https://github.com/pinn99k/final_jungle/tree/f9df895f4f13c752523e53b6b5bc769eac3432a1)에 그대로 있습니다.
 
 ## 목차
 
-1. 무엇을 만드나
-2. 핵심 기능
-3. 구조 한눈에 보기
-4. 시작하기
-5. 문서 지도
-6. 팀
-7. 기여 방법
+1. 기술 스택
+2. 실행 방법
+3. 문서
+4. 팀
 
-## 1. 무엇을 만드나
+## 1. 기술 스택
 
-라이브 방송은 사전 검수가 어렵습니다. 화장품법상 부당 광고의 1차 행정·실증 책임은 판매 주체인 기업에 돌아가지만, 외주 쇼호스트의 실시간 발언을 방송 중에 막을 수단이 없습니다. TCOMUSE는 발화를 실시간으로 판정해 쇼호스트에게 경고하고, 구매자에게는 정정 안내·미구매자에게는 주의 안내를 띄웁니다.
+| 폴더 | 맡는 일 | 기술 |
+|---|---|---|
+| `frontend/` | 화면 | React 19, TypeScript, Vite, Tailwind |
+| `backend/` | 업무 규칙과 데이터 | Java 21, Spring Boot 3.5, PostgreSQL 16 |
+| `ai-engine/` | AI 처리 | Python 3.12, FastAPI |
+| `infra/` | 서버와 배포 | Docker, AWS, GitHub Actions |
 
-상품 종류는 제한하지 않고, 발언 판정은 화장품으로 먼저 검증합니다. (법적 처분을 대신하지 않고, 방송 중 예방과 플랫폼 내부 제재만 운영자 승인으로 집행합니다.)
+이 구성은 새 기획에서 다시 정하기 전까지 쓰는 기본값입니다. 바꾸는 방법과 이유는 [ADR](docs/adr.md)에 적습니다.
 
-## 2. 핵심 기능
+## 2. 실행 방법
 
-- **실시간 판정 엔진:** 규칙, 경량 분류기, LLM + RAG 세 단계로 발화를 판정합니다. 목표는 발화부터 화면 경고까지 p95 5초이며, AI 장애 시 규칙 단독 모드로 자동 강등됩니다.
-- **라이브 구매 · 대량 검색:** 한정 딜을 초과판매 없이 처리하고, 구매 완료 시 같은 화면에서 구매자 상태(정정 안내·주문 상세 이력)로 전환됩니다. 50만 상품 조회·검색을 지원합니다.
-- **경량 외주 마켓:** 4역할(구매자·기업·쇼호스트·운영자) 구조로 기업이 방송을 의뢰하고, 쇼호스트가 지원하고, 기업이 선정합니다.
-- **운영 관제 · 감사 로그:** 자동 조치는 감사 로그로 되돌릴 수 있으며, 금전·제재는 운영자 승인을 거칩니다.
-
-## 3. 구조 한눈에 보기
-
-전체 그림은 [docs/architecture/](docs/architecture/)에 있습니다.
-
-## 4. 시작하기
-
-저장소를 받은 뒤 한 번 실행합니다. 커밋·브랜치 규칙 자동 검사가 켜집니다.
+레포를 받은 뒤 한 번만 실행합니다. 커밋 제목, 브랜치 이름, 문서 목록을 git이 검사합니다.
 
 ```sh
 sh scripts/setup.sh
+cp .env.example .env
 ```
 
-### 로컬 DB · Redis 기동 (`infra/docker-compose.yml`)
+Docker만 있으면 앱 세 개를 모두 켤 수 있습니다.
 
 ```sh
-cp .env.example .env
+docker compose -f infra/docker-compose.yml --profile apps up --build -d
+```
+
+| 켜졌는지 확인 | 주소 |
+|---|---|
+| 화면 | http://localhost:3000 |
+| 백엔드 | http://localhost:8080/api/health |
+| AI 엔진 | http://localhost:8000/stt-health |
+
+개발할 때는 DB와 Redis만 Docker로 켜고, 앱은 고치는 폴더에서 켭니다.
+
+```sh
 docker compose -f infra/docker-compose.yml up -d
 ```
 
-- PostgreSQL 16 (`pg_trgm` 확장 자동 설치): `localhost:5432`
-- Redis 7 (`notify-keyspace-events Egx` 활성화): `localhost:6379`
-- 3개 앱 Hello World까지 컨테이너로 함께 띄우려면:
-  ```sh
-  docker compose -f infra/docker-compose.yml --profile apps up --build -d
-  ```
+앱을 켜고 검사하는 명령은 [frontend](frontend/AGENTS.md), [backend](backend/AGENTS.md), [ai-engine](ai-engine/AGENTS.md)의 AGENTS.md에 있습니다.
 
-### 앱별 로컬 검사 · 포맷 정리
+## 3. 문서
 
-| 폴더 | 자동 포맷 정리 | 검사 (CI 동일) |
-|---|---|---|
-| `backend/` | `./gradlew spotlessApply` | `./gradlew check` |
-| `frontend/` | `npx prettier --write .` | `npx prettier --check . && npm run lint && npm run build` |
-| `ai-engine/` | `ruff format . && ruff check --fix .` | `pip install -r requirements.txt`(처음 한 번) 뒤 `ruff format --check . && ruff check . && python -m unittest discover -s tests` |
-
-## 5. 문서 지도
+문서는 8종만 둡니다.
 
 | 알고 싶은 것 | 문서 |
 |---|---|
-| 프로젝트 보드 | [GitHub Projects #13](https://github.com/users/pinn99k/projects/13) |
-| 기획과 범위 | [docs/product/](docs/product/) |
-| 구조와 흐름 | [docs/architecture/](docs/architecture/) |
-| 왜 이렇게 정했나 (ADR) | [docs/adr/](docs/adr/) |
-| API · 이벤트 계약 | [docs/api/](docs/api/) |
-| AWS 인프라 · 배포 가이드 | [infra/README.md](infra/README.md) |
-| 브랜치·커밋·PR 규칙 | [docs/conventions/](docs/conventions/) |
-| 와이어프레임·디자인 체크리스트 | [docs/디자인/](docs/디자인/) |
-| 정글 진행 가이드 | [가이드/](가이드/) |
+| 무엇을 어디까지 만드나 | [요구사항 명세서](docs/requirements.md) |
+| 서버와 데이터 흐름 | [아키텍처 구성도](docs/architecture.md) |
+| DB 표와 관계 | [ERD](docs/erd.md) |
+| 앱끼리 주고받는 형식 | [API 명세서](docs/api.md) |
+| 왜 이렇게 정했나 | [ADR](docs/adr.md) |
+| 되어야 하는 장면과 예외 | [테스트 시나리오](docs/test-scenarios.md) |
+| 일하는 순서와 규칙 (AI와 사람) | [AGENTS.md](AGENTS.md) |
 
-AI 에이전트를 쓴다면 [AGENTS.md](AGENTS.md)를 먼저 읽게 하세요.
+할 일과 진행 상황은 [이슈 #127](https://github.com/pinn99k/final_jungle/issues/127)과 [프로젝트 보드](https://github.com/users/pinn99k/projects/13)에 있습니다.
 
-## 6. 팀
+## 4. 팀
 
 Krafton Jungle 13기 나만무 1조: 강민구, 국환, 김민기, 김우진, 이도영
-
-## 7. 기여 방법
-
-모든 변경은 PR로 올리고 작성자 제외 1명 이상 승인을 받습니다. 문서도 마찬가지입니다. 되돌리기 비싼 결정은 코드보다 ADR을 먼저 씁니다.
