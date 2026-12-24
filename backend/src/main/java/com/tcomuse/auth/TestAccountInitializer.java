@@ -25,14 +25,13 @@ class TestAccountInitializer implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (properties.password().isBlank()) {
-            return;
-        }
-        properties.members().forEach(this::createOrUpdate);
+        properties.members().stream()
+                .filter(account -> !account.password().isBlank())
+                .forEach(this::createOrUpdate);
     }
 
     private void createOrUpdate(Account account) {
-        String password = properties.password();
+        String password = account.password();
         members.findByEmail(Member.normalizeEmail(account.email()))
                 .ifPresentOrElse(
                         member -> {

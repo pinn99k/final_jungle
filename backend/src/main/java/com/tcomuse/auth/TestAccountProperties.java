@@ -5,8 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 @ConfigurationProperties("app.test-accounts")
-record TestAccountProperties(
-        @DefaultValue("") String password, @DefaultValue List<Account> members) {
+record TestAccountProperties(@DefaultValue List<Account> members) {
 
-    record Account(String email, String nickname, Role role) {}
+    record Account(String email, String nickname, Role role, @DefaultValue("") String password) {}
 }
