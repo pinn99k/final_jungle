@@ -26,7 +26,8 @@ extra=$(git -c core.quotepath=off ls-files | awk -v docs="$DOCS .github/pull_req
     s = index($0, "/"); dir = substr($0, 1, s - 1)
     if (s && !(dir in top) && !(dir in seen)) { seen[dir] = 1; print "새 폴더: " dir "/" }
     if ($0 in ok || $0 ~ /^\.agents\/skills\//) next
-    if ($0 ~ /^docs\// || tolower($0) ~ /\.(md|mdx|rst|adoc|pdf|docx?|pptx?|xlsx?|hwpx?)$/) print "목록에 없는 문서: " $0
+    if ($0 ~ /(^|\/)(requirements[^\/]*|robots)\.txt$/ && $0 !~ /^docs\//) next
+    if ($0 ~ /^docs\// || tolower($0) ~ /\.(md|mdx|txt|rst|adoc|pdf|docx?|pptx?|xlsx?|hwpx?)$/) print "목록에 없는 문서: " $0
   }')
 if [ -n "$extra" ]; then
   printf '%s\n' "$extra" | sed 's/^/✗ /'
@@ -41,8 +42,8 @@ for d in . $APPS; do
   [ -d "$d" ] || continue
   f=${d#.}; f=${f:+$f/}
   if [ ! -f "${f}AGENTS.md" ]; then bad "규칙 파일이 없습니다: ${f}AGENTS.md"; continue; fi
-  line=; [ -f "${f}CLAUDE.md" ] && read -r line < "${f}CLAUDE.md"
-  [ "$line" = "@AGENTS.md" ] || bad "${f}CLAUDE.md에는 @AGENTS.md 한 줄만 둡니다."
+  text=; [ -f "${f}CLAUDE.md" ] && text=$(tr -d '\r' < "${f}CLAUDE.md")
+  [ "$text" = "@AGENTS.md" ] || bad "${f}CLAUDE.md에는 @AGENTS.md 한 줄만 둡니다."
   max=40; [ "$d" = . ] && max=150
   n=$(awk 'END { print NR }' "${f}AGENTS.md")
   [ "$n" -le "$max" ] || bad "${f}AGENTS.md가 ${n}줄입니다. ${max}줄까지만 둡니다."
