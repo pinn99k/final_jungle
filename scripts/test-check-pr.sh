@@ -77,23 +77,26 @@ blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03, T-04' '- T-03:
 - T-04: 두 방송 소리가 안 섞임')"
 blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03' '손을 들자 넘어감')"
 blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03' 'T-030: 손을 들자 넘어감')"
-for none in 'T-03' 'T-03 안 돌림' '- T-03: 안 돌림 (기기 없음)' '- **T-03 손동작 · 수동** 안 돌림' 'T-03 해당 없음' 'T-03
+for none in 'T-03' 'T-03 안 돌림' '- T-03: 안 돌림 (기기 없음)' '- **T-03 손동작 · 수동** 안 돌림' 'T-03: 안 돌림, 기기가 없어서' 'T-03 해당 없음' 'T-03
 - 안 돌림'; do
   blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03' "$none")"
 done
 
 for f in backend/src/main/order/OrderService.java backend/src/main/resources/V1.sql infra/postgres/init.sql \
-  .github/workflows/deploy.yml frontend/src/LoginPage.tsx ai-engine/app/payment.py; do
+  .github/workflows/deploy.yml frontend/src/LoginPage.tsx ai-engine/app/payment.py \
+  backend/src/main/PurchaseService.java backend/src/main/Inventory.java frontend/src/RefundPage.tsx; do
   change "$f"
   blocked '바뀌었습니다' 'fix: 수정' "$(body 'T-01' '')"
   blocked '바뀌었습니다' 'fix: 수정' "$(body 'T-01' '' | windows)"
   blocked '바뀌었습니다' 'fix: 수정' "$(body 'T-01' '- 해당 없음')"
   blocked '바뀌었습니다' 'fix: 수정' "$(body 'T-01' 'T-01 안 돌림')"
+  blocked '바뀌었습니다' 'fix: 수정' "$(body 'T-01' '안 돌림, 시간이 없어서')"
   blocked '바뀌었습니다' 'fix: 수정' "$(printf '## 사람이 직접 눌러 본 것\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/x\n')"
   passed 'fix: 수정' "$(body 'T-01' '- 우진: 두 창에서 구매를 눌렀더니 한쪽만 주문됨')"
 done
 # 운영 배포 설정은 머지 전 담당자가 확인한 명령과 결과를 받는다.
-for f in infra/docker-compose.app.yml infra/docker-compose.ai.yml infra/nginx/default.conf \
+for f in backend/Dockerfile frontend/Dockerfile ai-engine/Dockerfile \
+  infra/docker-compose.app.yml infra/docker-compose.ai.yml infra/nginx/default.conf \
   infra/systemd/tcomuse-boot-deploy@.service infra/scripts/ssm-deploy.sh \
   infra/scripts/boot-deploy.sh infra/scripts/deploy-targets.sh infra/scripts/publish-deploy-manifest.sh; do
   change "$f"

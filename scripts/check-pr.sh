@@ -36,7 +36,7 @@ written=$(section "사람이 직접 눌러 본 것")
 # 번호를 뗀 뒤 결과라고 할 글만 남긴다. 비워 둔 것과 같은 말, AI 도구가 본문 끝에 붙이는 서명은 뺀다.
 results() {
   sed -E 's/(^|[^A-Za-z0-9])T-[0-9]+/\1/g' |
-    grep -vE '^[-*.,:()[:space:]]*((없음|해당 없음|안 함|안 돌림)([-[:space:].:(]|$)|$)|안 돌림[*.)[:space:]]*$|Generated (with|by)|^https://claude\.ai/'
+    grep -vE '^[-*.,:()[:space:]]*((없음|해당 없음|안 함|안 돌림)([-[:space:].,:(]|$)|$)|안 돌림[*.)[:space:]]*$|Generated (with|by)|^https://claude\.ai/'
 }
 # $1번 결과: 그 번호가 나온 줄부터 다른 번호만 나오는 줄 앞까지
 result_of() {
@@ -74,8 +74,9 @@ fi
 risky=$(printf '%s\n' "$changed" | grep -vE '\.md$|^backend/src/test/|^ai-engine/tests/|\.test\.tsx?$' |
   grep -iE -e '^infra/(docker-compose\.(app|ai)\.yml$|nginx/|systemd/|postgres/)' \
     -e '^infra/scripts/(ssm-deploy|boot-deploy|deploy-targets|publish-deploy-manifest)\.sh$' \
+    -e '^(backend|frontend|ai-engine)/Dockerfile$' \
     -e '^\.github/workflows/deploy\.yml$|^backend/src/main/resources/' \
-    -e '^(backend|frontend|ai-engine)/.*(auth|login|member|security|session|order|payment|stock|deal)')
+    -e '^(backend|frontend|ai-engine)/.*(auth|login|member|security|session|order|purchase|payment|refund|stock|inventory|deal)')
 if [ -n "$risky" ] && [ -z "$touched" ]; then
   bad "로그인, 주문, DB, 운영 배포 설정 중 하나가 바뀌었습니다. \"사람이 직접 눌러 본 것\"에 본 것을 적으세요."
   printf '%s\n' "$risky" | head -5 | sed 's/^/    /'
