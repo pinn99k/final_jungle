@@ -21,7 +21,7 @@ body:
   - type: textarea
     id: priority
     attributes:
-      label: 가장 중요한 것 (선택지를 보기 전에 사람이 적어요)
+      label: 가장 중요한 판단 기준 (이미 정했다면 적어 주세요)
       placeholder: 예) 조금 늦어도 되지만 위험한 말은 절대 나가면 안 된다
 
   - type: textarea
