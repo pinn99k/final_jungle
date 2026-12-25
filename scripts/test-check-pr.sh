@@ -61,7 +61,7 @@ blocked 'T-90: docs' 'fix: 재고' "$(body 'T-90' '')"
 blocked 'T-02: 이 번호를' 'feat: 재고' "$(body 'T-01, T-02' '')"
 blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03' '')"
 
-for f in backend/src/main/order/OrderService.java backend/src/main/resources/V1.sql infra/app.yml \
+for f in backend/src/main/order/OrderService.java backend/src/main/resources/V1.sql infra/postgres/init.sql \
   .github/workflows/deploy.yml frontend/src/LoginPage.tsx ai-engine/app/payment.py; do
   change "$f"
   blocked '바뀌었습니다' 'fix: 수정' "$(body 'T-01' '')"
@@ -70,7 +70,20 @@ for f in backend/src/main/order/OrderService.java backend/src/main/resources/V1.
   blocked '바뀌었습니다' 'fix: 수정' "$(printf '## 사람이 직접 눌러 본 것\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/x\n')"
   passed 'fix: 수정' "$(body 'T-01' '- 우진: 두 창에서 구매를 눌렀더니 한쪽만 주문됨')"
 done
-for f in infra/AGENTS.md backend/src/test/LoginTest.java ai-engine/tests/test_payment.py; do
+# 운영 배포 설정은 머지 전 담당자가 확인한 명령과 결과를 받는다.
+for f in infra/docker-compose.app.yml infra/docker-compose.ai.yml infra/nginx/default.conf \
+  infra/systemd/tcomuse-boot-deploy@.service infra/scripts/ssm-deploy.sh \
+  infra/scripts/boot-deploy.sh infra/scripts/deploy-targets.sh infra/scripts/publish-deploy-manifest.sh; do
+  change "$f"
+  blocked '바뀌었습니다' 'fix: 설정' "$(body '' '')"
+  blocked '바뀌었습니다' 'fix: 설정' "$(body '' '해당 없음 (머지 후 배포)')"
+  blocked '바뀌었습니다' 'fix: 설정' "$(body '' '안 돌림 (환경 미구성)')"
+done
+change infra/scripts/ssm-deploy.sh
+passed 'fix: 설정' "$(body '' '담당자가 bash -n infra/scripts/ssm-deploy.sh 실행, 종료 코드 0')"
+
+for f in infra/AGENTS.md infra/docker-compose.yml infra/local/sample.conf \
+  backend/src/test/LoginTest.java ai-engine/tests/test_payment.py; do
   change "$f"
   passed 'test: 시험' "$(body 'T-01' '')"
 done

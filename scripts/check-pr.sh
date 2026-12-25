@@ -33,7 +33,7 @@ section() {
 checked=$(section "어떻게 확인했나")
 # 비워 둔 것과 같은 말, AI 도구가 본문 끝에 붙이는 서명은 확인한 내용으로 치지 않는다
 touched=$(section "사람이 직접 눌러 본 것" |
-  grep -vE '^[-* ]*(없음|해당 없음|안 함|안 돌림)?[-. ]*$|Generated (with|by)|^https://claude\.ai/')
+  grep -vE '^[-*.[:space:]]*$|^[-*[:space:]]*(없음|해당 없음|안 함|안 돌림)([-[:space:].:(]|$)|Generated (with|by)|^https://claude\.ai/')
 
 # 1) 적은 번호마다 시나리오와 시험이 있어야 한다. GPT-5 같은 이름은 번호로 읽지 않는다
 ids=$(printf '%s\n' "$checked" | grep -oE '(^|[^A-Za-z0-9])T-[0-9]+' | grep -oE 'T-[0-9]+' | sort -u)
@@ -58,11 +58,15 @@ if [ -z "$ids" ] && [ "${PR_TITLE#feat: }" != "$PR_TITLE" ]; then
   bad "기능(feat) PR인데 \"어떻게 확인했나\"에 시나리오 번호(T-07)가 없습니다."
 fi
 
-# 3) 로그인, 주문, DB, 배포 설정은 사람이 직접 확인한다
+# 3) 로그인, 주문, DB, 운영 배포 설정은 사람이 직접 확인한다.
+# 로컬 Compose는 제외하고, 운영 경로는 infra/scripts/deploy-targets.sh와 맞춘다.
 risky=$(printf '%s\n' "$changed" | grep -vE '\.md$|^backend/src/test/|^ai-engine/tests/|\.test\.tsx?$' |
-  grep -iE '^infra/|^\.github/workflows/deploy\.yml$|^backend/src/main/resources/|^(backend|frontend|ai-engine)/.*(auth|login|member|security|session|order|payment|stock|deal)')
+  grep -iE -e '^infra/(docker-compose\.(app|ai)\.yml$|nginx/|systemd/|postgres/)' \
+    -e '^infra/scripts/(ssm-deploy|boot-deploy|deploy-targets|publish-deploy-manifest)\.sh$' \
+    -e '^\.github/workflows/deploy\.yml$|^backend/src/main/resources/' \
+    -e '^(backend|frontend|ai-engine)/.*(auth|login|member|security|session|order|payment|stock|deal)')
 if [ -n "$risky" ] && [ -z "$touched" ]; then
-  bad "로그인, 주문, DB, 배포 설정이 바뀌었습니다. \"사람이 직접 눌러 본 것\"에 본 것을 적으세요."
+  bad "로그인, 주문, DB, 운영 배포 설정 중 하나가 바뀌었습니다. \"사람이 직접 눌러 본 것\"에 본 것을 적으세요."
   printf '%s\n' "$risky" | head -5 | sed 's/^/    /'
 fi
 
