@@ -20,6 +20,8 @@ cat > docs/test-scenarios.md <<'DOC'
 - 확인하는 법: 자동
 ### T-03 사람이 본다
 - 확인하는 법: 손으로
+### T-04 사람이 또 본다
+- 확인하는 법: 손으로
 DOC
 echo '@DisplayName("T-01 재고") // T-020, GPT-02' > backend/src/test/OrderTest.java
 echo 'T-02' > frontend/src/App.tsx
@@ -50,7 +52,15 @@ passed 'feat: 재고' "$(body 'T-01 통과' '')"
 passed 'feat: 재고' "$(body 'T-01 통과' '' | windows)"
 passed 'fix: 문구' "$(body '안 돌림' '')"
 passed 'fix: 문구' "$(body 'GPT-5로 리뷰함' '')"
-passed 'feat: 손동작' "$(body 'T-03' '핑구가 손을 들었더니 다음 상품으로 넘어감')"
+# 손으로 확인하는 시나리오는 번호마다 결과가 있어야 한다
+passed 'feat: 손동작' "$(body 'T-03' '- T-03: 핑구가 손을 들었더니 다음 상품으로 넘어감')"
+passed 'feat: 손동작' "$(body 'T-03, T-04' '- **T-03** 손을 들자 넘어감
+- **T-04** 소리 끊김 없음')"
+passed 'feat: 손동작' "$(body 'T-03, T-04' 'T-03
+- 국환이 휴대폰에서 손뼉과 소리가 맞는 것을 봄
+T-04
+- 두 방송 소리가 안 섞임')"
+passed 'feat: 손동작' "$(body 'T-03, T-04' 'T-03, T-04: 한 번에 이어서 눌러 보니 둘 다 됨' | windows)"
 blocked '시나리오 번호' 'feat: 재고' ''
 blocked '시나리오 번호' 'feat: 재고' "$(body '<!-- 번호(T-01) -->' '')"
 blocked '시나리오 번호' 'feat: 재고' "$(body '<!-- 번호
@@ -60,6 +70,17 @@ blocked 'T-99: docs' 'fix: 재고' "$(body 'T-99' '')"
 blocked 'T-90: docs' 'fix: 재고' "$(body 'T-90' '')"
 blocked 'T-02: 이 번호를' 'feat: 재고' "$(body 'T-01, T-02' '')"
 blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03' '')"
+blocked 'T-04: 손으로' 'feat: 손동작' "$(body 'T-03, T-04' '- T-03: 손을 들자 넘어감')"
+blocked 'T-04: 손으로' 'feat: 손동작' "$(body 'T-03, T-04' '- T-03: 손을 들자 넘어감
+- T-04:' | windows)"
+blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03, T-04' '- T-03:
+- T-04: 두 방송 소리가 안 섞임')"
+blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03' '손을 들자 넘어감')"
+blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03' 'T-030: 손을 들자 넘어감')"
+for none in 'T-03' 'T-03 안 돌림' '- T-03: 안 돌림 (기기 없음)' '- **T-03 손동작 · 수동** 안 돌림' 'T-03 해당 없음' 'T-03
+- 안 돌림'; do
+  blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03' "$none")"
+done
 
 for f in backend/src/main/order/OrderService.java backend/src/main/resources/V1.sql infra/postgres/init.sql \
   .github/workflows/deploy.yml frontend/src/LoginPage.tsx ai-engine/app/payment.py; do
@@ -67,6 +88,7 @@ for f in backend/src/main/order/OrderService.java backend/src/main/resources/V1.
   blocked '바뀌었습니다' 'fix: 수정' "$(body 'T-01' '')"
   blocked '바뀌었습니다' 'fix: 수정' "$(body 'T-01' '' | windows)"
   blocked '바뀌었습니다' 'fix: 수정' "$(body 'T-01' '- 해당 없음')"
+  blocked '바뀌었습니다' 'fix: 수정' "$(body 'T-01' 'T-01 안 돌림')"
   blocked '바뀌었습니다' 'fix: 수정' "$(printf '## 사람이 직접 눌러 본 것\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/x\n')"
   passed 'fix: 수정' "$(body 'T-01' '- 우진: 두 창에서 구매를 눌렀더니 한쪽만 주문됨')"
 done
