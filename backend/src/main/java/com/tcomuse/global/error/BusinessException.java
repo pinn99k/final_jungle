@@ -1,6 +1,6 @@
 package com.tcomuse.global.error;
 
-/** 체크 예외는 {@code @Transactional} 기본 설정에서 롤백되지 않아 {@link RuntimeException}을 상속한다 (ADR-0016). */
+/** 체크 예외는 {@code @Transactional} 기본 설정에서 롤백되지 않아 {@link RuntimeException}을 상속한다. */
 public class BusinessException extends RuntimeException {
 
     private final ErrorCode errorCode;

@@ -46,8 +46,31 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/health")
                         .permitAll()
+                        // 로그인하지 않은 시청자도 연결한다. 볼 수 있는 주소는 StompAccessInterceptor가 가린다.
+                        .requestMatchers(HttpMethod.GET, "/ws")
+                        .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me")
                         .authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/broadcasts/mine")
+                        .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.GET, "/api/broadcasts/{id}/report")
+                        .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name(), Role.ADMIN.name())
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/broadcasts",
+                                "/api/broadcasts/{id}",
+                                "/api/broadcasts/{id}/chats")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/broadcasts/{id}/entries")
+                        .permitAll()
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/broadcasts/{id}/start",
+                                "/api/broadcasts/{id}/current-product",
+                                "/api/broadcasts/{id}/end")
+                        .hasRole(Role.SHOWHOST.name())
+                        .requestMatchers(HttpMethod.POST, "/api/orders")
+                        .hasRole(Role.BUYER.name())
                         // 운영자 API는 이 주소 아래에 만든다.
                         .requestMatchers("/api/admin/**")
                         .hasRole(Role.ADMIN.name())

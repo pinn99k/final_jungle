@@ -4,11 +4,13 @@ import com.tcomuse.auth.TestAccountProperties.Account;
 import java.time.Instant;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
+@Order(1)
 class TestAccountInitializer implements ApplicationRunner {
 
     private final TestAccountProperties properties;
