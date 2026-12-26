@@ -52,7 +52,9 @@ body() { printf '## 어떻게 확인했나\n%s\n\n## 사람이 직접 눌러 본
 git mv backend/Dockerfile backend/Dockerfile.prod
 git commit -qm rename
 blocked '바뀌었습니다' 'fix: 설정' "$(body '' '')"
-blocked '바뀌었습니다' 'fix: 설정' "$(body '' 'Docker 빌드: 안 돌림, 환경 미구성')"
+for none in 'Docker 빌드: 안 돌림, 환경 미구성' 'Docker 빌드: 안 돌림 (환경 미구성)' 'Docker 빌드: 안 돌림 - 환경 미구성' 'Docker 빌드: 안돌림. 환경 미구성'; do
+  blocked '바뀌었습니다' 'fix: 설정' "$(body '' "$none")"
+done
 passed 'fix: 설정' "$(body '' '담당자가 docker build -f backend/Dockerfile.prod backend 실행, 성공')"
 
 change frontend/src/App.tsx
@@ -86,10 +88,12 @@ blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03, T-04' '- T-03:
 blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03' '손을 들자 넘어감')"
 blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03' 'T-030: 손을 들자 넘어감')"
 for none in 'T-03' 'T-03 안 돌림' '- T-03: 안 돌림 (기기 없음)' '- **T-03 손동작 · 수동** 안 돌림' \
-  '- **T-03 손동작 · 수동** 안 돌림, 기기가 없어서' 'T-03: 안 돌림, 기기가 없어서' 'T-03 해당 없음' 'T-03
+  '- **T-03 손동작 · 수동** 안 돌림, 기기가 없어서' 'T-03: 아이폰에서 되감기 안 돌림 (기기 없음)' 'T-03: 안 돌림, 기기가 없어서' 'T-03 해당 없음' 'T-03
 - 안 돌림'; do
   blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03' "$none")"
 done
+passed 'feat: 손동작' "$(body 'T-03' '- T-03: 아이폰에서 손을 들자 넘어감
+- 안드로이드는 안 돌림 (기기 없음)')"
 
 for f in backend/src/main/order/OrderService.java backend/src/main/resources/V1.sql infra/postgres/init.sql \
   .github/workflows/deploy.yml frontend/src/LoginPage.tsx ai-engine/app/payment.py \
