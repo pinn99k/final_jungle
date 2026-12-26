@@ -7,7 +7,7 @@ trap 'rm -rf "$repo"' EXIT
 cd "$repo"
 git init -q
 mkdir docs
-touch README.md AGENTS.md docs/requirements.md docs/erd.md docs/api.md docs/architecture.md docs/adr.md docs/test-scenarios.md
+touch README.md AGENTS.md docs/requirements.md docs/design.md docs/erd.md docs/api.md docs/architecture.md docs/adr.md docs/test-scenarios.md
 echo '@AGENTS.md' > CLAUDE.md
 git add .
 
