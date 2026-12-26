@@ -67,7 +67,7 @@ export function EndForm({ broadcast: { id, title }, onClose }: Props) {
         />
       </label>
       <p className="mt-1 text-caption-13 text-gray-500">
-        꼭 적어 주세요. 진행한 사람과 맡긴 기업에게 보여요. {note.length}/200자
+        꼭 적어 주세요. 쇼호스트와 기업에게 보여요. {note.length}/200자
       </p>
       <p className="my-3">정말 끝낼까요? 끝난 방송은 다시 켤 수 없어요.</p>
       {error && (
