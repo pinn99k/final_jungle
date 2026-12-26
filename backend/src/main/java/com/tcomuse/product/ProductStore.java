@@ -1,0 +1,67 @@
+package com.tcomuse.product;
+
+import java.util.List;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 기업이 자기 상품을 올리고 읽는다. */
+@Repository
+class ProductStore {
+
+    private final JdbcClient jdbc;
+
+    ProductStore(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** 최근에 올린 상품이 앞에 온다. */
+    List<MyProductResponse> findAll(long companyId) {
+        return jdbc.sql(
+                        """
+                        SELECT p.id, p.name, p.image_url, p.price,
+                               (SELECT COALESCE(sum(o.stock), 0) FROM product_options o
+                                WHERE o.product_id = p.id) AS stock
+                        FROM products p
+                        WHERE p.company_id = :company
+                        ORDER BY p.id DESC
+                        """)
+                .param("company", companyId)
+                .query(MyProductResponse.class)
+                .list();
+    }
+
+    /** 상품과, 재고를 담는 '기본' 옵션(docs/adr.md #142)을 함께 넣는다. */
+    @Transactional
+    MyProductResponse add(long companyId, ProductRequest product, String imageUrl) {
+        String name = product.name().strip();
+        long id =
+                jdbc.sql(
+                                """
+                                INSERT INTO products
+                                    (company_id, name, image_url, price, material, care, size_guide, created_at)
+                                VALUES
+                                    (:company, :name, :imageUrl, :price, :material, :care, :sizeGuide, now())
+                                RETURNING id
+                                """)
+                        .param("company", companyId)
+                        .param("name", name)
+                        .param("imageUrl", imageUrl)
+                        .param("price", product.price())
+                        .param("material", blankToNull(product.material()))
+                        .param("care", blankToNull(product.care()))
+                        .param("sizeGuide", blankToNull(product.sizeGuide()))
+                        .query(Long.class)
+                        .single();
+        jdbc.sql("INSERT INTO product_options (product_id, stock) VALUES (:product, :stock)")
+                .param("product", id)
+                .param("stock", product.stock())
+                .update();
+        return new MyProductResponse(id, name, imageUrl, product.price(), product.stock());
+    }
+
+    // 적지 않은 것은 비워 둔다. AI가 빈 글을 근거로 쓰지 않는다.
+    private static String blankToNull(String text) {
+        return text == null || text.isBlank() ? null : text.strip();
+    }
+}

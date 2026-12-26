@@ -49,7 +49,11 @@ docker compose --env-file .env -f infra/docker-compose.yml --profile apps up --b
 docker compose -f infra/docker-compose.yml up -d
 ```
 
-화면을 열면 첫 화면에서 시연 방송으로 들어갈 수 있습니다. 로그인하려면 `.env`의 `TEST_ACCOUNT_PASSWORD`와 `TEST_ADMIN_PASSWORD`에 서로 다른 비밀번호를 정하고 백엔드를 켭니다. 계정은 [API 명세서](docs/api.md) 3장에 있습니다. 점선으로 된 칸은 아직 만들지 않은 자리이고, 어느 플로우가 만들지 적혀 있습니다.
+화면을 열면 첫 화면에서 시연 방송으로 들어갈 수 있습니다. 로그인하려면 `.env`의 `TEST_ACCOUNT_PASSWORD`와 `TEST_ADMIN_PASSWORD`에 서로 다른 비밀번호를 정하고 백엔드를 켭니다. 계정은 [API 명세서](docs/api.md) 3장에 있습니다.
+
+내 컴퓨터에서 켠 앱은 크롬에서 `http://localhost`나 `http://127.0.0.1`로 열어야 로그인됩니다. 로그인 쿠키는 HTTPS에서만 저장되고 이 두 주소만 예외입니다. 휴대폰에서 `http://192.168.0.5:5173`처럼 내 컴퓨터의 IP로 열면 로그인, 실시간 소식, 카메라가 되지 않습니다. 휴대폰은 배포된 HTTPS 주소로 확인합니다.
+
+점선으로 된 칸은 아직 만들지 않은 자리이고, 어느 플로우가 만들지 적혀 있습니다.
 
 백엔드를 켜면 빈 DB에 시연 자료가 들어갑니다. 회원 네 명(수아, 지민, 포근상점, 운영자)과 상품 세 개, 시작 전, 방송 중, 끝난 방송이 하나씩입니다. 처음 상태로 되돌리거나 예전 기획의 DB가 남아 백엔드가 켜지지 않으면 비우고 다시 켭니다. 내 컴퓨터의 DB가 모두 지워집니다.
 

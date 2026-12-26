@@ -28,7 +28,10 @@
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면의 채팅 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면 |
+| `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 예약 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end` | 백엔드 | 4장 | 방송 진행 화면 |
+| `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 예약 화면 |
+| `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
 | `/ws` | 백엔드 | 6장 | 방송 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다 |
 
@@ -52,6 +55,7 @@
 | 409 | `INVALID_STATE` | 그사이 바뀐 것을 다시 읽어 보여 준다 |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | 새 번호로 다시 보낸다 |
 | 503 | `VIDEO_UNAVAILABLE` | 영상을 준비하지 못했다고 알리고 다시 누르게 한다 |
+| 503 | `IMAGE_UNAVAILABLE` | 사진을 저장하지 못했다고 알리고 다시 누르게 한다 |
 | 500 | `INTERNAL_ERROR` | 잠시 뒤 다시 하라고 알린다 |
 
 한 기능에서만 나는 실패(품절 같은 것)는 그 주소의 '실패'에 적고, 만들 때 `ErrorCode`에 더한다.
@@ -69,9 +73,9 @@
 로그인하면 브라우저가 `SESSION` 쿠키를 저절로 보낸다. 바꾸는 요청(`POST`, `PATCH`, `DELETE`)과 웹소켓 연결에는 `XSRF-TOKEN` 쿠키의 값을 `X-XSRF-TOKEN` 헤더로 함께 보낸다. 다른 사이트가 우리 회원인 척 요청하는 것을 막는 장치다.
 
 - 이 토큰은 로그인과 로그아웃 때 바뀐다. 변수에 담아 두지 말고 보낼 때마다 쿠키에서 읽는다.
-- 쿠키가 아직 없으면 `GET /api/auth/me`를 먼저 부른다. 401이어도 쿠키는 내려온다. 쿠키가 없는 채로 여러 요청을 함께 보내면 답마다 다른 토큰이 오고 마지막 것만 남으므로, 하나만 먼저 보낸다. 화면에서는 `src/api/client.ts`가 한다.
-- 웹소켓은 이을 때(STOMP `CONNECT`) 같은 헤더를 넣는다. 로그인하지 않은 사람도 넣는다.
-- Redis가 멈췄을 때의 500은 봉투가 아니라 HTML로 올 수 있다. 본문을 읽지 못해도 실패로 다룬다.
+- 쿠키가 아직 없으면 조회(`GET`)를 하나 먼저 보낸다. 부를 조회가 없으면 `GET /api/auth/me`를 부른다. 401이어도 쿠키는 내려온다. 쿠키가 없는 채로 여러 요청을 함께 보내면 답마다 다른 토큰이 오고 마지막 것만 남으므로, 하나만 먼저 보낸다. 화면에서는 `src/api/client.ts`가 한다.
+- 웹소켓은 이을 때(STOMP `CONNECT`) 같은 헤더를 넣는다. 로그인하지 않은 사람도 넣는다. 이때 온 `FORBIDDEN`은 토큰이 없거나 그사이 바뀐 것이므로 토큰을 새로 읽어 다시 잇는다. 이어진 뒤에 온 `FORBIDDEN`은 막힌 주소를 부른 것이라 다시 잇지 않는다.
+- 봉투가 아닌 답도 올 수 있다. Redis가 멈췄을 때의 500은 HTML이고, 주소 모양이 잘못됐을 때의 400은 Spring의 기본 오류 JSON(`{"timestamp": ..., "error": "Bad Request"}`)이다. 봉투 모양이 아니면 실패로 다룬다.
 
 ### POST /api/auth/login : 로그인 (R-002) · 됨
 - 누가: 누구나
@@ -101,7 +105,7 @@
 | `TEST_ADMIN_PASSWORD` | `admin`(운영자) |
 
 - 두 값은 다르게 정한다. 같으면 구매자 비밀번호를 아는 사람이 운영자로 로그인할 수 있다.
-- 비워 두면 그 계정으로 로그인할 수 없다. 값을 바꾸고 다시 켜면 비밀번호도 바뀐다.
+- 비워 두면 그 계정으로 로그인할 수 없다. 값을 바꾸고 다시 켜면 비밀번호도 바뀐다. 두 경우 모두 그 계정으로 해 둔 로그인이 풀린다.
 
 ## 4. 방송
 
@@ -117,6 +121,19 @@
 - 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "scheduledAt": "2026-12-26T11:00:00Z", "startedAt": null}]`. 시작 전과 끝난 방송도 나온다
 - 켜져 있는 것, 시작 전, 끝난 것 순서다. 시작 전은 곧 할 것이, 끝난 것은 최근에 켠 것이 앞에 온다
 - 실패: 401 로그인하지 않았을 때, 403 소비자나 운영자일 때
+
+### GET /api/broadcasts/hosts : 맡길 수 있는 쇼호스트 목록 (R-701) · 됨
+- 누가: 기업
+- 성공: 200 `[{"id": 1, "nickname": "수아"}]`. 이름 순서다
+- 실패: 401, 403 기업이 아닐 때
+
+### POST /api/broadcasts : 방송 예약하기 (R-701) · 됨
+- 누가: 기업
+- 보내는 것: `{"title": "겨울 방송", "scheduledAt": "2026-12-27T11:00:00Z", "hostId": 1, "productIds": [2, 1]}`. `productIds`의 순서가 소개할 순서이고, 비워도 된다
+- 성공: 201 `GET /api/broadcasts/mine`의 방송 하나와 같은 답
+- `scheduledAt`은 분까지만 쓴다. 지금부터 1년 안이어야 한다
+- 실패: 400 `VALIDATION_ERROR` 빈 칸, 100자가 넘는 제목, 지난 시각, 같은 상품 두 번, 상품 50개 초과. 401, 403 기업이 아닐 때, 404 자기 상품이 아니거나 쇼호스트가 아닐 때, 409 `HOST_BUSY` 그 쇼호스트에게 같은 시각의 다른 방송이 있을 때
+- 두 번 눌렀을 때: 방송은 하나만 생기고 두 번째는 409 `HOST_BUSY`다
 
 ### GET /api/broadcasts/{id} : 방송 화면 열기 (R-703, R-705) · 일부 됨
 - 누가: 누구나. 끝난 방송과 시작 전인 방송도 열린다
@@ -180,6 +197,24 @@
 - 실패: 404 자기 방송이 아닐 때
 
 ## 5. 상품과 주문
+
+### GET /api/products/mine : 내가 올린 상품 목록 (R-801) · 됨
+- 누가: 기업
+- 성공: 200 `[{"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "stock": 5}]`. 최근에 올린 상품이 앞에 온다. `stock`은 모든 옵션의 재고를 더한 것이다
+- 실패: 401, 403 기업이 아닐 때
+
+### POST /api/products : 상품 올리기 (R-801) · 됨
+- 누가: 기업
+- 보내는 것: `multipart/form-data`로 두 칸. `product`는 JSON `{"name": "패딩", "price": 90000, "stock": 5, "material": "오리털", "care": null, "sizeGuide": null}`, `image`는 1MB까지의 JPEG 사진이다. 화면은 고른 사진을 긴 쪽 1200px의 JPEG로 줄여 보낸다
+- `material`, `care`, `sizeGuide`는 비워도 된다
+- 성공: 201 `GET /api/products/mine`의 상품 하나와 같은 답
+- 실패: 400 `VALIDATION_ERROR` 이름, 사진, 가격, 재고가 없거나 잘못됐을 때, JPEG가 아니거나 너무 클 때. 401, 403 기업이 아닐 때, 503 `IMAGE_UNAVAILABLE` 사진을 저장하지 못했을 때
+- 두 번 눌렀을 때: 화면이 버튼을 잠근다. 서버는 막지 않아서 같은 요청이 두 번 오면 상품도 두 개 생긴다
+
+### GET /api/products/images/{id} : 상품 사진 보기 (R-801) · 됨
+- 누가: 누구나. 상품의 `imageUrl`이 이 주소다
+- 성공: 200 JPEG 사진. 봉투에 담지 않는다. 사진은 바뀌지 않아서 브라우저가 1년 동안 다시 받지 않는다
+- 실패: 404 `NOT_FOUND`, 503 `IMAGE_UNAVAILABLE`
 
 ### POST /api/orders : 주문하기 (R-803, R-805, R-808) · 초안 (플로우 4)
 - 누가: 로그인한 소비자

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { logout, type Role } from "../api/auth";
 import { useMember } from "../auth/member";
 import { Button, LinkButton } from "../ui/parts";
-import { Link } from "./router";
+import { Link } from "react-router";
 
 /** 역할마다 보이는 메뉴. 숨기는 것은 안내일 뿐이고 막는 것은 서버가 한다. */
 const MENU: Record<Role, [string, string][]> = {
@@ -18,13 +18,19 @@ const MENU: Record<Role, [string, string][]> = {
 export function Header() {
   const member = useMember();
   const [leaving, setLeaving] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const leave = () => {
     setLeaving(true);
-    // 내 주문 같은 것이 화면에 남지 않고 웹소켓도 새로 잇도록 처음부터 연다. 실패했으면 로그인한 채로 다시 열린다.
-    logout()
-      .catch(() => {})
-      .finally(() => location.reload());
+    setFailed(false);
+    logout().then(
+      // 내 주문 같은 것이 화면에 남지 않고 웹소켓도 새로 잇도록 처음부터 연다.
+      () => location.reload(),
+      () => {
+        setFailed(true);
+        setLeaving(false);
+      },
+    );
   };
 
   return (
@@ -47,6 +53,11 @@ export function Header() {
               로그아웃
             </Button>
           </>
+        )}
+        {failed && (
+          <p role="alert" className="w-full text-right text-sm text-red-700">
+            로그아웃하지 못했어요. 다시 눌러 주세요.
+          </p>
         )}
       </div>
     </header>

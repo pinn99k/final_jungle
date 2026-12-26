@@ -61,8 +61,11 @@ export function openRealtime(
     },
     onStompError: ({ headers }) => {
       console.error("실시간 연결 거부:", headers.message);
-      // 볼 수 없는 주소를 요청한 것이라 다시 이어도 또 거부된다.
-      if (headers.message === "FORBIDDEN") void client.deactivate();
+      // 이어진 뒤의 거부는 볼 수 없는 주소를 요청한 것이라 다시 이어도 또 거부된다. 잇는 중의 거부는 토큰을 못 받았거나
+      // 그사이 다른 탭의 로그인으로 바뀐 것이라, 토큰을 새로 읽어 다시 이으면 풀린다.
+      if (client.connected && headers.message === "FORBIDDEN") {
+        void client.deactivate();
+      }
     },
   });
   client.activate();

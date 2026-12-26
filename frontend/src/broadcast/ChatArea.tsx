@@ -1,6 +1,6 @@
 import { type FC, type FormEvent, useLayoutEffect, useRef } from "react";
+import { Link } from "react-router";
 import type { Broadcast } from "../api/broadcasts";
-import { Link } from "../app/router";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
 import { elapsed } from "../ui/format";
