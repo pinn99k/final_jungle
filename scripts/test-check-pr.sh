@@ -8,6 +8,7 @@ cd "$repo"
 git init -q
 git config user.name test
 git config user.email test@example.com
+git config diff.renames true
 mkdir -p docs infra backend/src/test backend/src/main/order backend/src/main/resources ai-engine/tests frontend/src
 cat > docs/test-scenarios.md <<'DOC'
 ```text
@@ -25,6 +26,7 @@ cat > docs/test-scenarios.md <<'DOC'
 DOC
 echo '@DisplayName("T-01 재고") // T-020, GPT-02' > backend/src/test/OrderTest.java
 echo 'T-02' > frontend/src/App.tsx
+echo 'FROM scratch' > backend/Dockerfile
 git add .
 git commit -qm base
 base=$(git rev-parse HEAD)
@@ -46,6 +48,12 @@ passed() { run "$1" "$2" || { echo "통과해야 하는데 막혔습니다: $out
 # GitHub 화면에서 쓴 본문은 줄 끝에 \r이 붙어 온다
 windows() { awk '{ printf "%s\r\n", $0 }'; }
 body() { printf '## 어떻게 확인했나\n%s\n\n## 사람이 직접 눌러 본 것\n%s\n\n## 리뷰어가 볼 곳\n끝\n' "$1" "$2"; }
+
+git mv backend/Dockerfile backend/Dockerfile.prod
+git commit -qm rename
+blocked '바뀌었습니다' 'fix: 설정' "$(body '' '')"
+blocked '바뀌었습니다' 'fix: 설정' "$(body '' 'Docker 빌드: 안 돌림, 환경 미구성')"
+passed 'fix: 설정' "$(body '' '담당자가 docker build -f backend/Dockerfile.prod backend 실행, 성공')"
 
 change frontend/src/App.tsx
 passed 'feat: 재고' "$(body 'T-01 통과' '')"
@@ -77,7 +85,8 @@ blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03, T-04' '- T-03:
 - T-04: 두 방송 소리가 안 섞임')"
 blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03' '손을 들자 넘어감')"
 blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03' 'T-030: 손을 들자 넘어감')"
-for none in 'T-03' 'T-03 안 돌림' '- T-03: 안 돌림 (기기 없음)' '- **T-03 손동작 · 수동** 안 돌림' 'T-03: 안 돌림, 기기가 없어서' 'T-03 해당 없음' 'T-03
+for none in 'T-03' 'T-03 안 돌림' '- T-03: 안 돌림 (기기 없음)' '- **T-03 손동작 · 수동** 안 돌림' \
+  '- **T-03 손동작 · 수동** 안 돌림, 기기가 없어서' 'T-03: 안 돌림, 기기가 없어서' 'T-03 해당 없음' 'T-03
 - 안 돌림'; do
   blocked 'T-03: 손으로' 'feat: 손동작' "$(body 'T-03' "$none")"
 done

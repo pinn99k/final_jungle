@@ -7,7 +7,8 @@ LC_ALL=C; export LC_ALL
 fail=0
 bad() { printf '✗ %s\n' "$1"; fail=1; }
 
-changed=$(git diff --name-only "$1"...HEAD) || exit 1
+# 이름이 바뀐 파일은 이전 경로도 검사해야 운영 설정이 사라진 경우를 잡을 수 있다.
+changed=$(git diff --no-renames --name-only "$1"...HEAD) || exit 1
 
 # 양식의 안내 주석(<!-- -->)을 빼고, 제목이 $1인 칸의 글만 꺼낸다
 section() {
@@ -36,7 +37,9 @@ written=$(section "사람이 직접 눌러 본 것")
 # 번호를 뗀 뒤 결과라고 할 글만 남긴다. 비워 둔 것과 같은 말, AI 도구가 본문 끝에 붙이는 서명은 뺀다.
 results() {
   sed -E 's/(^|[^A-Za-z0-9])T-[0-9]+/\1/g' |
-    grep -vE '^[-*.,:()[:space:]]*((없음|해당 없음|안 함|안 돌림)([-[:space:].,:(]|$)|$)|안 돌림[*.)[:space:]]*$|Generated (with|by)|^https://claude\.ai/'
+    grep -vE -e '^[-*.,:()[:space:]]*((없음|해당 없음|안 함|안 돌림)([-[:space:].,:(]|$)|$)' \
+      -e '안 돌림[*.)[:space:]]*(,|$)' \
+      -e 'Generated (with|by)|^https://claude\.ai/'
 }
 # $1번 결과: 그 번호가 나온 줄부터 다른 번호만 나오는 줄 앞까지
 result_of() {
