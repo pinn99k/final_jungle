@@ -62,7 +62,7 @@ class AdminBroadcastTest {
     }
 
     @Test
-    @DisplayName("T-70 운영자가 이유를 적어 끝내면 목록에서 빠지고, 보던 사람에게 한 번 알리고, 영상도 끊긴다")
+    @DisplayName("T-80 운영자가 이유를 적어 끝내면 목록에서 빠지고, 보던 사람에게 한 번 알리고, 영상도 끊긴다")
     void ends() throws Exception {
         long id = live();
         BlockingQueue<JsonNode> viewer = Browser.visit(port).connect().listenBroadcast(id);
@@ -102,7 +102,7 @@ class AdminBroadcastTest {
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", "  \n\t ", "201"})
-    @DisplayName("T-70 이유가 비었거나 200자를 넘으면 끝나지 않는다")
+    @DisplayName("T-80 이유가 비었거나 200자를 넘으면 끝나지 않는다")
     void needsNote(String note) {
         long id = live();
 
@@ -114,7 +114,7 @@ class AdminBroadcastTest {
     }
 
     @Test
-    @DisplayName("T-70 200자는 앞뒤 빈칸을 지우고 센다")
+    @DisplayName("T-80 200자는 앞뒤 빈칸을 지우고 센다")
     void countsWithoutBlanks() {
         long id = live();
 
@@ -124,7 +124,7 @@ class AdminBroadcastTest {
     }
 
     @Test
-    @DisplayName("T-70 없는 방송은 404, 켠 적 없는 방송은 409이고 그대로다")
+    @DisplayName("T-80 없는 방송은 404, 켠 적 없는 방송은 409이고 그대로다")
     void onlyLive() {
         long scheduled = fixtures.scheduledBroadcast(companyId, hostId, now).getId();
 
@@ -138,7 +138,7 @@ class AdminBroadcastTest {
     }
 
     @Test
-    @DisplayName("T-70 이유를 저장하지 못하면 방송도 끝나지 않고 소식도 가지 않는다")
+    @DisplayName("T-80 이유를 저장하지 못하면 방송도 끝나지 않고 소식도 가지 않는다")
     void allOrNothing() throws Exception {
         long id = live();
         BlockingQueue<JsonNode> viewer = Browser.visit(port).connect().listenBroadcast(id);
@@ -153,7 +153,7 @@ class AdminBroadcastTest {
     }
 
     @Test
-    @DisplayName("T-71 먼저 끝낸 쪽의 결과가 남고, 늦은 운영자는 이유가 저장되지 않은 것을 안다")
+    @DisplayName("T-81 먼저 끝낸 쪽의 결과가 남고, 늦은 운영자는 이유가 저장되지 않은 것을 안다")
     void firstOneWins() {
         long byHost = live();
         assertThat(endAsHost(byHost).status()).isEqualTo(200);
@@ -172,7 +172,7 @@ class AdminBroadcastTest {
     }
 
     @Test
-    @DisplayName("T-71 쇼호스트와 운영자들이 한꺼번에 끝내도 한 번만 끝나고, 이긴 쪽의 이유만 남는다")
+    @DisplayName("T-81 쇼호스트와 운영자들이 한꺼번에 끝내도 한 번만 끝나고, 이긴 쪽의 이유만 남는다")
     void endsOnce() throws Exception {
         for (int round = 0; round < 5; round++) {
             long id = live();
@@ -204,7 +204,7 @@ class AdminBroadcastTest {
     }
 
     @Test
-    @DisplayName("T-72 운영자가 아니면 방송을 끝내거나 끝난 방송 목록을 볼 수 없다")
+    @DisplayName("T-82 운영자가 아니면 방송을 끝내거나 끝난 방송 목록을 볼 수 없다")
     void onlyOperators() {
         long id = live();
         assertThat(Browser.visit(port).get(ENDED).status()).isEqualTo(401);
@@ -220,7 +220,7 @@ class AdminBroadcastTest {
     }
 
     @Test
-    @DisplayName("T-73 끝난 이유는 진행한 쇼호스트와 맡긴 기업의 내 방송에만 나온다")
+    @DisplayName("T-83 끝난 이유는 진행한 쇼호스트와 맡긴 기업의 내 방송에만 나온다")
     void onlyTheirNote() {
         long stopped = live();
         String endedAt = end(operator, stopped, NOTE).data().path("endedAt").asText();
@@ -247,7 +247,7 @@ class AdminBroadcastTest {
     }
 
     @Test
-    @DisplayName("T-73 기업이 직접 켠 방송을 끝내면 그 기업만 이유를 본다")
+    @DisplayName("T-83 기업이 직접 켠 방송을 끝내면 그 기업만 이유를 본다")
     void companyRunsItself() {
         long id = live(companyId);
 
@@ -261,7 +261,7 @@ class AdminBroadcastTest {
     }
 
     @Test
-    @DisplayName("T-74 운영자는 최근에 끝난 방송 20개와 어떻게 끝났는지를 본다")
+    @DisplayName("T-84 운영자는 최근에 끝난 방송 20개와 어떻게 끝났는지를 본다")
     void seesRecentlyEnded() {
         List<Long> ids =
                 LongStream.range(0, 21).mapToObj(i -> ended(now.plusMillis(i), "HOST")).toList();

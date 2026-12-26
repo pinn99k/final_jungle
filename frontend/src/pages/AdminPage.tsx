@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { EndForm } from "../admin/EndForm";
-import type { EndedBroadcast } from "../api/admin";
+import type { EndedBroadcast, EndedBroadcasts } from "../api/admin";
 import type { EndReason, LiveBroadcast } from "../api/broadcasts";
 import { endedBroadcastsQuery, liveBroadcastsQuery } from "../api/queries";
 import { RoleOnly } from "../auth/RoleOnly";
@@ -102,13 +102,30 @@ function Ended() {
         끝난 방송
       </h2>
       <Loading query={query} />
-      {query.data?.length === 0 && <Notice>끝난 방송이 없어요.</Notice>}
-      <ul className="grid gap-2">
-        {query.data?.map((broadcast) => (
-          <EndedItem key={broadcast.id} broadcast={broadcast} />
-        ))}
-      </ul>
+      {query.data && <EndedList ended={query.data} />}
     </section>
+  );
+}
+
+function EndedList({ ended }: { ended: EndedBroadcasts }) {
+  if (ended === "UNAUTHORIZED") {
+    return (
+      <>
+        <Notice>로그인해야 볼 수 있어요.</Notice>
+        <LinkButton to="/login">로그인</LinkButton>
+      </>
+    );
+  }
+  if (ended === "FORBIDDEN") {
+    return <Notice>운영자만 볼 수 있는 화면이에요.</Notice>;
+  }
+  if (ended.length === 0) return <Notice>끝난 방송이 없어요.</Notice>;
+  return (
+    <ul className="grid gap-2">
+      {ended.map((broadcast) => (
+        <EndedItem key={broadcast.id} broadcast={broadcast} />
+      ))}
+    </ul>
   );
 }
 
