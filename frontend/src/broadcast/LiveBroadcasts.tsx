@@ -18,6 +18,7 @@ export function LiveBroadcasts() {
     // 가려 둔 동안에는 묻지 않고, 다시 보는 순간 바로 읽는다.
     refetchInterval: REFRESH_MS,
     refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
 
   return (

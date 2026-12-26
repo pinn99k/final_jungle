@@ -21,6 +21,7 @@ export const queryClient = new QueryClient({
       retry: (failed, { code }) => failed < 1 && TEMPORARY.includes(code),
       // 방송 중인 화면이 저절로 다시 읽다가 바뀌지 않게 한다. 필요한 화면에서만 켠다.
       refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
       // 기본값은 인터넷이 끊기면 오류 없이 기다리기만 해서 "불러오는 중"에 멈춘다.
       networkMode: "always",
     },
