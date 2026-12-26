@@ -9,6 +9,7 @@ import org.springframework.messaging.Message;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.web.socket.messaging.StompSubProtocolErrorHandler;
 
 /** 거부 이유를 REST와 같은 에러 코드로 알린다. 서버 안쪽 오류 문구는 내보내지 않는다. ERROR를 보내면 연결도 닫힌다. */
@@ -22,6 +23,7 @@ class StompErrorHandler extends StompSubProtocolErrorHandler {
         ErrorCode code =
                 switch (NestedExceptionUtils.getMostSpecificCause(ex)) {
                     case BusinessException business -> business.errorCode();
+                    case CsrfException csrf -> ErrorCode.FORBIDDEN;
                     default -> ErrorCode.INTERNAL_ERROR;
                 };
         if (code == ErrorCode.INTERNAL_ERROR) {
