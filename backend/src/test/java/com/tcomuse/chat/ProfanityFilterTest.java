@@ -31,7 +31,14 @@ class ProfanityFilterTest {
                 "개새끼들",
                 "존나 비싸네",
                 "FUCK you",
-                "tlqkf"
+                "tlqkf",
+                "야이 또라이야",
+                "뒤져라 진짜",
+                "느그애미",
+                "호로새끼네",
+                "짱깨 물건이네",
+                "섹스",
+                "뻐큐"
             })
     void blocks(String text) {
         assertThat(filter.matches(text)).isTrue();
@@ -62,7 +69,23 @@ class ProfanityFilterTest {
                 "ㅋㅋㅋㅋㅋ",
                 "👍👍",
                 "100",
-                "18000원 맞아요?"
+                "18000원 맞아요?",
+                "저녁8시발송 맞나요",
+                "보지도 않고 샀어요",
+                "가방 뒤져 봤어요",
+                "바지가 자지러지게 편해요",
+                "돌아이 선물로 좋아요?",
+                "등신대 받을 수 있나요",
+                "유니섹스 맞아요?",
+                "브랄렛 있어요?",
+                "몇 조까지 있어요?",
+                "건강간식 추천해 주세요",
+                "휴지롤 몇 개예요?",
+                "슈발베 타이어 있나요",
+                "5개년 계획표인가요",
+                "이 색 미쳤네요",
+                "흰색이라 금방 더럽네요",
+                "이 제품은 개쓰레기예요"
             })
     void allows(String text) {
         assertThat(filter.matches(text)).isFalse();
