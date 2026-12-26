@@ -1,16 +1,25 @@
 package com.tcomuse.broadcast;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 
 public interface BroadcastRepository extends JpaRepository<Broadcast, Long> {
 
-    /** 맡은 쇼호스트가 켜고 끌 때 쓴다. 버튼을 두 번 눌러도 차례로 처리되게 그 줄을 잠근다. */
+    /** 진행하는 사람이 켜고 끌 때 쓴다. 버튼을 두 번 눌러도 차례로 처리되게 그 줄을 잠근다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Broadcast> findWithLockByIdAndHostId(long id, long hostId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Broadcast> findWithLockById(long id);
+
+    /** 이때나 그 전에 켜서 아직 방송 중인 것. */
+    @Query("SELECT b.id FROM Broadcast b WHERE b.status = LIVE AND b.startedAt <= :at")
+    List<Long> findIdsLiveSince(Instant at);
 
     Optional<Broadcast> findByIdAndHostId(long id, long hostId);
 

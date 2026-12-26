@@ -150,7 +150,7 @@ class ChatTest {
     }
 
     @Test
-    @DisplayName("T-41 욕설이 든 글은 저장되지 않고 막은 사실만 남으며, 쓴 사람에게만 까닭을 알린다")
+    @DisplayName("T-44 욕설이 든 글은 저장되지 않고 막은 사실만 남으며, 쓴 사람에게만 까닭을 알린다")
     void profanity() throws Exception {
         LiveSocket writer = buyer.connect();
         var notices = writer.listen("/user/queue/notices");

@@ -9,7 +9,7 @@ class ProfanityFilterTest {
 
     private final ProfanityFilter filter = new ProfanityFilter();
 
-    @ParameterizedTest(name = "T-41 막는다: {0}")
+    @ParameterizedTest(name = "T-44 막는다: {0}")
     @ValueSource(
             strings = {
                 "시발",

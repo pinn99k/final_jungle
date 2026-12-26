@@ -3,6 +3,7 @@ package com.tcomuse.broadcast;
 import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.global.response.ApiResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -63,6 +64,14 @@ class BroadcastController {
     @PostMapping("/{id}/start")
     ApiResponse<BroadcastHostService.Started> start(@PathVariable long id, CurrentMember me) {
         return ApiResponse.ok(hostService.start(id, me.id()));
+    }
+
+    record Introduction(@NotNull Long productId) {}
+
+    @PostMapping("/{id}/current-product")
+    ApiResponse<CurrentProduct> introduce(
+            @PathVariable long id, @Valid @RequestBody Introduction request, CurrentMember me) {
+        return ApiResponse.ok(hostService.introduce(id, me.id(), request.productId()));
     }
 
     @PostMapping("/{id}/end")

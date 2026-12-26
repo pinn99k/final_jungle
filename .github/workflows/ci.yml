@@ -37,7 +37,7 @@ jobs:
             echo "infra=$(has infra '^(infra/|\.github/workflows/(ci|deploy)\.yml)')"
           } >> "$GITHUB_OUTPUT"
 
-  # 문서 8종 밖의 문서와 새 폴더를 막는다. 어떤 파일을 고친 PR이든 돈다.
+  # 문서 9종 밖의 문서와 새 폴더를 막는다. 어떤 파일을 고친 PR이든 돈다.
   docs:
     runs-on: ubuntu-latest
     steps:

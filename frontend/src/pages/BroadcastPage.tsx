@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import type { Broadcast } from "../api/broadcasts";
+import { useRef, useState } from "react";
+import { fetchScene, type Broadcast, type Scene } from "../api/broadcasts";
 import { broadcastQuery } from "../api/queries";
 import { ChatArea } from "../broadcast/ChatArea";
 import { ProductArea } from "../broadcast/ProductArea";
+import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { VideoArea } from "../broadcast/VideoArea";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
@@ -13,10 +14,16 @@ import { Notice, PageTitle } from "../ui/parts";
 function latest(
   loaded: Broadcast,
   started: Pick<Broadcast, "startedAt" | "playbackUrl"> | undefined,
-  ended: boolean,
+  ended: Pick<Broadcast, "endReason"> | undefined,
 ): Broadcast {
   if (ended || loaded.status === "ENDED") {
-    return { ...loaded, status: "ENDED", playbackUrl: null };
+    return {
+      ...loaded,
+      status: "ENDED",
+      endReason: ended?.endReason ?? loaded.endReason,
+      endsAt: null,
+      playbackUrl: null,
+    };
   }
   if (!started || loaded.playbackUrl) return loaded;
   return { ...loaded, ...started, status: "LIVE" };
@@ -34,8 +41,25 @@ export function BroadcastPage({ id }: { id: number }) {
     useState<Pick<Broadcast, "startedAt" | "playbackUrl">>();
   useNews(live, "BROADCAST_STARTED", setStarted);
   // 끝난 방송은 다시 켜지지 않는다. 모두가 한꺼번에 다시 읽지 않게 소식만으로 바꾼다.
-  const [ended, setEnded] = useState(false);
-  useNews(live, "BROADCAST_ENDED", () => setEnded(true));
+  const [ended, setEnded] = useState<Pick<Broadcast, "endReason">>();
+  useNews(live, "BROADCAST_ENDED", setEnded);
+  const { current, introduced } = useCurrentProduct(loaded, live);
+  const [scene, setScene] = useState<Scene>();
+  // 장면을 여는 요청이 늦게 돌아와도 마지막에 누른 버튼이 우선한다.
+  const sceneRequest = useRef(0);
+  const openScene = async (productId: number) => {
+    const request = ++sceneRequest.current;
+    try {
+      const next = await fetchScene(id, productId);
+      if (request === sceneRequest.current) setScene(next);
+    } catch (error) {
+      if (request === sceneRequest.current) throw error;
+    }
+  };
+  const backToLive = () => {
+    sceneRequest.current++;
+    setScene(undefined);
+  };
   const broadcast = loaded && latest(loaded, started, ended);
 
   if (!broadcast) {
@@ -52,9 +76,23 @@ export function BroadcastPage({ id }: { id: number }) {
         </p>
       )}
       <div className="grid gap-4 md:grid-cols-2">
-        <VideoArea broadcast={broadcast} />
+        <VideoArea
+          broadcast={broadcast}
+          // 끝난 방송에서는 끝났다는 안내가 먼저다.
+          scene={broadcast.status === "LIVE" ? scene : undefined}
+          onBackToLive={backToLive}
+          onSceneEnd={(finished) =>
+            setScene((current) => (current === finished ? undefined : current))
+          }
+        />
         <div>
-          <ProductArea broadcast={broadcast} live={live} />
+          <ProductArea
+            broadcast={broadcast}
+            current={current}
+            introduced={introduced}
+            scene={scene}
+            onOpenScene={openScene}
+          />
           <ChatArea broadcast={broadcast} live={live} />
         </div>
       </div>
