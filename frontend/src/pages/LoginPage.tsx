@@ -1,10 +1,8 @@
 import { type FormEvent, useState } from "react";
 import { login } from "../api/auth";
 import type { ApiError } from "../api/client";
+import { INPUT } from "../ui/input";
 import { Button, PageTitle } from "../ui/parts";
-
-const INPUT =
-  "mt-1 block min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3 text-base";
 
 export function LoginPage() {
   const [email, setEmail] = useState("");

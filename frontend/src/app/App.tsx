@@ -7,9 +7,11 @@ import {
 } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { AdminPage } from "../pages/AdminPage";
+import { BookingPage } from "../pages/BookingPage";
 import { BroadcastPage } from "../pages/BroadcastPage";
 import { HomePage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
+import { NewProductPage } from "../pages/NewProductPage";
 import { OrdersPage } from "../pages/OrdersPage";
 import { ProductsPage } from "../pages/ProductsPage";
 import { ReportPage } from "../pages/ReportPage";
@@ -33,8 +35,10 @@ const router = createBrowserRouter([
       { path: "/broadcasts/:id/report", element: <ById page={ReportPage} /> },
       { path: "/orders", element: <OrdersPage /> },
       { path: "/studio", element: <StudioPage /> },
+      { path: "/studio/new", element: <BookingPage /> },
       { path: "/studio/:id", element: <ById page={StudioBroadcastPage} /> },
       { path: "/products", element: <ProductsPage /> },
+      { path: "/products/new", element: <NewProductPage /> },
       { path: "/admin", element: <AdminPage /> },
       { path: "*", element: <NotFound /> },
     ],
