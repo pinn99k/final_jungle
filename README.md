@@ -65,6 +65,8 @@ docker compose -f infra/docker-compose.yml up -d
 | 되어야 하는 장면과 예외 | [테스트 시나리오](docs/test-scenarios.md) |
 | 일하는 순서와 규칙 (AI와 사람) | [AGENTS.md](AGENTS.md) |
 
+발표, 포스터, 멘토링 같은 정글 과제 안내는 [가이드](가이드) 폴더에 원문 그대로 있습니다.
+
 할 일과 진행 상황은 [이슈 #127](https://github.com/pinn99k/final_jungle/issues/127)과 [프로젝트 보드](https://github.com/users/pinn99k/projects/13)에 있습니다.
 
 ## 4. 팀
