@@ -1,0 +1,73 @@
+import { useCallback, useEffect, useState } from "react";
+
+export type Camera =
+  | { state: "asking" }
+  /** micOn이 거짓이면 컴퓨터에서 마이크를 꺼 둔 것이다. */
+  | { state: "on"; stream: MediaStream; micOn: boolean }
+  /** help는 고치는 방법. */
+  | { state: "off"; help: string };
+
+const HELP: Record<string, string> = {
+  NotAllowedError:
+    "카메라와 마이크를 쓸 수 없어요. 주소창 옆의 설정에서 둘 다 허용한 뒤 다시 확인해 주세요.",
+  NotFoundError:
+    "카메라나 마이크를 찾지 못했어요. 연결한 뒤 다시 확인해 주세요.",
+  NotReadableError:
+    "다른 프로그램이 카메라나 마이크를 쓰고 있어요. 그 프로그램을 끈 뒤 다시 확인해 주세요.",
+};
+const UNKNOWN =
+  "카메라와 마이크를 켜지 못했어요. 연결을 확인한 뒤 다시 확인해 주세요.";
+const LOST = "카메라나 마이크가 끊겼어요. 다시 연결한 뒤 다시 확인해 주세요.";
+
+/** 화면을 여는 동안 카메라와 마이크를 켠다. 떠나면 끈다. */
+export function useCamera(): [Camera, () => void] {
+  const [camera, setCamera] = useState<Camera>({ state: "asking" });
+  const [round, setRound] = useState(0);
+
+  useEffect(() => {
+    let left = false;
+    let stream: MediaStream | undefined;
+    const close = () => stream?.getTracks().forEach((track) => track.stop());
+
+    openCamera().then(
+      (opened) => {
+        stream = opened;
+        // 허용을 기다리는 사이에 떠났으면 카메라가 켜진 채로 남지 않게 한다.
+        if (left) return close();
+        const mic = opened.getAudioTracks()[0];
+        const show = () =>
+          setCamera({ state: "on", stream: opened, micOn: !mic.muted });
+        mic.onmute = show;
+        mic.onunmute = show;
+        opened.getTracks().forEach((track) => {
+          track.onended = () => {
+            close();
+            setCamera({ state: "off", help: LOST });
+          };
+        });
+        show();
+      },
+      (error: Error) => {
+        console.error("카메라를 켜지 못함:", error.name);
+        if (!left) {
+          setCamera({ state: "off", help: HELP[error.name] ?? UNKNOWN });
+        }
+      },
+    );
+    return () => {
+      left = true;
+      close();
+    };
+  }, [round]);
+
+  const retry = useCallback(() => {
+    setCamera({ state: "asking" });
+    setRound((value) => value + 1);
+  }, []);
+  return [camera, retry];
+}
+
+// https나 localhost가 아니면 mediaDevices가 없다. 그때도 실패한 약속으로 돌려준다.
+async function openCamera() {
+  return navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+}

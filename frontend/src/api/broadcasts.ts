@@ -1,4 +1,4 @@
-import { get } from "./client";
+import { get, post } from "./client";
 
 export type BroadcastStatus = "SCHEDULED" | "LIVE" | "ENDED";
 
@@ -19,6 +19,27 @@ export type LiveBroadcast = {
 };
 
 export const fetchLiveBroadcasts = () => get<LiveBroadcast[]>("/broadcasts");
+
+/** 내가 맡은 방송 하나. 쇼호스트는 진행하는 방송, 기업은 맡긴 방송이다. */
+export type MyBroadcast = {
+  id: number;
+  title: string;
+  status: BroadcastStatus;
+  scheduledAt: string;
+  startedAt: string | null;
+};
+
+export const fetchMyBroadcasts = () => get<MyBroadcast[]>("/broadcasts/mine");
+
+export const startBroadcast = (id: number) =>
+  post<{ status: BroadcastStatus; startedAt: string }>(
+    `/broadcasts/${id}/start`,
+  );
+
+export const endBroadcast = (id: number) =>
+  post<{ status: BroadcastStatus; endedAt: string; endReason: string }>(
+    `/broadcasts/${id}/end`,
+  );
 
 export const fetchBroadcast = (id: number) =>
   get<Broadcast>(`/broadcasts/${id}`);
