@@ -36,3 +36,15 @@ expect_error '끊긴 링크'
 git add scripts/example.sh
 mv scripts/example.sh scripts/renamed.sh
 sh "$checker"
+
+# 가이드/에는 과제 안내 원문만 둔다
+mkdir -p 가이드/하위
+touch '가이드/01 (1W) 주제 선정·기획.md' '가이드/10 (공통) 포트폴리오.md'
+git add 가이드
+sh "$checker"
+for f in '가이드/회의록.md' '가이드/11 새 문서.md' '가이드/하위/01 문서.md' '가이드/01 발표.pdf'; do
+  touch "$f"
+  git add "$f"
+  expect_error "목록에 없는 문서: $f"
+  git rm -q --cached "$f"
+done

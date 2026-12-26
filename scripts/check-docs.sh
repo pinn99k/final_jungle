@@ -4,7 +4,7 @@
 #   sh scripts/check-docs.sh <커밋>     그 커밋 뒤로 바뀐 것을 검사 (CI)
 # 목록은 팀이 합의한 뒤에만 AGENTS.md 3장과 함께 고친다.
 DOCS="README.md docs/requirements.md docs/erd.md docs/api.md docs/architecture.md docs/adr.md docs/test-scenarios.md"
-DIRS=".agents .codex .githooks .github ai-engine backend docs frontend infra scripts"
+DIRS=".agents .codex .githooks .github ai-engine backend docs frontend infra scripts 가이드"
 APPS="backend frontend ai-engine infra"
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
@@ -26,6 +26,8 @@ extra=$(git -c core.quotepath=off ls-files | awk -v docs="$DOCS .github/pull_req
     s = index($0, "/"); dir = substr($0, 1, s - 1)
     if (s && !(dir in top) && !(dir in seen)) { seen[dir] = 1; print "새 폴더: " dir "/" }
     if ($0 in ok || $0 ~ /^\.agents\/skills\//) next
+    # 정글 과제 안내 원문 00~10만 둔다. 폴더를 통째로 열면 다른 문서가 이리로 들어온다
+    if ($0 ~ /^가이드\/(0[0-9]|10) [^\/]*\.md$/) next
     if ($0 ~ /(^|\/)(requirements[^\/]*|robots)\.txt$/ && $0 !~ /^docs\//) next
     if ($0 ~ /^docs\// || tolower($0) ~ /\.(md|mdx|txt|rst|adoc|pdf|docx?|pptx?|xlsx?|hwpx?)$/) print "목록에 없는 문서: " $0
   }')
