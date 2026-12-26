@@ -16,7 +16,7 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
 /**
- * IVS가 비공개 S3 버킷에 쌓는 녹화(docs/adr.md #141). 백엔드는 목록만 읽고, 영상은 시청자가 CloudFront에서 바로 받는다.
+ * IVS가 비공개 S3 버킷에 쌓는 녹화(docs/adr.md #182). 백엔드는 목록만 읽고, 영상은 시청자가 CloudFront에서 바로 받는다.
  *
  * <p>폴더의 모양은 IVS가 정한다: {@code ivs/v1/계정/채널/년/월/일/시/분/녹화/}
  */

@@ -26,6 +26,7 @@
 | `GET /api/auth/me` | 백엔드 | 3장 | 모든 화면 |
 | `GET /api/broadcasts` | 백엔드 | 4장 | 첫 화면 |
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면 |
+| `GET /api/broadcasts/{id}/scenes/{productId}` | 백엔드 | 4장 | 방송 화면의 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면의 채팅 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
@@ -53,6 +54,8 @@
 | 403 | `FORBIDDEN` | 권한이 없다고 알린다 |
 | 404 | `NOT_FOUND` | 없는 화면이라고 알린다. 남의 것을 열어도 이 답이 온다 |
 | 409 | `INVALID_STATE` | 그사이 바뀐 것을 다시 읽어 보여 준다 |
+| 409 | `NOT_INTRODUCED` | '아직 소개 전'이라고 알린다 |
+| 409 | `SCENE_NOT_READY` | '잠시 뒤에 볼 수 있어요'라고 알린다 |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | 새 번호로 다시 보낸다 |
 | 503 | `VIDEO_UNAVAILABLE` | 영상을 준비하지 못했다고 알리고 다시 누르게 한다 |
 | 503 | `IMAGE_UNAVAILABLE` | 사진을 저장하지 못했다고 알리고 다시 누르게 한다 |
@@ -144,11 +147,11 @@
 {
   "id": 1, "title": "겨울 방송", "status": "LIVE", "hostNickname": "수아", "companyNickname": "포근상점",
   "startedAt": "2026-12-26T11:00:00Z", "endedAt": null, "endReason": null,
-  "playbackUrl": "https://....m3u8",
+  "playbackUrl": "https://....m3u8", "recorded": true,
   "current": {"productId": 2, "eventId": 57, "offsetMs": 200000},
   "products": [
     {"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000,
-     "material": "오리털", "care": null, "sizeGuide": null,
+     "material": "오리털", "care": null, "sizeGuide": null, "introduced": true,
      "options": [{"id": 2, "color": null, "size": null, "stock": 5}]}
   ]
 }
@@ -158,6 +161,7 @@
 - `companyNickname`은 상품을 파는 기업이다
 - `playbackUrl`은 IVS 플레이어로 틀 주소다. 방송 중이 아니거나 영상 없이 켠 방송이면 `null`이다
 - `current`는 아직 소개한 상품이 없으면 `null`이다
+- `recorded`는 이 서버가 방송을 녹화하는지, `introduced`는 한 번이라도 소개한 상품인지다. 둘 다 참일 때 '설명 장면 보기'를 보인다
 - 색과 크기를 만들기 전에는 `options`가 늘 하나이고 `color`와 `size`가 `null`이다. 화면은 하나뿐이면 고르는 칸을 보이지 않는다
 - 실패: 404 `NOT_FOUND`
 
@@ -190,6 +194,12 @@
 - 누가: 이 방송을 진행하는 쇼호스트나 기업
 - 성공: 200 `{"status": "ENDED", "endedAt": "...", "endReason": "HOST"}`. 이미 끝났으면 처음 끝난 때를 준다. 보던 모두에게 `BROADCAST_ENDED`가 한 번 간다
 - 실패: 401, 403 쇼호스트도 기업도 아닐 때, 404 진행하지 않는 방송, 409 `INVALID_STATE` 켠 적 없는 방송
+
+### GET /api/broadcasts/{id}/scenes/{productId} : 놓친 설명 장면 찾기 (R-201, R-203) · 됨
+- 누가: 누구나. 방송 중에만 된다
+- 성공: 200 `{"productId": 2, "offsetMs": 200000, "url": "/api/broadcasts/1/scenes/2/playlist.m3u8"}`. 여러 번 소개했으면 가장 길게 소개한 장면이다
+- `url`은 IVS 플레이어로 틀 재생 목록이다. 봉투에 담지 않고 HLS(영상을 조각내 보내는 형식) 그대로 온다. 영상 조각은 CloudFront의 주소다
+- 실패: 404 `NOT_FOUND` 없는 방송이거나 이 방송에 없는 상품, 409 `NOT_INTRODUCED` 소개하지 않은 상품, 409 `SCENE_NOT_READY` 아직 6초도 녹화되지 않았거나 녹화가 없을 때, 409 `INVALID_STATE` 방송 중이 아닐 때, 503 `VIDEO_UNAVAILABLE` S3가 답하지 않을 때
 
 ### GET /api/broadcasts/{id}/chats : 채팅 읽기 (R-704) · 됨
 - 누가: 누구나. 끝난 방송의 채팅도 읽는다

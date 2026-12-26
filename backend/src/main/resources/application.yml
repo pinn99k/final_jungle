@@ -75,7 +75,7 @@ app:
     region: ${AWS_REGION:ap-northeast-2}
     # BASIC은 받은 화질 그대로 보내고 싸다. STANDARD는 화질을 여러 개로 나눠 주지만 보내는 요금이 10배다
     channel-type: ${IVS_CHANNEL_TYPE:BASIC}
-    # 셋 다 있어야 녹화하고 지난 설명 장면을 보여 준다. 녹화를 지우는 날은 버킷의 수명 주기 규칙이 정한다
+    # 셋 다 있어야 녹화하고 지난 설명 장면을 보여 준다. 녹화를 지우는 날은 버킷의 수명 주기 규칙이 정한다 (docs/adr.md #182)
     recording:
       configuration-arn: ${IVS_RECORDING_ARN:}
       bucket: ${RECORDING_BUCKET:}
