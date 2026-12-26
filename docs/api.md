@@ -27,6 +27,7 @@
 | `GET /api/broadcasts` | 백엔드 | 4장 | 첫 화면 |
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면 |
 | `GET /api/broadcasts/{id}/scenes/{productId}` | 백엔드 | 4장 | 방송 화면의 설명 장면 보기 |
+| `GET /api/broadcasts/{id}/report` | 백엔드 | 4장 | 방송 리포트 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면의 채팅 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
@@ -207,10 +208,14 @@
 - 실패: 404 `NOT_FOUND`
 - 쓰는 것은 웹소켓으로 한다(6장)
 
-### GET /api/broadcasts/{id}/report : 리포트 숫자 보기 (R-601, R-603) · 초안 (플로우 6)
-- 누가: 이 방송의 기업과 쇼호스트, 운영자
-- 성공: 200 `{"visitorCount": 1, "orderCount": 1, "salesAmount": 90000, "endReason": "HOST"}`
-- 실패: 404 자기 방송이 아닐 때
+### GET /api/broadcasts/{id}/report : 리포트 숫자 보기 (R-601, R-603) · 됨
+- 누가: 끝난 방송의 기업과 담당 쇼호스트, 운영자. 운영자는 모든 방송의 리포트를 읽는다
+- 성공: 200 `{"visitorCount": 3, "orderCount": 1, "salesAmount": 90000, "endReason": "HOST"}`
+- 입장: [방송 기록](erd.md)의 `ENTERED`를 센다. 익명도 포함한다. 입장 기록이 한 줄도 없으면 `visitorCount`는 `null`이고 화면은 '기록 없음'을 보여 준다
+- 구매: 이 방송의 주문 수와 주문 금액 합계다. 주문이 없으면 둘 다 0이다. 리포트를 열 때마다 다시 센다
+- 종료 이유: `HOST` 쇼호스트 종료, `OPERATOR` 운영자 종료, `PROFANITY` 위험 발언으로 종료
+- 실패: 401 로그인하지 않았을 때, 403 소비자일 때, 404 없는 방송이나 남의 방송일 때, 409 `INVALID_STATE` 볼 권한이 있는 방송이 아직 끝나지 않았을 때
+- 이번에 제공하는 값은 위 네 가지다. 최고 시청 시각, 상품 누름, 장면 보기, AI 답변, 가린 채팅, 위험 발언은 기록을 연결할 때까지 화면에 '기록 없음'으로 표시한다
 
 ## 5. 상품과 주문
 

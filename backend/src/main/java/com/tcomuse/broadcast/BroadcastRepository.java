@@ -14,6 +14,8 @@ public interface BroadcastRepository extends JpaRepository<Broadcast, Long> {
 
     Optional<Broadcast> findByIdAndHostId(long id, long hostId);
 
+    Optional<Broadcast> findByIdAndCompanyId(long id, long companyId);
+
     List<Broadcast> findByHostId(long hostId);
 
     List<Broadcast> findByCompanyId(long companyId);

@@ -22,16 +22,19 @@ class BroadcastController {
     private final BroadcastHostService hostService;
     private final BroadcastVideoService videoService;
     private final BookingService bookingService;
+    private final BroadcastReportService reports;
 
     BroadcastController(
             BroadcastService service,
             BroadcastHostService hostService,
             BroadcastVideoService videoService,
-            BookingService bookingService) {
+            BookingService bookingService,
+            BroadcastReportService reports) {
         this.service = service;
         this.hostService = hostService;
         this.videoService = videoService;
         this.bookingService = bookingService;
+        this.reports = reports;
     }
 
     @GetMapping
@@ -77,6 +80,11 @@ class BroadcastController {
     @PostMapping("/{id}/end")
     ApiResponse<BroadcastHostService.Ended> end(@PathVariable long id, CurrentMember me) {
         return ApiResponse.ok(hostService.end(id, me.id()));
+    }
+
+    @GetMapping("/{id}/report")
+    ApiResponse<BroadcastReportService.Report> report(@PathVariable long id, CurrentMember me) {
+        return ApiResponse.ok(reports.get(id, me));
     }
 
     @GetMapping("/{id}")

@@ -62,13 +62,20 @@ function MyBroadcasts() {
         <li key={id}>
           {/* 켜고 끄는 것은 진행자만 하므로 맡긴 기업은 시청자 화면으로 간다. */}
           <Link
-            to={member.id === hostId ? `/studio/${id}` : `/broadcasts/${id}`}
+            to={
+              status === "ENDED"
+                ? `/broadcasts/${id}/report`
+                : member.id === hostId
+                  ? `/studio/${id}`
+                  : `/broadcasts/${id}`
+            }
             className="block rounded-lg border border-neutral-200 bg-white p-3 wrap-anywhere"
           >
             <b className="block">{title}</b>
             <span className="text-sm text-neutral-600">
               {STATUS[status]}
               {startedAt && ` · ${koreanTime(startedAt)}`}
+              {status === "ENDED" && " · 리포트 보기"}
             </span>
           </Link>
         </li>

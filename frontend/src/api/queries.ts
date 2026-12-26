@@ -1,6 +1,7 @@
 import { QueryClient, queryOptions } from "@tanstack/react-query";
 import {
   fetchBroadcast,
+  fetchBroadcastReport,
   fetchHosts,
   fetchLiveBroadcasts,
   fetchMyBroadcasts,
@@ -34,6 +35,14 @@ export const broadcastQuery = (id: number) =>
   queryOptions({
     queryKey: ["broadcast", id],
     queryFn: () => fetchBroadcast(id),
+  });
+
+export const broadcastReportQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["broadcastReport", id],
+    queryFn: () => fetchBroadcastReport(id),
+    // 다시 열 때 서버에서 권한과 최신 주문을 확인한다.
+    gcTime: 0,
   });
 
 export const liveBroadcastsQuery = queryOptions({

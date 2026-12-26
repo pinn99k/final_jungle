@@ -1,0 +1,138 @@
+package com.tcomuse.broadcast;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.tcomuse.auth.Role;
+import com.tcomuse.support.Browser;
+import com.tcomuse.support.Browser.Answer;
+import com.tcomuse.support.Fixtures;
+import com.tcomuse.support.IntegrationTest;
+import java.sql.Types;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+@IntegrationTest
+class BroadcastReportTest {
+
+    @LocalServerPort private int port;
+    @Autowired private Fixtures fixtures;
+    @Autowired private BroadcastEventStore events;
+    @Autowired private BroadcastRepository broadcasts;
+    @Autowired private JdbcClient jdbc;
+
+    private long companyId;
+    private long hostId;
+    private long id;
+    private Browser host;
+    private String report;
+
+    @BeforeEach
+    void schedule() {
+        companyId = fixtures.member(Role.COMPANY);
+        hostId = fixtures.member(Role.SHOWHOST);
+        host = Browser.as(port, hostId);
+        id = fixtures.scheduledBroadcast(companyId, hostId, Instant.now()).getId();
+        report = "/api/broadcasts/" + id + "/report";
+    }
+
+    @Test
+    @DisplayName("T-60 입장과 주문을 따로 세고 다른 방송의 주문은 뺀다")
+    void countsOnlyThisBroadcast() {
+        long buyer = fixtures.member(Role.BUYER);
+        long otherId = fixtures.scheduledBroadcast(companyId, hostId, Instant.now()).getId();
+        assertThat(host.post("/api/broadcasts/" + id + "/start").status()).isEqualTo(200);
+        Broadcast broadcast = broadcasts.findById(id).orElseThrow();
+        UUID visitor = UUID.randomUUID();
+        events.entered(broadcast, visitor, buyer, Instant.now());
+        events.entered(broadcast, visitor, buyer, Instant.now());
+        events.entered(broadcast, UUID.randomUUID(), null, Instant.now());
+
+        UUID request = UUID.randomUUID();
+        order(buyer, id, request, 90_000);
+        order(buyer, id, request, 90_000);
+        order(buyer, id, UUID.randomUUID(), 39_000);
+        order(buyer, otherId, UUID.randomUUID(), 15_000);
+        order(buyer, null, UUID.randomUUID(), 10_000);
+        assertThat(host.post("/api/broadcasts/" + id + "/end").status()).isEqualTo(200);
+
+        Answer answer = Browser.as(port, companyId).get(report);
+        assertThat(answer.status()).isEqualTo(200);
+        JsonNode data = answer.data();
+        assertThat(data.size()).isEqualTo(4);
+        assertThat(data.path("visitorCount").asLong()).isEqualTo(2);
+        assertThat(data.path("orderCount").asLong()).isEqualTo(2);
+        assertThat(data.path("salesAmount").asLong()).isEqualTo(129_000);
+        assertThat(data.path("endReason").asText()).isEqualTo("HOST");
+    }
+
+    @Test
+    @DisplayName("T-60 입장 기록이 없으면 인원은 비워 두고 주문이 없으면 0으로 센다")
+    void distinguishesMissingRecordsFromZeroOrders() {
+        host.post("/api/broadcasts/" + id + "/start");
+        host.post("/api/broadcasts/" + id + "/end");
+
+        JsonNode data = host.get(report).data();
+        assertThat(data.path("visitorCount").isNull()).isTrue();
+        assertThat(data.path("orderCount").asLong(-1)).isZero();
+        assertThat(data.path("salesAmount").asLong(-1)).isZero();
+    }
+
+    @Test
+    @DisplayName("T-61 담당 기업과 쇼호스트, 운영자는 방송이 끝난 뒤에만 읽는다")
+    void onlyAfterEnd() {
+        Browser company = Browser.as(port, companyId);
+        Browser admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        for (Browser viewer : new Browser[] {company, host, admin}) {
+            assertThat(viewer.get(report).status()).isEqualTo(409);
+        }
+        host.post("/api/broadcasts/" + id + "/start");
+        for (Browser viewer : new Browser[] {company, host, admin}) {
+            assertThat(viewer.get(report).errorCode()).isEqualTo("INVALID_STATE");
+        }
+        host.post("/api/broadcasts/" + id + "/end");
+        for (Browser viewer : new Browser[] {company, host, admin}) {
+            assertThat(viewer.get(report).status()).isEqualTo(200);
+        }
+    }
+
+    @Test
+    @DisplayName("T-61 남의 방송은 없는 방송과 같고 소비자와 비로그인은 열 수 없다")
+    void deniesOtherViewers() {
+        Browser otherCompany = Browser.as(port, fixtures.member(Role.COMPANY));
+        Browser otherHost = Browser.as(port, fixtures.member(Role.SHOWHOST));
+        assertThat(otherCompany.get(report).status()).isEqualTo(404);
+        assertThat(otherHost.get(report).status()).isEqualTo(404);
+        host.post("/api/broadcasts/" + id + "/start");
+        host.post("/api/broadcasts/" + id + "/end");
+
+        assertThat(Browser.visit(port).get(report).status()).isEqualTo(401);
+        assertThat(Browser.as(port, fixtures.member(Role.BUYER)).get(report).status())
+                .isEqualTo(403);
+        Answer missing = host.get("/api/broadcasts/0/report");
+        assertThat(missing.status()).isEqualTo(404);
+        assertThat(otherCompany.get(report)).isEqualTo(missing);
+        assertThat(otherHost.get(report)).isEqualTo(missing);
+    }
+
+    private void order(long buyer, Long broadcastId, UUID requestId, int total) {
+        jdbc.sql(
+                        """
+                        INSERT INTO orders (buyer_id, broadcast_id, offset_ms, request_id, total_amount, ordered_at)
+                        VALUES (:buyer, :broadcast, :offset, :request, :total, now())
+                        ON CONFLICT (buyer_id, request_id) DO NOTHING
+                        """)
+                .param("buyer", buyer)
+                .param("broadcast", broadcastId, Types.BIGINT)
+                .param("offset", broadcastId == null ? null : 0L, Types.BIGINT)
+                .param("request", requestId)
+                .param("total", total)
+                .update();
+    }
+}

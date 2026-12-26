@@ -29,7 +29,10 @@ export function HostControls({ id, initialStatus }: Props) {
     return (
       <section aria-label="방송 켜기" className="mb-3">
         <p className="mb-3">방송이 끝났어요. 끝난 방송은 다시 켤 수 없어요.</p>
-        <LinkButton to="/studio">내 방송으로</LinkButton>
+        <div className="flex flex-wrap gap-2">
+          <LinkButton to={`/broadcasts/${id}/report`}>리포트 보기</LinkButton>
+          <LinkButton to="/studio">내 방송으로</LinkButton>
+        </div>
       </section>
     );
   }

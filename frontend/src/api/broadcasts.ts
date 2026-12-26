@@ -111,3 +111,13 @@ export const endBroadcast = (id: number) =>
 
 export const fetchBroadcast = (id: number) =>
   get<Broadcast>(`/broadcasts/${id}`);
+
+export type BroadcastReport = {
+  visitorCount: number | null;
+  orderCount: number;
+  salesAmount: number;
+  endReason: "HOST" | "OPERATOR" | "PROFANITY";
+};
+
+export const fetchBroadcastReport = (id: number) =>
+  get<BroadcastReport>(`/broadcasts/${id}/report`);
