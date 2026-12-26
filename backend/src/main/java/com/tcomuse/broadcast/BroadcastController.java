@@ -1,6 +1,7 @@
 package com.tcomuse.broadcast;
 
 import com.tcomuse.global.response.ApiResponse;
+import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -14,6 +15,11 @@ class BroadcastController {
 
     BroadcastController(BroadcastService service) {
         this.service = service;
+    }
+
+    @GetMapping
+    ApiResponse<List<LiveBroadcastResponse>> live() {
+        return ApiResponse.ok(service.live());
     }
 
     @GetMapping("/{id}")

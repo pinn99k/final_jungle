@@ -23,6 +23,7 @@
 | `GET /api/health` | 백엔드 | `{"status":"ok","service":"backend"}` | 로드밸런서, 배포 확인 |
 | `GET /stt-health` | AI 엔진 | `{"status":"ok","service":"ai-engine"}` | 로드밸런서, 배포 확인 |
 | `GET /api/auth/me` | 백엔드 | 3장 | 모든 화면 |
+| `GET /api/broadcasts` | 백엔드 | 4장 | 첫 화면 |
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면 |
 | `/ws` | 백엔드 | 6장 | 방송 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"members": [{"id": 1, "nickname": "수아", "role": "SHOWHOST"}], "broadcastId": 1}` | 고를 수 있는 사람과 시연 방송. 내 컴퓨터에서만 열린다 |
@@ -79,11 +80,12 @@
 
 ## 4. 방송
 
-### GET /api/broadcasts : 방송 중인 방송 목록 (R-105) · 초안 (플로우 1)
+### GET /api/broadcasts : 방송 중인 방송 목록 (R-105) · 됨
 - 누가: 누구나
 - 성공: 200 `[{"id": 1, "title": "겨울 방송", "hostNickname": "수아", "startedAt": "2026-12-26T11:00:00Z", "product": {"name": "패딩", "imageUrl": "...", "price": 90000}}]`
 - 시작 전이거나 끝난 방송은 나오지 않는다. 최근에 켠 방송이 앞에 온다
-- `product`는 지금 소개하는 상품이다. 아직 없으면 목록의 첫 상품이다
+- `product`는 지금 소개하는 상품이다. 아직 없으면 목록의 첫 상품이고, 담은 상품이 없으면 `null`이다
+- 첫 화면은 열려 있는 동안 10초마다 다시 읽는다
 
 ### GET /api/broadcasts/mine : 내가 맡은 방송 목록 (R-601, R-702) · 초안 (플로우 1)
 - 누가: 쇼호스트와 기업. 쇼호스트는 자기가 진행하는 방송, 기업은 자기가 맡긴 방송이 나온다
