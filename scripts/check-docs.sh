@@ -1,9 +1,9 @@
 #!/bin/sh
-# 문서 8종과 정해진 폴더만 있는지 검사한다. 커밋할 때와 PR에서 돈다.
+# 문서 9종과 정해진 폴더만 있는지 검사한다. 커밋할 때와 PR에서 돈다.
 #   sh scripts/check-docs.sh            커밋할 파일을 검사
 #   sh scripts/check-docs.sh <커밋>     그 커밋 뒤로 바뀐 것을 검사 (CI)
 # 목록은 팀이 합의한 뒤에만 AGENTS.md 3장과 함께 고친다.
-DOCS="README.md docs/requirements.md docs/erd.md docs/api.md docs/architecture.md docs/adr.md docs/test-scenarios.md"
+DOCS="README.md docs/requirements.md docs/design.md docs/erd.md docs/api.md docs/architecture.md docs/adr.md docs/test-scenarios.md"
 DIRS=".agents .codex .githooks .github ai-engine backend docs frontend infra scripts 가이드"
 APPS="backend frontend ai-engine infra"
 
@@ -51,7 +51,7 @@ else
   cd "$snapshot" || exit 1
 fi
 
-# 2) 8종이 모두 있고, 규칙 파일이 짧고, 문서 안의 링크가 살아 있는지
+# 2) 9종이 모두 있고, 규칙 파일이 짧고, 문서 안의 링크가 살아 있는지
 for f in $DOCS AGENTS.md; do [ -f "$f" ] || bad "문서가 없습니다: $f"; done
 for d in . $APPS; do
   [ -d "$d" ] || continue

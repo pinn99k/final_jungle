@@ -65,11 +65,12 @@ docker compose -f infra/docker-compose.yml down -v
 
 ## 3. 문서
 
-문서는 8종만 둡니다.
+문서는 9종만 둡니다.
 
 | 알고 싶은 것 | 문서 |
 |---|---|
 | 무엇을 어디까지 만드나 | [요구사항 명세서](docs/requirements.md) |
+| 화면의 색, 여백, 배치, 버튼 | [디자인 가이드](docs/design.md) |
 | 서버와 데이터 흐름 | [아키텍처 구성도](docs/architecture.md) |
 | DB 표와 관계 | [ERD](docs/erd.md) |
 | 앱끼리 주고받는 형식 | [API 명세서](docs/api.md) |
