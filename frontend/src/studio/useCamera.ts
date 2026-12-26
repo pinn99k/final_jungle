@@ -69,5 +69,9 @@ export function useCamera(): [Camera, () => void] {
 
 // https나 localhost가 아니면 mediaDevices가 없다. 그때도 실패한 약속으로 돌려준다.
 async function openCamera() {
-  return navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+  return navigator.mediaDevices.getUserMedia({
+    // 시청자에게 가는 영상과 같은 가로 화면으로 찍는다.
+    video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+    audio: true,
+  });
 }

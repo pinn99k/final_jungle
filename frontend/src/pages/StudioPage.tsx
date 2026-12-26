@@ -38,7 +38,16 @@ function MyBroadcasts() {
     return <Notice>쇼호스트와 기업만 볼 수 있는 화면이에요.</Notice>;
   }
   if (error) return <Notice onRetry={reload}>{error.message}</Notice>;
-  if (!broadcasts) return <Notice>불러오는 중</Notice>;
+  // 누구인지 알아야 어느 화면으로 보낼지 정한다.
+  if (!broadcasts || member === undefined) return <Notice>불러오는 중</Notice>;
+  if (member === null) {
+    // 방송은 읽었으니 로그인은 되어 있다. 누구인지만 읽지 못했다.
+    return (
+      <Notice onRetry={() => location.reload()}>
+        내 정보를 불러오지 못했어요.
+      </Notice>
+    );
+  }
   if (broadcasts.length === 0) return <Notice>맡은 방송이 없어요.</Notice>;
   return (
     <ul className="mb-3 grid gap-2">
@@ -47,9 +56,7 @@ function MyBroadcasts() {
           {/* 켜고 끄는 것은 쇼호스트만 하므로 기업은 시청자 화면으로 간다. */}
           <Link
             to={
-              member?.role === "SHOWHOST"
-                ? `/studio/${id}`
-                : `/broadcasts/${id}`
+              member.role === "SHOWHOST" ? `/studio/${id}` : `/broadcasts/${id}`
             }
             className="block rounded-lg border border-neutral-200 bg-white p-3 wrap-anywhere"
           >

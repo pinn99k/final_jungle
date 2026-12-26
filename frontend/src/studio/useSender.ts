@@ -1,0 +1,154 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AmazonIVSBroadcastClient } from "amazon-ivs-web-broadcast";
+import { ApiError } from "../api/client";
+import { openIngest } from "../api/broadcasts";
+
+export type Sending =
+  | { state: "off" }
+  /** 처음 잇거나, 끊겨서 다시 잇는 중. */
+  | { state: "connecting" }
+  /** soundBlocked이면 브라우저가 누르기 전에는 소리를 내보내지 않는 것이다. */
+  | { state: "on"; soundBlocked: boolean }
+  | { state: "failed"; message: string; retry: () => void }
+  /** 영상을 보내지 않는 서버. */
+  | { state: "none" };
+
+const RETRY_MS = 3_000;
+/**
+ * 720p. BASIC 채널은 480p보다 크면 3500kbps까지만 받고 넘으면 끊는다. 화질을 여러 개로 나눠 주지 않으므로 휴대폰
+ * 데이터로 보는 사람도 끊기지 않게 한도보다 낮춘다.
+ */
+const QUALITY = {
+  maxResolution: { width: 1280, height: 720 },
+  maxFramerate: 30,
+  maxBitrate: 2500,
+};
+const CANNOT_SEND = "영상을 보내지 못했어요. 인터넷 연결을 확인해 주세요.";
+const NOT_SUPPORTED =
+  "이 브라우저에서는 영상을 보낼 수 없어요. 크롬이나 사파리의 새 버전으로 열어 주세요.";
+
+/**
+ * 카메라 영상을 시청자에게 보낸다. wanted가 참이고 영상이 있는 동안 보내고, 화면을 떠나면 멈춘다.
+ *
+ * 방송 중(live)에는 끊겨도 다시 잇는다. 켜기 전에 실패하면 멈추고 알린다.
+ */
+export function useSender(
+  id: number,
+  stream: MediaStream | null,
+  wanted: boolean,
+  live: boolean,
+): [Sending, () => void] {
+  const [sending, setSending] = useState<Sending>({ state: "off" });
+  const [round, setRound] = useState(0);
+  const audio = useRef<AudioContext>(null);
+  const isLive = useRef(live);
+  useEffect(() => {
+    isLive.current = live;
+  }, [live]);
+
+  useEffect(() => {
+    if (!wanted || !stream) return;
+    let left = false;
+    let timer: number | undefined;
+    let client: AmazonIVSBroadcastClient | undefined;
+
+    const close = () => {
+      audio.current = null;
+      const old = client;
+      // 지울 때도 '끊김' 소식이 오므로 먼저 비워 다시 잇지 않게 한다.
+      client = undefined;
+      old?.delete();
+    };
+    const fail = (message: string) => {
+      close();
+      if (left) return;
+      if (isLive.current) {
+        setSending({ state: "connecting" });
+        clearTimeout(timer);
+        timer = window.setTimeout(open, RETRY_MS);
+        return;
+      }
+      setSending({
+        state: "failed",
+        message,
+        retry: () => setRound((value) => value + 1),
+      });
+    };
+    const stop = (message: string) => {
+      close();
+      if (!left) setSending({ state: "failed", message, retry: () => {} });
+    };
+
+    const open = async () => {
+      setSending({ state: "connecting" });
+      try {
+        const ingest = await openIngest(id);
+        if (left) return;
+        if (!ingest) return setSending({ state: "none" });
+        // 방송하는 사람만 쓰는 큰 파일이라 이때 받는다.
+        const ivs = await import("amazon-ivs-web-broadcast");
+        if (left) return;
+        if (!ivs.isSupported()) return stop(NOT_SUPPORTED);
+
+        const mine = ivs.create({
+          streamConfig: QUALITY,
+          ingestEndpoint: ingest.endpoint,
+          networkReconnectConfig: { reconnect: true, timeout: 10_000 },
+        });
+        client = mine;
+        const lost = () => {
+          if (client === mine) fail(CANNOT_SEND);
+        };
+        mine.on(ivs.BroadcastClientEvents.ERROR, lost);
+        mine.on(
+          ivs.BroadcastClientEvents.CONNECTION_STATE_CHANGE,
+          (state?: string) => {
+            if (client !== mine) return;
+            if (state === "failed" || state === "closed") lost();
+            else if (state === "disconnected") {
+              setSending({ state: "connecting" });
+            } else if (state === "connected") showOn();
+          },
+        );
+        const context = mine.getAudioContext();
+        audio.current = context;
+        const showOn = () =>
+          setSending({
+            state: "on",
+            soundBlocked: context.state !== "running",
+          });
+        context.onstatechange = () => {
+          if (client === mine && mine.getConnectionState() === "connected") {
+            showOn();
+          }
+        };
+        await mine.addVideoInputDevice(stream, "camera", { index: 0 });
+        await mine.addAudioInputDevice(stream, "mic");
+        if (client !== mine) return;
+        void context.resume();
+        await mine.startBroadcast(ingest.streamKey);
+      } catch (error) {
+        if (left) return;
+        if (error instanceof ApiError) {
+          // 끝난 방송, 풀린 로그인은 다시 해도 같다.
+          const final = ["INVALID_STATE", "NOT_FOUND", "UNAUTHORIZED"];
+          if (final.includes(error.code)) return stop(error.message);
+          return fail(error.message);
+        }
+        console.error("영상을 보내지 못함:", (error as Error).name);
+        fail(CANNOT_SEND);
+      }
+    };
+    void open();
+
+    return () => {
+      left = true;
+      clearTimeout(timer);
+      close();
+      setSending({ state: "off" });
+    };
+  }, [id, stream, wanted, round]);
+
+  const unblockSound = useCallback(() => void audio.current?.resume(), []);
+  return [sending, unblockSound];
+}
