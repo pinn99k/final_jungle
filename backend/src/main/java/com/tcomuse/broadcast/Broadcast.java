@@ -50,6 +50,13 @@ public class Broadcast {
         return Math.max(0, Duration.between(startedAt, now).toMillis());
     }
 
+    /** 방송 중일 때만 되는 일 앞에서 부른다. */
+    public void requireLive() {
+        if (status != BroadcastStatus.LIVE) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "방송 중이 아닙니다.");
+        }
+    }
+
     /** 이미 켜져 있으면 처음 켠 때를 그대로 두고 {@code false}를 돌려준다. */
     boolean start(Instant now) {
         if (status == BroadcastStatus.ENDED) {

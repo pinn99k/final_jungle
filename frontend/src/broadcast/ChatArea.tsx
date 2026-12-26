@@ -1,14 +1,167 @@
-import type { FC } from "react";
+import { type FC, type FormEvent, useLayoutEffect, useRef } from "react";
 import type { Broadcast } from "../api/broadcasts";
+import { Link } from "../app/router";
+import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
-import { Todo } from "../ui/parts";
+import { elapsed } from "../ui/format";
+import { Button, Todo } from "../ui/parts";
+import { type Draft, useChat } from "./useChat";
 
 type Props = { broadcast: Broadcast; live: Live };
 
-/** 채팅 자리. */
-export const ChatArea: FC<Props> = () => (
-  <section aria-label="채팅">
-    <Todo flow="플로우 5. 채팅하기">채팅 목록, 쓰는 칸, 좋아요</Todo>
-    <Todo flow="플로우 8. AI 매니저가 질문에 답하기">질문 아래에 붙는 답</Todo>
-  </section>
-);
+const MAX_LENGTH = 200;
+const NEAR_BOTTOM_PX = 48;
+
+/** 채팅 자리. 목록과 보내는 일은 useChat이 맡는다. */
+export const ChatArea: FC<Props> = ({ broadcast, live }) => {
+  const { chats, draft, error, reload, write, submit } = useChat(
+    broadcast.id,
+    live,
+  );
+  const list = useRef<HTMLDivElement>(null);
+  // 지난 글을 올려 보는 중이면 새 글이 와도 끌어내리지 않는다.
+  const following = useRef(true);
+
+  useLayoutEffect(() => {
+    const box = list.current;
+    if (box && following.current) box.scrollTop = box.scrollHeight;
+  }, [chats]);
+
+  const onScroll = () => {
+    const box = list.current;
+    if (!box) return;
+    following.current =
+      box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_BOTTOM_PX;
+  };
+
+  return (
+    <section aria-label="채팅">
+      <div className="mb-3 rounded-lg border border-neutral-300 bg-white">
+        <div
+          ref={list}
+          onScroll={onScroll}
+          role="log"
+          aria-label="채팅 목록"
+          // 키보드로도 지난 글을 올려 볼 수 있게 한다.
+          tabIndex={0}
+          className="h-72 overflow-y-auto p-3 text-sm"
+        >
+          {error && (
+            <p className="mb-2 text-red-700">
+              채팅을 불러오지 못했어요.{" "}
+              <button
+                type="button"
+                onClick={reload}
+                className="min-h-11 underline"
+              >
+                다시 불러오기
+              </button>
+            </p>
+          )}
+          {!error && chats.length === 0 && (
+            <p className="text-neutral-600">아직 올라온 채팅이 없어요.</p>
+          )}
+          <ul className="flex flex-col gap-2">
+            {chats.map(({ id, nickname, body, offsetMs }) => (
+              <li key={id} className="break-words">
+                <span className="mr-1 text-xs text-neutral-600">
+                  {elapsed(offsetMs)}
+                </span>
+                <b className="mr-1">{nickname}</b>
+                {body}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <ChatForm
+          status={broadcast.status}
+          draft={draft}
+          onWrite={write}
+          onSubmit={() => {
+            following.current = true;
+            submit();
+          }}
+        />
+      </div>
+      <Todo flow="플로우 5. 채팅하기">좋아요</Todo>
+      <Todo flow="플로우 8. AI 매니저가 질문에 답하기">
+        질문 아래에 붙는 답
+      </Todo>
+    </section>
+  );
+};
+
+function problem({ state, code }: Draft) {
+  if (state !== "failed") return;
+  if (code === "INVALID_STATE")
+    return "방송 중이 아니라서 채팅을 올릴 수 없어요.";
+  if (code === undefined || code === "INTERNAL_ERROR")
+    return "전송되지 않았어요. 잠시 뒤 다시 눌러 주세요.";
+  return "올릴 수 없는 글이에요.";
+}
+
+function ChatForm({
+  status,
+  draft,
+  onWrite,
+  onSubmit,
+}: {
+  status: Broadcast["status"];
+  draft: Draft;
+  onWrite: (body: string) => void;
+  onSubmit: () => void;
+}) {
+  const member = useMember();
+  const sending = draft.state === "sending";
+  const ready = !sending && draft.body.trim() !== "";
+  const failure = problem(draft);
+
+  if (status !== "LIVE" || !member) {
+    return (
+      <p className="flex min-h-11 items-center border-t border-neutral-300 px-3 text-sm text-neutral-600">
+        {status === "SCHEDULED" && "방송이 시작되면 채팅할 수 있어요."}
+        {status === "ENDED" && "방송이 끝나서 채팅을 쓸 수 없어요."}
+        {status === "LIVE" && member === null && (
+          <span>
+            채팅을 쓰려면{" "}
+            <Link to="/login" className="underline">
+              로그인
+            </Link>
+            해 주세요.
+          </span>
+        )}
+      </p>
+    );
+  }
+
+  const onForm = (event: FormEvent) => {
+    event.preventDefault();
+    if (ready) onSubmit();
+  };
+
+  return (
+    <form
+      onSubmit={onForm}
+      className="flex flex-wrap gap-2 border-t border-neutral-300 p-2"
+    >
+      {failure && (
+        <p role="alert" className="w-full px-1 text-sm text-red-700">
+          {failure}
+        </p>
+      )}
+      <input
+        aria-label="채팅 쓰기"
+        placeholder="채팅을 입력하세요"
+        autoComplete="off"
+        maxLength={MAX_LENGTH}
+        value={draft.body}
+        readOnly={sending}
+        onChange={(event) => onWrite(event.target.value)}
+        className="min-h-11 min-w-0 flex-1 rounded-lg border border-neutral-300 px-3 text-base"
+      />
+      <Button type="submit" disabled={!ready}>
+        보내기
+      </Button>
+    </form>
+  );
+}

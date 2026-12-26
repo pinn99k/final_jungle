@@ -1,0 +1,96 @@
+import { useCallback, useEffect, useState } from "react";
+import { type Chat, fetchChats } from "../api/chats";
+import type { ApiError } from "../api/client";
+import { type Live, useNews } from "../live/useLive";
+
+/** 입력칸에 있는 글. 올라간 것을 확인할 때까지 입력칸에 남는다. */
+export type Draft = {
+  body: string;
+  /** 보낸 적이 있으면 붙는 번호. 고치지 않고 다시 누르면 같은 번호로 가서, 이미 저장된 글이면 서버가 새로 적지 않는다. */
+  clientId?: string;
+  state: "writing" | "sending" | "failed";
+  /** 서버가 올리지 않은 까닭. */
+  code?: string;
+};
+
+type Rejection = { clientId: string; code: string };
+
+const EMPTY: Draft = { body: "", state: "writing" };
+// 웹소켓은 보낸 글이 닿았는지 알려 주지 않는다. 이 시간 안에 내 글이 돌아오지 않으면 전송되지 않은 것으로 본다.
+const GIVE_UP_MS = 3_000;
+// 오래 켜 둔 화면이 느려지지 않게 앞의 글은 버린다.
+const KEEP = 200;
+
+/** 채팅의 목록과 보내기. 그리는 일은 ChatArea가 한다. */
+export function useChat(broadcastId: number, live: Live) {
+  const [chats, setChats] = useState<Chat[]>([]);
+  const [draft, setDraft] = useState(EMPTY);
+  const [error, setError] = useState<ApiError>();
+  const [round, setRound] = useState(0);
+
+  const add = useCallback((arrived: Chat[]) => {
+    setChats((before) => merge(before, arrived));
+    setDraft((now) =>
+      arrived.some(({ clientId }) => clientId === now.clientId) ? EMPTY : now,
+    );
+  }, []);
+
+  useNews<Chat>(live, "CHAT_MESSAGE", (chat) => add([chat]));
+  useNews<Rejection>(live, "CHAT_REJECTED", ({ clientId, code }) =>
+    setDraft((now) =>
+      now.clientId === clientId ? { ...now, state: "failed", code } : now,
+    ),
+  );
+
+  // 듣기 시작할 때마다 최근 글을 다시 읽어 끊긴 사이의 글을 채운다. 마지막 번호 뒤부터만 읽으면, 동시에 저장되어 늦게
+  // 보이게 된 앞 번호의 글을 놓친다.
+  useEffect(() => {
+    let stale = false;
+    fetchChats(broadcastId).then(
+      (recent) => {
+        if (stale) return;
+        setError(undefined);
+        add(recent);
+      },
+      (failure: ApiError) => {
+        if (!stale) setError(failure);
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  }, [broadcastId, live.listening, round, add]);
+
+  useEffect(() => {
+    if (draft.state !== "sending") return;
+    const timer = setTimeout(
+      () => setDraft((now) => ({ ...now, state: "failed" })),
+      GIVE_UP_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [draft.state]);
+
+  return {
+    chats,
+    draft,
+    error,
+    reload: () => setRound((value) => value + 1),
+    write: (body: string) => setDraft({ body, state: "writing" }),
+    submit: () => {
+      const clientId = draft.clientId ?? crypto.randomUUID();
+      const sent = live.send("chat", { clientId, body: draft.body.trim() });
+      setDraft({
+        body: draft.body,
+        clientId,
+        state: sent ? "sending" : "failed",
+      });
+    },
+  };
+}
+
+/** 두 번 온 글은 하나로 하고 번호 순서로 놓는다. */
+function merge(before: Chat[], arrived: Chat[]) {
+  const byId = new Map(before.map((chat) => [chat.id, chat]));
+  for (const chat of arrived) byId.set(chat.id, chat);
+  return [...byId.values()].sort((a, b) => a.id - b.id).slice(-KEEP);
+}

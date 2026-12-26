@@ -17,6 +17,7 @@ import org.springframework.messaging.support.ChannelInterceptor;
 class StompAccessInterceptor implements ChannelInterceptor {
 
     private static final Pattern PUBLIC_TOPIC = Pattern.compile("/sub/broadcasts/\\d{1,18}");
+    private static final Pattern CHAT = Pattern.compile("/pub/broadcasts/\\d{1,18}/chat");
     private static final String MY_NOTICES = "/user/queue/notices";
 
     @Override
@@ -30,7 +31,7 @@ class StompAccessInterceptor implements ChannelInterceptor {
             // 로그인하지 않은 시청자도 연결할 수 있다. 로그인 확인은 주소별로 한다.
             case CONNECT, STOMP, UNSUBSCRIBE, DISCONNECT -> {}
             case SUBSCRIBE -> checkSubscribe(accessor);
-            // 화면이 보내는 주소는 아직 없다. 채팅을 만들 때 그 주소만 여기에 연다.
+            case SEND -> checkSend(accessor);
             default -> throw new BusinessException(ErrorCode.FORBIDDEN);
         }
         return message;
@@ -39,11 +40,22 @@ class StompAccessInterceptor implements ChannelInterceptor {
     private static void checkSubscribe(StompHeaderAccessor accessor) {
         String destination = String.valueOf(accessor.getDestination());
         if (destination.equals(MY_NOTICES)) {
-            if (accessor.getUser() == null) {
-                throw new BusinessException(ErrorCode.UNAUTHORIZED);
-            }
+            requireLogin(accessor);
         } else if (!PUBLIC_TOPIC.matcher(destination).matches()) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+    }
+
+    private static void checkSend(StompHeaderAccessor accessor) {
+        if (!CHAT.matcher(String.valueOf(accessor.getDestination())).matches()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        requireLogin(accessor);
+    }
+
+    private static void requireLogin(StompHeaderAccessor accessor) {
+        if (accessor.getUser() == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
     }
 }
