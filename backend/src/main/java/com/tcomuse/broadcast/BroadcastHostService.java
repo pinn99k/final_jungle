@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,16 +39,19 @@ class BroadcastHostService {
     private final BroadcastEventStore events;
     private final RealtimePublisher publisher;
     private final BroadcastVideoStore videos;
+    private final BroadcastProductStore products;
 
     BroadcastHostService(
             BroadcastRepository broadcasts,
             BroadcastEventStore events,
             RealtimePublisher publisher,
-            BroadcastVideoStore videos) {
+            BroadcastVideoStore videos,
+            BroadcastProductStore products) {
         this.broadcasts = broadcasts;
         this.events = events;
         this.publisher = publisher;
         this.videos = videos;
+        this.products = products;
     }
 
     @Transactional(readOnly = true)
@@ -73,6 +77,25 @@ class BroadcastHostService {
                                     videos.findPlaybackUrl(id).orElse(null))));
         }
         return new Started(broadcast.getStatus(), broadcast.getStartedAt());
+    }
+
+    /** 소개하는 상품을 바꾼다. 이때의 방송 시각이 그 상품의 설명 장면이 시작하는 곳이다. */
+    CurrentProduct introduce(long id, long hostId, long productId) {
+        Broadcast broadcast = lockMine(id, hostId);
+        broadcast.requireLive();
+        if (!products.contains(id, productId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "이 방송에 없는 상품입니다.");
+        }
+        // 버튼을 두 번 눌러도 소개를 시작한 때가 뒤로 밀리지 않는다.
+        Optional<CurrentProduct> current = products.findCurrent(id);
+        if (current.isPresent() && current.get().productId() == productId) {
+            return current.get();
+        }
+        Instant at = now();
+        long eventId = events.productChanged(broadcast, productId, at);
+        CurrentProduct next = new CurrentProduct(productId, eventId, broadcast.offsetMsAt(at));
+        publisher.toBroadcast(new RealtimeMessage("PRODUCT_CHANGED", id, next));
+        return next;
     }
 
     Ended end(long id, long hostId) {

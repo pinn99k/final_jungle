@@ -4,6 +4,7 @@ import type { Broadcast } from "../api/broadcasts";
 import { broadcastQuery } from "../api/queries";
 import { ChatArea } from "../broadcast/ChatArea";
 import { ProductArea } from "../broadcast/ProductArea";
+import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { VideoArea } from "../broadcast/VideoArea";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
@@ -36,6 +37,7 @@ export function BroadcastPage({ id }: { id: number }) {
   // 끝난 방송은 다시 켜지지 않는다. 모두가 한꺼번에 다시 읽지 않게 소식만으로 바꾼다.
   const [ended, setEnded] = useState(false);
   useNews(live, "BROADCAST_ENDED", () => setEnded(true));
+  const current = useCurrentProduct(loaded?.current ?? null, live);
   const broadcast = loaded && latest(loaded, started, ended);
 
   if (!broadcast) {
@@ -54,7 +56,7 @@ export function BroadcastPage({ id }: { id: number }) {
       <div className="grid gap-4 md:grid-cols-2">
         <VideoArea broadcast={broadcast} />
         <div>
-          <ProductArea broadcast={broadcast} live={live} />
+          <ProductArea broadcast={broadcast} current={current} />
           <ChatArea broadcast={broadcast} live={live} />
         </div>
       </div>
