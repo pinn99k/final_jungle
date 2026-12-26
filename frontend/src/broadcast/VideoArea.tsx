@@ -8,6 +8,12 @@ const MESSAGE: Record<BroadcastStatus, string> = {
   ENDED: "방송이 끝났어요",
 };
 
+function message({ status, endReason }: Broadcast) {
+  return endReason === "TIME_LIMIT"
+    ? "최대 방송 시간이 지나 방송이 끝났어요"
+    : MESSAGE[status];
+}
+
 /** 영상 자리. */
 export function VideoArea({ broadcast }: { broadcast: Broadcast }) {
   return (
@@ -15,8 +21,8 @@ export function VideoArea({ broadcast }: { broadcast: Broadcast }) {
       {broadcast.playbackUrl ? (
         <LivePlayer key={broadcast.playbackUrl} url={broadcast.playbackUrl} />
       ) : (
-        <p className="mb-3 flex aspect-video items-center justify-center rounded-lg bg-neutral-900 text-white">
-          {MESSAGE[broadcast.status]}
+        <p className="mb-3 flex aspect-video items-center justify-center rounded-lg bg-neutral-900 p-4 text-center text-white">
+          {message(broadcast)}
         </p>
       )}
       <Todo flow="플로우 2. 놓친 설명 장면 보기">
