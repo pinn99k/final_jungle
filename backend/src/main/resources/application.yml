@@ -64,6 +64,12 @@ management:
         include: health,info
 
 app:
+  video:
+    # 켜면 방송마다 IVS 채널을 만들어 요금이 나올 수 있다. AWS 권한이 있는 서버에서만 켠다 (docs/adr.md #141)
+    enabled: ${IVS_ENABLED:false}
+    region: ${AWS_REGION:ap-northeast-2}
+    # BASIC은 받은 화질 그대로 보내고 싸다. STANDARD는 화질을 여러 개로 나눠 주지만 보내는 요금이 10배다
+    channel-type: ${IVS_CHANNEL_TYPE:BASIC}
   test-accounts:
     # 비밀번호가 비어 있는 계정은 만들지 않는다. 저장소에 값을 적지 않는다.
     # 체험하는 사람에게 알려 준 비밀번호로 운영자까지 로그인하지 못하게 운영자만 따로 받는다.

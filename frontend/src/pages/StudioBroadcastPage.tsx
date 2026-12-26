@@ -21,7 +21,15 @@ export function StudioBroadcastPage({ id }: { id: number }) {
     return <Notice>쇼호스트만 볼 수 있는 화면이에요.</Notice>;
   }
   if (error) return <Notice onRetry={reload}>{error.message}</Notice>;
-  if (!broadcasts || !member) return <Notice>불러오는 중</Notice>;
+  if (!broadcasts || member === undefined) return <Notice>불러오는 중</Notice>;
+  if (member === null) {
+    // 방송은 읽었으니 로그인은 되어 있다. 누구인지만 읽지 못했다.
+    return (
+      <Notice onRetry={() => location.reload()}>
+        내 정보를 불러오지 못했어요.
+      </Notice>
+    );
+  }
   if (member.role !== "SHOWHOST") {
     return <Notice>쇼호스트만 볼 수 있는 화면이에요.</Notice>;
   }

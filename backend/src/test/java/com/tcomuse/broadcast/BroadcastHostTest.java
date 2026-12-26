@@ -60,6 +60,9 @@ class BroadcastHostTest {
         assertThat(seen.path("status").asText()).isEqualTo("LIVE");
         assertThat(seen.path("startedAt")).isEqualTo(answer.data().path("startedAt"));
         assertThat(events()).containsExactly("STARTED");
+        Answer ingest = host.post("/api/broadcasts/" + id + "/ingest");
+        assertThat(ingest.status()).as("영상을 끈 서버에서도 켜진다").isEqualTo(200);
+        assertThat(ingest.data().isNull()).isTrue();
     }
 
     @Test

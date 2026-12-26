@@ -60,6 +60,7 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,
+                                "/api/broadcasts/{id}/ingest",
                                 "/api/broadcasts/{id}/start",
                                 "/api/broadcasts/{id}/end")
                         .hasRole(Role.SHOWHOST.name())

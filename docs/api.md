@@ -28,7 +28,7 @@
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면의 채팅 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면 |
-| `POST /api/broadcasts/{id}/start`, `/end` | 백엔드 | 4장 | 방송 진행 화면 |
+| `POST /api/broadcasts/{id}/ingest`, `/start`, `/end` | 백엔드 | 4장 | 방송 진행 화면 |
 | `/ws` | 백엔드 | 6장 | 방송 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다 |
 
@@ -51,6 +51,7 @@
 | 404 | `NOT_FOUND` | 없는 화면이라고 알린다. 남의 것을 열어도 이 답이 온다 |
 | 409 | `INVALID_STATE` | 그사이 바뀐 것을 다시 읽어 보여 준다 |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | 새 번호로 다시 보낸다 |
+| 503 | `VIDEO_UNAVAILABLE` | 영상을 준비하지 못했다고 알리고 다시 누르게 한다 |
 | 500 | `INTERNAL_ERROR` | 잠시 뒤 다시 하라고 알린다 |
 
 한 기능에서만 나는 실패(품절 같은 것)는 그 주소의 '실패'에 적고, 만들 때 `ErrorCode`에 더한다.
@@ -124,6 +125,7 @@
 {
   "id": 1, "title": "겨울 방송", "status": "LIVE", "hostNickname": "수아",
   "startedAt": "2026-12-26T11:00:00Z", "endedAt": null, "endReason": null,
+  "playbackUrl": "https://....m3u8",
   "current": {"productId": 2, "eventId": 57, "offsetMs": 200000},
   "products": [
     {"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000,
@@ -131,7 +133,8 @@
   ]
 }
 ```
-- 지금 오는 것은 `id`, `title`, `status`, `startedAt`이다. `hostNickname`은 플로우 1, `endedAt`과 `endReason`은 플로우 3, `products`는 플로우 4, `current`는 플로우 7이 더한다
+- 지금 오는 것은 `id`, `title`, `status`, `startedAt`, `playbackUrl`이다. `hostNickname`은 플로우 1, `endedAt`과 `endReason`은 플로우 3, `products`는 플로우 4, `current`는 플로우 7이 더한다
+- `playbackUrl`은 IVS 플레이어로 틀 주소다. 방송 중이 아니거나 영상 없이 켠 방송이면 `null`이다
 - `current`는 아직 소개한 상품이 없으면 `null`이다
 - 색과 크기를 만들기 전에는 `options`가 늘 하나이고 `color`와 `size`가 `null`이다. 화면은 하나뿐이면 고르는 칸을 보이지 않는다
 - 실패: 404 `NOT_FOUND`
@@ -142,9 +145,16 @@
 - 성공: 200 `null`. 같은 번호로 다시 와도 한 번만 센다
 - 실패: 409 `INVALID_STATE` 방송 중이 아닐 때
 
+### POST /api/broadcasts/{id}/ingest : 영상 보낼 곳 받기 (R-702) · 됨
+- 누가: 이 방송을 맡은 쇼호스트. 켜기 전과 방송 중에 부른다
+- 성공: 200 `{"endpoint": "...", "streamKey": "..."}`. 처음 부르면 이 방송의 통로(IVS 채널)를 만들고, 그 뒤로는 같은 것을 준다. 영상을 보내지 않는 서버(`IVS_ENABLED=false`)이면 `null`이다
+- `streamKey`를 아는 사람은 누구나 이 방송에 영상을 보낼 수 있다. 화면, 로그, DB에 남기지 않는다
+- 화면은 영상이 이어진 뒤에 아래의 `start`를 부른다. 들어온 시청자가 빈 화면을 보지 않게 하려는 것이다
+- 실패: 401, 403 쇼호스트가 아닐 때, 404 맡지 않은 방송, 409 `INVALID_STATE` 끝난 방송, 503 `VIDEO_UNAVAILABLE` AWS가 답하지 않을 때
+
 ### POST /api/broadcasts/{id}/start : 방송 켜기 (R-702) · 됨
 - 누가: 이 방송을 맡은 쇼호스트
-- 성공: 200 `{"status": "LIVE", "startedAt": "..."}`. 이미 켜져 있으면 처음 켠 때를 준다
+- 성공: 200 `{"status": "LIVE", "startedAt": "..."}`. 이미 켜져 있으면 처음 켠 때를 준다. 기다리던 모두에게 `BROADCAST_STARTED`가 한 번 간다
 - 실패: 401, 403 쇼호스트가 아닐 때, 404 맡지 않은 방송, 409 `INVALID_STATE` 끝난 방송
 
 ### POST /api/broadcasts/{id}/current-product : 소개하는 상품 바꾸기 (R-304, R-004) · 초안 (플로우 7)
@@ -200,10 +210,11 @@
 {"type": "PRODUCT_CHANGED", "broadcastId": 1, "data": {"productId": 2, "eventId": 57, "offsetMs": 200000}}
 ```
 
-지금 보내는 것은 `BROADCAST_ENDED`, `CHAT_MESSAGE`, `CHAT_REJECTED`이고 나머지는 초안이다. 새 소식은 이 표에 한 줄을 더하고, 서버에서는 `RealtimePublisher`로만 보낸다.
+지금 보내는 것은 `BROADCAST_STARTED`, `BROADCAST_ENDED`, `CHAT_MESSAGE`, `CHAT_REJECTED`이고 나머지는 초안이다. 새 소식은 이 표에 한 줄을 더하고, 서버에서는 `RealtimePublisher`로만 보낸다.
 
 | `type` | 언제 | 누구에게 | `data` | 만들 플로우 |
 |---|---|---|---|---|
+| `BROADCAST_STARTED` | 방송이 켜졌다. 영상 없이 켠 방송에 영상이 붙었을 때도 간다 | 모두 | `{"startedAt": "...", "playbackUrl": "..."}`. 영상이 없으면 `playbackUrl`이 `null`이다 | 1 |
 | `BROADCAST_ENDED` | 방송이 끝났다 | 모두 | `{"endedAt": "...", "endReason": "HOST"}` | 1 |
 | `CHAT_MESSAGE` | 새 글이 올라왔다 | 모두 | 4장의 채팅 하나와 같다 | 5 |
 | `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "INVALID_STATE"}` | 5 |

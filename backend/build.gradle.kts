@@ -32,6 +32,16 @@ dependencies {
     // 웹소켓을 이을 때의 CSRF 확인에만 쓴다.
     implementation("org.springframework.security:spring-security-messaging")
 
+    // 방송 영상 채널을 만들고 지운다(docs/adr.md #141).
+    implementation(platform("software.amazon.awssdk:bom:2.61.7"))
+    implementation("software.amazon.awssdk:ivs") {
+        // 가끔 한 번씩만 부르므로 JDK의 HTTP로 충분하다.
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+        exclude(group = "software.amazon.awssdk", module = "apache-client")
+        exclude(group = "software.amazon.awssdk", module = "apache5-client")
+    }
+    implementation("software.amazon.awssdk:url-connection-client")
+
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")

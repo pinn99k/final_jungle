@@ -7,6 +7,8 @@ export type Broadcast = {
   title: string;
   status: BroadcastStatus;
   startedAt: string | null;
+  /** 지금 틀 영상의 주소. 방송 중이 아니거나 영상이 없으면 null. */
+  playbackUrl: string | null;
 };
 
 /** 첫 화면의 방송 하나. product는 지금 소개하는 상품이고, 담은 상품이 없으면 null. */
@@ -30,6 +32,15 @@ export type MyBroadcast = {
 };
 
 export const fetchMyBroadcasts = () => get<MyBroadcast[]>("/broadcasts/mine");
+
+/**
+ * 영상을 보낼 곳과 열쇠. 영상을 보내지 않는 서버이면 null. 열쇠를 아는 사람은 누구나 이 방송에 영상을 보낼 수
+ * 있으므로 화면이나 로그에 남기지 않는다.
+ */
+export const openIngest = (id: number) =>
+  post<{ endpoint: string; streamKey: string } | null>(
+    `/broadcasts/${id}/ingest`,
+  );
 
 export const startBroadcast = (id: number) =>
   post<{ status: BroadcastStatus; startedAt: string }>(

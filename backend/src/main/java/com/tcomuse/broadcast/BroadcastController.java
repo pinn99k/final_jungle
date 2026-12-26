@@ -15,10 +15,15 @@ class BroadcastController {
 
     private final BroadcastService service;
     private final BroadcastHostService hostService;
+    private final BroadcastVideoService videoService;
 
-    BroadcastController(BroadcastService service, BroadcastHostService hostService) {
+    BroadcastController(
+            BroadcastService service,
+            BroadcastHostService hostService,
+            BroadcastVideoService videoService) {
         this.service = service;
         this.hostService = hostService;
+        this.videoService = videoService;
     }
 
     @GetMapping
@@ -29,6 +34,11 @@ class BroadcastController {
     @GetMapping("/mine")
     ApiResponse<List<MyBroadcastResponse>> mine(CurrentMember me) {
         return ApiResponse.ok(hostService.mine(me));
+    }
+
+    @PostMapping("/{id}/ingest")
+    ApiResponse<BroadcastVideoService.Ingest> ingest(@PathVariable long id, CurrentMember me) {
+        return ApiResponse.ok(videoService.ingest(id, me.id()).orElse(null));
     }
 
     @PostMapping("/{id}/start")
