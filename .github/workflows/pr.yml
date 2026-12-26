@@ -1,0 +1,23 @@
+name: PR 본문 검사
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+# 본문을 고쳐도 같은 커밋의 빌드와 테스트 결과는 별도 검사로 남긴다.
+jobs:
+  pr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # 본문은 누구나 쓰는 글이라 명령에 끼워 넣지 않고 환경 변수로만 넘긴다
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: sh scripts/check-pr.sh "$BASE"

@@ -48,6 +48,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: sh scripts/check-docs.sh "$BASE"
       - run: sh scripts/test-check-docs.sh
+      - run: sh scripts/test-check-pr.sh
 
   backend:
     needs: changes
