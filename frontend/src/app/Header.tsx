@@ -2,7 +2,7 @@ import { useState } from "react";
 import { logout, type Role } from "../api/auth";
 import { useMember } from "../auth/member";
 import { Button, LinkButton } from "../ui/parts";
-import { Link } from "./router";
+import { Link } from "react-router";
 
 /** 역할마다 보이는 메뉴. 숨기는 것은 안내일 뿐이고 막는 것은 서버가 한다. */
 const MENU: Record<Role, [string, string][]> = {

@@ -6,8 +6,8 @@ type Handler = (data: unknown) => void;
 export type Live = {
   connection: Connection;
   /**
-   * 듣기를 시작한 횟수. 처음 이어졌을 때와 끊겼다 다시 이어졌을 때 1씩 커진다. useLoad의 again에 넣으면 그때마다 다시
-   * 읽어 놓친 것이 없다.
+   * 듣기를 시작한 횟수. 처음 이어졌을 때와 끊겼다 다시 이어졌을 때 1씩 커진다. 그때마다 다시 읽어야 놓친 것이 없다.
+   * Query로 읽는 값은 useReadAgain이 한다.
    */
   listening: number;
   subscribe: (type: string, handler: Handler) => () => void;

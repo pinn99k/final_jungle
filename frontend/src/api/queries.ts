@@ -1,0 +1,45 @@
+import { QueryClient, queryOptions } from "@tanstack/react-query";
+import {
+  fetchBroadcast,
+  fetchLiveBroadcasts,
+  fetchMyBroadcasts,
+} from "./broadcasts";
+import type { ApiError } from "./client";
+
+declare module "@tanstack/react-query" {
+  interface Register {
+    defaultError: ApiError;
+  }
+}
+
+/** 다시 물으면 될 수 있는 오류. 없는 방송이나 로그인 문제는 다시 물어도 같다. */
+const TEMPORARY = ["NETWORK", "BAD_RESPONSE", "INTERNAL_ERROR"];
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: (failed, { code }) => failed < 1 && TEMPORARY.includes(code),
+      // 방송 중인 화면이 저절로 다시 읽다가 바뀌지 않게 한다. 필요한 화면에서만 켠다.
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      // 기본값은 인터넷이 끊기면 오류 없이 기다리기만 해서 "불러오는 중"에 멈춘다.
+      networkMode: "always",
+    },
+  },
+});
+
+export const broadcastQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["broadcast", id],
+    queryFn: () => fetchBroadcast(id),
+  });
+
+export const liveBroadcastsQuery = queryOptions({
+  queryKey: ["liveBroadcasts"],
+  queryFn: fetchLiveBroadcasts,
+});
+
+export const myBroadcastsQuery = queryOptions({
+  queryKey: ["myBroadcasts"],
+  queryFn: fetchMyBroadcasts,
+});

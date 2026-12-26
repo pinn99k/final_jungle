@@ -1,30 +1,25 @@
-import { useEffect } from "react";
-import { fetchLiveBroadcasts, type LiveBroadcast } from "../api/broadcasts";
-import { Link } from "../app/router";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
+import type { LiveBroadcast } from "../api/broadcasts";
+import { liveBroadcastsQuery } from "../api/queries";
 import { won } from "../ui/format";
 import { Notice } from "../ui/parts";
-import { useLoad } from "../ui/useLoad";
 
 const REFRESH_MS = 10_000;
 
 /** 방송 중인 방송 목록. 새로 켠 방송이 나타나고 끝난 방송이 빠지도록 열어 둔 동안 다시 읽는다. */
 export function LiveBroadcasts() {
-  const { data: broadcasts, error, reload } = useLoad(fetchLiveBroadcasts);
-
-  useEffect(() => {
-    // 답을 받은 뒤부터 센다. 서버가 느릴 때 앞의 답을 버리고 계속 다시 묻지 않게 한다.
-    if (!broadcasts && !error) return;
-    const refresh = () => {
-      if (!document.hidden) reload();
-    };
-    const timer = setTimeout(refresh, REFRESH_MS);
+  const {
+    data: broadcasts,
+    error,
+    refetch,
+  } = useQuery({
+    ...liveBroadcastsQuery,
     // 가려 둔 동안에는 묻지 않고, 다시 보는 순간 바로 읽는다.
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [broadcasts, error, reload]);
+    refetchInterval: REFRESH_MS,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+  });
 
   return (
     <section aria-labelledby="live-broadcasts">
@@ -38,7 +33,7 @@ export function LiveBroadcasts() {
       )}
       <List broadcasts={broadcasts} />
       {!broadcasts && error && (
-        <Notice onRetry={reload}>{error.message}</Notice>
+        <Notice onRetry={refetch}>{error.message}</Notice>
       )}
       {!broadcasts && !error && <Notice>불러오는 중</Notice>}
     </section>
