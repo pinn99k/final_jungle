@@ -16,7 +16,7 @@ type Options = {
 const HEARTBEAT_MS = 10_000;
 const CONNECT_TIMEOUT_MS = 10_000;
 
-/** 방송 하나의 실시간 연결. 닫는 함수를 돌려준다. */
+/** 방송 하나의 실시간 연결. */
 export function openRealtime(
   broadcastId: number,
   { onNews, onChange, onListening }: Options,
@@ -61,14 +61,29 @@ export function openRealtime(
     },
     onStompError: ({ headers }) => {
       console.error("실시간 연결 거부:", headers.message);
-      // 볼 수 없는 주소를 요청한 것이라 다시 이어도 또 거부된다.
-      if (headers.message === "FORBIDDEN") void client.deactivate();
+      // 이어진 뒤의 거부는 볼 수 없는 주소를 요청한 것이라 다시 이어도 또 거부된다. 잇는 중의 거부는 토큰을 못 받았거나
+      // 그사이 다른 탭의 로그인으로 바뀐 것이라, 토큰을 새로 읽어 다시 이으면 풀린다.
+      if (client.connected && headers.message === "FORBIDDEN") {
+        void client.deactivate();
+      }
     },
   });
   client.activate();
 
-  return () => {
-    closed = true;
-    void client.deactivate();
+  return {
+    /** 이어져 있지 않으면 보내지 않고 false를 준다. true여도 서버에 닿았는지는 알 수 없다. */
+    send: (path: string, body: object) => {
+      if (!client.connected) return false;
+      client.publish({
+        destination: `/pub/broadcasts/${broadcastId}/${path}`,
+        body: JSON.stringify(body),
+        headers: { "content-type": "application/json" },
+      });
+      return true;
+    },
+    close: () => {
+      closed = true;
+      void client.deactivate();
+    },
   };
 }

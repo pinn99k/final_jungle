@@ -86,6 +86,8 @@ class TestAccountInitializer implements ApplicationRunner {
                                     || !encoder.matches(password, member.getPasswordHash())) {
                                 member.changePasswordHash(encoder.encode(password));
                                 members.save(member);
+                                // 예전 비밀번호를 아는 사람이 이미 해 둔 로그인도 푼다.
+                                revokeSessions(member);
                             }
                         },
                         () ->

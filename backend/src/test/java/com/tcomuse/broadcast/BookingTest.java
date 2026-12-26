@@ -51,7 +51,7 @@ class BookingTest {
     }
 
     @Test
-    @DisplayName("T-32 예약하면 기업과 쇼호스트의 내 방송에 나오고, 그 쇼호스트가 켤 수 있다")
+    @DisplayName("T-33 예약하면 기업과 쇼호스트의 내 방송에 나오고, 그 쇼호스트가 켤 수 있다")
     void books() {
         assertThat(ids(company.get("/api/products/mine"))).containsExactly(padding, knit);
         assertThat(ids(company.get("/api/broadcasts/hosts"))).contains(hostId);
@@ -71,7 +71,7 @@ class BookingTest {
     }
 
     @Test
-    @DisplayName("T-32 상품 없이도, 지금 시각으로도 예약된다")
+    @DisplayName("T-33 상품 없이도, 지금 시각으로도 예약된다")
     void booksNowWithoutProducts() {
         Instant thisMinute = Instant.now().truncatedTo(ChronoUnit.MINUTES);
 
@@ -95,7 +95,7 @@ class BookingTest {
     }
 
     @Test
-    @DisplayName("T-33 쇼호스트에게 같은 시각의 다른 방송이 있으면 예약되지 않는다")
+    @DisplayName("T-34 쇼호스트에게 같은 시각의 다른 방송이 있으면 예약되지 않는다")
     void hostIsBusy() {
         fixtures.scheduledBroadcast(fixtures.member(Role.COMPANY), hostId, TOMORROW);
 
@@ -111,7 +111,7 @@ class BookingTest {
     }
 
     @Test
-    @DisplayName("T-33 예약을 여러 번 한꺼번에 눌러도 방송은 하나만 생긴다")
+    @DisplayName("T-34 예약을 여러 번 한꺼번에 눌러도 방송은 하나만 생긴다")
     void booksOnce() {
         List<CompletableFuture<Answer>> presses =
                 IntStream.range(0, 8)
@@ -125,7 +125,7 @@ class BookingTest {
     }
 
     @Test
-    @DisplayName("T-34 잘못 적은 예약은 까닭과 함께 막힌다")
+    @DisplayName("T-35 잘못 적은 예약은 까닭과 함께 막힌다")
     void rejectsWrongValues() {
         List<Map<String, Object>> wrong =
                 List.of(
@@ -151,7 +151,7 @@ class BookingTest {
     }
 
     @Test
-    @DisplayName("T-34 남의 상품을 담거나 쇼호스트가 아닌 사람에게 맡길 수 없다")
+    @DisplayName("T-35 남의 상품을 담거나 쇼호스트가 아닌 사람에게 맡길 수 없다")
     void rejectsOthers() {
         long others = fixtures.product(1_000, 1).id();
 
@@ -164,7 +164,7 @@ class BookingTest {
     }
 
     @Test
-    @DisplayName("T-34 기업만 예약하고 상품과 쇼호스트 목록을 본다")
+    @DisplayName("T-35 기업만 예약하고 상품과 쇼호스트 목록을 본다")
     void onlyCompany() {
         for (Role role : List.of(Role.BUYER, Role.SHOWHOST, Role.ADMIN)) {
             Browser other = Browser.as(port, fixtures.member(role));

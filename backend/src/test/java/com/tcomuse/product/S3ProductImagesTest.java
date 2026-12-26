@@ -81,7 +81,7 @@ class S3ProductImagesTest {
     }
 
     @Test
-    @DisplayName("T-38 사진은 권한이 있는 products 폴더에 저장되고, 없는 사진은 비어 있다")
+    @DisplayName("T-39 사진은 권한이 있는 products 폴더에 저장되고, 없는 사진은 비어 있다")
     void savesAndFinds() {
         UUID id = UUID.randomUUID();
 
@@ -92,7 +92,7 @@ class S3ProductImagesTest {
     }
 
     @Test
-    @DisplayName("T-38 S3가 거절하면 사진을 저장하지 못했다고 알린다")
+    @DisplayName("T-39 S3가 거절하면 사진을 저장하지 못했다고 알린다")
     void tellsWhenRefused() {
         broken = 403;
         assertUnavailable(() -> images.save(UUID.randomUUID(), new byte[] {1}));

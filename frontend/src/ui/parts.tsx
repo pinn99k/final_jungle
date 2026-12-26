@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { Link } from "../app/router";
+import { Link } from "react-router";
 
 const BUTTON =
   "inline-flex min-h-11 items-center justify-center rounded-lg px-4 font-medium disabled:opacity-40";

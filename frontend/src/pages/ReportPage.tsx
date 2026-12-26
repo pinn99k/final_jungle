@@ -1,13 +1,11 @@
-import { useCallback } from "react";
-import { fetchBroadcast } from "../api/broadcasts";
+import { useQuery } from "@tanstack/react-query";
+import { broadcastQuery } from "../api/queries";
 import { Notice, PageTitle, Todo } from "../ui/parts";
-import { useLoad } from "../ui/useLoad";
 
 export function ReportPage({ id }: { id: number }) {
-  const load = useCallback(() => fetchBroadcast(id), [id]);
-  const { data: broadcast, error, reload } = useLoad(load);
+  const { data: broadcast, error, refetch } = useQuery(broadcastQuery(id));
 
-  if (error) return <Notice onRetry={reload}>{error.message}</Notice>;
+  if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
   if (!broadcast) return <Notice>불러오는 중</Notice>;
   return (
     <>

@@ -61,6 +61,7 @@ public class SecurityConfig {
                                 HttpMethod.GET,
                                 "/api/broadcasts",
                                 "/api/broadcasts/{id}",
+                                "/api/broadcasts/{id}/chats",
                                 "/api/products/images/{id}")
                         .permitAll()
                         .requestMatchers(

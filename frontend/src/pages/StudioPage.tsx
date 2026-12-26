@@ -1,9 +1,10 @@
-import { type BroadcastStatus, fetchMyBroadcasts } from "../api/broadcasts";
-import { Link } from "../app/router";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
+import type { BroadcastStatus } from "../api/broadcasts";
+import { myBroadcastsQuery } from "../api/queries";
 import { useMember } from "../auth/member";
 import { koreanTime } from "../ui/format";
 import { LinkButton, Notice, PageTitle } from "../ui/parts";
-import { useLoad } from "../ui/useLoad";
 
 const STATUS: Record<BroadcastStatus, string> = {
   SCHEDULED: "시작 전",
@@ -29,7 +30,7 @@ export function StudioPage() {
 
 function MyBroadcasts() {
   const member = useMember();
-  const { data: broadcasts, error, reload } = useLoad(fetchMyBroadcasts);
+  const { data: broadcasts, error, refetch } = useQuery(myBroadcastsQuery);
 
   if (error?.code === "UNAUTHORIZED") {
     return (
@@ -42,7 +43,7 @@ function MyBroadcasts() {
   if (error?.code === "FORBIDDEN") {
     return <Notice>쇼호스트와 기업만 볼 수 있는 화면이에요.</Notice>;
   }
-  if (error) return <Notice onRetry={reload}>{error.message}</Notice>;
+  if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
   // 누구인지 알아야 어느 화면으로 보낼지 정한다.
   if (!broadcasts || member === undefined) return <Notice>불러오는 중</Notice>;
   if (member === null) {

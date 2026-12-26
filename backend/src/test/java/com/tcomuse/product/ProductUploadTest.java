@@ -44,7 +44,7 @@ class ProductUploadTest {
     }
 
     @Test
-    @DisplayName("T-36 상품을 올리면 내 상품에 나오고 사진은 누구나 본다")
+    @DisplayName("T-37 상품을 올리면 내 상품에 나오고 사진은 누구나 본다")
     void uploads() throws Exception {
         Answer answer = upload(company, product(), PHOTO);
 
@@ -80,7 +80,7 @@ class ProductUploadTest {
     }
 
     @Test
-    @DisplayName("T-37 이름, 사진, 가격, 재고가 없거나 잘못되면 올라가지 않는다")
+    @DisplayName("T-38 이름, 사진, 가격, 재고가 없거나 잘못되면 올라가지 않는다")
     void rejectsWrongValues() {
         for (String missing : List.of("name", "price", "stock")) {
             Map<String, Object> product = product();
@@ -104,7 +104,7 @@ class ProductUploadTest {
     }
 
     @Test
-    @DisplayName("T-37 기업만 상품을 올린다")
+    @DisplayName("T-38 기업만 상품을 올린다")
     void onlyCompany() {
         for (Role role : List.of(Role.BUYER, Role.SHOWHOST, Role.ADMIN)) {
             Browser other = Browser.as(port, fixtures.member(role));

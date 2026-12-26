@@ -1,8 +1,8 @@
-import { fetchMyProducts } from "../api/products";
+import { useQuery } from "@tanstack/react-query";
+import { myProductsQuery } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { won } from "../ui/format";
 import { LinkButton, Notice, PageTitle } from "../ui/parts";
-import { useLoad } from "../ui/useLoad";
 
 /** 기업이 올린 상품을 보는 화면. */
 export function ProductsPage() {
@@ -18,9 +18,11 @@ export function ProductsPage() {
 }
 
 function MyProducts() {
-  const { data: products, error, reload } = useLoad(fetchMyProducts);
+  const { data: products, error, refetch } = useQuery(myProductsQuery);
 
-  if (error) return <Notice onRetry={reload}>{error.message}</Notice>;
+  if (!products && error) {
+    return <Notice onRetry={refetch}>{error.message}</Notice>;
+  }
   if (!products) return <Notice>불러오는 중</Notice>;
   if (products.length === 0) return <Notice>올린 상품이 없어요.</Notice>;
   return (

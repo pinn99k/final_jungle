@@ -6,9 +6,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
 import type { ApiError } from "../api/client";
 import { addProduct } from "../api/products";
-import { navigate } from "../app/router";
+import { myProductsQuery } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { shrinkPhoto } from "../products/shrinkPhoto";
 import { INPUT } from "../ui/input";
@@ -27,6 +29,8 @@ export function NewProductPage() {
 }
 
 function ProductForm() {
+  const navigate = useNavigate();
+  const queries = useQueryClient();
   const [photo, setPhoto] = useState<Blob>();
   const [shrinking, setShrinking] = useState(false);
   const [sending, setSending] = useState(false);
@@ -53,7 +57,10 @@ function ProductForm() {
       },
       photo,
     ).then(
-      () => navigate("/products"),
+      () => {
+        queries.invalidateQueries({ queryKey: myProductsQuery.queryKey });
+        navigate("/products");
+      },
       (failure: ApiError) => {
         setError(failure.message);
         setSending(false);

@@ -1,14 +1,15 @@
 import { type FormEvent, useState } from "react";
-import { bookBroadcast, fetchHosts, type Host } from "../api/broadcasts";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
+import { bookBroadcast, type Host } from "../api/broadcasts";
 import type { ApiError } from "../api/client";
-import { fetchMyProducts, type MyProduct } from "../api/products";
-import { navigate } from "../app/router";
+import type { MyProduct } from "../api/products";
+import { hostsQuery, myBroadcastsQuery, myProductsQuery } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { ProductPicker } from "../studio/ProductPicker";
 import { fromKoreanInput, koreanInput } from "../ui/format";
 import { INPUT } from "../ui/input";
 import { Button, Notice, PageTitle } from "../ui/parts";
-import { useLoad } from "../ui/useLoad";
 
 /** 기업이 방송을 예약하는 화면. */
 export function BookingPage() {
@@ -24,15 +25,22 @@ export function BookingPage() {
 
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
-const loadChoices = () => Promise.all([fetchHosts(), fetchMyProducts()]);
-
 function Booking() {
-  const { data, error, reload } = useLoad(loadChoices);
+  const hosts = useQuery(hostsQuery);
+  const products = useQuery(myProductsQuery);
 
-  if (error) return <Notice onRetry={reload}>{error.message}</Notice>;
-  if (!data) return <Notice>불러오는 중</Notice>;
-  const [hosts, products] = data;
-  return <BookingForm hosts={hosts} products={products} />;
+  if (hosts.data && products.data) {
+    return <BookingForm hosts={hosts.data} products={products.data} />;
+  }
+  const error = hosts.error ?? products.error;
+  if (error) {
+    const again = () => {
+      hosts.refetch();
+      products.refetch();
+    };
+    return <Notice onRetry={again}>{error.message}</Notice>;
+  }
+  return <Notice>불러오는 중</Notice>;
 }
 
 function BookingForm({
@@ -42,6 +50,8 @@ function BookingForm({
   hosts: Host[];
   products: MyProduct[];
 }) {
+  const navigate = useNavigate();
+  const queries = useQueryClient();
   const [title, setTitle] = useState("");
   const [time, setTime] = useState("");
   const [hostId, setHostId] = useState("");
@@ -64,7 +74,10 @@ function BookingForm({
       hostId: Number(hostId),
       productIds: picked,
     }).then(
-      () => navigate("/studio"),
+      () => {
+        queries.invalidateQueries({ queryKey: myBroadcastsQuery.queryKey });
+        navigate("/studio");
+      },
       (failure: ApiError) => {
         setError(failure);
         setSending(false);

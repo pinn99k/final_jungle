@@ -172,6 +172,34 @@ class AuthIntegrationTest {
     }
 
     @Test
+    @DisplayName("T-12 테스트 계정의 비밀번호를 바꾸고 다시 켜면 그 계정의 예전 로그인만 풀린다")
+    void 비밀번호를_바꾸고_다시_켜면_바뀐_계정의_세션만_끊긴다() throws Exception {
+        Cookie changed =
+                session(login("company@tcomuse.test", PASSWORD).andExpect(status().isOk()));
+        Cookie unchanged = session(login(BUYER, PASSWORD).andExpect(status().isOk()));
+        var company =
+                new TestAccountProperties.Account(
+                        "company@tcomuse.test", "포근상점", Role.COMPANY, "new-password");
+        var buyer = new TestAccountProperties.Account(BUYER, "지민", Role.BUYER, PASSWORD);
+
+        try {
+            new TestAccountInitializer(
+                            new TestAccountProperties(List.of(company, buyer)),
+                            members,
+                            encoder,
+                            sessions)
+                    .run(null);
+
+            mockMvc.perform(get("/api/auth/me").cookie(changed))
+                    .andExpect(status().isUnauthorized());
+            mockMvc.perform(get("/api/auth/me").cookie(unchanged)).andExpect(status().isOk());
+            login("company@tcomuse.test", "new-password").andExpect(status().isOk());
+        } finally {
+            testAccounts.run(null);
+        }
+    }
+
+    @Test
     void 운영자와_다른_테스트_계정의_비밀번호가_같으면_켜지지_않는다() {
         var buyer = new TestAccountProperties.Account(BUYER, "지민", Role.BUYER, "same-password");
         var admin = new TestAccountProperties.Account(ADMIN, "운영자", Role.ADMIN, "same-password");
