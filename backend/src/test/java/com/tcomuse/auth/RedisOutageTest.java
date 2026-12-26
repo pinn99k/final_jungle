@@ -3,11 +3,11 @@ package com.tcomuse.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tcomuse.support.Browser;
-import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.IntegrationTest;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,18 +27,21 @@ class RedisOutageTest {
     @Autowired private GenericContainer<?> redis;
 
     @Test
-    @DisplayName("T-15 Redis가 멈추면 로그인한 요청은 오래 기다리지 않고 실패하고, 로그인 없는 요청은 된다")
+    @DisplayName("T-15 Redis가 멈추면 로그인한 사람은 방송 보기도 곧 실패하고, 로그인하지 않은 사람은 방송을 본다")
     void visitorsSurviveRedisOutage() {
+        String broadcast = "/api/broadcasts/" + fixtures.liveBroadcast(Instant.now()).getId();
         Browser visitor = Browser.visit(port);
         Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
         assertThat(buyer.get("/api/auth/me").status()).isEqualTo(200);
 
         redis.stop();
 
-        Instant start = Instant.now();
-        Answer me = buyer.get("/api/auth/me");
-        assertThat(me.status()).isEqualTo(500);
-        assertThat(Duration.between(start, Instant.now())).isLessThan(Duration.ofSeconds(10));
+        for (String path : List.of("/api/auth/me", broadcast)) {
+            Instant start = Instant.now();
+            assertThat(buyer.get(path).status()).as(path).isEqualTo(500);
+            assertThat(Duration.between(start, Instant.now())).isLessThan(Duration.ofSeconds(10));
+        }
         assertThat(visitor.get("/api/health").status()).isEqualTo(200);
+        assertThat(visitor.get(broadcast).status()).isEqualTo(200);
     }
 }

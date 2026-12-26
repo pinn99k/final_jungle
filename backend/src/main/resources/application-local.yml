@@ -2,8 +2,11 @@
 # 운영(SPRING_PROFILES_ACTIVE=prod)에서는 이 파일이 적용되지 않으며 환경변수 주입이 필수다.
 spring:
   config:
-    # 테스트 계정 비밀번호를 여기서 읽는다. backend/에서 켤 때 기준이고, 파일이 없으면 지나간다.
-    import: optional:file:../.env[.properties]
+    # 테스트 계정 비밀번호를 여기서 읽는다. backend/에서 켜면 위쪽, 레포 맨 위에서 켜면 아래쪽 파일이고, 없으면 지나간다.
+    # 둘 다 있으면 아래쪽이 이긴다. 순서를 바꾸면 레포 밖의 .env가 우리 값을 덮을 수 있다.
+    import:
+      - optional:file:../.env[.properties]
+      - optional:file:.env[.properties]
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/tcomuse}
     username: ${SPRING_DATASOURCE_USERNAME:tcomuse}
