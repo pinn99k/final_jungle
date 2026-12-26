@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Broadcast, BroadcastStatus, Scene } from "../api/broadcasts";
 import { elapsed } from "../ui/format";
-import { Button, Todo } from "../ui/parts";
+import { Button } from "../ui/parts";
 import { LivePlayer } from "./LivePlayer";
 
 const MESSAGE: Record<BroadcastStatus, string> = {
@@ -75,9 +75,6 @@ export function VideoArea({
           {message(broadcast)}
         </p>
       )}
-      <Todo flow="플로우 3. 위험한 말이 나오면 방송 끝내기">
-        끝난 이유 알리기
-      </Todo>
     </section>
   );
 }

@@ -1,4 +1,5 @@
 import { QueryClient, queryOptions } from "@tanstack/react-query";
+import { fetchEndedBroadcasts } from "./admin";
 import {
   fetchBroadcast,
   fetchHosts,
@@ -44,6 +45,11 @@ export const liveBroadcastsQuery = queryOptions({
 export const myBroadcastsQuery = queryOptions({
   queryKey: ["myBroadcasts"],
   queryFn: fetchMyBroadcasts,
+});
+
+export const endedBroadcastsQuery = queryOptions({
+  queryKey: ["endedBroadcasts"],
+  queryFn: fetchEndedBroadcasts,
 });
 
 export const hostsQuery = queryOptions({

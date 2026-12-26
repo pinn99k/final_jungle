@@ -58,7 +58,7 @@ function MyBroadcasts() {
   if (broadcasts.length === 0) return <Notice>맡은 방송이 없어요.</Notice>;
   return (
     <ul className="mb-3 grid gap-2">
-      {broadcasts.map(({ id, title, status, hostId, startedAt }) => (
+      {broadcasts.map(({ id, title, status, hostId, startedAt, endNote }) => (
         <li key={id}>
           {/* 켜고 끄는 것은 진행자만 하므로 맡긴 기업은 시청자 화면으로 간다. */}
           <Link
@@ -70,6 +70,11 @@ function MyBroadcasts() {
               {STATUS[status]}
               {startedAt && ` · ${koreanTime(startedAt)}`}
             </span>
+            {endNote && (
+              <span className="mt-1 block text-sm">
+                운영자가 방송을 끝냈어요. 이유: {endNote}
+              </span>
+            )}
           </Link>
         </li>
       ))}

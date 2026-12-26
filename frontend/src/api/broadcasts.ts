@@ -71,6 +71,10 @@ export type MyBroadcast = {
   /** 켜고 끄는 사람. 기업이 직접 켜는 방송이면 그 기업이다. */
   hostId: number;
   startedAt: string | null;
+  endedAt: string | null;
+  endReason: string | null;
+  /** 운영자가 끝내며 적은 이유. 운영자가 끝낸 방송이 아니면 null. */
+  endNote: string | null;
 };
 
 export const fetchMyBroadcasts = () => get<MyBroadcast[]>("/broadcasts/mine");
