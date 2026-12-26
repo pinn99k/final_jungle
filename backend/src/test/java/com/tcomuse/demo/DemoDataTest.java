@@ -43,6 +43,7 @@ class DemoDataTest {
         demoData.run(new DefaultApplicationArguments());
         demoData.run(new DefaultApplicationArguments());
 
+        assertThat(readyCount()).isEqualTo(3);
         var next = host.get("/api/broadcasts/" + readyDemoBroadcast()).data();
         assertThat(next.path("status").asText()).isEqualTo("SCHEDULED");
         assertThat(next.path("products").findValuesAsText("stock")).containsExactly("10", "5", "1");
@@ -52,6 +53,16 @@ class DemoDataTest {
                                 .query(Integer.class)
                                 .single())
                 .isEqualTo(1);
+    }
+
+    private int readyCount() {
+        return jdbc.sql(
+                        """
+                        SELECT count(*) FROM broadcasts
+                        WHERE title = '겨울 옷 특가' AND status = 'SCHEDULED'
+                        """)
+                .query(Integer.class)
+                .single();
     }
 
     private long readyDemoBroadcast() {

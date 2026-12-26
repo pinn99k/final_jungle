@@ -2,7 +2,7 @@
 
 라이브커머스 서비스입니다. 무엇을 만드는지는 [요구사항 명세서](docs/requirements.md)에 있습니다.
 
-> 2026년 12월 24일에 기획을 바꾸고 처음부터 다시 만들고 있습니다. 지금은 켜지기만 하는 빈 앱만 있습니다. 예전 코드와 문서는 [여기](https://github.com/pinn99k/final_jungle/tree/f9df895f4f13c752523e53b6b5bc769eac3432a1)에 그대로 있습니다.
+> 2026년 12월 24일에 기획을 바꾸고 처음부터 다시 만들고 있습니다. 지금은 로그인, 방송, 채팅, 주문, 리포트를 얇게 이은 서버가 있고 화면을 붙이는 중입니다. 예전 코드와 문서는 [여기](https://github.com/pinn99k/final_jungle/tree/f9df895f4f13c752523e53b6b5bc769eac3432a1)에 그대로 있습니다.
 
 ## 목차
 
@@ -31,10 +31,19 @@ sh scripts/setup.sh
 cp .env.example .env
 ```
 
+`.env`의 `TEST_ACCOUNT_PASSWORD`와 `TEST_ADMIN_PASSWORD`에 아무 비밀번호나 정해 적습니다. 그러면 백엔드를 켤 때 테스트 계정, 상품 세 개, 켤 수 있는 방송 세 개가 저절로 들어갑니다. 비워 두면 들어가지 않습니다.
+
+| 역할 | 테스트 계정 | 비밀번호 |
+|---|---|---|
+| 쇼호스트 | `showhost@tcomuse.test` | `TEST_ACCOUNT_PASSWORD` |
+| 소비자 | `buyer@tcomuse.test` | `TEST_ACCOUNT_PASSWORD` |
+| 기업 | `company@tcomuse.test` | `TEST_ACCOUNT_PASSWORD` |
+| 운영자 | `admin@tcomuse.test` | `TEST_ADMIN_PASSWORD` |
+
 Docker만 있으면 앱 세 개를 모두 켤 수 있습니다.
 
 ```sh
-docker compose -f infra/docker-compose.yml --profile apps up --build -d
+docker compose --env-file .env -f infra/docker-compose.yml --profile apps up --build -d
 ```
 
 | 켜졌는지 확인 | 주소 |
@@ -46,7 +55,7 @@ docker compose -f infra/docker-compose.yml --profile apps up --build -d
 개발할 때는 DB와 Redis만 Docker로 켜고, 앱은 고치는 폴더에서 켭니다.
 
 ```sh
-docker compose -f infra/docker-compose.yml up -d
+docker compose --env-file .env -f infra/docker-compose.yml up -d
 ```
 
 앱을 켜고 검사하는 명령은 [frontend](frontend/AGENTS.md), [backend](backend/AGENTS.md), [ai-engine](ai-engine/AGENTS.md)의 AGENTS.md에 있습니다.

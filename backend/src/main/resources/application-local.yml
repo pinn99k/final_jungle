@@ -1,6 +1,9 @@
 # 로컬 개발 전용 기본값 (infra/docker-compose.yml 및 .env.example 기준)
 # 운영(SPRING_PROFILES_ACTIVE=prod)에서는 이 파일이 적용되지 않으며 환경변수 주입이 필수다.
 spring:
+  config:
+    # Docker 없이 켤 때도 레포 맨 위의 .env를 읽는다. 폴더(backend/)와 IDE(맨 위) 어느 쪽에서 켜도 찾는다.
+    import: "optional:file:../.env[.properties],optional:file:.env[.properties]"
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/tcomuse}
     username: ${SPRING_DATASOURCE_USERNAME:tcomuse}

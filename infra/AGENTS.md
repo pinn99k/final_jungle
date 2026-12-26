@@ -2,7 +2,7 @@
 
 로컬 Docker와 AWS(서울 리전) 배포 설정. 서버 그림과 포트는 [architecture.md](../docs/architecture.md) 5장에 있다. 공통 규칙은 [루트 AGENTS.md](../AGENTS.md)에 있다.
 
-- 로컬: `docker compose -f infra/docker-compose.yml up -d` (DB와 Redis), 앱까지 켜려면 `--profile apps up --build -d`
+- 로컬: `docker compose --env-file .env -f infra/docker-compose.yml up -d` (DB와 Redis), 앱까지 켜려면 `--profile apps up --build -d`
 - 검사: `docker compose -f infra/docker-compose.yml config -q` (`app`, `ai` 파일도 같게), `bash -n infra/scripts/*.sh`
 - AWS를 처음부터 다시 만들 때는 [예전 구축 가이드](https://github.com/pinn99k/final_jungle/blob/f9df895f4f13c752523e53b6b5bc769eac3432a1/infra/README.md)를 본다.
 

@@ -29,6 +29,11 @@ spring:
     deserialization:
       # 상대 앱이 새 필드를 먼저 추가해도 오류가 나지 않게 한다
       fail-on-unknown-properties: false
+  data:
+    redis:
+      # 기본값은 1분이다. Redis가 멈추면 로그인한 사람의 요청이 몇 분씩 매달려 서버 전체가 멈춘다. 요청 하나가 네 번까지 묻는다.
+      connect-timeout: 1s
+      timeout: 1s
   session:
     redis:
       # 세션 종료 이벤트가 있어야 WebSocket도 함께 끊을 수 있다. 기본값은 이벤트를 보내지 않는다.
