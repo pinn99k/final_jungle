@@ -1,10 +1,12 @@
 import { QueryClient, queryOptions } from "@tanstack/react-query";
 import {
   fetchBroadcast,
+  fetchHosts,
   fetchLiveBroadcasts,
   fetchMyBroadcasts,
 } from "./broadcasts";
 import type { ApiError } from "./client";
+import { fetchMyProducts } from "./products";
 
 declare module "@tanstack/react-query" {
   interface Register {
@@ -42,4 +44,14 @@ export const liveBroadcastsQuery = queryOptions({
 export const myBroadcastsQuery = queryOptions({
   queryKey: ["myBroadcasts"],
   queryFn: fetchMyBroadcasts,
+});
+
+export const hostsQuery = queryOptions({
+  queryKey: ["hosts"],
+  queryFn: fetchHosts,
+});
+
+export const myProductsQuery = queryOptions({
+  queryKey: ["myProducts"],
+  queryFn: fetchMyProducts,
 });

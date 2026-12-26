@@ -6,6 +6,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.MissingNode;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.HttpCookie;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -99,6 +101,39 @@ public final class Browser {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** 상품 올리기처럼 JSON 한 칸과 파일 한 칸을 함께 보낸다. 빈 값은 그 칸을 보내지 않는다. */
+    public Answer postWithFile(
+            String path, String jsonName, Object json, String fileName, byte[] file) {
+        String boundary = "----tcomuse-test";
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        try {
+            if (json != null) {
+                part(body, boundary, jsonName, "", "application/json");
+                body.write(JSON.writeValueAsBytes(json));
+            }
+            if (file != null) {
+                part(body, boundary, fileName, "; filename=\"photo\"", "image/jpeg");
+                body.write(file);
+            }
+            body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        return send(
+                request(path)
+                        .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                        .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())));
+    }
+
+    private static void part(
+            ByteArrayOutputStream body, String boundary, String name, String extra, String type)
+            throws IOException {
+        body.write(
+                ("\r\n--%s\r\nContent-Disposition: form-data; name=\"%s\"%s\r\nContent-Type: %s\r\n\r\n")
+                        .formatted(boundary, name, extra, type)
+                        .getBytes(StandardCharsets.UTF_8));
     }
 
     public LiveSocket connect() {
