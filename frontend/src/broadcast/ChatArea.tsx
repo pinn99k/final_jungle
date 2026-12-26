@@ -1,17 +1,11 @@
-import {
-  type FC,
-  type FormEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type FC, type FormEvent, useLayoutEffect, useRef } from "react";
 import type { Broadcast } from "../api/broadcasts";
 import { Link } from "../app/router";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
 import { elapsed } from "../ui/format";
 import { Button, Todo } from "../ui/parts";
-import { type MyChat, useChat } from "./useChat";
+import { type Draft, useChat } from "./useChat";
 
 type Props = { broadcast: Broadcast; live: Live };
 
@@ -20,7 +14,7 @@ const NEAR_BOTTOM_PX = 48;
 
 /** 채팅 자리. 목록과 보내는 일은 useChat이 맡는다. */
 export const ChatArea: FC<Props> = ({ broadcast, live }) => {
-  const { chats, mine, error, reload, write, retry, discard } = useChat(
+  const { chats, draft, error, reload, write, submit } = useChat(
     broadcast.id,
     live,
   );
@@ -31,7 +25,7 @@ export const ChatArea: FC<Props> = ({ broadcast, live }) => {
   useLayoutEffect(() => {
     const box = list.current;
     if (box && following.current) box.scrollTop = box.scrollHeight;
-  }, [chats, mine]);
+  }, [chats]);
 
   const onScroll = () => {
     const box = list.current;
@@ -64,7 +58,7 @@ export const ChatArea: FC<Props> = ({ broadcast, live }) => {
               </button>
             </p>
           )}
-          {!error && chats.length === 0 && mine.length === 0 && (
+          {!error && chats.length === 0 && (
             <p className="text-neutral-600">아직 올라온 채팅이 없어요.</p>
           )}
           <ul className="flex flex-col gap-2">
@@ -77,21 +71,15 @@ export const ChatArea: FC<Props> = ({ broadcast, live }) => {
                 {body}
               </li>
             ))}
-            {mine.map((chat) => (
-              <MyChatRow
-                key={chat.clientId}
-                chat={chat}
-                onRetry={() => retry(chat)}
-                onDiscard={() => discard(chat)}
-              />
-            ))}
           </ul>
         </div>
         <ChatForm
           status={broadcast.status}
-          onWrite={(body) => {
+          draft={draft}
+          onWrite={write}
+          onSubmit={() => {
             following.current = true;
-            write(body);
+            submit();
           }}
         />
       </div>
@@ -103,63 +91,30 @@ export const ChatArea: FC<Props> = ({ broadcast, live }) => {
   );
 };
 
-/** 아직 모두에게 보이지 않은 내 글. */
-function MyChatRow({
-  chat,
-  onRetry,
-  onDiscard,
-}: {
-  chat: MyChat;
-  onRetry: () => void;
-  onDiscard: () => void;
-}) {
-  if (chat.state === "sending") {
-    return (
-      <li className="break-words text-neutral-600">
-        {chat.body} <span className="text-xs">보내는 중</span>
-      </li>
-    );
-  }
-  return (
-    <li className="break-words">
-      {chat.body}
-      <span className="flex flex-wrap items-center gap-3 text-red-700">
-        {chat.state === "failed"
-          ? "보내지 못했어요."
-          : chat.code === "INVALID_STATE"
-            ? "방송 중이 아니라서 올리지 못했어요."
-            : "올릴 수 없는 글이에요."}
-        {chat.state === "failed" && (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="min-h-11 min-w-11 underline"
-          >
-            다시 보내기
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={onDiscard}
-          className="min-h-11 min-w-11 underline"
-        >
-          지우기
-        </button>
-      </span>
-    </li>
-  );
+function problem({ state, code }: Draft) {
+  if (state !== "failed") return;
+  if (code === "INVALID_STATE")
+    return "방송 중이 아니라서 채팅을 올릴 수 없어요.";
+  if (code === undefined || code === "INTERNAL_ERROR")
+    return "전송되지 않았어요. 잠시 뒤 다시 눌러 주세요.";
+  return "올릴 수 없는 글이에요.";
 }
 
 function ChatForm({
   status,
+  draft,
   onWrite,
+  onSubmit,
 }: {
   status: Broadcast["status"];
+  draft: Draft;
   onWrite: (body: string) => void;
+  onSubmit: () => void;
 }) {
   const member = useMember();
-  const [body, setBody] = useState("");
-  const text = body.trim();
+  const sending = draft.state === "sending";
+  const ready = !sending && draft.body.trim() !== "";
+  const failure = problem(draft);
 
   if (status !== "LIVE" || !member) {
     return (
@@ -179,28 +134,32 @@ function ChatForm({
     );
   }
 
-  const submit = (event: FormEvent) => {
+  const onForm = (event: FormEvent) => {
     event.preventDefault();
-    if (!text) return;
-    onWrite(text);
-    setBody("");
+    if (ready) onSubmit();
   };
 
   return (
     <form
-      onSubmit={submit}
-      className="flex gap-2 border-t border-neutral-300 p-2"
+      onSubmit={onForm}
+      className="flex flex-wrap gap-2 border-t border-neutral-300 p-2"
     >
+      {failure && (
+        <p role="alert" className="w-full px-1 text-sm text-red-700">
+          {failure}
+        </p>
+      )}
       <input
         aria-label="채팅 쓰기"
         placeholder="채팅을 입력하세요"
         autoComplete="off"
         maxLength={MAX_LENGTH}
-        value={body}
-        onChange={(event) => setBody(event.target.value)}
+        value={draft.body}
+        readOnly={sending}
+        onChange={(event) => onWrite(event.target.value)}
         className="min-h-11 min-w-0 flex-1 rounded-lg border border-neutral-300 px-3 text-base"
       />
-      <Button type="submit" disabled={!text}>
+      <Button type="submit" disabled={!ready}>
         보내기
       </Button>
     </form>

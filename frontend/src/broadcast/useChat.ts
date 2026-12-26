@@ -1,52 +1,45 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { type Chat, fetchChats } from "../api/chats";
 import type { ApiError } from "../api/client";
 import { type Live, useNews } from "../live/useLive";
 
-/** 내가 썼지만 아직 올라간 것을 확인하지 못한 글. */
-export type MyChat = {
-  clientId: string;
+/** 입력칸에 있는 글. 올라간 것을 확인할 때까지 입력칸에 남는다. */
+export type Draft = {
   body: string;
-  /** failed는 다시 보낼 수 있고, rejected는 다시 보내도 올라가지 않는다. */
-  state: "sending" | "failed" | "rejected";
+  /** 보낸 적이 있으면 붙는 번호. 고치지 않고 다시 누르면 같은 번호로 가서, 이미 저장된 글이면 서버가 새로 적지 않는다. */
+  clientId?: string;
+  state: "writing" | "sending" | "failed";
+  /** 서버가 올리지 않은 까닭. */
   code?: string;
 };
 
 type Rejection = { clientId: string; code: string };
 
-// 이 시간 안에 다시 이어지면 저절로 보낸다. 더 늦으면 방송이 다음 이야기로 넘어갔을 수 있어 쓴 사람이 정한다.
-const GIVE_UP_MS = 10_000;
+const EMPTY: Draft = { body: "", state: "writing" };
+// 웹소켓은 보낸 글이 닿았는지 알려 주지 않는다. 이 시간 안에 내 글이 돌아오지 않으면 전송되지 않은 것으로 본다.
+const GIVE_UP_MS = 3_000;
 // 오래 켜 둔 화면이 느려지지 않게 앞의 글은 버린다.
 const KEEP = 200;
 
 /** 채팅의 목록과 보내기. 그리는 일은 ChatArea가 한다. */
 export function useChat(broadcastId: number, live: Live) {
   const [chats, setChats] = useState<Chat[]>([]);
-  const [mine, setMine] = useState<MyChat[]>([]);
+  const [draft, setDraft] = useState(EMPTY);
   const [error, setError] = useState<ApiError>();
   const [round, setRound] = useState(0);
-  const timers = useRef(new Map<string, number>());
 
   const add = useCallback((arrived: Chat[]) => {
     setChats((before) => merge(before, arrived));
-    const done = new Set(arrived.map(({ clientId }) => clientId));
-    setMine((before) => before.filter(({ clientId }) => !done.has(clientId)));
-  }, []);
-
-  const change = useCallback((clientId: string, next: Partial<MyChat>) => {
-    setMine((before) =>
-      before.map((chat) =>
-        chat.clientId === clientId ? { ...chat, ...next } : chat,
-      ),
+    setDraft((now) =>
+      arrived.some(({ clientId }) => clientId === now.clientId) ? EMPTY : now,
     );
   }, []);
 
   useNews<Chat>(live, "CHAT_MESSAGE", (chat) => add([chat]));
   useNews<Rejection>(live, "CHAT_REJECTED", ({ clientId, code }) =>
-    change(clientId, {
-      state: code === "INTERNAL_ERROR" ? "failed" : "rejected",
-      code,
-    }),
+    setDraft((now) =>
+      now.clientId === clientId ? { ...now, state: "failed", code } : now,
+    ),
   );
 
   // 듣기 시작할 때마다 최근 글을 다시 읽어 끊긴 사이의 글을 채운다. 마지막 번호 뒤부터만 읽으면, 동시에 저장되어 늦게
@@ -68,59 +61,30 @@ export function useChat(broadcastId: number, live: Live) {
     };
   }, [broadcastId, live.listening, round, add]);
 
-  const { listening, send } = live;
-  const latest = useRef(mine);
   useEffect(() => {
-    latest.current = mine;
-  });
-  useEffect(() => {
-    if (listening === 0) return;
-    // 닿았는지 모르는 글을 같은 번호로 다시 보낸다. 이미 저장된 글이면 서버가 새로 적지 않는다.
-    for (const { clientId, body, state } of latest.current) {
-      if (state === "sending") send("chat", { clientId, body });
-    }
-  }, [listening, send]);
-
-  useEffect(() => {
-    const running = timers.current;
-    return () => running.forEach((timer) => clearTimeout(timer));
-  }, []);
-
-  const deliver = (clientId: string, body: string) => {
-    clearTimeout(timers.current.get(clientId));
-    timers.current.set(
-      clientId,
-      window.setTimeout(() => {
-        timers.current.delete(clientId);
-        setMine((before) =>
-          before.map((chat) =>
-            chat.clientId === clientId && chat.state === "sending"
-              ? { ...chat, state: "failed" }
-              : chat,
-          ),
-        );
-      }, GIVE_UP_MS),
+    if (draft.state !== "sending") return;
+    const timer = setTimeout(
+      () => setDraft((now) => ({ ...now, state: "failed" })),
+      GIVE_UP_MS,
     );
-    // 이어져 있지 않으면 보내지지 않는다. 다시 이어질 때 위에서 보낸다.
-    send("chat", { clientId, body });
-  };
+    return () => clearTimeout(timer);
+  }, [draft.state]);
 
   return {
     chats,
-    mine,
+    draft,
     error,
     reload: () => setRound((value) => value + 1),
-    write: (body: string) => {
-      const clientId = crypto.randomUUID();
-      setMine((before) => [...before, { clientId, body, state: "sending" }]);
-      deliver(clientId, body);
+    write: (body: string) => setDraft({ body, state: "writing" }),
+    submit: () => {
+      const clientId = draft.clientId ?? crypto.randomUUID();
+      const sent = live.send("chat", { clientId, body: draft.body.trim() });
+      setDraft({
+        body: draft.body,
+        clientId,
+        state: sent ? "sending" : "failed",
+      });
     },
-    retry: ({ clientId, body }: MyChat) => {
-      change(clientId, { state: "sending", code: undefined });
-      deliver(clientId, body);
-    },
-    discard: ({ clientId }: MyChat) =>
-      setMine((before) => before.filter((chat) => chat.clientId !== clientId)),
   };
 }
 
