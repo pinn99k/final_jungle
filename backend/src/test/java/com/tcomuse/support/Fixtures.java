@@ -5,13 +5,17 @@ import com.tcomuse.broadcast.Broadcast;
 import com.tcomuse.broadcast.BroadcastRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.UUID;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 /** 시험마다 자기 회원, 상품, 방송을 만든다. */
 @TestComponent
 public class Fixtures {
+
+    // 시험이 느려지지 않게 가장 약한 세기로 한 번만 만든다.
+    private static final String PASSWORD_HASH =
+            new BCryptPasswordEncoder(4).encode(Browser.PASSWORD);
 
     private final JdbcClient jdbc;
     private final BroadcastRepository broadcasts;
@@ -27,13 +31,19 @@ public class Fixtures {
     public long member(Role role) {
         return jdbc.sql(
                         """
-                        INSERT INTO members (email, password_hash, nickname, role, created_at)
-                        VALUES (:email, '!', '시험 회원', :role, now()) RETURNING id
+                        INSERT INTO members (id, email, password_hash, nickname, role, created_at)
+                        SELECT id, 'member-' || id || '@tcomuse.test', :hash, '시험 회원', :role, now()
+                        FROM nextval(pg_get_serial_sequence('members', 'id')) AS id
+                        RETURNING id
                         """)
-                .param("email", UUID.randomUUID() + "@tcomuse.test")
+                .param("hash", PASSWORD_HASH)
                 .param("role", role.name())
                 .query(Long.class)
                 .single();
+    }
+
+    static String emailOf(long memberId) {
+        return "member-" + memberId + "@tcomuse.test";
     }
 
     public Product product(int price, int stock) {

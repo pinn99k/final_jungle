@@ -1,4 +1,4 @@
-import { ApiError, get } from "./client";
+import { ApiError, get, post, postForm } from "./client";
 
 export type Role = "BUYER" | "SHOWHOST" | "COMPANY" | "ADMIN";
 
@@ -17,4 +17,12 @@ export async function fetchMe() {
     if (error instanceof ApiError && error.code === "UNAUTHORIZED") return null;
     throw error;
   }
+}
+
+export function login(email: string, password: string) {
+  return postForm<Member>("/auth/login", { email, password });
+}
+
+export function logout() {
+  return post<null>("/auth/logout");
 }

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.MethodParameter;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
@@ -42,8 +43,9 @@ class CurrentMemberConfig implements WebMvcConfigurer {
         }
 
         private static Optional<CurrentMember> find(NativeWebRequest request) {
-            return request.getUserPrincipal() instanceof MemberPrincipal principal
-                    ? Optional.of(principal.member())
+            return request.getUserPrincipal() instanceof Authentication login
+                            && login.getPrincipal() instanceof LoginMember member
+                    ? Optional.of(member.toCurrentMember())
                     : Optional.empty();
         }
     }

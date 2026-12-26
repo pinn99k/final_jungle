@@ -1,20 +1,33 @@
 package com.tcomuse.support;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.MissingNode;
+import java.net.HttpCookie;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
-/** 브라우저 창 하나. 로그인을 만들면 {@link #as}의 안쪽만 진짜 로그인으로 바꾼다. */
+/** 브라우저 창 하나. 쿠키를 저장했다가 다음 요청에 보내고, 바꾸는 요청에는 CSRF 토큰을 함께 보낸다. */
 public final class Browser {
+
+    /** {@link Fixtures#member}로 만든 회원의 비밀번호. */
+    static final String PASSWORD = "only-for-this-test";
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    /** 상태 번호와 봉투. {@code data}와 {@code error}를 바로 꺼내 쓴다. */
+    /** 상태 번호와 봉투. {@code data}와 {@code error}를 바로 꺼내 쓴다. 봉투가 아닌 답이면 {@code body}가 비어 있다. */
     public record Answer(int status, JsonNode body) {
 
         public JsonNode data() {
@@ -27,29 +40,52 @@ public final class Browser {
     }
 
     private final int port;
-    private final String cookie;
+    private final Map<String, String> cookies = new ConcurrentHashMap<>();
 
-    private Browser(int port, String cookie) {
+    private Browser(int port) {
         this.port = port;
-        this.cookie = cookie;
+        // CSRF 토큰은 첫 답의 쿠키로 온다.
+        assertThat(get("/api/health").status()).isEqualTo(200);
     }
 
     /** 로그인하지 않고 들어온 사람. */
     public static Browser visit(int port) {
-        return new Browser(port, "");
+        return new Browser(port);
     }
 
-    /** 이 회원으로 들어온 사람. 회원은 {@link Fixtures#member}로 만든다. */
+    /** 이 회원으로 로그인한 사람. 회원은 {@link Fixtures#member}로 만든다. */
     public static Browser as(int port, long memberId) {
-        return withCookie(port, "DEV_MEMBER=" + memberId);
+        return login(port, Fixtures.emailOf(memberId), PASSWORD);
     }
 
-    public static Browser withCookie(int port, String cookie) {
-        return new Browser(port, cookie);
+    public static Browser login(int port, String email, String password) {
+        Browser browser = visit(port);
+        Answer answer =
+                browser.send(
+                        browser.request("/api/auth/login")
+                                .header("Content-Type", "application/x-www-form-urlencoded")
+                                .POST(
+                                        HttpRequest.BodyPublishers.ofString(
+                                                "email="
+                                                        + encode(email)
+                                                        + "&password="
+                                                        + encode(password))));
+        assertThat(answer.status()).as("로그인 %s", email).isEqualTo(200);
+        return browser;
+    }
+
+    public static Browser withCookie(int port, String name, String value) {
+        Browser browser = visit(port);
+        browser.cookies.put(name, value);
+        return browser;
     }
 
     public Answer get(String path) {
         return send(request(path).GET());
+    }
+
+    public Answer post(String path) {
+        return send(request(path).POST(HttpRequest.BodyPublishers.noBody()));
     }
 
     public Answer post(String path, Object body) {
@@ -73,21 +109,51 @@ public final class Browser {
         return port;
     }
 
-    String cookie() {
-        return cookie;
+    public String csrf() {
+        return cookies.get("XSRF-TOKEN");
+    }
+
+    String cookieHeader() {
+        return cookies.entrySet().stream()
+                .map(cookie -> cookie.getKey() + "=" + cookie.getValue())
+                .collect(Collectors.joining("; "));
     }
 
     private HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .header("Cookie", cookie);
+        HttpRequest.Builder request =
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
+        if (!cookies.isEmpty()) {
+            request.header("Cookie", cookieHeader());
+        }
+        if (csrf() != null) {
+            request.header("X-XSRF-TOKEN", csrf());
+        }
+        return request;
     }
 
-    private static Answer send(HttpRequest.Builder request) {
+    private Answer send(HttpRequest.Builder request) {
         try {
             HttpResponse<String> response = HTTP.send(request.build(), BodyHandlers.ofString());
-            return new Answer(response.statusCode(), JSON.readTree(response.body()));
+            response.headers()
+                    .allValues("Set-Cookie")
+                    .forEach(line ->
+                            HttpCookie.parse(line)
+                                    .forEach(c -> cookies.put(c.getName(), c.getValue())));
+            return new Answer(response.statusCode(), parse(response.body()));
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static JsonNode parse(String body) {
+        try {
+            return JSON.readTree(body);
+        } catch (JsonProcessingException e) {
+            return MissingNode.getInstance();
+        }
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 }

@@ -1,4 +1,5 @@
 import { Client, ReconnectionTimeMode, TickerStrategy } from "@stomp/stompjs";
+import { csrfHeader } from "../api/client";
 
 /** 서버가 먼저 보내는 소식. 종류와 data의 모양은 docs/api.md 6장에 있다. */
 export type News = { type: string; broadcastId: number; data: unknown };
@@ -25,6 +26,10 @@ export function openRealtime(
 
   const client = new Client({
     brokerURL: `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`,
+    // 다시 이을 때도 불린다. 로그인과 로그아웃으로 바뀐 토큰을 그때마다 새로 읽는다.
+    beforeConnect: async () => {
+      client.connectHeaders = await csrfHeader();
+    },
     heartbeatIncoming: HEARTBEAT_MS,
     heartbeatOutgoing: HEARTBEAT_MS,
     // 브라우저는 가려진 탭의 타이머를 늦춘다. 신호가 늦으면 서버가 연결을 끊으므로 늦춰지지 않는 Worker에서 보낸다.
