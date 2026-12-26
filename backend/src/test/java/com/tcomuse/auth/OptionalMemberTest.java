@@ -1,0 +1,39 @@
+package com.tcomuse.auth;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@WebMvcTest(controllers = OptionalMemberTest.TestController.class)
+@Import({OptionalMemberTest.TestController.class, CurrentMemberConfig.class})
+class OptionalMemberTest {
+
+    @Autowired private MockMvc mockMvc;
+
+    @RestController
+    static class TestController {
+
+        @GetMapping("/test/who")
+        String who(Optional<CurrentMember> member) {
+            return member.map(CurrentMember::nickname).orElse("손님");
+        }
+    }
+
+    @Test
+    @DisplayName("T-02 로그인이 꼭 필요하지 않은 주소는 손님도 받는다")
+    void acceptsVisitor() throws Exception {
+        var jimin = new MemberPrincipal(new CurrentMember(8, "a@b.test", "지민", Role.BUYER));
+
+        mockMvc.perform(get("/test/who")).andExpect(content().string("손님"));
+        mockMvc.perform(get("/test/who").principal(jimin)).andExpect(content().string("지민"));
+    }
+}

@@ -2,7 +2,7 @@
 
 라이브커머스 서비스입니다. 무엇을 만드는지는 [요구사항 명세서](docs/requirements.md)에 있습니다.
 
-> 2026년 12월 24일에 기획을 바꾸고 처음부터 다시 만들고 있습니다. 지금은 켜지기만 하는 빈 앱만 있습니다. 예전 코드와 문서는 [여기](https://github.com/pinn99k/final_jungle/tree/f9df895f4f13c752523e53b6b5bc769eac3432a1)에 그대로 있습니다.
+> 2026년 12월 24일에 기획을 바꾸고 처음부터 다시 만들고 있습니다. 지금은 모두가 함께 쓰는 바탕만 있고, 기능은 플로우를 나눠 만들고 있습니다. 예전 코드와 문서는 [여기](https://github.com/pinn99k/final_jungle/tree/f9df895f4f13c752523e53b6b5bc769eac3432a1)에 그대로 있습니다.
 
 ## 목차
 
@@ -20,7 +20,7 @@
 | `ai-engine/` | AI 처리 | Python 3.12, FastAPI |
 | `infra/` | 서버와 배포 | Docker, AWS, GitHub Actions |
 
-이 구성은 새 기획에서 다시 정하기 전까지 쓰는 기본값입니다. 바꾸는 방법과 이유는 [ADR](docs/adr.md)에 적습니다.
+바꾸는 방법과 이유는 [ADR](docs/adr.md)에 적습니다.
 
 ## 2. 실행 방법
 
@@ -47,6 +47,12 @@ docker compose -f infra/docker-compose.yml --profile apps up --build -d
 
 ```sh
 docker compose -f infra/docker-compose.yml up -d
+```
+
+백엔드를 켜면 빈 DB에 시연 자료가 들어갑니다. 회원 네 명(수아, 지민, 포근상점, 운영자)과 상품 세 개, 시작 전, 방송 중, 끝난 방송이 하나씩입니다. 처음 상태로 되돌리거나 예전 기획의 DB가 남아 백엔드가 켜지지 않으면 비우고 다시 켭니다. 내 컴퓨터의 DB가 모두 지워집니다.
+
+```sh
+docker compose -f infra/docker-compose.yml down -v
 ```
 
 앱을 켜고 검사하는 명령은 [frontend](frontend/AGENTS.md), [backend](backend/AGENTS.md), [ai-engine](ai-engine/AGENTS.md)의 AGENTS.md에 있습니다.
