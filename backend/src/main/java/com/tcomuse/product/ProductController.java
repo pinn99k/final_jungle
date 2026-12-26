@@ -4,6 +4,7 @@ import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.global.response.ApiResponse;
+import com.tcomuse.search.SearchVocabulary;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.time.Duration;
@@ -29,16 +30,27 @@ class ProductController {
     private final ProductStore products;
     private final ProductService service;
     private final ProductImages images;
+    private final SearchVocabulary vocabulary;
 
-    ProductController(ProductStore products, ProductService service, ProductImages images) {
+    ProductController(
+            ProductStore products,
+            ProductService service,
+            ProductImages images,
+            SearchVocabulary vocabulary) {
         this.products = products;
         this.service = service;
         this.images = images;
+        this.vocabulary = vocabulary;
     }
 
     @GetMapping("/mine")
     ApiResponse<List<MyProductResponse>> mine(CurrentMember me) {
         return ApiResponse.ok(products.findAll(me.id()));
+    }
+
+    @GetMapping("/choices")
+    ApiResponse<SearchVocabulary.Choices> choices() {
+        return ApiResponse.ok(vocabulary.choices());
     }
 
     @PostMapping

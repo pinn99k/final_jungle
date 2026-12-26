@@ -52,6 +52,9 @@ class DemoDataInitializer implements ApplicationRunner {
 
     private record Product(long id, long optionId, String name, int price) {}
 
+    /** 문장으로 찾을 때 쓰는 것. 종류와 색은 마이그레이션이 넣은 목록에 있는 이름이다. */
+    private record Found(String kind, String color, String... tags) {}
+
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
@@ -63,10 +66,33 @@ class DemoDataInitializer implements ApplicationRunner {
         long company = member(COMPANY, "포근상점", Role.COMPANY);
         member(ADMIN, "운영자", Role.ADMIN);
 
-        Product knit = product(company, "소프트 니트", "/demo/knit.svg", 39_000, 10, "울 70%, 나일론 30%");
+        Product knit =
+                product(
+                        company,
+                        "소프트 니트",
+                        "/demo/knit.svg",
+                        39_000,
+                        10,
+                        "울 70%, 나일론 30%",
+                        new Found("니트", "베이지색", "따뜻한", "출근용"));
         Product padding =
-                product(company, "숏 패딩", "/demo/padding.svg", 90_000, 5, "겉감 나일론, 충전재 오리털");
-        Product coat = product(company, "울 코트", "/demo/coat.svg", 120_000, 1, "울 80%, 폴리에스터 20%");
+                product(
+                        company,
+                        "숏 패딩",
+                        "/demo/padding.svg",
+                        90_000,
+                        5,
+                        "겉감 나일론, 충전재 오리털",
+                        new Found("패딩", "검은색", "얇은", "가벼운", "출근용"));
+        Product coat =
+                product(
+                        company,
+                        "울 코트",
+                        "/demo/coat.svg",
+                        120_000,
+                        1,
+                        "울 80%, 폴리에스터 20%",
+                        new Found("코트", "회색", "두꺼운", "하객용"));
         List<Product> products = List.of(knit, padding, coat);
 
         // DB는 마이크로초까지만 저장한다. 넣은 값과 다시 읽은 값이 달라지지 않게 자른다.
@@ -136,13 +162,22 @@ class DemoDataInitializer implements ApplicationRunner {
     }
 
     private Product product(
-            long company, String name, String imageUrl, int price, int stock, String material) {
+            long company,
+            String name,
+            String imageUrl,
+            int price,
+            int stock,
+            String material,
+            Found found) {
         long id =
                 jdbc.sql(
                                 """
                                 INSERT INTO products
-                                    (company_id, name, image_url, price, material, care, created_at)
-                                VALUES (:company, :name, :imageUrl, :price, :material, '드라이클리닝', now())
+                                    (company_id, name, image_url, price, material, care,
+                                     kind_id, color, tags, created_at)
+                                VALUES (:company, :name, :imageUrl, :price, :material, '드라이클리닝',
+                                        (SELECT id FROM product_kinds WHERE domain = '의류' AND name = :kind),
+                                        :color, :tags, now())
                                 RETURNING id
                                 """)
                         .param("company", company)
@@ -150,6 +185,9 @@ class DemoDataInitializer implements ApplicationRunner {
                         .param("imageUrl", imageUrl)
                         .param("price", price)
                         .param("material", material)
+                        .param("kind", found.kind())
+                        .param("color", found.color())
+                        .param("tags", found.tags())
                         .query(Long.class)
                         .single();
         long optionId =

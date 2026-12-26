@@ -18,7 +18,20 @@ export type NewProduct = {
   material: string;
   care: string;
   sizeGuide: string;
+  /** 목록에 없으면 null. */
+  kindId: number | null;
+  color: string | null;
+  tags: string[];
 };
+
+/** 상품을 올릴 때 고르는 목록. */
+export type ProductChoices = {
+  kinds: { id: number; domain: string; name: string }[];
+  colors: string[];
+};
+
+export const fetchProductChoices = () =>
+  get<ProductChoices>("/products/choices");
 
 /** image는 1MB가 넘지 않는 JPEG이다. */
 export function addProduct(product: NewProduct, image: Blob) {

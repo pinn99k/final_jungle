@@ -1,0 +1,154 @@
+package com.tcomuse.search;
+
+import com.tcomuse.global.error.BusinessException;
+import com.tcomuse.global.error.ErrorCode;
+import com.tcomuse.search.ProductSearchQuery.Hit;
+import com.tcomuse.search.SearchResponse.Live;
+import com.tcomuse.search.SearchResponse.Match;
+import com.tcomuse.search.SearchResponse.Product;
+import com.tcomuse.search.SimilarKinds.Similar;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+
+/**
+ * 문장으로 상품과 방송을 찾는다(R-101, R-103, R-104, R-106).
+ *
+ * <p>태그로 먼저 찾고, 종류를 모르는 말일 때만 뜻이 비슷한 종류로 다시 찾는다. 방송은 맞다고 볼 때만 준다.
+ */
+@Service
+class SearchService {
+
+    static final int LONGEST_SENTENCE = 100;
+
+    private final SearchVocabulary vocabulary;
+    private final ProductSearchQuery query;
+    private final SimilarKinds similarKinds;
+    private final SearchLogStore logs;
+
+    SearchService(
+            SearchVocabulary vocabulary,
+            ProductSearchQuery query,
+            SimilarKinds similarKinds,
+            SearchLogStore logs) {
+        this.vocabulary = vocabulary;
+        this.query = query;
+        this.similarKinds = similarKinds;
+        this.logs = logs;
+    }
+
+    private record Found(Match match, Understood wanted, List<Hit> products, boolean withLive) {}
+
+    SearchResponse search(String sentence) {
+        // 보이지 않는 제어 문자는 DB가 받지 않는다.
+        String written = sentence.replaceAll("\\p{Cntrl}", " ").strip();
+        if (written.isEmpty() || written.length() > LONGEST_SENTENCE) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "찾는 말을 100자까지 적어 주세요.");
+        }
+        Understood read = SentenceParser.parse(written, vocabulary::find);
+        Understood wanted = read.withNames(vocabulary.usedByProducts(read.unknown()));
+
+        Optional<Similar> similar = Optional.empty();
+        Found found = byTags(wanted);
+        if (found == null && wanted.kinds().isEmpty() && !wanted.unknown().isEmpty()) {
+            similar = similarKinds.find(wanted.phrase());
+            found = similar.map(each -> bySimilarKinds(wanted, each)).orElse(null);
+        }
+        if (found == null) {
+            found = byKindOnly(wanted);
+        }
+        SearchResponse answer =
+                found == null
+                        ? new SearchResponse(UUID.randomUUID(), Match.NONE, null, List.of())
+                        : answer(found);
+        logs.add(written, wanted, similar.map(Similar::similarity).orElse(null), answer);
+        return answer;
+    }
+
+    void choose(UUID id, long broadcastId) {
+        if (!logs.choose(id, broadcastId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+    }
+
+    /** 종류를 모르고 모르는 말도 남았으면 넘긴다. "커피 담아 다닐 컵"에서 컵을 모르면 태그만으로는 엉뚱한 상품이 나온다. */
+    private Found byTags(Understood wanted) {
+        boolean allRead = wanted.unknown().isEmpty();
+        if (wanted.isEmpty()
+                || (wanted.kinds().isEmpty() && wanted.names().isEmpty() && !allRead)) {
+            return null;
+        }
+        List<Hit> products = query.findProducts(wanted);
+        if (products.isEmpty()) {
+            return null;
+        }
+        // 두꺼운 니트를 찾는데 니트는 있고 두꺼운 것은 없으면, 맞는 것이 아니라 비슷한 것이다.
+        boolean anyTag =
+                wanted.tags().isEmpty()
+                        || products.stream()
+                                .anyMatch(hit -> !Collections.disjoint(hit.tags(), wanted.tags()));
+        boolean exact = allRead && anyTag;
+        return new Found(
+                exact ? Match.EXACT : Match.SIMILAR,
+                wanted,
+                products,
+                exact && !wanted.kinds().isEmpty());
+    }
+
+    private Found bySimilarKinds(Understood wanted, Similar similar) {
+        if (similar.kindIds().isEmpty()) {
+            return null;
+        }
+        Understood kinds = wanted.withKinds(similar.kindIds());
+        List<Hit> products = query.findProducts(kinds);
+        return products.isEmpty()
+                ? null
+                : new Found(Match.SIMILAR, kinds, products, similar.sure());
+    }
+
+    /** 색이나 가격까지 맞는 것이 없으면 같은 종류를 비슷한 것으로 보여 준다. 방송은 틀지 않는다. */
+    private Found byKindOnly(Understood wanted) {
+        if (wanted.kinds().isEmpty()) {
+            return null;
+        }
+        Understood kinds = wanted.onlyKinds();
+        List<Hit> products = query.findProducts(kinds);
+        return products.isEmpty() ? null : new Found(Match.SIMILAR, kinds, products, false);
+    }
+
+    private SearchResponse answer(Found found) {
+        boolean similar = found.match() == Match.SIMILAR;
+        Live live =
+                found.withLive()
+                        ? query.findLive(found.wanted())
+                                .map(hit ->
+                                        new Live(
+                                                hit.product().broadcastId(),
+                                                hit.title(),
+                                                hit.hostNickname(),
+                                                hit.playbackUrl(),
+                                                product(hit.product(), found.wanted(), similar)))
+                                .orElse(null)
+                        : null;
+        return new SearchResponse(
+                UUID.randomUUID(),
+                found.match(),
+                live,
+                found.products().stream()
+                        .map(hit -> product(hit, found.wanted(), similar))
+                        .toList());
+    }
+
+    private static Product product(Hit hit, Understood wanted, boolean similar) {
+        return new Product(
+                hit.id(),
+                hit.name(),
+                hit.imageUrl(),
+                hit.price(),
+                hit.soldOut(),
+                Reason.of(hit, wanted, similar),
+                hit.broadcastId());
+    }
+}

@@ -1,0 +1,252 @@
+package com.tcomuse.search;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.tcomuse.auth.Role;
+import com.tcomuse.broadcast.Broadcast;
+import com.tcomuse.support.Browser;
+import com.tcomuse.support.Browser.Answer;
+import com.tcomuse.support.Fixtures;
+import com.tcomuse.support.Fixtures.Product;
+import com.tcomuse.support.IntegrationTest;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.StreamSupport;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/** DB를 다른 시험과 함께 쓰므로 시험마다 다른 종류의 상품을 만든다. ai-engine은 꺼져 있다. */
+@IntegrationTest
+class SearchTest {
+
+    @LocalServerPort private int port;
+    @Autowired private Fixtures fixtures;
+    @Autowired private JdbcClient jdbc;
+
+    private Browser visitor;
+
+    @BeforeEach
+    void visit() {
+        visitor = Browser.visit(port);
+    }
+
+    @Test
+    @DisplayName("T-63 맞는 방송을 크게 주고, 아래에 많이 맞는 상품부터 이유와 함께 준다")
+    void findsBroadcastAndProducts() {
+        Product both = fixtures.searchable("텐트", "검은색", 90_000, 1, "가벼운", "캠핑용");
+        Product one = fixtures.searchable("텐트", "검은색", 80_000, 1, "캠핑용");
+        Product none = fixtures.searchable("텐트", "검은색", 70_000, 1);
+        fixtures.searchable("텐트", "흰색", 90_000, 1, "가벼운", "캠핑용");
+        Broadcast live = fixtures.liveBroadcast(Instant.now(), both);
+
+        JsonNode found = search("검정 텐트 가볍고 캠핑 갈 때 쓸");
+
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(found.at("/live/broadcastId").asLong()).isEqualTo(live.getId());
+        assertThat(found.at("/live/product/id").asLong()).isEqualTo(both.id());
+        assertThat(ids(found)).containsExactly(both.id(), one.id(), none.id());
+        assertThat(found.at("/products/0/reason").asText()).isEqualTo("가벼운, 캠핑용 검은색 텐트예요.");
+        assertThat(found.at("/products/0/broadcastId").asLong()).isEqualTo(live.getId());
+        assertThat(found.at("/products/2/reason").asText()).isEqualTo("검은색 텐트예요.");
+        assertThat(found.at("/products/2/broadcastId").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-64 가격을 넘거나 빼 달라고 한 상품은 나오지 않는다")
+    void filtersByPriceAndNegation() {
+        Product cheap = fixtures.searchable("랜턴", "빨간색", 50_000, 1);
+        Product expensive = fixtures.searchable("랜턴", "파란색", 50_001, 1);
+
+        JsonNode found = search("5만원 이하 랜턴");
+        assertThat(ids(found)).containsExactly(cheap.id());
+        assertThat(found.at("/products/0/reason").asText()).isEqualTo("랜턴이에요. 가격도 맞아요.");
+        assertThat(ids(search("빨간색 말고 랜턴"))).containsExactly(expensive.id());
+    }
+
+    @Test
+    @DisplayName("T-66 방송이 없거나, 끝났거나, 품절이거나, 말한 것과 다르면 목록만 준다")
+    void noBroadcastToPlay() {
+        Product soldOut = fixtures.searchable("침낭", null, 10_000, 0, "두꺼운");
+        fixtures.liveBroadcast(Instant.now(), soldOut);
+        Product thin = fixtures.searchable("침낭", null, 10_000, 1, "얇은");
+        Broadcast ended = fixtures.liveBroadcast(Instant.now(), thin);
+        jdbc.sql(
+                        """
+                        UPDATE broadcasts SET status = 'ENDED', ended_at = now(), end_reason = 'HOST'
+                        WHERE id = :id
+                        """)
+                .param("id", ended.getId())
+                .update();
+
+        JsonNode found = search("침낭");
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(found.path("live").isNull()).isTrue();
+        assertThat(ids(found)).containsExactly(soldOut.id(), thin.id());
+        assertThat(found.at("/products/0/soldOut").asBoolean()).isTrue();
+
+        fixtures.liveBroadcast(Instant.now(), thin);
+        assertThat(search("침낭").at("/live/product/id").asLong()).isEqualTo(thin.id());
+        assertThat(search("두꺼운 침낭").path("live").isNull()).as("얇은 침낭 방송").isTrue();
+        JsonNode noneMatches = search("방수되는 침낭");
+        assertThat(noneMatches.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(noneMatches.path("live").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-66 색이나 가격이 맞는 것이 없으면 같은 종류를 비슷한 것으로 주고, 방송은 틀지 않는다")
+    void relaxesToSameKind() {
+        Product bicycle = fixtures.searchable("자전거", "흰색", 300_000, 1);
+        fixtures.liveBroadcast(Instant.now(), bicycle);
+
+        JsonNode found = search("검은색 자전거 10만원 이하");
+
+        assertThat(found.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(found.path("live").isNull()).isTrue();
+        assertThat(ids(found)).containsExactly(bicycle.id());
+        assertThat(found.at("/products/0/reason").asText()).isEqualTo("찾는 것과 비슷한 자전거예요.");
+    }
+
+    @Test
+    @DisplayName("T-67 똑같이 맞으면 최근 5분에 채팅이 많은 방송을 튼다")
+    void picksBusyBroadcast() {
+        Broadcast busy =
+                fixtures.liveBroadcast(
+                        Instant.now().minusSeconds(900),
+                        fixtures.searchable("골프채", null, 1_000, 1));
+        Broadcast onceBusy =
+                fixtures.liveBroadcast(
+                        Instant.now().minusSeconds(900),
+                        fixtures.searchable("골프채", null, 1_000, 1));
+        Broadcast quiet =
+                fixtures.liveBroadcast(Instant.now(), fixtures.searchable("골프채", null, 1_000, 1));
+        assertThat(search("골프채").at("/live/broadcastId").asLong()).isEqualTo(quiet.getId());
+
+        chat(busy, Instant.now());
+        chat(onceBusy, Instant.now().minusSeconds(400));
+        chat(onceBusy, Instant.now().minusSeconds(400));
+
+        assertThat(search("골프채").at("/live/broadcastId").asLong()).isEqualTo(busy.getId());
+    }
+
+    @Test
+    @DisplayName("T-65 모르는 말이 남으면 비슷한 것이라고 알리고 방송을 틀지 않는다. 상품 이름에 있는 말이면 찾는다")
+    void unknownWords() {
+        Product product = fixtures.searchable("낚싯대", null, 1_000, 1);
+        fixtures.liveBroadcast(Instant.now(), product);
+
+        JsonNode unknown = search("뿡뿡이 낚싯대");
+        assertThat(unknown.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(unknown.path("live").isNull()).isTrue();
+
+        jdbc.sql("UPDATE products SET name = '뿡뿡이 릴' WHERE id = :id")
+                .param("id", product.id())
+                .update();
+        JsonNode known = search("뿡뿡이 낚싯대");
+        assertThat(known.path("match").asText()).isEqualTo("EXACT");
+        assertThat(known.at("/live/product/id").asLong()).isEqualTo(product.id());
+        assertThat(known.at("/products/0/reason").asText()).contains("'뿡뿡이'도 맞아요.");
+    }
+
+    @Test
+    @DisplayName("T-65 사전에서 끈 말은 상품에 달려 있어도 찾지 못한다")
+    void disabledWord() {
+        fixtures.searchable("라켓", null, 1_000, 1, "쓰레기태그");
+        assertThat(search("쓰레기태그").path("match").asText()).isEqualTo("EXACT");
+
+        jdbc.sql(
+                        """
+                        INSERT INTO search_words (word, meaning, value, enabled)
+                        VALUES ('쓰레기태그', 'TAG', '쓰레기태그', FALSE)
+                        """)
+                .update();
+
+        assertThat(search("쓰레기태그").path("match").asText()).isEqualTo("NONE");
+    }
+
+    @Test
+    @DisplayName("T-65 찾는 말이 비었거나 100자를 넘으면 400이고, 이상한 글자에도 멈추지 않는다")
+    void rejectsWrongSentence() {
+        assertThat(ask("").status()).isEqualTo(400);
+        assertThat(ask("   ").status()).isEqualTo(400);
+        assertThat(ask("가".repeat(101)).errorCode()).isEqualTo("VALIDATION_ERROR");
+        assertThat(visitor.get("/api/search").status()).isEqualTo(400);
+        for (String text : List.of("'; DROP TABLE products; --", "\u0000패딩", "%", "{}", "🧥🧥")) {
+            assertThat(ask(text).status()).as(text).isEqualTo(200);
+        }
+    }
+
+    @Test
+    @DisplayName("T-70 찾은 문장과 처음 고른 방송을 남긴다")
+    void logsSearch() {
+        Product product = fixtures.searchable("아이스박스", null, 1_000, 1);
+        Broadcast live = fixtures.liveBroadcast(Instant.now(), product);
+        Broadcast other = fixtures.liveBroadcast(Instant.now());
+        String id = search("아이스박스 있나요").path("id").asText();
+
+        assertThat(choose(id, live.getId()).status()).isEqualTo(200);
+        assertThat(choose(id, other.getId()).status()).isEqualTo(200);
+
+        Map<String, Object> saved =
+                jdbc.sql(
+                                """
+                                SELECT sentence, match, product_count, live_broadcast_id, chosen_broadcast_id
+                                FROM search_logs WHERE id = :id
+                                """)
+                        .param("id", UUID.fromString(id))
+                        .query()
+                        .singleRow();
+        assertThat(saved)
+                .containsEntry("sentence", "아이스박스 있나요")
+                .containsEntry("match", "EXACT")
+                .containsEntry("product_count", 1)
+                .containsEntry("live_broadcast_id", live.getId())
+                .containsEntry("chosen_broadcast_id", live.getId());
+        assertThat(choose(UUID.randomUUID().toString(), live.getId()).status()).isEqualTo(404);
+        String unused = search("아이스박스").path("id").asText();
+        assertThat(choose(unused, 999_999_999).status()).isEqualTo(404);
+    }
+
+    private JsonNode search(String sentence) {
+        Answer answer = ask(sentence);
+        assertThat(answer.status()).as(sentence).isEqualTo(200);
+        return answer.data();
+    }
+
+    private Answer ask(String sentence) {
+        return visitor.get("/api/search?q=" + URLEncoder.encode(sentence, StandardCharsets.UTF_8));
+    }
+
+    private Answer choose(String searchId, long broadcastId) {
+        return visitor.post(
+                "/api/search/" + searchId + "/choice", Map.of("broadcastId", broadcastId));
+    }
+
+    private static List<Long> ids(JsonNode found) {
+        return StreamSupport.stream(found.path("products").spliterator(), false)
+                .map(product -> product.path("id").asLong())
+                .toList();
+    }
+
+    private void chat(Broadcast broadcast, Instant at) {
+        jdbc.sql(
+                        """
+                        INSERT INTO chat_messages
+                            (broadcast_id, member_id, client_id, body, sent_at, offset_ms)
+                        VALUES (:broadcast, :member, gen_random_uuid(), '안녕하세요', :at, 0)
+                        """)
+                .param("broadcast", broadcast.getId())
+                .param("member", fixtures.member(Role.BUYER))
+                .param("at", Timestamp.from(at))
+                .update();
+    }
+}

@@ -84,6 +84,9 @@ app:
     # 비어 있으면 내 컴퓨터에서는 임시 폴더에 두고, 배포한 서버에서는 상품을 올릴 수 없다 (docs/adr.md #167)
     bucket: ${PRODUCT_IMAGE_BUCKET:}
     region: ${AWS_REGION:ap-northeast-2}
+  ai-engine:
+    # 말의 뜻을 비교할 때만 부른다. 비워 두면 사전에 없는 말은 찾지 못하고, 태그로 찾기는 그대로 된다 (docs/adr.md #181)
+    url: ${AI_ENGINE_URL:}
   test-accounts:
     # 비밀번호가 비어 있는 계정은 만들지 않는다. 저장소에 값을 적지 않는다.
     # 체험하는 사람에게 알려 준 비밀번호로 운영자까지 로그인하지 못하게 운영자만 따로 받는다.
