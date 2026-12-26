@@ -8,6 +8,7 @@ import java.util.List;
  *
  * @param companyNickname 상품을 파는 기업
  * @param playbackUrl 지금 틀 영상의 주소. 방송 중이 아니거나 영상이 없으면 {@code null}이다
+ * @param recorded 녹화하는 방송인가. 그래야 지난 설명 장면을 볼 수 있다
  * @param current 지금 소개하는 상품. 아직 소개한 상품이 없으면 {@code null}이다
  * @param products 소개할 순서대로 온다
  */
@@ -18,6 +19,7 @@ record BroadcastResponse(
         String companyNickname,
         Instant startedAt,
         String playbackUrl,
+        boolean recorded,
         CurrentProduct current,
         List<BroadcastProduct> products) {
 
@@ -25,6 +27,7 @@ record BroadcastResponse(
             Broadcast broadcast,
             String companyNickname,
             String playbackUrl,
+            boolean recorded,
             CurrentProduct current,
             List<BroadcastProduct> products) {
         return new BroadcastResponse(
@@ -34,6 +37,7 @@ record BroadcastResponse(
                 companyNickname,
                 broadcast.getStartedAt(),
                 playbackUrl,
+                recorded,
                 current,
                 products);
     }

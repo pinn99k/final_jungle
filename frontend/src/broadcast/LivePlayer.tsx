@@ -22,12 +22,24 @@ const MESSAGE: Record<Exclude<State, "playing" | "blocked">, string> = {
 
 const RETRY_MS = 5_000;
 
-/** 방송 중인 영상을 튼다. 끊기면 이어질 때까지 다시 틀어 본다. */
-export function LivePlayer({ url }: { url: string }) {
+type Props = {
+  url: string;
+  muted: boolean;
+  onMute: (muted: boolean) => void;
+  /** 끝이 있는 영상(지난 장면)이 끝났을 때. 없으면 끝나도 이어질 때까지 다시 튼다. */
+  onEnd?: () => void;
+};
+
+/** 방송 중인 영상이나 지난 장면을 튼다. 끊기면 이어질 때까지 다시 틀어 본다. */
+export function LivePlayer({ url, muted, onMute, onEnd }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const player = useRef<MediaPlayer>(null);
   const [state, setState] = useState<State>("loading");
-  const [muted, setMuted] = useState(false);
+  // 바뀔 때마다 영상을 처음부터 다시 틀지 않게, 재생기는 지금 값을 여기서 읽는다.
+  const latest = useRef({ muted, onMute, onEnd });
+  useEffect(() => {
+    latest.current = { muted, onMute, onEnd };
+  });
 
   useEffect(() => {
     let left = false;
@@ -46,11 +58,13 @@ export function LivePlayer({ url }: { url: string }) {
       mine = created;
       player.current = created;
       created.attachHTMLVideoElement(video.current);
+      created.setMuted(latest.current.muted);
 
       // 화면을 떠나며 지울 때도 '끝남' 소식이 올 수 있다. 지운 재생기를 다시 부르지 않는다.
       const play = () => {
         if (left) return;
-        created.load(url);
+        // 재생기의 Worker는 화면의 주소를 몰라 전체 주소가 필요하다.
+        created.load(new URL(url, location.href).href);
         created.play();
       };
       const retry = () => {
@@ -64,7 +78,11 @@ export function LivePlayer({ url }: { url: string }) {
         clearTimeout(timer);
         setState("playing");
       });
-      created.addEventListener(ivs.PlayerState.ENDED, retry);
+      created.addEventListener(ivs.PlayerState.ENDED, () => {
+        if (left) return;
+        if (latest.current.onEnd) latest.current.onEnd();
+        else retry();
+      });
       created.addEventListener(ivs.PlayerEventType.ERROR, (error) => {
         console.warn("영상을 틀지 못함:", error.type, error.code);
         retry();
@@ -74,7 +92,7 @@ export function LivePlayer({ url }: { url: string }) {
         if (left) return;
         created.setMuted(true);
         created.play();
-        setMuted(true);
+        latest.current.onMute(true);
       });
       created.addEventListener(ivs.PlayerEventType.PLAYBACK_BLOCKED, () => {
         if (!left) setState("blocked");
@@ -101,7 +119,7 @@ export function LivePlayer({ url }: { url: string }) {
 
   const changeSound = (next: boolean) => {
     player.current?.setMuted(next);
-    setMuted(next);
+    onMute(next);
   };
 
   return (

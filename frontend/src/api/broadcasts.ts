@@ -11,6 +11,8 @@ export type Broadcast = {
   startedAt: string | null;
   /** 지금 틀 영상의 주소. 방송 중이 아니거나 영상이 없으면 null. */
   playbackUrl: string | null;
+  /** 녹화하는 방송인가. 그래야 지난 설명 장면을 볼 수 있다. */
+  recorded: boolean;
   /** 아직 소개한 상품이 없으면 null. */
   current: CurrentProduct | null;
   /** 소개할 순서대로 온다. */
@@ -33,6 +35,8 @@ export type BroadcastProduct = {
   material: string | null;
   care: string | null;
   sizeGuide: string | null;
+  /** 한 번이라도 소개했는지. */
+  introduced: boolean;
   options: {
     id: number;
     color: string | null;
@@ -93,6 +97,12 @@ export const startBroadcast = (id: number) =>
 /** 소개하는 상품을 바꾼다. 이미 소개하는 상품이면 처음 소개를 시작한 때가 그대로 온다. */
 export const introduceProduct = (id: number, productId: number) =>
   post<CurrentProduct>(`/broadcasts/${id}/current-product`, { productId });
+
+/** 상품의 지난 설명 장면. url은 재생 목록의 주소이고, offsetMs는 소개를 시작한 방송 시각이다. */
+export type Scene = { productId: number; offsetMs: number; url: string };
+
+export const fetchScene = (id: number, productId: number) =>
+  get<Scene>(`/broadcasts/${id}/scenes/${productId}`);
 
 export const endBroadcast = (id: number) =>
   post<{ status: BroadcastStatus; endedAt: string; endReason: string }>(

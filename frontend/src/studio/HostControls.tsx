@@ -7,6 +7,7 @@ import {
 } from "../api/broadcasts";
 import { Button, LinkButton } from "../ui/parts";
 import { HostProducts } from "./HostProducts";
+import { RecordingNotice } from "./RecordingNotice";
 import { type Camera, useCamera } from "./useCamera";
 import { type Sending, useSender } from "./useSender";
 
@@ -34,6 +35,7 @@ export function HostControls({ id, initialStatus }: Props) {
   }
   return (
     <>
+      {status === "SCHEDULED" && <RecordingNotice id={id} />}
       <OnAir id={id} status={status} onChange={setStatus} />
       <HostProducts id={id} live={status === "LIVE"} />
     </>

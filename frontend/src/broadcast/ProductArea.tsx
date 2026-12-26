@@ -1,18 +1,35 @@
+import type { ReactNode } from "react";
 import type {
   Broadcast,
   BroadcastProduct,
   CurrentProduct,
+  Scene,
 } from "../api/broadcasts";
 import { won } from "../ui/format";
 import { Todo } from "../ui/parts";
+import { SceneButton } from "./SceneButton";
 
-type Props = { broadcast: Broadcast; current: CurrentProduct | null };
+type Props = {
+  broadcast: Broadcast;
+  current: CurrentProduct | null;
+  /** 한 번이라도 소개한 상품의 번호. */
+  introduced: Set<number>;
+  /** 지금 보고 있는 지난 장면. */
+  scene: Scene | undefined;
+  onOpenScene: (productId: number) => Promise<void>;
+};
 
 const isSoldOut = ({ options }: BroadcastProduct) =>
   options.every(({ stock }) => stock === 0);
 
 /** 상품 자리. 소개하는 상품이 맨 앞에, 품절된 상품은 뒤에 온다. */
-export function ProductArea({ broadcast, current }: Props) {
+export function ProductArea({
+  broadcast,
+  current,
+  introduced,
+  scene,
+  onOpenScene,
+}: Props) {
   // 끝난 방송에는 '지금' 소개하는 상품이 없다.
   const currentId =
     broadcast.status === "LIVE" ? current?.productId : undefined;
@@ -39,7 +56,16 @@ export function ProductArea({ broadcast, current }: Props) {
               product={product}
               seller={broadcast.companyNickname}
               isCurrent={product.id === currentId}
-            />
+            >
+              {broadcast.status === "LIVE" && broadcast.recorded && (
+                <SceneButton
+                  product={product}
+                  introduced={introduced.has(product.id)}
+                  watching={scene?.productId === product.id}
+                  onOpen={onOpenScene}
+                />
+              )}
+            </Item>
           ))}
         </ul>
       )}
@@ -52,9 +78,10 @@ type ItemProps = {
   product: BroadcastProduct;
   seller: string;
   isCurrent: boolean;
+  children: ReactNode;
 };
 
-function Item({ product, seller, isCurrent }: ItemProps) {
+function Item({ product, seller, isCurrent, children }: ItemProps) {
   const facts = [
     ["파는 곳", seller],
     ["소재", product.material],
@@ -84,6 +111,7 @@ function Item({ product, seller, isCurrent }: ItemProps) {
           )}
         </div>
       </div>
+      {children}
       {/* 소개가 시작되면 펴지고, 다음 상품으로 넘어가면 접힌다. */}
       <details open={isCurrent}>
         <summary className="flex min-h-11 cursor-pointer items-center text-sm underline">

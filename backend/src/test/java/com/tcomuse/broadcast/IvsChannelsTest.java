@@ -25,7 +25,7 @@ import software.amazon.awssdk.services.ivs.model.StopStreamResponse;
 class IvsChannelsTest {
 
     private final IvsClient ivs = mock(IvsClient.class, CALLS_REAL_METHODS);
-    private final IvsChannels channels = new IvsChannels(ivs, ChannelType.BASIC);
+    private final IvsChannels channels = new IvsChannels(ivs, ChannelType.BASIC, "recording-arn");
 
     @BeforeEach
     void answers() {

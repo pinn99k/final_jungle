@@ -29,19 +29,27 @@ class IvsChannels implements VideoChannels, DisposableBean {
     private final IvsClient ivs;
     private final ChannelType channelType;
 
+    /** 비어 있으면 녹화하지 않는다. */
+    private final String recordingArn;
+
     @Autowired
     IvsChannels(
             @Value("${app.video.region}") String region,
-            @Value("${app.video.channel-type}") String channelType) {
-        this(connect(region), ChannelType.fromValue(channelType));
+            @Value("${app.video.channel-type}") String channelType,
+            RecordingSettings recording) {
+        this(
+                connect(region),
+                ChannelType.fromValue(channelType),
+                recording.enabled() ? recording.configurationArn() : "");
         if (this.channelType == ChannelType.UNKNOWN_TO_SDK_VERSION) {
             throw new IllegalArgumentException("모르는 IVS 채널 종류: " + channelType);
         }
     }
 
-    IvsChannels(IvsClient ivs, ChannelType channelType) {
+    IvsChannels(IvsClient ivs, ChannelType channelType, String recordingArn) {
         this.ivs = ivs;
         this.channelType = channelType;
+        this.recordingArn = recordingArn;
     }
 
     private static IvsClient connect(String region) {
@@ -60,6 +68,7 @@ class IvsChannels implements VideoChannels, DisposableBean {
                         request.name("tcomuse-broadcast-" + broadcastId)
                                 .type(channelType)
                                 .latencyMode(ChannelLatencyMode.LOW)
+                                .recordingConfigurationArn(recordingArn)
                                 .tags(Map.of("Project", "tcomuse")));
         return new Channel(
                 created.channel().arn(),
