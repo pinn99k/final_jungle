@@ -4,7 +4,7 @@ import type { BroadcastStatus } from "../api/broadcasts";
 import { myBroadcastsQuery } from "../api/queries";
 import { useMember } from "../auth/member";
 import { koreanTime } from "../ui/format";
-import { LinkButton, Notice, PageTitle, Todo } from "../ui/parts";
+import { LinkButton, Notice, PageTitle } from "../ui/parts";
 
 const STATUS: Record<BroadcastStatus, string> = {
   SCHEDULED: "시작 전",
@@ -14,11 +14,17 @@ const STATUS: Record<BroadcastStatus, string> = {
 
 /** 쇼호스트와 기업이 자기 방송을 고르는 화면. */
 export function StudioPage() {
+  const member = useMember();
   return (
     <>
       <PageTitle>내 방송</PageTitle>
+      {member?.role === "COMPANY" && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          <LinkButton to="/studio/live">지금 방송하기</LinkButton>
+          <LinkButton to="/studio/new">쇼호스트에게 맡기기</LinkButton>
+        </div>
+      )}
       <MyBroadcasts />
-      <Todo flow="플로우 10. 상품 올리고 방송 예약하기">방송 예약</Todo>
     </>
   );
 }
@@ -52,18 +58,17 @@ function MyBroadcasts() {
   if (broadcasts.length === 0) return <Notice>맡은 방송이 없어요.</Notice>;
   return (
     <ul className="mb-3 grid gap-2">
-      {broadcasts.map(({ id, title, status, scheduledAt, startedAt }) => (
+      {broadcasts.map(({ id, title, status, hostId, startedAt }) => (
         <li key={id}>
-          {/* 켜고 끄는 것은 쇼호스트만 하므로 기업은 시청자 화면으로 간다. */}
+          {/* 켜고 끄는 것은 진행자만 하므로 맡긴 기업은 시청자 화면으로 간다. */}
           <Link
-            to={
-              member.role === "SHOWHOST" ? `/studio/${id}` : `/broadcasts/${id}`
-            }
+            to={member.id === hostId ? `/studio/${id}` : `/broadcasts/${id}`}
             className="block rounded-lg border border-neutral-200 bg-white p-3 wrap-anywhere"
           >
             <b className="block">{title}</b>
             <span className="text-sm text-neutral-600">
-              {STATUS[status]} · {koreanTime(startedAt ?? scheduledAt)}
+              {STATUS[status]}
+              {startedAt && ` · ${koreanTime(startedAt)}`}
             </span>
           </Link>
         </li>

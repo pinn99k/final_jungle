@@ -12,6 +12,8 @@ import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
 import { koreanTime } from "../ui/format";
 import { Button, LinkButton } from "../ui/parts";
+import { HostProducts } from "./HostProducts";
+import { RecordingNotice } from "./RecordingNotice";
 import { type Camera, useCamera } from "./useCamera";
 import { usePast } from "./usePast";
 import { type Sending, useSender } from "./useSender";
@@ -34,7 +36,7 @@ const SENDING: Record<Sending["state"], string> = {
 
 type Props = { id: number; initialStatus: BroadcastStatus };
 
-/** 쇼호스트가 방송을 켜고 끝내는 자리. */
+/** 진행하는 사람이 방송을 켜고 끝내는 자리. */
 export function HostControls({ id, initialStatus }: Props) {
   const [status, setStatus] = useState(initialStatus);
   const queries = useQueryClient();
@@ -71,12 +73,16 @@ export function HostControls({ id, initialStatus }: Props) {
     );
   }
   return (
-    <OnAir
-      id={id}
-      status={status}
-      endsAt={seen?.endsAt ?? null}
-      onChange={change}
-    />
+    <>
+      {status === "SCHEDULED" && <RecordingNotice id={id} />}
+      <OnAir
+        id={id}
+        status={status}
+        endsAt={seen?.endsAt ?? null}
+        onChange={change}
+      />
+      <HostProducts id={id} live={status === "LIVE"} />
+    </>
   );
 }
 

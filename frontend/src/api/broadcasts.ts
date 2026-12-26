@@ -9,6 +9,8 @@ export type Broadcast = {
   id: number;
   title: string;
   status: BroadcastStatus;
+  /** 상품을 파는 기업. */
+  companyNickname: string;
   startedAt: string | null;
   /** 저절로 끝날 때. 방송 중이 아니거나 시간 제한이 없으면 null. */
   endsAt: string | null;
@@ -16,6 +18,38 @@ export type Broadcast = {
   endReason: EndReason | null;
   /** 지금 틀 영상의 주소. 방송 중이 아니거나 영상이 없으면 null. */
   playbackUrl: string | null;
+  /** 녹화하는 방송인가. 그래야 지난 설명 장면을 볼 수 있다. */
+  recorded: boolean;
+  /** 아직 소개한 상품이 없으면 null. */
+  current: CurrentProduct | null;
+  /** 소개할 순서대로 온다. */
+  products: BroadcastProduct[];
+};
+
+/** 지금 소개하는 상품. eventId는 나중에 바꾼 것일수록 크고, offsetMs는 소개를 시작한 방송 시각이다. */
+export type CurrentProduct = {
+  productId: number;
+  eventId: number;
+  offsetMs: number;
+};
+
+/** 소재, 세탁 방법, 사이즈표는 기업이 적지 않았으면 null. */
+export type BroadcastProduct = {
+  id: number;
+  name: string;
+  imageUrl: string;
+  price: number;
+  material: string | null;
+  care: string | null;
+  sizeGuide: string | null;
+  /** 한 번이라도 소개했는지. */
+  introduced: boolean;
+  options: {
+    id: number;
+    color: string | null;
+    size: string | null;
+    stock: number;
+  }[];
 };
 
 /** 첫 화면의 방송 하나. product는 지금 소개하는 상품이고, 담은 상품이 없으면 null. */
@@ -29,16 +63,29 @@ export type LiveBroadcast = {
 
 export const fetchLiveBroadcasts = () => get<LiveBroadcast[]>("/broadcasts");
 
-/** 내가 맡은 방송 하나. 쇼호스트는 진행하는 방송, 기업은 맡긴 방송이다. */
+/** 내가 맡은 방송 하나. 쇼호스트는 진행하는 방송, 기업은 자기가 만든 방송이다. */
 export type MyBroadcast = {
   id: number;
   title: string;
   status: BroadcastStatus;
-  scheduledAt: string;
+  /** 켜고 끄는 사람. 기업이 직접 켜는 방송이면 그 기업이다. */
+  hostId: number;
   startedAt: string | null;
 };
 
 export const fetchMyBroadcasts = () => get<MyBroadcast[]>("/broadcasts/mine");
+
+/** 방송을 맡길 수 있는 쇼호스트. */
+export type Host = { id: number; nickname: string };
+
+export const fetchHosts = () => get<Host[]>("/broadcasts/hosts");
+
+/** hostId가 자기 번호이면 기업이 직접 켠다. productIds의 순서가 소개할 순서다. */
+export const bookBroadcast = (booking: {
+  title: string;
+  hostId: number;
+  productIds: number[];
+}) => post<MyBroadcast>("/broadcasts", booking);
 
 /**
  * 영상을 보낼 곳과 열쇠. 영상을 보내지 않는 서버이면 null. 열쇠를 아는 사람은 누구나 이 방송에 영상을 보낼 수
@@ -53,6 +100,16 @@ export const startBroadcast = (id: number) =>
   post<{ status: BroadcastStatus; startedAt: string }>(
     `/broadcasts/${id}/start`,
   );
+
+/** 소개하는 상품을 바꾼다. 이미 소개하는 상품이면 처음 소개를 시작한 때가 그대로 온다. */
+export const introduceProduct = (id: number, productId: number) =>
+  post<CurrentProduct>(`/broadcasts/${id}/current-product`, { productId });
+
+/** 상품의 지난 설명 장면. url은 재생 목록의 주소이고, offsetMs는 소개를 시작한 방송 시각이다. */
+export type Scene = { productId: number; offsetMs: number; url: string };
+
+export const fetchScene = (id: number, productId: number) =>
+  get<Scene>(`/broadcasts/${id}/scenes/${productId}`);
 
 export const endBroadcast = (id: number) =>
   post<{ status: BroadcastStatus; endedAt: string; endReason: EndReason }>(

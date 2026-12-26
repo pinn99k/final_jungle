@@ -35,6 +35,11 @@ export function postForm<T>(path: string, form: Record<string, string>) {
   return request<T>(path, { method: "POST", body: new URLSearchParams(form) });
 }
 
+/** 파일을 함께 보낸다. Content-Type은 브라우저가 붙인다. */
+export function postFiles<T>(path: string, parts: FormData) {
+  return request<T>(path, { method: "POST", body: parts });
+}
+
 /**
  * 바꾸는 요청과 웹소켓 연결에 함께 보내는 CSRF 토큰(docs/api.md 3장). 로그인과 로그아웃 때 바뀌므로 담아 두지 않고 보낼
  * 때마다 부른다.

@@ -49,21 +49,33 @@ public class SecurityConfig {
                         // 로그인하지 않은 시청자도 연결한다. 들을 수 있는 주소는 StompAccessInterceptor가 가린다.
                         .requestMatchers(HttpMethod.GET, "/ws")
                         .permitAll()
-                        // 아래의 {id}가 mine도 받으므로 먼저 적는다.
+                        // 아래의 {id}가 mine과 hosts도 받으므로 먼저 적는다.
                         .requestMatchers(HttpMethod.GET, "/api/broadcasts/mine")
+                        .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
+                        .requestMatchers(
+                                HttpMethod.GET, "/api/broadcasts/hosts", "/api/products/mine")
+                        .hasRole(Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.POST, "/api/broadcasts", "/api/products")
+                        .hasRole(Role.COMPANY.name())
+                        // 기업이 직접 진행하는 방송도 있다. 그 방송을 맡은 사람인지는 서비스가 확인한다.
+                        .requestMatchers(HttpMethod.POST, "/api/broadcasts/{id}/current-product")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/broadcasts",
                                 "/api/broadcasts/{id}",
-                                "/api/broadcasts/{id}/chats")
+                                "/api/broadcasts/{id}/chats",
+                                "/api/broadcasts/{id}/scenes/{productId}",
+                                "/api/broadcasts/{id}/scenes/{productId}/playlist.m3u8",
+                                "/api/products/images/{id}")
                         .permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/broadcasts/{id}/ingest",
                                 "/api/broadcasts/{id}/start",
                                 "/api/broadcasts/{id}/end")
-                        .hasRole(Role.SHOWHOST.name())
+                        // 직접 켜는 기업도 있다. 그 방송의 진행자인지는 서비스가 확인한다.
+                        .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
                         // 시연 자료를 읽는 주소. 배포 서버에는 컨트롤러가 없어 404다.
                         .requestMatchers(HttpMethod.GET, "/api/dev/demo")
                         .permitAll()

@@ -4,7 +4,7 @@ import { useMember } from "../auth/member";
 import { HostControls } from "../studio/HostControls";
 import { LinkButton, Notice, PageTitle, Todo } from "../ui/parts";
 
-/** 쇼호스트가 방송하면서 보는 화면. */
+/** 진행하는 사람이 방송하면서 보는 화면. */
 export function StudioBroadcastPage({ id }: { id: number }) {
   const member = useMember();
   const {
@@ -26,7 +26,7 @@ export function StudioBroadcastPage({ id }: { id: number }) {
     );
   }
   if (error?.code === "FORBIDDEN") {
-    return <Notice>쇼호스트만 볼 수 있는 화면이에요.</Notice>;
+    return <Notice>쇼호스트와 기업만 볼 수 있는 화면이에요.</Notice>;
   }
   if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
   if (!broadcasts || member === undefined) return <Notice>불러오는 중</Notice>;
@@ -38,17 +38,17 @@ export function StudioBroadcastPage({ id }: { id: number }) {
       </Notice>
     );
   }
-  if (member.role !== "SHOWHOST") {
-    return <Notice>쇼호스트만 볼 수 있는 화면이에요.</Notice>;
-  }
   const broadcast = broadcasts.find((each) => each.id === id);
   if (!broadcast) return <Notice>맡은 방송이 아니에요.</Notice>;
+  if (broadcast.hostId !== member.id) {
+    return <Notice>쇼호스트에게 맡긴 방송이라 쇼호스트만 켤 수 있어요.</Notice>;
+  }
   return (
     <>
       <PageTitle>방송 진행: {broadcast.title}</PageTitle>
       <HostControls id={id} initialStatus={broadcast.status} />
       <Todo flow="플로우 7. 손동작으로 방송 진행하기">
-        상품 목록과 넘기기, 손동작
+        손동작으로 상품 넘기기와 채팅 접기
       </Todo>
     </>
   );

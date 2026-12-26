@@ -176,10 +176,10 @@ class BroadcastVideoTest {
     }
 
     @Test
-    @DisplayName("T-25 송출 키는 맡은 쇼호스트만 받고, 시청자의 답과 DB에는 없다")
+    @DisplayName("T-25 송출 키는 진행하는 사람만 받고, 시청자의 답과 DB에는 없다")
     void onlyHostGetsKey() {
         assertThat(ingest(Browser.visit(port), id).status()).isEqualTo(401);
-        assertThat(ingest(Browser.as(port, companyId), id).status()).isEqualTo(403);
+        assertThat(ingest(Browser.as(port, companyId), id).status()).isEqualTo(404);
         assertThat(ingest(member(Role.BUYER), id).status()).isEqualTo(403);
         assertThat(ingest(member(Role.SHOWHOST), id).status()).isEqualTo(404);
         assertThat(channels.openFor(id)).isZero();

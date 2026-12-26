@@ -42,6 +42,16 @@ public class Broadcast {
 
     protected Broadcast() {}
 
+    /** 새로 만든 방송. 아직 켜지 않았다. 시작할 시각은 정하지 않으므로 비울 수 없는 칸에는 만든 때를 넣는다. */
+    Broadcast(String title, long companyId, long hostId, Instant now) {
+        this.title = title;
+        this.companyId = companyId;
+        this.hostId = hostId;
+        this.status = BroadcastStatus.SCHEDULED;
+        this.scheduledAt = now;
+        this.createdAt = now;
+    }
+
     /** 방송 시각. 방송 기록, 채팅, 주문이 모두 이 계산을 쓴다. 화면이 보낸 값을 믿지 않고 서버 시계로 계산한다. */
     public long offsetMsAt(Instant now) {
         if (startedAt == null) {
@@ -89,6 +99,10 @@ public class Broadcast {
         return id;
     }
 
+    long getHostId() {
+        return hostId;
+    }
+
     String getTitle() {
         return title;
     }
@@ -97,8 +111,8 @@ public class Broadcast {
         return status;
     }
 
-    Instant getScheduledAt() {
-        return scheduledAt;
+    Instant getCreatedAt() {
+        return createdAt;
     }
 
     Instant getStartedAt() {

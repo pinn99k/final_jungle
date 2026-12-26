@@ -14,16 +14,22 @@ class BroadcastService {
     private final LiveBroadcastQuery liveBroadcasts;
     private final BroadcastVideoStore videos;
     private final BroadcastTimeLimit timeLimit;
+    private final BroadcastProductStore products;
+    private final RecordingSettings recording;
 
     BroadcastService(
             BroadcastRepository broadcasts,
             LiveBroadcastQuery liveBroadcasts,
             BroadcastVideoStore videos,
-            BroadcastTimeLimit timeLimit) {
+            BroadcastTimeLimit timeLimit,
+            BroadcastProductStore products,
+            RecordingSettings recording) {
         this.broadcasts = broadcasts;
         this.liveBroadcasts = liveBroadcasts;
         this.videos = videos;
         this.timeLimit = timeLimit;
+        this.products = products;
+        this.recording = recording;
     }
 
     List<LiveBroadcastResponse> live() {
@@ -35,7 +41,13 @@ class BroadcastService {
                 .findById(id)
                 .map(broadcast ->
                         BroadcastResponse.from(
-                                broadcast, timeLimit.endsAt(broadcast), playbackUrl(broadcast)))
+                                broadcast,
+                                products.findCompanyNickname(id),
+                                timeLimit.endsAt(broadcast),
+                                playbackUrl(broadcast),
+                                recording.enabled(),
+                                products.findCurrent(id).orElse(null),
+                                products.findAll(id)))
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."));
     }
 

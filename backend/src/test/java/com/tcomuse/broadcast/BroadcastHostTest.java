@@ -49,7 +49,7 @@ class BroadcastHostTest {
     }
 
     @Test
-    @DisplayName("T-19 맡은 쇼호스트가 켜면 방송 중이 되고 첫 화면 목록에 나온다")
+    @DisplayName("T-19 진행하는 쇼호스트가 켜면 방송 중이 되고 첫 화면 목록에 나온다")
     void starts() {
         assertThat(liveIds()).doesNotContain(id);
 
@@ -136,16 +136,37 @@ class BroadcastHostTest {
 
         assertThat(start(Browser.visit(port)).status()).isEqualTo(401);
         assertThat(start(member(Role.BUYER)).status()).isEqualTo(403);
-        assertThat(start(company).status()).isEqualTo(403);
+        assertThat(start(company).status()).as("쇼호스트에게 맡긴 기업").isEqualTo(404);
         assertThat(start(otherHost).status()).isEqualTo(404);
         assertThat(events()).isEmpty();
 
         start(host);
         assertThat(end(Browser.visit(port)).status()).isEqualTo(401);
         assertThat(end(member(Role.BUYER)).status()).isEqualTo(403);
-        assertThat(end(company).status()).isEqualTo(403);
+        assertThat(end(company).status()).as("쇼호스트에게 맡긴 기업").isEqualTo(404);
         assertThat(end(otherHost).status()).isEqualTo(404);
         assertThat(liveIds()).contains(id);
+    }
+
+    @Test
+    @DisplayName("T-19 T-21 기업이 직접 진행하는 방송은 그 기업만 켜고 끈다")
+    void companyStartsItsOwn() {
+        Browser company = Browser.as(port, companyId);
+        id = fixtures.scheduledBroadcast(companyId, companyId, TOMORROW).getId();
+
+        for (Browser other : List.of(member(Role.COMPANY), host)) {
+            assertThat(start(other).status()).isEqualTo(404);
+            assertThat(other.post("/api/broadcasts/" + id + "/ingest").status()).isEqualTo(404);
+        }
+        assertThat(events()).isEmpty();
+
+        assertThat(company.post("/api/broadcasts/" + id + "/ingest").status()).isEqualTo(200);
+        assertThat(start(company).status()).isEqualTo(200);
+        assertThat(liveIds()).contains(id);
+        assertThat(end(member(Role.COMPANY)).status()).isEqualTo(404);
+        assertThat(end(host).status()).isEqualTo(404);
+        assertThat(end(company).status()).isEqualTo(200);
+        assertThat(events()).containsExactly("STARTED", "ENDED");
     }
 
     @Test
@@ -155,26 +176,26 @@ class BroadcastHostTest {
         long other = fixtures.scheduledBroadcast(companyId, anotherHost, TOMORROW).getId();
 
         assertThat(mine(host)).containsExactly(id);
-        assertThat(mine(Browser.as(port, companyId))).containsExactly(id, other);
+        assertThat(mine(Browser.as(port, companyId))).containsExactly(other, id);
         assertThat(mine(member(Role.COMPANY))).isEmpty();
         assertThat(Browser.visit(port).get("/api/broadcasts/mine").status()).isEqualTo(401);
         assertThat(member(Role.BUYER).get("/api/broadcasts/mine").status()).isEqualTo(403);
     }
 
     @Test
-    @DisplayName("T-21 내 방송은 켜져 있는 것, 곧 할 것, 최근에 끝난 것 순서로 나온다")
+    @DisplayName("T-21 내 방송은 켜져 있는 것, 최근에 만든 시작 전, 최근에 켰다 끝난 것 순서로 나온다")
     void mineInOrder() {
-        long later = scheduledAfter(3600);
-        long live = scheduledAfter(7200);
-        long endedFirst = scheduledAfter(10);
-        long endedLast = scheduledAfter(20);
+        long later = waiting();
+        long live = waiting();
+        long endedFirst = waiting();
+        long endedLast = waiting();
         for (long each : List.of(endedFirst, endedLast)) {
             host.post("/api/broadcasts/" + each + "/start");
             host.post("/api/broadcasts/" + each + "/end");
         }
         host.post("/api/broadcasts/" + live + "/start");
 
-        assertThat(mine(host)).containsExactly(live, id, later, endedLast, endedFirst);
+        assertThat(mine(host)).containsExactly(live, later, id, endedLast, endedFirst);
     }
 
     @Test
@@ -189,9 +210,8 @@ class BroadcastHostTest {
         assertThat(seen.path("endsAt").isNull()).isTrue();
     }
 
-    private long scheduledAfter(long seconds) {
-        return fixtures.scheduledBroadcast(companyId, hostId, TOMORROW.plusSeconds(seconds))
-                .getId();
+    private long waiting() {
+        return fixtures.scheduledBroadcast(companyId, hostId, TOMORROW).getId();
     }
 
     private Browser member(Role role) {

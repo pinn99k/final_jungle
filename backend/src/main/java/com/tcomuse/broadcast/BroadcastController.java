@@ -2,11 +2,16 @@ package com.tcomuse.broadcast;
 
 import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.global.response.ApiResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -16,14 +21,17 @@ class BroadcastController {
     private final BroadcastService service;
     private final BroadcastHostService hostService;
     private final BroadcastVideoService videoService;
+    private final BookingService bookingService;
 
     BroadcastController(
             BroadcastService service,
             BroadcastHostService hostService,
-            BroadcastVideoService videoService) {
+            BroadcastVideoService videoService,
+            BookingService bookingService) {
         this.service = service;
         this.hostService = hostService;
         this.videoService = videoService;
+        this.bookingService = bookingService;
     }
 
     @GetMapping
@@ -36,6 +44,18 @@ class BroadcastController {
         return ApiResponse.ok(hostService.mine(me));
     }
 
+    @GetMapping("/hosts")
+    ApiResponse<List<BookingStore.Host>> hosts() {
+        return ApiResponse.ok(bookingService.hosts());
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    ApiResponse<MyBroadcastResponse> book(
+            @Valid @RequestBody BookingRequest request, CurrentMember me) {
+        return ApiResponse.ok(bookingService.book(me.id(), request));
+    }
+
     @PostMapping("/{id}/ingest")
     ApiResponse<BroadcastVideoService.Ingest> ingest(@PathVariable long id, CurrentMember me) {
         return ApiResponse.ok(videoService.ingest(id, me.id()).orElse(null));
@@ -44,6 +64,14 @@ class BroadcastController {
     @PostMapping("/{id}/start")
     ApiResponse<BroadcastHostService.Started> start(@PathVariable long id, CurrentMember me) {
         return ApiResponse.ok(hostService.start(id, me.id()));
+    }
+
+    record Introduction(@NotNull Long productId) {}
+
+    @PostMapping("/{id}/current-product")
+    ApiResponse<CurrentProduct> introduce(
+            @PathVariable long id, @Valid @RequestBody Introduction request, CurrentMember me) {
+        return ApiResponse.ok(hostService.introduce(id, me.id(), request.productId()));
     }
 
     @PostMapping("/{id}/end")
