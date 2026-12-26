@@ -149,6 +149,50 @@ class ChatTest {
         assertThat(bodies(broadcast)).isEmpty();
     }
 
+    @Test
+    @DisplayName("T-41 욕설이 든 글은 저장되지 않고 막은 사실만 남으며, 쓴 사람에게만 까닭을 알린다")
+    void profanity() throws Exception {
+        LiveSocket writer = buyer.connect();
+        var notices = writer.listen("/user/queue/notices");
+        LiveSocket other = Browser.as(port, fixtures.member(Role.BUYER)).connect();
+        var others = other.listen("/user/queue/notices");
+        var everyone = other.listenBroadcast(broadcast.getId());
+        UUID clientId = UUID.randomUUID();
+
+        // 같은 글을 다시 보내도 새어 나가지 않는다.
+        for (int i = 0; i < 2; i++) {
+            writer.send(chat(broadcast), message(clientId, "아 시발 비싸네"));
+            JsonNode notice = LiveSocket.next(notices);
+            assertThat(notice.path("type").asText()).isEqualTo("CHAT_REJECTED");
+            assertThat(notice.at("/data/clientId").asText()).isEqualTo(clientId.toString());
+            assertThat(code(notice)).isEqualTo("PROFANITY");
+        }
+
+        assertThat(everyone.poll(300, TimeUnit.MILLISECONDS)).isNull();
+        assertThat(others.poll(300, TimeUnit.MILLISECONDS)).isNull();
+        assertThat(
+                        jdbc.sql("SELECT count(*) FROM chat_messages WHERE broadcast_id = :id")
+                                .param("id", broadcast.getId())
+                                .query(Long.class)
+                                .single())
+                .isZero();
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        SELECT count(*) FROM broadcast_events
+                                        WHERE broadcast_id = :id AND type = 'CHAT_BLOCKED'
+                                          AND member_id IS NOT NULL
+                                          AND offset_ms BETWEEN 200000 AND 260000
+                                        """)
+                                .param("id", broadcast.getId())
+                                .query(Long.class)
+                                .single())
+                .isEqualTo(2);
+
+        writer.send(chat(broadcast), message(UUID.randomUUID(), "혹시 발송 언제 돼요?"));
+        assertThat(LiveSocket.next(everyone).at("/data/body").asText()).isEqualTo("혹시 발송 언제 돼요?");
+    }
+
     private Broadcast live() {
         return fixtures.liveBroadcast(Instant.now().minusSeconds(200));
     }
