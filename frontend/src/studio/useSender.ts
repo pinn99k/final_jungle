@@ -59,6 +59,12 @@ export function useSender(
       client = undefined;
       old?.delete();
     };
+    const failed = (message: string) =>
+      setSending({
+        state: "failed",
+        message,
+        retry: () => setRound((value) => value + 1),
+      });
     const fail = (message: string) => {
       close();
       if (left) return;
@@ -68,15 +74,12 @@ export function useSender(
         timer = window.setTimeout(open, RETRY_MS);
         return;
       }
-      setSending({
-        state: "failed",
-        message,
-        retry: () => setRound((value) => value + 1),
-      });
+      failed(message);
     };
+    // 저절로는 다시 하지 않는다. 다시 로그인하고 누를 수는 있다.
     const stop = (message: string) => {
       close();
-      if (!left) setSending({ state: "failed", message, retry: () => {} });
+      if (!left) failed(message);
     };
 
     const open = async () => {

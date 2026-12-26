@@ -3,6 +3,7 @@ package com.tcomuse.broadcast;
 import java.time.Duration;
 import java.util.Map;
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -28,21 +29,28 @@ class IvsChannels implements VideoChannels, DisposableBean {
     private final IvsClient ivs;
     private final ChannelType channelType;
 
+    @Autowired
     IvsChannels(
             @Value("${app.video.region}") String region,
             @Value("${app.video.channel-type}") String channelType) {
-        this.channelType = ChannelType.fromValue(channelType);
+        this(connect(region), ChannelType.fromValue(channelType));
         if (this.channelType == ChannelType.UNKNOWN_TO_SDK_VERSION) {
             throw new IllegalArgumentException("모르는 IVS 채널 종류: " + channelType);
         }
-        ivs =
-                IvsClient.builder()
-                        .region(Region.of(region))
-                        .httpClientBuilder(UrlConnectionHttpClient.builder())
-                        .overrideConfiguration(config ->
-                                config.apiCallTimeout(TOTAL_TIMEOUT)
-                                        .apiCallAttemptTimeout(ATTEMPT_TIMEOUT))
-                        .build();
+    }
+
+    IvsChannels(IvsClient ivs, ChannelType channelType) {
+        this.ivs = ivs;
+        this.channelType = channelType;
+    }
+
+    private static IvsClient connect(String region) {
+        return IvsClient.builder()
+                .region(Region.of(region))
+                .httpClientBuilder(UrlConnectionHttpClient.builder())
+                .overrideConfiguration(config ->
+                        config.apiCallTimeout(TOTAL_TIMEOUT).apiCallAttemptTimeout(ATTEMPT_TIMEOUT))
+                .build();
     }
 
     @Override
@@ -72,6 +80,8 @@ class IvsChannels implements VideoChannels, DisposableBean {
             ivs.deleteStreamKey(request -> request.arn(streamKeyArn));
         } catch (ResourceNotFoundException alreadyDeleted) {
             // 앞서 여기까지 하고 멈췄던 것이다.
+        } catch (ConflictException sending) {
+            // 키를 못 지워도 영상은 끊는다. 키는 다음 차례에, 늦어도 채널과 함께 지워진다.
         }
         try {
             ivs.stopStream(request -> request.channelArn(arn));

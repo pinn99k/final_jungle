@@ -76,13 +76,15 @@ class BroadcastVideoService {
                             new BusinessException(
                                     ErrorCode.INVALID_STATE, "끝난 방송에는 영상을 보낼 수 없습니다."));
         }
-        if (broadcast.getStatus() == BroadcastStatus.LIVE) {
+        // 채널을 만드는 사이에 켜지거나 끝났을 수 있어 다시 읽는다.
+        Broadcast now = broadcasts.findById(id).orElseThrow();
+        if (now.getStatus() == BroadcastStatus.LIVE) {
             // 영상 없이 켜 둔 방송이다. 이미 보고 있는 사람에게 주소를 알린다.
             publisher.toBroadcast(
                     new RealtimeMessage(
                             "BROADCAST_STARTED",
                             id,
-                            new StartedNews(broadcast.getStartedAt(), created.playbackUrl())));
+                            new StartedNews(now.getStartedAt(), created.playbackUrl())));
         }
         return created;
     }

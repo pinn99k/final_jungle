@@ -47,16 +47,20 @@ export function LivePlayer({ url }: { url: string }) {
       player.current = created;
       created.attachHTMLVideoElement(video.current);
 
+      // 화면을 떠나며 지울 때도 '끝남' 소식이 올 수 있다. 지운 재생기를 다시 부르지 않는다.
       const play = () => {
+        if (left) return;
         created.load(url);
         created.play();
       };
       const retry = () => {
+        if (left) return;
         setState("waiting");
         clearTimeout(timer);
         timer = window.setTimeout(play, RETRY_MS);
       };
       created.addEventListener(ivs.PlayerState.PLAYING, () => {
+        if (left) return;
         clearTimeout(timer);
         setState("playing");
       });
@@ -67,13 +71,14 @@ export function LivePlayer({ url }: { url: string }) {
       });
       // 누르지 않고 들어온 사람에게는 브라우저가 소리를 막는다. 소리 없이라도 먼저 보여 준다.
       created.addEventListener(ivs.PlayerEventType.AUDIO_BLOCKED, () => {
+        if (left) return;
         created.setMuted(true);
         created.play();
         setMuted(true);
       });
-      created.addEventListener(ivs.PlayerEventType.PLAYBACK_BLOCKED, () =>
-        setState("blocked"),
-      );
+      created.addEventListener(ivs.PlayerEventType.PLAYBACK_BLOCKED, () => {
+        if (!left) setState("blocked");
+      });
       play();
     };
     const openOrRetry = () =>
