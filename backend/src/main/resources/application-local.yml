@@ -1,7 +1,14 @@
 # 로컬 개발 전용 기본값 (infra/docker-compose.yml 및 .env.example 기준)
 # 운영(SPRING_PROFILES_ACTIVE=prod)에서는 이 파일이 적용되지 않으며 환경변수 주입이 필수다.
 spring:
+  config:
+    # 테스트 계정 비밀번호를 여기서 읽는다. backend/에서 켤 때 기준이고, 파일이 없으면 지나간다.
+    import: optional:file:../.env[.properties]
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/tcomuse}
     username: ${SPRING_DATASOURCE_USERNAME:tcomuse}
     password: ${SPRING_DATASOURCE_PASSWORD:tcomuse_local_dev}
+  data:
+    redis:
+      host: localhost
+      port: ${REDIS_PORT:6379}

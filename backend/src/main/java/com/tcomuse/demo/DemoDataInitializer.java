@@ -14,6 +14,7 @@ import java.util.UUID;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @Profile("local")
+@Order(1)
 class DemoDataInitializer implements ApplicationRunner {
 
     static final String LIVE_TITLE = "겨울 옷 특가";
@@ -33,7 +35,6 @@ class DemoDataInitializer implements ApplicationRunner {
     private static final String BUYER = "buyer@tcomuse.test";
     private static final String COMPANY = "company@tcomuse.test";
     private static final String ADMIN = "admin@tcomuse.test";
-    static final List<String> EMAILS = List.of(HOST, BUYER, COMPANY, ADMIN);
 
     private static final Duration KNIT_SHOWN = Duration.ofSeconds(10);
     private static final Duration PADDING_SHOWN = Duration.ofSeconds(200);
@@ -121,7 +122,7 @@ class DemoDataInitializer implements ApplicationRunner {
     }
 
     private long member(String email, String nickname, Role role) {
-        // 비밀번호를 만든 적이 없다는 표시. 로그인을 만들 때 진짜 값을 넣는다.
+        // 비밀번호를 만든 적이 없다는 표시라 이대로는 로그인할 수 없다. 환경변수로 정한 비밀번호를 TestAccountInitializer가 채운다.
         return jdbc.sql(
                         """
                         INSERT INTO members (email, password_hash, nickname, role, created_at)

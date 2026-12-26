@@ -26,6 +26,11 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.flywaydb:flyway-core")
     implementation("org.flywaydb:flyway-database-postgresql")
+    implementation("org.springframework.boot:spring-boot-starter-security")
+    implementation("org.springframework.boot:spring-boot-starter-data-redis")
+    implementation("org.springframework.session:spring-session-data-redis")
+    // 웹소켓을 이을 때의 CSRF 확인에만 쓴다.
+    implementation("org.springframework.security:spring-security-messaging")
 
     runtimeOnly("org.postgresql:postgresql")
 

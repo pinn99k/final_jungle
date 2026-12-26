@@ -32,11 +32,19 @@ class DemoDataTest {
     }
 
     @Test
-    @DisplayName("T-06 네 역할을 고를 수 있고, 시작 전, 방송 중, 끝난 방송이 하나씩 있다")
+    @DisplayName("T-06 네 역할의 회원이 있고, 시작 전, 방송 중, 끝난 방송이 하나씩 있다")
     void hasEveryRoleAndStatus() {
         JsonNode demo = Browser.visit(port).get("/api/dev/demo").data();
 
-        assertThat(demo.path("members").findValuesAsText("role"))
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        SELECT role FROM members
+                                        WHERE email IN ('showhost@tcomuse.test', 'buyer@tcomuse.test',
+                                            'company@tcomuse.test', 'admin@tcomuse.test') ORDER BY id
+                                        """)
+                                .query(String.class)
+                                .list())
                 .containsExactly("SHOWHOST", "BUYER", "COMPANY", "ADMIN");
         JsonNode live =
                 Browser.visit(port)

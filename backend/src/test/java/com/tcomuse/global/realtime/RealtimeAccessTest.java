@@ -8,6 +8,8 @@ import com.tcomuse.support.Browser;
 import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.IntegrationTest;
 import com.tcomuse.support.LiveSocket;
+import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
@@ -16,6 +18,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 
 /** 웹소켓을 실제로 이어, 약속한 주소만 열려 있는지 본다. */
@@ -72,9 +75,35 @@ class RealtimeAccessTest {
     void rejectsAnotherSite() {
         WebSocketHttpHeaders fromElsewhere = new WebSocketHttpHeaders();
         fromElsewhere.setOrigin("https://evil.example");
-        LiveSocket socket = LiveSocket.tryOpen(buyer(), fromElsewhere);
+        LiveSocket socket = LiveSocket.tryOpen(buyer(), fromElsewhere, new StompHeaders());
         assertThatThrownBy(() -> socket.rejection.get(5, TimeUnit.SECONDS))
                 .hasMessageContaining("403");
+    }
+
+    @Test
+    @DisplayName("T-03 CSRF 토큰이 없거나 틀리면 연결할 수 없다")
+    void rejectsWithoutCsrfToken() {
+        Browser browser = buyer();
+        for (StompHeaders csrf : List.of(new StompHeaders(), LiveSocket.csrf("wrong"))) {
+            LiveSocket socket = LiveSocket.tryOpen(browser, new WebSocketHttpHeaders(), csrf);
+            assertThat(socket.rejection)
+                    .succeedsWithin(Duration.ofSeconds(5))
+                    .isEqualTo("FORBIDDEN");
+        }
+    }
+
+    @Test
+    @DisplayName("T-11 로그아웃하면 그 로그인으로 이은 웹소켓만 끊긴다")
+    void logoutClosesOnlyThatConnection() throws Exception {
+        long host = fixtures.member(Role.SHOWHOST);
+        Browser loggedOut = Browser.as(port, host);
+        LiveSocket closed = loggedOut.connect();
+        LiveSocket otherDevice = Browser.as(port, host).connect();
+
+        assertThat(loggedOut.post("/api/auth/logout").status()).isEqualTo(200);
+
+        closed.closed.get(5, TimeUnit.SECONDS);
+        assertThat(otherDevice.isConnected()).isTrue();
     }
 
     // 배포에서는 로드밸런서가 HTTPS를 풀어 http로 넘긴다. 원래 주소를 못 알아보면 우리 화면의 연결까지 거부한다.
@@ -86,7 +115,8 @@ class RealtimeAccessTest {
         forwarded.set("X-Forwarded-Proto", "https");
         forwarded.set("X-Forwarded-Port", "443");
 
-        LiveSocket socket = LiveSocket.tryOpen(Browser.visit(port), forwarded);
+        Browser browser = Browser.visit(port);
+        LiveSocket socket = LiveSocket.tryOpen(browser, forwarded, LiveSocket.csrf(browser.csrf()));
 
         LiveSocket.pause(1_000);
         assertThat(socket.rejection).isNotDone();
