@@ -47,7 +47,7 @@ blocked() {
 passed() { run "$1" "$2" || { echo "통과해야 하는데 막혔습니다: $output" >&2; exit 1; }; }
 # GitHub 화면에서 쓴 본문은 줄 끝에 \r이 붙어 온다
 windows() { awk '{ printf "%s\r\n", $0 }'; }
-body() { printf '## 어떻게 확인했나\n%s\n\n## 사람이 직접 눌러 본 것\n%s\n\n## 리뷰어가 볼 곳\n끝\n' "$1" "$2"; }
+body() { printf '## 어떻게 확인했나\n%s\n\n## 직접 돌려 본 것\n%s\n\n## 리뷰어가 볼 곳\n끝\n' "$1" "$2"; }
 
 git mv backend/Dockerfile backend/Dockerfile.prod
 git commit -qm rename
@@ -104,10 +104,11 @@ for f in backend/src/main/order/OrderService.java backend/src/main/resources/V1.
   blocked '바뀌었습니다' 'fix: 수정' "$(body 'T-01' '- 해당 없음')"
   blocked '바뀌었습니다' 'fix: 수정' "$(body 'T-01' 'T-01 안 돌림')"
   blocked '바뀌었습니다' 'fix: 수정' "$(body 'T-01' '안 돌림, 시간이 없어서')"
-  blocked '바뀌었습니다' 'fix: 수정' "$(printf '## 사람이 직접 눌러 본 것\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/x\n')"
+  blocked '바뀌었습니다' 'fix: 수정' "$(printf '## 직접 돌려 본 것\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/x\n')"
   passed 'fix: 수정' "$(body 'T-01' '- 우진: 두 창에서 구매를 눌렀더니 한쪽만 주문됨')"
+  passed 'fix: 수정' "$(body 'T-01' '- AI(브라우저 두 창): 구매를 눌렀더니 한쪽만 주문됨')"
 done
-# 운영 배포 설정은 머지 전 담당자가 확인한 명령과 결과를 받는다.
+# 운영 배포 설정은 머지 전에 돌린 명령과 결과를 받는다.
 for f in backend/Dockerfile frontend/Dockerfile ai-engine/Dockerfile \
   infra/docker-compose.app.yml infra/docker-compose.ai.yml infra/nginx/default.conf \
   infra/systemd/tcomuse-boot-deploy@.service infra/scripts/ssm-deploy.sh \
