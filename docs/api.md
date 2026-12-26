@@ -28,9 +28,9 @@
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면의 채팅 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면 |
-| `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 예약 화면 |
+| `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end` | 백엔드 | 4장 | 방송 진행 화면 |
-| `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 예약 화면 |
+| `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
 | `/ws` | 백엔드 | 6장 | 방송 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다 |
@@ -117,9 +117,10 @@
 - 첫 화면은 열려 있는 동안 10초마다 다시 읽는다
 
 ### GET /api/broadcasts/mine : 내가 맡은 방송 목록 (R-601, R-702) · 됨
-- 누가: 쇼호스트와 기업. 쇼호스트는 자기가 진행하는 방송, 기업은 자기가 맡긴 방송이 나온다
-- 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "scheduledAt": "2026-12-26T11:00:00Z", "startedAt": null}]`. 시작 전과 끝난 방송도 나온다
-- 켜져 있는 것, 시작 전, 끝난 것 순서다. 시작 전은 곧 할 것이, 끝난 것은 최근에 켠 것이 앞에 온다
+- 누가: 쇼호스트와 기업. 쇼호스트는 자기가 진행하는 방송, 기업은 자기가 만든 방송이 나온다
+- 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null}]`. 시작 전과 끝난 방송도 나온다
+- `hostId`는 켜고 끄는 사람이다. 기업이 직접 하는 방송이면 그 기업의 번호다
+- 켜져 있는 것, 시작 전, 끝난 것 순서다. 시작 전은 최근에 만든 것이, 끝난 것은 최근에 켠 것이 앞에 온다
 - 실패: 401 로그인하지 않았을 때, 403 소비자나 운영자일 때
 
 ### GET /api/broadcasts/hosts : 맡길 수 있는 쇼호스트 목록 (R-701) · 됨
@@ -127,13 +128,14 @@
 - 성공: 200 `[{"id": 1, "nickname": "수아"}]`. 이름 순서다
 - 실패: 401, 403 기업이 아닐 때
 
-### POST /api/broadcasts : 방송 예약하기 (R-701) · 됨
+### POST /api/broadcasts : 방송 만들기 (R-701) · 됨
 - 누가: 기업
-- 보내는 것: `{"title": "겨울 방송", "scheduledAt": "2026-12-27T11:00:00Z", "hostId": 1, "productIds": [2, 1]}`. `productIds`의 순서가 소개할 순서이고, 비워도 된다
+- 보내는 것: `{"title": "겨울 방송", "hostId": 1, "productIds": [2, 1]}`. `productIds`의 순서가 소개할 순서이고, 비워도 된다
 - 성공: 201 `GET /api/broadcasts/mine`의 방송 하나와 같은 답
-- `scheduledAt`은 분까지만 쓴다. 지금부터 1년 안이어야 한다
-- 실패: 400 `VALIDATION_ERROR` 빈 칸, 100자가 넘는 제목, 지난 시각, 같은 상품 두 번, 상품 50개 초과. 401, 403 기업이 아닐 때, 404 자기 상품이 아니거나 쇼호스트가 아닐 때, 409 `HOST_BUSY` 그 쇼호스트에게 같은 시각의 다른 방송이 있을 때
-- 두 번 눌렀을 때: 방송은 하나만 생기고 두 번째는 409 `HOST_BUSY`다
+- `hostId`는 맡길 쇼호스트다. 자기 번호를 보내면 기업이 직접 켠다
+- 시각은 받지 않는다. 켤 때 시작한다
+- 실패: 400 `VALIDATION_ERROR` 빈 칸, 100자가 넘는 제목, 같은 상품 두 번, 상품 50개 초과. 401, 403 기업이 아닐 때, 404 자기 상품이 아니거나 `hostId`가 쇼호스트도 자기도 아닐 때, 409 `BROADCAST_EXISTS` 같은 사람이 켤 같은 제목의 방송이 아직 시작 전일 때
+- 두 번 눌렀을 때: 방송은 하나만 생기고 두 번째는 409 `BROADCAST_EXISTS`다
 
 ### GET /api/broadcasts/{id} : 방송 화면 열기 (R-703, R-705) · 일부 됨
 - 누가: 누구나. 끝난 방송과 시작 전인 방송도 열린다
@@ -163,27 +165,27 @@
 - 실패: 409 `INVALID_STATE` 방송 중이 아닐 때
 
 ### POST /api/broadcasts/{id}/ingest : 영상 보낼 곳 받기 (R-702) · 됨
-- 누가: 이 방송을 맡은 쇼호스트. 켜기 전과 방송 중에 부른다
+- 누가: 이 방송을 진행하는 쇼호스트나 기업. 켜기 전과 방송 중에 부른다
 - 성공: 200 `{"endpoint": "...", "streamKey": "..."}`. 처음 부르면 이 방송의 통로(IVS 채널)를 만들고, 그 뒤로는 같은 것을 준다. 영상을 보내지 않는 서버(`IVS_ENABLED=false`)이면 `null`이다
 - `streamKey`를 아는 사람은 누구나 이 방송에 영상을 보낼 수 있다. 화면, 로그, DB에 남기지 않는다
 - 화면은 영상이 이어진 뒤에 아래의 `start`를 부른다. 들어온 시청자가 빈 화면을 보지 않게 하려는 것이다
-- 실패: 401, 403 쇼호스트가 아닐 때, 404 맡지 않은 방송, 409 `INVALID_STATE` 끝난 방송, 503 `VIDEO_UNAVAILABLE` AWS가 답하지 않을 때
+- 실패: 401, 403 쇼호스트도 기업도 아닐 때, 404 진행하지 않는 방송, 409 `INVALID_STATE` 끝난 방송, 503 `VIDEO_UNAVAILABLE` AWS가 답하지 않을 때
 
 ### POST /api/broadcasts/{id}/start : 방송 켜기 (R-702) · 됨
-- 누가: 이 방송을 맡은 쇼호스트
+- 누가: 이 방송을 진행하는 쇼호스트나 기업
 - 성공: 200 `{"status": "LIVE", "startedAt": "..."}`. 이미 켜져 있으면 처음 켠 때를 준다. 기다리던 모두에게 `BROADCAST_STARTED`가 한 번 간다
-- 실패: 401, 403 쇼호스트가 아닐 때, 404 맡지 않은 방송, 409 `INVALID_STATE` 끝난 방송
+- 실패: 401, 403 쇼호스트도 기업도 아닐 때, 404 진행하지 않는 방송, 409 `INVALID_STATE` 끝난 방송
 
 ### POST /api/broadcasts/{id}/current-product : 소개하는 상품 바꾸기 (R-304, R-004) · 초안 (플로우 7)
-- 누가: 이 방송을 맡은 쇼호스트
+- 누가: 이 방송을 진행하는 쇼호스트나 기업
 - 보내는 것: `{"productId": 2}`
 - 성공: 200 `{"productId": 2, "eventId": 57, "offsetMs": 200000}`. 이미 소개하는 상품이면 새로 남기지 않는다
 - 실패: 404 맡지 않은 방송이거나 이 방송에 없는 상품, 409 `INVALID_STATE` 방송 중이 아닐 때
 
 ### POST /api/broadcasts/{id}/end : 방송 끝내기 (R-702) · 됨
-- 누가: 이 방송을 맡은 쇼호스트
+- 누가: 이 방송을 진행하는 쇼호스트나 기업
 - 성공: 200 `{"status": "ENDED", "endedAt": "...", "endReason": "HOST"}`. 이미 끝났으면 처음 끝난 때를 준다. 보던 모두에게 `BROADCAST_ENDED`가 한 번 간다
-- 실패: 401, 403 쇼호스트가 아닐 때, 404 맡지 않은 방송, 409 `INVALID_STATE` 켠 적 없는 방송
+- 실패: 401, 403 쇼호스트도 기업도 아닐 때, 404 진행하지 않는 방송, 409 `INVALID_STATE` 켠 적 없는 방송
 
 ### GET /api/broadcasts/{id}/chats : 채팅 읽기 (R-704) · 됨
 - 누가: 누구나. 끝난 방송의 채팅도 읽는다

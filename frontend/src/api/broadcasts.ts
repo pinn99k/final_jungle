@@ -22,12 +22,13 @@ export type LiveBroadcast = {
 
 export const fetchLiveBroadcasts = () => get<LiveBroadcast[]>("/broadcasts");
 
-/** 내가 맡은 방송 하나. 쇼호스트는 진행하는 방송, 기업은 맡긴 방송이다. */
+/** 내가 맡은 방송 하나. 쇼호스트는 진행하는 방송, 기업은 자기가 만든 방송이다. */
 export type MyBroadcast = {
   id: number;
   title: string;
   status: BroadcastStatus;
-  scheduledAt: string;
+  /** 켜고 끄는 사람. 기업이 직접 켜는 방송이면 그 기업이다. */
+  hostId: number;
   startedAt: string | null;
 };
 
@@ -38,10 +39,9 @@ export type Host = { id: number; nickname: string };
 
 export const fetchHosts = () => get<Host[]>("/broadcasts/hosts");
 
-/** productIds의 순서가 소개할 순서다. */
+/** hostId가 자기 번호이면 기업이 직접 켠다. productIds의 순서가 소개할 순서다. */
 export const bookBroadcast = (booking: {
   title: string;
-  scheduledAt: string;
   hostId: number;
   productIds: number[];
 }) => post<MyBroadcast>("/broadcasts", booking);

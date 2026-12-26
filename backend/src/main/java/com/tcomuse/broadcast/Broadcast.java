@@ -42,13 +42,13 @@ public class Broadcast {
 
     protected Broadcast() {}
 
-    /** 예약한 방송. 아직 켜지 않았다. */
-    Broadcast(String title, long companyId, long hostId, Instant scheduledAt, Instant now) {
+    /** 새로 만든 방송. 아직 켜지 않았다. 시작할 시각은 정하지 않으므로 비울 수 없는 칸에는 만든 때를 넣는다. */
+    Broadcast(String title, long companyId, long hostId, Instant now) {
         this.title = title;
         this.companyId = companyId;
         this.hostId = hostId;
         this.status = BroadcastStatus.SCHEDULED;
-        this.scheduledAt = scheduledAt;
+        this.scheduledAt = now;
         this.createdAt = now;
     }
 
@@ -99,6 +99,10 @@ public class Broadcast {
         return id;
     }
 
+    long getHostId() {
+        return hostId;
+    }
+
     String getTitle() {
         return title;
     }
@@ -107,8 +111,8 @@ public class Broadcast {
         return status;
     }
 
-    Instant getScheduledAt() {
-        return scheduledAt;
+    Instant getCreatedAt() {
+        return createdAt;
     }
 
     Instant getStartedAt() {

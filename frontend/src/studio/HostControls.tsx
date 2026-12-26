@@ -19,7 +19,7 @@ const SENDING: Record<Sending["state"], string> = {
 
 type Props = { id: number; initialStatus: BroadcastStatus };
 
-/** 쇼호스트가 방송을 켜고 끝내는 자리. */
+/** 진행하는 사람이 방송을 켜고 끝내는 자리. */
 export function HostControls({ id, initialStatus }: Props) {
   const [status, setStatus] = useState(initialStatus);
 
