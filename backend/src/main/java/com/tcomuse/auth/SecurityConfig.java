@@ -65,6 +65,8 @@ public class SecurityConfig {
                                 "/api/broadcasts",
                                 "/api/broadcasts/{id}",
                                 "/api/broadcasts/{id}/chats",
+                                "/api/broadcasts/{id}/scenes/{productId}",
+                                "/api/broadcasts/{id}/scenes/{productId}/playlist.m3u8",
                                 "/api/products/images/{id}")
                         .permitAll()
                         .requestMatchers(

@@ -1,6 +1,8 @@
 package com.tcomuse.broadcast;
 
 import com.tcomuse.broadcast.BroadcastProduct.Option;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -21,7 +23,8 @@ class BroadcastProductStore {
             int price,
             String material,
             String care,
-            String sizeGuide) {}
+            String sizeGuide,
+            boolean introduced) {}
 
     private final JdbcClient jdbc;
 
@@ -58,7 +61,10 @@ class BroadcastProductStore {
         return jdbc
                 .sql(
                         """
-                        SELECT p.id, p.name, p.image_url, p.price, p.material, p.care, p.size_guide
+                        SELECT p.id, p.name, p.image_url, p.price, p.material, p.care, p.size_guide,
+                               EXISTS (SELECT 1 FROM broadcast_events e
+                                       WHERE e.broadcast_id = bp.broadcast_id
+                                         AND e.product_id = p.id) AS introduced
                         FROM broadcast_products bp JOIN products p ON p.id = bp.product_id
                         WHERE bp.broadcast_id = :broadcast
                         ORDER BY bp.position
@@ -76,6 +82,7 @@ class BroadcastProductStore {
                                 row.material(),
                                 row.care(),
                                 row.sizeGuide(),
+                                row.introduced(),
                                 options.getOrDefault(row.id(), List.of())))
                 .toList();
     }
@@ -102,6 +109,35 @@ class BroadcastProductStore {
                         """)
                 .param("broadcast", broadcastId)
                 .query(CurrentProduct.class)
+                .optional();
+    }
+
+    /** 상품 하나를 소개한 동안. 아직 소개하는 중이면 {@code endedAt}이 {@code null}이다. */
+    record Introduced(Instant startedAt, long offsetMs, Instant endedAt) {}
+
+    /** 여러 번 소개했으면 가장 길게 소개한 때. 잘못 눌러 잠깐 넘어간 것을 장면으로 보여 주지 않는다. */
+    Optional<Introduced> findIntroduced(long broadcastId, long productId, Instant now) {
+        return jdbc.sql(
+                        """
+                        SELECT occurred_at AS started_at, offset_ms, next_at AS ended_at
+                        FROM (SELECT product_id, occurred_at, offset_ms,
+                                     lead(occurred_at) OVER (ORDER BY id) AS next_at
+                              FROM broadcast_events
+                              WHERE broadcast_id = :broadcast AND type = 'PRODUCT_CHANGED') shown
+                        WHERE product_id = :product
+                        ORDER BY COALESCE(next_at, :now) - occurred_at DESC, occurred_at
+                        LIMIT 1
+                        """)
+                .param("broadcast", broadcastId)
+                .param("product", productId)
+                .param("now", Timestamp.from(now))
+                .query((row, number) -> {
+                    Timestamp endedAt = row.getTimestamp("ended_at");
+                    return new Introduced(
+                            row.getTimestamp("started_at").toInstant(),
+                            row.getLong("offset_ms"),
+                            endedAt == null ? null : endedAt.toInstant());
+                })
                 .optional();
     }
 
