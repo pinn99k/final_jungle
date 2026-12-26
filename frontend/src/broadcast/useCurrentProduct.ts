@@ -9,10 +9,16 @@ import { type Live, useNews } from "../live/useLive";
 export function useCurrentProduct(loaded: Broadcast | undefined, live: Live) {
   const [news, setNews] = useState<CurrentProduct[]>([]);
   useNews<CurrentProduct>(live, "PRODUCT_CHANGED", (arrived) =>
-    setNews((before) => [
-      ...before.filter(({ productId }) => productId !== arrived.productId),
-      arrived,
-    ]),
+    setNews((before) => {
+      const previous = before.find(
+        ({ productId }) => productId === arrived.productId,
+      );
+      if (previous && previous.eventId >= arrived.eventId) return before;
+      return [
+        ...before.filter(({ productId }) => productId !== arrived.productId),
+        arrived,
+      ];
+    }),
   );
   const current = news.reduce(later, loaded?.current ?? null);
   const introduced = new Set([
