@@ -19,6 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.messaging.simp.stomp.StompHeaders;
+import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 
 /** 웹소켓을 실제로 이어, 약속한 주소만 열려 있는지 본다. */
@@ -27,6 +28,7 @@ class RealtimeAccessTest {
 
     @LocalServerPort private int port;
     @Autowired private Fixtures fixtures;
+    @Autowired private FindByIndexNameSessionRepository<?> sessions;
 
     @ParameterizedTest(name = "{0}")
     @DisplayName("T-03 약속하지 않은 주소는 들을 수 없다")
@@ -104,6 +106,19 @@ class RealtimeAccessTest {
 
         closed.closed.get(5, TimeUnit.SECONDS);
         assertThat(otherDevice.isConnected()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-12 서버에서 회원의 세션을 지우면 그 회원의 웹소켓만 끊긴다")
+    void deletingSessionsClosesOnlyThatMembersConnections() throws Exception {
+        long host = fixtures.member(Role.SHOWHOST);
+        LiveSocket blocked = Browser.as(port, host).connect();
+        LiveSocket someoneElse = buyer().connect();
+
+        sessions.findByPrincipalName(String.valueOf(host)).keySet().forEach(sessions::deleteById);
+
+        blocked.closed.get(5, TimeUnit.SECONDS);
+        assertThat(someoneElse.isConnected()).isTrue();
     }
 
     // 배포에서는 로드밸런서가 HTTPS를 풀어 http로 넘긴다. 원래 주소를 못 알아보면 우리 화면의 연결까지 거부한다.
