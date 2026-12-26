@@ -1,0 +1,144 @@
+import type { MediaPlayer } from "amazon-ivs-player";
+import wasmBinary from "amazon-ivs-player/dist/assets/amazon-ivs-wasmworker.min.wasm?url";
+import wasmWorker from "amazon-ivs-player/dist/assets/amazon-ivs-wasmworker.min.js?url";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "../ui/parts";
+
+type State =
+  | "loading"
+  | "playing"
+  /** 쇼호스트의 영상이 오지 않는다. 저절로 다시 틀어 본다. */
+  | "waiting"
+  /** 브라우저가 누르기 전에는 틀지 않는다. */
+  | "blocked"
+  | "unsupported";
+
+const MESSAGE: Record<Exclude<State, "playing" | "blocked">, string> = {
+  loading: "영상을 불러오는 중",
+  waiting: "영상이 끊겼어요. 다시 이어지면 저절로 나와요",
+  unsupported:
+    "이 브라우저에서는 영상을 볼 수 없어요. 크롬이나 사파리의 새 버전으로 열어 주세요",
+};
+
+const RETRY_MS = 5_000;
+
+/** 방송 중인 영상을 튼다. 끊기면 이어질 때까지 다시 틀어 본다. */
+export function LivePlayer({ url }: { url: string }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const player = useRef<MediaPlayer>(null);
+  const [state, setState] = useState<State>("loading");
+  const [muted, setMuted] = useState(false);
+
+  useEffect(() => {
+    let left = false;
+    let timer: number | undefined;
+    let mine: MediaPlayer | undefined;
+
+    const open = async () => {
+      // 방송을 보는 사람만 쓰는 큰 파일이라 이때 받는다.
+      const ivs = await import("./ivsPlayer");
+      if (left || !video.current) return;
+      if (!ivs.isPlayerSupported) return setState("unsupported");
+      const created = ivs.create({
+        wasmWorker: new URL(wasmWorker, location.href).href,
+        wasmBinary: new URL(wasmBinary, location.href).href,
+      });
+      mine = created;
+      player.current = created;
+      created.attachHTMLVideoElement(video.current);
+
+      // 화면을 떠나며 지울 때도 '끝남' 소식이 올 수 있다. 지운 재생기를 다시 부르지 않는다.
+      const play = () => {
+        if (left) return;
+        created.load(url);
+        created.play();
+      };
+      const retry = () => {
+        if (left) return;
+        setState("waiting");
+        clearTimeout(timer);
+        timer = window.setTimeout(play, RETRY_MS);
+      };
+      created.addEventListener(ivs.PlayerState.PLAYING, () => {
+        if (left) return;
+        clearTimeout(timer);
+        setState("playing");
+      });
+      created.addEventListener(ivs.PlayerState.ENDED, retry);
+      created.addEventListener(ivs.PlayerEventType.ERROR, (error) => {
+        console.warn("영상을 틀지 못함:", error.type, error.code);
+        retry();
+      });
+      // 누르지 않고 들어온 사람에게는 브라우저가 소리를 막는다. 소리 없이라도 먼저 보여 준다.
+      created.addEventListener(ivs.PlayerEventType.AUDIO_BLOCKED, () => {
+        if (left) return;
+        created.setMuted(true);
+        created.play();
+        setMuted(true);
+      });
+      created.addEventListener(ivs.PlayerEventType.PLAYBACK_BLOCKED, () => {
+        if (!left) setState("blocked");
+      });
+      play();
+    };
+    const openOrRetry = () =>
+      open().catch((error: Error) => {
+        console.error("영상 재생기를 열지 못함:", error.name);
+        mine?.delete();
+        if (left) return;
+        setState("waiting");
+        timer = window.setTimeout(openOrRetry, RETRY_MS);
+      });
+    void openOrRetry();
+
+    return () => {
+      left = true;
+      clearTimeout(timer);
+      player.current = null;
+      mine?.delete();
+    };
+  }, [url]);
+
+  const changeSound = (next: boolean) => {
+    player.current?.setMuted(next);
+    setMuted(next);
+  };
+
+  return (
+    <div className="mb-3">
+      <div className="relative aspect-video overflow-hidden rounded-lg bg-neutral-900">
+        <video
+          ref={video}
+          aria-label="방송 영상"
+          playsInline
+          className="size-full object-contain"
+        />
+        {state === "blocked" ? (
+          <div className="absolute inset-0 flex items-center justify-center">
+            <Button tone="plain" onClick={() => player.current?.play()}>
+              영상 보기
+            </Button>
+          </div>
+        ) : (
+          state !== "playing" && (
+            <p
+              role="status"
+              className="absolute inset-0 flex items-center justify-center bg-neutral-900 p-4 text-center text-white"
+            >
+              {MESSAGE[state]}
+            </p>
+          )
+        )}
+      </div>
+      {state === "playing" && (
+        <Button
+          tone={muted ? "primary" : "plain"}
+          className="mt-2"
+          onClick={() => changeSound(!muted)}
+        >
+          {muted ? "소리 켜기" : "소리 끄기"}
+        </Button>
+      )}
+    </div>
+  );
+}

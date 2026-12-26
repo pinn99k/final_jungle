@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class BroadcastHostService {
 
-    // 켜져 있는 것, 곧 할 것, 최근에 끝난 것 순서.
+    // 켜져 있는 것, 곧 할 것, 끝난 것 가운데 최근에 켠 것 순서.
     private static final Comparator<Broadcast> BY_NEED =
             Comparator.comparingInt((Broadcast broadcast) -> order(broadcast.getStatus()))
                     .thenComparingLong(BroadcastHostService::distance)
@@ -28,20 +28,26 @@ class BroadcastHostService {
 
     record Ended(BroadcastStatus status, Instant endedAt, EndReason endReason) {}
 
+    /** 소식 {@code BROADCAST_STARTED}에 담는 것. {@code docs/api.md} 6장. */
+    record StartedNews(Instant startedAt, String playbackUrl) {}
+
     /** 소식 {@code BROADCAST_ENDED}에 담는 것. {@code docs/api.md} 6장. */
     record EndedNews(Instant endedAt, EndReason endReason) {}
 
     private final BroadcastRepository broadcasts;
     private final BroadcastEventStore events;
     private final RealtimePublisher publisher;
+    private final BroadcastVideoStore videos;
 
     BroadcastHostService(
             BroadcastRepository broadcasts,
             BroadcastEventStore events,
-            RealtimePublisher publisher) {
+            RealtimePublisher publisher,
+            BroadcastVideoStore videos) {
         this.broadcasts = broadcasts;
         this.events = events;
         this.publisher = publisher;
+        this.videos = videos;
     }
 
     @Transactional(readOnly = true)
@@ -57,6 +63,14 @@ class BroadcastHostService {
         Broadcast broadcast = lockMine(id, hostId);
         if (broadcast.start(now())) {
             events.started(broadcast, broadcast.getStartedAt());
+            // 시작 전부터 기다리던 사람의 화면이 저절로 영상으로 바뀐다.
+            publisher.toBroadcast(
+                    new RealtimeMessage(
+                            "BROADCAST_STARTED",
+                            id,
+                            new StartedNews(
+                                    broadcast.getStartedAt(),
+                                    videos.findPlaybackUrl(id).orElse(null))));
         }
         return new Started(broadcast.getStatus(), broadcast.getStartedAt());
     }

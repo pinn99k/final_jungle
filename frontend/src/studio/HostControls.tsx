@@ -5,8 +5,17 @@ import {
   endBroadcast,
   startBroadcast,
 } from "../api/broadcasts";
-import { Button, LinkButton, Todo } from "../ui/parts";
+import { Button, LinkButton } from "../ui/parts";
 import { type Camera, useCamera } from "./useCamera";
+import { type Sending, useSender } from "./useSender";
+
+const SENDING: Record<Sending["state"], string> = {
+  off: "영상을 준비하는 중",
+  connecting: "영상을 잇는 중",
+  on: "영상이 나가고 있어요",
+  failed: "영상이 나가지 않아요",
+  none: "이 서버는 영상을 보내지 않아요",
+};
 
 type Props = { id: number; initialStatus: BroadcastStatus };
 
@@ -33,14 +42,35 @@ type OnAirProps = {
 
 function OnAir({ id, status, onChange }: OnAirProps) {
   const [camera, retry] = useCamera();
+  // 켜기를 누르면 영상부터 잇고, 이어진 뒤에 방송을 켠다. 들어온 시청자가 빈 화면을 보지 않게 하려는 것이다.
+  const [pressed, setPressed] = useState(false);
+  const live = status === "LIVE";
+  const [sending, unblockSound] = useSender(
+    id,
+    camera.state === "on" ? camera.stream : null,
+    pressed || live,
+    live,
+  );
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string>();
 
-  const run = (request: Promise<{ status: BroadcastStatus }>) => {
+  const ready = sending.state === "on" || sending.state === "none";
+  useEffect(() => {
+    if (!pressed || live || !ready) return;
+    startBroadcast(id).then(
+      (answer) => onChange(answer.status),
+      (failure: ApiError) => {
+        setError(failure.message);
+        setPressed(false);
+      },
+    );
+  }, [pressed, live, ready, id, onChange]);
+
+  const end = () => {
     setBusy(true);
     setError(undefined);
-    request
+    endBroadcast(id)
       .then(
         (answer) => onChange(answer.status),
         (failure: ApiError) => setError(failure.message),
@@ -50,25 +80,35 @@ function OnAir({ id, status, onChange }: OnAirProps) {
         setAsking(false);
       });
   };
+  const failed = !live && sending.state === "failed";
 
   return (
     <section aria-label="방송 켜기" className="mb-3">
       <Preview camera={camera} />
-      <Todo flow="플로우 1. 방송 켜고 보기">
-        이 영상을 시청자에게 보내기. 아직은 이 화면에만 보인다
-      </Todo>
-      {status === "LIVE" ? (
+      {live ? (
         <>
-          <p role="status" className="mb-3 font-bold text-red-700">
-            방송 중
+          <p role="status" className="mb-3">
+            <b className="text-red-700">방송 중</b>
+            {camera.state === "on" && ` · ${SENDING[sending.state]}`}
           </p>
+          {sending.state === "failed" && (
+            <p role="alert" className="mb-3 text-red-700">
+              {sending.message}
+            </p>
+          )}
+          {sending.state === "on" && sending.soundBlocked && (
+            <div role="alert" className="mb-3">
+              <p className="mb-3">소리가 나가지 않고 있어요.</p>
+              <Button onClick={unblockSound}>소리 보내기</Button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             {asking ? (
               <>
                 <p className="w-full">
                   정말 끝낼까요? 끝난 방송은 다시 켤 수 없어요.
                 </p>
-                <Button disabled={busy} onClick={() => run(endBroadcast(id))}>
+                <Button disabled={busy} onClick={end}>
                   끝내기
                 </Button>
                 <Button
@@ -92,8 +132,15 @@ function OnAir({ id, status, onChange }: OnAirProps) {
       ) : (
         camera.state === "on" &&
         camera.micOn && (
-          <Button disabled={busy} onClick={() => run(startBroadcast(id))}>
-            방송 켜기
+          <Button
+            disabled={pressed && !failed}
+            onClick={() => {
+              setError(undefined);
+              setPressed(true);
+              if (failed) sending.retry();
+            }}
+          >
+            {pressed && !failed ? "켜는 중" : "방송 켜기"}
           </Button>
         )
       )}
@@ -108,6 +155,11 @@ function OnAir({ id, status, onChange }: OnAirProps) {
       {camera.state === "on" && !camera.micOn && (
         <p role="alert">
           마이크가 꺼져 있어요. 컴퓨터나 마이크의 음소거를 풀어 주세요.
+        </p>
+      )}
+      {failed && (
+        <p role="alert" className="mt-3 text-red-700">
+          {sending.message}
         </p>
       )}
       {error && (

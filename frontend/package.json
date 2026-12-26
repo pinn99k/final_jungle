@@ -11,6 +11,9 @@
   },
   "dependencies": {
     "@stomp/stompjs": "^7.5.0",
+    "amazon-ivs-player": "^1.59.0",
+    "amazon-ivs-web-broadcast": "^1.43.0",
+    "events": "^3.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

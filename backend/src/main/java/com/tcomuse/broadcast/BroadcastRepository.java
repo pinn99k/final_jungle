@@ -12,6 +12,8 @@ public interface BroadcastRepository extends JpaRepository<Broadcast, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Broadcast> findWithLockByIdAndHostId(long id, long hostId);
 
+    Optional<Broadcast> findByIdAndHostId(long id, long hostId);
+
     List<Broadcast> findByHostId(long hostId);
 
     List<Broadcast> findByCompanyId(long companyId);
