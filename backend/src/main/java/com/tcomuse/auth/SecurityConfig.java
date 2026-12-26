@@ -55,9 +55,13 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.GET, "/api/broadcasts/hosts", "/api/products/mine")
                         .hasRole(Role.COMPANY.name())
-                        .requestMatchers(HttpMethod.POST, "/api/broadcasts")
+                        .requestMatchers(HttpMethod.POST, "/api/broadcasts", "/api/products")
                         .hasRole(Role.COMPANY.name())
-                        .requestMatchers(HttpMethod.GET, "/api/broadcasts", "/api/broadcasts/{id}")
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/broadcasts",
+                                "/api/broadcasts/{id}",
+                                "/api/products/images/{id}")
                         .permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,

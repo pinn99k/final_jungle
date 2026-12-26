@@ -4,6 +4,7 @@ import { BookingPage } from "../pages/BookingPage";
 import { BroadcastPage } from "../pages/BroadcastPage";
 import { HomePage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
+import { NewProductPage } from "../pages/NewProductPage";
 import { OrdersPage } from "../pages/OrdersPage";
 import { ProductsPage } from "../pages/ProductsPage";
 import { ReportPage } from "../pages/ReportPage";
@@ -24,6 +25,7 @@ const PAGES: [RegExp, (id: number) => ReactNode][] = [
   [/^\/studio\/new$/, () => <BookingPage />],
   [/^\/studio\/(\d+)$/, (id) => <StudioBroadcastPage key={id} id={id} />],
   [/^\/products$/, () => <ProductsPage />],
+  [/^\/products\/new$/, () => <NewProductPage />],
   [/^\/admin$/, () => <AdminPage />],
 ];
 

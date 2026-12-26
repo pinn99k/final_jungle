@@ -3,34 +3,22 @@ import { bookBroadcast, fetchHosts, type Host } from "../api/broadcasts";
 import type { ApiError } from "../api/client";
 import { fetchMyProducts, type MyProduct } from "../api/products";
 import { navigate } from "../app/router";
-import { useMember } from "../auth/member";
+import { CompanyOnly } from "../auth/CompanyOnly";
 import { ProductPicker } from "../studio/ProductPicker";
 import { fromKoreanInput, koreanInput } from "../ui/format";
 import { INPUT } from "../ui/input";
-import { Button, LinkButton, Notice, PageTitle } from "../ui/parts";
+import { Button, Notice, PageTitle } from "../ui/parts";
 import { useLoad } from "../ui/useLoad";
 
 /** 기업이 방송을 예약하는 화면. */
 export function BookingPage() {
-  const member = useMember();
-
-  if (member === undefined) return <Notice>불러오는 중</Notice>;
-  if (member === null) {
-    return (
-      <>
-        <Notice>로그인해야 볼 수 있어요.</Notice>
-        <LinkButton to="/login">로그인</LinkButton>
-      </>
-    );
-  }
-  if (member.role !== "COMPANY") {
-    return <Notice>기업만 볼 수 있는 화면이에요.</Notice>;
-  }
   return (
-    <div className="mx-auto max-w-lg">
-      <PageTitle>방송 예약하기</PageTitle>
-      <Booking />
-    </div>
+    <CompanyOnly>
+      <div className="mx-auto max-w-lg">
+        <PageTitle>방송 예약하기</PageTitle>
+        <Booking />
+      </div>
+    </CompanyOnly>
   );
 }
 
