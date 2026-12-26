@@ -2,6 +2,7 @@ package com.tcomuse.support;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.lang.reflect.Type;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -13,12 +14,17 @@ import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
 /** 브라우저 하나가 이은 웹소켓. */
 public final class LiveSocket {
+
+    // 답을 기다리다 포기하는 시계. 이것이 없으면 듣기 시작을 확인할 수 없다.
+    private static final TaskScheduler SCHEDULER = scheduler();
 
     /** 거부당한 이유. 서버는 이유를 알리고 연결을 끊는다. */
     public final CompletableFuture<String> rejection = new CompletableFuture<>();
@@ -66,22 +72,26 @@ public final class LiveSocket {
         return headers;
     }
 
+    /** 듣기가 시작됐다는 서버의 답을 받은 뒤에 돌아온다. */
+    public BlockingQueue<JsonNode> listenBroadcast(long broadcastId) {
+        BlockingQueue<JsonNode> inbox = new LinkedBlockingQueue<>();
+        CompletableFuture<Void> started = new CompletableFuture<>();
+        StompHeaders headers = new StompHeaders();
+        headers.setDestination("/sub/broadcasts/" + broadcastId);
+        headers.setReceipt(UUID.randomUUID().toString());
+        session.subscribe(headers, new Inbox(inbox)).addReceiptTask(() -> started.complete(null));
+        try {
+            started.get(5, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            throw new AssertionError("듣기가 시작됐다는 답이 오지 않았다", e);
+        }
+        return inbox;
+    }
+
+    /** 방송 말고 다른 주소를 듣는다. 이때는 시작됐다는 답이 없어 잠시 기다린다. */
     public BlockingQueue<JsonNode> listen(String destination) {
         BlockingQueue<JsonNode> inbox = new LinkedBlockingQueue<>();
-        session.subscribe(
-                destination,
-                new StompFrameHandler() {
-                    @Override
-                    public Type getPayloadType(StompHeaders headers) {
-                        return JsonNode.class;
-                    }
-
-                    @Override
-                    public void handleFrame(StompHeaders headers, Object payload) {
-                        inbox.add((JsonNode) payload);
-                    }
-                });
-        // 내장 브로커는 듣기가 등록됐다고 알려 주지 않아 잠시 기다린다.
+        session.subscribe(destination, new Inbox(inbox));
         pause(300);
         return inbox;
     }
@@ -115,11 +125,19 @@ public final class LiveSocket {
         }
     }
 
+    private static TaskScheduler scheduler() {
+        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setDaemon(true);
+        scheduler.initialize();
+        return scheduler;
+    }
+
     private CompletableFuture<StompSession> connect(
             int port, WebSocketHttpHeaders handshake, StompHeaders headers) {
         WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
         client.setMessageConverter(new MappingJackson2MessageConverter());
         client.setDefaultHeartbeat(new long[] {0, 0});
+        client.setTaskScheduler(SCHEDULER);
         return client.connectAsync(
                 "ws://localhost:" + port + "/ws", handshake, headers, new Handler());
     }
@@ -149,6 +167,19 @@ public final class LiveSocket {
                 byte[] payload,
                 Throwable ex) {
             rejection.completeExceptionally(ex);
+        }
+    }
+
+    private record Inbox(BlockingQueue<JsonNode> news) implements StompFrameHandler {
+
+        @Override
+        public Type getPayloadType(StompHeaders headers) {
+            return JsonNode.class;
+        }
+
+        @Override
+        public void handleFrame(StompHeaders headers, Object payload) {
+            news.add((JsonNode) payload);
         }
     }
 }

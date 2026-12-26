@@ -114,6 +114,19 @@ class BroadcastApiTest {
     }
 
     @Test
+    @DisplayName("T-06 켜기와 끝내기를 한꺼번에 여러 번 눌러도 한 번 켜지고 한 번 끝난다")
+    void startAndEndTogether() throws Exception {
+        List<Answer> starts = together(10, () -> host.post(path + "/start"));
+        List<Answer> ends = together(10, () -> host.post(path + "/end"));
+
+        assertThat(starts).allMatch(answer -> answer.status() == 200);
+        assertThat(starts.stream().map(Answer::data).distinct()).hasSize(1);
+        assertThat(ends).allMatch(answer -> answer.status() == 200);
+        assertThat(ends.stream().map(Answer::data).distinct()).hasSize(1);
+        assertThat(fixtures.events(broadcast)).containsExactly("STARTED", "ENDED");
+    }
+
+    @Test
     @DisplayName("T-07 새로고침하거나 한꺼번에 여러 번 들어와도 한 사람으로 센다")
     void entersOnce() throws Exception {
         host.post(path + "/start");

@@ -43,7 +43,7 @@ class FirstLineTest {
         assertThat(card.path("hostNickname").asText()).isEqualTo("쇼호스트");
         assertThat(card.at("/product/price").asInt()).as("첫 상품이 보인다").isEqualTo(39_000);
 
-        var news = buyer.connect().listen("/sub/broadcasts/" + broadcast.id());
+        var news = buyer.connect().listenBroadcast(broadcast.id());
         assertThat(visitor.get(path).data().path("current").isNull()).isTrue();
         assertThat(visitor.post(path + "/entries", Map.of("visitorId", UUID.randomUUID())).status())
                 .isEqualTo(200);

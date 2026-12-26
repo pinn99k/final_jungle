@@ -24,6 +24,7 @@ class DemoDataInitializer implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DemoDataInitializer.class);
     private static final int READY_BROADCASTS = 3;
+    private static final String TITLE = "겨울 옷 특가";
     private static final List<DemoProduct> PRODUCTS =
             List.of(
                     new DemoProduct(
@@ -55,9 +56,12 @@ class DemoDataInitializer implements ApplicationRunner {
                 PRODUCTS.stream().map(product -> prepare(company.get(), product)).toList();
         int ready =
                 jdbc.sql(
-                                "SELECT count(*) FROM broadcasts WHERE host_id = :host AND status ="
-                                        + " 'SCHEDULED'")
+                                """
+                                SELECT count(*) FROM broadcasts
+                                WHERE host_id = :host AND title = :title AND status = 'SCHEDULED'
+                                """)
                         .param("host", host.get())
+                        .param("title", TITLE)
                         .query(Integer.class)
                         .single();
         for (int i = ready; i < READY_BROADCASTS; i++) {
@@ -115,9 +119,10 @@ class DemoDataInitializer implements ApplicationRunner {
                                 """
                                 INSERT INTO broadcasts
                                     (title, company_id, host_id, status, scheduled_at, created_at)
-                                VALUES ('겨울 옷 특가', :company, :host, 'SCHEDULED', now(), now())
+                                VALUES (:title, :company, :host, 'SCHEDULED', now(), now())
                                 RETURNING id
                                 """)
+                        .param("title", TITLE)
                         .param("company", companyId)
                         .param("host", hostId)
                         .query(Long.class)

@@ -1,7 +1,10 @@
 package com.tcomuse.global.realtime;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.scheduling.TaskScheduler;
@@ -26,6 +29,12 @@ class WebSocketConfig extends AbstractSessionWebSocketMessageBrokerConfigurer<Se
     private static final long HEARTBEAT_MILLIS = 10_000;
     private static final int MAX_FRAME_BYTES = 16 * 1024;
 
+    private final MessageChannel outbound;
+
+    WebSocketConfig(@Lazy @Qualifier("clientOutboundChannel") MessageChannel outbound) {
+        this.outbound = outbound;
+    }
+
     /** 허용 출처를 넓히지 않는다. 기본값이 같은 도메인만 받는 것이다. */
     @Override
     protected void configureStompEndpoints(StompEndpointRegistry registry) {
@@ -45,7 +54,10 @@ class WebSocketConfig extends AbstractSessionWebSocketMessageBrokerConfigurer<Se
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
         // @EnableWebSocketSecurity의 기본 CSRF 확인은 토큰을 섞어 비교해서, 쿠키 값을 그대로 보내는 우리 화면을 모두 거부한다.
-        registration.interceptors(new CsrfChannelInterceptor(), new StompAccessInterceptor());
+        registration.interceptors(
+                new CsrfChannelInterceptor(),
+                new StompAccessInterceptor(),
+                new SubscribeReceiptInterceptor(outbound));
         super.configureClientInboundChannel(registration);
     }
 

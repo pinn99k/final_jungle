@@ -40,9 +40,9 @@ class ChatTest {
     void reachesOnlyThatBroadcast() throws Exception {
         Broadcast other = live();
         LiveSocket writer = buyer.connect();
-        var mine = writer.listen(topic(broadcast));
-        var visitor = Browser.visit(port).connect().listen(topic(broadcast));
-        var elsewhere = Browser.visit(port).connect().listen(topic(other));
+        var mine = writer.listenBroadcast(broadcast.id());
+        var visitor = Browser.visit(port).connect().listenBroadcast(broadcast.id());
+        var elsewhere = Browser.visit(port).connect().listenBroadcast(other.id());
 
         writer.send(chat(broadcast), message(UUID.randomUUID(), "  세탁기 돌려도 돼요?  "));
 
@@ -60,7 +60,7 @@ class ChatTest {
     @DisplayName("T-09 같은 글을 다시 보내도 하나만 남고, 놓친 글은 번호 뒤로 이어서 읽는다")
     void resend() {
         LiveSocket writer = buyer.connect();
-        var inbox = writer.listen(topic(broadcast));
+        var inbox = writer.listenBroadcast(broadcast.id());
         UUID clientId = UUID.randomUUID();
 
         writer.send(chat(broadcast), message(clientId, "하나"));
@@ -80,7 +80,7 @@ class ChatTest {
         Broadcast other = live();
         LiveSocket writer = buyer.connect();
         var notices = writer.listen("/user/queue/notices");
-        var elsewhere = writer.listen(topic(other));
+        var elsewhere = writer.listenBroadcast(other.id());
         UUID clientId = UUID.randomUUID();
 
         writer.send(chat(broadcast), message(clientId, "이 방송에만"));
@@ -126,10 +126,6 @@ class ChatTest {
         return Browser.visit(port)
                 .get("/api/broadcasts/" + target.id() + "/chats?afterId=" + afterId)
                 .data();
-    }
-
-    private static String topic(Broadcast target) {
-        return "/sub/broadcasts/" + target.id();
     }
 
     private static String chat(Broadcast target) {
