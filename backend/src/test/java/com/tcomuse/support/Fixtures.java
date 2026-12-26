@@ -21,7 +21,7 @@ public class Fixtures {
         this.broadcasts = broadcasts;
     }
 
-    public record Product(long id, long optionId, int price) {}
+    public record Product(long id, long optionId, int price, long companyId) {}
 
     /** 새 회원의 번호. */
     public long member(Role role) {
@@ -37,13 +37,17 @@ public class Fixtures {
     }
 
     public Product product(int price, int stock) {
+        return product(member(Role.COMPANY), price, stock);
+    }
+
+    public Product product(long companyId, int price, int stock) {
         long id =
                 jdbc.sql(
                                 """
                                 INSERT INTO products (company_id, name, image_url, price, created_at)
                                 VALUES (:company, '시험 상품', '/x.svg', :price, now()) RETURNING id
                                 """)
-                        .param("company", member(Role.COMPANY))
+                        .param("company", companyId)
                         .param("price", price)
                         .query(Long.class)
                         .single();
@@ -57,11 +61,17 @@ public class Fixtures {
                         .param("stock", stock)
                         .query(Long.class)
                         .single();
-        return new Product(id, optionId, price);
+        return new Product(id, optionId, price, companyId);
     }
 
     /** {@code startedAt}에 켜져 지금 방송 중인 방송. 담은 순서가 소개할 순서다. */
     public Broadcast liveBroadcast(Instant startedAt, Product... products) {
+        long companyId = products.length == 0 ? member(Role.COMPANY) : products[0].companyId();
+        for (Product product : products) {
+            if (product.companyId() != companyId) {
+                throw new IllegalArgumentException("한 방송에는 같은 기업의 상품만 담을 수 있습니다.");
+            }
+        }
         long id =
                 jdbc.sql(
                                 """
@@ -70,7 +80,7 @@ public class Fixtures {
                                 VALUES ('시험 방송', :company, :host, 'LIVE', :at, :at, now())
                                 RETURNING id
                                 """)
-                        .param("company", member(Role.COMPANY))
+                        .param("company", companyId)
                         .param("host", member(Role.SHOWHOST))
                         .param("at", Timestamp.from(startedAt))
                         .query(Long.class)

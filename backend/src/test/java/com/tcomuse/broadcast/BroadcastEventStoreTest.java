@@ -27,6 +27,55 @@ class BroadcastEventStoreTest {
     record Row(String type, long offsetMs) {}
 
     @Test
+    @DisplayName("T-05 종료 시각이 없으면 방송을 끝난 상태로 저장할 수 없다")
+    void rejectsMissingEndTime() {
+        Broadcast broadcast = fixtures.liveBroadcast(START);
+
+        assertThatThrownBy(() ->
+                        jdbc.sql(
+                                        """
+                                        UPDATE broadcasts SET status = 'ENDED', end_reason = 'HOST'
+                                        WHERE id = :id
+                                        """)
+                                .param("id", broadcast.getId())
+                                .update())
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_broadcasts_state");
+    }
+
+    @Test
+    @DisplayName("T-05 시험 방송은 방송을 연 기업의 상품을 소개한다")
+    void usesProductsFromBroadcastCompany() {
+        Product padding = fixtures.product(90_000, 5);
+        Product knit = fixtures.product(padding.companyId(), 39_000, 10);
+        Broadcast broadcast = fixtures.liveBroadcast(START, padding, knit);
+
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        SELECT b.company_id = p.company_id
+                                        FROM broadcasts b
+                                        JOIN broadcast_products bp ON bp.broadcast_id = b.id
+                                        JOIN products p ON p.id = bp.product_id
+                                        WHERE b.id = :id
+                                        """)
+                                .param("id", broadcast.getId())
+                                .query(Boolean.class)
+                                .list())
+                .containsExactly(true, true);
+    }
+
+    @Test
+    @DisplayName("T-05 시험 방송에 서로 다른 기업의 상품을 섞을 수 없다")
+    void rejectsMixedCompanies() {
+        Product padding = fixtures.product(90_000, 5);
+        Product other = fixtures.product(39_000, 10);
+
+        assertThatThrownBy(() -> fixtures.liveBroadcast(START, padding, other))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     @DisplayName("T-05 일어난 일이 방송을 시작한 뒤 지난 시간과 함께 남는다")
     void keepsBroadcastTime() {
         Product padding = fixtures.product(90_000, 5);

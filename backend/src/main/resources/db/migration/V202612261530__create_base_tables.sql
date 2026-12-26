@@ -37,7 +37,8 @@ CREATE TABLE broadcasts (
     CONSTRAINT ck_broadcasts_state CHECK (
         (status = 'SCHEDULED' AND started_at IS NULL AND ended_at IS NULL AND end_reason IS NULL)
         OR (status = 'LIVE' AND started_at IS NOT NULL AND ended_at IS NULL AND end_reason IS NULL)
-        OR (status = 'ENDED' AND started_at IS NOT NULL AND ended_at >= started_at AND end_reason IS NOT NULL)),
+        OR (status = 'ENDED' AND started_at IS NOT NULL AND ended_at IS NOT NULL
+            AND ended_at >= started_at AND end_reason IS NOT NULL)),
     CONSTRAINT ck_broadcasts_end_reason CHECK (end_reason IN ('HOST', 'OPERATOR', 'PROFANITY'))
 );
 
