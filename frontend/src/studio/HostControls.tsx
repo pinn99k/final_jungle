@@ -7,7 +7,7 @@ import {
   endBroadcast,
   startBroadcast,
 } from "../api/broadcasts";
-import { broadcastQuery } from "../api/queries";
+import { broadcastQuery, myBroadcastsQuery } from "../api/queries";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
 import { koreanTime } from "../ui/format";
@@ -65,9 +65,12 @@ export function HostControls({ id, initialStatus }: Props) {
         <p className="mb-3">
           {reason === "TIME_LIMIT"
             ? "최대 방송 시간이 지나 방송이 저절로 끝났어요."
-            : "방송이 끝났어요."}{" "}
+            : reason === "OPERATOR"
+              ? "운영자가 방송을 끝냈어요."
+              : "방송이 끝났어요."}{" "}
           끝난 방송은 다시 켤 수 없어요.
         </p>
+        {reason === "OPERATOR" && <OperatorNote id={id} />}
         <LinkButton to="/studio">내 방송으로</LinkButton>
       </section>
     );
@@ -84,6 +87,14 @@ export function HostControls({ id, initialStatus }: Props) {
       <HostProducts id={id} live={status === "LIVE"} />
     </>
   );
+}
+
+/** 모두가 받는 소식에는 이유가 없다. 자기 방송만 나오는 목록에서 읽는다. */
+function OperatorNote({ id }: { id: number }) {
+  // 읽지 못하면 바깥의 StudioBroadcastPage가 알리고 다시 읽게 한다.
+  const { data } = useQuery(myBroadcastsQuery);
+  const note = data?.find((each) => each.id === id)?.endNote;
+  return note && <p className="mb-3 wrap-anywhere">이유: {note}</p>;
 }
 
 type OnAirProps = {

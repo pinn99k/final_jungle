@@ -5,6 +5,7 @@ const BUTTON =
   "inline-flex min-h-11 items-center justify-center rounded-lg px-4 font-medium disabled:opacity-40";
 const TONE = {
   primary: "bg-neutral-900 text-white",
+  danger: "bg-danger text-white",
   plain: "border border-neutral-300 bg-white text-neutral-900",
 };
 

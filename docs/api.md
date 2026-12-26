@@ -31,6 +31,7 @@
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product` | 백엔드 | 4장 | 방송 진행 화면 |
+| `GET /api/admin/broadcasts/ended`, `POST /api/admin/broadcasts/{id}/end` | 백엔드 | 4장 | 운영 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
 | `/ws` | 백엔드 | 6장 | 방송 화면 |
@@ -119,10 +120,11 @@
 - `product`는 지금 소개하는 상품이다. 아직 없으면 목록의 첫 상품이고, 담은 상품이 없으면 `null`이다
 - 첫 화면은 열려 있는 동안 10초마다 다시 읽는다
 
-### GET /api/broadcasts/mine : 내가 맡은 방송 목록 (R-601, R-702) · 됨
+### GET /api/broadcasts/mine : 내가 맡은 방송 목록 (R-503, R-601, R-702) · 됨
 - 누가: 쇼호스트와 기업. 쇼호스트는 자기가 진행하는 방송, 기업은 자기가 만든 방송이 나온다
-- 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null}]`. 시작 전과 끝난 방송도 나온다
+- 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null, "endedAt": null, "endReason": null, "endNote": null}]`. 시작 전과 끝난 방송도 나온다
 - `hostId`는 켜고 끄는 사람이다. 기업이 직접 하는 방송이면 그 기업의 번호다
+- `endNote`는 운영자가 방송을 끝내며 적은 이유다. 운영자가 끝낸 방송이 아니면 `null`이다. 시청자가 읽는 다른 답과 소식에는 넣지 않는다
 - 켜져 있는 것, 시작 전, 끝난 것 순서다. 시작 전은 최근에 만든 것이, 끝난 것은 최근에 켠 것이 앞에 온다
 - 실패: 401 로그인하지 않았을 때, 403 소비자나 운영자일 때
 
@@ -146,7 +148,7 @@
 ```json
 {
   "id": 1, "title": "겨울 방송", "status": "LIVE", "hostNickname": "수아", "companyNickname": "포근상점",
-  "startedAt": "2026-12-26T11:00:00Z", "endsAt": "2026-12-26T13:00:00Z", "endedAt": null, "endReason": null,
+  "startedAt": "2026-12-26T11:00:00Z", "endsAt": "2026-12-26T13:00:00Z", "endReason": null,
   "playbackUrl": "https://....m3u8", "recorded": true,
   "current": {"productId": 2, "eventId": 57, "offsetMs": 200000},
   "products": [
@@ -156,11 +158,12 @@
   ]
 }
 ```
-- `hostNickname`(플로우 1), `endedAt`(플로우 3)은 아직 오지 않는다. 나머지는 온다
+- `hostNickname`(플로우 1)은 아직 오지 않는다. 나머지는 온다
 - `endsAt`은 최대 방송 시간(2시간)이 지나 저절로 끝날 때다. 방송 중이 아니거나 영상을 보내지 않는 서버이면 `null`이다
 - `endReason`은 `HOST`, `OPERATOR`, `PROFANITY`, `TIME_LIMIT` 가운데 하나다. `TIME_LIMIT`은 최대 방송 시간이 지나 서버가 끝낸 것이다. 끝나지 않았으면 `null`이다
 - `products`는 소개할 순서대로 온다. 소개하는 상품을 맨 앞에, 품절된 상품을 뒤에 놓는 일은 화면이 한다. `material`, `care`, `sizeGuide`는 기업이 적지 않았으면 `null`이다
 - `companyNickname`은 상품을 파는 기업이다
+- 끝난 때와 운영자가 적은 이유는 시청자 화면이 쓰지 않아 넣지 않는다. 진행한 사람과 맡긴 기업은 `GET /api/broadcasts/mine`에서 본다
 - `playbackUrl`은 IVS 플레이어로 틀 주소다. 방송 중이 아니거나 영상 없이 켠 방송이면 `null`이다
 - `current`는 아직 소개한 상품이 없으면 `null`이다
 - `recorded`는 이 서버가 방송을 녹화하는지, `introduced`는 한 번이라도 소개한 상품인지다. 둘 다 참일 때 '설명 장면 보기'를 보인다
@@ -203,6 +206,19 @@
 - `url`은 IVS 플레이어로 틀 재생 목록이다. 봉투에 담지 않고 HLS(영상을 조각내 보내는 형식) 그대로 온다. 영상 조각은 CloudFront의 주소다
 - 실패: 404 `NOT_FOUND` 없는 방송이거나 이 방송에 없는 상품, 409 `NOT_INTRODUCED` 소개하지 않은 상품, 409 `SCENE_NOT_READY` 아직 6초도 녹화되지 않았거나 녹화가 없을 때, 409 `INVALID_STATE` 방송 중이 아닐 때, 503 `VIDEO_UNAVAILABLE` S3가 답하지 않을 때
 
+### POST /api/admin/broadcasts/{id}/end : 운영자가 방송 끝내기 (R-505, R-502) · 됨
+- 누가: 운영자
+- 보내는 것: `{"note": "위험한 말을 되풀이함"}`. 쇼호스트와 기업이 읽는 이유다. 앞뒤 빈칸은 지우고 센다
+- 성공: 200 `{"status": "ENDED", "endedAt": "...", "endReason": "OPERATOR", "endedNow": true}`. 보던 모두에게 `BROADCAST_ENDED`가 한 번 간다. 소식에는 이유도 운영자도 넣지 않는다
+- 이미 끝난 방송이면 처음 끝난 때와 종류를 그대로 주고 `endedNow`가 `false`다. 이때 `note`는 저장하지 않는다
+- 실패: 400 `VALIDATION_ERROR` 이유가 비었거나 200자를 넘을 때, 401, 403 운영자가 아닐 때, 404 없는 방송, 409 `INVALID_STATE` 켠 적 없는 방송
+
+### GET /api/admin/broadcasts/ended : 최근에 끝난 방송과 이유 (R-503) · 됨
+- 누가: 운영자
+- 성공: 200 `[{"id": 1, "title": "겨울 방송", "endedAt": "2026-12-26T12:00:00Z", "endReason": "OPERATOR", "endNote": "위험한 말을 되풀이함"}]`. 최근에 끝난 것부터 20개다
+- `endNote`는 운영자가 끝낸 방송이 아니면 `null`이다
+- 실패: 401, 403 운영자가 아닐 때
+
 ### GET /api/broadcasts/{id}/chats : 채팅 읽기 (R-704) · 됨
 - 누가: 누구나. 끝난 방송의 채팅도 읽는다
 - 성공: 200 `[{"id": 121, "clientId": "<UUID>", "nickname": "지민", "body": "세탁기 돌려도 돼요?", "offsetMs": 240000}]`. 최근 50개이고 오래된 글이 앞에 온다
@@ -243,7 +259,7 @@
 - 한 번에 20가지까지 담는다. 하나라도 재고가 모자라면 아무것도 사지지 않는다
 - `broadcastId`가 `null`이면 방송과 상관없이 산 주문이다
 - 두 번 눌렀을 때: 주문은 하나만 생기고 같은 답이 온다
-- 방송이 방금 끝났어도 살 수 있다 (R-504). 언제까지 받을지는 플로우 3이 정한다
+- 방송이 끝난 뒤 5분까지 살 수 있다 (R-504). 그 뒤에는 409 `INVALID_STATE`다. 5분은 재지 않고 정한 값이다([adr.md](adr.md) #187)
 
 ## 6. 실시간 소식
 
