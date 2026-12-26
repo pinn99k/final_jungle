@@ -42,6 +42,16 @@ public class Broadcast {
 
     protected Broadcast() {}
 
+    /** 예약한 방송. 아직 켜지 않았다. */
+    Broadcast(String title, long companyId, long hostId, Instant scheduledAt, Instant now) {
+        this.title = title;
+        this.companyId = companyId;
+        this.hostId = hostId;
+        this.status = BroadcastStatus.SCHEDULED;
+        this.scheduledAt = scheduledAt;
+        this.createdAt = now;
+    }
+
     /** 방송 시각. 방송 기록, 채팅, 주문이 모두 이 계산을 쓴다. 화면이 보낸 값을 믿지 않고 서버 시계로 계산한다. */
     public long offsetMsAt(Instant now) {
         if (startedAt == null) {

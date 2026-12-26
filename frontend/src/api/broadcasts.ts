@@ -33,6 +33,19 @@ export type MyBroadcast = {
 
 export const fetchMyBroadcasts = () => get<MyBroadcast[]>("/broadcasts/mine");
 
+/** 방송을 맡길 수 있는 쇼호스트. */
+export type Host = { id: number; nickname: string };
+
+export const fetchHosts = () => get<Host[]>("/broadcasts/hosts");
+
+/** productIds의 순서가 소개할 순서다. */
+export const bookBroadcast = (booking: {
+  title: string;
+  scheduledAt: string;
+  hostId: number;
+  productIds: number[];
+}) => post<MyBroadcast>("/broadcasts", booking);
+
 /**
  * 영상을 보낼 곳과 열쇠. 영상을 보내지 않는 서버이면 null. 열쇠를 아는 사람은 누구나 이 방송에 영상을 보낼 수
  * 있으므로 화면이나 로그에 남기지 않는다.

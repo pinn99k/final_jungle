@@ -2,7 +2,7 @@ import { type BroadcastStatus, fetchMyBroadcasts } from "../api/broadcasts";
 import { Link } from "../app/router";
 import { useMember } from "../auth/member";
 import { koreanTime } from "../ui/format";
-import { LinkButton, Notice, PageTitle, Todo } from "../ui/parts";
+import { LinkButton, Notice, PageTitle } from "../ui/parts";
 import { useLoad } from "../ui/useLoad";
 
 const STATUS: Record<BroadcastStatus, string> = {
@@ -13,11 +13,16 @@ const STATUS: Record<BroadcastStatus, string> = {
 
 /** 쇼호스트와 기업이 자기 방송을 고르는 화면. */
 export function StudioPage() {
+  const member = useMember();
   return (
     <>
       <PageTitle>내 방송</PageTitle>
+      {member?.role === "COMPANY" && (
+        <div className="mb-4">
+          <LinkButton to="/studio/new">방송 예약하기</LinkButton>
+        </div>
+      )}
       <MyBroadcasts />
-      <Todo flow="플로우 10. 상품 올리고 방송 예약하기">방송 예약</Todo>
     </>
   );
 }

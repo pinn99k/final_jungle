@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { AdminPage } from "../pages/AdminPage";
+import { BookingPage } from "../pages/BookingPage";
 import { BroadcastPage } from "../pages/BroadcastPage";
 import { HomePage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
@@ -20,6 +21,7 @@ const PAGES: [RegExp, (id: number) => ReactNode][] = [
   [/^\/broadcasts\/(\d+)\/report$/, (id) => <ReportPage key={id} id={id} />],
   [/^\/orders$/, () => <OrdersPage />],
   [/^\/studio$/, () => <StudioPage />],
+  [/^\/studio\/new$/, () => <BookingPage />],
   [/^\/studio\/(\d+)$/, (id) => <StudioBroadcastPage key={id} id={id} />],
   [/^\/products$/, () => <ProductsPage />],
   [/^\/admin$/, () => <AdminPage />],
