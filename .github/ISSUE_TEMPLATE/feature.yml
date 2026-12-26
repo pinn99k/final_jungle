@@ -51,7 +51,7 @@ body:
     id: refs
     attributes:
       label: 요구사항 · 결정 번호
-      placeholder: 예) R-01, 결정 #99
+      placeholder: 예) R-101, 결정 #99
 
   - type: checkboxes
     id: guardrails

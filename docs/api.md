@@ -49,7 +49,7 @@
 위 3~7장의 알맞은 곳에 API 하나를 한 절로 더한다. 맨 끝에 몰아 적으면 여러 PR이 같은 줄에서 부딪힌다.
 
 ```text
-### POST /api/orders : 주문하기 (R-12)
+### POST /api/orders : 주문하기 (R-803)
 - 누가: 로그인한 구매자
 - 보내는 것: {"productId": 7, "quantity": 1}
 - 성공: 201 {"orderId": 31}
