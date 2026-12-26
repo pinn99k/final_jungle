@@ -26,6 +26,7 @@
 | `GET /api/auth/me` | 백엔드 | 3장 | 모든 화면 |
 | `GET /api/broadcasts` | 백엔드 | 4장 | 첫 화면 |
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면 |
+| `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면의 채팅 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end` | 백엔드 | 4장 | 방송 진행 화면 |
 | `/ws` | 백엔드 | 6장 | 방송 화면 |
@@ -49,6 +50,7 @@
 | 403 | `FORBIDDEN` | 권한이 없다고 알린다 |
 | 404 | `NOT_FOUND` | 없는 화면이라고 알린다. 남의 것을 열어도 이 답이 온다 |
 | 409 | `INVALID_STATE` | 그사이 바뀐 것을 다시 읽어 보여 준다 |
+| 409 | `IDEMPOTENCY_KEY_REUSED` | 새 번호로 다시 보낸다 |
 | 503 | `VIDEO_UNAVAILABLE` | 영상을 준비하지 못했다고 알리고 다시 누르게 한다 |
 | 500 | `INTERNAL_ERROR` | 잠시 뒤 다시 하라고 알린다 |
 
@@ -166,11 +168,10 @@
 - 성공: 200 `{"status": "ENDED", "endedAt": "...", "endReason": "HOST"}`. 이미 끝났으면 처음 끝난 때를 준다. 보던 모두에게 `BROADCAST_ENDED`가 한 번 간다
 - 실패: 401, 403 쇼호스트가 아닐 때, 404 맡지 않은 방송, 409 `INVALID_STATE` 켠 적 없는 방송
 
-### GET /api/broadcasts/{id}/chats : 채팅 읽기 (R-704) · 초안 (플로우 5)
-- 누가: 누구나
-- 보내는 것: `?afterId=120`이면 이 글보다 뒤의 글만. 없으면 처음부터 센다
-- 한 번에 최근 50개까지 온다. 끊긴 사이에 50개가 넘게 쌓였으면 오래된 것은 오지 않는다
-- 성공: 200 `[{"id": 121, "clientId": "<UUID>", "nickname": "지민", "body": "세탁기 돌려도 돼요?", "offsetMs": 240000}]`. 오래된 글이 앞에 온다
+### GET /api/broadcasts/{id}/chats : 채팅 읽기 (R-704) · 됨
+- 누가: 누구나. 끝난 방송의 채팅도 읽는다
+- 성공: 200 `[{"id": 121, "clientId": "<UUID>", "nickname": "지민", "body": "세탁기 돌려도 돼요?", "offsetMs": 240000}]`. 최근 50개이고 오래된 글이 앞에 온다
+- 실패: 404 `NOT_FOUND`
 - 쓰는 것은 웹소켓으로 한다(6장)
 
 ### GET /api/broadcasts/{id}/report : 리포트 숫자 보기 (R-601, R-603) · 초안 (플로우 6)
@@ -199,7 +200,7 @@
 |---|---|---|---|---|
 | `/sub/broadcasts/{id}` | 서버에서 화면으로 | 누구나 | 그 방송을 보는 모두에게 가는 소식 | 됨 |
 | `/user/queue/notices` | 서버에서 화면으로 | 로그인한 본인 | 한 사람에게만 가는 소식 | 됨 |
-| `/pub/broadcasts/{id}/chat` | 화면에서 서버로 | 로그인한 사람 | 채팅 쓰기 | 초안 (플로우 5) |
+| `/pub/broadcasts/{id}/chat` | 화면에서 서버로 | 로그인한 사람 | 채팅 쓰기 | 됨 |
 
 이 표에 없는 주소는 모두 막고, 요청한 사람의 연결만 끊는다. 로그아웃하거나 로그인이 풀리면 그 로그인으로 이은 연결도 끊는다.
 
@@ -209,7 +210,7 @@
 {"type": "PRODUCT_CHANGED", "broadcastId": 1, "data": {"productId": 2, "eventId": 57, "offsetMs": 200000}}
 ```
 
-지금 보내는 것은 `BROADCAST_STARTED`와 `BROADCAST_ENDED`이고 나머지는 초안이다. 새 소식은 이 표에 한 줄을 더하고, 서버에서는 `RealtimePublisher`로만 보낸다.
+지금 보내는 것은 `BROADCAST_STARTED`, `BROADCAST_ENDED`, `CHAT_MESSAGE`, `CHAT_REJECTED`이고 나머지는 초안이다. 새 소식은 이 표에 한 줄을 더하고, 서버에서는 `RealtimePublisher`로만 보낸다.
 
 | `type` | 언제 | 누구에게 | `data` | 만들 플로우 |
 |---|---|---|---|---|
@@ -219,7 +220,7 @@
 | `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "INVALID_STATE"}` | 5 |
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었다 | 모두 | 4장의 `current`와 같다 | 7 |
 
-### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704) · 초안 (플로우 5)
+### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704) · 됨
 - 보내는 것: `{"clientId": "<UUID>", "body": "세탁기 돌려도 돼요?"}`. 200자까지
 - 성공: 모두에게 `CHAT_MESSAGE`가 간다. 쓴 사람은 `clientId`를 보고 자기 글이 올라간 것을 안다
 - 실패: 쓴 사람에게 `CHAT_REJECTED`가 간다. 빈 글이거나 200자를 넘으면 `VALIDATION_ERROR`, 방송 중이 아니면 `INVALID_STATE`, 다른 방송에 쓴 글의 번호를 다시 쓰면 `IDEMPOTENCY_KEY_REUSED`
@@ -228,7 +229,7 @@
 ### 놓치지 않는 법
 - **저장이 먼저, 보내기는 그다음이다.** DB에 저장한 뒤에 소식을 보낸다. 거꾸로 하면 저장하지 못한 글이 화면에만 보인다.
 - **듣기가 먼저, 읽기는 그다음이다.** 화면은 `/sub/broadcasts/{id}`를 듣기 시작한 뒤에 4장의 방송과 채팅을 읽는다. 거꾸로 하면 그 사이에 온 소식을 놓친다. 듣겠다고 할 때 `receipt` 헤더에 아무 글자나 넣으면, 서버가 듣기를 시작한 뒤 같은 글자로 `RECEIPT`를 보낸다. 이것을 받은 뒤에 읽는다.
-- **끊겼다가 이어지면** 그사이 소식은 다시 오지 않는다. 처음처럼 듣고 나서 다시 읽는다. 채팅은 `?afterId=`로 놓친 것만 읽는다.
+- **끊겼다가 이어지면** 그사이 소식은 다시 오지 않는다. 처음처럼 듣고 나서 다시 읽는다. 채팅은 최근 50개를 다시 읽어 가진 것과 합친다. 마지막 번호 뒤부터만 읽으면, 두 글이 동시에 저장될 때 뒤 번호가 먼저 보여서 앞 번호의 글을 놓친다.
 - **늦게 오거나 두 번 온 소식은 버린다.** 가지고 있는 `eventId`보다 작거나 같은 `PRODUCT_CHANGED`와, 이미 있는 `id`의 채팅이 그렇다 (R-004).
 
 ## 7. AI 엔진

@@ -1,0 +1,75 @@
+package com.tcomuse.chat;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+@Repository
+class ChatStore {
+
+    private final JdbcClient jdbc;
+
+    ChatStore(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** 같은 사람이 같은 {@code clientId}로 다시 보내면 새로 적지 않는다. */
+    void add(
+            long broadcastId,
+            long memberId,
+            UUID clientId,
+            String body,
+            Instant at,
+            long offsetMs) {
+        jdbc.sql(
+                        """
+                        INSERT INTO chat_messages
+                            (broadcast_id, member_id, client_id, body, sent_at, offset_ms)
+                        VALUES (:broadcastId, :memberId, :clientId, :body, :at, :offsetMs)
+                        ON CONFLICT (member_id, client_id) DO NOTHING
+                        """)
+                .param("broadcastId", broadcastId)
+                .param("memberId", memberId)
+                .param("clientId", clientId)
+                .param("body", body)
+                .param("at", Timestamp.from(at))
+                .param("offsetMs", offsetMs)
+                .update();
+    }
+
+    Optional<ChatResponse> find(long broadcastId, long memberId, UUID clientId) {
+        return jdbc.sql(
+                        """
+                        SELECT c.id, c.client_id, m.nickname, c.body, c.offset_ms
+                        FROM chat_messages c JOIN members m ON m.id = c.member_id
+                        WHERE c.broadcast_id = :broadcastId
+                          AND c.member_id = :memberId AND c.client_id = :clientId
+                        """)
+                .param("broadcastId", broadcastId)
+                .param("memberId", memberId)
+                .param("clientId", clientId)
+                .query(ChatResponse.class)
+                .optional();
+    }
+
+    /** 최근 {@code limit}개. 오래된 글이 앞에 온다. */
+    List<ChatResponse> recent(long broadcastId, int limit) {
+        return jdbc.sql(
+                        """
+                        SELECT * FROM (
+                            SELECT c.id, c.client_id, m.nickname, c.body, c.offset_ms
+                            FROM chat_messages c JOIN members m ON m.id = c.member_id
+                            WHERE c.broadcast_id = :broadcastId
+                            ORDER BY c.id DESC LIMIT :limit) recent
+                        ORDER BY id
+                        """)
+                .param("broadcastId", broadcastId)
+                .param("limit", limit)
+                .query(ChatResponse.class)
+                .list();
+    }
+}
