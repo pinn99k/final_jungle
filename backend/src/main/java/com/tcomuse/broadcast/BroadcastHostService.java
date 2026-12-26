@@ -32,13 +32,11 @@ class BroadcastHostService {
     /** 소식 {@code BROADCAST_STARTED}에 담는 것. {@code docs/api.md} 6장. */
     record StartedNews(Instant startedAt, String playbackUrl) {}
 
-    /** 소식 {@code BROADCAST_ENDED}에 담는 것. {@code docs/api.md} 6장. */
-    record EndedNews(Instant endedAt, EndReason endReason) {}
-
     private final BroadcastRepository broadcasts;
     private final BroadcastEventStore events;
     private final RealtimePublisher publisher;
     private final BroadcastVideoStore videos;
+    private final BroadcastEnder ender;
     private final BroadcastProductStore products;
 
     BroadcastHostService(
@@ -46,11 +44,13 @@ class BroadcastHostService {
             BroadcastEventStore events,
             RealtimePublisher publisher,
             BroadcastVideoStore videos,
+            BroadcastEnder ender,
             BroadcastProductStore products) {
         this.broadcasts = broadcasts;
         this.events = events;
         this.publisher = publisher;
         this.videos = videos;
+        this.ender = ender;
         this.products = products;
     }
 
@@ -100,14 +100,7 @@ class BroadcastHostService {
 
     Ended end(long id, long hostId) {
         Broadcast broadcast = lockMine(id, hostId);
-        if (broadcast.end(EndReason.HOST, now())) {
-            events.ended(broadcast, broadcast.getEndedAt());
-            publisher.toBroadcast(
-                    new RealtimeMessage(
-                            "BROADCAST_ENDED",
-                            id,
-                            new EndedNews(broadcast.getEndedAt(), broadcast.getEndReason())));
-        }
+        ender.end(broadcast, EndReason.HOST);
         return new Ended(broadcast.getStatus(), broadcast.getEndedAt(), broadcast.getEndReason());
     }
 

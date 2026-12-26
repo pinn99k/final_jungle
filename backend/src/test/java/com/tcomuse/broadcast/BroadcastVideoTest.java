@@ -9,6 +9,8 @@ import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.IntegrationTest;
 import com.tcomuse.support.LiveSocket;
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -89,6 +91,7 @@ class BroadcastVideoTest {
     @Autowired private Fixtures fixtures;
     @Autowired private FakeChannels channels;
     @Autowired private BroadcastVideoService videos;
+    @Autowired private BroadcastTimeLimit timeLimit;
     @Autowired private JdbcClient jdbc;
 
     private long companyId;
@@ -229,6 +232,83 @@ class BroadcastVideoTest {
         assertThat(channels.openFor(id)).isZero();
         assertThat(ingest(host, id).status()).isEqualTo(409);
         assertThat(channels.openFor(id)).isZero();
+    }
+
+    @Test
+    @DisplayName("T-40 켠 지 2시간이 지나면 저절로 끝나고, 보던 사람에게 까닭을 알리고, 영상 통로를 지운다")
+    void endsAtTimeLimit() {
+        ingest(host, id);
+        start(id);
+        BlockingQueue<JsonNode> viewer = Browser.visit(port).connect().listenBroadcast(id);
+        startedAgo(id, Duration.ofHours(2));
+
+        timeLimit.endOverdue();
+        videos.closeEnded();
+        timeLimit.endOverdue();
+
+        JsonNode news = LiveSocket.next(viewer);
+        assertThat(news.path("type").asText()).isEqualTo("BROADCAST_ENDED");
+        assertThat(news.at("/data/endReason").asText()).isEqualTo("TIME_LIMIT");
+        assertThat(viewer).isEmpty();
+        JsonNode seen = seen(id);
+        assertThat(seen.path("status").asText()).isEqualTo("ENDED");
+        assertThat(seen.path("endReason").asText()).isEqualTo("TIME_LIMIT");
+        assertThat(seen.path("endsAt").isNull()).isTrue();
+        assertThat(channels.openFor(id)).isZero();
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        SELECT count(*) FROM broadcast_events
+                                        WHERE broadcast_id = :id AND type = 'ENDED'
+                                        """)
+                                .param("id", id)
+                                .query(Long.class)
+                                .single())
+                .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("T-40 2시간이 안 된 방송, 시작 전인 방송, 쇼호스트가 끝낸 방송은 건드리지 않는다")
+    void keepsOthers() {
+        long scheduled = scheduledBroadcast();
+        long endedByHost = scheduledBroadcast();
+        start(endedByHost);
+        startedAgo(endedByHost, Duration.ofHours(3));
+        end(endedByHost);
+        ingest(host, id);
+        start(id);
+        startedAgo(id, Duration.ofMinutes(119));
+
+        timeLimit.endOverdue();
+        videos.closeEnded();
+
+        assertThat(seen(id).path("status").asText()).isEqualTo("LIVE");
+        assertThat(channels.openFor(id)).isEqualTo(1);
+        assertThat(seen(scheduled).path("status").asText()).isEqualTo("SCHEDULED");
+        assertThat(seen(endedByHost).path("endReason").asText()).isEqualTo("HOST");
+    }
+
+    @Test
+    @DisplayName("T-40 방송 중에는 저절로 끝날 때를 알려 준다")
+    void tellsWhenItEnds() {
+        assertThat(seen(id).path("endsAt").isNull()).as("켜기 전").isTrue();
+
+        start(id);
+
+        JsonNode seen = seen(id);
+        assertThat(Instant.parse(seen.path("endsAt").asText()))
+                .isEqualTo(Instant.parse(seen.path("startedAt").asText()).plusSeconds(7200));
+    }
+
+    private void startedAgo(long broadcastId, Duration ago) {
+        jdbc.sql("UPDATE broadcasts SET started_at = :at WHERE id = :id")
+                .param("at", Timestamp.from(Instant.now().minus(ago)))
+                .param("id", broadcastId)
+                .update();
+    }
+
+    private JsonNode seen(long broadcastId) {
+        return Browser.visit(port).get("/api/broadcasts/" + broadcastId).data();
     }
 
     private long scheduledBroadcast() {

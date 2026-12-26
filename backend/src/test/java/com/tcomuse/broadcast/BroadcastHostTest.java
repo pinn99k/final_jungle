@@ -9,6 +9,7 @@ import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.IntegrationTest;
 import com.tcomuse.support.LiveSocket;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
@@ -32,6 +33,7 @@ class BroadcastHostTest {
     @LocalServerPort private int port;
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
+    @Autowired private BroadcastTimeLimit timeLimit;
 
     private long companyId;
     private long hostId;
@@ -194,6 +196,18 @@ class BroadcastHostTest {
         host.post("/api/broadcasts/" + live + "/start");
 
         assertThat(mine(host)).containsExactly(live, later, id, endedLast, endedFirst);
+    }
+
+    @Test
+    @DisplayName("T-40 영상을 보내지 않는 서버에서는 오래 켜 둬도 끝나지 않는다")
+    void noLimitWithoutVideo() {
+        long old = fixtures.liveBroadcast(Instant.now().minus(Duration.ofHours(3))).getId();
+
+        timeLimit.endOverdue();
+
+        JsonNode seen = Browser.visit(port).get("/api/broadcasts/" + old).data();
+        assertThat(seen.path("status").asText()).isEqualTo("LIVE");
+        assertThat(seen.path("endsAt").isNull()).isTrue();
     }
 
     private long waiting() {

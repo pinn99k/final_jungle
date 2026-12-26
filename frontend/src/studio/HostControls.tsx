@@ -1,15 +1,30 @@
-import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError } from "../api/client";
 import {
   type BroadcastStatus,
+  type EndReason,
   endBroadcast,
   startBroadcast,
 } from "../api/broadcasts";
+import { broadcastQuery } from "../api/queries";
+import { useLive, useNews } from "../live/useLive";
+import { useReadAgain } from "../live/useReadAgain";
+import { koreanTime } from "../ui/format";
 import { Button, LinkButton } from "../ui/parts";
 import { HostProducts } from "./HostProducts";
 import { RecordingNotice } from "./RecordingNotice";
 import { type Camera, useCamera } from "./useCamera";
+import { usePast } from "./usePast";
 import { type Sending, useSender } from "./useSender";
+
+/** 저절로 끝나기 전에 마무리하라고 알리는 때. */
+const WARN_MS = 10 * 60_000;
+/**
+ * 끝날 시각이 이만큼 지나도 방송이 끝나지 않으면 서버가 꺼진 것이다. 영상은 서버를 거치지 않고 IVS로 가서 요금이 계속
+ * 나오므로 화면이 멈춘다. 서버가 살아 있으면 늘 서버가 먼저 끝낸다.
+ */
+const SERVER_LATE_MS = 60_000;
 
 const SENDING: Record<Sending["state"], string> = {
   off: "영상을 준비하는 중",
@@ -24,11 +39,35 @@ type Props = { id: number; initialStatus: BroadcastStatus };
 /** 진행하는 사람이 방송을 켜고 끝내는 자리. */
 export function HostControls({ id, initialStatus }: Props) {
   const [status, setStatus] = useState(initialStatus);
+  const queries = useQueryClient();
+  const live = useLive(id);
+  const query = broadcastQuery(id);
+  const { data: seen } = useQuery(query);
+  // 시간이 지나면 서버가 끝낸다. 연결이 끊긴 사이에 끝난 것도 다시 이어질 때 안다.
+  useReadAgain(live, query.queryKey);
+  const [ended, setEnded] = useState<{ endReason: EndReason }>();
+  useNews(live, "BROADCAST_ENDED", setEnded);
 
-  if (status === "ENDED") {
+  const change = useCallback(
+    (next: BroadcastStatus) => {
+      setStatus(next);
+      // 켠 뒤에야 저절로 끝날 때가 정해진다.
+      void queries.invalidateQueries(broadcastQuery(id));
+    },
+    [queries, id],
+  );
+
+  // 끝난 방송은 다시 켜지지 않으므로 하나라도 끝났다고 하면 끝난 것이다.
+  if (status === "ENDED" || ended || seen?.status === "ENDED") {
+    const reason = ended?.endReason ?? seen?.endReason;
     return (
       <section aria-label="방송 켜기" className="mb-3">
-        <p className="mb-3">방송이 끝났어요. 끝난 방송은 다시 켤 수 없어요.</p>
+        <p className="mb-3">
+          {reason === "TIME_LIMIT"
+            ? "최대 방송 시간이 지나 방송이 저절로 끝났어요."
+            : "방송이 끝났어요."}{" "}
+          끝난 방송은 다시 켤 수 없어요.
+        </p>
         <LinkButton to="/studio">내 방송으로</LinkButton>
       </section>
     );
@@ -36,7 +75,12 @@ export function HostControls({ id, initialStatus }: Props) {
   return (
     <>
       {status === "SCHEDULED" && <RecordingNotice id={id} />}
-      <OnAir id={id} status={status} onChange={setStatus} />
+      <OnAir
+        id={id}
+        status={status}
+        endsAt={seen?.endsAt ?? null}
+        onChange={change}
+      />
       <HostProducts id={id} live={status === "LIVE"} />
     </>
   );
@@ -45,18 +89,22 @@ export function HostControls({ id, initialStatus }: Props) {
 type OnAirProps = {
   id: number;
   status: BroadcastStatus;
+  endsAt: string | null;
   onChange: (status: BroadcastStatus) => void;
 };
 
-function OnAir({ id, status, onChange }: OnAirProps) {
+function OnAir({ id, status, endsAt, onChange }: OnAirProps) {
   const [camera, retry] = useCamera();
   // 켜기를 누르면 영상부터 잇고, 이어진 뒤에 방송을 켠다. 들어온 시청자가 빈 화면을 보지 않게 하려는 것이다.
   const [pressed, setPressed] = useState(false);
   const live = status === "LIVE";
+  const endsAtMs = endsAt === null ? null : Date.parse(endsAt);
+  const endsSoon = usePast(endsAtMs && endsAtMs - WARN_MS);
+  const serverLate = usePast(endsAtMs && endsAtMs + SERVER_LATE_MS);
   const [sending, unblockSound] = useSender(
     id,
     camera.state === "on" ? camera.stream : null,
-    pressed || live,
+    (pressed || live) && !serverLate,
     live,
   );
   const [busy, setBusy] = useState(false);
@@ -97,8 +145,26 @@ function OnAir({ id, status, onChange }: OnAirProps) {
         <>
           <p role="status" className="mb-3">
             <b className="text-red-700">방송 중</b>
-            {camera.state === "on" && ` · ${SENDING[sending.state]}`}
+            {camera.state === "on" &&
+              !serverLate &&
+              ` · ${SENDING[sending.state]}`}
           </p>
+          {endsAt &&
+            (serverLate ? (
+              <p role="alert" className="mb-3 text-red-700">
+                최대 방송 시간이 지나 영상을 멈췄어요. 서버와 다시 이어지면
+                방송이 끝나요.
+              </p>
+            ) : endsSoon ? (
+              <p role="alert" className="mb-3 text-red-700">
+                곧 방송이 끝나요. {koreanTime(endsAt)}에 저절로 끝나니 마무리해
+                주세요.
+              </p>
+            ) : (
+              <p className="mb-3 text-sm text-neutral-600">
+                {koreanTime(endsAt)}에 저절로 끝나요.
+              </p>
+            ))}
           {sending.state === "failed" && (
             <p role="alert" className="mb-3 text-red-700">
               {sending.message}

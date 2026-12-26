@@ -2,6 +2,9 @@ import { get, post } from "./client";
 
 export type BroadcastStatus = "SCHEDULED" | "LIVE" | "ENDED";
 
+/** TIME_LIMIT은 최대 방송 시간이 지나 서버가 끝낸 것이다. */
+export type EndReason = "HOST" | "OPERATOR" | "PROFANITY" | "TIME_LIMIT";
+
 export type Broadcast = {
   id: number;
   title: string;
@@ -9,6 +12,10 @@ export type Broadcast = {
   /** 상품을 파는 기업. */
   companyNickname: string;
   startedAt: string | null;
+  /** 저절로 끝날 때. 방송 중이 아니거나 시간 제한이 없으면 null. */
+  endsAt: string | null;
+  /** 끝나지 않았으면 null. */
+  endReason: EndReason | null;
   /** 지금 틀 영상의 주소. 방송 중이 아니거나 영상이 없으면 null. */
   playbackUrl: string | null;
   /** 녹화하는 방송인가. 그래야 지난 설명 장면을 볼 수 있다. */
@@ -105,7 +112,7 @@ export const fetchScene = (id: number, productId: number) =>
   get<Scene>(`/broadcasts/${id}/scenes/${productId}`);
 
 export const endBroadcast = (id: number) =>
-  post<{ status: BroadcastStatus; endedAt: string; endReason: string }>(
+  post<{ status: BroadcastStatus; endedAt: string; endReason: EndReason }>(
     `/broadcasts/${id}/end`,
   );
 

@@ -146,7 +146,7 @@
 ```json
 {
   "id": 1, "title": "겨울 방송", "status": "LIVE", "hostNickname": "수아", "companyNickname": "포근상점",
-  "startedAt": "2026-12-26T11:00:00Z", "endedAt": null, "endReason": null,
+  "startedAt": "2026-12-26T11:00:00Z", "endsAt": "2026-12-26T13:00:00Z", "endedAt": null, "endReason": null,
   "playbackUrl": "https://....m3u8", "recorded": true,
   "current": {"productId": 2, "eventId": 57, "offsetMs": 200000},
   "products": [
@@ -156,7 +156,9 @@
   ]
 }
 ```
-- `hostNickname`(플로우 1), `endedAt`과 `endReason`(플로우 3)은 아직 오지 않는다. 나머지는 온다
+- `hostNickname`(플로우 1), `endedAt`(플로우 3)은 아직 오지 않는다. 나머지는 온다
+- `endsAt`은 최대 방송 시간(2시간)이 지나 저절로 끝날 때다. 방송 중이 아니거나 영상을 보내지 않는 서버이면 `null`이다
+- `endReason`은 `HOST`, `OPERATOR`, `PROFANITY`, `TIME_LIMIT` 가운데 하나다. `TIME_LIMIT`은 최대 방송 시간이 지나 서버가 끝낸 것이다. 끝나지 않았으면 `null`이다
 - `products`는 소개할 순서대로 온다. 소개하는 상품을 맨 앞에, 품절된 상품을 뒤에 놓는 일은 화면이 한다. `material`, `care`, `sizeGuide`는 기업이 적지 않았으면 `null`이다
 - `companyNickname`은 상품을 파는 기업이다
 - `playbackUrl`은 IVS 플레이어로 틀 주소다. 방송 중이 아니거나 영상 없이 켠 방송이면 `null`이다
@@ -266,7 +268,7 @@
 | `type` | 언제 | 누구에게 | `data` | 만들 플로우 |
 |---|---|---|---|---|
 | `BROADCAST_STARTED` | 방송이 켜졌다. 영상 없이 켠 방송에 영상이 붙었을 때도 간다 | 모두 | `{"startedAt": "...", "playbackUrl": "..."}`. 영상이 없으면 `playbackUrl`이 `null`이다 | 1 |
-| `BROADCAST_ENDED` | 방송이 끝났다 | 모두 | `{"endedAt": "...", "endReason": "HOST"}` | 1 |
+| `BROADCAST_ENDED` | 방송이 끝났다. 최대 방송 시간이 지나 서버가 끝냈을 때도 간다 | 모두 | `{"endedAt": "...", "endReason": "HOST"}` | 1 |
 | `CHAT_MESSAGE` | 새 글이 올라왔다 | 모두 | 4장의 채팅 하나와 같다 | 5 |
 | `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "INVALID_STATE"}` | 5 |
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었다 | 모두 | 4장의 `current`와 같다 | 7 |

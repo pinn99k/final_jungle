@@ -14,10 +14,16 @@ import { Notice, PageTitle } from "../ui/parts";
 function latest(
   loaded: Broadcast,
   started: Pick<Broadcast, "startedAt" | "playbackUrl"> | undefined,
-  ended: boolean,
+  ended: Pick<Broadcast, "endReason"> | undefined,
 ): Broadcast {
   if (ended || loaded.status === "ENDED") {
-    return { ...loaded, status: "ENDED", playbackUrl: null };
+    return {
+      ...loaded,
+      status: "ENDED",
+      endReason: ended?.endReason ?? loaded.endReason,
+      endsAt: null,
+      playbackUrl: null,
+    };
   }
   if (!started || loaded.playbackUrl) return loaded;
   return { ...loaded, ...started, status: "LIVE" };
@@ -35,8 +41,8 @@ export function BroadcastPage({ id }: { id: number }) {
     useState<Pick<Broadcast, "startedAt" | "playbackUrl">>();
   useNews(live, "BROADCAST_STARTED", setStarted);
   // 끝난 방송은 다시 켜지지 않는다. 모두가 한꺼번에 다시 읽지 않게 소식만으로 바꾼다.
-  const [ended, setEnded] = useState(false);
-  useNews(live, "BROADCAST_ENDED", () => setEnded(true));
+  const [ended, setEnded] = useState<Pick<Broadcast, "endReason">>();
+  useNews(live, "BROADCAST_ENDED", setEnded);
   const { current, introduced } = useCurrentProduct(loaded, live);
   const [scene, setScene] = useState<Scene>();
   // 장면을 여는 요청이 늦게 돌아와도 마지막에 누른 버튼이 우선한다.
