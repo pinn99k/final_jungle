@@ -16,7 +16,7 @@ type Options = {
 const HEARTBEAT_MS = 10_000;
 const CONNECT_TIMEOUT_MS = 10_000;
 
-/** 방송 하나의 실시간 연결. 닫는 함수를 돌려준다. */
+/** 방송 하나의 실시간 연결. */
 export function openRealtime(
   broadcastId: number,
   { onNews, onChange, onListening }: Options,
@@ -67,8 +67,20 @@ export function openRealtime(
   });
   client.activate();
 
-  return () => {
-    closed = true;
-    void client.deactivate();
+  return {
+    /** 이어져 있지 않으면 보내지 않고 false를 준다. true여도 서버에 닿았는지는 알 수 없다. */
+    send: (path: string, body: object) => {
+      if (!client.connected) return false;
+      client.publish({
+        destination: `/pub/broadcasts/${broadcastId}/${path}`,
+        body: JSON.stringify(body),
+        headers: { "content-type": "application/json" },
+      });
+      return true;
+    },
+    close: () => {
+      closed = true;
+      void client.deactivate();
+    },
   };
 }
