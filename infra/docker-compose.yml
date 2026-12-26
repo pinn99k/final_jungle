@@ -57,6 +57,8 @@ services:
       RECORDING_BUCKET: ${RECORDING_BUCKET:-}
       RECORDING_CDN_URL: ${RECORDING_CDN_URL:-}
       AWS_REGION: ${AWS_REGION:-ap-northeast-2}
+      # 사전에 없는 말의 뜻을 비교할 때만 부른다. ai-engine이 꺼져 있어도 찾기는 된다
+      AI_ENGINE_URL: http://ai-engine:8000
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}

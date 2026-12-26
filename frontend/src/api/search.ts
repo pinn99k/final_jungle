@@ -1,0 +1,39 @@
+import { get, post } from "./client";
+
+/** broadcastId는 이 상품을 파는 방송 중인 방송이고, 없으면 null. reason은 왜 나왔는지 한 줄이다. */
+export type FoundProduct = {
+  id: number;
+  name: string;
+  imageUrl: string;
+  price: number;
+  soldOut: boolean;
+  reason: string;
+  broadcastId: number | null;
+};
+
+/** 크게 틀 방송. playbackUrl은 영상 없이 켠 방송이면 null. */
+export type FoundLive = {
+  broadcastId: number;
+  title: string;
+  hostNickname: string;
+  playbackUrl: string | null;
+  product: FoundProduct;
+};
+
+export type SearchResult = {
+  /** 고른 결과를 알릴 때 쓰는 이 검색의 번호. */
+  id: string;
+  /** SIMILAR는 똑같은 것이 없어 비슷한 것을 준 것이다. 화면은 이것을 먼저 알린다. */
+  match: "EXACT" | "SIMILAR" | "NONE";
+  live: FoundLive | null;
+  products: FoundProduct[];
+};
+
+export const LONGEST_SENTENCE = 100;
+
+export const searchBySentence = (sentence: string) =>
+  get<SearchResult>(`/search?${new URLSearchParams({ q: sentence })}`);
+
+/** 찾은 결과에서 들어간 방송을 남긴다. */
+export const chooseFound = (searchId: string, broadcastId: number) =>
+  post<null>(`/search/${searchId}/choice`, { broadcastId });

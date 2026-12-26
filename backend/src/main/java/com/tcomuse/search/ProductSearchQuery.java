@@ -1,0 +1,203 @@
+package com.tcomuse.search;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/** 알아들은 것으로 상품과 방송을 찾는다. */
+@Repository
+class ProductSearchQuery {
+
+    static final int MAX_PRODUCTS = 20;
+
+    private final JdbcClient jdbc;
+
+    ProductSearchQuery(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** 찾은 상품. {@code broadcastId}는 이 상품을 파는 방송 중인 방송이고, 없으면 {@code null}이다. */
+    record Hit(
+            long id,
+            String name,
+            String imageUrl,
+            int price,
+            String color,
+            List<String> tags,
+            String kind,
+            boolean soldOut,
+            Long broadcastId) {}
+
+    record LiveHit(Hit product, String title, String hostNickname, String playbackUrl) {}
+
+    /** 원하는 것이 많이 맞는 상품이 앞에 오고, 같으면 방송 중인 상품이 앞에 온다. */
+    List<Hit> findProducts(Understood wanted) {
+        Conditions conditions = new Conditions(wanted);
+        return jdbc.sql(
+                        """
+                        WITH live AS (
+                            SELECT DISTINCT ON (bp.product_id) bp.product_id, b.id AS broadcast_id
+                            FROM broadcasts b JOIN broadcast_products bp ON bp.broadcast_id = b.id
+                            WHERE b.status = 'LIVE'
+                            ORDER BY bp.product_id, b.started_at DESC, b.id DESC),
+                        found AS (
+                            SELECT p.id, live.broadcast_id,
+                                   row_number() OVER (ORDER BY %s (live.broadcast_id IS NOT NULL) DESC, p.id DESC) AS place
+                            FROM products p LEFT JOIN live ON live.product_id = p.id
+                            WHERE %s
+                            ORDER BY place LIMIT %d)
+                        SELECT %s, found.broadcast_id
+                        FROM found JOIN products p ON p.id = found.id
+                        LEFT JOIN product_kinds k ON k.id = p.kind_id
+                        ORDER BY found.place
+                        """
+                                .formatted(
+                                        conditions.order, conditions.where, MAX_PRODUCTS, PRODUCT))
+                .params(conditions.params)
+                .query((row, number) -> hit(row))
+                .list();
+    }
+
+    /**
+     * 크게 틀 방송 하나. 원하는 것이 똑같이 맞으면 최근 5분에 채팅이 많은 방송이다.
+     *
+     * <p>품절된 상품으로는 부르지 않는다. "두꺼운 이불"에 얇은 이불 방송을 틀지 않게, 태그를 말했으면 하나는 맞아야 한다.
+     */
+    Optional<LiveHit> findLive(Understood wanted) {
+        Conditions conditions = new Conditions(wanted);
+        return jdbc.sql(
+                        """
+                        SELECT %s, b.id AS broadcast_id, b.title, host.nickname, v.playback_url
+                        FROM broadcasts b
+                        JOIN members host ON host.id = b.host_id
+                        JOIN broadcast_products bp ON bp.broadcast_id = b.id
+                        JOIN products p ON p.id = bp.product_id
+                        LEFT JOIN product_kinds k ON k.id = p.kind_id
+                        LEFT JOIN broadcast_videos v ON v.broadcast_id = b.id
+                        WHERE b.status = 'LIVE' AND %s AND %s
+                          AND EXISTS (SELECT 1 FROM product_options o
+                                      WHERE o.product_id = p.id AND o.stock > 0)
+                        ORDER BY %s
+                            (SELECT count(*) FROM chat_messages c
+                             WHERE c.broadcast_id = b.id
+                               AND c.sent_at > now() - INTERVAL '5 minutes') DESC,
+                            b.started_at DESC, b.id DESC, bp.position
+                        LIMIT 1
+                        """
+                                .formatted(
+                                        PRODUCT,
+                                        conditions.where,
+                                        conditions.anyTag,
+                                        conditions.order))
+                .params(conditions.params)
+                .query((row, number) ->
+                        new LiveHit(
+                                hit(row),
+                                row.getString("title"),
+                                row.getString("nickname"),
+                                row.getString("playback_url")))
+                .optional();
+    }
+
+    private static final String PRODUCT =
+            """
+            p.id, p.name, p.image_url, p.price, p.color, p.tags, k.name AS kind,
+            NOT EXISTS (SELECT 1 FROM product_options o
+                        WHERE o.product_id = p.id AND o.stock > 0) AS sold_out\
+            """;
+
+    private static Hit hit(java.sql.ResultSet row) throws java.sql.SQLException {
+        return new Hit(
+                row.getLong("id"),
+                row.getString("name"),
+                row.getString("image_url"),
+                row.getInt("price"),
+                row.getString("color"),
+                List.of((String[]) row.getArray("tags").getArray()),
+                row.getString("kind"),
+                row.getBoolean("sold_out"),
+                row.getObject("broadcast_id", Long.class));
+    }
+
+    /** 손님의 말은 모두 값으로 넘긴다. SQL에 이어 붙이는 것은 여기서 정한 글자뿐이다. */
+    private static class Conditions {
+
+        final Map<String, Object> params = new HashMap<>();
+        final String where;
+        final String anyTag;
+        final String order;
+
+        Conditions(Understood wanted) {
+            List<String> filters = new ArrayList<>();
+            if (!wanted.kinds().isEmpty()) {
+                filters.add("p.kind_id IN (:kinds)");
+                params.put("kinds", wanted.kinds());
+            }
+            anyTag = wanted.tags().isEmpty() ? "TRUE" : "p.tags && ARRAY[:tags]::text[]";
+            if (!wanted.tags().isEmpty()) {
+                params.put("tags", wanted.tags());
+            }
+            if (wanted.kinds().isEmpty()) {
+                filters.add(anyTag);
+            }
+            if (!wanted.colors().isEmpty()) {
+                filters.add("p.color IN (:colors)");
+                params.put("colors", wanted.colors());
+            }
+            if (!wanted.notColors().isEmpty()) {
+                filters.add("(p.color IS NULL OR p.color NOT IN (:notColors))");
+                params.put("notColors", wanted.notColors());
+            }
+            if (!wanted.notTags().isEmpty()) {
+                filters.add("NOT p.tags && ARRAY[:notTags]::text[]");
+                params.put("notTags", wanted.notTags());
+            }
+            if (wanted.price().min() != null) {
+                filters.add("p.price >= :minPrice");
+                params.put("minPrice", wanted.price().min());
+            }
+            if (wanted.price().max() != null) {
+                filters.add("p.price <= :maxPrice");
+                params.put("maxPrice", wanted.price().max());
+            }
+            each("name", wanted.names()).forEach(filters::add);
+            where = filters.isEmpty() ? "TRUE" : String.join(" AND ", filters);
+
+            List<String> matched = new ArrayList<>(each("hint", wanted.hints()));
+            for (int i = 0; i < wanted.tags().size(); i++) {
+                matched.add("p.tags @> ARRAY[:tag" + i + "]::text[]");
+                params.put("tag" + i, wanted.tags().get(i));
+            }
+            String likely = "";
+            if (!wanted.likelyKinds().isEmpty()) {
+                likely = "(p.kind_id IN (:likely)) DESC, ";
+                params.put("likely", wanted.likelyKinds());
+            }
+            order =
+                    matched.isEmpty()
+                            ? likely
+                            : likely
+                                    + matched.stream()
+                                            .map(each -> "(" + each + ")::int")
+                                            .reduce((a, b) -> a + " + " + b)
+                                            .orElseThrow()
+                                    + " DESC, ";
+        }
+
+        private List<String> each(String name, List<String> words) {
+            List<String> filters = new ArrayList<>();
+            for (int i = 0; i < words.size(); i++) {
+                String param = name + i;
+                filters.add(
+                        "(p.name_words @> ARRAY[:%1$s]::text[] OR p.tags @> ARRAY[:%1$s]::text[])"
+                                .formatted(param));
+                params.put(param, words.get(i));
+            }
+            return filters;
+        }
+    }
+}

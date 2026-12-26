@@ -1,0 +1,351 @@
+package com.tcomuse.search;
+
+import com.tcomuse.search.Word.Meaning;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * 손님의 문장을 사전의 말로 자른다.
+ *
+ * <p>붙여 쓴 문장도 알아듣게 띄어쓰기를 없앤 뒤, 모르는 글자가 가장 적게 남도록 자른다. 긴 말부터 자르면 "캠핑용접이식의자"에서 "용접"이 나온다.
+ */
+final class SentenceParser {
+
+    private static final int LONGEST_WORD = 12;
+    // 모르는 글자 하나를 남기느니 말을 여러 개로 나누는 쪽을 고른다.
+    private static final int UNKNOWN_COST = 100;
+    private static final int PIECE_COST = 1;
+
+    private static final Set<String> PARTICLES = words("은 는 이 가 을 를 의 도 로 으로 에 과 와 랑 이랑 만 요 용 색 고");
+    // "빨간색도 검정도 말고"에서 앞의 말까지 함께 뺀다.
+    private static final Set<String> JOINERS = words("도 과 와 랑 이랑 하고 이나 나");
+    private static final Set<String> NEGATIONS =
+            words("말고 빼고 빼 제외 제외하고 제외한 아닌 아니고 아니라 없는 없이 않은 않고 않게 싫어 싫고 싫은" + " 말고는 빼고는");
+
+    /** 찾는 데 쓰지 않는 말. 한 글자는 알아들은 말 바로 뒤에서만 버린다. */
+    private static final Set<String> FILLERS =
+            words(
+                    "은 는 이 가 을 를 의 도 로 에 과 와 랑 만 요 용 색 고 한 할 볼 갈 들 멜 찰 탈 살 때 날 거 것 좀 더 꼭 막 잘 또"
+                            + " 으로 에서 에게 이랑 하고 인데 이고 이면 이나 이든 라서 해서 하는 하기 하게 할때 하면서"
+                            + " 너무 아주 매우 정말 진짜 많이 조금 약간 제일 가장 별로 그냥 적당히 적당한 다른 다른색 색깔 색상"
+                            + " 좋은 좋을 좋고 괜찮은 예쁜 이쁜 예쁘고 멋진 멋있는 단정한 단정해 깔끔한 세련된 보이는 어울리는"
+                            + " 입을 입는 입고 입기 입을만한 신을 신는 신고 신기 들고 들기 멜 메는 덮을 덮는 덮고 바를 바르는 쓸 쓰는"
+                            + " 쓰기 앉을 앉는 먹을 먹는 마실 마시는 담을 담아 담는 걸칠 껴입을 끼는 낄 볼때 할만한 만한 갈때 올때"
+                            + " 수있는 수있게 있는 있게 있을까 있을까요 있나요 있어요 있어 있나 없나요 살수있는 가서 가기 갈만한 다닐 다니는"
+                            + " 찾아요 찾아줘 찾아주세요 찾습니다 찾는데 찾고있어요 추천 추천해 추천해줘 추천해주세요 추천좀 보여줘 보여주세요"
+                            + " 알려줘 알려주세요 주세요 해주세요 사고싶어 사고싶어요 살만한 살래 살까 사려고 사줘 구해요 구합니다 원해요 필요해"
+                            + " 필요해요 하나 제품 상품 물건 종류 스타일 느낌 느낌의 같은 같이 정도 정도의 짜리 쯤 안에 위에 밖에 속에 요즘"
+                            + " 아침 아침에 저녁 저녁에 낮에 밤에 주말 주말에 오늘 내일 예산 예산은 좋아하는 좋아할 좋아해서"
+                            + " 거실 거실에 침실 침실에 방에 부엌 주방 욕실 현관 베란다"
+                            + " 친구 저는 제가 나는 내가 우리 라이브 방송 파는 판매 판매하는 인기 인기있는");
+
+    /** 잘라 낸 조각. {@code words}가 비어 있고 {@code unknown}이 아니면 찾는 데 쓰지 않는 말이다. */
+    private record Piece(
+            int start, int end, String text, List<Word> words, boolean unknown, boolean negation) {
+
+        boolean has(Meaning meaning) {
+            return words.stream().anyMatch(word -> word.meaning() == meaning);
+        }
+    }
+
+    private SentenceParser() {}
+
+    /** 태그와 문장을 같은 모양으로 맞춘다. 글자와 숫자만 소문자로 남긴다. */
+    static String tidy(String text) {
+        return Normalizer.normalize(text, Normalizer.Form.NFKC)
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("(?<=[0-9]),(?=[0-9])", "")
+                .replaceAll("[^\\p{L}\\p{N}.]+|(?<![0-9])\\.|\\.(?![0-9])", " ")
+                .strip();
+    }
+
+    /**
+     * @param dictionary 말들을 넘기면 사전에 있는 줄을 준다. 한 번만 부른다
+     */
+    static Understood parse(String sentence, Function<Set<String>, List<Word>> dictionary) {
+        Price.Found found = Price.takeFrom(tidy(sentence));
+        String[] tokens = found.rest().strip().split("\\s+");
+        String text = String.join("", tokens);
+        // 띄어 쓴 자리. 끝도 들어 있다.
+        Set<Integer> edges = new HashSet<>();
+        int at = 0;
+        for (String token : tokens) {
+            edges.add(at);
+            at += token.length();
+        }
+        edges.add(at);
+
+        Map<String, List<Word>> known =
+                dictionary.apply(substrings(text)).stream()
+                        .collect(Collectors.groupingBy(Word::word));
+        List<Piece> pieces = distrustCutWords(cut(text, edges, known), edges);
+        return read(pieces, tokens, found.price());
+    }
+
+    private static Set<String> substrings(String text) {
+        Set<String> all = new HashSet<>();
+        for (int start = 0; start < text.length(); start++) {
+            for (int end = start + 1; end <= Math.min(text.length(), start + LONGEST_WORD); end++) {
+                all.add(text.substring(start, end));
+            }
+        }
+        return all;
+    }
+
+    /** 앞에서부터, 그 자리까지 가장 적은 값으로 자르는 방법을 적어 나간다. */
+    private static List<Piece> cut(String text, Set<Integer> edges, Map<String, List<Word>> known) {
+        int length = text.length();
+        // [자리][앞 조각을 알아들었으면 1]
+        int[][] cost = new int[length + 1][2];
+        Piece[][] last = new Piece[length + 1][2];
+        int[][] before = new int[length + 1][2];
+        for (int[] row : cost) {
+            row[0] = row[1] = Integer.MAX_VALUE;
+        }
+        cost[0][1] = 0;
+        for (int start = 0; start < length; start++) {
+            for (int state = 0; state < 2; state++) {
+                if (cost[start][state] == Integer.MAX_VALUE) {
+                    continue;
+                }
+                boolean open = state == 1 || edges.contains(start);
+                for (int end = start + 1; end <= Math.min(length, start + LONGEST_WORD); end++) {
+                    Piece piece = piece(text, start, end, open, edges, known);
+                    if (piece != null) {
+                        step(cost, last, before, state, piece, PIECE_COST);
+                    }
+                }
+                String one = text.substring(start, start + 1);
+                Piece unknown = new Piece(start, start + 1, one, List.of(), true, false);
+                step(cost, last, before, state, unknown, UNKNOWN_COST);
+            }
+        }
+        List<Piece> pieces = new ArrayList<>();
+        int state = cost[length][1] <= cost[length][0] ? 1 : 0;
+        for (int end = length; end > 0; ) {
+            Piece piece = last[end][state];
+            pieces.addFirst(piece);
+            state = before[end][state];
+            end = piece.start();
+        }
+        return pieces;
+    }
+
+    private static void step(
+            int[][] cost, Piece[][] last, int[][] before, int state, Piece piece, int price) {
+        int next = piece.unknown() ? 0 : 1;
+        int total = cost[piece.start()][state] + price;
+        if (total < cost[piece.end()][next]) {
+            cost[piece.end()][next] = total;
+            last[piece.end()][next] = piece;
+            before[piece.end()][next] = state;
+        }
+    }
+
+    private static Piece piece(
+            String text,
+            int start,
+            int end,
+            boolean open,
+            Set<Integer> edges,
+            Map<String, List<Word>> known) {
+        String part = text.substring(start, end);
+        List<Word> words = known.getOrDefault(part, List.of());
+        if (part.length() == 1 && !words.isEmpty() && !(open && closes(text, end, edges, words))) {
+            words = List.of();
+        }
+        if (!words.isEmpty()) {
+            return new Piece(start, end, part, words, false, false);
+        }
+        if (NEGATIONS.contains(part)) {
+            return new Piece(start, end, part, words, false, true);
+        }
+        return FILLERS.contains(part) && (part.length() > 1 || open)
+                ? new Piece(start, end, part, words, false, false)
+                : null;
+    }
+
+    // 한 글자는 다른 말의 일부일 때가 많다. "컵"은 "컵을"에서는 컵이지만 "컵홀더"에서는 아니다.
+    private static boolean closes(String text, int end, Set<Integer> edges, List<Word> words) {
+        if (edges.contains(end) || words.getFirst().meaning() == Meaning.COLOR) {
+            return true;
+        }
+        int next = end;
+        while (!edges.contains(next)) {
+            next++;
+        }
+        return PARTICLES.contains(text.substring(end, next));
+    }
+
+    /** 알아들은 말에 모르는 글자가 바로 붙어 있으면 다른 말이다. "가방끈"은 가방이 아니고 "니트릴"은 니트가 아니다. */
+    private static List<Piece> distrustCutWords(List<Piece> pieces, Set<Integer> edges) {
+        List<Piece> result = new ArrayList<>();
+        for (int i = pieces.size() - 1; i >= 0; i--) {
+            Piece piece = pieces.get(i);
+            boolean glued =
+                    !result.isEmpty()
+                            && result.getFirst().unknown()
+                            && !edges.contains(piece.end());
+            // "거실"의 "거"처럼 낱말 첫머리의 한 글자도 믿지 않는다. "니트를"의 "를"은 둔다.
+            boolean cut = piece.text().length() == 1 && edges.contains(piece.start());
+            if (glued && (piece.unknown() || !piece.words().isEmpty() || cut)) {
+                Piece next = result.removeFirst();
+                String text = piece.text() + next.text();
+                piece = new Piece(piece.start(), next.end(), text, List.of(), true, false);
+            }
+            result.addFirst(piece);
+        }
+        return result;
+    }
+
+    private static Understood read(List<Piece> pieces, String[] tokens, Price price) {
+        Set<Integer> negated = negated(pieces);
+        // 우리말은 찾는 것이 맨 뒤에 온다. "니트 원피스"는 원피스다.
+        int head = -1;
+        for (int i = 0; i < pieces.size(); i++) {
+            if (pieces.get(i).has(Meaning.KIND) && !negated.contains(i)) {
+                head = i;
+            }
+        }
+        Set<String> colors = new LinkedHashSet<>();
+        Set<String> notColors = new LinkedHashSet<>();
+        Set<String> tags = new LinkedHashSet<>();
+        Set<String> notTags = new LinkedHashSet<>();
+        Set<String> hints = new LinkedHashSet<>();
+        Map<String, Integer> domains = new HashMap<>();
+        for (int i = 0; i < pieces.size(); i++) {
+            if (i == head) {
+                continue;
+            }
+            Piece piece = pieces.get(i);
+            boolean not = negated.contains(i);
+            for (Word word : piece.words()) {
+                switch (word.meaning()) {
+                    case COLOR -> (not ? notColors : colors).add(word.value());
+                    case TAG -> (not ? notTags : tags).add(word.value());
+                    case NOT_TAG -> {
+                        if (!not) {
+                            notTags.add(word.value());
+                        }
+                    }
+                    case KIND -> {
+                        if (!not && !piece.has(Meaning.COLOR) && !piece.has(Meaning.TAG)) {
+                            hints.add(piece.text());
+                        }
+                    }
+                }
+            }
+            if (!not) {
+                piece.words().stream()
+                        .map(Word::domain)
+                        .filter(domain -> domain != null)
+                        .distinct()
+                        .forEach(domain -> domains.merge(domain, 1, Integer::sum));
+            }
+        }
+        colors.removeAll(notColors);
+        tags.removeAll(notTags);
+        List<Word> kinds =
+                head < 0
+                        ? List.of()
+                        : pieces.get(head).words().stream()
+                                .filter(word -> word.meaning() == Meaning.KIND)
+                                .toList();
+        return new Understood(
+                kinds.stream().map(Word::kindId).distinct().toList(),
+                likely(kinds, domains),
+                List.copyOf(colors),
+                List.copyOf(notColors),
+                List.copyOf(tags),
+                List.copyOf(notTags),
+                List.copyOf(hints),
+                List.of(),
+                pieces.stream().filter(Piece::unknown).map(Piece::text).distinct().toList(),
+                price,
+                phrase(pieces, tokens, negated));
+    }
+
+    /** 뺄 말의 자리. '말고' 앞에서 가장 가까운 알아들은 말과, 그 말에 '도'로 이어진 말이다. */
+    private static Set<Integer> negated(List<Piece> pieces) {
+        Set<Integer> result = new HashSet<>();
+        for (int i = 0; i < pieces.size(); i++) {
+            if (!pieces.get(i).negation()) {
+                continue;
+            }
+            boolean joined = true;
+            for (int back = i - 1; back >= 0; back--) {
+                Piece piece = pieces.get(back);
+                if (piece.unknown() || piece.negation()) {
+                    break;
+                }
+                if (piece.words().isEmpty()) {
+                    joined |= JOINERS.contains(piece.text());
+                    continue;
+                }
+                if (!joined) {
+                    break;
+                }
+                result.add(back);
+                joined = false;
+            }
+        }
+        return result;
+    }
+
+    /** 한 말이 여러 분야의 종류를 뜻하면, 함께 쓴 말이 가장 많이 가리키는 분야를 고른다. 비기면 고르지 않는다. */
+    private static List<Long> likely(List<Word> kinds, Map<String, Integer> domains) {
+        Map<String, Integer> votes = new HashMap<>();
+        kinds.forEach(kind -> votes.put(kind.domain(), domains.getOrDefault(kind.domain(), 0)));
+        int most = votes.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        List<String> winners =
+                votes.keySet().stream().filter(domain -> votes.get(domain) == most).toList();
+        if (votes.size() < 2 || most == 0 || winners.size() > 1) {
+            return List.of();
+        }
+        return kinds.stream()
+                .filter(kind -> kind.domain().equals(winners.getFirst()))
+                .map(Word::kindId)
+                .toList();
+    }
+
+    /** 색과 뺄 말만으로 된 낱말을 빼고 손님이 띄어 쓴 대로 잇는다. */
+    private static String phrase(List<Piece> pieces, String[] tokens, Set<Integer> negated) {
+        List<String> left = new ArrayList<>();
+        int start = 0;
+        for (String token : tokens) {
+            int from = start;
+            int to = start + token.length();
+            start = to;
+            boolean dropped = false;
+            boolean useful = false;
+            for (int i = 0; i < pieces.size(); i++) {
+                Piece piece = pieces.get(i);
+                if (piece.start() >= to || piece.end() <= from) {
+                    continue;
+                }
+                if (negated.contains(i) || piece.negation() || piece.has(Meaning.COLOR)) {
+                    dropped = true;
+                } else {
+                    useful |= piece.unknown() || !piece.words().isEmpty();
+                }
+            }
+            if (useful || !dropped) {
+                left.add(token);
+            }
+        }
+        return String.join(" ", left);
+    }
+
+    private static Set<String> words(String text) {
+        return Set.copyOf(List.of(text.split(" +")));
+    }
+}

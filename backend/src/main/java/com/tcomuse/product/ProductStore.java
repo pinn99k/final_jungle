@@ -1,5 +1,6 @@
 package com.tcomuse.product;
 
+import java.sql.Types;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -33,15 +34,18 @@ class ProductStore {
 
     /** 상품과, 재고를 담는 '기본' 옵션(docs/adr.md #142)을 함께 넣는다. */
     @Transactional
-    MyProductResponse add(long companyId, ProductRequest product, String imageUrl) {
+    MyProductResponse add(
+            long companyId, ProductRequest product, List<String> tags, String imageUrl) {
         String name = product.name().strip();
         long id =
                 jdbc.sql(
                                 """
                                 INSERT INTO products
-                                    (company_id, name, image_url, price, material, care, size_guide, created_at)
+                                    (company_id, name, image_url, price, material, care, size_guide,
+                                     kind_id, color, tags, created_at)
                                 VALUES
-                                    (:company, :name, :imageUrl, :price, :material, :care, :sizeGuide, now())
+                                    (:company, :name, :imageUrl, :price, :material, :care, :sizeGuide,
+                                     :kind, :color, :tags, now())
                                 RETURNING id
                                 """)
                         .param("company", companyId)
@@ -51,6 +55,9 @@ class ProductStore {
                         .param("material", blankToNull(product.material()))
                         .param("care", blankToNull(product.care()))
                         .param("sizeGuide", blankToNull(product.sizeGuide()))
+                        .param("kind", product.kindId(), Types.BIGINT)
+                        .param("color", product.color())
+                        .param("tags", tags.toArray(String[]::new))
                         .query(Long.class)
                         .single();
         jdbc.sql("INSERT INTO product_options (product_id, stock) VALUES (:product, :stock)")

@@ -1,0 +1,143 @@
+package com.tcomuse.search;
+
+import com.tcomuse.global.error.BusinessException;
+import com.tcomuse.global.error.ErrorCode;
+import com.tcomuse.search.Word.Meaning;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+/** 검색 사전. 손님의 말을 찾고, 기업이 상품에 단 태그를 사전의 말로 맞춘다. */
+@Component
+public class SearchVocabulary {
+
+    /** 이만큼의 기업이 같은 태그를 쓰면 사전에 올린다. 한 기업이 지어낸 말로 남의 검색을 바꾸지 못하게 한다. */
+    private static final int COMPANIES_TO_LEARN = 3;
+
+    private static final int LONGEST_TAG = 20;
+
+    private final JdbcClient jdbc;
+
+    SearchVocabulary(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** 상품을 올릴 때 고르는 목록. */
+    public record Choices(List<Kind> kinds, List<String> colors) {
+
+        public record Kind(long id, String domain, String name) {}
+    }
+
+    public Choices choices() {
+        return new Choices(
+                jdbc.sql("SELECT id, domain, name FROM product_kinds ORDER BY domain, name")
+                        .query(Choices.Kind.class)
+                        .list(),
+                jdbc.sql(
+                                """
+                                SELECT DISTINCT value FROM search_words
+                                WHERE meaning = 'COLOR' AND enabled ORDER BY value
+                                """)
+                        .query(String.class)
+                        .list());
+    }
+
+    /** 목록에 없는 종류나 색이면 막는다. 고르지 않은 것({@code null})은 괜찮다. */
+    public void requireChoice(Long kindId, String color) {
+        boolean kindExists =
+                kindId == null
+                        || jdbc.sql("SELECT EXISTS (SELECT 1 FROM product_kinds WHERE id = :id)")
+                                .param("id", kindId)
+                                .query(Boolean.class)
+                                .single();
+        if (!kindExists || (color != null && !choices().colors().contains(color))) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "종류와 색은 목록에서 골라 주세요.");
+        }
+    }
+
+    /** 같은 뜻의 태그는 한 가지로 적는다. "오피스룩"은 "출근용"이 된다. 사전에 없는 태그는 적은 그대로 둔다. */
+    public List<String> canonicalTags(Collection<String> written) {
+        List<String> tidied =
+                written.stream()
+                        .map(tag -> SentenceParser.tidy(tag).replaceAll("\\s", ""))
+                        .filter(tag -> !tag.isEmpty())
+                        .distinct()
+                        .toList();
+        if (tidied.stream().anyMatch(tag -> tag.length() > LONGEST_TAG)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "태그는 20자까지 쓸 수 있습니다.");
+        }
+        Map<String, String> known =
+                find(Set.copyOf(tidied)).stream()
+                        .filter(word -> word.meaning() == Meaning.TAG)
+                        .collect(
+                                Collectors.toMap(
+                                        Word::word, Word::value, (first, second) -> first));
+        Set<String> tags = new LinkedHashSet<>();
+        tidied.forEach(tag -> tags.add(known.getOrDefault(tag, tag)));
+        return List.copyOf(tags);
+    }
+
+    /** 여러 기업이 쓰는 새 태그를 사전에 올린다. 올리기 전에는 띄어 쓴 그대로 쳤을 때만 찾는다. */
+    public void learn(Collection<String> tags) {
+        for (String tag : tags) {
+            jdbc.sql(
+                            """
+                            INSERT INTO search_words (word, meaning, value)
+                            SELECT :tag, 'TAG', :tag
+                            WHERE NOT EXISTS (SELECT 1 FROM search_words WHERE word = :tag)
+                              AND (SELECT count(*) FROM (
+                                    SELECT DISTINCT company_id FROM products
+                                    WHERE tags @> ARRAY[:tag]::text[] LIMIT :companies) AS users
+                                  ) >= :companies
+                            ON CONFLICT DO NOTHING
+                            """)
+                    .param("tag", tag)
+                    .param("companies", COMPANIES_TO_LEARN)
+                    .update();
+        }
+    }
+
+    /** 사전에 있는 줄. 끈 말은 나오지 않는다. */
+    List<Word> find(Set<String> words) {
+        if (words.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql(
+                        """
+                        SELECT word, meaning, kind_id, value, domain FROM search_words
+                        WHERE word = ANY (ARRAY[:words]::text[]) AND enabled
+                        """)
+                .param("words", words)
+                .query(Word.class)
+                .list();
+    }
+
+    /** 사전에는 없지만 어떤 상품의 이름이나 태그에 그대로 있는 말만 남긴다. 사전에서 끈 말은 뺀다. */
+    List<String> usedByProducts(List<String> words) {
+        List<String> used = new ArrayList<>();
+        for (String word : words) {
+            // EXISTS로 물으면 DB가 금방 나올 것으로 보고 50만 개를 앞에서부터 훑는다. 세게 하면 색인을 쓴다.
+            boolean found =
+                    jdbc.sql(
+                                    """
+                                    SELECT NOT EXISTS (SELECT 1 FROM search_words WHERE word = :word)
+                                        AND (SELECT count(*) FROM products
+                                             WHERE name_words @> ARRAY[:word]::text[]
+                                                OR tags @> ARRAY[:word]::text[]) > 0
+                                    """)
+                            .param("word", word)
+                            .query(Boolean.class)
+                            .single();
+            if (found) {
+                used.add(word);
+            }
+        }
+        return used;
+    }
+}

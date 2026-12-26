@@ -1,0 +1,112 @@
+package com.tcomuse.search;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.tcomuse.support.IntegrationTest;
+import java.util.Arrays;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/** 처음 넣은 사전으로 문장을 알아듣는지 본다. 사전을 고치다 다른 문장이 깨지면 여기서 드러난다. */
+@IntegrationTest
+class SentenceParserTest {
+
+    @Autowired private SearchVocabulary vocabulary;
+    @Autowired private JdbcClient jdbc;
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-60 문장에서 종류, 색, 태그를 알아듣는다")
+    @CsvSource({
+        "검정경량패딩, 패딩, 검은색, 얇은",
+        "검정 경량 패딩, 패딩, 검은색, 얇은",
+        "10만원이하검정가방, 가방, 검은색, ''",
+        "캠핑용접이식의자, 의자, '', 캠핑용|접이식",
+        "검은색인데 너무 두껍지 않고 출근할 때 입기 좋은 패딩, 패딩, 검은색, 얇은|출근용",
+        "한겨울에도 안 추운 롱코트, 코트, '', 겨울용|따뜻한",
+        "코트 안에 껴입을 수 있게 얇은 니트, 니트, '', 얇은",
+        "여행 갈 때 들기 좋은 가방 카키색으로, 가방, 초록색, 여행용",
+        "아침에 달리기할 때 신을 운동화, 운동화, '', 운동용",
+        "무선이어폰, 이어폰, '', 무선",
+        "니트 원피스, 원피스, '', ''",
+        "컵을, 컵, '', ''"
+    })
+    void understands(String sentence, String kind, String color, String tags) {
+        Understood read = read(sentence);
+
+        assertThat(names(read.kinds())).containsExactly(kind);
+        assertThat(read.colors()).isEqualTo(split(color));
+        assertThat(read.tags()).isEqualTo(split(tags));
+        assertThat(read.unknown()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-62 다른 말의 일부를 그 상품으로 알아듣지 않는다")
+    @CsvSource({"니트릴장갑, 고무장갑", "구두약, 구두약", "블랙박스, 블랙박스", "휴지, 휴지", "만두, 만두", "가방끈, ''", "컵홀더, ''"})
+    void doesNotCutWords(String sentence, String kind) {
+        Understood read = read(sentence);
+
+        assertThat(names(read.kinds())).isEqualTo(split(kind));
+        assertThat(read.colors()).isEmpty();
+        assertThat(read.unknown()).isEqualTo(kind.isEmpty() ? List.of(sentence) : List.of());
+    }
+
+    @Test
+    @DisplayName("T-61 빼 달라는 말을 원하는 것으로 알아듣지 않는다")
+    void understandsNegation() {
+        Understood coat = read("빨간색도 검정도 말고 코트");
+        assertThat(coat.notColors()).containsExactly("빨간색", "검은색");
+        assertThat(coat.colors()).isEmpty();
+
+        Understood shoes = read("운동용 말고 평소에 신을 운동화");
+        assertThat(shoes.notTags()).containsExactly("운동용");
+        assertThat(shoes.tags()).containsExactly("평소용");
+
+        Understood shirt = read("흰색 아니고 검은색 셔츠");
+        assertThat(shirt.colors()).containsExactly("검은색");
+        assertThat(shirt.notColors()).containsExactly("흰색");
+    }
+
+    @Test
+    @DisplayName("T-60 겹치는 말은 함께 쓴 말로 앞에 놓을 뜻을 고르고, 다른 뜻도 남긴다")
+    void votesForDomain() {
+        Understood alone = read("쿠션");
+        Understood moist = read("촉촉한 쿠션");
+
+        assertThat(names(alone.kinds())).containsExactlyInAnyOrder("쿠션", "파운데이션");
+        assertThat(alone.likelyKinds()).isEmpty();
+        assertThat(names(moist.kinds())).containsExactlyInAnyOrder("쿠션", "파운데이션");
+        assertThat(names(moist.likelyKinds())).containsExactly("파운데이션");
+    }
+
+    @Test
+    @DisplayName("T-62 뜻을 알 수 없는 글도 오류 없이 모르는 말로 남긴다")
+    void survivesNonsense() {
+        assertThat(read("asdf").unknown()).containsExactly("asdf");
+        for (String text : List.of("!!!", "ㅋㅋㅋ", "%_'\\", "말고", "🧥", "가".repeat(100))) {
+            assertThat(read(text).kinds()).as(text).isEmpty();
+        }
+    }
+
+    private Understood read(String sentence) {
+        return SentenceParser.parse(sentence, vocabulary::find);
+    }
+
+    private List<String> names(List<Long> kindIds) {
+        return kindIds.stream()
+                .map(id ->
+                        jdbc.sql("SELECT name FROM product_kinds WHERE id = :id")
+                                .param("id", id)
+                                .query(String.class)
+                                .single())
+                .toList();
+    }
+
+    private static List<String> split(String text) {
+        return text.isEmpty() ? List.of() : Arrays.asList(text.split("\\|"));
+    }
+}
