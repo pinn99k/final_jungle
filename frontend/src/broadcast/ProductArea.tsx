@@ -16,7 +16,7 @@ type Props = {
   introduced: Set<number>;
   /** 지금 보고 있는 지난 장면. */
   scene: Scene | undefined;
-  onOpenScene: (scene: Scene) => void;
+  onOpenScene: (productId: number) => Promise<void>;
 };
 
 const isSoldOut = ({ options }: BroadcastProduct) =>
@@ -59,7 +59,6 @@ export function ProductArea({
             >
               {broadcast.status === "LIVE" && broadcast.recorded && (
                 <SceneButton
-                  broadcastId={broadcast.id}
                   product={product}
                   introduced={introduced.has(product.id)}
                   watching={scene?.productId === product.id}

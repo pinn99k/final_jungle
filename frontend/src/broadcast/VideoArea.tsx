@@ -15,10 +15,16 @@ type Props = {
   /** 있으면 지금 방송 대신 이 장면을 튼다. */
   scene: Scene | undefined;
   onBackToLive: () => void;
+  onSceneEnd: (scene: Scene) => void;
 };
 
 /** 영상 자리. */
-export function VideoArea({ broadcast, scene, onBackToLive }: Props) {
+export function VideoArea({
+  broadcast,
+  scene,
+  onBackToLive,
+  onSceneEnd,
+}: Props) {
   // 지금 방송과 지난 장면을 오가도 소리를 꺼 둔 것이 풀리지 않게 여기서 기억한다.
   const [muted, setMuted] = useState(false);
   const area = useRef<HTMLElement>(null);
@@ -37,7 +43,7 @@ export function VideoArea({ broadcast, scene, onBackToLive }: Props) {
             url={scene.url}
             muted={muted}
             onMute={setMuted}
-            onEnd={onBackToLive}
+            onEnd={() => onSceneEnd(scene)}
           />
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <p role="status" className="min-w-0 flex-1 wrap-anywhere">
