@@ -1,12 +1,10 @@
 package com.tcomuse.broadcast;
 
-import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** 방송을 예약할 때 회원과 상품을 확인하고, 소개할 상품을 순서대로 담는다. */
+/** 방송을 만들 때 회원과 상품을 확인하고, 소개할 상품을 순서대로 담는다. */
 @Repository
 class BookingStore {
 
@@ -27,29 +25,34 @@ class BookingStore {
     }
 
     /**
-     * 쇼호스트가 아니면 {@code false}. 두 예약이 동시에 같은 시각을 잡지 못하게, 예약이 끝날 때까지 그 회원의 줄을 잠근다. 채팅처럼 회원을 가리키기만 하는
-     * 저장은 막지 않는 잠금이다.
+     * 이 기업의 방송을 켤 수 있는 사람이 아니면 {@code false}. 쇼호스트이거나 그 기업 자신이어야 한다. 버튼을 여러 번 눌러도 방송이 하나만 생기게, 저장이
+     * 끝날 때까지 그 회원의 줄을 잠근다. 채팅처럼 회원을 가리키기만 하는 저장은 막지 않는 잠금이다.
      */
-    boolean lockHost(long memberId) {
+    boolean lockHost(long companyId, long hostId) {
         return jdbc.sql(
                         """
-                        SELECT id FROM members WHERE id = :id AND role = 'SHOWHOST'
+                        SELECT id FROM members
+                        WHERE id = :id AND (role = 'SHOWHOST' OR id = :company)
                         FOR NO KEY UPDATE
                         """)
-                .param("id", memberId)
+                .param("id", hostId)
+                .param("company", companyId)
                 .query(Long.class)
                 .optional()
                 .isPresent();
     }
 
-    boolean hasBroadcastAt(long hostId, Instant scheduledAt) {
+    /** 이 기업이 같은 진행자와 같은 제목으로 만든 방송이 아직 시작 전인가. */
+    boolean hasWaiting(long companyId, long hostId, String title) {
         return jdbc.sql(
                         """
                         SELECT EXISTS (SELECT 1 FROM broadcasts
-                        WHERE host_id = :host AND scheduled_at = :at AND status <> 'ENDED')
+                        WHERE company_id = :company AND host_id = :host AND title = :title
+                          AND status = 'SCHEDULED')
                         """)
+                .param("company", companyId)
                 .param("host", hostId)
-                .param("at", Timestamp.from(scheduledAt))
+                .param("title", title)
                 .query(Boolean.class)
                 .single();
     }

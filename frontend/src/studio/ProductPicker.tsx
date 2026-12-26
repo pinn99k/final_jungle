@@ -26,7 +26,7 @@ export function ProductPicker({ products, picked, onChange }: Props) {
   if (products.length === 0) {
     return (
       <p className="text-sm text-neutral-600">
-        올린 상품이 없어요. 상품 없이도 예약할 수 있어요.
+        올린 상품이 없어요. 상품 없이도 방송할 수 있어요.
       </p>
     );
   }
