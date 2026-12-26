@@ -14,7 +14,7 @@ body:
     id: blocked
     attributes:
       label: 안 정하면 못 만드는 것
-      placeholder: 요구사항 번호(R-01)를 함께 적어 주세요.
+      placeholder: 요구사항 번호(R-101)를 함께 적어 주세요.
     validations:
       required: true
 
