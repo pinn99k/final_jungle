@@ -1,9 +1,7 @@
-import type { Role } from "../api/auth";
-import { fetchDemo } from "../api/demo";
-import { DevMemberPicker } from "../auth/DevMemberPicker";
+import { useState } from "react";
+import { logout, type Role } from "../api/auth";
 import { useMember } from "../auth/member";
-import { LinkButton } from "../ui/parts";
-import { useLoad } from "../ui/useLoad";
+import { Button, LinkButton } from "../ui/parts";
 import { Link } from "./router";
 
 /** 역할마다 보이는 메뉴. 숨기는 것은 안내일 뿐이고 막는 것은 서버가 한다. */
@@ -19,7 +17,15 @@ const MENU: Record<Role, [string, string][]> = {
 
 export function Header() {
   const member = useMember();
-  const { data: demo } = useLoad(fetchDemo);
+  const [leaving, setLeaving] = useState(false);
+
+  const leave = () => {
+    setLeaving(true);
+    // 내 주문 같은 것이 화면에 남지 않고 웹소켓도 새로 잇도록 처음부터 연다. 실패했으면 로그인한 채로 다시 열린다.
+    logout()
+      .catch(() => {})
+      .finally(() => location.reload());
+  };
 
   return (
     <header className="border-b border-neutral-200 bg-white">
@@ -34,8 +40,13 @@ export function Header() {
             </LinkButton>
           ))}
         {member === null && <LinkButton to="/login">로그인</LinkButton>}
-        {demo && member !== undefined && (
-          <DevMemberPicker members={demo.members} />
+        {member && (
+          <>
+            <span className="text-sm text-neutral-600">{member.nickname}</span>
+            <Button tone="plain" onClick={leave} disabled={leaving}>
+              로그아웃
+            </Button>
+          </>
         )}
       </div>
     </header>

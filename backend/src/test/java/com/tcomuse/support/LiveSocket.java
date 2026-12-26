@@ -38,10 +38,12 @@ public final class LiveSocket {
 
     static LiveSocket open(Browser browser) {
         WebSocketHttpHeaders cookie = new WebSocketHttpHeaders();
-        cookie.set(HttpHeaders.COOKIE, browser.cookie());
+        cookie.set(HttpHeaders.COOKIE, browser.cookieHeader());
         LiveSocket socket = new LiveSocket();
         try {
-            socket.session = socket.connect(browser.port(), cookie).get(5, TimeUnit.SECONDS);
+            socket.session =
+                    socket.connect(browser.port(), cookie, csrf(browser.csrf()))
+                            .get(5, TimeUnit.SECONDS);
             // 서버가 연결 답을 다 보내기 전에 거부하면 이유는 못 받고 연결만 닫힐 수 있다.
             Thread.sleep(100);
         } catch (Exception e) {
@@ -51,16 +53,23 @@ public final class LiveSocket {
     }
 
     /** 연결되지 않는 것을 확인할 때 쓴다. */
-    public static LiveSocket tryOpen(Browser browser, WebSocketHttpHeaders extra) {
-        extra.set(HttpHeaders.COOKIE, browser.cookie());
+    public static LiveSocket tryOpen(
+            Browser browser, WebSocketHttpHeaders extra, StompHeaders headers) {
+        extra.set(HttpHeaders.COOKIE, browser.cookieHeader());
         LiveSocket socket = new LiveSocket();
-        socket.connect(browser.port(), extra)
+        socket.connect(browser.port(), extra, headers)
                 .whenComplete((session, failure) -> {
                     if (failure != null) {
                         socket.rejection.completeExceptionally(failure);
                     }
                 });
         return socket;
+    }
+
+    public static StompHeaders csrf(String token) {
+        StompHeaders headers = new StompHeaders();
+        headers.add("X-XSRF-TOKEN", token);
+        return headers;
     }
 
     /** 듣기가 시작됐다는 서버의 답을 받은 뒤에 돌아온다. */
@@ -123,12 +132,14 @@ public final class LiveSocket {
         return scheduler;
     }
 
-    private CompletableFuture<StompSession> connect(int port, WebSocketHttpHeaders handshake) {
+    private CompletableFuture<StompSession> connect(
+            int port, WebSocketHttpHeaders handshake, StompHeaders headers) {
         WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
         client.setMessageConverter(new MappingJackson2MessageConverter());
         client.setDefaultHeartbeat(new long[] {0, 0});
         client.setTaskScheduler(SCHEDULER);
-        return client.connectAsync("ws://localhost:" + port + "/ws", handshake, new Handler());
+        return client.connectAsync(
+                "ws://localhost:" + port + "/ws", handshake, headers, new Handler());
     }
 
     private class Handler extends StompSessionHandlerAdapter {

@@ -29,11 +29,30 @@ spring:
     deserialization:
       # 상대 앱이 새 필드를 먼저 추가해도 오류가 나지 않게 한다
       fail-on-unknown-properties: false
+  data:
+    redis:
+      # 기본값은 60초라 Redis가 멈추면 로그인한 사람의 요청이 쌓여 로그인하지 않은 시청자까지 막힌다. 요청 하나가 여러 번 묻는다.
+      timeout: 1s
+      connect-timeout: 1s
+  session:
+    redis:
+      # 회원 ID로 세션을 찾아 지울 수 있어야 문제가 있는 회원의 로그인을 바로 푼다. 기본 저장소는 찾지 못하고, 세션이 끝나도 웹소켓을 닫지 못한다 (docs/adr.md #95)
+      repository-type: indexed
+      # ElastiCache는 CONFIG 명령을 막는다. 만료 알림(Egx)은 Redis 쪽에서 켠다.
+      configure-action: none
 
 server:
   port: ${BACKEND_PORT:8080}
   # HTTPS는 ALB에서 끝난다. X-Forwarded-*를 읽어야 원래 요청이 HTTPS인 것을 안다 (ADR-0009)
   forward-headers-strategy: native
+  servlet:
+    session:
+      # 방송만 보는 동안에는 REST 요청이 없다. 기본값 30분이면 시청 중에 로그인이 풀린다.
+      timeout: 12h
+      cookie:
+        http-only: true
+        secure: true
+        same-site: lax
 
 management:
   server:
@@ -43,3 +62,13 @@ management:
     web:
       exposure:
         include: health,info
+
+app:
+  test-accounts:
+    # 비밀번호가 비어 있는 계정은 만들지 않는다. 저장소에 값을 적지 않는다.
+    # 체험하는 사람에게 알려 준 비밀번호로 운영자까지 로그인하지 못하게 운영자만 따로 받는다.
+    members:
+      - { email: showhost@tcomuse.test, nickname: 수아, role: SHOWHOST, password: "${TEST_ACCOUNT_PASSWORD:}" }
+      - { email: buyer@tcomuse.test, nickname: 지민, role: BUYER, password: "${TEST_ACCOUNT_PASSWORD:}" }
+      - { email: company@tcomuse.test, nickname: 포근상점, role: COMPANY, password: "${TEST_ACCOUNT_PASSWORD:}" }
+      - { email: admin@tcomuse.test, nickname: 운영자, role: ADMIN, password: "${TEST_ADMIN_PASSWORD:}" }
