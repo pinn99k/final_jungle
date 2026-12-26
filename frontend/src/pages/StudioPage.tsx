@@ -19,8 +19,9 @@ export function StudioPage() {
     <>
       <PageTitle>내 방송</PageTitle>
       {member?.role === "COMPANY" && (
-        <div className="mb-4">
-          <LinkButton to="/studio/new">방송 예약하기</LinkButton>
+        <div className="mb-4 flex flex-wrap gap-2">
+          <LinkButton to="/studio/live">지금 방송하기</LinkButton>
+          <LinkButton to="/studio/new">쇼호스트에게 맡기기</LinkButton>
         </div>
       )}
       <MyBroadcasts />
@@ -57,18 +58,17 @@ function MyBroadcasts() {
   if (broadcasts.length === 0) return <Notice>맡은 방송이 없어요.</Notice>;
   return (
     <ul className="mb-3 grid gap-2">
-      {broadcasts.map(({ id, title, status, scheduledAt, startedAt }) => (
+      {broadcasts.map(({ id, title, status, hostId, startedAt }) => (
         <li key={id}>
-          {/* 켜고 끄는 것은 쇼호스트만 하므로 기업은 시청자 화면으로 간다. */}
+          {/* 켜고 끄는 것은 진행자만 하므로 맡긴 기업은 시청자 화면으로 간다. */}
           <Link
-            to={
-              member.role === "SHOWHOST" ? `/studio/${id}` : `/broadcasts/${id}`
-            }
+            to={member.id === hostId ? `/studio/${id}` : `/broadcasts/${id}`}
             className="block rounded-lg border border-neutral-200 bg-white p-3 wrap-anywhere"
           >
             <b className="block">{title}</b>
             <span className="text-sm text-neutral-600">
-              {STATUS[status]} · {koreanTime(startedAt ?? scheduledAt)}
+              {STATUS[status]}
+              {startedAt && ` · ${koreanTime(startedAt)}`}
             </span>
           </Link>
         </li>

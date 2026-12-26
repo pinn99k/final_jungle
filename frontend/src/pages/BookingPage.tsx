@@ -6,24 +6,44 @@ import type { ApiError } from "../api/client";
 import type { MyProduct } from "../api/products";
 import { hostsQuery, myBroadcastsQuery, myProductsQuery } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
+import { useMember } from "../auth/member";
 import { ProductPicker } from "../studio/ProductPicker";
-import { fromKoreanInput, koreanInput } from "../ui/format";
 import { INPUT } from "../ui/input";
 import { Button, Notice, PageTitle } from "../ui/parts";
 
-/** 기업이 방송을 예약하는 화면. */
-export function BookingPage() {
+/** 기업이 자기 상품으로 직접 방송하는 화면. 고르고 나면 카메라를 확인하고 켜는 화면으로 간다. */
+export function GoLivePage() {
+  const member = useMember();
   return (
     <CompanyOnly>
       <div className="mx-auto max-w-lg">
-        <PageTitle>방송 예약하기</PageTitle>
-        <Booking />
+        <PageTitle>지금 방송하기</PageTitle>
+        {member && <GoLive me={member.id} />}
       </div>
     </CompanyOnly>
   );
 }
 
-const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+function GoLive({ me }: { me: number }) {
+  const products = useQuery(myProductsQuery);
+  if (products.data) return <BookingForm me={me} products={products.data} />;
+  if (products.error) {
+    return <Notice onRetry={products.refetch}>{products.error.message}</Notice>;
+  }
+  return <Notice>불러오는 중</Notice>;
+}
+
+/** 기업이 쇼호스트에게 방송을 맡기는 화면. */
+export function BookingPage() {
+  return (
+    <CompanyOnly>
+      <div className="mx-auto max-w-lg">
+        <PageTitle>쇼호스트에게 맡기기</PageTitle>
+        <Booking />
+      </div>
+    </CompanyOnly>
+  );
+}
 
 function Booking() {
   const hosts = useQuery(hostsQuery);
@@ -43,24 +63,17 @@ function Booking() {
   return <Notice>불러오는 중</Notice>;
 }
 
-function BookingForm({
-  hosts,
-  products,
-}: {
-  hosts: Host[];
-  products: MyProduct[];
-}) {
+/** 직접 켤 때는 자기 번호(me)를, 맡길 때는 고를 쇼호스트(hosts)를 받는다. */
+type FormProps = { products: MyProduct[] } & (
+  { me: number; hosts?: undefined } | { me?: undefined; hosts: Host[] }
+);
+
+function BookingForm({ me, hosts, products }: FormProps) {
   const navigate = useNavigate();
   const queries = useQueryClient();
   const [title, setTitle] = useState("");
-  const [time, setTime] = useState("");
   const [hostId, setHostId] = useState("");
   const [picked, setPicked] = useState<number[]>([]);
-  // 서버와 같이 1년 안만 고르게 한다. 연도를 다섯 자리로 적는 것도 여기서 막힌다.
-  const [[earliest, latest]] = useState(() => {
-    const now = Date.now();
-    return [koreanInput(new Date(now)), koreanInput(new Date(now + YEAR_MS))];
-  });
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<ApiError>();
 
@@ -70,13 +83,14 @@ function BookingForm({
     setError(undefined);
     bookBroadcast({
       title,
-      scheduledAt: fromKoreanInput(time),
-      hostId: Number(hostId),
+      hostId: me ?? Number(hostId),
       productIds: picked,
     }).then(
-      () => {
+      ({ id }) => {
         queries.invalidateQueries({ queryKey: myBroadcastsQuery.queryKey });
-        navigate("/studio");
+        // 뒤로 가기로 돌아와 같은 방송을 또 만들지 않게 이 화면을 기록에서 바꾼다.
+        if (me) navigate(`/studio/${id}`, { replace: true });
+        else navigate("/studio");
       },
       (failure: ApiError) => {
         setError(failure);
@@ -98,36 +112,25 @@ function BookingForm({
           className={INPUT}
         />
       </label>
-      <label className="text-sm font-medium">
-        시각 (한국 시각)
-        <input
-          type="datetime-local"
-          name="scheduledAt"
-          required
-          min={earliest}
-          max={latest}
-          value={time}
-          onChange={(event) => setTime(event.target.value)}
-          className={INPUT}
-        />
-      </label>
-      <label className="text-sm font-medium">
-        쇼호스트
-        <select
-          name="hostId"
-          required
-          value={hostId}
-          onChange={(event) => setHostId(event.target.value)}
-          className={INPUT}
-        >
-          <option value="">고르세요</option>
-          {hosts.map(({ id, nickname }) => (
-            <option key={id} value={id}>
-              {nickname}
-            </option>
-          ))}
-        </select>
-      </label>
+      {hosts && (
+        <label className="text-sm font-medium">
+          쇼호스트
+          <select
+            name="hostId"
+            required
+            value={hostId}
+            onChange={(event) => setHostId(event.target.value)}
+            className={INPUT}
+          >
+            <option value="">고르세요</option>
+            {hosts.map(({ id, nickname }) => (
+              <option key={id} value={id}>
+                {nickname}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <fieldset>
         <legend className="mb-1 text-sm font-medium">
           소개할 상품 (위에 있는 것부터 소개해요)
@@ -144,7 +147,7 @@ function BookingForm({
         </p>
       )}
       <Button type="submit" disabled={sending}>
-        {sending ? "예약하는 중" : "예약하기"}
+        {sending ? "준비하는 중" : me ? "다음: 카메라 확인" : "맡기기"}
       </Button>
     </form>
   );

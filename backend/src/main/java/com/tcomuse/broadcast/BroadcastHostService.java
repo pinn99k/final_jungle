@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class BroadcastHostService {
 
-    // 켜져 있는 것, 곧 할 것, 끝난 것 가운데 최근에 켠 것 순서.
+    // 켜져 있는 것, 시작 전, 끝난 것 순서. 그 안에서는 최근 것이 앞에 온다.
     private static final Comparator<Broadcast> BY_NEED =
             Comparator.comparingInt((Broadcast broadcast) -> order(broadcast.getStatus()))
                     .thenComparingLong(BroadcastHostService::distance)
@@ -131,10 +131,12 @@ class BroadcastHostService {
         };
     }
 
-    /** 예약은 이른 것이, 켰거나 끝난 것은 늦은 것이 앞에 오게 하는 값. */
+    /** 시작 전은 최근에 만든 것이, 켰거나 끝난 것은 최근에 켠 것이 앞에 오게 하는 값. */
     private static long distance(Broadcast broadcast) {
-        return broadcast.getStatus() == BroadcastStatus.SCHEDULED
-                ? broadcast.getScheduledAt().toEpochMilli()
-                : -broadcast.getStartedAt().toEpochMilli();
+        Instant at =
+                broadcast.getStatus() == BroadcastStatus.SCHEDULED
+                        ? broadcast.getCreatedAt()
+                        : broadcast.getStartedAt();
+        return -at.toEpochMilli();
     }
 }

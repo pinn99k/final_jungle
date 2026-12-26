@@ -72,7 +72,8 @@ public class SecurityConfig {
                                 "/api/broadcasts/{id}/ingest",
                                 "/api/broadcasts/{id}/start",
                                 "/api/broadcasts/{id}/end")
-                        .hasRole(Role.SHOWHOST.name())
+                        // 직접 켜는 기업도 있다. 그 방송의 진행자인지는 서비스가 확인한다.
+                        .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
                         // 시연 자료를 읽는 주소. 배포 서버에는 컨트롤러가 없어 404다.
                         .requestMatchers(HttpMethod.GET, "/api/dev/demo")
                         .permitAll()
