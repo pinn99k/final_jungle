@@ -1,0 +1,309 @@
+package com.tcomuse.auth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import jakarta.servlet.http.Cookie;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.test.web.server.LocalManagementPort;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+/** 실제 PostgreSQL과 Redis로 로그인을 확인한다. Docker가 없는 PC에서는 건너뛰고 CI에서 실행한다. */
+@SpringBootTest(
+        webEnvironment = WebEnvironment.RANDOM_PORT,
+        properties = {
+            "management.server.port=0",
+            "TEST_ACCOUNT_PASSWORD=" + AuthIntegrationTest.PASSWORD,
+            "TEST_ADMIN_PASSWORD=" + AuthIntegrationTest.ADMIN_PASSWORD
+        })
+@AutoConfigureMockMvc
+@Testcontainers(disabledWithoutDocker = true)
+class AuthIntegrationTest {
+
+    static final String PASSWORD = "only-for-this-test";
+    static final String ADMIN_PASSWORD = "only-for-admin-test";
+    private static final String BUYER = "buyer@tcomuse.test";
+    private static final String ADMIN = "admin@tcomuse.test";
+
+    @Container @ServiceConnection
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    // 로컬·배포 Redis와 같은 알림 설정 (ADR-0008)
+    @Container
+    @ServiceConnection(name = "redis")
+    static final GenericContainer<?> REDIS =
+            new GenericContainer<>("redis:7-alpine")
+                    .withCommand("redis-server", "--notify-keyspace-events", "Egx")
+                    .withExposedPorts(6379);
+
+    @Autowired private MockMvc mockMvc;
+    @Autowired private TestRestTemplate http;
+    @Autowired private FindByIndexNameSessionRepository<?> sessions;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private PasswordEncoder encoder;
+    @Autowired private TestAccountInitializer testAccounts;
+    @MockitoSpyBean private MemberRepository members;
+    @LocalManagementPort private int managementPort;
+
+    @ParameterizedTest
+    @CsvSource({
+        "buyer@tcomuse.test, BUYER",
+        "company@tcomuse.test, COMPANY",
+        "showhost@tcomuse.test, SHOWHOST",
+        "admin@tcomuse.test, ADMIN"
+    })
+    void 네_역할_모두_로그인하고_내_정보를_본다(String email, String role) throws Exception {
+        Cookie session = session(login(email, passwordOf(email)).andExpect(status().isOk()));
+
+        mockMvc.perform(get("/api/auth/me").cookie(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.email").value(email))
+                .andExpect(jsonPath("$.data.role").value(role))
+                .andExpect(jsonPath("$.data.password").doesNotExist());
+    }
+
+    @Test
+    void 비밀번호가_틀리거나_없는_계정이면_같은_401이다() throws Exception {
+        String wrong = body(login(BUYER, "wrong").andExpect(status().isUnauthorized()));
+        String unknown =
+                body(login("none@tcomuse.test", PASSWORD).andExpect(status().isUnauthorized()));
+
+        assertThat(wrong).contains("\"code\":\"UNAUTHORIZED\"").isEqualTo(unknown);
+    }
+
+    @Test
+    void 이메일은_대소문자를_가리지_않는다() throws Exception {
+        login("Buyer@TCOMUSE.test", PASSWORD)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.email").value(BUYER));
+    }
+
+    @Test
+    void 비밀번호는_해시로_저장한다() {
+        String saved = passwordHash(BUYER);
+
+        assertThat(saved).startsWith("$2").doesNotContain(PASSWORD);
+        assertThat(encoder.matches(PASSWORD, saved)).isTrue();
+    }
+
+    @Test
+    void 테스트_계정은_다시_켜도_늘지_않고_비밀번호만_설정값에_맞춘다() throws Exception {
+        jdbc.update(
+                "UPDATE members SET password_hash = ? WHERE email = ?",
+                encoder.encode("old-password"),
+                "company@tcomuse.test");
+
+        testAccounts.run(null);
+
+        login("company@tcomuse.test", PASSWORD).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM members", Integer.class)).isEqualTo(4);
+    }
+
+    @Test
+    void 다른_테스트_계정의_비밀번호로는_운영자로_로그인할_수_없다() throws Exception {
+        login(ADMIN, PASSWORD).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 비밀번호가_비어_있는_테스트_계정은_만들지_않는다() {
+        String email = "blank@tcomuse.test";
+        var blank = new TestAccountProperties.Account(email, "빈 비밀번호", Role.ADMIN, "");
+
+        new TestAccountInitializer(new TestAccountProperties(List.of(blank)), members, encoder)
+                .run(null);
+
+        assertThat(members.findByEmail(email)).isEmpty();
+    }
+
+    @Test
+    void 마지막_활동_뒤_12시간_동안_로그인이_유지된다() throws Exception {
+        int memberId = JsonPath.read(body(login(BUYER, PASSWORD)), "$.data.id");
+
+        assertThat(sessions.findByPrincipalName(String.valueOf(memberId)).values())
+                .isNotEmpty()
+                .allSatisfy(session ->
+                        assertThat(session.getMaxInactiveInterval())
+                                .isEqualTo(Duration.ofHours(12)));
+    }
+
+    @Test
+    void DB_장애는_비밀번호_오류로_안내하지_않는다() throws Exception {
+        String email = "broken@tcomuse.test";
+        doThrow(new DataAccessResourceFailureException("db down")).when(members).findByEmail(email);
+
+        login(email, PASSWORD)
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.error.code").value("INTERNAL_ERROR"));
+    }
+
+    // 운영자 API가 아직 없어 허용된 요청은 404가 나온다.
+    @ParameterizedTest
+    @CsvSource({
+        "buyer@tcomuse.test, 403, FORBIDDEN",
+        "company@tcomuse.test, 403, FORBIDDEN",
+        "showhost@tcomuse.test, 403, FORBIDDEN",
+        "admin@tcomuse.test, 404, NOT_FOUND"
+    })
+    void 운영자_주소는_운영자만_쓸_수_있다(String email, int status, String code) throws Exception {
+        Cookie session = session(login(email, passwordOf(email)));
+
+        mockMvc.perform(get("/api/admin/anything").cookie(session))
+                .andExpect(status().is(status))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value(code));
+    }
+
+    @Test
+    void 운영자_주소도_로그인하지_않으면_401이다() throws Exception {
+        mockMvc.perform(get("/api/admin/anything"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void 로그인하지_않으면_401이고_세션을_만들지_않는다() throws Exception {
+        mockMvc.perform(get("/api/auth/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"))
+                .andExpect(cookie().doesNotExist("SESSION"))
+                .andExpect(cookie().exists("XSRF-TOKEN"));
+    }
+
+    @Test
+    void 허용_규칙이_없는_주소는_로그인해도_403이다() throws Exception {
+        Cookie session = session(login(BUYER, PASSWORD));
+
+        mockMvc.perform(get("/api/not-opened").cookie(session))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void CSRF_토큰이_없으면_로그인과_로그아웃이_거부된다() throws Exception {
+        Cookie session = session(login(BUYER, PASSWORD));
+
+        mockMvc.perform(post("/api/auth/login").param("email", BUYER).param("password", PASSWORD))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/auth/logout").cookie(session)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/auth/me").cookie(session)).andExpect(status().isOk());
+    }
+
+    @Test
+    void 로그아웃하면_세션이_끝나고_다시_로그인할_수_있다() throws Exception {
+        MockHttpServletResponse loggedIn = login(BUYER, PASSWORD).andReturn().getResponse();
+        Cookie session = loggedIn.getCookie("SESSION");
+        // 로그인하면 CSRF 토큰이 바뀐다. 이전 쿠키 삭제 뒤에 새 쿠키가 오고, 브라우저는 마지막 값을 쓴다.
+        Cookie csrf =
+                Arrays.stream(loggedIn.getCookies())
+                        .filter(cookie -> cookie.getName().equals("XSRF-TOKEN"))
+                        .reduce((before, last) -> last)
+                        .orElseThrow();
+
+        mockMvc.perform(
+                        post("/api/auth/logout")
+                                .cookie(session, csrf)
+                                .header("X-XSRF-TOKEN", csrf.getValue()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        mockMvc.perform(get("/api/auth/me").cookie(session)).andExpect(status().isUnauthorized());
+        login(BUYER, PASSWORD).andExpect(status().isOk());
+    }
+
+    @Test
+    void 회원의_세션을_지우면_바로_로그인이_풀린다() throws Exception {
+        String email = "showhost@tcomuse.test";
+        ResultActions loggedIn = login(email, PASSWORD);
+        Cookie session = session(loggedIn);
+        int memberId = JsonPath.read(body(loggedIn), "$.data.id");
+
+        sessions.findByPrincipalName(String.valueOf(memberId))
+                .keySet()
+                .forEach(sessions::deleteById);
+
+        mockMvc.perform(get("/api/auth/me").cookie(session)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 세션_쿠키는_HttpOnly_Secure_Lax다() throws Exception {
+        String header =
+                login(BUYER, PASSWORD).andReturn().getResponse().getHeaders("Set-Cookie").stream()
+                        .filter(value -> value.startsWith("SESSION="))
+                        .findFirst()
+                        .orElseThrow();
+
+        assertThat(header).contains("HttpOnly", "Secure", "SameSite=Lax");
+    }
+
+    @Test
+    void 배포_상태_확인은_로그인_없이_된다() {
+        var health =
+                http.getForEntity(
+                        "http://localhost:" + managementPort + "/actuator/health", String.class);
+
+        assertThat(health.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(health.getBody()).satisfies(b -> assertThat(b).contains("UP"));
+    }
+
+    private static String passwordOf(String email) {
+        return email.equals(ADMIN) ? ADMIN_PASSWORD : PASSWORD;
+    }
+
+    private String passwordHash(String email) {
+        return jdbc.queryForObject(
+                "SELECT password_hash FROM members WHERE email = ?", String.class, email);
+    }
+
+    private ResultActions login(String email, String password) throws Exception {
+        Cookie csrf =
+                mockMvc.perform(get("/api/health"))
+                        .andReturn()
+                        .getResponse()
+                        .getCookie("XSRF-TOKEN");
+        return mockMvc.perform(
+                post("/api/auth/login")
+                        .param("email", email)
+                        .param("password", password)
+                        .cookie(csrf)
+                        .header("X-XSRF-TOKEN", csrf.getValue()));
+    }
+
+    private static Cookie session(ResultActions result) {
+        return result.andReturn().getResponse().getCookie("SESSION");
+    }
+
+    private static String body(ResultActions result) throws Exception {
+        return result.andReturn().getResponse().getContentAsString();
+    }
+}

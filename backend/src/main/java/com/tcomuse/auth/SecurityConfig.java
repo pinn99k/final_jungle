@@ -1,0 +1,128 @@
+package com.tcomuse.auth;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tcomuse.global.error.ErrorCode;
+import com.tcomuse.global.response.ApiResponse;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationServiceException;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+
+/** 세션 쿠키 인증 (ADR-0008). 기본은 모두 거부하고, 새 API는 여기에 허용 규칙을 추가해야 열린다. */
+@Configuration
+@EnableConfigurationProperties(TestAccountProperties.class)
+public class SecurityConfig {
+
+    private final ObjectMapper objectMapper;
+
+    SecurityConfig(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+    }
+
+    @Bean
+    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        http.authorizeHttpRequests(requests ->
+                requests.dispatcherTypeMatchers(DispatcherType.ERROR)
+                        .permitAll()
+                        // 배포 상태 확인이 로그인 없이 호출한다.
+                        .requestMatchers(EndpointRequest.to("health", "info"))
+                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/health")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/me")
+                        .authenticated()
+                        // 운영자 API는 이 주소 아래에 만든다.
+                        .requestMatchers("/api/admin/**")
+                        .hasRole(Role.ADMIN.name())
+                        .anyRequest()
+                        .denyAll());
+        http.csrf(csrf ->
+                csrf.csrfTokenRepository(csrfTokenRepository())
+                        .csrfTokenRequestHandler(csrfTokenRequestHandler()));
+        // 거부된 비로그인 요청마다 Redis에 세션이 생기지 않게 한다.
+        http.requestCache(AbstractHttpConfigurer::disable);
+        http.formLogin(login ->
+                login.loginProcessingUrl("/api/auth/login")
+                        .usernameParameter("email")
+                        .successHandler((request, response, auth) -> writeMe(response, auth))
+                        .failureHandler((request, response, e) -> writeLoginFailure(response, e)));
+        http.logout(logout ->
+                logout.logoutUrl("/api/auth/logout")
+                        .logoutSuccessHandler((request, response, auth) ->
+                                write(response, HttpStatus.OK, ApiResponse.ok())));
+        http.exceptionHandling(errors ->
+                errors.authenticationEntryPoint((request, response, e) ->
+                                writeError(response, ErrorCode.UNAUTHORIZED))
+                        .accessDeniedHandler((request, response, e) ->
+                                writeError(response, ErrorCode.FORBIDDEN)));
+        return http.build();
+    }
+
+    @Bean
+    PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    // 프론트가 XSRF-TOKEN 쿠키를 읽어 X-XSRF-TOKEN 헤더로 돌려보낸다.
+    private static CookieCsrfTokenRepository csrfTokenRepository() {
+        CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        repository.setCookieCustomizer(cookie -> cookie.secure(true).sameSite("Lax"));
+        return repository;
+    }
+
+    // 이름을 null로 두면 토큰을 미루지 않고 바로 만들어, 첫 조회 응답부터 쿠키가 내려간다.
+    private static CsrfTokenRequestAttributeHandler csrfTokenRequestHandler() {
+        CsrfTokenRequestAttributeHandler handler = new CsrfTokenRequestAttributeHandler();
+        handler.setCsrfRequestAttributeName(null);
+        return handler;
+    }
+
+    private void writeMe(HttpServletResponse response, Authentication auth) throws IOException {
+        LoginMember member = (LoginMember) auth.getPrincipal();
+        write(response, HttpStatus.OK, ApiResponse.ok(MemberResponse.from(member)));
+    }
+
+    private void writeLoginFailure(HttpServletResponse response, AuthenticationException e)
+            throws IOException {
+        // DB 장애를 비밀번호 오류로 안내하지 않는다. 원인 로그는 Spring Security가 남긴다.
+        if (e instanceof AuthenticationServiceException) {
+            writeError(response, ErrorCode.INTERNAL_ERROR);
+            return;
+        }
+        writeError(response, ErrorCode.UNAUTHORIZED, "이메일 또는 비밀번호가 맞지 않습니다.");
+    }
+
+    private void writeError(HttpServletResponse response, ErrorCode code) throws IOException {
+        writeError(response, code, code.defaultMessage());
+    }
+
+    private void writeError(HttpServletResponse response, ErrorCode code, String message)
+            throws IOException {
+        write(response, code.status(), ApiResponse.error(code.name(), message));
+    }
+
+    private void write(HttpServletResponse response, HttpStatus status, ApiResponse<?> body)
+            throws IOException {
+        response.setStatus(status.value());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        objectMapper.writeValue(response.getWriter(), body);
+    }
+}
