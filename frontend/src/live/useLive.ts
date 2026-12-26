@@ -1,0 +1,63 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { type Connection, type News, openRealtime } from "./realtime";
+
+type Handler = (data: unknown) => void;
+
+export type Live = {
+  connection: Connection;
+  /**
+   * 듣기를 시작한 횟수. 처음 이어졌을 때와 끊겼다 다시 이어졌을 때 1씩 커진다. useLoad의 again에 넣으면 그때마다 다시
+   * 읽어 놓친 것이 없다.
+   */
+  listening: number;
+  subscribe: (type: string, handler: Handler) => () => void;
+};
+
+/** 방송 화면 하나에 웹소켓 하나. 방송 화면이 한 번만 부르고, 영상·상품·채팅 자리가 나눠 쓴다. */
+export function useLive(broadcastId: number): Live {
+  const [connection, setConnection] = useState<Connection>("connecting");
+  const [listening, setListening] = useState(0);
+  const handlers = useRef(new Map<string, Set<Handler>>());
+
+  useEffect(
+    () =>
+      openRealtime(broadcastId, {
+        onNews: ({ type, data }: News) =>
+          handlers.current.get(type)?.forEach((handler) => handler(data)),
+        onChange: setConnection,
+        onListening: () => setListening((count) => count + 1),
+      }),
+    [broadcastId],
+  );
+
+  const subscribe = useCallback((type: string, handler: Handler) => {
+    const all = handlers.current;
+    const same = all.get(type) ?? new Set();
+    all.set(type, same.add(handler));
+    return () => {
+      same.delete(handler);
+    };
+  }, []);
+
+  return { connection, listening, subscribe };
+}
+
+/**
+ * 한 종류의 소식을 듣는다. 예: useNews<Chat>(live, "CHAT_MESSAGE", add)
+ *
+ * 같은 소식이 두 번 오거나 거꾸로 올 수 있다. 버리는 기준은 docs/api.md 6장에 있다.
+ */
+export function useNews<T>(
+  { subscribe }: Live,
+  type: string,
+  onNews: (data: T) => void,
+) {
+  const latest = useRef(onNews);
+  useEffect(() => {
+    latest.current = onNews;
+  });
+  useEffect(
+    () => subscribe(type, (data) => latest.current(data as T)),
+    [subscribe, type],
+  );
+}

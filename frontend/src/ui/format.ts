@@ -1,0 +1,25 @@
+const WON = new Intl.NumberFormat("ko-KR");
+const KST = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  month: "long",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+/** 90000 → "90,000원" */
+export const won = (amount: number) => `${WON.format(amount)}원`;
+
+/** 보는 사람이 어디에 있든 한국 시각으로. "12월 26일 오후 8:00" */
+export const koreanTime = (iso: string) => KST.format(new Date(iso));
+
+/** 방송을 시작한 뒤 지난 시간. 200000 → "3:20" */
+export function elapsed(offsetMs: number) {
+  const seconds = Math.floor(offsetMs / 1000);
+  const two = (value: number) => String(value).padStart(2, "0");
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  return hours > 0
+    ? `${hours}:${two(minutes)}:${two(seconds % 60)}`
+    : `${minutes}:${two(seconds % 60)}`;
+}

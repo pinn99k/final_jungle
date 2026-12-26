@@ -64,6 +64,10 @@ services:
     container_name: tcomuse-frontend
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:80"
+    volumes:
+      - ./nginx/local.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - backend
 
   # ADR-0005 경계: ai-engine은 PostgreSQL에 직접 접속하지 않는다 (Redis만 연동)
   ai-engine:
