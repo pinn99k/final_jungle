@@ -41,7 +41,7 @@ class SearchTest {
     }
 
     @Test
-    @DisplayName("T-60 맞는 방송을 크게 주고, 아래에 많이 맞는 상품부터 이유와 함께 준다")
+    @DisplayName("T-63 맞는 방송을 크게 주고, 아래에 많이 맞는 상품부터 이유와 함께 준다")
     void findsBroadcastAndProducts() {
         Product both = fixtures.searchable("텐트", "검은색", 90_000, 1, "가벼운", "캠핑용");
         Product one = fixtures.searchable("텐트", "검은색", 80_000, 1, "캠핑용");
@@ -62,7 +62,7 @@ class SearchTest {
     }
 
     @Test
-    @DisplayName("T-61 가격을 넘거나 빼 달라고 한 상품은 나오지 않는다")
+    @DisplayName("T-64 가격을 넘거나 빼 달라고 한 상품은 나오지 않는다")
     void filtersByPriceAndNegation() {
         Product cheap = fixtures.searchable("랜턴", "빨간색", 50_000, 1);
         Product expensive = fixtures.searchable("랜턴", "파란색", 50_001, 1);
@@ -74,7 +74,7 @@ class SearchTest {
     }
 
     @Test
-    @DisplayName("T-63 방송이 없거나, 끝났거나, 품절이거나, 말한 것과 다르면 목록만 준다")
+    @DisplayName("T-66 방송이 없거나, 끝났거나, 품절이거나, 말한 것과 다르면 목록만 준다")
     void noBroadcastToPlay() {
         Product soldOut = fixtures.searchable("침낭", null, 10_000, 0, "두꺼운");
         fixtures.liveBroadcast(Instant.now(), soldOut);
@@ -103,7 +103,7 @@ class SearchTest {
     }
 
     @Test
-    @DisplayName("T-63 색이나 가격이 맞는 것이 없으면 같은 종류를 비슷한 것으로 주고, 방송은 틀지 않는다")
+    @DisplayName("T-66 색이나 가격이 맞는 것이 없으면 같은 종류를 비슷한 것으로 주고, 방송은 틀지 않는다")
     void relaxesToSameKind() {
         Product bicycle = fixtures.searchable("자전거", "흰색", 300_000, 1);
         fixtures.liveBroadcast(Instant.now(), bicycle);
@@ -117,7 +117,7 @@ class SearchTest {
     }
 
     @Test
-    @DisplayName("T-64 똑같이 맞으면 최근 5분에 채팅이 많은 방송을 튼다")
+    @DisplayName("T-67 똑같이 맞으면 최근 5분에 채팅이 많은 방송을 튼다")
     void picksBusyBroadcast() {
         Broadcast busy =
                 fixtures.liveBroadcast(
@@ -139,7 +139,7 @@ class SearchTest {
     }
 
     @Test
-    @DisplayName("T-62 모르는 말이 남으면 비슷한 것이라고 알리고 방송을 틀지 않는다. 상품 이름에 있는 말이면 찾는다")
+    @DisplayName("T-65 모르는 말이 남으면 비슷한 것이라고 알리고 방송을 틀지 않는다. 상품 이름에 있는 말이면 찾는다")
     void unknownWords() {
         Product product = fixtures.searchable("낚싯대", null, 1_000, 1);
         fixtures.liveBroadcast(Instant.now(), product);
@@ -158,7 +158,7 @@ class SearchTest {
     }
 
     @Test
-    @DisplayName("T-62 사전에서 끈 말은 상품에 달려 있어도 찾지 못한다")
+    @DisplayName("T-65 사전에서 끈 말은 상품에 달려 있어도 찾지 못한다")
     void disabledWord() {
         fixtures.searchable("라켓", null, 1_000, 1, "쓰레기태그");
         assertThat(search("쓰레기태그").path("match").asText()).isEqualTo("EXACT");
@@ -174,7 +174,7 @@ class SearchTest {
     }
 
     @Test
-    @DisplayName("T-62 찾는 말이 비었거나 100자를 넘으면 400이고, 이상한 글자에도 멈추지 않는다")
+    @DisplayName("T-65 찾는 말이 비었거나 100자를 넘으면 400이고, 이상한 글자에도 멈추지 않는다")
     void rejectsWrongSentence() {
         assertThat(ask("").status()).isEqualTo(400);
         assertThat(ask("   ").status()).isEqualTo(400);
@@ -186,7 +186,7 @@ class SearchTest {
     }
 
     @Test
-    @DisplayName("T-67 찾은 문장과 처음 고른 방송을 남긴다")
+    @DisplayName("T-70 찾은 문장과 처음 고른 방송을 남긴다")
     void logsSearch() {
         Product product = fixtures.searchable("아이스박스", null, 1_000, 1);
         Broadcast live = fixtures.liveBroadcast(Instant.now(), product);

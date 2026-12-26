@@ -117,7 +117,7 @@ class ProductUploadTest {
     }
 
     @Test
-    @DisplayName("T-69 종류와 색은 목록에서 고르고, 같은 뜻의 태그는 한 가지로 저장한다")
+    @DisplayName("T-72 종류와 색은 목록에서 고르고, 같은 뜻의 태그는 한 가지로 저장한다")
     void savesSearchFields() {
         JsonNode choices = company.get("/api/products/choices").data();
         long padding =
@@ -158,7 +158,7 @@ class ProductUploadTest {
     }
 
     @Test
-    @DisplayName("T-69 처음 보는 태그는 기업 세 곳이 써야 사전에 오른다")
+    @DisplayName("T-72 처음 보는 태그는 기업 세 곳이 써야 사전에 오른다")
     void learnsTagFromThreeCompanies() {
         Map<String, Object> product = product();
         product.put("tags", List.of("꿀잠템"));
@@ -174,7 +174,7 @@ class ProductUploadTest {
     }
 
     @Test
-    @DisplayName("T-69 고를 목록은 기업만 본다")
+    @DisplayName("T-72 고를 목록은 기업만 본다")
     void onlyCompanyReadsChoices() {
         for (Role role : List.of(Role.BUYER, Role.SHOWHOST, Role.ADMIN)) {
             Browser other = Browser.as(port, fixtures.member(role));

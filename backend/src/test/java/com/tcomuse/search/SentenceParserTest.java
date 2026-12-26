@@ -20,7 +20,7 @@ class SentenceParserTest {
     @Autowired private JdbcClient jdbc;
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("T-60 문장에서 종류, 색, 태그를 알아듣는다")
+    @DisplayName("T-63 문장에서 종류, 색, 태그를 알아듣는다")
     @CsvSource({
         "검정경량패딩, 패딩, 검은색, 얇은",
         "검정 경량 패딩, 패딩, 검은색, 얇은",
@@ -45,7 +45,7 @@ class SentenceParserTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("T-62 다른 말의 일부를 그 상품으로 알아듣지 않는다")
+    @DisplayName("T-65 다른 말의 일부를 그 상품으로 알아듣지 않는다")
     @CsvSource({"니트릴장갑, 고무장갑", "구두약, 구두약", "블랙박스, 블랙박스", "휴지, 휴지", "만두, 만두", "가방끈, ''", "컵홀더, ''"})
     void doesNotCutWords(String sentence, String kind) {
         Understood read = read(sentence);
@@ -56,7 +56,7 @@ class SentenceParserTest {
     }
 
     @Test
-    @DisplayName("T-61 빼 달라는 말을 원하는 것으로 알아듣지 않는다")
+    @DisplayName("T-64 빼 달라는 말을 원하는 것으로 알아듣지 않는다")
     void understandsNegation() {
         Understood coat = read("빨간색도 검정도 말고 코트");
         assertThat(coat.notColors()).containsExactly("빨간색", "검은색");
@@ -72,7 +72,7 @@ class SentenceParserTest {
     }
 
     @Test
-    @DisplayName("T-60 겹치는 말은 함께 쓴 말로 앞에 놓을 뜻을 고르고, 다른 뜻도 남긴다")
+    @DisplayName("T-63 겹치는 말은 함께 쓴 말로 앞에 놓을 뜻을 고르고, 다른 뜻도 남긴다")
     void votesForDomain() {
         Understood alone = read("쿠션");
         Understood moist = read("촉촉한 쿠션");
@@ -84,7 +84,7 @@ class SentenceParserTest {
     }
 
     @Test
-    @DisplayName("T-62 뜻을 알 수 없는 글도 오류 없이 모르는 말로 남긴다")
+    @DisplayName("T-65 뜻을 알 수 없는 글도 오류 없이 모르는 말로 남긴다")
     void survivesNonsense() {
         assertThat(read("asdf").unknown()).containsExactly("asdf");
         for (String text : List.of("!!!", "ㅋㅋㅋ", "%_'\\", "말고", "🧥", "가".repeat(100))) {

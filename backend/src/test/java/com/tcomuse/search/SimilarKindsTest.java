@@ -92,7 +92,7 @@ class SimilarKindsTest {
     }
 
     @Test
-    @DisplayName("T-65 사전에 없는 말은 비슷한 종류로 찾고, 얼마나 비슷한지에 따라 방송을 튼다")
+    @DisplayName("T-68 사전에 없는 말은 비슷한 종류로 찾고, 얼마나 비슷한지에 따라 방송을 튼다")
     void findsSimilarKind() {
         Product umbrella = fixtures.searchable("우산", null, 10_000, 1);
         fixtures.liveBroadcast(java.time.Instant.now(), umbrella);
@@ -118,7 +118,7 @@ class SimilarKindsTest {
     }
 
     @Test
-    @DisplayName("T-65 새로 넣은 말과 모델이 바뀐 말의 임베딩만 다시 만든다")
+    @DisplayName("T-68 새로 넣은 말과 모델이 바뀐 말의 임베딩만 다시 만든다")
     void fillsOnlyMissing() {
         similarKinds.fillAndLoad();
         assertThat(asked).as("빈 요청으로 모델 이름만 묻는다").containsExactly(List.of());
@@ -147,7 +147,7 @@ class SimilarKindsTest {
     }
 
     @Test
-    @DisplayName("T-66 ai-engine이 늦거나 꺼지거나 모델이 달라도 태그로 찾기는 된다")
+    @DisplayName("T-69 ai-engine이 늦거나 꺼지거나 모델이 달라도 태그로 찾기는 된다")
     void worksWithoutAiEngine() {
         Product umbrella = fixtures.searchable("우산", null, 10_000, 1, "휴대용");
 

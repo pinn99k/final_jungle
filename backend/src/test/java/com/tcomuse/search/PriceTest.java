@@ -9,7 +9,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 class PriceTest {
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("T-61 가격을 숫자와 한글로 알아듣는다")
+    @DisplayName("T-64 가격을 숫자와 한글로 알아듣는다")
     @CsvSource(
             nullValues = "-",
             value = {
@@ -34,7 +34,7 @@ class PriceTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("T-61 가격이 아닌 숫자와 말은 건드리지 않는다")
+    @DisplayName("T-64 가격이 아닌 숫자와 말은 건드리지 않는다")
     @CsvSource({"만두", "2인용 소파", "15인치 노트북", "신발 270", "천 가방", "가디건만 보여줘"})
     void leaves(String text) {
         Price.Found found = Price.takeFrom(text);
