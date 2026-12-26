@@ -50,6 +50,13 @@ public class Broadcast {
         return Math.max(0, Duration.between(startedAt, now).toMillis());
     }
 
+    /** 방송 중일 때만 되는 일 앞에서 부른다. */
+    public void requireLive() {
+        if (status != BroadcastStatus.LIVE) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "방송 중이 아닙니다.");
+        }
+    }
+
     public Long getId() {
         return id;
     }

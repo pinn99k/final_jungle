@@ -1,0 +1,185 @@
+package com.tcomuse.chat;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.tcomuse.auth.Role;
+import com.tcomuse.broadcast.Broadcast;
+import com.tcomuse.support.Browser;
+import com.tcomuse.support.Fixtures;
+import com.tcomuse.support.IntegrationTest;
+import com.tcomuse.support.LiveSocket;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/** 두 화면을 실제로 이어, 한 사람이 쓴 글이 누구에게 어떻게 뜨는지 본다. */
+@IntegrationTest
+class ChatTest {
+
+    @LocalServerPort private int port;
+    @Autowired private Fixtures fixtures;
+    @Autowired private JdbcClient jdbc;
+
+    private Browser buyer;
+    private Broadcast broadcast;
+
+    @BeforeEach
+    void setUp() {
+        buyer = Browser.as(port, fixtures.member(Role.BUYER));
+        broadcast = live();
+    }
+
+    @Test
+    @DisplayName("T-08 채팅은 그 방송을 보는 모두에게 뜨고, 다른 방송에는 섞이지 않는다")
+    void reachesOnlyThatBroadcast() throws Exception {
+        Broadcast other = live();
+        LiveSocket writer = buyer.connect();
+        var mine = writer.listenBroadcast(broadcast.getId());
+        var visitor = Browser.visit(port).connect().listenBroadcast(broadcast.getId());
+        var elsewhere = Browser.visit(port).connect().listenBroadcast(other.getId());
+
+        writer.send(chat(broadcast), message(UUID.randomUUID(), "  세탁기 돌려도 돼요?  "));
+
+        for (var inbox : List.of(mine, visitor)) {
+            JsonNode news = LiveSocket.next(inbox);
+            assertThat(news.path("type").asText()).isEqualTo("CHAT_MESSAGE");
+            assertThat(news.at("/data/body").asText()).isEqualTo("세탁기 돌려도 돼요?");
+            assertThat(news.at("/data/nickname").asText()).isEqualTo("시험 회원");
+            assertThat(news.at("/data/offsetMs").asLong()).isBetween(200_000L, 260_000L);
+        }
+        assertThat(elsewhere.poll(300, TimeUnit.MILLISECONDS)).isNull();
+        assertThat(bodies(broadcast)).containsExactly("세탁기 돌려도 돼요?");
+        assertThat(bodies(other)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-08 나중에 들어온 사람은 최근 50개를 오래된 글부터 읽는다")
+    void latecomerReadsRecent() {
+        LiveSocket writer = buyer.connect();
+        var inbox = writer.listenBroadcast(broadcast.getId());
+        for (int i = 1; i <= 51; i++) {
+            writer.send(chat(broadcast), message(UUID.randomUUID(), "글 " + i));
+            LiveSocket.next(inbox);
+        }
+
+        assertThat(bodies(broadcast)).hasSize(50).startsWith("글 2").endsWith("글 51");
+        assertThat(Browser.visit(port).get("/api/broadcasts/999999999/chats").status())
+                .isEqualTo(404);
+    }
+
+    @Test
+    @DisplayName("T-09 같은 번호로 다시 보내면 글은 하나만 남고, 올라갔다는 소식은 다시 온다")
+    void resend() {
+        LiveSocket writer = buyer.connect();
+        var inbox = writer.listenBroadcast(broadcast.getId());
+        UUID clientId = UUID.randomUUID();
+
+        writer.send(chat(broadcast), message(clientId, "하나"));
+        writer.send(chat(broadcast), message(clientId, "하나"));
+
+        long first = LiveSocket.next(inbox).at("/data/id").asLong();
+        assertThat(LiveSocket.next(inbox).at("/data/id").asLong()).isEqualTo(first);
+        assertThat(bodies(broadcast)).containsExactly("하나");
+    }
+
+    @Test
+    @DisplayName("T-09 다른 방송에 쓴 글의 번호를 다시 쓰면 어디에도 뜨지 않는다")
+    void sameNumberInAnotherBroadcast() throws Exception {
+        Broadcast other = live();
+        LiveSocket writer = buyer.connect();
+        var notices = writer.listen("/user/queue/notices");
+        var here = writer.listenBroadcast(broadcast.getId());
+        var elsewhere = writer.listenBroadcast(other.getId());
+        UUID clientId = UUID.randomUUID();
+
+        writer.send(chat(broadcast), message(clientId, "이 방송에만"));
+        LiveSocket.next(here);
+        writer.send(chat(other), message(clientId, "이 방송에만"));
+
+        assertThat(code(LiveSocket.next(notices))).isEqualTo("IDEMPOTENCY_KEY_REUSED");
+        assertThat(elsewhere.poll(300, TimeUnit.MILLISECONDS)).isNull();
+    }
+
+    @Test
+    @DisplayName("T-10 올라가지 않은 글은 쓴 사람에게만 까닭을 알린다")
+    void rejected() throws Exception {
+        LiveSocket writer = buyer.connect();
+        var notices = writer.listen("/user/queue/notices");
+        var others =
+                Browser.as(port, fixtures.member(Role.BUYER))
+                        .connect()
+                        .listen("/user/queue/notices");
+        UUID clientId = UUID.randomUUID();
+
+        writer.send(chat(broadcast), message(clientId, "   "));
+        JsonNode blank = LiveSocket.next(notices);
+        assertThat(blank.path("type").asText()).isEqualTo("CHAT_REJECTED");
+        assertThat(blank.at("/data/clientId").asText()).isEqualTo(clientId.toString());
+        assertThat(code(blank)).isEqualTo("VALIDATION_ERROR");
+
+        writer.send(chat(broadcast), message(clientId, "가".repeat(201)));
+        assertThat(code(LiveSocket.next(notices))).isEqualTo("VALIDATION_ERROR");
+
+        end(broadcast);
+        writer.send(chat(broadcast), message(clientId, "끝난 뒤"));
+        assertThat(code(LiveSocket.next(notices))).isEqualTo("INVALID_STATE");
+
+        assertThat(others.poll(300, TimeUnit.MILLISECONDS)).isNull();
+        assertThat(bodies(broadcast)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-10 로그인하지 않으면 읽기만 하고 쓰지 못한다")
+    void visitorCannotWrite() throws Exception {
+        LiveSocket visitor = Browser.visit(port).connect();
+        visitor.listenBroadcast(broadcast.getId());
+
+        visitor.send(chat(broadcast), message(UUID.randomUUID(), "안녕하세요"));
+
+        assertThat(visitor.rejection.get(5, TimeUnit.SECONDS)).isEqualTo("UNAUTHORIZED");
+        assertThat(bodies(broadcast)).isEmpty();
+    }
+
+    private Broadcast live() {
+        return fixtures.liveBroadcast(Instant.now().minusSeconds(200));
+    }
+
+    // 방송 끝내기는 플로우 1이 만든다. 그때까지 표를 직접 바꾼다.
+    private void end(Broadcast target) {
+        jdbc.sql(
+                        """
+                        UPDATE broadcasts SET status = 'ENDED', ended_at = now(), end_reason = 'HOST'
+                        WHERE id = :id
+                        """)
+                .param("id", target.getId())
+                .update();
+    }
+
+    private List<String> bodies(Broadcast target) {
+        return Browser.visit(port)
+                .get("/api/broadcasts/" + target.getId() + "/chats")
+                .data()
+                .findValuesAsText("body");
+    }
+
+    private static String code(JsonNode notice) {
+        return notice.at("/data/code").asText();
+    }
+
+    private static String chat(Broadcast target) {
+        return "/pub/broadcasts/" + target.getId() + "/chat";
+    }
+
+    private static Map<String, Object> message(UUID clientId, String body) {
+        return Map.of("clientId", clientId, "body", body);
+    }
+}
