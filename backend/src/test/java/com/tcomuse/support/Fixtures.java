@@ -74,6 +74,24 @@ public class Fixtures {
         return new Product(id, optionId, price, companyId);
     }
 
+    /** 아직 켜지 않은 방송. */
+    public Broadcast scheduledBroadcast(long companyId, long hostId, Instant scheduledAt) {
+        long id =
+                jdbc.sql(
+                                """
+                                INSERT INTO broadcasts
+                                    (title, company_id, host_id, status, scheduled_at, created_at)
+                                VALUES ('시험 방송', :company, :host, 'SCHEDULED', :at, now())
+                                RETURNING id
+                                """)
+                        .param("company", companyId)
+                        .param("host", hostId)
+                        .param("at", Timestamp.from(scheduledAt))
+                        .query(Long.class)
+                        .single();
+        return broadcasts.findById(id).orElseThrow();
+    }
+
     /** {@code startedAt}에 켜져 지금 방송 중인 방송. 담은 순서가 소개할 순서다. */
     public Broadcast liveBroadcast(Instant startedAt, Product... products) {
         long companyId = products.length == 0 ? member(Role.COMPANY) : products[0].companyId();

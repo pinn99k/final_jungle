@@ -24,8 +24,11 @@
 | `GET /stt-health` | AI 엔진 | `{"status":"ok","service":"ai-engine"}` | 로드밸런서, 배포 확인 |
 | `POST /api/auth/login`, `POST /api/auth/logout` | 백엔드 | 3장 | 로그인 화면 |
 | `GET /api/auth/me` | 백엔드 | 3장 | 모든 화면 |
+| `GET /api/broadcasts` | 백엔드 | 4장 | 첫 화면 |
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면의 채팅 |
+| `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면 |
+| `POST /api/broadcasts/{id}/start`, `/end` | 백엔드 | 4장 | 방송 진행 화면 |
 | `/ws` | 백엔드 | 6장 | 방송 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다 |
 
@@ -101,15 +104,18 @@
 
 ## 4. 방송
 
-### GET /api/broadcasts : 방송 중인 방송 목록 (R-105) · 초안 (플로우 1)
+### GET /api/broadcasts : 방송 중인 방송 목록 (R-105) · 됨
 - 누가: 누구나
 - 성공: 200 `[{"id": 1, "title": "겨울 방송", "hostNickname": "수아", "startedAt": "2026-12-26T11:00:00Z", "product": {"name": "패딩", "imageUrl": "...", "price": 90000}}]`
 - 시작 전이거나 끝난 방송은 나오지 않는다. 최근에 켠 방송이 앞에 온다
-- `product`는 지금 소개하는 상품이다. 아직 없으면 목록의 첫 상품이다
+- `product`는 지금 소개하는 상품이다. 아직 없으면 목록의 첫 상품이고, 담은 상품이 없으면 `null`이다
+- 첫 화면은 열려 있는 동안 10초마다 다시 읽는다
 
-### GET /api/broadcasts/mine : 내가 맡은 방송 목록 (R-601, R-702) · 초안 (플로우 1)
+### GET /api/broadcasts/mine : 내가 맡은 방송 목록 (R-601, R-702) · 됨
 - 누가: 쇼호스트와 기업. 쇼호스트는 자기가 진행하는 방송, 기업은 자기가 맡긴 방송이 나온다
 - 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "scheduledAt": "2026-12-26T11:00:00Z", "startedAt": null}]`. 시작 전과 끝난 방송도 나온다
+- 켜져 있는 것, 시작 전, 끝난 것 순서다. 시작 전은 곧 할 것이, 끝난 것은 최근에 켠 것이 앞에 온다
+- 실패: 401 로그인하지 않았을 때, 403 소비자나 운영자일 때
 
 ### GET /api/broadcasts/{id} : 방송 화면 열기 (R-703, R-705) · 일부 됨
 - 누가: 누구나. 끝난 방송과 시작 전인 방송도 열린다
@@ -136,10 +142,10 @@
 - 성공: 200 `null`. 같은 번호로 다시 와도 한 번만 센다
 - 실패: 409 `INVALID_STATE` 방송 중이 아닐 때
 
-### POST /api/broadcasts/{id}/start : 방송 켜기 (R-702) · 초안 (플로우 1)
+### POST /api/broadcasts/{id}/start : 방송 켜기 (R-702) · 됨
 - 누가: 이 방송을 맡은 쇼호스트
 - 성공: 200 `{"status": "LIVE", "startedAt": "..."}`. 이미 켜져 있으면 처음 켠 때를 준다
-- 실패: 404 맡지 않은 방송, 409 `INVALID_STATE` 끝난 방송
+- 실패: 401, 403 쇼호스트가 아닐 때, 404 맡지 않은 방송, 409 `INVALID_STATE` 끝난 방송
 
 ### POST /api/broadcasts/{id}/current-product : 소개하는 상품 바꾸기 (R-304, R-004) · 초안 (플로우 7)
 - 누가: 이 방송을 맡은 쇼호스트
@@ -147,10 +153,10 @@
 - 성공: 200 `{"productId": 2, "eventId": 57, "offsetMs": 200000}`. 이미 소개하는 상품이면 새로 남기지 않는다
 - 실패: 404 맡지 않은 방송이거나 이 방송에 없는 상품, 409 `INVALID_STATE` 방송 중이 아닐 때
 
-### POST /api/broadcasts/{id}/end : 방송 끝내기 (R-702) · 초안 (플로우 1)
+### POST /api/broadcasts/{id}/end : 방송 끝내기 (R-702) · 됨
 - 누가: 이 방송을 맡은 쇼호스트
-- 성공: 200 `{"status": "ENDED", "endedAt": "...", "endReason": "HOST"}`. 이미 끝났으면 처음 끝난 때를 준다
-- 실패: 404 맡지 않은 방송, 409 `INVALID_STATE` 켠 적 없는 방송
+- 성공: 200 `{"status": "ENDED", "endedAt": "...", "endReason": "HOST"}`. 이미 끝났으면 처음 끝난 때를 준다. 보던 모두에게 `BROADCAST_ENDED`가 한 번 간다
+- 실패: 401, 403 쇼호스트가 아닐 때, 404 맡지 않은 방송, 409 `INVALID_STATE` 켠 적 없는 방송
 
 ### GET /api/broadcasts/{id}/chats : 채팅 읽기 (R-704) · 됨
 - 누가: 누구나. 끝난 방송의 채팅도 읽는다
@@ -194,7 +200,7 @@
 {"type": "PRODUCT_CHANGED", "broadcastId": 1, "data": {"productId": 2, "eventId": 57, "offsetMs": 200000}}
 ```
 
-지금 보내는 소식은 `CHAT_MESSAGE`와 `CHAT_REJECTED`이고 나머지는 초안이다. 새 소식은 이 표에 한 줄을 더하고, 서버에서는 `RealtimePublisher`로만 보낸다.
+지금 보내는 것은 `BROADCAST_ENDED`, `CHAT_MESSAGE`, `CHAT_REJECTED`이고 나머지는 초안이다. 새 소식은 이 표에 한 줄을 더하고, 서버에서는 `RealtimePublisher`로만 보낸다.
 
 | `type` | 언제 | 누구에게 | `data` | 만들 플로우 |
 |---|---|---|---|---|

@@ -39,7 +39,7 @@ class ChatTest {
     }
 
     @Test
-    @DisplayName("T-17 채팅은 그 방송을 보는 모두에게 뜨고, 다른 방송에는 섞이지 않는다")
+    @DisplayName("T-23 채팅은 그 방송을 보는 모두에게 뜨고, 다른 방송에는 섞이지 않는다")
     void reachesOnlyThatBroadcast() throws Exception {
         Broadcast other = live();
         LiveSocket writer = buyer.connect();
@@ -62,7 +62,7 @@ class ChatTest {
     }
 
     @Test
-    @DisplayName("T-17 나중에 들어온 사람은 최근 50개를 오래된 글부터 읽는다")
+    @DisplayName("T-23 나중에 들어온 사람은 최근 50개를 오래된 글부터 읽는다")
     void latecomerReadsRecent() {
         LiveSocket writer = buyer.connect();
         var inbox = writer.listenBroadcast(broadcast.getId());
@@ -77,7 +77,7 @@ class ChatTest {
     }
 
     @Test
-    @DisplayName("T-18 같은 번호로 다시 보내면 글은 하나만 남고, 올라갔다는 소식은 다시 온다")
+    @DisplayName("T-24 같은 번호로 다시 보내면 글은 하나만 남고, 올라갔다는 소식은 다시 온다")
     void resend() {
         LiveSocket writer = buyer.connect();
         var inbox = writer.listenBroadcast(broadcast.getId());
@@ -92,7 +92,7 @@ class ChatTest {
     }
 
     @Test
-    @DisplayName("T-18 다른 방송에 쓴 글의 번호를 다시 쓰면 어디에도 뜨지 않는다")
+    @DisplayName("T-24 다른 방송에 쓴 글의 번호를 다시 쓰면 어디에도 뜨지 않는다")
     void sameNumberInAnotherBroadcast() throws Exception {
         Broadcast other = live();
         LiveSocket writer = buyer.connect();
@@ -110,7 +110,7 @@ class ChatTest {
     }
 
     @Test
-    @DisplayName("T-19 올라가지 않은 글은 쓴 사람에게만 까닭을 알린다")
+    @DisplayName("T-25 올라가지 않은 글은 쓴 사람에게만 까닭을 알린다")
     void rejected() throws Exception {
         LiveSocket writer = buyer.connect();
         var notices = writer.listen("/user/queue/notices");
@@ -138,7 +138,7 @@ class ChatTest {
     }
 
     @Test
-    @DisplayName("T-19 로그인하지 않으면 읽기만 하고 쓰지 못한다")
+    @DisplayName("T-25 로그인하지 않으면 읽기만 하고 쓰지 못한다")
     void visitorCannotWrite() throws Exception {
         LiveSocket visitor = Browser.visit(port).connect();
         visitor.listenBroadcast(broadcast.getId());
@@ -153,7 +153,7 @@ class ChatTest {
         return fixtures.liveBroadcast(Instant.now().minusSeconds(200));
     }
 
-    // 방송 끝내기는 플로우 1이 만든다. 그때까지 표를 직접 바꾼다.
+    // 끝내기 자체는 BroadcastHostTest가 본다. 여기서는 끝난 상태만 필요하다.
     private void end(Broadcast target) {
         jdbc.sql(
                         """

@@ -1,9 +1,9 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { fetchBroadcast } from "../api/broadcasts";
 import { ChatArea } from "../broadcast/ChatArea";
 import { ProductArea } from "../broadcast/ProductArea";
 import { VideoArea } from "../broadcast/VideoArea";
-import { useLive } from "../live/useLive";
+import { useLive, useNews } from "../live/useLive";
 import { Notice, PageTitle } from "../ui/parts";
 import { useLoad } from "../ui/useLoad";
 
@@ -12,7 +12,7 @@ export function BroadcastPage({ id }: { id: number }) {
   const live = useLive(id);
   const load = useCallback(() => fetchBroadcast(id), [id]);
   const {
-    data: broadcast,
+    data: loaded,
     error,
     reload,
   } = useLoad(
@@ -20,6 +20,12 @@ export function BroadcastPage({ id }: { id: number }) {
     // 듣기 시작한 뒤에 다시 읽어야 그 사이에 바뀐 것을 놓치지 않는다.
     live.listening,
   );
+
+  // 끝난 방송은 다시 켜지지 않는다. 모두가 한꺼번에 다시 읽지 않게 소식만으로 바꾼다.
+  const [ended, setEnded] = useState(false);
+  useNews(live, "BROADCAST_ENDED", () => setEnded(true));
+  const broadcast =
+    loaded && ended ? { ...loaded, status: "ENDED" as const } : loaded;
 
   if (!broadcast) {
     if (error?.code === "NOT_FOUND") return <Notice>없는 방송이에요.</Notice>;

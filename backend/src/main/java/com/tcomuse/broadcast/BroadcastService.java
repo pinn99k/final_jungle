@@ -2,6 +2,7 @@ package com.tcomuse.broadcast;
 
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -10,9 +11,15 @@ import org.springframework.transaction.annotation.Transactional;
 class BroadcastService {
 
     private final BroadcastRepository broadcasts;
+    private final LiveBroadcastQuery liveBroadcasts;
 
-    BroadcastService(BroadcastRepository broadcasts) {
+    BroadcastService(BroadcastRepository broadcasts, LiveBroadcastQuery liveBroadcasts) {
         this.broadcasts = broadcasts;
+        this.liveBroadcasts = liveBroadcasts;
+    }
+
+    List<LiveBroadcastResponse> live() {
+        return liveBroadcasts.findAll();
     }
 
     BroadcastResponse get(long id) {

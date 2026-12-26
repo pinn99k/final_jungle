@@ -1,5 +1,18 @@
 package com.tcomuse.broadcast;
 
+import jakarta.persistence.LockModeType;
+import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 
-public interface BroadcastRepository extends JpaRepository<Broadcast, Long> {}
+public interface BroadcastRepository extends JpaRepository<Broadcast, Long> {
+
+    /** 맡은 쇼호스트가 켜고 끌 때 쓴다. 버튼을 두 번 눌러도 차례로 처리되게 그 줄을 잠근다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Broadcast> findWithLockByIdAndHostId(long id, long hostId);
+
+    List<Broadcast> findByHostId(long hostId);
+
+    List<Broadcast> findByCompanyId(long companyId);
+}

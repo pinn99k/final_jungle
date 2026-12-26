@@ -57,6 +57,34 @@ public class Broadcast {
         }
     }
 
+    /** 이미 켜져 있으면 처음 켠 때를 그대로 두고 {@code false}를 돌려준다. */
+    boolean start(Instant now) {
+        if (status == BroadcastStatus.ENDED) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "끝난 방송은 다시 켤 수 없습니다.");
+        }
+        if (status == BroadcastStatus.LIVE) {
+            return false;
+        }
+        status = BroadcastStatus.LIVE;
+        startedAt = now;
+        return true;
+    }
+
+    /** 이미 끝났으면 처음 끝난 때와 이유를 그대로 두고 {@code false}를 돌려준다. */
+    boolean end(EndReason reason, Instant now) {
+        if (status == BroadcastStatus.SCHEDULED) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "아직 시작하지 않은 방송입니다.");
+        }
+        if (status == BroadcastStatus.ENDED) {
+            return false;
+        }
+        status = BroadcastStatus.ENDED;
+        // 서버 시계가 뒤로 가도 끝이 시작보다 앞서지 않게 한다. DB도 그런 값을 거부한다.
+        endedAt = now.isBefore(startedAt) ? startedAt : now;
+        endReason = reason;
+        return true;
+    }
+
     public Long getId() {
         return id;
     }
@@ -69,7 +97,19 @@ public class Broadcast {
         return status;
     }
 
+    Instant getScheduledAt() {
+        return scheduledAt;
+    }
+
     Instant getStartedAt() {
         return startedAt;
+    }
+
+    Instant getEndedAt() {
+        return endedAt;
+    }
+
+    EndReason getEndReason() {
+        return endReason;
     }
 }
