@@ -22,6 +22,8 @@ export function BookingPage() {
   );
 }
 
+const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+
 const loadChoices = () => Promise.all([fetchHosts(), fetchMyProducts()]);
 
 function Booking() {
@@ -44,7 +46,11 @@ function BookingForm({
   const [time, setTime] = useState("");
   const [hostId, setHostId] = useState("");
   const [picked, setPicked] = useState<number[]>([]);
-  const [earliest] = useState(() => koreanInput(new Date()));
+  // 서버와 같이 1년 안만 고르게 한다. 연도를 다섯 자리로 적는 것도 여기서 막힌다.
+  const [[earliest, latest]] = useState(() => {
+    const now = Date.now();
+    return [koreanInput(new Date(now)), koreanInput(new Date(now + YEAR_MS))];
+  });
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<ApiError>();
 
@@ -86,6 +92,7 @@ function BookingForm({
           name="scheduledAt"
           required
           min={earliest}
+          max={latest}
           value={time}
           onChange={(event) => setTime(event.target.value)}
           className={INPUT}

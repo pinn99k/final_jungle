@@ -28,6 +28,7 @@ export function NewProductPage() {
 
 function ProductForm() {
   const [photo, setPhoto] = useState<Blob>();
+  const [shrinking, setShrinking] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -62,7 +63,11 @@ function ProductForm() {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <PhotoField photo={photo} onChange={setPhoto} />
+      <PhotoField
+        photo={photo}
+        onChange={setPhoto}
+        onShrinking={setShrinking}
+      />
       <Field label="이름">
         <input name="name" required maxLength={100} className={INPUT} />
       </Field>
@@ -110,8 +115,8 @@ function ProductForm() {
           {error}
         </p>
       )}
-      <Button type="submit" disabled={sending}>
-        {sending ? "올리는 중" : "올리기"}
+      <Button type="submit" disabled={sending || shrinking}>
+        {sending ? "올리는 중" : shrinking ? "사진 줄이는 중" : "올리기"}
       </Button>
     </form>
   );
@@ -130,9 +135,11 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function PhotoField({
   photo,
   onChange,
+  onShrinking,
 }: {
   photo: Blob | undefined;
   onChange: (photo: Blob | undefined) => void;
+  onShrinking: (shrinking: boolean) => void;
 }) {
   const [failed, setFailed] = useState(false);
   const picks = useRef(0);
@@ -143,13 +150,18 @@ function PhotoField({
     const turn = ++picks.current;
     setFailed(false);
     onChange(undefined);
+    onShrinking(file !== undefined);
     if (!file) return;
     shrinkPhoto(file).then(
       (small) => {
-        if (turn === picks.current) onChange(small);
+        if (turn !== picks.current) return;
+        onChange(small);
+        onShrinking(false);
       },
       () => {
-        if (turn === picks.current) setFailed(true);
+        if (turn !== picks.current) return;
+        setFailed(true);
+        onShrinking(false);
       },
     );
   };
