@@ -49,6 +49,8 @@ docker compose -f infra/docker-compose.yml --profile apps up --build -d
 docker compose -f infra/docker-compose.yml up -d
 ```
 
+화면을 열면 첫 화면에서 시연 방송으로 들어갈 수 있고, 오른쪽 위에서 누구로 볼지 고릅니다. 로그인이 만들어질 때까지 쓰는 임시 방법이고 내 컴퓨터에서만 됩니다. 점선으로 된 칸은 아직 만들지 않은 자리이고, 어느 플로우가 만들지 적혀 있습니다.
+
 백엔드를 켜면 빈 DB에 시연 자료가 들어갑니다. 회원 네 명(수아, 지민, 포근상점, 운영자)과 상품 세 개, 시작 전, 방송 중, 끝난 방송이 하나씩입니다. 처음 상태로 되돌리거나 예전 기획의 DB가 남아 백엔드가 켜지지 않으면 비우고 다시 켭니다. 내 컴퓨터의 DB가 모두 지워집니다.
 
 ```sh
@@ -70,8 +72,6 @@ docker compose -f infra/docker-compose.yml down -v
 | 왜 이렇게 정했나 | [ADR](docs/adr.md) |
 | 되어야 하는 장면과 예외 | [테스트 시나리오](docs/test-scenarios.md) |
 | 일하는 순서와 규칙 (AI와 사람) | [AGENTS.md](AGENTS.md) |
-
-발표, 포스터, 멘토링 같은 정글 과제 안내는 [가이드](가이드) 폴더에 원문 그대로 있습니다.
 
 할 일과 진행 상황은 [이슈 #127](https://github.com/pinn99k/final_jungle/issues/127)과 [프로젝트 보드](https://github.com/users/pinn99k/projects/13)에 있습니다.
 
