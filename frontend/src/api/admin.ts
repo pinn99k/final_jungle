@@ -1,3 +1,4 @@
+import type { EndReason } from "./broadcasts";
 import { get, post } from "./client";
 
 /** 운영 화면의 끝난 방송 하나. endNote는 운영자가 끝낸 방송이 아니면 null. */
@@ -5,7 +6,7 @@ export type EndedBroadcast = {
   id: number;
   title: string;
   endedAt: string;
-  endReason: string;
+  endReason: EndReason;
   endNote: string | null;
 };
 

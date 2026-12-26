@@ -71,7 +71,7 @@ function MyBroadcasts() {
               {startedAt && ` · ${koreanTime(startedAt)}`}
             </span>
             {endNote && (
-              <span className="mt-1 block text-sm">
+              <span className="mt-1 block text-body-14">
                 운영자가 방송을 끝냈어요. 이유: {endNote}
               </span>
             )}

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { EndForm } from "../admin/EndForm";
 import type { EndedBroadcast } from "../api/admin";
-import type { LiveBroadcast } from "../api/broadcasts";
+import type { EndReason, LiveBroadcast } from "../api/broadcasts";
 import { endedBroadcastsQuery, liveBroadcastsQuery } from "../api/queries";
 import { RoleOnly } from "../auth/RoleOnly";
 import { koreanTime } from "../ui/format";
@@ -15,7 +15,7 @@ const KEEP_FRESH = {
   refetchOnReconnect: true,
 };
 
-const END_REASON: Record<string, string> = {
+const END_REASON: Record<EndReason, string> = {
   HOST: "진행한 사람이 끝냄",
   OPERATOR: "운영자가 끝냄",
   PROFANITY: "욕설이 나와 끝남",
@@ -41,7 +41,7 @@ function Live() {
 
   return (
     <section aria-labelledby="live" className="mb-8">
-      <h2 id="live" className="mb-3 text-lg font-bold">
+      <h2 id="live" className="mb-3 text-heading-20 font-bold">
         방송 중
       </h2>
       <p role="status" className={result && "mb-3"}>
@@ -64,11 +64,11 @@ function Live() {
         {query.data?.map((broadcast) => (
           <li
             key={broadcast.id}
-            className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-white p-3"
+            className="flex flex-wrap items-center gap-2 border border-gray-200 bg-white p-4"
           >
             <div className="mr-auto min-w-0 wrap-anywhere">
-              <b className="block">{broadcast.title}</b>
-              <span className="text-sm text-neutral-600">
+              <b className="block text-title-16">{broadcast.title}</b>
+              <span className="text-caption-13 text-gray-500">
                 {broadcast.hostNickname} · {koreanTime(broadcast.startedAt)}에
                 켬
               </span>
@@ -77,6 +77,7 @@ function Live() {
               방송 보기
             </LinkButton>
             <Button
+              tone="plain"
               disabled={ending !== undefined}
               onClick={() => {
                 setResult(undefined);
@@ -97,7 +98,7 @@ function Ended() {
 
   return (
     <section aria-labelledby="ended">
-      <h2 id="ended" className="mb-3 text-lg font-bold">
+      <h2 id="ended" className="mb-3 text-heading-20 font-bold">
         끝난 방송
       </h2>
       <Loading query={query} />
@@ -114,12 +115,12 @@ function Ended() {
 function EndedItem({ broadcast }: { broadcast: EndedBroadcast }) {
   const { title, endedAt, endReason, endNote } = broadcast;
   return (
-    <li className="rounded-lg border border-neutral-200 bg-white p-3 wrap-anywhere">
-      <b className="block">{title}</b>
-      <span className="text-sm text-neutral-600">
-        {koreanTime(endedAt)} · {END_REASON[endReason] ?? "끝남"}
+    <li className="border border-gray-200 bg-white p-4 wrap-anywhere">
+      <b className="block text-title-16">{title}</b>
+      <span className="text-caption-13 text-gray-500">
+        {koreanTime(endedAt)} · {END_REASON[endReason]}
       </span>
-      {endNote && <p className="mt-1 text-sm">이유: {endNote}</p>}
+      {endNote && <p className="mt-1 text-body-14">이유: {endNote}</p>}
     </li>
   );
 }
@@ -134,7 +135,7 @@ type Query = {
 function Loading({ query: { data, error, refetch } }: { query: Query }) {
   if (data && error) {
     return (
-      <p role="status" className="mb-3 text-sm text-amber-700">
+      <p role="status" className="mb-3 text-body-14 text-warning">
         새로 불러오지 못했어요. 잠시 뒤 다시 해 볼게요
       </p>
     );

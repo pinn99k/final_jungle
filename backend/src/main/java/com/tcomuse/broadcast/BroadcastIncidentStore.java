@@ -1,5 +1,7 @@
 package com.tcomuse.broadcast;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -14,6 +16,19 @@ class BroadcastIncidentStore {
 
     BroadcastIncidentStore(JdbcClient jdbc) {
         this.jdbc = jdbc;
+    }
+
+    void add(long broadcastId, long operatorId, String note, Instant at) {
+        jdbc.sql(
+                        """
+                        INSERT INTO broadcast_incidents (broadcast_id, operator_id, note, created_at)
+                        VALUES (:broadcast, :operator, :note, :at)
+                        """)
+                .param("broadcast", broadcastId)
+                .param("operator", operatorId)
+                .param("note", note)
+                .param("at", Timestamp.from(at))
+                .update();
     }
 
     /** 이 회원이 진행하거나 맡긴 방송의 이유. 방송 번호로 찾는다. */

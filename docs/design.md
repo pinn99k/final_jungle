@@ -328,7 +328,7 @@ block-beta
 
 ## 8. 부품
 
-공통 부품은 [parts.tsx](../frontend/src/ui/parts.tsx)와 [input.ts](../frontend/src/ui/input.ts)에 있다. 화면마다 새로 만들지 않고 여기 것을 고쳐 함께 쓴다. 지금 `Button`에는 `primary`와 `plain`만 있고 색도 아직 회색이다.
+공통 부품은 [parts.tsx](../frontend/src/ui/parts.tsx)와 [input.ts](../frontend/src/ui/input.ts)에 있다. 화면마다 새로 만들지 않고 여기 것을 고쳐 함께 쓴다. 지금 `Button`에는 `primary`, `plain`, `danger`가 있고, `primary`와 `plain`의 색은 아직 회색이다.
 
 ### 버튼
 

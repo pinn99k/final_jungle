@@ -23,12 +23,12 @@ class BroadcastEnder {
         this.publisher = publisher;
     }
 
-    /** 부르는 쪽이 방송 줄을 잠근 트랜잭션 안에서 부른다. 이미 끝난 방송이면 아무것도 하지 않는다. */
+    /** 부르는 쪽이 방송 줄을 잠근 트랜잭션 안에서 부른다. 이미 끝난 방송이면 아무것도 하지 않고 {@code false}를 돌려준다. */
     @Transactional(propagation = Propagation.MANDATORY)
-    void end(Broadcast broadcast, EndReason reason) {
+    boolean end(Broadcast broadcast, EndReason reason) {
         // DB는 마이크로초까지만 저장한다. 처음 준 답과 다시 읽은 값이 달라지지 않게 자른다.
         if (!broadcast.end(reason, Instant.now().truncatedTo(ChronoUnit.MILLIS))) {
-            return;
+            return false;
         }
         events.ended(broadcast, broadcast.getEndedAt());
         publisher.toBroadcast(
@@ -36,5 +36,6 @@ class BroadcastEnder {
                         "BROADCAST_ENDED",
                         broadcast.getId(),
                         new EndedNews(broadcast.getEndedAt(), broadcast.getEndReason())));
+        return true;
     }
 }

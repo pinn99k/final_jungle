@@ -72,7 +72,7 @@ export type MyBroadcast = {
   hostId: number;
   startedAt: string | null;
   endedAt: string | null;
-  endReason: string | null;
+  endReason: EndReason | null;
   /** 운영자가 끝내며 적은 이유. 운영자가 끝낸 방송이 아니면 null. */
   endNote: string | null;
 };

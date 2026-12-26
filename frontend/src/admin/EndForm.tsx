@@ -22,6 +22,8 @@ export function EndForm({ broadcast: { id, title }, onClose }: Props) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    // 앞에서 답을 받지 못했으면 그때 끝났을 수 있다. 그러면 적은 이유는 저장되어 있다.
+    const retried = error !== undefined;
     setBusy(true);
     setError(undefined);
     endByOperator(id, note)
@@ -30,7 +32,9 @@ export function EndForm({ broadcast: { id, title }, onClose }: Props) {
           onClose(
             endedNow
               ? `'${title}' 방송을 끝냈어요.`
-              : "이미 끝난 방송이에요. 적은 이유는 저장되지 않았어요.",
+              : retried
+                ? "이미 끝난 방송이에요. 저장된 이유는 아래 '끝난 방송'에서 확인해 주세요."
+                : "이미 끝난 방송이에요. 적은 이유는 저장되지 않았어요.",
           ),
         (failure: ApiError) => {
           setError(failure.message);
@@ -48,10 +52,10 @@ export function EndForm({ broadcast: { id, title }, onClose }: Props) {
     <form
       onSubmit={submit}
       aria-label="방송 끝내기"
-      className="mb-6 rounded-lg border border-red-700 bg-white p-4 wrap-anywhere"
+      className="mb-6 border border-danger bg-white p-4 wrap-anywhere"
     >
-      <b className="block">{title}</b>
-      <label className="mt-3 block text-sm font-medium">
+      <b className="block text-title-16">{title}</b>
+      <label className="mt-3 block text-caption-13 font-bold">
         끝내는 이유
         <textarea
           autoFocus
@@ -59,24 +63,28 @@ export function EndForm({ broadcast: { id, title }, onClose }: Props) {
           maxLength={200}
           value={note}
           onChange={(event) => setNote(event.target.value)}
-          className={`${INPUT} py-2`}
+          className={`${INPUT} py-2 font-normal`}
         />
       </label>
-      <p className="mt-1 text-sm text-neutral-600">
-        쇼호스트와 기업에게 보여요. {note.length}/200자
+      <p className="mt-1 text-caption-13 text-gray-500">
+        꼭 적어 주세요. 진행한 사람과 맡긴 기업에게 보여요. {note.length}/200자
       </p>
       <p className="my-3">정말 끝낼까요? 끝난 방송은 다시 켤 수 없어요.</p>
       {error && (
-        <p role="alert" className="mb-3 text-red-700">
+        <p role="alert" className="mb-3 text-danger">
           {error}
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || note.trim() === ""}>
-          끝내기
-        </Button>
         <Button tone="plain" disabled={busy} onClick={() => onClose()}>
           그만두기
+        </Button>
+        <Button
+          type="submit"
+          tone="danger"
+          disabled={busy || note.trim() === ""}
+        >
+          {busy ? "끝내는 중" : "방송 끝내기"}
         </Button>
       </div>
     </form>
