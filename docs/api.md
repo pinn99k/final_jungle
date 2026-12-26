@@ -53,6 +53,7 @@
 | 401 | `UNAUTHORIZED` | 로그인 화면으로 보낸다 |
 | 403 | `FORBIDDEN` | 권한이 없다고 알린다 |
 | 404 | `NOT_FOUND` | 없는 화면이라고 알린다. 남의 것을 열어도 이 답이 온다 |
+| 400 | `PROFANITY` | 입력칸을 비우고 부적절한 단어가 있어 올리지 않았다고 알린다. 채팅에서만 난다 |
 | 409 | `INVALID_STATE` | 그사이 바뀐 것을 다시 읽어 보여 준다 |
 | 409 | `NOT_INTRODUCED` | '아직 소개 전'이라고 알린다 |
 | 409 | `SCENE_NOT_READY` | '잠시 뒤에 볼 수 있어요'라고 알린다 |
@@ -273,10 +274,10 @@
 | `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "INVALID_STATE"}` | 5 |
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었다 | 모두 | 4장의 `current`와 같다 | 7 |
 
-### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704) · 됨
+### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404) · 됨
 - 보내는 것: `{"clientId": "<UUID>", "body": "세탁기 돌려도 돼요?"}`. 200자까지
 - 성공: 모두에게 `CHAT_MESSAGE`가 간다. 쓴 사람은 `clientId`를 보고 자기 글이 올라간 것을 안다
-- 실패: 쓴 사람에게 `CHAT_REJECTED`가 간다. 빈 글이거나 200자를 넘으면 `VALIDATION_ERROR`, 방송 중이 아니면 `INVALID_STATE`, 다른 방송에 쓴 글의 번호를 다시 쓰면 `IDEMPOTENCY_KEY_REUSED`
+- 실패: 쓴 사람에게 `CHAT_REJECTED`가 간다. 빈 글이거나 200자를 넘으면 `VALIDATION_ERROR`, 방송 중이 아니면 `INVALID_STATE`, 목록에 있는 욕이 들었으면 `PROFANITY`, 다른 방송에 쓴 글의 번호를 다시 쓰면 `IDEMPOTENCY_KEY_REUSED`
 - 두 번 보냈을 때: 글은 하나만 남고, `CHAT_MESSAGE`는 한 번 더 간다. 화면은 이미 있는 `id`를 버린다
 
 ### 놓치지 않는 법

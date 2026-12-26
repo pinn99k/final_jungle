@@ -95,6 +95,7 @@ function problem({ state, code }: Draft) {
   if (state !== "failed") return;
   if (code === "INVALID_STATE")
     return "방송 중이 아니라서 채팅을 올릴 수 없어요.";
+  if (code === "PROFANITY") return "부적절한 단어가 있어 올리지 않았어요.";
   if (code === undefined || code === "INTERNAL_ERROR")
     return "전송되지 않았어요. 잠시 뒤 다시 눌러 주세요.";
   return "올릴 수 없는 글이에요.";
