@@ -48,7 +48,7 @@ export function StudioBroadcastPage({ id }: { id: number }) {
       <PageTitle>방송 진행: {broadcast.title}</PageTitle>
       <HostControls id={id} initialStatus={broadcast.status} />
       <Todo flow="플로우 7. 손동작으로 방송 진행하기">
-        상품 목록과 넘기기, 손동작
+        손동작으로 상품 넘기기와 채팅 접기
       </Todo>
     </>
   );

@@ -6,9 +6,39 @@ export type Broadcast = {
   id: number;
   title: string;
   status: BroadcastStatus;
+  /** 상품을 파는 기업. */
+  companyNickname: string;
   startedAt: string | null;
   /** 지금 틀 영상의 주소. 방송 중이 아니거나 영상이 없으면 null. */
   playbackUrl: string | null;
+  /** 아직 소개한 상품이 없으면 null. */
+  current: CurrentProduct | null;
+  /** 소개할 순서대로 온다. */
+  products: BroadcastProduct[];
+};
+
+/** 지금 소개하는 상품. eventId는 나중에 바꾼 것일수록 크고, offsetMs는 소개를 시작한 방송 시각이다. */
+export type CurrentProduct = {
+  productId: number;
+  eventId: number;
+  offsetMs: number;
+};
+
+/** 소재, 세탁 방법, 사이즈표는 기업이 적지 않았으면 null. */
+export type BroadcastProduct = {
+  id: number;
+  name: string;
+  imageUrl: string;
+  price: number;
+  material: string | null;
+  care: string | null;
+  sizeGuide: string | null;
+  options: {
+    id: number;
+    color: string | null;
+    size: string | null;
+    stock: number;
+  }[];
 };
 
 /** 첫 화면의 방송 하나. product는 지금 소개하는 상품이고, 담은 상품이 없으면 null. */
@@ -59,6 +89,10 @@ export const startBroadcast = (id: number) =>
   post<{ status: BroadcastStatus; startedAt: string }>(
     `/broadcasts/${id}/start`,
   );
+
+/** 소개하는 상품을 바꾼다. 이미 소개하는 상품이면 처음 소개를 시작한 때가 그대로 온다. */
+export const introduceProduct = (id: number, productId: number) =>
+  post<CurrentProduct>(`/broadcasts/${id}/current-product`, { productId });
 
 export const endBroadcast = (id: number) =>
   post<{ status: BroadcastStatus; endedAt: string; endReason: string }>(

@@ -6,6 +6,7 @@ import {
   startBroadcast,
 } from "../api/broadcasts";
 import { Button, LinkButton } from "../ui/parts";
+import { HostProducts } from "./HostProducts";
 import { type Camera, useCamera } from "./useCamera";
 import { type Sending, useSender } from "./useSender";
 
@@ -31,7 +32,12 @@ export function HostControls({ id, initialStatus }: Props) {
       </section>
     );
   }
-  return <OnAir id={id} status={status} onChange={setStatus} />;
+  return (
+    <>
+      <OnAir id={id} status={status} onChange={setStatus} />
+      <HostProducts id={id} live={status === "LIVE"} />
+    </>
+  );
 }
 
 type OnAirProps = {
