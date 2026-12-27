@@ -162,6 +162,8 @@ class ProductCatalogTest {
                 .isEqualTo("NOT_FOUND");
         assertThat(visitor.get("/api/products/abc").status()).isEqualTo(400);
         assertThat(visitor.get("/api/products/mine").status()).isEqualTo(401);
+        Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
+        assertThat(buyer.get("/api/products/mine").status()).isEqualTo(403);
     }
 
     private JsonNode card(Product product) {

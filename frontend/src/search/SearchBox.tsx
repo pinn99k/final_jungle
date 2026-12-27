@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { searchQuery } from "../api/queries";
 import { LONGEST_SENTENCE } from "../api/search";
-import { Button } from "../ui/parts";
+import { Button, FOCUS } from "../ui/parts";
 import { searchPath } from "./searchPath";
 
 const EXAMPLES = [
@@ -67,7 +67,7 @@ export function SearchBox({ sentence }: { sentence: string }) {
             <li key={example}>
               <Link
                 to={searchPath(example)}
-                className="inline-flex min-h-11 items-center border border-gray-300 bg-white px-4 text-body-14 hover:bg-gray-100"
+                className={`inline-flex min-h-11 items-center border border-gray-300 bg-white px-4 text-body-14 hover:bg-gray-100 ${FOCUS}`}
               >
                 {example}
               </Link>
