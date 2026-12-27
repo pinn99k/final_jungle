@@ -1,0 +1,172 @@
+package com.tcomuse.speech;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tcomuse.auth.Role;
+import com.tcomuse.broadcast.Broadcast;
+import com.tcomuse.support.Browser;
+import com.tcomuse.support.Browser.Answer;
+import com.tcomuse.support.Fixtures;
+import com.tcomuse.support.IntegrationTest;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse.BodyHandlers;
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.TestPropertySource;
+
+/** AI 엔진 대신 시험이 내부 주소를 부른다. */
+@IntegrationTest
+@TestPropertySource(properties = "app.speech.enabled=true")
+@ExtendWith(OutputCaptureExtension.class)
+class SpeechTest {
+
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    @LocalServerPort private int port;
+    @Autowired private Fixtures fixtures;
+    @Autowired private JdbcClient jdbc;
+
+    private Broadcast live;
+    private Browser host;
+
+    @BeforeEach
+    void open() {
+        live = fixtures.liveBroadcast(Instant.now());
+        host = Browser.as(port, hostOf(live));
+    }
+
+    @Test
+    @DisplayName("T-121 방송 중인 자기 방송의 진행자만 표를 받는다")
+    void onlyHostGetsTicket() {
+        String path = ticketPath(live);
+        assertThat(Browser.visit(port).post(path).status()).isEqualTo(401);
+        assertThat(Browser.as(port, fixtures.member(Role.BUYER)).post(path).status())
+                .isEqualTo(403);
+        Browser otherHost = Browser.as(port, fixtures.member(Role.SHOWHOST));
+        assertThat(otherHost.post(path).status()).isEqualTo(404);
+        assertThat(host.post(path).status()).isEqualTo(200);
+
+        Broadcast notYet =
+                fixtures.scheduledBroadcast(
+                        fixtures.member(Role.COMPANY), hostOf(live), Instant.now());
+        assertThat(host.post(ticketPath(notYet)).errorCode()).isEqualTo("INVALID_STATE");
+        end();
+        assertThat(host.post(path).status()).isEqualTo(409);
+    }
+
+    @Test
+    @DisplayName("T-122 맞는 표로 온 글자만 받고, 표가 없거나 다르면 거절한다")
+    void refusesWrongTicket(CapturedOutput output) throws Exception {
+        String ticket = ticket();
+        assertThat(check(ticket)).isEqualTo(200);
+
+        for (String wrong :
+                new String[] {
+                    "", "없는 표", "1.", live.getId() + "." + UUID.randomUUID(), ticket + "0"
+                }) {
+            assertThat(check(wrong)).as(wrong).isIn(400, 401);
+            assertThat(say(wrong, UUID.randomUUID(), "틀린 표로 보낸 말")).as(wrong).isIn(400, 401);
+        }
+        assertThat(received(output)).isZero();
+    }
+
+    @Test
+    @DisplayName("T-122 새 표를 받으면 앞의 표를 쓸 수 없고, 방송이 끝나면 마지막 표도 쓸 수 없다")
+    void refusesOldTicketAndEndedBroadcast(CapturedOutput output) throws Exception {
+        String old = ticket();
+        String ticket = ticket();
+        assertThat(check(old)).isEqualTo(401);
+        assertThat(say(old, UUID.randomUUID(), "옛 표로 보낸 말")).isEqualTo(401);
+
+        end();
+        assertThat(check(ticket)).isEqualTo(409);
+        assertThat(say(ticket, UUID.randomUUID(), "끝난 뒤에 보낸 말")).isEqualTo(409);
+        assertThat(received(output)).isZero();
+    }
+
+    @Test
+    @DisplayName("T-120 같은 줄이 두 번 와도 한 번만 받고, 글자 수만 로그에 남긴다")
+    void receivesOnceAndLogsOnlyLength(CapturedOutput output) throws Exception {
+        String ticket = ticket();
+        UUID line = UUID.randomUUID();
+        assertThat(say(ticket, line, "비밀스러운 말")).isEqualTo(200);
+        assertThat(say(ticket, line, "비밀스러운 말")).isEqualTo(200);
+        assertThat(say(ticket, UUID.randomUUID(), "다른 말")).isEqualTo(200);
+        // 형식이 틀린 요청의 오류 글에도 남지 않아야 한다.
+        assertThat(post("lines", Map.of("ticket", ticket, "text", "비밀스러운 말"))).isEqualTo(400);
+
+        assertThat(received(output)).isEqualTo(2);
+        assertThat(output).contains("broadcastId=" + live.getId() + ", 1줄, 7자");
+        assertThat(output).doesNotContain("비밀스러운").doesNotContain(ticket);
+        assertThat(host.get("/api/broadcasts/" + live.getId()).data().path("status").asText())
+                .isEqualTo("LIVE");
+    }
+
+    private String ticket() {
+        Answer answer = host.post(ticketPath(live));
+        assertThat(answer.status()).isEqualTo(200);
+        return answer.data().path("ticket").asText();
+    }
+
+    private int check(String ticket) throws Exception {
+        return post("check", Map.of("ticket", ticket));
+    }
+
+    private int say(String ticket, UUID lineId, String text) throws Exception {
+        return post(
+                "lines",
+                Map.of(
+                        "ticket",
+                        ticket,
+                        "lineId",
+                        lineId.toString(),
+                        "spokenAt",
+                        Instant.now().toString(),
+                        "text",
+                        text));
+    }
+
+    /** AI 엔진은 브라우저가 아니라서 쿠키도 CSRF 토큰도 보내지 않는다. */
+    private int post(String path, Map<String, String> body) throws Exception {
+        HttpRequest request =
+                HttpRequest.newBuilder(
+                                URI.create("http://localhost:" + port + "/internal/speech/" + path))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)))
+                        .build();
+        return HTTP.send(request, BodyHandlers.discarding()).statusCode();
+    }
+
+    private void end() {
+        assertThat(host.post("/api/broadcasts/" + live.getId() + "/end").status()).isEqualTo(200);
+    }
+
+    private static String ticketPath(Broadcast broadcast) {
+        return "/api/broadcasts/" + broadcast.getId() + "/speech-ticket";
+    }
+
+    private static int received(CapturedOutput output) {
+        return output.getAll().split("말을 글자로 받음", -1).length - 1;
+    }
+
+    private long hostOf(Broadcast broadcast) {
+        return jdbc.sql("SELECT host_id FROM broadcasts WHERE id = :id")
+                .param("id", broadcast.getId())
+                .query(Long.class)
+                .single();
+    }
+}

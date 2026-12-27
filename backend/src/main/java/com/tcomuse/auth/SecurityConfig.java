@@ -30,6 +30,8 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 @EnableConfigurationProperties(TestAccountProperties.class)
 public class SecurityConfig {
 
+    private static final String INTERNAL_SPEECH = "/internal/speech/*";
+
     private final ObjectMapper objectMapper;
 
     SecurityConfig(ObjectMapper objectMapper) {
@@ -83,11 +85,15 @@ public class SecurityConfig {
                                 HttpMethod.POST,
                                 "/api/broadcasts/{id}/ingest",
                                 "/api/broadcasts/{id}/start",
+                                "/api/broadcasts/{id}/speech-ticket",
                                 "/api/broadcasts/{id}/end")
                         // 직접 켜는 기업도 있다. 그 방송의 진행자인지는 서비스가 확인한다.
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
                         .requestMatchers(HttpMethod.POST, "/api/orders")
                         .hasRole(Role.BUYER.name())
+                        // AI 엔진이 부른다. 로그인 대신 요청에 든 표를 서비스가 확인한다.
+                        .requestMatchers(HttpMethod.POST, INTERNAL_SPEECH)
+                        .permitAll()
                         // 시연 자료를 읽는 주소. 배포 서버에는 컨트롤러가 없어 404다.
                         .requestMatchers(HttpMethod.GET, "/api/dev/demo")
                         .permitAll()
@@ -99,7 +105,9 @@ public class SecurityConfig {
                         .anyRequest()
                         .denyAll());
         http.csrf(csrf ->
-                csrf.csrfTokenRepository(csrfTokenRepository())
+                // 쿠키로 알아보는 주소가 아니라서 남이 대신 보내게 할 수 없다.
+                csrf.ignoringRequestMatchers(INTERNAL_SPEECH)
+                        .csrfTokenRepository(csrfTokenRepository())
                         .csrfTokenRequestHandler(csrfTokenRequestHandler()));
         // 거부된 비로그인 요청마다 Redis에 세션이 생기지 않게 한다.
         http.requestCache(AbstractHttpConfigurer::disable);
