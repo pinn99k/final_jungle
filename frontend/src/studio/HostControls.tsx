@@ -8,6 +8,7 @@ import {
   startBroadcast,
 } from "../api/broadcasts";
 import { broadcastQuery, myBroadcastsQuery } from "../api/queries";
+import { LoginLink } from "../auth/LoginLink";
 import { ChatArea } from "../broadcast/ChatArea";
 import { useNotice } from "../broadcast/useNotice";
 import { useLive, useNews } from "../live/useLive";
@@ -167,10 +168,23 @@ function Ended({
 
 /** 모두가 받는 소식에는 이유가 없다. 자기 방송만 나오는 목록에서 읽는다. */
 function OperatorNote({ id }: { id: number }) {
-  // 읽지 못하면 바깥의 StudioBroadcastPage가 알리고 다시 읽게 한다.
-  const { data } = useQuery(myBroadcastsQuery);
+  // 바깥의 StudioBroadcastPage는 다시 읽다 실패한 것을 알리지 않는다. 여기서 알리고 다시 읽게 한다.
+  const { data, error, refetch } = useQuery(myBroadcastsQuery);
   const note = data?.find((each) => each.id === id)?.endNote;
-  return note && <p className="max-w-full wrap-anywhere">이유: {note}</p>;
+  if (note) return <p className="max-w-full wrap-anywhere">이유: {note}</p>;
+  if (!error) return null;
+  return (
+    <>
+      <p>이유를 불러오지 못했어요. {error.message}</p>
+      {error.code === "UNAUTHORIZED" ? (
+        <LoginLink />
+      ) : (
+        <Button tone="plain" onClick={() => refetch()}>
+          다시 불러오기
+        </Button>
+      )}
+    </>
+  );
 }
 
 function OnAir({
