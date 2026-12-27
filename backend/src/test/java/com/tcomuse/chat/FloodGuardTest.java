@@ -187,9 +187,21 @@ class FloodGuardTest {
                 .isBetween(25L, 30L);
         assertThat(redis.getExpire(FloodGuard.key(jimin, "rest"), TimeUnit.SECONDS))
                 .isBetween(5L, 10L);
+    }
+
+    @Test
+    @DisplayName("T-166 5분 동안 도배하지 않으면 경고가 지워지고, 금지는 방송이 끝날 때까지 남는다")
+    void forgetsWarningsButNotBan() {
+        String warnings = FloodGuard.key(jimin, "warnings:" + BROADCAST);
+        for (int i = 1; i <= 6; i++) {
+            // 도배할 때마다 5분을 다시 센다.
+            redis.expire(warnings, Duration.ofSeconds(5));
+            floods(jimin, BROADCAST, i * 100);
+            assertThat(redis.getExpire(warnings, TimeUnit.SECONDS)).isBetween(290L, 300L);
+        }
+        floods(jimin, BROADCAST, 700);
         // 최대 방송 시간인 2시간보다는 길고, 언젠가는 지워진다.
-        assertThat(redis.getExpire(FloodGuard.key(jimin, "warnings:" + BROADCAST), TimeUnit.HOURS))
-                .isBetween(3L, 24L);
+        assertThat(redis.getExpire(warnings, TimeUnit.HOURS)).isBetween(3L, 24L);
     }
 
     @Test

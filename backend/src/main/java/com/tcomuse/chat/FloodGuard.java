@@ -44,8 +44,10 @@ class FloodGuard {
                     Duration.ofMinutes(1),
                     Duration.ofMinutes(1),
                     Duration.ofMinutes(1));
-    // 경고는 방송마다 따로라서 끝난 방송의 것은 쓰이지 않는다. 방송은 길어야 2시간이라(결정 #172) 그 안에 지워지지 않는다.
-    private static final Duration KEEP_WARNINGS = Duration.ofDays(1);
+    // 이 시간 동안 도배하지 않으면 경고를 처음부터 센다. "저요!" 이벤트마다 외친 손님이 두 시간에 걸쳐 금지되지 않게 한다.
+    private static final Duration KEEP_WARNINGS = Duration.ofMinutes(5);
+    // 금지는 방송마다 따로라서 끝난 방송의 것은 쓰이지 않는다. 방송은 길어야 2시간이라(결정 #172) 그 안에 풀리지 않는다.
+    private static final Duration KEEP_BAN = Duration.ofDays(1);
 
     private final StringRedisTemplate redis;
 
@@ -104,7 +106,8 @@ class FloodGuard {
                         FAST_WINDOW.toMillis(),
                         SAME_LIMIT,
                         SAME_WINDOW.toMillis(),
-                        KEEP_WARNINGS.toMillis());
+                        KEEP_WARNINGS.toMillis(),
+                        KEEP_BAN.toMillis());
         Stream<Object> rests = RESTS.stream().map(Duration::toMillis);
         String rest;
         try {

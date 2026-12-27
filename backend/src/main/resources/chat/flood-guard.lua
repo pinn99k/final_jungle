@@ -3,11 +3,11 @@
 -- Redis는 스크립트를 한 번에 하나씩 끝까지 돌린다. 서버 여러 대가 함께 불러도 읽고 적는 사이에 다른 글이 끼어들지 않는다.
 -- KEYS: 쉬는 까닭과 끝나는 때, 최근에 쓴 글의 목록, 이 방송에서 받은 경고
 -- ARGV: 지금, 글 번호, 글의 해시, 빠르기의 개수와 시간, 같은 말의 개수와 시간, 경고를 기억하는 시간,
---       그 뒤로는 첫 경고부터 차례로 쉬는 시간 (시간은 모두 밀리초)
+--       금지를 기억하는 시간, 그 뒤로는 첫 경고부터 차례로 쉬는 시간 (시간은 모두 밀리초)
 local now, clientId, text = tonumber(ARGV[1]), ARGV[2], ARGV[3]
 local fastLimit, fastWindow = tonumber(ARGV[4]), tonumber(ARGV[5])
 local sameLimit, sameWindow = tonumber(ARGV[6]), tonumber(ARGV[7])
-local keepWarnings, BEFORE_RESTS = ARGV[8], 8
+local keepWarnings, keepBan, BEFORE_RESTS = ARGV[8], ARGV[9], 9
 
 local warnings = tonumber(redis.call('GET', KEYS[3]) or 0)
 if warnings > #ARGV - BEFORE_RESTS then
@@ -43,8 +43,8 @@ elseif fast >= fastLimit then
 end
 if reason then
   warnings = redis.call('INCR', KEYS[3])
-  redis.call('PEXPIRE', KEYS[3], keepWarnings)
   local restTime = ARGV[BEFORE_RESTS + warnings]
+  redis.call('PEXPIRE', KEYS[3], restTime and keepWarnings or keepBan)
   if not restTime then
     return 'CHAT_BANNED ' .. warnings
   end
