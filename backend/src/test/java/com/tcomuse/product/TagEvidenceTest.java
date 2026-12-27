@@ -2,13 +2,13 @@ package com.tcomuse.product;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class TagEvidenceTest {
 
-    private static final List<String> WRITTEN = List.of("클래식 토트백", "겉감 소가죽 100%, 안감 면");
+    private static final ProductText PRODUCT =
+            new ProductText("유아 토트백", "겉감 소가죽 100%, 안감 면", "강아지 그림", null, null);
 
     @Test
     @DisplayName("T-122 사실은 근거가 글에 있을 때만 권한다")
@@ -28,12 +28,19 @@ class TagEvidenceTest {
     }
 
     @Test
+    @DisplayName("T-122 아이와 동물에게 쓴다는 태그는 이름에 적혀 있을 때만 권한다")
+    void riskyTagsComeFromName() {
+        assertThat(allows("아이용", "유아 토트백")).isTrue();
+        assertThat(allows("강아지용", "강아지 그림")).isFalse();
+    }
+
+    @Test
     @DisplayName("T-122 칸과 칸을 이어 붙여야 나오는 말은 근거가 아니다")
     void doesNotJoinFields() {
         assertThat(allows("가죽", "토트백 겉감")).isFalse();
     }
 
     private static boolean allows(String tag, String evidence) {
-        return TagEvidence.allows(new TagSuggestion(tag, evidence), WRITTEN);
+        return TagEvidence.allows(new TagSuggestion(tag, evidence), PRODUCT);
     }
 }

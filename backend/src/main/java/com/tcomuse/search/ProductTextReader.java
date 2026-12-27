@@ -2,7 +2,6 @@ package com.tcomuse.search;
 
 import com.tcomuse.search.Word.Meaning;
 import java.sql.Types;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -11,7 +10,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -20,11 +18,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ProductTextReader {
 
-    // 한 줄에 여러 이야기를 적으므로 나눠 읽는다. "방수 아님, 가벼움"의 '아님'은 앞의 것만 뺀다.
-    private static final Pattern CLAUSE_END = Pattern.compile("[,/\\n·]|\\.(?![0-9])");
-
-    // "천연가죽이 아닙니다"처럼 손님은 잘 쓰지 않아 검색은 모르는 말이다. 권하지 않는 쪽이 잘못 권하는 것보다 낫다.
-    private static final Pattern DENIAL = Pattern.compile("아닙|아니|아님|불가|못 ?[하쓰입]|안 ?[되돼됨]");
+    private static final Set<String> PETS = Set.of("강아지용", "고양이용");
 
     private final SearchVocabulary vocabulary;
     private final JdbcClient jdbc;
@@ -53,29 +47,36 @@ public class ProductTextReader {
                                 .toList();
         Map<String, String> found = new LinkedHashMap<>();
         Set<String> denied = new HashSet<>();
-        for (String clause : clauses(texts)) {
-            Understood read = SentenceParser.parse(clause, dictionary);
-            denied.addAll(read.not().tags());
-            if (DENIAL.matcher(clause).find()) {
-                denied.addAll(read.tags());
+        for (String text : texts) {
+            for (ProductClause clause : ProductClause.split(text, words.keySet())) {
+                Understood claimed = SentenceParser.parse(clause.claimed(), dictionary);
+                claimed.tags().forEach(tag -> found.putIfAbsent(tag, clause.text()));
+                denied.addAll(claimed.not().tags());
+                denied.addAll(tagsAnywhere(clause.denied(), dictionary, words));
             }
-            read.tags().forEach(tag -> found.putIfAbsent(tag, clause));
         }
         found.keySet().removeAll(denied);
         found.keySet().retainAll(tagsFor(domainOf(kindId), all));
         return new Tags(found, denied);
     }
 
-    private static List<String> clauses(Collection<String> texts) {
-        List<String> clauses = new ArrayList<>();
-        for (String text : texts) {
-            CLAUSE_END
-                    .splitAsStream(text)
-                    .map(String::strip)
-                    .filter(clause -> !clause.isEmpty())
-                    .forEach(clauses::add);
+    /** "방수되지 않아요"의 '방수되지'처럼 모르는 글자가 붙은 말도 읽는다. 추천하지 않을 것이라 넉넉히 잡아도 된다. */
+    private static Set<String> tagsAnywhere(
+            String text,
+            Function<Set<String>, List<Word>> dictionary,
+            Map<String, List<Word>> words) {
+        Understood read = SentenceParser.parse(text, dictionary);
+        Set<String> tags = new HashSet<>(read.tags());
+        tags.addAll(read.not().tags());
+        for (String token : SentenceParser.tidy(text).split(" ")) {
+            for (int end = 2; end <= token.length(); end++) {
+                words.getOrDefault(token.substring(0, end), List.of()).stream()
+                        .filter(word -> word.meaning() == Meaning.TAG)
+                        .map(Word::value)
+                        .forEach(tags::add);
+            }
         }
-        return clauses;
+        return tags;
     }
 
     /** '저칼로리'는 식품에만 단다. 종류를 아직 고르지 않았으면 분야를 가리는 태그는 권하지 않는다. */
@@ -93,6 +94,10 @@ public class ProductTextReader {
             return Optional.empty();
         }
         Understood read = SentenceParser.parse(name, vocabulary::find);
+        // "강아지 방한 패딩"을 사람 옷으로 읽는다. 반려동물용품을 골랐으면 고른 것이 맞다.
+        if (PETS.stream().anyMatch(read.tags()::contains) && "반려동물".equals(domainOf(kindId))) {
+            return Optional.empty();
+        }
         List<Long> kinds = read.kinds().size() == 1 ? read.kinds() : read.likelyKinds();
         return kinds.size() != 1 || read.kinds().contains(kindId)
                 ? Optional.empty()

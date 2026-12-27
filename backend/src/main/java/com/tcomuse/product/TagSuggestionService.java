@@ -47,7 +47,7 @@ class TagSuggestionService {
                                             !tag.isGuess() && TagEvidence.mayGuess(tag.tag()));
             suggester.suggest(product).stream()
                     .filter(suggestion -> !already.contains(suggestion.tag()))
-                    .filter(suggestion -> TagEvidence.allows(suggestion, product.written()))
+                    .filter(suggestion -> TagEvidence.allows(suggestion, product))
                     .filter(suggestion -> !(useKnown && suggestion.isGuess()))
                     .forEach(suggestion -> chosen.putIfAbsent(suggestion.tag(), suggestion));
         }

@@ -68,6 +68,14 @@ class TagSuggestionTest {
         "'물세탁 불가, 가벼운 원단', 가벼운",
         "'두껍지 않은 원단', 얇은",
         "'생활방수, 방수 불가', ''",
+        "'생활 방수는 안 됩니다', ''",
+        "'방수되지 않아요', ''",
+        "'방수/발수 불가', ''",
+        "'인조가죽 100%', ''",
+        "'본체는 방수. 뚜껑은 방수가 아닙니다', ''",
+        "'소가죽, 방수 불가', 가죽",
+        "'36개월 미만 아기 사용 금지', ''",
+        "'어린이, 임산부는 의사와 상의 후 드세요', ''",
         "'손잡이 길이 40cm', ''"
     })
     void doesNotSuggestDenied(String material, String expected) {
@@ -149,6 +157,16 @@ class TagSuggestionTest {
     }
 
     @Test
+    @DisplayName("T-124 글에 적힌 태그를 짐작보다 먼저 권한다")
+    void factsComeFirst() {
+        Map<String, Object> bag = Map.of("name", "방수 가죽 토트백", "kindId", kind("가방"));
+        JsonNode tags = suggest(bag);
+
+        assertThat(names(tags)).containsExactly("방수", "가죽", "평소용");
+        assertThat(tags.get(2).path("evidence").isNull()).isTrue();
+    }
+
+    @Test
     @DisplayName("T-124 기업이 쓰임새를 이미 달았거나 아니라고 적었으면 짐작하지 않는다")
     void doesNotGuessAgainstCompany() {
         Map<String, Object> bag =
@@ -188,6 +206,8 @@ class TagSuggestionTest {
         assertThat(kindInName("롱 패딩", "가방")).isEqualTo("패딩");
         assertThat(kindInName("롱 패딩", "패딩")).isNull();
         assertThat(kindInName("인생템", "가방")).isNull();
+        assertThat(kindInName("강아지 방한 패딩", "반려동물옷")).isNull();
+        assertThat(kindInName("강아지 방한 패딩", "가방")).isNotNull();
         assertThat(company.post(PATH, Map.of("name", "롱 패딩")).data().path("kindInName").isNull())
                 .isTrue();
     }
