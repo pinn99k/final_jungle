@@ -21,11 +21,11 @@ class BroadcastHostService {
 
     private static final int NOTICE_MAX_LENGTH = 100;
 
-    // 켜져 있는 것, 시작 전, 끝난 것 순서. 그 안에서는 최근 것이 앞에 온다.
+    // 켜져 있는 것, 시작 전, 끝난 것 순서. 그 안에서는 최근 것이 앞에 오고, 시각이 같으면 나중에 만든 것이 앞에 온다.
     private static final Comparator<Broadcast> BY_NEED =
             Comparator.comparingInt((Broadcast broadcast) -> order(broadcast.getStatus()))
                     .thenComparingLong(BroadcastHostService::distance)
-                    .thenComparing(Broadcast::getId);
+                    .thenComparing(Broadcast::getId, Comparator.reverseOrder());
 
     record Started(BroadcastStatus status, Instant startedAt) {}
 

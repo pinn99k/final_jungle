@@ -195,12 +195,19 @@ public final class Browser {
             HttpResponse<String> response = HTTP.send(request.build(), BodyHandlers.ofString());
             response.headers()
                     .allValues("Set-Cookie")
-                    .forEach(line ->
-                            HttpCookie.parse(line)
-                                    .forEach(c -> cookies.put(c.getName(), c.getValue())));
+                    .forEach(line -> HttpCookie.parse(line).forEach(this::remember));
             return new Answer(response.statusCode(), parse(response.body()));
         } catch (Exception e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    private void remember(HttpCookie cookie) {
+        // Max-Age=0은 지우라는 뜻이다. 빈 값으로 남기면 진짜 브라우저와 달리 빈 쿠키를 계속 보낸다.
+        if (cookie.getMaxAge() == 0) {
+            cookies.remove(cookie.getName());
+        } else {
+            cookies.put(cookie.getName(), cookie.getValue());
         }
     }
 
