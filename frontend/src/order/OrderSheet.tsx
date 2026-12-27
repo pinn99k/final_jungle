@@ -27,6 +27,7 @@ const TITLE: Record<Step, string> = {
   ask: "이 상품을 주문할까요?",
   login: "로그인하면 주문할 수 있어요",
   notBuyer: "소비자 계정으로만 살 수 있어요",
+  memberChanged: "로그인한 계정이 바뀌었어요",
   priceChanged: "그사이 가격이 바뀌었어요",
   sending: "주문하는 중이에요",
   unknown: "주문됐는지 확인하지 못했어요",
@@ -197,6 +198,13 @@ function Main({
     return null;
   }
   if (step === "login") return login;
+  if (step === "memberChanged") {
+    return (
+      <Button onClick={() => location.reload()} className={MAIN}>
+        새로 고치기
+      </Button>
+    );
+  }
   if (stale) {
     return (
       <Button onClick={onReload} className={MAIN}>
@@ -234,6 +242,8 @@ function guide(
       return "로그인하면 이 방송과 고른 상품으로 돌아와요.";
     case "notBuyer":
       return "쇼호스트, 기업, 운영자 계정으로는 주문할 수 없어요.";
+    case "memberChanged":
+      return "다른 탭에서 계정이 바뀌어 주문을 보내지 않았어요. 새로 고치면 지금 계정으로 볼 수 있어요.";
     case "priceChanged":
       return price === seenPrice
         ? "주문하지 않았어요. 새 가격을 불러오지 못했으니 다시 불러와 주세요."

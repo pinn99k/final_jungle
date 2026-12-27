@@ -24,6 +24,8 @@ export type Step =
   | "checking"
   | "login"
   | "notBuyer"
+  /** 화면을 연 뒤에 다른 탭에서 로그인한 사람이 바뀌었다. */
+  | "memberChanged"
   | "ask"
   | "priceChanged"
   | "sending"
@@ -41,7 +43,8 @@ const REFUSED = ["OUT_OF_STOCK", "PRICE_CHANGED", "INVALID_STATE", "NOT_FOUND"];
 const BLOCKED = ["UNAUTHORIZED", "FORBIDDEN", "VALIDATION_ERROR"];
 
 const ORDER = { mutationKey: ["order"] };
-type Sent = MutationState<Order, ApiError, Attempt>;
+type ToSend = Attempt & { buyerId: number };
+type Sent = MutationState<Order, ApiError, ToSend>;
 
 /** 방송을 보면서 산다. 방송 화면이 한 번만 부른다. 그리는 일은 BuyButton과 OrderSheet가 한다. */
 export function useOrder(
@@ -99,8 +102,8 @@ export function useOrder(
 
   const { mutate } = useMutation({
     ...ORDER,
-    mutationFn: ({ requestId, optionId, price }: Attempt) =>
-      placeOrder(requestId, {
+    mutationFn: ({ buyerId, requestId, optionId, price }: ToSend) =>
+      placeOrder(buyerId, requestId, {
         broadcastId,
         items: [{ optionId, quantity: 1, unitPrice: price }],
       }),
@@ -205,7 +208,8 @@ function stepOf(
   }
   if (member === undefined) return "checking";
   if (member === null || code === "UNAUTHORIZED") return "login";
-  if (member.role !== "BUYER" || code === "FORBIDDEN") return "notBuyer";
+  if (member.role !== "BUYER") return "notBuyer";
+  if (code === "FORBIDDEN") return "memberChanged";
   if (unknown) return "unknown";
   // 바뀌었다는 답을 받고 다시 읽지 못했으면 화면의 가격은 옛것이다.
   if (
