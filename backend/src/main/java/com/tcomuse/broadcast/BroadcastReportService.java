@@ -15,6 +15,7 @@ class BroadcastReportService {
 
     record Report(
             Long visitorCount,
+            ViewingService.Peak peak,
             long orderCount,
             long salesAmount,
             EndReason endReason,
@@ -25,7 +26,11 @@ class BroadcastReportService {
     private final BroadcastRepository broadcasts;
     private final JdbcClient jdbc;
 
-    BroadcastReportService(BroadcastRepository broadcasts, JdbcClient jdbc) {
+    private final ViewingService viewing;
+
+    BroadcastReportService(
+            BroadcastRepository broadcasts, JdbcClient jdbc, ViewingService viewing) {
+        this.viewing = viewing;
         this.broadcasts = broadcasts;
         this.jdbc = jdbc;
     }
@@ -60,7 +65,12 @@ class BroadcastReportService {
             }
         }
         return new Report(
-                visitors == 0 ? null : visitors, orders, sales, broadcast.getEndReason(), timeline);
+                visitors == 0 ? null : visitors,
+                viewing.peak(broadcast, visitors),
+                orders,
+                sales,
+                broadcast.getEndReason(),
+                timeline);
     }
 
     private List<Entry> timeline(long id) {

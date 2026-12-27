@@ -22,11 +22,13 @@ export function post<T>(
   path: string,
   body?: object,
   headers: Record<string, string> = {},
+  keepalive = false,
 ) {
   return request<T>(path, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: body && JSON.stringify(body),
+    keepalive,
   });
 }
 

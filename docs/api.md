@@ -28,6 +28,7 @@
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면, 방송 진행 화면, 방송 리포트 |
 | `GET /api/broadcasts/{id}/scenes/{productId}`, 뒤에 `/playlist.m3u8`을 붙인 주소 | 백엔드 | 4장 | 방송 화면의 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/report` | 백엔드 | 4장 | 방송 리포트 |
+| `POST /api/broadcasts/{id}/entries` | 백엔드 | 4장 | 시청 시작·유지·퇴장 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면과 방송 진행 화면의 채팅 |
 | `GET`, `PUT`, `DELETE /api/broadcasts/{id}/like` | 백엔드 | 4장 | 방송 화면의 좋아요 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면, 로그아웃 버튼 |
@@ -180,11 +181,12 @@
 - 색과 크기를 만들기 전에는 `options`가 늘 하나이고 `color`와 `size`가 `null`이다. 화면은 하나뿐이면 고르는 칸을 보이지 않는다
 - 실패: 404 `NOT_FOUND`
 
-### POST /api/broadcasts/{id}/entries : 들어왔다고 남기기 (R-001) · 초안 (플로우 1)
+### POST /api/broadcasts/{id}/entries : 시청 구간 남기기 (R-001, R-601) · 됨
 - 누가: 누구나
-- 보내는 것: `{"visitorId": "<UUID>"}`. 브라우저가 처음 한 번 만들어 계속 쓴다
-- 성공: 200 `null`. 같은 번호로 다시 와도 한 번만 센다
-- 실패: 409 `INVALID_STATE` 방송 중이 아닐 때
+- 보내는 것: `{"visitorId":"<UUID>","playbackId":"<UUID>","watching":true}`. 첫 번호는 브라우저가 방송별로 만들고, 두 번째는 새로 재생을 시작할 때마다 만든다. 서버가 시각을 정한다
+- 재생 시작과 유지에는 true, 퇴장에는 false를 보낸다. [결정 #201](adr.md)의 간격을 따른다. 실패해도 재생은 계속하고 다음 신호로 다시 시도한다
+- 성공: 200 `null`. 첫 입장은 같은 브라우저에서 한 번만 남는다
+- 실패: 400 필수 값이 없거나 잘못된 경우, 404 없는 방송, 409 `INVALID_STATE` 방송 중이 아닐 때
 
 ### POST /api/broadcasts/{id}/ingest : 영상 보낼 곳 받기 (R-702) · 됨
 - 누가: 이 방송을 진행하는 쇼호스트나 기업. 켜기 전과 방송 중에 부른다
@@ -252,7 +254,8 @@
 
 ### GET /api/broadcasts/{id}/report : 리포트 숫자와 시간순 기록 보기 (R-601, R-602, R-603) · 됨
 - 누가: 끝난 방송의 기업과 담당 쇼호스트, 운영자. 운영자는 모든 방송의 리포트를 읽는다
-- 성공: 200 `{"visitorCount": 3, "orderCount": 1, "salesAmount": 90000, "endReason": "HOST", "timeline": [...]}`
+- 성공: 200 `{"visitorCount": 3, "peak": {"count": 2, "offsetMs": 45000}, "orderCount": 1, "salesAmount": 90000, "endReason": "HOST", "timeline": [...]}`
+- 최고점: 동시에 본 최대 인원과 처음 그 인원에 도달한 방송 시각이다. 같은 시각의 퇴장과 입장은 함께 반영한다. 구간 기록이 없거나 첫 입장만 있는 사람이 섞이면 `peak`는 null이다. 브라우저와 재생 번호는 보내지 않는다
 - 입장: [방송 기록](erd.md)의 `ENTERED`를 센다. 익명도 포함한다. 입장 기록이 한 줄도 없으면 `visitorCount`는 `null`이고 화면은 '기록 없음'을 보여 준다
 - 구매: 이 방송의 주문 수와 주문 금액 합계다. 주문이 없으면 둘 다 0이다. 리포트를 열 때마다 다시 센다
 - 종료 이유: 방송 상세와 같은 `endReason`이다. 최대 방송 시간이 지나 저절로 끝났으면 `TIME_LIMIT`이다
@@ -269,7 +272,7 @@
 | `CHAT_BLOCKED` | 욕설 채팅 차단 | null | null |
 | `ENDED` | 방송 종료. 이유는 위의 `endReason`을 쓴다 | null | null |
 
-- 이번에 제공하는 값은 위 요약 네 가지와 시간순 기록(`timeline`)이다. 화면은 `timeline`의 `CHAT_BLOCKED` 건수를 세어 '가린 채팅'에 표시하고(없으면 '기록 없음'), 동시 시청자 최고점, 상품 누름, 장면 보기, AI 답변, 위험 발언은 기록을 연결할 때까지 '기록 없음'으로 표시한다
+- 이번에 제공하는 값은 위 요약 네 가지와 동시 시청자 최고점(`peak`), 시간순 기록(`timeline`)이다. 화면은 `timeline`의 `CHAT_BLOCKED` 건수를 세어 '가린 채팅'에 표시하고(없으면 '기록 없음'), 상품 누름, 장면 보기, AI 답변, 위험 발언은 기록을 연결할 때까지 '기록 없음'으로 표시한다
 
 ## 5. 상품, 찾기, 주문
 
