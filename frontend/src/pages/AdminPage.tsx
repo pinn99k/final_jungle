@@ -4,6 +4,7 @@ import { EndForm } from "../admin/EndForm";
 import type { EndedBroadcast, EndedBroadcasts } from "../api/admin";
 import type { EndReason, LiveBroadcast } from "../api/broadcasts";
 import { endedBroadcastsQuery, liveBroadcastsQuery } from "../api/queries";
+import { LoginLink } from "../auth/LoginLink";
 import { RoleOnly } from "../auth/RoleOnly";
 import { koreanTime } from "../ui/format";
 import { Button, LinkButton, Notice, PageTitle } from "../ui/parts";
@@ -110,10 +111,10 @@ function Ended() {
 function EndedList({ ended }: { ended: EndedBroadcasts }) {
   if (ended === "UNAUTHORIZED") {
     return (
-      <>
+      <div className="text-center">
         <Notice>로그인해야 볼 수 있어요.</Notice>
-        <LinkButton to="/login">로그인</LinkButton>
-      </>
+        <LoginLink />
+      </div>
     );
   }
   if (ended === "FORBIDDEN") {
