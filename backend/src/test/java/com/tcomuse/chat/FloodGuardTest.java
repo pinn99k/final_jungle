@@ -86,16 +86,18 @@ class FloodGuardTest {
     @DisplayName("T-162 한동안 쓰지 않은 사람은 메모리에서 지우고, 쉬는 사람은 남긴다")
     void forgets() {
         says(JIMIN, "안녕하세요", 0);
-        for (int i = 0; i < 3; i++) {
-            says(OTHER, "사세요", 25);
-        }
+        says(OTHER, "사세요", 0);
+        says(OTHER, "사세요", 1);
+        assertThat(says(OTHER, "사세요", 29)).isEqualTo("CHAT_REPEATED 10");
 
         guard.forgetQuiet(at(29));
         assertThat(guard.remembered()).isEqualTo(2);
-        guard.forgetQuiet(at(30));
+
+        // 앞의 글은 모두 30초가 지났지만 아직 쉬는 중이다.
+        guard.forgetQuiet(at(35));
         assertThat(guard.remembered()).isEqualTo(1);
-        assertThat(says(OTHER, "안녕하세요", 31)).isEqualTo("CHAT_REPEATED 4");
-        guard.forgetQuiet(at(55));
+        assertThat(says(OTHER, "안녕하세요", 35)).isEqualTo("CHAT_REPEATED 4");
+        guard.forgetQuiet(at(39));
         assertThat(guard.remembered()).isZero();
     }
 
