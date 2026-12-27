@@ -25,7 +25,7 @@ export function LiveBroadcasts() {
   });
   // 주소에 담아, 방송을 보고 뒤로 와도 고른 것이 그대로 있다.
   const [params, setParams] = useSearchParams();
-  const category = params.get(CATEGORY);
+  const category = params.get(CATEGORY) || null;
   // 고를 때마다 방문 기록을 쌓으면 뒤로 가기를 여러 번 눌러야 첫 화면을 벗어난다.
   const select = (name: string | null) =>
     setParams(name === null ? {} : { [CATEGORY]: name }, {
@@ -74,9 +74,12 @@ function List({
   if (shown.length === 0) {
     return (
       <Notice>
-        {broadcasts.length === 0
-          ? "지금 방송 중인 방송이 없어요."
-          : `지금 '${category}' 방송이 없어요. '전체'를 누르면 다른 방송이 보여요.`}
+        {/* 고른 이름은 주소에서 오므로 아주 길 수도 있다. */}
+        <span className="wrap-anywhere">
+          {broadcasts.length === 0
+            ? "지금 방송 중인 방송이 없어요."
+            : `지금 '${category}' 방송이 없어요. '전체'를 누르면 다른 방송이 보여요.`}
+        </span>
       </Notice>
     );
   }
