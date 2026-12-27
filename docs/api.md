@@ -36,7 +36,7 @@
 | `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면의 상품 목록, 상품 상세 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
-| `GET /api/products/choices` | 백엔드 | 5장 | 상품 올리기 화면 |
+| `GET /api/products/choices`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
 | `GET /api/search`, `POST /api/search/{id}/choice` | 백엔드 | 5장 | 첫 화면의 찾기 |
 | `POST /api/orders` | 백엔드 | 5장 | 아직 없음. 방송 화면의 구매 버튼이 쓴다 |
 | `GET /api/orders`, `GET /api/orders/{id}` | 백엔드 | 5장 | 아직 없음. 내 주문 화면이 쓴다 |
@@ -291,6 +291,16 @@
 - 성공: 200 `{"kinds": [{"id": 1, "domain": "의류", "name": "패딩"}], "colors": ["검은색", "회색"]}`. 종류는 분야와 이름 순서다
 - 실패: 401, 403 기업이 아닐 때
 
+### POST /api/products/tag-suggestions : 태그 추천받기 (R-827) · 됨
+- 누가: 기업. 상품을 올리기 전에 부른다. 저장하는 것이 없어 몇 번 불러도 된다
+- 보내는 것: `{"name": "클래식 토트백", "material": "겉감 소가죽", "sizeGuide": null, "kindId": 1, "tags": ["검정"]}`. 지금까지 적은 것만 보내면 되고 모두 비워도 된다. 세탁 방법은 상품의 성질이 아니라서 받지 않는다
+- 성공: 200 `{"tags": [{"tag": "가죽", "evidence": "겉감 소가죽"}, {"tag": "출근용", "evidence": null}], "kindInName": null}`. 세 개까지 오고, 권할 것이 없으면 빈 목록이다
+- `evidence`는 상품 글에서 근거가 된 부분이다. `null`이면 근거 없이 짐작한 것이라 화면이 '추천'이라고 구분해 보인다. 짐작은 '출근용', '여행용' 같은 쓰임새만 하고, '방수', '가죽' 같은 사실은 근거가 있을 때만 온다
+- 이미 `tags`에 단 것은 오지 않는다. 고른 종류의 분야에 맞지 않는 태그('저칼로리' 신발)도 오지 않는다
+- `kindInName`은 이름이 고른 종류와 다르게 읽힐 때 그 종류의 이름이다("롱 패딩"에 가방을 골랐으면 `"패딩"`). 잘못 읽을 수 있어서 화면은 알려 주기만 하고 막지 않는다
+- 짐작은 `backend/src/main/resources/product/uses-by-kind.yml`에 종류마다 적어 둔 것에서 온다. 글이나 `tags`에 쓰임새가 이미 있거나 아니라고 적었으면 짐작하지 않는다
+- 실패: 400 `VALIDATION_ERROR` 글이 너무 길거나 태그가 11개 이상일 때. 401, 403 기업이 아닐 때
+
 ### POST /api/products : 상품 올리기 (R-801) · 됨
 - 누가: 기업
 - 보내는 것: `multipart/form-data`로 두 칸. `product`는 JSON `{"name": "패딩", "price": 90000, "stock": 5, "material": "오리털", "care": null, "sizeGuide": null}`, `image`는 1MB까지의 JPEG 사진이다. 화면은 고른 사진을 긴 쪽 1200px의 JPEG로 줄여 보낸다
@@ -400,9 +410,10 @@
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었거나 설명이 끝났다 | 모두 | 4장의 `current`와 같다 | 7 |
 | `STOCK_CHANGED` | 이 방송에 나오는 상품이 팔렸다. 다른 방송에서 팔렸을 때도 간다. 끝난 방송에는 그 방송으로 주문이 들어왔을 때만 간다. 몇 명이 사도 1초에 한 번만 간다 | 모두 | `{"stocks": [{"optionId": 2, "stock": 4}]}`. 바뀐 옵션만 오고, `stock`은 줄어든 만큼이 아니라 지금 재고다 | 4 |
 
-### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404) · 됨
+### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404, R-415) · 됨
 - 보내는 것: `{"clientId": "<UUID>", "body": "세탁기 돌려도 돼요?"}`. 200자까지
 - 성공: 모두에게 `CHAT_MESSAGE`가 간다. 쓴 사람은 `clientId`를 보고 자기 글이 올라간 것을 안다
+- 전화번호와 주소는 거절하지 않고 `***-****-****`처럼 가려서 올린다. 쓴 사람에게도 가린 글이 간다. 무엇을 가리는지는 결정 [#207](adr.md#4-3-데이터와-주문)에 있다
 - 실패: 쓴 사람에게 `CHAT_REJECTED`가 간다. 빈 글이거나 200자를 넘으면 `VALIDATION_ERROR`, 방송 중이 아니면 `INVALID_STATE`, 목록에 있는 욕이 들었으면 `PROFANITY`, 다른 방송에 쓴 글의 번호를 다시 쓰면 `IDEMPOTENCY_KEY_REUSED`
 - 두 번 보냈을 때: 글은 하나만 남고, `CHAT_MESSAGE`는 한 번 더 간다. 화면은 이미 있는 `id`를 버린다
 
