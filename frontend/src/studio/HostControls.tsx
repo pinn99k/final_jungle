@@ -276,7 +276,13 @@ function OnAir({ id, title, status, endsAt, onChange, products }: OnAirProps) {
         live ? (
           <NextProduct products={products} />
         ) : (
-          usable && <MicCheck stream={camera.stream} onPick={pickMic} />
+          usable && (
+            <MicCheck
+              stream={camera.stream}
+              otherMic={camera.otherMic}
+              onPick={pickMic}
+            />
+          )
         )
       }
     >

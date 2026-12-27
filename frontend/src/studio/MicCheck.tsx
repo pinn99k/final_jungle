@@ -18,10 +18,15 @@ const GUIDE: Record<Heard, string> = {
   blocked: "브라우저가 소리 확인을 막고 있어요.",
 };
 
-type Props = { stream: MediaStream; onPick: (micId: string) => void };
+type Props = {
+  stream: MediaStream;
+  /** 고른 마이크가 열리지 않아 기본 마이크로 열었다. */
+  otherMic: boolean;
+  onPick: (micId: string) => void;
+};
 
 /** 방송을 켜기 전에 말해 보고, 마이크로 소리가 들어오는지 눈으로 보는 자리. 소리를 저장하거나 보내지 않는다. */
-export function MicCheck({ stream, onPick }: Props) {
+export function MicCheck({ stream, otherMic, onPick }: Props) {
   const bar = useRef<HTMLDivElement>(null);
   const [heard, setHeard] = useState<Heard>("waiting");
   const context = useRef<AudioContext>(null);
@@ -75,7 +80,13 @@ export function MicCheck({ stream, onPick }: Props) {
             className="size-full origin-left scale-x-0 bg-brand-400 transition-transform duration-100"
           />
         </div>
-        {mics.length > 1 && (
+        {/* 정해진 칸을 넘치지 않게, 소리 확인이 막히면 고르는 칸의 자리에 푸는 버튼을 둔다. */}
+        {heard === "blocked" && (
+          <Button tone="plain" onClick={() => void context.current?.resume()}>
+            소리 확인하기
+          </Button>
+        )}
+        {heard !== "blocked" && mics.length > 1 && (
           <select
             aria-label="쓸 마이크"
             className="min-h-11 w-full border border-dark-line bg-dark-panel px-3 text-base sm:w-72"
@@ -94,13 +105,10 @@ export function MicCheck({ stream, onPick }: Props) {
         role="status"
         className={`text-body-14 ${heard === "silent" ? "text-dark-warning" : ""}`}
       >
-        {GUIDE[heard]}
+        {otherMic && heard === "heard"
+          ? "고른 마이크를 켜지 못해 기본 마이크로 바꿨어요."
+          : GUIDE[heard]}
       </p>
-      {heard === "blocked" && (
-        <Button tone="plain" onClick={() => void context.current?.resume()}>
-          소리 확인하기
-        </Button>
-      )}
     </section>
   );
 }

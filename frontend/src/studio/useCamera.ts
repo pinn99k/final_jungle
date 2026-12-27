@@ -2,8 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 
 export type Camera =
   | { state: "asking" }
-  /** micOn이 거짓이면 컴퓨터에서 마이크를 꺼 둔 것이다. */
-  | { state: "on"; stream: MediaStream; micOn: boolean }
+  | {
+      state: "on";
+      stream: MediaStream;
+      /** 거짓이면 컴퓨터에서 마이크를 꺼 둔 것이다. */
+      micOn: boolean;
+      /** 고른 마이크가 열리지 않아 기본 마이크로 열었다. */
+      otherMic: boolean;
+    }
   /** help는 고치는 방법. */
   | { state: "off"; help: string };
 
@@ -39,7 +45,7 @@ export function useCamera(): [Camera, () => void, (micId: string) => void] {
     };
 
     openCamera().then(
-      (opened) => {
+      ({ stream: opened, otherMic }) => {
         stream = opened;
         // 허용을 기다리는 사이에 떠났으면 카메라가 켜진 채로 남지 않게 한다.
         if (left) return close();
@@ -51,7 +57,12 @@ export function useCamera(): [Camera, () => void, (micId: string) => void] {
         const show = () => {
           // 끊긴 뒤에 늦게 온 음소거 소식이 꺼진 카메라를 켜진 것으로 되돌리지 않게 한다.
           if (closed) return;
-          setCamera({ state: "on", stream: opened, micOn: !mic.muted });
+          setCamera({
+            state: "on",
+            stream: opened,
+            micOn: !mic.muted,
+            otherMic,
+          });
         };
         mic.onmute = show;
         mic.onunmute = show;
@@ -97,14 +108,21 @@ async function openCamera() {
   if (micId) {
     try {
       // exact가 아니면 크롬이 고른 것 대신 기본 마이크를 준다.
-      return await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         video,
         audio: { deviceId: { exact: micId } },
       });
+      return { stream, otherMic: false };
     } catch (error) {
-      // 고른 마이크를 뺐다. 기본 마이크로 연다.
-      if ((error as Error).name !== "OverconstrainedError") throw error;
+      // 고른 마이크를 뺐거나 다른 프로그램이 쓰고 있다. 그대로 두면 새로 고쳐도 같은 마이크만 열려 방송을 켤 수 없다.
+      const { name } = error as Error;
+      if (name === "NotAllowedError") throw error;
+      console.warn("고른 마이크를 켜지 못해 기본 마이크로 엶:", name);
     }
   }
-  return navigator.mediaDevices.getUserMedia({ video, audio: true });
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video,
+    audio: true,
+  });
+  return { stream, otherMic: micId !== null };
 }
