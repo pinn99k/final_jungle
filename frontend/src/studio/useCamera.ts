@@ -2,8 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 
 export type Camera =
   | { state: "asking" }
-  /** micOn이 거짓이면 컴퓨터에서 마이크를 꺼 둔 것이다. */
-  | { state: "on"; stream: MediaStream; micOn: boolean }
+  | {
+      state: "on";
+      stream: MediaStream;
+      /** 거짓이면 컴퓨터에서 마이크를 꺼 둔 것이다. */
+      micOn: boolean;
+      /** 고른 마이크가 열리지 않아 기본 마이크로 열었다. */
+      otherMic: boolean;
+    }
   /** help는 고치는 방법. */
   | { state: "off"; help: string };
 
@@ -19,28 +25,50 @@ const UNKNOWN =
   "카메라와 마이크를 켜지 못했어요. 연결을 확인한 뒤 다시 확인해 주세요.";
 const LOST = "카메라나 마이크가 끊겼어요. 다시 연결한 뒤 다시 확인해 주세요.";
 
-/** 화면을 여는 동안 카메라와 마이크를 켠다. 떠나면 끈다. */
-export function useCamera(): [Camera, () => void] {
+/** 고른 마이크. 방송 중에 새로 고쳐도 다른 마이크로 바뀌지 않게 이 브라우저에 남긴다. */
+const MIC_KEY = "micId";
+
+/**
+ * 화면을 여는 동안 카메라와 마이크를 켠다. 떠나면 끈다. 돌려주는 것은 카메라, 다시 켜기, 마이크 바꾸기다.
+ */
+export function useCamera(): [Camera, () => void, (micId: string) => void] {
   const [camera, setCamera] = useState<Camera>({ state: "asking" });
   const [round, setRound] = useState(0);
 
   useEffect(() => {
     let left = false;
     let stream: MediaStream | undefined;
-    const close = () => stream?.getTracks().forEach((track) => track.stop());
+    let closed = false;
+    const close = () => {
+      closed = true;
+      stream?.getTracks().forEach((track) => track.stop());
+    };
 
     openCamera().then(
-      (opened) => {
+      ({ stream: opened, otherMic }) => {
         stream = opened;
         // 허용을 기다리는 사이에 떠났으면 카메라가 켜진 채로 남지 않게 한다.
         if (left) return close();
         const mic = opened.getAudioTracks()[0];
-        const show = () =>
-          setCamera({ state: "on", stream: opened, micOn: !mic.muted });
+        if (!mic) {
+          close();
+          return setCamera({ state: "off", help: HELP.NotFoundError });
+        }
+        const show = () => {
+          // 끊긴 뒤에 늦게 온 음소거 소식이 꺼진 카메라를 켜진 것으로 되돌리지 않게 한다.
+          if (closed) return;
+          setCamera({
+            state: "on",
+            stream: opened,
+            micOn: !mic.muted,
+            otherMic,
+          });
+        };
         mic.onmute = show;
         mic.onunmute = show;
         opened.getTracks().forEach((track) => {
           track.onended = () => {
+            if (closed) return;
             close();
             setCamera({ state: "off", help: LOST });
           };
@@ -64,14 +92,37 @@ export function useCamera(): [Camera, () => void] {
     setCamera({ state: "asking" });
     setRound((value) => value + 1);
   }, []);
-  return [camera, retry];
+  // '켜는 중'으로 바꾸지 않아 고르던 목록과 초점이 남는다.
+  const pickMic = useCallback((micId: string) => {
+    localStorage.setItem(MIC_KEY, micId);
+    setRound((value) => value + 1);
+  }, []);
+  return [camera, retry, pickMic];
 }
 
 // https나 localhost가 아니면 mediaDevices가 없다. 그때도 실패한 약속으로 돌려준다.
 async function openCamera() {
-  return navigator.mediaDevices.getUserMedia({
-    // 시청자에게 가는 영상과 같은 가로 화면으로 찍는다.
-    video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+  // 시청자에게 가는 영상과 같은 가로 화면으로 찍는다.
+  const video = { width: { ideal: 1280 }, height: { ideal: 720 } };
+  const micId = localStorage.getItem(MIC_KEY);
+  if (micId) {
+    try {
+      // exact가 아니면 크롬이 고른 것 대신 기본 마이크를 준다.
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video,
+        audio: { deviceId: { exact: micId } },
+      });
+      return { stream, otherMic: false };
+    } catch (error) {
+      // 고른 마이크를 뺐거나 다른 프로그램이 쓰고 있다. 그대로 두면 새로 고쳐도 같은 마이크만 열려 방송을 켤 수 없다.
+      const { name } = error as Error;
+      if (name === "NotAllowedError") throw error;
+      console.warn("고른 마이크를 켜지 못해 기본 마이크로 엶:", name);
+    }
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video,
     audio: true,
   });
+  return { stream, otherMic: micId !== null };
 }
