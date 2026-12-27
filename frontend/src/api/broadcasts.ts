@@ -26,11 +26,15 @@ export type Broadcast = {
   products: BroadcastProduct[];
 };
 
-/** 지금 소개하는 상품. eventId는 나중에 바꾼 것일수록 크고, offsetMs는 소개를 시작한 방송 시각이다. */
+/**
+ * 마지막으로 소개한 상품. eventId는 나중에 바뀐 것일수록 크고, offsetMs는 소개를 시작한 방송 시각이다. endedMs는 설명을
+ * 끝낸 방송 시각이고, 지금 소개하는 중이면 null이다.
+ */
 export type CurrentProduct = {
   productId: number;
   eventId: number;
   offsetMs: number;
+  endedMs: number | null;
 };
 
 /** 소재, 세탁 방법, 사이즈표는 기업이 적지 않았으면 null. */
@@ -52,7 +56,7 @@ export type BroadcastProduct = {
   }[];
 };
 
-/** 첫 화면의 방송 하나. product는 지금 소개하는 상품이고, 담은 상품이 없으면 null. */
+/** 첫 화면의 방송 하나. product는 마지막으로 소개한 상품이고, 담은 상품이 없으면 null. */
 export type LiveBroadcast = {
   id: number;
   title: string;
@@ -104,6 +108,10 @@ export const startBroadcast = (id: number) =>
 /** 소개하는 상품을 바꾼다. 이미 소개하는 상품이면 처음 소개를 시작한 때가 그대로 온다. */
 export const introduceProduct = (id: number, productId: number) =>
   post<CurrentProduct>(`/broadcasts/${id}/current-product`, { productId });
+
+/** 다음 상품으로 넘기지 않고 설명을 끝낸다. 이미 끝냈으면 처음 끝낸 때가 그대로 온다. */
+export const finishProduct = (id: number) =>
+  post<CurrentProduct>(`/broadcasts/${id}/current-product/end`);
 
 /** 상품의 지난 설명 장면. url은 재생 목록의 주소이고, offsetMs는 소개를 시작한 방송 시각이다. */
 export type Scene = { productId: number; offsetMs: number; url: string };

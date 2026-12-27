@@ -99,13 +99,19 @@ class BroadcastProductStore {
                 .single();
     }
 
-    /** 아직 소개한 상품이 없으면 비어 있다. */
+    /** 마지막으로 소개한 상품. 아직 소개한 상품이 없으면 비어 있다. */
     Optional<CurrentProduct> findCurrent(long broadcastId) {
         return jdbc.sql(
                         """
-                        SELECT product_id, id AS event_id, offset_ms FROM broadcast_events
-                        WHERE broadcast_id = :broadcast AND type = 'PRODUCT_CHANGED'
-                        ORDER BY id DESC LIMIT 1
+                        SELECT shown.product_id, COALESCE(cleared.id, shown.id) AS event_id,
+                               shown.offset_ms, cleared.offset_ms AS ended_ms
+                        FROM broadcast_events shown
+                        LEFT JOIN broadcast_events cleared
+                               ON cleared.broadcast_id = shown.broadcast_id
+                              AND cleared.type = 'PRODUCT_CHANGED'
+                              AND cleared.id > shown.id
+                        WHERE shown.broadcast_id = :broadcast AND shown.product_id IS NOT NULL
+                        ORDER BY shown.id DESC LIMIT 1
                         """)
                 .param("broadcast", broadcastId)
                 .query(CurrentProduct.class)
