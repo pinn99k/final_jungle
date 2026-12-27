@@ -17,6 +17,7 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -99,6 +100,21 @@ public final class Browser {
                                     HttpRequest.BodyPublishers.ofString(
                                             JSON.writeValueAsString(body))));
         } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 요청 번호를 붙여 산다. 같은 번호로 다시 부르면 다시 보낸 요청이다. */
+    public Answer order(UUID requestId, Object body) {
+        try {
+            return send(
+                    request("/api/orders")
+                            .header("Content-Type", "application/json")
+                            .header("Idempotency-Key", requestId.toString())
+                            .POST(
+                                    HttpRequest.BodyPublishers.ofString(
+                                            JSON.writeValueAsString(body))));
+        } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
     }

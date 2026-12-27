@@ -33,6 +33,7 @@
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product` | 백엔드 | 4장 | 방송 진행 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
+| `POST /api/orders` | 백엔드 | 5장 | 아직 없음. 방송 화면의 구매 버튼이 쓴다 |
 | `/ws` | 백엔드 | 6장 | 방송 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다 |
 
@@ -270,15 +271,15 @@
 - 성공: 200 `null`. 두 번 오면 처음 고른 것이 남는다
 - 실패: 404 `NOT_FOUND` 없는 검색이거나 없는 방송
 
-### POST /api/orders : 주문하기 (R-803, R-805, R-808) · 초안 (플로우 4)
+### POST /api/orders : 주문하기 (R-803, R-804, R-805, R-808) · 됨
 - 누가: 로그인한 소비자
 - 헤더: `Idempotency-Key: <UUID>`. '구매'를 누를 때 하나 만든다
 - 보내는 것: `{"broadcastId": 1, "items": [{"optionId": 2, "quantity": 1, "unitPrice": 90000}]}`. `unitPrice`는 화면에서 본 가격이고, 낼 돈은 서버가 계산한다
 - 성공: 201 `{"orderId": 31, "totalAmount": 90000, "orderedAt": "..."}`
-- 실패: 409 `OUT_OF_STOCK` 재고가 모자랄 때, 409 `PRICE_CHANGED` 본 가격과 지금 가격이 다를 때, 409 `IDEMPOTENCY_KEY_REUSED` 같은 번호로 다른 것을 살 때, 409 `INVALID_STATE` 켜지 않은 방송일 때, 404 없는 옵션이거나 이 방송에 없는 상품, 400 수량이 1~99가 아니거나 같은 옵션을 두 번 담았을 때
+- 실패: 409 `OUT_OF_STOCK` 재고가 모자랄 때, 409 `PRICE_CHANGED` 본 가격과 지금 가격이 다를 때, 409 `IDEMPOTENCY_KEY_REUSED` 같은 번호로 다른 것을 살 때, 409 `INVALID_STATE` 켜지 않은 방송일 때, 404 없는 옵션, 없는 방송이거나 이 방송에 없는 상품, 400 `VALIDATION_ERROR` 요청 번호가 없거나 수량이 1~99가 아니거나 같은 옵션을 두 번 담았을 때, 401, 403 소비자가 아닐 때
 - 한 번에 20가지까지 담는다. 하나라도 재고가 모자라면 아무것도 사지지 않는다
 - `broadcastId`가 `null`이면 방송과 상관없이 산 주문이다
-- 두 번 눌렀을 때: 주문은 하나만 생기고 같은 답이 온다
+- 두 번 눌렀을 때: 주문은 하나만 생기고 같은 답이 온다. 답을 못 받아 같은 번호로 다시 보내면, 그사이 다 팔리거나 가격이 바뀌었어도 처음의 답이 온다. 실패한 주문은 남지 않으므로 같은 번호로 다시 사도 된다
 - 방송이 방금 끝났어도 살 수 있다 (R-504). 언제까지 받을지는 플로우 3이 정한다
 
 ## 6. 실시간 소식

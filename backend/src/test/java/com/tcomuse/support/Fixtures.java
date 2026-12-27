@@ -74,6 +74,28 @@ public class Fixtures {
         return new Product(id, optionId, price, companyId);
     }
 
+    public void changePrice(Product product, int price) {
+        jdbc.sql("UPDATE products SET price = :price WHERE id = :id")
+                .param("price", price)
+                .param("id", product.id())
+                .update();
+    }
+
+    public int stock(Product product) {
+        return jdbc.sql("SELECT stock FROM product_options WHERE id = :id")
+                .param("id", product.optionId())
+                .query(Integer.class)
+                .single();
+    }
+
+    /** 이 상품이 든 주문의 수. */
+    public int orders(Product product) {
+        return jdbc.sql("SELECT count(*) FROM order_items WHERE option_id = :id")
+                .param("id", product.optionId())
+                .query(Integer.class)
+                .single();
+    }
+
     /** 아직 켜지 않은 방송. */
     public Broadcast scheduledBroadcast(long companyId, long hostId, Instant scheduledAt) {
         long id =
