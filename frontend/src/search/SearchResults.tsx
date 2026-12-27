@@ -57,7 +57,9 @@ export function SearchResults({ sentence }: { sentence: string }) {
       {live && <LiveNow live={live} onEnter={choose} />}
       {groups(found, isOnAir).map(({ title, products }) => (
         <section key={title} aria-label={title} className="mb-12">
-          <h2 className="mb-4 text-heading-20 font-bold">{title}</h2>
+          <h2 className="mb-4 text-heading-20 font-bold md:text-heading-24">
+            {title}
+          </h2>
           <ul className="grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-3 md:gap-x-4 md:gap-y-10 lg:grid-cols-4">
             {products.map((product) => (
               <li key={product.id}>
@@ -157,7 +159,7 @@ function LiveNow({
       aria-labelledby="found-live"
       className="mb-12 grid gap-4 lg:grid-cols-3 lg:gap-6"
     >
-      <div className="lg:col-span-2">
+      <div className="overflow-hidden rounded-xl lg:col-span-2">
         {playbackUrl ? (
           <LivePlayer
             key={playbackUrl}
@@ -169,21 +171,25 @@ function LiveNow({
           <img
             src={product.imageUrl}
             alt=""
-            className="aspect-video w-full rounded-xl bg-gray-100 object-cover"
+            className="aspect-video w-full bg-gray-100 object-cover"
           />
         )}
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <div className="wrap-anywhere">
           <Badges onAir />
-          <h2 id="found-live" className="mt-2 text-heading-20 font-bold">
+          <h2
+            id="found-live"
+            className="mt-2 text-heading-20 font-bold break-keep md:text-heading-24"
+          >
             {title}
           </h2>
           <p className="text-body-14 text-gray-500">{hostNickname}</p>
-          <p className="mt-2 text-body-15">
-            {product.name} <b>{won(product.price)}</b>
-          </p>
-          <p className="text-body-14">{product.reason}</p>
+          <p className="mt-4 text-body-14">{product.name}</p>
+          <b className="block text-title-16 font-extrabold tabular-nums">
+            {won(product.price)}
+          </b>
+          <p className="mt-1 text-body-14 text-brand-600">{product.reason}</p>
         </div>
         <LinkButton
           to={`/broadcasts/${broadcastId}`}
