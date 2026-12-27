@@ -91,6 +91,7 @@ export function HostControls({ id, title, initialStatus }: Props) {
           title={title}
           status={status}
           endsAt={seen?.endsAt ?? null}
+          speechToText={seen?.speechToText}
           onChange={change}
         />
         {status === "SCHEDULED" && (
@@ -146,10 +147,19 @@ type OnAirProps = {
   title: string;
   status: BroadcastStatus;
   endsAt: string | null;
+  /** 말을 듣는 서버인가. 방송을 아직 읽지 못했으면 undefined. */
+  speechToText: boolean | undefined;
   onChange: (status: BroadcastStatus) => void;
 };
 
-function OnAir({ id, title, status, endsAt, onChange }: OnAirProps) {
+function OnAir({
+  id,
+  title,
+  status,
+  endsAt,
+  speechToText,
+  onChange,
+}: OnAirProps) {
   const [camera, retry] = useCamera();
   // 켜기를 누르면 영상부터 잇고, 이어진 뒤에 방송을 켠다. 들어온 시청자가 빈 화면을 보지 않게 하려는 것이다.
   const [pressed, setPressed] = useState(false);
@@ -167,6 +177,7 @@ function OnAir({ id, title, status, endsAt, onChange }: OnAirProps) {
     id,
     camera.state === "on" ? camera.stream : null,
     live && !serverLate,
+    speechToText,
   );
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -247,8 +258,13 @@ function OnAir({ id, title, status, endsAt, onChange }: OnAirProps) {
             )}
             {notListening && (
               <p role="status" className="text-body-14">
-                {notListening}
+                {notListening.why}
               </p>
+            )}
+            {notListening?.resume && (
+              <Button tone="plain" onClick={notListening.resume}>
+                여기서 확인하기
+              </Button>
             )}
             {endsAt && serverLate && (
               <p role="alert" className="text-dark-danger">

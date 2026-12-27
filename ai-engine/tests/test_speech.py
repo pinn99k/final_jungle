@@ -220,6 +220,23 @@ class SpeechTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await self.close_code(socket), speech.SPENT)
         self.assertEqual(CountedStream.opened, 1)
 
+    async def test_failed_open_costs_nothing(self) -> None:
+        """T-123 받아쓰기를 열지 못한 것은 세지 않고, 열린 뒤에 끊긴 것은 15초로 센다."""
+        os.environ["STT_DAILY_HOURS"] = str(16 / 3600)
+        broken = unittest.mock.AsyncMock(side_effect=ConnectionError)
+        with patch.dict(speech.OPEN, {"mock": broken}):
+            for _ in range(5):
+                async with self.dial() as socket:
+                    await socket.send(json.dumps({"ticket": TICKET}))
+                    self.assertEqual(await self.close_code(socket), speech.LOST)
+        self.assertEqual(broken.await_count, 5)
+        async with self.talking():
+            pass
+        await self.until(lambda: CountedStream.closed)
+        async with self.dial() as socket:
+            await socket.send(json.dumps({"ticket": TICKET}))
+            self.assertEqual(await self.close_code(socket), speech.SPENT)
+
     async def test_one_connection_per_broadcast(self) -> None:
         """T-123 새 창에서 이으면 앞의 연결을 닫고 새 연결만 듣는다."""
         async with self.talking() as old, self.talking() as new:

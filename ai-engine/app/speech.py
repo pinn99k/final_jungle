@@ -106,6 +106,10 @@ class DailyLimit:
         self._used_s += seconds
         return True
 
+    def give_back(self, seconds: float) -> None:
+        """듣지 못했으면 적은 것을 되돌린다."""
+        self._used_s = max(0.0, self._used_s - seconds)
+
 
 class Listening:
     """방송 하나의 소리를 듣는 연결 하나."""
@@ -261,6 +265,9 @@ async def stt_ws(socket: WebSocket) -> None:
     finally:
         if stream:
             await stream.close()
+        else:
+            # 열지 못한 연결은 요금이 없다. 세면 AWS가 오래 답하지 않은 날 상한이 헛되이 닳는다.
+            limit.give_back(DailyLimit.LEAST_S)
         if listening.get(broadcast_id) is mine:
             del listening[broadcast_id]
 
