@@ -1,8 +1,5 @@
 import type { ReactNode } from "react";
 
-/** 시안을 고르는 동안만 쓴다. */
-export const SMALL = new URLSearchParams(location.search).get("v") === "b";
-
 type Props = {
   title: string;
   status: ReactNode;
@@ -37,20 +34,16 @@ export function Stage({
         </div>
         {power}
       </div>
-      <div className={SMALL ? "relative flex h-36 lg:block lg:h-auto" : ""}>
-        <div
-          className={`overflow-hidden bg-black lg:relative lg:h-[max(9rem,min(50dvh,100dvh-26rem))] lg:w-full ${SMALL ? "h-full w-[45%] shrink-0" : "relative aspect-video max-h-[50dvh] w-full"}`}
-        >
-          <div className={SMALL ? "relative size-full" : "size-full"}>
-            {children}
-          </div>
-          <div className="absolute inset-x-0 bottom-0 z-10 flex max-h-full flex-col gap-2 overflow-y-auto bg-black/80 px-4 py-2 text-body-14 empty:hidden">
+      {/* 휴대폰에서는 자판이 올라와도 채팅이 보이게 카메라를 작게 두고 누를 것을 옆에 놓는다. */}
+      <div className="relative flex h-36 lg:block lg:h-auto">
+        <div className="h-full w-[45%] shrink-0 bg-black lg:relative lg:h-[max(9rem,min(50dvh,100dvh-26rem))] lg:w-full">
+          <div className="relative size-full overflow-hidden">{children}</div>
+          {/* 휴대폰에서는 카메라가 작아 이 줄 전체에 겹친다. */}
+          <div className="absolute inset-x-0 bottom-0 z-10 flex max-h-full flex-col gap-2 overflow-y-auto bg-black/85 px-4 py-2 text-body-14 empty:hidden">
             {alerts}
           </div>
         </div>
-        <div
-          className={`overflow-hidden px-4 py-2 lg:h-28 ${SMALL ? "min-w-0 flex-1" : "h-32"}`}
-        >
+        <div className="min-w-0 flex-1 overflow-hidden px-4 py-2 lg:h-28">
           {controls}
         </div>
       </div>

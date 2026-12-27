@@ -1,5 +1,5 @@
 import { elapsed } from "../ui/format";
-import { Button, Notice } from "../ui/parts";
+import { Button, FOCUS, Notice } from "../ui/parts";
 import type { Introduce } from "./useIntroduce";
 
 type Props = { products: Introduce; live: boolean };
@@ -20,7 +20,12 @@ export function HostProducts({ products: state, live }: Props) {
   }
 
   return (
-    <section aria-labelledby="host-products" className="px-4 py-2">
+    <section
+      aria-labelledby="host-products"
+      // 누를 버튼이 없는 방송 전과 끝난 뒤에도 키보드로 목록을 넘겨 볼 수 있게 한다.
+      tabIndex={0}
+      className={`px-4 py-2 ${FOCUS}`}
+    >
       <h2 id="host-products" className="mb-2 text-title-16 font-bold">
         소개할 상품
       </h2>

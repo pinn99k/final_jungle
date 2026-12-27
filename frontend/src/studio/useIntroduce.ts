@@ -26,7 +26,11 @@ export function useIntroduce(id: number) {
             query.queryKey,
             (before) => before && { ...before, current: changed },
           ),
-        (failure: ApiError) => setError(failure.message),
+        (failure: ApiError) => {
+          setError(failure.message);
+          // 소식이 끊긴 사이에 방송이 끝났을 수 있다. 다시 읽어 끝난 화면으로 바꾼다.
+          if (failure.code === "INVALID_STATE") void refetch();
+        },
       )
       .finally(() => setBusy(false));
   };

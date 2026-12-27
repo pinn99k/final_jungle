@@ -1,5 +1,4 @@
 import { Button } from "../ui/parts";
-import { SMALL } from "./Stage";
 import type { Introduce } from "./useIntroduce";
 
 /** 방송 중에 늘 같은 자리에 있는, 다음 상품으로 넘기는 버튼과 지금 소개하는 상품. */
@@ -28,7 +27,7 @@ export function NextProduct({ products }: { products: Introduce }) {
         {/* 쇼호스트는 상품을 들고 떨어져 서 있어서, 지금 무엇을 소개하는지는 멀리서도 읽혀야 한다. */}
         <p
           role="status"
-          className={`font-bold break-keep wrap-anywhere ${SMALL ? "line-clamp-2 text-heading-20 lg:text-heading-28" : "line-clamp-1 text-heading-28 lg:line-clamp-2"}`}
+          className="line-clamp-2 text-heading-20 font-bold break-keep wrap-anywhere lg:text-heading-28"
         >
           {introducing ? introducing.name : "없음"}
         </p>

@@ -32,7 +32,11 @@ export function useCamera(): [Camera, () => void, (micId: string) => void] {
   useEffect(() => {
     let left = false;
     let stream: MediaStream | undefined;
-    const close = () => stream?.getTracks().forEach((track) => track.stop());
+    let closed = false;
+    const close = () => {
+      closed = true;
+      stream?.getTracks().forEach((track) => track.stop());
+    };
 
     openCamera().then(
       (opened) => {
@@ -40,12 +44,20 @@ export function useCamera(): [Camera, () => void, (micId: string) => void] {
         // 허용을 기다리는 사이에 떠났으면 카메라가 켜진 채로 남지 않게 한다.
         if (left) return close();
         const mic = opened.getAudioTracks()[0];
-        const show = () =>
+        if (!mic) {
+          close();
+          return setCamera({ state: "off", help: HELP.NotFoundError });
+        }
+        const show = () => {
+          // 끊긴 뒤에 늦게 온 음소거 소식이 꺼진 카메라를 켜진 것으로 되돌리지 않게 한다.
+          if (closed) return;
           setCamera({ state: "on", stream: opened, micOn: !mic.muted });
+        };
         mic.onmute = show;
         mic.onunmute = show;
         opened.getTracks().forEach((track) => {
           track.onended = () => {
+            if (closed) return;
             close();
             setCamera({ state: "off", help: LOST });
           };

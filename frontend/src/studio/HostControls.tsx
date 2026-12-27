@@ -89,7 +89,7 @@ export function HostControls({ id, title, initialStatus }: Props) {
           products={products}
         />
       )}
-      <div className="min-h-0 flex-1 pb-[env(safe-area-inset-bottom)] lg:contents">
+      <div className="min-h-40 flex-1 pb-[env(safe-area-inset-bottom)] lg:contents">
         {/* 넓은 화면에서는 채팅을 보면서 상품을 넘기게 둘 다 펼친다. */}
         <Tabs
           openWhenWide
@@ -189,6 +189,13 @@ function OnAir({ id, title, status, endsAt, onChange, products }: OnAirProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
+  // 켜지 못했거나 보내다 멈췄으면, 소식이 끊긴 사이에 방송이 끝났을 수 있다. 다시 읽어 끝난 화면으로 바꾼다.
+  const reread = products.refetch;
+  const stopped = sending.state === "failed" || error !== undefined;
+  useEffect(() => {
+    if (stopped) void reread();
+  }, [stopped, reread]);
+
   const ready = sending.state === "on" || sending.state === "none";
   useEffect(() => {
     if (!pressed || live || !ready) return;
@@ -219,11 +226,18 @@ function OnAir({ id, title, status, endsAt, onChange, products }: OnAirProps) {
     <Stage
       title={title}
       status={
-        !live
-          ? "시작 전 · 아직 시청자에게 보이지 않아요"
-          : endsAt && !serverLate && !endsSoon
-            ? `${koreanTime(endsAt)}에 저절로 끝나요`
-            : "방송 중"
+        !live ? (
+          "시작 전 · 아직 시청자에게 보이지 않아요"
+        ) : endsAt && !serverLate && !endsSoon ? (
+          `${koreanTime(endsAt)}에 저절로 끝나요`
+        ) : endsAt && !serverLate ? (
+          // 끝날 때까지 떠 있으므로 버튼을 가리지 않게 이 줄에 적는다.
+          <span role="alert" className="font-bold text-dark-danger">
+            곧 끝나요 · {koreanTime(endsAt)}
+          </span>
+        ) : (
+          "방송 중"
+        )
       }
       power={
         live ? (
@@ -250,12 +264,6 @@ function OnAir({ id, title, status, endsAt, onChange, products }: OnAirProps) {
             <p role="alert" className="text-dark-danger">
               최대 방송 시간이 지나 영상을 멈췄어요. 서버와 다시 이어지면 방송이
               끝나요.
-            </p>
-          )}
-          {live && endsAt && endsSoon && !serverLate && (
-            <p role="alert" className="text-dark-danger">
-              곧 방송이 끝나요. {koreanTime(endsAt)}에 저절로 끝나니 마무리해
-              주세요.
             </p>
           )}
           {live && sending.state === "on" && sending.soundBlocked && (
