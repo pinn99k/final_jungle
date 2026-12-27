@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { LiveBroadcast } from "../api/broadcasts";
 import { liveBroadcastsQuery } from "../api/queries";
@@ -86,16 +86,19 @@ function List({
   const shown = broadcasts.filter(
     ({ categories }) => category === null || categories.includes(category),
   );
+  if (broadcasts.length === 0) {
+    return <Notice>지금 방송 중인 방송이 없어요.</Notice>;
+  }
   if (shown.length === 0) {
     return (
-      <Notice>
-        {/* 고른 이름은 주소에서 오므로 아주 길 수도 있다. */}
-        <span className="wrap-anywhere">
-          {broadcasts.length === 0
-            ? "지금 방송 중인 방송이 없어요."
-            : `지금 '${category}' 방송이 없어요. '전체'를 누르면 다른 방송이 보여요.`}
-        </span>
-      </Notice>
+      <div className="flex min-h-90 items-center justify-center md:min-h-105">
+        <Notice>
+          {/* 고른 이름은 주소에서 오므로 아주 길 수도 있다. */}
+          <span className="wrap-anywhere">
+            {`지금 '${category}' 방송이 없어요. '전체'를 누르면 다른 방송이 보여요.`}
+          </span>
+        </Notice>
+      </div>
     );
   }
   return <Row broadcasts={shown} />;
@@ -105,23 +108,21 @@ function List({
 function Row({ broadcasts }: { broadcasts: LiveBroadcast[] }) {
   const row = useRef<HTMLUListElement>(null);
   const [edge, setEdge] = useState<"start" | "end" | null>("start");
+  const findEdge = () => {
+    if (!row.current) return;
+    const { scrollLeft, clientWidth, scrollWidth } = row.current;
+    if (scrollLeft < 8) setEdge("start");
+    else setEdge(scrollLeft + clientWidth > scrollWidth - 8 ? "end" : null);
+  };
+  // 넘기지 않아도 새 방송이 켜지거나 끝나면 끝의 자리가 달라진다.
+  useLayoutEffect(findEdge, [broadcasts.length]);
   const move = (way: number) =>
     row.current?.scrollBy({ left: way * 384, behavior: "smooth" });
   return (
     <div className="relative">
       <ul
         ref={row}
-        onScroll={({
-          currentTarget: { scrollLeft, clientWidth, scrollWidth },
-        }) =>
-          setEdge(
-            scrollLeft < 8
-              ? "start"
-              : scrollLeft + clientWidth > scrollWidth - 8
-                ? "end"
-                : null,
-          )
-        }
+        onScroll={findEdge}
         className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:scroll-px-0 md:gap-4 md:px-0"
       >
         {broadcasts.map((broadcast) => (
