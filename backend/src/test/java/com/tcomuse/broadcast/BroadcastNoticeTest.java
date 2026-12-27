@@ -1,6 +1,7 @@
 package com.tcomuse.broadcast;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.tcomuse.auth.Role;
@@ -21,6 +22,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -63,6 +66,22 @@ class BroadcastNoticeTest {
             assertThat(news.path("data")).isEqualTo(answer.data());
         }
         assertThat(read().path("notice")).isEqualTo(second.data());
+    }
+
+    @ParameterizedTest(name = "T-98 DB는 공지와 올린 때 가운데 하나만 있는 것과 빈 공지를 막는다: {0}, {1}")
+    @CsvSource(
+            nullValues = "없음",
+            value = {"없음, 2026-12-27T06:00:00Z", "오늘만 20% 할인, 없음", "' ', 2026-12-27T06:00:00Z"})
+    void refusesHalf(String notice, String noticeAt) {
+        assertThatThrownBy(() ->
+                        jdbc.sql(
+                                        "UPDATE broadcasts SET notice = :notice,"
+                                                + " notice_at = CAST(:at AS timestamptz) WHERE id = :id")
+                                .param("notice", notice)
+                                .param("at", noticeAt)
+                                .param("id", id())
+                                .update())
+                .hasMessageContaining("ck_broadcasts_notice");
     }
 
     @Test

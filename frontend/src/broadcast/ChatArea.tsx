@@ -6,7 +6,7 @@ import {
   useRef,
 } from "react";
 import { Link } from "react-router";
-import type { Broadcast } from "../api/broadcasts";
+import type { Broadcast, BroadcastNotice } from "../api/broadcasts";
 import { useFromHere } from "../auth/useFromHere";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
@@ -15,13 +15,18 @@ import { elapsed } from "../ui/format";
 import { Button, FOCUS, Todo } from "../ui/parts";
 import { type Draft, useChat } from "./useChat";
 
-type Props = { broadcast: Broadcast; live: Live };
+type Props = {
+  broadcast: Broadcast;
+  /** useNotice로 고른 마지막 공지. */
+  notice: BroadcastNotice | null;
+  live: Live;
+};
 
 const MAX_LENGTH = 200;
 const NEAR_BOTTOM_PX = 48;
 
 /** 채팅 자리. 목록과 보내는 일은 useChat이 맡는다. */
-export const ChatArea: FC<Props> = ({ broadcast, live }) => {
+export const ChatArea: FC<Props> = ({ broadcast, notice, live }) => {
   const { chats, draft, error, reload, write, submit } = useChat(
     broadcast.id,
     live,
@@ -29,6 +34,7 @@ export const ChatArea: FC<Props> = ({ broadcast, live }) => {
   const list = useRef<HTMLDivElement>(null);
   // 지난 글을 올려 보는 중이면 새 글이 와도 끌어내리지 않는다.
   const following = useRef(true);
+  const height = useRef(0);
 
   useLayoutEffect(() => {
     const box = list.current;
@@ -40,6 +46,7 @@ export const ChatArea: FC<Props> = ({ broadcast, live }) => {
     const box = list.current;
     if (!box) return;
     const observer = new ResizeObserver(() => {
+      height.current = box.clientHeight;
       if (following.current) box.scrollTop = box.scrollHeight;
     });
     observer.observe(box);
@@ -48,7 +55,8 @@ export const ChatArea: FC<Props> = ({ broadcast, live }) => {
 
   const onScroll = () => {
     const box = list.current;
-    if (!box) return;
+    // 새 글과 공지가 한꺼번에 오면 목록이 준 것을 위의 observer보다 먼저 안다. 사람이 올려 본 것이 아니다.
+    if (!box || box.clientHeight !== height.current) return;
     following.current =
       box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_BOTTOM_PX;
   };
@@ -56,7 +64,8 @@ export const ChatArea: FC<Props> = ({ broadcast, live }) => {
   return (
     <section aria-label="채팅" className="h-full">
       <div className="flex h-full flex-col">
-        <NoticeBar broadcast={broadcast} live={live} />
+        {/* 끝난 방송에서는 내려간다. */}
+        <NoticeBar notice={broadcast.status === "LIVE" ? notice : null} />
         <div
           ref={list}
           onScroll={onScroll}

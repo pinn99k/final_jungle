@@ -10,6 +10,7 @@ import {
 import { broadcastQuery } from "../api/queries";
 import { ChatArea } from "../broadcast/ChatArea";
 import { Tabs } from "../broadcast/Tabs";
+import { useNotice } from "../broadcast/useNotice";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
 import { koreanTime } from "../ui/format";
@@ -52,6 +53,7 @@ export function HostControls({ id, title, initialStatus }: Props) {
   useReadAgain(live, query.queryKey);
   const [ended, setEnded] = useState<{ endReason: EndReason }>();
   useNews(live, "BROADCAST_ENDED", setEnded);
+  const notice = useNotice(seen, live);
 
   const change = useCallback(
     (next: BroadcastStatus) => {
@@ -128,7 +130,11 @@ export function HostControls({ id, title, initialStatus }: Props) {
                 <div className="flex h-full flex-col">
                   {status === "LIVE" && <NoticeForm id={id} />}
                   <div className="min-h-0 flex-1">
-                    <ChatArea broadcast={{ ...seen, status }} live={live} />
+                    <ChatArea
+                      broadcast={{ ...seen, status }}
+                      notice={notice}
+                      live={live}
+                    />
                   </div>
                 </div>
               ),

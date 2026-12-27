@@ -3,5 +3,7 @@ ALTER TABLE broadcasts
     ADD COLUMN notice    VARCHAR(100),
     ADD COLUMN notice_at TIMESTAMPTZ,
     ADD CONSTRAINT ck_broadcasts_notice CHECK (
-        (notice IS NULL AND notice_at IS NULL) OR (notice <> '' AND notice_at IS NOT NULL)
+        -- 빈 값과 견준 결과는 거짓이 아니라 '모름'이고 CHECK는 '모름'을 통과시킨다. 그래서 IS NOT NULL을 따로 적는다.
+        (notice IS NULL AND notice_at IS NULL)
+        OR (notice IS NOT NULL AND btrim(notice) <> '' AND notice_at IS NOT NULL)
     );

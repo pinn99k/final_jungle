@@ -3,6 +3,7 @@ import { type FormEvent, useState } from "react";
 import { postNotice } from "../api/broadcasts";
 import type { ApiError } from "../api/client";
 import { broadcastQuery } from "../api/queries";
+import { laterNotice } from "../broadcast/useNotice";
 import { Button } from "../ui/parts";
 
 const MAX_LENGTH = 100;
@@ -27,7 +28,11 @@ export function NoticeForm({ id }: { id: number }) {
           // 실시간 연결이 끊겨 소식을 못 받아도 올린 사람에게는 바로 보인다.
           queries.setQueryData(
             broadcastQuery(id).queryKey,
-            (before) => before && { ...before, notice },
+            (before) =>
+              before && {
+                ...before,
+                notice: laterNotice(before.notice, notice),
+              },
           );
         },
         (failure: ApiError) => setError(failure.message),
