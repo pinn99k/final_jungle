@@ -3,7 +3,7 @@ import type { ProductDetail } from "../api/products";
 import { productQuery } from "../api/queries";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
-import { LinkButton, Notice } from "../ui/parts";
+import { LinkButton, Missing, Notice } from "../ui/parts";
 
 const CHECK_MS = 10_000;
 
@@ -24,7 +24,9 @@ export function ProductPage({ id }: { id: number }) {
   });
 
   if (!product) {
-    if (error?.code === "NOT_FOUND") return <Notice>없는 상품이에요.</Notice>;
+    if (error?.code === "NOT_FOUND") {
+      return <Missing>없는 상품이에요.</Missing>;
+    }
     if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
     return <Notice>불러오는 중</Notice>;
   }
