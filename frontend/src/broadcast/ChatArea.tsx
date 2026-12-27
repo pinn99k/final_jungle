@@ -3,9 +3,9 @@ import { Link } from "react-router";
 import type { Broadcast } from "../api/broadcasts";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
+import { NoticeBar } from "./NoticeBar";
 import { elapsed } from "../ui/format";
 import { Button, Todo } from "../ui/parts";
-import { NoticeBar } from "./NoticeBar";
 import { type Draft, useChat } from "./useChat";
 
 type Props = { broadcast: Broadcast; live: Live };
