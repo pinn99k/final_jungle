@@ -154,8 +154,13 @@ export function useOrder(
     /** 로그인하러 가기 직전에 부른다. */
     keep: () => attempt && keepAttempt(attempt),
     /** 가격이 바뀌었다는 답을 받고 새 가격을 읽지 못했을 때 다시 읽는다. 읽고 나면 앞의 답은 잊고 읽은 가격으로 묻는다. */
-    reload: () =>
-      client.fetchQuery({ ...query, staleTime: 0 }).then(order.reset, () => {}),
+    reload: async () => {
+      await client.refetchQueries(query);
+      if (client.getQueryState(query.queryKey)?.status !== "success") return;
+      // 읽는 사이에 창을 닫고 다른 것을 주문했으면, 잊을 답은 이미 없다. 새 주문의 답을 잊으면 안 된다.
+      const last = client.getMutationCache().findAll(ORDER).at(-1);
+      if (last?.state.submittedAt === order.submittedAt) order.reset();
+    },
     close: () => {
       // 보내지 않은 것은 그만둔 것이다. 됐는지 모르는 것은 남긴다.
       if (attempt?.buyerId === null) dropAttempt(attempt);

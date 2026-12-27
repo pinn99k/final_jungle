@@ -168,7 +168,7 @@ export function OrderSheet({
   );
 }
 
-const MAIN = "min-h-14 grow-2 basis-0 tabular-nums";
+const MAIN = "min-h-14 grow-2 basis-0 break-keep tabular-nums";
 
 /** 이 단계에서 할 일 하나. 할 일이 없으면 닫기만 남는다. */
 function Main({
