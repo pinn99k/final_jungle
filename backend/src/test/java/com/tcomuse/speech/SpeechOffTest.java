@@ -22,7 +22,7 @@ class SpeechOffTest {
     @Autowired private Fixtures fixtures;
 
     @Test
-    @DisplayName("T-165 설정을 켜지 않으면 표를 주지 않고, 화면에도 켜졌다고 알리지 않는다")
+    @DisplayName("T-185 설정을 켜지 않으면 표를 주지 않고, 화면에도 켜졌다고 알리지 않는다")
     void givesNoTicketByDefault() {
         long company = fixtures.member(Role.COMPANY);
         long id = fixtures.scheduledBroadcast(company, company, Instant.now()).getId();

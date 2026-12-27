@@ -71,7 +71,7 @@ class ProfanityEndTest {
 
     @ParameterizedTest
     @ValueSource(strings = {SAID, "뿡빵.", "아 뿡 빵", "야뿡빵", "앗뿡빵 뿡빵", "뿡빵역 앞에서 뿡빵"})
-    @DisplayName("T-150 목록의 말을 하면 방송이 끝나고, 보던 사람에게 한 번 알리고, 영상도 끊긴다")
+    @DisplayName("T-170 목록의 말을 하면 방송이 끝나고, 보던 사람에게 한 번 알리고, 영상도 끊긴다")
     void ends(String said) throws Exception {
         long id = live();
         String ticket = ticket(id);
@@ -99,7 +99,7 @@ class ProfanityEndTest {
     }
 
     @Test
-    @DisplayName("T-150 목록에 없는 말로는 끝나지 않는다")
+    @DisplayName("T-170 목록에 없는 말로는 끝나지 않는다")
     void otherWordsDoNotEnd() {
         long id = live();
         String ticket = ticket(id);
@@ -111,7 +111,7 @@ class ProfanityEndTest {
     }
 
     @Test
-    @DisplayName("T-151 두 줄에 나뉘어 온 욕설로도 끝난다")
+    @DisplayName("T-171 두 줄에 나뉘어 온 욕설로도 끝난다")
     void endsAcrossLines() {
         long id = live();
         String ticket = ticket(id);
@@ -125,7 +125,7 @@ class ProfanityEndTest {
     }
 
     @Test
-    @DisplayName("T-151 바로 앞줄이 아니거나, 연결이 바뀌었거나, 다시 온 같은 줄이면 잇지 않는다")
+    @DisplayName("T-171 바로 앞줄이 아니거나, 연결이 바뀌었거나, 다시 온 같은 줄이면 잇지 않는다")
     void joinsOnlyPreviousLine() {
         long id = live();
         String ticket = ticket(id);
@@ -147,7 +147,7 @@ class ProfanityEndTest {
     }
 
     @Test
-    @DisplayName("T-152 끝내다 실패하면 아무것도 남지 않고, 다시 온 같은 줄로 끝난다")
+    @DisplayName("T-172 끝내다 실패하면 아무것도 남지 않고, 다시 온 같은 줄로 끝난다")
     void triesAgain(CapturedOutput output) throws Exception {
         long id = live();
         String ticket = ticket(id);
@@ -179,7 +179,7 @@ class ProfanityEndTest {
     }
 
     @Test
-    @DisplayName("T-153 욕설 여러 줄과 진행자, 운영자가 한꺼번에 끝내도 한 번만 끝나고 이긴 쪽의 기록만 남는다")
+    @DisplayName("T-173 욕설 여러 줄과 진행자, 운영자가 한꺼번에 끝내도 한 번만 끝나고 이긴 쪽의 기록만 남는다")
     void endsOnce() throws Exception {
         for (int round = 0; round < 5; round++) {
             long id = live();
@@ -209,7 +209,7 @@ class ProfanityEndTest {
     }
 
     @Test
-    @DisplayName("T-153 사람이 먼저 끝냈으면 그 결과가 그대로 남는다")
+    @DisplayName("T-173 사람이 먼저 끝냈으면 그 결과가 그대로 남는다")
     void firstOneWins() {
         long byHost = live();
         String hostTicket = ticket(byHost);
@@ -225,7 +225,7 @@ class ProfanityEndTest {
     }
 
     @Test
-    @DisplayName("T-154 걸린 말과 때는 운영자만 본다. 진행자와 기업은 욕설로 끝난 것만 안다")
+    @DisplayName("T-174 걸린 말과 때는 운영자만 본다. 진행자와 기업은 욕설로 끝난 것만 안다")
     void onlyOperatorsSeeWord() {
         long id = live();
         Instant spokenAt = Instant.now().minusSeconds(3).truncatedTo(ChronoUnit.MILLIS);
@@ -268,7 +268,7 @@ class ProfanityEndTest {
                 "NULL, NULL, '말', NULL",
                 "NULL, NULL, '', now()"
             })
-    @DisplayName("T-155 운영자가 끝낸 줄과 욕설로 끝난 줄이 섞인 모양은 DB가 막는다")
+    @DisplayName("T-175 운영자가 끝낸 줄과 욕설로 끝난 줄이 섞인 모양은 DB가 막는다")
     void databaseRefusesMixedRows(String values) {
         long id = live();
         assertThatThrownBy(() ->

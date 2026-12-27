@@ -50,7 +50,7 @@ class SpeechTest {
     }
 
     @Test
-    @DisplayName("T-161 방송 중인 자기 방송의 진행자만 표를 받는다")
+    @DisplayName("T-181 방송 중인 자기 방송의 진행자만 표를 받는다")
     void onlyHostGetsTicket() {
         String path = ticketPath(live);
         assertThat(Browser.visit(port).post(path).status()).isEqualTo(401);
@@ -69,7 +69,7 @@ class SpeechTest {
     }
 
     @Test
-    @DisplayName("T-162 맞는 표로 온 글자만 받고, 표가 없거나 다르면 거절한다")
+    @DisplayName("T-182 맞는 표로 온 글자만 받고, 표가 없거나 다르면 거절한다")
     void refusesWrongTicket(CapturedOutput output) throws Exception {
         String ticket = ticket();
         assertThat(check(ticket)).isEqualTo(200);
@@ -85,7 +85,7 @@ class SpeechTest {
     }
 
     @Test
-    @DisplayName("T-162 새 표를 받으면 앞의 표를 쓸 수 없고, 방송이 끝나면 마지막 표도 쓸 수 없다")
+    @DisplayName("T-182 새 표를 받으면 앞의 표를 쓸 수 없고, 방송이 끝나면 마지막 표도 쓸 수 없다")
     void refusesOldTicketAndEndedBroadcast(CapturedOutput output) throws Exception {
         String old = ticket();
         String ticket = ticket();
@@ -99,7 +99,7 @@ class SpeechTest {
     }
 
     @Test
-    @DisplayName("T-160 같은 줄이 두 번 와도 한 번만 받고, 글자 수만 로그에 남긴다")
+    @DisplayName("T-180 같은 줄이 두 번 와도 한 번만 받고, 글자 수만 로그에 남긴다")
     void receivesOnceAndLogsOnlyLength(CapturedOutput output) throws Exception {
         String ticket = ticket();
         UUID line = UUID.randomUUID();

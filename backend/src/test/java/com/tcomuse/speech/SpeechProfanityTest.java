@@ -17,7 +17,7 @@ class SpeechProfanityTest {
 
     private final SpeechProfanity profanity = new SpeechProfanity();
 
-    @ParameterizedTest(name = "T-156 멀쩡한 말이다: {0}")
+    @ParameterizedTest(name = "T-176 멀쩡한 말이다: {0}")
     @ValueSource(
             strings = {
                 "지민 씨 발 사이즈 몇이에요",
@@ -109,13 +109,13 @@ class SpeechProfanityTest {
         }
     }
 
-    @ParameterizedTest(name = "T-156 채팅에서만 막는 말이다: {0}")
+    @ParameterizedTest(name = "T-176 채팅에서만 막는 말이다: {0}")
     @ValueSource(strings = {"존나 비싸네", "지랄 말고", "이 또라이야", "뒤져라 진짜", "등신 같네", "짱깨 물건", "미친놈인가"})
     void ignoresWordsBlockedOnlyInChat(String said) {
         assertThat(profanity.find("", said)).isEmpty();
     }
 
-    @ParameterizedTest(name = "T-157 목록의 말이다: {0}")
+    @ParameterizedTest(name = "T-177 목록의 말이다: {0}")
     @MethodSource("words")
     void findsEveryWord(String word) {
         for (String said :
@@ -130,7 +130,7 @@ class SpeechProfanityTest {
         }
     }
 
-    @ParameterizedTest(name = "T-151 한 글자씩 띄어 적힌 말이다: {0}")
+    @ParameterizedTest(name = "T-171 한 글자씩 띄어 적힌 말이다: {0}")
     @MethodSource("words")
     void findsSpelledOutWordAfterSigh(String word) {
         String letters = String.join(" ", word.split(""));

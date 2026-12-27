@@ -134,7 +134,7 @@ class SpeechTest(unittest.IsolatedAsyncioTestCase):
                 await asyncio.sleep(0.01)
 
     async def test_lines_reach_backend_once(self) -> None:
-        """T-160 들은 말이 시각과 함께 한 번씩 닿는다. 화면이 떠나도 하던 말은 마저 간다."""
+        """T-180 들은 말이 시각과 함께 한 번씩 닿는다. 화면이 떠나도 하던 말은 마저 간다."""
         started = time.time()
         async with self.talking() as socket:
             for _ in range(30):
@@ -149,7 +149,7 @@ class SpeechTest(unittest.IsolatedAsyncioTestCase):
         self.assertAlmostEqual(first.timestamp(), started - 3, delta=1)
 
     async def test_resends_same_line(self) -> None:
-        """T-160 백엔드가 잠깐 답하지 않으면 같은 번호로 다시 보낸다."""
+        """T-180 백엔드가 잠깐 답하지 않으면 같은 번호로 다시 보낸다."""
         self.backend.busy = 2
         async with self.talking() as socket:
             for _ in range(30):
@@ -159,7 +159,7 @@ class SpeechTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len({line["lineId"] for line in self.backend.tries}), 1)
 
     async def test_gives_up_and_tells(self) -> None:
-        """T-164 백엔드에 끝내 보내지 못하면 연결을 닫아 화면이 알게 하고, 로그에 남긴다."""
+        """T-184 백엔드에 끝내 보내지 못하면 연결을 닫아 화면이 알게 하고, 로그에 남긴다."""
         self.backend.busy = 100
         with self.assertLogs("uvicorn.error", logging.ERROR) as logs:
             async with self.talking() as socket:
@@ -171,7 +171,7 @@ class SpeechTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("broadcastId=7, 1줄", logs.output[0])
 
     async def test_refuses_without_ticket(self) -> None:
-        """T-162 표가 없거나 틀리거나 방송이 끝났으면 받아쓰기를 열지 않는다."""
+        """T-182 표가 없거나 틀리거나 방송이 끝났으면 받아쓰기를 열지 않는다."""
         for hello in ("", "{}", "[]", '{"ticket": 7}', b"\0" * 100):
             async with self.dial() as socket:
                 await socket.send(hello)
@@ -190,7 +190,7 @@ class SpeechTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((CountedStream.opened, self.backend.tries), (0, []))
 
     async def test_stops_when_broadcast_ends(self) -> None:
-        """T-163 방송이 끝난 것을 알면 소리가 계속 와도 받아쓰기를 닫는다."""
+        """T-183 방송이 끝난 것을 알면 소리가 계속 와도 받아쓰기를 닫는다."""
         with patch.object(speech, "CHECK_EVERY_S", 0.05):
             async with self.talking() as socket:
                 self.backend.live = False
@@ -198,7 +198,7 @@ class SpeechTest(unittest.IsolatedAsyncioTestCase):
             await self.until(lambda: CountedStream.closed)
 
     async def test_stops_when_page_leaves(self) -> None:
-        """T-163 화면을 닫거나 소리가 오지 않으면 받아쓰기를 닫는다."""
+        """T-183 화면을 닫거나 소리가 오지 않으면 받아쓰기를 닫는다."""
         async with self.talking():
             pass
         await self.until(lambda: CountedStream.closed == 1)
@@ -208,7 +208,7 @@ class SpeechTest(unittest.IsolatedAsyncioTestCase):
             await self.until(lambda: CountedStream.closed == 2)
 
     async def test_daily_limit(self) -> None:
-        """T-163 하루에 들을 시간을 다 쓰면 받아쓰기를 닫고, 다시 이어도 듣지 않는다."""
+        """T-183 하루에 들을 시간을 다 쓰면 받아쓰기를 닫고, 다시 이어도 듣지 않는다."""
         os.environ["STT_DAILY_HOURS"] = str(16 / 3600)
         async with self.talking() as socket:
             for _ in range(165):
@@ -221,7 +221,7 @@ class SpeechTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(CountedStream.opened, 1)
 
     async def test_failed_open_costs_nothing(self) -> None:
-        """T-163 받아쓰기를 열지 못한 것은 세지 않고, 열린 뒤에 끊긴 것은 15초로 센다."""
+        """T-183 받아쓰기를 열지 못한 것은 세지 않고, 열린 뒤에 끊긴 것은 15초로 센다."""
         os.environ["STT_DAILY_HOURS"] = str(16 / 3600)
         broken = unittest.mock.AsyncMock(side_effect=ConnectionError)
         with patch.dict(speech.OPEN, {"mock": broken}):
@@ -238,7 +238,7 @@ class SpeechTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await self.close_code(socket), speech.SPENT)
 
     async def test_one_connection_per_broadcast(self) -> None:
-        """T-163 새 창에서 이으면 앞의 연결을 닫고 새 연결만 듣는다."""
+        """T-183 새 창에서 이으면 앞의 연결을 닫고 새 연결만 듣는다."""
         async with self.talking() as old, self.talking() as new:
             self.assertEqual(await self.close_code(old), speech.REPLACED)
             for _ in range(30):
@@ -247,7 +247,7 @@ class SpeechTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.backend.lines), 1)
 
     async def test_old_ticket_is_not_retried(self) -> None:
-        """T-163 다른 창이 새 표를 받으면 앞의 창에는 다시 잇지 말라고 알린다."""
+        """T-183 다른 창이 새 표를 받으면 앞의 창에는 다시 잇지 말라고 알린다."""
         async with self.talking() as socket:
             self.backend.ticket = "7.newer"
             for _ in range(30):
@@ -256,14 +256,14 @@ class SpeechTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.backend.lines, [])
 
     async def test_wrong_sound(self) -> None:
-        """T-162 약속한 크기의 소리가 아니면 끊는다."""
+        """T-182 약속한 크기의 소리가 아니면 끊는다."""
         for piece in (b"\0" * 100, b"\0" * 6400, "글자"):
             async with self.talking() as socket:
                 await socket.send(piece)
                 self.assertEqual(await self.close_code(socket), speech.WRONG)
 
     async def test_off_by_default(self) -> None:
-        """T-165 STT_MODE를 정하지 않으면 표가 맞아도 듣지 않는다."""
+        """T-185 STT_MODE를 정하지 않으면 표가 맞아도 듣지 않는다."""
         for mode in ("", "off", "AWS"):
             os.environ["STT_MODE"] = mode
             async with self.dial() as socket:
@@ -272,7 +272,7 @@ class SpeechTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((CountedStream.opened, self.backend.checks), (0, 0))
 
     async def test_logs_no_words(self) -> None:
-        """T-159 말한 글자, 표, 키가 로그에 없다. 실패할 때도 같다."""
+        """T-179 말한 글자, 표, 키가 로그에 없다. 실패할 때도 같다."""
         with self.assertLogs(level=logging.INFO) as logs:
             async with self.talking() as socket:
                 for _ in range(30):
