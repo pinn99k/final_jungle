@@ -90,8 +90,10 @@ class FloodGuardTest {
         for (int i = 0; i < 4; i++) {
             assertThat(says(jimin, first, "저요!", i * 3)).isNull();
         }
-        assertThat(says(jimin, "저요!", 12)).isNull();
-        assertThat(says(jimin, "저요!", 13)).isEqualTo("CHAT_REPEATED 10");
+        UUID second = UUID.randomUUID();
+        assertThat(says(jimin, second, "저요!", 12)).isNull();
+        assertThat(says(jimin, second, "저요!", 13)).isNull();
+        assertThat(says(jimin, "저요!", 14)).isEqualTo("CHAT_REPEATED 10");
     }
 
     @Test
