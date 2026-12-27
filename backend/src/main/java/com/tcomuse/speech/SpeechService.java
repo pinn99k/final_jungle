@@ -19,7 +19,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
-/** 쇼호스트가 한 말을 AI 엔진에서 글자로 받아, 심한 욕설이 있으면 방송을 끝낸다. 걸린 말만 저장한다 (docs/adr.md #206, #0000). */
+/** 쇼호스트가 한 말을 AI 엔진에서 글자로 받아, 심한 욕설이 있으면 방송을 끝낸다. 걸린 말만 저장한다 (docs/adr.md #206, #225). */
 @Service
 class SpeechService {
 

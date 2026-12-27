@@ -5,7 +5,7 @@ import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-/** 쇼호스트의 말에 방송을 끝내는 욕설이 있는지 본다. 끝난 방송은 되돌릴 수 없어서 채팅보다 훨씬 짧은 목록을 쓴다 (docs/adr.md #0000). */
+/** 쇼호스트의 말에 방송을 끝내는 욕설이 있는지 본다. 끝난 방송은 되돌릴 수 없어서 채팅보다 훨씬 짧은 목록을 쓴다 (docs/adr.md #225). */
 @Component
 class SpeechProfanity {
 

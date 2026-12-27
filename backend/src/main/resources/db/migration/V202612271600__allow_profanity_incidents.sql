@@ -1,4 +1,4 @@
--- 욕설로 저절로 끝난 방송도 한 줄 남긴다. 끝낸 운영자와 이유 대신 걸린 말과 그 줄을 말하기 시작한 때를 적는다. 결정 #0000, docs/erd.md 2장.
+-- 욕설로 저절로 끝난 방송도 한 줄 남긴다. 끝낸 운영자와 이유 대신 걸린 말과 그 줄을 말하기 시작한 때를 적는다. 결정 #225, docs/erd.md 2장.
 ALTER TABLE broadcast_incidents
     ALTER COLUMN operator_id DROP NOT NULL,
     ALTER COLUMN note DROP NOT NULL,
