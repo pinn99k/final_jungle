@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import type { BroadcastReport } from "../api/broadcasts";
 import { broadcastQuery, broadcastReportQuery } from "../api/queries";
+import { LoginLink } from "../auth/LoginLink";
 import { won } from "../ui/format";
-import { LinkButton, Notice, PageTitle } from "../ui/parts";
+import { Notice, PageTitle } from "../ui/parts";
 
 const END_REASON: Record<BroadcastReport["endReason"], string> = {
   HOST: "쇼호스트 종료",
@@ -36,7 +37,7 @@ export function ReportPage({ id }: { id: number }) {
     return (
       <>
         <Notice>로그인해야 리포트를 볼 수 있어요.</Notice>
-        <LinkButton to="/login">로그인</LinkButton>
+        <LoginLink />
       </>
     );
   }

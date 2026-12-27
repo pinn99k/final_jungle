@@ -5,7 +5,7 @@ import { useFromHere } from "../auth/useFromHere";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
 import { elapsed } from "../ui/format";
-import { Button, Todo } from "../ui/parts";
+import { Button, FOCUS, Todo } from "../ui/parts";
 import { type Draft, useChat } from "./useChat";
 
 type Props = { broadcast: Broadcast; live: Live };
@@ -47,7 +47,6 @@ export const ChatArea: FC<Props> = ({ broadcast, live }) => {
           tabIndex={0}
           className="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-body-14"
         >
-          <Todo flow="플로우 5. 채팅하기">좋아요</Todo>
           <Todo flow="플로우 8. AI 매니저가 질문에 답하기">
             질문 아래에 붙는 답
           </Todo>
@@ -127,7 +126,11 @@ function ChatForm({
         {status === "LIVE" && member === null && (
           <span>
             채팅을 쓰려면{" "}
-            <Link to="/login" state={fromHere} className="underline">
+            <Link
+              to="/login"
+              state={fromHere}
+              className={`-my-3 inline-flex min-h-11 items-center underline ${FOCUS}`}
+            >
               로그인
             </Link>
             해 주세요.

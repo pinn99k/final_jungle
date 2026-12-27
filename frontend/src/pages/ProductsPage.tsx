@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { myProductsQuery } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { Badges } from "../ui/Badges";
-import { won } from "../ui/format";
+import { comma, won } from "../ui/format";
 import { LinkButton, Notice, PageTitle } from "../ui/parts";
 
 /** 기업이 올린 상품을 보는 화면. */
@@ -51,11 +51,7 @@ function MyProducts() {
             <span className="text-body-15 tabular-nums">{won(price)}</span>
           </div>
           <span className="shrink-0 text-body-14 tabular-nums">
-            {stock > 0 ? (
-              `재고 ${stock.toLocaleString()}개`
-            ) : (
-              <Badges soldOut />
-            )}
+            {stock > 0 ? `재고 ${comma(stock)}개` : <Badges soldOut />}
           </span>
         </li>
       ))}
