@@ -36,7 +36,8 @@ class ChatController {
 
     record ChatRequest(UUID clientId, String body) {}
 
-    record Acceptance(UUID clientId, long id) {}
+    /** 글도 함께 돌려준다. 끊긴 사이에 50개 넘게 올라오면, 다시 읽은 최근 글에는 내 글이 없다. */
+    record Acceptance(UUID clientId, ChatResponse chat) {}
 
     record Rejection(UUID clientId, String code) {}
 
@@ -65,7 +66,7 @@ class ChatController {
                     new RealtimeMessage(
                             "CHAT_ACCEPTED",
                             id,
-                            new Acceptance(request.clientId(), written.chat().id())));
+                            new Acceptance(request.clientId(), written.chat())));
             return;
         } catch (BusinessException e) {
             failure = e.errorCode();

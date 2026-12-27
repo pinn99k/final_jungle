@@ -1,7 +1,10 @@
 package com.tcomuse.chat;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -11,9 +14,15 @@ import static org.mockito.Mockito.when;
 
 import com.tcomuse.global.realtime.RealtimeMessage;
 import com.tcomuse.global.realtime.RealtimePublisher;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.stream.IntStream;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,6 +34,10 @@ class ChatBroadcasterTest {
     private final RealtimePublisher publisher = mock(RealtimePublisher.class);
     private final TaskScheduler clock = mock(TaskScheduler.class);
     private final List<Runnable> scheduled = new ArrayList<>();
+
+    /** 마지막으로 예약한 때. */
+    private Instant due;
+
     private final ChatBroadcaster broadcaster = new ChatBroadcaster(publisher, clock);
 
     @BeforeEach
@@ -32,6 +45,7 @@ class ChatBroadcasterTest {
         when(clock.schedule(any(), any(Instant.class)))
                 .thenAnswer(call -> {
                     scheduled.add(call.getArgument(0));
+                    due = call.getArgument(1);
                     return null;
                 });
     }
@@ -40,12 +54,14 @@ class ChatBroadcasterTest {
     @DisplayName("T-130 조용한 방송의 첫 글은 바로 가고, 이어서 온 글은 다음 차례에 소식 하나로 간다")
     void firstAtOnceThenTogether() {
         broadcaster.add(1, chat(11));
+        assertDue(Duration.ZERO);
         tick();
         verify(publisher).toBroadcast(news(1, chat(11)));
 
         broadcaster.add(1, chat(12));
         broadcaster.add(1, chat(13));
         verifyNoMoreInteractions(publisher);
+        assertDue(Duration.ofMillis(200));
 
         tick();
         verify(publisher).toBroadcast(news(1, chat(12), chat(13)));
@@ -92,6 +108,49 @@ class ChatBroadcasterTest {
         tick();
 
         verify(publisher).toBroadcast(news(1, chat(12)));
+    }
+
+    @Test
+    @DisplayName("T-130 여러 스레드가 한꺼번에 써도 빠지거나 두 번 가는 글이 없다")
+    void nothingLostWhenCrowded() throws Exception {
+        int writers = 8;
+        int each = 20_000;
+        List<Long> sent = new ArrayList<>();
+        doAnswer(
+                        call -> {
+                            RealtimeMessage news = call.getArgument(0);
+                            ((ChatBroadcaster.Chats) news.data())
+                                    .chats()
+                                    .forEach(chat -> sent.add(chat.id()));
+                            return null;
+                        })
+                .when(publisher)
+                .toBroadcast(any());
+
+        try (var pool = Executors.newFixedThreadPool(writers)) {
+            List<Callable<Void>> work =
+                    IntStream.range(0, writers)
+                            .<Callable<Void>>mapToObj(writer ->
+                                    () -> {
+                                        for (int i = 0; i < each; i++) {
+                                            broadcaster.add(1, chat(writer * each + i));
+                                        }
+                                        return null;
+                                    })
+                            .toList();
+            for (var done : pool.invokeAll(work)) {
+                done.get();
+            }
+        }
+        tick();
+
+        assertThat(sent)
+                .containsExactlyInAnyOrderElementsOf(
+                        LongStream.range(0, (long) writers * each).boxed().toList());
+    }
+
+    private void assertDue(Duration after) {
+        assertThat(due).isCloseTo(Instant.now().plus(after), within(100, ChronoUnit.MILLIS));
     }
 
     /** 지금까지 예약된 일을 한 번씩 한다. */

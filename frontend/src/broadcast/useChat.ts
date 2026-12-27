@@ -13,7 +13,7 @@ export type Draft = {
   code?: string;
 };
 
-type Acceptance = { clientId: string };
+type Acceptance = { clientId: string; chat: Chat };
 type Rejection = { clientId: string; code: string };
 
 const EMPTY: Draft = { body: "", state: "writing" };
@@ -43,9 +43,11 @@ export function useChat(broadcastId: number, live: Live) {
   );
 
   useNews<{ chats: Chat[] }>(live, "CHAT_MESSAGES", ({ chats }) => add(chats));
-  useNews<Acceptance>(live, "CHAT_ACCEPTED", ({ clientId }) =>
-    settle([clientId]),
-  );
+  useNews<Acceptance>(live, "CHAT_ACCEPTED", ({ clientId, chat }) => {
+    // 다시 눌러 확인한 글은 모두에게 다시 가지 않는다. 답에 담긴 글을 넣지 않으면 쓴 사람만 못 볼 수 있다.
+    add([chat]);
+    settle([clientId]);
+  });
   useNews<Rejection>(live, "CHAT_REJECTED", ({ clientId, code }) =>
     setDraft((now) =>
       now.clientId === clientId

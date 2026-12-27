@@ -91,12 +91,12 @@ class ChatTest {
         writer.send(chat(broadcast), message(clientId, "하나"));
         writer.send(chat(broadcast), message(clientId, "하나"));
 
-        JsonNode id = chats(inbox, 1).getFirst().path("id");
+        JsonNode sent = chats(inbox, 1).getFirst();
         for (int i = 0; i < 2; i++) {
             JsonNode accepted = LiveSocket.next(notices);
             assertThat(accepted.path("type").asText()).isEqualTo("CHAT_ACCEPTED");
             assertThat(accepted.at("/data/clientId").asText()).isEqualTo(clientId.toString());
-            assertThat(accepted.at("/data/id")).isEqualTo(id);
+            assertThat(accepted.at("/data/chat")).isEqualTo(sent);
         }
         assertThat(inbox.poll(500, TimeUnit.MILLISECONDS)).isNull();
         assertThat(bodies(broadcast)).containsExactly("하나");
