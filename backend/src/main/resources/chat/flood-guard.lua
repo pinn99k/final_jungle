@@ -50,6 +50,9 @@ if reason then
   end
   rest = string.format('%s %.0f', reason, now + restTime)
   redis.call('SET', KEYS[1], rest, 'PX', restTime)
+  -- 막힌 글도 다시 보낸 글로 기억한다. 쉬고 나서 그대로 다시 누르면 올라가고, 한 번의 도배에 경고가 겹쳐 쌓이지 않는다.
+  redis.call('RPUSH', KEYS[2], table.concat({ ARGV[1], clientId, text, '1' }, ' '))
+  redis.call('PEXPIRE', KEYS[2], sameWindow)
   return rest .. ' ' .. warnings
 end
 

@@ -288,6 +288,25 @@ class FloodGuardTest {
     }
 
     @Test
+    @DisplayName("T-166 막힌 글을 쉬고 나서 그대로 다시 누르면 경고 없이 올라가고, 새로 쓴 같은 말은 또 막힌다")
+    void sameMessageAfterRest() {
+        says(jimin, "저요!", 0);
+        says(jimin, "저요!", 1);
+        UUID blocked = UUID.randomUUID();
+        assertThat(says(jimin, blocked, "저요!", 2)).isEqualTo("CHAT_REPEATED 10");
+        // 막혔다는 답을 놓쳐 쉬는 동안 다시 눌러도 경고는 그대로다.
+        assertThat(says(jimin, blocked, "저요!", 5)).isEqualTo("CHAT_REPEATED 7");
+
+        assertThat(says(jimin, blocked, "저요!", 12)).isNull();
+        assertThat(warnings(jimin, BROADCAST)).isEqualTo("1");
+
+        // 번호만 같고 글을 바꾸면 다시 누른 것이 아니다.
+        assertThat(says(jimin, blocked, "사세요", 13)).isNull();
+        assertThat(says(jimin, "저요!", 14)).isEqualTo("CHAT_REPEATED 10");
+        assertThat(warnings(jimin, BROADCAST)).isEqualTo("2");
+    }
+
+    @Test
     @DisplayName("T-166 경고와 금지는 방송마다 따로다")
     void warningsBelongToBroadcast() {
         for (int i = 1; i <= 7; i++) {
