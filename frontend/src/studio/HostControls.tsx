@@ -84,7 +84,7 @@ export function HostControls({ id, title, initialStatus }: Props) {
     );
   }
   return (
-    <div className="flex h-full flex-col lg:grid lg:grid-cols-[1fr_360px] lg:grid-rows-[auto_minmax(0,1fr)]">
+    <div className="flex h-full flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_minmax(0,1fr)]">
       <div className="shrink-0">
         <OnAir
           id={id}
@@ -314,7 +314,7 @@ function Preview({ camera, live }: { camera: Camera; live: boolean }) {
   }, [stream]);
 
   return (
-    <div className="relative aspect-video overflow-hidden bg-black lg:h-[50dvh] lg:w-full">
+    <div className="relative aspect-video max-h-[50dvh] w-full overflow-hidden bg-black">
       {/* 자기 목소리가 스피커로 되돌아오지 않게 소리를 끈다. */}
       <video
         ref={video}
@@ -325,7 +325,7 @@ function Preview({ camera, live }: { camera: Camera; live: boolean }) {
         className="size-full object-contain"
       />
       {live && (
-        <b className="absolute top-2 left-2 rounded-xs bg-signal px-2 py-1 text-caption-12">
+        <b className="absolute top-2 left-2 rounded-xs bg-signal px-2 py-1 text-caption-12 text-white">
           방송 중
         </b>
       )}

@@ -5,8 +5,9 @@ import type {
   CurrentProduct,
   Scene,
 } from "../api/broadcasts";
+import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
-import { Todo } from "../ui/parts";
+import { FOCUS, Todo } from "../ui/parts";
 import { SceneButton } from "./SceneButton";
 
 type Props = {
@@ -91,7 +92,7 @@ function Item({ product, seller, isCurrent, children }: ItemProps) {
   return (
     <li
       aria-current={isCurrent || undefined}
-      className={`border bg-dark-panel p-3 ${isCurrent ? "border-dark-text" : "border-dark-line"}`}
+      className={`border bg-dark-panel px-3 pt-3 pb-1 ${isCurrent ? "border-dark-text" : "border-dark-line"}`}
     >
       <div className="flex gap-3">
         <img
@@ -99,24 +100,26 @@ function Item({ product, seller, isCurrent, children }: ItemProps) {
           alt=""
           className="size-20 shrink-0 bg-dark-placeholder object-cover"
         />
-        <div className="min-w-0 wrap-anywhere">
+        <div className="min-w-0 text-body-15 wrap-anywhere">
           {isCurrent && (
-            <b className="block text-body-14 text-brand-400">지금 소개 중</b>
+            <b className="block text-caption-13 text-brand-400">지금 소개 중</b>
           )}
           <span className="block">{product.name}</span>
-          <b className="block">{won(product.price)}</b>
-          {isSoldOut(product) && (
-            <span className="block text-body-14 text-dark-danger">품절</span>
-          )}
+          <b className="block text-title-16 tabular-nums">
+            {won(product.price)}
+          </b>
+          {isSoldOut(product) && <Badges soldOut />}
         </div>
       </div>
       {children}
       {/* 소개가 시작되면 펴지고, 다음 상품으로 넘어가거나 설명을 끝내면 접힌다. */}
       <details open={isCurrent}>
-        <summary className="flex min-h-11 cursor-pointer items-center text-body-14 underline">
+        <summary
+          className={`flex min-h-11 cursor-pointer items-center text-body-14 underline ${FOCUS}`}
+        >
           상품 정보
         </summary>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-body-14">
+        <dl className="mb-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-body-14">
           {facts.map(([name, value]) => (
             <div key={name} className="contents">
               <dt className="text-dark-muted">{name}</dt>
