@@ -6,6 +6,7 @@ import {
   fetchMyBroadcasts,
 } from "./broadcasts";
 import type { ApiError } from "./client";
+import { fetchLikes } from "./likes";
 import { fetchMyProducts } from "./products";
 
 declare module "@tanstack/react-query" {
@@ -34,6 +35,16 @@ export const broadcastQuery = (id: number) =>
   queryOptions({
     queryKey: ["broadcast", id],
     queryFn: () => fetchBroadcast(id),
+  });
+
+export const likesQuery = (broadcastId: number) =>
+  queryOptions({
+    queryKey: ["likes", broadcastId],
+    queryFn: async () => {
+      // 언제 물은 답인지 함께 둔다. 그 뒤에 온 소식이 더 새것이다.
+      const askedAt = Date.now();
+      return { ...(await fetchLikes(broadcastId)), askedAt };
+    },
   });
 
 export const liveBroadcastsQuery = queryOptions({

@@ -1,0 +1,64 @@
+import { useState } from "react";
+import { Link } from "react-router";
+import { useMember } from "../auth/member";
+import type { Live } from "../live/useLive";
+import { comma } from "../ui/format";
+import { Button } from "../ui/parts";
+import { useLikes } from "./useLikes";
+
+type Props = {
+  broadcastId: number;
+  /** 누를 수 있는 때인가. 끝난 방송은 수만 보여 준다. */
+  open: boolean;
+  live: Live;
+};
+
+/** 방송 제목 옆의 좋아요. 누르는 일은 useLikes가 맡는다. */
+export function LikeButton({ broadcastId, open, live }: Props) {
+  const member = useMember();
+  const { likes, error, reload, failure, toggle } = useLikes(broadcastId, live);
+  const [askedLogin, setAskedLogin] = useState(false);
+
+  if (error) {
+    return (
+      <Button tone="plain" onClick={() => reload()}>
+        좋아요 다시 불러오기
+      </Button>
+    );
+  }
+  const label = likes ? `좋아요 ${comma(likes.count)}` : "좋아요";
+  if (!open) {
+    return <p className="text-body-14 text-dark-muted tabular-nums">{label}</p>;
+  }
+  const needsLogin = askedLogin || failure?.code === "UNAUTHORIZED";
+  return (
+    <>
+      <Button
+        tone="plain"
+        aria-pressed={likes?.mine ?? false}
+        disabled={!likes || member === undefined}
+        onClick={() => (member ? toggle() : setAskedLogin(true))}
+        className="tabular-nums aria-pressed:font-bold dark:aria-pressed:border-brand-400 dark:aria-pressed:text-brand-400"
+      >
+        {label}
+      </Button>
+      {(needsLogin || failure) && (
+        <p role="alert" className="w-full text-right text-body-14">
+          {needsLogin ? (
+            <>
+              좋아요를 누르려면{" "}
+              <Link to="/login" className="underline">
+                로그인
+              </Link>
+              해 주세요.
+            </>
+          ) : (
+            <span className="text-dark-danger">
+              반영되지 않았어요. 다시 눌러 주세요.
+            </span>
+          )}
+        </p>
+      )}
+    </>
+  );
+}

@@ -4,6 +4,7 @@ import { fetchScene, type Broadcast, type Scene } from "../api/broadcasts";
 import { broadcastQuery } from "../api/queries";
 import { ChatArea } from "../broadcast/ChatArea";
 import { CurrentProductBar } from "../broadcast/CurrentProductBar";
+import { LikeButton } from "../broadcast/LikeButton";
 import { ProductArea } from "../broadcast/ProductArea";
 import { Tabs } from "../broadcast/Tabs";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
@@ -94,9 +95,14 @@ export function BroadcastPage({ id }: { id: number }) {
           />
         )}
         <div className="px-4 py-2 lg:py-4">
-          <h1 className="truncate text-title-16 font-bold lg:text-heading-24 lg:whitespace-normal lg:wrap-anywhere">
-            {broadcast.title}
-          </h1>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <h1 className="min-w-0 flex-1 truncate text-title-16 font-bold lg:text-heading-24 lg:whitespace-normal lg:wrap-anywhere">
+              {broadcast.title}
+            </h1>
+            {broadcast.status !== "SCHEDULED" && (
+              <LikeButton broadcastId={id} open={isLive} live={live} />
+            )}
+          </div>
           {live.connection === "lost" && (
             <p role="status" className="text-body-14 text-dark-warning">
               다시 연결하는 중이에요

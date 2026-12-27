@@ -23,3 +23,6 @@ export function elapsed(offsetMs: number) {
     ? `${hours}:${two(minutes)}:${two(seconds % 60)}`
     : `${minutes}:${two(seconds % 60)}`;
 }
+
+/** 1234 → "1,234" */
+export const comma = (value: number) => WON.format(value);
