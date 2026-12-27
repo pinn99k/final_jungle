@@ -5,6 +5,7 @@ import type { ApiError } from "../api/client";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { Button, PageTitle } from "../ui/parts";
+import { Soon } from "../ui/Soon";
 
 export function LoginPage() {
   const from: unknown = useLocation().state?.from;
@@ -64,6 +65,14 @@ export function LoginPage() {
         </Button>
         {error && <FieldError>{error.message}</FieldError>}
       </form>
+      <div className="mt-6 grid gap-2 border-t border-gray-200 pt-6">
+        <Soon feature="R-013" className="min-h-12">
+          카카오로 로그인
+        </Soon>
+        <Soon feature="R-007" className="min-h-12">
+          이메일로 가입하기
+        </Soon>
+      </div>
     </div>
   );
 }

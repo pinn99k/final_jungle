@@ -78,7 +78,7 @@ function BroadcastLayout() {
 function Layout() {
   return (
     <div className="flex min-h-dvh flex-col bg-white text-gray-900">
-      <Header />
+      <Header browsing />
       <main className="mx-auto w-full max-w-300 flex-1 px-4 pt-4 pb-16 md:px-8 md:pt-6 md:pb-24">
         <Outlet />
       </main>

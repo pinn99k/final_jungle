@@ -13,7 +13,8 @@ import type { Live } from "../live/useLive";
 import { NoticeBar } from "./NoticeBar";
 import { elapsed } from "../ui/format";
 import { SendIcon } from "../ui/icons";
-import { Button, FOCUS, Todo } from "../ui/parts";
+import { Button, FOCUS } from "../ui/parts";
+import { AiManager } from "./AiManager";
 import { type Draft, useChat } from "./useChat";
 
 type Props = {
@@ -90,6 +91,7 @@ export const ChatArea: FC<Props> = ({
       {/* 진행하는 휴대폰에서는 채팅이 카메라 위에 떠 있어 붙일 자리가 없다. 공지 쓰는 칸 아래에 적는다. */}
       <div className={`shrink-0 ${overCamera ? "narrow:hidden" : ""}`}>
         <NoticeBar notice={broadcast.status === "LIVE" ? notice : null} />
+        <AiManager host={overCamera} />
       </div>
       <div
         ref={list}
@@ -100,9 +102,6 @@ export const ChatArea: FC<Props> = ({
         tabIndex={0}
         className={`min-h-0 flex-1 overflow-y-auto px-4 py-3 text-body-14 ${overCamera ? OVER_CAMERA : ""} ${overCamera && broadcast.status !== "LIVE" ? "narrow:hidden" : ""}`}
       >
-        <Todo flow="플로우 8. AI 매니저가 질문에 답하기">
-          질문 아래에 붙는 답
-        </Todo>
         {error && (
           <p className="mb-2 text-dark-danger">
             채팅을 불러오지 못했어요.{" "}

@@ -4,7 +4,9 @@ import { productQuery } from "../api/queries";
 import { ProductFacts } from "../products/ProductFacts";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
+import { CartIcon } from "../ui/icons";
 import { LinkButton, Missing, Notice } from "../ui/parts";
+import { Soon } from "../ui/Soon";
 
 const CHECK_MS = 10_000;
 
@@ -50,6 +52,16 @@ export function ProductPage({ id }: { id: number }) {
           {won(price)}
         </p>
         <Badges onAir={broadcasts.length > 0} soldOut={soldOut} />
+        {/* 방송을 거치지 않고 사는 자리. 구매 창(OrderSheet)은 방송 안에서만 열린다. */}
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          <Soon feature="R-812" className="min-h-14">
+            <CartIcon />
+            장바구니
+          </Soon>
+          <Soon feature="R-803" className="min-h-14">
+            구매
+          </Soon>
+        </div>
         <Broadcasts broadcasts={broadcasts} outdated={error !== null} />
         <Facts product={product} />
       </div>

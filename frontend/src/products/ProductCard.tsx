@@ -11,6 +11,8 @@ type Props = {
   seller?: string;
   /** 가격 아래에 붙이는 한 줄. */
   note?: string;
+  /** 몇 번째인지. */
+  rank?: number;
 };
 
 /** 여러 상품을 늘어놓을 때의 상품 하나. 카드 전체를 누른다. */
@@ -21,6 +23,7 @@ export function ProductCard({
   onClick,
   seller,
   note,
+  rank,
 }: Props) {
   const { name, imageUrl, price, soldOut } = product;
   return (
@@ -36,6 +39,11 @@ export function ProductCard({
         <span className="absolute top-2 left-2">
           <Badges onAir={onAir} soldOut={soldOut} />
         </span>
+        {rank && (
+          <b className="absolute bottom-2 left-2 flex size-8 items-center justify-center rounded-full bg-black/50 text-body-14 text-white tabular-nums">
+            {rank}
+          </b>
+        )}
       </span>
       {seller && (
         <span className="block truncate text-caption-12 font-bold">

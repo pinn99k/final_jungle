@@ -51,6 +51,7 @@ export function SearchResults({ sentence }: { sentence: string }) {
 
   return (
     <>
+      <h1 className="sr-only">찾은 결과</h1>
       <p role="status" className="mb-4 text-title-16 font-bold">
         {summary(found, live !== null, isOnAir)}
       </p>
