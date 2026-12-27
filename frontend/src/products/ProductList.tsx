@@ -22,8 +22,11 @@ export function ProductList() {
     (!live || live.some((broadcast) => broadcast.id === broadcastId));
 
   return (
-    <section aria-labelledby="all-products" className="mt-10 md:mt-16">
-      <h2 id="all-products" className="mb-6 text-heading-24 font-bold">
+    <section aria-labelledby="all-products" className="mt-10 md:mt-14">
+      <h2
+        id="all-products"
+        className="mb-4 text-heading-20 font-bold md:text-heading-24"
+      >
         상품
       </h2>
       {!products &&
@@ -34,7 +37,7 @@ export function ProductList() {
         ))}
       {products?.length === 0 && <Notice>아직 올라온 상품이 없어요.</Notice>}
       {products && products.length > 0 && (
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 md:gap-x-5 lg:grid-cols-5">
+        <ul className="grid grid-cols-2 gap-x-2.5 gap-y-7 md:grid-cols-3 md:gap-x-4 md:gap-y-10 lg:grid-cols-4">
           {products.map((product) => (
             <li key={product.id}>
               <ProductCard

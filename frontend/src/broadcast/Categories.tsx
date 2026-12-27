@@ -21,7 +21,7 @@ export function Categories({ broadcasts, selected, onSelect }: Props) {
     <div
       role="group"
       aria-label="카테고리"
-      className="mb-6 flex flex-wrap gap-2"
+      className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:mb-0 md:px-0"
     >
       {[null, ...sorted].map((name) => (
         <button
@@ -29,7 +29,7 @@ export function Categories({ broadcasts, selected, onSelect }: Props) {
           type="button"
           aria-pressed={name === selected}
           onClick={() => onSelect(name)}
-          className={`min-h-11 max-w-full truncate border border-gray-300 bg-white px-4 text-body-14 hover:bg-gray-100 aria-pressed:border-gray-900 aria-pressed:bg-gray-900 aria-pressed:font-bold aria-pressed:text-white ${FOCUS}`}
+          className={`min-h-11 max-w-full shrink-0 truncate rounded-full border border-gray-300 bg-white px-4 text-body-14 hover:bg-gray-100 aria-pressed:border-gray-900 aria-pressed:bg-gray-900 aria-pressed:font-bold aria-pressed:text-white ${FOCUS}`}
         >
           {name ?? "전체"}
         </button>

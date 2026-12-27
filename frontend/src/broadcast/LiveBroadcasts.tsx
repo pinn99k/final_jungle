@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
+import { type ReactNode, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { LiveBroadcast } from "../api/broadcasts";
 import { liveBroadcastsQuery } from "../api/queries";
 import { won } from "../ui/format";
 import { Badges } from "../ui/Badges";
+import { NextIcon, PrevIcon } from "../ui/icons";
 import { FOCUS, Notice } from "../ui/parts";
 import { Categories } from "./Categories";
 
@@ -35,28 +37,41 @@ export function LiveBroadcasts() {
 
   return (
     <section aria-labelledby="live-broadcasts">
-      <h2 id="live-broadcasts" className="mb-6 text-heading-24 font-bold">
-        방송 중
-      </h2>
-      {broadcasts && error && (
-        <p role="status" className="mb-4 text-body-14 text-warning">
-          새로 불러오지 못했어요. 잠시 뒤 다시 해 볼게요
-        </p>
-      )}
-      {broadcasts && (
-        <>
+      <div className="md:mb-4 md:flex md:items-center md:justify-between md:gap-6">
+        <h2
+          id="live-broadcasts"
+          className="mb-3 text-heading-20 font-bold md:mb-0 md:text-heading-24"
+        >
+          방송 중
+        </h2>
+        {broadcasts ? (
           <Categories
             broadcasts={broadcasts}
             selected={category}
             onSelect={select}
           />
-          <List broadcasts={broadcasts} category={category} />
-        </>
+        ) : (
+          <div className="mb-4 h-11 md:mb-0" />
+        )}
+      </div>
+      {broadcasts && error && (
+        <p role="status" className="mb-4 text-body-14 text-warning">
+          새로 불러오지 못했어요. 잠시 뒤 다시 해 볼게요
+        </p>
       )}
+      {broadcasts && <List broadcasts={broadcasts} category={category} />}
       {!broadcasts && error && (
         <Notice onRetry={refetch}>{error.message}</Notice>
       )}
-      {!broadcasts && !error && <Notice>불러오는 중</Notice>}
+      {/* 다 읽었을 때 아래의 상품이 밀리지 않게 카드와 같은 높이로 자리를 잡아 둔다. */}
+      {!broadcasts && !error && (
+        <p
+          role="status"
+          className="flex h-90 items-center justify-center rounded-xl bg-gray-100 text-body-14 md:h-105"
+        >
+          불러오는 중
+        </p>
+      )}
     </section>
   );
 }
@@ -83,14 +98,69 @@ function List({
       </Notice>
     );
   }
+  return <Row broadcasts={shown} />;
+}
+
+/** 하나면 폭을 다 쓰고, 둘이면 반씩, 셋부터는 옆으로 넘긴다. */
+function Row({ broadcasts }: { broadcasts: LiveBroadcast[] }) {
+  const row = useRef<HTMLUListElement>(null);
+  const [atStart, setAtStart] = useState(true);
+  const move = (way: number) =>
+    row.current?.scrollBy({ left: way * 384, behavior: "smooth" });
   return (
-    <ul className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-      {shown.map((broadcast) => (
-        <li key={broadcast.id}>
-          <Card broadcast={broadcast} />
-        </li>
-      ))}
-    </ul>
+    <div className="relative">
+      <ul
+        ref={row}
+        onScroll={({ currentTarget }) =>
+          setAtStart(currentTarget.scrollLeft < 8)
+        }
+        className="-mx-4 flex snap-x scroll-px-4 gap-2.5 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:scroll-px-0 md:gap-4 md:px-0"
+      >
+        {broadcasts.map((broadcast) => (
+          <li
+            key={broadcast.id}
+            className="min-w-0 flex-[1_0_17.5rem] snap-start md:flex-[1_0_calc((100%-2rem)/3)]"
+          >
+            <Card broadcast={broadcast} />
+          </li>
+        ))}
+      </ul>
+      {broadcasts.length > 3 && (
+        <>
+          {!atStart && (
+            <Arrow side="-left-5" label="앞 방송" onClick={() => move(-1)}>
+              <PrevIcon />
+            </Arrow>
+          )}
+          <Arrow side="-right-5" label="다음 방송" onClick={() => move(1)}>
+            <NextIcon />
+          </Arrow>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Arrow({
+  side,
+  label,
+  onClick,
+  children,
+}: {
+  side: string;
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className={`absolute top-1/2 hidden size-11 -translate-y-1/2 items-center justify-center rounded-full bg-white shadow-float md:flex ${side} ${FOCUS}`}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -99,26 +169,42 @@ function Card({ broadcast }: { broadcast: LiveBroadcast }) {
   return (
     <Link
       to={`/broadcasts/${id}`}
-      className={`block h-full border border-gray-200 bg-white hover:bg-gray-100 ${FOCUS}`}
+      className={`group relative flex h-90 flex-col justify-end overflow-hidden rounded-xl bg-gray-900 text-white md:h-105 ${FOCUS}`}
     >
-      {/* 방송 대표 사진이 아직 없어 상품 사진을 자르지 않고 넣는다. 상품이 없어도 카드 높이가 같게 자리를 둔다. */}
-      <span className="block aspect-video bg-gray-100">
-        {product && (
-          <img
-            src={product.imageUrl}
-            alt=""
-            className="size-full object-contain"
-          />
-        )}
-      </span>
-      <span className="block p-4 wrap-anywhere">
+      {product && (
+        <img
+          src={product.imageUrl}
+          alt=""
+          className="absolute inset-0 size-full object-cover transition-transform duration-200 group-hover:scale-103 motion-reduce:transform-none"
+        />
+      )}
+      {/* 사진 위의 글자가 읽히게 아래쪽만 어둡게 한다. */}
+      <span className="absolute inset-0 bg-linear-to-t from-black/80 via-black/55 via-45% to-transparent to-75%" />
+      <span className="absolute top-3 left-3">
         <Badges onAir />
-        <b className="mt-2 line-clamp-2 text-title-16">{title}</b>
-        <span className="block text-body-14 text-gray-500">{hostNickname}</span>
+      </span>
+      <span className="relative block p-4 wrap-anywhere">
+        <b className="line-clamp-2 text-heading-20 font-bold break-keep">
+          {title}
+        </b>
+        <span className="mt-1 block text-body-14 text-white/85">
+          {hostNickname}
+        </span>
         {product && (
-          <span className="mt-3 flex items-baseline gap-2 text-body-15">
-            <span className="min-w-0 truncate">{product.name}</span>
-            <b className="shrink-0 tabular-nums">{won(product.price)}</b>
+          <span className="mt-3 flex max-w-90 items-center gap-3 rounded-lg bg-white p-2 pr-3 text-gray-900">
+            <img
+              src={product.imageUrl}
+              alt=""
+              className="size-12 shrink-0 rounded-md bg-gray-100 object-cover"
+            />
+            <span className="min-w-0">
+              <span className="block truncate text-caption-13">
+                {product.name}
+              </span>
+              <b className="block text-title-16 font-extrabold tabular-nums">
+                {won(product.price)}
+              </b>
+            </span>
           </span>
         )}
       </span>

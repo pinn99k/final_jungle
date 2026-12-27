@@ -26,28 +26,30 @@ export function ProductCard({
   return (
     <Link to={to} onClick={onClick} className={`group block ${FOCUS}`}>
       {/* 배지를 사진 위에 얹어, 배지가 있는 카드와 없는 카드의 이름과 가격이 같은 줄에 온다. */}
-      <span className="relative mb-3 block">
+      <span className="relative mb-3 block overflow-hidden rounded-lg bg-gray-100">
         <img
           src={imageUrl}
           alt=""
           loading="lazy"
-          className="aspect-square w-full bg-gray-100 object-cover"
+          className={`aspect-square w-full object-cover transition-transform duration-200 group-hover:scale-103 motion-reduce:transform-none ${soldOut ? "opacity-45" : ""}`}
         />
         <span className="absolute top-2 left-2">
           <Badges onAir={onAir} soldOut={soldOut} />
         </span>
       </span>
       {seller && (
-        <span className="mt-1 block truncate text-caption-13 text-gray-500">
+        <span className="block truncate text-caption-12 font-bold">
           {seller}
         </span>
       )}
-      <span className="mt-1 line-clamp-2 text-body-15 wrap-anywhere group-hover:underline">
+      <span className="mt-0.5 line-clamp-2 text-body-14 wrap-anywhere">
         {name}
       </span>
-      <b className="block text-title-16 tabular-nums">{won(price)}</b>
+      <b className="mt-1 block text-[1.0625rem] leading-snug font-extrabold tabular-nums">
+        {won(price)}
+      </b>
       {note && (
-        <span className="mt-1 block text-body-14 wrap-anywhere text-gray-500">
+        <span className="mt-1 block text-caption-13 wrap-anywhere text-brand-600">
           {note}
         </span>
       )}

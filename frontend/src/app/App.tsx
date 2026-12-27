@@ -76,9 +76,9 @@ function BroadcastLayout() {
 
 function Layout() {
   return (
-    <div className="min-h-dvh bg-gray-50 text-gray-900">
+    <div className="min-h-dvh bg-white text-gray-900">
       <Header />
-      <main className="mx-auto max-w-300 px-4 py-6 md:px-8 md:py-10">
+      <main className="mx-auto max-w-300 px-4 pt-4 pb-16 md:px-8 md:pt-6 md:pb-24">
         <Outlet />
       </main>
       <ScrollRestoration />

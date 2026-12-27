@@ -45,13 +45,13 @@ export function Header() {
   const fromHere = useFromHere();
 
   return (
-    <header className="border-b border-gray-200 bg-white dark:border-dark-line dark:bg-dark-bg">
+    <header className="sticky top-0 z-20 border-b border-gray-200 bg-white dark:border-dark-line dark:bg-dark-bg">
       <div className="mx-auto flex min-h-14 max-w-300 flex-wrap items-center gap-x-1 px-4 md:min-h-16 md:px-8 dark:max-w-none dark:md:px-4">
         <Link
           to="/"
-          className={`mr-auto inline-flex min-h-11 items-center text-heading-20 font-bold ${FOCUS}`}
+          className={`mr-auto inline-flex min-h-11 items-center text-heading-24 font-extrabold text-brand-600 dark:text-dark-text ${FOCUS}`}
         >
-          TCOMUSE
+          SALGU
         </Link>
         {member &&
           MENU[member.role].map(([to, name]) => (

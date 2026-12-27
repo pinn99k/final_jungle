@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { searchQuery } from "../api/queries";
 import { LONGEST_SENTENCE } from "../api/search";
+import { SearchIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
 import { searchPath } from "./searchPath";
 
@@ -30,11 +31,15 @@ export function SearchBox({ sentence }: { sentence: string }) {
   };
 
   return (
-    <search className="mb-10 block pt-4">
-      <h1 className="mb-4 text-heading-24 font-bold sm:text-heading-28">
+    <search className="mb-7 flex flex-col gap-3 md:mb-9 lg:flex-row lg:items-center lg:gap-4">
+      <h1 className="sr-only">
         <label htmlFor="sentence">어떤 상품을 찾으세요?</label>
       </h1>
-      <form onSubmit={submit} className="flex gap-2">
+      <form
+        onSubmit={submit}
+        className="flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-full border-2 border-brand-600 bg-white pr-1.5 pl-4 md:gap-3 md:pl-5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-600"
+      >
+        <SearchIcon className="size-5 shrink-0 text-brand-600" />
         {/* 뒤로 가면 앞 문장이 다시 보이게 문장마다 새 칸으로 그린다. */}
         <input
           key={sentence}
@@ -47,13 +52,12 @@ export function SearchBox({ sentence }: { sentence: string }) {
           maxLength={LONGEST_SENTENCE}
           defaultValue={sentence}
           placeholder="원하는 상품을 말하듯 적어 보세요"
-          className="min-h-14 w-full min-w-0 border border-gray-300 bg-white px-4 text-base placeholder:text-gray-500 focus:border-gray-900"
+          className="min-h-11 w-full min-w-0 bg-transparent text-base outline-none placeholder:text-gray-500"
         />
-        {/* 찾은 뒤에는 '방송 들어가기'가 가장 중요한 버튼이다. */}
         <Button
           type="submit"
           tone={sentence ? "plain" : "primary"}
-          className="min-h-14 shrink-0"
+          className="shrink-0 rounded-full! px-4! md:px-6!"
         >
           찾기
         </Button>
@@ -61,13 +65,13 @@ export function SearchBox({ sentence }: { sentence: string }) {
       {!sentence && (
         <ul
           aria-label="이렇게 찾아보세요"
-          className="mt-3 flex flex-wrap gap-2"
+          className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0"
         >
           {EXAMPLES.map((example) => (
-            <li key={example}>
+            <li key={example} className="shrink-0">
               <Link
                 to={searchPath(example)}
-                className={`inline-flex min-h-11 items-center border border-gray-300 bg-white px-4 text-body-14 hover:bg-gray-100 ${FOCUS}`}
+                className={`inline-flex min-h-11 items-center rounded-full bg-gray-100 px-4 text-body-14 hover:bg-gray-200 ${FOCUS}`}
               >
                 {example}
               </Link>
