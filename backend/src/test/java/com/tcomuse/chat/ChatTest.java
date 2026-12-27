@@ -68,9 +68,13 @@ class ChatTest {
     @Test
     @DisplayName("T-28 나중에 들어온 사람은 최근 50개를 오래된 글부터 읽는다")
     void latecomerReadsRecent() {
-        LiveSocket writer = buyer.connect();
-        var inbox = writer.listenBroadcast(broadcast.getId());
+        var inbox = buyer.connect().listenBroadcast(broadcast.getId());
+        LiveSocket writer = null;
         for (int i = 1; i <= 51; i++) {
+            // 한 사람이 이어서 쓰면 도배로 막힌다.
+            if (i % 5 == 1) {
+                writer = Browser.as(port, fixtures.member(Role.BUYER)).connect();
+            }
             writer.send(chat(broadcast), message(UUID.randomUUID(), "글 " + i));
             chats(inbox, 1);
         }
@@ -179,6 +183,35 @@ class ChatTest {
 
         assertThat(visitor.rejection.get(5, TimeUnit.SECONDS)).isEqualTo("UNAUTHORIZED");
         assertThat(bodies(broadcast)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-162 도배하면 그 글은 어디에도 남지 않고, 쓴 사람에게만 까닭과 남은 시간을 알린다")
+    void flood() throws Exception {
+        LiveSocket writer = buyer.connect();
+        var notices = writer.listen("/user/queue/notices");
+        LiveSocket other = Browser.as(port, fixtures.member(Role.BUYER)).connect();
+        var everyone = other.listenBroadcast(broadcast.getId());
+        for (int i = 0; i < 2; i++) {
+            writer.send(chat(broadcast), message(UUID.randomUUID(), "사세요"));
+            JsonNode accepted = LiveSocket.next(notices);
+            assertThat(accepted.path("type").asText()).isEqualTo("CHAT_ACCEPTED");
+        }
+        chats(everyone, 2);
+        UUID third = UUID.randomUUID();
+
+        writer.send(chat(broadcast), message(third, "사세요"));
+
+        JsonNode rejected = LiveSocket.next(notices);
+        assertThat(rejected.path("type").asText()).isEqualTo("CHAT_REJECTED");
+        assertThat(rejected.at("/data/clientId").asText()).isEqualTo(third.toString());
+        assertThat(code(rejected)).isEqualTo("CHAT_REPEATED");
+        assertThat(rejected.at("/data/retryAfterSeconds").asInt()).isEqualTo(10);
+        assertThat(everyone.poll(500, TimeUnit.MILLISECONDS)).isNull();
+        assertThat(bodies(broadcast)).containsExactly("사세요", "사세요");
+
+        other.send(chat(broadcast), message(UUID.randomUUID(), "사세요"));
+        assertThat(chats(everyone, 1).getFirst().path("body").asText()).isEqualTo("사세요");
     }
 
     @Test

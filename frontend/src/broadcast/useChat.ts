@@ -11,10 +11,16 @@ export type Draft = {
   state: "writing" | "sending" | "failed";
   /** 서버가 올리지 않은 까닭. */
   code?: string;
+  /** 도배라서 쉬는 동안에만 있다. 그동안 고쳐 쓸 수는 있지만 보낼 수 없다. */
+  rest?: { until: number; seconds: number };
 };
 
 type Acceptance = { clientId: string; chat: Chat };
-type Rejection = { clientId: string; code: string };
+type Rejection = {
+  clientId: string;
+  code: string;
+  retryAfterSeconds: number | null;
+};
 
 const EMPTY: Draft = { body: "", state: "writing" };
 // 웹소켓은 보낸 글이 닿았는지 알려 주지 않는다. 이 시간 안에 올라갔다는 답이 없으면 전송되지 않은 것으로 본다.
@@ -48,18 +54,24 @@ export function useChat(broadcastId: number, live: Live) {
     add([chat]);
     settle([clientId]);
   });
-  useNews<Rejection>(live, "CHAT_REJECTED", ({ clientId, code }) =>
-    setDraft((now) =>
-      now.clientId === clientId
-        ? // 욕설은 고쳐 쓰게 두지 않고 입력칸을 비운다.
-          {
-            ...now,
-            body: code === "PROFANITY" ? "" : now.body,
-            state: "failed",
-            code,
-          }
-        : now,
-    ),
+  useNews<Rejection>(
+    live,
+    "CHAT_REJECTED",
+    ({ clientId, code, retryAfterSeconds: seconds }) =>
+      setDraft((now) =>
+        now.clientId === clientId
+          ? // 욕설은 고쳐 쓰게 두지 않고 입력칸을 비운다.
+            {
+              ...now,
+              body: code === "PROFANITY" ? "" : now.body,
+              state: "failed",
+              code,
+              rest: seconds
+                ? { until: Date.now() + seconds * 1_000, seconds }
+                : undefined,
+            }
+          : now,
+      ),
   );
 
   // 듣기 시작할 때마다 최근 글을 다시 읽어 끊긴 사이의 글을 채운다. 마지막 번호 뒤부터만 읽으면, 동시에 저장되어 늦게
@@ -91,12 +103,30 @@ export function useChat(broadcastId: number, live: Live) {
     return () => clearTimeout(timer);
   }, [draft.state]);
 
+  // 남은 시간을 1초마다 줄이고, 다 되면 저절로 푼다.
+  const until = draft.rest?.until;
+  useEffect(() => {
+    if (until === undefined) return;
+    const timer = setInterval(() => {
+      const seconds = Math.ceil((until - Date.now()) / 1_000);
+      setDraft((now) =>
+        seconds > 0
+          ? { ...now, rest: { until, seconds } }
+          : { body: now.body, state: "writing" },
+      );
+    }, 1_000);
+    return () => clearInterval(timer);
+  }, [until]);
+
   return {
     chats,
     draft,
     error,
     reload: () => setRound((value) => value + 1),
-    write: (body: string) => setDraft({ body, state: "writing" }),
+    write: (body: string) =>
+      setDraft((now) =>
+        now.rest ? { ...now, body } : { body, state: "writing" },
+      ),
     submit: () => {
       const clientId = draft.clientId ?? crypto.randomUUID();
       const sent = live.send("chat", { clientId, body: draft.body.trim() });
