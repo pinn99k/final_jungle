@@ -54,7 +54,7 @@ class ChatBroadcasterTest {
     }
 
     @Test
-    @DisplayName("T-130 조용한 방송의 첫 글은 바로 가고, 이어서 온 글은 다음 차례에 소식 하나로 간다")
+    @DisplayName("T-160 조용한 방송의 첫 글은 바로 가고, 이어서 온 글은 다음 차례에 소식 하나로 간다")
     void firstAtOnceThenTogether() {
         broadcaster.add(1, chat(11));
         assertDue(Duration.ZERO);
@@ -71,7 +71,7 @@ class ChatBroadcasterTest {
     }
 
     @Test
-    @DisplayName("T-130 새 글이 없으면 시계가 멈추고, 그 뒤에 온 글은 다시 바로 간다")
+    @DisplayName("T-160 새 글이 없으면 시계가 멈추고, 그 뒤에 온 글은 다시 바로 간다")
     void quietAgain() {
         broadcaster.add(1, chat(11));
         tick();
@@ -87,7 +87,7 @@ class ChatBroadcasterTest {
     }
 
     @Test
-    @DisplayName("T-130 다른 방송의 글과 섞이지 않는다")
+    @DisplayName("T-160 다른 방송의 글과 섞이지 않는다")
     void separatedByBroadcast() {
         broadcaster.add(1, chat(11));
         broadcaster.add(2, chat(12));
@@ -101,7 +101,7 @@ class ChatBroadcasterTest {
     }
 
     @Test
-    @DisplayName("T-130 한 번 보내지 못해도 그 뒤의 글은 간다")
+    @DisplayName("T-160 한 번 보내지 못해도 그 뒤의 글은 간다")
     void continuesAfterFailure() {
         doThrow(new IllegalStateException("고장")).when(publisher).toBroadcast(news(1, chat(11)));
         broadcaster.add(1, chat(11));
@@ -115,7 +115,7 @@ class ChatBroadcasterTest {
 
     // 부딪히는 순간은 돌릴 때마다 다르다. 한 번만 돌리면 잠금을 빼도 통과할 때가 있다.
     @RepeatedTest(5)
-    @DisplayName("T-130 여러 스레드가 한꺼번에 써도 빠지거나 두 번 가는 글이 없다")
+    @DisplayName("T-160 여러 스레드가 한꺼번에 써도 빠지거나 두 번 가는 글이 없다")
     void nothingLostWhenCrowded() throws Exception {
         int writers = 8;
         int each = 5_000;

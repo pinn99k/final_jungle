@@ -116,6 +116,17 @@ public class SearchVocabulary {
         }
     }
 
+    /** 켜 둔 말 모두. 긴 글을 여러 번 나눠 읽을 때 한 번만 가져오려고 쓴다. */
+    List<Word> all() {
+        return jdbc.sql(
+                        """
+                        SELECT word, meaning, kind_id, value, domain FROM search_words
+                        WHERE enabled
+                        """)
+                .query(Word.class)
+                .list();
+    }
+
     /** 사전에 있는 줄. 끈 말은 나오지 않는다. */
     List<Word> find(Set<String> words) {
         if (words.isEmpty()) {
@@ -141,6 +152,55 @@ public class SearchVocabulary {
                         """)
                 .param("value", value)
                 .query((row, number) -> row.getString("word"))
+                .list();
+    }
+
+    /** 가리키는 종류가 똑같은 말들. 앞에 손님이 쓴 말이 온다. "랩톱"은 "노트북"과 같고, "신발"은 "슈즈"와 같지만 "운동화"와는 다르다. */
+    List<String> sameKind(String word) {
+        return jdbc.sql(
+                        """
+                        WITH said AS (
+                            SELECT kind_id, value FROM search_words
+                            WHERE word = :word AND meaning = 'KIND' AND enabled)
+                        SELECT same.word, same.word = :word AS first
+                        FROM search_words same LEFT JOIN said
+                            ON said.kind_id = same.kind_id AND said.value IS NOT DISTINCT FROM same.value
+                        WHERE same.meaning = 'KIND' AND same.enabled
+                        GROUP BY same.word
+                        HAVING count(*) = count(said.kind_id) AND count(*) = (SELECT count(*) FROM said)
+                        ORDER BY first DESC, word
+                        """)
+                .param("word", word)
+                .query((row, number) -> row.getString("word"))
+                .list();
+    }
+
+    /**
+     * 이 말들을 품었지만 다른 종류인 말들. "셔츠"의 "티셔츠", "노트"의 "노트북"이다. 긴 말이 앞에 온다.
+     *
+     * @param kinds 찾는 종류. "니트 원피스"를 찾을 때 "니트원피스"는 헷갈리는 말이 아니라 찾는 것이라 뺀다
+     */
+    List<String> longerKinds(List<String> words, List<Long> kinds) {
+        if (words.isEmpty() || kinds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql(
+                        """
+                        SELECT longer.word FROM search_words longer
+                        WHERE longer.meaning = 'KIND' AND longer.enabled
+                          AND longer.kind_id NOT IN (:kinds)
+                          AND EXISTS (SELECT 1 FROM unnest(ARRAY[:words]::text[]) AS short (word)
+                                      WHERE strpos(longer.word, short.word) > 0)
+                          AND NOT EXISTS (SELECT 1 FROM search_words said
+                                          WHERE said.word IN (:words) AND said.meaning = 'KIND' AND said.enabled
+                                            AND said.kind_id = longer.kind_id
+                                            AND (said.value IS NULL OR said.value = longer.value))
+                        GROUP BY longer.word
+                        ORDER BY length(longer.word) DESC, longer.word
+                        """)
+                .param("words", words)
+                .param("kinds", kinds)
+                .query(String.class)
                 .list();
     }
 

@@ -36,9 +36,10 @@
 | `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면의 상품 목록, 상품 상세 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
-| `GET /api/products/choices` | 백엔드 | 5장 | 상품 올리기 화면 |
+| `GET /api/products/choices`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
 | `GET /api/search`, `POST /api/search/{id}/choice` | 백엔드 | 5장 | 첫 화면의 찾기 |
 | `POST /api/orders` | 백엔드 | 5장 | 아직 없음. 방송 화면의 구매 버튼이 쓴다 |
+| `GET /api/orders`, `GET /api/orders/{id}` | 백엔드 | 5장 | 아직 없음. 내 주문 화면이 쓴다 |
 | `POST /embeddings` | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
 | `/ws` | 백엔드 | 6장 | 방송 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다. 지웠으면 404 `NOT_FOUND` |
@@ -290,6 +291,16 @@
 - 성공: 200 `{"kinds": [{"id": 1, "domain": "의류", "name": "패딩"}], "colors": ["검은색", "회색"]}`. 종류는 분야와 이름 순서다
 - 실패: 401, 403 기업이 아닐 때
 
+### POST /api/products/tag-suggestions : 태그 추천받기 (R-827) · 됨
+- 누가: 기업. 상품을 올리기 전에 부른다. 저장하는 것이 없어 몇 번 불러도 된다
+- 보내는 것: `{"name": "클래식 토트백", "material": "겉감 소가죽", "sizeGuide": null, "kindId": 1, "tags": ["검정"]}`. 지금까지 적은 것만 보내면 되고 모두 비워도 된다. 세탁 방법은 상품의 성질이 아니라서 받지 않는다
+- 성공: 200 `{"tags": [{"tag": "가죽", "evidence": "겉감 소가죽"}, {"tag": "출근용", "evidence": null}], "kindInName": null}`. 세 개까지 오고, 권할 것이 없으면 빈 목록이다
+- `evidence`는 상품 글에서 근거가 된 부분이다. `null`이면 근거 없이 짐작한 것이라 화면이 '추천'이라고 구분해 보인다. 짐작은 '출근용', '여행용' 같은 쓰임새만 하고, '방수', '가죽' 같은 사실은 근거가 있을 때만 온다
+- 이미 `tags`에 단 것은 오지 않는다. 고른 종류의 분야에 맞지 않는 태그('저칼로리' 신발)도 오지 않는다
+- `kindInName`은 이름이 고른 종류와 다르게 읽힐 때 그 종류의 이름이다("롱 패딩"에 가방을 골랐으면 `"패딩"`). 잘못 읽을 수 있어서 화면은 알려 주기만 하고 막지 않는다
+- 짐작은 `backend/src/main/resources/product/uses-by-kind.yml`에 종류마다 적어 둔 것에서 온다. 글이나 `tags`에 쓰임새가 이미 있거나 아니라고 적었으면 짐작하지 않는다
+- 실패: 400 `VALIDATION_ERROR` 글이 너무 길거나 태그가 11개 이상일 때. 401, 403 기업이 아닐 때
+
 ### POST /api/products : 상품 올리기 (R-801) · 됨
 - 누가: 기업
 - 보내는 것: `multipart/form-data`로 두 칸. `product`는 JSON `{"name": "패딩", "price": 90000, "stock": 5, "material": "오리털", "care": null, "sizeGuide": null}`, `image`는 1MB까지의 JPEG 사진이다. 화면은 고른 사진을 긴 쪽 1200px의 JPEG로 줄여 보낸다
@@ -314,15 +325,15 @@
   "live": {
     "broadcastId": 1, "title": "겨울 방송", "hostNickname": "수아", "playbackUrl": "https://....m3u8",
     "product": {"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "soldOut": false,
-                "reason": "얇은 검은색 패딩이에요.", "broadcastId": 1}
+                "similar": false, "reason": "얇은 검은색 패딩이에요.", "broadcastId": 1}
   },
   "products": [{"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "soldOut": false,
-                "reason": "얇은 검은색 패딩이에요.", "broadcastId": 1}]
+                "similar": false, "reason": "얇은 검은색 패딩이에요.", "broadcastId": 1}]
 }
 ```
-- `match`는 `EXACT`(맞는 것), `SIMILAR`(똑같은 것은 없어 비슷한 것), `NONE`(없음) 가운데 하나다. `SIMILAR`이면 화면이 비슷한 것이라고 먼저 알린다
-- `live`는 크게 틀 방송이다. 방송 중이고, 종류가 맞고, 품절이 아니고, 태그를 말했으면 그중 하나는 맞을 때만 온다. '딸기'처럼 종류의 일부를 찾으면 상품의 이름이나 태그에 그 말이 있어야 한다. 아니면 `null`이다. 영상 없이 켠 방송이면 `playbackUrl`이 `null`이다
-- `products`는 20개까지다. 상품의 `broadcastId`는 그 상품을 파는 방송 중인 방송이고, 없으면 `null`이다
+- `match`는 `EXACT`(맞는 것이 있음), `SIMILAR`(똑같은 것은 없어 비슷한 것), `NONE`(없음) 가운데 하나다. `SIMILAR`이면 화면이 비슷한 것이라고 먼저 알린다
+- `live`는 크게 틀 방송이다. 방송 중이고, 종류가 맞고, 품절이 아니고, 태그를 말했으면 그중 하나는 맞을 때만 온다. '딸기'처럼 종류의 일부를 찾으면 상품의 이름이나 태그에 그 말이 있어야 한다. "노트북 가방"의 노트북처럼 찾는 것 바로 앞에 붙은 다른 종류의 말도 그렇다. 아니면 `null`이다. 영상 없이 켠 방송이면 `playbackUrl`이 `null`이다
+- `products`는 20개까지다. `similar`가 `true`이면 찾는 것과 똑같지는 않은 상품이다. `match`가 `SIMILAR`이면 모두 `true`이고, `EXACT`여도 "노트북 가방"에 노트북용이 아닌 가방은 `true`로 뒤에 온다. 화면은 맞는 것과 나눠 보여 준다. 상품의 `broadcastId`는 그 상품을 파는 방송 중인 방송이고, 없으면 `null`이다
 - `reason`은 기업이 등록한 것 가운데 손님이 찾은 것만 적는다
 - 실패: 400 `VALIDATION_ERROR` 문장이 비었거나 100자가 넘을 때
 - AI 엔진이 꺼져 있거나 0.7초 안에 답하지 않으면 사전에 있는 말로만 찾는다. 오류가 나지 않는다
@@ -338,11 +349,36 @@
 - 헤더: `Idempotency-Key: <UUID>`. '구매'를 누를 때 하나 만든다
 - 보내는 것: `{"broadcastId": 1, "items": [{"optionId": 2, "quantity": 1, "unitPrice": 90000}]}`. `unitPrice`는 화면에서 본 가격이고, 낼 돈은 서버가 계산한다
 - 성공: 201 `{"orderId": 31, "totalAmount": 90000, "orderedAt": "..."}`
-- 실패: 409 `OUT_OF_STOCK` 재고가 모자랄 때, 409 `PRICE_CHANGED` 본 가격과 지금 가격이 다를 때, 409 `IDEMPOTENCY_KEY_REUSED` 같은 번호로 다른 것을 살 때, 409 `INVALID_STATE` 켜지 않은 방송일 때, 404 없는 옵션, 없는 방송이거나 이 방송에 없는 상품, 400 `VALIDATION_ERROR` 요청 번호가 없거나 수량이 1~99가 아니거나 같은 옵션을 두 번 담았을 때, 401, 403 소비자가 아닐 때
+- 실패: 409 `OUT_OF_STOCK` 재고가 모자랄 때, 409 `PRICE_CHANGED` 본 가격과 지금 가격이 다를 때, 409 `IDEMPOTENCY_KEY_REUSED` 같은 번호로 다른 것을 살 때, 409 `INVALID_STATE` 켜지 않은 방송이거나 끝난 지 5분이 지난 방송일 때, 404 없는 옵션, 없는 방송이거나 이 방송에 없는 상품, 400 `VALIDATION_ERROR` 요청 번호가 없거나 수량이 1~99가 아니거나 같은 옵션을 두 번 담았을 때, 401, 403 소비자가 아닐 때
 - 한 번에 20가지까지 담는다. 하나라도 재고가 모자라면 아무것도 사지지 않는다
 - `broadcastId`가 `null`이면 방송과 상관없이 산 주문이다
+- 사고 나면 1초쯤 뒤 그 상품이 나오는 방송 중인 방송 모두와 주문한 방송에 `STOCK_CHANGED`가 간다(6장). 주문한 방송은 끝났어도 받는다
 - 두 번 눌렀을 때: 주문은 하나만 생기고 같은 답이 온다. 답을 못 받아 같은 번호로 다시 보내면, 그사이 다 팔리거나 가격이 바뀌었어도 처음의 답이 온다. 실패한 주문은 남지 않으므로 같은 번호로 다시 사도 된다
-- 방송이 방금 끝났어도 살 수 있다 (R-504). 언제까지 받을지는 플로우 3이 정한다
+- 방송이 끝난 뒤 5분까지 그 방송으로 살 수 있다 (R-504, 결정 [#187](https://github.com/pinn99k/final_jungle/issues/187)). 5분이 지나도 제때 산 주문을 같은 번호로 다시 보내면 처음의 답이 오고, 방송과 상관없이 사는 것은 된다
+
+### GET /api/orders?before=번호 : 내 주문 목록 (R-807, R-808) · 됨
+- 누가: 로그인한 소비자. 자기 주문만 온다
+- 보내는 것: `before`는 이어서 읽을 때만 보낸다. 앞 답의 `nextBefore`를 그대로 넣는다
+- 성공: 200
+```json
+{
+  "orders": [
+    {"id": 31, "orderedAt": "2026-12-27T11:05:02Z", "totalAmount": 90000,
+     "broadcast": {"id": 1, "title": "겨울 방송", "hostNickname": "수아"},
+     "items": [{"productId": 2, "name": "패딩", "imageUrl": "...", "unitPrice": 90000, "quantity": 1}]}
+  ],
+  "nextBefore": null
+}
+```
+- 최근 주문부터 30개씩 온다. 더 없으면 `nextBefore`가 `null`이고, 산 것이 없으면 `orders`가 빈 목록이다
+- `name`과 `unitPrice`는 살 때의 것이라 상품이 바뀌어도 그대로다. `imageUrl`은 지금 상품의 사진이다
+- 방송과 상관없이 산 주문은 `broadcast`가 `null`이다
+- 실패: 400 `before`가 숫자가 아닐 때, 401, 403 소비자가 아닐 때
+
+### GET /api/orders/{id} : 내 주문 하나 (R-807, R-002) · 됨
+- 누가: 그 주문을 산 소비자
+- 성공: 200 목록의 주문 하나와 같은 답
+- 실패: 400 `id`가 숫자가 아닐 때, 401, 403 소비자가 아닐 때, 404 `NOT_FOUND` 없는 주문이거나 남의 주문. 둘을 똑같이 답해 남의 주문이 있는지 알 수 없다
 
 ## 6. 실시간 소식
 
@@ -373,10 +409,12 @@
 | `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "INVALID_STATE"}` | 5 |
 | `LIKES_CHANGED` | 좋아요를 누르거나 취소한 사람이 있었다. 몇 명이 눌러도 1초에 한 번만 간다 | 모두 | `{"count": 12}`. 늘어난 만큼이 아니라 지금의 수다 | 5 |
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었거나 설명이 끝났다 | 모두 | 4장의 `current`와 같다 | 7 |
+| `STOCK_CHANGED` | 이 방송에 나오는 상품이 팔렸다. 다른 방송에서 팔렸을 때도 간다. 끝난 방송에는 그 방송으로 주문이 들어왔을 때만 간다. 몇 명이 사도 1초에 한 번만 간다 | 모두 | `{"stocks": [{"optionId": 2, "stock": 4}]}`. 바뀐 옵션만 오고, `stock`은 줄어든 만큼이 아니라 지금 재고다 | 4 |
 
-### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404) · 됨
+### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404, R-415) · 됨
 - 보내는 것: `{"clientId": "<UUID>", "body": "세탁기 돌려도 돼요?"}`. 200자까지
 - 성공: 모두에게 `CHAT_MESSAGES`가, 쓴 사람에게 `CHAT_ACCEPTED`가 간다. 쓴 사람이 창을 여러 개 열었으면 모든 창에 가므로, 화면은 `clientId`가 자기가 보낸 것일 때만 입력칸을 비운다
+- 전화번호와 주소는 거절하지 않고 `***-****-****`처럼 가려서 올린다. 쓴 사람에게도 가린 글이 간다. 무엇을 가리는지는 결정 [#207](adr.md#4-3-데이터와-주문)에 있다
 - 실패: 쓴 사람에게 `CHAT_REJECTED`가 간다. 빈 글이거나 200자를 넘으면 `VALIDATION_ERROR`, 방송 중이 아니면 `INVALID_STATE`, 목록에 있는 욕이 들었으면 `PROFANITY`, 다른 방송에 쓴 글의 번호를 다시 쓰면 `IDEMPOTENCY_KEY_REUSED`
 - 두 번 보냈을 때: 글은 하나만 남고, 쓴 사람에게 `CHAT_ACCEPTED`만 한 번 더 간다. 모두에게는 다시 보내지 않는다. 화면은 답에 담긴 글을 목록에 넣는다. 첫 답을 놓친 사이에 글이 50개 넘게 올라왔으면 최근 글을 다시 읽어도 내 글이 없기 때문이다
 
@@ -384,7 +422,7 @@
 - **저장이 먼저, 보내기는 그다음이다.** DB에 저장한 뒤에 소식을 보낸다. 거꾸로 하면 저장하지 못한 글이 화면에만 보인다.
 - **듣기가 먼저, 읽기는 그다음이다.** 화면은 `/sub/broadcasts/{id}`를, 로그인했으면 `/user/queue/notices`도 듣기 시작한 뒤에 4장의 방송과 채팅을 읽는다. 거꾸로 하면 그 사이에 온 소식을 놓친다. 듣겠다고 할 때 `receipt` 헤더에 아무 글자나 넣으면, 서버가 듣기를 시작한 뒤 같은 글자로 `RECEIPT`를 보낸다. 이것을 받은 뒤에 읽는다.
 - **끊겼다가 이어지면** 그사이 소식은 다시 오지 않는다. 처음처럼 듣고 나서 다시 읽는다. 채팅은 최근 50개를 다시 읽어 가진 것과 합친다. 마지막 번호 뒤부터만 읽으면, 두 글이 동시에 저장될 때 뒤 번호가 먼저 보여서 앞 번호의 글을 놓친다.
-- **늦게 오거나 두 번 온 소식은 버린다.** 가지고 있는 `eventId`보다 작거나 같은 `PRODUCT_CHANGED`와, 이미 있는 `id`의 채팅이 그렇다 (R-004). `LIKES_CHANGED`는 번호가 없다. 수가 바뀔 때마다 그 뒤에 센 수가 다시 가므로, 늦게 온 옛 수가 잠깐 보여도 다음 소식에서 맞는다.
+- **늦게 오거나 두 번 온 소식은 버린다.** 가지고 있는 `eventId`보다 작거나 같은 `PRODUCT_CHANGED`와, 이미 있는 `id`의 채팅이 그렇다 (R-004). `LIKES_CHANGED`는 번호가 없다. 수가 바뀔 때마다 그 뒤에 센 수가 다시 가므로, 늦게 온 옛 수가 잠깐 보여도 다음 소식에서 맞는다. `STOCK_CHANGED`도 번호가 없다. 서버가 한 곳에서 1초 간격으로 지금 재고를 읽어 보내므로 나중에 온 것이 맞다.
 
 ## 7. AI 엔진
 

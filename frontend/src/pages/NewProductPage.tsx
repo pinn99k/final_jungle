@@ -18,6 +18,8 @@ import {
 } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { shrinkPhoto } from "../products/shrinkPhoto";
+import { TagSuggestions } from "../products/TagSuggestions";
+import { READ_FOR_TAGS, splitTags } from "../products/tags";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { Button, PageTitle } from "../ui/parts";
@@ -43,6 +45,13 @@ function ProductForm() {
   const [shrinking, setShrinking] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
+  const [tagText, setTagText] = useState("");
+  const [edits, setEdits] = useState(0);
+
+  const noticeEdit = (event: FormEvent<HTMLFormElement>) => {
+    const { name } = event.target as HTMLInputElement;
+    if (READ_FOR_TAGS.includes(name)) setEdits((count) => count + 1);
+  };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -52,10 +61,7 @@ function ProductForm() {
     }
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name));
-    const tags = text("tags")
-      .split(/[,#\n]/)
-      .map((tag) => tag.trim())
-      .filter(Boolean);
+    const tags = splitTags(tagText);
     if (tags.length > MOST_TAGS) {
       setError(`태그는 ${MOST_TAGS}개까지 달 수 있어요.`);
       return;
@@ -89,7 +95,7 @@ function ProductForm() {
   };
 
   return (
-    <form onSubmit={submit} className="grid gap-10">
+    <form onSubmit={submit} onChange={noticeEdit} className="grid gap-10">
       <Group title="기본 정보">
         <PhotoField
           photo={photo}
@@ -124,7 +130,7 @@ function ProductForm() {
           </Field>
         </div>
       </Group>
-      <SearchFields />
+      <SearchFields tagText={tagText} onTagText={setTagText} />
       <Group
         title="AI가 답할 때 쓰는 정보"
         about="비워도 돼요. 적어 두면 AI가 손님의 질문에 답할 때 써요."
@@ -144,6 +150,13 @@ function ProductForm() {
           />
         </Field>
       </Group>
+      <Group
+        title="태그 추천"
+        about="위에 적은 글을 보고 손님이 찾을 만한 태그를 골라요. 넣은 것만 태그 칸에 들어가요."
+      >
+        {/* 글을 고치면 새로 시작해 옛 추천을 지운다. */}
+        <TagSuggestions key={edits} tagText={tagText} onTagText={setTagText} />
+      </Group>
       <div className="grid gap-3">
         <Button
           type="submit"
@@ -159,7 +172,13 @@ function ProductForm() {
 }
 
 /** 손님이 문장으로 찾을 때 쓰는 칸. */
-function SearchFields() {
+function SearchFields({
+  tagText,
+  onTagText,
+}: {
+  tagText: string;
+  onTagText: (tagText: string) => void;
+}) {
   const { data: choices, error, refetch } = useQuery(productChoicesQuery);
   const domains = [...new Set(choices?.kinds.map(({ domain }) => domain))];
 
@@ -203,7 +222,8 @@ function SearchFields() {
         hint="쉼표로 나눠서 10개까지 적을 수 있어요."
       >
         <input
-          name="tags"
+          value={tagText}
+          onChange={(event) => onTagText(event.target.value)}
           maxLength={220}
           placeholder="얇은, 출근용"
           className={INPUT}

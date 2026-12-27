@@ -235,6 +235,35 @@ class ChatTest {
         return chats;
     }
 
+    @Test
+    @DisplayName("T-140 전화번호는 쓴 사람에게도 가려져 보이고, 원래 글은 DB에 남지 않는다")
+    void personalInfo() throws Exception {
+        LiveSocket writer = buyer.connect();
+        var notices = writer.listen("/user/queue/notices");
+        var mine = writer.listenBroadcast(broadcast.getId());
+        var everyone = Browser.visit(port).connect().listenBroadcast(broadcast.getId());
+        UUID clientId = UUID.randomUUID();
+        String masked = "18000원 두 개요 ***-****-****";
+
+        // 답을 놓쳐 다시 보냈을 때 받는 글도 가려져야 한다.
+        for (int i = 0; i < 2; i++) {
+            writer.send(chat(broadcast), message(clientId, "18000원 두 개요 010-1234-5678"));
+            JsonNode accepted = LiveSocket.next(notices);
+            assertThat(accepted.path("type").asText()).isEqualTo("CHAT_ACCEPTED");
+            assertThat(accepted.at("/data/chat/body").asText()).isEqualTo(masked);
+        }
+        for (var inbox : List.of(mine, everyone)) {
+            assertThat(chats(inbox, 1).getFirst().path("body").asText()).isEqualTo(masked);
+        }
+        assertThat(bodies(broadcast)).containsExactly(masked);
+        assertThat(
+                        jdbc.sql("SELECT body FROM chat_messages WHERE broadcast_id = :id")
+                                .param("id", broadcast.getId())
+                                .query(String.class)
+                                .list())
+                .containsExactly(masked);
+    }
+
     private Broadcast live() {
         return fixtures.liveBroadcast(Instant.now().minusSeconds(200));
     }

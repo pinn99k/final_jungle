@@ -10,6 +10,7 @@ import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.Fixtures.Product;
 import com.tcomuse.support.IntegrationTest;
 import java.sql.Connection;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -257,6 +258,32 @@ class OrderTest {
     }
 
     @Test
+    @DisplayName("T-132 방송이 끝난 뒤 5분까지만 그 방송으로 산다")
+    void fiveMinutesAfterEnd() {
+        Product product = fixtures.product(90_000, 5);
+        Broadcast broadcast =
+                fixtures.liveBroadcast(Instant.now().minus(Duration.ofMinutes(30)), product);
+        UUID inTime = UUID.randomUUID();
+
+        endedAgo(broadcast, Duration.ofSeconds(290));
+        Answer bought = buyer.order(inTime, buy(broadcast.getId(), product, 1));
+        endedAgo(broadcast, Duration.ofSeconds(301));
+        Answer late = buyer.order(UUID.randomUUID(), buy(broadcast.getId(), product, 1));
+        Answer retry = buyer.order(inTime, buy(broadcast.getId(), product, 1));
+
+        assertThat(bought.status()).isEqualTo(201);
+        assertThat(late.status()).isEqualTo(409);
+        assertThat(late.errorCode()).isEqualTo("INVALID_STATE");
+        // 제때 산 사람이 답을 못 받아 다시 보냈으면, 5분이 지났어도 처음의 답을 준다.
+        assertThat(retry.status()).isEqualTo(201);
+        assertThat(retry.data()).isEqualTo(bought.data());
+        assertThat(fixtures.stock(product)).isEqualTo(4);
+        assertThat(fixtures.orders(product)).isEqualTo(1);
+        // 방송과 상관없이 사는 것은 막지 않는다.
+        assertThat(buyer.order(UUID.randomUUID(), buy(null, product, 1)).status()).isEqualTo(201);
+    }
+
+    @Test
     @DisplayName("T-106 수량과 상품이 이상하면 사지지 않는다")
     void rejectsStrangeValues() {
         Product product = fixtures.product(90_000, 5);
@@ -295,6 +322,17 @@ class OrderTest {
                     .isEqualTo(403);
         }
         assertThat(fixtures.stock(product)).isEqualTo(5);
+    }
+
+    private void endedAgo(Broadcast broadcast, Duration ago) {
+        jdbc.sql(
+                        """
+                        UPDATE broadcasts SET status = 'ENDED', ended_at = :at, end_reason = 'HOST'
+                        WHERE id = :id
+                        """)
+                .param("at", Timestamp.from(Instant.now().minus(ago)))
+                .param("id", broadcast.getId())
+                .update();
     }
 
     /** 저마다 다른 사람 백 명. 누르는 순간만 겹치도록 로그인은 미리 해 둔다. */
