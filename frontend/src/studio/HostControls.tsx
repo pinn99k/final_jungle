@@ -9,6 +9,7 @@ import {
 } from "../api/broadcasts";
 import { broadcastQuery } from "../api/queries";
 import { ChatArea } from "../broadcast/ChatArea";
+import { useNotice } from "../broadcast/useNotice";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
 import { koreanTime } from "../ui/format";
@@ -18,6 +19,7 @@ import { EndButton } from "./EndButton";
 import { LeaveGuard } from "./LeaveGuard";
 import { MicCheck } from "./MicCheck";
 import { NextProduct } from "./NextProduct";
+import { NoticeForm } from "./NoticeForm";
 import { RecordingNotice } from "./RecordingNotice";
 import { Stage, STAGE_GRID } from "./Stage";
 import { type Camera, useCamera } from "./useCamera";
@@ -54,6 +56,7 @@ export function HostControls({ id, title, initialStatus }: Props) {
   useReadAgain(live, query.queryKey);
   const [ended, setEnded] = useState<{ endReason: EndReason }>();
   useNews(live, "BROADCAST_ENDED", setEnded);
+  const notice = useNotice(seen, live);
 
   const change = useCallback(
     (next: BroadcastStatus) => {
@@ -88,9 +91,15 @@ export function HostControls({ id, title, initialStatus }: Props) {
         />
       )}
       {seen && (
-        <ChatArea broadcast={{ ...seen, status: now }} live={live} overCamera />
+        <ChatArea
+          broadcast={{ ...seen, status: now }}
+          notice={notice}
+          live={live}
+          overCamera
+        />
       )}
       <div className="narrow:row-start-5 min-h-0 overflow-y-auto pb-[env(safe-area-inset-bottom)] wide:col-start-1 wide:row-start-4">
+        <NoticeForm id={id} status={now} notice={notice} />
         <HostProducts products={products} live={now === "LIVE"} />
         <Todo flow="플로우 7. 손동작으로 방송 진행하기">
           손동작으로 상품 넘기기와 채팅 접기
