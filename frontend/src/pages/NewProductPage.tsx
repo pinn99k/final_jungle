@@ -18,6 +18,8 @@ import {
 } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { shrinkPhoto } from "../products/shrinkPhoto";
+import { TagSuggestions } from "../products/TagSuggestions";
+import { splitTags } from "../products/tags";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { Button, PageTitle } from "../ui/parts";
@@ -52,10 +54,7 @@ function ProductForm() {
     }
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name));
-    const tags = text("tags")
-      .split(/[,#\n]/)
-      .map((tag) => tag.trim())
-      .filter(Boolean);
+    const tags = splitTags(text("tags"));
     if (tags.length > MOST_TAGS) {
       setError(`태그는 ${MOST_TAGS}개까지 달 수 있어요.`);
       return;
@@ -143,6 +142,12 @@ function ProductForm() {
             className={`${INPUT} py-3`}
           />
         </Field>
+      </Group>
+      <Group
+        title="태그 추천"
+        about="위에 적은 글을 보고 손님이 찾을 만한 태그를 골라요. 넣은 것만 태그 칸에 들어가요."
+      >
+        <TagSuggestions />
       </Group>
       <div className="grid gap-3">
         <Button
