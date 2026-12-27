@@ -2,8 +2,10 @@ package com.tcomuse.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.IntegrationTest;
 import java.util.List;
+import java.util.Set;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.configuration.FluentConfiguration;
@@ -23,12 +25,13 @@ class RenamedTagsTest {
 
     @Autowired private DataSource dataSource;
     @Autowired private JdbcClient jdbc;
+    @Autowired private Fixtures fixtures;
     @Autowired private SearchVocabulary vocabulary;
 
     @AfterEach
     void drop() {
         jdbc.sql("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE").update();
-        jdbc.sql("DELETE FROM search_words WHERE word = '두뜻'").update();
+        jdbc.sql("DELETE FROM search_words WHERE word = '세곳이쓴말'").update();
     }
 
     @Test
@@ -64,25 +67,32 @@ class RenamedTagsTest {
     }
 
     @Test
-    @DisplayName("T-125 부모님 선물을 찾으면 선물용만 단 상품도 맞는다")
+    @DisplayName("T-125 부모님 선물을 찾으면 선물용만 단 상품도 맞고, 뒤에 말이 붙어도 읽는다")
     void parentsGiftIsAlsoGift() {
-        assertThat(vocabulary.canonicalTags(List.of("부모님 선물"))).containsExactly("부모님선물");
-        assertThat(SentenceParser.parse("부모님 선물로 홍삼", vocabulary::find).tags())
-                .containsExactlyInAnyOrder("부모님선물", "선물용");
+        for (String sentence : List.of("부모님 선물", "부모님선물", "부모님 선물로 홍삼")) {
+            assertThat(SentenceParser.parse(sentence, vocabulary::find).tags())
+                    .as(sentence)
+                    .containsExactlyInAnyOrder("부모님선물", "선물용");
+        }
+        Understood giftSet = SentenceParser.parse("부모님 선물세트 홍삼", vocabulary::find);
+        assertThat(giftSet.tags()).containsExactly("부모님선물");
+        // 이름에 "선물세트"라고 적은 상품을 찾는 데 쓴다.
+        assertThat(giftSet.unknown()).containsExactly("선물세트");
     }
 
     @Test
-    @DisplayName("T-125 한 말이 태그 두 개를 뜻하면 이름이 같은 태그로 적는다")
-    void prefersTagOfSameName() {
-        // DB가 어느 순서로 꺼내 주어도 다른 태그가 먼저 나오게 한다.
-        jdbc.sql(
-                        """
-                        INSERT INTO search_words (word, meaning, value)
-                        VALUES ('두뜻', 'TAG', '가죽'), ('두뜻', 'TAG', '두뜻')
-                        """)
-                .update();
+    @DisplayName("T-125 부모님 선물이라고 단 태그는 하나로 남고, 기업 세 곳이 써도 사전에 올라가지 않는다")
+    void parentsGiftStaysOneTag() {
+        assertThat(vocabulary.canonicalTags(List.of("부모님 선물"))).containsExactly("부모님선물");
+        for (int company = 0; company < 3; company++) {
+            fixtures.searchable("안마기", null, 1000, 0, "부모님선물", "세곳이쓴말");
+        }
 
-        assertThat(vocabulary.canonicalTags(List.of("두뜻"))).containsExactly("두뜻");
+        vocabulary.learn(List.of("부모님선물", "세곳이쓴말"));
+
+        assertThat(vocabulary.find(Set.of("부모님선물", "세곳이쓴말")))
+                .extracting(Word::word)
+                .containsExactly("세곳이쓴말");
     }
 
     @Test

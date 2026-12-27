@@ -13,10 +13,11 @@ SET value = renamed_tags.new_name
 FROM renamed_tags
 WHERE search_words.meaning IN ('TAG', 'NOT_TAG') AND search_words.value = renamed_tags.old_name;
 
--- "부모님 선물"은 이제 한 낱말로 읽힌다. '선물용'도 함께 뜻해야 '선물용'만 단 상품이 계속 나온다.
-INSERT INTO search_words (word, meaning, value)
-VALUES ('부모님선물', 'TAG', '부모님선물'), ('부모님선물', 'TAG', '선물용')
-ON CONFLICT DO NOTHING;
+-- '부모님선물'은 사전에 꺼 둔다. 한 낱말로 읽으면 "부모님 선물세트"의 "세트"가 모르는 글자로 남아 통째로 버려진다.
+-- 꺼 두면 "부모님"과 "선물세트"로 따로 읽고, 여러 기업이 이 태그를 써도 다시 올라가지 않는다.
+INSERT INTO search_words (word, meaning, value, enabled)
+VALUES ('부모님선물', 'TAG', '부모님선물', FALSE)
+ON CONFLICT ON CONSTRAINT uq_search_words DO UPDATE SET enabled = FALSE;
 
 -- 이미 단 태그. 옛 이름과 새 이름을 둘 다 단 상품에는 하나만 남기고 순서는 그대로 둔다.
 UPDATE products

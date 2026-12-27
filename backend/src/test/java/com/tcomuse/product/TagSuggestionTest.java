@@ -184,10 +184,12 @@ class TagSuggestionTest {
     }
 
     @Test
-    @DisplayName("T-124 아이나 동물이 쓰는 상품에는 어른의 쓰임새를 짐작하지 않는다")
+    @DisplayName("T-124 아이나 동물이 쓰는 상품에는 어른의 쓰임새만 빼고 짐작한다")
     void doesNotGuessAdultUseForChild() {
         assertThat(names(suggest(Map.of("name", "유아 원피스", "kindId", kind("원피스")))))
                 .containsExactly("아이용");
+        assertThat(names(suggest(Map.of("name", "유아 내복", "kindId", kind("내복")))))
+                .containsExactly("아이용", "겨울용");
         assertThat(
                         names(
                                 suggest(
@@ -195,7 +197,14 @@ class TagSuggestionTest {
                                                 "name", "클래식 토트백",
                                                 "kindId", kind("가방"),
                                                 "tags", List.of("키즈")))))
-                .isEmpty();
+                .containsExactly("데일리");
+    }
+
+    @Test
+    @DisplayName("T-124 어디서 쓰는지만 적혀 있으면 언제, 왜 쓰는지는 더 짐작한다")
+    void guessesMoreWhenOnlyPlaceIsKnown() {
+        assertThat(names(suggest(Map.of("name", "휴대용 선풍기", "kindId", kind("선풍기")))))
+                .containsExactly("휴대용", "여름용");
     }
 
     @Test
