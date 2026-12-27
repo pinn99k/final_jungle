@@ -308,7 +308,7 @@ function Preview({ camera, live }: { camera: Camera; live: boolean }) {
   }, [stream]);
 
   return (
-    <div className="relative aspect-video overflow-hidden bg-black lg:h-[50dvh] lg:w-full">
+    <div className="relative aspect-video max-h-[50dvh] w-full overflow-hidden bg-black">
       {/* 자기 목소리가 스피커로 되돌아오지 않게 소리를 끈다. */}
       <video
         ref={video}

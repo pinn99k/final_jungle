@@ -70,7 +70,7 @@ function MyBroadcasts() {
   }
   return (
     <ul className="divide-y divide-gray-200 border border-gray-200 bg-white">
-      {[...broadcasts].sort(byTurn).map((broadcast) => (
+      {broadcasts.map((broadcast) => (
         <li key={broadcast.id}>
           <Row broadcast={broadcast} hosting={member.id === broadcast.hostId} />
         </li>
@@ -78,12 +78,6 @@ function MyBroadcasts() {
     </ul>
   );
 }
-
-const TURN = { LIVE: 0, SCHEDULED: 1, ENDED: 2 };
-
-/** 지금 할 일이 위에 온다. 상태가 같으면 서버가 준 순서 그대로다. */
-const byTurn = (a: MyBroadcast, b: MyBroadcast) =>
-  TURN[a.status] - TURN[b.status];
 
 function Row({
   broadcast: { id, title, status, startedAt },
@@ -106,9 +100,9 @@ function Row({
   return (
     <Link
       to={to}
-      className={`flex flex-wrap items-center gap-x-4 gap-y-2 p-4 hover:bg-gray-100 ${FOCUS}`}
+      className={`flex flex-col gap-x-4 gap-y-2 p-4 sm:flex-row sm:items-center hover:bg-gray-100 ${FOCUS}`}
     >
-      <span className="min-w-0 flex-1 basis-60 break-keep wrap-anywhere">
+      <span className="min-w-0 flex-1 break-keep wrap-anywhere">
         <span className="flex items-center gap-2">
           <StatusBadge status={status} />
           {startedAt && (
