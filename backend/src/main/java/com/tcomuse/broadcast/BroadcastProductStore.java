@@ -109,6 +109,7 @@ class BroadcastProductStore {
                         LEFT JOIN broadcast_events cleared
                                ON cleared.broadcast_id = shown.broadcast_id
                               AND cleared.type = 'PRODUCT_CHANGED'
+                              AND cleared.product_id IS NULL
                               AND cleared.id > shown.id
                         WHERE shown.broadcast_id = :broadcast AND shown.product_id IS NOT NULL
                         ORDER BY shown.id DESC LIMIT 1
