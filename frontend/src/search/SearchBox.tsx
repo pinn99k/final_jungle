@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { searchQuery } from "../api/queries";
 import { LONGEST_SENTENCE } from "../api/search";
-import { Button } from "../ui/parts";
+import { Button, FOCUS } from "../ui/parts";
 import { searchPath } from "./searchPath";
 
 const EXAMPLES = [
@@ -49,7 +49,12 @@ export function SearchBox({ sentence }: { sentence: string }) {
           placeholder="원하는 상품을 말하듯 적어 보세요"
           className="min-h-14 w-full min-w-0 border border-gray-300 bg-white px-4 text-base placeholder:text-gray-500 focus:border-gray-900"
         />
-        <Button type="submit" className="min-h-14 shrink-0">
+        {/* 찾은 뒤에는 '방송 들어가기'가 가장 중요한 버튼이다. */}
+        <Button
+          type="submit"
+          tone={sentence ? "plain" : "primary"}
+          className="min-h-14 shrink-0"
+        >
           찾기
         </Button>
       </form>
@@ -62,7 +67,7 @@ export function SearchBox({ sentence }: { sentence: string }) {
             <li key={example}>
               <Link
                 to={searchPath(example)}
-                className="inline-flex min-h-11 items-center border border-gray-300 bg-white px-4 text-body-14 hover:bg-gray-100"
+                className={`inline-flex min-h-11 items-center border border-gray-300 bg-white px-4 text-body-14 hover:bg-gray-100 ${FOCUS}`}
               >
                 {example}
               </Link>

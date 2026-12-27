@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,20 +28,42 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/api/products")
 class ProductController {
 
+    /** 한 줄에 2개, 3개, 5개를 놓는 화면 모두에서 마지막 줄이 꽉 찬다. */
+    static final int PAGE_SIZE = 30;
+
     private final ProductStore products;
+    private final ProductCatalogQuery catalog;
     private final ProductService service;
     private final ProductImages images;
     private final SearchVocabulary vocabulary;
 
     ProductController(
             ProductStore products,
+            ProductCatalogQuery catalog,
             ProductService service,
             ProductImages images,
             SearchVocabulary vocabulary) {
         this.products = products;
+        this.catalog = catalog;
         this.service = service;
         this.images = images;
         this.vocabulary = vocabulary;
+    }
+
+    /** {@code before}를 보내지 않으면 가장 최근 것부터다. */
+    @GetMapping
+    ApiResponse<ProductPageResponse> list(
+            @RequestParam(defaultValue = "" + Long.MAX_VALUE) long before) {
+        return ApiResponse.ok(
+                ProductPageResponse.of(catalog.findBefore(before, PAGE_SIZE + 1), PAGE_SIZE));
+    }
+
+    @GetMapping("/{id}")
+    ApiResponse<ProductDetailResponse> detail(@PathVariable long id) {
+        return ApiResponse.ok(
+                catalog.find(id)
+                        .orElseThrow(
+                                () -> new BusinessException(ErrorCode.NOT_FOUND, "없는 상품입니다.")));
     }
 
     @GetMapping("/mine")
