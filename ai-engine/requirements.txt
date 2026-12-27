@@ -1,17 +1,33 @@
 # AI 엔진의 패키지. 버전은 여기서만 고친다. pyproject.toml과 이미지도 이 파일을 읽는다.
 fastapi==0.168.4
 uvicorn==0.58.0
+# 임베딩 모델을 CPU에서 돌린다
+numpy==2.5.5
+onnxruntime==1.32.0
+tokenizers==0.23.3
 # 위 패키지가 함께 설치하는 것
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
 click==8.5.1
 colorama==0.4.6 ; platform_system == "Windows"
+filelock==4.7.0
+flatbuffers==26.12.11
+fsspec==2026.9.0
 h11==0.16.0
+hf-xet==1.8.2
+httpcore2==2.18.2
+httpx2==2.18.2
+huggingface_hub==2.8.0
 idna==3.22
 opentelemetry-api==1.46.2
+packaging==26.4
+protobuf==7.37.1
 pydantic==2.14.4
 pydantic_core==2.50.5
+PyYAML==6.0.5
 starlette==1.11.2
+tqdm==4.70.2
+truststore==0.10.5
 typing-inspection==0.4.5
 typing_extensions==4.16.0

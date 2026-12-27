@@ -74,6 +74,23 @@ public class Fixtures {
         return new Product(id, optionId, price, companyId);
     }
 
+    /** 문장으로 찾을 수 있는 상품. 종류는 처음 목록에 있는 이름이고, 색은 없어도 된다. */
+    public Product searchable(String kind, String color, int price, int stock, String... tags) {
+        Product product = product(price, stock);
+        jdbc.sql(
+                        """
+                        UPDATE products SET color = :color, tags = :tags,
+                            kind_id = (SELECT id FROM product_kinds WHERE name = :kind)
+                        WHERE id = :id
+                        """)
+                .param("color", color)
+                .param("tags", tags)
+                .param("kind", kind)
+                .param("id", product.id())
+                .update();
+        return product;
+    }
+
     /** 아직 켜지 않은 방송. */
     public Broadcast scheduledBroadcast(long companyId, long hostId, Instant scheduledAt) {
         long id =
