@@ -23,6 +23,8 @@ class OrderStore {
 
     record SavedItem(long optionId, int quantity) {}
 
+    record ShownStock(long broadcastId, long optionId, int stock) {}
+
     record OptionPrice(long optionId, long productId, String productName, int price) {}
 
     Optional<SavedOrder> find(long buyerId, UUID requestId) {
@@ -131,5 +133,24 @@ class OrderStore {
                         .param("quantity", quantity)
                         .update()
                 == 1;
+    }
+
+    /** 이 옵션들의 지금 재고를, 그 상품이 나오는 방송마다 한 줄씩. 방송 중이거나 {@code orderedIn}에 든 방송만 본다. */
+    List<ShownStock> stocksShown(Set<Long> optionIds, Set<Long> orderedIn) {
+        return jdbc.sql(
+                        """
+                        SELECT b.id AS broadcast_id, o.id AS option_id, o.stock
+                        FROM product_options o
+                        JOIN broadcast_products bp ON bp.product_id = o.product_id
+                        JOIN broadcasts b ON b.id = bp.broadcast_id
+                        WHERE o.id IN (:optionIds)
+                          AND (b.status = 'LIVE' OR b.id = ANY(:orderedIn))
+                        ORDER BY b.id, o.id
+                        """)
+                .param("optionIds", optionIds)
+                // 비어 있을 수 있다. IN은 빈 목록을 받지 못한다.
+                .param("orderedIn", orderedIn.toArray(Long[]::new))
+                .query(ShownStock.class)
+                .list();
     }
 }

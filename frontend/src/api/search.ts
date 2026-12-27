@@ -1,12 +1,16 @@
 import { get, post } from "./client";
 
-/** broadcastId는 이 상품을 파는 방송 중인 방송이고, 없으면 null. reason은 왜 나왔는지 한 줄이다. */
+/**
+ * similar는 찾는 것과 똑같지는 않은 상품이다. broadcastId는 이 상품을 파는 방송 중인 방송이고, 없으면 null.
+ * reason은 왜 나왔는지 한 줄이다.
+ */
 export type FoundProduct = {
   id: number;
   name: string;
   imageUrl: string;
   price: number;
   soldOut: boolean;
+  similar: boolean;
   reason: string;
   broadcastId: number | null;
 };
