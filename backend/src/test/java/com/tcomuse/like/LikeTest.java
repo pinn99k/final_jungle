@@ -12,12 +12,16 @@ import com.tcomuse.support.LiveSocket;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -94,6 +98,7 @@ class LikeTest {
         assertThat(visitor.delete(like(broadcast)).status()).isEqualTo(401);
 
         assertThat(buyer.put("/api/broadcasts/999999999/like").status()).isEqualTo(404);
+        assertThat(buyer.delete("/api/broadcasts/999999999/like").status()).isEqualTo(404);
         assertThat(buyer.get("/api/broadcasts/999999999/like").status()).isEqualTo(404);
 
         Broadcast scheduled =
@@ -102,6 +107,7 @@ class LikeTest {
                         fixtures.member(Role.SHOWHOST),
                         Instant.now());
         assertThat(buyer.put(like(scheduled)).errorCode()).isEqualTo("INVALID_STATE");
+        assertThat(buyer.delete(like(scheduled)).errorCode()).isEqualTo("INVALID_STATE");
         assertLikes(buyer, scheduled, 0, false);
 
         buyer.put(like(broadcast));
@@ -109,6 +115,18 @@ class LikeTest {
         assertThat(buyer().put(like(broadcast)).errorCode()).isEqualTo("INVALID_STATE");
         assertThat(buyer.delete(like(broadcast)).errorCode()).isEqualTo("INVALID_STATE");
         assertLikes(visitor, broadcast, 1, false);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Role.class)
+    @DisplayName("T-112 로그인했으면 역할과 상관없이 누르고 취소한다")
+    void everyRole(Role role) {
+        Browser member = Browser.as(port, fixtures.member(role));
+
+        assertThat(member.put(like(broadcast)).status()).isEqualTo(200);
+        assertLikes(member, broadcast, 1, true);
+        assertThat(member.delete(like(broadcast)).status()).isEqualTo(200);
+        assertLikes(member, broadcast, 0, false);
     }
 
     @Test
@@ -135,11 +153,19 @@ class LikeTest {
     }
 
     private static void together(int times, Press press) {
-        var all =
-                IntStream.range(0, times)
-                        .mapToObj(i -> CompletableFuture.supplyAsync(() -> press.by(i)))
-                        .toList();
-        assertThat(all).allSatisfy(one -> assertThat(one.join().status()).isEqualTo(200));
+        // 기본 스레드 풀은 코어 수만큼만 함께 돈다. 모두 모인 뒤에 한꺼번에 보낸다.
+        CyclicBarrier everyone = new CyclicBarrier(times);
+        try (ExecutorService threads = Executors.newFixedThreadPool(times)) {
+            var all =
+                    IntStream.range(0, times)
+                            .mapToObj(i ->
+                                    threads.submit(() -> {
+                                        everyone.await(10, TimeUnit.SECONDS);
+                                        return press.by(i);
+                                    }))
+                            .toList();
+            assertThat(all).allSatisfy(one -> assertThat(one.get().status()).isEqualTo(200));
+        }
     }
 
     private static void assertLikes(Browser who, Broadcast target, long count, boolean mine) {

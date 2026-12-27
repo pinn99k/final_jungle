@@ -1,8 +1,10 @@
 package com.tcomuse.like;
 
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -39,15 +41,17 @@ class LikeStore {
                 .update();
     }
 
-    boolean exists(long broadcastId, long memberId) {
+    /** 수와 내가 눌렀는지를 한 번에 읽는다. 따로 읽으면 그 사이에 바뀌어 서로 맞지 않을 수 있다. */
+    LikeResponse read(long broadcastId, @Nullable Long memberId) {
         return jdbc.sql(
                         """
-                        SELECT EXISTS (SELECT 1 FROM broadcast_likes
-                            WHERE broadcast_id = :broadcastId AND member_id = :memberId)
+                        SELECT count(*) AS count,
+                               count(*) FILTER (WHERE member_id = :memberId) > 0 AS mine
+                        FROM broadcast_likes WHERE broadcast_id = :broadcastId
                         """)
                 .param("broadcastId", broadcastId)
-                .param("memberId", memberId)
-                .query(Boolean.class)
+                .param("memberId", memberId, Types.BIGINT)
+                .query(LikeResponse.class)
                 .single();
     }
 

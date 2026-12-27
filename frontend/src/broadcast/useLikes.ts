@@ -23,6 +23,7 @@ export function useLikes(broadcastId: number, live: Live) {
       : data;
 
   const press = useMutation({
+    mutationKey: query.queryKey,
     mutationFn: ({ mine }: Likes) =>
       mine ? like(broadcastId) : cancelLike(broadcastId),
     // 기본값은 인터넷이 끊기면 실패를 알리지 않고 이어질 때까지 기다린다.
@@ -33,6 +34,11 @@ export function useLikes(broadcastId: number, live: Live) {
       const before = client.getQueryData(query.queryKey);
       client.setQueryData(query.queryKey, { ...next, askedAt: Date.now() });
       return before;
+    },
+    onSuccess: (_, { mine }) => {
+      // 답을 기다리는 사이에 연결이 이어지면 그때 읽은 값이 누르기 전의 것일 수 있다. 소식에는 '내가 눌렀는가'가 없어 여기서 맞춘다.
+      client.setQueryData(query.queryKey, (now) => now && { ...now, mine });
+      if (client.isFetching(query)) void client.invalidateQueries(query);
     },
     onError: (_, __, before) => {
       client.setQueryData(query.queryKey, before);
@@ -51,7 +57,8 @@ export function useLikes(broadcastId: number, live: Live) {
         ? press.error
         : undefined,
     toggle: () => {
-      if (!likes || press.isPending) return;
+      // press.isPending은 다시 그려야 바뀐다. 그 전에 한 번 더 누른 것도 막는다.
+      if (!likes || client.isMutating({ mutationKey: query.queryKey })) return;
       press.mutate({
         mine: !likes.mine,
         count: Math.max(0, likes.count + (likes.mine ? -1 : 1)),

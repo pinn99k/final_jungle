@@ -2,6 +2,7 @@ package com.tcomuse.like;
 
 import com.tcomuse.global.realtime.RealtimeMessage;
 import com.tcomuse.global.realtime.RealtimePublisher;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
@@ -40,7 +41,8 @@ class LikeBroadcaster {
 
     @Scheduled(fixedDelay = 1_000, scheduler = "likeScheduler")
     void sendChanged() {
-        for (long broadcastId : changed) {
+        // 옮겨 적고 돈다. 실패해서 다시 넣은 방송을 같은 차례에 또 만나면, DB가 답할 때까지 쉬지 않고 돈다.
+        for (long broadcastId : List.copyOf(changed)) {
             // 세기 전에 먼저 지운다. 세는 동안 누른 사람이 있으면 다시 들어와 다음 차례에 간다.
             changed.remove(broadcastId);
             try {

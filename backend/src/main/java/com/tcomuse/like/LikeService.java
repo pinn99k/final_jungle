@@ -13,6 +13,8 @@ import org.springframework.stereotype.Service;
  *
  * <p>트랜잭션으로 묶지 않는다. 저장은 SQL 한 줄이라 그 줄이 끝나면 커밋되어 있다. 묶으면 {@link LikeBroadcaster}가 커밋되기 전의 수를 세어 보낼 수
  * 있다.
+ *
+ * <p>방송이 끝나는 바로 그 순간에 온 좋아요는 들어갈 수 있다. 막으려면 누를 때마다 방송 줄을 잠가야 해서 그냥 둔다. 수는 맞고 소식도 간다.
  */
 @Service
 class LikeService {
@@ -29,9 +31,7 @@ class LikeService {
 
     LikeResponse get(long broadcastId, Optional<Long> memberId) {
         find(broadcastId);
-        return new LikeResponse(
-                likes.count(broadcastId),
-                memberId.isPresent() && likes.exists(broadcastId, memberId.get()));
+        return likes.read(broadcastId, memberId.orElse(null));
     }
 
     void like(long broadcastId, long memberId) {
