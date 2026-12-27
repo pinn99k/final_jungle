@@ -18,14 +18,6 @@ INSERT INTO search_words (word, meaning, value)
 VALUES ('부모님선물', 'TAG', '부모님선물'), ('부모님선물', 'TAG', '선물용')
 ON CONFLICT DO NOTHING;
 
--- 옷이 아닌 상품에서 많이 쓰는데 사전에 없던 쓰임새
-INSERT INTO search_words (word, meaning, value)
-VALUES
-    ('가정용', 'TAG', '가정용'), ('가정에서', 'TAG', '가정용'),
-    ('업소용', 'TAG', '업소용'), ('식당용', 'TAG', '업소용'), ('상업용', 'TAG', '업소용'),
-    ('영업용', 'TAG', '업소용'), ('매장용', 'TAG', '업소용')
-ON CONFLICT DO NOTHING;
-
 -- 이미 단 태그. 옛 이름과 새 이름을 둘 다 단 상품에는 하나만 남기고 순서는 그대로 둔다.
 UPDATE products
 SET tags = (

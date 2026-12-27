@@ -28,6 +28,7 @@ class RenamedTagsTest {
     @AfterEach
     void drop() {
         jdbc.sql("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE").update();
+        jdbc.sql("DELETE FROM search_words WHERE word = '두뜻'").update();
     }
 
     @Test
@@ -71,12 +72,26 @@ class RenamedTagsTest {
     }
 
     @Test
-    @DisplayName("T-125 옷이 아닌 상품에서 많이 쓰는 쓰임새도 알아듣는다")
-    void readsUsesOutsideFashion() {
-        assertThat(vocabulary.canonicalTags(List.of("가정용", "식당용", "포터블", "자동차")))
-                .containsExactly("가정용", "업소용", "휴대용", "차량용");
-        assertThat(SentenceParser.parse("업소용 말고 가정용 믹서기", vocabulary::find).tags())
+    @DisplayName("T-125 한 말이 태그 두 개를 뜻하면 이름이 같은 태그로 적는다")
+    void prefersTagOfSameName() {
+        // DB가 어느 순서로 꺼내 주어도 다른 태그가 먼저 나오게 한다.
+        jdbc.sql(
+                        """
+                        INSERT INTO search_words (word, meaning, value)
+                        VALUES ('두뜻', 'TAG', '가죽'), ('두뜻', 'TAG', '두뜻')
+                        """)
+                .update();
+
+        assertThat(vocabulary.canonicalTags(List.of("두뜻"))).containsExactly("두뜻");
+    }
+
+    @Test
+    @DisplayName("T-125 가정용과 업소용은 사전에 없어, 이름에 적힌 상품을 그대로 찾는다")
+    void leavesHomeAndShopUseToNames() {
+        assertThat(SentenceParser.parse("가정용 믹서기", vocabulary::find).unknown())
                 .containsExactly("가정용");
+        assertThat(SentenceParser.parse("업소용 믹서기", vocabulary::find).unknown())
+                .containsExactly("업소용");
     }
 
     private void migrateTo(String version) {
