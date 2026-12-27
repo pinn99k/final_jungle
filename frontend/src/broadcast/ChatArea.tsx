@@ -5,7 +5,7 @@ import { useFromHere } from "../auth/useFromHere";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
 import { elapsed } from "../ui/format";
-import { Button, Todo } from "../ui/parts";
+import { Button, FOCUS, Todo } from "../ui/parts";
 import { type Draft, useChat } from "./useChat";
 
 type Props = { broadcast: Broadcast; live: Live };
@@ -126,7 +126,11 @@ function ChatForm({
         {status === "LIVE" && member === null && (
           <span>
             채팅을 쓰려면{" "}
-            <Link to="/login" state={fromHere} className="underline">
+            <Link
+              to="/login"
+              state={fromHere}
+              className={`-my-3 inline-flex min-h-11 items-center underline ${FOCUS}`}
+            >
               로그인
             </Link>
             해 주세요.
