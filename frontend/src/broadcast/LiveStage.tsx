@@ -66,22 +66,13 @@ export function LiveStage({
 /** 방송 영상과 같은 16:9 화면이 주인공이고, 상품 정보는 그 오른쪽의 얇은 칸에 둔다. 휴대폰에서는 아래로 간다. */
 const BIG =
   "flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl text-white md:flex-row lg:flex-none";
-const PHOTO =
-  "size-full object-cover transition duration-200 starting:opacity-0";
 
 function BigCard({ broadcast }: { broadcast: LiveBroadcast }) {
-  const { id, product } = broadcast;
+  const { id } = broadcast;
   const { data: detail } = useQuery(broadcastQuery(id));
   return (
     <Link to={`/broadcasts/${id}`} className={`group ${BIG} ${FOCUS}`}>
       <Screen>
-        {product && (
-          <img
-            src={product.imageUrl}
-            alt=""
-            className={`${PHOTO} motion-safe:group-hover:scale-103`}
-          />
-        )}
         {detail?.playbackUrl && (
           <Preview url={detail.playbackUrl}>
             <PlayMark />
@@ -93,7 +84,7 @@ function BigCard({ broadcast }: { broadcast: LiveBroadcast }) {
       </Screen>
       <Words broadcast={broadcast}>
         {/* 카드 전체가 링크다. 누를 수 있다는 것을 알리는 모양일 뿐이다. */}
-        <span className="flex min-h-12 items-center justify-center rounded-lg bg-brand-600 px-4 text-body-15 font-bold whitespace-nowrap md:px-2">
+        <span className="flex min-h-12 items-center justify-center rounded-lg bg-brand-600 px-4 text-body-15 font-bold whitespace-nowrap group-hover:bg-brand-600/90 md:px-2">
           방송 들어가기
         </span>
       </Words>
@@ -106,13 +97,6 @@ function EndedCard({ broadcast }: { broadcast: LiveBroadcast }) {
   return (
     <div className={BIG}>
       <Screen>
-        {broadcast.product && (
-          <img
-            src={broadcast.product.imageUrl}
-            alt=""
-            className={`${PHOTO} opacity-40 grayscale`}
-          />
-        )}
         <p
           role="status"
           className="absolute top-3 left-3 rounded-sm bg-gray-900 px-2 text-caption-12 leading-6 font-bold text-white md:top-4 md:left-4"
@@ -129,10 +113,10 @@ function EndedCard({ broadcast }: { broadcast: LiveBroadcast }) {
   );
 }
 
-/** 높이는 liveHeight.ts와 같다. 부모가 늘려 준 높이만으로는 사파리가 16:9의 너비를 정하지 못한다. */
+/** 영상이 나오기 전이거나 없으면 검은 화면이다. 높이는 liveHeight.ts와 같다. 부모가 늘려 준 높이만으로는 사파리가 16:9의 너비를 정하지 못한다. */
 function Screen({ children }: { children: ReactNode }) {
   return (
-    <span className="relative block min-h-0 min-w-0 flex-1 overflow-hidden bg-gray-100 lg:aspect-video lg:h-74 lg:flex-none xl:h-92">
+    <span className="relative block min-h-0 min-w-0 flex-1 overflow-hidden bg-black lg:aspect-video lg:h-74 lg:flex-none xl:h-92">
       {children}
     </span>
   );
