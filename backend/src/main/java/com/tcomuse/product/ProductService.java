@@ -2,6 +2,8 @@ package com.tcomuse.product;
 
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import com.tcomuse.search.SearchVocabulary;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -14,10 +16,12 @@ class ProductService {
 
     private final ProductStore products;
     private final ProductImages images;
+    private final SearchVocabulary vocabulary;
 
-    ProductService(ProductStore products, ProductImages images) {
+    ProductService(ProductStore products, ProductImages images, SearchVocabulary vocabulary) {
         this.products = products;
         this.images = images;
+        this.vocabulary = vocabulary;
     }
 
     /**
@@ -31,9 +35,14 @@ class ProductService {
         if (!isJpeg(image)) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "JPEG 사진만 올릴 수 있습니다.");
         }
+        vocabulary.requireChoice(product.kindId(), product.color());
+        List<String> tags = vocabulary.canonicalTags(product.tags());
         UUID imageId = UUID.randomUUID();
         images.save(imageId, image);
-        return products.add(companyId, product, "/api/products/images/" + imageId);
+        MyProductResponse added =
+                products.add(companyId, product, tags, "/api/products/images/" + imageId);
+        vocabulary.learn(tags);
+        return added;
     }
 
     // 보낸 쪽이 적은 파일 종류는 믿지 않는다.

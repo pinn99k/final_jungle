@@ -6,7 +6,8 @@ import {
   fetchMyBroadcasts,
 } from "./broadcasts";
 import type { ApiError } from "./client";
-import { fetchMyProducts } from "./products";
+import { fetchMyProducts, fetchProductChoices } from "./products";
+import { searchBySentence } from "./search";
 
 declare module "@tanstack/react-query" {
   interface Register {
@@ -55,3 +56,16 @@ export const myProductsQuery = queryOptions({
   queryKey: ["myProducts"],
   queryFn: fetchMyProducts,
 });
+
+export const productChoicesQuery = queryOptions({
+  queryKey: ["productChoices"],
+  queryFn: fetchProductChoices,
+});
+
+export const searchQuery = (sentence: string) =>
+  queryOptions({
+    queryKey: ["search", sentence],
+    queryFn: () => searchBySentence(sentence),
+    // 방송을 보고 돌아왔을 때 보던 결과가 바뀌지 않게 한다. 끝난 방송은 화면이 따로 내린다.
+    staleTime: 60_000,
+  });

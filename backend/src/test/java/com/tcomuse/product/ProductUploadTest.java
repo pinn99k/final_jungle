@@ -2,6 +2,7 @@ package com.tcomuse.product;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.tcomuse.auth.Role;
 import com.tcomuse.support.Browser;
 import com.tcomuse.support.Browser.Answer;
@@ -14,10 +15,12 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -111,6 +114,80 @@ class ProductUploadTest {
             assertThat(upload(other, product(), PHOTO).status()).as("%s", role).isEqualTo(403);
         }
         assertThat(upload(Browser.visit(port), product(), PHOTO).status()).isEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("T-72 종류와 색은 목록에서 고르고, 같은 뜻의 태그는 한 가지로 저장한다")
+    void savesSearchFields() {
+        JsonNode choices = company.get("/api/products/choices").data();
+        long padding =
+                StreamSupport.stream(choices.path("kinds").spliterator(), false)
+                        .filter(kind -> kind.path("name").asText().equals("패딩"))
+                        .findFirst()
+                        .orElseThrow()
+                        .path("id")
+                        .asLong();
+        assertThat(choices.path("colors").toString()).contains("검은색").doesNotContain("블랙");
+
+        Map<String, Object> product = product();
+        product.put("kindId", padding);
+        product.put("color", "검은색");
+        product.put("tags", List.of("오피스 룩", "출근용", "Goose Down", " "));
+        assertThat(upload(company, product, PHOTO).status()).isEqualTo(201);
+
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        SELECT kind_id || '|' || color || '|' || array_to_string(tags, ',')
+                                        FROM products WHERE company_id = :company
+                                        """)
+                                .param("company", companyId)
+                                .query(String.class)
+                                .single())
+                .isEqualTo(padding + "|검은색|출근용,goosedown");
+
+        Map.of("kindId", 999_999, "color", "블랙", "tags", Collections.nCopies(11, "태그"))
+                .forEach((name, value) -> {
+                    Map<String, Object> wrong = product();
+                    wrong.put(name, value);
+                    assertRejected(upload(company, wrong, PHOTO), name);
+                });
+        Map<String, Object> longTag = product();
+        longTag.put("tags", List.of("가".repeat(21)));
+        assertRejected(upload(company, longTag, PHOTO), "긴 태그");
+    }
+
+    @Test
+    @DisplayName("T-72 처음 보는 태그는 기업 세 곳이 써야 사전에 오른다")
+    void learnsTagFromThreeCompanies() {
+        Map<String, Object> product = product();
+        product.put("tags", List.of("꿀잠템"));
+
+        upload(company, product, PHOTO);
+        upload(company, product, PHOTO);
+        upload(company, product, PHOTO);
+        upload(Browser.as(port, fixtures.member(Role.COMPANY)), product, PHOTO);
+        assertThat(inDictionary("꿀잠템")).isFalse();
+
+        upload(Browser.as(port, fixtures.member(Role.COMPANY)), product, PHOTO);
+        assertThat(inDictionary("꿀잠템")).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-72 고를 목록은 기업만 본다")
+    void onlyCompanyReadsChoices() {
+        for (Role role : List.of(Role.BUYER, Role.SHOWHOST, Role.ADMIN)) {
+            Browser other = Browser.as(port, fixtures.member(role));
+            assertThat(other.get("/api/products/choices").status()).as("%s", role).isEqualTo(403);
+        }
+        assertThat(Browser.visit(port).get("/api/products/choices").status()).isEqualTo(401);
+    }
+
+    private boolean inDictionary(String word) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM search_words WHERE word = :word)")
+                .param("word", word)
+                .query(Boolean.class)
+                .single();
     }
 
     private static void assertRejected(Answer answer, String what) {
