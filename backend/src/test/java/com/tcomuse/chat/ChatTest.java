@@ -194,7 +194,7 @@ class ChatTest {
     }
 
     @Test
-    @DisplayName("T-94 전화번호는 쓴 사람에게도 가려져 보이고, 원래 글은 DB에 남지 않는다")
+    @DisplayName("T-140 전화번호는 쓴 사람에게도 가려져 보이고, 원래 글은 DB에 남지 않는다")
     void personalInfo() throws Exception {
         LiveSocket writer = buyer.connect();
         var notices = writer.listen("/user/queue/notices");

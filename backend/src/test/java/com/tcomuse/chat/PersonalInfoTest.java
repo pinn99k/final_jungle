@@ -12,7 +12,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class PersonalInfoTest {
 
-    @ParameterizedTest(name = "T-94 가린다: {0}")
+    @ParameterizedTest(name = "T-140 가린다: {0}")
     @CsvSource(
             delimiter = '|',
             quoteCharacter = '"',
@@ -87,7 +87,7 @@ class PersonalInfoTest {
         assertThat(PersonalInfo.mask(text)).isEqualTo(masked).hasSameSizeAs(text);
     }
 
-    @ParameterizedTest(name = "T-95 그대로 둔다: {0}")
+    @ParameterizedTest(name = "T-141 그대로 둔다: {0}")
     @ValueSource(
             strings = {
                 // 가격과 수량
@@ -164,7 +164,7 @@ class PersonalInfoTest {
     }
 
     @Test
-    @DisplayName("T-95 일부러 헷갈리게 쓴 200자도 채팅을 붙잡지 않는다")
+    @DisplayName("T-141 일부러 헷갈리게 쓴 200자도 채팅을 붙잡지 않는다")
     void staysFast() {
         String[] tricky = {
             "서울" + "구".repeat(198),
