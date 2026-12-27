@@ -1,4 +1,4 @@
--- 한 사람이 쓴 글을 세어, 쉬어야 하면 경고를 하나 올리고 "까닭 경고_횟수 끝나는_때"를 돌려준다.
+-- 한 사람이 쓴 글을 세어, 쉬어야 하면 경고를 하나 올리고 "까닭 끝나는_때 경고_횟수"를 돌려준다.
 -- 경고가 쉬는 시간의 개수보다 많아지면 금지라서 끝나는 때가 없다. 써도 되면 이번 글을 기억하고 아무것도 돌려주지 않는다.
 -- Redis는 스크립트를 한 번에 하나씩 끝까지 돌린다. 서버 여러 대가 함께 불러도 읽고 적는 사이에 다른 글이 끼어들지 않는다.
 -- KEYS: 쉬는 까닭과 끝나는 때, 최근에 쓴 글의 목록, 이 방송에서 받은 경고
@@ -16,7 +16,7 @@ end
 
 local rest = redis.call('GET', KEYS[1])
 if rest and tonumber(string.match(rest, '%d+$')) > now then
-  return rest
+  return rest .. ' ' .. warnings
 end
 
 local old, fast, same, again = 0, 0, 0, false
@@ -48,9 +48,9 @@ if reason then
   if not restTime then
     return 'CHAT_BANNED ' .. warnings
   end
-  rest = string.format('%s %d %.0f', reason, warnings, now + restTime)
+  rest = string.format('%s %.0f', reason, now + restTime)
   redis.call('SET', KEYS[1], rest, 'PX', restTime)
-  return rest
+  return rest .. ' ' .. warnings
 end
 
 redis.call('RPUSH', KEYS[2], table.concat({ ARGV[1], clientId, text, again and '1' or '0' }, ' '))

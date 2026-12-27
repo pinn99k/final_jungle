@@ -12,7 +12,7 @@ export type Draft = {
   /** 서버가 올리지 않은 까닭. */
   code?: string;
   /** 도배라서 쉬는 동안에만 있다. 그동안 고쳐 쓸 수는 있지만 보낼 수 없다. */
-  rest?: { until: number; seconds: number; warning: Warning };
+  rest?: { until: number; seconds: number; warning: Warning | null };
 };
 
 /** 도배해서 받은 경고. limit번을 넘기면 다음 시간만큼 쉬고, 다음 시간이 없으면 방송이 끝날 때까지 못 쓴다. */
@@ -77,10 +77,9 @@ export function useChat(broadcastId: number, live: Live) {
               body: code === "PROFANITY" ? "" : now.body,
               state: "failed",
               code,
-              rest:
-                seconds && warning
-                  ? { until: Date.now() + seconds * 1_000, seconds, warning }
-                  : undefined,
+              rest: seconds
+                ? { until: Date.now() + seconds * 1_000, seconds, warning }
+                : undefined,
             }
           : now,
       );

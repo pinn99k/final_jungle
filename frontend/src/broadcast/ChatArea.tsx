@@ -260,7 +260,7 @@ function ChatForm({
           {/* 남은 시간까지 알림에 넣으면 화면을 읽어 주는 도구가 1초마다 다시 읽는다. */}
           <span role="alert">
             {failure}
-            {draft.rest && ` ${warn(draft.rest.warning)}`}
+            {draft.rest?.warning && ` ${warn(draft.rest.warning)}`}
           </span>
           {draft.rest && (
             <span className="block tabular-nums">

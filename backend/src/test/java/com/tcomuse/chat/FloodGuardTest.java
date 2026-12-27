@@ -300,6 +300,24 @@ class FloodGuardTest {
         assertThat(warnings(jimin, OTHER_BROADCAST)).isEqualTo("1");
     }
 
+    @Test
+    @DisplayName("T-166 다른 방송에서 도배해 쉬는 중이면 그 방송의 경고 횟수를 보이지 않는다")
+    void restElsewhereShowsOwnWarnings() {
+        floods(jimin, BROADCAST, 0);
+        floods(jimin, BROADCAST, 100);
+        floods(jimin, OTHER_BROADCAST, 200);
+
+        assertThat(warningAt(BROADCAST, 205)).contains(new Warning(2, 3, 60L));
+        assertThat(warningAt(OTHER_BROADCAST, 205)).contains(new Warning(1, 3, 60L));
+        assertThat(warningAt(3, 205)).isEmpty();
+    }
+
+    private Optional<Warning> warningAt(long broadcastId, double second) {
+        return guard.check(broadcastId, jimin, UUID.randomUUID(), "안녕하세요", at(second))
+                .orElseThrow()
+                .warning();
+    }
+
     /** 같은 말을 세 번 써서 한 번 도배한다. 마지막 글의 답을 돌려준다. */
     private String floods(long memberId, long broadcastId, double second) {
         says(memberId, broadcastId, "사세요", second);

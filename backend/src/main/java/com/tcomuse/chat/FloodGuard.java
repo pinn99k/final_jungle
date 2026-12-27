@@ -58,7 +58,7 @@ class FloodGuard {
     /**
      * 쓸 수 없는 까닭.
      *
-     * @param warnings 이번 것까지 받은 경고
+     * @param warnings 이 방송에서 이번 것까지 받은 경고. 다른 방송에서 도배해 쉬는 중이면 0일 수 있다
      * @param until 다시 쓸 수 있는 때. 비어 있으면 방송이 끝날 때까지다
      */
     record Rest(ErrorCode reason, int warnings, Optional<Instant> until) {
@@ -67,9 +67,9 @@ class FloodGuard {
             return until.map(end -> Math.ceilDiv(Duration.between(now, end).toMillis(), 1_000L));
         }
 
-        /** 이미 금지됐으면 더 알릴 것이 없어 비어 있다. */
+        /** 이 방송에서 받은 경고가 없거나 이미 금지됐으면 비어 있다. */
         Optional<Warning> warning() {
-            if (until.isEmpty()) {
+            if (until.isEmpty() || warnings == 0) {
                 return Optional.empty();
             }
             int limit = RESTS.lastIndexOf(RESTS.get(warnings - 1)) + 1;
@@ -131,10 +131,10 @@ class FloodGuard {
         return Optional.of(
                 new Rest(
                         ErrorCode.valueOf(parts[0]),
-                        Integer.parseInt(parts[1]),
+                        Integer.parseInt(parts[parts.length - 1]),
                         parts.length < 3
                                 ? Optional.empty()
-                                : Optional.of(Instant.ofEpochMilli(Long.parseLong(parts[2])))));
+                                : Optional.of(Instant.ofEpochMilli(Long.parseLong(parts[1])))));
     }
 
     /** 운영 Valkey가 클러스터 모드면 스크립트 하나가 쓰는 키는 같은 칸에 있어야 한다. 중괄호 안이 같으면 같은 칸에 놓인다. */
