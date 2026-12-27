@@ -355,6 +355,52 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-129 태그를 달지 않았어도 이름에 적혀 있으면 단 것처럼 맞고 방송을 튼다")
+    void findsTagInName() {
+        Product other = fixtures.searchable("선풍기", null, 1_000, 1);
+        Product named = named(fixtures.searchable("선풍기", null, 1_000, 1), "포터블 선풍기 5단");
+        Product tagged = fixtures.searchable("선풍기", null, 1_000, 1, "휴대용");
+        Product latest = fixtures.searchable("선풍기", null, 1_000, 1);
+        Broadcast live = fixtures.liveBroadcast(Instant.now(), named);
+
+        JsonNode found = search("휴대용 선풍기");
+
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(found.at("/live/broadcastId").asLong()).isEqualTo(live.getId());
+        assertThat(found.at("/live/product/id").asLong()).isEqualTo(named.id());
+        assertThat(ids(found)).containsExactly(named.id(), tagged.id(), latest.id(), other.id());
+        assertThat(found.at("/products/0/reason").asText()).isEqualTo("선풍기예요. 이름에 '포터블'이 있어요.");
+        assertThat(found.at("/products/1/reason").asText()).isEqualTo("휴대용 선풍기예요.");
+        assertThat(ids(search("휴대용 말고 선풍기"))).containsExactly(latest.id(), other.id());
+    }
+
+    @Test
+    @DisplayName("T-129 이름에 있어도 낱말이 다르거나 소재이면 맞다고 하지 않는다")
+    void doesNotTrustEveryNameWord() {
+        Product stand = named(fixtures.searchable("스피커", null, 1_000, 1), "휴대용품 스피커");
+        fixtures.liveBroadcast(Instant.now(), stand);
+        assertThat(search("휴대용 스피커").path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(search("휴대용 스피커").path("live").isNull()).isTrue();
+
+        Product fake = named(fixtures.searchable("벨트", null, 1_000, 1), "인조 가죽 벨트");
+        fixtures.liveBroadcast(Instant.now(), fake);
+        JsonNode leather = search("가죽 벨트");
+        assertThat(leather.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(leather.path("live").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-129 사전에서 꺼 둔 태그의 이름도 상품 이름에 있으면 맞는다")
+    void findsDisabledTagNameInName() {
+        Product gift = named(fixtures.searchable("안마기", null, 1_000, 1), "부모님선물 목 안마기");
+
+        JsonNode found = search("부모님 선물 안마기");
+
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(ids(found).getFirst()).isEqualTo(gift.id());
+    }
+
+    @Test
     @DisplayName("T-65 사전에서 끈 말은 상품에 달려 있어도 찾지 못한다")
     void disabledWord() {
         fixtures.searchable("라켓", null, 1_000, 1, "쓰레기태그");

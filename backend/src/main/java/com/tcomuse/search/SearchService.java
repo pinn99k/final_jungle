@@ -8,7 +8,6 @@ import com.tcomuse.search.SearchResponse.Match;
 import com.tcomuse.search.SearchResponse.Product;
 import com.tcomuse.search.SimilarKinds.Similar;
 import com.tcomuse.search.Understood.Front;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -53,6 +52,7 @@ class SearchService {
         Understood wanted =
                 read.withNames(vocabulary.usedByProducts(read.unknown()))
                         .withNarrow(sameNarrow(read.narrow()), sameNarrow(read.not().narrow()))
+                        .withTagWords(vocabulary.tagWords(read.allTags()))
                         .withFronts(
                                 read.fronts().stream()
                                         .map(front -> front(front, read.kinds()))
@@ -119,9 +119,7 @@ class SearchService {
         boolean anyMatch =
                 products.stream()
                         .filter(Hit::front)
-                        .anyMatch(hit ->
-                                wanted.tags().isEmpty()
-                                        || !Collections.disjoint(hit.tags(), wanted.tags()));
+                        .anyMatch(hit -> wanted.tags().isEmpty() || wanted.hasAnyTag(hit));
         boolean exact = allRead && anyMatch && !narrowed.isEmpty();
         return new Found(
                 exact ? Match.EXACT : Match.SIMILAR,

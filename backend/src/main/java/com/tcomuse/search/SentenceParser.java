@@ -371,6 +371,7 @@ final class SentenceParser {
                 head < 0 ? List.of() : asWritten(pieces.get(head), tokens),
                 List.copyOf(colors),
                 List.copyOf(tags),
+                Map.of(),
                 fronts.stream()
                         .map(front -> new Understood.Front(List.of(front), List.of()))
                         .toList(),

@@ -96,12 +96,10 @@ class RenamedTagsTest {
     }
 
     @Test
-    @DisplayName("T-125 가정용과 업소용은 사전에 없어, 이름에 적힌 상품을 그대로 찾는다")
-    void leavesHomeAndShopUseToNames() {
-        assertThat(SentenceParser.parse("가정용 믹서기", vocabulary::find).unknown())
-                .containsExactly("가정용");
-        assertThat(SentenceParser.parse("업소용 믹서기", vocabulary::find).unknown())
-                .containsExactly("업소용");
+    @DisplayName("T-125 옷이 아닌 상품에서 많이 쓰는 쓰임새도 알아듣는다")
+    void readsUsesOutsideFashion() {
+        assertThat(vocabulary.canonicalTags(List.of("가정용", "식당용", "포터블", "자동차")))
+                .containsExactly("가정용", "업소용", "휴대용", "차량용");
     }
 
     private void migrateTo(String version) {

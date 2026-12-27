@@ -3,7 +3,10 @@ package com.tcomuse.search;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.search.Word.Meaning;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +21,8 @@ public class SearchVocabulary {
 
     /** 이만큼의 기업이 같은 태그를 쓰면 사전에 올린다. 한 기업이 지어낸 말로 남의 검색을 바꾸지 못하게 한다. */
     private static final int COMPANIES_TO_LEARN = 3;
+
+    private static final Set<String> MATERIALS = Set.of("가죽", "면", "울");
 
     private static final int LONGEST_TAG = 20;
 
@@ -202,6 +207,32 @@ public class SearchVocabulary {
                 .param("kinds", kinds)
                 .query(String.class)
                 .list();
+    }
+
+    /**
+     * 태그마다, 상품 이름에 있으면 그 태그를 단 것으로 볼 말들. '휴대용'의 "휴대용", "포터블"이다.
+     *
+     * <p>소재는 뺀다. 이름에 "가죽"이 있어도 "인조 가죽"이거나 "가죽 느낌"일 때가 많다.
+     */
+    Map<String, List<String>> tagWords(Collection<String> tags) {
+        Set<String> asked = new HashSet<>(tags);
+        asked.removeAll(MATERIALS);
+        if (asked.isEmpty()) {
+            return Map.of();
+        }
+        // 태그의 이름은 사전에서 꺼 두었어도 넣는다. '부모님선물'은 손님의 문장에서만 나눠 읽는다.
+        Map<String, List<String>> words = new HashMap<>();
+        asked.forEach(tag -> words.put(tag, new ArrayList<>(List.of(tag))));
+        jdbc.sql(
+                        """
+                        SELECT word, meaning, kind_id, value, domain FROM search_words
+                        WHERE meaning = 'TAG' AND value IN (:tags) AND word <> value AND enabled
+                        """)
+                .param("tags", asked)
+                .query(Word.class)
+                .list()
+                .forEach(word -> words.get(word.value()).add(word.word()));
+        return words;
     }
 
     /** 사전에는 없지만 어떤 상품의 이름이나 태그에 그대로 있는 말만 남긴다. 사전에서 끈 말은 뺀다. */

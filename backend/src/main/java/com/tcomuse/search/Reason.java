@@ -29,10 +29,18 @@ final class Reason {
         StringBuilder reason =
                 new StringBuilder(String.join(" ", words))
                         .append(endsWithVowel(kind) ? "예요." : "이에요.");
+        List<String> inName = new ArrayList<>();
         if (product.kind() == null && !wanted.kindWords().isEmpty()) {
-            String word = String.join(" ", wanted.kindWords());
-            reason.append(" 이름에 '").append(word).append(endsWithVowel(word) ? "'가" : "'이");
-            reason.append(" 있어요.");
+            inName.add(String.join(" ", wanted.kindWords()));
+        }
+        wanted.tags().stream()
+                .filter(tag -> !product.tags().contains(tag))
+                .flatMap(tag -> wanted.inName(tag, product).stream())
+                .filter(word -> !inName.contains(word))
+                .forEach(inName::add);
+        if (!inName.isEmpty()) {
+            reason.append(" 이름에 '").append(String.join("', '", inName));
+            reason.append(endsWithVowel(inName.getLast()) ? "'가" : "'이").append(" 있어요.");
         }
         List<String> named = new ArrayList<>(wanted.names());
         if (product.front()) {

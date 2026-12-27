@@ -208,6 +208,16 @@ class TagSuggestionTest {
     }
 
     @Test
+    @DisplayName("T-124 다른 데서 쓰는 상품에는 어디서 쓰는지를 짐작하지 않는다")
+    void doesNotGuessAnotherPlace() {
+        assertThat(names(suggest(Map.of("name", "무선 청소기", "kindId", kind("청소기"))))).contains("가정용");
+        assertThat(names(suggest(Map.of("name", "차량용 청소기", "kindId", kind("청소기")))))
+                .containsExactly("차량용");
+        assertThat(names(suggest(Map.of("name", "식당용 냉장고", "kindId", kind("냉장고")))))
+                .containsExactly("업소용");
+    }
+
+    @Test
     @DisplayName("T-124 미리 적어 둔 종류와 쓰임새는 모두 실제로 쓰는 말이다")
     void usesKnownWords() {
         Map<String, List<String>> uses = KindTagSuggester.read();

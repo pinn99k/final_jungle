@@ -18,7 +18,7 @@ final class TagEvidence {
                     "데일리", "출근용", "사무용", "면접용", "하객룩", "여행용", "등산용", "캠핑용", "운동용", "학생용", "선물용",
                     "커플", "부모님선물", "간절기", "여름용", "겨울용", "가정용", "업소용", "휴대용", "차량용");
 
-    /** 어디서 쓰는지만 말한다. "휴대용 선풍기"는 '여름용'이기도 해서 이것을 알아도 더 짐작한다. */
+    /** 어디서 쓰는지만 말한다. "휴대용 선풍기"는 '여름용'이기도 해서 이것을 알아도 더 짐작한다. 다만 "차량용 청소기"에 '가정용'은 짐작하지 않는다. */
     private static final Set<String> ONLY_WHERE = Set.of("가정용", "업소용", "휴대용", "차량용");
 
     private static final Set<String> FOR_ADULTS = Set.of("출근용", "사무용", "면접용", "하객룩", "커플", "부모님선물");
@@ -35,8 +35,11 @@ final class TagEvidence {
      * @param known 기업이 달았거나 글에 적은 태그
      */
     static boolean fits(String guess, Collection<String> known) {
+        boolean guessesWhere = ONLY_WHERE.contains(guess);
         boolean useKnown =
-                known.stream().anyMatch(tag -> mayGuess(tag) && !ONLY_WHERE.contains(tag));
+                known.stream()
+                        .anyMatch(tag ->
+                                mayGuess(tag) && (guessesWhere || !ONLY_WHERE.contains(tag)));
         boolean notForAdults = known.stream().anyMatch(NAME_ONLY::contains);
         return !useKnown && !(notForAdults && FOR_ADULTS.contains(guess));
     }

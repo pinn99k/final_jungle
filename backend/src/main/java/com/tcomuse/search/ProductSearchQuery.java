@@ -36,6 +36,7 @@ class ProductSearchQuery {
             int price,
             String color,
             List<String> tags,
+            List<String> nameWords,
             String kind,
             boolean soldOut,
             boolean narrow,
@@ -129,7 +130,7 @@ class ProductSearchQuery {
 
     private static final String PRODUCT =
             """
-            p.id, p.name, p.image_url, p.price, p.color, p.tags, k.name AS kind,
+            p.id, p.name, p.image_url, p.price, p.color, p.tags, p.name_words, k.name AS kind,
             NOT EXISTS (SELECT 1 FROM product_options o
                         WHERE o.product_id = p.id AND o.stock > 0) AS sold_out\
             """;
@@ -142,6 +143,7 @@ class ProductSearchQuery {
                 row.getInt("price"),
                 row.getString("color"),
                 List.of((String[]) row.getArray("tags").getArray()),
+                List.of((String[]) row.getArray("name_words").getArray()),
                 row.getString("kind"),
                 row.getBoolean("sold_out"),
                 row.getBoolean("narrow"),
@@ -165,10 +167,7 @@ class ProductSearchQuery {
                 filters.add(kinds(wanted.kindWords()));
                 params.put("kinds", wanted.kinds());
             }
-            anyTag = wanted.tags().isEmpty() ? "TRUE" : "p.tags && ARRAY[:tags]::text[]";
-            if (!wanted.tags().isEmpty()) {
-                params.put("tags", wanted.tags());
-            }
+            anyTag = wanted.tags().isEmpty() ? "TRUE" : tagged("tags", wanted.tags(), wanted);
             if (wanted.kinds().isEmpty()) {
                 filters.add(anyTag);
             }
@@ -181,8 +180,7 @@ class ProductSearchQuery {
                 params.put("notColors", wanted.not().colors());
             }
             if (!wanted.not().tags().isEmpty()) {
-                filters.add("NOT p.tags && ARRAY[:notTags]::text[]");
-                params.put("notTags", wanted.not().tags());
+                filters.add("NOT " + tagged("notTags", wanted.not().tags(), wanted));
             }
             if (!wanted.not().kinds().isEmpty()) {
                 filters.add("(p.kind_id IS NULL OR p.kind_id NOT IN (:notKinds))");
@@ -204,8 +202,7 @@ class ProductSearchQuery {
 
             List<String> matched = new ArrayList<>(each("hint", wanted.hints()));
             for (int i = 0; i < wanted.tags().size(); i++) {
-                matched.add("p.tags @> ARRAY[:tag" + i + "]::text[]");
-                params.put("tag" + i, wanted.tags().get(i));
+                matched.add(tagged("tag" + i, List.of(wanted.tags().get(i)), wanted));
             }
             narrow = narrow("narrow", wanted.narrow());
             List<String> fronts = new ArrayList<>();
@@ -248,6 +245,22 @@ class ProductSearchQuery {
             (p.kind_id IN (:kinds) OR (p.kind_id IS NULL AND (
                 p.name_words @> ARRAY[:kindWords]::text[] OR p.name_words @> ARRAY[:kindWord]::text[])))
             """;
+        }
+
+        /** 태그를 하나라도 달았거나, 이름에 그 태그를 뜻하는 말이 낱말로 있다. */
+        private String tagged(String name, List<String> tags, Understood wanted) {
+            params.put(name, tags);
+            List<String> words =
+                    tags.stream()
+                            .flatMap(tag -> wanted.tagWords().getOrDefault(tag, List.of()).stream())
+                            .distinct()
+                            .toList();
+            if (words.isEmpty()) {
+                return "p.tags && ARRAY[:%s]::text[]".formatted(name);
+            }
+            params.put(name + "Words", words);
+            return "(p.tags && ARRAY[:%1$s]::text[] OR p.name_words && ARRAY[:%1$sWords]::text[])"
+                    .formatted(name);
         }
 
         /** 이름은 띄어쓰기가 제각각이라 붙여서 견준다. "배"는 "배송"에도 있어 한 글자는 낱말이 같을 때만 맞다. */
