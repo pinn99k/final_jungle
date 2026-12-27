@@ -124,10 +124,11 @@ export function LogoutButton({
         className={className}
         onClick={ask}
         disabled={busy}
+        aria-busy={busy}
       >
         로그아웃
       </button>
-      {!asked && alert}
+      {!asked && error && <div className="px-3">{alert}</div>}
       <dialog
         ref={dialog}
         aria-labelledby="logout-title"

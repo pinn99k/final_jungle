@@ -15,11 +15,7 @@ export function PopularProducts() {
   if (data && products.length < COUNT) return null;
 
   return (
-    <section
-      id="popular"
-      aria-labelledby="popular-products"
-      className="mt-10 md:mt-14"
-    >
+    <section aria-labelledby="popular-products" className="mt-10 md:mt-14">
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
         <h2
           id="popular-products"
