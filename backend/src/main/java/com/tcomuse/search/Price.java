@@ -36,12 +36,35 @@ record Price(Integer min, Integer max) {
                             + "|이하|아래|미만|까지|밑(?!반찬|창|단)|안쪽|이내|안에서|안\\s*넘(?:는|게|고)?"
                             + "|넘지\\s*않(?:는|게|고)?|이상|넘(?:는|게|고)?|부터|에서)?");
 
-    /** "5~10만원", "5,000~10,000원"의 앞에도 단위를 붙인다. */
+    /** 물결표로 이은 두 수. "K200-50000원"의 모델 이름과 전화번호의 가운데는 앞의 수로 보지 않는다. */
+    private static final Pattern RANGE =
+            Pattern.compile(
+                    "(?<![A-Za-z0-9,.-])(?<from>[0-9][0-9,]*(?:\\.[0-9])?)\\s*(?<cheon>천)?\\s*[~～-]\\s*"
+                            + "(?=(?<to>[0-9][0-9,]*(?:\\.[0-9])?)(?:\\s*(?<unit>만|천(?="
+                            + WON
+                            + "))|"
+                            + WON
+                            + "))");
+
+    /** "5~10만원", "5,000~10,000원", "5천~1만원"의 앞에도 단위를 붙인다. */
     static String spellOutRange(String text) {
-        return text.replaceAll("([0-9]+)\\s*[~～-]\\s*(?=[0-9]+\\s*(만|천))", "$1$2 ")
-                .replaceAll(
-                        "(?<![0-9,])([0-9][0-9,]{2,})\\s*[~～-]\\s*(?=[0-9][0-9,]{2,}\\s*원)",
-                        "$1원 ");
+        return RANGE.matcher(text)
+                .replaceAll(found -> {
+                    String from = found.group("from");
+                    String unit = found.group("unit");
+                    if (found.group("cheon") != null) {
+                        return from + "천원 ";
+                    }
+                    // "5000~1만원"의 5000은 5,000만 원이 아니라 5,000원이다.
+                    if (unit != null && plain(from) < plain(found.group("to"))) {
+                        return from + (unit.equals("천") ? "천원 " : "만 ");
+                    }
+                    return plain(from) >= 100 ? from + "원 " : found.group();
+                });
+    }
+
+    private static double plain(String number) {
+        return Double.parseDouble(number.replace(",", ""));
     }
 
     private static final Pattern WANT = Pattern.compile("해|하|함|합|했|할|한");

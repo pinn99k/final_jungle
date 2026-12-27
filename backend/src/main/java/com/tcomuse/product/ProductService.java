@@ -55,7 +55,8 @@ class ProductService {
         try {
             vocabulary.learn(tags);
         } catch (DataAccessException e) {
-            log.warn("태그 {}개를 사전에 올리지 못했다", tags.size(), e);
+            // 남은 태그는 다음에 그 태그를 단 상품이 올라올 때 다시 올린다.
+            log.error("태그 {}개를 사전에 올리다 멈췄다", tags.size(), e);
         }
     }
 

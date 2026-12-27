@@ -133,6 +133,13 @@ class SimilarKindsTest {
         assertThat(found.match()).isEqualTo(Match.SIMILAR);
         assertThat(found.live()).isNull();
         assertThat(found.products()).extracting(SearchResponse.Product::id).contains(umbrella.id());
+
+        SearchResponse excluded = service.search("흰색 말고 검은색 비가리개 10만원 이하");
+        assertThat(excluded.live()).isNull();
+        assertThat(excluded.products())
+                .as("빼 달라고 한 색")
+                .extracting(SearchResponse.Product::id)
+                .doesNotContain(umbrella.id());
     }
 
     @Test

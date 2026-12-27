@@ -85,8 +85,47 @@ class PriceTest {
             assertThat(read.price()).as(text).isEqualTo(new Price(50_000, 100_000));
             assertThat(read.unknown()).as(text).containsExactly("가방");
         }
-        Understood room = SentenceParser.parse("2-3인용 30000원 텐트", words -> List.of());
-        assertThat(room.price()).isEqualTo(new Price(24_000, 36_000));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-64 단위를 섞거나 한쪽에만 적은 범위도 알아듣는다")
+    @CsvSource({
+        "5000~1만원 가방, 5000, 10000",
+        "5천~1만원 가방, 5000, 10000",
+        "3천~5천원 가방, 3000, 5000",
+        "3~5천원 가방, 3000, 5000",
+        "1.5~2만원 가방, 15000, 20000",
+        "가방5000~10000원, 5000, 10000",
+        "가방5~10만원, 50000, 100000",
+        "5~10만원대 가방, 50000, 199999"
+    })
+    void readsMixedRange(String text, int min, int max) {
+        Understood read = SentenceParser.parse(text, words -> List.of());
+
+        assertThat(read.price()).isEqualTo(new Price(min, max));
+        assertThat(read.unknown()).containsExactly("가방");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-64 모델 이름과 전화번호를 가격의 범위로 읽지 않는다")
+    @CsvSource(
+            nullValues = "-",
+            value = {
+                "100-200 원피스, -, -, 100-200 원피스",
+                "100-200원피스, -, -, 100-200원피스",
+                "500~1000 원두, -, -, 500~1000 원두",
+                "100-200 원목 의자, -, -, 100-200 원목 의자",
+                "010-1234-5678 원피스, -, -, 010-1234-5678 원피스",
+                "K200-50000원 키보드, 40000, 60000, K200- 키보드",
+                "RTX4090-2000000원 그래픽카드, 1600000, 2400000, RTX4090- 그래픽카드",
+                "K2-5만원 키보드, 40000, 60000, K2- 키보드",
+                "2-3인용 30000원 텐트, 24000, 36000, 2-3인용 텐트"
+            })
+    void doesNotReadAsRange(String text, Integer min, Integer max, String rest) {
+        Price.Found found = Price.takeFrom(Price.spellOutRange(text));
+
+        assertThat(found.price()).isEqualTo(new Price(min, max));
+        assertThat(found.rest().replaceAll("\\s+", " ")).isEqualTo(rest);
     }
 
     @ParameterizedTest(name = "{0}")
