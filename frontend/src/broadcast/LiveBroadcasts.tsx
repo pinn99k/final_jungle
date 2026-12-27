@@ -139,7 +139,7 @@ function Row({ broadcasts }: { broadcasts: LiveBroadcast[] }) {
             key={broadcast.id}
             className="min-w-0 flex-[1_0_17.5rem] snap-start md:flex-[1_0_calc((100%-2rem)/3)]"
           >
-            <Card broadcast={broadcast} />
+            <Card broadcast={broadcast} isOnly={broadcasts.length === 1} />
           </li>
         ))}
       </ul>
@@ -194,27 +194,43 @@ function Arrow({
   );
 }
 
-function Card({ broadcast }: { broadcast: LiveBroadcast }) {
+/**
+ * isOnly는 방송이 하나뿐일 때다. 컴퓨터에서는 카드가 아주 넓어져 정사각 사진이 반 넘게 잘리므로, 사진은 오른쪽 절반에
+ * 두고 글자는 왼쪽에 둔다.
+ */
+function Card({
+  broadcast,
+  isOnly,
+}: {
+  broadcast: LiveBroadcast;
+  isOnly: boolean;
+}) {
   const { id, title, hostNickname, product } = broadcast;
   return (
     <Link
       to={`/broadcasts/${id}`}
-      className={`group relative flex h-90 flex-col justify-end overflow-hidden rounded-xl text-white md:h-105 ${product ? "bg-gray-100" : "bg-gray-900"} ${FOCUS}`}
+      className={`group relative flex h-90 flex-col justify-end overflow-hidden rounded-xl text-white md:h-105 ${product && !isOnly ? "bg-gray-100" : "bg-gray-900"} ${FOCUS}`}
     >
       {product && (
         <img
           src={product.imageUrl}
           alt=""
-          className="absolute inset-0 size-full object-cover transition-transform duration-200 motion-safe:group-hover:scale-103"
+          className={`absolute inset-0 size-full object-cover transition-transform duration-200 motion-safe:group-hover:scale-103 ${isOnly ? "md:left-1/2 md:w-1/2" : ""}`}
         />
       )}
       {/* 사진 위의 글자가 읽히게 아래쪽만 어둡게 한다. */}
-      <span className="absolute inset-0 bg-linear-to-t from-black/80 via-black/55 via-45% to-transparent to-75%" />
+      <span
+        className={`absolute inset-0 bg-linear-to-t from-black/80 via-black/55 via-45% to-transparent to-75% ${isOnly ? "md:hidden" : ""}`}
+      />
       <span className="absolute top-3 left-3">
         <Badges onAir />
       </span>
-      <span className="relative block p-4 wrap-anywhere">
-        <b className="line-clamp-2 text-heading-20 font-bold break-keep">
+      <span
+        className={`relative block p-4 wrap-anywhere ${isOnly ? "md:w-1/2" : ""}`}
+      >
+        <b
+          className={`line-clamp-2 text-heading-20 font-bold break-keep ${isOnly ? "md:text-heading-28" : ""}`}
+        >
           {title}
         </b>
         <span className="mt-1 block text-body-14 text-white/85">
