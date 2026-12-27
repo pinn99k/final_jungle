@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router";
+import { useFromHere } from "../auth/useFromHere";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
 import { comma } from "../ui/format";
-import { Button } from "../ui/parts";
+import { Button, FOCUS } from "../ui/parts";
 import { useLikes } from "./useLikes";
 
 type Props = {
@@ -16,6 +17,7 @@ type Props = {
 /** 방송 제목 옆의 좋아요. 누르는 일은 useLikes가 맡는다. */
 export function LikeButton({ broadcastId, open, live }: Props) {
   const member = useMember();
+  const fromHere = useFromHere();
   const { likes, error, reload, failure, toggle } = useLikes(broadcastId, live);
   const [askedLogin, setAskedLogin] = useState(false);
 
@@ -47,7 +49,11 @@ export function LikeButton({ broadcastId, open, live }: Props) {
           {needsLogin ? (
             <>
               좋아요를 누르려면{" "}
-              <Link to="/login" className="underline">
+              <Link
+                to="/login"
+                state={fromHere}
+                className={`-my-3 inline-flex min-h-11 items-center underline ${FOCUS}`}
+              >
                 로그인
               </Link>
               해 주세요.
