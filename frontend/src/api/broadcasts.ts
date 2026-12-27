@@ -148,6 +148,16 @@ export type ReportEntry = { offsetMs: number } & (
 
 export type BroadcastReport = {
   visitorCount: number | null;
+  trend: { count: number; offsetMs: number }[];
+  averageWatchMs: number | null;
+  durationMs: number;
+  chatCount: number;
+  products: {
+    name: string;
+    introducedMs: number | null;
+    orderCount: number;
+    salesAmount: number;
+  }[];
   peak: { count: number; offsetMs: number } | null;
   orderCount: number;
   salesAmount: number;

@@ -33,6 +33,7 @@
   --color-brand-50: #e4f2f0;
   --color-brand-400: #85ced1;
   --color-brand-600: #1b6a6d;
+  --color-report: #2854cf;
   --color-signal: #6768ab;
 
   /* Tailwind의 기본 회색은 푸른빛이 돌아 섞이지 않게 지운다. */
