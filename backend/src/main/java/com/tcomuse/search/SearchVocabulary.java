@@ -116,6 +116,17 @@ public class SearchVocabulary {
         }
     }
 
+    /** 켜 둔 말 모두. 긴 글을 여러 번 나눠 읽을 때 한 번만 가져오려고 쓴다. */
+    List<Word> all() {
+        return jdbc.sql(
+                        """
+                        SELECT word, meaning, kind_id, value, domain FROM search_words
+                        WHERE enabled
+                        """)
+                .query(Word.class)
+                .list();
+    }
+
     /** 사전에 있는 줄. 끈 말은 나오지 않는다. */
     List<Word> find(Set<String> words) {
         if (words.isEmpty()) {
