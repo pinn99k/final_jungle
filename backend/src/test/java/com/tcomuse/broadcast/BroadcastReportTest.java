@@ -3,6 +3,7 @@ package com.tcomuse.broadcast;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tcomuse.auth.Role;
 import com.tcomuse.support.Browser;
 import com.tcomuse.support.Browser.Answer;
@@ -65,7 +66,8 @@ class BroadcastReportTest {
         Answer answer = Browser.as(port, companyId).get(report);
         assertThat(answer.status()).isEqualTo(200);
         JsonNode data = answer.data();
-        assertThat(data.size()).isEqualTo(4);
+        assertThat(data.size()).isEqualTo(5);
+        assertThat(data.path("timeline")).hasSize(6);
         assertThat(data.path("visitorCount").asLong()).isEqualTo(2);
         assertThat(data.path("orderCount").asLong()).isEqualTo(2);
         assertThat(data.path("salesAmount").asLong()).isEqualTo(129_000);
@@ -119,6 +121,81 @@ class BroadcastReportTest {
         assertThat(missing.status()).isEqualTo(404);
         assertThat(otherCompany.get(report)).isEqualTo(missing);
         assertThat(otherHost.get(report)).isEqualTo(missing);
+    }
+
+    @Test
+    @DisplayName("T-94 상품과 입장, 욕설 채팅 차단, 구매, 종료를 방송 시각 순으로 합친다")
+    void mergesRecordsInBroadcastTime() throws Exception {
+        var first = fixtures.product(companyId, 1000, 1);
+        var second = fixtures.product(companyId, 2000, 1);
+        // DB는 마이크로초로 반올림한다. 나노초가 남으면 시작이 늦어져 1000이 999가 된다.
+        Instant start = Instant.ofEpochMilli(System.currentTimeMillis() - 60_000);
+        Broadcast live = fixtures.liveBroadcast(start, first, second);
+        long buyer = fixtures.member(Role.BUYER);
+        events.started(live, start);
+        events.chatBlocked(live, buyer, start.plusSeconds(20));
+        events.entered(live, UUID.randomUUID(), buyer, start.plusMillis(1500));
+        events.productChanged(live, first.id(), start.plusMillis(1000));
+        events.productCleared(live, start.plusSeconds(20));
+        events.started(fixtures.liveBroadcast(start), start);
+        jdbc.sql(
+                        """
+                        WITH sale AS (
+                            INSERT INTO orders (buyer_id, broadcast_id, offset_ms, request_id, total_amount, ordered_at)
+                            VALUES (:buyer, :id, 20000, :request, 3000, now()) RETURNING id
+                        )
+                        INSERT INTO order_items (order_id, option_id, product_name, unit_price, quantity)
+                        SELECT id, :first, 'A', 1000, 1 FROM sale
+                        UNION ALL SELECT id, :second, 'B', 2000, 1 FROM sale
+                        """)
+                .param("buyer", buyer)
+                .param("id", live.getId())
+                .param("request", UUID.randomUUID())
+                .param("first", first.optionId())
+                .param("second", second.optionId())
+                .update();
+        Instant end = start.plusSeconds(20);
+        live.end(EndReason.PROFANITY, end);
+        broadcasts.save(live);
+        events.ended(live, end);
+
+        String path = "/api/broadcasts/" + live.getId() + "/report";
+        Browser company = Browser.as(port, companyId);
+        JsonNode data = company.get(path).data();
+        assertThat(data.path("orderCount").asLong()).isOne();
+        assertThat(data.path("salesAmount").asLong()).isEqualTo(3000);
+        assertThat(data.path("endReason").asText()).isEqualTo("PROFANITY");
+        assertThat(data.path("timeline"))
+                .isEqualTo(
+                        new ObjectMapper()
+                                .readTree(
+                                        """
+                                        [
+                                          {"offsetMs":0,"type":"STARTED","productName":null,"amount":null},
+                                          {"offsetMs":1000,"type":"PRODUCT_CHANGED","productName":"시험 상품","amount":null},
+                                          {"offsetMs":1500,"type":"ENTERED","productName":null,"amount":null},
+                                          {"offsetMs":20000,"type":"CHAT_BLOCKED","productName":null,"amount":null},
+                                          {"offsetMs":20000,"type":"PRODUCT_CHANGED","productName":null,"amount":null},
+                                          {"offsetMs":20000,"type":"PURCHASED","productName":"A, B","amount":3000},
+                                          {"offsetMs":20000,"type":"ENDED","productName":null,"amount":null}
+                                        ]
+                                        """));
+        assertThat(company.get(path).data()).isEqualTo(data);
+    }
+
+    @Test
+    @DisplayName("T-94 기록이 없는 방송은 시각을 꾸며 내지 않는다")
+    void emptyTimeline() {
+        Broadcast live = fixtures.liveBroadcast(Instant.now());
+        live.end(EndReason.TIME_LIMIT, Instant.now());
+        broadcasts.save(live);
+        JsonNode data =
+                Browser.as(port, live.getHostId())
+                        .get("/api/broadcasts/" + live.getId() + "/report")
+                        .data();
+        assertThat(data.path("timeline").isArray()).isTrue();
+        assertThat(data.path("timeline")).isEmpty();
+        assertThat(data.path("endReason").asText()).isEqualTo("TIME_LIMIT");
     }
 
     private void order(long buyer, Long broadcastId, UUID requestId, int total) {

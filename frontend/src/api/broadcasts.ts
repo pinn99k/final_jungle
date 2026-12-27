@@ -131,11 +131,18 @@ export const endBroadcast = (id: number) =>
 export const fetchBroadcast = (id: number) =>
   get<Broadcast>(`/broadcasts/${id}`);
 
+export type ReportEntry = { offsetMs: number } & (
+  | { type: "STARTED" | "ENTERED" | "CHAT_BLOCKED" | "ENDED" }
+  | { type: "PRODUCT_CHANGED"; productName: string | null }
+  | { type: "PURCHASED"; productName: string | null; amount: number }
+);
+
 export type BroadcastReport = {
   visitorCount: number | null;
   orderCount: number;
   salesAmount: number;
   endReason: EndReason;
+  timeline: ReportEntry[];
 };
 
 export const fetchBroadcastReport = (id: number) =>
