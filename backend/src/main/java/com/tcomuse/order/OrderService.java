@@ -1,5 +1,6 @@
 package com.tcomuse.order;
 
+import com.tcomuse.broadcast.Broadcast;
 import com.tcomuse.broadcast.BroadcastRepository;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
@@ -16,19 +17,41 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 방송을 보면서 산다(R-803, R-804, R-805, R-808). */
+/** 방송을 보면서 사고, 산 것을 다시 본다(R-803, R-804, R-805, R-807, R-808). */
 @Service
 class OrderService {
 
-    private final OrderStore orders;
-    private final BroadcastRepository broadcasts;
+    private static final int PAGE_SIZE = 30;
 
-    OrderService(OrderStore orders, BroadcastRepository broadcasts) {
+    private final OrderStore orders;
+    private final MyOrderQuery myOrders;
+    private final BroadcastRepository broadcasts;
+    private final ApplicationEventPublisher events;
+
+    OrderService(
+            OrderStore orders,
+            MyOrderQuery myOrders,
+            BroadcastRepository broadcasts,
+            ApplicationEventPublisher events) {
         this.orders = orders;
+        this.myOrders = myOrders;
         this.broadcasts = broadcasts;
+        this.events = events;
+    }
+
+    MyOrderPageResponse findMine(long buyerId, long before) {
+        return MyOrderPageResponse.of(
+                myOrders.findBefore(buyerId, before, PAGE_SIZE + 1), PAGE_SIZE);
+    }
+
+    /** 남의 주문도 없는 주문과 똑같이 답한다. 다르게 답하면 그 번호의 주문이 있다는 것을 알려 주게 된다. */
+    MyOrderResponse findMyOrder(long buyerId, long orderId) {
+        return myOrders.find(buyerId, orderId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "없는 주문입니다."));
     }
 
     /** 주문, 주문 상품, 재고는 모두 저장되거나 하나도 저장되지 않는다. */
@@ -68,6 +91,10 @@ class OrderService {
                 throw new BusinessException(ErrorCode.OUT_OF_STOCK);
             }
         }
+        events.publishEvent(
+                new StocksTaken(
+                        request.broadcastId(),
+                        items.stream().map(OrderRequest.Item::optionId).toList()));
         return new OrderResponse(orderId.get(), totalAmount, now);
     }
 
@@ -102,20 +129,20 @@ class OrderService {
         return (int) total;
     }
 
-    /** 끝난 방송도 받는다. 방송이 끝나는 순간에 사던 사람을 막지 않기 위해서다(R-504). */
+    /** 방송이 끝나는 순간에 사던 사람을 막지 않게, 끝난 뒤에도 잠시 받는다(R-504). */
     private long offsetIn(long broadcastId, Map<Long, OptionPrice> prices, Instant now) {
-        long offsetMs =
+        Broadcast broadcast =
                 broadcasts
                         .findById(broadcastId)
                         .orElseThrow(
-                                () -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."))
-                        .offsetMsAt(now);
+                                () -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."));
+        broadcast.requireOrderable(now);
         Set<Long> productIds =
                 prices.values().stream().map(OptionPrice::productId).collect(Collectors.toSet());
         if (orders.countInBroadcast(broadcastId, productIds) != productIds.size()) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "이 방송에 없는 상품입니다.");
         }
-        return offsetMs;
+        return broadcast.offsetMsAt(now);
     }
 
     private OrderResponse sameAnswer(SavedOrder order, OrderRequest request) {

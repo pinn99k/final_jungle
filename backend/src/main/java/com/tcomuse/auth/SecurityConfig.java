@@ -104,6 +104,9 @@ public class SecurityConfig {
                         // AI 엔진이 부른다. 로그인 대신 요청에 든 표를 서비스가 확인한다.
                         .requestMatchers(HttpMethod.POST, INTERNAL_SPEECH)
                         .permitAll()
+                        // 자기 주문인지는 서비스가 확인한다.
+                        .requestMatchers(HttpMethod.GET, "/api/orders", "/api/orders/{id}")
+                        .hasRole(Role.BUYER.name())
                         // 시연 자료를 읽는 주소. 배포 서버에는 컨트롤러가 없어 404다.
                         .requestMatchers(HttpMethod.GET, "/api/dev/demo")
                         .permitAll()
