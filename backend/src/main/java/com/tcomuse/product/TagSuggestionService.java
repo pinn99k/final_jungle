@@ -39,19 +39,16 @@ class TagSuggestionService {
         Set<String> already = Set.copyOf(vocabulary.canonicalTags(product.tags()));
         Map<String, TagSuggestion> chosen = new LinkedHashMap<>();
         for (TagSuggester suggester : suggesters) {
-            // 앞에서 다 찼으면 돈이 드는 다음 것에는 묻지 않는다.
-            if (chosen.size() >= MAX_SUGGESTIONS) {
-                break;
-            }
-            // 기업이 쓰임새를 적었으면 그것을 믿는다. '등산용 배낭'에 '출근용'을 짐작하지 않는다.
-            boolean useWritten =
-                    chosen.values().stream()
-                            .anyMatch(tag -> TagEvidence.mayGuess(tag.tag()) && !tag.isGuess());
+            // 기업이 쓰임새를 적었거나 달았으면 그것을 믿는다. '등산용 배낭'에 '출근용'을 짐작하지 않는다.
+            boolean useKnown =
+                    already.stream().anyMatch(TagEvidence::mayGuess)
+                            || chosen.values().stream()
+                                    .anyMatch(tag ->
+                                            !tag.isGuess() && TagEvidence.mayGuess(tag.tag()));
             suggester.suggest(product).stream()
                     .filter(suggestion -> !already.contains(suggestion.tag()))
-                    .flatMap(
-                            suggestion -> TagEvidence.check(suggestion, product.written()).stream())
-                    .filter(suggestion -> !(useWritten && suggestion.isGuess()))
+                    .filter(suggestion -> TagEvidence.allows(suggestion, product.written()))
+                    .filter(suggestion -> !(useKnown && suggestion.isGuess()))
                     .forEach(suggestion -> chosen.putIfAbsent(suggestion.tag(), suggestion));
         }
         return chosen.values().stream()
