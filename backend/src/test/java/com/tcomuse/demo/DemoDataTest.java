@@ -62,6 +62,27 @@ class DemoDataTest {
                 .containsExactly("LIVE", "SCHEDULED", "ENDED");
     }
 
+    @Test
+    @DisplayName("T-06 시연 방송을 지웠으면 서버 오류가 아니라 없다고 답한다")
+    void saysNotFoundWithoutDemo() {
+        rename("겨울 옷 특가", "지운 시연 방송");
+        try {
+            Browser.Answer answer = Browser.visit(port).get("/api/dev/demo");
+            assertThat(answer.status()).isEqualTo(404);
+            assertThat(answer.errorCode()).isEqualTo("NOT_FOUND");
+        } finally {
+            // 다른 시험이 시연 방송을 함께 쓴다.
+            rename("지운 시연 방송", "겨울 옷 특가");
+        }
+    }
+
+    private void rename(String from, String to) {
+        jdbc.sql("UPDATE broadcasts SET title = :to WHERE title = :from")
+                .param("from", from)
+                .param("to", to)
+                .update();
+    }
+
     private int products() {
         return jdbc.sql(
                         """

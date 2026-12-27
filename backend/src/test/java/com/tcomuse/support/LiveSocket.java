@@ -74,10 +74,19 @@ public final class LiveSocket {
 
     /** 듣기가 시작됐다는 서버의 답을 받은 뒤에 돌아온다. */
     public BlockingQueue<JsonNode> listenBroadcast(long broadcastId) {
+        return listenAfterReceipt("/sub/broadcasts/" + broadcastId);
+    }
+
+    /** 나에게만 오는 소식을 듣는다. 듣기가 시작됐다는 서버의 답을 받은 뒤에 돌아온다. */
+    public BlockingQueue<JsonNode> listenNotices() {
+        return listenAfterReceipt("/user/queue/notices");
+    }
+
+    private BlockingQueue<JsonNode> listenAfterReceipt(String destination) {
         BlockingQueue<JsonNode> inbox = new LinkedBlockingQueue<>();
         CompletableFuture<Void> started = new CompletableFuture<>();
         StompHeaders headers = new StompHeaders();
-        headers.setDestination("/sub/broadcasts/" + broadcastId);
+        headers.setDestination(destination);
         headers.setReceipt(UUID.randomUUID().toString());
         session.subscribe(headers, new Inbox(inbox)).addReceiptTask(() -> started.complete(null));
         try {
