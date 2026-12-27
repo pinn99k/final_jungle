@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ProductDetail } from "../api/products";
 import { productQuery } from "../api/queries";
+import { ProductFacts } from "../products/ProductFacts";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
 import { LinkButton, Missing, Notice } from "../ui/parts";
@@ -107,12 +108,7 @@ function Broadcasts({
 }
 
 function Facts({ product }: { product: ProductDetail }) {
-  const facts = [
-    ["소재", product.material],
-    ["세탁 방법", product.care],
-    ["사이즈표", product.sizeGuide],
-  ].filter(([, value]) => value);
-  if (facts.length === 0) return null;
+  if (!product.material && !product.care && !product.sizeGuide) return null;
 
   return (
     <section
@@ -122,14 +118,10 @@ function Facts({ product }: { product: ProductDetail }) {
       <h2 id="product-facts" className="mb-3 text-title-16 font-bold">
         상품 정보
       </h2>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 text-body-15 leading-relaxed">
-        {facts.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-gray-500">{label}</dt>
-            <dd className="wrap-anywhere whitespace-pre-line">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <ProductFacts
+        product={product}
+        className="gap-x-4 gap-y-3 text-body-15 leading-relaxed"
+      />
     </section>
   );
 }
