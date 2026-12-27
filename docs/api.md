@@ -366,16 +366,16 @@
 |---|---|---|---|---|
 | `BROADCAST_STARTED` | 방송이 켜졌다. 영상 없이 켠 방송에 영상이 붙었을 때도 간다 | 모두 | `{"startedAt": "...", "playbackUrl": "..."}`. 영상이 없으면 `playbackUrl`이 `null`이다 | 1 |
 | `BROADCAST_ENDED` | 방송이 끝났다. 최대 방송 시간이 지나 서버가 끝냈을 때도 간다 | 모두 | `{"endedAt": "...", "endReason": "HOST"}` | 1 |
-| `CHAT_MESSAGE` | 새 글이 올라왔다 | 모두 | 4장의 채팅 하나와 같다 | 5 |
+| `CHAT_MESSAGES` | 새 글이 올라왔다. 조용한 방송의 글은 바로, 이어서 올라온 글은 0.2초마다 묶어서 간다 | 모두 | `{"chats": [...]}`. 하나하나는 4장의 채팅과 같다. 화면은 `id` 순서로 놓는다 | 5 |
 | `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "INVALID_STATE"}` | 5 |
 | `LIKES_CHANGED` | 좋아요를 누르거나 취소한 사람이 있었다. 몇 명이 눌러도 1초에 한 번만 간다 | 모두 | `{"count": 12}`. 늘어난 만큼이 아니라 지금의 수다 | 5 |
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었거나 설명이 끝났다 | 모두 | 4장의 `current`와 같다 | 7 |
 
 ### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404) · 됨
 - 보내는 것: `{"clientId": "<UUID>", "body": "세탁기 돌려도 돼요?"}`. 200자까지
-- 성공: 모두에게 `CHAT_MESSAGE`가 간다. 쓴 사람은 `clientId`를 보고 자기 글이 올라간 것을 안다
+- 성공: 모두에게 `CHAT_MESSAGES`가 간다. 쓴 사람은 `clientId`를 보고 자기 글이 올라간 것을 안다
 - 실패: 쓴 사람에게 `CHAT_REJECTED`가 간다. 빈 글이거나 200자를 넘으면 `VALIDATION_ERROR`, 방송 중이 아니면 `INVALID_STATE`, 목록에 있는 욕이 들었으면 `PROFANITY`, 다른 방송에 쓴 글의 번호를 다시 쓰면 `IDEMPOTENCY_KEY_REUSED`
-- 두 번 보냈을 때: 글은 하나만 남고, `CHAT_MESSAGE`는 한 번 더 간다. 화면은 이미 있는 `id`를 버린다
+- 두 번 보냈을 때: 글은 하나만 남고, `CHAT_MESSAGES`로 한 번 더 간다. 화면은 이미 있는 `id`를 버린다
 
 ### 놓치지 않는 법
 - **저장이 먼저, 보내기는 그다음이다.** DB에 저장한 뒤에 소식을 보낸다. 거꾸로 하면 저장하지 못한 글이 화면에만 보인다.

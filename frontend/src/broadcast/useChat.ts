@@ -35,7 +35,7 @@ export function useChat(broadcastId: number, live: Live) {
     );
   }, []);
 
-  useNews<Chat>(live, "CHAT_MESSAGE", (chat) => add([chat]));
+  useNews<{ chats: Chat[] }>(live, "CHAT_MESSAGES", ({ chats }) => add(chats));
   useNews<Rejection>(live, "CHAT_REJECTED", ({ clientId, code }) =>
     setDraft((now) =>
       now.clientId === clientId

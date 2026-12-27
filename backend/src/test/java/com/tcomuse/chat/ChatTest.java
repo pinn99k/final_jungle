@@ -10,9 +10,11 @@ import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.IntegrationTest;
 import com.tcomuse.support.LiveSocket;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -51,10 +53,11 @@ class ChatTest {
 
         for (var inbox : List.of(mine, visitor)) {
             JsonNode news = LiveSocket.next(inbox);
-            assertThat(news.path("type").asText()).isEqualTo("CHAT_MESSAGE");
-            assertThat(news.at("/data/body").asText()).isEqualTo("세탁기 돌려도 돼요?");
-            assertThat(news.at("/data/nickname").asText()).isEqualTo("시험 회원");
-            assertThat(news.at("/data/offsetMs").asLong()).isBetween(200_000L, 260_000L);
+            assertThat(news.path("type").asText()).isEqualTo("CHAT_MESSAGES");
+            JsonNode chat = news.at("/data/chats/0");
+            assertThat(chat.path("body").asText()).isEqualTo("세탁기 돌려도 돼요?");
+            assertThat(chat.path("nickname").asText()).isEqualTo("시험 회원");
+            assertThat(chat.path("offsetMs").asLong()).isBetween(200_000L, 260_000L);
         }
         assertThat(elsewhere.poll(300, TimeUnit.MILLISECONDS)).isNull();
         assertThat(bodies(broadcast)).containsExactly("세탁기 돌려도 돼요?");
@@ -68,7 +71,7 @@ class ChatTest {
         var inbox = writer.listenBroadcast(broadcast.getId());
         for (int i = 1; i <= 51; i++) {
             writer.send(chat(broadcast), message(UUID.randomUUID(), "글 " + i));
-            LiveSocket.next(inbox);
+            chats(inbox, 1);
         }
 
         assertThat(bodies(broadcast)).hasSize(50).startsWith("글 2").endsWith("글 51");
@@ -86,8 +89,8 @@ class ChatTest {
         writer.send(chat(broadcast), message(clientId, "하나"));
         writer.send(chat(broadcast), message(clientId, "하나"));
 
-        long first = LiveSocket.next(inbox).at("/data/id").asLong();
-        assertThat(LiveSocket.next(inbox).at("/data/id").asLong()).isEqualTo(first);
+        List<JsonNode> arrived = chats(inbox, 2);
+        assertThat(arrived.get(0).path("id")).isEqualTo(arrived.get(1).path("id"));
         assertThat(bodies(broadcast)).containsExactly("하나");
     }
 
@@ -190,7 +193,17 @@ class ChatTest {
                 .isEqualTo(2);
 
         writer.send(chat(broadcast), message(UUID.randomUUID(), "혹시 발송 언제 돼요?"));
-        assertThat(LiveSocket.next(everyone).at("/data/body").asText()).isEqualTo("혹시 발송 언제 돼요?");
+        assertThat(chats(everyone, 1).getFirst().path("body").asText()).isEqualTo("혹시 발송 언제 돼요?");
+    }
+
+    /** 글이 {@code count}개 올 때까지 소식을 받는다. 몇 개씩 묶여 오는지는 때에 따라 다르다. */
+    private static List<JsonNode> chats(BlockingQueue<JsonNode> inbox, int count) {
+        List<JsonNode> chats = new ArrayList<>();
+        while (chats.size() < count) {
+            LiveSocket.next(inbox).at("/data/chats").forEach(chats::add);
+        }
+        assertThat(chats).hasSize(count);
+        return chats;
     }
 
     private Broadcast live() {

@@ -23,10 +23,12 @@ class ChatController {
     private static final Logger log = LoggerFactory.getLogger(ChatController.class);
 
     private final ChatService service;
+    private final ChatBroadcaster broadcaster;
     private final RealtimePublisher publisher;
 
-    ChatController(ChatService service, RealtimePublisher publisher) {
+    ChatController(ChatService service, ChatBroadcaster broadcaster, RealtimePublisher publisher) {
         this.service = service;
+        this.broadcaster = broadcaster;
         this.publisher = publisher;
     }
 
@@ -46,7 +48,9 @@ class ChatController {
         long memberId = Long.parseLong(sender.getName());
         ErrorCode failure;
         try {
-            service.write(id, memberId, request.clientId(), request.body());
+            ChatResponse chat = service.write(id, memberId, request.clientId(), request.body());
+            // 여기까지 왔으면 커밋이 끝났다. 다시 보낸 글도 한 번 더 보낸다. 쓴 사람이 처음의 소식을 놓쳤을 수 있고, 화면은 이미 있는 글을 버린다.
+            broadcaster.add(id, chat);
             return;
         } catch (BusinessException e) {
             failure = e.errorCode();
