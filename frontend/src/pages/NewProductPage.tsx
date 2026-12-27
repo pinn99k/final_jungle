@@ -312,7 +312,7 @@ function PhotoField({
           accept="image/*"
           required
           onChange={pick}
-          className={`${INPUT} py-1.5 file:mr-4 file:min-h-9 file:border file:border-gray-900 file:bg-white file:px-3 file:text-body-14 file:font-bold`}
+          className={`${INPUT} py-1.5 file:mr-4 file:min-h-9 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:text-body-14 file:font-bold`}
         />
       </Field>
       {failed && (
@@ -337,7 +337,7 @@ function Preview({ photo }: { photo: Blob }) {
     <img
       ref={show}
       alt="고른 사진"
-      className="mt-3 size-40 bg-gray-100 object-cover"
+      className="mt-3 size-40 rounded-lg bg-gray-100 object-cover"
     />
   );
 }
