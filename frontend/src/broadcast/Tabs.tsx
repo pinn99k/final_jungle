@@ -4,16 +4,12 @@ type Tab<Name extends string> = {
   name: Name;
   label: string;
   children: ReactNode;
-  /** 넓은 화면에서 펼칠 때 바깥 격자의 어디에 놓을지. */
-  wideClassName?: string;
 };
 
 type Props<Name extends string> = {
   tabs: Tab<Name>[];
   selected: Name;
   onSelect: (name: Name) => void;
-  /** 넓은 화면에서는 탭을 없애고 모두 펼친다. 바깥이 격자여야 한다. */
-  openWhenWide?: boolean;
 };
 
 /**
@@ -24,15 +20,10 @@ export function Tabs<Name extends string>({
   tabs,
   selected,
   onSelect,
-  openWhenWide = false,
 }: Props<Name>) {
   return (
-    <div
-      className={`flex h-full flex-col ${openWhenWide ? "lg:contents" : ""}`}
-    >
-      <div
-        className={`flex shrink-0 border-b border-dark-line ${openWhenWide ? "lg:hidden" : ""}`}
-      >
+    <div className="flex h-full flex-col">
+      <div className="flex shrink-0 border-b border-dark-line">
         {tabs.map(({ name, label }) => (
           <button
             key={name}
@@ -45,13 +36,11 @@ export function Tabs<Name extends string>({
           </button>
         ))}
       </div>
-      <div
-        className={`relative min-h-0 flex-1 ${openWhenWide ? "lg:contents" : ""}`}
-      >
-        {tabs.map(({ name, children, wideClassName }) => (
+      <div className="relative min-h-0 flex-1">
+        {tabs.map(({ name, children }) => (
           <div
             key={name}
-            className={`absolute inset-0 overflow-y-auto ${name === selected ? "" : "invisible"} ${openWhenWide ? `lg:visible lg:static lg:min-h-0 ${wideClassName ?? ""}` : ""}`}
+            className={`absolute inset-0 overflow-y-auto ${name === selected ? "" : "invisible"}`}
           >
             {children}
           </div>
