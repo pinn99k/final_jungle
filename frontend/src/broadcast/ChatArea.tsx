@@ -181,6 +181,27 @@ function warn({ count, limit, nextRestSeconds }: Warning) {
   return `경고 ${count}번이에요. ${count < limit ? `${limit}번을 넘기면` : "한 번 더 도배하면"} ${next} 못 써요.`;
 }
 
+/** 올리지 못한 까닭. 도배라서 쉬는 중이면 경고와 남은 시간도 알린다. */
+function Failure({ draft, text }: { draft: Draft; text: string }) {
+  const { rest, code } = draft;
+  return (
+    <p className={`${ABOVE_INPUT} text-dark-danger`}>
+      {/* 남은 시간까지 알림에 넣으면 화면을 읽어 주는 도구가 1초마다 다시 읽는다. */}
+      <span role="alert">
+        {text}
+        {rest?.warning && ` ${warn(rest.warning)}`}
+      </span>
+      {rest && (
+        <span className="block tabular-nums">
+          {rest.seconds}초 뒤에{" "}
+          {/* 새로 쓴 같은 말은 쉬고 나서도 다시 막힐 수 있다. */}
+          {code === "CHAT_REPEATED" ? "다른 말을" : "다시"} 쓸 수 있어요.
+        </span>
+      )}
+    </p>
+  );
+}
+
 /** 기준은 서버의 FloodGuard가 정한다. 거기를 고치면 이 글도 고친다. */
 const RULES =
   "같은 말을 되풀이하거나 너무 빨리 쓰면 경고를 받고 10초 쉬어요. 경고가 3번을 넘으면 1분씩 쉬고, 6번을 넘으면 방송이 끝날 때까지 못 써요.";
@@ -255,23 +276,7 @@ function ChatForm({
           {RULES}
         </p>
       )}
-      {failure && (
-        <p className={`${ABOVE_INPUT} text-dark-danger`}>
-          {/* 남은 시간까지 알림에 넣으면 화면을 읽어 주는 도구가 1초마다 다시 읽는다. */}
-          <span role="alert">
-            {failure}
-            {draft.rest?.warning && ` ${warn(draft.rest.warning)}`}
-          </span>
-          {draft.rest && (
-            <span className="block tabular-nums">
-              {draft.rest.seconds}초 뒤에{" "}
-              {/* 같은 말은 쉬고 나서도 다시 막힐 수 있다. */}
-              {draft.code === "CHAT_REPEATED" ? "다른 말을" : "다시"} 쓸 수
-              있어요.
-            </span>
-          )}
-        </p>
-      )}
+      {failure && <Failure draft={draft} text={failure} />}
       <input
         aria-label="채팅 쓰기"
         aria-describedby={rules ? rulesId : undefined}
