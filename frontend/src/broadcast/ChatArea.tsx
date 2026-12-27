@@ -6,16 +6,19 @@ import {
   useRef,
 } from "react";
 import { Link } from "react-router";
-import type { Broadcast } from "../api/broadcasts";
+import type { Broadcast, BroadcastNotice } from "../api/broadcasts";
 import { useFromHere } from "../auth/useFromHere";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
+import { NoticeBar } from "./NoticeBar";
 import { elapsed } from "../ui/format";
 import { Button, FOCUS, Todo } from "../ui/parts";
 import { type Draft, useChat } from "./useChat";
 
 type Props = {
   broadcast: Broadcast;
+  /** useNotice로 고른 마지막 공지. */
+  notice: BroadcastNotice | null;
   live: Live;
   /**
    * 좁은 화면에서 목록을 카메라 위에 글자만 띄우고, 쓰는 칸은 그 아래에 둔다. 바깥이 Stage의 격자여야 한다. 넓은
@@ -38,6 +41,7 @@ const NEAR_BOTTOM_PX = 48;
 /** 채팅 자리. 목록과 보내는 일은 useChat이 맡는다. */
 export const ChatArea: FC<Props> = ({
   broadcast,
+  notice,
   live,
   overCamera = false,
 }) => {
@@ -48,17 +52,19 @@ export const ChatArea: FC<Props> = ({
   const list = useRef<HTMLDivElement>(null);
   // 지난 글을 올려 보는 중이면 새 글이 와도 끌어내리지 않는다.
   const following = useRef(true);
+  const height = useRef(0);
 
   useLayoutEffect(() => {
     const box = list.current;
     if (box && following.current) box.scrollTop = box.scrollHeight;
   }, [chats]);
 
-  // 휴대폰을 눕히거나 자판이 올라와 목록이 줄어도 보던 마지막 글이 가려지지 않게 한다.
+  // 공지가 붙거나 휴대폰을 눕히거나 자판이 올라와 목록이 줄어도 보던 마지막 글이 가려지지 않게 한다.
   useEffect(() => {
     const box = list.current;
     if (!box) return;
     const observer = new ResizeObserver(() => {
+      height.current = box.clientHeight;
       if (following.current) box.scrollTop = box.scrollHeight;
     });
     observer.observe(box);
@@ -67,7 +73,8 @@ export const ChatArea: FC<Props> = ({
 
   const onScroll = () => {
     const box = list.current;
-    if (!box) return;
+    // 새 글과 공지가 한꺼번에 오면 목록이 준 것을 위의 observer보다 먼저 안다. 사람이 올려 본 것이 아니다.
+    if (!box || box.clientHeight !== height.current) return;
     following.current =
       box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_BOTTOM_PX;
   };
@@ -79,6 +86,10 @@ export const ChatArea: FC<Props> = ({
         overCamera ? `contents ${BESIDE_CAMERA}` : "flex h-full flex-col"
       }
     >
+      {/* 진행하는 휴대폰에서는 채팅이 카메라 위에 떠 있어 붙일 자리가 없다. 공지 쓰는 칸 아래에 적는다. */}
+      <div className={`shrink-0 ${overCamera ? "narrow:hidden" : ""}`}>
+        <NoticeBar notice={broadcast.status === "LIVE" ? notice : null} />
+      </div>
       <div
         ref={list}
         onScroll={onScroll}

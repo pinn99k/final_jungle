@@ -8,6 +8,7 @@ import { LikeButton } from "../broadcast/LikeButton";
 import { ProductArea } from "../broadcast/ProductArea";
 import { Tabs } from "../broadcast/Tabs";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
+import { useNotice } from "../broadcast/useNotice";
 import { VideoArea } from "../broadcast/VideoArea";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
@@ -47,6 +48,7 @@ export function BroadcastPage({ id }: { id: number }) {
   const [ended, setEnded] = useState<Pick<Broadcast, "endReason">>();
   useNews(live, "BROADCAST_ENDED", setEnded);
   const { current, introduced } = useCurrentProduct(loaded, live);
+  const notice = useNotice(loaded, live);
   const [scene, setScene] = useState<Scene>();
   // 고르기 전에는 방송 상태에 맞는 칸을 보여 준다. 끝나면 이 방송의 상품이 먼저다.
   const [chosenTab, setChosenTab] = useState<"chat" | "products">();
@@ -139,7 +141,9 @@ export function BroadcastPage({ id }: { id: number }) {
             {
               name: "chat",
               label: "채팅",
-              children: <ChatArea broadcast={broadcast} live={live} />,
+              children: (
+                <ChatArea broadcast={broadcast} notice={notice} live={live} />
+              ),
             },
             {
               name: "products",

@@ -20,6 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class BroadcastHostService {
 
+    private static final int NOTICE_MAX_LENGTH = 100;
+
     // 켜져 있는 것, 시작 전, 끝난 것 순서. 그 안에서는 최근 것이 앞에 오고, 시각이 같으면 나중에 만든 것이 앞에 온다.
     private static final Comparator<Broadcast> BY_NEED =
             Comparator.comparingInt((Broadcast broadcast) -> order(broadcast.getStatus()))
@@ -126,6 +128,20 @@ class BroadcastHostService {
                         current.productId(), eventId, current.offsetMs(), broadcast.offsetMsAt(at));
         publisher.toBroadcast(new RealtimeMessage("PRODUCT_CHANGED", id, finished));
         return finished;
+    }
+
+    /** 공지를 올린다. 앞의 공지는 내려간다. */
+    BroadcastNotice notice(long id, long hostId, String body) {
+        // 공지는 한 줄이다. 붙여 넣은 줄바꿈은 띄어쓰기로 바꾼다.
+        String text = body == null ? "" : body.replaceAll("\\p{Cntrl}", " ").strip();
+        if (text.isEmpty() || text.length() > NOTICE_MAX_LENGTH) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "공지는 1자부터 100자까지 쓸 수 있습니다.");
+        }
+        Broadcast broadcast = lockMine(id, hostId);
+        if (broadcast.post(text, now())) {
+            publisher.toBroadcast(new RealtimeMessage("NOTICE_CHANGED", id, broadcast.getNotice()));
+        }
+        return broadcast.getNotice();
     }
 
     Ended end(long id, long hostId) {
