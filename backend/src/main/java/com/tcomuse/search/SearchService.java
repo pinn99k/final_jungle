@@ -7,6 +7,7 @@ import com.tcomuse.search.SearchResponse.Live;
 import com.tcomuse.search.SearchResponse.Match;
 import com.tcomuse.search.SearchResponse.Product;
 import com.tcomuse.search.SimilarKinds.Similar;
+import com.tcomuse.search.Understood.Front;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -54,7 +55,7 @@ class SearchService {
                         .withNarrow(sameNarrow(read.narrow()), sameNarrow(read.not().narrow()))
                         .withFronts(
                                 read.fronts().stream()
-                                        .map(words -> vocabulary.sameKind(words.getFirst()))
+                                        .map(front -> front(front, read.kinds()))
                                         .toList());
 
         Optional<Similar> similar = Optional.empty();
@@ -72,6 +73,11 @@ class SearchService {
                         : answer(found);
         logs.add(written, wanted, similar.map(Similar::similarity).orElse(null), answer);
         return answer;
+    }
+
+    private Front front(Front read, List<Long> kinds) {
+        List<String> same = vocabulary.sameKind(read.same().getFirst());
+        return new Front(same, vocabulary.longerKinds(same, kinds));
     }
 
     private List<String> sameNarrow(List<String> narrow) {
@@ -104,14 +110,15 @@ class SearchService {
         if (!narrowed.isEmpty()) {
             products = narrowed;
         }
-        // 두꺼운 니트를 찾는데 니트는 있고 두꺼운 것은 없으면, 맞는 것이 아니라 비슷한 것이다.
-        boolean anyTag =
-                wanted.tags().isEmpty()
-                        || products.stream()
-                                .anyMatch(hit -> !Collections.disjoint(hit.tags(), wanted.tags()));
-        // 노트북 가방을 찾는데 노트북용이 아닌 가방뿐일 때도 그렇다.
-        boolean anyFront = products.stream().anyMatch(Hit::front);
-        boolean exact = allRead && anyTag && anyFront && !narrowed.isEmpty();
+        // 두꺼운 니트를 찾는데 니트는 있고 두꺼운 것은 없으면, 맞는 것이 아니라 비슷한 것이다. 노트북 가방을 찾는데 노트북용이 아닌 가방뿐일 때도 그렇다.
+        // 한 상품이 둘 다 맞아야 한다. "방수 노트북 가방"에 방수 등산 가방과 그냥 노트북 가방이 있으면 맞는 것은 없다.
+        boolean anyMatch =
+                products.stream()
+                        .filter(Hit::front)
+                        .anyMatch(hit ->
+                                wanted.tags().isEmpty()
+                                        || !Collections.disjoint(hit.tags(), wanted.tags()));
+        boolean exact = allRead && anyMatch && !narrowed.isEmpty();
         return new Found(
                 exact ? Match.EXACT : Match.SIMILAR,
                 wanted,
@@ -164,13 +171,16 @@ class SearchService {
                         .toList());
     }
 
-    private static Product product(Hit hit, Understood wanted, boolean similar) {
+    private static Product product(Hit hit, Understood wanted, boolean allSimilar) {
+        // 노트북 가방이 있어도 나머지 가방은 비슷한 것이다.
+        boolean similar = allSimilar || !hit.front();
         return new Product(
                 hit.id(),
                 hit.name(),
                 hit.imageUrl(),
                 hit.price(),
                 hit.soldOut(),
+                similar,
                 Reason.of(hit, wanted, similar),
                 hit.broadcastId());
     }

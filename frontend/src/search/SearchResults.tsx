@@ -75,18 +75,21 @@ export function SearchResults({ sentence }: { sentence: string }) {
   );
 }
 
-/** 비슷한 것이면 방송으로 들어갈 수 있는 것을 따로 모아 먼저 보여 준다. */
-function groups(
-  { match, products }: SearchResult,
-  isOnAir: (id: number) => boolean,
-) {
-  if (match !== "SIMILAR") return [{ title: "찾은 상품", products }];
-  const onAir = products.filter((product) => isLive(product, isOnAir));
+/** 맞는 것과 비슷한 것을 섞지 않는다. 비슷한 것은 방송으로 들어갈 수 있는 것을 먼저 보여 준다. */
+function groups({ products }: SearchResult, isOnAir: (id: number) => boolean) {
+  const similar = products.filter((product) => product.similar);
   return [
-    { title: "비슷한 방송", products: onAir },
+    {
+      title: "찾은 상품",
+      products: products.filter((product) => !product.similar),
+    },
+    {
+      title: "비슷한 방송",
+      products: similar.filter((product) => isLive(product, isOnAir)),
+    },
     {
       title: "비슷한 상품",
-      products: products.filter((product) => !onAir.includes(product)),
+      products: similar.filter((product) => !isLive(product, isOnAir)),
     },
   ].filter((group) => group.products.length > 0);
 }
@@ -104,17 +107,20 @@ function summary(
   isOnAir: (id: number) => boolean,
 ) {
   if (live && !playing) return "맞는 방송이 방금 끝났어요.";
-  const anyLive = products.some((product) => isLive(product, isOnAir));
+  const onAir = products.filter((product) => isLive(product, isOnAir));
   if (match === "SIMILAR") {
     if (playing) return "똑같은 것은 없어서 비슷한 방송을 보여 드려요.";
-    return anyLive
+    return onAir.length > 0
       ? "맞는 방송이 없어요. 비슷한 방송을 보여 드려요. 누르면 방송으로 들어가요."
       : "맞는 방송이 없어요. 비슷한 상품을 보여 드려요.";
   }
   if (playing) return "맞는 방송을 찾았어요.";
   // 가격이나 색만 적으면 방송을 고르지 못해 크게 틀지 않지만, 아래에 방송 중인 상품이 있을 수 있다.
-  return anyLive
-    ? "맞는 상품을 찾았어요. 방송 중인 상품을 누르면 방송으로 들어가요."
+  if (onAir.some((product) => !product.similar)) {
+    return "맞는 상품을 찾았어요. 방송 중인 상품을 누르면 방송으로 들어가요.";
+  }
+  return onAir.length > 0
+    ? "지금은 맞는 방송이 없어요. 맞는 상품과 비슷한 방송을 보여 드려요."
     : "지금은 맞는 방송이 없어요. 맞는 상품만 보여 드려요.";
 }
 

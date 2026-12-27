@@ -190,7 +190,7 @@ class SearchTest {
     }
 
     @Test
-    @DisplayName("T-79 노트북 가방을 찾는 손님에게 노트북용이 아닌 가방 방송을 맞는 방송이라고 틀지 않는다")
+    @DisplayName("T-86 노트북 가방을 찾는 손님에게 노트북용이 아닌 가방 방송을 맞는 방송이라고 틀지 않는다")
     void playsOnlyWhenFrontWordMatches() {
         Product plain = fixtures.searchable("캐리어", null, 1_000, 1);
         fixtures.liveBroadcast(Instant.now(), plain);
@@ -219,7 +219,7 @@ class SearchTest {
     }
 
     @Test
-    @DisplayName("T-79 앞말이 태그에 다른 말과 붙어 있어도 맞고, 넓은 말을 덧붙이면 앞의 종류만 맞다")
+    @DisplayName("T-86 앞말이 태그에 다른 말과 붙어 있어도 맞고, 넓은 말을 덧붙이면 앞의 종류만 맞다")
     void findsFrontWordInTagsAndIgnoresWiderWord() {
         Product tagged = fixtures.searchable("파우치", null, 1_000, 1, "태블릿수납");
         fixtures.liveBroadcast(Instant.now(), tagged);
@@ -230,6 +230,53 @@ class SearchTest {
         JsonNode found = search("장화 신발");
         assertThat(ids(found)).contains(shoes.id());
         assertThat(found.path("live").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-86 노트북 가방이 있어도 방송하지 않으면, 노트북용이 아닌 가방 방송은 비슷한 것으로만 준다")
+    void keepsOtherProductsSimilar() {
+        Product named = named(fixtures.searchable("우산", null, 1_000, 1), "헤드폰 우산");
+        Product plain = fixtures.searchable("우산", null, 1_000, 1, "방수");
+        fixtures.liveBroadcast(Instant.now(), plain);
+
+        JsonNode found = search("헤드폰 우산");
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(found.path("live").isNull()).isTrue();
+        assertThat(ids(found)).startsWith(named.id(), plain.id());
+        assertThat(found.at("/products/0/similar").asBoolean()).isFalse();
+        assertThat(found.at("/products/1/similar").asBoolean()).isTrue();
+        assertThat(found.at("/products/1/reason").asText()).startsWith("찾는 것과 비슷한");
+
+        JsonNode both = search("방수 헤드폰 우산");
+        assertThat(both.path("match").asText()).as("둘 다 맞는 상품은 없다").isEqualTo("SIMILAR");
+        assertThat(both.at("/products/0/similar").asBoolean()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-86 앞말이 다른 말의 일부로 든 상품은 맞다고 하지 않는다")
+    void ignoresFrontWordInsideAnother() {
+        Product other = named(fixtures.searchable("잠옷", null, 1_000, 1), "스트라이프 티셔츠 잠옷");
+        fixtures.liveBroadcast(Instant.now(), other);
+
+        JsonNode found = search("셔츠 잠옷");
+        assertThat(ids(found)).contains(other.id());
+        assertThat(found.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(found.path("live").isNull()).isTrue();
+        assertThat(found.path("products").toString()).doesNotContain("'셔츠'도");
+
+        named(other, "티셔츠 말고 셔츠 잠옷");
+        assertThat(search("셔츠 잠옷").at("/live/product/id").asLong()).isEqualTo(other.id());
+    }
+
+    @Test
+    @DisplayName("T-86 앞말이 둘이면 하나라도 맞는 상품이 앞에 온다")
+    void putsPartlyMatchedFirst() {
+        Product knit = named(fixtures.searchable("옷걸이", null, 1_000, 1), "니트 전용");
+        fixtures.liveBroadcast(Instant.now(), fixtures.searchable("옷걸이", null, 1_000, 1));
+
+        JsonNode found = search("니트 청바지 옷걸이");
+        assertThat(ids(found).getFirst()).isEqualTo(knit.id());
+        assertThat(found.path("match").asText()).isEqualTo("SIMILAR");
     }
 
     @Test

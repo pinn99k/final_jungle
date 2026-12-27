@@ -36,7 +36,7 @@ final class Reason {
         }
         List<String> named = new ArrayList<>(wanted.names());
         if (product.front()) {
-            wanted.fronts().forEach(same -> named.add(same.getFirst()));
+            wanted.fronts().forEach(front -> named.add(front.same().getFirst()));
         }
         if (!named.isEmpty()) {
             reason.append(" '").append(String.join("', '", named)).append("'도 맞아요.");

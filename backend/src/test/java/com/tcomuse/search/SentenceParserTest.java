@@ -64,6 +64,15 @@ class SentenceParserTest {
     }
 
     @Test
+    @DisplayName("T-65 뒷말을 붙여 써도 앞의 말을 알아듣는다")
+    void readsAcrossMissingSpace() {
+        assertThat(read("두껍지 않은패딩").not().tags()).isEqualTo(read("두껍지 않은 패딩").not().tags());
+        assertThat(read("두껍지 않은패딩").unknown()).isEmpty();
+        assertThat(read("방수 되는신발").tags()).containsExactly("방수");
+        assertThat(read("롱 패딩이요").narrow()).isEqualTo(read("롱패딩").narrow()).isNotEmpty();
+    }
+
+    @Test
     @DisplayName("T-64 빼 달라는 말을 원하는 것으로 알아듣지 않는다")
     void understandsNegation() {
         Understood coat = read("빨간색도 검정도 말고 코트");
@@ -147,7 +156,7 @@ class SentenceParserTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("T-79 찾는 것 바로 앞에 붙은 다른 종류의 말을 따로 알아듣는다")
+    @DisplayName("T-86 찾는 것 바로 앞에 붙은 다른 종류의 말을 따로 알아듣는다")
     @CsvSource({
         "노트북 가방, 가방, 노트북",
         "노트북가방, 가방, 노트북",
@@ -161,23 +170,41 @@ class SentenceParserTest {
         "니트에 어울리는 셔츠, 셔츠, ''",
         "노트북 볼 때 쓸 안경, 안경, ''",
         "가방이랑 지갑, 지갑, ''",
-        "니트 말고 가디건, 가디건, ''"
+        "니트 말고 가디건, 가디건, ''",
+        "'니트, 가디건', 가디건, ''",
+        "니트/가디건, 가디건, ''",
+        "'노트북 파우치, 가방', 가방, ''",
+        "'지갑, 노트북 가방', 가방, 노트북"
     })
     void understandsFrontWord(String sentence, String kind, String front) {
         Understood read = read(sentence);
 
         assertThat(names(read.kinds())).containsExactly(kind);
-        assertThat(read.fronts().stream().flatMap(List::stream).toList()).isEqualTo(split(front));
+        assertThat(read.fronts().stream().map(each -> each.same().getFirst()).toList())
+                .isEqualTo(split(front));
         assertThat(read.unknown()).isEmpty();
     }
 
     @Test
-    @DisplayName("T-79 앞말은 가리키는 종류가 똑같은 말로만 늘린다")
+    @DisplayName("T-86 앞말은 가리키는 종류가 똑같은 말로만 늘린다")
     void widensFrontWord() {
         assertThat(vocabulary.sameKind("랩톱")).containsExactly("랩톱", "노트북");
         assertThat(vocabulary.sameKind("신발")).containsExactly("신발", "슈즈");
         assertThat(vocabulary.sameKind("감귤")).containsExactly("감귤", "귤");
         assertThat(vocabulary.sameKind("쿠션")).containsExactly("쿠션");
+    }
+
+    @Test
+    @DisplayName("T-86 앞말을 품었지만 다른 종류인 말을 가려낸다")
+    void findsLongerKinds() {
+        List<Long> dress = read("원피스").kinds();
+
+        assertThat(vocabulary.longerKinds(List.of("셔츠"), dress))
+                .contains("티셔츠")
+                .doesNotContain("셔츠", "셔츠원피스");
+        assertThat(vocabulary.longerKinds(List.of("크림"), dress))
+                .contains("아이스크림")
+                .doesNotContain("수분크림");
     }
 
     @Test

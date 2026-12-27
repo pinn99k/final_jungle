@@ -25,13 +25,17 @@ record SearchResponse(UUID id, Match match, Live live, List<Product> products) {
             String playbackUrl,
             Product product) {}
 
-    /** {@code broadcastId}는 이 상품을 파는 방송 중인 방송이고, 없으면 {@code null}이다. */
+    /**
+     * @param similar 찾는 것과 똑같지는 않은 상품. {@code EXACT}여도 맞는 상품 뒤에 섞여 올 수 있다
+     * @param broadcastId 이 상품을 파는 방송 중인 방송. 없으면 {@code null}이다
+     */
     record Product(
             long id,
             String name,
             String imageUrl,
             int price,
             boolean soldOut,
+            boolean similar,
             String reason,
             Long broadcastId) {}
 }

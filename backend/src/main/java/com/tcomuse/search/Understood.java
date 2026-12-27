@@ -1,5 +1,6 @@
 package com.tcomuse.search;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.util.List;
 
 /**
@@ -9,7 +10,7 @@ import java.util.List;
  * @param likelyKinds 겹치는 말("쿠션")에서 함께 쓴 말로 고른 종류. 다른 뜻을 지우지 않고 앞에 놓는 데만 쓴다
  * @param narrow 그 종류의 일부만 찾을 때 그것을 가리키는 말들. "감귤"이면 "귤"과 "감귤"이다
  * @param kindWords 종류를 가리킨 말을 손님이 띄어 쓴 대로 나눈 것. 종류를 고르지 않은 상품을 이름으로 찾는다
- * @param fronts 종류 바로 앞에 붙은 다른 종류의 말. "노트북 가방"의 "노트북"이고, 뜻이 같은 말끼리 묶는다. 상품의 이름이나 태그에 없으면 맞는 것이 아니다
+ * @param fronts 종류 바로 앞에 붙은 다른 종류의 말. "노트북 가방"의 "노트북"이다. 상품의 이름이나 태그에 없으면 맞는 것이 아니다
  * @param hints 그 밖에 나온 종류의 말. "니트에 받쳐 입을 셔츠"의 "니트"이고, 순서에만 쓴다
  * @param unknown 알아듣지 못한 말
  * @param not 빼 달라고 한 것
@@ -22,13 +23,19 @@ record Understood(
         List<String> kindWords,
         List<String> colors,
         List<String> tags,
-        List<List<String>> fronts,
+        List<Front> fronts,
         List<String> hints,
         List<String> names,
         List<String> unknown,
         Not not,
         Price price,
         String phrase) {
+
+    /**
+     * @param same 손님이 쓴 말과 뜻이 같은 말들. 손님이 쓴 말이 맨 앞이다
+     * @param longer 이 말을 품었지만 다른 종류인 말들. "셔츠"의 "티셔츠"이고, 여기에 든 것은 세지 않는다
+     */
+    record Front(List<String> same, @JsonIgnore List<String> longer) {}
 
     /**
      * @param narrow 이름이나 태그에 있으면 뺄 말. "딸기 말고 과일"의 "딸기", "후드 없는 패딩"의 "후드"
@@ -72,8 +79,8 @@ record Understood(
                 phrase);
     }
 
-    /** 앞말을 뜻이 같은 말들로 늘린다. */
-    Understood withFronts(List<List<String>> words) {
+    /** 앞말에 뜻이 같은 말과 헷갈리는 말을 채운다. */
+    Understood withFronts(List<Front> words) {
         return new Understood(
                 kinds,
                 likelyKinds,

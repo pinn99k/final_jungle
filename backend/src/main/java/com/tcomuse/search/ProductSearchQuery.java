@@ -1,5 +1,6 @@
 package com.tcomuse.search;
 
+import com.tcomuse.search.Understood.Front;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -206,10 +207,15 @@ class ProductSearchQuery {
                 params.put("tag" + i, wanted.tags().get(i));
             }
             narrow = narrow("narrow", wanted.narrow());
-            front = front(wanted.fronts());
+            List<String> fronts = new ArrayList<>();
+            for (int i = 0; i < wanted.fronts().size(); i++) {
+                fronts.add(front(i, wanted.fronts().get(i)));
+            }
+            front = fronts.isEmpty() ? "TRUE" : "(" + String.join(" AND ", fronts) + ")";
             String likely = wanted.narrow().isEmpty() ? "" : narrow + " DESC, ";
-            if (!wanted.fronts().isEmpty()) {
-                likely += front + " DESC, ";
+            if (!fronts.isEmpty()) {
+                // "노트북 태블릿 파우치"에 둘 다 맞는 것이 없으면 하나라도 맞는 것이 앞에 온다.
+                likely += "(" + String.join("::int + ", fronts) + "::int) DESC, ";
             }
             if (!wanted.likelyKinds().isEmpty()) {
                 likely += "(p.kind_id IN (:likely)) DESC, ";
@@ -259,25 +265,41 @@ class ProductSearchQuery {
         }
 
         /** 앞말마다 뜻이 같은 말 하나는 이름이나 태그에 있어야 한다. 태그는 "노트북수납"처럼 다른 말과 붙어 있어도 된다. */
-        private String front(List<List<String>> fronts) {
-            List<String> all = new ArrayList<>();
-            for (int i = 0; i < fronts.size(); i++) {
-                List<String> any = new ArrayList<>();
-                for (int j = 0; j < fronts.get(i).size(); j++) {
-                    String word = fronts.get(i).get(j);
-                    String param = "front" + i + "_" + j;
-                    // 이름과 태그를 따로 견주면 5만 개짜리 종류에서 두 배 가까이 걸린다.
-                    any.add(
-                            (word.length() == 1
-                                            ? "(p.name_words || p.tags) @> ARRAY[:%s]::text[]"
-                                            : "strpos(replace(lower(p.name), ' ', '') || ' '"
-                                                    + " || array_to_string(p.tags, ' '), :%s) > 0")
-                                    .formatted(param));
-                    params.put(param, word);
-                }
-                all.add("(" + String.join(" OR ", any) + ")");
+        private String front(int number, Front front) {
+            String same = "front" + number + "_";
+            String longer = "longer" + number + "_";
+            // 이름과 태그를 따로 견주면 5만 개짜리 종류에서 두 배 가까이 걸린다.
+            String text = "replace(lower(p.name), ' ', '') || ' ' || array_to_string(p.tags, ' ')";
+            String left = text;
+            for (int i = 0; i < front.longer().size(); i++) {
+                left = "replace(%s, :%s, ' ')".formatted(left, longer + i);
+                params.put(longer + i, front.longer().get(i));
             }
-            return all.isEmpty() ? "TRUE" : "(" + String.join(" AND ", all) + ")";
+            List<String> inText = new ArrayList<>();
+            List<String> inLeft = new ArrayList<>();
+            List<String> any = new ArrayList<>();
+            for (int i = 0; i < front.same().size(); i++) {
+                String word = front.same().get(i);
+                params.put(same + i, word);
+                if (word.length() == 1) {
+                    any.add("(p.name_words || p.tags) @> ARRAY[:%s]::text[]".formatted(same + i));
+                } else {
+                    inText.add("strpos(%s, :%s) > 0".formatted(text, same + i));
+                    inLeft.add("strpos(rest.text, :%s) > 0".formatted(same + i));
+                }
+            }
+            if (!inText.isEmpty() && front.longer().isEmpty()) {
+                any.addAll(inText);
+            } else if (!inText.isEmpty()) {
+                // 앞말이 든 상품만 헷갈리는 말을 지우고 다시 본다.
+                any.add(
+                        "CASE WHEN %s THEN (SELECT %s FROM (SELECT %s AS text) AS rest) ELSE FALSE END"
+                                .formatted(
+                                        String.join(" OR ", inText),
+                                        String.join(" OR ", inLeft),
+                                        left));
+            }
+            return "(" + String.join(" OR ", any) + ")";
         }
 
         private List<String> each(String name, List<String> words) {
