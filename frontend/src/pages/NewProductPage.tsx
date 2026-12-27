@@ -138,7 +138,7 @@ function ProductForm() {
         <Field label="소재" optional>
           <input name="material" maxLength={500} className={INPUT} />
         </Field>
-        <Field label="세탁 방법" optional>
+        <Field label="관리 방법" optional>
           <input name="care" maxLength={500} className={INPUT} />
         </Field>
         <Field label="사이즈표" optional>

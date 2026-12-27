@@ -42,7 +42,7 @@ export type CurrentProduct = {
   endedMs: number | null;
 };
 
-/** 소재, 세탁 방법, 사이즈표는 기업이 적지 않았으면 null. */
+/** 소재, 관리 방법, 사이즈표는 기업이 적지 않았으면 null. */
 export type BroadcastProduct = {
   id: number;
   name: string;
