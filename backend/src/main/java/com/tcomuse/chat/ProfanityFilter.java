@@ -10,8 +10,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.yaml.snakeyaml.Yaml;
@@ -33,8 +35,8 @@ public class ProfanityFilter {
     private static final Set<String> SIGHS = Set.of("아", "야");
     private static final Pattern ATTACHED = Pattern.compile("^[아야이]");
 
-    private final List<String> starts;
-    private final List<String> anywhere;
+    private final Pattern starts;
+    private final Pattern anywhere;
     private final List<String> allowed;
     private final Pattern joined;
 
@@ -44,10 +46,11 @@ public class ProfanityFilter {
 
     public ProfanityFilter(String list) {
         Map<String, List<String>> lists = read(list);
-        starts = lists.get("starts");
-        anywhere = lists.get("anywhere");
+        // joined와 endings는 쇼호스트의 말을 보는 목록에만 있다. 없으면 나누지 않고, 뒤에 무엇이 붙어도 걸린다.
+        String endings = String.join("|", lists.getOrDefault("endings", List.of(".*")));
+        starts = Pattern.compile("^" + anyOf(lists.get("starts")) + "(?:" + endings + ")$");
+        anywhere = Pattern.compile(anyOf(lists.get("anywhere")) + "(?:" + endings + ")$");
         allowed = lists.get("allowed");
-        // 쇼호스트의 말을 보는 목록에만 있다. 없으면 아무 데서도 나누지 않는다.
         joined =
                 Pattern.compile(
                         "(?="
@@ -75,7 +78,8 @@ public class ProfanityFilter {
      * 받아쓴 말에서 처음 걸린 말. 글에 적힌 모양이 아니라 목록에 적힌 모양이다.
      *
      * <p>받아쓰기는 맞춤법대로 띄어 적어서 채팅처럼 한 글자 말을 모두 이으면 "두 병 신 제품"도 걸린다. 그래서 "아"나 "야" 바로 뒤에서만 잇는다. 대신 앞말에
-     * 붙여 적은 "아", "야", "이"는 떼고도 본다. "꽃병 신상품"을 붙여 적기도 해서, 목록의 {@code joined}에 있는 말 앞은 띄우고 본다.
+     * 붙여 적은 "아", "야", "이"는 떼고도 본다. "꽃병 신상품"을 붙여 적기도 해서, 걸린 말 뒤에 목록의 {@code endings}에 없는 말이 붙어 있으면
+     * 넘어간다.
      */
     public Optional<String> findSpoken(String text) {
         List<String> words = words(joined.matcher(text).replaceAll(" "));
@@ -114,10 +118,11 @@ public class ProfanityFilter {
         if (allowed.stream().anyMatch(word::startsWith)) {
             return Optional.empty();
         }
-        return starts.stream()
-                .filter(word::startsWith)
-                .findFirst()
-                .or(() -> anywhere.stream().filter(word::contains).findFirst());
+        return Stream.of(starts, anywhere)
+                .map(list -> list.matcher(word))
+                .filter(Matcher::find)
+                .map(found -> found.group(1))
+                .findFirst();
     }
 
     /** 이어 붙인 글자에는 어디서 말이 시작하는지 남아 있지 않아 모든 자리에서 본다. */
@@ -162,6 +167,10 @@ public class ProfanityFilter {
         if (!single.isEmpty()) {
             words.add(single);
         }
+    }
+
+    private static String anyOf(List<String> words) {
+        return words.stream().map(Pattern::quote).collect(Collectors.joining("|", "(", ")"));
     }
 
     private static Map<String, List<String>> read(String list) {

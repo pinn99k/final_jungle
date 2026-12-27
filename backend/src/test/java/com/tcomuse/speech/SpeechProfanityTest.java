@@ -142,7 +142,14 @@ class SpeechProfanityTest {
                 "사이즈 엠 창고에 남았어요",
                 "지민 씨 팔찌 예뻐요",
                 "지민 씨 팔에 발라 보세요",
-                "참깨 씨 팔고 있어요"
+                "참깨 씨 팔고 있어요",
+                "빈 병 신고하면 환급돼요",
+                "간장 병 신식으로 바뀌었어요",
+                "도윤 씨 발차기도 되는 바지예요",
+                "니트 엠 창백한 피부에도 어울려요",
+                "수저 네 쌍 년식 상관없어요",
+                "가격이 미친 새끼양 가죽이에요",
+                "소리가 느금 마이크 문제예요"
             })
     void ignoresJoinedSalesWords(String said) {
         for (int i = said.indexOf(' '); i >= 0; i = said.indexOf(' ', i + 1)) {
@@ -170,6 +177,8 @@ class SpeechProfanityTest {
                         "이" + word,
                         word + "아",
                         word + "진짜",
+                        word + "이에요",
+                        word + "새끼야",
                         "네 " + word + "들아",
                         "꽃병 " + word + "같은")) {
             assertThat(profanity.find("", said)).as(said).isPresent();
