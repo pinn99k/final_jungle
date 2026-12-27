@@ -34,6 +34,7 @@
   --color-brand-400: #85ced1;
   --color-brand-600: #1b6a6d;
   --color-signal: #6768ab;
+  --color-apricot: #ff9478;
 
   /* Tailwind의 기본 회색은 푸른빛이 돌아 섞이지 않게 지운다. */
   --color-gray-*: initial;

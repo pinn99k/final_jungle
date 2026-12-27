@@ -28,11 +28,12 @@ export function CategoryMenu({ className }: { className: string }) {
       <button
         type="button"
         aria-haspopup="dialog"
+        aria-label="카테고리"
+        title="카테고리"
         onClick={open}
-        className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg text-body-15 font-bold hover:bg-gray-100 lg:px-3 ${FOCUS} ${className}`}
+        className={`inline-flex size-11 items-center justify-center rounded-lg hover:bg-gray-100 ${FOCUS} ${className}`}
       >
         <MenuIcon />
-        <span className="max-lg:sr-only">카테고리</span>
       </button>
       <dialog
         ref={dialog}
