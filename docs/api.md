@@ -163,7 +163,7 @@
 ```json
 {
   "id": 1, "title": "겨울 방송", "status": "LIVE", "hostNickname": "수아", "companyNickname": "포근상점",
-  "startedAt": "2026-12-26T11:00:00Z", "endsAt": "2026-12-26T13:00:00Z", "endedAt": null, "endReason": null,
+  "startedAt": "2026-12-26T11:00:00Z", "endsAt": "2026-12-26T13:00:00Z", "endReason": null,
   "playbackUrl": "https://....m3u8", "recorded": true, "speechToText": false,
   "notice": {"body": "오늘만 20% 할인", "postedAt": "2026-12-26T11:05:00Z"},
   "current": {"productId": 2, "eventId": 57, "offsetMs": 200000, "endedMs": null},
