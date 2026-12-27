@@ -1,5 +1,7 @@
 package com.tcomuse.demo;
 
+import com.tcomuse.global.error.BusinessException;
+import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.global.response.ApiResponse;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -22,10 +24,12 @@ class DemoController {
     @GetMapping("/api/dev/demo")
     ApiResponse<Demo> demo() {
         long broadcastId =
-                jdbc.sql("SELECT min(id) FROM broadcasts WHERE title = :title")
+                jdbc.sql("SELECT id FROM broadcasts WHERE title = :title ORDER BY id LIMIT 1")
                         .param("title", DemoDataInitializer.LIVE_TITLE)
                         .query(Long.class)
-                        .single();
+                        .optional()
+                        .orElseThrow(() ->
+                                new BusinessException(ErrorCode.NOT_FOUND, "시연 방송을 찾을 수 없습니다."));
         return ApiResponse.ok(new Demo(broadcastId));
     }
 }

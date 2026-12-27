@@ -62,6 +62,19 @@ class RealtimePublisherTest {
     }
 
     @Test
+    @DisplayName("T-04 개인 소식을 듣기 시작했다는 답을 받았으면, 그 뒤에 보낸 소식은 빠지지 않는다")
+    void noticesArriveAfterReceipt() {
+        long jimin = fixtures.member(Role.BUYER);
+        LiveSocket socket = Browser.as(port, jimin).connect();
+        // 답이 먼저 나가는 것은 가끔만 일어나므로 여러 번 듣는다.
+        for (int round = 0; round < 200; round++) {
+            BlockingQueue<JsonNode> inbox = socket.listenNotices();
+            publisher.toMember(jimin, new RealtimeMessage("TEST", round, null));
+            assertThat(LiveSocket.next(inbox).path("broadcastId").asInt()).isEqualTo(round);
+        }
+    }
+
+    @Test
     @DisplayName("T-04 저장이 끝난 뒤에 보내고, 저장하지 못했으면 보내지 않는다")
     void sendsOnlyAfterCommit() throws Exception {
         BlockingQueue<JsonNode> inbox = Browser.visit(port).connect().listenBroadcast(703);
