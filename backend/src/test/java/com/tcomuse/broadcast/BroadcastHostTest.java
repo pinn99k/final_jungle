@@ -9,6 +9,7 @@ import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.IntegrationTest;
 import com.tcomuse.support.LiveSocket;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -199,6 +200,21 @@ class BroadcastHostTest {
     }
 
     @Test
+    @DisplayName("T-21 같은 순간에 만들거나 켠 방송은 나중에 만든 것이 앞에 나온다")
+    void mineInOrderAtTheSameMoment() {
+        long next = waiting();
+        long last = waiting();
+        sameMoment("created_at");
+        assertThat(mine(host)).containsExactly(last, next, id);
+
+        for (long each : List.of(id, next, last)) {
+            host.post("/api/broadcasts/" + each + "/start");
+        }
+        sameMoment("started_at");
+        assertThat(mine(host)).containsExactly(last, next, id);
+    }
+
+    @Test
     @DisplayName("T-40 영상을 보내지 않는 서버에서는 오래 켜 둬도 끝나지 않는다")
     void noLimitWithoutVideo() {
         long old = fixtures.liveBroadcast(Instant.now().minus(Duration.ofHours(3))).getId();
@@ -208,6 +224,13 @@ class BroadcastHostTest {
         JsonNode seen = Browser.visit(port).get("/api/broadcasts/" + old).data();
         assertThat(seen.path("status").asText()).isEqualTo("LIVE");
         assertThat(seen.path("endsAt").isNull()).isTrue();
+    }
+
+    private void sameMoment(String column) {
+        jdbc.sql("UPDATE broadcasts SET " + column + " = :at WHERE host_id = :host")
+                .param("at", Timestamp.from(TOMORROW))
+                .param("host", hostId)
+                .update();
     }
 
     private long waiting() {
