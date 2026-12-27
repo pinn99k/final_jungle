@@ -104,15 +104,23 @@ function List({
 /** 하나면 폭을 다 쓰고, 둘이면 반씩, 셋부터는 옆으로 넘긴다. */
 function Row({ broadcasts }: { broadcasts: LiveBroadcast[] }) {
   const row = useRef<HTMLUListElement>(null);
-  const [atStart, setAtStart] = useState(true);
+  const [edge, setEdge] = useState<"start" | "end" | null>("start");
   const move = (way: number) =>
     row.current?.scrollBy({ left: way * 384, behavior: "smooth" });
   return (
     <div className="relative">
       <ul
         ref={row}
-        onScroll={({ currentTarget }) =>
-          setAtStart(currentTarget.scrollLeft < 8)
+        onScroll={({
+          currentTarget: { scrollLeft, clientWidth, scrollWidth },
+        }) =>
+          setEdge(
+            scrollLeft < 8
+              ? "start"
+              : scrollLeft + clientWidth > scrollWidth - 8
+                ? "end"
+                : null,
+          )
         }
         className="-mx-4 flex snap-x scroll-px-4 gap-2.5 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:scroll-px-0 md:gap-4 md:px-0"
       >
@@ -127,14 +135,16 @@ function Row({ broadcasts }: { broadcasts: LiveBroadcast[] }) {
       </ul>
       {broadcasts.length > 3 && (
         <>
-          {!atStart && (
+          {edge !== "start" && (
             <Arrow side="-left-5" label="앞 방송" onClick={() => move(-1)}>
               <PrevIcon />
             </Arrow>
           )}
-          <Arrow side="-right-5" label="다음 방송" onClick={() => move(1)}>
-            <NextIcon />
-          </Arrow>
+          {edge !== "end" && (
+            <Arrow side="-right-5" label="다음 방송" onClick={() => move(1)}>
+              <NextIcon />
+            </Arrow>
+          )}
         </>
       )}
     </div>
