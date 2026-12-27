@@ -18,12 +18,13 @@
 flowchart LR
   user["브라우저"] -->|HTTPS| alb["로드밸런서 (ALB)"]
   user <-->|"방송 영상"| ivs["Amazon IVS"]
-  ivs -->|"녹화"| s3[("Amazon S3")]
+  ivs -->|"녹화"| s3[("Amazon S3<br/>사진 버킷, 녹화 버킷")]
   s3 -->|"녹화 조각"| cdn["CloudFront"]
   cdn -->|"지난 장면"| user
   alb -->|"그 밖의 주소"| front["frontend<br/>화면"]
   alb -->|"/api/*, /ws, /ws/*"| back["backend<br/>업무 규칙"]
-  alb -->|"/stt-ws*, /stt-health"| ai["ai-engine<br/>AI 처리"]
+  alb -->|"/stt-health"| ai["ai-engine<br/>AI 처리"]
+  alb -.->|"/stt-ws*"| ai
   back --> pg[("PostgreSQL")]
   back -->|"로그인 세션, 도배 세기"| redis[("Valkey")]
   back -->|"채널 만들고 지우기"| ivs

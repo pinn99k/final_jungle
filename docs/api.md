@@ -22,17 +22,17 @@
 | `GET /health` | 프론트 서버 | `ok` | 로드밸런서, 배포 확인 |
 | `GET /api/health` | 백엔드 | `{"status":"ok","service":"backend"}` | 로드밸런서, 배포 확인 |
 | `GET /stt-health` | AI 엔진 | `{"status":"ok","service":"ai-engine"}` | 로드밸런서, 배포 확인 |
-| `POST /api/auth/login`, `POST /api/auth/logout` | 백엔드 | 3장 | 로그인 화면 |
+| `POST /api/auth/login`, `POST /api/auth/logout` | 백엔드 | 3장 | 로그인 화면, 모든 화면 위쪽의 로그아웃 버튼 |
 | `GET /api/auth/me` | 백엔드 | 3장 | 모든 화면 |
 | `GET /api/broadcasts` | 백엔드 | 4장 | 첫 화면 |
-| `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면 |
+| `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면, 방송 진행 화면, 방송 리포트 |
 | `GET /api/broadcasts/{id}/scenes/{productId}`, 뒤에 `/playlist.m3u8`을 붙인 주소 | 백엔드 | 4장 | 방송 화면의 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/report` | 백엔드 | 4장 | 방송 리포트 |
-| `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면의 채팅 |
+| `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면과 방송 진행 화면의 채팅 |
 | `GET`, `PUT`, `DELETE /api/broadcasts/{id}/like` | 백엔드 | 4장 | 방송 화면의 좋아요 |
-| `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면 |
+| `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면, 로그아웃 버튼 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
-| `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면 |
+| `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면. `/end`는 로그아웃 버튼도 쓴다 |
 | `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면의 상품 목록, 상품 상세 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
@@ -41,7 +41,7 @@
 | `POST /api/orders` | 백엔드 | 5장 | 방송 화면의 구매 창 |
 | `GET /api/orders`, `GET /api/orders/{id}` | 백엔드 | 5장 | 아직 없음. 내 주문 화면이 쓴다 |
 | `POST /embeddings` | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
-| `/ws` | 백엔드 | 6장 | 방송 화면 |
+| `/ws` | 백엔드 | 6장 | 방송 화면, 방송 진행 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다. 지웠으면 404 `NOT_FOUND` |
 
 ## 2. 공통 규칙
