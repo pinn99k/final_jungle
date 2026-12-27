@@ -18,7 +18,7 @@ import { ProductsPage } from "../pages/ProductsPage";
 import { ReportPage } from "../pages/ReportPage";
 import { StudioBroadcastPage } from "../pages/StudioBroadcastPage";
 import { StudioPage } from "../pages/StudioPage";
-import { Notice } from "../ui/parts";
+import { Missing, Notice } from "../ui/parts";
 import { Header } from "./Header";
 
 /** 주소와 화면. 새 화면은 children에 한 줄을 더한다. */
@@ -94,5 +94,5 @@ function ById({ page: Page }: { page: ComponentType<{ id: number }> }) {
 }
 
 function NotFound() {
-  return <Notice>없는 화면이에요.</Notice>;
+  return <Missing>없는 화면이에요.</Missing>;
 }

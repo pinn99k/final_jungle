@@ -11,7 +11,7 @@ import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { VideoArea } from "../broadcast/VideoArea";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
-import { LinkButton, Notice } from "../ui/parts";
+import { LinkButton, Missing, Notice } from "../ui/parts";
 
 /** 읽은 뒤에 온 소식을 읽은 것 위에 덮는다. 소식보다 늦게 읽었으면 읽은 것이 맞다. */
 function latest(
@@ -68,7 +68,9 @@ export function BroadcastPage({ id }: { id: number }) {
   const broadcast = loaded && latest(loaded, started, ended);
 
   if (!broadcast) {
-    if (error?.code === "NOT_FOUND") return <Notice>없는 방송이에요.</Notice>;
+    if (error?.code === "NOT_FOUND") {
+      return <Missing>없는 방송이에요.</Missing>;
+    }
     if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
     return <Notice>불러오는 중</Notice>;
   }
@@ -77,15 +79,22 @@ export function BroadcastPage({ id }: { id: number }) {
   return (
     <div className="flex h-full flex-col lg:grid lg:grid-cols-[1fr_360px]">
       <div className="shrink-0 lg:min-h-0 lg:overflow-y-auto">
-        <VideoArea
-          broadcast={broadcast}
-          // 끝난 방송에서는 끝났다는 안내가 먼저다.
-          scene={isLive ? scene : undefined}
-          onBackToLive={backToLive}
-          onSceneEnd={(finished) =>
-            setScene((current) => (current === finished ? undefined : current))
-          }
-        />
+        {/* 낮은 노트북이나 눕힌 휴대폰에서 영상이 화면을 다 차지해 상품이 밀려나지 않게, 남는 높이만큼만 넓힌다. */}
+        <div className="bg-black">
+          <div className="mx-auto max-w-[calc((100dvh-4.25rem)*16/9)] lg:max-w-[calc((100dvh-14rem)*16/9)]">
+            <VideoArea
+              broadcast={broadcast}
+              // 끝난 방송에서는 끝났다는 안내가 먼저다.
+              scene={isLive ? scene : undefined}
+              onBackToLive={backToLive}
+              onSceneEnd={(finished) =>
+                setScene((current) =>
+                  current === finished ? undefined : current,
+                )
+              }
+            />
+          </div>
+        </div>
         {isLive && (
           <CurrentProductBar
             // 설명을 끝냈으면 지금 소개하는 상품이 아니다.
@@ -99,9 +108,14 @@ export function BroadcastPage({ id }: { id: number }) {
         )}
         <div className="px-4 py-2 lg:py-4">
           <div className="flex flex-wrap items-center gap-x-3">
-            <h1 className="min-w-0 flex-1 truncate text-title-16 font-bold lg:text-heading-24 lg:whitespace-normal lg:wrap-anywhere">
-              {broadcast.title}
-            </h1>
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-title-16 font-bold lg:text-heading-24 lg:whitespace-normal lg:wrap-anywhere">
+                {broadcast.title}
+              </h1>
+              <p className="truncate text-caption-13 text-dark-muted">
+                {broadcast.companyNickname}
+              </p>
+            </div>
             {broadcast.status !== "SCHEDULED" && (
               <LikeButton broadcastId={id} open={isLive} live={live} />
             )}

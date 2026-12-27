@@ -319,7 +319,7 @@ function Preview({ camera, live }: { camera: Camera; live: boolean }) {
         className="size-full object-contain"
       />
       {live && (
-        <b className="absolute top-2 left-2 rounded-xs bg-signal px-2 py-1 text-caption-12">
+        <b className="absolute top-2 left-2 rounded-xs bg-signal px-2 py-1 text-caption-12 text-white">
           방송 중
         </b>
       )}

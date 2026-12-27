@@ -38,6 +38,10 @@ export function HostProducts({ id, live }: Props) {
       </p>
     );
   }
+  const introducing =
+    live && current?.endedMs === null
+      ? products.find(({ id }) => id === current.productId)
+      : undefined;
   // 아직 소개한 상품이 없으면 -1이라 첫 상품이 다음 상품이다.
   const next =
     products[products.findIndex(({ id }) => id === current?.productId) + 1];
@@ -59,9 +63,20 @@ export function HostProducts({ id, live }: Props) {
 
   return (
     <section aria-labelledby="host-products" className="p-4">
-      <h2 id="host-products" className="mb-2 font-bold">
+      <h2 id="host-products" className="mb-2 text-title-16 font-bold">
         소개할 상품
       </h2>
+      {/* 쇼호스트는 상품을 들고 떨어져 서 있어서, 지금 무엇을 소개하는지는 멀리서도 읽혀야 한다. */}
+      {live && (
+        <p role="status" className="mb-3">
+          <span className="block text-body-14 text-brand-400">
+            지금 소개 중
+          </span>
+          <b className="line-clamp-2 text-heading-28 break-keep wrap-anywhere">
+            {introducing ? introducing.name : "없음"}
+          </b>
+        </p>
+      )}
       {live ? (
         <Button
           className="mb-2 w-full py-2 wrap-anywhere"
@@ -90,13 +105,13 @@ export function HostProducts({ id, live }: Props) {
               aria-current={isCurrent || undefined}
               className={`flex items-center gap-2 border bg-dark-panel p-2 ${isCurrent ? "border-dark-text" : "border-dark-line"}`}
             >
-              <b className="w-6 text-center">{index + 1}</b>
+              <b className="w-6 text-center tabular-nums">{index + 1}</b>
               <img
                 src={product.imageUrl}
                 alt=""
                 className="size-12 bg-dark-placeholder object-cover"
               />
-              <span className="min-w-0 flex-1 wrap-anywhere">
+              <span className="min-w-0 flex-1 text-body-15 wrap-anywhere">
                 {product.name}
                 {isCurrent && (
                   <b className="block text-body-14 text-brand-400">
