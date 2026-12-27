@@ -1,3 +1,3 @@
 /** 글자를 적거나 고르는 칸의 모양. 글자가 16px보다 작으면 아이폰이 화면을 저절로 확대한다. */
 export const INPUT =
-  "mt-1 block min-h-12 w-full border border-gray-300 bg-white px-4 text-base placeholder:text-gray-500 focus:border-gray-900";
+  "mt-1 block min-h-12 w-full border border-gray-300 bg-white px-4 text-base placeholder:text-gray-500 focus:border-gray-900 focus:outline-2 focus:-outline-offset-2 focus:outline-gray-900 user-invalid:border-danger";

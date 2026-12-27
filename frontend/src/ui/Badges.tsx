@@ -1,3 +1,5 @@
+import type { BroadcastStatus } from "../api/broadcasts";
+
 const BADGE = "rounded-xs px-2 text-caption-12 leading-5.5 font-bold";
 
 /** 방송 중, 품절 배지. 둘 다 아니면 자리를 차지하지 않는다. */
@@ -16,6 +18,16 @@ export function Badges({
       {soldOut && (
         <span className={`${BADGE} bg-danger-soft text-danger`}>품절</span>
       )}
+    </span>
+  );
+}
+
+/** 방송의 상태. */
+export function StatusBadge({ status }: { status: BroadcastStatus }) {
+  if (status === "LIVE") return <Badges onAir />;
+  return (
+    <span className={`${BADGE} bg-gray-900 text-white`}>
+      {status === "ENDED" ? "끝남" : "시작 전"}
     </span>
   );
 }
