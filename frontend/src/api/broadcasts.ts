@@ -149,6 +149,7 @@ export type ReportEntry = { offsetMs: number } & (
 
 export type BroadcastReport = {
   visitorCount: number | null;
+  peak: { count: number; offsetMs: number } | null;
   orderCount: number;
   salesAmount: number;
   endReason: EndReason;
@@ -157,3 +158,17 @@ export type BroadcastReport = {
 
 export const fetchBroadcastReport = (id: number) =>
   get<BroadcastReport>(`/broadcasts/${id}/report`);
+
+export function signalViewing(
+  id: number,
+  visitorId: string,
+  playbackId: string,
+  watching: boolean,
+) {
+  return post<null>(
+    `/broadcasts/${id}/entries`,
+    { visitorId, playbackId, watching },
+    {},
+    !watching,
+  );
+}

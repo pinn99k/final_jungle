@@ -7,6 +7,7 @@ import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
 import { FOCUS } from "../ui/parts";
 import { Soon } from "../ui/Soon";
+import { LiveCard } from "./LiveCard";
 import { LivePlayer } from "./LivePlayer";
 import { LIVE_HEIGHT } from "./liveHeight";
 
@@ -41,7 +42,7 @@ export function LiveStage({
   }
   return (
     <div
-      className={`${LIVE_HEIGHT} relative flex flex-col gap-3 lg:flex-row lg:gap-4`}
+      className={`${LIVE_HEIGHT} relative flex flex-col gap-3 lg:flex-row lg:gap-5`}
     >
       {live ? (
         <BigCard key={live.id} broadcast={live} playing={big.picked} />
@@ -51,7 +52,7 @@ export function LiveStage({
       {outdated && (
         <p
           role="status"
-          className="absolute top-16 left-4 rounded-sm bg-black/70 px-2 text-caption-12 leading-6 text-white md:left-6"
+          className="absolute top-11 left-3 rounded-sm bg-black/70 px-2 text-caption-12 leading-6 text-white md:top-12 md:left-4"
         >
           새로 불러오지 못했어요
         </p>
@@ -65,14 +66,11 @@ export function LiveStage({
   );
 }
 
+/** 사진은 방송 영상과 같은 16:9이고, 글자는 그 아래(중간 너비에서는 옆)에 둔다. */
 const BIG =
-  "relative flex min-h-0 min-w-0 flex-1 flex-col justify-end overflow-hidden rounded-xl bg-gray-900 text-white";
-/** 컴퓨터에서는 자리가 넓어 정사각 사진이 많이 잘리므로 오른쪽 절반에만 둔다. */
+  "flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-gray-900 text-white md:max-lg:flex-row lg:w-112 lg:flex-none";
 const PHOTO =
-  "absolute inset-0 size-full object-cover md:left-1/2 md:w-1/2 transition duration-200 starting:opacity-0";
-/** 휴대폰에서는 글자가 사진 위에 오므로 아래쪽만 어둡게 한다. */
-const SHADE =
-  "absolute inset-0 bg-linear-to-t from-black/85 via-black/60 via-55% to-transparent to-85% md:hidden";
+  "size-full object-cover transition duration-200 starting:opacity-0";
 
 function BigCard({
   broadcast,
@@ -84,21 +82,22 @@ function BigCard({
   const { id, product } = broadcast;
   return (
     <Link to={`/broadcasts/${id}`} className={`group ${BIG} ${FOCUS}`}>
-      {product && (
-        <img
-          src={product.imageUrl}
-          alt=""
-          className={`${PHOTO} motion-safe:group-hover:scale-103`}
-        />
-      )}
-      {playing && <Preview id={id} />}
-      <span className={SHADE} />
-      <span className="absolute top-4 left-4 md:top-6 md:left-6">
-        <Badges onAir />
-      </span>
+      <Screen>
+        {product && (
+          <img
+            src={product.imageUrl}
+            alt=""
+            className={`${PHOTO} motion-safe:group-hover:scale-103`}
+          />
+        )}
+        {playing && <Preview id={id} />}
+        <span className="absolute top-3 left-3 md:top-4 md:left-4">
+          <Badges onAir />
+        </span>
+      </Screen>
       <Words broadcast={broadcast}>
         {/* 카드 전체가 링크다. 누를 수 있다는 것을 알리는 모양일 뿐이다. */}
-        <span className="flex min-h-12 items-center justify-center rounded-lg bg-brand-600 px-6 text-body-15 font-bold md:inline-flex">
+        <span className="flex min-h-12 shrink-0 items-center rounded-lg bg-brand-600 px-5 text-body-15 font-bold">
           방송 들어가기
         </span>
       </Words>
@@ -110,22 +109,23 @@ function BigCard({
 function EndedCard({ broadcast }: { broadcast: LiveBroadcast }) {
   return (
     <div className={BIG}>
-      {broadcast.product && (
-        <img
-          src={broadcast.product.imageUrl}
-          alt=""
-          className={`${PHOTO} opacity-40 grayscale`}
-        />
-      )}
-      <span className={SHADE} />
-      <p
-        role="status"
-        className="absolute top-4 left-4 rounded-sm bg-white px-2 text-caption-12 leading-6 font-bold text-gray-900 md:top-6 md:left-6"
-      >
-        방송이 끝났어요
-      </p>
+      <Screen>
+        {broadcast.product && (
+          <img
+            src={broadcast.product.imageUrl}
+            alt=""
+            className={`${PHOTO} opacity-40 grayscale`}
+          />
+        )}
+        <p
+          role="status"
+          className="absolute top-3 left-3 rounded-sm bg-white px-2 text-caption-12 leading-6 font-bold text-gray-900 md:top-4 md:left-4"
+        >
+          방송이 끝났어요
+        </p>
+      </Screen>
       <Words broadcast={broadcast}>
-        <span className="flex min-h-12 items-center text-body-15 text-white/85">
+        <span className="text-right text-body-14 break-keep text-white/85">
           목록에서 다른 방송을 골라 보세요
         </span>
       </Words>
@@ -133,6 +133,15 @@ function EndedCard({ broadcast }: { broadcast: LiveBroadcast }) {
   );
 }
 
+function Screen({ children }: { children: ReactNode }) {
+  return (
+    <span className="relative block min-h-0 min-w-0 flex-1 overflow-hidden">
+      {children}
+    </span>
+  );
+}
+
+/** 제목이 한 줄이든 두 줄이든 높이가 같다. 고를 때마다 사진과 버튼이 움직이지 않게 하려는 것이다. */
 function Words({
   broadcast: { title, hostNickname, product },
   children,
@@ -141,22 +150,28 @@ function Words({
   children: ReactNode;
 }) {
   return (
-    <span className="relative block p-4 wrap-anywhere md:w-1/2 md:p-6">
-      <b className="line-clamp-2 text-heading-24 font-bold break-keep md:line-clamp-3 md:text-heading-28">
+    <span className="flex h-40 min-w-0 shrink-0 flex-col p-4 wrap-anywhere md:max-lg:h-auto md:max-lg:w-1/2 lg:h-49 lg:p-5">
+      <b className="line-clamp-2 text-heading-20 font-bold break-keep lg:text-heading-24">
         {title}
       </b>
-      <span className="mt-1 block text-body-14 text-white/85">
+      <span className="mt-1 truncate text-body-14 text-white/85">
         {hostNickname}
       </span>
-      {product && (
-        <span className="mt-4 block">
-          <span className="block truncate text-body-14">{product.name}</span>
-          <b className="block text-heading-20 font-extrabold tabular-nums">
-            {won(product.price)}
-          </b>
+      <span className="mt-auto flex items-center justify-between gap-3">
+        <span className="min-w-0">
+          {product && (
+            <>
+              <span className="block truncate text-body-14 text-white/85">
+                {product.name}
+              </span>
+              <b className="block text-heading-20 font-extrabold tabular-nums">
+                {won(product.price)}
+              </b>
+            </>
+          )}
         </span>
-      )}
-      <span className="mt-4 block">{children}</span>
+        {children}
+      </span>
     </span>
   );
 }
@@ -172,14 +187,14 @@ function Preview({ id }: { id: number }) {
 
   if (over || !broadcast?.playbackUrl) return null;
   return (
-    <>
-      <LivePlayer preview url={broadcast.playbackUrl} muted onMute={() => {}} />
-      {/* 영상은 카드 전체에 깔리므로 글자가 있는 왼쪽을 어둡게 한다. */}
-      <span className="absolute inset-0 bg-linear-to-r from-black/85 to-transparent to-75% opacity-0 transition-opacity duration-300 peer-data-[state=playing]:opacity-100" />
-    </>
+    <LivePlayer preview url={broadcast.playbackUrl} muted onMute={() => {}} />
   );
 }
 
+/**
+ * 방송을 늘어놓은 목록. 컴퓨터에서 처음 누르면 큰 자리에 띄우고, 떠 있는 것을 누르면 들어간다. 휴대폰에서는 바로
+ * 들어간다.
+ */
 function List({
   broadcasts,
   bigId,
@@ -190,12 +205,18 @@ function List({
   bigId: number | undefined;
   onPick: (broadcast: LiveBroadcast) => void;
 }) {
+  const pick = (event: MouseEvent, broadcast: LiveBroadcast) => {
+    const newTab = event.ctrlKey || event.metaKey || event.shiftKey;
+    if (broadcast.id === bigId || newTab || !matchMedia(BESIDE).matches) return;
+    event.preventDefault();
+    onPick(broadcast);
+  };
   return (
     <div
-      className={`flex shrink-0 flex-col lg:w-90 lg:rounded-xl lg:border lg:border-gray-200 ${broadcasts.length === 1 ? "max-lg:hidden" : ""}`}
+      className={`flex min-w-0 shrink-0 flex-col gap-1 lg:flex-1 ${broadcasts.length === 1 ? "max-lg:hidden" : ""}`}
     >
-      <div className="hidden min-h-15 items-center justify-between border-b border-gray-200 pr-2 pl-4 lg:flex">
-        <p className="flex gap-2 text-title-16 font-bold">
+      <div className="hidden min-h-11 items-center justify-between lg:flex">
+        <p className="flex gap-2 text-heading-20 font-bold">
           방송 중
           <span className="text-brand-600 tabular-nums">
             {broadcasts.length}
@@ -203,66 +224,20 @@ function List({
         </p>
         <Soon feature="R-207">지난 방송</Soon>
       </div>
-      <ul className="-mx-4 -my-1 flex gap-3 overflow-x-auto px-4 py-1 [scrollbar-width:none] lg:m-0 lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-1 lg:overflow-y-auto lg:p-2 lg:[scrollbar-width:thin]">
+      <ul className="-mx-4 -my-1 flex gap-3 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:max-lg:-mx-8 md:max-lg:px-8 lg:-mx-1 lg:-mt-1 lg:mb-0 lg:grid lg:min-h-0 lg:flex-1 lg:auto-rows-max lg:grid-cols-3 lg:gap-4 lg:overflow-y-auto lg:p-1 lg:[scrollbar-width:thin]">
         {broadcasts.map((broadcast) => (
           <li
             key={broadcast.id}
-            className={`shrink-0 max-lg:w-70 ${broadcast.id === bigId ? "max-lg:hidden" : ""}`}
+            className={`shrink-0 max-lg:w-40 ${broadcast.id === bigId ? "max-lg:hidden" : ""}`}
           >
-            <Row
+            <LiveCard
               broadcast={broadcast}
               isBig={broadcast.id === bigId}
-              onPick={onPick}
+              onClick={(event) => pick(event, broadcast)}
             />
           </li>
         ))}
       </ul>
     </div>
-  );
-}
-
-/** 컴퓨터에서 처음 누르면 큰 자리에 띄우고, 떠 있는 것을 누르면 들어간다. 휴대폰에서는 바로 들어간다. */
-function Row({
-  broadcast,
-  isBig,
-  onPick,
-}: {
-  broadcast: LiveBroadcast;
-  isBig: boolean;
-  onPick: (broadcast: LiveBroadcast) => void;
-}) {
-  const { id, title, hostNickname, product } = broadcast;
-  const pick = (event: MouseEvent) => {
-    const newTab = event.ctrlKey || event.metaKey || event.shiftKey;
-    if (isBig || newTab || !matchMedia(BESIDE).matches) return;
-    event.preventDefault();
-    onPick(broadcast);
-  };
-  return (
-    <Link
-      to={`/broadcasts/${id}`}
-      onClick={pick}
-      aria-current={isBig || undefined}
-      className={`flex h-20 items-center gap-3 rounded-lg p-2 hover:bg-gray-100 focus-visible:-outline-offset-2! max-lg:border max-lg:border-gray-200 aria-current:bg-brand-50 ${FOCUS}`}
-    >
-      {product ? (
-        <img
-          src={product.imageUrl}
-          alt=""
-          className="size-16 shrink-0 rounded-md bg-gray-100 object-cover"
-        />
-      ) : (
-        <span className="size-16 shrink-0 rounded-md bg-gray-100" />
-      )}
-      <span className="min-w-0">
-        <b className="line-clamp-2 text-body-14 font-bold break-keep wrap-anywhere">
-          {title}
-        </b>
-        <span className="block truncate text-caption-13 text-gray-500">
-          {hostNickname}
-          {product && ` · ${won(product.price)}`}
-        </span>
-      </span>
-    </Link>
   );
 }

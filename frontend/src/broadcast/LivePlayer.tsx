@@ -1,4 +1,5 @@
 import type { MediaPlayer } from "amazon-ivs-player";
+import { useViewing } from "./useViewing";
 import wasmBinary from "amazon-ivs-player/dist/assets/amazon-ivs-wasmworker.min.wasm?url";
 import wasmWorker from "amazon-ivs-player/dist/assets/amazon-ivs-wasmworker.min.js?url";
 import { useEffect, useRef, useState } from "react";
@@ -23,6 +24,8 @@ const MESSAGE: Record<Exclude<State, "playing" | "blocked">, string> = {
 const RETRY_MS = 5_000;
 
 type Props = {
+  /** 시청자로 셀 방송. 없으면 세지 않는다. */
+  broadcastId?: number;
   url: string;
   muted: boolean;
   onMute: (muted: boolean) => void;
@@ -33,10 +36,18 @@ type Props = {
 };
 
 /** 방송 중인 영상이나 지난 장면을 튼다. 끊기면 이어질 때까지 다시 틀어 본다. */
-export function LivePlayer({ url, muted, onMute, onEnd, preview }: Props) {
+export function LivePlayer({
+  broadcastId,
+  url,
+  muted,
+  onMute,
+  onEnd,
+  preview,
+}: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const player = useRef<MediaPlayer>(null);
   const [state, setState] = useState<State>("loading");
+  useViewing(video, state === "playing" ? broadcastId : undefined);
   // 바뀔 때마다 영상을 처음부터 다시 틀지 않게, 재생기는 지금 값을 여기서 읽는다.
   const latest = useRef({ muted, onMute, onEnd });
   useEffect(() => {
@@ -127,7 +138,7 @@ export function LivePlayer({ url, muted, onMute, onEnd, preview }: Props) {
         tabIndex={-1}
         playsInline
         data-state={state}
-        className="peer absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-300 data-[state=playing]:opacity-100"
+        className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-300 data-[state=playing]:opacity-100"
       />
     );
   }

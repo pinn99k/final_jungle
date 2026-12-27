@@ -9,6 +9,7 @@ import com.tcomuse.support.Browser;
 import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.IntegrationTest;
+import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.UUID;
@@ -66,7 +67,8 @@ class BroadcastReportTest {
         Answer answer = Browser.as(port, companyId).get(report);
         assertThat(answer.status()).isEqualTo(200);
         JsonNode data = answer.data();
-        assertThat(data.size()).isEqualTo(5);
+        assertThat(data.size()).isEqualTo(6);
+        assertThat(data.path("peak").isNull()).isTrue();
         assertThat(data.path("timeline")).hasSize(6);
         assertThat(data.path("visitorCount").asLong()).isEqualTo(2);
         assertThat(data.path("orderCount").asLong()).isEqualTo(2);
@@ -196,6 +198,118 @@ class BroadcastReportTest {
         assertThat(data.path("timeline").isArray()).isTrue();
         assertThat(data.path("timeline")).isEmpty();
         assertThat(data.path("endReason").asText()).isEqualTo("TIME_LIMIT");
+    }
+
+    @Test
+    @DisplayName("T-142 겹치는 탭과 재입장은 한 명으로 세고 첫 최고 시각을 남긴다")
+    void firstPeak() {
+        Instant start =
+                Instant.now().minusSeconds(90).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        Broadcast live = fixtures.liveBroadcast(start);
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID(), c = UUID.randomUUID();
+        interval(live, a, 0, 10);
+        interval(live, b, 3, 12);
+        interval(live, b, 4, 28);
+        interval(live, c, 10, 20);
+        interval(live, a, 21, 25);
+        interval(fixtures.liveBroadcast(start), UUID.randomUUID(), 0, 29);
+        live.end(EndReason.HOST, start.plusSeconds(30));
+        broadcasts.save(live);
+        JsonNode data =
+                Browser.as(port, live.getHostId())
+                        .get("/api/broadcasts/" + live.getId() + "/report")
+                        .data();
+        assertThat(data.path("visitorCount").asInt()).isEqualTo(3);
+        assertThat(data.at("/peak/count").asInt()).isEqualTo(2);
+        assertThat(data.at("/peak/offsetMs").asLong()).isEqualTo(3000);
+        assertThat(data.path("peak").size()).isEqualTo(2);
+        assertThat(data.toString()).doesNotContain(a.toString(), b.toString(), c.toString());
+    }
+
+    private void interval(Broadcast live, UUID visitor, int from, int to) {
+        Instant start = live.getStartedAt().plusSeconds(from);
+        events.entered(live, visitor, null, start);
+        jdbc.sql(
+                        """
+                        INSERT INTO viewing_intervals (broadcast_id,visitor_id,playback_id,started_at,last_seen_at,left_at)
+                        VALUES (:id,:visitor,:playback,:start,:end,:end)
+                        """)
+                .param("id", live.getId())
+                .param("visitor", visitor)
+                .param("playback", UUID.randomUUID())
+                .param("start", Timestamp.from(start))
+                .param("end", Timestamp.from(live.getStartedAt().plusSeconds(to)))
+                .update();
+    }
+
+    @Test
+    @DisplayName("T-143 익명 시청자가 신호를 반복해도 퇴장 뒤에는 같은 재생이 다시 열리지 않는다")
+    void tracksPlayback() {
+        Browser viewer = Browser.visit(port);
+        String path = "/api/broadcasts/" + id + "/entries";
+        UUID visitor = UUID.randomUUID(), playback = UUID.randomUUID();
+        var watch = new BroadcastController.Signal(visitor, playback, true);
+        var leave = new BroadcastController.Signal(visitor, playback, false);
+        assertThat(viewer.post(path, watch).status()).isEqualTo(409);
+        host.post("/api/broadcasts/" + id + "/start");
+        assertThat(viewer.post(path, new BroadcastController.Signal(null, playback, true)).status())
+                .isEqualTo(400);
+        for (var signal : new BroadcastController.Signal[] {watch, watch, leave, leave, watch}) {
+            assertThat(viewer.post(path, signal).status()).isEqualTo(200);
+        }
+        assertThat(
+                        jdbc.sql(
+                                        "SELECT left_at IS NOT NULL FROM viewing_intervals WHERE broadcast_id = :id")
+                                .param("id", id)
+                                .query(Boolean.class)
+                                .single())
+                .isTrue();
+        assertThat(
+                        viewer.post(
+                                        path,
+                                        new BroadcastController.Signal(
+                                                visitor, UUID.randomUUID(), true))
+                                .status())
+                .isEqualTo(200);
+        host.post("/api/broadcasts/" + id + "/end");
+        assertThat(viewer.post(path, watch).status()).isEqualTo(409);
+        JsonNode data = host.get(report).data();
+        assertThat(data.path("visitorCount").asInt()).isOne();
+        assertThat(data.at("/peak/count").asInt()).isOne();
+    }
+
+    @Test
+    @DisplayName("T-143 끊긴 시청은 마지막 신호에서 10초까지만 세고 복귀하면 새 구간을 연다")
+    void expiresDisconnectedViewer() {
+        Broadcast live = fixtures.liveBroadcast(Instant.now().minusSeconds(60));
+        String path = "/api/broadcasts/" + live.getId() + "/entries";
+        Browser viewer = Browser.visit(port);
+        var signal = new BroadcastController.Signal(UUID.randomUUID(), UUID.randomUUID(), true);
+        assertThat(viewer.post(path, signal).status()).isEqualTo(200);
+        jdbc.sql(
+                        """
+                        UPDATE viewing_intervals SET started_at=now()-interval '45 seconds', last_seen_at=now()-interval '40 seconds'
+                        WHERE broadcast_id=:id
+                        """)
+                .param("id", live.getId())
+                .update();
+        interval(live, UUID.randomUUID(), 35, 40);
+        assertThat(viewer.post(path, signal).status()).isEqualTo(200);
+        assertThat(
+                        jdbc.sql(
+                                        "SELECT left_at = last_seen_at + interval '10 seconds' FROM viewing_intervals WHERE visitor_id=:visitor AND left_at IS NOT NULL")
+                                .param("visitor", signal.visitorId())
+                                .query(Boolean.class)
+                                .single())
+                .isTrue();
+        live.end(EndReason.HOST, Instant.now().plusSeconds(1));
+        broadcasts.save(live);
+        JsonNode data =
+                Browser.as(port, live.getHostId())
+                        .get("/api/broadcasts/" + live.getId() + "/report")
+                        .data();
+        assertThat(data.at("/peak/count").asInt()).isOne();
+        assertThat(data.path("visitorCount").asInt()).isEqualTo(2);
     }
 
     private void order(long buyer, Long broadcastId, UUID requestId, int total) {

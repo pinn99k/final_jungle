@@ -11,14 +11,16 @@ type Choice = { name: string; to: string; isCurrent: boolean };
 export function ChoiceChips({
   label,
   choices,
-  replace,
+  inPlace,
 }: {
   label: string;
   choices: Choice[];
-  /** 고를 때마다 방문 기록을 쌓지 않는다. */
-  replace?: boolean;
+  /** 보던 자리에서 아래의 것만 바꾼다. 화면을 맨 위로 옮기지도, 방문 기록을 쌓지도 않는다. */
+  inPlace?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // 하나만 숨기면 '더 보기'가 차지하는 자리가 더 크다.
+  const folds = choices.length > FIRST + 1;
   return (
     <ul
       aria-label={label}
@@ -27,11 +29,14 @@ export function ChoiceChips({
       {choices.map(({ name, to, isCurrent }, index) => (
         <li
           key={to}
-          className={open || index < FIRST || isCurrent ? "" : "lg:hidden"}
+          className={
+            !folds || open || index < FIRST || isCurrent ? "" : "lg:hidden"
+          }
         >
           <Link
             to={to}
-            replace={replace}
+            replace={inPlace}
+            preventScrollReset={inPlace}
             aria-current={isCurrent ? "true" : undefined}
             className={`flex min-h-11 items-center rounded-full border border-gray-300 px-4 text-body-14 whitespace-nowrap hover:bg-gray-100 aria-[current]:border-gray-900 aria-[current]:bg-gray-900 aria-[current]:font-bold aria-[current]:text-white ${FOCUS}`}
           >
@@ -39,7 +44,7 @@ export function ChoiceChips({
           </Link>
         </li>
       ))}
-      {choices.length > FIRST && (
+      {folds && (
         <li className="max-lg:hidden">
           <button
             type="button"
