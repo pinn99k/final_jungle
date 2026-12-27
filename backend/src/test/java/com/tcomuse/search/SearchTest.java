@@ -228,6 +228,7 @@ class SearchTest {
 
         assertThat(choose(id, live.getId()).status()).isEqualTo(200);
         assertThat(choose(id, other.getId()).status()).isEqualTo(200);
+        assertThat(choose(id, 999_999_999).status()).as("고른 뒤에 온 없는 방송").isEqualTo(404);
 
         Map<String, Object> saved =
                 jdbc.sql(

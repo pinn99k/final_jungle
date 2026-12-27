@@ -3,7 +3,6 @@ package com.tcomuse.search;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.search.Word.Meaning;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -56,7 +55,17 @@ public class SearchVocabulary {
                                 .param("id", kindId)
                                 .query(Boolean.class)
                                 .single();
-        if (!kindExists || (color != null && !choices().colors().contains(color))) {
+        boolean colorExists =
+                color == null
+                        || jdbc.sql(
+                                        """
+                                        SELECT EXISTS (SELECT 1 FROM search_words
+                                                       WHERE meaning = 'COLOR' AND value = :color AND enabled)
+                                        """)
+                                .param("color", color)
+                                .query(Boolean.class)
+                                .single();
+        if (!kindExists || !colorExists) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "종류와 색은 목록에서 골라 주세요.");
         }
     }
@@ -137,24 +146,24 @@ public class SearchVocabulary {
 
     /** 사전에는 없지만 어떤 상품의 이름이나 태그에 그대로 있는 말만 남긴다. 사전에서 끈 말은 뺀다. */
     List<String> usedByProducts(List<String> words) {
-        List<String> used = new ArrayList<>();
-        for (String word : words) {
-            // EXISTS로 물으면 DB가 금방 나올 것으로 보고 50만 개를 앞에서부터 훑는다. 세게 하면 색인을 쓴다.
-            boolean found =
-                    jdbc.sql(
-                                    """
-                                    SELECT NOT EXISTS (SELECT 1 FROM search_words WHERE word = :word)
-                                        AND (SELECT count(*) FROM products
-                                             WHERE name_words @> ARRAY[:word]::text[]
-                                                OR tags @> ARRAY[:word]::text[]) > 0
-                                    """)
-                            .param("word", word)
-                            .query(Boolean.class)
-                            .single();
-            if (found) {
-                used.add(word);
-            }
+        if (words.isEmpty()) {
+            return List.of();
         }
-        return used;
+        // 이름과 태그를 OR로 한 번에 물으면 DB가 금방 나올 것으로 보고 50만 개를 앞에서부터 훑는다. 나눠 물으면 색인을 쓴다.
+        return jdbc.sql(
+                        """
+                        SELECT asked.word FROM unnest(ARRAY[:words]::text[]) WITH ORDINALITY AS asked (word, place)
+                        WHERE CASE
+                            WHEN EXISTS (SELECT 1 FROM search_words w WHERE w.word = asked.word) THEN FALSE
+                            ELSE EXISTS (
+                                SELECT 1 FROM products p WHERE p.name_words @> ARRAY[asked.word]
+                                UNION ALL
+                                SELECT 1 FROM products p WHERE p.tags @> ARRAY[asked.word])
+                            END
+                        ORDER BY asked.place
+                        """)
+                .param("words", words)
+                .query(String.class)
+                .list();
     }
 }

@@ -19,6 +19,8 @@ CREATE INDEX ix_products_tags ON products USING GIN (tags);
 CREATE INDEX ix_products_name_words ON products USING GIN (name_words);
 -- 상품이 나오는 방송을 상품 쪽에서 찾는다. 기본 키는 방송 번호가 앞이라 쓰지 못한다.
 CREATE INDEX ix_broadcast_products_product ON broadcast_products (product_id);
+-- 최근 5분에 채팅이 많은 방송을 고른다. 없으면 방송마다 처음부터 쌓인 채팅을 모두 읽는다.
+CREATE INDEX ix_chat_messages_sent ON chat_messages (broadcast_id, sent_at);
 
 -- 사전. 손님이 쓴 말이 무엇을 뜻하는지 한 줄씩 적는다. word는 띄어쓰기 없는 소문자다.
 CREATE TABLE search_words (

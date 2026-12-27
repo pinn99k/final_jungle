@@ -51,8 +51,12 @@ class SearchLogStore {
                 .param("broadcast", broadcastId)
                 .update();
         return jdbc.sql(
-                        "SELECT EXISTS (SELECT 1 FROM search_logs WHERE id = :id AND chosen_at IS NOT NULL)")
+                        """
+                        SELECT EXISTS (SELECT 1 FROM search_logs WHERE id = :id)
+                           AND EXISTS (SELECT 1 FROM broadcasts WHERE id = :broadcast)
+                        """)
                 .param("id", id)
+                .param("broadcast", broadcastId)
                 .query(Boolean.class)
                 .single();
     }
