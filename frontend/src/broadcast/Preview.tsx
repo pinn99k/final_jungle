@@ -6,7 +6,7 @@ import { LivePlayer } from "./LivePlayer";
 const PREVIEW_MS = 30_000;
 
 /**
- * 들어가지 않은 방송을 소리 없이 잠깐 튼다. 사진이 깔린 자리 위에 놓는다. 다 틀거나 화면이 가려지면 마지막 장면을 그림으로
+ * 들어가지 않은 방송을 소리 없이 잠깐 튼다. 다 틀거나 화면이 가려지면 마지막 장면을 그림으로
  * 남기고 재생기를 지운다. 멈추기만 하면 영상을 계속 받아 요금이 나갈 수 있다.
  */
 export function Preview({
@@ -76,7 +76,7 @@ export function PlayMark() {
   );
 }
 
-/** 지금 보이는 장면을 그린다. 아직 나온 영상이 없으면 아래의 사진이 그대로 보이게 둔다. */
+/** 지금 보이는 장면을 그린다. 아직 나온 영상이 없으면 그리지 않아 뒤에 깔린 것이 보인다. */
 function keepFrame(
   video: HTMLVideoElement | null,
   canvas: HTMLCanvasElement | null,
