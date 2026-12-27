@@ -19,6 +19,7 @@ import { ReportPage } from "../pages/ReportPage";
 import { StudioBroadcastPage } from "../pages/StudioBroadcastPage";
 import { StudioPage } from "../pages/StudioPage";
 import { Missing, Notice } from "../ui/parts";
+import { IconSwitch } from "../ui/icons";
 import { Header } from "./Header";
 
 /** 주소와 화면. 새 화면은 children에 한 줄을 더한다. */
@@ -70,6 +71,7 @@ function BroadcastLayout() {
       <main className="min-h-0 flex-1 overflow-y-auto">
         <Outlet />
       </main>
+      <IconSwitch />
     </div>
   );
 }
@@ -81,6 +83,7 @@ function Layout() {
       <main className="mx-auto max-w-300 px-4 pt-4 pb-16 md:px-8 md:pt-6 md:pb-24">
         <Outlet />
       </main>
+      <IconSwitch />
       <ScrollRestoration />
     </div>
   );

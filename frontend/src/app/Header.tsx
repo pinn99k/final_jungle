@@ -1,6 +1,7 @@
 import type { Role } from "../api/auth";
 import { useFromHere } from "../auth/useFromHere";
 import { useMember } from "../auth/member";
+import { OrdersIcon, StudioIcon, TagIcon, UserIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 import { Link, NavLink } from "react-router";
 import { LogoutButton } from "./LogoutButton";
@@ -16,7 +17,14 @@ const MENU: Record<Role, [string, string][]> = {
   ADMIN: [["/admin", "운영"]],
 };
 
-const ITEM = `inline-flex min-h-11 items-center px-2 text-body-15 hover:underline sm:px-3 ${FOCUS}`;
+const ICONS: Record<string, typeof UserIcon> = {
+  "/orders": OrdersIcon,
+  "/studio": StudioIcon,
+  "/products": TagIcon,
+  "/login": UserIcon,
+};
+
+const ITEM = `inline-flex min-h-11 items-center gap-1.5 px-2 text-body-15 hover:underline sm:px-3 ${FOCUS}`;
 
 function MenuLink({
   to,
@@ -27,6 +35,7 @@ function MenuLink({
   state?: unknown;
   children: string;
 }) {
+  const Icon = ICONS[to];
   return (
     <NavLink
       to={to}
@@ -35,6 +44,7 @@ function MenuLink({
         `${ITEM} ${isActive ? "font-bold" : "font-medium"}`
       }
     >
+      {Icon && <Icon className="size-6" />}
       {children}
     </NavLink>
   );
@@ -66,7 +76,8 @@ export function Header() {
         )}
         {member && (
           <>
-            <span className="px-2 text-body-14 text-gray-500 max-sm:hidden sm:px-3 dark:text-dark-muted">
+            <span className="inline-flex items-center gap-1.5 px-2 text-body-14 text-gray-500 max-sm:hidden sm:px-3 dark:text-dark-muted">
+              <UserIcon className="size-6" />
               {member.nickname}
             </span>
             {/* 휴대폰의 방송 화면은 좁아서 뺀다. 다른 화면에서 로그아웃한다. */}

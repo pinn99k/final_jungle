@@ -4,6 +4,7 @@ import { useFromHere } from "../auth/useFromHere";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
 import { comma } from "../ui/format";
+import { HeartIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
 import { useLikes } from "./useLikes";
 
@@ -40,8 +41,9 @@ export function LikeButton({ broadcastId, open, live }: Props) {
         aria-pressed={likes?.mine ?? false}
         disabled={!likes || member === undefined}
         onClick={() => (member ? toggle() : setAskedLogin(true))}
-        className="tabular-nums aria-pressed:font-bold dark:aria-pressed:border-brand-400 dark:aria-pressed:text-brand-400"
+        className="gap-2 tabular-nums aria-pressed:font-bold dark:aria-pressed:border-brand-400 dark:aria-pressed:text-brand-400"
       >
+        <HeartIcon className="size-6" filled={likes?.mine ?? false} />
         {label}
       </Button>
       {(needsLogin || failure) && (
