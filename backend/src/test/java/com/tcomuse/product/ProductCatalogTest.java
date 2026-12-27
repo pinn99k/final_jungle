@@ -55,7 +55,7 @@ class ProductCatalogTest {
         assertThat(first.path("price").asInt()).isEqualTo(90_000);
         assertThat(first.path("companyNickname").asText()).isEqualTo("시험 회원");
         assertThat(first.path("soldOut").asBoolean()).isFalse();
-        assertThat(first.path("onAir").asBoolean()).isFalse();
+        assertThat(first.path("broadcastId").isNull()).isTrue();
         // 번호를 보내지 않으면 맨 앞부터다.
         assertThat(ids(visitor.get("/api/products"))).contains(newer.id());
     }
@@ -106,10 +106,16 @@ class ProductCatalogTest {
                 .update();
         assertThat(card(product).path("soldOut").asBoolean()).isFalse();
 
-        Broadcast broadcast = fixtures.liveBroadcast(EIGHT, product);
-        assertThat(card(product).path("onAir").asBoolean()).isTrue();
-        end(broadcast);
-        assertThat(card(product).path("onAir").asBoolean()).isFalse();
+        Broadcast older = fixtures.liveBroadcast(EIGHT, product);
+        Broadcast newer = fixtures.liveBroadcast(EIGHT.plusSeconds(60), product);
+        assertThat(card(product).path("broadcastId").asLong()).isEqualTo(newer.getId());
+        // 방송 두 개에 담겨 있어도 목록에는 한 번만 나온다.
+        assertThat(ids(visitor.get("/api/products?before=" + (product.id() + 1))))
+                .containsOnlyOnce(product.id());
+        end(newer);
+        assertThat(card(product).path("broadcastId").asLong()).isEqualTo(older.getId());
+        end(older);
+        assertThat(card(product).path("broadcastId").isNull()).isTrue();
     }
 
     @Test
@@ -189,7 +195,7 @@ class ProductCatalogTest {
     private static List<ProductCardResponse> cards(int count) {
         List<ProductCardResponse> cards = new ArrayList<>();
         for (int id = count; id > 0; id--) {
-            cards.add(new ProductCardResponse(id, "", "", 1, "", false, false));
+            cards.add(new ProductCardResponse(id, "", "", 1, "", false, null));
         }
         return cards;
     }

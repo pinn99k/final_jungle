@@ -9,8 +9,8 @@ export type ProductSummary = {
   /** 상품을 파는 기업. */
   companyNickname: string;
   soldOut: boolean;
-  /** 지금 방송 중인 방송에 담겨 있는지. */
-  onAir: boolean;
+  /** 이 상품이 나오는 방송 중인 방송. 없으면 null. */
+  broadcastId: number | null;
 };
 
 /** nextBefore는 이어서 읽을 때 보낼 번호. 더 없으면 null. */
@@ -26,7 +26,7 @@ export const fetchProducts = (before: number | null) =>
   );
 
 /** 상품 상세. 소재, 세탁 방법, 사이즈표는 기업이 적지 않았으면 null. */
-export type ProductDetail = Omit<ProductSummary, "onAir"> & {
+export type ProductDetail = Omit<ProductSummary, "broadcastId"> & {
   material: string | null;
   care: string | null;
   sizeGuide: string | null;

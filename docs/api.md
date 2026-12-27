@@ -235,12 +235,13 @@
 ```json
 {
   "products": [{"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "companyNickname": "겨울옷집",
-                "soldOut": false, "onAir": true}],
+                "soldOut": false, "broadcastId": 1}],
   "nextBefore": 2
 }
 ```
 - 최근에 올린 상품부터 30개씩 온다. 더 없으면 `nextBefore`가 `null`이다
-- `soldOut`은 모든 옵션의 재고가 없다는 뜻이고, `onAir`는 방송 중인 방송에 담겨 있다는 뜻이다. 품절이어도 목록에 나온다
+- `soldOut`은 모든 옵션의 재고가 없다는 뜻이다. 품절이어도 목록에 나온다
+- `broadcastId`는 그 상품이 나오는 방송 중인 방송이다. 여럿이면 가장 최근에 켠 것이고, 없으면 `null`이다
 - 실패: 400 `before`가 숫자가 아닐 때
 
 ### GET /api/products/{id} : 상품 상세 (R-106, R-204) · 됨

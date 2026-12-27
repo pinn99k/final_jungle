@@ -1,5 +1,5 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { productsQuery } from "../api/queries";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { liveBroadcastsQuery, productsQuery } from "../api/queries";
 import { Button, Notice } from "../ui/parts";
 import { ProductCard } from "./ProductCard";
 
@@ -15,6 +15,11 @@ export function ProductList() {
     isFetchNextPageError,
   } = useInfiniteQuery(productsQuery);
   const products = data?.pages.flatMap((page) => page.products);
+  // 상품 목록은 잠시 묵혀 두므로 그사이 끝난 방송이 남아 있다. 바로 위의 '방송 중'이 새로 읽는 목록에 맞춘다.
+  const { data: live } = useQuery(liveBroadcastsQuery);
+  const isOnAir = (broadcastId: number | null) =>
+    broadcastId !== null &&
+    (!live || live.some((broadcast) => broadcast.id === broadcastId));
 
   return (
     <section aria-labelledby="all-products" className="mt-10 md:mt-16">
@@ -34,7 +39,7 @@ export function ProductList() {
             <li key={product.id}>
               <ProductCard
                 product={product}
-                onAir={product.onAir}
+                onAir={isOnAir(product.broadcastId)}
                 to={`/products/${product.id}`}
                 seller={product.companyNickname}
               />
@@ -48,6 +53,7 @@ export function ProductList() {
             tone="plain"
             onClick={() => fetchNextPage()}
             disabled={isFetchingNextPage}
+            className="min-w-36"
           >
             {isFetchingNextPage ? "불러오는 중" : "상품 더 보기"}
           </Button>

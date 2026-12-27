@@ -5,6 +5,8 @@ import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
 import { LinkButton, Notice } from "../ui/parts";
 
+const CHECK_MS = 10_000;
+
 /** 상품 상세. 로그인하지 않아도 본다. */
 export function ProductPage({ id }: { id: number }) {
   const {
@@ -13,8 +15,12 @@ export function ProductPage({ id }: { id: number }) {
     refetch,
   } = useQuery({
     ...productQuery(id),
+    // 끝난 방송으로 들어가지 않게, 방송 중이면 열어 둔 동안 다시 읽는다.
+    refetchInterval: ({ state }) =>
+      state.data?.broadcasts.length ? CHECK_MS : false,
     // 다른 창에 있다가 돌아오면 그사이 켜지거나 끝난 방송을 맞춘다.
     refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
 
   if (!product) {
@@ -40,14 +46,20 @@ export function ProductPage({ id }: { id: number }) {
           {won(price)}
         </p>
         <Badges onAir={broadcasts.length > 0} soldOut={soldOut} />
-        <Broadcasts broadcasts={broadcasts} />
+        <Broadcasts broadcasts={broadcasts} outdated={error !== null} />
         <Facts product={product} />
       </div>
     </article>
   );
 }
 
-function Broadcasts({ broadcasts }: Pick<ProductDetail, "broadcasts">) {
+function Broadcasts({
+  broadcasts,
+  outdated,
+}: Pick<ProductDetail, "broadcasts"> & {
+  /** 새로 읽지 못해 방송이 이미 끝났을 수 있다. */
+  outdated: boolean;
+}) {
   return (
     <section
       aria-labelledby="product-broadcasts"
@@ -56,6 +68,11 @@ function Broadcasts({ broadcasts }: Pick<ProductDetail, "broadcasts">) {
       <h2 id="product-broadcasts" className="mb-3 text-title-16 font-bold">
         이 상품이 나오는 방송
       </h2>
+      {outdated && (
+        <p role="status" className="mb-3 text-body-14 text-warning">
+          새로 불러오지 못했어요. 방송이 끝났을 수 있어요.
+        </p>
+      )}
       {broadcasts.length === 0 ? (
         <p className="text-body-14 text-gray-500">
           지금은 이 상품이 나오는 방송이 없어요.
@@ -91,7 +108,7 @@ function Facts({ product }: { product: ProductDetail }) {
   const facts = [
     ["소재", product.material],
     ["세탁 방법", product.care],
-    ["사이즈", product.sizeGuide],
+    ["사이즈표", product.sizeGuide],
   ].filter(([, value]) => value);
   if (facts.length === 0) return null;
 
