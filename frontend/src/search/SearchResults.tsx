@@ -106,7 +106,11 @@ function summary(
   playing: boolean,
   isOnAir: (id: number) => boolean,
 ) {
-  if (live && !playing) return "맞는 방송이 방금 끝났어요.";
+  if (live && !playing) {
+    return match === "SIMILAR"
+      ? "비슷한 방송이 방금 끝났어요."
+      : "맞는 방송이 방금 끝났어요.";
+  }
   const onAir = products.filter((product) => isLive(product, isOnAir));
   if (match === "SIMILAR") {
     if (playing) return "똑같은 것은 없어서 비슷한 방송을 보여 드려요.";

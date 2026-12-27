@@ -77,6 +77,10 @@ class SearchService {
 
     private Front front(Front read, List<Long> kinds) {
         List<String> same = vocabulary.sameKind(read.same().getFirst());
+        if (same.isEmpty()) {
+            // 문장을 읽은 뒤에 그 말을 사전에서 껐다.
+            same = read.same();
+        }
         return new Front(same, vocabulary.longerKinds(same, kinds));
     }
 

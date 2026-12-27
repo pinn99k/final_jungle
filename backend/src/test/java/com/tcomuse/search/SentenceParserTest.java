@@ -57,10 +57,23 @@ class SentenceParserTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("T-65 띄어 쓴 다음 낱말을 가운데서 끊지 않는다")
-    @CsvSource({"라운드 티셔츠, 티셔츠", "검은 라운드 티셔츠, 티셔츠", "롱 패딩, 패딩", "롱 패딩을, 패딩", "노트 북 가방, 가방"})
-    void keepsNextToken(String sentence, String kind) {
-        assertThat(names(read(sentence).kinds())).isEqualTo(split(kind));
+    @DisplayName("T-65 띄어 쓴 다음 낱말을 가운데서 끊지 않고, 띄어 쓴 한 낱말은 이어 읽는다")
+    @CsvSource({
+        "라운드 티셔츠, 티셔츠, '', '', 라운드",
+        "검은 라운드 티셔츠, 티셔츠, '', '', 라운드",
+        "롱 패딩, 패딩, 롱패딩, '', ''",
+        "롱 패딩을, 패딩, 롱패딩, '', ''",
+        "롱 패딩인데요, 패딩, 롱패딩, '', ''",
+        "노트 북 가방, 가방, '', 노트북, ''",
+        "노트 북가방, 가방, '', 노트북, ''"
+    })
+    void keepsNextToken(String sentence, String kind, String narrow, String front, String unknown) {
+        Understood read = read(sentence);
+
+        assertThat(names(read.kinds())).isEqualTo(split(kind));
+        assertThat(read.narrow()).isEqualTo(split(narrow));
+        assertThat(fronts(read)).isEqualTo(split(front));
+        assertThat(read.unknown()).isEqualTo(split(unknown));
     }
 
     @Test
@@ -69,7 +82,7 @@ class SentenceParserTest {
         assertThat(read("두껍지 않은패딩").not().tags()).isEqualTo(read("두껍지 않은 패딩").not().tags());
         assertThat(read("두껍지 않은패딩").unknown()).isEmpty();
         assertThat(read("방수 되는신발").tags()).containsExactly("방수");
-        assertThat(read("롱 패딩이요").narrow()).isEqualTo(read("롱패딩").narrow()).isNotEmpty();
+        assertThat(read("비 오는 날에도 신을 장화").tags()).containsExactly("방수");
     }
 
     @Test
@@ -86,6 +99,10 @@ class SentenceParserTest {
         Understood shirt = read("흰색 아니고 검은색 셔츠");
         assertThat(shirt.colors()).containsExactly("검은색");
         assertThat(shirt.not().colors()).containsExactly("흰색");
+
+        Understood knit = read("검은색 세탁기 안 되는 니트");
+        assertThat(knit.colors()).containsExactly("검은색");
+        assertThat(names(knit.kinds())).containsExactly("니트");
 
         Understood bag = read("방수 안 되는 에코백");
         assertThat(bag.tags()).isEmpty();
@@ -180,9 +197,26 @@ class SentenceParserTest {
         Understood read = read(sentence);
 
         assertThat(names(read.kinds())).containsExactly(kind);
-        assertThat(read.fronts().stream().map(each -> each.same().getFirst()).toList())
-                .isEqualTo(split(front));
+        assertThat(fronts(read)).isEqualTo(split(front));
         assertThat(read.unknown()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-86 떨어뜨리거나 나란히 적은 말은 순서에만 쓰고, 넓게 다시 말한 것은 쓰지 않는다")
+    void keepsOtherKindsAsHints() {
+        assertThat(read("니트에 어울리는 셔츠").hints()).containsExactly("니트");
+        assertThat(read("니트, 가디건").hints()).containsExactly("니트");
+        assertThat(read("신발 운동화").hints()).isEmpty();
+        assertThat(read("운동화 신발").hints()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-86 뒤의 말이 앞말의 뜻을 모두 품을 때만 넓게 다시 말한 것으로 본다")
+    void keepsHeadWhenMeaningsOnlyOverlap() {
+        Understood read = read("쿠션 화장품");
+
+        assertThat(read.kinds()).isEqualTo(read("화장품").kinds());
+        assertThat(fronts(read)).containsExactly("쿠션");
     }
 
     @Test
@@ -230,6 +264,10 @@ class SentenceParserTest {
 
     private Understood read(String sentence) {
         return SentenceParser.parse(sentence, vocabulary::find);
+    }
+
+    private static List<String> fronts(Understood read) {
+        return read.fronts().stream().map(front -> front.same().getFirst()).toList();
     }
 
     private List<String> names(List<Long> kindIds) {

@@ -221,14 +221,21 @@ class SearchTest {
     @Test
     @DisplayName("T-86 앞말이 태그에 다른 말과 붙어 있어도 맞고, 넓은 말을 덧붙이면 앞의 종류만 맞다")
     void findsFrontWordInTagsAndIgnoresWiderWord() {
+        Product plain = fixtures.searchable("파우치", null, 1_000, 1);
+        Broadcast broadcast = fixtures.liveBroadcast(Instant.now(), plain);
+        JsonNode similar = search("태블릿 파우치");
+        assertThat(similar.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(similar.at("/products/0/broadcastId").asLong()).isEqualTo(broadcast.getId());
+
         Product tagged = fixtures.searchable("파우치", null, 1_000, 1, "태블릿수납");
-        fixtures.liveBroadcast(Instant.now(), tagged);
+        fixtures.liveBroadcast(Instant.now().minusSeconds(900), tagged);
         assertThat(search("태블릿 파우치").at("/live/product/id").asLong()).isEqualTo(tagged.id());
 
         Product shoes = fixtures.searchable("장화", null, 1_000, 1);
-        fixtures.liveBroadcast(Instant.now(), fixtures.searchable("샌들", null, 1_000, 1));
+        Product sandals = fixtures.searchable("샌들", null, 1_000, 1);
+        fixtures.liveBroadcast(Instant.now(), sandals);
         JsonNode found = search("장화 신발");
-        assertThat(ids(found)).contains(shoes.id());
+        assertThat(ids(found)).contains(shoes.id()).doesNotContain(sandals.id());
         assertThat(found.path("live").isNull()).isTrue();
     }
 
@@ -266,6 +273,21 @@ class SearchTest {
 
         named(other, "티셔츠 말고 셔츠 잠옷");
         assertThat(search("셔츠 잠옷").at("/live/product/id").asLong()).isEqualTo(other.id());
+    }
+
+    @Test
+    @DisplayName("T-86 앞말은 이름의 낱말에서 시작하거나 한 낱말 안에 있어야 한다")
+    void ignoresFrontWordAcrossNameWords() {
+        Product product = fixtures.searchable("앞치마", null, 1_000, 1);
+        named(product, "미니 트위드 앞치마 3pcs");
+        assertThat(search("니트 앞치마").path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(search("컴퓨터 앞치마").path("match").asText()).isEqualTo("SIMILAR");
+        for (String name : List.of("폭신한니트앞치마", "니트 앞치마", "겨울 니트앞치마")) {
+            named(product, name);
+            assertThat(search("니트 앞치마").path("match").asText()).as(name).isEqualTo("EXACT");
+        }
+        named(product, "사무실 PC 앞치마");
+        assertThat(search("컴퓨터 앞치마").path("match").asText()).isEqualTo("EXACT");
     }
 
     @Test

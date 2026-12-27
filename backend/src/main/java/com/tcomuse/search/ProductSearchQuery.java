@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -264,42 +265,69 @@ class ProductSearchQuery {
             return any.isEmpty() ? "TRUE" : "(" + String.join(" OR ", any) + ")";
         }
 
-        /** 앞말마다 뜻이 같은 말 하나는 이름이나 태그에 있어야 한다. 태그는 "노트북수납"처럼 다른 말과 붙어 있어도 된다. */
+        /**
+         * 앞말마다 뜻이 같은 말 하나는 이름이나 태그에 있어야 한다. 태그는 "노트북수납"처럼 다른 말과 붙어 있어도 된다.
+         *
+         * <p>붙여 쓴 글자로 먼저 고르고, 든 상품만 두 가지를 다시 본다. "티셔츠"의 "셔츠"는 지우고도 남아야 하고, "미니 트위드"의 "니트"처럼 낱말 가운데서
+         * 다음 낱말로 이어진 것은 세지 않는다.
+         */
         private String front(int number, Front front) {
-            String same = "front" + number + "_";
-            String longer = "longer" + number + "_";
+            String prefix = "front" + number + "_";
             // 이름과 태그를 따로 견주면 5만 개짜리 종류에서 두 배 가까이 걸린다.
-            String text = "replace(lower(p.name), ' ', '') || ' ' || array_to_string(p.tags, ' ')";
-            String left = text;
+            String joined =
+                    "lower(replace(p.name, ' ', '') || ' ' || array_to_string(p.tags, ' '))";
+            String left = joined;
             for (int i = 0; i < front.longer().size(); i++) {
-                left = "replace(%s, :%s, ' ')".formatted(left, longer + i);
-                params.put(longer + i, front.longer().get(i));
+                String param = prefix + "longer" + i;
+                left = "replace(%s, :%s, ' ')".formatted(left, param);
+                params.put(param, front.longer().get(i));
             }
-            List<String> inText = new ArrayList<>();
-            List<String> inLeft = new ArrayList<>();
             List<String> any = new ArrayList<>();
+            List<String> inJoined = new ArrayList<>();
+            List<String> inLeft = new ArrayList<>();
+            List<String> patterns = new ArrayList<>();
             for (int i = 0; i < front.same().size(); i++) {
                 String word = front.same().get(i);
-                params.put(same + i, word);
+                String param = prefix + i;
+                params.put(param, word);
                 if (word.length() == 1) {
-                    any.add("(p.name_words || p.tags) @> ARRAY[:%s]::text[]".formatted(same + i));
+                    any.add("(p.name_words || p.tags) @> ARRAY[:%s]::text[]".formatted(param));
                 } else {
-                    inText.add("strpos(%s, :%s) > 0".formatted(text, same + i));
-                    inLeft.add("strpos(rest.text, :%s) > 0".formatted(same + i));
+                    inJoined.add("strpos(%s, :%s) > 0".formatted(joined, param));
+                    inLeft.add("strpos(rest.text, :%s) > 0".formatted(param));
+                    patterns.add(pattern(word));
                 }
             }
-            if (!inText.isEmpty() && front.longer().isEmpty()) {
-                any.addAll(inText);
-            } else if (!inText.isEmpty()) {
-                // 앞말이 든 상품만 헷갈리는 말을 지우고 다시 본다.
+            if (!inJoined.isEmpty()) {
+                params.put(prefix + "pattern", String.join("|", patterns));
                 any.add(
-                        "CASE WHEN %s THEN (SELECT %s FROM (SELECT %s AS text) AS rest) ELSE FALSE END"
+                        """
+                        CASE WHEN %s THEN
+                            lower(p.name || ' ' || array_to_string(p.tags, ' ')) ~ :%spattern
+                            AND (SELECT %s FROM (SELECT %s AS text) AS rest)
+                        ELSE FALSE END\
+                        """
                                 .formatted(
-                                        String.join(" OR ", inText),
+                                        String.join(" OR ", inJoined),
+                                        prefix,
                                         String.join(" OR ", inLeft),
                                         left));
             }
             return "(" + String.join(" OR ", any) + ")";
+        }
+
+        /** 띄어 쓴 이름에서 그 말을 찾는 정규식. 사전의 말은 글자와 숫자, 점으로만 되어 있다. */
+        private static String pattern(String word) {
+            String plain = word.replace(".", "\\.");
+            if (word.matches("[a-z0-9.]+")) {
+                // "3pcs"는 pc가 아니다.
+                return "(?<![a-z0-9])" + plain + "(?![a-z0-9])";
+            }
+            String spaced =
+                    word.chars()
+                            .mapToObj(letter -> letter == '.' ? "\\." : Character.toString(letter))
+                            .collect(Collectors.joining("\\s*"));
+            return plain + "|(?<!\\S)" + spaced;
         }
 
         private List<String> each(String name, List<String> words) {

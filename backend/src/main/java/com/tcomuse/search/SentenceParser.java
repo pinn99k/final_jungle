@@ -35,7 +35,7 @@ final class SentenceParser {
             words("말고 빼고 빼 제외 제외하고 제외한 아닌 아니고 아니라 없는 없이 않은 않고 않게 싫어 싫고 싫은" + " 말고는 빼고는 안되는 안돼는");
 
     // "모자 없는 검은 패딩"처럼 바로 앞의 것만 없다는 말이다. "겨울용 모자 없는"의 "겨울용"은 모자를 꾸미지 않는다.
-    private static final Set<String> WITHOUT = words("없는 없이");
+    private static final Set<String> WITHOUT = words("없는 없이 안되는 안돼는");
 
     // 여기서 말이 한 번 끊긴다. "검은 거 찾는데 패딩 말고"의 "검은"은 패딩을 꾸미지 않는다.
     private static final Set<String> CLAUSE_ENDS =
@@ -412,9 +412,10 @@ final class SentenceParser {
             }
             if (piece.includes(pieces.get(head))) {
                 // "신발 운동화"는 운동화다.
+                wider.add(i);
                 continue;
             }
-            if (fronts.isEmpty() && pieces.get(head).covers(piece)) {
+            if (fronts.isEmpty() && pieces.get(head).includes(piece)) {
                 wider.add(head);
                 head = i;
             } else {
