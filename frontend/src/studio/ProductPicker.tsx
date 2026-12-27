@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Link } from "react-router";
 import type { MyProduct } from "../api/products";
 import { won } from "../ui/format";
@@ -21,11 +21,37 @@ export function ProductPicker({ products, picked, onChange }: Props) {
   );
   const rest = products.filter(({ id }) => !picked.includes(id));
 
-  const moveUp = (index: number) => {
-    const next = [...picked];
-    [next[index - 1], next[index]] = [next[index], next[index - 1]];
+  const area = useRef<HTMLDivElement>(null);
+  const focusNext = useRef<string[]>([]);
+
+  // 누른 버튼이 사라지거나 막히면 키보드로 쓰는 사람이 처음부터 다시 찾아와야 한다. 이어서 누를 버튼으로 옮긴다.
+  useEffect(() => {
+    for (const name of focusNext.current) {
+      const button = area.current?.querySelector<HTMLButtonElement>(
+        `[data-focus="${name}"]:enabled`,
+      );
+      if (button) {
+        button.focus();
+        break;
+      }
+    }
+    focusNext.current = [];
+  }, [picked]);
+
+  const change = (next: number[], ...focus: string[]) => {
+    focusNext.current = focus;
     onChange(next);
   };
+  const swap = (upper: number, ...focus: string[]) => {
+    const next = [...picked];
+    [next[upper], next[upper + 1]] = [next[upper + 1], next[upper]];
+    change(next, ...focus);
+  };
+  /** 지워질 줄의 다음 줄, 없으면 앞줄. */
+  const beside = (list: MyProduct[], index: number, action: string) =>
+    [list[index + 1], list[index - 1]].flatMap((product) =>
+      product ? [`${action}-${product.id}`] : [],
+    );
 
   if (products.length === 0) {
     return (
@@ -41,7 +67,7 @@ export function ProductPicker({ products, picked, onChange }: Props) {
     );
   }
   return (
-    <>
+    <div ref={area}>
       <ol className={LIST}>
         {chosen.map((product, index) => (
           <Row key={product.id} product={product} order={index + 1}>
@@ -49,7 +75,10 @@ export function ProductPicker({ products, picked, onChange }: Props) {
               tone="plain"
               disabled={index === 0}
               aria-label={`${product.name} 위로`}
-              onClick={() => moveUp(index)}
+              data-focus={`up-${product.id}`}
+              onClick={() =>
+                swap(index - 1, `up-${product.id}`, `down-${product.id}`)
+              }
             >
               위로
             </Button>
@@ -57,14 +86,24 @@ export function ProductPicker({ products, picked, onChange }: Props) {
               tone="plain"
               disabled={index === chosen.length - 1}
               aria-label={`${product.name} 아래로`}
-              onClick={() => moveUp(index + 1)}
+              data-focus={`down-${product.id}`}
+              onClick={() =>
+                swap(index, `down-${product.id}`, `up-${product.id}`)
+              }
             >
               아래로
             </Button>
             <Button
               tone="plain"
               aria-label={`${product.name} 빼기`}
-              onClick={() => onChange(picked.filter((id) => id !== product.id))}
+              data-focus={`remove-${product.id}`}
+              onClick={() =>
+                change(
+                  picked.filter((id) => id !== product.id),
+                  ...beside(chosen, index, "remove"),
+                  `add-${product.id}`,
+                )
+              }
             >
               빼기
             </Button>
@@ -77,12 +116,19 @@ export function ProductPicker({ products, picked, onChange }: Props) {
             담을 수 있는 상품
           </p>
           <ul className={LIST}>
-            {rest.map((product) => (
+            {rest.map((product, index) => (
               <Row key={product.id} product={product}>
                 <Button
                   tone="plain"
                   aria-label={`${product.name} 담기`}
-                  onClick={() => onChange([...picked, product.id])}
+                  data-focus={`add-${product.id}`}
+                  onClick={() =>
+                    change(
+                      [...picked, product.id],
+                      ...beside(rest, index, "add"),
+                      `remove-${product.id}`,
+                    )
+                  }
                 >
                   담기
                 </Button>
@@ -91,7 +137,7 @@ export function ProductPicker({ products, picked, onChange }: Props) {
           </ul>
         </>
       )}
-    </>
+    </div>
   );
 }
 

@@ -19,7 +19,11 @@ export function LoginPage() {
     setError(undefined);
     login(email, password).then(
       // 로그인하기 전에 읽은 것이 남지 않도록 보던 화면을 처음부터 연다.
-      () => location.replace(typeof from === "string" ? from : "/"),
+      // 우리 주소를 앞에 붙인다. 보던 주소가 `//다른곳`이면 브라우저가 다른 사이트로 읽는다.
+      () =>
+        location.replace(
+          location.origin + (typeof from === "string" ? from : "/"),
+        ),
       (failure: ApiError) => {
         setError(failure);
         setSending(false);
