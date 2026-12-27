@@ -4,8 +4,9 @@ import { Link, useNavigate } from "react-router";
 import { searchQuery } from "../api/queries";
 import { LONGEST_SENTENCE } from "../api/search";
 import { SearchIcon } from "../ui/icons";
-import { Button, FOCUS } from "../ui/parts";
+import { FOCUS } from "../ui/parts";
 import { searchPath } from "./searchPath";
+import { useSentence } from "./useSentence";
 
 const EXAMPLES = [
   "너무 두껍지 않은 검은 패딩",
@@ -13,8 +14,16 @@ const EXAMPLES = [
   "15만원 아래 코트",
 ];
 
-/** 문장으로 찾는 칸. 찾은 뒤에도 문장이 남아 있어 고쳐서 다시 찾을 수 있다. */
-export function SearchBox({ sentence }: { sentence: string }) {
+/** 예시는 칸이나 예시에 초점이 있는 동안만 펼쳐진다. */
+function close() {
+  if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
+}
+
+/** 상단 바의 문장으로 찾는 칸. 찾은 뒤에도 문장이 남아 있어 고쳐서 다시 찾을 수 있다. */
+export function SearchBox({ className = "" }: { className?: string }) {
+  const sentence = useSentence();
   const navigate = useNavigate();
   const queries = useQueryClient();
 
@@ -28,24 +37,24 @@ export function SearchBox({ sentence }: { sentence: string }) {
     } else {
       navigate(searchPath(next));
     }
+    close();
   };
 
   return (
-    <search className="mb-7 flex flex-col gap-3 md:mb-9 lg:flex-row lg:items-center lg:gap-4">
-      <h1 className="sr-only">
-        <label htmlFor="sentence">어떤 상품을 찾으세요?</label>
-      </h1>
+    <search
+      onKeyDown={(event) => event.key === "Escape" && close()}
+      className={`group relative ${className}`}
+    >
       <form
         onSubmit={submit}
-        className="flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-full border-2 border-brand-600 bg-white pr-2 pl-4 md:gap-3 md:pl-5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-600"
+        className="flex items-center rounded-full border-2 border-brand-600 bg-white pl-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-600"
       >
-        <SearchIcon className="size-5 shrink-0 text-brand-600" />
         {/* 뒤로 가면 앞 문장이 다시 보이게 문장마다 새 칸으로 그린다. */}
         <input
           key={sentence}
-          id="sentence"
           name="q"
           type="search"
+          aria-label="어떤 상품을 찾으세요?"
           enterKeyHint="search"
           autoComplete="off"
           required
@@ -54,31 +63,36 @@ export function SearchBox({ sentence }: { sentence: string }) {
           placeholder="원하는 상품을 말하듯 적어 보세요"
           className="min-h-11 w-full min-w-0 bg-transparent text-base outline-none placeholder:text-gray-500"
         />
-        <Button
+        <button
           type="submit"
-          tone={sentence ? "plain" : "primary"}
-          className="shrink-0 rounded-full! px-4! md:px-6!"
+          aria-label="찾기"
+          className={`flex size-11 shrink-0 items-center justify-center rounded-full text-brand-600 ${FOCUS}`}
         >
-          찾기
-        </Button>
+          <SearchIcon />
+        </button>
       </form>
-      {!sentence && (
-        <ul
-          aria-label="이렇게 찾아보세요"
-          className="-mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:-m-1 md:p-1"
-        >
+      <div
+        // 누르는 순간 칸에서 벗어나 닫히면 예시가 눌리지 않는다.
+        onMouseDown={(event) => event.preventDefault()}
+        className="absolute inset-x-0 top-full mt-2 hidden rounded-xl bg-white p-2 shadow-float group-focus-within:block"
+      >
+        <p className="px-3 py-2 text-caption-13 text-gray-500">
+          이렇게 찾아보세요
+        </p>
+        <ul>
           {EXAMPLES.map((example) => (
-            <li key={example} className="shrink-0">
+            <li key={example}>
               <Link
                 to={searchPath(example)}
-                className={`inline-flex min-h-11 items-center rounded-full bg-gray-100 px-4 text-body-14 hover:bg-gray-200 ${FOCUS}`}
+                onClick={close}
+                className={`flex min-h-11 items-center rounded-lg px-3 text-body-15 hover:bg-gray-100 ${FOCUS}`}
               >
                 {example}
               </Link>
             </li>
           ))}
         </ul>
-      )}
+      </div>
     </search>
   );
 }

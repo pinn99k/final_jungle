@@ -1,20 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { LiveBroadcast } from "../api/broadcasts";
 import { liveBroadcastsQuery } from "../api/queries";
-import { won } from "../ui/format";
 import { Badges } from "../ui/Badges";
-import { NextIcon, PrevIcon } from "../ui/icons";
+import { won } from "../ui/format";
 import { FOCUS, Notice } from "../ui/parts";
 import { Categories } from "./Categories";
 
 const REFRESH_MS = 10_000;
 const CATEGORY = "category";
-/** 카드가 없을 때도 카드만큼 차지하는 자리. */
-const PLACE = "flex min-h-90 items-center justify-center md:min-h-105";
+/** 방송이 몇 개든, 불러오는 중이든 같은 높이다. 달라지면 아래의 것이 밀린다. */
+const PLACE = "h-116 lg:h-105";
 
-/** 방송 중인 방송 목록. 새로 켠 방송이 나타나고 끝난 방송이 빠지도록 열어 둔 동안 다시 읽는다. */
+/** 첫 화면 맨 위의 방송 자리와 카테고리. 새로 켠 방송이 나타나고 끝난 방송이 빠지도록 열어 둔 동안 다시 읽는다. */
 export function LiveBroadcasts() {
   const {
     data: broadcasts,
@@ -39,220 +38,185 @@ export function LiveBroadcasts() {
 
   return (
     <section aria-labelledby="live-broadcasts">
-      <div className="md:mb-4 md:flex md:items-center md:justify-between md:gap-6">
-        <div className="mb-3 flex min-w-0 items-baseline gap-3 md:mb-0">
-          <h2
-            id="live-broadcasts"
-            className="shrink-0 text-heading-20 font-bold md:text-heading-24"
-          >
-            방송 중
-          </h2>
-          {/* 줄을 따로 두면 아래가 밀린다. */}
-          {broadcasts && error && (
-            <p role="status" className="truncate text-caption-13 text-warning">
-              새로 불러오지 못했어요. 잠시 뒤 다시 해 볼게요
-            </p>
+      <h2 id="live-broadcasts" className="sr-only">
+        방송 중
+      </h2>
+      {broadcasts ? (
+        <Stage
+          broadcasts={broadcasts}
+          category={category}
+          outdated={error !== null}
+        />
+      ) : (
+        <Empty>
+          {error ? (
+            <Notice onRetry={refetch}>{error.message}</Notice>
+          ) : (
+            <p role="status">불러오는 중</p>
           )}
-        </div>
-        {broadcasts ? (
-          <Categories
-            broadcasts={broadcasts}
-            selected={category}
-            onSelect={select}
-          />
-        ) : (
-          <div className="mb-4 h-11 md:mb-0" />
-        )}
-      </div>
-      {broadcasts && <List broadcasts={broadcasts} category={category} />}
-      {!broadcasts && error && (
-        <div className={PLACE}>
-          <Notice onRetry={refetch}>{error.message}</Notice>
-        </div>
+        </Empty>
       )}
-      {/* 다 읽었을 때 아래의 상품이 밀리지 않게 카드와 같은 높이로 자리를 잡아 둔다. */}
-      {!broadcasts && !error && (
-        <p
-          role="status"
-          className={`${PLACE} rounded-xl bg-gray-100 text-body-14`}
-        >
-          불러오는 중
-        </p>
-      )}
+      <Categories selected={category} onSelect={select} />
     </section>
   );
 }
 
-function List({
+function Empty({ children }: { children: ReactNode }) {
+  return (
+    <div
+      className={`${PLACE} flex items-center justify-center rounded-xl bg-gray-100 text-body-14`}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** 하나를 크게, 나머지는 옆(휴대폰은 아래)의 목록으로 보인다. */
+function Stage({
   broadcasts,
   category,
+  outdated,
 }: {
   broadcasts: LiveBroadcast[];
   category: string | null;
+  /** 새로 읽지 못해 이미 끝난 방송이 있을 수 있다. */
+  outdated: boolean;
 }) {
+  const [bigId, setBigId] = useState<number>();
   const shown = broadcasts.filter(
     ({ categories }) => category === null || categories.includes(category),
   );
-  if (broadcasts.length === 0) {
-    return <Notice>지금 방송 중인 방송이 없어요.</Notice>;
-  }
   if (shown.length === 0) {
     return (
-      <div className={PLACE}>
+      <Empty>
         <Notice>
-          {/* 고른 이름은 주소에서 오므로 아주 길 수도 있다. */}
-          <span className="wrap-anywhere">
-            {`지금 '${category}' 방송이 없어요. '전체'를 누르면 다른 방송이 보여요.`}
-          </span>
+          {category === null ? (
+            "지금 방송 중인 방송이 없어요."
+          ) : (
+            // 고른 이름은 주소에서 오므로 아주 길 수도 있다.
+            <span className="wrap-anywhere text-gray-900">
+              {`지금 '${category}' 방송이 없어요. '전체'를 누르면 다른 방송이 보여요.`}
+            </span>
+          )}
         </Notice>
-      </div>
+      </Empty>
     );
   }
-  // 카테고리를 바꾸면 처음부터 보이게 새로 그린다.
-  return <Row key={category} broadcasts={shown} />;
-}
-
-/** 하나면 폭을 다 쓰고, 둘이면 반씩, 셋부터는 옆으로 넘긴다. */
-function Row({ broadcasts }: { broadcasts: LiveBroadcast[] }) {
-  const row = useRef<HTMLUListElement>(null);
-  const [edge, setEdge] = useState<"start" | "end" | null>("start");
-  const findEdge = () => {
-    if (!row.current) return;
-    const { scrollLeft, clientWidth, scrollWidth } = row.current;
-    if (scrollLeft < 8) setEdge("start");
-    else setEdge(scrollLeft + clientWidth > scrollWidth - 8 ? "end" : null);
-  };
-  // 넘기지 않아도 새 방송이 켜지거나 끝나면 끝의 자리가 달라진다.
-  useLayoutEffect(findEdge, [broadcasts.length]);
-  const move = (way: number) =>
-    row.current?.scrollBy({ left: way * 384, behavior: "smooth" });
+  // 보는 사이에 새 방송이 켜져도, 누르려던 큰 방송은 끝날 때까지 바꾸지 않는다.
+  const big = shown.find(({ id }) => id === bigId) ?? shown[0];
+  if (big.id !== bigId) setBigId(big.id);
+  const others = shown.filter(({ id }) => id !== big.id);
   return (
-    <div className="relative">
-      <ul
-        ref={row}
-        // 안팎의 4px은 키보드로 골랐을 때의 테두리가 잘리지 않게 둔 자리다.
-        onScroll={findEdge}
-        className="-mx-4 -my-1 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:-mx-1 md:scroll-px-1 md:gap-4 md:px-1"
-      >
-        {broadcasts.map((broadcast) => (
-          <li
-            key={broadcast.id}
-            className="min-w-0 flex-[1_0_17.5rem] snap-start md:flex-[1_0_calc((100%-2rem)/3)]"
-          >
-            <Card broadcast={broadcast} isOnly={broadcasts.length === 1} />
-          </li>
-        ))}
-      </ul>
-      {broadcasts.length > 3 && (
-        <>
-          <Arrow
-            side="-left-5"
-            label="앞 방송"
-            isEnd={edge === "start"}
-            onClick={() => move(-1)}
-          >
-            <PrevIcon />
-          </Arrow>
-          <Arrow
-            side="-right-5"
-            label="다음 방송"
-            isEnd={edge === "end"}
-            onClick={() => move(1)}
-          >
-            <NextIcon />
-          </Arrow>
-        </>
+    <div
+      className={`${PLACE} relative flex flex-col gap-3 lg:flex-row lg:gap-4`}
+    >
+      <BigCard broadcast={big} />
+      {outdated && (
+        <p
+          role="status"
+          className="absolute top-16 left-4 rounded-sm bg-black/70 px-2 text-caption-12 leading-6 text-white md:left-6"
+        >
+          새로 불러오지 못했어요
+        </p>
+      )}
+      {others.length > 0 && (
+        <Others broadcasts={others} total={shown.length} key={category} />
       )}
     </div>
   );
 }
 
-/** 더 넘길 것이 없으면 숨긴다. 없애면 키보드로 누르던 사람이 자리를 잃으므로 고른 동안은 보인다. */
-function Arrow({
-  side,
-  label,
-  isEnd,
-  onClick,
-  children,
-}: {
-  side: string;
-  label: string;
-  isEnd: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      aria-disabled={isEnd}
-      onClick={onClick}
-      className={`absolute top-1/2 hidden size-11 -translate-y-1/2 items-center justify-center rounded-full bg-white shadow-float md:flex ${isEnd ? "pointer-events-none opacity-0 focus-visible:opacity-100" : ""} ${side} ${FOCUS}`}
-    >
-      {children}
-    </button>
-  );
-}
-
-/**
- * isOnly는 방송이 하나뿐일 때다. 컴퓨터에서는 카드가 아주 넓어져 정사각 사진이 반 넘게 잘리므로, 사진은 오른쪽 절반에
- * 두고 글자는 왼쪽에 둔다.
- */
-function Card({
-  broadcast,
-  isOnly,
-}: {
-  broadcast: LiveBroadcast;
-  isOnly: boolean;
-}) {
+function BigCard({ broadcast }: { broadcast: LiveBroadcast }) {
   const { id, title, hostNickname, product } = broadcast;
   return (
     <Link
       to={`/broadcasts/${id}`}
-      className={`group relative flex h-90 flex-col justify-end overflow-hidden rounded-xl text-white md:h-105 ${product && !isOnly ? "bg-gray-100" : "bg-gray-900"} ${FOCUS}`}
+      className={`group relative flex min-h-0 min-w-0 flex-1 flex-col justify-end overflow-hidden rounded-xl bg-gray-900 text-white ${FOCUS}`}
     >
       {product && (
+        // 컴퓨터에서는 자리가 넓어 정사각 사진이 많이 잘리므로 오른쪽 절반에만 둔다.
         <img
           src={product.imageUrl}
           alt=""
-          className={`absolute inset-0 size-full object-cover transition-transform duration-200 motion-safe:group-hover:scale-103 ${isOnly ? "md:left-1/2 md:w-1/2" : ""}`}
+          className="absolute inset-0 size-full object-cover transition-transform duration-200 motion-safe:group-hover:scale-103 md:left-1/2 md:w-1/2"
         />
       )}
-      {/* 사진 위의 글자가 읽히게 아래쪽만 어둡게 한다. */}
-      <span
-        className={`absolute inset-0 bg-linear-to-t from-black/80 via-black/55 via-45% to-transparent to-75% ${isOnly ? "md:hidden" : ""}`}
-      />
-      <span className="absolute top-3 left-3">
+      {/* 휴대폰에서는 글자가 사진 위에 오므로 아래쪽만 어둡게 한다. */}
+      <span className="absolute inset-0 bg-linear-to-t from-black/85 via-black/60 via-55% to-transparent to-85% md:hidden" />
+      <span className="absolute top-4 left-4 md:top-6 md:left-6">
         <Badges onAir />
       </span>
-      <span
-        className={`relative block p-4 wrap-anywhere ${isOnly ? "md:w-1/2" : ""}`}
-      >
-        <b
-          className={`line-clamp-2 text-heading-20 font-bold break-keep ${isOnly ? "md:text-heading-28" : ""}`}
-        >
+      <span className="relative block p-4 wrap-anywhere md:w-1/2 md:p-6">
+        <b className="line-clamp-2 text-heading-24 font-bold break-keep md:line-clamp-3 md:text-heading-28">
           {title}
         </b>
         <span className="mt-1 block text-body-14 text-white/85">
           {hostNickname}
         </span>
         {product && (
-          <span className="mt-3 flex max-w-90 items-center gap-3 rounded-lg bg-white p-2 pr-3 text-gray-900">
-            <img
-              src={product.imageUrl}
-              alt=""
-              className="size-12 shrink-0 rounded-md bg-gray-100 object-cover"
-            />
-            <span className="min-w-0">
-              <span className="block truncate text-caption-13">
-                {product.name}
-              </span>
-              <b className="block text-title-16 font-extrabold tabular-nums">
-                {won(product.price)}
-              </b>
-            </span>
+          <span className="mt-4 block">
+            <span className="block truncate text-body-14">{product.name}</span>
+            <b className="block text-heading-20 font-extrabold tabular-nums">
+              {won(product.price)}
+            </b>
           </span>
         )}
+        {/* 카드 전체가 링크다. 누를 수 있다는 것을 알리는 모양일 뿐이다. */}
+        <span className="mt-4 flex min-h-12 items-center justify-center rounded-lg bg-brand-600 px-6 text-body-15 font-bold md:inline-flex">
+          방송 들어가기
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+function Others({
+  broadcasts,
+  total,
+}: {
+  broadcasts: LiveBroadcast[];
+  total: number;
+}) {
+  return (
+    <div className="flex shrink-0 flex-col lg:w-90 lg:rounded-xl lg:border lg:border-gray-200">
+      <p className="hidden min-h-13 items-center gap-2 border-b border-gray-200 px-4 text-title-16 font-bold lg:flex">
+        방송 중 <span className="text-brand-600 tabular-nums">{total}</span>
+      </p>
+      <ul className="-mx-4 -my-1 flex gap-3 overflow-x-auto px-4 py-1 [scrollbar-width:none] lg:m-0 lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-0 lg:overflow-y-auto lg:p-2 lg:[scrollbar-width:thin]">
+        {broadcasts.map((broadcast) => (
+          <li key={broadcast.id} className="shrink-0 max-lg:w-70">
+            <SmallCard broadcast={broadcast} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function SmallCard({ broadcast }: { broadcast: LiveBroadcast }) {
+  const { id, title, hostNickname, product } = broadcast;
+  return (
+    <Link
+      to={`/broadcasts/${id}`}
+      className={`flex h-22 items-center gap-3 rounded-lg p-2 hover:bg-gray-100 max-lg:border max-lg:border-gray-200 ${FOCUS}`}
+    >
+      {product ? (
+        <img
+          src={product.imageUrl}
+          alt=""
+          className="size-18 shrink-0 rounded-md bg-gray-100 object-cover"
+        />
+      ) : (
+        <span className="size-18 shrink-0 rounded-md bg-gray-100" />
+      )}
+      <span className="min-w-0">
+        <b className="line-clamp-2 text-body-14 font-bold break-keep wrap-anywhere">
+          {title}
+        </b>
+        <span className="block truncate text-caption-13 text-gray-500">
+          {hostNickname}
+          {product && ` · ${won(product.price)}`}
+        </span>
       </span>
     </Link>
   );

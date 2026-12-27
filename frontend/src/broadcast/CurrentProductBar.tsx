@@ -3,6 +3,7 @@ import { BuyButton } from "../order/BuyButton";
 import type { useOrder } from "../order/useOrder";
 import { won } from "../ui/format";
 import { LinkButton } from "../ui/parts";
+import { StockLeft } from "./StockLeft";
 
 const EMPTY: Record<BroadcastStatus, string> = {
   SCHEDULED: "방송이 시작되면 소개하는 상품이 나와요",
@@ -49,9 +50,12 @@ export function CurrentProductBar({ status, product, order, onOpen }: Props) {
             지금 소개 중
           </span>
           <span className="block truncate text-body-14">{product.name}</span>
-          <b className="block text-title-16 font-extrabold tabular-nums">
-            {won(product.price)}
-          </b>
+          <span className="flex items-center gap-2">
+            <b className="text-title-16 font-extrabold tabular-nums">
+              {won(product.price)}
+            </b>
+            <StockLeft />
+          </span>
         </span>
         <span className="shrink-0 text-body-14 underline max-sm:hidden">
           상품 정보
