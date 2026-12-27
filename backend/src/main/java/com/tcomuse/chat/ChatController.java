@@ -7,6 +7,7 @@ import com.tcomuse.global.realtime.RealtimeMessage;
 import com.tcomuse.global.realtime.RealtimePublisher;
 import com.tcomuse.global.response.ApiResponse;
 import java.security.Principal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -24,11 +25,17 @@ class ChatController {
 
     private static final Logger log = LoggerFactory.getLogger(ChatController.class);
 
+    private final FloodGuard floodGuard;
     private final ChatService service;
     private final ChatBroadcaster broadcaster;
     private final RealtimePublisher publisher;
 
-    ChatController(ChatService service, ChatBroadcaster broadcaster, RealtimePublisher publisher) {
+    ChatController(
+            FloodGuard floodGuard,
+            ChatService service,
+            ChatBroadcaster broadcaster,
+            RealtimePublisher publisher) {
+        this.floodGuard = floodGuard;
         this.service = service;
         this.broadcaster = broadcaster;
         this.publisher = publisher;
@@ -39,7 +46,8 @@ class ChatController {
     /** 글도 함께 돌려준다. 끊긴 사이에 50개 넘게 올라오면, 다시 읽은 최근 글에는 내 글이 없다. */
     record Acceptance(UUID clientId, ChatResponse chat) {}
 
-    record Rejection(UUID clientId, String code) {}
+    /** 도배라서 쉬어야 할 때만 {@code retryAfterSeconds}가 있다. */
+    record Rejection(UUID clientId, String code, Long retryAfterSeconds) {}
 
     @GetMapping("/api/broadcasts/{id}/chats")
     ApiResponse<List<RecentChatResponse>> recent(
@@ -52,6 +60,14 @@ class ChatController {
     void write(@DestinationVariable long id, @Payload ChatRequest request, Principal sender) {
         // 이름표의 이름은 서버가 붙인 회원 번호다. 로그인했는지는 StompAccessInterceptor가 먼저 확인했다.
         long memberId = Long.parseLong(sender.getName());
+        // 막을 글로 DB를 쓰지 않게 가장 먼저 본다. 욕설이라 올라가지 않은 글도 센다.
+        Instant now = Instant.now();
+        Optional<FloodGuard.Rest> rest =
+                floodGuard.check(memberId, request.clientId(), request.body(), now);
+        if (rest.isPresent()) {
+            reject(id, memberId, request, rest.get().reason(), rest.get().secondsLeft(now));
+            return;
+        }
         ErrorCode failure;
         try {
             // 돌아왔으면 커밋이 끝났다.
@@ -74,9 +90,16 @@ class ChatController {
             log.error("Chat failed: broadcastId={}", id, e);
             failure = ErrorCode.INTERNAL_ERROR;
         }
+        reject(id, memberId, request, failure, null);
+    }
+
+    private void reject(
+            long id, long memberId, ChatRequest request, ErrorCode reason, Long retryAfterSeconds) {
         publisher.toMember(
                 memberId,
                 new RealtimeMessage(
-                        "CHAT_REJECTED", id, new Rejection(request.clientId(), failure.name())));
+                        "CHAT_REJECTED",
+                        id,
+                        new Rejection(request.clientId(), reason.name(), retryAfterSeconds)));
     }
 }
