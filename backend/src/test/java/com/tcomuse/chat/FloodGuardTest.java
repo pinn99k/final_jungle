@@ -2,6 +2,9 @@ package com.tcomuse.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tcomuse.chat.FloodGuard.Rest;
+import com.tcomuse.chat.FloodGuard.Warning;
+import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.support.IntegrationTest;
 import io.lettuce.core.cluster.SlotHash;
 import java.net.ServerSocket;
@@ -9,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -234,6 +238,21 @@ class FloodGuardTest {
         assertThat(says(jimin, "이제 돼요?", 7_200)).isEqualTo("CHAT_BANNED");
         assertThat(warnings(jimin, BROADCAST)).isEqualTo("7");
         assertThat(says(other, "저요!", 7_200)).isNull();
+    }
+
+    @Test
+    @DisplayName("T-166 몇 번을 넘기면 무엇이 달라지는지 경고와 함께 알린다")
+    void warnsWhatComesNext() {
+        Optional<Instant> until = Optional.of(START);
+        assertThat(new Rest(ErrorCode.CHAT_REPEATED, 1, until).warning())
+                .contains(new Warning(1, 3, 60L));
+        assertThat(new Rest(ErrorCode.CHAT_REPEATED, 3, until).warning())
+                .contains(new Warning(3, 3, 60L));
+        assertThat(new Rest(ErrorCode.CHAT_REPEATED, 4, until).warning())
+                .contains(new Warning(4, 6, null));
+        assertThat(new Rest(ErrorCode.CHAT_REPEATED, 6, until).warning())
+                .contains(new Warning(6, 6, null));
+        assertThat(new Rest(ErrorCode.CHAT_BANNED, 7, Optional.empty()).warning()).isEmpty();
     }
 
     @Test

@@ -2,8 +2,10 @@ import {
   type FC,
   type FormEvent,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
+  useState,
 } from "react";
 import { Link } from "react-router";
 import type { Broadcast, BroadcastNotice } from "../api/broadcasts";
@@ -13,7 +15,7 @@ import type { Live } from "../live/useLive";
 import { NoticeBar } from "./NoticeBar";
 import { elapsed } from "../ui/format";
 import { Button, FOCUS, Todo } from "../ui/parts";
-import { type Draft, useChat } from "./useChat";
+import { type Draft, type Warning, useChat } from "./useChat";
 
 type Props = {
   broadcast: Broadcast;
@@ -35,6 +37,10 @@ const BESIDE_CAMERA =
 const OVER_CAMERA =
   "narrow:z-10 narrow:col-start-1 narrow:row-start-2 narrow:h-[calc(var(--camera)*0.6)] narrow:self-end narrow:bg-linear-to-t narrow:from-black/60 narrow:to-transparent narrow:mask-t-from-[calc(100%-1.5rem)] narrow:pt-6 narrow:pb-2 narrow:font-semibold narrow:text-white narrow:text-shadow-outline";
 
+/** 쓰는 칸 위에 겹치는 안내. 자리를 차지하지 않아 둘레가 움직이지 않는다. */
+const ABOVE_INPUT =
+  "absolute inset-x-0 bottom-full z-10 bg-dark-panel px-4 py-2 text-body-14";
+
 const MAX_LENGTH = 200;
 const NEAR_BOTTOM_PX = 48;
 
@@ -45,7 +51,7 @@ export const ChatArea: FC<Props> = ({
   live,
   overCamera = false,
 }) => {
-  const { chats, draft, error, reload, write, submit } = useChat(
+  const { chats, draft, banned, error, reload, write, submit } = useChat(
     broadcast.id,
     live,
   );
@@ -142,6 +148,7 @@ export const ChatArea: FC<Props> = ({
       <ChatForm
         status={broadcast.status}
         draft={draft}
+        banned={banned}
         onWrite={write}
         onSubmit={() => {
           following.current = true;
@@ -164,14 +171,31 @@ function problem({ state, code }: Draft) {
   return "올릴 수 없는 글이에요.";
 }
 
+function warn({ count, limit, nextRestSeconds }: Warning) {
+  const next =
+    nextRestSeconds === null
+      ? "방송이 끝날 때까지"
+      : nextRestSeconds % 60 === 0
+        ? `${nextRestSeconds / 60}분 동안`
+        : `${nextRestSeconds}초 동안`;
+  return `경고 ${count}번이에요. ${count < limit ? `${limit}번을 넘기면` : "한 번 더 도배하면"} ${next} 못 써요.`;
+}
+
+/** 기준은 서버의 FloodGuard가 정한다. 거기를 고치면 이 글도 고친다. */
+const RULES =
+  "같은 말을 되풀이하거나 너무 빨리 쓰면 경고를 받고 10초 쉬어요. 경고가 3번을 넘으면 1분씩 쉬고, 6번을 넘으면 방송이 끝날 때까지 못 써요.";
+
 function ChatForm({
   status,
   draft,
+  banned,
   onWrite,
   onSubmit,
 }: {
   status: Broadcast["status"];
   draft: Draft;
+  /** 도배가 이어져 이 방송에서는 더 쓸 수 없다. */
+  banned: boolean;
   onWrite: (body: string) => void;
   onSubmit: () => void;
 }) {
@@ -180,9 +204,14 @@ function ChatForm({
   const sending = draft.state === "sending";
   const ready = !sending && !draft.rest && draft.body.trim() !== "";
   const failure = problem(draft);
+  // 처음 쓰려는 사람에게 막는 기준을 미리 알린다. 한 번 보낸 뒤에는 채팅을 가리지 않게 치운다.
+  const [focused, setFocused] = useState(false);
+  const [wrote, setWrote] = useState(false);
+  const rulesId = useId();
+  const rules = focused && !wrote && !failure;
 
   // 쓰는 칸과 안내는 높이가 같다. 방송이 시작되고 끝날 때, 올리지 못했을 때도 둘레가 움직이지 않는다.
-  if (status !== "LIVE" || !member) {
+  if (status !== "LIVE" || !member || banned) {
     return (
       <p className="flex min-h-[69px] items-center border-t border-dark-line px-4 py-3 text-body-14 text-dark-muted">
         {status === "SCHEDULED" && "방송이 시작되면 채팅할 수 있어요."}
@@ -200,13 +229,20 @@ function ChatForm({
             해 주세요.
           </span>
         )}
+        {status === "LIVE" && member && (
+          <span role="alert">
+            도배가 이어져서 이 방송에서는 채팅을 쓸 수 없어요.
+          </span>
+        )}
       </p>
     );
   }
 
   const onForm = (event: FormEvent) => {
     event.preventDefault();
-    if (ready) onSubmit();
+    if (!ready) return;
+    setWrote(true);
+    onSubmit();
   };
 
   return (
@@ -214,13 +250,20 @@ function ChatForm({
       onSubmit={onForm}
       className="relative flex gap-2 border-t border-dark-line p-3"
     >
+      {rules && (
+        <p id={rulesId} className={`${ABOVE_INPUT} text-dark-muted`}>
+          {RULES}
+        </p>
+      )}
       {failure && (
-        <p className="absolute inset-x-0 bottom-full z-10 bg-dark-panel px-4 py-2 text-body-14 text-dark-danger">
+        <p className={`${ABOVE_INPUT} text-dark-danger`}>
           {/* 남은 시간까지 알림에 넣으면 화면을 읽어 주는 도구가 1초마다 다시 읽는다. */}
-          <span role="alert">{failure}</span>
+          <span role="alert">
+            {failure}
+            {draft.rest && ` ${warn(draft.rest.warning)}`}
+          </span>
           {draft.rest && (
-            <span className="tabular-nums">
-              {" "}
+            <span className="block tabular-nums">
               {draft.rest.seconds}초 뒤에{" "}
               {/* 같은 말은 쉬고 나서도 다시 막힐 수 있다. */}
               {draft.code === "CHAT_REPEATED" ? "다른 말을" : "다시"} 쓸 수
@@ -231,6 +274,9 @@ function ChatForm({
       )}
       <input
         aria-label="채팅 쓰기"
+        aria-describedby={rules ? rulesId : undefined}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         placeholder="채팅을 입력하세요"
         autoComplete="off"
         maxLength={MAX_LENGTH}

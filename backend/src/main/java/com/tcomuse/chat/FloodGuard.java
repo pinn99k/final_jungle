@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.DigestUtils;
 
 /**
- * 도배하는 사람을 쉬게 한다. 너무 빨리 쓰는 것과 같은 말을 되풀이하는 것을 본다(결정 #232). 얼마나 쉬는지는 {@link ChatPenalty}가 정한다.
+ * 도배하는 사람을 쉬게 한다. 너무 빨리 쓰는 것과 같은 말을 되풀이하는 것을 본다(결정 #232). 도배할 때마다 경고가 쌓이고, 쌓일수록 오래 쉰다.
  *
  * <p>백엔드가 두 대여도 함께 세도록 Redis에 기억한다. 세는 일은 {@code chat/flood-guard.lua}가 한다.
  */
@@ -35,6 +35,15 @@ class FloodGuard {
     // "저요!"를 두 번 쓰는 손님은 막지 않는다. 세 번째부터 도배로 본다.
     private static final int SAME_LIMIT = 2;
     private static final Duration SAME_WINDOW = Duration.ofSeconds(30);
+    // 첫 경고부터 차례로 쉬는 시간. 경고가 이보다 많아지면 방송이 끝날 때까지 못 쓴다.
+    private static final List<Duration> RESTS =
+            List.of(
+                    Duration.ofSeconds(10),
+                    Duration.ofSeconds(10),
+                    Duration.ofSeconds(10),
+                    Duration.ofMinutes(1),
+                    Duration.ofMinutes(1),
+                    Duration.ofMinutes(1));
     // 경고는 방송마다 따로라서 끝난 방송의 것은 쓰이지 않는다. 방송은 길어야 2시간이라(결정 #172) 그 안에 지워지지 않는다.
     private static final Duration KEEP_WARNINGS = Duration.ofDays(1);
 
@@ -55,7 +64,29 @@ class FloodGuard {
         Optional<Long> secondsLeft(Instant now) {
             return until.map(end -> Math.ceilDiv(Duration.between(now, end).toMillis(), 1_000L));
         }
+
+        /** 이미 금지됐으면 더 알릴 것이 없어 비어 있다. */
+        Optional<Warning> warning() {
+            if (until.isEmpty()) {
+                return Optional.empty();
+            }
+            int limit = RESTS.lastIndexOf(RESTS.get(warnings - 1)) + 1;
+            return Optional.of(
+                    new Warning(
+                            warnings,
+                            limit,
+                            limit < RESTS.size() ? RESTS.get(limit).toSeconds() : null));
+        }
     }
+
+    /**
+     * 쓴 사람에게 보여 줄 경고.
+     *
+     * @param count 지금까지 받은 경고
+     * @param limit 이 횟수를 넘으면 더 오래 쉰다
+     * @param nextRestSeconds 넘은 뒤에 쉬는 시간. 비어 있으면 방송이 끝날 때까지다
+     */
+    record Warning(int count, int limit, Long nextRestSeconds) {}
 
     /** 쓸 수 있으면 비어 있다. 쉬는 동안 또 써도 쉬는 시간과 경고는 늘지 않는다. */
     Optional<Rest> check(long broadcastId, long memberId, UUID clientId, String body, Instant now) {
@@ -74,7 +105,7 @@ class FloodGuard {
                         SAME_LIMIT,
                         SAME_WINDOW.toMillis(),
                         KEEP_WARNINGS.toMillis());
-        Stream<Object> rests = ChatPenalty.rests().stream().map(Duration::toMillis);
+        Stream<Object> rests = RESTS.stream().map(Duration::toMillis);
         String rest;
         try {
             rest =

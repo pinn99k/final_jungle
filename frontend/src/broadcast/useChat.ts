@@ -12,7 +12,14 @@ export type Draft = {
   /** 서버가 올리지 않은 까닭. */
   code?: string;
   /** 도배라서 쉬는 동안에만 있다. 그동안 고쳐 쓸 수는 있지만 보낼 수 없다. */
-  rest?: { until: number; seconds: number };
+  rest?: { until: number; seconds: number; warning: Warning };
+};
+
+/** 도배해서 받은 경고. limit번을 넘기면 다음 시간만큼 쉬고, 다음 시간이 없으면 방송이 끝날 때까지 못 쓴다. */
+export type Warning = {
+  count: number;
+  limit: number;
+  nextRestSeconds: number | null;
 };
 
 type Acceptance = { clientId: string; chat: Chat };
@@ -20,6 +27,7 @@ type Rejection = {
   clientId: string;
   code: string;
   retryAfterSeconds: number | null;
+  warning: Warning | null;
 };
 
 const EMPTY: Draft = { body: "", state: "writing" };
@@ -32,6 +40,7 @@ const KEEP = 200;
 export function useChat(broadcastId: number, live: Live) {
   const [chats, setChats] = useState<Chat[]>([]);
   const [draft, setDraft] = useState(EMPTY);
+  const [banned, setBanned] = useState(false);
   const [error, setError] = useState<ApiError>();
   const [round, setRound] = useState(0);
 
@@ -57,7 +66,9 @@ export function useChat(broadcastId: number, live: Live) {
   useNews<Rejection>(
     live,
     "CHAT_REJECTED",
-    ({ clientId, code, retryAfterSeconds: seconds }) =>
+    ({ clientId, code, retryAfterSeconds: seconds, warning }) => {
+      // 금지는 사람에게 걸린다. 같은 사람이 연 다른 창에서도 쓰는 칸을 닫는다.
+      if (code === "CHAT_BANNED") setBanned(true);
       setDraft((now) =>
         now.clientId === clientId
           ? // 욕설은 고쳐 쓰게 두지 않고 입력칸을 비운다.
@@ -66,12 +77,14 @@ export function useChat(broadcastId: number, live: Live) {
               body: code === "PROFANITY" ? "" : now.body,
               state: "failed",
               code,
-              rest: seconds
-                ? { until: Date.now() + seconds * 1_000, seconds }
-                : undefined,
+              rest:
+                seconds && warning
+                  ? { until: Date.now() + seconds * 1_000, seconds, warning }
+                  : undefined,
             }
           : now,
-      ),
+      );
+    },
   );
 
   // 듣기 시작할 때마다 최근 글을 다시 읽어 끊긴 사이의 글을 채운다. 마지막 번호 뒤부터만 읽으면, 동시에 저장되어 늦게
@@ -111,7 +124,7 @@ export function useChat(broadcastId: number, live: Live) {
       const seconds = Math.ceil((until - Date.now()) / 1_000);
       setDraft((now) =>
         seconds > 0
-          ? { ...now, rest: { until, seconds } }
+          ? { ...now, rest: now.rest && { ...now.rest, seconds } }
           : { body: now.body, clientId: now.clientId, state: "writing" },
       );
     }, 1_000);
@@ -121,6 +134,7 @@ export function useChat(broadcastId: number, live: Live) {
   return {
     chats,
     draft,
+    banned,
     error,
     reload: () => setRound((value) => value + 1),
     write: (body: string) =>

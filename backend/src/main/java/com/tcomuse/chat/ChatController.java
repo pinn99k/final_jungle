@@ -48,7 +48,7 @@ class ChatController {
 
     /** 도배라서 쉬어야 할 때만 {@code retryAfterSeconds}와 {@code warning}이 있다. */
     record Rejection(
-            UUID clientId, String code, Long retryAfterSeconds, ChatPenalty.Warning warning) {
+            UUID clientId, String code, Long retryAfterSeconds, FloodGuard.Warning warning) {
 
         Rejection(UUID clientId, ErrorCode reason) {
             this(clientId, reason.name(), null, null);
@@ -59,7 +59,7 @@ class ChatController {
                     clientId,
                     rest.reason().name(),
                     rest.secondsLeft(now).orElse(null),
-                    ChatPenalty.warning(rest.warnings()).orElse(null));
+                    rest.warning().orElse(null));
         }
     }
 
