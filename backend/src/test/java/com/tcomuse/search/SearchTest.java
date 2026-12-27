@@ -74,6 +74,46 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-64 빼 달라고 한 상품의 방송을 틀지 않는다")
+    void neverPlaysWhatWasExcluded() {
+        Product black = fixtures.searchable("캐리어", "검은색", 1_000, 1);
+        fixtures.liveBroadcast(Instant.now(), black);
+
+        JsonNode none = search("검은 캐리어 말고 흰 캐리어");
+        assertThat(none.path("live").isNull()).isTrue();
+        assertThat(ids(none)).doesNotContain(black.id());
+
+        Product white = fixtures.searchable("캐리어", "흰색", 1_000, 1);
+        assertThat(ids(search("검은 캐리어 말고 흰 캐리어"))).containsExactly(white.id());
+        assertThat(ids(search("캐리어 말고 흰색"))).doesNotContain(white.id(), black.id());
+
+        Product card = named(fixtures.searchable("지갑", null, 1_000, 1), "가죽 카드지갑");
+        Product wallet = named(fixtures.searchable("지갑", null, 1_000, 1), "가죽 장지갑");
+        assertThat(ids(search("카드지갑 말고 지갑"))).contains(wallet.id()).doesNotContain(card.id());
+
+        Product hooded = named(fixtures.searchable("조끼", null, 1_000, 1), "후드 조끼");
+        fixtures.liveBroadcast(Instant.now(), hooded);
+        assertThat(search("후드 없는 조끼").path("live").isNull()).isTrue();
+        assertThat(ids(search("후드 없는 조끼"))).doesNotContain(hooded.id());
+    }
+
+    @Test
+    @DisplayName("T-65 종류를 고르지 않은 상품은 이름에 있는 말로 찾는다")
+    void findsByNameWithoutKind() {
+        Product tie = named(fixtures.searchable(null, null, 1_000, 1), "[정품] 가죽 넥타이");
+        Broadcast live = fixtures.liveBroadcast(Instant.now(), tie);
+
+        JsonNode found = search("넥타이");
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(found.at("/live/broadcastId").asLong()).isEqualTo(live.getId());
+        assertThat(found.at("/products/0/reason").asText()).isEqualTo("상품이에요. 이름에 '넥타이'가 있어요.");
+        assertThat(ids(search("정품 넥타이"))).as("괄호 안의 말").containsExactly(tie.id());
+
+        Product chosen = fixtures.searchable("넥타이", null, 1_000, 1);
+        assertThat(ids(search("넥타이"))).containsExactly(chosen.id(), tie.id());
+    }
+
+    @Test
     @DisplayName("T-66 방송이 없거나, 끝났거나, 품절이거나, 말한 것과 다르면 목록만 준다")
     void noBroadcastToPlay() {
         Product soldOut = fixtures.searchable("침낭", null, 10_000, 0, "두꺼운");

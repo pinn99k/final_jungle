@@ -149,7 +149,7 @@ class ProductSearchQuery {
         Conditions(Understood wanted) {
             List<String> filters = new ArrayList<>();
             if (!wanted.kinds().isEmpty()) {
-                filters.add("p.kind_id IN (:kinds)");
+                filters.add(kinds(wanted.kindWords()));
                 params.put("kinds", wanted.kinds());
             }
             anyTag = wanted.tags().isEmpty() ? "TRUE" : "p.tags && ARRAY[:tags]::text[]";
@@ -163,13 +163,20 @@ class ProductSearchQuery {
                 filters.add("p.color IN (:colors)");
                 params.put("colors", wanted.colors());
             }
-            if (!wanted.notColors().isEmpty()) {
+            if (!wanted.not().colors().isEmpty()) {
                 filters.add("(p.color IS NULL OR p.color NOT IN (:notColors))");
-                params.put("notColors", wanted.notColors());
+                params.put("notColors", wanted.not().colors());
             }
-            if (!wanted.notTags().isEmpty()) {
+            if (!wanted.not().tags().isEmpty()) {
                 filters.add("NOT p.tags && ARRAY[:notTags]::text[]");
-                params.put("notTags", wanted.notTags());
+                params.put("notTags", wanted.not().tags());
+            }
+            if (!wanted.not().kinds().isEmpty()) {
+                filters.add("(p.kind_id IS NULL OR p.kind_id NOT IN (:notKinds))");
+                params.put("notKinds", wanted.not().kinds());
+            }
+            if (!wanted.not().narrow().isEmpty()) {
+                filters.add("NOT " + narrow("notNarrow", wanted.not().narrow()));
             }
             if (wanted.price().min() != null) {
                 filters.add("p.price >= :minPrice");
@@ -187,11 +194,14 @@ class ProductSearchQuery {
                 matched.add("p.tags @> ARRAY[:tag" + i + "]::text[]");
                 params.put("tag" + i, wanted.tags().get(i));
             }
-            narrow = narrow(wanted.narrow());
+            narrow = narrow("narrow", wanted.narrow());
             String likely = wanted.narrow().isEmpty() ? "" : narrow + " DESC, ";
             if (!wanted.likelyKinds().isEmpty()) {
                 likely += "(p.kind_id IN (:likely)) DESC, ";
                 params.put("likely", wanted.likelyKinds());
+            }
+            if (!wanted.kindWords().isEmpty()) {
+                likely += "(p.kind_id IS NOT NULL) DESC, ";
             }
             order =
                     matched.isEmpty()
@@ -204,11 +214,24 @@ class ProductSearchQuery {
                                     + " DESC, ";
         }
 
+        /** 기업이 종류를 고르지 않은 상품은 이름에 그 말이 있으면 맞다. "롱 패딩"은 이름에 붙여 썼을 수도 있다. */
+        private String kinds(List<String> words) {
+            if (words.isEmpty()) {
+                return "p.kind_id IN (:kinds)";
+            }
+            params.put("kindWords", words);
+            params.put("kindWord", String.join("", words));
+            return """
+            (p.kind_id IN (:kinds) OR (p.kind_id IS NULL AND (
+                p.name_words @> ARRAY[:kindWords]::text[] OR p.name_words @> ARRAY[:kindWord]::text[])))
+            """;
+        }
+
         /** 이름은 띄어쓰기가 제각각이라 붙여서 견준다. "배"는 "배송"에도 있어 한 글자는 낱말이 같을 때만 맞다. */
-        private String narrow(List<String> words) {
+        private String narrow(String name, List<String> words) {
             List<String> any = new ArrayList<>();
             for (int i = 0; i < words.size(); i++) {
-                String param = "narrow" + i;
+                String param = name + i;
                 any.add("p.tags @> ARRAY[:%s]::text[]".formatted(param));
                 any.add(
                         (words.get(i).length() == 1

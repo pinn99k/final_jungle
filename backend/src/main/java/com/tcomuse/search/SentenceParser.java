@@ -5,6 +5,7 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -32,6 +33,15 @@ final class SentenceParser {
     private static final Set<String> NEGATIONS =
             words("말고 빼고 빼 제외 제외하고 제외한 아닌 아니고 아니라 없는 없이 않은 않고 않게 싫어 싫고 싫은" + " 말고는 빼고는");
 
+    // "모자 없는 검은 패딩"처럼 바로 앞의 것만 없다는 말이다. "겨울용 모자 없는"의 "겨울용"은 모자를 꾸미지 않는다.
+    private static final Set<String> WITHOUT = words("없는 없이");
+
+    // 여기서 말이 한 번 끊긴다. "검은 거 찾는데 패딩 말고"의 "검은"은 패딩을 꾸미지 않는다.
+    private static final Set<String> CLAUSE_ENDS =
+            words(
+                    "거 것 인데 이고 찾는데 찾아요 찾아줘 찾아주세요 찾습니다 찾고있어요 추천 추천해 추천해줘 추천해주세요 추천좀 보여줘 보여주세요"
+                            + " 알려줘 알려주세요 주세요 해주세요 사고싶어 사고싶어요 구해요 구합니다 원해요 필요해 필요해요 제품 상품 물건");
+
     /** 찾는 데 쓰지 않는 말. 한 글자는 알아들은 말 바로 뒤에서만 버린다. */
     private static final Set<String> FILLERS =
             words(
@@ -57,6 +67,38 @@ final class SentenceParser {
         boolean has(Meaning meaning) {
             return words.stream().anyMatch(word -> word.meaning() == meaning);
         }
+
+        /** 색이나 태그. 종류도 뜻하는 말이면 뺄 때는 색이나 태그로 본다. */
+        boolean isModifier() {
+            return !words.isEmpty()
+                    && words.stream().anyMatch(word -> word.meaning() != Meaning.KIND);
+        }
+
+        List<Word> kinds() {
+            return words.stream().filter(word -> word.meaning() == Meaning.KIND).toList();
+        }
+
+        /** 다른 조각이 가리키는 종류가 이 종류 안에 있다. "가방"은 "백팩"을 품는다. */
+        boolean covers(Piece other) {
+            return kinds().stream()
+                    .anyMatch(mine ->
+                            other.kinds().stream()
+                                    .anyMatch(theirs ->
+                                            mine.kindId().equals(theirs.kindId())
+                                                    && (mine.value() == null
+                                                            || mine.value()
+                                                                    .equals(theirs.value()))));
+        }
+
+        boolean meansSame(Piece other) {
+            return words.stream()
+                    .anyMatch(mine ->
+                            other.words().stream()
+                                    .anyMatch(theirs ->
+                                            mine.meaning() == theirs.meaning()
+                                                    && mine.value() != null
+                                                    && mine.value().equals(theirs.value())));
+        }
     }
 
     private SentenceParser() {}
@@ -74,7 +116,7 @@ final class SentenceParser {
      * @param dictionary 말들을 넘기면 사전에 있는 줄을 준다. 한 번만 부른다
      */
     static Understood parse(String sentence, Function<Set<String>, List<Word>> dictionary) {
-        Price.Found found = Price.takeFrom(tidy(sentence));
+        Price.Found found = Price.takeFrom(tidy(Price.spellOutRange(sentence)));
         String[] tokens = found.rest().strip().split("\\s+");
         String text = String.join("", tokens);
         // 띄어 쓴 자리. 끝도 들어 있다.
@@ -210,26 +252,23 @@ final class SentenceParser {
     }
 
     private static Understood read(List<Piece> pieces, String[] tokens, Price price) {
-        Set<Integer> negated = negated(pieces);
+        Negated negated = negated(pieces);
         // 우리말은 찾는 것이 맨 뒤에 온다. "니트 원피스"는 원피스다.
-        int head = -1;
-        for (int i = 0; i < pieces.size(); i++) {
-            if (pieces.get(i).has(Meaning.KIND) && !negated.contains(i)) {
-                head = i;
-            }
-        }
+        int head = lastKind(pieces, negated.all());
         Set<String> colors = new LinkedHashSet<>();
         Set<String> notColors = new LinkedHashSet<>();
         Set<String> tags = new LinkedHashSet<>();
         Set<String> notTags = new LinkedHashSet<>();
+        Set<Long> notKinds = new LinkedHashSet<>();
+        Set<String> notNarrow = new LinkedHashSet<>();
         Set<String> hints = new LinkedHashSet<>();
         Map<String, Integer> domains = new HashMap<>();
         for (int i = 0; i < pieces.size(); i++) {
-            if (i == head) {
+            if (i == head || negated.ignored().contains(i)) {
                 continue;
             }
             Piece piece = pieces.get(i);
-            boolean not = negated.contains(i);
+            boolean not = negated.unwanted().contains(i);
             for (Word word : piece.words()) {
                 switch (word.meaning()) {
                     case COLOR -> (not ? notColors : colors).add(word.value());
@@ -240,8 +279,15 @@ final class SentenceParser {
                         }
                     }
                     case KIND -> {
-                        if (!not && !piece.has(Meaning.COLOR) && !piece.has(Meaning.TAG)) {
+                        if (piece.isModifier()) {
+                            continue;
+                        }
+                        if (!not) {
                             hints.add(piece.text());
+                        } else if (word.value() == null) {
+                            notKinds.add(word.kindId());
+                        } else {
+                            notNarrow.add(word.value());
                         }
                     }
                 }
@@ -254,76 +300,145 @@ final class SentenceParser {
                         .forEach(domain -> domains.merge(domain, 1, Integer::sum));
             }
         }
+        negated.absent().forEach(i -> notNarrow.add(pieces.get(i).text()));
         colors.removeAll(notColors);
         tags.removeAll(notTags);
-        List<Word> kinds =
-                head < 0
-                        ? List.of()
-                        : pieces.get(head).words().stream()
-                                .filter(word -> word.meaning() == Meaning.KIND)
-                                .toList();
+        List<Word> kinds = head < 0 ? List.of() : pieces.get(head).kinds();
+        Set<Long> kindIds =
+                kinds.stream()
+                        .map(Word::kindId)
+                        .collect(Collectors.toCollection(LinkedHashSet::new));
+        // "패딩 말고 옷"은 옷에서 패딩을 뺀다. "과일 말고 딸기"의 과일은 빼면 딸기도 사라진다.
+        if (notKinds.containsAll(kindIds)) {
+            notKinds.removeAll(kindIds);
+        }
+        kindIds.removeAll(notKinds);
         return new Understood(
-                kinds.stream().map(Word::kindId).distinct().toList(),
+                List.copyOf(kindIds),
                 likely(kinds, domains),
                 narrow(kinds),
+                head < 0 ? List.of() : asWritten(pieces.get(head), tokens),
                 List.copyOf(colors),
-                List.copyOf(notColors),
                 List.copyOf(tags),
-                List.copyOf(notTags),
                 List.copyOf(hints),
                 List.of(),
                 pieces.stream().filter(Piece::unknown).map(Piece::text).distinct().toList(),
+                new Understood.Not(
+                        List.copyOf(notKinds),
+                        List.copyOf(notNarrow),
+                        List.copyOf(notColors),
+                        List.copyOf(notTags)),
                 price,
-                phrase(pieces, tokens, negated));
+                phrase(pieces, tokens, negated.all()));
     }
 
-    /** 뺄 말의 자리. '말고' 앞에서 가장 가까운 알아들은 말과, 그 말에 '도'로 이어진 말이다. */
-    private static Set<Integer> negated(List<Piece> pieces) {
-        Set<Integer> result = new HashSet<>();
+    private static int lastKind(List<Piece> pieces, Set<Integer> except) {
+        for (int i = pieces.size() - 1; i >= 0; i--) {
+            if (pieces.get(i).has(Meaning.KIND) && !except.contains(i)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * @param unwanted 뺄 말의 자리
+     * @param absent 없어야 하는 것의 자리. "후드 없는 패딩"은 이름에 후드가 있는 패딩을 뺀다
+     * @param ignored 원하는 것도 뺄 것도 아닌 말의 자리. "빨간 니트 말고 가디건"의 "빨간"은 가디건의 색이 아니다
+     */
+    private record Negated(Set<Integer> unwanted, Set<Integer> absent, Set<Integer> ignored) {
+
+        Set<Integer> all() {
+            Set<Integer> all = new HashSet<>(unwanted);
+            all.addAll(ignored);
+            return all;
+        }
+    }
+
+    /** '말고' 앞에서 가장 가까운 알아들은 말과 그 말에 '도'로 이어진 말을 뺀다. 종류를 빼면 그 앞에서 꾸미는 말도 함께 본다. */
+    private static Negated negated(List<Piece> pieces) {
+        Negated result = new Negated(new HashSet<>(), new HashSet<>(), new HashSet<>());
+        // 뺄 종류의 자리마다, 그 종류를 꾸미는 말의 자리
+        Map<Integer, List<Integer>> kinds = new LinkedHashMap<>();
         for (int i = 0; i < pieces.size(); i++) {
             if (!pieces.get(i).negation()) {
                 continue;
             }
+            boolean kindFollows =
+                    pieces.subList(i, pieces.size()).stream()
+                            .anyMatch(piece -> piece.has(Meaning.KIND));
             boolean joined = true;
+            int kind = -1;
             for (int back = i - 1; back >= 0; back--) {
                 Piece piece = pieces.get(back);
-                if (piece.unknown() || piece.negation()) {
+                if (piece.unknown()
+                        || piece.negation()
+                        || (!joined && CLAUSE_ENDS.contains(piece.text()))) {
                     break;
                 }
                 if (piece.words().isEmpty()) {
                     joined |= JOINERS.contains(piece.text());
-                    continue;
-                }
-                if (!joined) {
+                } else if (joined && (kind < 0 || !piece.isModifier())) {
+                    if (piece.isModifier()) {
+                        result.unwanted().add(back);
+                    } else {
+                        kinds.put(back, new ArrayList<>());
+                        if (WITHOUT.contains(pieces.get(i).text())) {
+                            result.absent().add(back);
+                        }
+                        kind = back;
+                    }
+                    joined = false;
+                } else if (kind >= 0
+                        && !WITHOUT.contains(pieces.get(i).text())
+                        && (piece.isModifier()
+                                || (kindFollows && !pieces.get(back + 1).words().isEmpty()))) {
+                    kinds.get(kind).add(back);
+                } else {
                     break;
                 }
-                result.add(back);
-                joined = false;
             }
         }
-        keepOnlyKind(pieces, result);
+        Set<Integer> inside = new HashSet<>(kinds.keySet());
+        kinds.values().forEach(inside::addAll);
+        int head = lastKind(pieces, inside);
+        kinds.forEach((kind, modifiers) -> {
+            if (head < 0 && !modifiers.isEmpty()) {
+                // "빨간 립스틱 말고 핑크로"는 립스틱을 빼 달라는 말이 아니다.
+                result.unwanted().addAll(modifiers);
+            } else if (head >= 0
+                    && !modifiers.isEmpty()
+                    && pieces.get(kind).covers(pieces.get(head))) {
+                // "검은 캐리어 말고 흰 캐리어"는 캐리어에서 검은색만 뺀다.
+                result.ignored().add(kind);
+                for (int modifier : modifiers) {
+                    boolean wantedToo =
+                            IntStream.range(0, pieces.size())
+                                    .filter(i -> !inside.contains(i))
+                                    .filter(i -> !result.unwanted().contains(i))
+                                    .anyMatch(i -> pieces.get(i).meansSame(pieces.get(modifier)));
+                    (wantedToo ? result.ignored() : result.unwanted()).add(modifier);
+                }
+            } else {
+                result.unwanted().add(kind);
+                result.ignored().addAll(modifiers);
+            }
+        });
         return result;
     }
 
-    /** "빨간 립스틱 말고 핑크로"는 립스틱을 빼 달라는 말이 아니다. 찾는 종류가 남지 않으면 그 앞의 색이나 태그를 뺀다. */
-    private static void keepOnlyKind(List<Piece> pieces, Set<Integer> negated) {
-        List<Integer> kinds =
-                IntStream.range(0, pieces.size())
-                        .filter(i -> pieces.get(i).has(Meaning.KIND))
-                        .boxed()
-                        .toList();
-        if (!negated.containsAll(kinds)) {
-            return;
-        }
-        for (int kind : kinds) {
-            int before = kind - 1;
-            if (before >= 0
-                    && (pieces.get(before).has(Meaning.COLOR)
-                            || pieces.get(before).has(Meaning.TAG))) {
-                negated.remove(kind);
-                negated.add(before);
+    private static List<String> asWritten(Piece piece, String[] tokens) {
+        List<String> parts = new ArrayList<>();
+        int start = 0;
+        for (String token : tokens) {
+            int from = Math.max(start, piece.start());
+            int to = Math.min(start + token.length(), piece.end());
+            if (from < to) {
+                parts.add(token.substring(from - start, to - start));
             }
+            start += token.length();
         }
+        return parts;
     }
 
     // 여러 뜻 가운데 하나라도 종류 전체를 가리키면 좁히지 않는다.

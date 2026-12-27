@@ -11,7 +11,9 @@ ALTER TABLE products
     ADD COLUMN color VARCHAR(10),
     ADD COLUMN tags TEXT[] NOT NULL DEFAULT '{}',
     -- 이름에만 있는 말(브랜드)로도 찾는다. 이름을 고치면 DB가 함께 고친다.
-    ADD COLUMN name_words TEXT[] NOT NULL GENERATED ALWAYS AS (string_to_array(lower(name), ' ')) STORED,
+    -- "[브랜드] 상품"도 브랜드로 찾게 기호를 띄어쓰기로 바꾼다.
+    ADD COLUMN name_words TEXT[] NOT NULL GENERATED ALWAYS AS (
+        regexp_split_to_array(btrim(regexp_replace(lower(name), '[][(){}<>~!@#$%^&*_+=|/:;"'',?·-]+', ' ', 'g')), ' +')) STORED,
     ADD CONSTRAINT ck_products_tags CHECK (cardinality(tags) <= 10);
 
 CREATE INDEX ix_products_kind ON products (kind_id, id DESC);

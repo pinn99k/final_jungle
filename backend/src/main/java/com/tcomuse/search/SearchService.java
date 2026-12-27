@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 
 /**
@@ -50,7 +51,7 @@ class SearchService {
         Understood read = SentenceParser.parse(written, vocabulary::find);
         Understood wanted =
                 read.withNames(vocabulary.usedByProducts(read.unknown()))
-                        .withNarrow(sameNarrow(read.narrow()));
+                        .withNarrow(sameNarrow(read.narrow()), sameNarrow(read.not().narrow()));
 
         Optional<Similar> similar = Optional.empty();
         Found found = byTags(wanted);
@@ -70,7 +71,11 @@ class SearchService {
     }
 
     private List<String> sameNarrow(List<String> narrow) {
-        return narrow.isEmpty() ? narrow : vocabulary.sameNarrow(narrow.getFirst());
+        return narrow.stream()
+                .flatMap(word ->
+                        Stream.concat(Stream.of(word), vocabulary.sameNarrow(word).stream()))
+                .distinct()
+                .toList();
     }
 
     void choose(UUID id, long broadcastId) {
@@ -113,7 +118,7 @@ class SearchService {
             return null;
         }
         List<String> narrow = similar.narrow() == null ? List.of() : List.of(similar.narrow());
-        Understood kinds = wanted.withKinds(similar.kindIds()).withNarrow(sameNarrow(narrow));
+        Understood kinds = wanted.withKinds(similar.kindIds(), sameNarrow(narrow));
         List<Hit> products = query.findProducts(kinds);
         return products.isEmpty()
                 ? null

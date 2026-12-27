@@ -60,24 +60,69 @@ class SentenceParserTest {
     @DisplayName("T-64 빼 달라는 말을 원하는 것으로 알아듣지 않는다")
     void understandsNegation() {
         Understood coat = read("빨간색도 검정도 말고 코트");
-        assertThat(coat.notColors()).containsExactly("빨간색", "검은색");
+        assertThat(coat.not().colors()).containsExactly("빨간색", "검은색");
         assertThat(coat.colors()).isEmpty();
 
         Understood shoes = read("운동용 말고 평소에 신을 운동화");
-        assertThat(shoes.notTags()).containsExactly("운동용");
+        assertThat(shoes.not().tags()).containsExactly("운동용");
         assertThat(shoes.tags()).containsExactly("평소용");
 
         Understood shirt = read("흰색 아니고 검은색 셔츠");
         assertThat(shirt.colors()).containsExactly("검은색");
-        assertThat(shirt.notColors()).containsExactly("흰색");
+        assertThat(shirt.not().colors()).containsExactly("흰색");
 
         Understood lipstick = read("빨간 립스틱 말고 핑크로");
         assertThat(names(lipstick.kinds())).containsExactly("립스틱");
         assertThat(lipstick.colors()).containsExactly("분홍색");
-        assertThat(lipstick.notColors()).containsExactly("빨간색");
+        assertThat(lipstick.not().colors()).containsExactly("빨간색");
 
         Understood cardigan = read("빨간 니트 말고 가디건");
         assertThat(names(cardigan.kinds())).containsExactly("가디건");
+        assertThat(cardigan.colors()).as("니트의 색").isEmpty();
+        assertThat(cardigan.not().colors()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-64 같은 종류에서 빼 달라는 말은 꾸미는 말만 뺀다")
+    @CsvSource({
+        "검은 캐리어 말고 흰 캐리어, 캐리어, 흰색, 검은색, '', ''",
+        "검은캐리어말고흰캐리어, 캐리어, 흰색, 검은색, '', ''",
+        "흰 캐리어 검은 캐리어 말고, 캐리어, 흰색, 검은색, '', ''",
+        "빨간 립스틱 말고 핑크 립스틱, 립스틱, 분홍색, 빨간색, '', ''",
+        "작은 가방 말고 큰 가방, 가방, '', '', 대형, 소형",
+        "두꺼운 패딩 말고 얇은 패딩, 패딩, '', '', 얇은, 두꺼운",
+        "검은 두꺼운 패딩 말고 검은 얇은 패딩, 패딩, 검은색, '', 얇은, 두꺼운",
+        "빨간 니트랑 검은 가디건 말고 흰 셔츠, 셔츠, 흰색, '', '', ''",
+        "검은 거 찾는데 패딩 말고 코트, 코트, 검은색, '', '', ''",
+        "겨울용 모자 없는 패딩, 패딩, '', '', 겨울용, ''",
+        "니트 원피스 말고 청바지, 청바지, '', '', '', ''"
+    })
+    void understandsNegatedKind(
+            String sentence,
+            String kind,
+            String color,
+            String notColor,
+            String tag,
+            String notTag) {
+        Understood read = read(sentence);
+
+        assertThat(names(read.kinds())).containsExactly(kind);
+        assertThat(read.colors()).isEqualTo(split(color));
+        assertThat(read.not().colors()).isEqualTo(split(notColor));
+        assertThat(read.tags()).isEqualTo(split(tag));
+        assertThat(read.not().tags()).isEqualTo(split(notTag));
+        assertThat(read.hints()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-64 종류를 빼 달라고 하면 넓은 말에서도 뺀다")
+    void excludesKinds() {
+        assertThat(names(read("패딩 말고 옷").kinds())).contains("코트").doesNotContain("패딩");
+        assertThat(names(read("패딩 말고 따뜻한 거").not().kinds())).containsExactly("패딩");
+        assertThat(read("백팩 말고 다른 가방").not().narrow()).containsExactly("백팩");
+        Understood strawberry = read("과일 말고 딸기");
+        assertThat(names(strawberry.kinds())).containsExactly("과일");
+        assertThat(strawberry.not().kinds()).isEmpty();
     }
 
     @Test

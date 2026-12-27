@@ -127,6 +127,10 @@ class SimilarKinds {
         int filled = 0;
         for (List<Missing> next = missing(model); !next.isEmpty(); next = missing(model)) {
             AiEngine.Embeddings made = ai.embedToFill(next.stream().map(Missing::word).toList());
+            // 채우는 중에 모델이 바뀌면 같은 말을 끝없이 다시 만든다. 1분 뒤 새 이름으로 시작한다.
+            if (!made.model().equals(model)) {
+                return;
+            }
             for (int i = 0; i < next.size(); i++) {
                 jdbc.sql(
                                 """

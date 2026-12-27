@@ -46,6 +46,7 @@ class SimilarKindsTest {
 
     private final List<List<String>> asked = new ArrayList<>();
     private volatile String model = "fake-1";
+    private volatile String modelWhileFilling;
     private volatile long delayMs;
     private HttpServer server;
     private SimilarKinds similarKinds;
@@ -69,7 +70,9 @@ class SimilarKindsTest {
                             json.writeValueAsBytes(
                                     Map.of(
                                             "model",
-                                            model,
+                                            texts.isEmpty() || modelWhileFilling == null
+                                                    ? model
+                                                    : modelWhileFilling,
                                             "vectors",
                                             texts.stream()
                                                     .map(text -> VECTORS.getOrDefault(text, OTHER))
@@ -160,6 +163,15 @@ class SimilarKindsTest {
                                 .query(Integer.class)
                                 .single())
                 .isZero();
+    }
+
+    @Test
+    @DisplayName("T-68 채우는 중에 모델이 바뀌면 멈추고 다음에 다시 한다")
+    void stopsWhenModelChangesWhileFilling() {
+        model = "fake-3";
+        modelWhileFilling = "fake-4";
+        similarKinds.fillAndLoad();
+        assertThat(asked).as("모델 이름 묻기와 첫 묶음").hasSize(2);
     }
 
     @Test

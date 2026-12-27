@@ -11,7 +11,7 @@ final class Reason {
 
     static String of(Hit product, Understood wanted, boolean similar) {
         String kind = product.kind() == null ? "상품" : product.kind();
-        if (product.narrow() && !wanted.narrow().isEmpty()) {
+        if (product.kind() != null && product.narrow() && !wanted.narrow().isEmpty()) {
             kind = wanted.narrow().getFirst();
         }
         List<String> matched = wanted.tags().stream().filter(product.tags()::contains).toList();
@@ -29,6 +29,11 @@ final class Reason {
         StringBuilder reason =
                 new StringBuilder(String.join(" ", words))
                         .append(endsWithVowel(kind) ? "예요." : "이에요.");
+        if (product.kind() == null && !wanted.kindWords().isEmpty()) {
+            String word = String.join(" ", wanted.kindWords());
+            reason.append(" 이름에 '").append(word).append(endsWithVowel(word) ? "'가" : "'이");
+            reason.append(" 있어요.");
+        }
         if (!wanted.names().isEmpty()) {
             reason.append(" '").append(String.join("', '", wanted.names())).append("'도 맞아요.");
         }
