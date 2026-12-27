@@ -20,6 +20,8 @@ export type Broadcast = {
   playbackUrl: string | null;
   /** 녹화하는 방송인가. 그래야 지난 설명 장면을 볼 수 있다. */
   recorded: boolean;
+  /** 쇼호스트의 말을 글자로 바꾸는 서버인가. */
+  speechToText: boolean;
   /** 아직 소개한 상품이 없으면 null. */
   current: CurrentProduct | null;
   /** 소개할 순서대로 온다. */
@@ -103,6 +105,13 @@ export const openIngest = (id: number) =>
   post<{ endpoint: string; streamKey: string } | null>(
     `/broadcasts/${id}/ingest`,
   );
+
+/**
+ * 이 방송의 소리를 AI 엔진에 보낼 때 내는 표. 말을 듣지 않는 서버이면 null. 표를 아는 사람은 누구나 이 방송인 척
+ * 말할 수 있으므로 화면이나 로그에 남기지 않는다.
+ */
+export const openSpeech = (id: number) =>
+  post<{ ticket: string } | null>(`/broadcasts/${id}/speech-ticket`);
 
 export const startBroadcast = (id: number) =>
   post<{ status: BroadcastStatus; startedAt: string }>(

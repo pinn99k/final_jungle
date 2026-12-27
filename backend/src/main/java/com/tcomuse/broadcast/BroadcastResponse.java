@@ -11,6 +11,7 @@ import java.util.List;
  * @param endReason 끝나지 않았으면 {@code null}이다
  * @param playbackUrl 지금 틀 영상의 주소. 방송 중이 아니거나 영상이 없으면 {@code null}이다
  * @param recorded 녹화하는 방송인가. 그래야 지난 설명 장면을 볼 수 있다
+ * @param speechToText 쇼호스트의 말을 글자로 바꾸는 서버인가
  * @param current 지금 소개하는 상품. 아직 소개한 상품이 없으면 {@code null}이다
  * @param products 소개할 순서대로 온다
  */
@@ -24,6 +25,7 @@ record BroadcastResponse(
         EndReason endReason,
         String playbackUrl,
         boolean recorded,
+        boolean speechToText,
         CurrentProduct current,
         List<BroadcastProduct> products) {
 
@@ -33,6 +35,7 @@ record BroadcastResponse(
             Instant endsAt,
             String playbackUrl,
             boolean recorded,
+            boolean speechToText,
             CurrentProduct current,
             List<BroadcastProduct> products) {
         return new BroadcastResponse(
@@ -45,6 +48,7 @@ record BroadcastResponse(
                 broadcast.getEndReason(),
                 playbackUrl,
                 recorded,
+                speechToText,
                 current,
                 products);
     }

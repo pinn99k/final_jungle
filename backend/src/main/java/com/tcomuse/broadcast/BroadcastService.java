@@ -3,6 +3,7 @@ package com.tcomuse.broadcast;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,6 +17,7 @@ class BroadcastService {
     private final BroadcastTimeLimit timeLimit;
     private final BroadcastProductStore products;
     private final RecordingSettings recording;
+    private final boolean speechToText;
 
     BroadcastService(
             BroadcastRepository broadcasts,
@@ -23,13 +25,15 @@ class BroadcastService {
             BroadcastVideoStore videos,
             BroadcastTimeLimit timeLimit,
             BroadcastProductStore products,
-            RecordingSettings recording) {
+            RecordingSettings recording,
+            @Value("${app.speech.enabled}") boolean speechToText) {
         this.broadcasts = broadcasts;
         this.liveBroadcasts = liveBroadcasts;
         this.videos = videos;
         this.timeLimit = timeLimit;
         this.products = products;
         this.recording = recording;
+        this.speechToText = speechToText;
     }
 
     List<LiveBroadcastResponse> live() {
@@ -46,6 +50,7 @@ class BroadcastService {
                                 timeLimit.endsAt(broadcast),
                                 playbackUrl(broadcast),
                                 recording.enabled(),
+                                speechToText,
                                 products.findCurrent(id).orElse(null),
                                 products.findAll(id)))
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."));

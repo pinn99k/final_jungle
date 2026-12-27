@@ -20,6 +20,7 @@ import { RecordingNotice } from "./RecordingNotice";
 import { type Camera, useCamera } from "./useCamera";
 import { usePast } from "./usePast";
 import { type Sending, useSender } from "./useSender";
+import { useSpeech } from "./useSpeech";
 
 /** 저절로 끝나기 전에 마무리하라고 알리는 때. */
 const WARN_MS = 10 * 60_000;
@@ -93,11 +94,18 @@ export function HostControls({ id, title, initialStatus }: Props) {
           title={title}
           status={status}
           endsAt={seen?.endsAt ?? null}
+          speechToText={seen?.speechToText}
           onChange={change}
         />
         {status === "SCHEDULED" && (
           <div className="px-4">
             <RecordingNotice id={id} />
+            {seen?.speechToText && (
+              <p className="mb-3 text-body-14 text-dark-muted">
+                욕설을 확인하려고 말소리를 글자로 바꿔요. 소리와 글자는 저장하지
+                않아요.
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -150,10 +158,19 @@ type OnAirProps = {
   title: string;
   status: BroadcastStatus;
   endsAt: string | null;
+  /** 말을 듣는 서버인가. 방송을 아직 읽지 못했으면 undefined. */
+  speechToText: boolean | undefined;
   onChange: (status: BroadcastStatus) => void;
 };
 
-function OnAir({ id, title, status, endsAt, onChange }: OnAirProps) {
+function OnAir({
+  id,
+  title,
+  status,
+  endsAt,
+  speechToText,
+  onChange,
+}: OnAirProps) {
   const [camera, retry] = useCamera();
   // 켜기를 누르면 영상부터 잇고, 이어진 뒤에 방송을 켠다. 들어온 시청자가 빈 화면을 보지 않게 하려는 것이다.
   const [pressed, setPressed] = useState(false);
@@ -166,6 +183,12 @@ function OnAir({ id, title, status, endsAt, onChange }: OnAirProps) {
     camera.state === "on" ? camera.stream : null,
     (pressed || live) && !serverLate,
     live,
+  );
+  const notListening = useSpeech(
+    id,
+    camera.state === "on" ? camera.stream : null,
+    live && !serverLate,
+    speechToText,
   );
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -243,6 +266,16 @@ function OnAir({ id, title, status, endsAt, onChange }: OnAirProps) {
               <p role="status" className="text-body-14">
                 {SENDING[sending.state]}
               </p>
+            )}
+            {notListening && (
+              <p role="status" className="text-body-14">
+                {notListening.why}
+              </p>
+            )}
+            {notListening?.resume && (
+              <Button tone="plain" onClick={notListening.resume}>
+                여기서 확인하기
+              </Button>
             )}
             {endsAt && serverLate && (
               <p role="alert" className="text-dark-danger">
