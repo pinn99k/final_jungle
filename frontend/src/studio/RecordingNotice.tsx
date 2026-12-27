@@ -6,7 +6,7 @@ export function RecordingNotice({ id }: { id: number }) {
   const { data } = useQuery(broadcastQuery(id));
   if (!data?.recorded) return null;
   return (
-    <p className="mb-3 text-sm text-neutral-600">
+    <p className="mb-3 text-body-14 text-dark-muted">
       이 방송은 녹화되고 7일 뒤 지워져요.
     </p>
   );

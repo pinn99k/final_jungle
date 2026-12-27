@@ -3,7 +3,7 @@ import type { Broadcast, CurrentProduct } from "../api/broadcasts";
 import { type Live, useNews } from "../live/useLive";
 
 /**
- * 지금 소개하는 상품과, 한 번이라도 소개한 상품들. 읽은 것과 소식 가운데 나중에 바꾼 상품을 고른다. 소식이 거꾸로
+ * 마지막으로 소개한 상품과, 한 번이라도 소개한 상품들. 읽은 것과 소식 가운데 나중에 바꾼 상품을 고른다. 소식이 거꾸로
  * 오거나 소식보다 늦게 읽어도 옛 상품으로 돌아가지 않는다.
  */
 export function useCurrentProduct(loaded: Broadcast | undefined, live: Live) {

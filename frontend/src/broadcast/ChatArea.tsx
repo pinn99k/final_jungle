@@ -35,8 +35,8 @@ export const ChatArea: FC<Props> = ({ broadcast, live }) => {
   };
 
   return (
-    <section aria-label="채팅">
-      <div className="mb-3 rounded-lg border border-neutral-300 bg-white">
+    <section aria-label="채팅" className="h-full">
+      <div className="flex h-full flex-col">
         <div
           ref={list}
           onScroll={onScroll}
@@ -44,10 +44,14 @@ export const ChatArea: FC<Props> = ({ broadcast, live }) => {
           aria-label="채팅 목록"
           // 키보드로도 지난 글을 올려 볼 수 있게 한다.
           tabIndex={0}
-          className="h-72 overflow-y-auto p-3 text-sm"
+          className="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-body-14"
         >
+          <Todo flow="플로우 5. 채팅하기">좋아요</Todo>
+          <Todo flow="플로우 8. AI 매니저가 질문에 답하기">
+            질문 아래에 붙는 답
+          </Todo>
           {error && (
-            <p className="mb-2 text-red-700">
+            <p className="mb-2 text-dark-danger">
               채팅을 불러오지 못했어요.{" "}
               <button
                 type="button"
@@ -59,12 +63,12 @@ export const ChatArea: FC<Props> = ({ broadcast, live }) => {
             </p>
           )}
           {!error && chats.length === 0 && (
-            <p className="text-neutral-600">아직 올라온 채팅이 없어요.</p>
+            <p className="text-dark-muted">아직 올라온 채팅이 없어요.</p>
           )}
           <ul className="flex flex-col gap-2">
             {chats.map(({ id, nickname, body, offsetMs }) => (
               <li key={id} className="break-words">
-                <span className="mr-1 text-xs text-neutral-600">
+                <span className="mr-1 text-caption-12 text-dark-muted tabular-nums">
                   {elapsed(offsetMs)}
                 </span>
                 <b className="mr-1">{nickname}</b>
@@ -83,10 +87,6 @@ export const ChatArea: FC<Props> = ({ broadcast, live }) => {
           }}
         />
       </div>
-      <Todo flow="플로우 5. 채팅하기">좋아요</Todo>
-      <Todo flow="플로우 8. AI 매니저가 질문에 답하기">
-        질문 아래에 붙는 답
-      </Todo>
     </section>
   );
 };
@@ -119,7 +119,7 @@ function ChatForm({
 
   if (status !== "LIVE" || !member) {
     return (
-      <p className="flex min-h-11 items-center border-t border-neutral-300 px-3 text-sm text-neutral-600">
+      <p className="flex min-h-11 items-center border-t border-dark-line px-4 py-3 text-body-14 text-dark-muted">
         {status === "SCHEDULED" && "방송이 시작되면 채팅할 수 있어요."}
         {status === "ENDED" && "방송이 끝나서 채팅을 쓸 수 없어요."}
         {status === "LIVE" && member === null && (
@@ -143,10 +143,10 @@ function ChatForm({
   return (
     <form
       onSubmit={onForm}
-      className="flex flex-wrap gap-2 border-t border-neutral-300 p-2"
+      className="flex flex-wrap gap-2 border-t border-dark-line p-3"
     >
       {failure && (
-        <p role="alert" className="w-full px-1 text-sm text-red-700">
+        <p role="alert" className="w-full text-body-14 text-dark-danger">
           {failure}
         </p>
       )}
@@ -158,9 +158,9 @@ function ChatForm({
         value={draft.body}
         readOnly={sending}
         onChange={(event) => onWrite(event.target.value)}
-        className="min-h-11 min-w-0 flex-1 rounded-lg border border-neutral-300 px-3 text-base"
+        className="min-h-11 min-w-0 flex-1 border border-dark-line bg-dark-panel px-3 text-base placeholder:text-dark-muted"
       />
-      <Button type="submit" disabled={!ready}>
+      <Button type="submit" tone="plain" disabled={!ready}>
         보내기
       </Button>
     </form>

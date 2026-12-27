@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { myBroadcastsQuery } from "../api/queries";
 import { useMember } from "../auth/member";
 import { HostControls } from "../studio/HostControls";
-import { LinkButton, Notice, PageTitle, Todo } from "../ui/parts";
+import { LinkButton, Notice } from "../ui/parts";
 
 /** 진행하는 사람이 방송하면서 보는 화면. */
 export function StudioBroadcastPage({ id }: { id: number }) {
@@ -44,12 +44,10 @@ export function StudioBroadcastPage({ id }: { id: number }) {
     return <Notice>쇼호스트에게 맡긴 방송이라 쇼호스트만 켤 수 있어요.</Notice>;
   }
   return (
-    <>
-      <PageTitle>방송 진행: {broadcast.title}</PageTitle>
-      <HostControls id={id} initialStatus={broadcast.status} />
-      <Todo flow="플로우 7. 손동작으로 방송 진행하기">
-        손동작으로 상품 넘기기와 채팅 접기
-      </Todo>
-    </>
+    <HostControls
+      id={id}
+      title={broadcast.title}
+      initialStatus={broadcast.status}
+    />
   );
 }

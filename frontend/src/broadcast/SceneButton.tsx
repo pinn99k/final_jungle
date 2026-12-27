@@ -16,7 +16,7 @@ export function SceneButton({ product, introduced, watching, onOpen }: Props) {
   const [error, setError] = useState<string>();
 
   if (!introduced) {
-    return <p className="mt-2 text-sm text-neutral-600">아직 소개 전</p>;
+    return <p className="mt-2 text-body-14 text-dark-muted">아직 소개 전</p>;
   }
   const open = () => {
     setBusy(true);
@@ -40,7 +40,7 @@ export function SceneButton({ product, introduced, watching, onOpen }: Props) {
         {watching ? "설명 장면 보는 중" : "설명 장면 보기"}
       </Button>
       {error && (
-        <p role="alert" className="mt-1 text-sm text-neutral-600">
+        <p role="alert" className="mt-1 text-body-14 text-dark-muted">
           {error}
         </p>
       )}
