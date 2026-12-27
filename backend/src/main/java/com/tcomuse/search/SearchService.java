@@ -48,7 +48,9 @@ class SearchService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "찾는 말을 100자까지 적어 주세요.");
         }
         Understood read = SentenceParser.parse(written, vocabulary::find);
-        Understood wanted = read.withNames(vocabulary.usedByProducts(read.unknown()));
+        Understood wanted =
+                read.withNames(vocabulary.usedByProducts(read.unknown()))
+                        .withNarrow(sameNarrow(read.narrow()));
 
         Optional<Similar> similar = Optional.empty();
         Found found = byTags(wanted);
@@ -65,6 +67,10 @@ class SearchService {
                         : answer(found);
         logs.add(written, wanted, similar.map(Similar::similarity).orElse(null), answer);
         return answer;
+    }
+
+    private List<String> sameNarrow(List<String> narrow) {
+        return narrow.isEmpty() ? narrow : vocabulary.sameNarrow(narrow.getFirst());
     }
 
     void choose(UUID id, long broadcastId) {
@@ -84,12 +90,17 @@ class SearchService {
         if (products.isEmpty()) {
             return null;
         }
+        // 딸기를 찾는데 딸기가 있으면 다른 과일은 빼고, 없으면 다른 과일을 비슷한 것으로 준다.
+        List<Hit> narrowed = products.stream().filter(Hit::narrow).toList();
+        if (!narrowed.isEmpty()) {
+            products = narrowed;
+        }
         // 두꺼운 니트를 찾는데 니트는 있고 두꺼운 것은 없으면, 맞는 것이 아니라 비슷한 것이다.
         boolean anyTag =
                 wanted.tags().isEmpty()
                         || products.stream()
                                 .anyMatch(hit -> !Collections.disjoint(hit.tags(), wanted.tags()));
-        boolean exact = allRead && anyTag;
+        boolean exact = allRead && anyTag && !narrowed.isEmpty();
         return new Found(
                 exact ? Match.EXACT : Match.SIMILAR,
                 wanted,
@@ -101,7 +112,8 @@ class SearchService {
         if (similar.kindIds().isEmpty()) {
             return null;
         }
-        Understood kinds = wanted.withKinds(similar.kindIds());
+        List<String> narrow = similar.narrow() == null ? List.of() : List.of(similar.narrow());
+        Understood kinds = wanted.withKinds(similar.kindIds()).withNarrow(sameNarrow(narrow));
         List<Hit> products = query.findProducts(kinds);
         return products.isEmpty()
                 ? null

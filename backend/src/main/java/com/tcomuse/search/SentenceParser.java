@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * 손님의 문장을 사전의 말로 자른다.
@@ -45,6 +46,7 @@ final class SentenceParser {
                             + " 알려줘 알려주세요 주세요 해주세요 사고싶어 사고싶어요 살만한 살래 살까 사려고 사줘 구해요 구합니다 원해요 필요해"
                             + " 필요해요 하나 제품 상품 물건 종류 스타일 느낌 느낌의 같은 같이 정도 정도의 짜리 쯤 안에 위에 밖에 속에 요즘"
                             + " 아침 아침에 저녁 저녁에 낮에 밤에 주말 주말에 오늘 내일 예산 예산은 좋아하는 좋아할 좋아해서"
+                            + " 줄 둘 발 먹일 놓을 놓고 듣기 듣는 들을 드실 드리는"
                             + " 거실 거실에 침실 침실에 방에 부엌 주방 욕실 현관 베란다"
                             + " 친구 저는 제가 나는 내가 우리 라이브 방송 파는 판매 판매하는 인기 인기있는");
 
@@ -263,6 +265,7 @@ final class SentenceParser {
         return new Understood(
                 kinds.stream().map(Word::kindId).distinct().toList(),
                 likely(kinds, domains),
+                narrow(kinds),
                 List.copyOf(colors),
                 List.copyOf(notColors),
                 List.copyOf(tags),
@@ -298,7 +301,35 @@ final class SentenceParser {
                 joined = false;
             }
         }
+        keepOnlyKind(pieces, result);
         return result;
+    }
+
+    /** "빨간 립스틱 말고 핑크로"는 립스틱을 빼 달라는 말이 아니다. 찾는 종류가 남지 않으면 그 앞의 색이나 태그를 뺀다. */
+    private static void keepOnlyKind(List<Piece> pieces, Set<Integer> negated) {
+        List<Integer> kinds =
+                IntStream.range(0, pieces.size())
+                        .filter(i -> pieces.get(i).has(Meaning.KIND))
+                        .boxed()
+                        .toList();
+        if (!negated.containsAll(kinds)) {
+            return;
+        }
+        for (int kind : kinds) {
+            int before = kind - 1;
+            if (before >= 0
+                    && (pieces.get(before).has(Meaning.COLOR)
+                            || pieces.get(before).has(Meaning.TAG))) {
+                negated.remove(kind);
+                negated.add(before);
+            }
+        }
+    }
+
+    // 여러 뜻 가운데 하나라도 종류 전체를 가리키면 좁히지 않는다.
+    private static List<String> narrow(List<Word> kinds) {
+        List<String> parts = kinds.stream().map(Word::value).distinct().toList();
+        return parts.size() == 1 && parts.getFirst() != null ? parts : List.of();
     }
 
     /** 한 말이 여러 분야의 종류를 뜻하면, 함께 쓴 말이 가장 많이 가리키는 분야를 고른다. 비기면 고르지 않는다. */

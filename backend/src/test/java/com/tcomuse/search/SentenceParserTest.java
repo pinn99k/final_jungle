@@ -69,6 +69,24 @@ class SentenceParserTest {
         Understood shirt = read("흰색 아니고 검은색 셔츠");
         assertThat(shirt.colors()).containsExactly("검은색");
         assertThat(shirt.notColors()).containsExactly("흰색");
+
+        Understood lipstick = read("빨간 립스틱 말고 핑크로");
+        assertThat(names(lipstick.kinds())).containsExactly("립스틱");
+        assertThat(lipstick.colors()).containsExactly("분홍색");
+        assertThat(lipstick.notColors()).containsExactly("빨간색");
+
+        Understood cardigan = read("빨간 니트 말고 가디건");
+        assertThat(names(cardigan.kinds())).containsExactly("가디건");
+    }
+
+    @Test
+    @DisplayName("T-63 종류의 일부만 가리키는 말과 종류 전체를 가리키는 말을 가른다")
+    void understandsNarrowWords() {
+        assertThat(read("검은색 백팩").narrow()).containsExactly("백팩");
+        assertThat(read("배낭").narrow()).containsExactly("백팩");
+        assertThat(read("가방").narrow()).isEmpty();
+        assertThat(read("스웨터").narrow()).as("니트와 같은 말").isEmpty();
+        assertThat(read("쿠션").narrow()).as("방석 쿠션 전체도 가리킨다").isEmpty();
     }
 
     @Test

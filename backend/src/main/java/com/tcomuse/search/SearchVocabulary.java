@@ -86,6 +86,10 @@ public class SearchVocabulary {
     /** 여러 기업이 쓰는 새 태그를 사전에 올린다. 올리기 전에는 띄어 쓴 그대로 쳤을 때만 찾는다. */
     public void learn(Collection<String> tags) {
         for (String tag : tags) {
+            // 한 글자는 다른 말의 일부일 때가 많아 사전에 두면 엉뚱하게 잘린다.
+            if (tag.length() < 2) {
+                continue;
+            }
             jdbc.sql(
                             """
                             INSERT INTO search_words (word, meaning, value)
@@ -115,6 +119,19 @@ public class SearchVocabulary {
                         """)
                 .param("words", words)
                 .query(Word.class)
+                .list();
+    }
+
+    /** 종류의 일부를 가리키는 말과 뜻이 같은 말들. 앞에 대표하는 말이 온다. */
+    List<String> sameNarrow(String value) {
+        return jdbc.sql(
+                        """
+                        SELECT DISTINCT word, word = :value AS first FROM search_words
+                        WHERE meaning = 'KIND' AND value = :value AND enabled
+                        ORDER BY first DESC, word
+                        """)
+                .param("value", value)
+                .query((row, number) -> row.getString("word"))
                 .list();
     }
 

@@ -20,7 +20,12 @@ class ProductSearchQuery {
         this.jdbc = jdbc;
     }
 
-    /** 찾은 상품. {@code broadcastId}는 이 상품을 파는 방송 중인 방송이고, 없으면 {@code null}이다. */
+    /**
+     * 찾은 상품.
+     *
+     * @param narrow 종류의 일부("딸기")를 찾았을 때 그것이 맞는지. 종류만 찾았으면 늘 참이다
+     * @param broadcastId 이 상품을 파는 방송 중인 방송. 없으면 {@code null}이다
+     */
     record Hit(
             long id,
             String name,
@@ -30,6 +35,7 @@ class ProductSearchQuery {
             List<String> tags,
             String kind,
             boolean soldOut,
+            boolean narrow,
             Long broadcastId) {}
 
     record LiveHit(Hit product, String title, String hostNickname, String playbackUrl) {}
@@ -50,13 +56,17 @@ class ProductSearchQuery {
                             FROM products p LEFT JOIN live ON live.product_id = p.id
                             WHERE %s
                             ORDER BY place LIMIT %d)
-                        SELECT %s, found.broadcast_id
+                        SELECT %s, %s AS narrow, found.broadcast_id
                         FROM found JOIN products p ON p.id = found.id
                         LEFT JOIN product_kinds k ON k.id = p.kind_id
                         ORDER BY found.place
                         """
                                 .formatted(
-                                        conditions.order, conditions.where, MAX_PRODUCTS, PRODUCT))
+                                        conditions.order,
+                                        conditions.where,
+                                        MAX_PRODUCTS,
+                                        PRODUCT,
+                                        conditions.narrow))
                 .params(conditions.params)
                 .query((row, number) -> hit(row))
                 .list();
@@ -65,20 +75,21 @@ class ProductSearchQuery {
     /**
      * 크게 틀 방송 하나. 원하는 것이 똑같이 맞으면 최근 5분에 채팅이 많은 방송이다.
      *
-     * <p>품절된 상품으로는 부르지 않는다. "두꺼운 이불"에 얇은 이불 방송을 틀지 않게, 태그를 말했으면 하나는 맞아야 한다.
+     * <p>품절된 상품으로는 부르지 않는다. "두꺼운 이불"에 얇은 이불 방송을 틀지 않게, 태그를 말했으면 하나는 맞아야 한다. 종류의 일부("딸기")를 찾으면 그것이
+     * 맞아야 한다.
      */
     Optional<LiveHit> findLive(Understood wanted) {
         Conditions conditions = new Conditions(wanted);
         return jdbc.sql(
                         """
-                        SELECT %s, b.id AS broadcast_id, b.title, host.nickname, v.playback_url
+                        SELECT %s, %s AS narrow, b.id AS broadcast_id, b.title, host.nickname, v.playback_url
                         FROM broadcasts b
                         JOIN members host ON host.id = b.host_id
                         JOIN broadcast_products bp ON bp.broadcast_id = b.id
                         JOIN products p ON p.id = bp.product_id
                         LEFT JOIN product_kinds k ON k.id = p.kind_id
                         LEFT JOIN broadcast_videos v ON v.broadcast_id = b.id
-                        WHERE b.status = 'LIVE' AND %s AND %s
+                        WHERE b.status = 'LIVE' AND %s AND %s AND %s
                           AND EXISTS (SELECT 1 FROM product_options o
                                       WHERE o.product_id = p.id AND o.stock > 0)
                         ORDER BY %s
@@ -90,8 +101,10 @@ class ProductSearchQuery {
                         """
                                 .formatted(
                                         PRODUCT,
+                                        conditions.narrow,
                                         conditions.where,
                                         conditions.anyTag,
+                                        conditions.narrow,
                                         conditions.order))
                 .params(conditions.params)
                 .query((row, number) ->
@@ -120,6 +133,7 @@ class ProductSearchQuery {
                 List.of((String[]) row.getArray("tags").getArray()),
                 row.getString("kind"),
                 row.getBoolean("sold_out"),
+                row.getBoolean("narrow"),
                 row.getObject("broadcast_id", Long.class));
     }
 
@@ -129,6 +143,7 @@ class ProductSearchQuery {
         final Map<String, Object> params = new HashMap<>();
         final String where;
         final String anyTag;
+        final String narrow;
         final String order;
 
         Conditions(Understood wanted) {
@@ -172,9 +187,10 @@ class ProductSearchQuery {
                 matched.add("p.tags @> ARRAY[:tag" + i + "]::text[]");
                 params.put("tag" + i, wanted.tags().get(i));
             }
-            String likely = "";
+            narrow = narrow(wanted.narrow());
+            String likely = wanted.narrow().isEmpty() ? "" : narrow + " DESC, ";
             if (!wanted.likelyKinds().isEmpty()) {
-                likely = "(p.kind_id IN (:likely)) DESC, ";
+                likely += "(p.kind_id IN (:likely)) DESC, ";
                 params.put("likely", wanted.likelyKinds());
             }
             order =
@@ -186,6 +202,22 @@ class ProductSearchQuery {
                                             .reduce((a, b) -> a + " + " + b)
                                             .orElseThrow()
                                     + " DESC, ";
+        }
+
+        /** 이름은 띄어쓰기가 제각각이라 붙여서 견준다. "배"는 "배송"에도 있어 한 글자는 낱말이 같을 때만 맞다. */
+        private String narrow(List<String> words) {
+            List<String> any = new ArrayList<>();
+            for (int i = 0; i < words.size(); i++) {
+                String param = "narrow" + i;
+                any.add("p.tags @> ARRAY[:%s]::text[]".formatted(param));
+                any.add(
+                        (words.get(i).length() == 1
+                                        ? "p.name_words @> ARRAY[:%s]::text[]"
+                                        : "strpos(replace(lower(p.name), ' ', ''), :%s) > 0")
+                                .formatted(param));
+                params.put(param, words.get(i));
+            }
+            return any.isEmpty() ? "TRUE" : "(" + String.join(" OR ", any) + ")";
         }
 
         private List<String> each(String name, List<String> words) {

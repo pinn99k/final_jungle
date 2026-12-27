@@ -7,6 +7,7 @@ import java.util.List;
  *
  * @param kinds 찾는 종류. "신발"처럼 여럿일 수 있고, 알아듣지 못했으면 비어 있다
  * @param likelyKinds 겹치는 말("쿠션")에서 함께 쓴 말로 고른 종류. 다른 뜻을 지우지 않고 앞에 놓는 데만 쓴다
+ * @param narrow 그 종류의 일부만 찾을 때 그것을 가리키는 말들. "감귤"이면 "귤"과 "감귤"이다
  * @param hints 앞에 온 다른 종류의 말. "니트 원피스"의 "니트"
  * @param unknown 알아듣지 못한 말
  * @param phrase 뜻을 비교할 글. 가격과 색, 뺄 것을 뗀 문장이다
@@ -14,6 +15,7 @@ import java.util.List;
 record Understood(
         List<Long> kinds,
         List<Long> likelyKinds,
+        List<String> narrow,
         List<String> colors,
         List<String> notColors,
         List<String> tags,
@@ -30,6 +32,7 @@ record Understood(
         return new Understood(
                 kinds,
                 likelyKinds,
+                narrow,
                 colors,
                 notColors,
                 tags,
@@ -41,10 +44,26 @@ record Understood(
                 phrase);
     }
 
+    Understood withNarrow(List<String> words) {
+        return new Understood(
+                kinds,
+                likelyKinds,
+                words,
+                colors,
+                notColors,
+                tags,
+                notTags,
+                hints,
+                names,
+                unknown,
+                price,
+                phrase);
+    }
+
     Understood withKinds(List<Long> similar) {
         return new Understood(
-                similar, List.of(), colors, notColors, tags, notTags, hints, names, unknown, price,
-                phrase);
+                similar, List.of(), List.of(), colors, notColors, tags, notTags, hints, names,
+                unknown, price, phrase);
     }
 
     /** 색, 가격, 이름을 풀고 종류만 남긴다. 빼 달라고 한 것은 계속 뺀다. */
@@ -52,6 +71,7 @@ record Understood(
         return new Understood(
                 kinds,
                 likelyKinds,
+                narrow,
                 List.of(),
                 notColors,
                 tags,

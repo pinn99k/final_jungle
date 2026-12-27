@@ -11,6 +11,9 @@ final class Reason {
 
     static String of(Hit product, Understood wanted, boolean similar) {
         String kind = product.kind() == null ? "상품" : product.kind();
+        if (product.narrow() && !wanted.narrow().isEmpty()) {
+            kind = wanted.narrow().getFirst();
+        }
         List<String> matched = wanted.tags().stream().filter(product.tags()::contains).toList();
         List<String> words = new ArrayList<>();
         if (similar) {

@@ -32,7 +32,9 @@ class SimilarKindsTest {
                     "비가리개", new float[] {0.76f, 0.65f, 0},
                     "비막이", new float[] {0.72f, 0.69f, 0},
                     "비구경", new float[] {0.69f, 0.72f, 0},
-                    "우산꽂이대", new float[] {0.9f, 0.43f, 0});
+                    "우산꽂이대", new float[] {0.9f, 0.43f, 0},
+                    "경추베개", new float[] {0, 0, -1},
+                    "목고이개", new float[] {0, 0.6f, -0.8f});
 
     private static final float[] OTHER = {0, 0, 1};
 
@@ -115,6 +117,20 @@ class SimilarKindsTest {
         asked.clear();
         assertThat(service.search("우산").match()).isEqualTo(Match.EXACT);
         assertThat(asked).as("사전에 있는 말").isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-68 종류의 일부와 비슷하면 그것을 파는 방송만 튼다")
+    void playsOnlySimilarNarrowKind() {
+        Product pillow = fixtures.searchable("베개", null, 10_000, 1);
+        fixtures.liveBroadcast(java.time.Instant.now(), pillow);
+        SearchResponse other = service.search("목고이개");
+        assertThat(other.match()).isEqualTo(Match.SIMILAR);
+        assertThat(other.live()).isNull();
+
+        Product neck = fixtures.searchable("베개", null, 10_000, 1, "경추베개");
+        fixtures.liveBroadcast(java.time.Instant.now(), neck);
+        assertThat(service.search("목고이개").live().product().id()).isEqualTo(neck.id());
     }
 
     @Test

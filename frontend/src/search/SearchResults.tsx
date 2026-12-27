@@ -51,7 +51,7 @@ export function SearchResults({ sentence }: { sentence: string }) {
   return (
     <>
       <p role="status" className="mb-6 text-body-15">
-        {summary(found, live !== null)}
+        {summary(found, live !== null, isOnAir)}
       </p>
       {live && <LiveNow live={live} onEnter={choose} />}
       <section aria-labelledby="found-products">
@@ -76,15 +76,23 @@ export function SearchResults({ sentence }: { sentence: string }) {
   );
 }
 
-function summary({ match, live }: SearchResult, playing: boolean) {
+function summary(
+  { match, live, products }: SearchResult,
+  playing: boolean,
+  isOnAir: (id: number) => boolean,
+) {
   if (live && !playing) return "맞는 방송이 방금 끝났어요.";
   if (match === "SIMILAR") {
     return playing
       ? "똑같은 것은 없어서 비슷한 방송을 보여 드려요."
       : "맞는 방송이 없어요. 비슷한 상품을 보여 드려요.";
   }
-  return playing
-    ? "맞는 방송을 찾았어요."
+  if (playing) return "맞는 방송을 찾았어요.";
+  // 가격이나 색만 적으면 방송을 고르지 못해 크게 틀지 않지만, 아래에 방송 중인 상품이 있을 수 있다.
+  return products.some(
+    ({ broadcastId }) => broadcastId !== null && isOnAir(broadcastId),
+  )
+    ? "맞는 상품을 찾았어요. 방송 중인 상품을 누르면 방송으로 들어가요."
     : "지금은 맞는 방송이 없어요. 맞는 상품만 보여 드려요.";
 }
 

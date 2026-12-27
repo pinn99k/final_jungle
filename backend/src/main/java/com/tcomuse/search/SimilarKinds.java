@@ -46,13 +46,14 @@ class SimilarKinds {
 
     private record Loaded(String model, List<Entry> entries) {}
 
-    private record Entry(String word, long kindId, float[] vector) {}
+    private record Entry(String word, long kindId, String narrow, float[] vector) {}
 
     /**
      * @param kindIds 비슷하다고 볼 종류. 가장 비슷한 것도 기준에 못 미치면 비어 있다
+     * @param narrow 가장 비슷한 말이 종류의 일부("딸기")이면 그 말. 아니면 {@code null}이다
      * @param sure 방송까지 크게 틀 만큼 비슷하다
      */
-    record Similar(List<Long> kindIds, double similarity, boolean sure) {}
+    record Similar(List<Long> kindIds, String narrow, double similarity, boolean sure) {}
 
     /** 비슷한 종류. ai-engine이 꺼져 있거나 늦으면 없는 것으로 보고 태그 검색만 한다. */
     Optional<Similar> find(String phrase) {
@@ -73,13 +74,13 @@ class SimilarKinds {
         }
         Map<Long, Double> best = new HashMap<>();
         double top = -1;
-        String closest = "";
+        Entry closest = now.entries().getFirst();
         for (Entry entry : now.entries()) {
             double similarity = dot(asked.vectors().getFirst(), entry.vector());
             best.merge(entry.kindId(), similarity, Math::max);
             if (similarity > top) {
                 top = similarity;
-                closest = entry.word();
+                closest = entry;
             }
         }
         double floor = Math.max(POSSIBLE, top - CLOSE_TO_BEST);
@@ -90,7 +91,12 @@ class SimilarKinds {
                         .limit(MOST_KINDS)
                         .map(Map.Entry::getKey)
                         .toList();
-        return Optional.of(new Similar(kindIds, top, top >= SURE && !isPartOf(closest, phrase)));
+        return Optional.of(
+                new Similar(
+                        kindIds,
+                        closest.narrow(),
+                        top,
+                        top >= SURE && !isPartOf(closest.word(), phrase)));
     }
 
     /** 우리말은 찾는 것이 맨 뒤에 온다. "의자 커버"는 의자와 많이 비슷하지만 의자가 아니다. */
@@ -162,7 +168,7 @@ class SimilarKinds {
     private List<Entry> load(String model) {
         return jdbc.sql(
                         """
-                        SELECT word, kind_id, embedding FROM search_words
+                        SELECT word, kind_id, value, embedding FROM search_words
                         WHERE meaning = 'KIND' AND enabled AND embedding_model = :model
                         """)
                 .param("model", model)
@@ -172,7 +178,11 @@ class SimilarKinds {
                     for (int i = 0; i < vector.length; i++) {
                         vector[i] = numbers[i];
                     }
-                    return new Entry(row.getString("word"), row.getLong("kind_id"), vector);
+                    return new Entry(
+                            row.getString("word"),
+                            row.getLong("kind_id"),
+                            row.getString("value"),
+                            vector);
                 })
                 .list();
     }

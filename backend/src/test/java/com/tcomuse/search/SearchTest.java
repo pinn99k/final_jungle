@@ -103,6 +103,39 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-66 백팩을 찾는 손님에게 토트백 방송을 맞는 방송이라고 틀지 않는다")
+    void playsOnlyNarrowMatch() {
+        Product tote = named(fixtures.searchable("가방", null, 1_000, 1), "가죽 토트백");
+        fixtures.liveBroadcast(Instant.now(), tote);
+
+        JsonNode none = search("백팩");
+        assertThat(none.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(none.path("live").isNull()).isTrue();
+        assertThat(ids(none)).contains(tote.id());
+        assertThat(none.at("/products/0/reason").asText()).isEqualTo("찾는 것과 비슷한 가방이에요.");
+
+        Product backpack = named(fixtures.searchable("가방", null, 1_000, 1), "등산 배 낭");
+        Broadcast live = fixtures.liveBroadcast(Instant.now().minusSeconds(60), backpack);
+        JsonNode found = search("백팩");
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(found.at("/live/broadcastId").asLong()).isEqualTo(live.getId());
+        assertThat(ids(found)).containsExactly(backpack.id());
+        assertThat(found.at("/products/0/reason").asText()).isEqualTo("백팩이에요.");
+        assertThat(ids(search("가방"))).contains(tote.id(), backpack.id());
+    }
+
+    @Test
+    @DisplayName("T-66 한 글자 말은 상품 이름의 낱말과 똑같을 때만 맞다")
+    void oneLetterNarrowWord() {
+        Product apple = named(fixtures.searchable("과일", null, 1_000, 1), "무료배송 사과");
+        fixtures.liveBroadcast(Instant.now(), apple);
+
+        assertThat(search("배").path("match").asText()).isEqualTo("SIMILAR");
+        Product pear = named(fixtures.searchable("과일", null, 1_000, 1), "나주 배 5kg");
+        assertThat(ids(search("배"))).containsExactly(pear.id());
+    }
+
+    @Test
     @DisplayName("T-66 색이나 가격이 맞는 것이 없으면 같은 종류를 비슷한 것으로 주고, 방송은 틀지 않는다")
     void relaxesToSameKind() {
         Product bicycle = fixtures.searchable("자전거", "흰색", 300_000, 1);
@@ -229,6 +262,14 @@ class SearchTest {
     private Answer choose(String searchId, long broadcastId) {
         return visitor.post(
                 "/api/search/" + searchId + "/choice", Map.of("broadcastId", broadcastId));
+    }
+
+    private Product named(Product product, String name) {
+        jdbc.sql("UPDATE products SET name = :name WHERE id = :id")
+                .param("name", name)
+                .param("id", product.id())
+                .update();
+        return product;
     }
 
     private static List<Long> ids(JsonNode found) {
