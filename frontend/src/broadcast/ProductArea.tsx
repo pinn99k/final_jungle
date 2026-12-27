@@ -5,9 +5,11 @@ import type {
   CurrentProduct,
   Scene,
 } from "../api/broadcasts";
+import { BuyButton } from "../order/BuyButton";
+import { isSoldOut, type useOrder } from "../order/useOrder";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
-import { FOCUS, Todo } from "../ui/parts";
+import { FOCUS } from "../ui/parts";
 import { SceneButton } from "./SceneButton";
 
 type Props = {
@@ -18,10 +20,9 @@ type Props = {
   /** 지금 보고 있는 지난 장면. */
   scene: Scene | undefined;
   onOpenScene: (productId: number) => Promise<void>;
+  /** 살 수 없는 때(시작 전, 이미 끝난 방송)면 undefined. */
+  order: ReturnType<typeof useOrder> | undefined;
 };
-
-const isSoldOut = ({ options }: BroadcastProduct) =>
-  options.every(({ stock }) => stock === 0);
 
 /** 상품 자리. 소개하는 상품이 맨 앞에, 품절된 상품은 뒤에 온다. */
 export function ProductArea({
@@ -30,6 +31,7 @@ export function ProductArea({
   introduced,
   scene,
   onOpenScene,
+  order,
 }: Props) {
   // 끝난 방송이거나 설명을 끝냈으면 '지금' 소개하는 상품이 없다.
   const currentId =
@@ -57,19 +59,29 @@ export function ProductArea({
               seller={broadcast.companyNickname}
               isCurrent={product.id === currentId}
             >
-              {broadcast.status === "LIVE" && broadcast.recorded && (
-                <SceneButton
-                  product={product}
-                  introduced={introduced.has(product.id)}
-                  watching={scene?.productId === product.id}
-                  onOpen={onOpenScene}
-                />
-              )}
+              <div className="flex items-start gap-2">
+                {broadcast.status === "LIVE" && broadcast.recorded && (
+                  <SceneButton
+                    product={product}
+                    introduced={introduced.has(product.id)}
+                    watching={scene?.productId === product.id}
+                    onOpen={onOpenScene}
+                  />
+                )}
+                {order && (
+                  <BuyButton
+                    product={product}
+                    order={order}
+                    // 칠한 버튼은 영상 아래의 '구매' 하나다.
+                    tone="plain"
+                    className="mt-2 ml-auto"
+                  />
+                )}
+              </div>
             </Item>
           ))}
         </ul>
       )}
-      <Todo flow="플로우 4. 방송 보면서 사기">남은 수량, 구매 버튼</Todo>
     </section>
   );
 }

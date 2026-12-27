@@ -11,6 +11,8 @@ import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { VideoArea } from "../broadcast/VideoArea";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
+import { OrderSheet } from "../order/OrderSheet";
+import { useOrder } from "../order/useOrder";
 import { LinkButton, Missing, Notice } from "../ui/parts";
 
 /** 읽은 뒤에 온 소식을 읽은 것 위에 덮는다. 소식보다 늦게 읽었으면 읽은 것이 맞다. */
@@ -66,6 +68,7 @@ export function BroadcastPage({ id }: { id: number }) {
     setScene(undefined);
   };
   const broadcast = loaded && latest(loaded, started, ended);
+  const order = useOrder(id, loaded?.products);
 
   if (!broadcast) {
     if (error?.code === "NOT_FOUND") {
@@ -75,6 +78,8 @@ export function BroadcastPage({ id }: { id: number }) {
     return <Notice>불러오는 중</Notice>;
   }
   const isLive = broadcast.status === "LIVE";
+  // 보는 중에 끝나면 고르던 사람이 마저 산다(R-504). 언제까지 받을지는 서버가 정한다.
+  const buying = isLive || ended ? order : undefined;
   const tab = chosenTab ?? (broadcast.status === "ENDED" ? "products" : "chat");
   return (
     <div className="flex h-full flex-col lg:grid lg:grid-cols-[1fr_360px]">
@@ -103,6 +108,7 @@ export function BroadcastPage({ id }: { id: number }) {
                 ? broadcast.products.find(({ id }) => id === current.productId)
                 : undefined
             }
+            order={order}
             onOpen={() => setChosenTab("products")}
           />
         )}
@@ -152,12 +158,22 @@ export function BroadcastPage({ id }: { id: number }) {
                   introduced={introduced}
                   scene={scene}
                   onOpenScene={openScene}
+                  order={buying}
                 />
               ),
             },
           ]}
         />
       </div>
+      {order.sheet && (
+        <OrderSheet
+          {...order.sheet}
+          onConfirm={order.confirm}
+          onLeave={order.keep}
+          onReload={order.reload}
+          onClose={order.close}
+        />
+      )}
     </div>
   );
 }
