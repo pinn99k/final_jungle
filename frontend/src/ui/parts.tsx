@@ -71,7 +71,10 @@ export function Notice({
   );
 }
 
-/** 아직 만들지 않은 자리. 플로우를 잡은 사람이 이것을 지우고 자기 화면을 넣는다. */
+/**
+ * 아직 만들지 않은 자리. 플로우를 잡은 사람이 이것을 지우고 자기 화면을 넣는다. 만드는 사람끼리 보는 표시라
+ * 배포한 화면에는 나오지 않는다.
+ */
 export function Todo({
   flow,
   children,
@@ -79,6 +82,7 @@ export function Todo({
   flow: string;
   children: ReactNode;
 }) {
+  if (import.meta.env.PROD) return null;
   return (
     <p className="mb-3 border border-dashed border-gray-400 p-4 text-body-14 text-gray-500 dark:border-dark-line dark:text-dark-muted">
       <b className="block">{flow}</b>
