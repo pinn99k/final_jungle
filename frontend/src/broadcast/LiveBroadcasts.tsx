@@ -122,8 +122,9 @@ function Row({ broadcasts }: { broadcasts: LiveBroadcast[] }) {
     <div className="relative">
       <ul
         ref={row}
+        // 안팎의 4px은 키보드로 골랐을 때의 테두리가 잘리지 않게 둔 자리다.
         onScroll={findEdge}
-        className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:scroll-px-0 md:gap-4 md:px-0"
+        className="-mx-4 -my-1 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:-mx-1 md:scroll-px-1 md:gap-4 md:px-1"
       >
         {broadcasts.map((broadcast) => (
           <li
