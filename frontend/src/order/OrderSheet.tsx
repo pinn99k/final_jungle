@@ -157,6 +157,7 @@ export function OrderSheet({
             stale={step === "priceChanged" && product.price === seenPrice}
             onConfirm={press(onConfirm)}
             onReload={press(onReload)}
+            onRefresh={press(() => location.reload())}
             login={
               <LinkButton
                 to="/login"
@@ -184,6 +185,7 @@ function Main({
   stale,
   onConfirm,
   onReload,
+  onRefresh,
   login,
 }: {
   step: Step;
@@ -192,6 +194,8 @@ function Main({
   stale: boolean;
   onConfirm: () => void;
   onReload: () => void;
+  /** 화면을 새로 연다. */
+  onRefresh: () => void;
   login: ReactNode;
 }) {
   if (["done", "soldOut", "closed", "unavailable", "notBuyer"].includes(step)) {
@@ -200,7 +204,7 @@ function Main({
   if (step === "login") return login;
   if (step === "memberChanged") {
     return (
-      <Button onClick={() => location.reload()} className={MAIN}>
+      <Button onClick={onRefresh} className={MAIN}>
         새로 고치기
       </Button>
     );
