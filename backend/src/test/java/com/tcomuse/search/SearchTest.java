@@ -417,15 +417,23 @@ class SearchTest {
         assertThat(search("촉촉한 바디로션").at("/products/0/reason").asText())
                 .isEqualTo("바디로션이에요. 이름에 '건조한'이 있어요.");
 
-        Product blanket = named(fixtures.searchable("담요", null, 1_000, 1), "고양이 그림 담요");
-        fixtures.liveBroadcast(Instant.now(), blanket);
-        JsonNode forCats = search("반려묘 담요");
-        assertThat(forCats.path("match").asText()).isEqualTo("SIMILAR");
-        assertThat(forCats.path("live").isNull()).isTrue();
+        Product snack = named(fixtures.searchable("과자", null, 1_000, 1), "건조한 딸기 과자");
+        fixtures.liveBroadcast(Instant.now(), snack);
+        JsonNode moist = search("촉촉한 과자");
+        assertThat(moist.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(moist.path("live").isNull()).isTrue();
+
+        named(fixtures.searchable("수건", null, 1_000, 1), "친환경 수건");
+        assertThat(search("유기농 수건").path("match").asText()).isEqualTo("SIMILAR");
 
         // 태그의 이름을 그대로 적었으면 분야와 상관없이 맞다.
-        named(blanket, "고양이용 담요");
-        assertThat(search("반려묘 담요").path("match").asText()).isEqualTo("EXACT");
+        named(snack, "수분 가득 과자");
+        assertThat(search("촉촉한 과자").path("match").asText()).isEqualTo("EXACT");
+
+        // 샴푸는 뷰티의 종류지만 반려동물의 말은 종류를 가리지 않는다.
+        named(fixtures.searchable("샴푸", null, 1_000, 1), "강아지 샴푸");
+        assertThat(search("반려견 샴푸").at("/products/0/reason").asText())
+                .isEqualTo("샴푸예요. 이름에 '강아지'가 있어요.");
     }
 
     @Test

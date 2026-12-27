@@ -31,6 +31,9 @@ public class SearchVocabulary {
     /** 손님의 문장에서 나눠 읽으려고 꺼 둔 말. 상품 이름에 있으면 그 태그가 맞다(docs/adr.md #228). */
     private static final String SPLIT_IN_SENTENCE = "부모님선물";
 
+    /** 침대, 샴푸처럼 다른 분야의 종류에도 이 분야의 상품이 많다. 이름의 "강아지"를 종류와 상관없이 믿는다(docs/adr.md #235). */
+    private static final String PETS = "반려동물";
+
     private static final int LONGEST_TAG = 20;
 
     private final JdbcClient jdbc;
@@ -220,7 +223,7 @@ public class SearchVocabulary {
      * 태그마다, 상품 이름에 있으면 그 태그를 단 것으로 볼 말들. '휴대용'의 "휴대용", "포터블"이다.
      *
      * <p>소재는 뺀다. 이름에 "가죽"이 있어도 "인조 가죽"이거나 "가죽 느낌"일 때가 많다. 분야가 있는 태그는 그 분야의 종류를 찾을 때만 뜻이 같은 말까지 믿는다.
-     * "건조한"은 화장품에서는 '수분'이지만 "건조한 딸기"는 아니고, 옷의 "고양이"는 그림이다.
+     * "건조한"은 화장품에서는 '수분'이지만 "건조한 딸기"는 아니다. 반려동물만 종류를 가리지 않는다.
      *
      * @param kinds 찾는 종류
      */
@@ -236,7 +239,7 @@ public class SearchVocabulary {
                         SELECT word, meaning, kind_id, value, domain FROM search_words
                         WHERE meaning = 'TAG' AND value IN (:tags) AND word NOT IN (:ambiguous)
                           AND (enabled OR word = :split)
-                          AND (word = value OR domain IS NULL
+                          AND (word = value OR domain IS NULL OR domain = :pets
                                OR domain IN (SELECT k.domain FROM product_kinds k
                                              WHERE k.id = ANY (ARRAY[:kinds]::bigint[])))
                         ORDER BY word = value DESC, length(word) DESC, word
@@ -244,6 +247,7 @@ public class SearchVocabulary {
                 .param("tags", asked)
                 .param("ambiguous", AMBIGUOUS_IN_NAME)
                 .param("split", SPLIT_IN_SENTENCE)
+                .param("pets", PETS)
                 .param("kinds", kinds)
                 .query(Word.class)
                 .list()
