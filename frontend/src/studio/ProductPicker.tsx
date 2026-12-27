@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 import type { MyProduct } from "../api/products";
 import { won } from "../ui/format";
 import { Button } from "../ui/parts";
@@ -26,7 +27,13 @@ export function ProductPicker({ products, picked, onChange }: Props) {
   if (products.length === 0) {
     return (
       <p className="text-sm text-neutral-600">
-        올린 상품이 없어요. 상품 없이도 방송할 수 있어요.
+        올린 상품이 없어요. 상품 없이도 방송할 수 있어요.{" "}
+        <Link
+          to="/products/new"
+          className="inline-flex min-h-11 items-center underline"
+        >
+          상품 올리기
+        </Link>
       </p>
     );
   }

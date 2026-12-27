@@ -41,7 +41,7 @@ export function VideoArea({
   }, [sceneUrl]);
 
   return (
-    <section ref={area} aria-label="영상">
+    <section ref={area} aria-label="영상" className="relative">
       {scene ? (
         <>
           <LivePlayer
@@ -51,17 +51,20 @@ export function VideoArea({
             onMute={setMuted}
             onEnd={() => onSceneEnd(scene)}
           />
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <p role="status" className="min-w-0 flex-1 wrap-anywhere">
-              <b>지난 장면</b> ·{" "}
-              {
-                broadcast.products.find(({ id }) => id === scene.productId)
-                  ?.name
-              }{" "}
-              ({elapsed(scene.offsetMs)}부터)
-            </p>
-            <Button onClick={onBackToLive}>지금 방송으로</Button>
-          </div>
+          <p
+            role="status"
+            className="absolute top-2 left-2 max-w-[calc(100%-1rem)] truncate bg-gray-900 px-2 py-1 text-caption-12"
+          >
+            <b>지난 장면 {elapsed(scene.offsetMs)}</b>{" "}
+            {broadcast.products.find(({ id }) => id === scene.productId)?.name}
+          </p>
+          <Button
+            tone="overlay"
+            className="absolute right-2 bottom-2"
+            onClick={onBackToLive}
+          >
+            지금 방송으로
+          </Button>
         </>
       ) : broadcast.playbackUrl ? (
         <LivePlayer
@@ -71,9 +74,14 @@ export function VideoArea({
           onMute={setMuted}
         />
       ) : (
-        <p className="mb-3 flex aspect-video items-center justify-center rounded-lg bg-neutral-900 p-4 text-center text-white">
+        <p className="flex aspect-video items-center justify-center bg-black p-4 text-center">
           {message(broadcast)}
         </p>
+      )}
+      {!scene && broadcast.status === "LIVE" && (
+        <b className="absolute top-2 left-2 rounded-xs bg-signal px-2 py-1 text-caption-12">
+          방송 중
+        </b>
       )}
     </section>
   );

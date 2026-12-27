@@ -123,35 +123,33 @@ export function LivePlayer({ url, muted, onMute, onEnd }: Props) {
   };
 
   return (
-    <div className="mb-3">
-      <div className="relative aspect-video overflow-hidden rounded-lg bg-neutral-900">
-        <video
-          ref={video}
-          aria-label="방송 영상"
-          playsInline
-          className="size-full object-contain"
-        />
-        {state === "blocked" ? (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <Button tone="plain" onClick={() => player.current?.play()}>
-              영상 보기
-            </Button>
-          </div>
-        ) : (
-          state !== "playing" && (
-            <p
-              role="status"
-              className="absolute inset-0 flex items-center justify-center bg-neutral-900 p-4 text-center text-white"
-            >
-              {MESSAGE[state]}
-            </p>
-          )
-        )}
-      </div>
+    <div className="relative aspect-video overflow-hidden bg-black">
+      <video
+        ref={video}
+        aria-label="방송 영상"
+        playsInline
+        className="size-full object-contain"
+      />
+      {state === "blocked" ? (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <Button tone="plain" onClick={() => player.current?.play()}>
+            영상 보기
+          </Button>
+        </div>
+      ) : (
+        state !== "playing" && (
+          <p
+            role="status"
+            className="absolute inset-0 flex items-center justify-center bg-black p-4 text-center text-white"
+          >
+            {MESSAGE[state]}
+          </p>
+        )
+      )}
       {state === "playing" && (
         <Button
-          tone={muted ? "primary" : "plain"}
-          className="mt-2"
+          tone="overlay"
+          className="absolute bottom-2 left-2"
           onClick={() => changeSound(!muted)}
         >
           {muted ? "소리 켜기" : "소리 끄기"}

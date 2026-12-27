@@ -96,14 +96,36 @@ class BroadcastHostService {
         }
         // 버튼을 두 번 눌러도 소개를 시작한 때가 뒤로 밀리지 않는다.
         Optional<CurrentProduct> current = products.findCurrent(id);
-        if (current.isPresent() && current.get().productId() == productId) {
+        if (current.isPresent()
+                && current.get().productId() == productId
+                && !current.get().ended()) {
             return current.get();
         }
         Instant at = now();
         long eventId = events.productChanged(broadcast, productId, at);
-        CurrentProduct next = new CurrentProduct(productId, eventId, broadcast.offsetMsAt(at));
+        CurrentProduct next =
+                new CurrentProduct(productId, eventId, broadcast.offsetMsAt(at), null);
         publisher.toBroadcast(new RealtimeMessage("PRODUCT_CHANGED", id, next));
         return next;
+    }
+
+    /** 다음 상품으로 넘기지 않고 설명을 끝낸다. 이때의 방송 시각에서 설명 장면도 끝난다. */
+    CurrentProduct finish(long id, long hostId) {
+        Broadcast broadcast = lockMine(id, hostId);
+        broadcast.requireLive();
+        CurrentProduct current =
+                products.findCurrent(id)
+                        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_INTRODUCED));
+        if (current.ended()) {
+            return current;
+        }
+        Instant at = now();
+        long eventId = events.productCleared(broadcast, at);
+        CurrentProduct finished =
+                new CurrentProduct(
+                        current.productId(), eventId, current.offsetMs(), broadcast.offsetMsAt(at));
+        publisher.toBroadcast(new RealtimeMessage("PRODUCT_CHANGED", id, finished));
+        return finished;
     }
 
     Ended end(long id, long hostId) {

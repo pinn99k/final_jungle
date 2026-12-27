@@ -116,6 +116,62 @@ class CurrentProductTest {
     }
 
     @Test
+    @DisplayName("T-90 설명을 끝내면 끝낸 방송 시각이 남고, 보던 모두와 늦게 온 사람이 안다")
+    void finishes() {
+        BlockingQueue<JsonNode> viewer = Browser.visit(port).connect().listenBroadcast(id);
+        assertThat(finish(host).errorCode()).isEqualTo("NOT_INTRODUCED");
+        JsonNode shown = introduce(host, knit.id()).data();
+        assertThat(shown.path("endedMs").isNull()).isTrue();
+
+        JsonNode finished = finish(host).data();
+
+        assertThat(finished.path("productId").asLong()).isEqualTo(knit.id());
+        assertThat(finished.path("offsetMs")).isEqualTo(shown.path("offsetMs"));
+        assertThat(finished.path("endedMs").asLong())
+                .isBetween(shown.path("offsetMs").asLong(), SHOWN_MS + 30_000);
+        assertThat(finished.path("eventId").asLong()).isGreaterThan(shown.path("eventId").asLong());
+        LiveSocket.next(viewer);
+        assertThat(LiveSocket.next(viewer).path("data")).isEqualTo(finished);
+        assertThat(finish(host).data()).as("두 번 눌러도 끝낸 때가 밀리지 않는다").isEqualTo(finished);
+        assertThat(read().path("current")).isEqualTo(finished);
+        assertThat(Browser.visit(port).get("/api/broadcasts").data())
+                .as("첫 화면에는 마지막으로 소개한 상품이 남는다")
+                .anySatisfy(live -> {
+                    assertThat(live.path("id").asLong()).isEqualTo(id);
+                    assertThat(live.at("/product/price").asInt()).isEqualTo(39_000);
+                });
+    }
+
+    @Test
+    @DisplayName("T-90 설명을 끝낸 상품을 다시 소개하면 새로 시작한다")
+    void introducesAgain() {
+        introduce(host, knit.id());
+        JsonNode finished = finish(host).data();
+
+        JsonNode again = introduce(host, knit.id()).data();
+
+        assertThat(again.path("eventId").asLong()).isGreaterThan(finished.path("eventId").asLong());
+        assertThat(again.path("endedMs").isNull()).isTrue();
+        assertThat(read().path("current")).isEqualTo(again);
+    }
+
+    @Test
+    @DisplayName("T-91 진행하지 않는 사람과 끝난 방송에서는 설명을 끝낼 수 없다")
+    void refusesToFinish() {
+        JsonNode shown = introduce(host, knit.id()).data();
+
+        assertThat(finish(Browser.visit(port)).status()).isEqualTo(401);
+        assertThat(finish(member(Role.BUYER)).status()).isEqualTo(403);
+        assertThat(finish(member(Role.SHOWHOST)).status()).isEqualTo(404);
+        assertThat(finish(Browser.as(port, padding.companyId())).status()).isEqualTo(404);
+        assertThat(read().path("current")).isEqualTo(shown);
+
+        host.post("/api/broadcasts/" + id + "/end");
+        assertThat(finish(host).errorCode()).isEqualTo("INVALID_STATE");
+        assertThat(read().path("current")).isEqualTo(shown);
+    }
+
+    @Test
     @DisplayName("T-53 맡지 않은 사람, 방송에 없는 상품, 방송 중이 아닌 때는 바꿀 수 없다")
     void refuses() {
         long company = padding.companyId();
@@ -158,6 +214,10 @@ class CurrentProductTest {
         return who.post(path(), Map.of("productId", productId));
     }
 
+    private Answer finish(Browser who) {
+        return who.post(path() + "/end");
+    }
+
     private Browser member(Role role) {
         return Browser.as(port, fixtures.member(role));
     }
@@ -177,7 +237,7 @@ class CurrentProductTest {
         return jdbc.sql(
                         """
                         SELECT product_id FROM broadcast_events
-                        WHERE broadcast_id = :id AND type = 'PRODUCT_CHANGED' ORDER BY id
+                        WHERE broadcast_id = :id AND product_id IS NOT NULL ORDER BY id
                         """)
                 .param("id", id)
                 .query(Long.class)

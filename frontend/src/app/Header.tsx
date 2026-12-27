@@ -34,8 +34,8 @@ export function Header() {
   };
 
   return (
-    <header className="border-b border-neutral-200 bg-white">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-2 px-4 py-2">
+    <header className="border-b border-neutral-200 bg-white dark:border-dark-line dark:bg-dark-bg">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-2 px-4 py-2 dark:max-w-none">
         <Link to="/" className="mr-auto py-2 text-lg font-bold">
           TCOMUSE
         </Link>
@@ -48,14 +48,25 @@ export function Header() {
         {member === null && <LinkButton to="/login">로그인</LinkButton>}
         {member && (
           <>
-            <span className="text-sm text-neutral-600">{member.nickname}</span>
-            <Button tone="plain" onClick={leave} disabled={leaving}>
+            <span className="text-sm text-neutral-600 dark:text-dark-muted dark:max-sm:hidden">
+              {member.nickname}
+            </span>
+            {/* 휴대폰의 방송 화면은 좁아서 뺀다. 다른 화면에서 로그아웃한다. */}
+            <Button
+              tone="plain"
+              className="dark:max-sm:hidden"
+              onClick={leave}
+              disabled={leaving}
+            >
               로그아웃
             </Button>
           </>
         )}
         {failed && (
-          <p role="alert" className="w-full text-right text-sm text-red-700">
+          <p
+            role="alert"
+            className="w-full text-right text-sm text-red-700 dark:text-dark-danger"
+          >
             로그아웃하지 못했어요. 다시 눌러 주세요.
           </p>
         )}
