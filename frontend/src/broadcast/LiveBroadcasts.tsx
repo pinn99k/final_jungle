@@ -11,6 +11,8 @@ import { Categories } from "./Categories";
 
 const REFRESH_MS = 10_000;
 const CATEGORY = "category";
+/** 카드가 없을 때도 카드만큼 차지하는 자리. */
+const PLACE = "flex min-h-90 items-center justify-center md:min-h-105";
 
 /** 방송 중인 방송 목록. 새로 켠 방송이 나타나고 끝난 방송이 빠지도록 열어 둔 동안 다시 읽는다. */
 export function LiveBroadcasts() {
@@ -38,12 +40,20 @@ export function LiveBroadcasts() {
   return (
     <section aria-labelledby="live-broadcasts">
       <div className="md:mb-4 md:flex md:items-center md:justify-between md:gap-6">
-        <h2
-          id="live-broadcasts"
-          className="mb-3 text-heading-20 font-bold md:mb-0 md:text-heading-24"
-        >
-          방송 중
-        </h2>
+        <div className="mb-3 flex min-w-0 items-baseline gap-3 md:mb-0">
+          <h2
+            id="live-broadcasts"
+            className="shrink-0 text-heading-20 font-bold md:text-heading-24"
+          >
+            방송 중
+          </h2>
+          {/* 줄을 따로 두면 아래가 밀린다. */}
+          {broadcasts && error && (
+            <p role="status" className="truncate text-caption-13 text-warning">
+              새로 불러오지 못했어요. 잠시 뒤 다시 해 볼게요
+            </p>
+          )}
+        </div>
         {broadcasts ? (
           <Categories
             broadcasts={broadcasts}
@@ -54,20 +64,17 @@ export function LiveBroadcasts() {
           <div className="mb-4 h-11 md:mb-0" />
         )}
       </div>
-      {broadcasts && error && (
-        <p role="status" className="mb-4 text-body-14 text-warning">
-          새로 불러오지 못했어요. 잠시 뒤 다시 해 볼게요
-        </p>
-      )}
       {broadcasts && <List broadcasts={broadcasts} category={category} />}
       {!broadcasts && error && (
-        <Notice onRetry={refetch}>{error.message}</Notice>
+        <div className={PLACE}>
+          <Notice onRetry={refetch}>{error.message}</Notice>
+        </div>
       )}
       {/* 다 읽었을 때 아래의 상품이 밀리지 않게 카드와 같은 높이로 자리를 잡아 둔다. */}
       {!broadcasts && !error && (
         <p
           role="status"
-          className="flex h-90 items-center justify-center rounded-xl bg-gray-100 text-body-14 md:h-105"
+          className={`${PLACE} rounded-xl bg-gray-100 text-body-14`}
         >
           불러오는 중
         </p>
@@ -91,7 +98,7 @@ function List({
   }
   if (shown.length === 0) {
     return (
-      <div className="flex min-h-90 items-center justify-center md:min-h-105">
+      <div className={PLACE}>
         <Notice>
           {/* 고른 이름은 주소에서 오므로 아주 길 수도 있다. */}
           <span className="wrap-anywhere">
@@ -101,7 +108,8 @@ function List({
       </div>
     );
   }
-  return <Row broadcasts={shown} />;
+  // 카테고리를 바꾸면 처음부터 보이게 새로 그린다.
+  return <Row key={category} broadcasts={shown} />;
 }
 
 /** 하나면 폭을 다 쓰고, 둘이면 반씩, 셋부터는 옆으로 넘긴다. */
@@ -137,30 +145,39 @@ function Row({ broadcasts }: { broadcasts: LiveBroadcast[] }) {
       </ul>
       {broadcasts.length > 3 && (
         <>
-          {edge !== "start" && (
-            <Arrow side="-left-5" label="앞 방송" onClick={() => move(-1)}>
-              <PrevIcon />
-            </Arrow>
-          )}
-          {edge !== "end" && (
-            <Arrow side="-right-5" label="다음 방송" onClick={() => move(1)}>
-              <NextIcon />
-            </Arrow>
-          )}
+          <Arrow
+            side="-left-5"
+            label="앞 방송"
+            isEnd={edge === "start"}
+            onClick={() => move(-1)}
+          >
+            <PrevIcon />
+          </Arrow>
+          <Arrow
+            side="-right-5"
+            label="다음 방송"
+            isEnd={edge === "end"}
+            onClick={() => move(1)}
+          >
+            <NextIcon />
+          </Arrow>
         </>
       )}
     </div>
   );
 }
 
+/** 더 넘길 것이 없으면 숨긴다. 없애면 키보드로 누르던 사람이 자리를 잃으므로 고른 동안은 보인다. */
 function Arrow({
   side,
   label,
+  isEnd,
   onClick,
   children,
 }: {
   side: string;
   label: string;
+  isEnd: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -168,8 +185,9 @@ function Arrow({
     <button
       type="button"
       aria-label={label}
+      aria-disabled={isEnd}
       onClick={onClick}
-      className={`absolute top-1/2 hidden size-11 -translate-y-1/2 items-center justify-center rounded-full bg-white shadow-float md:flex ${side} ${FOCUS}`}
+      className={`absolute top-1/2 hidden size-11 -translate-y-1/2 items-center justify-center rounded-full bg-white shadow-float md:flex ${isEnd ? "pointer-events-none opacity-0 focus-visible:opacity-100" : ""} ${side} ${FOCUS}`}
     >
       {children}
     </button>
@@ -181,13 +199,13 @@ function Card({ broadcast }: { broadcast: LiveBroadcast }) {
   return (
     <Link
       to={`/broadcasts/${id}`}
-      className={`group relative flex h-90 flex-col justify-end overflow-hidden rounded-xl bg-gray-900 text-white md:h-105 ${FOCUS}`}
+      className={`group relative flex h-90 flex-col justify-end overflow-hidden rounded-xl text-white md:h-105 ${product ? "bg-gray-100" : "bg-gray-900"} ${FOCUS}`}
     >
       {product && (
         <img
           src={product.imageUrl}
           alt=""
-          className="absolute inset-0 size-full object-cover transition-transform duration-200 group-hover:scale-103 motion-reduce:transform-none"
+          className="absolute inset-0 size-full object-cover transition-transform duration-200 motion-safe:group-hover:scale-103"
         />
       )}
       {/* 사진 위의 글자가 읽히게 아래쪽만 어둡게 한다. */}
