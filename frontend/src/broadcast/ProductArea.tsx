@@ -101,13 +101,13 @@ function Item({ product, seller, isCurrent, children }: ItemProps) {
   return (
     <li
       aria-current={isCurrent || undefined}
-      className={`border bg-dark-panel px-3 pt-3 pb-1 ${isCurrent ? "border-dark-text" : "border-dark-line"}`}
+      className={`rounded-xl border bg-dark-panel px-3 pt-3 pb-1 ${isCurrent ? "border-dark-text" : "border-dark-line"}`}
     >
       <div className="flex gap-3">
         <img
           src={product.imageUrl}
           alt=""
-          className="size-20 shrink-0 bg-dark-placeholder object-cover"
+          className="size-20 shrink-0 rounded-lg bg-dark-placeholder object-cover"
         />
         <div className="min-w-0 text-body-15 wrap-anywhere">
           {isCurrent && (

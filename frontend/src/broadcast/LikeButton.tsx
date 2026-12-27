@@ -4,6 +4,7 @@ import { useFromHere } from "../auth/useFromHere";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
 import { comma } from "../ui/format";
+import { HeartFilledIcon, HeartIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
 import { useLikes } from "./useLikes";
 
@@ -28,9 +29,12 @@ export function LikeButton({ broadcastId, open, live }: Props) {
       </Button>
     );
   }
-  const label = likes ? `좋아요 ${comma(likes.count)}` : "좋아요";
   if (!open) {
-    return <p className="text-body-14 text-dark-muted tabular-nums">{label}</p>;
+    return (
+      <p className="text-body-14 text-dark-muted tabular-nums">
+        좋아요 {likes && comma(likes.count)}
+      </p>
+    );
   }
   const needsLogin = askedLogin || failure?.code === "UNAUTHORIZED";
   return (
@@ -40,9 +44,12 @@ export function LikeButton({ broadcastId, open, live }: Props) {
         aria-pressed={likes?.mine ?? false}
         disabled={!likes || member === undefined}
         onClick={() => (member ? toggle() : setAskedLogin(true))}
-        className="tabular-nums aria-pressed:font-bold dark:aria-pressed:border-brand-400 dark:aria-pressed:text-brand-400"
+        className="gap-2 tabular-nums max-sm:px-3 aria-pressed:font-bold dark:aria-pressed:border-brand-400 dark:aria-pressed:text-brand-400"
       >
-        {label}
+        {likes?.mine ? <HeartFilledIcon /> : <HeartIcon />}
+        {/* 휴대폰에서는 방송 제목이 잘리지 않게 하트와 수만 보인다. */}
+        <span className="max-sm:sr-only">좋아요</span>
+        {likes && comma(likes.count)}
       </Button>
       {(needsLogin || failure) && (
         <p role="alert" className="w-full text-right text-body-14">

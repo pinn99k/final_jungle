@@ -79,7 +79,7 @@ export function VideoArea({
         </p>
       )}
       {!scene && broadcast.status === "LIVE" && (
-        <b className="absolute top-2 left-2 rounded-xs bg-signal px-2 py-1 text-caption-12 text-white">
+        <b className="absolute top-3 left-3 rounded-sm bg-signal px-2 py-1 text-caption-12 text-white">
           방송 중
         </b>
       )}
