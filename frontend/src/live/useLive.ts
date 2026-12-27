@@ -52,7 +52,7 @@ export function useLive(broadcastId: number): Live {
 }
 
 /**
- * 한 종류의 소식을 듣는다. 예: useNews<Chat>(live, "CHAT_MESSAGE", add)
+ * 한 종류의 소식을 듣는다. 예: useNews<Count>(live, "LIKES_CHANGED", setNews)
  *
  * 같은 소식이 두 번 오거나 거꾸로 올 수 있다. 버리는 기준은 docs/api.md 6장에 있다.
  */
