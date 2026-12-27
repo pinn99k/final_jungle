@@ -48,7 +48,7 @@ class SearchService {
         if (written.isEmpty() || written.length() > LONGEST_SENTENCE) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "찾는 말을 100자까지 적어 주세요.");
         }
-        Understood read = SentenceParser.parse(written, vocabulary::find);
+        Understood read = SentenceParser.parse(written, vocabulary::find).withoutConflicts();
         Understood wanted =
                 read.withNames(vocabulary.usedByProducts(read.unknown()))
                         .withNarrow(sameNarrow(read.narrow()), sameNarrow(read.not().narrow()))

@@ -21,6 +21,7 @@ class RenamedTagsTest {
 
     private static final String BEFORE = "202612271320";
     private static final String RENAME = "202612271730";
+    private static final String SHOP_USE = "202612271800";
     private static final String SCHEMA = "before_rename";
 
     @Autowired private DataSource dataSource;
@@ -35,7 +36,7 @@ class RenamedTagsTest {
     }
 
     @Test
-    @DisplayName("T-125 이미 단 태그는 새 이름으로 바뀌고, 겹치면 하나만 남는다")
+    @DisplayName("T-133 이미 단 태그는 새 이름으로 바뀌고, 겹치면 하나만 남는다")
     void renamesTagsOnProducts() {
         migrateTo(BEFORE);
         product("{가죽,평소용,출근용}");
@@ -46,19 +47,11 @@ class RenamedTagsTest {
 
         migrateTo(RENAME);
 
-        assertThat(
-                        jdbc.sql(
-                                        """
-                                        SELECT array_to_string(tags, ',')
-                                        FROM before_rename.products ORDER BY id
-                                        """)
-                                .query(String.class)
-                                .list())
-                .containsExactly("가죽,데일리,출근용", "부모님선물,방수", "하객룩,간절기,커플", "방수", "");
+        assertThat(tags()).containsExactly("가죽,데일리,출근용", "부모님선물,방수", "하객룩,간절기,커플", "방수", "");
     }
 
     @Test
-    @DisplayName("T-125 여러 기업이 써서 이미 사전에 오른 '부모님선물'도 꺼진다")
+    @DisplayName("T-133 여러 기업이 써서 이미 사전에 오른 '부모님선물'도 꺼진다")
     void turnsOffLearnedParentsGift() {
         migrateTo(BEFORE);
         jdbc.sql(
@@ -82,7 +75,35 @@ class RenamedTagsTest {
     }
 
     @Test
-    @DisplayName("T-125 옛 이름으로 적거나 찾아도 새 이름으로 읽는다")
+    @DisplayName("T-133 '식당용'을 달았거나 사전에 올렸어도 '업소용'으로 합쳐진다")
+    void mergesShopUse() {
+        migrateTo(RENAME);
+        product("{스테인리스,식당용,매장용}");
+        product("{영업용,업소용}");
+        product("{가정용}");
+        jdbc.sql(
+                        """
+                        INSERT INTO before_rename.search_words (word, meaning, value)
+                        VALUES ('식당용', 'TAG', '식당용'), ('가정용', 'TAG', '가정용')
+                        """)
+                .update();
+
+        migrateTo(SHOP_USE);
+
+        assertThat(tags()).containsExactly("스테인리스,업소용", "업소용", "가정용");
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        SELECT word || '=' || value FROM before_rename.search_words
+                                        WHERE word IN ('식당용', '가정용') ORDER BY word
+                                        """)
+                                .query(String.class)
+                                .list())
+                .containsExactly("가정용=가정용", "식당용=업소용");
+    }
+
+    @Test
+    @DisplayName("T-133 옛 이름으로 적거나 찾아도 새 이름으로 읽는다")
     void readsOldNames() {
         assertThat(vocabulary.canonicalTags(List.of("평소용", "하객용", "부모님용", "봄가을용", "커플용")))
                 .containsExactly("데일리", "하객룩", "부모님선물", "간절기", "커플");
@@ -91,7 +112,7 @@ class RenamedTagsTest {
     }
 
     @Test
-    @DisplayName("T-125 부모님 선물을 찾으면 선물용만 단 상품도 맞고, 뒤에 말이 붙어도 읽는다")
+    @DisplayName("T-133 부모님 선물을 찾으면 선물용만 단 상품도 맞고, 뒤에 말이 붙어도 읽는다")
     void parentsGiftIsAlsoGift() {
         for (String sentence : List.of("부모님 선물", "부모님선물", "부모님 선물로 홍삼")) {
             assertThat(SentenceParser.parse(sentence, vocabulary::find).tags())
@@ -105,7 +126,7 @@ class RenamedTagsTest {
     }
 
     @Test
-    @DisplayName("T-125 부모님 선물이라고 단 태그는 하나로 남고, 기업 세 곳이 써도 사전에 올라가지 않는다")
+    @DisplayName("T-133 부모님 선물이라고 단 태그는 하나로 남고, 기업 세 곳이 써도 사전에 올라가지 않는다")
     void parentsGiftStaysOneTag() {
         assertThat(vocabulary.canonicalTags(List.of("부모님 선물"))).containsExactly("부모님선물");
         for (int company = 0; company < 3; company++) {
@@ -120,7 +141,7 @@ class RenamedTagsTest {
     }
 
     @Test
-    @DisplayName("T-125 옷이 아닌 상품에서 많이 쓰는 쓰임새도 알아듣는다")
+    @DisplayName("T-133 옷이 아닌 상품에서 많이 쓰는 쓰임새도 알아듣는다")
     void readsUsesOutsideFashion() {
         assertThat(vocabulary.canonicalTags(List.of("가정용", "식당용", "포터블", "자동차")))
                 .containsExactly("가정용", "업소용", "휴대용", "차량용");
@@ -134,6 +155,15 @@ class RenamedTagsTest {
                         .schemas(SCHEMA)
                         .target(version);
         flyway.load().migrate();
+    }
+
+    private List<String> tags() {
+        return jdbc.sql(
+                        """
+                        SELECT array_to_string(tags, ',') FROM before_rename.products ORDER BY id
+                        """)
+                .query(String.class)
+                .list();
     }
 
     private void product(String tags) {

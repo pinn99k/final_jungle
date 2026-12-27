@@ -18,7 +18,7 @@ import java.util.stream.Stream;
  * @param fronts 종류 바로 앞에 붙은 다른 종류의 말. "노트북 가방"의 "노트북"이다. 상품의 이름이나 태그에 없으면 맞는 것이 아니다
  * @param hints 그 밖에 나온 종류의 말. "니트에 받쳐 입을 셔츠"의 "니트"이고, 순서에만 쓴다
  * @param unknown 알아듣지 못한 말
- * @param not 빼 달라고 한 것
+ * @param not 빼 달라고 한 것. 같은 태그가 찾는 태그에도 있을 수 있다
  * @param phrase 뜻을 비교할 글. 가격과 색, 뺄 것을 뗀 문장이다
  */
 record Understood(
@@ -121,6 +121,30 @@ record Understood(
                 names,
                 unknown,
                 not,
+                price,
+                phrase);
+    }
+
+    /**
+     * 찾는 것과 빼는 것에 함께 든 태그는 잊는다.
+     *
+     * <p>"봄 말고 가을 재킷"은 둘 다 '간절기'라 태그로는 가리지 못한다. 빼면 찾던 가을 재킷까지 사라진다.
+     */
+    Understood withoutConflicts() {
+        List<String> notTags = not.tags().stream().filter(tag -> !tags.contains(tag)).toList();
+        return new Understood(
+                kinds,
+                likelyKinds,
+                narrow,
+                kindWords,
+                colors,
+                tags.stream().filter(tag -> !not.tags().contains(tag)).toList(),
+                tagWords,
+                fronts,
+                hints,
+                names,
+                unknown,
+                new Not(not.kinds(), not.narrow(), not.colors(), notTags),
                 price,
                 phrase);
     }

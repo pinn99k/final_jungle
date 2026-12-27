@@ -24,6 +24,9 @@ public class SearchVocabulary {
 
     private static final Set<String> MATERIALS = Set.of("가죽", "면", "울");
 
+    /** 상품 이름에서는 다른 뜻일 때가 많다. "아이 세럼"은 눈가에 바르는 것이다(docs/adr.md #235). */
+    private static final String EYE = "아이";
+
     private static final int LONGEST_TAG = 20;
 
     private final JdbcClient jdbc;
@@ -212,7 +215,7 @@ public class SearchVocabulary {
     /**
      * 태그마다, 상품 이름에 있으면 그 태그를 단 것으로 볼 말들. '휴대용'의 "휴대용", "포터블"이다.
      *
-     * <p>소재는 뺀다. 이름에 "가죽"이 있어도 "인조 가죽"이거나 "가죽 느낌"일 때가 많다.
+     * <p>소재와 "아이"는 뺀다. 이름에 "가죽"이 있어도 "인조 가죽"이거나 "가죽 느낌"일 때가 많다.
      */
     Map<String, List<String>> tagWords(Collection<String> tags) {
         Set<String> asked = new HashSet<>(tags);
@@ -226,9 +229,10 @@ public class SearchVocabulary {
         jdbc.sql(
                         """
                         SELECT word, meaning, kind_id, value, domain FROM search_words
-                        WHERE meaning = 'TAG' AND value IN (:tags) AND word <> value AND enabled
+                        WHERE meaning = 'TAG' AND value IN (:tags) AND word NOT IN (value, :eye) AND enabled
                         """)
                 .param("tags", asked)
+                .param("eye", EYE)
                 .query(Word.class)
                 .list()
                 .forEach(word -> words.get(word.value()).add(word.word()));

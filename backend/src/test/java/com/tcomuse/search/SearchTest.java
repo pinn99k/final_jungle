@@ -371,6 +371,8 @@ class SearchTest {
         assertThat(ids(found)).containsExactly(named.id(), tagged.id(), latest.id(), other.id());
         assertThat(found.at("/products/0/reason").asText()).isEqualTo("선풍기예요. 이름에 '포터블'이 있어요.");
         assertThat(found.at("/products/1/reason").asText()).isEqualTo("휴대용 선풍기예요.");
+        named(tagged, "휴대용 선풍기");
+        assertThat(search("휴대용 선풍기").at("/products/1/reason").asText()).isEqualTo("휴대용 선풍기예요.");
         assertThat(ids(search("휴대용 말고 선풍기"))).containsExactly(latest.id(), other.id());
     }
 
@@ -387,14 +389,46 @@ class SearchTest {
         JsonNode leather = search("가죽 벨트");
         assertThat(leather.path("match").asText()).isEqualTo("SIMILAR");
         assertThat(leather.path("live").isNull()).isTrue();
+
+        Product eye = named(fixtures.searchable("세럼", null, 1_000, 1), "레티놀 아이 세럼");
+        fixtures.liveBroadcast(Instant.now(), eye);
+        JsonNode baby = search("아기 세럼");
+        assertThat(baby.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(baby.path("live").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-129 사전에서 끈 말은 이름에 있어도 태그로 보지 않는다")
+    void doesNotTrustDisabledWordInName() {
+        named(fixtures.searchable("침낭", null, 1_000, 1), "아웃도어 침낭");
+        assertThat(search("캠핑용 침낭").path("match").asText()).isEqualTo("EXACT");
+
+        jdbc.sql("UPDATE search_words SET enabled = FALSE WHERE word = '아웃도어'").update();
+        try {
+            assertThat(search("캠핑용 침낭").path("match").asText()).isEqualTo("SIMILAR");
+        } finally {
+            jdbc.sql("UPDATE search_words SET enabled = TRUE WHERE word = '아웃도어'").update();
+        }
+    }
+
+    @Test
+    @DisplayName("T-129 찾는 말과 빼는 말이 같은 태그이면 그 태그로는 찾지도 빼지도 않는다")
+    void forgetsConflictingTags() {
+        Product fall = named(fixtures.searchable("목도리", null, 1_000, 1), "가을 목도리");
+        Product tagged = fixtures.searchable("목도리", null, 1_000, 1, "간절기");
+        Product winter = fixtures.searchable("목도리", null, 1_000, 1, "겨울용");
+
+        assertThat(ids(search("봄 말고 가을 목도리")))
+                .containsExactlyInAnyOrder(fall.id(), tagged.id(), winter.id());
+        assertThat(ids(search("봄 말고 겨울 목도리"))).containsExactly(winter.id());
     }
 
     @Test
     @DisplayName("T-129 사전에서 꺼 둔 태그의 이름도 상품 이름에 있으면 맞는다")
     void findsDisabledTagNameInName() {
-        Product gift = named(fixtures.searchable("안마기", null, 1_000, 1), "부모님선물 목 안마기");
+        Product gift = named(fixtures.searchable("체중계", null, 1_000, 1), "부모님선물 체중계");
 
-        JsonNode found = search("부모님 선물 안마기");
+        JsonNode found = search("부모님 선물 체중계");
 
         assertThat(found.path("match").asText()).isEqualTo("EXACT");
         assertThat(ids(found).getFirst()).isEqualTo(gift.id());

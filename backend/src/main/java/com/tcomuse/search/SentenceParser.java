@@ -353,7 +353,6 @@ final class SentenceParser {
         }
         negated.absent().forEach(i -> notNarrow.add(pieces.get(i).text()));
         colors.removeAll(notColors);
-        tags.removeAll(notTags);
         List<Word> kinds = head < 0 ? List.of() : pieces.get(head).kinds();
         Set<Long> kindIds =
                 kinds.stream()
