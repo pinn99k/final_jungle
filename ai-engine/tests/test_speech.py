@@ -12,11 +12,12 @@ from unittest.mock import patch
 
 import uvicorn
 from websockets.asyncio.client import connect
+from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
-from app import speech
+from app import speech, transcribe
 from app.main import app
-from app.transcribe import MockStream
+from app.transcribe import MockStream, TranscribeStream
 
 PIECE = b"\0" * speech.PIECE
 TICKET = "7.guess-me-not"
@@ -169,6 +170,25 @@ class SpeechTest(unittest.IsolatedAsyncioTestCase):
             await self.until(lambda: CountedStream.closed)
         self.assertEqual(len(self.backend.tries), 4)
         self.assertIn("broadcastId=7, 1줄", logs.output[0])
+
+    async def test_notices_silent_transcribe(self) -> None:
+        """T-184 받아쓰기가 이어진 채 답을 멈추면 화면에 알리고, 다시 이으면 듣는다."""
+
+        async def silent(socket: ServerConnection) -> None:
+            async for _ in socket:
+                pass
+
+        async with serve(silent, "127.0.0.1", 0) as aws:
+            url = f"ws://127.0.0.1:{aws.sockets[0].getsockname()[1]}"
+            with (
+                patch.dict(speech.OPEN, {"mock": lambda: TranscribeStream.open(url)}),
+                patch.object(transcribe, "SILENT_S", 0.05),
+            ):
+                async with self.talking() as socket:
+                    await socket.send(PIECE)
+                    self.assertEqual(await self.close_code(socket), speech.LOST)
+        async with self.talking():
+            pass
 
     async def test_refuses_without_ticket(self) -> None:
         """T-182 표가 없거나 틀리거나 방송이 끝났으면 받아쓰기를 열지 않는다."""
