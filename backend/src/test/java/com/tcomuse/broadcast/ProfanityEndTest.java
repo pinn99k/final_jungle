@@ -125,7 +125,7 @@ class ProfanityEndTest {
     }
 
     @Test
-    @DisplayName("T-171 바로 앞줄이 아니거나, 연결이 바뀌었거나, 다시 온 같은 줄이면 잇지 않는다")
+    @DisplayName("T-171 바로 앞줄이 아니거나 연결이 바뀌었으면 잇지 않는다")
     void joinsOnlyPreviousLine() {
         long id = live();
         String ticket = ticket(id);
@@ -138,12 +138,22 @@ class ProfanityEndTest {
         String next = ticket(id);
         say(next, "빵 드세요");
         assertStillLive(id);
+    }
 
+    @Test
+    @DisplayName("T-171 다시 온 같은 줄은 자기 뒤에 잇지 않는다")
+    void doesNotJoinResentLine() {
+        long id = live();
+        String ticket = ticket(id);
         UUID line = UUID.randomUUID();
+        // 같은 줄이 새 줄로 두 번 오면 "아 뿡 빵"이 되어 끝난다.
         for (int i = 0; i < 2; i++) {
-            assertThat(say(next, line, Instant.now(), "빵 좋아하세요 뿡").status()).isEqualTo(200);
+            assertThat(say(ticket, line, Instant.now(), "빵 좋아하세요 아 뿡").status()).isEqualTo(200);
         }
         assertStillLive(id);
+
+        say(ticket, "빵 좋아하세요 아 뿡");
+        assertThat(status(id)).isEqualTo("ENDED");
     }
 
     @Test
