@@ -19,6 +19,7 @@ import { ReportPage } from "../pages/ReportPage";
 import { StudioBroadcastPage } from "../pages/StudioBroadcastPage";
 import { StudioPage } from "../pages/StudioPage";
 import { Missing, Notice } from "../ui/parts";
+import { Footer } from "./Footer";
 import { Header } from "./Header";
 
 /** 주소와 화면. 새 화면은 children에 한 줄을 더한다. */
@@ -76,11 +77,12 @@ function BroadcastLayout() {
 
 function Layout() {
   return (
-    <div className="min-h-dvh bg-white text-gray-900">
+    <div className="flex min-h-dvh flex-col bg-white text-gray-900">
       <Header />
-      <main className="mx-auto max-w-300 px-4 pt-4 pb-16 md:px-8 md:pt-6 md:pb-24">
+      <main className="mx-auto w-full max-w-300 flex-1 px-4 pt-4 pb-16 md:px-8 md:pt-6 md:pb-24">
         <Outlet />
       </main>
+      <Footer />
       <ScrollRestoration />
     </div>
   );
