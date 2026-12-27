@@ -53,7 +53,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/broadcasts/mine")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
                         .requestMatchers(
-                                HttpMethod.GET, "/api/broadcasts/hosts", "/api/products/mine")
+                                HttpMethod.GET,
+                                "/api/broadcasts/hosts",
+                                "/api/products/mine",
+                                "/api/products/choices")
                         .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.POST, "/api/broadcasts", "/api/products")
                         .hasRole(Role.COMPANY.name())
@@ -70,7 +73,11 @@ public class SecurityConfig {
                                 "/api/broadcasts/{id}/chats",
                                 "/api/broadcasts/{id}/scenes/{productId}",
                                 "/api/broadcasts/{id}/scenes/{productId}/playlist.m3u8",
-                                "/api/products/images/{id}")
+                                "/api/products/images/{id}",
+                                "/api/search")
+                        .permitAll()
+                        // 찾은 결과에서 무엇을 골랐는지 남긴다. 로그인하지 않고 찾은 사람도 보낸다.
+                        .requestMatchers(HttpMethod.POST, "/api/search/{id}/choice")
                         .permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,
@@ -79,6 +86,8 @@ public class SecurityConfig {
                                 "/api/broadcasts/{id}/end")
                         // 직접 켜는 기업도 있다. 그 방송의 진행자인지는 서비스가 확인한다.
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.POST, "/api/orders")
+                        .hasRole(Role.BUYER.name())
                         // 시연 자료를 읽는 주소. 배포 서버에는 컨트롤러가 없어 404다.
                         .requestMatchers(HttpMethod.GET, "/api/dev/demo")
                         .permitAll()
