@@ -1,26 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  type MouseEvent,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type MouseEvent, type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import type { LiveBroadcast } from "../api/broadcasts";
 import { broadcastQuery } from "../api/queries";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
-import { PlayIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 import { Soon } from "../ui/Soon";
-import { LivePlayer } from "./LivePlayer";
 import { LIVE_HEIGHT } from "./liveHeight";
+import { PlayMark, Preview } from "./Preview";
 
 /** 목록이 큰 자리의 옆에 놓이는 너비. Tailwind의 lg와 같다. */
 const BESIDE = "(width >= 64rem)";
-/** 미리 보는 사람마다 영상 요금이 나가므로, 켜 두고 떠나도 이만큼만 튼다. */
-const PREVIEW_MS = 30_000;
 
 type Big = {
   broadcast: LiveBroadcast;
@@ -91,7 +82,11 @@ function BigCard({ broadcast }: { broadcast: LiveBroadcast }) {
             className={`${PHOTO} motion-safe:group-hover:scale-103`}
           />
         )}
-        {detail?.playbackUrl && <Preview url={detail.playbackUrl} />}
+        {detail?.playbackUrl && (
+          <Preview url={detail.playbackUrl}>
+            <PlayMark />
+          </Preview>
+        )}
         <span className="absolute top-3 left-3 md:top-4 md:left-4">
           <Badges onAir />
         </span>
@@ -183,69 +178,6 @@ function Words({
       </span>
     </span>
   );
-}
-
-/**
- * 큰 방송을 소리 없이 잠깐 튼다. 다 틀거나 화면이 가려지면 마지막 장면을 그림으로 남기고 재생기를 지운다. 멈추기만 하면
- * 영상을 계속 받아 요금이 나갈 수 있다.
- */
-function Preview({ url }: { url: string }) {
-  const video = useRef<HTMLVideoElement>(null);
-  const still = useRef<HTMLCanvasElement>(null);
-  const left = useRef(PREVIEW_MS);
-  const [state, setState] = useState<"none" | "playing" | "stopped">("none");
-
-  useEffect(() => {
-    let since = 0;
-    let timer: number | undefined;
-    const stop = () => {
-      clearTimeout(timer);
-      left.current -= Date.now() - since;
-      since = 0;
-      setState(keepFrame(video.current, still.current) ? "stopped" : "none");
-    };
-    const sync = () => {
-      if (since && document.hidden) stop();
-      if (since || document.hidden || left.current <= 0) return;
-      since = Date.now();
-      timer = window.setTimeout(stop, left.current);
-      setState("playing");
-    };
-    sync();
-    document.addEventListener("visibilitychange", sync);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", sync);
-    };
-  }, []);
-
-  return (
-    <>
-      <canvas ref={still} className="absolute inset-0 size-full object-cover" />
-      {state === "playing" && (
-        <LivePlayer ref={video} preview url={url} muted onMute={() => {}} />
-      )}
-      {state === "stopped" && (
-        <span className="absolute inset-0 m-auto flex size-14 items-center justify-center rounded-full bg-black/50 text-white">
-          <PlayIcon />
-        </span>
-      )}
-    </>
-  );
-}
-
-/** 지금 보이는 장면을 그린다. 아직 나온 영상이 없으면 아래의 사진이 그대로 보이게 둔다. */
-function keepFrame(
-  video: HTMLVideoElement | null,
-  canvas: HTMLCanvasElement | null,
-) {
-  if (!canvas || !video || video.readyState < video.HAVE_CURRENT_DATA) {
-    return false;
-  }
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
-  canvas.getContext("2d")?.drawImage(video, 0, 0);
-  return true;
 }
 
 function List({
