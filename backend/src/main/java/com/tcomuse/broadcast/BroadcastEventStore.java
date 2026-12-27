@@ -40,6 +40,11 @@ public class BroadcastEventStore {
         add(broadcast, "CHAT_BLOCKED", at, null, memberId);
     }
 
+    /** 소개하는 상품이 없어졌다고 적는다. */
+    public long productCleared(Broadcast broadcast, Instant at) {
+        return add(broadcast, "PRODUCT_CHANGED", at, null, null);
+    }
+
     /** 같은 브라우저가 다시 들어오면 새로 적지 않는다. {@code memberId}는 로그인하지 않았으면 비운다. */
     public void entered(Broadcast broadcast, UUID visitorId, Long memberId, Instant at) {
         jdbc.sql(

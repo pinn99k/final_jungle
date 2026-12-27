@@ -1,6 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { introduceProduct } from "../api/broadcasts";
+import {
+  type CurrentProduct,
+  finishProduct,
+  introduceProduct,
+} from "../api/broadcasts";
 import type { ApiError } from "../api/client";
 import { broadcastQuery } from "../api/queries";
 import { elapsed } from "../ui/format";
@@ -8,7 +12,7 @@ import { Button, Notice } from "../ui/parts";
 
 type Props = { id: number; live: boolean };
 
-/** 쇼호스트가 소개할 상품을 보고 다음으로 넘기는 자리. 넘긴 때가 그 상품의 설명 장면이 시작하는 곳이 된다. */
+/** 쇼호스트가 소개할 상품을 보고 다음으로 넘기거나 설명을 끝내는 자리. 누른 때가 설명 장면이 시작하고 끝나는 곳이 된다. */
 export function HostProducts({ id, live }: Props) {
   const queries = useQueryClient();
   const query = broadcastQuery(id);
@@ -29,7 +33,7 @@ export function HostProducts({ id, live }: Props) {
   const { products, current } = broadcast;
   if (products.length === 0) {
     return (
-      <p className="mb-3 text-sm text-neutral-600">
+      <p className="p-4 text-body-14 text-dark-muted">
         이 방송에 담은 상품이 없어요.
       </p>
     );
@@ -38,10 +42,10 @@ export function HostProducts({ id, live }: Props) {
   const next =
     products[products.findIndex(({ id }) => id === current?.productId) + 1];
 
-  const introduce = (productId: number) => {
+  const change = (request: Promise<CurrentProduct>) => {
     setBusy(true);
     setError(undefined);
-    introduceProduct(id, productId)
+    request
       .then(
         (changed) =>
           queries.setQueryData(
@@ -54,7 +58,7 @@ export function HostProducts({ id, live }: Props) {
   };
 
   return (
-    <section aria-labelledby="host-products" className="mb-3 max-w-2xl">
+    <section aria-labelledby="host-products" className="p-4">
       <h2 id="host-products" className="mb-2 font-bold">
         소개할 상품
       </h2>
@@ -62,50 +66,67 @@ export function HostProducts({ id, live }: Props) {
         <Button
           className="mb-2 w-full py-2 wrap-anywhere"
           disabled={busy || !next}
-          onClick={() => next && introduce(next.id)}
+          onClick={() => next && change(introduceProduct(id, next.id))}
         >
           {next ? `다음 상품: ${next.name}` : "마지막 상품이에요"}
         </Button>
       ) : (
-        <p className="mb-2 text-sm text-neutral-600">
+        <p className="mb-2 text-body-14 text-dark-muted">
           방송을 켜면 상품을 넘길 수 있어요.
         </p>
       )}
       {error && (
-        <p role="alert" className="mb-2 text-red-700">
+        <p role="alert" className="mb-2 text-dark-danger">
           {error}
         </p>
       )}
       <ol className="grid gap-2">
         {products.map((product, index) => {
-          const isCurrent = product.id === current?.productId;
+          const shown = product.id === current?.productId ? current : null;
+          const isCurrent = shown?.endedMs === null;
           return (
             <li
               key={product.id}
               aria-current={isCurrent || undefined}
-              className={`flex items-center gap-2 rounded-lg border bg-white p-2 ${isCurrent ? "border-neutral-900" : "border-neutral-200"}`}
+              className={`flex items-center gap-2 border bg-dark-panel p-2 ${isCurrent ? "border-dark-text" : "border-dark-line"}`}
             >
               <b className="w-6 text-center">{index + 1}</b>
               <img
                 src={product.imageUrl}
                 alt=""
-                className="size-12 rounded object-cover"
+                className="size-12 bg-dark-placeholder object-cover"
               />
               <span className="min-w-0 flex-1 wrap-anywhere">
                 {product.name}
                 {isCurrent && (
-                  <b className="block text-sm text-red-700">
-                    소개 중 · {elapsed(current.offsetMs)}부터
+                  <b className="block text-body-14 text-brand-400">
+                    소개 중 · {elapsed(shown.offsetMs)}부터
                   </b>
                 )}
+                {shown && shown.endedMs !== null && (
+                  <span className="block text-body-14 text-dark-muted">
+                    설명 끝 · {elapsed(shown.offsetMs)}부터{" "}
+                    {elapsed(shown.endedMs)}까지
+                  </span>
+                )}
               </span>
+              {live && isCurrent && (
+                <Button
+                  tone="plain"
+                  className="shrink-0"
+                  disabled={busy}
+                  onClick={() => change(finishProduct(id))}
+                >
+                  설명 끝내기
+                </Button>
+              )}
               {live && !isCurrent && (
                 <Button
                   tone="plain"
                   className="shrink-0"
                   aria-label={`${product.name} 소개하기`}
                   disabled={busy}
-                  onClick={() => introduce(product.id)}
+                  onClick={() => change(introduceProduct(id, product.id))}
                 >
                   소개하기
                 </Button>

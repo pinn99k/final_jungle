@@ -74,6 +74,11 @@ class BroadcastController {
         return ApiResponse.ok(hostService.introduce(id, me.id(), request.productId()));
     }
 
+    @PostMapping("/{id}/current-product/end")
+    ApiResponse<CurrentProduct> finish(@PathVariable long id, CurrentMember me) {
+        return ApiResponse.ok(hostService.finish(id, me.id()));
+    }
+
     @PostMapping("/{id}/end")
     ApiResponse<BroadcastHostService.Ended> end(@PathVariable long id, CurrentMember me) {
         return ApiResponse.ok(hostService.end(id, me.id()));
