@@ -88,7 +88,7 @@ app:
     # 말의 뜻을 비교할 때만 부른다. 비워 두면 사전에 없는 말은 찾지 못하고, 태그로 찾기는 그대로 된다 (docs/adr.md #181)
     url: ${AI_ENGINE_URL:}
   speech:
-    # 켜면 진행 화면이 마이크 소리를 AI 엔진으로도 보낸다. AI 엔진의 STT_MODE와 함께 켠다 (docs/adr.md #0000)
+    # 켜면 진행 화면이 마이크 소리를 AI 엔진으로도 보낸다. AI 엔진의 STT_MODE와 함께 켠다 (docs/adr.md #206)
     enabled: ${SPEECH_ENABLED:false}
   test-accounts:
     # 비밀번호가 비어 있는 계정은 만들지 않는다. 저장소에 값을 적지 않는다.

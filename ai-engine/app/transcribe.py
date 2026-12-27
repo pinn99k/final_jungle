@@ -1,4 +1,4 @@
-"""Amazon Transcribe 실시간 받아쓰기 (docs/adr.md #0000). 다른 곳으로 바꾸려면 이 파일만 고친다."""
+"""Amazon Transcribe 실시간 받아쓰기 (docs/adr.md #206). 다른 곳으로 바꾸려면 이 파일만 고친다."""
 
 import asyncio
 import datetime as dt

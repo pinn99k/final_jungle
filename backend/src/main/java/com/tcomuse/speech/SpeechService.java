@@ -12,7 +12,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
-/** 쇼호스트가 한 말을 AI 엔진에서 글자로 받는다. 글자는 저장하지 않는다 (docs/adr.md #0000). */
+/** 쇼호스트가 한 말을 AI 엔진에서 글자로 받는다. 글자는 저장하지 않는다 (docs/adr.md #206). */
 @Service
 class SpeechService {
 
