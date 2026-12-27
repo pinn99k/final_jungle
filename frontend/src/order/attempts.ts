@@ -16,9 +16,33 @@ const KEY = "orderAttempts";
 /**
  * 탭의 저장소에 둔다. 로그인하느라 화면을 새로 열거나, 답을 못 받고 새로고침해도 같은 번호로 이어서 산다. 탭을 닫으면
  * 사라진다.
+ *
+ * 저장소가 막혔거나 꽉 찬 브라우저에서도 살 수 있게 여기에도 둔다. 그때는 새로고침하면 사라진다.
  */
-function read(): Attempt[] {
-  return JSON.parse(sessionStorage.getItem(KEY) ?? "[]") as Attempt[];
+let attempts: Attempt[] | undefined;
+
+function read() {
+  return (attempts ??= load());
+}
+
+function load(): Attempt[] {
+  try {
+    const saved: unknown = JSON.parse(sessionStorage.getItem(KEY) ?? "[]");
+    if (Array.isArray(saved)) return saved;
+    console.warn("사던 것을 읽지 못했어요.", saved);
+  } catch (error) {
+    console.warn("사던 것을 읽지 못했어요.", error);
+  }
+  return [];
+}
+
+function write(next: Attempt[]) {
+  attempts = next;
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(next));
+  } catch (error) {
+    console.warn("사던 것을 탭에 남기지 못했어요.", error);
+  }
 }
 
 /** 이것과, 같은 상품을 고르다 만 것을 뺀다. 답을 못 들은 다른 주문은 같은 상품이어도 남긴다. */
@@ -33,19 +57,18 @@ function without({ requestId, broadcastId, optionId }: Attempt) {
 }
 
 export function keepAttempt(attempt: Attempt) {
-  sessionStorage.setItem(KEY, JSON.stringify([...without(attempt), attempt]));
+  write([...without(attempt), attempt]);
 }
 
 export function dropAttempt(attempt: Attempt) {
-  sessionStorage.setItem(KEY, JSON.stringify(without(attempt)));
+  write(without(attempt));
 }
 
-/** 이 방송에서 사려던 것. 마지막에 남긴 것이 뒤에 온다. 다른 사람이 보낸 것은 뺀다. */
+/** 이 방송에서 이 사람이 사려던 것. 마지막에 남긴 것이 뒤에 온다. 다른 사람이 보낸 것은 뺀다. */
 export function keptAttempts(broadcastId: number, memberId: number | null) {
   return read().filter(
-    ({ buyerId, ...kept }) =>
+    (kept) =>
       kept.broadcastId === broadcastId &&
-      // 로그인이 풀린 사람은 누구인지 몰라 남겨 둔다. 여기서 버리면 다시 로그인했을 때 새 번호로 또 산다.
-      (buyerId === null || memberId === null || buyerId === memberId),
+      (kept.buyerId === null || kept.buyerId === memberId),
   );
 }

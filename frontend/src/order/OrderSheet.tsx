@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import type { BroadcastProduct } from "../api/broadcasts";
 import type { Order } from "../api/orders";
 import { useFromHere } from "../auth/useFromHere";
@@ -65,12 +65,6 @@ export function OrderSheet({
     return () => box?.close();
   }, []);
 
-  useEffect(() => {
-    changedAt.current = performance.now();
-    // 바뀐 것을 읽어 주고, 누르던 Enter가 새 버튼에 이어지지 않게 한다.
-    title.current?.focus();
-  }, [step]);
-
   // 빠르게 두 번 누른 것의 두 번째가 방금 바뀐 버튼에 닿을 수 있다. 막지 않으면 보지 못한 새 가격에 산다.
   const press = (act: () => void) => () => {
     if (performance.now() - changedAt.current > DOUBLE_PRESS_MS) act();
@@ -79,10 +73,18 @@ export function OrderSheet({
   const asked = sending || step === "unknown";
   const price = ordered?.totalAmount ?? (asked ? seenPrice : product.price);
 
+  // 다 그려진 뒤에 재면 그 사이에 누른 것이 지나간다. 그래서 화면에 나타나기 전에 잰다.
+  useLayoutEffect(() => {
+    changedAt.current = performance.now();
+    // 바뀐 것을 읽어 주고, 누르던 Enter가 새 버튼에 이어지지 않게 한다.
+    title.current?.focus();
+  }, [step, price]);
+
   return (
     <dialog
       ref={dialog}
       aria-labelledby="order-title"
+      aria-describedby="order-guide"
       onCancel={(event) => {
         if (sending) event.preventDefault();
       }}
@@ -132,7 +134,11 @@ export function OrderSheet({
           </div>
         </section>
         {/* 안내가 바뀌어도 버튼이 움직이지 않게 두 줄 자리를 비워 둔다. */}
-        <p className="min-h-14 border-t border-dark-line px-6 pt-3 text-body-14 break-keep text-dark-muted">
+        <p
+          id="order-guide"
+          aria-live="polite"
+          className="min-h-14 border-t border-dark-line px-6 pt-3 text-body-14 break-keep text-dark-muted"
+        >
           {guide(step, product, seenPrice, ordered)}
         </p>
         <div className="mt-3 flex gap-2 px-6">

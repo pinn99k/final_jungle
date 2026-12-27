@@ -68,7 +68,7 @@ export function BroadcastPage({ id }: { id: number }) {
     setScene(undefined);
   };
   const broadcast = loaded && latest(loaded, started, ended);
-  const order = useOrder(id, loaded?.products);
+  const order = useOrder(id, loaded?.products, error !== null);
 
   if (!broadcast) {
     if (error?.code === "NOT_FOUND") {
