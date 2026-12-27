@@ -7,7 +7,6 @@ import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
 import { FOCUS } from "../ui/parts";
 import { Soon } from "../ui/Soon";
-import { LiveCard } from "./LiveCard";
 import { LivePlayer } from "./LivePlayer";
 import { LIVE_HEIGHT } from "./liveHeight";
 
@@ -42,7 +41,7 @@ export function LiveStage({
   }
   return (
     <div
-      className={`${LIVE_HEIGHT} relative flex flex-col gap-3 lg:flex-row lg:gap-5`}
+      className={`${LIVE_HEIGHT} relative flex flex-col gap-3 lg:flex-row lg:gap-4`}
     >
       {live ? (
         <BigCard key={live.id} broadcast={live} playing={big.picked} />
@@ -66,9 +65,9 @@ export function LiveStage({
   );
 }
 
-/** 사진은 방송 영상과 같은 16:9이고, 글자는 그 아래(중간 너비에서는 옆)에 둔다. */
+/** 방송 영상과 같은 16:9 화면이 주인공이고, 상품 정보는 그 오른쪽의 얇은 칸에 둔다. 휴대폰에서는 아래로 간다. */
 const BIG =
-  "flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-gray-900 text-white md:max-lg:flex-row lg:w-112 lg:flex-none";
+  "flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl text-white md:flex-row lg:flex-none";
 const PHOTO =
   "size-full object-cover transition duration-200 starting:opacity-0";
 
@@ -97,7 +96,7 @@ function BigCard({
       </Screen>
       <Words broadcast={broadcast}>
         {/* 카드 전체가 링크다. 누를 수 있다는 것을 알리는 모양일 뿐이다. */}
-        <span className="flex min-h-12 shrink-0 items-center rounded-lg bg-brand-600 px-5 text-body-15 font-bold">
+        <span className="flex min-h-12 shrink-0 items-center justify-center rounded-lg bg-brand-600 px-5 text-body-15 font-bold">
           방송 들어가기
         </span>
       </Words>
@@ -119,13 +118,13 @@ function EndedCard({ broadcast }: { broadcast: LiveBroadcast }) {
         )}
         <p
           role="status"
-          className="absolute top-3 left-3 rounded-sm bg-white px-2 text-caption-12 leading-6 font-bold text-gray-900 md:top-4 md:left-4"
+          className="absolute top-3 left-3 rounded-sm bg-gray-900 px-2 text-caption-12 leading-6 font-bold text-white md:top-4 md:left-4"
         >
           방송이 끝났어요
         </p>
       </Screen>
       <Words broadcast={broadcast}>
-        <span className="text-right text-body-14 break-keep text-white/85">
+        <span className="text-body-14 break-keep text-white/85 max-md:text-right">
           목록에서 다른 방송을 골라 보세요
         </span>
       </Words>
@@ -135,13 +134,13 @@ function EndedCard({ broadcast }: { broadcast: LiveBroadcast }) {
 
 function Screen({ children }: { children: ReactNode }) {
   return (
-    <span className="relative block min-h-0 min-w-0 flex-1 overflow-hidden">
+    <span className="relative block min-h-0 min-w-0 flex-1 overflow-hidden bg-gray-100 lg:aspect-video lg:flex-none">
       {children}
     </span>
   );
 }
 
-/** 제목이 한 줄이든 두 줄이든 높이가 같다. 고를 때마다 사진과 버튼이 움직이지 않게 하려는 것이다. */
+/** 제목의 길이와 상관없이 크기가 같다. 고를 때마다 화면과 버튼이 움직이지 않게 하려는 것이다. */
 function Words({
   broadcast: { title, hostNickname, product },
   children,
@@ -150,14 +149,14 @@ function Words({
   children: ReactNode;
 }) {
   return (
-    <span className="flex h-40 min-w-0 shrink-0 flex-col p-4 wrap-anywhere md:max-lg:h-auto md:max-lg:w-1/2 lg:h-49 lg:p-5">
-      <b className="line-clamp-2 text-heading-20 font-bold break-keep lg:text-heading-24">
+    <span className="flex h-40 shrink-0 flex-col bg-gray-900 p-4 wrap-anywhere md:h-auto md:w-46 xl:w-50">
+      <b className="line-clamp-2 text-heading-20 font-bold break-keep md:line-clamp-4 xl:line-clamp-6">
         {title}
       </b>
       <span className="mt-1 truncate text-body-14 text-white/85">
         {hostNickname}
       </span>
-      <span className="mt-auto flex items-center justify-between gap-3">
+      <span className="mt-auto flex items-center justify-between gap-3 md:flex-col md:items-stretch">
         <span className="min-w-0">
           {product && (
             <>
@@ -191,10 +190,6 @@ function Preview({ id }: { id: number }) {
   );
 }
 
-/**
- * 방송을 늘어놓은 목록. 컴퓨터에서 처음 누르면 큰 자리에 띄우고, 떠 있는 것을 누르면 들어간다. 휴대폰에서는 바로
- * 들어간다.
- */
 function List({
   broadcasts,
   bigId,
@@ -205,18 +200,12 @@ function List({
   bigId: number | undefined;
   onPick: (broadcast: LiveBroadcast) => void;
 }) {
-  const pick = (event: MouseEvent, broadcast: LiveBroadcast) => {
-    const newTab = event.ctrlKey || event.metaKey || event.shiftKey;
-    if (broadcast.id === bigId || newTab || !matchMedia(BESIDE).matches) return;
-    event.preventDefault();
-    onPick(broadcast);
-  };
   return (
     <div
-      className={`flex min-w-0 shrink-0 flex-col gap-1 lg:flex-1 ${broadcasts.length === 1 ? "max-lg:hidden" : ""}`}
+      className={`flex shrink-0 flex-col lg:min-w-0 lg:flex-1 lg:rounded-xl lg:border lg:border-gray-200 ${broadcasts.length === 1 ? "max-lg:hidden" : ""}`}
     >
-      <div className="hidden min-h-11 items-center justify-between lg:flex">
-        <p className="flex gap-2 text-heading-20 font-bold">
+      <div className="hidden min-h-15 items-center justify-between border-b border-gray-200 pr-2 pl-4 lg:flex">
+        <p className="flex gap-2 text-title-16 font-bold">
           방송 중
           <span className="text-brand-600 tabular-nums">
             {broadcasts.length}
@@ -224,20 +213,66 @@ function List({
         </p>
         <Soon feature="R-207">지난 방송</Soon>
       </div>
-      <ul className="-mx-4 -my-1 flex gap-3 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:max-lg:-mx-8 md:max-lg:px-8 lg:-mx-1 lg:-mt-1 lg:mb-0 lg:grid lg:min-h-0 lg:flex-1 lg:auto-rows-max lg:grid-cols-3 lg:gap-4 lg:overflow-y-auto lg:p-1 lg:[scrollbar-width:thin]">
+      <ul className="-mx-4 -my-1 flex gap-3 overflow-x-auto px-4 py-1 [scrollbar-width:none] lg:m-0 lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-1 lg:overflow-y-auto lg:p-2 lg:[scrollbar-width:thin]">
         {broadcasts.map((broadcast) => (
           <li
             key={broadcast.id}
-            className={`shrink-0 max-lg:w-40 ${broadcast.id === bigId ? "max-lg:hidden" : ""}`}
+            className={`shrink-0 max-lg:w-70 ${broadcast.id === bigId ? "max-lg:hidden" : ""}`}
           >
-            <LiveCard
+            <Row
               broadcast={broadcast}
               isBig={broadcast.id === bigId}
-              onClick={(event) => pick(event, broadcast)}
+              onPick={onPick}
             />
           </li>
         ))}
       </ul>
     </div>
+  );
+}
+
+/** 컴퓨터에서 처음 누르면 큰 자리에 띄우고, 떠 있는 것을 누르면 들어간다. 휴대폰에서는 바로 들어간다. */
+function Row({
+  broadcast,
+  isBig,
+  onPick,
+}: {
+  broadcast: LiveBroadcast;
+  isBig: boolean;
+  onPick: (broadcast: LiveBroadcast) => void;
+}) {
+  const { id, title, hostNickname, product } = broadcast;
+  const pick = (event: MouseEvent) => {
+    const newTab = event.ctrlKey || event.metaKey || event.shiftKey;
+    if (isBig || newTab || !matchMedia(BESIDE).matches) return;
+    event.preventDefault();
+    onPick(broadcast);
+  };
+  return (
+    <Link
+      to={`/broadcasts/${id}`}
+      onClick={pick}
+      aria-current={isBig || undefined}
+      className={`flex h-20 items-center gap-3 rounded-lg p-2 hover:bg-gray-100 focus-visible:-outline-offset-2! max-lg:border max-lg:border-gray-200 aria-current:bg-brand-50 ${FOCUS}`}
+    >
+      {product ? (
+        <img
+          src={product.imageUrl}
+          alt=""
+          className="size-16 shrink-0 lg:max-xl:size-12 rounded-md bg-gray-100 object-cover"
+        />
+      ) : (
+        <span className="size-16 shrink-0 lg:max-xl:size-12 rounded-md bg-gray-100" />
+      )}
+      <span className="min-w-0">
+        <b className="line-clamp-2 text-body-14 font-bold break-keep wrap-anywhere">
+          {title}
+        </b>
+        <span className="block truncate text-caption-13 text-gray-500">
+          {hostNickname}
+          {product && ` · ${won(product.price)}`}
+        </span>
+      </span>
+    </Link>
   );
 }

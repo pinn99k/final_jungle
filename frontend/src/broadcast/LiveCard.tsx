@@ -1,4 +1,3 @@
-import type { MouseEvent } from "react";
 import { Link } from "react-router";
 import type { LiveBroadcast } from "../api/broadcasts";
 import { Badges } from "../ui/Badges";
@@ -6,25 +5,14 @@ import { won } from "../ui/format";
 import { FOCUS } from "../ui/parts";
 
 /** 여러 방송을 늘어놓을 때의 방송 하나. 정사각인 상품 카드와 구별되게 영상처럼 가로로 길다. */
-export function LiveCard({
-  broadcast,
-  isBig,
-  onClick,
-}: {
-  broadcast: LiveBroadcast;
-  /** 첫 화면의 큰 자리에 떠 있는 방송인가. */
-  isBig?: boolean;
-  onClick?: (event: MouseEvent) => void;
-}) {
+export function LiveCard({ broadcast }: { broadcast: LiveBroadcast }) {
   const { id, title, hostNickname, product } = broadcast;
   return (
     <Link
       to={`/broadcasts/${id}`}
-      onClick={onClick}
-      aria-current={isBig || undefined}
       className={`group block rounded-lg ${FOCUS}`}
     >
-      <span className="relative block aspect-video overflow-hidden rounded-lg bg-gray-100 group-aria-current:ring-3 group-aria-current:ring-brand-600">
+      <span className="relative block aspect-video overflow-hidden rounded-lg bg-gray-100">
         {product && (
           <img
             src={product.imageUrl}
