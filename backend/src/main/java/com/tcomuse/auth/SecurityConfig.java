@@ -98,6 +98,9 @@ public class SecurityConfig {
                         .authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/orders")
                         .hasRole(Role.BUYER.name())
+                        // 자기 주문인지는 서비스가 확인한다.
+                        .requestMatchers(HttpMethod.GET, "/api/orders", "/api/orders/{id}")
+                        .hasRole(Role.BUYER.name())
                         // 시연 자료를 읽는 주소. 배포 서버에는 컨트롤러가 없어 404다.
                         .requestMatchers(HttpMethod.GET, "/api/dev/demo")
                         .permitAll()
