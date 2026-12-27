@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Role } from "../api/auth";
-import { LinkButton, Notice } from "../ui/parts";
+import { Notice } from "../ui/parts";
+import { LoginLink } from "./LoginLink";
 import { useMember } from "./member";
 
 type Props = { role: Role; name: string; children: ReactNode };
@@ -12,10 +13,10 @@ export function RoleOnly({ role, name, children }: Props) {
   if (member === undefined) return <Notice>불러오는 중</Notice>;
   if (member === null) {
     return (
-      <>
+      <div className="text-center">
         <Notice>로그인해야 볼 수 있어요.</Notice>
-        <LinkButton to="/login">로그인</LinkButton>
-      </>
+        <LoginLink />
+      </div>
     );
   }
   if (member.role !== role) {

@@ -1,12 +1,21 @@
 @import "tailwindcss";
 
+/* SUIT 2.0.5를 받은 그대로 둔다. 이름을 지킨 채 잘라 내거나 바꾸면 라이선스에 어긋난다(fonts/LICENSE).
+   글꼴을 받는 동안에는 기기의 글꼴로 먼저 보인다. */
+@font-face {
+  font-family: "SUIT Variable";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./fonts/SUIT-Variable.woff2") format("woff2");
+}
+
 /* 방송 틀 안에서만 어둡게 한다. 기기의 어두운 모드와는 상관없다. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* 화면에서 쓰는 색, 글자, 그림자의 원본. 언제 무엇을 쓰는지는 docs/design.md에 있다. */
 @theme {
   --font-sans:
-    "Pretendard", system-ui, -apple-system, "Apple SD Gothic Neo",
+    "SUIT Variable", system-ui, -apple-system, "Apple SD Gothic Neo",
     "Noto Sans KR", sans-serif;
 
   --color-brand-50: #e4f2f0;

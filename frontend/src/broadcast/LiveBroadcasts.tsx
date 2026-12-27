@@ -47,7 +47,7 @@ function List({ broadcasts }: { broadcasts?: LiveBroadcast[] }) {
     return <Notice>지금 방송 중인 방송이 없어요.</Notice>;
   }
   return (
-    <ul className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+    <ul className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
       {broadcasts.map((broadcast) => (
         <li key={broadcast.id}>
           <Card broadcast={broadcast} />

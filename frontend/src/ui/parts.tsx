@@ -43,11 +43,21 @@ export function LinkButton({
   );
 }
 
-export function PageTitle({ children }: { children: ReactNode }) {
+export function PageTitle({
+  children,
+  action,
+}: {
+  children: ReactNode;
+  /** 제목 오른쪽에 두는, 이 화면에서 가장 중요한 버튼. */
+  action?: ReactNode;
+}) {
   return (
-    <h1 className="mb-6 text-heading-24 font-bold break-keep wrap-anywhere md:text-heading-28">
-      {children}
-    </h1>
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <h1 className="text-heading-24 font-bold break-keep wrap-anywhere md:text-heading-28">
+        {children}
+      </h1>
+      {action}
+    </div>
   );
 }
 
@@ -55,9 +65,12 @@ export function PageTitle({ children }: { children: ReactNode }) {
 export function Notice({
   children,
   onRetry,
+  action,
 }: {
   children: ReactNode;
   onRetry?: () => void;
+  /** 다음에 할 일 하나. */
+  action?: ReactNode;
 }) {
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-12 text-center text-body-15 text-gray-500 dark:text-dark-text">
@@ -67,11 +80,24 @@ export function Notice({
           다시 불러오기
         </Button>
       )}
+      {action}
     </div>
   );
 }
 
-/** 아직 만들지 않은 자리. 플로우를 잡은 사람이 이것을 지우고 자기 화면을 넣는다. */
+/** 찾는 것이 없는 주소로 왔을 때. 막다른 곳이 되지 않게 나갈 길을 준다. */
+export function Missing({ children }: { children: ReactNode }) {
+  return (
+    <Notice action={<LinkButton to="/">첫 화면으로</LinkButton>}>
+      {children}
+    </Notice>
+  );
+}
+
+/**
+ * 아직 만들지 않은 자리. 플로우를 잡은 사람이 이것을 지우고 자기 화면을 넣는다. 만드는 사람끼리 보는 표시라
+ * 배포한 화면에는 나오지 않는다.
+ */
 export function Todo({
   flow,
   children,
@@ -79,6 +105,7 @@ export function Todo({
   flow: string;
   children: ReactNode;
 }) {
+  if (import.meta.env.PROD) return null;
   return (
     <p className="mb-3 border border-dashed border-gray-400 p-4 text-body-14 text-gray-500 dark:border-dark-line dark:text-dark-muted">
       <b className="block">{flow}</b>
