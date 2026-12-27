@@ -127,13 +127,16 @@ class SpeechTest {
                     "한병신청하실 분",
                     "두 병신상품 드려요",
                     "두 병신선하게 보내 드려요",
-                    "지민 씨발볼이 넓으시죠"
+                    "지민 씨발볼이 넓으시죠",
+                    "이 두 병신거예요",
+                    "지민 씨발이라 편해 보여요",
+                    "개새끼는 사료를 따로 먹여요"
                 }) {
             assertThat(say(ticket, UUID.randomUUID(), said)).isEqualTo(200);
             assertThat(status()).as(said).isEqualTo("LIVE");
         }
 
-        assertThat(say(ticket, UUID.randomUUID(), "이런병신")).isEqualTo(200);
+        assertThat(say(ticket, UUID.randomUUID(), "이런병신아")).isEqualTo(200);
         assertThat(status()).isEqualTo("ENDED");
     }
 

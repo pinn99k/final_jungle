@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -14,6 +15,10 @@ import org.yaml.snakeyaml.Yaml;
 
 /** 방송을 끝내는 진짜 목록으로 본다. 목록의 말은 파일에서 읽으므로 목록을 바꿔도 고치지 않는다. */
 class SpeechProfanityTest {
+
+    /** 판매 말 두 개가 붙어 적히면 똑같은 글자가 생기는 말. 뒤에 조사나 말끝이 붙으면 가릴 수 없어서 끝내지 않는다. */
+    private static final Set<String> MADE_BY_SALES_WORDS =
+            Set.of("시발", "씨발", "씨팔", "엠창", "병신", "개새끼");
 
     private final SpeechProfanity profanity = new SpeechProfanity();
 
@@ -102,7 +107,12 @@ class SpeechProfanityTest {
                 "질병신고",
                 "두 병신상품 드려요",
                 "조개새끼",
-                "물개새끼 인형이에요"
+                "물개새끼 인형이에요",
+                "이 두 병신거예요",
+                "소주 세 병신거라 못 드려요",
+                "꽃병신 상품이에요",
+                "베개새끼 고양이 무늬예요",
+                "번호로새끼 고양이를 골라 주세요"
             })
     void ignoresOrdinaryWords(String said) {
         assertThat(profanity.find("", said)).isEmpty();
@@ -149,7 +159,24 @@ class SpeechProfanityTest {
                 "니트 엠 창백한 피부에도 어울려요",
                 "수저 네 쌍 년식 상관없어요",
                 "가격이 미친 새끼양 가죽이에요",
-                "소리가 느금 마이크 문제예요"
+                "소리가 느금 마이크 문제예요",
+                "간장 두 병 신은 거예요",
+                "식초 두 병 신네요",
+                "오미자 두 병 신이라 물에 타 드세요",
+                "지민 씨 발이라 편해 보여요",
+                "세 시 발인데 자리 남았어요",
+                "민수 씨 발처럼 큰 분도 돼요",
+                "민수 씨 팔이에요",
+                "들깨 씨 팔네요",
+                "식초병 신년 세트예요",
+                "식초병 신 제품이에요",
+                "민수 씨 팔아 드릴게요",
+                "참깨 씨 팔아 드려요",
+                "사이즈 엠 창이에요",
+                "개 새끼는 사료를 따로 먹여요",
+                "개 새끼가 먹기 좋은 사료예요",
+                "사이즈 3호로 새끼는 커요",
+                "이거 두 개지 랄프로렌은 아니에요"
             })
     void ignoresJoinedSalesWords(String said) {
         for (int i = said.indexOf(' '); i >= 0; i = said.indexOf(' ', i + 1)) {
@@ -171,19 +198,21 @@ class SpeechProfanityTest {
                 List.of(
                         word,
                         word + ".",
-                        "진짜 " + word + "이네",
+                        "진짜 " + word + " 이네",
                         "아" + word,
                         "야" + word,
                         "이" + word,
                         word + "아",
-                        word + "진짜",
-                        word + "이에요",
                         word + "새끼야",
                         "네 " + word + "들아",
                         "두 " + word + " 별로네",
-                        "이 사과 " + word + " 별로네",
-                        "꽃병 " + word + "같은")) {
+                        "이 사과 " + word + " 별로네")) {
             assertThat(profanity.find("", said)).as(said).isPresent();
+        }
+        for (String said : List.of(word + "진짜", word + "이에요", "꽃병 " + word + "같은")) {
+            assertThat(profanity.find("", said).isPresent())
+                    .as(said)
+                    .isNotEqualTo(MADE_BY_SALES_WORDS.contains(word));
         }
     }
 
