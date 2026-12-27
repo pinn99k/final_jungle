@@ -16,6 +16,9 @@ import java.time.Instant;
 @Table(name = "broadcasts")
 public class Broadcast {
 
+    /** 방송이 끝난 뒤에도 사던 사람이 마칠 수 있는 시간(R-504, 결정 #187). */
+    private static final Duration ORDERS_AFTER_END = Duration.ofMinutes(5);
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -68,6 +71,17 @@ public class Broadcast {
     public void requireLive() {
         if (status != BroadcastStatus.LIVE) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "방송 중이 아닙니다.");
+        }
+    }
+
+    /** 이 방송으로 주문을 받기 전에 부른다. */
+    public void requireOrderable(Instant now) {
+        if (status == BroadcastStatus.SCHEDULED) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "아직 시작하지 않은 방송입니다.");
+        }
+        if (status == BroadcastStatus.ENDED && now.isAfter(endedAt.plus(ORDERS_AFTER_END))) {
+            throw new BusinessException(
+                    ErrorCode.INVALID_STATE, "방송이 끝난 지 5분이 지나 이 방송에서는 살 수 없습니다.");
         }
     }
 

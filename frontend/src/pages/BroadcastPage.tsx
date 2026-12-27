@@ -12,7 +12,7 @@ import { useNotice } from "../broadcast/useNotice";
 import { VideoArea } from "../broadcast/VideoArea";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
-import { LinkButton, Missing, Notice } from "../ui/parts";
+import { Missing, Notice } from "../ui/parts";
 
 /** 읽은 뒤에 온 소식을 읽은 것 위에 덮는다. 소식보다 늦게 읽었으면 읽은 것이 맞다. */
 function latest(
@@ -97,41 +97,40 @@ export function BroadcastPage({ id }: { id: number }) {
             />
           </div>
         </div>
-        {isLive && (
-          <CurrentProductBar
-            // 설명을 끝냈으면 지금 소개하는 상품이 아니다.
-            product={
-              current?.endedMs === null
-                ? broadcast.products.find(({ id }) => id === current.productId)
-                : undefined
-            }
-            onOpen={() => setChosenTab("products")}
-          />
-        )}
+        <CurrentProductBar
+          status={broadcast.status}
+          // 설명을 끝냈으면 지금 소개하는 상품이 아니다.
+          product={
+            isLive && current?.endedMs === null
+              ? broadcast.products.find(({ id }) => id === current.productId)
+              : undefined
+          }
+          onOpen={() => setChosenTab("products")}
+        />
         <div className="px-4 py-2 lg:py-4">
-          <div className="flex flex-wrap items-center gap-x-3">
+          <div className="flex min-h-11 flex-wrap items-center gap-x-3">
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-title-16 font-bold lg:text-heading-24 lg:whitespace-normal lg:wrap-anywhere">
                 {broadcast.title}
               </h1>
-              <p className="truncate text-caption-13 text-dark-muted">
-                {broadcast.companyNickname}
-              </p>
+              {/* 끊겼다는 말도 같은 줄에 적어 아래의 채팅이 밀리지 않게 한다. */}
+              {live.connection === "lost" ? (
+                <p
+                  role="status"
+                  className="truncate text-caption-13 text-dark-warning"
+                >
+                  다시 연결하는 중이에요
+                </p>
+              ) : (
+                <p className="truncate text-caption-13 text-dark-muted">
+                  {broadcast.companyNickname}
+                </p>
+              )}
             </div>
             {broadcast.status !== "SCHEDULED" && (
               <LikeButton broadcastId={id} open={isLive} live={live} />
             )}
           </div>
-          {live.connection === "lost" && (
-            <p role="status" className="text-body-14 text-dark-warning">
-              다시 연결하는 중이에요
-            </p>
-          )}
-          {broadcast.status === "ENDED" && (
-            <div className="mt-2">
-              <LinkButton to="/">다른 방송 보기</LinkButton>
-            </div>
-          )}
         </div>
       </div>
       <div className="min-h-64 flex-1 pb-[env(safe-area-inset-bottom)] lg:min-h-0 lg:border-l lg:border-dark-line">

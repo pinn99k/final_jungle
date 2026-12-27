@@ -20,13 +20,31 @@ type Props = {
   /** useNotice로 고른 마지막 공지. */
   notice: BroadcastNotice | null;
   live: Live;
+  /**
+   * 좁은 화면에서 목록을 카메라 위에 글자만 띄우고, 쓰는 칸은 그 아래에 둔다. 바깥이 Stage의 격자여야 한다. 넓은
+   * 화면에서는 늘 오른쪽 칸이다.
+   */
+  overCamera?: boolean;
 };
+
+/** 눕힌 휴대폰에서는 화면이 넘친다. 상품까지 내려도 채팅과 쓰는 칸은 그대로 보이게 붙여 둔다. 65px은 상단 바의 높이다. */
+const BESIDE_CAMERA =
+  "wide:col-start-2 wide:sticky wide:top-0 wide:row-span-full wide:h-[min(100%,100dvh-65px)] wide:flex wide:min-h-0 wide:flex-col wide:border-l wide:border-dark-line";
+
+/** 뒤에 어떤 영상이 와도 읽히게, 밝은 글자에 검은 테두리를 두르고 아래로 갈수록 어두운 막을 깐다. */
+const OVER_CAMERA =
+  "narrow:z-10 narrow:col-start-1 narrow:row-start-2 narrow:h-[calc(var(--camera)*0.6)] narrow:self-end narrow:bg-linear-to-t narrow:from-black/60 narrow:to-transparent narrow:mask-t-from-[calc(100%-1.5rem)] narrow:pt-6 narrow:pb-2 narrow:font-semibold narrow:text-white narrow:text-shadow-outline";
 
 const MAX_LENGTH = 200;
 const NEAR_BOTTOM_PX = 48;
 
 /** 채팅 자리. 목록과 보내는 일은 useChat이 맡는다. */
-export const ChatArea: FC<Props> = ({ broadcast, notice, live }) => {
+export const ChatArea: FC<Props> = ({
+  broadcast,
+  notice,
+  live,
+  overCamera = false,
+}) => {
   const { chats, draft, error, reload, write, submit } = useChat(
     broadcast.id,
     live,
@@ -41,7 +59,7 @@ export const ChatArea: FC<Props> = ({ broadcast, notice, live }) => {
     if (box && following.current) box.scrollTop = box.scrollHeight;
   }, [chats]);
 
-  // 공지가 붙거나 바뀌어 목록이 줄어도 보던 마지막 글이 가려지지 않게 한다.
+  // 공지가 붙거나 휴대폰을 눕히거나 자판이 올라와 목록이 줄어도 보던 마지막 글이 가려지지 않게 한다.
   useEffect(() => {
     const box = list.current;
     if (!box) return;
@@ -62,59 +80,74 @@ export const ChatArea: FC<Props> = ({ broadcast, notice, live }) => {
   };
 
   return (
-    <section aria-label="채팅" className="h-full">
-      <div className="flex h-full flex-col">
-        {/* 끝난 방송에서는 내려간다. */}
+    <section
+      aria-label="채팅"
+      className={
+        overCamera ? `contents ${BESIDE_CAMERA}` : "flex h-full flex-col"
+      }
+    >
+      {/* 진행하는 휴대폰에서는 채팅이 카메라 위에 떠 있어 붙일 자리가 없다. 공지 쓰는 칸 아래에 적는다. */}
+      <div className={`shrink-0 ${overCamera ? "narrow:hidden" : ""}`}>
         <NoticeBar notice={broadcast.status === "LIVE" ? notice : null} />
-        <div
-          ref={list}
-          onScroll={onScroll}
-          role="log"
-          aria-label="채팅 목록"
-          // 키보드로도 지난 글을 올려 볼 수 있게 한다.
-          tabIndex={0}
-          className="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-body-14"
-        >
-          <Todo flow="플로우 8. AI 매니저가 질문에 답하기">
-            질문 아래에 붙는 답
-          </Todo>
-          {error && (
-            <p className="mb-2 text-dark-danger">
-              채팅을 불러오지 못했어요.{" "}
-              <button
-                type="button"
-                onClick={reload}
-                className="min-h-11 underline"
-              >
-                다시 불러오기
-              </button>
-            </p>
-          )}
-          {!error && chats.length === 0 && (
-            <p className="text-dark-muted">아직 올라온 채팅이 없어요.</p>
-          )}
-          <ul className="flex flex-col gap-2">
-            {chats.map(({ id, nickname, body, offsetMs }) => (
-              <li key={id} className="break-words">
-                <span className="mr-1 text-caption-12 text-dark-muted tabular-nums">
-                  {elapsed(offsetMs)}
-                </span>
-                <b className="mr-1">{nickname}</b>
-                {body}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <ChatForm
-          status={broadcast.status}
-          draft={draft}
-          onWrite={write}
-          onSubmit={() => {
-            following.current = true;
-            submit();
-          }}
-        />
       </div>
+      <div
+        ref={list}
+        onScroll={onScroll}
+        role="log"
+        aria-label="채팅 목록"
+        // 키보드로도 지난 글을 올려 볼 수 있게 한다.
+        tabIndex={0}
+        className={`min-h-0 flex-1 overflow-y-auto px-4 py-3 text-body-14 ${overCamera ? OVER_CAMERA : ""} ${overCamera && broadcast.status !== "LIVE" ? "narrow:hidden" : ""}`}
+      >
+        <Todo flow="플로우 8. AI 매니저가 질문에 답하기">
+          질문 아래에 붙는 답
+        </Todo>
+        {error && (
+          <p className="mb-2 text-dark-danger">
+            채팅을 불러오지 못했어요.{" "}
+            <button
+              type="button"
+              onClick={reload}
+              className="min-h-11 underline"
+            >
+              다시 불러오기
+            </button>
+          </p>
+        )}
+        {!error && chats.length === 0 && (
+          <p
+            className={overCamera ? "wide:text-dark-muted" : "text-dark-muted"}
+          >
+            아직 올라온 채팅이 없어요.
+          </p>
+        )}
+        <ul className="flex flex-col gap-2">
+          {chats.map(({ id, nickname, body, offsetMs }) => (
+            <li key={id} className="break-words">
+              <span
+                className={`mr-1 text-caption-12 text-dark-muted tabular-nums ${overCamera ? "narrow:hidden" : ""}`}
+              >
+                {elapsed(offsetMs)}
+              </span>
+              <b
+                className={`mr-1 ${overCamera ? "narrow:text-brand-400" : ""}`}
+              >
+                {nickname}
+              </b>
+              {body}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <ChatForm
+        status={broadcast.status}
+        draft={draft}
+        onWrite={write}
+        onSubmit={() => {
+          following.current = true;
+          submit();
+        }}
+      />
     </section>
   );
 };
@@ -146,9 +179,10 @@ function ChatForm({
   const ready = !sending && draft.body.trim() !== "";
   const failure = problem(draft);
 
+  // 쓰는 칸과 안내는 높이가 같다. 방송이 시작되고 끝날 때, 올리지 못했을 때도 둘레가 움직이지 않는다.
   if (status !== "LIVE" || !member) {
     return (
-      <p className="flex min-h-11 items-center border-t border-dark-line px-4 py-3 text-body-14 text-dark-muted">
+      <p className="flex min-h-[69px] items-center border-t border-dark-line px-4 py-3 text-body-14 text-dark-muted">
         {status === "SCHEDULED" && "방송이 시작되면 채팅할 수 있어요."}
         {status === "ENDED" && "방송이 끝나서 채팅을 쓸 수 없어요."}
         {status === "LIVE" && member === null && (
@@ -176,10 +210,13 @@ function ChatForm({
   return (
     <form
       onSubmit={onForm}
-      className="flex flex-wrap gap-2 border-t border-dark-line p-3"
+      className="relative flex gap-2 border-t border-dark-line p-3"
     >
       {failure && (
-        <p role="alert" className="w-full text-body-14 text-dark-danger">
+        <p
+          role="alert"
+          className="absolute inset-x-0 bottom-full z-10 bg-dark-panel px-4 py-2 text-body-14 text-dark-danger"
+        >
           {failure}
         </p>
       )}
