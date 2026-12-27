@@ -131,7 +131,8 @@ function EndedList({ ended }: { ended: EndedBroadcasts }) {
 }
 
 function EndedItem({ broadcast }: { broadcast: EndedBroadcast }) {
-  const { title, endedAt, endReason, endNote } = broadcast;
+  const { title, endedAt, endReason, endNote, matchedWord, spokenAt } =
+    broadcast;
   return (
     <li className="border border-gray-200 bg-white p-4 wrap-anywhere">
       <b className="block text-title-16">{title}</b>
@@ -139,6 +140,11 @@ function EndedItem({ broadcast }: { broadcast: EndedBroadcast }) {
         {koreanTime(endedAt)} · {END_REASON[endReason]}
       </span>
       {endNote && <p className="mt-1 text-body-14">이유: {endNote}</p>}
+      {matchedWord && spokenAt && (
+        <p className="mt-1 text-body-14">
+          걸린 말: {matchedWord} ({koreanTime(spokenAt)})
+        </p>
+      )}
     </li>
   );
 }

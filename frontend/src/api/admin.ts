@@ -1,13 +1,18 @@
 import type { EndReason } from "./broadcasts";
 import { type ApiError, get, post } from "./client";
 
-/** 운영 화면의 끝난 방송 하나. endNote는 운영자가 끝낸 방송이 아니면 null. */
+/**
+ * 운영 화면의 끝난 방송 하나. endNote는 운영자가 끝낸 방송이 아니면 null.
+ * matchedWord와 spokenAt은 욕설로 끝난 방송이 아니면 null.
+ */
 export type EndedBroadcast = {
   id: number;
   title: string;
   endedAt: string;
   endReason: EndReason;
   endNote: string | null;
+  matchedWord: string | null;
+  spokenAt: string | null;
 };
 
 /** 볼 수 없는 사람이면 목록 대신 그 까닭이 온다. */

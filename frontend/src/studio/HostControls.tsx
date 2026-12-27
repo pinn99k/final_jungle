@@ -75,7 +75,9 @@ export function HostControls({ id, title, initialStatus }: Props) {
             ? "최대 방송 시간이 지나 방송이 저절로 끝났어요."
             : reason === "OPERATOR"
               ? "운영자가 방송을 끝냈어요."
-              : "방송이 끝났어요."}{" "}
+              : reason === "PROFANITY"
+                ? "심한 욕설이 나와 방송이 끝났어요."
+                : "방송이 끝났어요."}{" "}
           끝난 방송은 다시 켤 수 없어요.
         </p>
         {reason === "OPERATOR" && <OperatorNote id={id} />}
@@ -102,8 +104,9 @@ export function HostControls({ id, title, initialStatus }: Props) {
             <RecordingNotice id={id} />
             {seen?.speechToText && (
               <p className="mb-3 text-body-14 text-dark-muted">
-                욕설을 확인하려고 말소리를 글자로 바꿔요. 소리와 글자는 저장하지
-                않아요.
+                심한 욕설이 나오면 방송이 저절로 끝나요. 그래서 말소리를 글자로
+                바꿔 확인해요. 소리와 글자는 저장하지 않고, 방송을 끝나게 한
+                말과 그 시각만 남겨요.
               </p>
             )}
           </div>

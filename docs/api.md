@@ -138,6 +138,7 @@
 - 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null, "endedAt": null, "endReason": null, "endNote": null}]`. 시작 전과 끝난 방송도 나온다
 - `hostId`는 켜고 끄는 사람이다. 기업이 직접 하는 방송이면 그 기업의 번호다
 - `endNote`는 운영자가 방송을 끝내며 적은 이유다. 운영자가 끝낸 방송이 아니면 `null`이다. 시청자가 읽는 다른 답과 소식에는 넣지 않는다
+- 욕설로 끝난 방송은 `endReason`이 `PROFANITY`다. 걸린 말은 여기에 넣지 않는다. 운영자만 `GET /api/admin/broadcasts/ended`에서 본다
 - 켜져 있는 것, 시작 전, 끝난 것 순서다. 시작 전은 최근에 만든 것이, 끝난 것은 최근에 켠 것이 앞에 온다
 - 실패: 401 로그인하지 않았을 때, 403 소비자나 운영자일 때
 
@@ -241,8 +242,9 @@
 
 ### GET /api/admin/broadcasts/ended : 최근에 끝난 방송과 이유 (R-503) · 됨
 - 누가: 운영자
-- 성공: 200 `[{"id": 1, "title": "겨울 방송", "endedAt": "2026-12-26T12:00:00Z", "endReason": "OPERATOR", "endNote": "위험한 말을 되풀이함"}]`. 최근에 끝난 것부터 20개다
+- 성공: 200 `[{"id": 1, "title": "겨울 방송", "endedAt": "2026-12-26T12:00:00Z", "endReason": "OPERATOR", "endNote": "위험한 말을 되풀이함", "matchedWord": null, "spokenAt": null}]`. 최근에 끝난 것부터 20개다
 - `endNote`는 운영자가 끝낸 방송이 아니면 `null`이다
+- `matchedWord`는 방송을 끝나게 한 욕설이고, `spokenAt`은 그 말이 든 줄을 말하기 시작한 때다. 욕설로 끝난 방송이 아니면 둘 다 `null`이다
 - 실패: 401, 403 운영자가 아닐 때
 
 ### GET /api/broadcasts/{id}/chats : 채팅 읽기 (R-704) · 됨
@@ -446,12 +448,13 @@ AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔
 - 성공: 200 `{"broadcastId": 1}`
 - 실패: 401 `UNAUTHORIZED` 표가 맞지 않거나 옛것일 때, 409 `INVALID_STATE` 방송이 끝났을 때. 둘 다 받아쓰기를 닫는다
 
-### POST /internal/speech/lines : 들은 말 보내기 (R-706) · 됨
+### POST /internal/speech/lines : 들은 말 보내기 (R-706, R-501) · 됨
 - 누가: AI 엔진만
 - 보내는 것: `{"ticket": "...", "lineId": "<UUID>", "spokenAt": "2026-12-26T11:05:02.300Z", "text": "..."}`. 더 바뀌지 않는 글자만 한 줄씩 온다. `spokenAt`은 그 줄을 말하기 시작한 때다
 - 성공: 200 `null`. 백엔드는 줄 수와 글자 수만 로그에 남기고 글자는 저장하지 않는다
+- 심한 욕설 목록(`speech/profanity.yml`)의 말이 있으면 방송을 끝낸다. 보던 모두에게 `BROADCAST_ENDED`가 한 번 가고, 걸린 말과 `spokenAt`만 저장한다
 - 실패: `check`와 같다
-- 답이 없거나 5xx이면 0.5초, 1초, 2초 뒤에 같은 `lineId`로 다시 보낸다. 백엔드는 같은 번호를 한 번만 받는다. 그래도 안 되면 AI 엔진이 `/stt-ws`를 1011로 닫아 화면이 알리게 하고, 보내지 못한 줄은 버린다
+- 답이 없거나 5xx이면 0.5초, 1초, 2초 뒤에 같은 `lineId`로 다시 보낸다. 백엔드는 같은 번호를 한 번만 센다. 방송을 끝내다 실패하면 5xx로 답하므로, 다시 온 줄로 다시 끝낸다. 그래도 안 되면 AI 엔진이 `/stt-ws`를 1011로 닫아 화면이 알리게 하고, 보내지 못한 줄은 버린다
 
 ## 8. 적는 법
 
