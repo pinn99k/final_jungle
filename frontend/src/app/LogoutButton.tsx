@@ -1,10 +1,14 @@
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useMatch } from "react-router";
 import { logout, type Member } from "../api/auth";
-import { endBroadcast, type MyBroadcast } from "../api/broadcasts";
+import {
+  endBroadcast,
+  fetchMyBroadcasts,
+  type MyBroadcast,
+} from "../api/broadcasts";
 import type { ApiError } from "../api/client";
-import { broadcastQuery, myBroadcastsQuery } from "../api/queries";
+import { broadcastQuery } from "../api/queries";
 import { Button } from "../ui/parts";
 
 /**
@@ -61,9 +65,7 @@ export function LogoutButton({
   const ask = () =>
     run(async () => {
       // 읽지 못했다고 로그아웃을 막지는 않는다. 함께 쓰는 컴퓨터에 로그인을 남기고 떠나게 된다.
-      const mine = await hosting(queries, member).catch(
-        () => "unknown" as const,
-      );
+      const mine = await hosting(member).catch(() => "unknown" as const);
       if (mine !== "unknown" && mine.length === 0) return leave();
       if (mine === "unknown" && unknown) setError("아직 확인하지 못했어요.");
       setAsked(mine);
@@ -180,13 +182,11 @@ export function LogoutButton({
 }
 
 /** 이 사람이 진행하면서 켜 둔 방송. 다른 창이나 기기에서 켰을 수 있어 서버에 새로 묻는다. */
-async function hosting(queries: QueryClient, { id, role }: Member) {
+async function hosting({ id, role }: Member) {
   if (role !== "SHOWHOST" && role !== "COMPANY") return [];
   try {
-    const mine = await queries.fetchQuery({
-      ...myBroadcastsQuery,
-      staleTime: 0,
-    });
+    // 진행 화면과 같은 보관함을 쓰지 않는다. 실패가 그 화면에 전해지지 않게 하고, 거듭 다시 읽느라 늦지 않게 한다.
+    const mine = await fetchMyBroadcasts();
     return mine.filter(
       ({ status, hostId }) => status === "LIVE" && hostId === id,
     );
