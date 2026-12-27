@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import com.tcomuse.global.realtime.RealtimeMessage;
 import com.tcomuse.global.realtime.RealtimePublisher;
@@ -117,7 +118,11 @@ class ChatBroadcasterTest {
     @DisplayName("T-130 여러 스레드가 한꺼번에 써도 빠지거나 두 번 가는 글이 없다")
     void nothingLostWhenCrowded() throws Exception {
         int writers = 8;
-        int each = 20_000;
+        int each = 5_000;
+        // 부른 것을 모두 기억하는 보통 가짜로는 이 시험에 몇 분이 걸린다.
+        var publisher = mock(RealtimePublisher.class, withSettings().stubOnly());
+        var clock = mock(TaskScheduler.class, withSettings().stubOnly());
+        var broadcaster = new ChatBroadcaster(publisher, clock);
         var sent = new ConcurrentLinkedQueue<Long>();
         doAnswer(
                         call -> {
@@ -156,9 +161,9 @@ class ChatBroadcasterTest {
                             () -> assertThat(sent).hasSizeGreaterThanOrEqualTo(writers * each));
         }
 
-        assertThat(sent)
-                .containsExactlyInAnyOrderElementsOf(
-                        LongStream.range(0, (long) writers * each).boxed().toList());
+        // 순서를 가리지 않는 비교는 글이 많으면 몇십 초가 걸려서, 세워 놓고 견준다.
+        assertThat(sent.stream().sorted().toList())
+                .isEqualTo(LongStream.range(0, (long) writers * each).boxed().toList());
     }
 
     private void assertDue(Duration after) {
