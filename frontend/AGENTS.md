@@ -18,7 +18,7 @@ React 19, TypeScript, Vite, Tailwind, React Router, TanStack Query. 화면을 �
 - 서버 호출은 `src/api/`의 함수로 모은다. 화면 컴포넌트에서 직접 부르지 않는다. CSRF 토큰은 `client.ts`가 붙인다.
 - 화면에서 막는 것은 안내일 뿐이다. 권한은 서버가 확인한다.
 - 키와 비밀값을 넣지 않는다. 빌드한 파일은 누구나 볼 수 있다.
-- 화면을 만들거나 고치기 전에 [디자인 가이드](../docs/design.md)의 1장, 2장, 7장의 해당 화면, 8장의 쓸 부품과 디자인 스킬 [impeccable](../.agents/skills/impeccable/SKILL.md)을 읽는다. 스킬과 가이드가 다르면 가이드를 따른다.
+- 화면을 만들거나 고치기 전에 [디자인 가이드](../docs/design.md)의 1장, 7장의 해당 화면, 8장의 쓸 부품을 읽는다.
 - 색과 글자는 `src/index.css`의 `@theme`에 등록한 이름만 쓴다. `neutral` 색을 새로 쓰지 않는다. 값을 바꾸면 디자인 가이드의 표도 함께 고친다.
 - 클래스 이름을 `bg-${color}`처럼 조립하지 않는다. Tailwind가 찾지 못해 색이 나오지 않는다.
 - 좁은 화면에서도 깨지지 않게 만든다. 누르는 곳은 44px 이상으로 한다.

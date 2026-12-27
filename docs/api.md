@@ -34,7 +34,8 @@
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면, 로그아웃 버튼 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면. `/end`는 로그아웃 버튼도 쓴다 |
-| `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면의 상품 목록, 상품 상세 화면 |
+| `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면과 카테고리 화면의 상품 목록, 상품 상세 화면 |
+| `GET /api/products/kinds` | 백엔드 | 5장 | 상단 바의 카테고리 판, 첫 화면의 인기 상품, 카테고리 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
 | `GET /api/products/choices`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
@@ -125,12 +126,13 @@
 
 ### GET /api/broadcasts : 방송 중인 방송 목록 (R-105, R-110) · 됨
 - 누가: 누구나
-- 성공: 200 `[{"id": 1, "title": "겨울 방송", "hostNickname": "수아", "startedAt": "2026-12-26T11:00:00Z", "product": {"name": "패딩", "imageUrl": "...", "price": 90000}, "categories": ["패션"]}]`
+- 성공: 200 `[{"id": 1, "title": "겨울 방송", "hostNickname": "수아", "startedAt": "2026-12-26T11:00:00Z", "product": {"name": "패딩", "imageUrl": "...", "price": 90000}, "categories": ["패션"], "kindIds": [1]}]`
 - 시작 전이거나 끝난 방송은 나오지 않는다. 최근에 켠 방송이 앞에 온다
 - `product`는 지금 소개하는 상품이다. 아직 없으면 목록의 첫 상품이고, 담은 상품이 없으면 `null`이다
 - `categories`는 담은 상품 모두의 카테고리다. 지금 소개하는 상품만의 것이 아니다. 상품 종류의 분야(`product_kinds.domain`)를 그대로 쓰되 의류, 신발, 가방·잡화는 '패션' 하나로 묶는다. 종류를 적은 상품이 없으면 빈 목록이다
-- 카테고리로 거르는 것은 화면이 한다. 방송 중인 방송을 이미 모두 받았으므로 다시 묻지 않는다
-- 첫 화면은 열려 있는 동안 10초마다 다시 읽는다
+- `kindIds`는 담은 상품 모두의 종류 번호다. `GET /api/products/kinds`의 `id`와 같다
+- 카테고리와 종류로 거르는 것은 화면이 한다. 방송 중인 방송을 이미 모두 받았으므로 다시 묻지 않는다
+- 첫 화면과 카테고리 화면은 열려 있는 동안 10초마다 다시 읽는다
 
 ### GET /api/broadcasts/mine : 내가 맡은 방송 목록 (R-601, R-702) · 됨
 - 누가: 쇼호스트와 기업. 쇼호스트는 자기가 진행하는 방송, 기업은 자기가 만든 방송이 나온다
@@ -276,9 +278,9 @@
 
 ## 5. 상품, 찾기, 주문
 
-### GET /api/products?before=번호 : 둘러볼 상품 목록 (R-105) · 됨
+### GET /api/products?before=번호&category=패션&kindId=번호 : 둘러볼 상품 목록 (R-105, R-110) · 됨
 - 누가: 누구나
-- 보내는 것: `before`는 이어서 읽을 때만 보낸다. 앞 답의 `nextBefore`를 그대로 넣는다
+- 보내는 것: `before`는 이어서 읽을 때만 보낸다. 앞 답의 `nextBefore`를 그대로 넣는다. `category`는 카테고리 이름, `kindId`는 종류 번호이고, 보내지 않으면 거르지 않는다. 이어서 읽을 때도 같은 값을 함께 보낸다
 - 성공: 200
 ```json
 {
@@ -290,7 +292,14 @@
 - 최근에 올린 상품부터 30개씩 온다. 더 없으면 `nextBefore`가 `null`이다
 - `soldOut`은 모든 옵션의 재고가 없다는 뜻이다. 품절이어도 목록에 나온다
 - `broadcastId`는 그 상품이 나오는 방송 중인 방송이다. 여럿이면 가장 최근에 켠 것이고, 없으면 `null`이다
-- 실패: 400 `before`가 숫자가 아닐 때
+- 종류를 적지 않은 상품은 거르지 않을 때만 나온다. 없는 카테고리이거나 `category`에 들지 않는 `kindId`이면 빈 목록이다
+- 실패: 400 `before`나 `kindId`가 숫자가 아닐 때
+
+### GET /api/products/kinds : 상품이 있는 종류 (R-110) · 됨
+- 누가: 누구나
+- 성공: 200 `[{"id": 1, "category": "패션", "domain": "의류", "name": "패딩"}]`. 분야와 이름 순서다
+- `category`는 손님에게 보이는 카테고리다. 의류, 신발, 가방·잡화를 '패션' 하나로 묶고 나머지는 `domain`과 같다
+- 상품이 하나도 없는 종류는 오지 않는다. 품절된 상품도 있는 것으로 센다
 
 ### GET /api/products/{id} : 상품 상세 (R-106, R-204) · 됨
 - 누가: 누구나
