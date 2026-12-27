@@ -6,9 +6,9 @@ import {
   fetchMyBroadcasts,
 } from "./broadcasts";
 import type { ApiError } from "./client";
-import { fetchLikes } from "./likes";
 import { fetchMyProducts, fetchProductChoices } from "./products";
 import { searchBySentence } from "./search";
+import { fetchLikes } from "./likes";
 
 declare module "@tanstack/react-query" {
   interface Register {
