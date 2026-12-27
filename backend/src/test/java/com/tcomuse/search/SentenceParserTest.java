@@ -56,6 +56,36 @@ class SentenceParserTest {
         assertThat(read.unknown()).isEqualTo(kind.isEmpty() ? List.of(sentence) : List.of());
     }
 
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-65 띄어 쓴 다음 낱말을 가운데서 끊지 않고, 띄어 쓴 한 낱말은 이어 읽는다")
+    @CsvSource({
+        "라운드 티셔츠, 티셔츠, '', '', 라운드",
+        "검은 라운드 티셔츠, 티셔츠, '', '', 라운드",
+        "롱 패딩, 패딩, 롱패딩, '', ''",
+        "롱 패딩을, 패딩, 롱패딩, '', ''",
+        "롱 패딩인데요, 패딩, 롱패딩, '', ''",
+        "'롱, 패딩', 패딩, '', '', 롱",
+        "노트 북 가방, 가방, '', 노트북, ''",
+        "노트 북가방, 가방, '', 노트북, ''"
+    })
+    void keepsNextToken(String sentence, String kind, String narrow, String front, String unknown) {
+        Understood read = read(sentence);
+
+        assertThat(names(read.kinds())).isEqualTo(split(kind));
+        assertThat(read.narrow()).isEqualTo(split(narrow));
+        assertThat(fronts(read)).isEqualTo(split(front));
+        assertThat(read.unknown()).isEqualTo(split(unknown));
+    }
+
+    @Test
+    @DisplayName("T-65 뒷말을 붙여 써도 앞의 말을 알아듣는다")
+    void readsAcrossMissingSpace() {
+        assertThat(read("두껍지 않은패딩").not().tags()).isEqualTo(read("두껍지 않은 패딩").not().tags());
+        assertThat(read("두껍지 않은패딩").unknown()).isEmpty();
+        assertThat(read("방수 되는신발").tags()).containsExactly("방수");
+        assertThat(read("비 오는 날에도 신을 장화").tags()).containsExactly("방수");
+    }
+
     @Test
     @DisplayName("T-64 빼 달라는 말을 원하는 것으로 알아듣지 않는다")
     void understandsNegation() {
@@ -70,6 +100,14 @@ class SentenceParserTest {
         Understood shirt = read("흰색 아니고 검은색 셔츠");
         assertThat(shirt.colors()).containsExactly("검은색");
         assertThat(shirt.not().colors()).containsExactly("흰색");
+
+        Understood knit = read("검은색 세탁기 안 되는 니트");
+        assertThat(knit.colors()).containsExactly("검은색");
+        assertThat(names(knit.kinds())).containsExactly("니트");
+
+        Understood bag = read("방수 안 되는 에코백");
+        assertThat(bag.tags()).isEmpty();
+        assertThat(bag.not().tags()).containsExactly("방수");
 
         Understood lipstick = read("빨간 립스틱 말고 핑크로");
         assertThat(names(lipstick.kinds())).containsExactly("립스틱");
@@ -135,6 +173,82 @@ class SentenceParserTest {
         assertThat(read("쿠션").narrow()).as("방석 쿠션 전체도 가리킨다").isEmpty();
     }
 
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-86 찾는 것 바로 앞에 붙은 다른 종류의 말을 따로 알아듣는다")
+    @CsvSource({
+        "노트북 가방, 가방, 노트북",
+        "노트북가방, 가방, 노트북",
+        "노트북용 검은 가방, 가방, 노트북",
+        "니트 원피스, 원피스, 니트",
+        "랩톱 토트백 가방, 가방, 랩톱",
+        "운동화 신발, 운동화, ''",
+        "하객 원피스 옷, 원피스, ''",
+        "신발 운동화, 운동화, ''",
+        "방석 쿠션, 쿠션, ''",
+        "니트에 어울리는 셔츠, 셔츠, ''",
+        "노트북 볼 때 쓸 안경, 안경, ''",
+        "가방이랑 지갑, 지갑, ''",
+        "니트 말고 가디건, 가디건, ''",
+        "'니트, 가디건', 가디건, ''",
+        "니트/가디건, 가디건, ''",
+        "'노트북 파우치, 가방', 가방, ''",
+        "'지갑, 노트북 가방', 가방, 노트북"
+    })
+    void understandsFrontWord(String sentence, String kind, String front) {
+        Understood read = read(sentence);
+
+        assertThat(names(read.kinds())).containsExactly(kind);
+        assertThat(fronts(read)).isEqualTo(split(front));
+        assertThat(read.unknown()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-86 떨어뜨리거나 나란히 적은 말은 순서에만 쓰고, 넓게 다시 말한 것은 쓰지 않는다")
+    void keepsOtherKindsAsHints() {
+        assertThat(read("니트에 어울리는 셔츠").hints()).containsExactly("니트");
+        assertThat(read("니트, 가디건").hints()).containsExactly("니트");
+        assertThat(read("신발 운동화").hints()).isEmpty();
+        assertThat(read("운동화 신발").hints()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-86 뒤의 말이 앞말의 뜻을 모두 품을 때만 넓게 다시 말한 것으로 본다")
+    void keepsHeadWhenMeaningsOnlyOverlap() {
+        Understood makeup = read("쿠션 화장품");
+        assertThat(makeup.kinds()).isEqualTo(read("화장품").kinds());
+        assertThat(makeup.hints()).containsExactly("쿠션");
+        assertThat(makeup.fronts()).isEmpty();
+
+        for (String sentence : List.of("화장품 쿠션", "옷 바지", "옷 하의", "상의 겉옷")) {
+            assertThat(read(sentence).fronts()).as(sentence).isEmpty();
+            assertThat(read(sentence).kinds())
+                    .as(sentence)
+                    .isEqualTo(read(sentence.split(" ")[1]).kinds());
+        }
+    }
+
+    @Test
+    @DisplayName("T-86 앞말은 가리키는 종류가 똑같은 말로만 늘린다")
+    void widensFrontWord() {
+        assertThat(vocabulary.sameKind("랩톱")).containsExactly("랩톱", "노트북");
+        assertThat(vocabulary.sameKind("신발")).containsExactly("신발", "슈즈");
+        assertThat(vocabulary.sameKind("감귤")).containsExactly("감귤", "귤");
+        assertThat(vocabulary.sameKind("쿠션")).containsExactly("쿠션");
+    }
+
+    @Test
+    @DisplayName("T-86 앞말을 품었지만 다른 종류인 말을 가려낸다")
+    void findsLongerKinds() {
+        List<Long> dress = read("원피스").kinds();
+
+        assertThat(vocabulary.longerKinds(List.of("셔츠"), dress))
+                .contains("티셔츠")
+                .doesNotContain("셔츠", "셔츠원피스");
+        assertThat(vocabulary.longerKinds(List.of("크림"), dress))
+                .contains("아이스크림")
+                .doesNotContain("수분크림");
+    }
+
     @Test
     @DisplayName("T-63 겹치는 말은 함께 쓴 말로 앞에 놓을 뜻을 고르고, 다른 뜻도 남긴다")
     void votesForDomain() {
@@ -158,6 +272,10 @@ class SentenceParserTest {
 
     private Understood read(String sentence) {
         return SentenceParser.parse(sentence, vocabulary::find);
+    }
+
+    private static List<String> fronts(Understood read) {
+        return read.fronts().stream().map(front -> front.same().getFirst()).toList();
     }
 
     private List<String> names(List<Long> kindIds) {

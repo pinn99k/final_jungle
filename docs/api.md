@@ -315,15 +315,15 @@
   "live": {
     "broadcastId": 1, "title": "겨울 방송", "hostNickname": "수아", "playbackUrl": "https://....m3u8",
     "product": {"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "soldOut": false,
-                "reason": "얇은 검은색 패딩이에요.", "broadcastId": 1}
+                "similar": false, "reason": "얇은 검은색 패딩이에요.", "broadcastId": 1}
   },
   "products": [{"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "soldOut": false,
-                "reason": "얇은 검은색 패딩이에요.", "broadcastId": 1}]
+                "similar": false, "reason": "얇은 검은색 패딩이에요.", "broadcastId": 1}]
 }
 ```
-- `match`는 `EXACT`(맞는 것), `SIMILAR`(똑같은 것은 없어 비슷한 것), `NONE`(없음) 가운데 하나다. `SIMILAR`이면 화면이 비슷한 것이라고 먼저 알린다
-- `live`는 크게 틀 방송이다. 방송 중이고, 종류가 맞고, 품절이 아니고, 태그를 말했으면 그중 하나는 맞을 때만 온다. '딸기'처럼 종류의 일부를 찾으면 상품의 이름이나 태그에 그 말이 있어야 한다. 아니면 `null`이다. 영상 없이 켠 방송이면 `playbackUrl`이 `null`이다
-- `products`는 20개까지다. 상품의 `broadcastId`는 그 상품을 파는 방송 중인 방송이고, 없으면 `null`이다
+- `match`는 `EXACT`(맞는 것이 있음), `SIMILAR`(똑같은 것은 없어 비슷한 것), `NONE`(없음) 가운데 하나다. `SIMILAR`이면 화면이 비슷한 것이라고 먼저 알린다
+- `live`는 크게 틀 방송이다. 방송 중이고, 종류가 맞고, 품절이 아니고, 태그를 말했으면 그중 하나는 맞을 때만 온다. '딸기'처럼 종류의 일부를 찾으면 상품의 이름이나 태그에 그 말이 있어야 한다. "노트북 가방"의 노트북처럼 찾는 것 바로 앞에 붙은 다른 종류의 말도 그렇다. 아니면 `null`이다. 영상 없이 켠 방송이면 `playbackUrl`이 `null`이다
+- `products`는 20개까지다. `similar`가 `true`이면 찾는 것과 똑같지는 않은 상품이다. `match`가 `SIMILAR`이면 모두 `true`이고, `EXACT`여도 "노트북 가방"에 노트북용이 아닌 가방은 `true`로 뒤에 온다. 화면은 맞는 것과 나눠 보여 준다. 상품의 `broadcastId`는 그 상품을 파는 방송 중인 방송이고, 없으면 `null`이다
 - `reason`은 기업이 등록한 것 가운데 손님이 찾은 것만 적는다
 - 실패: 400 `VALIDATION_ERROR` 문장이 비었거나 100자가 넘을 때
 - AI 엔진이 꺼져 있거나 0.7초 안에 답하지 않으면 사전에 있는 말로만 찾는다. 오류가 나지 않는다
