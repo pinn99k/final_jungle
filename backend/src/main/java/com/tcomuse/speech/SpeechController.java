@@ -57,7 +57,7 @@ class SpeechController {
 
     @PostMapping("/internal/speech/lines")
     ApiResponse<Void> hear(@Valid @RequestBody Line line) {
-        service.hear(line.ticket(), line.lineId(), line.text());
+        service.hear(line.ticket(), line.lineId(), line.spokenAt(), line.text());
         return ApiResponse.ok();
     }
 }

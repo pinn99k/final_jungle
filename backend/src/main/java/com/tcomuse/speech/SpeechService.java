@@ -1,18 +1,25 @@
 package com.tcomuse.speech;
 
 import com.tcomuse.broadcast.BroadcastRepository;
+import com.tcomuse.broadcast.ProfanityEnder;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
-/** 쇼호스트가 한 말을 AI 엔진에서 글자로 받는다. 글자는 저장하지 않는다 (docs/adr.md #206). */
+/** 쇼호스트가 한 말을 AI 엔진에서 글자로 받아, 심한 욕설이 있으면 방송을 끝낸다. 걸린 말만 저장한다 (docs/adr.md #206, #0000). */
 @Service
 class SpeechService {
 
@@ -32,15 +39,30 @@ class SpeechService {
         }
     }
 
+    /** 두 줄에 걸친 욕설을 찾으려고 잠깐 두는 앞줄. */
+    private record Tail(String ticket, UUID lineId, String text) {}
+
+    // 방송이 어떻게 끝나든 앞줄이 남지 않게 지운다. 다음 줄을 다시 보내는 동안(약 16초)에는 남아 있어야 한다.
+    private static final Executor LATER = CompletableFuture.delayedExecutor(20, TimeUnit.SECONDS);
+
+    // 방송 번호로 찾는다. 메모리에만 있어 서버를 다시 켜는 사이에 걸친 욕설은 놓친다. 서버를 늘리면 Valkey로 옮긴다.
+    private final Map<Long, Tail> tails = new ConcurrentHashMap<>();
+
     private final BroadcastRepository broadcasts;
+    private final ProfanityEnder ender;
+    private final SpeechProfanity profanity;
     private final StringRedisTemplate redis;
     private final boolean enabled;
 
     SpeechService(
             BroadcastRepository broadcasts,
+            ProfanityEnder ender,
+            SpeechProfanity profanity,
             StringRedisTemplate redis,
             @Value("${app.speech.enabled}") boolean enabled) {
         this.broadcasts = broadcasts;
+        this.ender = ender;
+        this.profanity = profanity;
         this.redis = redis;
         this.enabled = enabled;
     }
@@ -70,14 +92,33 @@ class SpeechService {
         return broadcastId;
     }
 
-    void hear(String ticket, UUID lineId, String text) {
+    /** 답을 못 받은 줄은 AI 엔진이 다시 보낸다. 받았다고 먼저 표시하면 끝내다 실패한 욕설을 버리게 되므로 끝낸 다음에 표시한다. */
+    void hear(String ticket, UUID lineId, Instant spokenAt, String text) {
         long broadcastId = check(ticket);
-        // 답이 늦으면 AI 엔진이 같은 줄을 다시 보낸다.
+        Optional<String> word = profanity.find(before(broadcastId, ticket, lineId), text);
+        if (word.isPresent()) {
+            if (ender.end(broadcastId, word.get(), spokenAt)) {
+                log.info("욕설이 나와 방송을 끝냄: broadcastId={}", broadcastId);
+            }
+            tails.remove(broadcastId);
+            return;
+        }
+        Tail tail = new Tail(ticket, lineId, text);
+        tails.put(broadcastId, tail);
+        LATER.execute(() -> tails.remove(broadcastId, tail));
         if (!Boolean.TRUE.equals(
                 redis.opsForValue().setIfAbsent("speech:line:" + lineId, "", LINE_LIFE))) {
             return;
         }
         log.info("말을 글자로 받음: broadcastId={}, 1줄, {}자", broadcastId, text.length());
+    }
+
+    /** 같은 연결에서 바로 앞에 온 줄. 없거나 다시 온 같은 줄이면 빈 글이다. */
+    private String before(long broadcastId, String ticket, UUID lineId) {
+        Tail tail = tails.get(broadcastId);
+        return tail == null || !tail.ticket().equals(ticket) || tail.lineId().equals(lineId)
+                ? ""
+                : tail.text();
     }
 
     private static long broadcastIdOf(String ticket) {

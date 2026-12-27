@@ -8,20 +8,20 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.yaml.snakeyaml.Yaml;
 
 /**
- * 채팅에 {@code chat/profanity.yml}의 말이 있는지 본다.
+ * 글에 목록의 말이 있는지 본다. 채팅은 {@code chat/profanity.yml}로, 쇼호스트의 말은 따로 둔 짧은 목록으로 본다.
  *
  * <p>글자가 들어 있는지만 보면 "혹시발송되나요"도 걸린다. 그래서 띄어쓰기로 나눈 말의 앞에서부터 견준다. 대신 "진짜시발"처럼 앞말에 붙여 쓴 욕은 놓칠 수 있다.
  */
 @Component
-class ProfanityFilter {
+public class ProfanityFilter {
 
-    private static final String LIST = "chat/profanity.yml";
     // 폭이 없는 글자. 화면에는 보이지 않아서 욕 사이에 끼워 넣을 수 있다.
     private static final Pattern INVISIBLE = Pattern.compile("\\p{Cf}+");
     // "시발ㅋㅋ", "ㅋㅋ시발"의 웃음을 떼어 낸다.
@@ -34,13 +34,22 @@ class ProfanityFilter {
     private final List<String> allowed;
 
     ProfanityFilter() {
-        Map<String, List<String>> lists = read();
+        this("chat/profanity.yml");
+    }
+
+    public ProfanityFilter(String list) {
+        Map<String, List<String>> lists = read(list);
         starts = lists.get("starts");
         anywhere = lists.get("anywhere");
         allowed = lists.get("allowed");
     }
 
     boolean matches(String text) {
+        return find(text).isPresent();
+    }
+
+    /** 처음 걸린 말. 글에 적힌 모양이 아니라 목록에 적힌 모양이다. */
+    public Optional<String> find(String text) {
         StringBuilder spelledOut = new StringBuilder();
         for (String word : words(text)) {
             // "시 발"처럼 한 글자씩 띄어 쓴 것은 이어서 본다.
@@ -48,28 +57,34 @@ class ProfanityFilter {
                 spelledOut.append(word);
                 continue;
             }
-            if (isProfane(word) || isProfaneSpelledOut(spelledOut)) {
-                return true;
+            Optional<String> found = findIn(word).or(() -> findSpelledOut(spelledOut));
+            if (found.isPresent()) {
+                return found;
             }
             spelledOut.setLength(0);
         }
-        return isProfaneSpelledOut(spelledOut);
+        return findSpelledOut(spelledOut);
     }
 
-    private boolean isProfane(String word) {
-        return allowed.stream().noneMatch(word::startsWith)
-                && (starts.stream().anyMatch(word::startsWith)
-                        || anywhere.stream().anyMatch(word::contains));
+    private Optional<String> findIn(String word) {
+        if (allowed.stream().anyMatch(word::startsWith)) {
+            return Optional.empty();
+        }
+        return starts.stream()
+                .filter(word::startsWith)
+                .findFirst()
+                .or(() -> anywhere.stream().filter(word::contains).findFirst());
     }
 
     /** 이어 붙인 글자에는 어디서 말이 시작하는지 남아 있지 않아 모든 자리에서 본다. */
-    private boolean isProfaneSpelledOut(StringBuilder letters) {
+    private Optional<String> findSpelledOut(StringBuilder letters) {
         for (int i = 0; i < letters.length(); i++) {
-            if (isProfane(letters.substring(i))) {
-                return true;
+            Optional<String> found = findIn(letters.substring(i));
+            if (found.isPresent()) {
+                return found;
             }
         }
-        return false;
+        return Optional.empty();
     }
 
     private static List<String> words(String text) {
@@ -106,11 +121,11 @@ class ProfanityFilter {
         }
     }
 
-    private static Map<String, List<String>> read() {
-        try (InputStream file = new ClassPathResource(LIST).getInputStream()) {
+    private static Map<String, List<String>> read(String list) {
+        try (InputStream file = new ClassPathResource(list).getInputStream()) {
             return new Yaml().load(file);
         } catch (IOException e) {
-            throw new UncheckedIOException("Cannot read " + LIST, e);
+            throw new UncheckedIOException("Cannot read " + list, e);
         }
     }
 }
