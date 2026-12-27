@@ -52,7 +52,7 @@ class SearchService {
         Understood wanted =
                 read.withNames(vocabulary.usedByProducts(read.unknown()))
                         .withNarrow(sameNarrow(read.narrow()), sameNarrow(read.not().narrow()))
-                        .withTagWords(vocabulary.tagWords(read.allTags()))
+                        .withTagWords(vocabulary.tagWords(read.allTags(), read.kinds()))
                         .withFronts(
                                 read.fronts().stream()
                                         .map(front -> front(front, read.kinds()))

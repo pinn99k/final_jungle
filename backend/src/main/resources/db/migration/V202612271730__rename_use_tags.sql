@@ -7,6 +7,13 @@ INSERT INTO renamed_tags VALUES
     ('봄가을용', '간절기'),
     ('커플용', '커플');
 
+-- 같은 말이 새 이름으로도 이미 있으면 옛 줄은 지운다. 둘 다 두면 아래에서 똑같은 줄이 되어 멈춘다.
+DELETE FROM search_words old
+USING renamed_tags, search_words renamed
+WHERE old.value = renamed_tags.old_name AND renamed.value = renamed_tags.new_name
+  AND (old.word, old.meaning, old.domain) IS NOT DISTINCT FROM (renamed.word, renamed.meaning, renamed.domain)
+  AND old.meaning IN ('TAG', 'NOT_TAG');
+
 -- 옛 이름도 말로는 남긴다. "평소용"이라고 찾거나 적어도 '데일리'로 읽는다.
 UPDATE search_words
 SET value = renamed_tags.new_name

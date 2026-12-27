@@ -54,24 +54,35 @@ class RenamedTagsTest {
     @DisplayName("T-133 여러 기업이 써서 이미 사전에 오른 '부모님선물'도 꺼진다")
     void turnsOffLearnedParentsGift() {
         migrateTo(BEFORE);
-        jdbc.sql(
-                        """
-                        INSERT INTO before_rename.search_words (word, meaning, value)
-                        VALUES ('부모님선물', 'TAG', '부모님선물')
-                        """)
-                .update();
+        word("부모님선물", "부모님선물", true);
 
         migrateTo(RENAME);
 
-        assertThat(
-                        jdbc.sql(
-                                        """
-                                        SELECT enabled FROM before_rename.search_words
-                                        WHERE word = '부모님선물'
-                                        """)
-                                .query(Boolean.class)
-                                .list())
-                .containsExactly(false);
+        assertThat(words("부모님선물")).containsExactly("부모님선물=부모님선물 false");
+    }
+
+    @Test
+    @DisplayName("T-133 새 이름이 사전에 따로 올라가 있어도 멈추지 않고 하나만 남는다")
+    void keepsOneWordWhenNewNameExists() {
+        migrateTo(BEFORE);
+        word("데일리", "데일리", true);
+
+        migrateTo(RENAME);
+
+        assertThat(words("데일리")).containsExactly("데일리=데일리 true");
+    }
+
+    @Test
+    @DisplayName("T-133 사전에서 꺼 둔 말은 '업소용'으로 옮겨도 꺼져 있다")
+    void keepsDisabledShopUse() {
+        migrateTo(RENAME);
+        word("식당용", "식당용", false);
+        word("상업용", "상업용", true);
+
+        migrateTo(SHOP_USE);
+
+        assertThat(words("식당용", "상업용", "영업용"))
+                .containsExactly("상업용=업소용 true", "식당용=업소용 false", "영업용=업소용 true");
     }
 
     @Test
@@ -81,25 +92,13 @@ class RenamedTagsTest {
         product("{스테인리스,식당용,매장용}");
         product("{영업용,업소용}");
         product("{가정용}");
-        jdbc.sql(
-                        """
-                        INSERT INTO before_rename.search_words (word, meaning, value)
-                        VALUES ('식당용', 'TAG', '식당용'), ('가정용', 'TAG', '가정용')
-                        """)
-                .update();
+        word("식당용", "식당용", true);
+        word("가정용", "가정용", true);
 
         migrateTo(SHOP_USE);
 
         assertThat(tags()).containsExactly("스테인리스,업소용", "업소용", "가정용");
-        assertThat(
-                        jdbc.sql(
-                                        """
-                                        SELECT word || '=' || value FROM before_rename.search_words
-                                        WHERE word IN ('식당용', '가정용') ORDER BY word
-                                        """)
-                                .query(String.class)
-                                .list())
-                .containsExactly("가정용=가정용", "식당용=업소용");
+        assertThat(words("식당용", "가정용")).containsExactly("가정용=가정용 true", "식당용=업소용 true");
     }
 
     @Test
@@ -155,6 +154,29 @@ class RenamedTagsTest {
                         .schemas(SCHEMA)
                         .target(version);
         flyway.load().migrate();
+    }
+
+    private void word(String word, String value, boolean enabled) {
+        jdbc.sql(
+                        """
+                        INSERT INTO before_rename.search_words (word, meaning, value, enabled)
+                        VALUES (:word, 'TAG', :value, :enabled)
+                        """)
+                .param("word", word)
+                .param("value", value)
+                .param("enabled", enabled)
+                .update();
+    }
+
+    private List<String> words(String... words) {
+        return jdbc.sql(
+                        """
+                        SELECT word || '=' || value || ' ' || enabled FROM before_rename.search_words
+                        WHERE word IN (:words) ORDER BY word
+                        """)
+                .param("words", List.of(words))
+                .query(String.class)
+                .list();
     }
 
     private List<String> tags() {

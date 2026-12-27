@@ -24,8 +24,12 @@ public class SearchVocabulary {
 
     private static final Set<String> MATERIALS = Set.of("가죽", "면", "울");
 
-    /** 상품 이름에서는 다른 뜻일 때가 많다. "아이 세럼"은 눈가에 바르는 것이다(docs/adr.md #235). */
-    private static final String EYE = "아이";
+    /** 상품 이름에서는 다른 뜻일 때가 많다. "아이 세럼"은 눈가에 바르는 것이고 "할머니 만두"는 상표다(docs/adr.md #235). */
+    private static final Set<String> AMBIGUOUS_IN_NAME =
+            Set.of("아이", "엄마", "아빠", "어머니", "아버지", "할머니", "할아버지");
+
+    /** 손님의 문장에서 나눠 읽으려고 꺼 둔 말. 상품 이름에 있으면 그 태그가 맞다(docs/adr.md #228). */
+    private static final String SPLIT_IN_SENTENCE = "부모님선물";
 
     private static final int LONGEST_TAG = 20;
 
@@ -215,27 +219,37 @@ public class SearchVocabulary {
     /**
      * 태그마다, 상품 이름에 있으면 그 태그를 단 것으로 볼 말들. '휴대용'의 "휴대용", "포터블"이다.
      *
-     * <p>소재와 "아이"는 뺀다. 이름에 "가죽"이 있어도 "인조 가죽"이거나 "가죽 느낌"일 때가 많다.
+     * <p>소재는 뺀다. 이름에 "가죽"이 있어도 "인조 가죽"이거나 "가죽 느낌"일 때가 많다. 분야가 있는 태그는 그 분야의 종류를 찾을 때만 뜻이 같은 말까지 믿는다.
+     * "건조한"은 화장품에서는 '수분'이지만 "건조한 딸기"는 아니고, 옷의 "고양이"는 그림이다.
+     *
+     * @param kinds 찾는 종류
      */
-    Map<String, List<String>> tagWords(Collection<String> tags) {
+    Map<String, List<String>> tagWords(Collection<String> tags, Collection<Long> kinds) {
         Set<String> asked = new HashSet<>(tags);
         asked.removeAll(MATERIALS);
         if (asked.isEmpty()) {
             return Map.of();
         }
-        // 태그의 이름은 사전에서 꺼 두었어도 넣는다. '부모님선물'은 손님의 문장에서만 나눠 읽는다.
         Map<String, List<String>> words = new HashMap<>();
-        asked.forEach(tag -> words.put(tag, new ArrayList<>(List.of(tag))));
         jdbc.sql(
                         """
                         SELECT word, meaning, kind_id, value, domain FROM search_words
-                        WHERE meaning = 'TAG' AND value IN (:tags) AND word NOT IN (value, :eye) AND enabled
+                        WHERE meaning = 'TAG' AND value IN (:tags) AND word NOT IN (:ambiguous)
+                          AND (enabled OR word = :split)
+                          AND (word = value OR domain IS NULL
+                               OR domain IN (SELECT k.domain FROM product_kinds k
+                                             WHERE k.id = ANY (ARRAY[:kinds]::bigint[])))
+                        ORDER BY word = value DESC, length(word) DESC, word
                         """)
                 .param("tags", asked)
-                .param("eye", EYE)
+                .param("ambiguous", AMBIGUOUS_IN_NAME)
+                .param("split", SPLIT_IN_SENTENCE)
+                .param("kinds", kinds)
                 .query(Word.class)
                 .list()
-                .forEach(word -> words.get(word.value()).add(word.word()));
+                .forEach(word ->
+                        words.computeIfAbsent(word.value(), tag -> new ArrayList<>())
+                                .add(word.word()));
         return words;
     }
 

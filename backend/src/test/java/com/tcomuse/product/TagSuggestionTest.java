@@ -198,6 +198,14 @@ class TagSuggestionTest {
                                                 "kindId", kind("가방"),
                                                 "tags", List.of("키즈")))))
                 .containsExactly("데일리");
+        assertThat(
+                        names(
+                                suggest(
+                                        Map.of(
+                                                "name", "클래식 토트백",
+                                                "kindId", kind("가방"),
+                                                "tags", List.of("강아지")))))
+                .containsExactly("데일리");
     }
 
     @Test
