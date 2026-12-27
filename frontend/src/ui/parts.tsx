@@ -43,11 +43,21 @@ export function LinkButton({
   );
 }
 
-export function PageTitle({ children }: { children: ReactNode }) {
+export function PageTitle({
+  children,
+  action,
+}: {
+  children: ReactNode;
+  /** 제목 오른쪽에 두는, 이 화면에서 가장 중요한 버튼. */
+  action?: ReactNode;
+}) {
   return (
-    <h1 className="mb-6 text-heading-24 font-bold break-keep wrap-anywhere md:text-heading-28">
-      {children}
-    </h1>
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <h1 className="text-heading-24 font-bold break-keep wrap-anywhere md:text-heading-28">
+        {children}
+      </h1>
+      {action}
+    </div>
   );
 }
 

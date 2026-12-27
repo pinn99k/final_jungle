@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { myBroadcastsQuery } from "../api/queries";
+import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
 import { HostControls } from "../studio/HostControls";
-import { LinkButton, Notice } from "../ui/parts";
+import { Notice } from "../ui/parts";
 
 /** 진행하는 사람이 방송하면서 보는 화면. */
 export function StudioBroadcastPage({ id }: { id: number }) {
@@ -19,10 +20,10 @@ export function StudioBroadcastPage({ id }: { id: number }) {
 
   if (error?.code === "UNAUTHORIZED") {
     return (
-      <>
+      <div className="text-center">
         <Notice>로그인해야 볼 수 있어요.</Notice>
-        <LinkButton to="/login">로그인</LinkButton>
-      </>
+        <LoginLink />
+      </div>
     );
   }
   if (error?.code === "FORBIDDEN") {

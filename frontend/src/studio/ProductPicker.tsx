@@ -2,7 +2,10 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { MyProduct } from "../api/products";
 import { won } from "../ui/format";
-import { Button } from "../ui/parts";
+import { Button, FOCUS } from "../ui/parts";
+
+const LIST =
+  "divide-y divide-gray-200 border border-gray-200 bg-white empty:hidden";
 
 type Props = {
   products: MyProduct[];
@@ -26,11 +29,11 @@ export function ProductPicker({ products, picked, onChange }: Props) {
 
   if (products.length === 0) {
     return (
-      <p className="text-sm text-neutral-600">
+      <p className="text-body-14 text-gray-500">
         올린 상품이 없어요. 상품 없이도 방송할 수 있어요.{" "}
         <Link
           to="/products/new"
-          className="inline-flex min-h-11 items-center underline"
+          className={`inline-flex min-h-11 items-center text-gray-900 underline ${FOCUS}`}
         >
           상품 올리기
         </Link>
@@ -39,24 +42,24 @@ export function ProductPicker({ products, picked, onChange }: Props) {
   }
   return (
     <>
-      <ol className="grid gap-2">
+      <ol className={LIST}>
         {chosen.map((product, index) => (
           <Row key={product.id} product={product} order={index + 1}>
             <Button
               tone="plain"
               disabled={index === 0}
-              aria-label={`${product.name} 앞으로`}
+              aria-label={`${product.name} 위로`}
               onClick={() => moveUp(index)}
             >
-              ↑
+              위로
             </Button>
             <Button
               tone="plain"
               disabled={index === chosen.length - 1}
-              aria-label={`${product.name} 뒤로`}
+              aria-label={`${product.name} 아래로`}
               onClick={() => moveUp(index + 1)}
             >
-              ↓
+              아래로
             </Button>
             <Button
               tone="plain"
@@ -70,10 +73,10 @@ export function ProductPicker({ products, picked, onChange }: Props) {
       </ol>
       {rest.length > 0 && (
         <>
-          <p className="mt-3 mb-1 text-sm text-neutral-600">
+          <p className="mt-6 mb-2 text-caption-13 text-gray-500">
             담을 수 있는 상품
           </p>
-          <ul className="grid gap-2">
+          <ul className={LIST}>
             {rest.map((product) => (
               <Row key={product.id} product={product}>
                 <Button
@@ -102,20 +105,24 @@ function Row({
   children: ReactNode;
 }) {
   return (
-    <li className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-white p-2">
-      {order && <b className="w-6 text-center">{order}</b>}
-      <img
-        src={product.imageUrl}
-        alt=""
-        className="size-12 rounded object-cover"
-      />
-      <span className="min-w-24 flex-1 wrap-anywhere">
-        {product.name}
-        <span className="block text-sm text-neutral-600">
-          {won(product.price)}
+    <li className="flex flex-wrap items-center gap-3 p-3">
+      <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
+        {order && (
+          <b className="w-6 text-center text-body-15 tabular-nums">{order}</b>
+        )}
+        <img
+          src={product.imageUrl}
+          alt=""
+          className="size-14 bg-gray-100 object-cover"
+        />
+        <span className="min-w-0 flex-1 break-keep wrap-anywhere">
+          <b className="line-clamp-2 text-body-15">{product.name}</b>
+          <span className="text-body-14 text-gray-500 tabular-nums">
+            {won(product.price)}
+          </span>
         </span>
-      </span>
-      {children}
+      </div>
+      <div className="ml-auto flex gap-2">{children}</div>
     </li>
   );
 }
