@@ -3,6 +3,7 @@ package com.tcomuse.broadcast;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.tcomuse.auth.Role;
 import com.tcomuse.support.Browser;
 import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
@@ -103,6 +104,49 @@ class LiveBroadcastsTest {
 
         assertThat(found.has("product")).isTrue();
         assertThat(found.path("product").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-96 담은 상품 모두의 카테고리가 한 번씩 오고, 옷과 신발과 가방은 패션으로 묶인다")
+    void categories() {
+        assertThat(categories(liveWith("패딩", "운동화", "지갑", "코트"))).containsExactly("패션");
+        assertThat(categories(liveWith("냉장고", "패딩"))).containsExactly("가전", "패션");
+    }
+
+    @Test
+    @DisplayName("T-96 종류를 적지 않은 상품만 있거나 상품이 없으면 카테고리가 비어 있다")
+    void withoutCategory() {
+        Broadcast unknownKind = fixtures.liveBroadcast(EIGHT, fixtures.product(1_000, 1));
+        Broadcast empty = fixtures.liveBroadcast(EIGHT);
+
+        assertThat(find(list(), unknownKind).path("categories").isArray()).isTrue();
+        assertThat(categories(unknownKind)).isEmpty();
+        assertThat(categories(empty)).isEmpty();
+    }
+
+    /** 이 종류의 상품을 하나씩 담은 방송. */
+    private Broadcast liveWith(String... kinds) {
+        long companyId = fixtures.member(Role.COMPANY);
+        Product[] products = new Product[kinds.length];
+        for (int i = 0; i < kinds.length; i++) {
+            products[i] = fixtures.product(companyId, 10_000, 1);
+            jdbc.sql(
+                            """
+                            UPDATE products
+                            SET kind_id = (SELECT id FROM product_kinds WHERE name = :kind)
+                            WHERE id = :id
+                            """)
+                    .param("kind", kinds[i])
+                    .param("id", products[i].id())
+                    .update();
+        }
+        return fixtures.liveBroadcast(EIGHT, products);
+    }
+
+    private List<String> categories(Broadcast broadcast) {
+        return StreamSupport.stream(find(list(), broadcast).path("categories").spliterator(), false)
+                .map(JsonNode::asText)
+                .toList();
     }
 
     private Answer list() {
