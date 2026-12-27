@@ -34,8 +34,12 @@ final class Reason {
             reason.append(" 이름에 '").append(word).append(endsWithVowel(word) ? "'가" : "'이");
             reason.append(" 있어요.");
         }
-        if (!wanted.names().isEmpty()) {
-            reason.append(" '").append(String.join("', '", wanted.names())).append("'도 맞아요.");
+        List<String> named = new ArrayList<>(wanted.names());
+        if (product.front()) {
+            wanted.fronts().forEach(same -> named.add(same.getFirst()));
+        }
+        if (!named.isEmpty()) {
+            reason.append(" '").append(String.join("', '", named)).append("'도 맞아요.");
         }
         if (!wanted.price().equals(Price.ANY)) {
             reason.append(" 가격도 맞아요.");

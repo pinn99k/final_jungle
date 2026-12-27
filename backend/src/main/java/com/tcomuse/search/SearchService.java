@@ -51,7 +51,11 @@ class SearchService {
         Understood read = SentenceParser.parse(written, vocabulary::find);
         Understood wanted =
                 read.withNames(vocabulary.usedByProducts(read.unknown()))
-                        .withNarrow(sameNarrow(read.narrow()), sameNarrow(read.not().narrow()));
+                        .withNarrow(sameNarrow(read.narrow()), sameNarrow(read.not().narrow()))
+                        .withFronts(
+                                read.fronts().stream()
+                                        .map(words -> vocabulary.sameKind(words.getFirst()))
+                                        .toList());
 
         Optional<Similar> similar = Optional.empty();
         Found found = byTags(wanted);
@@ -105,7 +109,9 @@ class SearchService {
                 wanted.tags().isEmpty()
                         || products.stream()
                                 .anyMatch(hit -> !Collections.disjoint(hit.tags(), wanted.tags()));
-        boolean exact = allRead && anyTag && !narrowed.isEmpty();
+        // 노트북 가방을 찾는데 노트북용이 아닌 가방뿐일 때도 그렇다.
+        boolean anyFront = products.stream().anyMatch(Hit::front);
+        boolean exact = allRead && anyTag && anyFront && !narrowed.isEmpty();
         return new Found(
                 exact ? Match.EXACT : Match.SIMILAR,
                 wanted,

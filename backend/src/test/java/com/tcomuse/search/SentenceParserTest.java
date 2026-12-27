@@ -135,6 +135,40 @@ class SentenceParserTest {
         assertThat(read("쿠션").narrow()).as("방석 쿠션 전체도 가리킨다").isEmpty();
     }
 
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-79 찾는 것 바로 앞에 붙은 다른 종류의 말을 따로 알아듣는다")
+    @CsvSource({
+        "노트북 가방, 가방, 노트북",
+        "노트북가방, 가방, 노트북",
+        "노트북용 검은 가방, 가방, 노트북",
+        "니트 원피스, 원피스, 니트",
+        "랩톱 토트백 가방, 가방, 랩톱",
+        "운동화 신발, 운동화, ''",
+        "하객 원피스 옷, 원피스, ''",
+        "신발 운동화, 운동화, ''",
+        "방석 쿠션, 쿠션, ''",
+        "니트에 어울리는 셔츠, 셔츠, ''",
+        "노트북 볼 때 쓸 안경, 안경, ''",
+        "가방이랑 지갑, 지갑, ''",
+        "니트 말고 가디건, 가디건, ''"
+    })
+    void understandsFrontWord(String sentence, String kind, String front) {
+        Understood read = read(sentence);
+
+        assertThat(names(read.kinds())).containsExactly(kind);
+        assertThat(read.fronts().stream().flatMap(List::stream).toList()).isEqualTo(split(front));
+        assertThat(read.unknown()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-79 앞말은 가리키는 종류가 똑같은 말로만 늘린다")
+    void widensFrontWord() {
+        assertThat(vocabulary.sameKind("랩톱")).containsExactly("랩톱", "노트북");
+        assertThat(vocabulary.sameKind("신발")).containsExactly("신발", "슈즈");
+        assertThat(vocabulary.sameKind("감귤")).containsExactly("감귤", "귤");
+        assertThat(vocabulary.sameKind("쿠션")).containsExactly("쿠션");
+    }
+
     @Test
     @DisplayName("T-63 겹치는 말은 함께 쓴 말로 앞에 놓을 뜻을 고르고, 다른 뜻도 남긴다")
     void votesForDomain() {

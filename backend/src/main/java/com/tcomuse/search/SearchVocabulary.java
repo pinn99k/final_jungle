@@ -144,6 +144,26 @@ public class SearchVocabulary {
                 .list();
     }
 
+    /** 가리키는 종류가 똑같은 말들. 앞에 손님이 쓴 말이 온다. "랩톱"은 "노트북"과 같고, "신발"은 "슈즈"와 같지만 "운동화"와는 다르다. */
+    List<String> sameKind(String word) {
+        return jdbc.sql(
+                        """
+                        WITH said AS (
+                            SELECT kind_id, value FROM search_words
+                            WHERE word = :word AND meaning = 'KIND' AND enabled)
+                        SELECT same.word, same.word = :word AS first
+                        FROM search_words same LEFT JOIN said
+                            ON said.kind_id = same.kind_id AND said.value IS NOT DISTINCT FROM same.value
+                        WHERE same.meaning = 'KIND' AND same.enabled
+                        GROUP BY same.word
+                        HAVING count(*) = count(said.kind_id) AND count(*) = (SELECT count(*) FROM said)
+                        ORDER BY first DESC, word
+                        """)
+                .param("word", word)
+                .query((row, number) -> row.getString("word"))
+                .list();
+    }
+
     /** 사전에는 없지만 어떤 상품의 이름이나 태그에 그대로 있는 말만 남긴다. 사전에서 끈 말은 뺀다. */
     List<String> usedByProducts(List<String> words) {
         if (words.isEmpty()) {

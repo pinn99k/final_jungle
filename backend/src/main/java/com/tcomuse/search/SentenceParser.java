@@ -82,12 +82,18 @@ final class SentenceParser {
         boolean covers(Piece other) {
             return kinds().stream()
                     .anyMatch(mine ->
-                            other.kinds().stream()
-                                    .anyMatch(theirs ->
-                                            mine.kindId().equals(theirs.kindId())
-                                                    && (mine.value() == null
-                                                            || mine.value()
-                                                                    .equals(theirs.value()))));
+                            other.kinds().stream().anyMatch(theirs -> covers(mine, theirs)));
+        }
+
+        private static boolean covers(Word mine, Word theirs) {
+            return mine.kindId().equals(theirs.kindId())
+                    && (mine.value() == null || mine.value().equals(theirs.value()));
+        }
+
+        /** 다른 조각이 가리키는 종류가 모두 이 종류 안에 있다. "신발"은 "운동화"를 모두 품지만 거꾸로는 아니다. */
+        boolean includes(Piece other) {
+            return other.kinds().stream()
+                    .allMatch(theirs -> kinds().stream().anyMatch(mine -> covers(mine, theirs)));
         }
 
         boolean meansSame(Piece other) {
@@ -253,14 +259,15 @@ final class SentenceParser {
 
     private static Understood read(List<Piece> pieces, String[] tokens, Price price) {
         Negated negated = negated(pieces);
-        // 우리말은 찾는 것이 맨 뒤에 온다. "니트 원피스"는 원피스다.
-        int head = lastKind(pieces, negated.all());
+        Target target = target(pieces, negated.all());
+        int head = target.head();
         Set<String> colors = new LinkedHashSet<>();
         Set<String> notColors = new LinkedHashSet<>();
         Set<String> tags = new LinkedHashSet<>();
         Set<String> notTags = new LinkedHashSet<>();
         Set<Long> notKinds = new LinkedHashSet<>();
         Set<String> notNarrow = new LinkedHashSet<>();
+        Set<String> fronts = new LinkedHashSet<>();
         Set<String> hints = new LinkedHashSet<>();
         Map<String, Integer> domains = new HashMap<>();
         for (int i = 0; i < pieces.size(); i++) {
@@ -279,10 +286,12 @@ final class SentenceParser {
                         }
                     }
                     case KIND -> {
-                        if (piece.isModifier()) {
+                        if (piece.isModifier() || target.wider().contains(i)) {
                             continue;
                         }
-                        if (!not) {
+                        if (target.fronts().contains(i)) {
+                            fronts.add(piece.text());
+                        } else if (!not) {
                             hints.add(piece.text());
                         } else if (word.value() == null) {
                             notKinds.add(word.kindId());
@@ -320,6 +329,7 @@ final class SentenceParser {
                 head < 0 ? List.of() : asWritten(pieces.get(head), tokens),
                 List.copyOf(colors),
                 List.copyOf(tags),
+                fronts.stream().map(List::of).toList(),
                 List.copyOf(hints),
                 List.of(),
                 pieces.stream().filter(Piece::unknown).map(Piece::text).distinct().toList(),
@@ -330,6 +340,40 @@ final class SentenceParser {
                         List.copyOf(notTags)),
                 price,
                 phrase(pieces, tokens, negated.all()));
+    }
+
+    /**
+     * @param head 찾는 종류의 자리. 없으면 -1이다
+     * @param wider 찾는 종류를 넓게 다시 말한 자리. "운동화 신발"의 "신발"
+     * @param fronts 찾는 종류 바로 앞에 붙은 다른 종류의 자리. "노트북 가방"의 "노트북"
+     */
+    private record Target(int head, Set<Integer> wider, Set<Integer> fronts) {}
+
+    /** 우리말은 찾는 것이 맨 뒤에 온다. "니트 원피스"는 원피스다. 앞에 붙은 종류는 색과 태그, "용"만 건너뛰며 찾는다. */
+    private static Target target(List<Piece> pieces, Set<Integer> except) {
+        int head = lastKind(pieces, except);
+        Set<Integer> wider = new HashSet<>();
+        Set<Integer> fronts = new HashSet<>();
+        for (int i = head - 1; i >= 0 && !except.contains(i); i--) {
+            Piece piece = pieces.get(i);
+            if (piece.isModifier() || piece.text().equals("용")) {
+                continue;
+            }
+            if (!piece.has(Meaning.KIND)) {
+                break;
+            }
+            if (piece.includes(pieces.get(head))) {
+                // "신발 운동화"는 운동화다.
+                continue;
+            }
+            if (fronts.isEmpty() && pieces.get(head).covers(piece)) {
+                wider.add(head);
+                head = i;
+            } else {
+                fronts.add(i);
+            }
+        }
+        return new Target(head, wider, fronts);
     }
 
     private static int lastKind(List<Piece> pieces, Set<Integer> except) {

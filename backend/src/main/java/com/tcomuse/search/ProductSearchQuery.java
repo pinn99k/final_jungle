@@ -24,6 +24,7 @@ class ProductSearchQuery {
      * 찾은 상품.
      *
      * @param narrow 종류의 일부("딸기")를 찾았을 때 그것이 맞는지. 종류만 찾았으면 늘 참이다
+     * @param front 앞말("노트북 가방"의 "노트북")이 이름이나 태그에 있는지. 앞말이 없으면 늘 참이다
      * @param broadcastId 이 상품을 파는 방송 중인 방송. 없으면 {@code null}이다
      */
     record Hit(
@@ -36,6 +37,7 @@ class ProductSearchQuery {
             String kind,
             boolean soldOut,
             boolean narrow,
+            boolean front,
             Long broadcastId) {}
 
     record LiveHit(Hit product, String title, String hostNickname, String playbackUrl) {}
@@ -56,7 +58,7 @@ class ProductSearchQuery {
                             FROM products p LEFT JOIN live ON live.product_id = p.id
                             WHERE %s
                             ORDER BY place LIMIT %d)
-                        SELECT %s, %s AS narrow, found.broadcast_id
+                        SELECT %s, %s AS narrow, %s AS front, found.broadcast_id
                         FROM found JOIN products p ON p.id = found.id
                         LEFT JOIN product_kinds k ON k.id = p.kind_id
                         ORDER BY found.place
@@ -66,7 +68,8 @@ class ProductSearchQuery {
                                         conditions.where,
                                         MAX_PRODUCTS,
                                         PRODUCT,
-                                        conditions.narrow))
+                                        conditions.narrow,
+                                        conditions.front))
                 .params(conditions.params)
                 .query((row, number) -> hit(row))
                 .list();
@@ -75,36 +78,42 @@ class ProductSearchQuery {
     /**
      * 크게 틀 방송 하나. 원하는 것이 똑같이 맞으면 최근 5분에 채팅이 많은 방송이다.
      *
-     * <p>품절된 상품으로는 부르지 않는다. "두꺼운 이불"에 얇은 이불 방송을 틀지 않게, 태그를 말했으면 하나는 맞아야 한다. 종류의 일부("딸기")를 찾으면 그것이
-     * 맞아야 한다.
+     * <p>품절된 상품으로는 부르지 않는다. "두꺼운 이불"에 얇은 이불 방송을 틀지 않게, 태그를 말했으면 하나는 맞아야 한다. 앞말("노트북 가방"의 "노트북")도
+     * 맞아야 한다. 종류의 일부("딸기")를 찾으면 그것이 맞아야 한다.
      */
     Optional<LiveHit> findLive(Understood wanted) {
         Conditions conditions = new Conditions(wanted);
+        // 방송 중인 상품부터 모으지 않으면, 맞는 것이 드물 때 DB가 상품 50만 개를 처음부터 훑는다.
         return jdbc.sql(
                         """
-                        SELECT %s, %s AS narrow, b.id AS broadcast_id, b.title, host.nickname, v.playback_url
-                        FROM broadcasts b
+                        WITH on_air AS MATERIALIZED (
+                            SELECT b.*, bp.product_id, bp.position
+                            FROM broadcasts b JOIN broadcast_products bp ON bp.broadcast_id = b.id
+                            WHERE b.status = 'LIVE')
+                        SELECT %s, %s AS narrow, %s AS front, b.id AS broadcast_id, b.title, host.nickname, v.playback_url
+                        FROM on_air b
                         JOIN members host ON host.id = b.host_id
-                        JOIN broadcast_products bp ON bp.broadcast_id = b.id
-                        JOIN products p ON p.id = bp.product_id
+                        JOIN products p ON p.id = b.product_id
                         LEFT JOIN product_kinds k ON k.id = p.kind_id
                         LEFT JOIN broadcast_videos v ON v.broadcast_id = b.id
-                        WHERE b.status = 'LIVE' AND %s AND %s AND %s
+                        WHERE %s AND %s AND %s AND %s
                           AND EXISTS (SELECT 1 FROM product_options o
                                       WHERE o.product_id = p.id AND o.stock > 0)
                         ORDER BY %s
                             (SELECT count(*) FROM chat_messages c
                              WHERE c.broadcast_id = b.id
                                AND c.sent_at > now() - INTERVAL '5 minutes') DESC,
-                            b.started_at DESC, b.id DESC, bp.position
+                            b.started_at DESC, b.id DESC, b.position
                         LIMIT 1
                         """
                                 .formatted(
                                         PRODUCT,
                                         conditions.narrow,
+                                        conditions.front,
                                         conditions.where,
                                         conditions.anyTag,
                                         conditions.narrow,
+                                        conditions.front,
                                         conditions.order))
                 .params(conditions.params)
                 .query((row, number) ->
@@ -134,6 +143,7 @@ class ProductSearchQuery {
                 row.getString("kind"),
                 row.getBoolean("sold_out"),
                 row.getBoolean("narrow"),
+                row.getBoolean("front"),
                 row.getObject("broadcast_id", Long.class));
     }
 
@@ -144,6 +154,7 @@ class ProductSearchQuery {
         final String where;
         final String anyTag;
         final String narrow;
+        final String front;
         final String order;
 
         Conditions(Understood wanted) {
@@ -195,7 +206,11 @@ class ProductSearchQuery {
                 params.put("tag" + i, wanted.tags().get(i));
             }
             narrow = narrow("narrow", wanted.narrow());
+            front = front(wanted.fronts());
             String likely = wanted.narrow().isEmpty() ? "" : narrow + " DESC, ";
+            if (!wanted.fronts().isEmpty()) {
+                likely += front + " DESC, ";
+            }
             if (!wanted.likelyKinds().isEmpty()) {
                 likely += "(p.kind_id IN (:likely)) DESC, ";
                 params.put("likely", wanted.likelyKinds());
@@ -241,6 +256,28 @@ class ProductSearchQuery {
                 params.put(param, words.get(i));
             }
             return any.isEmpty() ? "TRUE" : "(" + String.join(" OR ", any) + ")";
+        }
+
+        /** 앞말마다 뜻이 같은 말 하나는 이름이나 태그에 있어야 한다. 태그는 "노트북수납"처럼 다른 말과 붙어 있어도 된다. */
+        private String front(List<List<String>> fronts) {
+            List<String> all = new ArrayList<>();
+            for (int i = 0; i < fronts.size(); i++) {
+                List<String> any = new ArrayList<>();
+                for (int j = 0; j < fronts.get(i).size(); j++) {
+                    String word = fronts.get(i).get(j);
+                    String param = "front" + i + "_" + j;
+                    // 이름과 태그를 따로 견주면 5만 개짜리 종류에서 두 배 가까이 걸린다.
+                    any.add(
+                            (word.length() == 1
+                                            ? "(p.name_words || p.tags) @> ARRAY[:%s]::text[]"
+                                            : "strpos(replace(lower(p.name), ' ', '') || ' '"
+                                                    + " || array_to_string(p.tags, ' '), :%s) > 0")
+                                    .formatted(param));
+                    params.put(param, word);
+                }
+                all.add("(" + String.join(" OR ", any) + ")");
+            }
+            return all.isEmpty() ? "TRUE" : "(" + String.join(" AND ", all) + ")";
         }
 
         private List<String> each(String name, List<String> words) {

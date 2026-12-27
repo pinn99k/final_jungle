@@ -55,20 +55,47 @@ export function SearchResults({ sentence }: { sentence: string }) {
         {summary(found, live !== null, isOnAir)}
       </p>
       {live && <LiveNow live={live} onEnter={choose} />}
-      <section aria-labelledby="found-products">
-        <h2 id="found-products" className="mb-4 text-heading-20 font-bold">
-          {found.match === "SIMILAR" ? "비슷한 것" : "찾은 상품"}
-        </h2>
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 md:gap-x-5 lg:grid-cols-5">
-          {found.products.map((product) => (
-            <li key={product.id}>
-              <FoundCard product={product} isOnAir={isOnAir} onEnter={choose} />
-            </li>
-          ))}
-        </ul>
-      </section>
+      {groups(found, isOnAir).map(({ title, products }) => (
+        <section key={title} aria-label={title} className="mb-12">
+          <h2 className="mb-4 text-heading-20 font-bold">{title}</h2>
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 md:gap-x-5 lg:grid-cols-5">
+            {products.map((product) => (
+              <li key={product.id}>
+                <FoundCard
+                  product={product}
+                  isOnAir={isOnAir}
+                  onEnter={choose}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </>
   );
+}
+
+/** 비슷한 것이면 방송으로 들어갈 수 있는 것을 따로 모아 먼저 보여 준다. */
+function groups(
+  { match, products }: SearchResult,
+  isOnAir: (id: number) => boolean,
+) {
+  if (match !== "SIMILAR") return [{ title: "찾은 상품", products }];
+  const onAir = products.filter((product) => isLive(product, isOnAir));
+  return [
+    { title: "비슷한 방송", products: onAir },
+    {
+      title: "비슷한 상품",
+      products: products.filter((product) => !onAir.includes(product)),
+    },
+  ].filter((group) => group.products.length > 0);
+}
+
+function isLive(
+  { broadcastId }: FoundProduct,
+  isOnAir: (id: number) => boolean,
+) {
+  return broadcastId !== null && isOnAir(broadcastId);
 }
 
 function summary(
@@ -77,16 +104,16 @@ function summary(
   isOnAir: (id: number) => boolean,
 ) {
   if (live && !playing) return "맞는 방송이 방금 끝났어요.";
+  const anyLive = products.some((product) => isLive(product, isOnAir));
   if (match === "SIMILAR") {
-    return playing
-      ? "똑같은 것은 없어서 비슷한 방송을 보여 드려요."
+    if (playing) return "똑같은 것은 없어서 비슷한 방송을 보여 드려요.";
+    return anyLive
+      ? "맞는 방송이 없어요. 비슷한 방송을 보여 드려요. 누르면 방송으로 들어가요."
       : "맞는 방송이 없어요. 비슷한 상품을 보여 드려요.";
   }
   if (playing) return "맞는 방송을 찾았어요.";
   // 가격이나 색만 적으면 방송을 고르지 못해 크게 틀지 않지만, 아래에 방송 중인 상품이 있을 수 있다.
-  return products.some(
-    ({ broadcastId }) => broadcastId !== null && isOnAir(broadcastId),
-  )
+  return anyLive
     ? "맞는 상품을 찾았어요. 방송 중인 상품을 누르면 방송으로 들어가요."
     : "지금은 맞는 방송이 없어요. 맞는 상품만 보여 드려요.";
 }

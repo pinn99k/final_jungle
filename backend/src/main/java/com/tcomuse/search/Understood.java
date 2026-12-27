@@ -9,7 +9,8 @@ import java.util.List;
  * @param likelyKinds 겹치는 말("쿠션")에서 함께 쓴 말로 고른 종류. 다른 뜻을 지우지 않고 앞에 놓는 데만 쓴다
  * @param narrow 그 종류의 일부만 찾을 때 그것을 가리키는 말들. "감귤"이면 "귤"과 "감귤"이다
  * @param kindWords 종류를 가리킨 말을 손님이 띄어 쓴 대로 나눈 것. 종류를 고르지 않은 상품을 이름으로 찾는다
- * @param hints 앞에 온 다른 종류의 말. "니트 원피스"의 "니트"
+ * @param fronts 종류 바로 앞에 붙은 다른 종류의 말. "노트북 가방"의 "노트북"이고, 뜻이 같은 말끼리 묶는다. 상품의 이름이나 태그에 없으면 맞는 것이 아니다
+ * @param hints 그 밖에 나온 종류의 말. "니트에 받쳐 입을 셔츠"의 "니트"이고, 순서에만 쓴다
  * @param unknown 알아듣지 못한 말
  * @param not 빼 달라고 한 것
  * @param phrase 뜻을 비교할 글. 가격과 색, 뺄 것을 뗀 문장이다
@@ -21,6 +22,7 @@ record Understood(
         List<String> kindWords,
         List<String> colors,
         List<String> tags,
+        List<List<String>> fronts,
         List<String> hints,
         List<String> names,
         List<String> unknown,
@@ -43,6 +45,7 @@ record Understood(
                 kindWords,
                 colors,
                 tags,
+                fronts,
                 hints,
                 found,
                 left,
@@ -60,6 +63,7 @@ record Understood(
                 kindWords,
                 colors,
                 tags,
+                fronts,
                 hints,
                 names,
                 unknown,
@@ -68,11 +72,29 @@ record Understood(
                 phrase);
     }
 
+    /** 앞말을 뜻이 같은 말들로 늘린다. */
+    Understood withFronts(List<List<String>> words) {
+        return new Understood(
+                kinds,
+                likelyKinds,
+                narrow,
+                kindWords,
+                colors,
+                tags,
+                words,
+                hints,
+                names,
+                unknown,
+                not,
+                price,
+                phrase);
+    }
+
     /** 손님이 말한 종류가 아니라 비슷한 종류로 찾는다. */
     Understood withKinds(List<Long> similar, List<String> words) {
         return new Understood(
-                similar, List.of(), words, List.of(), colors, tags, hints, names, unknown, not,
-                price, phrase);
+                similar, List.of(), words, List.of(), colors, tags, fronts, hints, names, unknown,
+                not, price, phrase);
     }
 
     /** 색, 가격, 이름을 풀고 종류만 남긴다. 빼 달라고 한 것은 계속 뺀다. */
@@ -84,6 +106,7 @@ record Understood(
                 kindWords,
                 List.of(),
                 tags,
+                fronts,
                 hints,
                 List.of(),
                 unknown,

@@ -190,6 +190,49 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-79 노트북 가방을 찾는 손님에게 노트북용이 아닌 가방 방송을 맞는 방송이라고 틀지 않는다")
+    void playsOnlyWhenFrontWordMatches() {
+        Product plain = fixtures.searchable("캐리어", null, 1_000, 1);
+        fixtures.liveBroadcast(Instant.now(), plain);
+
+        JsonNode similar = search("카메라 캐리어");
+        assertThat(similar.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(similar.path("live").isNull()).isTrue();
+        assertThat(ids(similar)).contains(plain.id());
+
+        Product named = fixtures.searchable("캐리어", null, 1_000, 1);
+        jdbc.sql("UPDATE products SET name = '튼튼한 카메라캐리어' WHERE id = :id")
+                .param("id", named.id())
+                .update();
+        Broadcast broadcast = fixtures.liveBroadcast(Instant.now().minusSeconds(900), named);
+        for (String sentence : List.of("카메라 캐리어", "디지털카메라용 캐리어")) {
+            JsonNode exact = search(sentence);
+            assertThat(exact.path("match").asText()).as(sentence).isEqualTo("EXACT");
+            assertThat(exact.at("/live/broadcastId").asLong())
+                    .as(sentence)
+                    .isEqualTo(broadcast.getId());
+            assertThat(ids(exact).getFirst()).as(sentence).isEqualTo(named.id());
+        }
+        assertThat(search("카메라 캐리어").at("/products/0/reason").asText()).contains("'카메라'도 맞아요.");
+        assertThat(search("카메라 캐리어").at("/products/1/reason").asText()).doesNotContain("카메라");
+        assertThat(search("캐리어").at("/live/product/id").asLong()).isEqualTo(plain.id());
+    }
+
+    @Test
+    @DisplayName("T-79 앞말이 태그에 다른 말과 붙어 있어도 맞고, 넓은 말을 덧붙이면 앞의 종류만 맞다")
+    void findsFrontWordInTagsAndIgnoresWiderWord() {
+        Product tagged = fixtures.searchable("파우치", null, 1_000, 1, "태블릿수납");
+        fixtures.liveBroadcast(Instant.now(), tagged);
+        assertThat(search("태블릿 파우치").at("/live/product/id").asLong()).isEqualTo(tagged.id());
+
+        Product shoes = fixtures.searchable("장화", null, 1_000, 1);
+        fixtures.liveBroadcast(Instant.now(), fixtures.searchable("샌들", null, 1_000, 1));
+        JsonNode found = search("장화 신발");
+        assertThat(ids(found)).contains(shoes.id());
+        assertThat(found.path("live").isNull()).isTrue();
+    }
+
+    @Test
     @DisplayName("T-67 똑같이 맞으면 최근 5분에 채팅이 많은 방송을 튼다")
     void picksBusyBroadcast() {
         Broadcast busy =
