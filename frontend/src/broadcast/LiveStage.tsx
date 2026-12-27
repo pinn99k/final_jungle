@@ -1,10 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Link } from "react-router";
 import type { LiveBroadcast } from "../api/broadcasts";
 import { broadcastQuery } from "../api/queries";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
+import { PlayIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 import { Soon } from "../ui/Soon";
 import { LivePlayer } from "./LivePlayer";
@@ -44,7 +51,7 @@ export function LiveStage({
       className={`${LIVE_HEIGHT} relative flex flex-col gap-3 lg:flex-row lg:gap-4`}
     >
       {live ? (
-        <BigCard key={live.id} broadcast={live} playing={big.picked} />
+        <BigCard key={live.id} broadcast={live} />
       ) : (
         <EndedCard broadcast={big.broadcast} />
       )}
@@ -71,14 +78,9 @@ const BIG =
 const PHOTO =
   "size-full object-cover transition duration-200 starting:opacity-0";
 
-function BigCard({
-  broadcast,
-  playing,
-}: {
-  broadcast: LiveBroadcast;
-  playing: boolean;
-}) {
+function BigCard({ broadcast }: { broadcast: LiveBroadcast }) {
   const { id, product } = broadcast;
+  const { data: detail } = useQuery(broadcastQuery(id));
   return (
     <Link to={`/broadcasts/${id}`} className={`group ${BIG} ${FOCUS}`}>
       <Screen>
@@ -89,14 +91,14 @@ function BigCard({
             className={`${PHOTO} motion-safe:group-hover:scale-103`}
           />
         )}
-        {playing && <Preview id={id} />}
+        {detail?.playbackUrl && <Preview url={detail.playbackUrl} />}
         <span className="absolute top-3 left-3 md:top-4 md:left-4">
           <Badges onAir />
         </span>
       </Screen>
       <Words broadcast={broadcast}>
         {/* 카드 전체가 링크다. 누를 수 있다는 것을 알리는 모양일 뿐이다. */}
-        <span className="flex min-h-12 shrink-0 items-center justify-center rounded-lg bg-brand-600 px-5 text-body-15 font-bold">
+        <span className="flex min-h-12 items-center justify-center rounded-lg bg-brand-600 px-4 text-body-15 font-bold whitespace-nowrap md:px-2">
           방송 들어가기
         </span>
       </Words>
@@ -132,9 +134,10 @@ function EndedCard({ broadcast }: { broadcast: LiveBroadcast }) {
   );
 }
 
+/** 높이는 liveHeight.ts와 같다. 부모가 늘려 준 높이만으로는 사파리가 16:9의 너비를 정하지 못한다. */
 function Screen({ children }: { children: ReactNode }) {
   return (
-    <span className="relative block min-h-0 min-w-0 flex-1 overflow-hidden bg-gray-100 lg:aspect-video lg:flex-none">
+    <span className="relative block min-h-0 min-w-0 flex-1 overflow-hidden bg-gray-100 lg:aspect-video lg:h-74 lg:flex-none xl:h-92">
       {children}
     </span>
   );
@@ -156,38 +159,93 @@ function Words({
       <span className="mt-1 truncate text-body-14 text-white/85">
         {hostNickname}
       </span>
-      <span className="mt-auto flex items-center justify-between gap-3 md:flex-col md:items-stretch">
-        <span className="min-w-0">
-          {product && (
-            <>
+      <span className="mt-auto grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 md:grid-cols-[auto_minmax(0,1fr)] md:gap-y-3">
+        {product && (
+          <>
+            <img
+              src={product.imageUrl}
+              alt=""
+              className="size-12 rounded-md object-cover"
+            />
+            <span className="md:order-first md:col-span-2">
               <span className="block truncate text-body-14 text-white/85">
                 {product.name}
               </span>
-              <b className="block text-heading-20 font-extrabold tabular-nums">
+              <b className="block text-title-16 font-extrabold tabular-nums md:text-heading-20">
                 {won(product.price)}
               </b>
-            </>
-          )}
+            </span>
+          </>
+        )}
+        <span className={`grid ${product ? "" : "col-span-full"}`}>
+          {children}
         </span>
-        {children}
       </span>
     </span>
   );
 }
 
-/** 고른 방송을 소리 없이 잠깐 튼다. 영상이 없거나 나오기 전에는 아래의 사진이 보인다. */
-function Preview({ id }: { id: number }) {
-  const { data: broadcast } = useQuery(broadcastQuery(id));
-  const [over, setOver] = useState(false);
+/**
+ * 큰 방송을 소리 없이 잠깐 튼다. 다 틀거나 화면이 가려지면 마지막 장면을 그림으로 남기고 재생기를 지운다. 멈추기만 하면
+ * 영상을 계속 받아 요금이 나갈 수 있다.
+ */
+function Preview({ url }: { url: string }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const still = useRef<HTMLCanvasElement>(null);
+  const left = useRef(PREVIEW_MS);
+  const [state, setState] = useState<"none" | "playing" | "stopped">("none");
+
   useEffect(() => {
-    const timer = setTimeout(() => setOver(true), PREVIEW_MS);
-    return () => clearTimeout(timer);
+    let since = 0;
+    let timer: number | undefined;
+    const stop = () => {
+      clearTimeout(timer);
+      left.current -= Date.now() - since;
+      since = 0;
+      setState(keepFrame(video.current, still.current) ? "stopped" : "none");
+    };
+    const sync = () => {
+      if (since && document.hidden) stop();
+      if (since || document.hidden || left.current <= 0) return;
+      since = Date.now();
+      timer = window.setTimeout(stop, left.current);
+      setState("playing");
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, []);
 
-  if (over || !broadcast?.playbackUrl) return null;
   return (
-    <LivePlayer preview url={broadcast.playbackUrl} muted onMute={() => {}} />
+    <>
+      <canvas ref={still} className="absolute inset-0 size-full object-cover" />
+      {state === "playing" && (
+        <LivePlayer ref={video} preview url={url} muted onMute={() => {}} />
+      )}
+      {state === "stopped" && (
+        <span className="absolute inset-0 m-auto flex size-14 items-center justify-center rounded-full bg-black/50 text-white">
+          <PlayIcon />
+        </span>
+      )}
+    </>
   );
+}
+
+/** 지금 보이는 장면을 그린다. 아직 나온 영상이 없으면 아래의 사진이 그대로 보이게 둔다. */
+function keepFrame(
+  video: HTMLVideoElement | null,
+  canvas: HTMLCanvasElement | null,
+) {
+  if (!canvas || !video || video.readyState < video.HAVE_CURRENT_DATA) {
+    return false;
+  }
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext("2d")?.drawImage(video, 0, 0);
+  return true;
 }
 
 function List({

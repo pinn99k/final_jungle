@@ -2,7 +2,13 @@ import type { MediaPlayer } from "amazon-ivs-player";
 import { useViewing } from "./useViewing";
 import wasmBinary from "amazon-ivs-player/dist/assets/amazon-ivs-wasmworker.min.wasm?url";
 import wasmWorker from "amazon-ivs-player/dist/assets/amazon-ivs-wasmworker.min.js?url";
-import { useEffect, useRef, useState } from "react";
+import {
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "../ui/parts";
 
 type State =
@@ -33,6 +39,7 @@ type Props = {
   onEnd?: () => void;
   /** 누르는 카드의 배경으로 잠깐 튼다. 버튼과 안내 없이, 나오는 동안에만 보인다. */
   preview?: boolean;
+  ref?: Ref<HTMLVideoElement>;
 };
 
 /** 방송 중인 영상이나 지난 장면을 튼다. 끊기면 이어질 때까지 다시 틀어 본다. */
@@ -43,8 +50,10 @@ export function LivePlayer({
   onMute,
   onEnd,
   preview,
+  ref,
 }: Props) {
   const video = useRef<HTMLVideoElement>(null);
+  useImperativeHandle(ref, () => video.current!, []);
   const player = useRef<MediaPlayer>(null);
   const [state, setState] = useState<State>("loading");
   useViewing(video, state === "playing" ? broadcastId : undefined);
