@@ -29,6 +29,7 @@
 | `GET /api/broadcasts/{id}/scenes/{productId}` | 백엔드 | 4장 | 방송 화면의 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/report` | 백엔드 | 4장 | 방송 리포트 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면의 채팅 |
+| `GET`, `PUT`, `DELETE /api/broadcasts/{id}/like` | 백엔드 | 4장 | 방송 화면의 좋아요 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end` | 백엔드 | 4장 | 방송 진행 화면 |
@@ -80,7 +81,7 @@
 
 이렇게 정한 이유는 [adr.md](adr.md)의 #95에 있다.
 
-로그인하면 브라우저가 `SESSION` 쿠키를 저절로 보낸다. 바꾸는 요청(`POST`, `PATCH`, `DELETE`)과 웹소켓 연결에는 `XSRF-TOKEN` 쿠키의 값을 `X-XSRF-TOKEN` 헤더로 함께 보낸다. 다른 사이트가 우리 회원인 척 요청하는 것을 막는 장치다.
+로그인하면 브라우저가 `SESSION` 쿠키를 저절로 보낸다. 바꾸는 요청(`POST`, `PUT`, `PATCH`, `DELETE`)과 웹소켓 연결에는 `XSRF-TOKEN` 쿠키의 값을 `X-XSRF-TOKEN` 헤더로 함께 보낸다. 다른 사이트가 우리 회원인 척 요청하는 것을 막는 장치다.
 
 - 이 토큰은 로그인과 로그아웃 때 바뀐다. 변수에 담아 두지 말고 보낼 때마다 쿠키에서 읽는다.
 - 쿠키가 아직 없으면 조회(`GET`)를 하나 먼저 보낸다. 부를 조회가 없으면 `GET /api/auth/me`를 부른다. 401이어도 쿠키는 내려온다. 쿠키가 없는 채로 여러 요청을 함께 보내면 답마다 다른 토큰이 오고 마지막 것만 남으므로, 하나만 먼저 보낸다. 화면에서는 `src/api/client.ts`가 한다.
@@ -221,6 +222,20 @@
 - 성공: 200 `[{"id": 121, "clientId": "<UUID>", "nickname": "지민", "body": "세탁기 돌려도 돼요?", "offsetMs": 240000}]`. 최근 50개이고 오래된 글이 앞에 온다
 - 실패: 404 `NOT_FOUND`
 - 쓰는 것은 웹소켓으로 한다(6장)
+
+### GET /api/broadcasts/{id}/like : 좋아요 수 읽기 (R-704) · 됨
+- 누가: 누구나. 끝난 방송의 수도 읽는다
+- 성공: 200 `{"count": 12, "mine": true}`. `mine`은 읽는 사람이 눌렀는지이고, 로그인하지 않았으면 늘 `false`다
+- 실패: 404 `NOT_FOUND`
+- 읽은 뒤에 바뀐 수는 6장의 `LIKES_CHANGED`로 온다
+
+### PUT /api/broadcasts/{id}/like : 좋아요 누르기 (R-704) · 됨
+### DELETE /api/broadcasts/{id}/like : 좋아요 취소하기 (R-704) · 됨
+- 누가: 로그인한 사람. 방송 중에만 된다
+- 보내는 것: 없음
+- 성공: 200 `null`. 1초쯤 뒤 모두에게 `LIKES_CHANGED`가 간다
+- 실패: 401, 404 없는 방송, 409 `INVALID_STATE` 방송 중이 아닐 때
+- 두 번 보냈을 때: 이미 누른 것을 또 누르거나 누르지 않은 것을 취소해도 200이고 수는 그대로다. 그래서 답을 못 받았으면 그냥 다시 보낸다
 
 ### GET /api/broadcasts/{id}/report : 리포트 숫자 보기 (R-601, R-603) · 됨
 - 누가: 끝난 방송의 기업과 담당 쇼호스트, 운영자. 운영자는 모든 방송의 리포트를 읽는다
@@ -363,6 +378,7 @@
 | `BROADCAST_ENDED` | 방송이 끝났다. 최대 방송 시간이 지나 서버가 끝냈을 때도 간다 | 모두 | `{"endedAt": "...", "endReason": "HOST"}` | 1 |
 | `CHAT_MESSAGE` | 새 글이 올라왔다 | 모두 | 4장의 채팅 하나와 같다 | 5 |
 | `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "INVALID_STATE"}` | 5 |
+| `LIKES_CHANGED` | 좋아요를 누르거나 취소한 사람이 있었다. 몇 명이 눌러도 1초에 한 번만 간다 | 모두 | `{"count": 12}`. 늘어난 만큼이 아니라 지금의 수다 | 5 |
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었거나 설명이 끝났다 | 모두 | 4장의 `current`와 같다 | 7 |
 
 ### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404) · 됨
@@ -375,7 +391,7 @@
 - **저장이 먼저, 보내기는 그다음이다.** DB에 저장한 뒤에 소식을 보낸다. 거꾸로 하면 저장하지 못한 글이 화면에만 보인다.
 - **듣기가 먼저, 읽기는 그다음이다.** 화면은 `/sub/broadcasts/{id}`를 듣기 시작한 뒤에 4장의 방송과 채팅을 읽는다. 거꾸로 하면 그 사이에 온 소식을 놓친다. 듣겠다고 할 때 `receipt` 헤더에 아무 글자나 넣으면, 서버가 듣기를 시작한 뒤 같은 글자로 `RECEIPT`를 보낸다. 이것을 받은 뒤에 읽는다.
 - **끊겼다가 이어지면** 그사이 소식은 다시 오지 않는다. 처음처럼 듣고 나서 다시 읽는다. 채팅은 최근 50개를 다시 읽어 가진 것과 합친다. 마지막 번호 뒤부터만 읽으면, 두 글이 동시에 저장될 때 뒤 번호가 먼저 보여서 앞 번호의 글을 놓친다.
-- **늦게 오거나 두 번 온 소식은 버린다.** 가지고 있는 `eventId`보다 작거나 같은 `PRODUCT_CHANGED`와, 이미 있는 `id`의 채팅이 그렇다 (R-004).
+- **늦게 오거나 두 번 온 소식은 버린다.** 가지고 있는 `eventId`보다 작거나 같은 `PRODUCT_CHANGED`와, 이미 있는 `id`의 채팅이 그렇다 (R-004). `LIKES_CHANGED`는 번호가 없다. 수가 바뀔 때마다 그 뒤에 센 수가 다시 가므로, 늦게 온 옛 수가 잠깐 보여도 다음 소식에서 맞는다.
 
 ## 7. AI 엔진
 
