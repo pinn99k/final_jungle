@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { liveBroadcastsQuery } from "../api/queries";
 import { Notice } from "../ui/parts";
