@@ -13,6 +13,7 @@ public enum ErrorCode {
     NOT_INTRODUCED(HttpStatus.CONFLICT, "아직 소개하지 않은 상품입니다."),
     SCENE_NOT_READY(HttpStatus.CONFLICT, "잠시 뒤에 볼 수 있습니다."),
     IDEMPOTENCY_KEY_REUSED(HttpStatus.CONFLICT, "이미 다른 요청에 쓴 번호입니다."),
+    PROFANITY(HttpStatus.BAD_REQUEST, "부적절한 단어가 있어 올릴 수 없습니다."),
     VIDEO_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "영상을 준비하지 못했습니다. 잠시 뒤 다시 시도해 주세요."),
     IMAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "사진을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 내부 오류가 발생했습니다.");
