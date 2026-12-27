@@ -9,6 +9,7 @@ import { RouterProvider } from "react-router/dom";
 import { AdminPage } from "../pages/AdminPage";
 import { BookingPage, GoLivePage } from "../pages/BookingPage";
 import { BroadcastPage } from "../pages/BroadcastPage";
+import { CategoryPage } from "../pages/CategoryPage";
 import { HomePage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
 import { NewProductPage } from "../pages/NewProductPage";
@@ -29,6 +30,7 @@ const router = createBrowserRouter([
     errorElement: <Broken />,
     children: [
       { path: "/", element: <HomePage /> },
+      { path: "/categories/:name?", element: <CategoryPage /> },
       { path: "/login", element: <LoginPage /> },
       { path: "/broadcasts/:id/report", element: <ById page={ReportPage} /> },
       { path: "/orders", element: <OrdersPage /> },

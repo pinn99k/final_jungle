@@ -6,6 +6,7 @@ import { SearchBox } from "../search/SearchBox";
 import { CartIcon, ProductsIcon, StudioIcon, UserIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 import { Soon } from "../ui/Soon";
+import { CategoryMenu } from "./CategoryMenu";
 import { UserMenu } from "./UserMenu";
 
 /** 늘 보이는 일터. 숨기는 것은 안내일 뿐이고 막는 것은 서버가 한다. */
@@ -61,10 +62,13 @@ export function Header({ browsing = false }: { browsing?: boolean }) {
       <div className="mx-auto flex min-h-14 max-w-300 flex-wrap items-center gap-x-1 px-4 md:min-h-16 md:px-8 dark:max-w-none dark:md:px-4">
         <Link
           to="/"
-          className={`mr-auto inline-flex min-h-11 items-center text-heading-24 font-extrabold text-brand-600 dark:text-dark-text ${FOCUS}`}
+          className={`${browsing ? "max-md:mr-auto" : "mr-auto"} inline-flex min-h-11 items-center text-heading-24 font-extrabold text-brand-600 dark:text-dark-text ${FOCUS}`}
         >
           SALGU
         </Link>
+        {browsing && (
+          <CategoryMenu className="max-md:order-first max-md:-ml-2 md:ml-4" />
+        )}
         {browsing && (
           <SearchBox
             className={`md:mr-auto md:ml-4 md:w-full md:max-w-150 md:flex-1 ${isHome ? "max-md:order-last max-md:mb-2 max-md:w-full" : "max-md:hidden"}`}

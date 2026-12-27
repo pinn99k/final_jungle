@@ -10,7 +10,7 @@ const COUNT = 6;
  * '새 상품'의 앞쪽과 겹치지 않게 하려고 끝에서 고른다.
  */
 export function PopularProducts() {
-  const { data } = useInfiniteQuery(productsQuery);
+  const { data } = useInfiniteQuery(productsQuery());
   const products = data?.pages[0].products.slice(-COUNT) ?? [];
   if (data && products.length < COUNT) return null;
 

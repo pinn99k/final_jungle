@@ -50,7 +50,7 @@ export function ProductCard({
           {seller}
         </span>
       )}
-      <span className="mt-1 line-clamp-2 text-body-14 wrap-anywhere">
+      <span className="mt-1 line-clamp-2 text-body-14 break-keep wrap-anywhere">
         {name}
       </span>
       <b className="mt-1 block text-title-16 font-extrabold tabular-nums">

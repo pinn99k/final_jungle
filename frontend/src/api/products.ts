@@ -19,11 +19,27 @@ export type ProductPage = {
   nextBefore: number | null;
 };
 
+/** 고르지 않은 것은 null. */
+export type ProductFilter = { category: string | null; kindId: number | null };
+
 /** 최근에 올린 상품부터. before를 주면 그 번호보다 먼저 올린 것부터 온다. */
-export const fetchProducts = (before: number | null) =>
-  get<ProductPage>(
-    before === null ? "/products" : `/products?before=${before}`,
+export function fetchProducts(filter: ProductFilter, before: number | null) {
+  const params = new URLSearchParams();
+  Object.entries({ ...filter, before }).forEach(
+    ([name, value]) => value !== null && params.set(name, String(value)),
   );
+  return get<ProductPage>(`/products?${params}`);
+}
+
+/** 상품이 하나라도 있는 종류. domain은 '패션' 안의 의류, 신발처럼 카테고리보다 잘게 나눈 이름이다. */
+export type ProductKind = {
+  id: number;
+  category: string;
+  domain: string;
+  name: string;
+};
+
+export const fetchProductKinds = () => get<ProductKind[]>("/products/kinds");
 
 /** 상품 상세. 소재, 세탁 방법, 사이즈표는 기업이 적지 않았으면 null. */
 export type ProductDetail = Omit<ProductSummary, "broadcastId"> & {
