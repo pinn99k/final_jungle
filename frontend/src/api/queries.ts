@@ -1,4 +1,8 @@
-import { QueryClient, queryOptions } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  QueryClient,
+  queryOptions,
+} from "@tanstack/react-query";
 import {
   fetchBroadcast,
   fetchHosts,
@@ -6,7 +10,12 @@ import {
   fetchMyBroadcasts,
 } from "./broadcasts";
 import type { ApiError } from "./client";
-import { fetchMyProducts, fetchProductChoices } from "./products";
+import {
+  fetchMyProducts,
+  fetchProduct,
+  fetchProductChoices,
+  fetchProducts,
+} from "./products";
 import { searchBySentence } from "./search";
 
 declare module "@tanstack/react-query" {
@@ -68,4 +77,19 @@ export const searchQuery = (sentence: string) =>
     queryFn: () => searchBySentence(sentence),
     // 방송을 보고 돌아왔을 때 보던 결과가 바뀌지 않게 한다. 끝난 방송은 화면이 따로 내린다.
     staleTime: 60_000,
+  });
+
+export const productsQuery = infiniteQueryOptions({
+  queryKey: ["products"],
+  queryFn: ({ pageParam }) => fetchProducts(pageParam),
+  initialPageParam: null as number | null,
+  getNextPageParam: ({ nextBefore }) => nextBefore,
+  // 상세를 보고 돌아왔을 때 펼쳐 둔 묶음을 모두 다시 읽지 않게 한다.
+  staleTime: 60_000,
+});
+
+export const productQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["product", id],
+    queryFn: () => fetchProduct(id),
   });
