@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
 class ChatBroadcaster {
 
     private static final Logger log = LoggerFactory.getLogger(ChatBroadcaster.class);
-    // 1,000명이 볼 때 글이 목표의 두 배(1초에 200개)로 몰려도 버티는 간격 가운데 짧은 쪽이다. 0.1초로 줄이면 그때 서버의 CPU를 다 쓴다.
+    // 1,000명이 볼 때 1초에 글 100개(목표)를 여유 있게 받고 200개까지 버티는 간격이다. 줄이면 여유가 줄고, 늘리면 글이 늦게 뜬다.
     private static final Duration INTERVAL = Duration.ofMillis(200);
 
     private final RealtimePublisher publisher;

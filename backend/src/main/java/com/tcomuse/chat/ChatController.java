@@ -1,5 +1,6 @@
 package com.tcomuse.chat;
 
+import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.global.realtime.RealtimeMessage;
@@ -7,6 +8,7 @@ import com.tcomuse.global.realtime.RealtimePublisher;
 import com.tcomuse.global.response.ApiResponse;
 import java.security.Principal;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,23 +36,36 @@ class ChatController {
 
     record ChatRequest(UUID clientId, String body) {}
 
+    record Acceptance(UUID clientId, long id) {}
+
     record Rejection(UUID clientId, String code) {}
 
     @GetMapping("/api/broadcasts/{id}/chats")
-    ApiResponse<List<ChatResponse>> recent(@PathVariable long id) {
-        return ApiResponse.ok(service.recent(id));
+    ApiResponse<List<RecentChatResponse>> recent(
+            @PathVariable long id, Optional<CurrentMember> me) {
+        return ApiResponse.ok(service.recent(id, me.map(CurrentMember::id)));
     }
 
-    /** 웹소켓에는 답이 없다. 올라가지 않은 까닭은 쓴 사람에게 따로 보낸다. */
+    /** 웹소켓에는 답이 없다. 올라갔는지, 아니면 왜 올라가지 않았는지는 쓴 사람에게만 따로 보낸다(결정 #212). */
     @MessageMapping("/broadcasts/{id}/chat")
     void write(@DestinationVariable long id, @Payload ChatRequest request, Principal sender) {
         // 이름표의 이름은 서버가 붙인 회원 번호다. 로그인했는지는 StompAccessInterceptor가 먼저 확인했다.
         long memberId = Long.parseLong(sender.getName());
         ErrorCode failure;
         try {
-            ChatResponse chat = service.write(id, memberId, request.clientId(), request.body());
-            // 여기까지 왔으면 커밋이 끝났다. 다시 보낸 글도 한 번 더 보낸다. 쓴 사람이 처음의 소식을 놓쳤을 수 있고, 화면은 이미 있는 글을 버린다.
-            broadcaster.add(id, chat);
+            // 돌아왔으면 커밋이 끝났다.
+            ChatService.Written written =
+                    service.write(id, memberId, request.clientId(), request.body());
+            if (written.isNew()) {
+                broadcaster.add(id, written.chat());
+            }
+            // 다시 보낸 글에도 답한다. 쓴 사람이 첫 답을 놓쳐서 다시 보낸 것이다.
+            publisher.toMember(
+                    memberId,
+                    new RealtimeMessage(
+                            "CHAT_ACCEPTED",
+                            id,
+                            new Acceptance(request.clientId(), written.chat().id())));
             return;
         } catch (BusinessException e) {
             failure = e.errorCode();

@@ -13,10 +13,11 @@ export type Draft = {
   code?: string;
 };
 
+type Acceptance = { clientId: string };
 type Rejection = { clientId: string; code: string };
 
 const EMPTY: Draft = { body: "", state: "writing" };
-// 웹소켓은 보낸 글이 닿았는지 알려 주지 않는다. 이 시간 안에 내 글이 돌아오지 않으면 전송되지 않은 것으로 본다.
+// 웹소켓은 보낸 글이 닿았는지 알려 주지 않는다. 이 시간 안에 올라갔다는 답이 없으면 전송되지 않은 것으로 본다.
 const GIVE_UP_MS = 3_000;
 // 오래 켜 둔 화면이 느려지지 않게 앞의 글은 버린다.
 const KEEP = 200;
@@ -28,14 +29,23 @@ export function useChat(broadcastId: number, live: Live) {
   const [error, setError] = useState<ApiError>();
   const [round, setRound] = useState(0);
 
-  const add = useCallback((arrived: Chat[]) => {
-    setChats((before) => merge(before, arrived));
-    setDraft((now) =>
-      arrived.some(({ clientId }) => clientId === now.clientId) ? EMPTY : now,
-    );
-  }, []);
+  const add = useCallback(
+    (arrived: Chat[]) => setChats((before) => merge(before, arrived)),
+    [],
+  );
+  /** 올라간 글이 입력칸의 글이면 입력칸을 비운다. 같은 사람이 연 다른 창의 글이면 그대로 둔다. */
+  const settle = useCallback(
+    (accepted: (string | null)[]) =>
+      setDraft((now) =>
+        now.clientId && accepted.includes(now.clientId) ? EMPTY : now,
+      ),
+    [],
+  );
 
   useNews<{ chats: Chat[] }>(live, "CHAT_MESSAGES", ({ chats }) => add(chats));
+  useNews<Acceptance>(live, "CHAT_ACCEPTED", ({ clientId }) =>
+    settle([clientId]),
+  );
   useNews<Rejection>(live, "CHAT_REJECTED", ({ clientId, code }) =>
     setDraft((now) =>
       now.clientId === clientId
@@ -59,6 +69,7 @@ export function useChat(broadcastId: number, live: Live) {
         if (stale) return;
         setError(undefined);
         add(recent);
+        settle(recent.map(({ clientId }) => clientId));
       },
       (failure: ApiError) => {
         if (!stale) setError(failure);
@@ -67,7 +78,7 @@ export function useChat(broadcastId: number, live: Live) {
     return () => {
       stale = true;
     };
-  }, [broadcastId, live.listening, round, add]);
+  }, [broadcastId, live.listening, round, add, settle]);
 
   useEffect(() => {
     if (draft.state !== "sending") return;

@@ -7,6 +7,7 @@ import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,18 +35,21 @@ class ChatService {
         this.chats = chats;
     }
 
-    List<ChatResponse> recent(long broadcastId) {
+    List<RecentChatResponse> recent(long broadcastId, Optional<Long> readerId) {
         find(broadcastId);
-        return chats.recent(broadcastId, RECENT);
+        return chats.recent(broadcastId, readerId, RECENT);
     }
 
+    /** 다시 보낸 글이면 {@code isNew}가 false이고 {@code chat}은 처음에 저장한 글이다. */
+    record Written(ChatResponse chat, boolean isNew) {}
+
     /**
-     * 글을 저장하고 모두에게 보낼 모양으로 돌려준다. 다시 보낸 글이면 처음에 저장한 글을 준다.
+     * 글을 저장하고 모두에게 보낼 모양으로 돌려준다.
      *
      * <p>욕설이라 거절할 때도 막은 사실은 남아야 해서, 예외를 던져도 저장한 것을 되돌리지 않는다. 다른 거절은 적은 것이 없다.
      */
     @Transactional(noRollbackFor = BusinessException.class)
-    ChatResponse write(long broadcastId, long memberId, UUID clientId, String body) {
+    Written write(long broadcastId, long memberId, UUID clientId, String body) {
         String text = body == null ? "" : body.strip();
         if (clientId == null || text.isEmpty() || text.length() > MAX_LENGTH) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "채팅은 1자부터 200자까지 쓸 수 있습니다.");
@@ -57,9 +61,10 @@ class ChatService {
             events.chatBlocked(broadcast, memberId, now);
             throw new BusinessException(ErrorCode.PROFANITY);
         }
-        chats.add(broadcastId, memberId, clientId, text, now, broadcast.offsetMsAt(now));
+        boolean isNew = chats.add(broadcastId, memberId, clientId, text, now, broadcast.offsetMsAt(now));
         // 다른 방송에 쓴 글의 번호로 오면 저장되지 않고, 이 방송에서도 찾지 못한다.
         return chats.find(broadcastId, memberId, clientId)
+                .map(chat -> new Written(chat, isNew))
                 .orElseThrow(() -> new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED));
     }
 

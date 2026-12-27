@@ -58,6 +58,7 @@ class ChatTest {
             assertThat(chat.path("body").asText()).isEqualTo("세탁기 돌려도 돼요?");
             assertThat(chat.path("nickname").asText()).isEqualTo("시험 회원");
             assertThat(chat.path("offsetMs").asLong()).isBetween(200_000L, 260_000L);
+            assertThat(chat.has("clientId")).isFalse();
         }
         assertThat(elsewhere.poll(300, TimeUnit.MILLISECONDS)).isNull();
         assertThat(bodies(broadcast)).containsExactly("세탁기 돌려도 돼요?");
@@ -80,18 +81,45 @@ class ChatTest {
     }
 
     @Test
-    @DisplayName("T-29 같은 번호로 다시 보내면 글은 하나만 남고, 올라갔다는 소식은 다시 온다")
-    void resend() {
+    @DisplayName("T-29 같은 번호로 다시 보내면 쓴 사람만 올라갔다는 답을 다시 받고, 글은 하나만 남는다")
+    void resend() throws Exception {
         LiveSocket writer = buyer.connect();
+        var notices = writer.listen("/user/queue/notices");
         var inbox = writer.listenBroadcast(broadcast.getId());
         UUID clientId = UUID.randomUUID();
 
         writer.send(chat(broadcast), message(clientId, "하나"));
         writer.send(chat(broadcast), message(clientId, "하나"));
 
-        List<JsonNode> arrived = chats(inbox, 2);
-        assertThat(arrived.get(0).path("id")).isEqualTo(arrived.get(1).path("id"));
+        JsonNode id = chats(inbox, 1).getFirst().path("id");
+        for (int i = 0; i < 2; i++) {
+            JsonNode accepted = LiveSocket.next(notices);
+            assertThat(accepted.path("type").asText()).isEqualTo("CHAT_ACCEPTED");
+            assertThat(accepted.at("/data/clientId").asText()).isEqualTo(clientId.toString());
+            assertThat(accepted.at("/data/id")).isEqualTo(id);
+        }
+        assertThat(inbox.poll(500, TimeUnit.MILLISECONDS)).isNull();
         assertThat(bodies(broadcast)).containsExactly("하나");
+    }
+
+    @Test
+    @DisplayName("T-29 최근 글을 읽으면 내가 쓴 글에만 번호가 있다")
+    void onlyWriterReadsClientId() {
+        LiveSocket writer = buyer.connect();
+        var inbox = writer.listenBroadcast(broadcast.getId());
+        UUID clientId = UUID.randomUUID();
+        writer.send(chat(broadcast), message(clientId, "하나"));
+        chats(inbox, 1);
+
+        String recent = "/api/broadcasts/" + broadcast.getId() + "/chats";
+        assertThat(buyer.get(recent).data().at("/0/clientId").asText())
+                .isEqualTo(clientId.toString());
+        for (Browser other :
+                List.of(Browser.as(port, fixtures.member(Role.BUYER)), Browser.visit(port))) {
+            JsonNode chat = other.get(recent).data().path(0);
+            assertThat(chat.path("body").asText()).isEqualTo("하나");
+            assertThat(chat.path("clientId").isNull()).isTrue();
+        }
     }
 
     @Test
@@ -106,6 +134,7 @@ class ChatTest {
 
         writer.send(chat(broadcast), message(clientId, "이 방송에만"));
         LiveSocket.next(here);
+        assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
         writer.send(chat(other), message(clientId, "이 방송에만"));
 
         assertThat(code(LiveSocket.next(notices))).isEqualTo("IDEMPOTENCY_KEY_REUSED");

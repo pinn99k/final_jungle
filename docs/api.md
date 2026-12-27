@@ -219,7 +219,7 @@
 
 ### GET /api/broadcasts/{id}/chats : 채팅 읽기 (R-704) · 됨
 - 누가: 누구나. 끝난 방송의 채팅도 읽는다
-- 성공: 200 `[{"id": 121, "clientId": "<UUID>", "nickname": "지민", "body": "세탁기 돌려도 돼요?", "offsetMs": 240000}]`. 최근 50개이고 오래된 글이 앞에 온다
+- 성공: 200 `[{"id": 121, "clientId": null, "nickname": "지민", "body": "세탁기 돌려도 돼요?", "offsetMs": 240000}]`. 최근 50개이고 오래된 글이 앞에 온다. `clientId`는 읽는 사람이 쓴 글에만 있고, 남의 글이거나 로그인하지 않았으면 `null`이다
 - 실패: 404 `NOT_FOUND`
 - 쓰는 것은 웹소켓으로 한다(6장)
 
@@ -366,16 +366,17 @@
 |---|---|---|---|---|
 | `BROADCAST_STARTED` | 방송이 켜졌다. 영상 없이 켠 방송에 영상이 붙었을 때도 간다 | 모두 | `{"startedAt": "...", "playbackUrl": "..."}`. 영상이 없으면 `playbackUrl`이 `null`이다 | 1 |
 | `BROADCAST_ENDED` | 방송이 끝났다. 최대 방송 시간이 지나 서버가 끝냈을 때도 간다 | 모두 | `{"endedAt": "...", "endReason": "HOST"}` | 1 |
-| `CHAT_MESSAGES` | 새 글이 올라왔다. 조용한 방송의 글은 바로, 이어서 올라온 글은 0.2초마다 묶어서 간다 | 모두 | `{"chats": [...]}`. 하나하나는 4장의 채팅과 같다. 화면은 `id` 순서로 놓는다 | 5 |
+| `CHAT_MESSAGES` | 새 글이 올라왔다. 조용한 방송의 글은 바로, 이어서 올라온 글은 0.2초마다 묶어서 간다 | 모두 | `{"chats": [{"id": 121, "nickname": "지민", "body": "세탁기 돌려도 돼요?", "offsetMs": 240000}]}`. 화면은 `id` 순서로 놓는다 | 5 |
+| `CHAT_ACCEPTED` | 내 글이 올라갔다. `CHAT_MESSAGES`보다 먼저 올 수도, 늦게 올 수도 있다 | 본인 | `{"clientId": "<UUID>", "id": 121}` | 5 |
 | `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "INVALID_STATE"}` | 5 |
 | `LIKES_CHANGED` | 좋아요를 누르거나 취소한 사람이 있었다. 몇 명이 눌러도 1초에 한 번만 간다 | 모두 | `{"count": 12}`. 늘어난 만큼이 아니라 지금의 수다 | 5 |
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었거나 설명이 끝났다 | 모두 | 4장의 `current`와 같다 | 7 |
 
 ### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404) · 됨
 - 보내는 것: `{"clientId": "<UUID>", "body": "세탁기 돌려도 돼요?"}`. 200자까지
-- 성공: 모두에게 `CHAT_MESSAGES`가 간다. 쓴 사람은 `clientId`를 보고 자기 글이 올라간 것을 안다
+- 성공: 모두에게 `CHAT_MESSAGES`가, 쓴 사람에게 `CHAT_ACCEPTED`가 간다. 쓴 사람이 창을 여러 개 열었으면 모든 창에 가므로, 화면은 `clientId`가 자기가 보낸 것일 때만 입력칸을 비운다
 - 실패: 쓴 사람에게 `CHAT_REJECTED`가 간다. 빈 글이거나 200자를 넘으면 `VALIDATION_ERROR`, 방송 중이 아니면 `INVALID_STATE`, 목록에 있는 욕이 들었으면 `PROFANITY`, 다른 방송에 쓴 글의 번호를 다시 쓰면 `IDEMPOTENCY_KEY_REUSED`
-- 두 번 보냈을 때: 글은 하나만 남고, `CHAT_MESSAGES`로 한 번 더 간다. 화면은 이미 있는 `id`를 버린다
+- 두 번 보냈을 때: 글은 하나만 남고, 쓴 사람에게 `CHAT_ACCEPTED`만 한 번 더 간다. 모두에게는 다시 보내지 않는다
 
 ### 놓치지 않는 법
 - **저장이 먼저, 보내기는 그다음이다.** DB에 저장한 뒤에 소식을 보낸다. 거꾸로 하면 저장하지 못한 글이 화면에만 보인다.

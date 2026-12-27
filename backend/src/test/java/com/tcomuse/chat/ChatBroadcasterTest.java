@@ -14,7 +14,6 @@ import com.tcomuse.global.realtime.RealtimePublisher;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,7 +37,7 @@ class ChatBroadcasterTest {
     }
 
     @Test
-    @DisplayName("T-120 조용한 방송의 첫 글은 바로 가고, 이어서 온 글은 다음 차례에 소식 하나로 간다")
+    @DisplayName("T-130 조용한 방송의 첫 글은 바로 가고, 이어서 온 글은 다음 차례에 소식 하나로 간다")
     void firstAtOnceThenTogether() {
         broadcaster.add(1, chat(11));
         tick();
@@ -53,7 +52,7 @@ class ChatBroadcasterTest {
     }
 
     @Test
-    @DisplayName("T-120 새 글이 없으면 시계가 멈추고, 그 뒤에 온 글은 다시 바로 간다")
+    @DisplayName("T-130 새 글이 없으면 시계가 멈추고, 그 뒤에 온 글은 다시 바로 간다")
     void quietAgain() {
         broadcaster.add(1, chat(11));
         tick();
@@ -69,7 +68,7 @@ class ChatBroadcasterTest {
     }
 
     @Test
-    @DisplayName("T-120 다른 방송의 글과 섞이지 않는다")
+    @DisplayName("T-130 다른 방송의 글과 섞이지 않는다")
     void separatedByBroadcast() {
         broadcaster.add(1, chat(11));
         broadcaster.add(2, chat(12));
@@ -83,7 +82,7 @@ class ChatBroadcasterTest {
     }
 
     @Test
-    @DisplayName("T-120 한 번 보내지 못해도 그 뒤의 글은 간다")
+    @DisplayName("T-130 한 번 보내지 못해도 그 뒤의 글은 간다")
     void continuesAfterFailure() {
         doThrow(new IllegalStateException("고장")).when(publisher).toBroadcast(news(1, chat(11)));
         broadcaster.add(1, chat(11));
@@ -103,7 +102,7 @@ class ChatBroadcasterTest {
     }
 
     private static ChatResponse chat(long id) {
-        return new ChatResponse(id, new UUID(0, id), "지민", "글 " + id, 0);
+        return new ChatResponse(id, "지민", "글 " + id, 0);
     }
 
     private static RealtimeMessage news(long broadcastId, ChatResponse... chats) {
