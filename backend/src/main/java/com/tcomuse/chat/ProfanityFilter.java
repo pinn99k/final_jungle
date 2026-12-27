@@ -100,7 +100,7 @@ class ProfanityFilter {
         List<String> pieces = new ArrayList<>(List.of(said.getFirst()));
         for (String line : before.reversed()) {
             List<String> words = chunks(line);
-            if (words.size() > 1 || NOT_JOINED.matcher(line).find()) {
+            if (words.size() > 1 || NOT_JOINED.matcher(String.join("", words)).find()) {
                 break;
             }
             pieces.addAll(0, words);
