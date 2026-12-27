@@ -8,6 +8,7 @@ import { FOCUS } from "../ui/parts";
 import { Soon } from "../ui/Soon";
 import { CategoryMenu } from "./CategoryMenu";
 import { UserMenu } from "./UserMenu";
+import { Wordmark } from "./Wordmark";
 
 /** 늘 보이는 일터. 숨기는 것은 안내일 뿐이고 막는 것은 서버가 한다. */
 const MENU: Record<Role, [string, string, typeof UserIcon?][]> = {
@@ -67,12 +68,9 @@ export function Header({ browsing = false }: { browsing?: boolean }) {
           {browsing && <CategoryMenu className="-ml-2.5" />}
           <Link
             to="/"
-            className={`inline-flex min-h-11 items-center text-heading-24 font-extrabold text-brand-600 dark:text-dark-text ${FOCUS}`}
+            className={`inline-flex min-h-11 items-center text-brand-600 dark:text-dark-text ${FOCUS}`}
           >
-            <span>
-              SALGU
-              <span className="ml-0.75 inline-block size-2 rounded-full bg-apricot" />
-            </span>
+            <Wordmark />
           </Link>
         </div>
         {browsing && (

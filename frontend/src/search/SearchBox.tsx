@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { FormEvent } from "react";
+import { type FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { searchQuery } from "../api/queries";
 import { LONGEST_SENTENCE } from "../api/search";
@@ -26,6 +26,7 @@ export function SearchBox({ className = "" }: { className?: string }) {
   const sentence = useSentence();
   const navigate = useNavigate();
   const queries = useQueryClient();
+  const [pressed, setPressed] = useState(false);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -47,12 +48,18 @@ export function SearchBox({ className = "" }: { className?: string }) {
     >
       <form
         onSubmit={submit}
-        className="flex items-center rounded-full border-2 border-brand-600 bg-white pl-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-600"
+        // 글을 쓰는 칸은 마우스로 눌러도 focus-visible이 된다. 테두리가 이미 있어 키보드로 왔을 때만 한 겹 더 두른다.
+        className={`flex items-center rounded-full border-2 border-brand-600 bg-white pl-4 outline-offset-2 outline-brand-600 ${pressed ? "" : "has-[input:focus]:outline-2"}`}
       >
         {/* 뒤로 가면 앞 문장이 다시 보이게 문장마다 새 칸으로 그린다. */}
         <input
           key={sentence}
           name="q"
+          onPointerDown={() => setPressed(true)}
+          onBlur={({ currentTarget }) => {
+            // 다른 창에 다녀오는 동안에는 초점이 칸에 남아 있다.
+            if (document.activeElement !== currentTarget) setPressed(false);
+          }}
           type="search"
           aria-label="어떤 상품을 찾으세요?"
           enterKeyHint="search"
