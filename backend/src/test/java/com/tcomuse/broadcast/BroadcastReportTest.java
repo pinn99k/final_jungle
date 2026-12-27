@@ -128,7 +128,8 @@ class BroadcastReportTest {
     void mergesRecordsInBroadcastTime() throws Exception {
         var first = fixtures.product(companyId, 1000, 1);
         var second = fixtures.product(companyId, 2000, 1);
-        Instant start = Instant.now().minusSeconds(60);
+        // DB는 마이크로초로 반올림한다. 나노초가 남으면 시작이 늦어져 1000이 999가 된다.
+        Instant start = Instant.ofEpochMilli(System.currentTimeMillis() - 60_000);
         Broadcast live = fixtures.liveBroadcast(start, first, second);
         long buyer = fixtures.member(Role.BUYER);
         events.started(live, start);
