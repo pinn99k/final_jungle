@@ -10,9 +10,11 @@ import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.IntegrationTest;
 import com.tcomuse.support.LiveSocket;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -51,10 +53,12 @@ class ChatTest {
 
         for (var inbox : List.of(mine, visitor)) {
             JsonNode news = LiveSocket.next(inbox);
-            assertThat(news.path("type").asText()).isEqualTo("CHAT_MESSAGE");
-            assertThat(news.at("/data/body").asText()).isEqualTo("세탁기 돌려도 돼요?");
-            assertThat(news.at("/data/nickname").asText()).isEqualTo("시험 회원");
-            assertThat(news.at("/data/offsetMs").asLong()).isBetween(200_000L, 260_000L);
+            assertThat(news.path("type").asText()).isEqualTo("CHAT_MESSAGES");
+            JsonNode chat = news.at("/data/chats/0");
+            assertThat(chat.path("body").asText()).isEqualTo("세탁기 돌려도 돼요?");
+            assertThat(chat.path("nickname").asText()).isEqualTo("시험 회원");
+            assertThat(chat.path("offsetMs").asLong()).isBetween(200_000L, 260_000L);
+            assertThat(chat.has("clientId")).isFalse();
         }
         assertThat(elsewhere.poll(300, TimeUnit.MILLISECONDS)).isNull();
         assertThat(bodies(broadcast)).containsExactly("세탁기 돌려도 돼요?");
@@ -64,11 +68,15 @@ class ChatTest {
     @Test
     @DisplayName("T-28 나중에 들어온 사람은 최근 50개를 오래된 글부터 읽는다")
     void latecomerReadsRecent() {
-        LiveSocket writer = buyer.connect();
-        var inbox = writer.listenBroadcast(broadcast.getId());
+        var inbox = buyer.connect().listenBroadcast(broadcast.getId());
+        LiveSocket writer = null;
         for (int i = 1; i <= 51; i++) {
+            // 한 사람이 이어서 쓰면 도배로 막힌다.
+            if (i % 5 == 1) {
+                writer = Browser.as(port, fixtures.member(Role.BUYER)).connect();
+            }
             writer.send(chat(broadcast), message(UUID.randomUUID(), "글 " + i));
-            LiveSocket.next(inbox);
+            chats(inbox, 1);
         }
 
         assertThat(bodies(broadcast)).hasSize(50).startsWith("글 2").endsWith("글 51");
@@ -77,18 +85,45 @@ class ChatTest {
     }
 
     @Test
-    @DisplayName("T-29 같은 번호로 다시 보내면 글은 하나만 남고, 올라갔다는 소식은 다시 온다")
-    void resend() {
+    @DisplayName("T-29 같은 번호로 다시 보내면 쓴 사람만 올라갔다는 답을 다시 받고, 글은 하나만 남는다")
+    void resend() throws Exception {
         LiveSocket writer = buyer.connect();
+        var notices = writer.listen("/user/queue/notices");
         var inbox = writer.listenBroadcast(broadcast.getId());
         UUID clientId = UUID.randomUUID();
 
         writer.send(chat(broadcast), message(clientId, "하나"));
         writer.send(chat(broadcast), message(clientId, "하나"));
 
-        long first = LiveSocket.next(inbox).at("/data/id").asLong();
-        assertThat(LiveSocket.next(inbox).at("/data/id").asLong()).isEqualTo(first);
+        JsonNode sent = chats(inbox, 1).getFirst();
+        for (int i = 0; i < 2; i++) {
+            JsonNode accepted = LiveSocket.next(notices);
+            assertThat(accepted.path("type").asText()).isEqualTo("CHAT_ACCEPTED");
+            assertThat(accepted.at("/data/clientId").asText()).isEqualTo(clientId.toString());
+            assertThat(accepted.at("/data/chat")).isEqualTo(sent);
+        }
+        assertThat(inbox.poll(500, TimeUnit.MILLISECONDS)).isNull();
         assertThat(bodies(broadcast)).containsExactly("하나");
+    }
+
+    @Test
+    @DisplayName("T-29 최근 글을 읽으면 내가 쓴 글에만 번호가 있다")
+    void onlyWriterReadsClientId() {
+        LiveSocket writer = buyer.connect();
+        var inbox = writer.listenBroadcast(broadcast.getId());
+        UUID clientId = UUID.randomUUID();
+        writer.send(chat(broadcast), message(clientId, "하나"));
+        chats(inbox, 1);
+
+        String recent = "/api/broadcasts/" + broadcast.getId() + "/chats";
+        assertThat(buyer.get(recent).data().at("/0/clientId").asText())
+                .isEqualTo(clientId.toString());
+        for (Browser other :
+                List.of(Browser.as(port, fixtures.member(Role.BUYER)), Browser.visit(port))) {
+            JsonNode chat = other.get(recent).data().path(0);
+            assertThat(chat.path("body").asText()).isEqualTo("하나");
+            assertThat(chat.path("clientId").isNull()).isTrue();
+        }
     }
 
     @Test
@@ -103,6 +138,7 @@ class ChatTest {
 
         writer.send(chat(broadcast), message(clientId, "이 방송에만"));
         LiveSocket.next(here);
+        assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
         writer.send(chat(other), message(clientId, "이 방송에만"));
 
         assertThat(code(LiveSocket.next(notices))).isEqualTo("IDEMPOTENCY_KEY_REUSED");
@@ -150,6 +186,35 @@ class ChatTest {
     }
 
     @Test
+    @DisplayName("T-162 도배하면 그 글은 어디에도 남지 않고, 쓴 사람에게만 까닭과 남은 시간을 알린다")
+    void flood() throws Exception {
+        LiveSocket writer = buyer.connect();
+        var notices = writer.listen("/user/queue/notices");
+        LiveSocket other = Browser.as(port, fixtures.member(Role.BUYER)).connect();
+        var everyone = other.listenBroadcast(broadcast.getId());
+        for (int i = 0; i < 2; i++) {
+            writer.send(chat(broadcast), message(UUID.randomUUID(), "사세요"));
+            JsonNode accepted = LiveSocket.next(notices);
+            assertThat(accepted.path("type").asText()).isEqualTo("CHAT_ACCEPTED");
+        }
+        chats(everyone, 2);
+        UUID third = UUID.randomUUID();
+
+        writer.send(chat(broadcast), message(third, "사세요"));
+
+        JsonNode rejected = LiveSocket.next(notices);
+        assertThat(rejected.path("type").asText()).isEqualTo("CHAT_REJECTED");
+        assertThat(rejected.at("/data/clientId").asText()).isEqualTo(third.toString());
+        assertThat(code(rejected)).isEqualTo("CHAT_REPEATED");
+        assertThat(rejected.at("/data/retryAfterSeconds").asInt()).isEqualTo(10);
+        assertThat(everyone.poll(500, TimeUnit.MILLISECONDS)).isNull();
+        assertThat(bodies(broadcast)).containsExactly("사세요", "사세요");
+
+        other.send(chat(broadcast), message(UUID.randomUUID(), "사세요"));
+        assertThat(chats(everyone, 1).getFirst().path("body").asText()).isEqualTo("사세요");
+    }
+
+    @Test
     @DisplayName("T-44 욕설이 든 글은 저장되지 않고 막은 사실만 남으며, 쓴 사람에게만 까닭을 알린다")
     void profanity() throws Exception {
         LiveSocket writer = buyer.connect();
@@ -190,7 +255,17 @@ class ChatTest {
                 .isEqualTo(2);
 
         writer.send(chat(broadcast), message(UUID.randomUUID(), "혹시 발송 언제 돼요?"));
-        assertThat(LiveSocket.next(everyone).at("/data/body").asText()).isEqualTo("혹시 발송 언제 돼요?");
+        assertThat(chats(everyone, 1).getFirst().path("body").asText()).isEqualTo("혹시 발송 언제 돼요?");
+    }
+
+    /** 글이 {@code count}개 올 때까지 소식을 받는다. 몇 개씩 묶여 오는지는 때에 따라 다르다. */
+    private static List<JsonNode> chats(BlockingQueue<JsonNode> inbox, int count) {
+        List<JsonNode> chats = new ArrayList<>();
+        while (chats.size() < count) {
+            LiveSocket.next(inbox).at("/data/chats").forEach(chats::add);
+        }
+        assertThat(chats).hasSize(count);
+        return chats;
     }
 
     @Test
@@ -200,14 +275,19 @@ class ChatTest {
         var notices = writer.listen("/user/queue/notices");
         var mine = writer.listenBroadcast(broadcast.getId());
         var everyone = Browser.visit(port).connect().listenBroadcast(broadcast.getId());
+        UUID clientId = UUID.randomUUID();
         String masked = "18000원 두 개요 ***-****-****";
 
-        writer.send(chat(broadcast), message(UUID.randomUUID(), "18000원 두 개요 010-1234-5678"));
-
-        for (var inbox : List.of(mine, everyone)) {
-            assertThat(LiveSocket.next(inbox).at("/data/body").asText()).isEqualTo(masked);
+        // 답을 놓쳐 다시 보냈을 때 받는 글도 가려져야 한다.
+        for (int i = 0; i < 2; i++) {
+            writer.send(chat(broadcast), message(clientId, "18000원 두 개요 010-1234-5678"));
+            JsonNode accepted = LiveSocket.next(notices);
+            assertThat(accepted.path("type").asText()).isEqualTo("CHAT_ACCEPTED");
+            assertThat(accepted.at("/data/chat/body").asText()).isEqualTo(masked);
         }
-        assertThat(notices.poll(300, TimeUnit.MILLISECONDS)).isNull();
+        for (var inbox : List.of(mine, everyone)) {
+            assertThat(chats(inbox, 1).getFirst().path("body").asText()).isEqualTo(masked);
+        }
         assertThat(bodies(broadcast)).containsExactly(masked);
         assertThat(
                         jdbc.sql("SELECT body FROM chat_messages WHERE broadcast_id = :id")

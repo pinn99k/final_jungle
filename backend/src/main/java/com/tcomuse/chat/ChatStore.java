@@ -17,34 +17,35 @@ class ChatStore {
         this.jdbc = jdbc;
     }
 
-    /** 같은 사람이 같은 {@code clientId}로 다시 보내면 새로 적지 않는다. */
-    void add(
+    /** 새로 적었으면 true. 같은 사람이 같은 {@code clientId}로 다시 보내면 새로 적지 않는다. */
+    boolean add(
             long broadcastId,
             long memberId,
             UUID clientId,
             String body,
             Instant at,
             long offsetMs) {
-        jdbc.sql(
-                        """
-                        INSERT INTO chat_messages
-                            (broadcast_id, member_id, client_id, body, sent_at, offset_ms)
-                        VALUES (:broadcastId, :memberId, :clientId, :body, :at, :offsetMs)
-                        ON CONFLICT (member_id, client_id) DO NOTHING
-                        """)
-                .param("broadcastId", broadcastId)
-                .param("memberId", memberId)
-                .param("clientId", clientId)
-                .param("body", body)
-                .param("at", Timestamp.from(at))
-                .param("offsetMs", offsetMs)
-                .update();
+        return jdbc.sql(
+                                """
+                                INSERT INTO chat_messages
+                                    (broadcast_id, member_id, client_id, body, sent_at, offset_ms)
+                                VALUES (:broadcastId, :memberId, :clientId, :body, :at, :offsetMs)
+                                ON CONFLICT (member_id, client_id) DO NOTHING
+                                """)
+                        .param("broadcastId", broadcastId)
+                        .param("memberId", memberId)
+                        .param("clientId", clientId)
+                        .param("body", body)
+                        .param("at", Timestamp.from(at))
+                        .param("offsetMs", offsetMs)
+                        .update()
+                > 0;
     }
 
     Optional<ChatResponse> find(long broadcastId, long memberId, UUID clientId) {
         return jdbc.sql(
                         """
-                        SELECT c.id, c.client_id, m.nickname, c.body, c.offset_ms
+                        SELECT c.id, m.nickname, c.body, c.offset_ms
                         FROM chat_messages c JOIN members m ON m.id = c.member_id
                         WHERE c.broadcast_id = :broadcastId
                           AND c.member_id = :memberId AND c.client_id = :clientId
@@ -56,20 +57,24 @@ class ChatStore {
                 .optional();
     }
 
-    /** 최근 {@code limit}개. 오래된 글이 앞에 온다. */
-    List<ChatResponse> recent(long broadcastId, int limit) {
+    /** 최근 {@code limit}개. 오래된 글이 앞에 온다. 번호는 {@code readerId}가 쓴 글에만 붙는다. */
+    List<RecentChatResponse> recent(long broadcastId, Optional<Long> readerId, int limit) {
         return jdbc.sql(
                         """
                         SELECT * FROM (
-                            SELECT c.id, c.client_id, m.nickname, c.body, c.offset_ms
+                            SELECT c.id,
+                                CASE WHEN c.member_id = CAST(:readerId AS bigint)
+                                    THEN c.client_id END AS client_id,
+                                m.nickname, c.body, c.offset_ms
                             FROM chat_messages c JOIN members m ON m.id = c.member_id
                             WHERE c.broadcast_id = :broadcastId
                             ORDER BY c.id DESC LIMIT :limit) recent
                         ORDER BY id
                         """)
                 .param("broadcastId", broadcastId)
+                .param("readerId", readerId.orElse(null))
                 .param("limit", limit)
-                .query(ChatResponse.class)
+                .query(RecentChatResponse.class)
                 .list();
     }
 }

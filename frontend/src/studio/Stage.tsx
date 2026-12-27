@@ -16,9 +16,11 @@ type Props = {
 /**
  * 진행 화면의 자리. 좁은 화면은 위에서부터 제목, 카메라(채팅이 위에 뜬다), 채팅 쓰는 칸, 조작 칸, 상품이고, 넓은
  * 화면은 채팅이 오른쪽 한 칸을 다 쓴다. 채팅 쓰는 칸이 카메라 바로 아래라 자판이 올라와도 가려지지 않는다.
+ * 26rem은 넓은 화면에서 네 줄이 가장 작을 때의 합(4+9+7+6)이다. 틀이 이보다 낮으면 눕힌 휴대폰에서 아래로 내릴 때
+ * 붙여 둔 채팅이 함께 올라간다.
  */
 export const STAGE_GRID =
-  "grid h-full grid-cols-1 grid-rows-[auto_auto_auto_auto_minmax(8rem,1fr)] [--camera:min(56.25vw,50dvh)] wide:grid-cols-[minmax(0,1fr)_360px] wide:grid-rows-[auto_auto_auto_minmax(6rem,1fr)] wide:[--camera:max(9rem,min(50dvh,100dvh-26rem))]";
+  "grid h-full wide:min-h-104 grid-cols-1 grid-rows-[auto_auto_auto_auto_minmax(8rem,1fr)] [--camera:min(56.25vw,50dvh)] wide:grid-cols-[minmax(0,1fr)_360px] wide:grid-rows-[auto_auto_auto_minmax(6rem,1fr)] wide:[--camera:max(9rem,min(50dvh,100dvh-26rem))]";
 
 /**
  * 진행 화면의 틀. 방송 전, 방송 중, 끝난 뒤에 안의 내용만 바뀌고 자리와 높이는 그대로다. 쇼호스트는 떨어져 서서 보고

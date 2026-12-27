@@ -33,7 +33,7 @@
 | `GET`, `PUT`, `DELETE /api/broadcasts/{id}/like` | 백엔드 | 4장 | 방송 화면의 좋아요 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
-| `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end` | 백엔드 | 4장 | 방송 진행 화면 |
+| `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면 |
 | `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면의 상품 목록, 상품 상세 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
@@ -63,6 +63,7 @@
 | 403 | `FORBIDDEN` | 권한이 없다고 알린다 |
 | 404 | `NOT_FOUND` | 없는 화면이라고 알린다. 남의 것을 열어도 이 답이 온다 |
 | 400 | `PROFANITY` | 입력칸을 비우고 부적절한 단어가 있어 올리지 않았다고 알린다. 채팅에서만 난다 |
+| 429 | `CHAT_TOO_FAST`, `CHAT_REPEATED` | 너무 빨리 썼는지, 같은 말을 되풀이했는지와 남은 시간을 보여 주고 그동안 보내지 못하게 한다. 채팅에서만 난다 |
 | 409 | `INVALID_STATE` | 그사이 바뀐 것을 다시 읽어 보여 준다 |
 | 409 | `NOT_INTRODUCED` | '아직 소개 전'이라고 알린다 |
 | 409 | `SCENE_NOT_READY` | '잠시 뒤에 볼 수 있어요'라고 알린다 |
@@ -160,6 +161,7 @@
   "id": 1, "title": "겨울 방송", "status": "LIVE", "hostNickname": "수아", "companyNickname": "포근상점",
   "startedAt": "2026-12-26T11:00:00Z", "endsAt": "2026-12-26T13:00:00Z", "endedAt": null, "endReason": null,
   "playbackUrl": "https://....m3u8", "recorded": true,
+  "notice": {"body": "오늘만 20% 할인", "postedAt": "2026-12-26T11:05:00Z"},
   "current": {"productId": 2, "eventId": 57, "offsetMs": 200000, "endedMs": null},
   "products": [
     {"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000,
@@ -211,6 +213,14 @@
 - `endedMs`에서 그 상품의 설명 장면이 끝난다. 끝낸 상품을 다시 소개하면 새로 시작한다
 - 실패: 401, 403 쇼호스트나 기업이 아닐 때, 404 맡지 않은 방송, 409 `NOT_INTRODUCED` 아직 소개한 상품이 없을 때, 409 `INVALID_STATE` 방송 중이 아닐 때
 
+### POST /api/broadcasts/{id}/notice : 공지 올리기 (R-713) · 됨
+- 누가: 이 방송을 진행하는 쇼호스트나 기업
+- 보내는 것: `{"body": "오늘만 20% 할인"}`. 1자부터 100자까지. 줄바꿈은 띄어쓰기로 바꾼다
+- 성공: 200 `{"body": "오늘만 20% 할인", "postedAt": "..."}`. 앞의 공지는 내려가고 모두에게 `NOTICE_CHANGED`가 간다
+- 실패: 400 비었거나 100자를 넘을 때, 401, 403 쇼호스트나 기업이 아닐 때, 404 맡지 않은 방송, 409 `INVALID_STATE` 방송 중이 아닐 때
+- 두 번 보냈을 때: 지금 공지와 같은 글이면 처음 올린 때를 주고 소식은 가지 않는다
+- 공지를 내리기만 하는 것은 아직 없다. 새 공지로 바꾸거나 방송이 끝나면 화면에서 내려간다. 끝난 방송을 읽어도 마지막 `notice`는 온다
+
 ### POST /api/broadcasts/{id}/end : 방송 끝내기 (R-702) · 됨
 - 누가: 이 방송을 진행하는 쇼호스트나 기업
 - 성공: 200 `{"status": "ENDED", "endedAt": "...", "endReason": "HOST"}`. 이미 끝났으면 처음 끝난 때를 준다. 보던 모두에게 `BROADCAST_ENDED`가 한 번 간다
@@ -224,7 +234,7 @@
 
 ### GET /api/broadcasts/{id}/chats : 채팅 읽기 (R-704) · 됨
 - 누가: 누구나. 끝난 방송의 채팅도 읽는다
-- 성공: 200 `[{"id": 121, "clientId": "<UUID>", "nickname": "지민", "body": "세탁기 돌려도 돼요?", "offsetMs": 240000}]`. 최근 50개이고 오래된 글이 앞에 온다
+- 성공: 200 `[{"id": 121, "clientId": null, "nickname": "지민", "body": "세탁기 돌려도 돼요?", "offsetMs": 240000}]`. 최근 50개이고 오래된 글이 앞에 온다. `clientId`는 읽는 사람이 쓴 글에만 있고, 남의 글이거나 로그인하지 않았으면 `null`이다
 - 실패: 404 `NOT_FOUND`
 - 쓰는 것은 웹소켓으로 한다(6장)
 
@@ -419,24 +429,27 @@
 |---|---|---|---|---|
 | `BROADCAST_STARTED` | 방송이 켜졌다. 영상 없이 켠 방송에 영상이 붙었을 때도 간다 | 모두 | `{"startedAt": "...", "playbackUrl": "..."}`. 영상이 없으면 `playbackUrl`이 `null`이다 | 1 |
 | `BROADCAST_ENDED` | 방송이 끝났다. 최대 방송 시간이 지나 서버가 끝냈을 때도 간다 | 모두 | `{"endedAt": "...", "endReason": "HOST"}` | 1 |
-| `CHAT_MESSAGE` | 새 글이 올라왔다 | 모두 | 4장의 채팅 하나와 같다 | 5 |
-| `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "INVALID_STATE"}` | 5 |
+| `CHAT_MESSAGES` | 새 글이 올라왔다. 조용한 방송의 글은 바로, 이어서 올라온 글은 0.2초마다 묶어서 간다 | 모두 | `{"chats": [{"id": 121, "nickname": "지민", "body": "세탁기 돌려도 돼요?", "offsetMs": 240000}]}`. 화면은 `id` 순서로 놓는다 | 5 |
+| `CHAT_ACCEPTED` | 내 글이 올라갔다. `CHAT_MESSAGES`보다 먼저 올 수도, 늦게 올 수도 있다 | 본인 | `{"clientId": "<UUID>", "chat": {"id": 121, …}}`. `chat`은 `CHAT_MESSAGES`의 글과 같다 | 5 |
+| `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "CHAT_REPEATED", "retryAfterSeconds": 10}`. `retryAfterSeconds`는 도배일 때만 있고 나머지는 `null`이다 | 5 |
 | `LIKES_CHANGED` | 좋아요를 누르거나 취소한 사람이 있었다. 몇 명이 눌러도 1초에 한 번만 간다 | 모두 | `{"count": 12}`. 늘어난 만큼이 아니라 지금의 수다 | 5 |
+| `NOTICE_CHANGED` | 새 공지가 올라왔다. 앞의 공지는 내려간다 | 모두 | `{"body": "오늘만 20% 할인", "postedAt": "..."}` | 5 |
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었거나 설명이 끝났다 | 모두 | 4장의 `current`와 같다 | 7 |
 | `STOCK_CHANGED` | 이 방송에 나오는 상품이 팔렸다. 다른 방송에서 팔렸을 때도 간다. 끝난 방송에는 그 방송으로 주문이 들어왔을 때만 간다. 몇 명이 사도 1초에 한 번만 간다 | 모두 | `{"stocks": [{"optionId": 2, "stock": 4}]}`. 바뀐 옵션만 오고, `stock`은 줄어든 만큼이 아니라 지금 재고다 | 4 |
 
-### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404, R-415) · 됨
+### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404, R-415, R-715) · 됨
 - 보내는 것: `{"clientId": "<UUID>", "body": "세탁기 돌려도 돼요?"}`. 200자까지
-- 성공: 모두에게 `CHAT_MESSAGE`가 간다. 쓴 사람은 `clientId`를 보고 자기 글이 올라간 것을 안다
+- 성공: 모두에게 `CHAT_MESSAGES`가, 쓴 사람에게 `CHAT_ACCEPTED`가 간다. 쓴 사람이 창을 여러 개 열었으면 모든 창에 가므로, 화면은 `clientId`가 자기가 보낸 것일 때만 입력칸을 비운다
 - 전화번호와 주소는 거절하지 않고 `***-****-****`처럼 가려서 올린다. 쓴 사람에게도 가린 글이 간다. 무엇을 가리는지는 결정 [#207](adr.md#4-3-데이터와-주문)에 있다
 - 실패: 쓴 사람에게 `CHAT_REJECTED`가 간다. 빈 글이거나 200자를 넘으면 `VALIDATION_ERROR`, 방송 중이 아니면 `INVALID_STATE`, 목록에 있는 욕이 들었으면 `PROFANITY`, 다른 방송에 쓴 글의 번호를 다시 쓰면 `IDEMPOTENCY_KEY_REUSED`
-- 두 번 보냈을 때: 글은 하나만 남고, `CHAT_MESSAGE`는 한 번 더 간다. 화면은 이미 있는 `id`를 버린다
+- 도배: 3초에 5개를 넘으면 `CHAT_TOO_FAST`, 30초 안에 같은 말을 세 번째 쓰면 `CHAT_REPEATED`다. 둘 다면 `CHAT_REPEATED`가 간다. 그때부터 10초 동안 어느 방송에 무엇을 써도 같은 까닭과 남은 시간이 온다. 그동안 또 보내도 시간은 늘지 않는다 (결정 [#232](adr.md#4-3-데이터와-주문))
+- 두 번 보냈을 때: 글은 하나만 남고, 쓴 사람에게 `CHAT_ACCEPTED`만 한 번 더 간다. 모두에게는 다시 보내지 않는다. 화면은 답에 담긴 글을 목록에 넣는다. 첫 답을 놓친 사이에 글이 50개 넘게 올라왔으면 최근 글을 다시 읽어도 내 글이 없기 때문이다
 
 ### 놓치지 않는 법
 - **저장이 먼저, 보내기는 그다음이다.** DB에 저장한 뒤에 소식을 보낸다. 거꾸로 하면 저장하지 못한 글이 화면에만 보인다.
-- **듣기가 먼저, 읽기는 그다음이다.** 화면은 `/sub/broadcasts/{id}`를 듣기 시작한 뒤에 4장의 방송과 채팅을 읽는다. 거꾸로 하면 그 사이에 온 소식을 놓친다. 듣겠다고 할 때 `receipt` 헤더에 아무 글자나 넣으면, 서버가 듣기를 시작한 뒤 같은 글자로 `RECEIPT`를 보낸다. 이것을 받은 뒤에 읽는다.
+- **듣기가 먼저, 읽기는 그다음이다.** 화면은 `/sub/broadcasts/{id}`를, 로그인했으면 `/user/queue/notices`도 듣기 시작한 뒤에 4장의 방송과 채팅을 읽는다. 거꾸로 하면 그 사이에 온 소식을 놓친다. 듣겠다고 할 때 `receipt` 헤더에 아무 글자나 넣으면, 서버가 듣기를 시작한 뒤 같은 글자로 `RECEIPT`를 보낸다. 이것을 받은 뒤에 읽는다.
 - **끊겼다가 이어지면** 그사이 소식은 다시 오지 않는다. 처음처럼 듣고 나서 다시 읽는다. 채팅은 최근 50개를 다시 읽어 가진 것과 합친다. 마지막 번호 뒤부터만 읽으면, 두 글이 동시에 저장될 때 뒤 번호가 먼저 보여서 앞 번호의 글을 놓친다.
-- **늦게 오거나 두 번 온 소식은 버린다.** 가지고 있는 `eventId`보다 작거나 같은 `PRODUCT_CHANGED`와, 이미 있는 `id`의 채팅이 그렇다 (R-004). `LIKES_CHANGED`는 번호가 없다. 수가 바뀔 때마다 그 뒤에 센 수가 다시 가므로, 늦게 온 옛 수가 잠깐 보여도 다음 소식에서 맞는다. `STOCK_CHANGED`도 번호가 없다. 서버가 한 곳에서 1초 간격으로 지금 재고를 읽어 보내므로 나중에 온 것이 맞다.
+- **늦게 오거나 두 번 온 소식은 버린다.** 가지고 있는 `eventId`보다 작거나 같은 `PRODUCT_CHANGED`와, 가지고 있는 `postedAt`보다 이르거나 같은 `NOTICE_CHANGED`, 이미 있는 `id`의 채팅이 그렇다 (R-004). `LIKES_CHANGED`는 번호가 없다. 수가 바뀔 때마다 그 뒤에 센 수가 다시 가므로, 늦게 온 옛 수가 잠깐 보여도 다음 소식에서 맞는다. `STOCK_CHANGED`도 번호가 없다. 서버가 한 곳에서 1초 간격으로 지금 재고를 읽어 보내므로 나중에 온 것이 맞다.
 
 ## 7. AI 엔진
 

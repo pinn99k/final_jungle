@@ -8,9 +8,12 @@ import { LikeButton } from "../broadcast/LikeButton";
 import { ProductArea } from "../broadcast/ProductArea";
 import { Tabs } from "../broadcast/Tabs";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
+import { useNotice } from "../broadcast/useNotice";
 import { VideoArea } from "../broadcast/VideoArea";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
+import { OrderSheet } from "../order/OrderSheet";
+import { useOrder } from "../order/useOrder";
 import { Missing, Notice } from "../ui/parts";
 
 /** 읽은 뒤에 온 소식을 읽은 것 위에 덮는다. 소식보다 늦게 읽었으면 읽은 것이 맞다. */
@@ -47,6 +50,7 @@ export function BroadcastPage({ id }: { id: number }) {
   const [ended, setEnded] = useState<Pick<Broadcast, "endReason">>();
   useNews(live, "BROADCAST_ENDED", setEnded);
   const { current, introduced } = useCurrentProduct(loaded, live);
+  const notice = useNotice(loaded, live);
   const [scene, setScene] = useState<Scene>();
   // 고르기 전에는 방송 상태에 맞는 칸을 보여 준다. 끝나면 이 방송의 상품이 먼저다.
   const [chosenTab, setChosenTab] = useState<"chat" | "products">();
@@ -66,6 +70,7 @@ export function BroadcastPage({ id }: { id: number }) {
     setScene(undefined);
   };
   const broadcast = loaded && latest(loaded, started, ended);
+  const order = useOrder(id, loaded?.products, error !== null);
 
   if (!broadcast) {
     if (error?.code === "NOT_FOUND") {
@@ -75,6 +80,8 @@ export function BroadcastPage({ id }: { id: number }) {
     return <Notice>불러오는 중</Notice>;
   }
   const isLive = broadcast.status === "LIVE";
+  // 보는 중에 끝나면 고르던 사람이 마저 산다(R-504). 언제까지 받을지는 서버가 정한다.
+  const canBuy = isLive || ended !== undefined;
   const tab = chosenTab ?? (broadcast.status === "ENDED" ? "products" : "chat");
   return (
     <div className="flex h-full flex-col lg:grid lg:grid-cols-[1fr_360px]">
@@ -103,6 +110,7 @@ export function BroadcastPage({ id }: { id: number }) {
               ? broadcast.products.find(({ id }) => id === current.productId)
               : undefined
           }
+          order={order}
           onOpen={() => setChosenTab("products")}
         />
         <div className="px-4 py-2 lg:py-4">
@@ -139,7 +147,9 @@ export function BroadcastPage({ id }: { id: number }) {
             {
               name: "chat",
               label: "채팅",
-              children: <ChatArea broadcast={broadcast} live={live} />,
+              children: (
+                <ChatArea broadcast={broadcast} notice={notice} live={live} />
+              ),
             },
             {
               name: "products",
@@ -151,12 +161,24 @@ export function BroadcastPage({ id }: { id: number }) {
                   introduced={introduced}
                   scene={scene}
                   onOpenScene={openScene}
+                  order={order}
+                  canBuy={canBuy}
                 />
               ),
             },
           ]}
         />
       </div>
+      {order.sheet && (
+        <OrderSheet
+          {...order.sheet}
+          seller={broadcast.companyNickname}
+          onConfirm={order.confirm}
+          onLeave={order.keep}
+          onReload={order.reload}
+          onClose={order.close}
+        />
+      )}
     </div>
   );
 }

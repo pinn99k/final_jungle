@@ -86,6 +86,14 @@ class BroadcastController {
         return ApiResponse.ok(hostService.finish(id, me.id()));
     }
 
+    record NoticeRequest(String body) {}
+
+    @PostMapping("/{id}/notice")
+    ApiResponse<BroadcastNotice> notice(
+            @PathVariable long id, @RequestBody NoticeRequest request, CurrentMember me) {
+        return ApiResponse.ok(hostService.notice(id, me.id(), request.body()));
+    }
+
     @PostMapping("/{id}/end")
     ApiResponse<BroadcastHostService.Ended> end(@PathVariable long id, CurrentMember me) {
         return ApiResponse.ok(hostService.end(id, me.id()));

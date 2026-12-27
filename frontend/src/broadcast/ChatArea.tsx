@@ -6,16 +6,19 @@ import {
   useRef,
 } from "react";
 import { Link } from "react-router";
-import type { Broadcast } from "../api/broadcasts";
+import type { Broadcast, BroadcastNotice } from "../api/broadcasts";
 import { useFromHere } from "../auth/useFromHere";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
+import { NoticeBar } from "./NoticeBar";
 import { elapsed } from "../ui/format";
 import { Button, FOCUS, Todo } from "../ui/parts";
 import { type Draft, useChat } from "./useChat";
 
 type Props = {
   broadcast: Broadcast;
+  /** useNotice로 고른 마지막 공지. */
+  notice: BroadcastNotice | null;
   live: Live;
   /**
    * 좁은 화면에서 목록을 카메라 위에 글자만 띄우고, 쓰는 칸은 그 아래에 둔다. 바깥이 Stage의 격자여야 한다. 넓은
@@ -38,6 +41,7 @@ const NEAR_BOTTOM_PX = 48;
 /** 채팅 자리. 목록과 보내는 일은 useChat이 맡는다. */
 export const ChatArea: FC<Props> = ({
   broadcast,
+  notice,
   live,
   overCamera = false,
 }) => {
@@ -48,17 +52,19 @@ export const ChatArea: FC<Props> = ({
   const list = useRef<HTMLDivElement>(null);
   // 지난 글을 올려 보는 중이면 새 글이 와도 끌어내리지 않는다.
   const following = useRef(true);
+  const height = useRef(0);
 
   useLayoutEffect(() => {
     const box = list.current;
     if (box && following.current) box.scrollTop = box.scrollHeight;
   }, [chats]);
 
-  // 휴대폰을 눕히거나 자판이 올라와 목록이 줄어도 보던 마지막 글이 가려지지 않게 한다.
+  // 공지가 붙거나 휴대폰을 눕히거나 자판이 올라와 목록이 줄어도 보던 마지막 글이 가려지지 않게 한다.
   useEffect(() => {
     const box = list.current;
     if (!box) return;
     const observer = new ResizeObserver(() => {
+      height.current = box.clientHeight;
       if (following.current) box.scrollTop = box.scrollHeight;
     });
     observer.observe(box);
@@ -67,7 +73,8 @@ export const ChatArea: FC<Props> = ({
 
   const onScroll = () => {
     const box = list.current;
-    if (!box) return;
+    // 새 글과 공지가 한꺼번에 오면 목록이 준 것을 위의 observer보다 먼저 안다. 사람이 올려 본 것이 아니다.
+    if (!box || box.clientHeight !== height.current) return;
     following.current =
       box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_BOTTOM_PX;
   };
@@ -79,6 +86,10 @@ export const ChatArea: FC<Props> = ({
         overCamera ? `contents ${BESIDE_CAMERA}` : "flex h-full flex-col"
       }
     >
+      {/* 진행하는 휴대폰에서는 채팅이 카메라 위에 떠 있어 붙일 자리가 없다. 공지 쓰는 칸 아래에 적는다. */}
+      <div className={`shrink-0 ${overCamera ? "narrow:hidden" : ""}`}>
+        <NoticeBar notice={broadcast.status === "LIVE" ? notice : null} />
+      </div>
       <div
         ref={list}
         onScroll={onScroll}
@@ -146,6 +157,8 @@ function problem({ state, code }: Draft) {
   if (code === "INVALID_STATE")
     return "방송 중이 아니라서 채팅을 올릴 수 없어요.";
   if (code === "PROFANITY") return "부적절한 단어가 있어 올리지 않았어요.";
+  if (code === "CHAT_TOO_FAST") return "채팅을 너무 빨리 썼어요.";
+  if (code === "CHAT_REPEATED") return "같은 말을 여러 번 썼어요.";
   if (code === undefined || code === "INTERNAL_ERROR")
     return "전송되지 않았어요. 잠시 뒤 다시 눌러 주세요.";
   return "올릴 수 없는 글이에요.";
@@ -165,7 +178,7 @@ function ChatForm({
   const member = useMember();
   const fromHere = useFromHere();
   const sending = draft.state === "sending";
-  const ready = !sending && draft.body.trim() !== "";
+  const ready = !sending && !draft.rest && draft.body.trim() !== "";
   const failure = problem(draft);
 
   // 쓰는 칸과 안내는 높이가 같다. 방송이 시작되고 끝날 때, 올리지 못했을 때도 둘레가 움직이지 않는다.
@@ -202,11 +215,18 @@ function ChatForm({
       className="relative flex gap-2 border-t border-dark-line p-3"
     >
       {failure && (
-        <p
-          role="alert"
-          className="absolute inset-x-0 bottom-full z-10 bg-dark-panel px-4 py-2 text-body-14 text-dark-danger"
-        >
-          {failure}
+        <p className="absolute inset-x-0 bottom-full z-10 bg-dark-panel px-4 py-2 text-body-14 text-dark-danger">
+          {/* 남은 시간까지 알림에 넣으면 화면을 읽어 주는 도구가 1초마다 다시 읽는다. */}
+          <span role="alert">{failure}</span>
+          {draft.rest && (
+            <span className="tabular-nums">
+              {" "}
+              {draft.rest.seconds}초 뒤에{" "}
+              {/* 같은 말은 쉬고 나서도 다시 막힐 수 있다. */}
+              {draft.code === "CHAT_REPEATED" ? "다른 말을" : "다시"} 쓸 수
+              있어요.
+            </span>
+          )}
         </p>
       )}
       <input

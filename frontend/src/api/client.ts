@@ -96,7 +96,7 @@ async function send(path: string, init: RequestInit = {}) {
 // 모든 서버 호출은 이 함수를 지난다. 답의 모양은 docs/api.md 2장을 따른다.
 async function request<T>(path: string, init: RequestInit): Promise<T> {
   const headers = init.method
-    ? { ...init.headers, ...(await csrfHeader()) }
+    ? { ...(await csrfHeader()), ...init.headers }
     : init.headers;
   const response = await send(path, { ...init, headers }).catch(() => {
     throw new ApiError("NETWORK", "인터넷 연결을 확인해 주세요.");

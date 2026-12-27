@@ -1,12 +1,15 @@
 package com.tcomuse.chat;
 
+import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.global.realtime.RealtimeMessage;
 import com.tcomuse.global.realtime.RealtimePublisher;
 import com.tcomuse.global.response.ApiResponse;
 import java.security.Principal;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,31 +25,64 @@ class ChatController {
 
     private static final Logger log = LoggerFactory.getLogger(ChatController.class);
 
+    private final FloodGuard floodGuard;
     private final ChatService service;
+    private final ChatBroadcaster broadcaster;
     private final RealtimePublisher publisher;
 
-    ChatController(ChatService service, RealtimePublisher publisher) {
+    ChatController(
+            FloodGuard floodGuard,
+            ChatService service,
+            ChatBroadcaster broadcaster,
+            RealtimePublisher publisher) {
+        this.floodGuard = floodGuard;
         this.service = service;
+        this.broadcaster = broadcaster;
         this.publisher = publisher;
     }
 
     record ChatRequest(UUID clientId, String body) {}
 
-    record Rejection(UUID clientId, String code) {}
+    /** 글도 함께 돌려준다. 끊긴 사이에 50개 넘게 올라오면, 다시 읽은 최근 글에는 내 글이 없다. */
+    record Acceptance(UUID clientId, ChatResponse chat) {}
+
+    /** 도배라서 쉬어야 할 때만 {@code retryAfterSeconds}가 있다. */
+    record Rejection(UUID clientId, String code, Long retryAfterSeconds) {}
 
     @GetMapping("/api/broadcasts/{id}/chats")
-    ApiResponse<List<ChatResponse>> recent(@PathVariable long id) {
-        return ApiResponse.ok(service.recent(id));
+    ApiResponse<List<RecentChatResponse>> recent(
+            @PathVariable long id, Optional<CurrentMember> me) {
+        return ApiResponse.ok(service.recent(id, me.map(CurrentMember::id)));
     }
 
-    /** 웹소켓에는 답이 없다. 올라가지 않은 까닭은 쓴 사람에게 따로 보낸다. */
+    /** 웹소켓에는 답이 없다. 올라갔는지, 아니면 왜 올라가지 않았는지는 쓴 사람에게만 따로 보낸다(결정 #212). */
     @MessageMapping("/broadcasts/{id}/chat")
     void write(@DestinationVariable long id, @Payload ChatRequest request, Principal sender) {
         // 이름표의 이름은 서버가 붙인 회원 번호다. 로그인했는지는 StompAccessInterceptor가 먼저 확인했다.
         long memberId = Long.parseLong(sender.getName());
+        // 막을 글로 DB를 쓰지 않게 가장 먼저 본다. 욕설이라 올라가지 않은 글도 센다.
+        Instant now = Instant.now();
+        Optional<FloodGuard.Rest> rest =
+                floodGuard.check(memberId, request.clientId(), request.body(), now);
+        if (rest.isPresent()) {
+            reject(id, memberId, request, rest.get().reason(), rest.get().secondsLeft(now));
+            return;
+        }
         ErrorCode failure;
         try {
-            service.write(id, memberId, request.clientId(), request.body());
+            // 돌아왔으면 커밋이 끝났다.
+            ChatService.Written written =
+                    service.write(id, memberId, request.clientId(), request.body());
+            if (written.isNew()) {
+                broadcaster.add(id, written.chat());
+            }
+            // 다시 보낸 글에도 답한다. 쓴 사람이 첫 답을 놓쳐서 다시 보낸 것이다.
+            publisher.toMember(
+                    memberId,
+                    new RealtimeMessage(
+                            "CHAT_ACCEPTED",
+                            id,
+                            new Acceptance(request.clientId(), written.chat())));
             return;
         } catch (BusinessException e) {
             failure = e.errorCode();
@@ -54,9 +90,16 @@ class ChatController {
             log.error("Chat failed: broadcastId={}", id, e);
             failure = ErrorCode.INTERNAL_ERROR;
         }
+        reject(id, memberId, request, failure, null);
+    }
+
+    private void reject(
+            long id, long memberId, ChatRequest request, ErrorCode reason, Long retryAfterSeconds) {
         publisher.toMember(
                 memberId,
                 new RealtimeMessage(
-                        "CHAT_REJECTED", id, new Rejection(request.clientId(), failure.name())));
+                        "CHAT_REJECTED",
+                        id,
+                        new Rejection(request.clientId(), reason.name(), retryAfterSeconds)));
     }
 }

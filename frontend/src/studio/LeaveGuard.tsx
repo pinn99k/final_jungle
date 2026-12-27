@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useBlocker } from "react-router";
+import { isLeaving, setOnAir } from "../app/leaving";
 import { Button } from "../ui/parts";
 
 /** 방송 중에 이 화면을 떠나면 카메라가 꺼져 시청자의 영상이 멈춘다. 실수로 떠나지 않게 한 번 묻는다. */
@@ -16,9 +17,16 @@ export function LeaveGuard() {
     else dialog.current?.close();
   }, [blocked]);
 
+  useEffect(() => {
+    setOnAir(true);
+    return () => setOnAir(false);
+  }, []);
+
   // 창을 닫거나 새로 고칠 때는 브라우저가 묻는다. 문구는 브라우저가 정한다.
   useEffect(() => {
-    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    const ask = (event: BeforeUnloadEvent) => {
+      if (!isLeaving()) event.preventDefault();
+    };
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
   }, []);
