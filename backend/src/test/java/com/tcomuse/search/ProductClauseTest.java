@@ -12,7 +12,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class ProductClauseTest {
 
-    private static final Set<String> WORDS = Set.of("방수", "생활방수", "가죽", "두껍지않은", "선없는");
+    private static final Set<String> WORDS = Set.of("방수", "생활방수", "가죽", "두껍지않은", "선없는", "노이즈캔슬링");
 
     @ParameterizedTest(name = "{0}")
     @DisplayName("T-121 방수가 아니라는 말은 어떻게 적어도 알아본다")
@@ -41,7 +41,10 @@ class ProductClauseTest {
                 "방수 X 발수 O",
                 "방수 기능을 뺐어요",
                 "지원하지 않는 기능: 방수",
-                "No 방수"
+                "No 방수",
+                "방수, 노이즈캔슬링 없음",
+                "방수 원단이라 하기 어렵습니다",
+                "방수라고 할 수 없어요"
             })
     void readsDenial(String text) {
         assertThat(denied(text)).contains("방수");
@@ -91,7 +94,9 @@ class ProductClauseTest {
                 "레자 가죽",
                 "신세틱 레더",
                 "가죽(PU)",
-                "가죽(인조)"
+                "가죽(인조)",
+                "가죽이라 할 수 없습니다",
+                "가죽이라 보기 어려워요"
             })
     void readsImitation(String text) {
         assertThat(claimed(text)).doesNotContain("가죽", "레더");

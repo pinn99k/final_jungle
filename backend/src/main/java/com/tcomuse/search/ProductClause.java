@@ -28,7 +28,9 @@ record ProductClause(String text, String claimed, String denied) {
                     "[,/·;]"
                             // "면 80% 폴리 20%"는 소재마다 나눈다. "울 100%처럼"은 나누면 '처럼'을 놓친다.
                             + "|(?<=%)\\s"
-                            + ("|(?<=" + REASON + ")\\s")
+                            // "가죽이라 할 수 없습니다"는 까닭이 아니라 가죽이 아니라는 말이다.
+                            + ("|(?<=" + REASON)
+                            + ")\\s(?!하기|하긴|할 ?수|보기|보긴|볼 ?수|부르기|말하기)"
                             + ("|(?<=" + MARK + ")\\s+(?=[가-힣]*" + MARK + "(?:\\s|$))"));
 
     /** 우리말은 아니라는 말이 뒤에 온다. 여기까지 나온 태그는 아니라고 적은 것이다. */
@@ -133,7 +135,7 @@ record ProductClause(String text, String claimed, String denied) {
                 }
                 int end = denialEnd(text, negatives);
                 clauses.addFirst(of(text, end));
-                deniedNext = coversList(text) ? text.substring(0, end) : "";
+                deniedNext = coversList(text, words) ? text.substring(0, end) : "";
             }
             all.addAll(clauses);
         }
@@ -151,10 +153,12 @@ record ProductClause(String text, String claimed, String denied) {
                 || tokens.length == 2 && words.contains(tokens[1]);
     }
 
-    private static boolean coversList(String text) {
+    private static boolean coversList(String text, Set<String> words) {
         return !CARE.matcher(text).find()
                 && (!SIDE_NOTE.matcher(text).find()
                         || PROPERTY.matcher(text).find()
+                        // "방수, 노이즈캔슬링 없음"
+                        || words.contains(SentenceParser.tidy(text).split(" ")[0])
                         || isMaterial(text));
     }
 
