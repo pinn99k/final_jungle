@@ -74,7 +74,7 @@ export function NoticeForm({ id, status, notice }: Props) {
           disabled={!live}
           readOnly={busy}
           onChange={(event) => setBody(event.target.value)}
-          className="min-h-11 min-w-0 flex-1 border border-dark-line bg-dark-panel px-3 text-base placeholder:text-dark-muted"
+          className="min-h-11 min-w-0 flex-1 rounded-lg border border-dark-line bg-dark-panel px-3 text-base placeholder:text-dark-muted"
         />
         <Button type="submit" tone="plain" disabled={!ready}>
           공지 올리기

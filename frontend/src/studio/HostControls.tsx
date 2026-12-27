@@ -300,9 +300,9 @@ function OnAir({ id, title, status, endsAt, onChange, products }: OnAirProps) {
       <div className="absolute top-2 left-2 flex flex-wrap items-center gap-2 text-caption-12">
         {live ? (
           <>
-            <b className="rounded-xs bg-signal px-2 py-1 text-white">방송 중</b>
+            <b className="rounded-sm bg-signal px-2 py-1 text-white">방송 중</b>
             {camera.state === "on" && !serverLate && (
-              <span role="status" className="bg-black/80 px-2 py-1">
+              <span role="status" className="rounded-sm bg-black/80 px-2 py-1">
                 {SENDING[sending.state]}
               </span>
             )}
