@@ -9,12 +9,14 @@ import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.IntegrationTest;
 import com.tcomuse.support.LiveSocket;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @IntegrationTest
 class BroadcastNoticeTest {
@@ -29,6 +32,7 @@ class BroadcastNoticeTest {
     @LocalServerPort private int port;
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
+    @Autowired private TransactionTemplate transaction;
 
     private Broadcast broadcast;
     private Browser host;
@@ -133,6 +137,34 @@ class BroadcastNoticeTest {
 
         host.post("/api/broadcasts/" + id() + "/end");
         assertThat(post(host, "끝난 뒤").errorCode()).isEqualTo("INVALID_STATE");
+    }
+
+    @Test
+    @DisplayName("T-98 공지를 올리는 순간 방송이 끝나면 공지는 거절되고, 끝난 방송이 되살아나지 않는다")
+    void endsMeanwhile() {
+        CompletableFuture<Answer> late =
+                transaction.execute(status -> {
+                    // 끝내는 쪽이 먼저 잡고 있는 동안 공지가 들어온다.
+                    jdbc.sql(
+                                    """
+                                    UPDATE broadcasts
+                                    SET status = 'ENDED', ended_at = now(), end_reason = 'HOST'
+                                    WHERE id = :id
+                                    """)
+                            .param("id", id())
+                            .update();
+                    CompletableFuture<Answer> posting =
+                            CompletableFuture.supplyAsync(() -> post(host, "끝나는 순간의 공지"));
+                    assertThat(posting)
+                            .as("끝내는 일이 마칠 때까지 기다린다")
+                            .failsWithin(Duration.ofMillis(500))
+                            .withThrowableOfType(TimeoutException.class);
+                    return posting;
+                });
+
+        assertThat(late.join().errorCode()).isEqualTo("INVALID_STATE");
+        assertThat(read().path("status").asText()).isEqualTo("ENDED");
+        assertThat(read().path("notice").isNull()).isTrue();
     }
 
     private long id() {

@@ -17,7 +17,8 @@ export function NoticeBar({ broadcast, live }: Props) {
     // 빈 채로도 둔다. 처음부터 있어야 새 공지가 왔을 때 화면 읽기 프로그램이 읽어 준다.
     <div role="status" className="shrink-0">
       {broadcast.status === "LIVE" && notice && (
-        <p className="border-b border-dark-line bg-dark-panel px-4 py-3 text-body-14 wrap-anywhere">
+        // 낮은 화면에서 긴 공지가 채팅을 다 밀어내지 않게 높이를 묶고 안에서 넘긴다.
+        <p className="max-h-[12dvh] overflow-y-auto border-b border-dark-line bg-dark-panel px-4 py-2 text-body-14 wrap-anywhere">
           <b className="mr-2 text-brand-400">공지</b>
           {notice.body}
         </p>
