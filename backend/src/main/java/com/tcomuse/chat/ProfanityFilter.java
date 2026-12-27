@@ -47,7 +47,7 @@ public class ProfanityFilter {
     public ProfanityFilter(String list) {
         Map<String, List<String>> lists = read(list);
         // joined와 endings는 쇼호스트의 말을 보는 목록에만 있다. 없으면 나누지 않고, 뒤에 무엇이 붙어도 걸린다.
-        String endings = String.join("|", lists.getOrDefault("endings", List.of(".*")));
+        String endings = String.join("|", lists.getOrDefault("endings", List.of("(?s:.*)")));
         starts = Pattern.compile("^" + anyOf(lists.get("starts")) + "(?:" + endings + ")$");
         anywhere = Pattern.compile(anyOf(lists.get("anywhere")) + "(?:" + endings + ")$");
         allowed = lists.get("allowed");

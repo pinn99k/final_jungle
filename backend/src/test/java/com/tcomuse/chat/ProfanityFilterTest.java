@@ -38,7 +38,11 @@ class ProfanityFilterTest {
                 "호로새끼네",
                 "짱깨 물건이네",
                 "섹스",
-                "뻐큐"
+                "뻐큐",
+                // 줄 구분 글자
+                "1개새끼\u2028들",
+                "1개새끼\u2029",
+                "1병신\u0085같은"
             })
     void blocks(String text) {
         assertThat(filter.matches(text)).isTrue();
