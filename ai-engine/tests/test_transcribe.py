@@ -1,11 +1,15 @@
+import asyncio
 import datetime as dt
 import json
 import os
 import unittest
 from collections.abc import AsyncIterator
+from functools import partial
 from unittest.mock import patch
 
+from websockets.asyncio.client import connect
 from websockets.asyncio.server import ServerConnection, serve
+from websockets.frames import Opcode
 
 from app import transcribe
 from app.transcribe import Line, Lines, TranscribeStream, decode_event, encode_event, signed_url
@@ -100,6 +104,26 @@ class TranscribeTest(unittest.IsolatedAsyncioTestCase):
             _ = [each async for each in self.talk(broken)]
         self.assertIn("LimitExceededException", logs.output[0])
         self.assertNotIn("secret", logs.output[0])
+
+    async def test_stays_open_without_pong(self) -> None:
+        """T-180 받아쓰기 서버가 웹소켓의 확인 신호에 답하지 않아도 끊기지 않는다."""
+
+        async def aws(socket: ServerConnection) -> None:
+            send = socket.protocol.send_frame
+            socket.protocol.send_frame = lambda f: None if f.opcode is Opcode.PONG else send(f)
+            async for _ in socket:
+                pass
+
+        # 라이브러리의 기본값은 20초마다 묻고 20초를 기다린다. 시험에서는 짧게 바꾼다.
+        impatient = partial(connect, ping_interval=0.05, ping_timeout=0.05)
+        async with serve(aws, "127.0.0.1", 0) as server:
+            port = server.sockets[0].getsockname()[1]
+            with patch.object(transcribe, "connect", impatient):
+                stream = await TranscribeStream.open(f"ws://127.0.0.1:{port}")
+            for _ in range(10):
+                await stream.send(b"\1\2")
+                await asyncio.sleep(0.05)
+            await stream.close()
 
     def test_keys_from_server_role(self) -> None:
         """T-180 환경 변수에 키가 없으면 EC2 서버에 붙은 역할의 키를 쓴다."""

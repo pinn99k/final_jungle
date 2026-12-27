@@ -48,7 +48,17 @@ class TranscribeStream:
     async def open(cls, url: str = "") -> Self:
         if not url:
             url = signed_url(await asyncio.to_thread(credentials), dt.datetime.now(dt.UTC))
-        return cls(await connect(url, open_timeout=CONNECT_S, close_timeout=1, compression=None))
+        return cls(
+            await connect(
+                url,
+                open_timeout=CONNECT_S,
+                close_timeout=1,
+                compression=None,
+                # Transcribe는 웹소켓의 확인 신호(ping)에 답하지 않아, 물으면 40초에 스스로 끊는다.
+                # 멈춘 연결은 SILENT_S로 알아챈다.
+                ping_interval=None,
+            )
+        )
 
     async def send(self, pcm: bytes) -> None:
         await self._socket.send(encode_event(pcm))

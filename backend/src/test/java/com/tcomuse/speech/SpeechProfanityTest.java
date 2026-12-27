@@ -95,7 +95,14 @@ class SpeechProfanityTest {
                 "혹시 발송이 늦으면 말씀해 주세요",
                 "여기가 유행의 시발점이네요",
                 "삼 개 새 상품으로 드려요",
-                "아 새 병 신 상품이에요"
+                "아 새 병 신 상품이에요",
+                "보온병신상품",
+                "꽃병신제품",
+                "한병신청하실 분",
+                "질병신고",
+                "두 병신상품 드려요",
+                "조개새끼",
+                "물개새끼 인형이에요"
             })
     void ignoresOrdinaryWords(String said) {
         assertThat(profanity.find("", said)).isEmpty();
@@ -106,6 +113,41 @@ class SpeechProfanityTest {
             assertThat(profanity.find("", before)).as(before).isEmpty();
             assertThat(profanity.find("", after)).as(after).isEmpty();
             assertThat(profanity.find(before, after)).as(before + " / " + after).isEmpty();
+        }
+    }
+
+    @ParameterizedTest(name = "T-176 붙여 적은 판매 말이다: {0}")
+    @ValueSource(
+            strings = {
+                "꽃병 신상품은 세 가지예요",
+                "소주 두 병 신선하게 보내 드려요",
+                "간장 한 병 신제품으로 바꿔 드려요",
+                "보온병 신규 색상 들어왔어요",
+                "이 병 신상이라 인기예요",
+                "젖병 신생아부터 쓰세요",
+                "향수 세 병 신부 선물이에요",
+                "세럼 두 병 신인 배우가 써요",
+                "오늘 두 시 발송분까지 담아 드려요",
+                "다섯 시 발열 조끼 방송 있어요",
+                "열 시 발샴푸 방송해요",
+                "아 이 시 발표 언제예요",
+                "지민 씨 발볼이 넓으시죠",
+                "지민 씨 발이 편하대요",
+                "지민 씨 발에 딱 맞아요",
+                "포도 씨 발아율이 높아요",
+                "반지 세 개 새끼손가락용이에요",
+                "키링 네 개 새끼토끼예요",
+                "양말 다섯 쌍 놓치지 마세요",
+                "장갑 두 쌍 년중 특가예요",
+                "사이즈 엠 창고에 남았어요",
+                "지민 씨 팔찌 예뻐요",
+                "지민 씨 팔에 발라 보세요",
+                "참깨 씨 팔고 있어요"
+            })
+    void ignoresJoinedSalesWords(String said) {
+        for (int i = said.indexOf(' '); i >= 0; i = said.indexOf(' ', i + 1)) {
+            String joined = said.substring(0, i) + said.substring(i + 1);
+            assertThat(profanity.find("", joined)).as(joined).isEmpty();
         }
     }
 
@@ -125,9 +167,19 @@ class SpeechProfanityTest {
                         "진짜 " + word + "이네",
                         "아" + word,
                         "야" + word,
-                        "이" + word)) {
+                        "이" + word,
+                        word + "아",
+                        word + "진짜",
+                        "네 " + word + "들아",
+                        "꽃병 " + word + "같은")) {
             assertThat(profanity.find("", said)).as(said).isPresent();
         }
+    }
+
+    @ParameterizedTest(name = "T-177 판매 말과 헷갈리지 않는다: {0}")
+    @ValueSource(strings = {"이 병신아", "병신 같은", "개새끼야", "이런병신", "진짜개새끼"})
+    void findsWordsNextToOthers(String said) {
+        assertThat(profanity.find("", said)).isPresent();
     }
 
     @ParameterizedTest(name = "T-171 한 글자씩 띄어 적힌 말이다: {0}")
