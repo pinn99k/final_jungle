@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.tcomuse.auth.Role;
+import com.tcomuse.search.ProductTextReader;
+import com.tcomuse.search.SearchVocabulary;
 import com.tcomuse.support.Browser;
 import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.IntegrationTest;
@@ -30,6 +32,8 @@ class TagSuggestionTest {
     @LocalServerPort private int port;
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
+    @Autowired private SearchVocabulary vocabulary;
+    @Autowired private ProductTextReader reader;
 
     private long companyId;
     private Browser company;
@@ -119,6 +123,18 @@ class TagSuggestionTest {
             assertThat(other.post(PATH, product).status()).as("%s", role).isEqualTo(403);
         }
         assertThat(Browser.visit(port).post(PATH, product).status()).isEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("T-122 어떤 추천기가 근거 없는 사실을 내도 서비스가 버린다")
+    void checksEverySuggester() {
+        TagSuggester careless =
+                product -> List.of(new TagSuggestion("방수", null), new TagSuggestion("출근용", null));
+        TagSuggestionService service =
+                new TagSuggestionService(List.of(careless), vocabulary, reader);
+
+        assertThat(service.suggest(new ProductText("토트백", null, null, null, null)))
+                .containsExactly(new TagSuggestion("출근용", null));
     }
 
     @Test
