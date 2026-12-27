@@ -23,16 +23,21 @@ public class BroadcastEventStore {
     }
 
     public void started(Broadcast broadcast, Instant at) {
-        add(broadcast, "STARTED", at, null);
+        add(broadcast, "STARTED", at, null, null);
     }
 
     public void ended(Broadcast broadcast, Instant at) {
-        add(broadcast, "ENDED", at, null);
+        add(broadcast, "ENDED", at, null, null);
     }
 
     /** 적은 줄의 번호를 돌려준다. 나중에 적은 것일수록 크다. */
     public long productChanged(Broadcast broadcast, long productId, Instant at) {
-        return add(broadcast, "PRODUCT_CHANGED", at, productId);
+        return add(broadcast, "PRODUCT_CHANGED", at, productId, null);
+    }
+
+    /** 욕설이라 올리지 않은 글이 있었다. 글은 남기지 않는다(결정 #171). */
+    public void chatBlocked(Broadcast broadcast, long memberId, Instant at) {
+        add(broadcast, "CHAT_BLOCKED", at, null, memberId);
     }
 
     /** 같은 브라우저가 다시 들어오면 새로 적지 않는다. {@code memberId}는 로그인하지 않았으면 비운다. */
@@ -52,12 +57,12 @@ public class BroadcastEventStore {
                 .update();
     }
 
-    private long add(Broadcast broadcast, String type, Instant at, Long productId) {
+    private long add(Broadcast broadcast, String type, Instant at, Long productId, Long memberId) {
         return jdbc.sql(
                         """
                         INSERT INTO broadcast_events
-                            (broadcast_id, type, occurred_at, offset_ms, product_id)
-                        VALUES (:broadcastId, :type, :at, :offsetMs, :productId)
+                            (broadcast_id, type, occurred_at, offset_ms, product_id, member_id)
+                        VALUES (:broadcastId, :type, :at, :offsetMs, :productId, :memberId)
                         RETURNING id
                         """)
                 .param("broadcastId", broadcast.getId())
@@ -65,6 +70,7 @@ public class BroadcastEventStore {
                 .param("at", Timestamp.from(at))
                 .param("offsetMs", broadcast.offsetMsAt(at))
                 .param("productId", productId, Types.BIGINT)
+                .param("memberId", memberId, Types.BIGINT)
                 .query(Long.class)
                 .single();
     }
