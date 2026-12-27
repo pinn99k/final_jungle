@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  */
 final class PersonalInfo {
 
-    private static final String GAP = "[\\s.,/()\\-–—·]{0,3}";
+    private static final String GAP = "[\\s.,/()\\-–—·_~ㅡ]{0,3}";
 
     // 010 뒤에 여덟 자리. 가격과 수량은 0으로 시작하지 않는다. 더 긴 번호(송장)의 일부이면 가리지 않는다.
     private static final Pattern MOBILE =
@@ -41,7 +41,10 @@ final class PersonalInfo {
                     + "(?:\\s*[가-힣]{1,6}[시군구읍면]){1,4}?"
                     + "|(?:세종(?:특별자치)?시|제주시|서귀포시)(?:\\s*[가-힣]{1,6}[읍면])?)";
     private static final String NUMBER = "\\s*(?:산\\s*|지하\\s*)?[0-9]{1,5}(?:-[0-9]{1,4})?";
-    private static final String ROAD = "[가-힣0-9]{1,12}(?:로|길)(?:\\s*[0-9]{1,4}(?:번|[가-힣])?길)?";
+    // "배송비로 3000"처럼 길 이름이 아닌 것이 분명한 말은 뺀다.
+    private static final String ROAD =
+            "(?![가-힣]{0,9}(?:으로|추가로|택배로|배송비로)|(?:바로|따로|별로|가로|세로)\\s)"
+                    + "[가-힣0-9]{1,12}(?:로|길)(?:\\s*[0-9]{1,4}(?:번|[가-힣])?길)?";
     private static final String TOWN =
             "(?:[가-힣]{1,6}[0-9]{0,2}동|[가-힣]{1,6}[0-9]가|(?<=[읍면]\\s{0,2})[가-힣]{1,6}리)";
     // "강남구 매장으로 2시까지", "택배로 3일"의 숫자는 번지가 아니다. 뒤에 오는 말로 가린다.
