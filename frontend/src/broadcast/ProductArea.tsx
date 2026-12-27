@@ -5,9 +5,12 @@ import type {
   CurrentProduct,
   Scene,
 } from "../api/broadcasts";
+import { BuyButton } from "../order/BuyButton";
+import { isSoldOut, type useOrder } from "../order/useOrder";
+import { ProductFacts } from "../products/ProductFacts";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
-import { FOCUS, Todo } from "../ui/parts";
+import { FOCUS } from "../ui/parts";
 import { SceneButton } from "./SceneButton";
 
 type Props = {
@@ -18,10 +21,10 @@ type Props = {
   /** 지금 보고 있는 지난 장면. */
   scene: Scene | undefined;
   onOpenScene: (productId: number) => Promise<void>;
+  order: ReturnType<typeof useOrder>;
+  /** 이 방송에서 살 수 있는 때인가. 시작 전이거나 이미 끝난 방송이면 아니다. */
+  canBuy: boolean;
 };
-
-const isSoldOut = ({ options }: BroadcastProduct) =>
-  options.every(({ stock }) => stock === 0);
 
 /** 상품 자리. 소개하는 상품이 맨 앞에, 품절된 상품은 뒤에 온다. */
 export function ProductArea({
@@ -30,6 +33,8 @@ export function ProductArea({
   introduced,
   scene,
   onOpenScene,
+  order,
+  canBuy,
 }: Props) {
   // 끝난 방송이거나 설명을 끝냈으면 '지금' 소개하는 상품이 없다.
   const currentId =
@@ -57,19 +62,30 @@ export function ProductArea({
               seller={broadcast.companyNickname}
               isCurrent={product.id === currentId}
             >
-              {broadcast.status === "LIVE" && broadcast.recorded && (
-                <SceneButton
-                  product={product}
-                  introduced={introduced.has(product.id)}
-                  watching={scene?.productId === product.id}
-                  onOpen={onOpenScene}
-                />
-              )}
+              <div className="flex items-start gap-2">
+                {broadcast.status === "LIVE" && broadcast.recorded && (
+                  <SceneButton
+                    product={product}
+                    introduced={introduced.has(product.id)}
+                    watching={scene?.productId === product.id}
+                    onOpen={onOpenScene}
+                  />
+                )}
+                {/* 답을 못 받은 주문은 살 수 없게 된 뒤에도 물어볼 수 있어야 한다. */}
+                {(canBuy || order.isUnknown(product.id)) && (
+                  <BuyButton
+                    product={product}
+                    order={order}
+                    // 칠한 버튼은 영상 아래의 '구매' 하나다.
+                    tone="plain"
+                    className="mt-2 ml-auto"
+                  />
+                )}
+              </div>
             </Item>
           ))}
         </ul>
       )}
-      <Todo flow="플로우 4. 방송 보면서 사기">남은 수량, 구매 버튼</Todo>
     </section>
   );
 }
@@ -82,13 +98,6 @@ type ItemProps = {
 };
 
 function Item({ product, seller, isCurrent, children }: ItemProps) {
-  const facts = [
-    ["파는 곳", seller],
-    ["소재", product.material],
-    ["세탁 방법", product.care],
-    ["사이즈", product.sizeGuide],
-  ].filter(([, value]) => value);
-
   return (
     <li
       aria-current={isCurrent || undefined}
@@ -119,14 +128,11 @@ function Item({ product, seller, isCurrent, children }: ItemProps) {
         >
           상품 정보
         </summary>
-        <dl className="mb-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-body-14">
-          {facts.map(([name, value]) => (
-            <div key={name} className="contents">
-              <dt className="text-dark-muted">{name}</dt>
-              <dd className="wrap-anywhere whitespace-pre-line">{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <ProductFacts
+          product={product}
+          seller={seller}
+          className="mb-2 gap-x-3 gap-y-1 text-body-14"
+        />
       </details>
     </li>
   );
