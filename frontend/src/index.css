@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* 방송 틀 안에서만 어둡게 한다. 기기의 어두운 모드와는 상관없다. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* 화면에서 쓰는 색, 글자, 그림자의 원본. 언제 무엇을 쓰는지는 docs/design.md에 있다. */
 @theme {
   --font-sans:
