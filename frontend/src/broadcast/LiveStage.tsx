@@ -174,9 +174,11 @@ function List({
   bigId: number | undefined;
   onPick: (broadcast: LiveBroadcast) => void;
 }) {
+  // 고른 방송이 끝난 뒤에는 하나만 남아도 보여야 그 방송에 들어갈 수 있다.
+  const hasOthers = broadcasts.some(({ id }) => id !== bigId);
   return (
     <div
-      className={`flex shrink-0 flex-col lg:min-w-0 lg:flex-1 lg:rounded-xl lg:border lg:border-gray-200 ${broadcasts.length === 1 ? "max-lg:hidden" : ""}`}
+      className={`flex shrink-0 flex-col lg:min-w-0 lg:flex-1 lg:rounded-xl lg:border lg:border-gray-200 ${hasOthers ? "" : "max-lg:hidden"}`}
     >
       <div className="hidden min-h-15 items-center justify-between border-b border-gray-200 pr-2 pl-4 lg:flex">
         <p className="flex gap-2 text-title-16 font-bold">
