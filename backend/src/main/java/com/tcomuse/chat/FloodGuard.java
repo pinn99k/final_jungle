@@ -1,6 +1,7 @@
 package com.tcomuse.chat;
 
 import com.tcomuse.global.error.ErrorCode;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -13,6 +14,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
+import org.springframework.util.DigestUtils;
 
 /**
  * 도배하는 사람을 잠깐 쉬게 한다. 너무 빨리 쓰는 것과 같은 말을 되풀이하는 것을 본다(결정 #232).
@@ -51,7 +53,10 @@ class FloodGuard {
     /** 쓸 수 있으면 비어 있다. 쉬는 동안 또 써도 쉬는 시간은 늘지 않는다. */
     Optional<Rest> check(long memberId, UUID clientId, String body, Instant now) {
         // 글은 해시만 남긴다. 가리기 전의 전화번호가 Redis에 남지 않고, 긴 글을 보내도 쓰는 메모리가 같다.
-        int text = body == null ? 0 : body.strip().hashCode();
+        // hashCode는 "Aa"와 "BB"처럼 다른 말에도 같은 값이 나와서 쓰지 않는다.
+        String text =
+                DigestUtils.md5DigestAsHex(
+                        body == null ? new byte[0] : body.strip().getBytes(StandardCharsets.UTF_8));
         String rest;
         try {
             rest =
@@ -60,7 +65,7 @@ class FloodGuard {
                             List.of(key(memberId, "rest"), key(memberId, "said")),
                             Long.toString(now.toEpochMilli()),
                             String.valueOf(clientId),
-                            Integer.toString(text),
+                            text,
                             Integer.toString(FAST_LIMIT),
                             Long.toString(FAST_WINDOW.toMillis()),
                             Integer.toString(SAME_LIMIT),

@@ -26,12 +26,13 @@ for _, said in ipairs(redis.call('LRANGE', KEYS[2], 0, -1)) do
 end
 redis.call('LTRIM', KEYS[2], old, -1)
 
+-- 둘 다 걸리면 되풀이를 알린다. 쉬고 나서도 같은 말은 못 쓰기 때문이다.
 -- 답을 못 받아 같은 번호로 다시 보낸 글은 되풀이한 말이 아니다. 번호만 같고 글이 다르면 다시 보낸 것이 아니다. 빠르기에는 넣는다.
 local reason
-if fast >= fastLimit then
-  reason = 'CHAT_TOO_FAST'
-elseif not again and same >= sameLimit then
+if not again and same >= sameLimit then
   reason = 'CHAT_REPEATED'
+elseif fast >= fastLimit then
+  reason = 'CHAT_TOO_FAST'
 end
 if reason then
   rest = string.format('%s %.0f', reason, now + restTime)

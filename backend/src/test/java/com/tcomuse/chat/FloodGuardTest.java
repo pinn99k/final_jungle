@@ -98,6 +98,26 @@ class FloodGuardTest {
     }
 
     @Test
+    @DisplayName("T-162 자바의 hashCode가 같은 다른 말은 되풀이한 말이 아니다")
+    void sameHashCodeIsNotRepeated() {
+        assertThat("Aa".hashCode()).isEqualTo("BB".hashCode());
+        assertThat(says(jimin, "Aa", 0)).isNull();
+        assertThat(says(jimin, "Aa", 4)).isNull();
+        assertThat(says(jimin, "BB", 8)).isNull();
+        assertThat(says(jimin, "Aa", 12)).isEqualTo("CHAT_REPEATED 10");
+    }
+
+    @Test
+    @DisplayName("T-162 너무 빨리 쓰면서 같은 말도 세 번째면 되풀이했다고 알린다")
+    void repeatedComesFirst() {
+        for (String body : List.of("하나", "둘", "셋", "사세요", "사세요")) {
+            assertThat(says(jimin, body, 0)).isNull();
+        }
+        // 10초 뒤에도 이 말은 못 쓴다. "너무 빨랐다"고 하면 화면이 "다시 쓸 수 있다"고 틀리게 말한다.
+        assertThat(says(jimin, "사세요", 1)).isEqualTo("CHAT_REPEATED 10");
+    }
+
+    @Test
     @DisplayName("T-162 다른 글에 쓴 번호를 붙여도 되풀이한 말로 센다")
     void reusedNumberIsRepeated() {
         UUID used = UUID.randomUUID();
