@@ -1,0 +1,158 @@
+package com.tcomuse.speech;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.io.ClassPathResource;
+import org.yaml.snakeyaml.Yaml;
+
+/** 방송을 끝내는 진짜 목록으로 본다. 목록의 말은 파일에서 읽으므로 목록을 바꿔도 고치지 않는다. */
+class SpeechProfanityTest {
+
+    private final SpeechProfanity profanity = new SpeechProfanity();
+
+    @ParameterizedTest(name = "T-156 멀쩡한 말이다: {0}")
+    @ValueSource(
+            strings = {
+                "지민 씨 발 사이즈 몇이에요",
+                "지민 씨 발에 잘 맞네요",
+                "민수 씨 팔 길이에 맞아요",
+                "아저씨 발 사이즈도 있어요",
+                "열 시 발 마사지기 방송으로 돌아올게요",
+                "다섯 시 발 마사지기 특가예요",
+                "세 시 발송 마감입니다",
+                "오늘 세 시 발 빠르게 주문하세요",
+                "몇 시 발 비행기예요",
+                "열 시 팔 토시 방송 있어요",
+                "음료 두 병 신 제품으로 드려요",
+                "세 병 신상 세트예요",
+                "이 병 신제품이에요",
+                "혹시 발송은 언제 되나요",
+                "다시 발라 주세요",
+                "역시 발림성이 좋아요",
+                "다시 발매된 상품이에요",
+                "수박 씨 발라 먹기 편해요",
+                "수박 씨발라 먹기 편해요",
+                "씨발라낸 대추예요",
+                "씨발린 대추 한 봉지",
+                "이 신발 정말 편해요",
+                "신발 밑창이 두꺼워요",
+                "식빵 구울 때 좋아요",
+                "여기가 이 브랜드의 시발점이에요",
+                "이시발점에서 시작했어요",
+                "새끼손가락에 끼는 반지예요",
+                "강아지 새끼 때부터 쓸 수 있어요",
+                "개 새끼 사료도 있어요",
+                "시바견 인형이에요",
+                "이 시발택시 모형 귀엽죠",
+                "병신년에 만든 와인이에요",
+                "건강식품 세 병 드려요",
+                "한 병 신청하실 분",
+                "미친 가격이에요",
+                "이거 진짜 미쳤어요",
+                "지난번보다 만 원 싸요",
+                "맛 좋네요 진짜 좋아요",
+                "니트 애 미리 입혀 보세요",
+                "어머니에 미안하지 않은 선물",
+                "어머니에미안한 마음을 담아",
+                "쌍 연결 고리예요",
+                "십팔만 원에 드려요",
+                "열여덟 개 남았어요",
+                "씹는 맛이 살아 있어요",
+                "씹을수록 고소해요",
+                "조까지 맞춰 드려요",
+                "엠보싱 창이 있어요",
+                "느긋하게 드세요",
+                "개 한 마리 새로 끼워 드려요",
+                "개 새로 나온 끼니 세트",
+                "시 발표회에 입기 좋아요",
+                "시 발행 기념 상품이에요",
+                "아 시 발표가 났네요",
+                "아 씨 이거 빨리 나가네요",
+                "아 발이 편해요",
+                "야 이 신발 봐요",
+                "이 씨 발 치수 알려 주세요",
+                "아 시원하다 발에 붙이세요",
+                "개시발표회 영상이에요",
+                "이 시 발라드 음반이에요",
+                "아 병 신경 써서 포장했어요",
+                "좆아요 눌러 주세요",
+                "이거 좋같이 보여도 좋아요",
+                "호로록 새끼 문어 라면",
+                "니에게 미안해",
+                "니트에 미니스커트",
+                "아 두 병 신 제품으로 드려요",
+                "아 지민 씨 발 사이즈 여쭤볼게요",
+                "코리아 시 발 모양 조형물이에요",
+                "이야 씨 발 바르셨네요",
+                "다시 발송해 드릴게요",
+                "혹시 발송이 늦으면 말씀해 주세요",
+                "여기가 유행의 시발점이네요",
+                "삼 개 새 상품으로 드려요",
+                "아 새 병 신 상품이에요"
+            })
+    void ignoresOrdinaryWords(String said) {
+        assertThat(profanity.find("", said)).isEmpty();
+        // 받아쓰기는 띄어 쓴 어느 자리에서든 줄을 나눌 수 있다.
+        for (int i = said.indexOf(' '); i >= 0; i = said.indexOf(' ', i + 1)) {
+            String before = said.substring(0, i);
+            String after = said.substring(i + 1);
+            assertThat(profanity.find("", before)).as(before).isEmpty();
+            assertThat(profanity.find("", after)).as(after).isEmpty();
+            assertThat(profanity.find(before, after)).as(before + " / " + after).isEmpty();
+        }
+    }
+
+    @ParameterizedTest(name = "T-156 채팅에서만 막는 말이다: {0}")
+    @ValueSource(strings = {"존나 비싸네", "지랄 말고", "이 또라이야", "뒤져라 진짜", "등신 같네", "짱깨 물건", "미친놈인가"})
+    void ignoresWordsBlockedOnlyInChat(String said) {
+        assertThat(profanity.find("", said)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "T-157 목록의 말이다: {0}")
+    @MethodSource("words")
+    void findsEveryWord(String word) {
+        for (String said :
+                List.of(
+                        word,
+                        word + ".",
+                        "진짜 " + word + "이네",
+                        "아" + word,
+                        "야" + word,
+                        "이" + word)) {
+            assertThat(profanity.find("", said)).as(said).isPresent();
+        }
+    }
+
+    @ParameterizedTest(name = "T-151 한 글자씩 띄어 적힌 말이다: {0}")
+    @MethodSource("words")
+    void findsSpelledOutWordAfterSigh(String word) {
+        String letters = String.join(" ", word.split(""));
+        assertThat(profanity.find("", "이거 진짜 " + letters)).as("아, 야가 없다").isEmpty();
+        assertThat(profanity.find("", letters)).as("줄의 맨 앞이다").isEmpty();
+        for (String sigh : List.of("아 ", "야 ", "아, ")) {
+            String said = "이거 " + sigh + letters + " 다음 상품이에요";
+            assertThat(profanity.find("", said)).as(said).isPresent();
+            for (int i = said.indexOf(sigh) + sigh.length() - 1;
+                    i < said.indexOf(" 다음");
+                    i = said.indexOf(' ', i + 1)) {
+                assertThat(profanity.find(said.substring(0, i), said.substring(i + 1)))
+                        .as(said.substring(0, i) + " / " + said.substring(i + 1))
+                        .isPresent();
+            }
+        }
+    }
+
+    static Stream<String> words() throws IOException {
+        try (var file = new ClassPathResource("speech/profanity.yml").getInputStream()) {
+            Map<String, List<String>> lists = new Yaml().load(file);
+            return Stream.concat(lists.get("starts").stream(), lists.get("anywhere").stream());
+        }
+    }
+}

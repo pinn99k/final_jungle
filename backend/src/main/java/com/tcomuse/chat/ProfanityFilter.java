@@ -9,7 +9,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.yaml.snakeyaml.Yaml;
@@ -28,6 +30,8 @@ public class ProfanityFilter {
     private static final Pattern LAUGHTER = Pattern.compile("[ㅋㅎㅠㅜㅡ]{2,}");
     private static final Pattern SPACES = Pattern.compile("\\s+");
     private static final Pattern NOT_LETTERS = Pattern.compile("[^\\p{L}]+");
+    private static final Set<String> SIGHS = Set.of("아", "야");
+    private static final Pattern ATTACHED = Pattern.compile("^[아야이]");
 
     private final List<String> starts;
     private final List<String> anywhere;
@@ -45,11 +49,6 @@ public class ProfanityFilter {
     }
 
     boolean matches(String text) {
-        return find(text).isPresent();
-    }
-
-    /** 처음 걸린 말. 글에 적힌 모양이 아니라 목록에 적힌 모양이다. */
-    public Optional<String> find(String text) {
         StringBuilder spelledOut = new StringBuilder();
         for (String word : words(text)) {
             // "시 발"처럼 한 글자씩 띄어 쓴 것은 이어서 본다.
@@ -57,13 +56,51 @@ public class ProfanityFilter {
                 spelledOut.append(word);
                 continue;
             }
-            Optional<String> found = findIn(word).or(() -> findSpelledOut(spelledOut));
-            if (found.isPresent()) {
-                return found;
+            if (isProfane(word) || isProfaneSpelledOut(spelledOut)) {
+                return true;
             }
             spelledOut.setLength(0);
         }
-        return findSpelledOut(spelledOut);
+        return isProfaneSpelledOut(spelledOut);
+    }
+
+    /**
+     * 받아쓴 말에서 처음 걸린 말. 글에 적힌 모양이 아니라 목록에 적힌 모양이다.
+     *
+     * <p>받아쓰기는 맞춤법대로 띄어 적어서 채팅처럼 한 글자 말을 모두 이으면 "두 병 신 제품"도 걸린다. 그래서 "아"나 "야" 바로 뒤에서만 잇는다. 대신 앞말에
+     * 붙여 적은 "아", "야", "이"는 떼고도 본다.
+     */
+    public Optional<String> findSpoken(String text) {
+        List<String> words = words(text);
+        for (int i = 0; i < words.size(); i++) {
+            String word = words.get(i);
+            Optional<String> found =
+                    word.length() == 1
+                            ? findSpelledOut(words, i)
+                            : findIn(word)
+                                    .or(() -> findIn(ATTACHED.matcher(word).replaceFirst("")));
+            if (found.isPresent()) {
+                return found;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** "아 두 병 신 제품"이 걸리지 않게, 이은 글자가 목록의 말로 시작할 때만 찾은 것으로 본다. */
+    private Optional<String> findSpelledOut(List<String> words, int from) {
+        if (from == 0 || !SIGHS.contains(words.get(from - 1))) {
+            return Optional.empty();
+        }
+        String letters =
+                words.stream()
+                        .skip(from)
+                        .takeWhile(word -> word.length() == 1)
+                        .collect(Collectors.joining());
+        return findIn(letters).filter(letters::startsWith);
+    }
+
+    private boolean isProfane(String word) {
+        return findIn(word).isPresent();
     }
 
     private Optional<String> findIn(String word) {
@@ -77,14 +114,13 @@ public class ProfanityFilter {
     }
 
     /** 이어 붙인 글자에는 어디서 말이 시작하는지 남아 있지 않아 모든 자리에서 본다. */
-    private Optional<String> findSpelledOut(StringBuilder letters) {
+    private boolean isProfaneSpelledOut(StringBuilder letters) {
         for (int i = 0; i < letters.length(); i++) {
-            Optional<String> found = findIn(letters.substring(i));
-            if (found.isPresent()) {
-                return found;
+            if (isProfane(letters.substring(i))) {
+                return true;
             }
         }
-        return Optional.empty();
+        return false;
     }
 
     private static List<String> words(String text) {

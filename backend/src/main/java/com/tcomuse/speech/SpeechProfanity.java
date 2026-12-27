@@ -20,8 +20,8 @@ class SpeechProfanity {
         filter = new ProfanityFilter(list);
     }
 
-    /** 처음 걸린 말. 쉬지 않고 말하면 받아쓰기가 3초마다 줄을 나누므로 {@code before}(바로 앞줄, 없으면 빈 글)를 이어서도 본다. */
+    /** 처음 걸린 말. 쉬지 않고 말하면 받아쓰기가 3초마다 줄을 나누므로 {@code before}(바로 앞줄, 없으면 빈 글)를 이어서 본다. */
     Optional<String> find(String before, String text) {
-        return filter.find(text).or(() -> filter.find(before + " " + text));
+        return filter.findSpoken(before + " " + text);
     }
 }
