@@ -65,6 +65,7 @@ public class SecurityConfig {
                                 "/api/broadcasts",
                                 "/api/broadcasts/{id}",
                                 "/api/broadcasts/{id}/chats",
+                                "/api/broadcasts/{id}/like",
                                 "/api/broadcasts/{id}/scenes/{productId}",
                                 "/api/broadcasts/{id}/scenes/{productId}/playlist.m3u8",
                                 "/api/products/images/{id}")
@@ -76,6 +77,9 @@ public class SecurityConfig {
                                 "/api/broadcasts/{id}/end")
                         // 직접 켜는 기업도 있다. 그 방송의 진행자인지는 서비스가 확인한다.
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
+                        // 좋아요는 역할을 가리지 않는다. 읽기는 위에서 누구에게나 열었다.
+                        .requestMatchers("/api/broadcasts/{id}/like")
+                        .authenticated()
                         // 시연 자료를 읽는 주소. 배포 서버에는 컨트롤러가 없어 404다.
                         .requestMatchers(HttpMethod.GET, "/api/dev/demo")
                         .permitAll()
