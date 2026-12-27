@@ -219,7 +219,8 @@ class ProductSearchQuery {
                 likely += "(" + String.join("::int + ", fronts) + "::int) DESC, ";
             }
             if (!wanted.likelyKinds().isEmpty()) {
-                likely += "(p.kind_id IN (:likely)) DESC, ";
+                // 종류를 고르지 않은 상품은 NULL이 되는데, PostgreSQL은 큰 것부터 줄 세울 때 NULL을 맨 앞에 둔다.
+                likely += "(p.kind_id IN (:likely)) IS TRUE DESC, ";
                 params.put("likely", wanted.likelyKinds());
             }
             if (!wanted.kindWords().isEmpty()) {

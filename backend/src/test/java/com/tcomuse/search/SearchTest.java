@@ -114,6 +114,18 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-65 겹치는 말에서도 종류를 고르지 않은 상품이 종류를 고른 상품보다 앞에 오지 않는다")
+    void putsKindlessAfterLikelyKind() {
+        Product chosen = fixtures.searchable("쿠션", null, 1_000, 1);
+        Product kindless = named(fixtures.searchable("쿠션", null, 1_000, 1), "폭신한 쿠션");
+        jdbc.sql("UPDATE products SET kind_id = NULL WHERE id = :id")
+                .param("id", kindless.id())
+                .update();
+
+        assertThat(ids(search("소파 쿠션"))).containsSubsequence(chosen.id(), kindless.id());
+    }
+
+    @Test
     @DisplayName("T-66 방송이 없거나, 끝났거나, 품절이거나, 말한 것과 다르면 목록만 준다")
     void noBroadcastToPlay() {
         Product soldOut = fixtures.searchable("침낭", null, 10_000, 0, "두꺼운");
