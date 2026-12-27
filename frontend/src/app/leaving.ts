@@ -10,3 +10,12 @@ export function leaveWithoutAsking(move: () => void) {
 }
 
 export const isLeaving = () => leaving;
+
+let onAir = false;
+
+/** 진행 화면이 방송 중인지. 보관해 둔 방송은 다른 기기나 서버가 끝낸 것을 모를 수 있어 화면이 직접 알린다. */
+export const setOnAir = (next: boolean) => {
+  onAir = next;
+};
+
+export const isOnAir = () => onAir;

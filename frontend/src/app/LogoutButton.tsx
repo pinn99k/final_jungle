@@ -10,7 +10,7 @@ import {
 import type { ApiError } from "../api/client";
 import { broadcastQuery } from "../api/queries";
 import { Button } from "../ui/parts";
-import { leaveWithoutAsking } from "./leaving";
+import { isOnAir, leaveWithoutAsking } from "./leaving";
 
 /**
  * 물을 것. 목록은 켜 둔 방송이고, 다 끝냈으면 비어 있다. "unknown"은 읽지 못한 것, "gone"은 다른 창에서 로그인이
@@ -48,11 +48,7 @@ export function LogoutButton({
   }, [asked, busy]);
 
   /** 이 창이 영상을 보내고 있는 방송. 떠나면 시청자의 영상이 멈춘다. */
-  const sending = () => {
-    const id = Number(studio?.params.id);
-    const seen = queries.getQueryData(broadcastQuery(id).queryKey);
-    return seen?.status === "LIVE" ? id : undefined;
-  };
+  const sending = () => (isOnAir() ? Number(studio?.params.id) : undefined);
 
   const run = async (work: () => Promise<void>, failure: string) => {
     setBusy(true);
@@ -73,11 +69,14 @@ export function LogoutButton({
 
   const ask = () =>
     run(async () => {
-      const mine = await hosting(member);
-      // 진행 중인 방송이 내 것에 없으면 다른 창에서 로그인이 풀렸거나 다른 계정으로 바뀐 것이다.
+      const all = await hosting(member);
+      // 방송은 끝나도 목록에 남는다. 진행 중인 방송이 아예 없으면 다른 계정으로 바뀐 것이다.
       const here = sending();
       const lost =
-        Array.isArray(mine) && here && !mine.some(({ id }) => id === here);
+        Array.isArray(all) && here && !all.some(({ id }) => id === here);
+      const mine = Array.isArray(all)
+        ? all.filter(({ status }) => status === "LIVE")
+        : all;
       if (here && (mine === "gone" || lost)) return setAsked("gone");
       // 이미 풀린 로그인이면 물을 것 없이 화면만 새로 연다.
       if (mine === "gone" || mine.length === 0) {
@@ -244,15 +243,13 @@ function words(asked: Asked | undefined, sendingHere: boolean, onAir: boolean) {
   };
 }
 
-/** 이 사람이 진행하면서 켜 둔 방송. 다른 창이나 기기에서 켰을 수 있어 서버에 새로 묻는다. */
+/** 이 사람이 진행하는 방송. 끝난 것도 들어 있다. 다른 창이나 기기에서 켰을 수 있어 서버에 새로 묻는다. */
 async function hosting({ id, role }: Member): Promise<Asked> {
   if (role !== "SHOWHOST" && role !== "COMPANY") return [];
   try {
     // 진행 화면과 같은 보관함을 쓰지 않는다. 실패가 그 화면에 전해지지 않게 하고, 거듭 다시 읽느라 늦지 않게 한다.
     const mine = await fetchMyBroadcasts();
-    return mine.filter(
-      ({ status, hostId }) => status === "LIVE" && hostId === id,
-    );
+    return mine.filter(({ hostId }) => hostId === id);
   } catch (error) {
     // 읽지 못했다고 로그아웃을 막지는 않는다. 함께 쓰는 컴퓨터에 로그인을 남기고 떠나게 된다.
     return NOT_MINE.has((error as ApiError).code) ? "gone" : "unknown";
