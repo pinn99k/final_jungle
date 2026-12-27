@@ -114,6 +114,18 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-65 겹치는 말에서도 종류를 고르지 않은 상품이 종류를 고른 상품보다 앞에 오지 않는다")
+    void putsKindlessAfterLikelyKind() {
+        Product chosen = fixtures.searchable("쿠션", null, 1_000, 1);
+        Product kindless = named(fixtures.searchable("쿠션", null, 1_000, 1), "폭신한 쿠션");
+        jdbc.sql("UPDATE products SET kind_id = NULL WHERE id = :id")
+                .param("id", kindless.id())
+                .update();
+
+        assertThat(ids(search("소파 쿠션"))).containsSubsequence(chosen.id(), kindless.id());
+    }
+
+    @Test
     @DisplayName("T-66 방송이 없거나, 끝났거나, 품절이거나, 말한 것과 다르면 목록만 준다")
     void noBroadcastToPlay() {
         Product soldOut = fixtures.searchable("침낭", null, 10_000, 0, "두꺼운");
@@ -187,6 +199,118 @@ class SearchTest {
         assertThat(found.path("live").isNull()).isTrue();
         assertThat(ids(found)).containsExactly(bicycle.id());
         assertThat(found.at("/products/0/reason").asText()).isEqualTo("찾는 것과 비슷한 자전거예요.");
+    }
+
+    @Test
+    @DisplayName("T-86 노트북 가방을 찾는 손님에게 노트북용이 아닌 가방 방송을 맞는 방송이라고 틀지 않는다")
+    void playsOnlyWhenFrontWordMatches() {
+        Product plain = fixtures.searchable("캐리어", null, 1_000, 1);
+        fixtures.liveBroadcast(Instant.now(), plain);
+
+        JsonNode similar = search("카메라 캐리어");
+        assertThat(similar.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(similar.path("live").isNull()).isTrue();
+        assertThat(ids(similar)).contains(plain.id());
+
+        Product named = fixtures.searchable("캐리어", null, 1_000, 1);
+        jdbc.sql("UPDATE products SET name = '튼튼한 카메라캐리어' WHERE id = :id")
+                .param("id", named.id())
+                .update();
+        Broadcast broadcast = fixtures.liveBroadcast(Instant.now().minusSeconds(900), named);
+        for (String sentence : List.of("카메라 캐리어", "디지털카메라용 캐리어")) {
+            JsonNode exact = search(sentence);
+            assertThat(exact.path("match").asText()).as(sentence).isEqualTo("EXACT");
+            assertThat(exact.at("/live/broadcastId").asLong())
+                    .as(sentence)
+                    .isEqualTo(broadcast.getId());
+            assertThat(ids(exact).getFirst()).as(sentence).isEqualTo(named.id());
+        }
+        assertThat(search("카메라 캐리어").at("/products/0/reason").asText()).contains("'카메라'도 맞아요.");
+        assertThat(search("카메라 캐리어").at("/products/1/reason").asText()).doesNotContain("카메라");
+        assertThat(search("캐리어").at("/live/product/id").asLong()).isEqualTo(plain.id());
+    }
+
+    @Test
+    @DisplayName("T-86 앞말이 태그에 다른 말과 붙어 있어도 맞고, 넓은 말을 덧붙이면 앞의 종류만 맞다")
+    void findsFrontWordInTagsAndIgnoresWiderWord() {
+        Product plain = fixtures.searchable("파우치", null, 1_000, 1);
+        Broadcast broadcast = fixtures.liveBroadcast(Instant.now(), plain);
+        JsonNode similar = search("태블릿 파우치");
+        assertThat(similar.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(similar.at("/products/0/broadcastId").asLong()).isEqualTo(broadcast.getId());
+
+        Product tagged = fixtures.searchable("파우치", null, 1_000, 1, "태블릿수납");
+        fixtures.liveBroadcast(Instant.now().minusSeconds(900), tagged);
+        assertThat(search("태블릿 파우치").at("/live/product/id").asLong()).isEqualTo(tagged.id());
+
+        Product shoes = fixtures.searchable("장화", null, 1_000, 1);
+        Product sandals = fixtures.searchable("샌들", null, 1_000, 1);
+        fixtures.liveBroadcast(Instant.now(), sandals);
+        JsonNode found = search("장화 신발");
+        assertThat(ids(found)).contains(shoes.id()).doesNotContain(sandals.id());
+        assertThat(found.path("live").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-86 노트북 가방이 있어도 방송하지 않으면, 노트북용이 아닌 가방 방송은 비슷한 것으로만 준다")
+    void keepsOtherProductsSimilar() {
+        Product named = named(fixtures.searchable("우산", null, 1_000, 1), "헤드폰 우산");
+        Product plain = fixtures.searchable("우산", null, 1_000, 1, "방수");
+        fixtures.liveBroadcast(Instant.now(), plain);
+
+        JsonNode found = search("헤드폰 우산");
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(found.path("live").isNull()).isTrue();
+        assertThat(ids(found)).startsWith(named.id(), plain.id());
+        assertThat(found.at("/products/0/similar").asBoolean()).isFalse();
+        assertThat(found.at("/products/1/similar").asBoolean()).isTrue();
+        assertThat(found.at("/products/1/reason").asText()).startsWith("찾는 것과 비슷한");
+
+        JsonNode both = search("방수 헤드폰 우산");
+        assertThat(both.path("match").asText()).as("둘 다 맞는 상품은 없다").isEqualTo("SIMILAR");
+        assertThat(both.at("/products/0/similar").asBoolean()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-86 앞말이 다른 말의 일부로 든 상품은 맞다고 하지 않는다")
+    void ignoresFrontWordInsideAnother() {
+        Product other = named(fixtures.searchable("잠옷", null, 1_000, 1), "스트라이프 티셔츠 잠옷");
+        fixtures.liveBroadcast(Instant.now(), other);
+
+        JsonNode found = search("셔츠 잠옷");
+        assertThat(ids(found)).contains(other.id());
+        assertThat(found.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(found.path("live").isNull()).isTrue();
+        assertThat(found.path("products").toString()).doesNotContain("'셔츠'도");
+
+        named(other, "티셔츠 말고 셔츠 잠옷");
+        assertThat(search("셔츠 잠옷").at("/live/product/id").asLong()).isEqualTo(other.id());
+    }
+
+    @Test
+    @DisplayName("T-86 앞말은 이름의 낱말에서 시작하거나 한 낱말 안에 있어야 한다")
+    void ignoresFrontWordAcrossNameWords() {
+        Product product = fixtures.searchable("앞치마", null, 1_000, 1);
+        named(product, "미니 트위드 앞치마 3pcs");
+        assertThat(search("니트 앞치마").path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(search("컴퓨터 앞치마").path("match").asText()).isEqualTo("SIMILAR");
+        for (String name : List.of("폭신한니트앞치마", "니트 앞치마", "겨울 니트앞치마")) {
+            named(product, name);
+            assertThat(search("니트 앞치마").path("match").asText()).as(name).isEqualTo("EXACT");
+        }
+        named(product, "사무실 PC 앞치마");
+        assertThat(search("컴퓨터 앞치마").path("match").asText()).isEqualTo("EXACT");
+    }
+
+    @Test
+    @DisplayName("T-86 앞말이 둘이면 하나라도 맞는 상품이 앞에 온다")
+    void putsPartlyMatchedFirst() {
+        Product knit = named(fixtures.searchable("옷걸이", null, 1_000, 1), "니트 전용");
+        fixtures.liveBroadcast(Instant.now(), fixtures.searchable("옷걸이", null, 1_000, 1));
+
+        JsonNode found = search("니트 청바지 옷걸이");
+        assertThat(ids(found).getFirst()).isEqualTo(knit.id());
+        assertThat(found.path("match").asText()).isEqualTo("SIMILAR");
     }
 
     @Test
