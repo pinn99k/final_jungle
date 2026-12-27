@@ -58,6 +58,30 @@ class RenamedTagsTest {
     }
 
     @Test
+    @DisplayName("T-125 여러 기업이 써서 이미 사전에 오른 '부모님선물'도 꺼진다")
+    void turnsOffLearnedParentsGift() {
+        migrateTo(BEFORE);
+        jdbc.sql(
+                        """
+                        INSERT INTO before_rename.search_words (word, meaning, value)
+                        VALUES ('부모님선물', 'TAG', '부모님선물')
+                        """)
+                .update();
+
+        migrateTo(RENAME);
+
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        SELECT enabled FROM before_rename.search_words
+                                        WHERE word = '부모님선물'
+                                        """)
+                                .query(Boolean.class)
+                                .list())
+                .containsExactly(false);
+    }
+
+    @Test
     @DisplayName("T-125 옛 이름으로 적거나 찾아도 새 이름으로 읽는다")
     void readsOldNames() {
         assertThat(vocabulary.canonicalTags(List.of("평소용", "하객용", "부모님용", "봄가을용", "커플용")))
