@@ -272,7 +272,7 @@ class SpeechTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((CountedStream.opened, self.backend.checks), (0, 0))
 
     async def test_logs_no_words(self) -> None:
-        """T-126 말한 글자, 표, 키가 로그에 없다. 실패할 때도 같다."""
+        """T-159 말한 글자, 표, 키가 로그에 없다. 실패할 때도 같다."""
         with self.assertLogs(level=logging.INFO) as logs:
             async with self.talking() as socket:
                 for _ in range(30):
