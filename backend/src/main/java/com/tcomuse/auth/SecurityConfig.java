@@ -53,12 +53,18 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/broadcasts/mine")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
                         .requestMatchers(
-                                HttpMethod.GET, "/api/broadcasts/hosts", "/api/products/mine")
+                                HttpMethod.GET,
+                                "/api/broadcasts/hosts",
+                                "/api/products/mine",
+                                "/api/products/choices")
                         .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.POST, "/api/broadcasts", "/api/products")
                         .hasRole(Role.COMPANY.name())
                         // 기업이 직접 진행하는 방송도 있다. 그 방송을 맡은 사람인지는 서비스가 확인한다.
-                        .requestMatchers(HttpMethod.POST, "/api/broadcasts/{id}/current-product")
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/broadcasts/{id}/current-product",
+                                "/api/broadcasts/{id}/current-product/end")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
                         .requestMatchers(
                                 HttpMethod.GET,
@@ -68,7 +74,11 @@ public class SecurityConfig {
                                 "/api/broadcasts/{id}/like",
                                 "/api/broadcasts/{id}/scenes/{productId}",
                                 "/api/broadcasts/{id}/scenes/{productId}/playlist.m3u8",
-                                "/api/products/images/{id}")
+                                "/api/products/images/{id}",
+                                "/api/search")
+                        .permitAll()
+                        // 찾은 결과에서 무엇을 골랐는지 남긴다. 로그인하지 않고 찾은 사람도 보낸다.
+                        .requestMatchers(HttpMethod.POST, "/api/search/{id}/choice")
                         .permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,

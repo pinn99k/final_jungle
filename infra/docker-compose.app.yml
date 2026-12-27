@@ -58,6 +58,8 @@ services:
       RECORDING_CDN_URL: ${RECORDING_CDN_URL:-}
       # 상품 사진을 두는 S3 버킷. 비어 있으면 상품을 올릴 수 없다
       PRODUCT_IMAGE_BUCKET: ${PRODUCT_IMAGE_BUCKET:-}
+      # EC2 2번의 내부 주소(http://10.x.x.x:8000). 비우면 비슷한 말 찾기만 꺼진다
+      AI_ENGINE_URL: ${AI_ENGINE_URL:-}
       APP_CORS_ALLOWED_ORIGIN: ${APP_CORS_ALLOWED_ORIGIN:-}
     ulimits:
       nofile:

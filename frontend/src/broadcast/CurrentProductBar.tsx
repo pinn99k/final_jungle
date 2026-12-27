@@ -12,7 +12,7 @@ export function CurrentProductBar({ product, onOpen }: Props) {
     // 첫 상품을 소개하는 순간 아래의 채팅이 밀리지 않게 같은 높이를 비워 둔다.
     return (
       <p className="flex h-20 items-center bg-dark-panel px-4 text-body-14 text-dark-muted">
-        아직 소개하는 상품이 없어요
+        지금 소개하는 상품이 없어요
       </p>
     );
   }
