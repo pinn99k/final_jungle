@@ -1,13 +1,17 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, type LinkProps } from "react-router";
 
-const BUTTON =
-  "inline-flex min-h-11 items-center justify-center rounded-lg px-4 font-medium disabled:opacity-40 dark:rounded-none dark:focus-visible:outline-2 dark:focus-visible:outline-offset-2 dark:focus-visible:outline-dark-text";
+/** 키보드로 고른 곳에 두르는 테두리. 누르는 것에는 모두 붙인다. */
+export const FOCUS =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 dark:focus-visible:outline-dark-text";
+
+const BUTTON = `inline-flex min-h-11 items-center justify-center px-5 text-body-15 font-bold transition-colors disabled:border-transparent disabled:bg-gray-100 disabled:text-gray-400 dark:disabled:border-transparent dark:disabled:bg-dark-line dark:disabled:text-dark-muted ${FOCUS}`;
 const TONE = {
-  primary: "bg-neutral-900 text-white dark:bg-brand-600",
-  danger: "bg-danger text-white",
+  /** 한 화면에 하나만 쓴다. */
+  primary: "bg-brand-600 text-white hover:bg-brand-600/90",
+  danger: "bg-danger text-white hover:bg-danger/90",
   plain:
-    "border border-neutral-300 bg-white text-neutral-900 dark:border-dark-muted dark:bg-transparent dark:text-dark-text",
+    "border border-gray-900 bg-white text-gray-900 hover:bg-gray-100 dark:border-dark-muted dark:bg-transparent dark:text-dark-text dark:hover:bg-dark-line",
   /** 영상 위에 얹는 버튼. */
   overlay: "border border-dark-muted bg-black/70 text-white",
 };
@@ -26,16 +30,25 @@ export function Button({ tone = "primary", className, ...rest }: ButtonProps) {
   );
 }
 
-export function LinkButton({ to, children }: { to: string; children: string }) {
+type LinkButtonProps = LinkProps & { tone?: keyof typeof TONE };
+
+/** 눌러서 주소가 바뀌면 Button이 아니라 이것을 쓴다. */
+export function LinkButton({
+  tone = "plain",
+  className,
+  ...rest
+}: LinkButtonProps) {
   return (
-    <Link to={to} className={`${BUTTON} ${TONE.plain}`}>
-      {children}
-    </Link>
+    <Link className={`${BUTTON} ${TONE[tone]} ${className ?? ""}`} {...rest} />
   );
 }
 
 export function PageTitle({ children }: { children: ReactNode }) {
-  return <h1 className="mb-4 text-xl font-bold">{children}</h1>;
+  return (
+    <h1 className="mb-6 text-heading-24 font-bold break-keep wrap-anywhere md:text-heading-28">
+      {children}
+    </h1>
+  );
 }
 
 /** 불러오는 중, 비어 있음, 실패를 같은 모양으로 알린다. */
@@ -47,7 +60,7 @@ export function Notice({
   onRetry?: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center gap-3 px-4 py-12 text-center text-neutral-600 dark:text-dark-text">
+    <div className="flex flex-col items-center gap-3 px-4 py-12 text-center text-body-15 text-gray-500 dark:text-dark-text">
       <p>{children}</p>
       {onRetry && (
         <Button tone="plain" onClick={onRetry}>
@@ -67,7 +80,7 @@ export function Todo({
   children: ReactNode;
 }) {
   return (
-    <p className="mb-3 rounded-lg border border-dashed border-neutral-400 p-4 text-sm text-neutral-600 dark:border-dark-line dark:text-dark-muted">
+    <p className="mb-3 border border-dashed border-gray-400 p-4 text-body-14 text-gray-500 dark:border-dark-line dark:text-dark-muted">
       <b className="block">{flow}</b>
       {children}
     </p>

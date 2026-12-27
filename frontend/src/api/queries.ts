@@ -1,12 +1,22 @@
-import { QueryClient, queryOptions } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  QueryClient,
+  queryOptions,
+} from "@tanstack/react-query";
 import {
   fetchBroadcast,
+  fetchBroadcastReport,
   fetchHosts,
   fetchLiveBroadcasts,
   fetchMyBroadcasts,
 } from "./broadcasts";
 import type { ApiError } from "./client";
-import { fetchMyProducts, fetchProductChoices } from "./products";
+import {
+  fetchMyProducts,
+  fetchProduct,
+  fetchProductChoices,
+  fetchProducts,
+} from "./products";
 import { searchBySentence } from "./search";
 import { fetchLikes } from "./likes";
 
@@ -48,6 +58,14 @@ export const likesQuery = (broadcastId: number) =>
     },
   });
 
+export const broadcastReportQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["broadcastReport", id],
+    queryFn: () => fetchBroadcastReport(id),
+    // 다시 열 때 서버에서 권한과 최신 주문을 확인한다.
+    gcTime: 0,
+  });
+
 export const liveBroadcastsQuery = queryOptions({
   queryKey: ["liveBroadcasts"],
   queryFn: fetchLiveBroadcasts,
@@ -79,4 +97,19 @@ export const searchQuery = (sentence: string) =>
     queryFn: () => searchBySentence(sentence),
     // 방송을 보고 돌아왔을 때 보던 결과가 바뀌지 않게 한다. 끝난 방송은 화면이 따로 내린다.
     staleTime: 60_000,
+  });
+
+export const productsQuery = infiniteQueryOptions({
+  queryKey: ["products"],
+  queryFn: ({ pageParam }) => fetchProducts(pageParam),
+  initialPageParam: null as number | null,
+  getNextPageParam: ({ nextBefore }) => nextBefore,
+  // 상세를 보고 돌아왔을 때 펼쳐 둔 묶음을 모두 다시 읽지 않게 한다.
+  staleTime: 60_000,
+});
+
+export const productQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["product", id],
+    queryFn: () => fetchProduct(id),
   });

@@ -123,6 +123,26 @@ class SimilarKindsTest {
     }
 
     @Test
+    @DisplayName("T-68 비슷한 종류에 색이나 가격이 맞는 것이 없으면 그 종류를 목록으로만 준다")
+    void relaxesSimilarKind() {
+        Product umbrella = fixtures.searchable("우산", "흰색", 300_000, 1);
+        fixtures.liveBroadcast(java.time.Instant.now(), umbrella);
+
+        SearchResponse found = service.search("검은색 비가리개 10만원 이하");
+
+        assertThat(found.match()).isEqualTo(Match.SIMILAR);
+        assertThat(found.live()).isNull();
+        assertThat(found.products()).extracting(SearchResponse.Product::id).contains(umbrella.id());
+
+        SearchResponse excluded = service.search("흰색 말고 검은색 비가리개 10만원 이하");
+        assertThat(excluded.live()).isNull();
+        assertThat(excluded.products())
+                .as("빼 달라고 한 색")
+                .extracting(SearchResponse.Product::id)
+                .doesNotContain(umbrella.id());
+    }
+
+    @Test
     @DisplayName("T-68 종류의 일부와 비슷하면 그것을 파는 방송만 튼다")
     void playsOnlySimilarNarrowKind() {
         Product pillow = fixtures.searchable("베개", null, 10_000, 1);
@@ -172,6 +192,14 @@ class SimilarKindsTest {
         modelWhileFilling = "fake-4";
         similarKinds.fillAndLoad();
         assertThat(asked).as("모델 이름 묻기와 첫 묶음").hasSize(2);
+    }
+
+    @Test
+    @DisplayName("T-69 ai-engine 주소의 끝에 '/'가 있어도 부른다")
+    void acceptsTrailingSlash() {
+        String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
+
+        assertThat(new AiEngine(url).embedForSearch("우산").vectors()).hasSize(1);
     }
 
     @Test

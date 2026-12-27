@@ -1,6 +1,7 @@
 import { useSearchParams } from "react-router";
 import { LONGEST_SENTENCE } from "../api/search";
 import { LiveBroadcasts } from "../broadcast/LiveBroadcasts";
+import { ProductList } from "../products/ProductList";
 import { SearchBox } from "../search/SearchBox";
 import { SearchResults } from "../search/SearchResults";
 
@@ -15,7 +16,10 @@ export function HomePage() {
       {sentence ? (
         <SearchResults key={sentence} sentence={sentence} />
       ) : (
-        <LiveBroadcasts />
+        <>
+          <LiveBroadcasts />
+          <ProductList />
+        </>
       )}
     </>
   );

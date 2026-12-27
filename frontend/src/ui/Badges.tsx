@@ -1,0 +1,21 @@
+const BADGE = "rounded-xs px-2 text-caption-12 leading-5.5 font-bold";
+
+/** 방송 중, 품절 배지. 둘 다 아니면 자리를 차지하지 않는다. */
+export function Badges({
+  onAir,
+  soldOut,
+}: {
+  onAir?: boolean;
+  soldOut?: boolean;
+}) {
+  return (
+    <span className="flex flex-wrap gap-1 empty:hidden">
+      {onAir && (
+        <span className={`${BADGE} bg-signal text-white`}>방송 중</span>
+      )}
+      {soldOut && (
+        <span className={`${BADGE} bg-danger-soft text-danger`}>품절</span>
+      )}
+    </span>
+  );
+}

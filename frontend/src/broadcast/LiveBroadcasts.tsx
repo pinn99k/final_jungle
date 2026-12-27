@@ -3,7 +3,8 @@ import { Link } from "react-router";
 import type { LiveBroadcast } from "../api/broadcasts";
 import { liveBroadcastsQuery } from "../api/queries";
 import { won } from "../ui/format";
-import { Notice } from "../ui/parts";
+import { Badges } from "../ui/Badges";
+import { FOCUS, Notice } from "../ui/parts";
 
 const REFRESH_MS = 10_000;
 
@@ -23,11 +24,11 @@ export function LiveBroadcasts() {
 
   return (
     <section aria-labelledby="live-broadcasts">
-      <h2 id="live-broadcasts" className="mb-3 text-lg font-bold">
+      <h2 id="live-broadcasts" className="mb-6 text-heading-24 font-bold">
         방송 중
       </h2>
       {broadcasts && error && (
-        <p role="status" className="mb-3 text-sm text-amber-700">
+        <p role="status" className="mb-4 text-body-14 text-warning">
           새로 불러오지 못했어요. 잠시 뒤 다시 해 볼게요
         </p>
       )}
@@ -46,7 +47,7 @@ function List({ broadcasts }: { broadcasts?: LiveBroadcast[] }) {
     return <Notice>지금 방송 중인 방송이 없어요.</Notice>;
   }
   return (
-    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
       {broadcasts.map((broadcast) => (
         <li key={broadcast.id}>
           <Card broadcast={broadcast} />
@@ -61,23 +62,27 @@ function Card({ broadcast }: { broadcast: LiveBroadcast }) {
   return (
     <Link
       to={`/broadcasts/${id}`}
-      className="flex h-full gap-3 rounded-lg border border-neutral-200 bg-white p-3"
+      className={`block h-full border border-gray-200 bg-white hover:bg-gray-100 ${FOCUS}`}
     >
-      {product && (
-        <img
-          src={product.imageUrl}
-          alt=""
-          className="size-24 shrink-0 rounded-md bg-neutral-100 object-cover"
-        />
-      )}
-      <span className="min-w-0 wrap-anywhere">
-        <b className="block">{title}</b>
-        <span className="block text-sm text-neutral-600">{hostNickname}</span>
+      {/* 방송 대표 사진이 아직 없어 상품 사진을 자르지 않고 넣는다. 상품이 없어도 카드 높이가 같게 자리를 둔다. */}
+      <span className="block aspect-video bg-gray-100">
         {product && (
-          <>
-            <span className="mt-2 block text-sm">{product.name}</span>
-            <b className="block">{won(product.price)}</b>
-          </>
+          <img
+            src={product.imageUrl}
+            alt=""
+            className="size-full object-contain"
+          />
+        )}
+      </span>
+      <span className="block p-4 wrap-anywhere">
+        <Badges onAir />
+        <b className="mt-2 line-clamp-2 text-title-16">{title}</b>
+        <span className="block text-body-14 text-gray-500">{hostNickname}</span>
+        {product && (
+          <span className="mt-3 flex items-baseline gap-2 text-body-15">
+            <span className="min-w-0 truncate">{product.name}</span>
+            <b className="shrink-0 tabular-nums">{won(product.price)}</b>
+          </span>
         )}
       </span>
     </Link>

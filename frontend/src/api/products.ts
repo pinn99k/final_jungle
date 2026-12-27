@@ -1,5 +1,42 @@
 import { get, postFiles } from "./client";
 
+/** 누구나 둘러보는 목록의 상품 하나. */
+export type ProductSummary = {
+  id: number;
+  name: string;
+  imageUrl: string;
+  price: number;
+  /** 상품을 파는 기업. */
+  companyNickname: string;
+  soldOut: boolean;
+  /** 이 상품이 나오는 방송 중인 방송. 없으면 null. */
+  broadcastId: number | null;
+};
+
+/** nextBefore는 이어서 읽을 때 보낼 번호. 더 없으면 null. */
+export type ProductPage = {
+  products: ProductSummary[];
+  nextBefore: number | null;
+};
+
+/** 최근에 올린 상품부터. before를 주면 그 번호보다 먼저 올린 것부터 온다. */
+export const fetchProducts = (before: number | null) =>
+  get<ProductPage>(
+    before === null ? "/products" : `/products?before=${before}`,
+  );
+
+/** 상품 상세. 소재, 세탁 방법, 사이즈표는 기업이 적지 않았으면 null. */
+export type ProductDetail = Omit<ProductSummary, "broadcastId"> & {
+  material: string | null;
+  care: string | null;
+  sizeGuide: string | null;
+  /** 이 상품이 나오는 방송 중인 방송. */
+  broadcasts: { id: number; title: string; hostNickname: string }[];
+};
+
+export const fetchProduct = (id: number) =>
+  get<ProductDetail>(`/products/${id}`);
+
 /** 내가 올린 상품 하나. */
 export type MyProduct = {
   id: number;
