@@ -1,4 +1,10 @@
-import { type FC, type FormEvent, useLayoutEffect, useRef } from "react";
+import {
+  type FC,
+  type FormEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { Link } from "react-router";
 import type { Broadcast } from "../api/broadcasts";
 import { useFromHere } from "../auth/useFromHere";
@@ -47,6 +53,17 @@ export const ChatArea: FC<Props> = ({
     const box = list.current;
     if (box && following.current) box.scrollTop = box.scrollHeight;
   }, [chats]);
+
+  // 휴대폰을 눕히거나 자판이 올라와 목록이 줄어도 보던 마지막 글이 가려지지 않게 한다.
+  useEffect(() => {
+    const box = list.current;
+    if (!box) return;
+    const observer = new ResizeObserver(() => {
+      if (following.current) box.scrollTop = box.scrollHeight;
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
 
   const onScroll = () => {
     const box = list.current;
