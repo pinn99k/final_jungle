@@ -65,7 +65,7 @@ export function SearchBox({ sentence }: { sentence: string }) {
       {!sentence && (
         <ul
           aria-label="이렇게 찾아보세요"
-          className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0"
+          className="-mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:-m-1 md:p-1"
         >
           {EXAMPLES.map((example) => (
             <li key={example} className="shrink-0">

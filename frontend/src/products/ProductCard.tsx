@@ -31,7 +31,7 @@ export function ProductCard({
           src={imageUrl}
           alt=""
           loading="lazy"
-          className={`aspect-square w-full object-cover transition-transform duration-200 group-hover:scale-103 motion-reduce:transform-none ${soldOut ? "opacity-45" : ""}`}
+          className={`aspect-square w-full object-cover transition-transform duration-200 motion-safe:group-hover:scale-103 ${soldOut ? "opacity-45" : ""}`}
         />
         <span className="absolute top-2 left-2">
           <Badges onAir={onAir} soldOut={soldOut} />
