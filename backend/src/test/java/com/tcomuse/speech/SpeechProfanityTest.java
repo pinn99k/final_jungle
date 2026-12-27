@@ -109,6 +109,38 @@ class SpeechProfanityTest {
         }
     }
 
+    @ParameterizedTest(name = "T-176 붙여 적은 판매 말이다: {0}")
+    @ValueSource(
+            strings = {
+                "꽃병 신상품은 세 가지예요",
+                "소주 두 병 신선하게 보내 드려요",
+                "간장 한 병 신제품으로 바꿔 드려요",
+                "보온병 신규 색상 들어왔어요",
+                "이 병 신상이라 인기예요",
+                "젖병 신생아부터 쓰세요",
+                "향수 세 병 신부 선물이에요",
+                "세럼 두 병 신인 배우가 써요",
+                "오늘 두 시 발송분까지 담아 드려요",
+                "다섯 시 발열 조끼 방송 있어요",
+                "열 시 발샴푸 방송해요",
+                "아 이 시 발표 언제예요",
+                "지민 씨 발볼이 넓으시죠",
+                "지민 씨 발이 편하대요",
+                "지민 씨 발에 딱 맞아요",
+                "포도 씨 발아율이 높아요",
+                "반지 세 개 새끼손가락용이에요",
+                "키링 네 개 새끼토끼예요",
+                "양말 다섯 쌍 놓치지 마세요",
+                "장갑 두 쌍 년중 특가예요",
+                "사이즈 엠 창고에 남았어요"
+            })
+    void ignoresJoinedSalesWords(String said) {
+        for (int i = said.indexOf(' '); i >= 0; i = said.indexOf(' ', i + 1)) {
+            String joined = said.substring(0, i) + said.substring(i + 1);
+            assertThat(profanity.find("", joined)).as(joined).isEmpty();
+        }
+    }
+
     @ParameterizedTest(name = "T-176 채팅에서만 막는 말이다: {0}")
     @ValueSource(strings = {"존나 비싸네", "지랄 말고", "이 또라이야", "뒤져라 진짜", "등신 같네", "짱깨 물건", "미친놈인가"})
     void ignoresWordsBlockedOnlyInChat(String said) {
@@ -125,7 +157,11 @@ class SpeechProfanityTest {
                         "진짜 " + word + "이네",
                         "아" + word,
                         "야" + word,
-                        "이" + word)) {
+                        "이" + word,
+                        word + "아",
+                        word + "진짜",
+                        "네 " + word + "들아",
+                        "꽃병 " + word + "같은")) {
             assertThat(profanity.find("", said)).as(said).isPresent();
         }
     }
