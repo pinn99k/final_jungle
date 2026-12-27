@@ -10,7 +10,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class ViewingService {
@@ -18,8 +18,14 @@ class ViewingService {
     private final BroadcastRepository broadcasts;
     private final BroadcastEventStore events;
     private final JdbcClient jdbc;
+    private final TransactionTemplate transaction;
 
-    ViewingService(BroadcastRepository broadcasts, BroadcastEventStore events, JdbcClient jdbc) {
+    ViewingService(
+            BroadcastRepository broadcasts,
+            BroadcastEventStore events,
+            JdbcClient jdbc,
+            TransactionTemplate transaction) {
+        this.transaction = transaction;
         this.broadcasts = broadcasts;
         this.events = events;
         this.jdbc = jdbc;
@@ -27,9 +33,43 @@ class ViewingService {
 
     private record Interval(long id, Instant lastSeen, boolean closed) {}
 
-    @Transactional
     public void signal(long id, UUID visitor, UUID playback, boolean watching) {
-        // 종료와 마지막 신호의 순서가 바뀌면 이미 끝난 리포트의 숫자가 달라진다.
+        if (watching && refresh(id, visitor, playback)) return;
+
+        // 공유 잠금을 먼저 해제한다. 여러 요청이 동시에 쓰기 잠금으로 바꾸면 서로 기다릴 수 있다.
+        transaction.executeWithoutResult(status -> changeInterval(id, visitor, playback, watching));
+    }
+
+    private boolean refresh(long id, UUID visitor, UUID playback) {
+        Instant now = Instant.now();
+        // 한 문장에서 방송을 공유 잠금으로 확인하고 해당 재생만 갱신한다.
+        // 다른 시청자의 갱신은 허용하지만 방송 종료나 퇴장과는 순서를 지킨다.
+        return jdbc.sql(
+                                """
+                                UPDATE viewing_intervals v
+                                SET last_seen_at = greatest(v.last_seen_at, :now)
+                                WHERE v.id = (
+                                    SELECT id FROM viewing_intervals
+                                    WHERE broadcast_id = :id AND visitor_id = :visitor AND playback_id = :playback
+                                    ORDER BY id DESC LIMIT 1
+                                )
+                                AND v.left_at IS NULL AND v.last_seen_at >= :since
+                                AND EXISTS (
+                                    SELECT 1 FROM broadcasts b
+                                    WHERE b.id = v.broadcast_id AND b.status = 'LIVE' FOR SHARE
+                                )
+                                """)
+                        .param("id", id)
+                        .param("visitor", visitor)
+                        .param("playback", playback)
+                        .param("now", Timestamp.from(now))
+                        .param("since", Timestamp.from(now.minus(GRACE)))
+                        .update()
+                == 1;
+    }
+
+    private void changeInterval(long id, UUID visitor, UUID playback, boolean watching) {
+        // 입장·퇴장·만료 처리는 방송을 잠근 뒤 최신 구간을 다시 읽는다.
         Broadcast broadcast =
                 broadcasts
                         .findWithLockById(id)
