@@ -1,4 +1,4 @@
-import { get, postFiles } from "./client";
+import { get, post, postFiles } from "./client";
 
 /** 누구나 둘러보는 목록의 상품 하나. */
 export type ProductSummary = {
@@ -69,6 +69,25 @@ export type ProductChoices = {
 
 export const fetchProductChoices = () =>
   get<ProductChoices>("/products/choices");
+
+/** 태그를 추천받으려고 보내는, 지금까지 적은 것. */
+export type ProductText = Pick<
+  NewProduct,
+  "name" | "material" | "sizeGuide" | "kindId" | "tags"
+>;
+
+/** evidence는 상품 글에서 근거가 된 부분. 근거 없이 짐작한 것이면 null이다. */
+export type TagSuggestion = { tag: string; evidence: string | null };
+
+export type TagSuggestions = {
+  tags: TagSuggestion[];
+  /** 이름이 고른 종류와 다르게 읽힐 때 그 종류. */
+  kindInName: string | null;
+};
+
+/** 저장하는 것이 없어 몇 번 불러도 된다. */
+export const suggestTags = (product: ProductText) =>
+  post<TagSuggestions>("/products/tag-suggestions", product);
 
 /** image는 1MB가 넘지 않는 JPEG이다. */
 export function addProduct(product: NewProduct, image: Blob) {
