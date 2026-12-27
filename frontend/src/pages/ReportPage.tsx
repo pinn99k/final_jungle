@@ -16,13 +16,7 @@ const END_REASON: Record<EndReason, string> = {
   TIME_LIMIT: "최대 방송 시간 초과",
 };
 
-const MISSING_METRICS = [
-  "동시 시청자 최고점",
-  "상품 누름",
-  "장면 보기",
-  "AI 답변",
-  "위험 발언",
-];
+const MISSING_METRICS = ["상품 누름", "장면 보기", "AI 답변", "위험 발언"];
 
 function describe(entry: ReportEntry, reason: EndReason) {
   switch (entry.type) {
@@ -149,6 +143,14 @@ export function ReportPage({ id }: { id: number }) {
           </div>
         ))}
       </dl>
+      <p className="mt-3 flex flex-wrap justify-between gap-2 text-body-15">
+        동시 시청자 최고점
+        <strong className="tabular-nums">
+          {report.peak
+            ? `${report.peak.count.toLocaleString("ko-KR")}명 · ${elapsed(report.peak.offsetMs)}`
+            : "기록 없음"}
+        </strong>
+      </p>
       <Timeline report={report} />
       <h2 className="mt-8 mb-3 text-heading-20 font-bold">추가 지표</h2>
       <dl className="divide-y divide-gray-200 border-y border-gray-200 text-body-14">

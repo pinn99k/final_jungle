@@ -45,6 +45,7 @@ export function VideoArea({
       {scene ? (
         <>
           <LivePlayer
+            broadcastId={broadcast.status === "LIVE" ? broadcast.id : undefined}
             key={scene.url}
             url={scene.url}
             muted={muted}
@@ -68,6 +69,7 @@ export function VideoArea({
         </>
       ) : broadcast.playbackUrl ? (
         <LivePlayer
+          broadcastId={broadcast.status === "LIVE" ? broadcast.id : undefined}
           key={broadcast.playbackUrl}
           url={broadcast.playbackUrl}
           muted={muted}

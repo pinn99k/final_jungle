@@ -5,6 +5,7 @@ import com.tcomuse.global.response.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,18 +24,21 @@ class BroadcastController {
     private final BroadcastVideoService videoService;
     private final BookingService bookingService;
     private final BroadcastReportService reports;
+    private final ViewingService viewing;
 
     BroadcastController(
             BroadcastService service,
             BroadcastHostService hostService,
             BroadcastVideoService videoService,
             BookingService bookingService,
-            BroadcastReportService reports) {
+            BroadcastReportService reports,
+            ViewingService viewing) {
         this.service = service;
         this.hostService = hostService;
         this.videoService = videoService;
         this.bookingService = bookingService;
         this.reports = reports;
+        this.viewing = viewing;
     }
 
     @GetMapping
@@ -85,6 +89,14 @@ class BroadcastController {
     @PostMapping("/{id}/end")
     ApiResponse<BroadcastHostService.Ended> end(@PathVariable long id, CurrentMember me) {
         return ApiResponse.ok(hostService.end(id, me.id()));
+    }
+
+    record Signal(@NotNull UUID visitorId, @NotNull UUID playbackId, @NotNull Boolean watching) {}
+
+    @PostMapping("/{id}/entries")
+    ApiResponse<Void> signal(@PathVariable long id, @Valid @RequestBody Signal signal) {
+        viewing.signal(id, signal.visitorId(), signal.playbackId(), signal.watching());
+        return ApiResponse.ok();
     }
 
     @GetMapping("/{id}/report")
