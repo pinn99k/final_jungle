@@ -61,7 +61,8 @@ class ChatService {
             events.chatBlocked(broadcast, memberId, now);
             throw new BusinessException(ErrorCode.PROFANITY);
         }
-        boolean isNew = chats.add(broadcastId, memberId, clientId, text, now, broadcast.offsetMsAt(now));
+        boolean isNew =
+                chats.add(broadcastId, memberId, clientId, text, now, broadcast.offsetMsAt(now));
         // 다른 방송에 쓴 글의 번호로 오면 저장되지 않고, 이 방송에서도 찾지 못한다.
         return chats.find(broadcastId, memberId, clientId)
                 .map(chat -> new Written(chat, isNew))

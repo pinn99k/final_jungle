@@ -26,19 +26,19 @@ class ChatStore {
             Instant at,
             long offsetMs) {
         return jdbc.sql(
-                        """
-                        INSERT INTO chat_messages
-                            (broadcast_id, member_id, client_id, body, sent_at, offset_ms)
-                        VALUES (:broadcastId, :memberId, :clientId, :body, :at, :offsetMs)
-                        ON CONFLICT (member_id, client_id) DO NOTHING
-                        """)
-                .param("broadcastId", broadcastId)
-                .param("memberId", memberId)
-                .param("clientId", clientId)
-                .param("body", body)
-                .param("at", Timestamp.from(at))
-                .param("offsetMs", offsetMs)
-                .update()
+                                """
+                                INSERT INTO chat_messages
+                                    (broadcast_id, member_id, client_id, body, sent_at, offset_ms)
+                                VALUES (:broadcastId, :memberId, :clientId, :body, :at, :offsetMs)
+                                ON CONFLICT (member_id, client_id) DO NOTHING
+                                """)
+                        .param("broadcastId", broadcastId)
+                        .param("memberId", memberId)
+                        .param("clientId", clientId)
+                        .param("body", body)
+                        .param("at", Timestamp.from(at))
+                        .param("offsetMs", offsetMs)
+                        .update()
                 > 0;
     }
 

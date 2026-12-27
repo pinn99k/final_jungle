@@ -48,15 +48,19 @@ export function openRealtime(
         // 개인 소식은 내가 연 모든 창에 온다. 다른 방송의 것은 그 방송을 연 창이 쓴다.
         if (news.broadcastId === broadcastId) onNews(news);
       };
+      const destinations = [`/sub/broadcasts/${broadcastId}`];
       // 서버가 로그인한 사람으로 볼 때만 이름을 준다. 비로그인이 개인 소식을 들으려 하면 연결이 끊긴다.
-      if (headers["user-name"]) {
-        client.subscribe("/user/queue/notices", receive);
+      if (headers["user-name"]) destinations.push("/user/queue/notices");
+      // 서버는 두 요청을 나란히 처리한다. 둘 다 시작됐다는 답을 받아야 듣기가 시작된 것이다.
+      let waiting = destinations.length;
+      for (const destination of destinations) {
+        const receipt = crypto.randomUUID();
+        client.watchForReceipt(receipt, () => {
+          waiting -= 1;
+          if (waiting === 0 && !closed) onListening();
+        });
+        client.subscribe(destination, receive, { receipt });
       }
-      const receipt = crypto.randomUUID();
-      client.watchForReceipt(receipt, () => {
-        if (!closed) onListening();
-      });
-      client.subscribe(`/sub/broadcasts/${broadcastId}`, receive, { receipt });
       onChange("open");
     },
     onWebSocketClose: () => {
