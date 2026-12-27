@@ -3,6 +3,7 @@ package com.tcomuse.broadcast;
 import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -12,7 +13,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 class BroadcastReportService {
 
-    record Report(Long visitorCount, long orderCount, long salesAmount, EndReason endReason) {}
+    record Report(
+            Long visitorCount,
+            long orderCount,
+            long salesAmount,
+            EndReason endReason,
+            List<Entry> timeline) {}
+
+    record Entry(long offsetMs, String type, String productName, Integer amount) {}
 
     private final BroadcastRepository broadcasts;
     private final JdbcClient jdbc;
@@ -37,21 +45,50 @@ class BroadcastReportService {
             throw new BusinessException(ErrorCode.INVALID_STATE, "방송이 끝나면 리포트를 볼 수 있어요.");
         }
 
-        // 입장과 주문을 조인하면 서로의 건수만큼 중복된다. 입장 기록이 없으면 실제 인원을 알 수 없다.
+        // 조회 도중 주문이 들어와도 숫자와 목록이 일치하도록 같은 결과에서 센다.
+        List<Entry> timeline = timeline(id);
+        long visitors = 0;
+        long orders = 0;
+        long sales = 0;
+        for (Entry entry : timeline) {
+            switch (entry.type()) {
+                case "ENTERED" -> visitors++;
+                case "PURCHASED" -> {
+                    orders++;
+                    sales += entry.amount();
+                }
+            }
+        }
+        return new Report(
+                visitors == 0 ? null : visitors, orders, sales, broadcast.getEndReason(), timeline);
+    }
+
+    private List<Entry> timeline(long id) {
+        // 주문에 담긴 상품이 여럿이어도 한 주문의 금액은 한 번만 나온다.
         return jdbc.sql(
                         """
-                        SELECT (SELECT NULLIF(count(*), 0) FROM broadcast_events
-                                WHERE broadcast_id = :id AND type = 'ENTERED') AS visitors,
-                               count(*) AS orders, coalesce(sum(total_amount), 0) AS sales
-                        FROM orders WHERE broadcast_id = :id
+                        SELECT e.offset_ms, e.type, p.name AS product_name, NULL AS amount,
+                               CASE e.type WHEN 'STARTED' THEN 0 WHEN 'ENDED' THEN 3 ELSE 1 END AS priority,
+                               e.id
+                        FROM broadcast_events e
+                        LEFT JOIN products p ON p.id = e.product_id
+                        WHERE e.broadcast_id = :id
+                          AND e.type IN ('STARTED', 'ENTERED', 'PRODUCT_CHANGED', 'CHAT_BLOCKED', 'ENDED')
+                        UNION ALL
+                        SELECT o.offset_ms, 'PURCHASED',
+                               (SELECT string_agg(DISTINCT i.product_name, ', ' ORDER BY i.product_name)
+                                FROM order_items i WHERE i.order_id = o.id),
+                               o.total_amount, 2, o.id
+                        FROM orders o WHERE o.broadcast_id = :id
+                        ORDER BY offset_ms, priority, id
                         """)
                 .param("id", id)
                 .query((rs, row) ->
-                        new Report(
-                                rs.getObject("visitors", Long.class),
-                                rs.getLong("orders"),
-                                rs.getLong("sales"),
-                                broadcast.getEndReason()))
-                .single();
+                        new Entry(
+                                rs.getLong("offset_ms"),
+                                rs.getString("type"),
+                                rs.getString("product_name"),
+                                rs.getObject("amount", Integer.class)))
+                .list();
     }
 }
