@@ -124,6 +124,23 @@ class SceneTest {
     }
 
     @Test
+    @DisplayName("T-92 설명을 끝냈으면 다음 상품을 소개하기 전이어도 장면이 거기서 끝난다")
+    void stopsWhereFinished() throws Exception {
+        show(coat, 1100);
+        events.productCleared(broadcast, startedAt.plusSeconds(1130));
+
+        List<String> pieces =
+                fetch(scene(coat).data().path("url").asText())
+                        .body()
+                        .lines()
+                        .filter(line -> line.startsWith("https://"))
+                        .toList();
+
+        assertThat(pieces).hasSize(15);
+        assertThat(pieces.getLast()).endsWith("/564.ts");
+    }
+
+    @Test
     @DisplayName("T-57 소개하지 않은 상품과 아직 녹화되지 않은 장면은 까닭을 알리고 열지 않는다")
     void tellsWhyNot() {
         assertThat(scene(coat).errorCode()).isEqualTo("NOT_INTRODUCED");

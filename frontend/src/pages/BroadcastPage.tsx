@@ -87,9 +87,12 @@ export function BroadcastPage({ id }: { id: number }) {
         />
         {isLive && (
           <CurrentProductBar
-            product={broadcast.products.find(
-              ({ id }) => id === current?.productId,
-            )}
+            // 설명을 끝냈으면 지금 소개하는 상품이 아니다.
+            product={
+              current?.endedMs === null
+                ? broadcast.products.find(({ id }) => id === current.productId)
+                : undefined
+            }
             onOpen={() => setChosenTab("products")}
           />
         )}

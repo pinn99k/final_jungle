@@ -1,6 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { introduceProduct } from "../api/broadcasts";
+import {
+  type CurrentProduct,
+  finishProduct,
+  introduceProduct,
+} from "../api/broadcasts";
 import type { ApiError } from "../api/client";
 import { broadcastQuery } from "../api/queries";
 import { elapsed } from "../ui/format";
@@ -8,7 +12,7 @@ import { Button, Notice } from "../ui/parts";
 
 type Props = { id: number; live: boolean };
 
-/** 쇼호스트가 소개할 상품을 보고 다음으로 넘기는 자리. 넘긴 때가 그 상품의 설명 장면이 시작하는 곳이 된다. */
+/** 쇼호스트가 소개할 상품을 보고 다음으로 넘기거나 설명을 끝내는 자리. 누른 때가 설명 장면이 시작하고 끝나는 곳이 된다. */
 export function HostProducts({ id, live }: Props) {
   const queries = useQueryClient();
   const query = broadcastQuery(id);
@@ -38,10 +42,10 @@ export function HostProducts({ id, live }: Props) {
   const next =
     products[products.findIndex(({ id }) => id === current?.productId) + 1];
 
-  const introduce = (productId: number) => {
+  const change = (request: Promise<CurrentProduct>) => {
     setBusy(true);
     setError(undefined);
-    introduceProduct(id, productId)
+    request
       .then(
         (changed) =>
           queries.setQueryData(
@@ -62,7 +66,7 @@ export function HostProducts({ id, live }: Props) {
         <Button
           className="mb-2 w-full py-2 wrap-anywhere"
           disabled={busy || !next}
-          onClick={() => next && introduce(next.id)}
+          onClick={() => next && change(introduceProduct(id, next.id))}
         >
           {next ? `다음 상품: ${next.name}` : "마지막 상품이에요"}
         </Button>
@@ -78,7 +82,8 @@ export function HostProducts({ id, live }: Props) {
       )}
       <ol className="grid gap-2">
         {products.map((product, index) => {
-          const isCurrent = product.id === current?.productId;
+          const shown = product.id === current?.productId ? current : null;
+          const isCurrent = shown?.endedMs === null;
           return (
             <li
               key={product.id}
@@ -95,17 +100,33 @@ export function HostProducts({ id, live }: Props) {
                 {product.name}
                 {isCurrent && (
                   <b className="block text-body-14 text-brand-400">
-                    소개 중 · {elapsed(current.offsetMs)}부터
+                    소개 중 · {elapsed(shown.offsetMs)}부터
                   </b>
                 )}
+                {shown && shown.endedMs !== null && (
+                  <span className="block text-body-14 text-dark-muted">
+                    설명 끝 · {elapsed(shown.offsetMs)}부터{" "}
+                    {elapsed(shown.endedMs)}까지
+                  </span>
+                )}
               </span>
+              {live && isCurrent && (
+                <Button
+                  tone="plain"
+                  className="shrink-0"
+                  disabled={busy}
+                  onClick={() => change(finishProduct(id))}
+                >
+                  설명 끝내기
+                </Button>
+              )}
               {live && !isCurrent && (
                 <Button
                   tone="plain"
                   className="shrink-0"
                   aria-label={`${product.name} 소개하기`}
                   disabled={busy}
-                  onClick={() => introduce(product.id)}
+                  onClick={() => change(introduceProduct(id, product.id))}
                 >
                   소개하기
                 </Button>

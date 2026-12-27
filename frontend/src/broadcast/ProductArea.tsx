@@ -30,9 +30,11 @@ export function ProductArea({
   scene,
   onOpenScene,
 }: Props) {
-  // 끝난 방송에는 '지금' 소개하는 상품이 없다.
+  // 끝난 방송이거나 설명을 끝냈으면 '지금' 소개하는 상품이 없다.
   const currentId =
-    broadcast.status === "LIVE" ? current?.productId : undefined;
+    broadcast.status === "LIVE" && current?.endedMs === null
+      ? current.productId
+      : undefined;
   const place = (product: BroadcastProduct) => {
     if (product.id === currentId) return 0;
     return isSoldOut(product) ? 2 : 1;
@@ -109,7 +111,7 @@ function Item({ product, seller, isCurrent, children }: ItemProps) {
         </div>
       </div>
       {children}
-      {/* 소개가 시작되면 펴지고, 다음 상품으로 넘어가면 접힌다. */}
+      {/* 소개가 시작되면 펴지고, 다음 상품으로 넘어가거나 설명을 끝내면 접힌다. */}
       <details open={isCurrent}>
         <summary className="flex min-h-11 cursor-pointer items-center text-body-14 underline">
           상품 정보
