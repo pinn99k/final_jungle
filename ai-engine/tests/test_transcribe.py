@@ -30,7 +30,7 @@ def result(words: str, stable: int = 0, partial: bool = True, id: str = "1") -> 
 
 class LinesTest(unittest.TestCase):
     def test_waits_until_words_settle(self) -> None:
-        """T-120 바뀔 수 있는 글자는 보내지 않고, 정해진 글자를 한 번만 보낸다."""
+        """T-160 바뀔 수 있는 글자는 보내지 않고, 정해진 글자를 한 번만 보낸다."""
         lines = Lines()
         self.assertEqual(lines.update(result("안녕 하세")), [])
         self.assertEqual(
@@ -44,7 +44,7 @@ class LinesTest(unittest.TestCase):
         )
 
     def test_long_talk_is_cut_at_three_seconds(self) -> None:
-        """T-120 쉬지 않고 말해도 3초가 지나면 정해진 데까지 보낸다."""
+        """T-160 쉬지 않고 말해도 3초가 지나면 정해진 데까지 보낸다."""
         lines = Lines()
         lines.update(result("이 옷은 정말 가벼", stable=3))
         self.assertEqual(lines.tick(2.9), [])
@@ -87,14 +87,14 @@ class TranscribeTest(unittest.IsolatedAsyncioTestCase):
             await stream.close()
 
     async def test_stream(self) -> None:
-        """T-120 받아쓰기 서버와 정한 형식으로 주고받는다."""
+        """T-160 받아쓰기 서버와 정한 형식으로 주고받는다."""
         body = json.dumps({"Transcript": {"Results": [result("안녕")]}}).encode()
         answer = event(body, b":event-type", b"TranscriptEvent")
         self.assertEqual([each async for each in self.talk(answer)], [result("안녕")])
         self.assertEqual(self.heard[1], b"\1\2")
 
     async def test_stream_failure(self) -> None:
-        """T-124 받아쓰기 서버가 실패를 알리면 끊긴 것으로 다루고, 종류만 로그에 남긴다."""
+        """T-164 받아쓰기 서버가 실패를 알리면 끊긴 것으로 다루고, 종류만 로그에 남긴다."""
         broken = event(b'{"Message": "secret"}', b":exception-type", b"LimitExceededException")
         with self.assertLogs("uvicorn.error") as logs, self.assertRaises(ConnectionError):
             _ = [each async for each in self.talk(broken)]
@@ -102,7 +102,7 @@ class TranscribeTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("secret", logs.output[0])
 
     def test_keys_from_server_role(self) -> None:
-        """T-120 환경 변수에 키가 없으면 EC2 서버에 붙은 역할의 키를 쓴다."""
+        """T-160 환경 변수에 키가 없으면 EC2 서버에 붙은 역할의 키를 쓴다."""
         answers = iter(["seen", "my-role\n", json.dumps(KEYS)])
         with (
             patch.dict(os.environ, {"AWS_ACCESS_KEY_ID": "", "AWS_SECRET_ACCESS_KEY": ""}),
