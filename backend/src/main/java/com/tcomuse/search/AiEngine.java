@@ -1,9 +1,9 @@
 package com.tcomuse.search;
 
-import com.tcomuse.global.AiEngineHttp;
 import java.time.Duration;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -22,8 +22,8 @@ class AiEngine {
 
     AiEngine(@Value("${app.ai-engine.url}") String url) {
         this.url = url;
-        this.search = AiEngineHttp.client(SEARCH_TIMEOUT);
-        this.fill = AiEngineHttp.client(FILL_TIMEOUT);
+        this.search = client(SEARCH_TIMEOUT);
+        this.fill = client(FILL_TIMEOUT);
     }
 
     /** 말마다 숫자 묶음 하나. 다른 모델의 숫자와는 비교할 수 없어 모델 이름을 함께 준다. */
@@ -58,4 +58,16 @@ class AiEngine {
     }
 
     private record Request(List<String> texts) {}
+
+    private static RestClient client(Duration timeout) {
+        // uvicorn은 HTTP/2로 바꾸자는 요청을 알아듣지 못하고 경고를 남긴다.
+        java.net.http.HttpClient http =
+                java.net.http.HttpClient.newBuilder()
+                        .version(java.net.http.HttpClient.Version.HTTP_1_1)
+                        .connectTimeout(timeout)
+                        .build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
+        factory.setReadTimeout(timeout);
+        return RestClient.builder().requestFactory(factory).build();
+    }
 }

@@ -35,10 +35,15 @@ public class ProductTextReader {
     }
 
     /**
-     * @param texts 이름, 소재처럼 칸마다 적은 글. 앞에 있는 글의 태그가 먼저 나온다
-     * @return 태그와, 그 태그가 적혀 있던 부분
+     * @param written 태그와, 그 태그가 적혀 있던 부분. 글에 나온 순서다
+     * @param denied "겨울용 아님"처럼 아니라고 적은 태그
      */
-    public Map<String, String> tagsIn(Collection<String> texts, Long kindId) {
+    public record Tags(Map<String, String> written, Set<String> denied) {}
+
+    /**
+     * @param texts 이름, 소재처럼 칸마다 적은 글. 앞에 있는 글의 태그가 먼저 나온다
+     */
+    public Tags tagsIn(Collection<String> texts, Long kindId) {
         List<Word> all = vocabulary.all();
         Map<String, List<Word>> words = all.stream().collect(Collectors.groupingBy(Word::word));
         Function<Set<String>, List<Word>> dictionary =
@@ -58,23 +63,7 @@ public class ProductTextReader {
         }
         found.keySet().removeAll(denied);
         found.keySet().retainAll(tagsFor(domainOf(kindId), all));
-        return found;
-    }
-
-    /** 이 종류의 상품에 달 수 있는 태그. 사전이 커져도 언어 모델에 보낼 글이 끝없이 길어지지 않게 자른다. */
-    public List<String> tagsFor(Long kindId, int limit) {
-        // 우리가 넣은 태그에는 같은 뜻의 말이 여럿 있고, 기업들이 써서 오른 태그는 말이 하나다.
-        return jdbc.sql(
-                        """
-                        SELECT value FROM search_words
-                        WHERE meaning = 'TAG' AND enabled
-                          AND (domain IS NULL OR domain = (SELECT domain FROM product_kinds WHERE id = :kind))
-                        GROUP BY value ORDER BY count(*) DESC, value LIMIT :limit
-                        """)
-                .param("kind", kindId, Types.BIGINT)
-                .param("limit", limit)
-                .query(String.class)
-                .list();
+        return new Tags(found, denied);
     }
 
     private static List<String> clauses(Collection<String> texts) {

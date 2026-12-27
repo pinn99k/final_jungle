@@ -11,35 +11,29 @@ class TagEvidenceTest {
     private static final List<String> WRITTEN = List.of("클래식 토트백", "겉감 소가죽 100%, 안감 면");
 
     @Test
-    @DisplayName("T-122 근거가 글에 있으면 띄어쓰기가 달라도 그대로 권한다")
-    void keepsEvidence() {
-        TagSuggestion leather = new TagSuggestion("가죽", "겉감소가죽");
-
-        assertThat(TagEvidence.check(leather, WRITTEN)).contains(leather);
-    }
-
-    @Test
-    @DisplayName("T-122 사실은 근거가 없거나 지어냈으면 권하지 않는다")
-    void dropsFactWithoutEvidence() {
-        for (String evidence : new String[] {null, "", "%", "방수 원단"}) {
-            assertThat(TagEvidence.check(new TagSuggestion("방수", evidence), WRITTEN))
-                    .as("근거 %s", evidence)
-                    .isEmpty();
+    @DisplayName("T-122 사실은 근거가 글에 있을 때만 권한다")
+    void factNeedsEvidence() {
+        assertThat(allows("가죽", "겉감 소가죽 100%")).isTrue();
+        for (String evidence : new String[] {null, "", " ", "방수 원단"}) {
+            assertThat(allows("방수", evidence)).as("근거 %s", evidence).isFalse();
         }
     }
 
     @Test
-    @DisplayName("T-122 쓰임새는 근거가 없거나 지어냈으면 짐작으로 권한다")
-    void turnsUseIntoGuess() {
-        for (String evidence : new String[] {null, "출근할 때 좋은"}) {
-            assertThat(TagEvidence.check(new TagSuggestion("출근용", evidence), WRITTEN))
-                    .contains(new TagSuggestion("출근용", null));
-        }
+    @DisplayName("T-122 쓰임새는 근거 없이 짐작해도 되지만, 아이와 강아지에게 쓴다고는 짐작하지 않는다")
+    void useMayBeGuessed() {
+        assertThat(allows("출근용", null)).isTrue();
+        assertThat(allows("아이용", null)).isFalse();
+        assertThat(allows("강아지용", null)).isFalse();
     }
 
     @Test
     @DisplayName("T-122 칸과 칸을 이어 붙여야 나오는 말은 근거가 아니다")
     void doesNotJoinFields() {
-        assertThat(TagEvidence.check(new TagSuggestion("가죽", "토트백 겉감"), WRITTEN)).isEmpty();
+        assertThat(allows("가죽", "토트백 겉감")).isFalse();
+    }
+
+    private static boolean allows(String tag, String evidence) {
+        return TagEvidence.allows(new TagSuggestion(tag, evidence), WRITTEN);
     }
 }

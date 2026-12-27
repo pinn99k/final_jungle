@@ -122,7 +122,7 @@ class TagSuggestionTest {
     }
 
     @Test
-    @DisplayName("T-126 글에 쓰임새가 없으면 종류에 어울리는 쓰임새를 짐작한다")
+    @DisplayName("T-124 글에 쓰임새가 없으면 종류에 어울리는 쓰임새를 짐작한다")
     void guessesUseFromKind() {
         JsonNode tote = suggest(Map.of("name", "클래식 토트백", "kindId", kind("가방")));
         assertThat(names(tote)).containsExactly("평소용", "출근용");
@@ -133,7 +133,24 @@ class TagSuggestionTest {
     }
 
     @Test
-    @DisplayName("T-126 미리 적어 둔 종류와 쓰임새는 모두 실제로 쓰는 말이다")
+    @DisplayName("T-124 기업이 쓰임새를 이미 달았거나 아니라고 적었으면 짐작하지 않는다")
+    void doesNotGuessAgainstCompany() {
+        Map<String, Object> bag =
+                Map.of("name", "클래식 토트백", "kindId", kind("가방"), "tags", List.of("여행용"));
+        assertThat(names(suggest(bag))).isEmpty();
+
+        assertThat(
+                        names(
+                                suggest(
+                                        Map.of(
+                                                "name", "클래식 토트백",
+                                                "sizeGuide", "출근용 아님",
+                                                "kindId", kind("가방")))))
+                .containsExactly("평소용");
+    }
+
+    @Test
+    @DisplayName("T-124 미리 적어 둔 종류와 쓰임새는 모두 실제로 쓰는 말이다")
     void usesKnownWords() {
         Map<String, List<String>> uses = KindTagSuggester.read();
 
@@ -150,7 +167,7 @@ class TagSuggestionTest {
     }
 
     @Test
-    @DisplayName("T-125 이름과 고른 종류가 다르면 이름에서 읽은 종류를 알려 준다")
+    @DisplayName("T-123 이름과 고른 종류가 다르면 이름에서 읽은 종류를 알려 준다")
     void tellsOtherKind() {
         assertThat(kindInName("롱 패딩", "가방")).isEqualTo("패딩");
         assertThat(kindInName("롱 패딩", "패딩")).isNull();

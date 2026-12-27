@@ -10,8 +10,4 @@ record TagSuggestion(String tag, String evidence) {
     boolean isGuess() {
         return evidence == null;
     }
-
-    TagSuggestion asGuess() {
-        return new TagSuggestion(tag, null);
-    }
 }
