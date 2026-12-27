@@ -174,6 +174,24 @@ class ProductUploadTest {
     }
 
     @Test
+    @DisplayName("T-72 태그를 사전에 올리지 못해도 상품은 올라간다")
+    void uploadsEvenIfTagIsNotLearned() {
+        Map<String, Object> product = product();
+        product.put("tags", List.of("못배울말"));
+        upload(Browser.as(port, fixtures.member(Role.COMPANY)), product, PHOTO);
+        upload(Browser.as(port, fixtures.member(Role.COMPANY)), product, PHOTO);
+
+        jdbc.sql("ALTER TABLE search_words ADD CONSTRAINT refuse CHECK (word <> '못배울말')").update();
+        try {
+            assertThat(upload(company, product, PHOTO).status()).isEqualTo(201);
+        } finally {
+            jdbc.sql("ALTER TABLE search_words DROP CONSTRAINT refuse").update();
+        }
+        assertThat(inDictionary("못배울말")).isFalse();
+        assertThat(company.get("/api/products/mine").data()).hasSize(1);
+    }
+
+    @Test
     @DisplayName("T-72 고를 목록은 기업만 본다")
     void onlyCompanyReadsChoices() {
         for (Role role : List.of(Role.BUYER, Role.SHOWHOST, Role.ADMIN)) {

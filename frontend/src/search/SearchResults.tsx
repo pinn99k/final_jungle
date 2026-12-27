@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
 import { liveBroadcastsQuery, searchQuery } from "../api/queries";
 import {
   chooseFound,
@@ -10,8 +9,10 @@ import {
 } from "../api/search";
 import { LiveBroadcasts } from "../broadcast/LiveBroadcasts";
 import { LivePlayer } from "../broadcast/LivePlayer";
+import { ProductCard } from "../products/ProductCard";
+import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
-import { Notice } from "../ui/parts";
+import { LinkButton, Notice } from "../ui/parts";
 
 const CHECK_MS = 10_000;
 
@@ -58,16 +59,10 @@ export function SearchResults({ sentence }: { sentence: string }) {
         <h2 id="found-products" className="mb-4 text-heading-20 font-bold">
           {found.match === "SIMILAR" ? "비슷한 것" : "찾은 상품"}
         </h2>
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 md:gap-x-5 lg:grid-cols-5">
           {found.products.map((product) => (
             <li key={product.id}>
-              <ProductCard
-                product={product}
-                onAir={
-                  product.broadcastId !== null && isOnAir(product.broadcastId)
-                }
-                onEnter={choose}
-              />
+              <FoundCard product={product} isOnAir={isOnAir} onEnter={choose} />
             </li>
           ))}
         </ul>
@@ -143,8 +138,9 @@ function LiveNow({
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <div className="wrap-anywhere">
-          <h2 id="found-live" className="text-heading-20 font-bold">
-            <OnAirBadge /> {title}
+          <Badges onAir />
+          <h2 id="found-live" className="mt-2 text-heading-20 font-bold">
+            {title}
           </h2>
           <p className="text-body-14 text-gray-500">{hostNickname}</p>
           <p className="mt-2 text-body-15">
@@ -152,71 +148,42 @@ function LiveNow({
           </p>
           <p className="text-body-14">{product.reason}</p>
         </div>
-        <Link
+        <LinkButton
           to={`/broadcasts/${broadcastId}`}
+          tone="primary"
+          className="min-h-14"
           onClick={() => onEnter(broadcastId)}
-          className="inline-flex min-h-14 items-center justify-center bg-brand-600 px-5 text-body-15 font-bold text-white hover:bg-brand-600/90"
         >
           방송 들어가기
-        </Link>
+        </LinkButton>
       </div>
     </section>
   );
 }
 
-/** 방송 중인 상품만 누를 수 있다. 상품만 따로 보는 화면은 아직 없다. */
-function ProductCard({
+/** 방송 중이면 그 방송으로, 아니면 상품 상세로 간다. */
+function FoundCard({
   product,
-  onAir,
+  isOnAir,
   onEnter,
 }: {
   product: FoundProduct;
-  onAir: boolean;
+  isOnAir: (broadcastId: number) => boolean;
   onEnter: (broadcastId: number) => void;
 }) {
-  const { name, imageUrl, price, soldOut, reason, broadcastId } = product;
-  const content = (
-    <>
-      <img
-        src={imageUrl}
-        alt=""
-        loading="lazy"
-        className="mb-3 aspect-square w-full bg-gray-100 object-cover"
-      />
-      <span className="flex flex-wrap gap-1 empty:hidden">
-        {onAir && <OnAirBadge />}
-        {soldOut && (
-          <span className="rounded-xs bg-danger-soft px-2 text-caption-12 leading-5.5 font-bold text-danger">
-            품절
-          </span>
-        )}
-      </span>
-      <span className="mt-1 line-clamp-2 text-body-15 wrap-anywhere">
-        {name}
-      </span>
-      <b className="block text-title-16">{won(price)}</b>
-      <span className="mt-1 block text-body-14 wrap-anywhere text-gray-500">
-        {reason}
-      </span>
-    </>
-  );
-
-  if (!onAir || broadcastId === null) return <div>{content}</div>;
+  const { id, broadcastId, reason } = product;
+  if (broadcastId === null || !isOnAir(broadcastId)) {
+    return (
+      <ProductCard product={product} to={`/products/${id}`} note={reason} />
+    );
+  }
   return (
-    <Link
+    <ProductCard
+      product={product}
+      onAir
       to={`/broadcasts/${broadcastId}`}
       onClick={() => onEnter(broadcastId)}
-      className="block"
-    >
-      {content}
-    </Link>
-  );
-}
-
-function OnAirBadge() {
-  return (
-    <span className="inline-block rounded-xs bg-signal px-2 align-middle text-caption-12 leading-5.5 font-bold text-white">
-      방송 중
-    </span>
+      note={reason}
+    />
   );
 }

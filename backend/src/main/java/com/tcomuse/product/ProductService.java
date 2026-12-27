@@ -5,11 +5,16 @@ import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.search.SearchVocabulary;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 /** 기업이 상품을 올린다(R-801). */
 @Service
 class ProductService {
+
+    private static final Logger log = LoggerFactory.getLogger(ProductService.class);
 
     /** 화면이 사진을 줄여서 보내므로 넉넉하다. 더 큰 요청은 application.yml의 한도에서 먼저 막힌다. */
     static final int MAX_IMAGE_BYTES = 1024 * 1024;
@@ -41,8 +46,18 @@ class ProductService {
         images.save(imageId, image);
         MyProductResponse added =
                 products.add(companyId, product, tags, "/api/products/images/" + imageId);
-        vocabulary.learn(tags);
+        learn(tags);
         return added;
+    }
+
+    // 상품은 이미 저장됐다. 여기서 오류로 답하면 기업이 다시 눌러 같은 상품이 두 개가 된다.
+    private void learn(List<String> tags) {
+        try {
+            vocabulary.learn(tags);
+        } catch (DataAccessException e) {
+            // 남은 태그는 다음에 그 태그를 단 상품이 올라올 때 다시 올린다.
+            log.error("태그 {}개를 사전에 올리다 멈췄다", tags.size(), e);
+        }
     }
 
     // 보낸 쪽이 적은 파일 종류는 믿지 않는다.

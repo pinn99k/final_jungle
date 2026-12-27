@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { logout, type Role } from "../api/auth";
 import { useMember } from "../auth/member";
-import { Button, LinkButton } from "../ui/parts";
-import { Link } from "react-router";
+import { FOCUS } from "../ui/parts";
+import { Link, NavLink } from "react-router";
 
 /** 역할마다 보이는 메뉴. 숨기는 것은 안내일 뿐이고 막는 것은 서버가 한다. */
 const MENU: Record<Role, [string, string][]> = {
@@ -14,6 +14,21 @@ const MENU: Record<Role, [string, string][]> = {
   ],
   ADMIN: [["/admin", "운영"]],
 };
+
+const ITEM = `inline-flex min-h-11 items-center px-2 text-body-15 hover:underline sm:px-3 ${FOCUS}`;
+
+function MenuLink({ to, children }: { to: string; children: string }) {
+  return (
+    <NavLink
+      to={to}
+      className={({ isActive }) =>
+        `${ITEM} ${isActive ? "font-bold" : "font-medium"}`
+      }
+    >
+      {children}
+    </NavLink>
+  );
+}
 
 export function Header() {
   const member = useMember();
@@ -34,38 +49,41 @@ export function Header() {
   };
 
   return (
-    <header className="border-b border-neutral-200 bg-white dark:border-dark-line dark:bg-dark-bg">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-2 px-4 py-2 dark:max-w-none">
-        <Link to="/" className="mr-auto py-2 text-lg font-bold">
+    <header className="border-b border-gray-200 bg-white dark:border-dark-line dark:bg-dark-bg">
+      <div className="mx-auto flex min-h-14 max-w-300 flex-wrap items-center gap-x-1 px-4 md:min-h-16 md:px-8 dark:max-w-none dark:md:px-4">
+        <Link
+          to="/"
+          className={`mr-auto inline-flex min-h-11 items-center text-heading-20 font-bold ${FOCUS}`}
+        >
           TCOMUSE
         </Link>
         {member &&
           MENU[member.role].map(([to, name]) => (
-            <LinkButton key={to} to={to}>
+            <MenuLink key={to} to={to}>
               {name}
-            </LinkButton>
+            </MenuLink>
           ))}
-        {member === null && <LinkButton to="/login">로그인</LinkButton>}
+        {member === null && <MenuLink to="/login">로그인</MenuLink>}
         {member && (
           <>
-            <span className="text-sm text-neutral-600 dark:text-dark-muted dark:max-sm:hidden">
+            <span className="px-2 text-body-14 text-gray-500 max-sm:hidden sm:px-3 dark:text-dark-muted">
               {member.nickname}
             </span>
             {/* 휴대폰의 방송 화면은 좁아서 뺀다. 다른 화면에서 로그아웃한다. */}
-            <Button
-              tone="plain"
-              className="dark:max-sm:hidden"
+            <button
+              type="button"
+              className={`${ITEM} font-medium disabled:text-gray-400 dark:max-sm:hidden`}
               onClick={leave}
               disabled={leaving}
             >
               로그아웃
-            </Button>
+            </button>
           </>
         )}
         {failed && (
           <p
             role="alert"
-            className="w-full text-right text-sm text-red-700 dark:text-dark-danger"
+            className="w-full pb-2 text-right text-body-14 text-danger dark:text-dark-danger"
           >
             로그아웃하지 못했어요. 다시 눌러 주세요.
           </p>

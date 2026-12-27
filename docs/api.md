@@ -27,11 +27,13 @@
 | `GET /api/broadcasts` | 백엔드 | 4장 | 첫 화면 |
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면 |
 | `GET /api/broadcasts/{id}/scenes/{productId}` | 백엔드 | 4장 | 방송 화면의 설명 장면 보기 |
+| `GET /api/broadcasts/{id}/report` | 백엔드 | 4장 | 방송 리포트 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면의 채팅 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end` | 백엔드 | 4장 | 방송 진행 화면 |
 | `GET /api/admin/broadcasts/ended`, `POST /api/admin/broadcasts/{id}/end` | 백엔드 | 4장 | 운영 화면 |
+| `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면의 상품 목록, 상품 상세 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
 | `GET /api/products/choices` | 백엔드 | 5장 | 상품 올리기 화면 |
@@ -236,12 +238,46 @@
 - 실패: 404 `NOT_FOUND`
 - 쓰는 것은 웹소켓으로 한다(6장)
 
-### GET /api/broadcasts/{id}/report : 리포트 숫자 보기 (R-601, R-603) · 초안 (플로우 6)
-- 누가: 이 방송의 기업과 쇼호스트, 운영자
-- 성공: 200 `{"visitorCount": 1, "orderCount": 1, "salesAmount": 90000, "endReason": "HOST"}`
-- 실패: 404 자기 방송이 아닐 때
+### GET /api/broadcasts/{id}/report : 리포트 숫자 보기 (R-601, R-603) · 됨
+- 누가: 끝난 방송의 기업과 담당 쇼호스트, 운영자. 운영자는 모든 방송의 리포트를 읽는다
+- 성공: 200 `{"visitorCount": 3, "orderCount": 1, "salesAmount": 90000, "endReason": "HOST"}`
+- 입장: [방송 기록](erd.md)의 `ENTERED`를 센다. 익명도 포함한다. 입장 기록이 한 줄도 없으면 `visitorCount`는 `null`이고 화면은 '기록 없음'을 보여 준다
+- 구매: 이 방송의 주문 수와 주문 금액 합계다. 주문이 없으면 둘 다 0이다. 리포트를 열 때마다 다시 센다
+- 종료 이유: 방송 상세와 같은 `endReason`이다. 최대 방송 시간이 지나 저절로 끝났으면 `TIME_LIMIT`이다
+- 실패: 401 로그인하지 않았을 때, 403 소비자일 때, 404 없는 방송이나 남의 방송일 때, 409 `INVALID_STATE` 볼 권한이 있는 방송이 아직 끝나지 않았을 때
+- 이번에 제공하는 값은 위 네 가지다. 최고 시청 시각, 상품 누름, 장면 보기, AI 답변, 가린 채팅, 위험 발언은 기록을 연결할 때까지 화면에 '기록 없음'으로 표시한다
 
 ## 5. 상품, 찾기, 주문
+
+### GET /api/products?before=번호 : 둘러볼 상품 목록 (R-105) · 됨
+- 누가: 누구나
+- 보내는 것: `before`는 이어서 읽을 때만 보낸다. 앞 답의 `nextBefore`를 그대로 넣는다
+- 성공: 200
+```json
+{
+  "products": [{"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "companyNickname": "겨울옷집",
+                "soldOut": false, "broadcastId": 1}],
+  "nextBefore": 2
+}
+```
+- 최근에 올린 상품부터 30개씩 온다. 더 없으면 `nextBefore`가 `null`이다
+- `soldOut`은 모든 옵션의 재고가 없다는 뜻이다. 품절이어도 목록에 나온다
+- `broadcastId`는 그 상품이 나오는 방송 중인 방송이다. 여럿이면 가장 최근에 켠 것이고, 없으면 `null`이다
+- 실패: 400 `before`가 숫자가 아닐 때
+
+### GET /api/products/{id} : 상품 상세 (R-106, R-204) · 됨
+- 누가: 누구나
+- 성공: 200
+```json
+{
+  "id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "companyNickname": "겨울옷집", "soldOut": false,
+  "material": "겉감 나일론", "care": "찬물 손세탁", "sizeGuide": null,
+  "broadcasts": [{"id": 1, "title": "겨울 방송", "hostNickname": "수아"}]
+}
+```
+- `material`, `care`, `sizeGuide`는 기업이 적지 않았으면 `null`이다
+- `broadcasts`는 이 상품이 나오는 방송 중인 방송이고, 최근에 켠 것이 앞에 온다. 없으면 빈 목록이다. 예정된 방송과 끝난 방송은 오지 않는다
+- 실패: 400 `id`가 숫자가 아닐 때, 404 `NOT_FOUND` 없는 상품
 
 ### GET /api/products/mine : 내가 올린 상품 목록 (R-801) · 됨
 - 누가: 기업

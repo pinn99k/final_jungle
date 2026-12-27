@@ -121,7 +121,7 @@ class SearchService {
         Understood kinds = wanted.withKinds(similar.kindIds(), sameNarrow(narrow));
         List<Hit> products = query.findProducts(kinds);
         return products.isEmpty()
-                ? null
+                ? byKindOnly(kinds)
                 : new Found(Match.SIMILAR, kinds, products, similar.sure());
     }
 

@@ -13,6 +13,7 @@ import { HomePage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
 import { NewProductPage } from "../pages/NewProductPage";
 import { OrdersPage } from "../pages/OrdersPage";
+import { ProductPage } from "../pages/ProductPage";
 import { ProductsPage } from "../pages/ProductsPage";
 import { ReportPage } from "../pages/ReportPage";
 import { StudioBroadcastPage } from "../pages/StudioBroadcastPage";
@@ -35,6 +36,7 @@ const router = createBrowserRouter([
       { path: "/studio/new", element: <BookingPage /> },
       { path: "/products", element: <ProductsPage /> },
       { path: "/products/new", element: <NewProductPage /> },
+      { path: "/products/:id", element: <ById page={ProductPage} /> },
       { path: "/admin", element: <AdminPage /> },
       { path: "*", element: <NotFound /> },
     ],
@@ -74,9 +76,9 @@ function BroadcastLayout() {
 
 function Layout() {
   return (
-    <div className="min-h-dvh bg-neutral-50 text-neutral-900">
+    <div className="min-h-dvh bg-gray-50 text-gray-900">
       <Header />
-      <main className="mx-auto max-w-5xl p-4">
+      <main className="mx-auto max-w-300 px-4 py-6 md:px-8 md:py-10">
         <Outlet />
       </main>
       <ScrollRestoration />
@@ -84,7 +86,7 @@ function Layout() {
   );
 }
 
-/** 주소의 번호를 화면에 넘긴다. 번호가 바뀌면 앞 방송의 상태가 남지 않게 화면을 새로 만든다. */
+/** 주소의 번호를 화면에 넘긴다. 번호가 바뀌면 앞 화면의 상태가 남지 않게 화면을 새로 만든다. */
 function ById({ page: Page }: { page: ComponentType<{ id: number }> }) {
   const { id = "" } = useParams();
   if (!/^\d+$/.test(id)) return <NotFound />;

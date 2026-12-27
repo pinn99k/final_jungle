@@ -10,7 +10,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import type { ApiError } from "../api/client";
 import { addProduct } from "../api/products";
-import { myProductsQuery, productChoicesQuery } from "../api/queries";
+import {
+  myProductsQuery,
+  productChoicesQuery,
+  productsQuery,
+} from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { shrinkPhoto } from "../products/shrinkPhoto";
 import { INPUT } from "../ui/input";
@@ -72,6 +76,7 @@ function ProductForm() {
     ).then(
       () => {
         queries.invalidateQueries({ queryKey: myProductsQuery.queryKey });
+        queries.invalidateQueries({ queryKey: productsQuery.queryKey });
         navigate("/products");
       },
       (failure: ApiError) => {
