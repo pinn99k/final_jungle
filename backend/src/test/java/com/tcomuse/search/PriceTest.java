@@ -38,6 +38,7 @@ class PriceTest {
                 "5만 원피스, 40000, 60000",
                 "5만원피스, 40000, 60000",
                 "3만 원목 의자, 24000, 36000",
+                "5만원 10만원대, 50000, 199999",
                 "3만원목도리, 24000, 36000",
                 "3만원 밑반찬, 24000, 36000",
                 "만원하는 양말, 8000, 12000",
@@ -71,6 +72,21 @@ class PriceTest {
             Understood read = SentenceParser.parse(text, words -> List.of());
             assertThat(read.price()).as(text).isEqualTo(new Price(50_000, 100_000));
         }
+        for (String text :
+                List.of(
+                        "5만원~10만원 이하 가방",
+                        "5~10만원 이하 가방",
+                        "5만원~10만원까지 가방",
+                        "50000~100000원 가방",
+                        "50,000~100,000원 가방",
+                        "50,000 - 100,000원 이하 가방",
+                        "50,000원~100,000원 가방")) {
+            Understood read = SentenceParser.parse(text, words -> List.of());
+            assertThat(read.price()).as(text).isEqualTo(new Price(50_000, 100_000));
+            assertThat(read.unknown()).as(text).containsExactly("가방");
+        }
+        Understood room = SentenceParser.parse("2-3인용 30000원 텐트", words -> List.of());
+        assertThat(room.price()).isEqualTo(new Price(24_000, 36_000));
     }
 
     @ParameterizedTest(name = "{0}")

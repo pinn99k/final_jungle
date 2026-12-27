@@ -36,9 +36,12 @@ record Price(Integer min, Integer max) {
                             + "|이하|아래|미만|까지|밑(?!반찬|창|단)|안쪽|이내|안에서|안\\s*넘(?:는|게|고)?"
                             + "|넘지\\s*않(?:는|게|고)?|이상|넘(?:는|게|고)?|부터|에서)?");
 
-    /** "5~10만원"의 앞에도 단위를 붙인다. */
+    /** "5~10만원", "5,000~10,000원"의 앞에도 단위를 붙인다. */
     static String spellOutRange(String text) {
-        return text.replaceAll("([0-9]+)\\s*[~～-]\\s*(?=[0-9]+\\s*(만|천))", "$1$2 ");
+        return text.replaceAll("([0-9]+)\\s*[~～-]\\s*(?=[0-9]+\\s*(만|천))", "$1$2 ")
+                .replaceAll(
+                        "(?<![0-9,])([0-9][0-9,]{2,})\\s*[~～-]\\s*(?=[0-9][0-9,]{2,}\\s*원)",
+                        "$1원 ");
     }
 
     private static final Pattern WANT = Pattern.compile("해|하|함|합|했|할|한");
@@ -58,11 +61,12 @@ record Price(Integer min, Integer max) {
                                 return found.group();
                             }
                             int won = amount(found);
-                            if (bare[0] != null && bare[0] < won && found.group("range") == null) {
+                            narrow(range, won, found.group("range"));
+                            if (bare[0] != null
+                                    && bare[0] < won
+                                    && range[1] != null
+                                    && range[1] >= won) {
                                 range[0] = bare[0];
-                                range[1] = won;
-                            } else {
-                                narrow(range, won, found.group("range"));
                             }
                             bare[0] = found.group("range") == null ? won : null;
                             return " ";
