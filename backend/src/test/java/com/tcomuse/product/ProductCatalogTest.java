@@ -96,6 +96,72 @@ class ProductCatalogTest {
     }
 
     @Test
+    @DisplayName("T-187 카테고리를 고르면 그 안의 여러 종류가 최근에 올린 것부터 섞여 나오고, 종류까지 고르면 그것만 나온다")
+    void filtersByCategoryAndKind() {
+        Product padding = fixtures.searchable("패딩", null, 1_000, 1);
+        Product fridge = fixtures.searchable("냉장고", null, 1_000, 1);
+        Product sneakers = fixtures.searchable("운동화", null, 1_000, 1);
+        Product unknownKind = fixtures.product(1_000, 1);
+        String recent = "/api/products?before=" + (unknownKind.id() + 1);
+
+        assertThat(ids(visitor.get(recent)))
+                .startsWith(unknownKind.id(), sneakers.id(), fridge.id(), padding.id());
+        // 옷과 신발은 '패션' 하나로 묶여 있다.
+        assertThat(ids(visitor.get(recent + "&category=패션")))
+                .startsWith(sneakers.id(), padding.id())
+                .doesNotContain(fridge.id(), unknownKind.id());
+        String paddingOnly = "&kindId=" + kindId("패딩");
+        assertThat(ids(visitor.get(recent + "&category=패션" + paddingOnly)))
+                .startsWith(padding.id())
+                .doesNotContain(sneakers.id());
+        assertThat(ids(visitor.get(recent + paddingOnly))).startsWith(padding.id());
+        assertThat(ids(visitor.get(recent + "&category=가전" + paddingOnly))).isEmpty();
+        assertThat(ids(visitor.get(recent + "&category=없는카테고리"))).isEmpty();
+        assertThat(visitor.get(recent + "&kindId=abc").status()).isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("T-187 고른 카테고리도 묶음을 이어 읽으면 빠지거나 겹치지 않는다")
+    void filteredPagesDoNotOverlap() {
+        List<Long> added = new ArrayList<>();
+        for (int i = 0; i < ProductController.PAGE_SIZE + 5; i++) {
+            added.addFirst(fixtures.searchable(i % 2 == 0 ? "텐트" : "침낭", null, 1_000, 1).id());
+        }
+        String camping = "/api/products?category=스포츠·캠핑&before=";
+
+        Answer first = visitor.get(camping + (added.getFirst() + 1));
+        Answer second = visitor.get(camping + first.data().path("nextBefore").asLong());
+
+        assertThat(ids(first)).isEqualTo(added.subList(0, ProductController.PAGE_SIZE));
+        assertThat(ids(second))
+                .startsWith(
+                        added.subList(ProductController.PAGE_SIZE, added.size())
+                                .toArray(Long[]::new));
+    }
+
+    @Test
+    @DisplayName("T-187 고를 수 있는 종류는 상품이 있는 것만이고, 로그인하지 않아도 본다")
+    void kindsWithProducts() {
+        fixtures.searchable("젖병", null, 1_000, 1);
+        fixtures.searchable("구두", null, 1_000, 1);
+
+        Answer answer = visitor.get("/api/products/kinds");
+
+        assertThat(answer.status()).isEqualTo(200);
+        assertThat(answer.data().valueStream().map(JsonNode::toString))
+                .contains(
+                        "{\"id\":%d,\"category\":\"유아·장난감\",\"domain\":\"유아·장난감\",\"name\":\"젖병\"}"
+                                .formatted(kindId("젖병")),
+                        "{\"id\":%d,\"category\":\"패션\",\"domain\":\"신발\",\"name\":\"구두\"}"
+                                .formatted(kindId("구두")));
+        assertThat(numbers(answer.data()))
+                .containsExactlyInAnyOrderElementsOf(
+                        jdbc.sql("SELECT DISTINCT kind_id FROM products WHERE kind_id IS NOT NULL")
+                                .query(Long.class)
+                                .list());
+    }
+
+    @Test
     @DisplayName("T-76 모든 옵션이 떨어져야 품절이고, 방송 중인 방송에 담겨야 방송 중이다")
     void soldOutAndOnAir() {
         Product product = fixtures.product(10_000, 0);
@@ -170,6 +236,13 @@ class ProductCatalogTest {
         assertThat(visitor.get("/api/products/mine").status()).isEqualTo(401);
         Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
         assertThat(buyer.get("/api/products/mine").status()).isEqualTo(403);
+    }
+
+    private long kindId(String name) {
+        return jdbc.sql("SELECT id FROM product_kinds WHERE name = :name")
+                .param("name", name)
+                .query(Long.class)
+                .single();
     }
 
     private JsonNode card(Product product) {

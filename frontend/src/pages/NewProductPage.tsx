@@ -14,7 +14,7 @@ import { addProduct } from "../api/products";
 import {
   myProductsQuery,
   productChoicesQuery,
-  productsQuery,
+  PRODUCTS_KEY,
 } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { shrinkPhoto } from "../products/shrinkPhoto";
@@ -84,7 +84,7 @@ function ProductForm() {
     ).then(
       () => {
         queries.invalidateQueries({ queryKey: myProductsQuery.queryKey });
-        queries.invalidateQueries({ queryKey: productsQuery.queryKey });
+        queries.invalidateQueries({ queryKey: PRODUCTS_KEY });
         navigate("/products");
       },
       (failure: ApiError) => {

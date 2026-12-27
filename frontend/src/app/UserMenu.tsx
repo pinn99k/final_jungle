@@ -59,17 +59,17 @@ export function UserMenu({ member }: { member: Member }) {
         className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-body-15 font-medium hover:bg-gray-100 dark:hover:bg-dark-line ${FOCUS}`}
       >
         <UserIcon />
-        <span className="max-w-32 truncate max-md:hidden">
+        <span className="max-w-32 truncate max-lg:hidden">
           {member.nickname}
         </span>
         <span className="sr-only">내 정보</span>
         <NextIcon
-          className={`size-4 max-md:hidden ${open ? "-rotate-90" : "rotate-90"}`}
+          className={`size-4 max-lg:hidden ${open ? "-rotate-90" : "rotate-90"}`}
         />
       </button>
       {open && (
         <div className="absolute top-full right-0 mt-2 grid w-56 gap-1 rounded-xl border border-gray-200 bg-white p-2 shadow-float dark:border-dark-line dark:bg-dark-panel">
-          <p className="truncate px-3 py-2 text-body-14 text-gray-500 md:hidden dark:text-dark-muted">
+          <p className="truncate px-3 py-2 text-body-14 text-gray-500 lg:hidden dark:text-dark-muted">
             {member.nickname}
           </p>
           {member.role === "BUYER" && (

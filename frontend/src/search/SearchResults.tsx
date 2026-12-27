@@ -9,10 +9,11 @@ import {
 } from "../api/search";
 import { LiveBroadcasts } from "../broadcast/LiveBroadcasts";
 import { LivePlayer } from "../broadcast/LivePlayer";
+import { CategoryRow } from "../products/CategoryRow";
 import { ProductCard } from "../products/ProductCard";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
-import { LinkButton, Notice } from "../ui/parts";
+import { CARD_GRID, LinkButton, Notice } from "../ui/parts";
 
 const CHECK_MS = 10_000;
 
@@ -38,6 +39,7 @@ export function SearchResults({ sentence }: { sentence: string }) {
       <>
         <Notice>맞는 방송과 상품이 없어요. 말을 바꿔서 다시 찾아보세요.</Notice>
         <LiveBroadcasts />
+        <CategoryRow />
       </>
     );
   }
@@ -61,7 +63,7 @@ export function SearchResults({ sentence }: { sentence: string }) {
           <h2 className="mb-4 text-heading-20 font-bold md:text-heading-24">
             {title}
           </h2>
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-3 md:gap-x-4 md:gap-y-10 lg:grid-cols-4">
+          <ul className={CARD_GRID}>
             {products.map((product) => (
               <li key={product.id}>
                 <FoundCard

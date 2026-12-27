@@ -85,7 +85,7 @@ export function BroadcastPage({ id }: { id: number }) {
   const tab = chosenTab ?? (broadcast.status === "ENDED" ? "products" : "chat");
   return (
     <div className="flex h-full flex-col lg:grid lg:grid-cols-[1fr_360px] lg:gap-4 lg:p-4">
-      <div className="shrink-0 lg:grid lg:min-h-0 lg:content-start lg:gap-3 lg:overflow-y-auto">
+      <div className="shrink-0 lg:-mb-4 lg:grid lg:min-h-0 lg:auto-rows-max lg:grid-cols-1 lg:content-start lg:gap-3 lg:overflow-y-auto lg:pb-4">
         {/* 낮은 노트북이나 눕힌 휴대폰에서 영상이 화면을 다 차지해 상품이 밀려나지 않게, 남는 높이만큼만 넓힌다. */}
         <div className="overflow-hidden bg-black lg:rounded-xl">
           <div className="mx-auto max-w-[calc((100dvh-4.25rem)*16/9)] lg:max-w-[calc((100dvh-16rem)*16/9)]">

@@ -1,4 +1,5 @@
 import { LiveBroadcasts } from "../broadcast/LiveBroadcasts";
+import { CategoryRow } from "../products/CategoryRow";
 import { PopularProducts } from "../products/PopularProducts";
 import { ProductList } from "../products/ProductList";
 import { SearchResults } from "../search/SearchResults";
@@ -13,8 +14,17 @@ export function HomePage() {
     <>
       <h1 className="sr-only">SALGU 첫 화면</h1>
       <LiveBroadcasts />
+      <CategoryRow />
       <PopularProducts />
-      <ProductList />
+      <section aria-labelledby="new-products" className="mt-10 md:mt-14">
+        <h2
+          id="new-products"
+          className="mb-4 text-heading-20 font-bold md:text-heading-24"
+        >
+          새 상품
+        </h2>
+        <ProductList empty="아직 올라온 상품이 없어요." />
+      </section>
     </>
   );
 }

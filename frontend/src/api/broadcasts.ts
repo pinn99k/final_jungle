@@ -62,8 +62,8 @@ export type BroadcastProduct = {
 };
 
 /**
- * 첫 화면의 방송 하나. product는 마지막으로 소개한 상품이고, 담은 상품이 없으면 null. categories는 담은 상품 모두의
- * 카테고리다.
+ * 방송 중인 방송 하나. product는 마지막으로 소개한 상품이고, 담은 상품이 없으면 null. categories와 kindIds는 담은 상품
+ * 모두의 카테고리와 종류다.
  */
 export type LiveBroadcast = {
   id: number;
@@ -72,6 +72,7 @@ export type LiveBroadcast = {
   startedAt: string;
   product: { name: string; imageUrl: string; price: number } | null;
   categories: string[];
+  kindIds: number[];
 };
 
 export const fetchLiveBroadcasts = () => get<LiveBroadcast[]>("/broadcasts");
