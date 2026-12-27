@@ -13,7 +13,7 @@ import org.springframework.web.client.RestClient;
 
 /** ai-engine의 언어 모델에 묻는다. 느리고 돈이 들고 멈출 수도 있어서, 사전으로 다 채우지 못했을 때만 쓴다. */
 @Component
-@Order(2)
+@Order(3)
 class AiTagSuggester implements TagSuggester {
 
     private static final Logger log = LoggerFactory.getLogger(AiTagSuggester.class);

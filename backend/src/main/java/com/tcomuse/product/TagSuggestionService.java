@@ -43,10 +43,15 @@ class TagSuggestionService {
             if (chosen.size() >= MAX_SUGGESTIONS) {
                 break;
             }
+            // 기업이 쓰임새를 적었으면 그것을 믿는다. '등산용 배낭'에 '출근용'을 짐작하지 않는다.
+            boolean useWritten =
+                    chosen.values().stream()
+                            .anyMatch(tag -> TagEvidence.mayGuess(tag.tag()) && !tag.isGuess());
             suggester.suggest(product).stream()
                     .filter(suggestion -> !already.contains(suggestion.tag()))
                     .flatMap(
                             suggestion -> TagEvidence.check(suggestion, product.written()).stream())
+                    .filter(suggestion -> !(useWritten && suggestion.isGuess()))
                     .forEach(suggestion -> chosen.putIfAbsent(suggestion.tag(), suggestion));
         }
         return chosen.values().stream()
