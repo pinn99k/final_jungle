@@ -20,6 +20,7 @@ import { RecordingNotice } from "./RecordingNotice";
 import { type Camera, useCamera } from "./useCamera";
 import { usePast } from "./usePast";
 import { type Sending, useSender } from "./useSender";
+import { useSpeech } from "./useSpeech";
 
 /** 저절로 끝나기 전에 마무리하라고 알리는 때. */
 const WARN_MS = 10 * 60_000;
@@ -92,6 +93,12 @@ export function HostControls({ id, title, initialStatus }: Props) {
         {status === "SCHEDULED" && (
           <div className="px-4">
             <RecordingNotice id={id} />
+            {seen?.speechToText && (
+              <p className="mb-3 text-body-14 text-dark-muted">
+                욕설을 확인하려고 말소리를 글자로 바꿔요. 소리와 글자는 저장하지
+                않아요.
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -152,6 +159,11 @@ function OnAir({ id, title, status, endsAt, onChange }: OnAirProps) {
     camera.state === "on" ? camera.stream : null,
     (pressed || live) && !serverLate,
     live,
+  );
+  const notListening = useSpeech(
+    id,
+    camera.state === "on" ? camera.stream : null,
+    live && !serverLate,
   );
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -228,6 +240,11 @@ function OnAir({ id, title, status, endsAt, onChange }: OnAirProps) {
             {camera.state === "on" && !serverLate && (
               <p role="status" className="text-body-14">
                 {SENDING[sending.state]}
+              </p>
+            )}
+            {notListening && (
+              <p role="status" className="text-body-14">
+                {notListening}
               </p>
             )}
             {endsAt && serverLate && (
