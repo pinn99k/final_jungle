@@ -69,7 +69,7 @@ export function LivePlayer({
     let mine: MediaPlayer | undefined;
 
     const open = async () => {
-      // 방송을 보는 사람만 쓰는 큰 파일이라 이때 받는다.
+      // 큰 파일이라 영상을 틀 때 받는다.
       const ivs = await import("./ivsPlayer");
       if (left || !video.current) return;
       if (!ivs.isPlayerSupported) return setState("unsupported");

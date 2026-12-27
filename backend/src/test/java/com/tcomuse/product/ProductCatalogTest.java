@@ -140,6 +140,20 @@ class ProductCatalogTest {
     }
 
     @Test
+    @DisplayName("T-187 한 종류의 상품이 한 묶음보다 많아도 최근에 올린 것부터 나온다")
+    void manyProductsInOneKind() {
+        List<Long> added = new ArrayList<>();
+        for (int i = 0; i < ProductController.PAGE_SIZE + 5; i++) {
+            added.addFirst(fixtures.searchable("아령", null, 1_000, 1).id());
+        }
+
+        Answer first =
+                visitor.get("/api/products?category=스포츠·캠핑&before=" + (added.getFirst() + 1));
+
+        assertThat(ids(first)).isEqualTo(added.subList(0, ProductController.PAGE_SIZE));
+    }
+
+    @Test
     @DisplayName("T-187 고를 수 있는 종류는 상품이 있는 것만이고, 로그인하지 않아도 본다")
     void kindsWithProducts() {
         fixtures.searchable("젖병", null, 1_000, 1);
