@@ -1,0 +1,142 @@
+package com.tcomuse.search;
+
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
+
+/** 문장에 적힌 가격의 범위. 적지 않은 쪽은 {@code null}이다. */
+record Price(Integer min, Integer max) {
+
+    static final Price ANY = new Price(null, null);
+
+    private static final String KOREAN = "일이삼사오육칠팔구";
+    private static final int LARGEST = 1_000_000_000;
+
+    /** "5만 원피스"와 "3만 원목 의자"의 '원'은 돈이 아니다. "3만원목도리"처럼 붙여 쓴 것은 돈으로 본다. */
+    private static final String WON =
+            "\\s*원(?!피스)(?<!\\s원(?=두(?!꺼|툼)|목(?!도리|걸이|폴라)|형(?!광)|단(?!화|발)|터치|룸|숭이))";
+
+    /** "10만원 대형 가방", "3만원 밑반찬"은 가격의 범위를 말한 것이 아니다. */
+    private static final String IN_THE_RANGE_OF =
+            "(?:(?<!\\s)대(?!형|용량|게|야|걸레|자리|접(?!시))|(?<=\\s)대(?=\\s|$|로|의))";
+
+    /** 숫자 뒤에 '만'이나 '원'이 있어야 가격이다. "2인용", "15인치"는 가격이 아니다. */
+    private static final Pattern AMOUNT =
+            Pattern.compile(
+                    "(?:(?<man>[0-9]{1,5}(?:\\.[0-9])?|[일이삼사오육칠팔구십백]{0,5})\\s*만\\s*"
+                            + "(?:(?<cheon>[0-9]|[일이삼사오육칠팔구]?)\\s*천)?(?<won>"
+                            + WON
+                            + ")?"
+                            + "|(?<onlyCheon>[0-9]{1,3}|[일이삼사오육칠팔구])\\s*천"
+                            + WON
+                            + "|(?<digits>[0-9]{3,9})"
+                            + WON
+                            + ")"
+                            + "\\s*(?<range>"
+                            + IN_THE_RANGE_OF
+                            + "|이하|아래|미만|까지|밑(?!반찬|창|단)|안쪽|이내|안에서|안\\s*넘(?:는|게|고)?"
+                            + "|넘지\\s*않(?:는|게|고)?|이상|넘(?:는|게|고)?|부터|에서)?");
+
+    /** "5~10만원"의 앞에도 단위를 붙인다. */
+    static String spellOutRange(String text) {
+        return text.replaceAll("([0-9]+)\\s*[~～-]\\s*(?=[0-9]+\\s*(만|천))", "$1$2 ");
+    }
+
+    private static final Pattern WANT = Pattern.compile("해|하|함|합|했|할|한");
+
+    record Found(Price price, String rest) {}
+
+    /** 가격을 떼어 낸다. 뗀 자리는 띄어쓰기로 남겨 앞뒤의 말이 붙지 않게 한다. */
+    static Found takeFrom(String text) {
+        Integer[] range = new Integer[2];
+        // 바로 앞에 '이하', '이상' 없이 적은 가격. "5만원~10만원"의 아래쪽이 된다.
+        Integer[] bare = new Integer[1];
+        String rest =
+                AMOUNT.matcher(text)
+                        .replaceAll(found -> {
+                            // "만두", "십만"처럼 숫자도 '원'도 없으면 가격으로 보지 않는다.
+                            if (!isPrice(found, text)) {
+                                return found.group();
+                            }
+                            int won = amount(found);
+                            if (bare[0] != null && bare[0] < won && found.group("range") == null) {
+                                range[0] = bare[0];
+                                range[1] = won;
+                            } else {
+                                narrow(range, won, found.group("range"));
+                            }
+                            bare[0] = found.group("range") == null ? won : null;
+                            return " ";
+                        });
+        return new Found(new Price(range[0], range[1]), rest);
+    }
+
+    private static boolean isPrice(MatchResult found, String text) {
+        String man = found.group("man");
+        if (man != null && man.isEmpty() && found.group("won") != null) {
+            // "가방만 원해요"의 '만'은 앞말에 붙은 조사다. "만원하는 양말"은 가격이다.
+            boolean attached =
+                    found.start() > 0 && Character.isLetter(text.charAt(found.start() - 1));
+            return !attached || !WANT.matcher(text.substring(found.end("won"))).lookingAt();
+        }
+        return man == null
+                || found.group("won") != null
+                || (!man.isEmpty() && Character.isDigit(man.charAt(0)));
+    }
+
+    private static int amount(MatchResult found) {
+        double won;
+        if (found.group("man") != null) {
+            won = number(found.group("man")) * 10_000;
+            if (found.group("cheon") != null) {
+                won += number(found.group("cheon")) * 1_000;
+            }
+        } else if (found.group("onlyCheon") != null) {
+            won = number(found.group("onlyCheon")) * 1_000;
+        } else {
+            won = Long.parseLong(found.group("digits"));
+        }
+        return (int) Math.min(won, LARGEST);
+    }
+
+    // "만 원"의 앞처럼 비어 있으면 1이다.
+    private static double number(String text) {
+        if (text.isEmpty()) {
+            return 1;
+        }
+        if (Character.isDigit(text.charAt(0))) {
+            return Double.parseDouble(text);
+        }
+        int total = 0;
+        int digit = 0;
+        for (char each : text.toCharArray()) {
+            if (each == '십' || each == '백') {
+                total += Math.max(digit, 1) * (each == '십' ? 10 : 100);
+                digit = 0;
+            } else {
+                digit = KOREAN.indexOf(each) + 1;
+            }
+        }
+        return total + digit;
+    }
+
+    private static void narrow(Integer[] range, int won, String words) {
+        String kind = words == null ? "" : words.replaceAll("\\s", "");
+        if (kind.equals("대")) {
+            // 5만 원대는 5만~5만 9,999원, 10만 원대는 10만~19만 9,999원이다.
+            int width = won >= 100_000 && won % 100_000 == 0 ? 100_000 : 10_000;
+            range[0] = won;
+            range[1] = won + width - 1;
+        } else if (kind.equals("이상")
+                || kind.equals("부터")
+                || kind.equals("에서")
+                || (kind.startsWith("넘") && !kind.startsWith("넘지"))) {
+            range[0] = won;
+        } else if (!kind.isEmpty() || range[0] != null) {
+            range[1] = won;
+        } else {
+            // "5만 원 가방"은 5만 원 근처를 찾는 말로 본다.
+            range[0] = (int) (won * 0.8);
+            range[1] = (int) Math.min(won * 1.2, LARGEST);
+        }
+    }
+}

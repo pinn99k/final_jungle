@@ -31,9 +31,13 @@
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면의 채팅 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
-| `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product` | 백엔드 | 4장 | 방송 진행 화면 |
+| `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end` | 백엔드 | 4장 | 방송 진행 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
+| `GET /api/products/choices` | 백엔드 | 5장 | 상품 올리기 화면 |
+| `GET /api/search`, `POST /api/search/{id}/choice` | 백엔드 | 5장 | 첫 화면의 찾기 |
+| `POST /api/orders` | 백엔드 | 5장 | 아직 없음. 방송 화면의 구매 버튼이 쓴다 |
+| `POST /embeddings` | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
 | `/ws` | 백엔드 | 6장 | 방송 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다 |
 
@@ -54,6 +58,7 @@
 | 401 | `UNAUTHORIZED` | 로그인 화면으로 보낸다 |
 | 403 | `FORBIDDEN` | 권한이 없다고 알린다 |
 | 404 | `NOT_FOUND` | 없는 화면이라고 알린다. 남의 것을 열어도 이 답이 온다 |
+| 400 | `PROFANITY` | 입력칸을 비우고 부적절한 단어가 있어 올리지 않았다고 알린다. 채팅에서만 난다 |
 | 409 | `INVALID_STATE` | 그사이 바뀐 것을 다시 읽어 보여 준다 |
 | 409 | `NOT_INTRODUCED` | '아직 소개 전'이라고 알린다 |
 | 409 | `SCENE_NOT_READY` | '잠시 뒤에 볼 수 있어요'라고 알린다 |
@@ -149,7 +154,7 @@
   "id": 1, "title": "겨울 방송", "status": "LIVE", "hostNickname": "수아", "companyNickname": "포근상점",
   "startedAt": "2026-12-26T11:00:00Z", "endsAt": "2026-12-26T13:00:00Z", "endedAt": null, "endReason": null,
   "playbackUrl": "https://....m3u8", "recorded": true,
-  "current": {"productId": 2, "eventId": 57, "offsetMs": 200000},
+  "current": {"productId": 2, "eventId": 57, "offsetMs": 200000, "endedMs": null},
   "products": [
     {"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000,
      "material": "오리털", "care": null, "sizeGuide": null, "introduced": true,
@@ -163,7 +168,7 @@
 - `products`는 소개할 순서대로 온다. 소개하는 상품을 맨 앞에, 품절된 상품을 뒤에 놓는 일은 화면이 한다. `material`, `care`, `sizeGuide`는 기업이 적지 않았으면 `null`이다
 - `companyNickname`은 상품을 파는 기업이다
 - `playbackUrl`은 IVS 플레이어로 틀 주소다. 방송 중이 아니거나 영상 없이 켠 방송이면 `null`이다
-- `current`는 아직 소개한 상품이 없으면 `null`이다
+- `current`는 마지막으로 소개한 상품이고, 아직 없으면 `null`이다. `endedMs`가 `null`이면 지금 소개하는 중이고, 숫자이면 다음 상품으로 넘기지 않고 설명을 끝낸 방송 시각이다
 - `recorded`는 이 서버가 방송을 녹화하는지, `introduced`는 한 번이라도 소개한 상품인지다. 둘 다 참일 때 '설명 장면 보기'를 보인다
 - 색과 크기를 만들기 전에는 `options`가 늘 하나이고 `color`와 `size`가 `null`이다. 화면은 하나뿐이면 고르는 칸을 보이지 않는다
 - 실패: 404 `NOT_FOUND`
@@ -189,9 +194,15 @@
 ### POST /api/broadcasts/{id}/current-product : 소개하는 상품 바꾸기 (R-304, R-004) · 됨
 - 누가: 이 방송을 진행하는 쇼호스트나 기업
 - 보내는 것: `{"productId": 2}`
-- 성공: 200 `{"productId": 2, "eventId": 57, "offsetMs": 200000}`. 이미 소개하는 상품이면 새로 남기지 않고 처음의 답을 준다. 바뀌면 모두에게 `PRODUCT_CHANGED`가 간다
+- 성공: 200 `{"productId": 2, "eventId": 57, "offsetMs": 200000, "endedMs": null}`. 이미 소개하는 상품이면 새로 남기지 않고 처음의 답을 준다. 바뀌면 모두에게 `PRODUCT_CHANGED`가 간다
 - `offsetMs`가 그 상품의 설명 장면이 시작하는 곳이다
 - 실패: 400 `VALIDATION_ERROR` 상품 번호가 없을 때, 401, 403 쇼호스트나 기업이 아닐 때, 404 맡지 않은 방송이거나 이 방송에 없는 상품, 409 `INVALID_STATE` 방송 중이 아닐 때
+
+### POST /api/broadcasts/{id}/current-product/end : 상품 설명 끝내기 (R-304, R-201) · 됨
+- 누가: 이 방송을 진행하는 쇼호스트나 기업
+- 성공: 200 `{"productId": 2, "eventId": 61, "offsetMs": 200000, "endedMs": 310000}`. 이미 끝냈으면 처음 끝낸 때를 준다. 모두에게 `PRODUCT_CHANGED`가 간다
+- `endedMs`에서 그 상품의 설명 장면이 끝난다. 끝낸 상품을 다시 소개하면 새로 시작한다
+- 실패: 401, 403 쇼호스트나 기업이 아닐 때, 404 맡지 않은 방송, 409 `NOT_INTRODUCED` 아직 소개한 상품이 없을 때, 409 `INVALID_STATE` 방송 중이 아닐 때
 
 ### POST /api/broadcasts/{id}/end : 방송 끝내기 (R-702) · 됨
 - 누가: 이 방송을 진행하는 쇼호스트나 기업
@@ -226,7 +237,7 @@
 - 성공: 200 `[{"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "stock": 5}]`. 최근에 올린 상품이 앞에 온다. `stock`은 모든 옵션의 재고를 더한 것이다
 - 실패: 401, 403 기업이 아닐 때
 
-### GET /api/products/choices : 상품을 올릴 때 고를 종류와 색 (R-801) · 초안 (플로우 9)
+### GET /api/products/choices : 상품을 올릴 때 고를 종류와 색 (R-801) · 됨
 - 누가: 기업
 - 성공: 200 `{"kinds": [{"id": 1, "domain": "의류", "name": "패딩"}], "colors": ["검은색", "회색"]}`. 종류는 분야와 이름 순서다
 - 실패: 401, 403 기업이 아닐 때
@@ -235,7 +246,7 @@
 - 누가: 기업
 - 보내는 것: `multipart/form-data`로 두 칸. `product`는 JSON `{"name": "패딩", "price": 90000, "stock": 5, "material": "오리털", "care": null, "sizeGuide": null}`, `image`는 1MB까지의 JPEG 사진이다. 화면은 고른 사진을 긴 쪽 1200px의 JPEG로 줄여 보낸다
 - `material`, `care`, `sizeGuide`는 비워도 된다
-- 초안 (플로우 9): `product`에 `"kindId": 1, "color": "검은색", "tags": ["얇은", "출근용"]`을 더한다. 셋 다 비워도 되고, 그러면 이름으로만 찾아진다. 종류와 색은 위의 목록에 있어야 한다. 태그는 10개까지이고, 뜻이 같은 말은 한 가지로 바꿔 저장한다('미니'는 '소형')
+- 찾을 때 쓰는 칸은 `"kindId": 1, "color": "검은색", "tags": ["얇은", "출근용"]`이다. 셋 다 비워도 되고, 그러면 이름으로만 찾아진다. 종류와 색은 위의 목록에 있어야 한다. 태그는 10개까지이고, 뜻이 같은 말은 한 가지로 바꿔 저장한다('미니'는 '소형')
 - 성공: 201 `GET /api/products/mine`의 상품 하나와 같은 답
 - 실패: 400 `VALIDATION_ERROR` 이름, 사진, 가격, 재고가 없거나 잘못됐을 때, JPEG가 아니거나 너무 클 때. 401, 403 기업이 아닐 때, 503 `IMAGE_UNAVAILABLE` 사진을 저장하지 못했을 때
 - 두 번 눌렀을 때: 화면이 버튼을 잠근다. 서버는 막지 않아서 같은 요청이 두 번 오면 상품도 두 개 생긴다
@@ -245,7 +256,7 @@
 - 성공: 200 JPEG 사진. 봉투에 담지 않는다. 사진은 바뀌지 않아서 브라우저가 1년 동안 다시 받지 않는다
 - 실패: 404 `NOT_FOUND`, 503 `IMAGE_UNAVAILABLE`
 
-### GET /api/search?q=문장 : 문장으로 찾기 (R-101, R-103, R-104, R-106) · 초안 (플로우 9)
+### GET /api/search?q=문장 : 문장으로 찾기 (R-101, R-103, R-104, R-106) · 됨
 - 누가: 누구나
 - 보내는 것: `q`에 찾는 문장. 100자까지
 - 성공: 200
@@ -268,21 +279,21 @@
 - 실패: 400 `VALIDATION_ERROR` 문장이 비었거나 100자가 넘을 때
 - AI 엔진이 꺼져 있거나 0.7초 안에 답하지 않으면 사전에 있는 말로만 찾는다. 오류가 나지 않는다
 
-### POST /api/search/{id}/choice : 찾은 결과에서 고른 방송 남기기 (R-001) · 초안 (플로우 9)
+### POST /api/search/{id}/choice : 찾은 결과에서 고른 방송 남기기 (R-001) · 됨
 - 누가: 누구나
 - 보내는 것: `{"broadcastId": 1}`. 주소의 `{id}`는 위의 답에 든 `id`다
 - 성공: 200 `null`. 두 번 오면 처음 고른 것이 남는다
 - 실패: 404 `NOT_FOUND` 없는 검색이거나 없는 방송
 
-### POST /api/orders : 주문하기 (R-803, R-805, R-808) · 초안 (플로우 4)
+### POST /api/orders : 주문하기 (R-803, R-804, R-805, R-808) · 됨
 - 누가: 로그인한 소비자
 - 헤더: `Idempotency-Key: <UUID>`. '구매'를 누를 때 하나 만든다
 - 보내는 것: `{"broadcastId": 1, "items": [{"optionId": 2, "quantity": 1, "unitPrice": 90000}]}`. `unitPrice`는 화면에서 본 가격이고, 낼 돈은 서버가 계산한다
 - 성공: 201 `{"orderId": 31, "totalAmount": 90000, "orderedAt": "..."}`
-- 실패: 409 `OUT_OF_STOCK` 재고가 모자랄 때, 409 `PRICE_CHANGED` 본 가격과 지금 가격이 다를 때, 409 `IDEMPOTENCY_KEY_REUSED` 같은 번호로 다른 것을 살 때, 409 `INVALID_STATE` 켜지 않은 방송일 때, 404 없는 옵션이거나 이 방송에 없는 상품, 400 수량이 1~99가 아니거나 같은 옵션을 두 번 담았을 때
+- 실패: 409 `OUT_OF_STOCK` 재고가 모자랄 때, 409 `PRICE_CHANGED` 본 가격과 지금 가격이 다를 때, 409 `IDEMPOTENCY_KEY_REUSED` 같은 번호로 다른 것을 살 때, 409 `INVALID_STATE` 켜지 않은 방송일 때, 404 없는 옵션, 없는 방송이거나 이 방송에 없는 상품, 400 `VALIDATION_ERROR` 요청 번호가 없거나 수량이 1~99가 아니거나 같은 옵션을 두 번 담았을 때, 401, 403 소비자가 아닐 때
 - 한 번에 20가지까지 담는다. 하나라도 재고가 모자라면 아무것도 사지지 않는다
 - `broadcastId`가 `null`이면 방송과 상관없이 산 주문이다
-- 두 번 눌렀을 때: 주문은 하나만 생기고 같은 답이 온다
+- 두 번 눌렀을 때: 주문은 하나만 생기고 같은 답이 온다. 답을 못 받아 같은 번호로 다시 보내면, 그사이 다 팔리거나 가격이 바뀌었어도 처음의 답이 온다. 실패한 주문은 남지 않으므로 같은 번호로 다시 사도 된다
 - 방송이 방금 끝났어도 살 수 있다 (R-504). 언제까지 받을지는 플로우 3이 정한다
 
 ## 6. 실시간 소식
@@ -300,7 +311,7 @@
 소식은 모두 같은 모양이다.
 
 ```json
-{"type": "PRODUCT_CHANGED", "broadcastId": 1, "data": {"productId": 2, "eventId": 57, "offsetMs": 200000}}
+{"type": "PRODUCT_CHANGED", "broadcastId": 1, "data": {"productId": 2, "eventId": 57, "offsetMs": 200000, "endedMs": null}}
 ```
 
 아래 표의 소식을 모두 보내고 있다. 새 소식은 이 표에 한 줄을 더하고, 서버에서는 `RealtimePublisher`로만 보낸다.
@@ -311,12 +322,12 @@
 | `BROADCAST_ENDED` | 방송이 끝났다. 최대 방송 시간이 지나 서버가 끝냈을 때도 간다 | 모두 | `{"endedAt": "...", "endReason": "HOST"}` | 1 |
 | `CHAT_MESSAGE` | 새 글이 올라왔다 | 모두 | 4장의 채팅 하나와 같다 | 5 |
 | `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "INVALID_STATE"}` | 5 |
-| `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었다 | 모두 | 4장의 `current`와 같다 | 7 |
+| `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었거나 설명이 끝났다 | 모두 | 4장의 `current`와 같다 | 7 |
 
-### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704) · 됨
+### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404) · 됨
 - 보내는 것: `{"clientId": "<UUID>", "body": "세탁기 돌려도 돼요?"}`. 200자까지
 - 성공: 모두에게 `CHAT_MESSAGE`가 간다. 쓴 사람은 `clientId`를 보고 자기 글이 올라간 것을 안다
-- 실패: 쓴 사람에게 `CHAT_REJECTED`가 간다. 빈 글이거나 200자를 넘으면 `VALIDATION_ERROR`, 방송 중이 아니면 `INVALID_STATE`, 다른 방송에 쓴 글의 번호를 다시 쓰면 `IDEMPOTENCY_KEY_REUSED`
+- 실패: 쓴 사람에게 `CHAT_REJECTED`가 간다. 빈 글이거나 200자를 넘으면 `VALIDATION_ERROR`, 방송 중이 아니면 `INVALID_STATE`, 목록에 있는 욕이 들었으면 `PROFANITY`, 다른 방송에 쓴 글의 번호를 다시 쓰면 `IDEMPOTENCY_KEY_REUSED`
 - 두 번 보냈을 때: 글은 하나만 남고, `CHAT_MESSAGE`는 한 번 더 간다. 화면은 이미 있는 `id`를 버린다
 
 ### 놓치지 않는 법
@@ -329,7 +340,7 @@
 
 백엔드와 AI 엔진이 주고받는 것을 적는다. 봉투에 담지 않는다. 밖에서는 부를 수 없고 백엔드만 부른다. 주소는 `AI_ENGINE_URL`에 적고, 비우면 부르지 않는다.
 
-### POST /embeddings : 말을 뜻을 비교할 숫자로 바꾸기 (R-101) · 초안 (플로우 9)
+### POST /embeddings : 말을 뜻을 비교할 숫자로 바꾸기 (R-101) · 됨
 - 보내는 것: `{"texts": ["누비이불"]}`. 말은 64개까지, 하나에 1~100자다
 - 성공: 200 `{"model": "bge-m3-int8", "vectors": [[0.01, -0.03]]}`. 말마다 숫자 1,024개가 온다. 두 줄을 곱해 더한 값이 유사도다. 1에 가까울수록 뜻이 비슷하다
 - `texts`가 비어 있으면 모델 이름만 준다. 백엔드가 1분마다 불러, 이름이 바뀌었으면 저장한 숫자를 다시 만든다

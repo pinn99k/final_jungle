@@ -30,9 +30,11 @@ export function ProductArea({
   scene,
   onOpenScene,
 }: Props) {
-  // 끝난 방송에는 '지금' 소개하는 상품이 없다.
+  // 끝난 방송이거나 설명을 끝냈으면 '지금' 소개하는 상품이 없다.
   const currentId =
-    broadcast.status === "LIVE" ? current?.productId : undefined;
+    broadcast.status === "LIVE" && current?.endedMs === null
+      ? current.productId
+      : undefined;
   const place = (product: BroadcastProduct) => {
     if (product.id === currentId) return 0;
     return isSoldOut(product) ? 2 : 1;
@@ -40,12 +42,9 @@ export function ProductArea({
   const products = broadcast.products.toSorted((a, b) => place(a) - place(b));
 
   return (
-    <section aria-labelledby="products" className="mb-3">
-      <h2 id="products" className="mb-2 font-bold">
-        상품
-      </h2>
+    <section aria-label="상품" className="p-4">
       {products.length === 0 ? (
-        <p className="mb-3 text-sm text-neutral-600">
+        <p className="mb-3 text-body-14 text-dark-muted">
           이 방송에는 상품이 없어요.
         </p>
       ) : (
@@ -92,35 +91,35 @@ function Item({ product, seller, isCurrent, children }: ItemProps) {
   return (
     <li
       aria-current={isCurrent || undefined}
-      className={`rounded-lg border bg-white p-3 ${isCurrent ? "border-neutral-900" : "border-neutral-200"}`}
+      className={`border bg-dark-panel p-3 ${isCurrent ? "border-dark-text" : "border-dark-line"}`}
     >
       <div className="flex gap-3">
         <img
           src={product.imageUrl}
           alt=""
-          className="size-20 shrink-0 rounded-md bg-neutral-100 object-cover"
+          className="size-20 shrink-0 bg-dark-placeholder object-cover"
         />
         <div className="min-w-0 wrap-anywhere">
           {isCurrent && (
-            <b className="block text-sm text-red-700">지금 소개 중</b>
+            <b className="block text-body-14 text-brand-400">지금 소개 중</b>
           )}
           <span className="block">{product.name}</span>
           <b className="block">{won(product.price)}</b>
           {isSoldOut(product) && (
-            <span className="block text-sm text-neutral-600">품절</span>
+            <span className="block text-body-14 text-dark-danger">품절</span>
           )}
         </div>
       </div>
       {children}
-      {/* 소개가 시작되면 펴지고, 다음 상품으로 넘어가면 접힌다. */}
+      {/* 소개가 시작되면 펴지고, 다음 상품으로 넘어가거나 설명을 끝내면 접힌다. */}
       <details open={isCurrent}>
-        <summary className="flex min-h-11 cursor-pointer items-center text-sm underline">
+        <summary className="flex min-h-11 cursor-pointer items-center text-body-14 underline">
           상품 정보
         </summary>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-body-14">
           {facts.map(([name, value]) => (
             <div key={name} className="contents">
-              <dt className="text-neutral-600">{name}</dt>
+              <dt className="text-dark-muted">{name}</dt>
               <dd className="wrap-anywhere whitespace-pre-line">{value}</dd>
             </div>
           ))}

@@ -1,11 +1,14 @@
-"""AI 엔진 서버. 지금은 헬스체크만 있다."""
+"""AI 엔진 서버. 기능마다 파일을 나누고 여기서 붙인다."""
 
 import os
 
 import uvicorn
 from fastapi import FastAPI
 
+from app import embeddings
+
 app = FastAPI(title="AI 엔진")
+app.include_router(embeddings.router)
 
 
 # 로드밸런서와 배포 확인이 /stt-health를 부른다. 주소를 바꾸면 배포가 실패한다.

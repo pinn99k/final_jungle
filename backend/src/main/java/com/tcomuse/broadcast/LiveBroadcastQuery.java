@@ -17,7 +17,7 @@ class LiveBroadcastQuery {
         this.jdbc = jdbc;
     }
 
-    /** 최근에 켠 방송이 앞에 온다. 상품은 지금 소개하는 것이고, 아직 소개하지 않았으면 첫 상품이다. */
+    /** 최근에 켠 방송이 앞에 온다. 상품은 마지막으로 소개한 것이고, 아직 소개하지 않았으면 첫 상품이다. */
     List<LiveBroadcastResponse> findAll() {
         return jdbc.sql(
                         """
@@ -27,7 +27,7 @@ class LiveBroadcastQuery {
                         JOIN members host ON host.id = b.host_id
                         LEFT JOIN products p ON p.id = COALESCE(
                             (SELECT e.product_id FROM broadcast_events e
-                             WHERE e.broadcast_id = b.id AND e.type = 'PRODUCT_CHANGED'
+                             WHERE e.broadcast_id = b.id AND e.product_id IS NOT NULL
                              ORDER BY e.id DESC LIMIT 1),
                             (SELECT bp.product_id FROM broadcast_products bp
                              WHERE bp.broadcast_id = b.id

@@ -38,7 +38,15 @@ export function useChat(broadcastId: number, live: Live) {
   useNews<Chat>(live, "CHAT_MESSAGE", (chat) => add([chat]));
   useNews<Rejection>(live, "CHAT_REJECTED", ({ clientId, code }) =>
     setDraft((now) =>
-      now.clientId === clientId ? { ...now, state: "failed", code } : now,
+      now.clientId === clientId
+        ? // 욕설은 고쳐 쓰게 두지 않고 입력칸을 비운다.
+          {
+            ...now,
+            body: code === "PROFANITY" ? "" : now.body,
+            state: "failed",
+            code,
+          }
+        : now,
     ),
   );
 
