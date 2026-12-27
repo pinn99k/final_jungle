@@ -95,7 +95,14 @@ class SpeechProfanityTest {
                 "혹시 발송이 늦으면 말씀해 주세요",
                 "여기가 유행의 시발점이네요",
                 "삼 개 새 상품으로 드려요",
-                "아 새 병 신 상품이에요"
+                "아 새 병 신 상품이에요",
+                "보온병신상품",
+                "꽃병신제품",
+                "한병신청하실 분",
+                "질병신고",
+                "두 병신상품 드려요",
+                "조개새끼",
+                "물개새끼 인형이에요"
             })
     void ignoresOrdinaryWords(String said) {
         assertThat(profanity.find("", said)).isEmpty();
@@ -167,6 +174,12 @@ class SpeechProfanityTest {
                         "꽃병 " + word + "같은")) {
             assertThat(profanity.find("", said)).as(said).isPresent();
         }
+    }
+
+    @ParameterizedTest(name = "T-177 판매 말과 헷갈리지 않는다: {0}")
+    @ValueSource(strings = {"이 병신아", "병신 같은", "개새끼야", "이런병신", "진짜개새끼"})
+    void findsWordsNextToOthers(String said) {
+        assertThat(profanity.find("", said)).isPresent();
     }
 
     @ParameterizedTest(name = "T-171 한 글자씩 띄어 적힌 말이다: {0}")
