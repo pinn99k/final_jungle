@@ -5,7 +5,7 @@ import { won } from "../ui/format";
 import { Button, FOCUS } from "../ui/parts";
 
 const LIST =
-  "divide-y divide-gray-200 border border-gray-200 bg-white empty:hidden";
+  "divide-y divide-gray-200 rounded-xl border border-gray-200 empty:hidden";
 
 type Props = {
   products: MyProduct[];
@@ -159,7 +159,7 @@ function Row({
         <img
           src={product.imageUrl}
           alt=""
-          className="size-14 bg-gray-100 object-cover"
+          className="size-14 rounded-lg bg-gray-100 object-cover"
         />
         <span className="min-w-0 flex-1 break-keep wrap-anywhere">
           <b className="line-clamp-2 text-body-15">{product.name}</b>

@@ -38,17 +38,19 @@ function MyProducts() {
     );
   }
   return (
-    <ul className="divide-y divide-gray-200 border border-gray-200 bg-white">
+    <ul className="divide-y divide-gray-200 border-y border-gray-200">
       {products.map(({ id, name, imageUrl, price, stock }) => (
-        <li key={id} className="flex items-center gap-4 p-4">
+        <li key={id} className="flex items-center gap-4 py-4">
           <img
             src={imageUrl}
             alt=""
-            className="size-16 bg-gray-100 object-cover md:size-20"
+            className="size-16 rounded-lg bg-gray-100 object-cover md:size-20"
           />
           <div className="min-w-0 flex-1 break-keep wrap-anywhere">
-            <b className="line-clamp-2 text-title-16">{name}</b>
-            <span className="text-body-15 tabular-nums">{won(price)}</span>
+            <span className="line-clamp-2 text-body-15">{name}</span>
+            <b className="text-title-16 font-extrabold tabular-nums">
+              {won(price)}
+            </b>
           </div>
           <span className="shrink-0 text-body-14 tabular-nums">
             {stock > 0 ? `재고 ${comma(stock)}개` : <Badges soldOut />}

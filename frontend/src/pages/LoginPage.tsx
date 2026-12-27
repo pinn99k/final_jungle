@@ -34,7 +34,7 @@ export function LoginPage() {
   };
 
   return (
-    <div className="mx-auto max-w-110 border border-gray-200 bg-white p-6 md:mt-8 md:p-8">
+    <div className="mx-auto max-w-110 pt-4 md:mt-8 md:rounded-xl md:border md:border-gray-200 md:p-8">
       <PageTitle>로그인</PageTitle>
       <form onSubmit={submit} className="grid gap-5">
         <Field label="이메일">
