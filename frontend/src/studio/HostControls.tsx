@@ -9,7 +9,6 @@ import {
 } from "../api/broadcasts";
 import { broadcastQuery } from "../api/queries";
 import { ChatArea } from "../broadcast/ChatArea";
-import { Tabs } from "../broadcast/Tabs";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
 import { koreanTime } from "../ui/format";
@@ -20,7 +19,7 @@ import { LeaveGuard } from "./LeaveGuard";
 import { MicCheck } from "./MicCheck";
 import { NextProduct } from "./NextProduct";
 import { RecordingNotice } from "./RecordingNotice";
-import { Stage } from "./Stage";
+import { Stage, STAGE_GRID } from "./Stage";
 import { type Camera, useCamera } from "./useCamera";
 import { type Introduce, useIntroduce } from "./useIntroduce";
 import { usePast } from "./usePast";
@@ -49,7 +48,6 @@ export function HostControls({ id, title, initialStatus }: Props) {
   const [status, setStatus] = useState(initialStatus);
   const queries = useQueryClient();
   const live = useLive(id);
-  const [tab, setTab] = useState<"products" | "chat">("products");
   const query = broadcastQuery(id);
   const { data: seen } = useQuery(query);
   // 시간이 지나면 서버가 끝낸다. 연결이 끊긴 사이에 끝난 것도 다시 이어질 때 안다.
@@ -72,7 +70,7 @@ export function HostControls({ id, title, initialStatus }: Props) {
   const over = status === "ENDED" || !!ended || seen?.status === "ENDED";
   const now = over ? "ENDED" : status;
   return (
-    <div className="flex h-full flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_minmax(0,1fr)]">
+    <div className={STAGE_GRID}>
       {over ? (
         <Ended
           id={id}
@@ -89,37 +87,14 @@ export function HostControls({ id, title, initialStatus }: Props) {
           products={products}
         />
       )}
-      <div className="min-h-40 flex-1 pb-[env(safe-area-inset-bottom)] lg:contents">
-        {/* 넓은 화면에서는 채팅을 보면서 상품을 넘기게 둘 다 펼친다. */}
-        <Tabs
-          openWhenWide
-          selected={tab}
-          onSelect={setTab}
-          tabs={[
-            {
-              name: "products",
-              label: "상품",
-              wideClassName: "lg:col-start-1 lg:row-start-2",
-              children: (
-                <>
-                  <HostProducts products={products} live={now === "LIVE"} />
-                  <Todo flow="플로우 7. 손동작으로 방송 진행하기">
-                    손동작으로 상품 넘기기와 채팅 접기
-                  </Todo>
-                </>
-              ),
-            },
-            {
-              name: "chat",
-              label: "채팅",
-              wideClassName:
-                "lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-l lg:border-dark-line",
-              children: seen && (
-                <ChatArea broadcast={{ ...seen, status: now }} live={live} />
-              ),
-            },
-          ]}
-        />
+      {seen && (
+        <ChatArea broadcast={{ ...seen, status: now }} live={live} overCamera />
+      )}
+      <div className="narrow:row-start-5 min-h-0 overflow-y-auto pb-[env(safe-area-inset-bottom)] wide:col-start-1 wide:row-start-4">
+        <HostProducts products={products} live={now === "LIVE"} />
+        <Todo flow="플로우 7. 손동작으로 방송 진행하기">
+          손동작으로 상품 넘기기와 채팅 접기
+        </Todo>
       </div>
     </div>
   );

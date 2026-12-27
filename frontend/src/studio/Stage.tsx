@@ -14,6 +14,13 @@ type Props = {
 };
 
 /**
+ * 진행 화면의 자리. 좁은 화면은 위에서부터 제목, 카메라(채팅이 위에 뜬다), 채팅 쓰는 칸, 조작 칸, 상품이고, 넓은
+ * 화면은 채팅이 오른쪽 한 칸을 다 쓴다. 채팅 쓰는 칸이 카메라 바로 아래라 자판이 올라와도 가려지지 않는다.
+ */
+export const STAGE_GRID =
+  "grid h-full grid-cols-1 grid-rows-[auto_auto_auto_auto_minmax(8rem,1fr)] [--camera:min(56.25vw,50dvh)] wide:grid-cols-[minmax(0,1fr)_360px] wide:grid-rows-[auto_auto_auto_minmax(6rem,1fr)] wide:[--camera:max(9rem,min(50dvh,100dvh-26rem))]";
+
+/**
  * 진행 화면의 틀. 방송 전, 방송 중, 끝난 뒤에 안의 내용만 바뀌고 자리와 높이는 그대로다. 쇼호스트는 떨어져 서서 보고
  * 급하게 누르므로, 누를 것이 움직이면 잘못 누른다.
  */
@@ -26,26 +33,23 @@ export function Stage({
   controls,
 }: Props) {
   return (
-    <section aria-label="방송 켜기" className="shrink-0">
-      <div className="flex h-16 items-center gap-3 px-4">
+    <section aria-label="방송 켜기" className="contents">
+      <div className="flex h-16 items-center gap-3 px-4 wide:col-start-1">
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-title-16 font-bold">{title}</h1>
           <p className="truncate text-caption-13 text-dark-muted">{status}</p>
         </div>
         {power}
       </div>
-      {/* 휴대폰에서는 자판이 올라와도 채팅이 보이게 카메라를 작게 두고 누를 것을 옆에 놓는다. */}
-      <div className="relative flex h-36 lg:block lg:h-auto">
-        <div className="h-full w-[45%] shrink-0 bg-black lg:relative lg:h-[max(9rem,min(50dvh,100dvh-26rem))] lg:w-full">
-          <div className="relative size-full overflow-hidden">{children}</div>
-          {/* 휴대폰에서는 카메라가 작아 이 줄 전체에 겹친다. */}
-          <div className="absolute inset-x-0 bottom-0 z-10 flex max-h-full flex-col gap-2 overflow-y-auto bg-black/85 px-4 py-2 text-body-14 empty:hidden">
-            {alerts}
-          </div>
+      <div className="relative col-start-1 row-start-2 h-(--camera) bg-black">
+        <div className="relative size-full overflow-hidden">{children}</div>
+        {/* 좁은 화면에서는 아래쪽에 채팅이 뜨므로 위에서 알린다. */}
+        <div className="absolute inset-x-0 z-20 flex max-h-full flex-col gap-2 overflow-y-auto bg-black/85 px-4 py-2 text-body-14 empty:hidden narrow:top-10 wide:bottom-0">
+          {alerts}
         </div>
-        <div className="min-w-0 flex-1 overflow-hidden px-4 py-2 lg:h-28">
-          {controls}
-        </div>
+      </div>
+      <div className="col-start-1 h-30 overflow-hidden px-4 py-2 narrow:row-start-4 wide:row-start-3 wide:h-28">
+        {controls}
       </div>
     </section>
   );
