@@ -5,7 +5,7 @@ import type { LiveBroadcast } from "../api/broadcasts";
 import { liveBroadcastsQuery } from "../api/queries";
 import { won } from "../ui/format";
 import { Badges } from "../ui/Badges";
-import { HeartIcon, NextIcon, PrevIcon } from "../ui/icons";
+import { NextIcon, PrevIcon } from "../ui/icons";
 import { FOCUS, Notice } from "../ui/parts";
 import { Categories } from "./Categories";
 
@@ -194,10 +194,6 @@ function Card({ broadcast }: { broadcast: LiveBroadcast }) {
       <span className="absolute inset-0 bg-linear-to-t from-black/80 via-black/55 via-45% to-transparent to-75%" />
       <span className="absolute top-3 left-3">
         <Badges onAir />
-      </span>
-      {/* 미리 보기 전용: 사진 위에 얹힌 아이콘이 어떻게 보이는지 보는 자리다. 누를 수 없다. */}
-      <span className="absolute top-2 right-2 inline-flex size-11 items-center justify-center">
-        <HeartIcon className="size-7" />
       </span>
       <span className="relative block p-4 wrap-anywhere">
         <b className="line-clamp-2 text-heading-20 font-bold break-keep">
