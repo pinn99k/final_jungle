@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import type { BroadcastProduct } from "../api/broadcasts";
 import type { Order } from "../api/orders";
 import { useFromHere } from "../auth/useFromHere";
+import { ProductFacts } from "../products/ProductFacts";
 import { koreanTime, won } from "../ui/format";
 import { Button, LinkButton } from "../ui/parts";
 import type { Step } from "./useOrder";
@@ -9,6 +10,8 @@ import type { Step } from "./useOrder";
 type Props = {
   step: Step;
   product: BroadcastProduct;
+  /** 파는 기업. */
+  seller: string;
   /** '구매'를 누를 때 본 가격. 보낸 뒤에는 보낸 가격이다. */
   seenPrice: number;
   ordered: Order | undefined;
@@ -35,10 +38,14 @@ const TITLE: Record<Step, string> = {
 
 const DOUBLE_PRESS_MS = 500;
 
-/** 방송을 보면서 사는 창. 휴대폰에서는 아래에서 올라온다. */
+/**
+ * 방송 위에서 상품을 자세히 보고 사는 창(#218). 휴대폰에서는 아래에서 올라오고, 영상이 보이게 화면을 다 덮지 않는다. 길면
+ * 상품만 스크롤되고 버튼은 늘 보인다.
+ */
 export function OrderSheet({
   step,
   product,
+  seller,
   seenPrice,
   ordered,
   onConfirm,
@@ -88,35 +95,47 @@ export function OrderSheet({
       onClick={({ target, currentTarget }) => {
         if (target === currentTarget && !sending) press(onClose)();
       }}
-      className="mt-auto w-full max-w-none bg-dark-panel text-dark-text shadow-float transition-transform duration-200 backdrop:bg-black/60 motion-reduce:transition-none md:m-auto md:max-w-120 starting:translate-y-6"
+      className="mt-auto max-h-none w-full max-w-none bg-dark-panel text-dark-text shadow-float transition-transform duration-200 backdrop:bg-black/60 motion-reduce:transition-none md:m-auto md:max-w-120 starting:translate-y-6"
     >
-      <div className="p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="flex max-h-[max(66dvh,min(100dvh,24rem))] flex-col md:max-h-[max(85dvh,min(100dvh,24rem))] pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <h2
           ref={title}
           id="order-title"
           tabIndex={-1}
-          className="text-heading-20 font-bold break-keep outline-none"
+          className="px-6 text-heading-20 font-bold break-keep outline-none"
         >
           {TITLE[step]}
         </h2>
-        <div className="mt-4 flex items-center gap-3">
-          <img
-            src={product.imageUrl}
-            alt=""
-            className="size-16 shrink-0 bg-dark-placeholder object-cover"
-          />
-          <div className="min-w-0">
-            <p className="line-clamp-2 text-body-15 wrap-anywhere">
-              {product.name}
-            </p>
-            <b className="text-title-16 tabular-nums">{won(price)}</b>
+        <section
+          aria-label="상품 상세"
+          // 마우스 없이도 스크롤할 수 있어야 한다.
+          tabIndex={0}
+          className="mt-4 min-h-0 overflow-y-auto overscroll-contain px-6 pb-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dark-text"
+        >
+          <div className="grid grid-cols-[2fr_3fr] gap-x-4 gap-y-4">
+            <img
+              src={product.imageUrl}
+              alt={product.name}
+              className="aspect-square w-full bg-dark-placeholder object-cover md:row-span-2"
+            />
+            <div className="min-w-0">
+              <p className="text-body-14 text-dark-muted">{seller}</p>
+              <p className="mt-1 text-title-16 wrap-anywhere">{product.name}</p>
+              <b className="mt-1 block text-heading-20 tabular-nums">
+                {won(price)}
+              </b>
+            </div>
+            <ProductFacts
+              product={product}
+              className="content-start gap-x-3 gap-y-2 text-body-14 max-md:col-span-2"
+            />
           </div>
-        </div>
+        </section>
         {/* 안내가 바뀌어도 버튼이 움직이지 않게 두 줄 자리를 비워 둔다. */}
-        <p className="mt-3 min-h-11 text-body-14 break-keep text-dark-muted">
+        <p className="min-h-14 border-t border-dark-line px-6 pt-3 text-body-14 break-keep text-dark-muted">
           {guide(step, product, seenPrice, ordered)}
         </p>
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex gap-2 px-6">
           <Button
             tone="plain"
             disabled={sending}

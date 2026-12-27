@@ -21,9 +21,14 @@ function read(): Attempt[] {
   return JSON.parse(sessionStorage.getItem(KEY) ?? "[]") as Attempt[];
 }
 
-function without({ broadcastId, optionId }: Attempt) {
+/** 이것과, 같은 상품을 고르다 만 것을 뺀다. 답을 못 들은 다른 주문은 같은 상품이어도 남긴다. */
+function without({ requestId, broadcastId, optionId }: Attempt) {
   return read().filter(
-    (kept) => kept.broadcastId !== broadcastId || kept.optionId !== optionId,
+    (kept) =>
+      kept.requestId !== requestId &&
+      (kept.buyerId !== null ||
+        kept.broadcastId !== broadcastId ||
+        kept.optionId !== optionId),
   );
 }
 

@@ -79,7 +79,7 @@ export function BroadcastPage({ id }: { id: number }) {
   }
   const isLive = broadcast.status === "LIVE";
   // 보는 중에 끝나면 고르던 사람이 마저 산다(R-504). 언제까지 받을지는 서버가 정한다.
-  const buying = isLive || ended ? order : undefined;
+  const canBuy = isLive || ended !== undefined;
   const tab = chosenTab ?? (broadcast.status === "ENDED" ? "products" : "chat");
   return (
     <div className="flex h-full flex-col lg:grid lg:grid-cols-[1fr_360px]">
@@ -158,7 +158,8 @@ export function BroadcastPage({ id }: { id: number }) {
                   introduced={introduced}
                   scene={scene}
                   onOpenScene={openScene}
-                  order={buying}
+                  order={order}
+                  canBuy={canBuy}
                 />
               ),
             },
@@ -168,6 +169,7 @@ export function BroadcastPage({ id }: { id: number }) {
       {order.sheet && (
         <OrderSheet
           {...order.sheet}
+          seller={broadcast.companyNickname}
           onConfirm={order.confirm}
           onLeave={order.keep}
           onReload={order.reload}
