@@ -29,10 +29,12 @@ cat > docs/test-scenarios.md <<'DOC'
 - 확인하는 법: 자동 (OrderTest)
 ### T-218-2 이슈 번호로 적은 것을 사람이 본다
 - 확인하는 법: 손으로
+### T-06 시험 이름을 붙임표로 이었다
+- 확인하는 법: 자동
 ### T-218-3 비슷한 번호의 시험만 있다
 - 확인하는 법: 자동
 DOC
-echo '@DisplayName("T-01 재고") // T-020, GPT-02, T-05-1, T-218-1, T-218-30' > backend/src/test/OrderTest.java
+echo '@DisplayName("T-01 재고") // T-020, GPT-02, T-05-1, T-218-1, T-218-30, T-06-재고' > backend/src/test/OrderTest.java
 echo 'T-02' > frontend/src/App.tsx
 echo 'FROM scratch' > backend/Dockerfile
 git add .
@@ -79,6 +81,9 @@ passed 'feat: 손동작' "$(body 'T-03, T-218-2' 'T-218-2
 - 두 창에서 함께 넘어감
 T-03
 - 손을 들자 넘어감')"
+passed 'feat: 재고' "$(body 'T-06' '')"
+passed 'feat: 손동작' "$(body 'T-218-2' 'T-218-2-아이폰에서 넘어감')"
+blocked 'T-218-10: docs' 'fix: 재고' "$(body 'T-218-10' '')"
 blocked 'T-218: docs' 'fix: 재고' "$(body 'T-218' '')"
 blocked 'T-218-9: docs' 'fix: 재고' "$(body 'T-218-9' '')"
 blocked 'T-01-1: docs' 'fix: 재고' "$(body 'T-01-1' '')"
