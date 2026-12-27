@@ -371,9 +371,10 @@
 | `LIKES_CHANGED` | 좋아요를 누르거나 취소한 사람이 있었다. 몇 명이 눌러도 1초에 한 번만 간다 | 모두 | `{"count": 12}`. 늘어난 만큼이 아니라 지금의 수다 | 5 |
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었거나 설명이 끝났다 | 모두 | 4장의 `current`와 같다 | 7 |
 
-### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404) · 됨
+### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404, R-415) · 됨
 - 보내는 것: `{"clientId": "<UUID>", "body": "세탁기 돌려도 돼요?"}`. 200자까지
 - 성공: 모두에게 `CHAT_MESSAGE`가 간다. 쓴 사람은 `clientId`를 보고 자기 글이 올라간 것을 안다
+- 전화번호와 주소는 거절하지 않고 `***-****-****`처럼 가려서 올린다. 쓴 사람에게도 가린 글이 간다. 무엇을 가리는지는 결정 [#207](adr.md#4-3-데이터와-주문)에 있다
 - 실패: 쓴 사람에게 `CHAT_REJECTED`가 간다. 빈 글이거나 200자를 넘으면 `VALIDATION_ERROR`, 방송 중이 아니면 `INVALID_STATE`, 목록에 있는 욕이 들었으면 `PROFANITY`, 다른 방송에 쓴 글의 번호를 다시 쓰면 `IDEMPOTENCY_KEY_REUSED`
 - 두 번 보냈을 때: 글은 하나만 남고, `CHAT_MESSAGE`는 한 번 더 간다. 화면은 이미 있는 `id`를 버린다
 

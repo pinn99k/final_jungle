@@ -193,6 +193,30 @@ class ChatTest {
         assertThat(LiveSocket.next(everyone).at("/data/body").asText()).isEqualTo("혹시 발송 언제 돼요?");
     }
 
+    @Test
+    @DisplayName("T-94 전화번호는 쓴 사람에게도 가려져 보이고, 원래 글은 DB에 남지 않는다")
+    void personalInfo() throws Exception {
+        LiveSocket writer = buyer.connect();
+        var notices = writer.listen("/user/queue/notices");
+        var mine = writer.listenBroadcast(broadcast.getId());
+        var everyone = Browser.visit(port).connect().listenBroadcast(broadcast.getId());
+        String masked = "18000원 두 개요 ***-****-****";
+
+        writer.send(chat(broadcast), message(UUID.randomUUID(), "18000원 두 개요 010-1234-5678"));
+
+        for (var inbox : List.of(mine, everyone)) {
+            assertThat(LiveSocket.next(inbox).at("/data/body").asText()).isEqualTo(masked);
+        }
+        assertThat(notices.poll(300, TimeUnit.MILLISECONDS)).isNull();
+        assertThat(bodies(broadcast)).containsExactly(masked);
+        assertThat(
+                        jdbc.sql("SELECT body FROM chat_messages WHERE broadcast_id = :id")
+                                .param("id", broadcast.getId())
+                                .query(String.class)
+                                .list())
+                .containsExactly(masked);
+    }
+
     private Broadcast live() {
         return fixtures.liveBroadcast(Instant.now().minusSeconds(200));
     }

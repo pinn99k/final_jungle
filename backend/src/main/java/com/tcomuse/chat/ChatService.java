@@ -62,7 +62,9 @@ class ChatService {
             events.chatBlocked(broadcast, memberId, now);
             throw new BusinessException(ErrorCode.PROFANITY);
         }
-        chats.add(broadcastId, memberId, clientId, text, now, broadcast.offsetMsAt(now));
+        // 가린 글만 저장한다. 원래 글은 DB에도 남지 않아 어느 길로 읽어도 새지 않는다.
+        String masked = PersonalInfo.mask(text);
+        chats.add(broadcastId, memberId, clientId, masked, now, broadcast.offsetMsAt(now));
         // 다른 방송에 쓴 글의 번호로 오면 저장되지 않고, 이 방송에서도 찾지 못한다.
         ChatResponse chat =
                 chats.find(broadcastId, memberId, clientId)
