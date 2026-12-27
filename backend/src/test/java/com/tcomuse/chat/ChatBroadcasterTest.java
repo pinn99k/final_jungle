@@ -2,6 +2,7 @@ package com.tcomuse.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
@@ -20,11 +21,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executors;
-import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.scheduling.TaskScheduler;
 
@@ -110,12 +112,13 @@ class ChatBroadcasterTest {
         verify(publisher).toBroadcast(news(1, chat(12)));
     }
 
-    @Test
+    // 부딪히는 순간은 돌릴 때마다 다르다. 한 번만 돌리면 잠금을 빼도 통과할 때가 있다.
+    @RepeatedTest(5)
     @DisplayName("T-130 여러 스레드가 한꺼번에 써도 빠지거나 두 번 가는 글이 없다")
     void nothingLostWhenCrowded() throws Exception {
         int writers = 8;
         int each = 20_000;
-        List<Long> sent = new ArrayList<>();
+        var sent = new ConcurrentLinkedQueue<Long>();
         doAnswer(
                         call -> {
                             RealtimeMessage news = call.getArgument(0);
@@ -127,22 +130,31 @@ class ChatBroadcasterTest {
                 .when(publisher)
                 .toBroadcast(any());
 
-        try (var pool = Executors.newFixedThreadPool(writers)) {
-            List<Callable<Void>> work =
-                    IntStream.range(0, writers)
-                            .<Callable<Void>>mapToObj(writer ->
-                                    () -> {
-                                        for (int i = 0; i < each; i++) {
-                                            broadcaster.add(1, chat(writer * each + i));
-                                        }
-                                        return null;
-                                    })
-                            .toList();
+        try (var pool = Executors.newFixedThreadPool(writers);
+                var sender = Executors.newSingleThreadExecutor()) {
+            // 0.2초를 기다리지 않고 계속 보내게 해서, 쓰는 순간과 가져가는 순간이 자주 부딪히게 한다.
+            when(clock.schedule(any(), any(Instant.class)))
+                    .thenAnswer(call -> {
+                        sender.execute(call.getArgument(0));
+                        return null;
+                    });
+            var work = new ArrayList<Callable<Void>>();
+            for (int writer = 0; writer < writers; writer++) {
+                long first = (long) writer * each;
+                work.add(() -> {
+                    for (int i = 0; i < each; i++) {
+                        broadcaster.add(1, chat(first + i));
+                    }
+                    return null;
+                });
+            }
             for (var done : pool.invokeAll(work)) {
                 done.get();
             }
+            await().atMost(Duration.ofSeconds(5))
+                    .untilAsserted(
+                            () -> assertThat(sent).hasSizeGreaterThanOrEqualTo(writers * each));
         }
-        tick();
 
         assertThat(sent)
                 .containsExactlyInAnyOrderElementsOf(
