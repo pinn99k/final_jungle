@@ -22,6 +22,7 @@ erDiagram
     products ||--o{ broadcast_products : "여러 방송에 나온다"
     broadcasts ||--o{ broadcast_events : "일어난 일을 남긴다"
     broadcast_products ||--o{ broadcast_events : "소개한 상품"
+    members |o--o{ broadcast_events : "들어왔거나 욕설이 막힌 사람"
     broadcasts ||--o{ chat_messages : "받는다"
     members ||--o{ chat_messages : "쓴다"
     broadcasts ||--o{ broadcast_likes : "받는다"
