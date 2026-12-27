@@ -157,6 +157,8 @@ function problem({ state, code }: Draft) {
   if (code === "INVALID_STATE")
     return "방송 중이 아니라서 채팅을 올릴 수 없어요.";
   if (code === "PROFANITY") return "부적절한 단어가 있어 올리지 않았어요.";
+  if (code === "CHAT_TOO_FAST") return "채팅을 너무 빨리 썼어요.";
+  if (code === "CHAT_REPEATED") return "같은 말을 여러 번 썼어요.";
   if (code === undefined || code === "INTERNAL_ERROR")
     return "전송되지 않았어요. 잠시 뒤 다시 눌러 주세요.";
   return "올릴 수 없는 글이에요.";
@@ -176,7 +178,7 @@ function ChatForm({
   const member = useMember();
   const fromHere = useFromHere();
   const sending = draft.state === "sending";
-  const ready = !sending && draft.body.trim() !== "";
+  const ready = !sending && !draft.rest && draft.body.trim() !== "";
   const failure = problem(draft);
 
   // 쓰는 칸과 안내는 높이가 같다. 방송이 시작되고 끝날 때, 올리지 못했을 때도 둘레가 움직이지 않는다.
@@ -213,11 +215,18 @@ function ChatForm({
       className="relative flex gap-2 border-t border-dark-line p-3"
     >
       {failure && (
-        <p
-          role="alert"
-          className="absolute inset-x-0 bottom-full z-10 bg-dark-panel px-4 py-2 text-body-14 text-dark-danger"
-        >
-          {failure}
+        <p className="absolute inset-x-0 bottom-full z-10 bg-dark-panel px-4 py-2 text-body-14 text-dark-danger">
+          {/* 남은 시간까지 알림에 넣으면 화면을 읽어 주는 도구가 1초마다 다시 읽는다. */}
+          <span role="alert">{failure}</span>
+          {draft.rest && (
+            <span className="tabular-nums">
+              {" "}
+              {draft.rest.seconds}초 뒤에{" "}
+              {/* 같은 말은 쉬고 나서도 다시 막힐 수 있다. */}
+              {draft.code === "CHAT_REPEATED" ? "다른 말을" : "다시"} 쓸 수
+              있어요.
+            </span>
+          )}
         </p>
       )}
       <input
