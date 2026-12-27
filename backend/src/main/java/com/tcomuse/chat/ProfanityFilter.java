@@ -75,7 +75,7 @@ public class ProfanityFilter {
      * 받아쓴 말에서 처음 걸린 말. 글에 적힌 모양이 아니라 목록에 적힌 모양이다.
      *
      * <p>받아쓰기는 맞춤법대로 띄어 적어서 채팅처럼 한 글자 말을 모두 이으면 "두 병 신 제품"도 걸린다. 그래서 "아"나 "야" 바로 뒤에서만 잇는다. 대신 앞말에
-     * 붙여 적은 "아", "야", "이"는 떼고도 본다. 띄어쓰기를 빼먹고 "꽃병신상품"으로 적기도 해서, 목록의 {@code joined}에 있는 말 앞은 띄우고 본다.
+     * 붙여 적은 "아", "야", "이"는 떼고도 본다. "꽃병 신상품"을 붙여 적기도 해서, 목록의 {@code joined}에 있는 말 앞은 띄우고 본다.
      */
     public Optional<String> findSpoken(String text) {
         List<String> words = words(joined.matcher(text).replaceAll(" "));
