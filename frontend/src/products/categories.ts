@@ -38,11 +38,7 @@ export const CATEGORIES = [
 export function categoryPath(
   name: string | null,
   kindId: number | null = null,
-  live = false,
 ) {
-  const params = new URLSearchParams();
-  if (kindId !== null) params.set("kind", String(kindId));
-  if (live) params.set("tab", "live");
   const path = name === null ? "" : `/${encodeURIComponent(name)}`;
-  return `/categories${path}${params.size > 0 ? `?${params}` : ""}`;
+  return `/categories${path}${kindId === null ? "" : `?kind=${kindId}`}`;
 }

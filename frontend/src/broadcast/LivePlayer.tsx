@@ -127,7 +127,7 @@ export function LivePlayer({ url, muted, onMute, onEnd, preview }: Props) {
         tabIndex={-1}
         playsInline
         data-state={state}
-        className="peer absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-300 data-[state=playing]:opacity-100"
+        className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-300 data-[state=playing]:opacity-100"
       />
     );
   }
