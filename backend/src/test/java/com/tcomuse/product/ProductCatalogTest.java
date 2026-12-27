@@ -125,7 +125,7 @@ class ProductCatalogTest {
     void filteredPagesDoNotOverlap() {
         List<Long> added = new ArrayList<>();
         for (int i = 0; i < ProductController.PAGE_SIZE + 5; i++) {
-            added.addFirst(fixtures.searchable(i % 2 == 0 ? "텐트" : "침낭", null, 1_000, 1).id());
+            added.addFirst(fixtures.searchable(i % 2 == 0 ? "아령" : "요가매트", null, 1_000, 1).id());
         }
         String camping = "/api/products?category=스포츠·캠핑&before=";
 
