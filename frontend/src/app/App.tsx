@@ -89,7 +89,10 @@ function Layout() {
 /** 주소의 번호를 화면에 넘긴다. 번호가 바뀌면 앞 화면의 상태가 남지 않게 화면을 새로 만든다. */
 function ById({ page: Page }: { page: ComponentType<{ id: number }> }) {
   const { id = "" } = useParams();
-  if (!/^\d+$/.test(id)) return <NotFound />;
+  // 너무 큰 번호는 서버가 읽지 못해 없는 곳이 아니라 잘못된 요청이 된다.
+  if (!/^\d+$/.test(id) || !Number.isSafeInteger(Number(id))) {
+    return <NotFound />;
+  }
   return <Page key={id} id={Number(id)} />;
 }
 

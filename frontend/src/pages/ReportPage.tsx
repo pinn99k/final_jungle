@@ -3,7 +3,7 @@ import type { BroadcastReport } from "../api/broadcasts";
 import { broadcastQuery, broadcastReportQuery } from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { won } from "../ui/format";
-import { Notice, PageTitle } from "../ui/parts";
+import { Missing, Notice, PageTitle } from "../ui/parts";
 
 const END_REASON: Record<BroadcastReport["endReason"], string> = {
   HOST: "쇼호스트 종료",
@@ -45,7 +45,7 @@ export function ReportPage({ id }: { id: number }) {
     return <Notice>리포트를 볼 권한이 없어요.</Notice>;
   }
   if (error?.code === "NOT_FOUND") {
-    return <Notice>방송을 찾을 수 없어요.</Notice>;
+    return <Missing>방송을 찾을 수 없어요.</Missing>;
   }
   if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
   if (!isFetchedAfterMount || !report) return <Notice>불러오는 중</Notice>;

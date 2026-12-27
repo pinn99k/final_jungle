@@ -81,7 +81,7 @@ export function BroadcastPage({ id }: { id: number }) {
       <div className="shrink-0 lg:min-h-0 lg:overflow-y-auto">
         {/* 낮은 노트북이나 눕힌 휴대폰에서 영상이 화면을 다 차지해 상품이 밀려나지 않게, 남는 높이만큼만 넓힌다. */}
         <div className="bg-black">
-          <div className="mx-auto max-w-[calc((100dvh-4.25rem)*16/9)] lg:max-w-[calc((100dvh-14rem)*16/9)]">
+          <div className="mx-auto max-w-[calc((100dvh-4.25rem)*16/9)] lg:max-w-[calc((100dvh-14.25rem)*16/9)]">
             <VideoArea
               broadcast={broadcast}
               // 끝난 방송에서는 끝났다는 안내가 먼저다.

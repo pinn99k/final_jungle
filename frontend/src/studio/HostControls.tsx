@@ -83,7 +83,7 @@ export function HostControls({ id, title, initialStatus }: Props) {
     );
   }
   return (
-    <div className="flex h-full flex-col lg:grid lg:grid-cols-[1fr_360px] lg:grid-rows-[auto_minmax(0,1fr)]">
+    <div className="flex h-full flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_minmax(0,1fr)]">
       <div className="shrink-0">
         <OnAir
           id={id}
