@@ -112,7 +112,7 @@ export function useChat(broadcastId: number, live: Live) {
       setDraft((now) =>
         seconds > 0
           ? { ...now, rest: { until, seconds } }
-          : { body: now.body, state: "writing" },
+          : { body: now.body, clientId: now.clientId, state: "writing" },
       );
     }, 1_000);
     return () => clearInterval(timer);
@@ -125,7 +125,9 @@ export function useChat(broadcastId: number, live: Live) {
     reload: () => setRound((value) => value + 1),
     write: (body: string) =>
       setDraft((now) =>
-        now.rest ? { ...now, body } : { body, state: "writing" },
+        now.rest
+          ? { ...now, body, clientId: undefined }
+          : { body, state: "writing" },
       ),
     submit: () => {
       const clientId = draft.clientId ?? crypto.randomUUID();

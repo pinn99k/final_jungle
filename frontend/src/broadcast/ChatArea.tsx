@@ -210,7 +210,10 @@ function ChatForm({
           {draft.rest && (
             <span className="tabular-nums">
               {" "}
-              {draft.rest.seconds}초 뒤에 다시 쓸 수 있어요.
+              {draft.rest.seconds}초 뒤에{" "}
+              {/* 같은 말은 쉬고 나서도 다시 막힐 수 있다. */}
+              {draft.code === "CHAT_REPEATED" ? "다른 말을" : "다시"} 쓸 수
+              있어요.
             </span>
           )}
         </p>

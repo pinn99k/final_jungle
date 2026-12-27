@@ -21,7 +21,7 @@ flowchart LR
   alb -->|"/api/*, /ws, /ws/*"| back["backend<br/>업무 규칙"]
   alb -->|"/stt-ws*, /stt-health"| ai["ai-engine<br/>AI 처리"]
   back --> pg[("PostgreSQL")]
-  back -->|"로그인 세션"| redis[("Valkey")]
+  back -->|"로그인 세션, 도배 세기"| redis[("Valkey")]
   back -->|"말의 뜻 비교"| ai
   ai -.-> redis
 ```
