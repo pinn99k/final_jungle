@@ -2,13 +2,14 @@ import { get } from "./client";
 
 export type Chat = {
   id: number;
-  /** 쓴 사람의 화면이 붙인 번호. 내 글이 올라간 것을 이것으로 안다. */
-  clientId: string;
   nickname: string;
   body: string;
   offsetMs: number;
 };
 
+/** clientId는 쓴 사람의 화면이 붙인 번호이고 내 글에만 있다. 끊긴 사이에 내 글이 올라갔는지 이것으로 안다. */
+export type RecentChat = Chat & { clientId: string | null };
+
 /** 최근 50개. 오래된 글이 앞에 온다. */
 export const fetchChats = (broadcastId: number) =>
-  get<Chat[]>(`/broadcasts/${broadcastId}/chats`);
+  get<RecentChat[]>(`/broadcasts/${broadcastId}/chats`);
