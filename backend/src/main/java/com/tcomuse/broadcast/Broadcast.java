@@ -40,6 +40,10 @@ public class Broadcast {
 
     private Instant createdAt;
 
+    private String notice;
+
+    private Instant noticeAt;
+
     protected Broadcast() {}
 
     /** 새로 만든 방송. 아직 켜지 않았다. 시작할 시각은 정하지 않으므로 비울 수 없는 칸에는 만든 때를 넣는다. */
@@ -95,6 +99,18 @@ public class Broadcast {
         return true;
     }
 
+    /** 앞의 공지를 새 공지로 바꾼다. 같은 글이면 처음 올린 때를 그대로 두고 {@code false}를 돌려준다. */
+    boolean post(String notice, Instant now) {
+        requireLive();
+        if (notice.equals(this.notice)) {
+            return false;
+        }
+        // 화면은 더 늦은 공지를 고른다. 같은 밀리초에 또 올리거나 서버 시계가 뒤로 가도 새 공지가 더 늦어야 한다.
+        noticeAt = noticeAt == null || now.isAfter(noticeAt) ? now : noticeAt.plusMillis(1);
+        this.notice = notice;
+        return true;
+    }
+
     public Long getId() {
         return id;
     }
@@ -125,5 +141,10 @@ public class Broadcast {
 
     EndReason getEndReason() {
         return endReason;
+    }
+
+    /** 올린 공지가 없으면 {@code null}이다. */
+    BroadcastNotice getNotice() {
+        return notice == null ? null : new BroadcastNotice(notice, noticeAt);
     }
 }

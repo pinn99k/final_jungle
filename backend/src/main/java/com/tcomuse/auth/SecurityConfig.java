@@ -66,7 +66,8 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/broadcasts/{id}/current-product",
-                                "/api/broadcasts/{id}/current-product/end")
+                                "/api/broadcasts/{id}/current-product/end",
+                                "/api/broadcasts/{id}/notice")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
                         .requestMatchers(
                                 HttpMethod.GET,

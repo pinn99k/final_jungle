@@ -16,6 +16,7 @@ import { koreanTime } from "../ui/format";
 import { Button, LinkButton, Todo } from "../ui/parts";
 import { HostProducts } from "./HostProducts";
 import { LeaveGuard } from "./LeaveGuard";
+import { NoticeForm } from "./NoticeForm";
 import { RecordingNotice } from "./RecordingNotice";
 import { type Camera, useCamera } from "./useCamera";
 import { usePast } from "./usePast";
@@ -124,7 +125,12 @@ export function HostControls({ id, title, initialStatus }: Props) {
               wideClassName:
                 "lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-l lg:border-dark-line",
               children: seen && (
-                <ChatArea broadcast={{ ...seen, status }} live={live} />
+                <div className="flex h-full flex-col">
+                  {status === "LIVE" && <NoticeForm id={id} />}
+                  <div className="min-h-0 flex-1">
+                    <ChatArea broadcast={{ ...seen, status }} live={live} />
+                  </div>
+                </div>
               ),
             },
           ]}

@@ -32,7 +32,7 @@
 | `GET`, `PUT`, `DELETE /api/broadcasts/{id}/like` | 백엔드 | 4장 | 방송 화면의 좋아요 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
-| `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end` | 백엔드 | 4장 | 방송 진행 화면 |
+| `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면 |
 | `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면의 상품 목록, 상품 상세 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
@@ -156,6 +156,7 @@
   "id": 1, "title": "겨울 방송", "status": "LIVE", "hostNickname": "수아", "companyNickname": "포근상점",
   "startedAt": "2026-12-26T11:00:00Z", "endsAt": "2026-12-26T13:00:00Z", "endedAt": null, "endReason": null,
   "playbackUrl": "https://....m3u8", "recorded": true,
+  "notice": {"body": "오늘만 20% 할인", "postedAt": "2026-12-26T11:05:00Z"},
   "current": {"productId": 2, "eventId": 57, "offsetMs": 200000, "endedMs": null},
   "products": [
     {"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000,
@@ -205,6 +206,14 @@
 - 성공: 200 `{"productId": 2, "eventId": 61, "offsetMs": 200000, "endedMs": 310000}`. 이미 끝냈으면 처음 끝낸 때를 준다. 모두에게 `PRODUCT_CHANGED`가 간다
 - `endedMs`에서 그 상품의 설명 장면이 끝난다. 끝낸 상품을 다시 소개하면 새로 시작한다
 - 실패: 401, 403 쇼호스트나 기업이 아닐 때, 404 맡지 않은 방송, 409 `NOT_INTRODUCED` 아직 소개한 상품이 없을 때, 409 `INVALID_STATE` 방송 중이 아닐 때
+
+### POST /api/broadcasts/{id}/notice : 공지 올리기 (R-713) · 됨
+- 누가: 이 방송을 진행하는 쇼호스트나 기업
+- 보내는 것: `{"body": "오늘만 20% 할인"}`. 1자부터 100자까지. 줄바꿈은 띄어쓰기로 바꾼다
+- 성공: 200 `{"body": "오늘만 20% 할인", "postedAt": "..."}`. 앞의 공지는 내려가고 모두에게 `NOTICE_CHANGED`가 간다
+- 실패: 400 비었거나 100자를 넘을 때, 401, 403 쇼호스트나 기업이 아닐 때, 404 맡지 않은 방송, 409 `INVALID_STATE` 방송 중이 아닐 때
+- 두 번 보냈을 때: 지금 공지와 같은 글이면 처음 올린 때를 주고 소식은 가지 않는다
+- 공지를 내리기만 하는 것은 아직 없다. 새 공지로 바꾸거나 방송이 끝나면 내려간다
 
 ### POST /api/broadcasts/{id}/end : 방송 끝내기 (R-702) · 됨
 - 누가: 이 방송을 진행하는 쇼호스트나 기업
@@ -369,6 +378,7 @@
 | `CHAT_MESSAGE` | 새 글이 올라왔다 | 모두 | 4장의 채팅 하나와 같다 | 5 |
 | `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "INVALID_STATE"}` | 5 |
 | `LIKES_CHANGED` | 좋아요를 누르거나 취소한 사람이 있었다. 몇 명이 눌러도 1초에 한 번만 간다 | 모두 | `{"count": 12}`. 늘어난 만큼이 아니라 지금의 수다 | 5 |
+| `NOTICE_CHANGED` | 새 공지가 올라왔다. 앞의 공지는 내려간다 | 모두 | `{"body": "오늘만 20% 할인", "postedAt": "..."}` | 5 |
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었거나 설명이 끝났다 | 모두 | 4장의 `current`와 같다 | 7 |
 
 ### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404) · 됨
@@ -381,7 +391,7 @@
 - **저장이 먼저, 보내기는 그다음이다.** DB에 저장한 뒤에 소식을 보낸다. 거꾸로 하면 저장하지 못한 글이 화면에만 보인다.
 - **듣기가 먼저, 읽기는 그다음이다.** 화면은 `/sub/broadcasts/{id}`를 듣기 시작한 뒤에 4장의 방송과 채팅을 읽는다. 거꾸로 하면 그 사이에 온 소식을 놓친다. 듣겠다고 할 때 `receipt` 헤더에 아무 글자나 넣으면, 서버가 듣기를 시작한 뒤 같은 글자로 `RECEIPT`를 보낸다. 이것을 받은 뒤에 읽는다.
 - **끊겼다가 이어지면** 그사이 소식은 다시 오지 않는다. 처음처럼 듣고 나서 다시 읽는다. 채팅은 최근 50개를 다시 읽어 가진 것과 합친다. 마지막 번호 뒤부터만 읽으면, 두 글이 동시에 저장될 때 뒤 번호가 먼저 보여서 앞 번호의 글을 놓친다.
-- **늦게 오거나 두 번 온 소식은 버린다.** 가지고 있는 `eventId`보다 작거나 같은 `PRODUCT_CHANGED`와, 이미 있는 `id`의 채팅이 그렇다 (R-004). `LIKES_CHANGED`는 번호가 없다. 수가 바뀔 때마다 그 뒤에 센 수가 다시 가므로, 늦게 온 옛 수가 잠깐 보여도 다음 소식에서 맞는다.
+- **늦게 오거나 두 번 온 소식은 버린다.** 가지고 있는 `eventId`보다 작거나 같은 `PRODUCT_CHANGED`와, 가지고 있는 `postedAt`보다 이르거나 같은 `NOTICE_CHANGED`, 이미 있는 `id`의 채팅이 그렇다 (R-004). `LIKES_CHANGED`는 번호가 없다. 수가 바뀔 때마다 그 뒤에 센 수가 다시 가므로, 늦게 온 옛 수가 잠깐 보여도 다음 소식에서 맞는다.
 
 ## 7. AI 엔진
 

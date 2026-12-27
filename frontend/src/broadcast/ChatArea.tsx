@@ -5,6 +5,7 @@ import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
 import { elapsed } from "../ui/format";
 import { Button, Todo } from "../ui/parts";
+import { NoticeBar } from "./NoticeBar";
 import { type Draft, useChat } from "./useChat";
 
 type Props = { broadcast: Broadcast; live: Live };
@@ -37,6 +38,7 @@ export const ChatArea: FC<Props> = ({ broadcast, live }) => {
   return (
     <section aria-label="채팅" className="h-full">
       <div className="flex h-full flex-col">
+        <NoticeBar broadcast={broadcast} live={live} />
         <div
           ref={list}
           onScroll={onScroll}

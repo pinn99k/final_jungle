@@ -20,11 +20,16 @@ export type Broadcast = {
   playbackUrl: string | null;
   /** 녹화하는 방송인가. 그래야 지난 설명 장면을 볼 수 있다. */
   recorded: boolean;
+  /** 올린 공지가 없으면 null. */
+  notice: BroadcastNotice | null;
   /** 아직 소개한 상품이 없으면 null. */
   current: CurrentProduct | null;
   /** 소개할 순서대로 온다. */
   products: BroadcastProduct[];
 };
+
+/** 채팅 맨 위에 붙는 공지. postedAt은 나중에 올린 것일수록 늦다. */
+export type BroadcastNotice = { body: string; postedAt: string };
 
 /**
  * 마지막으로 소개한 상품. eventId는 나중에 바뀐 것일수록 크고, offsetMs는 소개를 시작한 방송 시각이다. endedMs는 설명을
@@ -112,6 +117,10 @@ export const introduceProduct = (id: number, productId: number) =>
 /** 다음 상품으로 넘기지 않고 설명을 끝낸다. 이미 끝냈으면 처음 끝낸 때가 그대로 온다. */
 export const finishProduct = (id: number) =>
   post<CurrentProduct>(`/broadcasts/${id}/current-product/end`);
+
+/** 공지를 올린다. 앞의 공지는 내려간다. */
+export const postNotice = (id: number, body: string) =>
+  post<BroadcastNotice>(`/broadcasts/${id}/notice`, { body });
 
 /** 상품의 지난 설명 장면. url은 재생 목록의 주소이고, offsetMs는 소개를 시작한 방송 시각이다. */
 export type Scene = { productId: number; offsetMs: number; url: string };
