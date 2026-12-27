@@ -68,7 +68,7 @@ class FloodGuard {
                             Long.toString(REST.toMillis()));
         } catch (DataAccessException e) {
             // 도배 몇 줄이 보이는 것이 모두의 채팅이 막히는 것보다 낫다.
-            log.warn("도배인지 세지 못해 통과시킴: {}", e.toString());
+            log.warn("도배인지 세지 못해 통과시킴: {}", e.getMostSpecificCause().toString());
             return Optional.empty();
         }
         if (rest == null) {
@@ -81,7 +81,8 @@ class FloodGuard {
                         Instant.ofEpochMilli(Long.parseLong(parts[1]))));
     }
 
+    /** 운영 Valkey가 클러스터 모드면 스크립트 하나가 쓰는 키는 같은 칸에 있어야 한다. 중괄호 안이 같으면 같은 칸에 놓인다. */
     static String key(long memberId, String kind) {
-        return "chat:flood:" + memberId + ":" + kind;
+        return "chat:flood:{" + memberId + "}:" + kind;
     }
 }

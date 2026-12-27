@@ -3,6 +3,7 @@ package com.tcomuse.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tcomuse.support.IntegrationTest;
+import io.lettuce.core.cluster.SlotHash;
 import java.net.ServerSocket;
 import java.time.Duration;
 import java.time.Instant;
@@ -97,6 +98,16 @@ class FloodGuardTest {
     }
 
     @Test
+    @DisplayName("T-162 다른 글에 쓴 번호를 붙여도 되풀이한 말로 센다")
+    void reusedNumberIsRepeated() {
+        UUID used = UUID.randomUUID();
+        assertThat(says(jimin, used, "길어서 거절당한 글", 0)).isNull();
+        assertThat(says(jimin, used, "사세요", 2)).isNull();
+        assertThat(says(jimin, "사세요", 4)).isNull();
+        assertThat(says(jimin, "사세요", 6)).isEqualTo("CHAT_REPEATED 10");
+    }
+
+    @Test
     @DisplayName("T-162 같은 번호로 다시 보내도 너무 빠르면 쉰다")
     void resendTooFast() {
         UUID first = UUID.randomUUID();
@@ -125,6 +136,13 @@ class FloodGuardTest {
                 assertThat(written).isEqualTo(2);
             }
         }
+    }
+
+    @Test
+    @DisplayName("T-164 Redis가 클러스터 모드여도 한 사람의 기억은 같은 칸에 놓인다")
+    void sameSlot() {
+        assertThat(SlotHash.getSlot(FloodGuard.key(jimin, "rest")))
+                .isEqualTo(SlotHash.getSlot(FloodGuard.key(jimin, "said")));
     }
 
     @Test

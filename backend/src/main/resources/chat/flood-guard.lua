@@ -20,13 +20,13 @@ for _, said in ipairs(redis.call('LRANGE', KEYS[2], 0, -1)) do
     old = old + 1
   else
     if at > now - fastWindow then fast = fast + 1 end
-    if id == clientId then again = true end
+    if id == clientId and hash == text then again = true end
     if hash == text and resent == '0' then same = same + 1 end
   end
 end
 redis.call('LTRIM', KEYS[2], old, -1)
 
--- 답을 못 받아 같은 번호로 다시 보낸 글은 되풀이한 말이 아니다. 빠르기에는 넣는다.
+-- 답을 못 받아 같은 번호로 다시 보낸 글은 되풀이한 말이 아니다. 번호만 같고 글이 다르면 다시 보낸 것이 아니다. 빠르기에는 넣는다.
 local reason
 if fast >= fastLimit then
   reason = 'CHAT_TOO_FAST'
