@@ -8,6 +8,7 @@ import { hostsQuery, myBroadcastsQuery, myProductsQuery } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { useMember } from "../auth/member";
 import { ProductPicker } from "../studio/ProductPicker";
+import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { Button, Notice, PageTitle } from "../ui/parts";
 
@@ -16,7 +17,7 @@ export function GoLivePage() {
   const member = useMember();
   return (
     <CompanyOnly>
-      <div className="mx-auto max-w-lg">
+      <div className="mx-auto max-w-160">
         <PageTitle>지금 방송하기</PageTitle>
         {member && <GoLive me={member.id} />}
       </div>
@@ -37,7 +38,7 @@ function GoLive({ me }: { me: number }) {
 export function BookingPage() {
   return (
     <CompanyOnly>
-      <div className="mx-auto max-w-lg">
+      <div className="mx-auto max-w-160">
         <PageTitle>쇼호스트에게 맡기기</PageTitle>
         <Booking />
       </div>
@@ -100,9 +101,8 @@ function BookingForm({ me, hosts, products }: FormProps) {
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
-      <label className="text-sm font-medium">
-        제목
+    <form onSubmit={submit} className="grid gap-6">
+      <Field label="방송 제목">
         <input
           name="title"
           required
@@ -111,10 +111,9 @@ function BookingForm({ me, hosts, products }: FormProps) {
           onChange={(event) => setTitle(event.target.value)}
           className={INPUT}
         />
-      </label>
+      </Field>
       {hosts && (
-        <label className="text-sm font-medium">
-          쇼호스트
+        <Field label="쇼호스트">
           <select
             name="hostId"
             required
@@ -129,26 +128,27 @@ function BookingForm({ me, hosts, products }: FormProps) {
               </option>
             ))}
           </select>
-        </label>
+        </Field>
       )}
       <fieldset>
-        <legend className="mb-1 text-sm font-medium">
-          소개할 상품 (위에 있는 것부터 소개해요)
+        <legend className="text-caption-13 font-bold">
+          소개할 상품 <span className="font-normal text-gray-500">(선택)</span>
         </legend>
+        <p className="mb-3 text-caption-13 text-gray-500">
+          위에 있는 것부터 소개해요.
+        </p>
         <ProductPicker
           products={products}
           picked={picked}
           onChange={setPicked}
         />
       </fieldset>
-      {error && (
-        <p role="alert" className="text-sm text-red-700">
-          {error.message}
-        </p>
-      )}
-      <Button type="submit" disabled={sending}>
-        {sending ? "준비하는 중" : me ? "다음: 카메라 확인" : "맡기기"}
-      </Button>
+      <div className="grid gap-3">
+        <Button type="submit" disabled={sending} className="min-h-14">
+          {sending ? "준비하는 중" : me ? "다음: 카메라 확인" : "맡기기"}
+        </Button>
+        {error && <FieldError>{error.message}</FieldError>}
+      </div>
     </form>
   );
 }

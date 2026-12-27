@@ -1,10 +1,11 @@
 import { type FC, type FormEvent, useLayoutEffect, useRef } from "react";
 import { Link } from "react-router";
 import type { Broadcast } from "../api/broadcasts";
+import { useFromHere } from "../auth/useFromHere";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
 import { elapsed } from "../ui/format";
-import { Button, Todo } from "../ui/parts";
+import { Button, FOCUS, Todo } from "../ui/parts";
 import { type Draft, useChat } from "./useChat";
 
 type Props = { broadcast: Broadcast; live: Live };
@@ -112,6 +113,7 @@ function ChatForm({
   onSubmit: () => void;
 }) {
   const member = useMember();
+  const fromHere = useFromHere();
   const sending = draft.state === "sending";
   const ready = !sending && draft.body.trim() !== "";
   const failure = problem(draft);
@@ -124,7 +126,11 @@ function ChatForm({
         {status === "LIVE" && member === null && (
           <span>
             채팅을 쓰려면{" "}
-            <Link to="/login" className="underline">
+            <Link
+              to="/login"
+              state={fromHere}
+              className={`-my-3 inline-flex min-h-11 items-center underline ${FOCUS}`}
+            >
               로그인
             </Link>
             해 주세요.

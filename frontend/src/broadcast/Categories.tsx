@@ -25,7 +25,7 @@ export function Categories({ broadcasts, selected, onSelect }: Props) {
     >
       {[null, ...sorted].map((name) => (
         <button
-          key={name ?? "전체"}
+          key={name ?? ""}
           type="button"
           aria-pressed={name === selected}
           onClick={() => onSelect(name)}
