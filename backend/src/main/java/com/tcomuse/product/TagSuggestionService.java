@@ -41,10 +41,10 @@ class TagSuggestionService {
         for (TagSuggester suggester : suggesters) {
             // 기업이 쓰임새를 적었거나 달았으면 그것을 믿는다. '등산용 배낭'에 '출근용'을 짐작하지 않는다.
             boolean useKnown =
-                    already.stream().anyMatch(TagEvidence::mayGuess)
+                    already.stream().anyMatch(TagEvidence::tellsUse)
                             || chosen.values().stream()
                                     .anyMatch(tag ->
-                                            !tag.isGuess() && TagEvidence.mayGuess(tag.tag()));
+                                            !tag.isGuess() && TagEvidence.tellsUse(tag.tag()));
             suggester.suggest(product).stream()
                     .filter(suggestion -> !already.contains(suggestion.tag()))
                     .filter(suggestion -> TagEvidence.allows(suggestion, product))

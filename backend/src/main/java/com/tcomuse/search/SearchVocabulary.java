@@ -4,6 +4,7 @@ import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.search.Word.Meaning;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -84,6 +85,8 @@ public class SearchVocabulary {
         Map<String, String> known =
                 find(Set.copyOf(tidied)).stream()
                         .filter(word -> word.meaning() == Meaning.TAG)
+                        // "부모님선물"은 '선물용'도 뜻한다. 적은 말과 이름이 같은 태그를 먼저 고른다.
+                        .sorted(Comparator.comparing(word -> !word.word().equals(word.value())))
                         .collect(
                                 Collectors.toMap(
                                         Word::word, Word::value, (first, second) -> first));

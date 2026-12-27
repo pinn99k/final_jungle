@@ -14,13 +14,18 @@ final class TagEvidence {
 
     private static final Set<String> GUESSABLE =
             Set.of(
-                    "평소용", "출근용", "사무용", "면접용", "하객용", "여행용", "등산용", "캠핑용", "운동용", "학생용", "선물용",
-                    "커플용", "부모님용", "봄가을용", "여름용", "겨울용");
+                    "데일리", "출근용", "사무용", "면접용", "하객룩", "여행용", "등산용", "캠핑용", "운동용", "학생용", "선물용",
+                    "커플", "부모님선물", "간절기", "여름용", "겨울용", "가정용", "업소용", "휴대용", "차량용");
 
     private TagEvidence() {}
 
     static boolean mayGuess(String tag) {
         return GUESSABLE.contains(tag);
+    }
+
+    /** 누가 어디에 쓰는지 이미 아는 태그. 아이 원피스에 '하객룩'을 짐작하지 않는다. */
+    static boolean tellsUse(String tag) {
+        return mayGuess(tag) || NAME_ONLY.contains(tag);
     }
 
     static boolean allows(TagSuggestion suggestion, ProductText product) {

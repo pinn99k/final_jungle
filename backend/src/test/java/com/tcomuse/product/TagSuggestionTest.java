@@ -149,7 +149,7 @@ class TagSuggestionTest {
     @DisplayName("T-124 글에 쓰임새가 없으면 종류에 어울리는 쓰임새를 짐작한다")
     void guessesUseFromKind() {
         JsonNode tote = suggest(Map.of("name", "클래식 토트백", "kindId", kind("가방")));
-        assertThat(names(tote)).containsExactly("평소용", "출근용");
+        assertThat(names(tote)).containsExactly("데일리", "출근용");
         assertThat(tote.get(0).path("evidence").isNull()).isTrue();
 
         assertThat(names(suggest(Map.of("name", "등산 배낭", "kindId", kind("가방")))))
@@ -162,7 +162,7 @@ class TagSuggestionTest {
         Map<String, Object> bag = Map.of("name", "방수 가죽 토트백", "kindId", kind("가방"));
         JsonNode tags = suggest(bag);
 
-        assertThat(names(tags)).containsExactly("방수", "가죽", "평소용");
+        assertThat(names(tags)).containsExactly("방수", "가죽", "데일리");
         assertThat(tags.get(2).path("evidence").isNull()).isTrue();
     }
 
@@ -180,7 +180,22 @@ class TagSuggestionTest {
                                                 "name", "클래식 토트백",
                                                 "sizeGuide", "출근용 아님",
                                                 "kindId", kind("가방")))))
-                .containsExactly("평소용");
+                .containsExactly("데일리");
+    }
+
+    @Test
+    @DisplayName("T-124 아이나 동물이 쓰는 상품에는 어른의 쓰임새를 짐작하지 않는다")
+    void doesNotGuessAdultUseForChild() {
+        assertThat(names(suggest(Map.of("name", "유아 원피스", "kindId", kind("원피스")))))
+                .containsExactly("아이용");
+        assertThat(
+                        names(
+                                suggest(
+                                        Map.of(
+                                                "name", "클래식 토트백",
+                                                "kindId", kind("가방"),
+                                                "tags", List.of("키즈")))))
+                .isEmpty();
     }
 
     @Test
