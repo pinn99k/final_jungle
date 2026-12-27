@@ -74,6 +74,28 @@ public class Fixtures {
         return new Product(id, optionId, price, companyId);
     }
 
+    public void changePrice(Product product, int price) {
+        jdbc.sql("UPDATE products SET price = :price WHERE id = :id")
+                .param("price", price)
+                .param("id", product.id())
+                .update();
+    }
+
+    public int stock(Product product) {
+        return jdbc.sql("SELECT stock FROM product_options WHERE id = :id")
+                .param("id", product.optionId())
+                .query(Integer.class)
+                .single();
+    }
+
+    /** 이 상품이 든 주문의 수. */
+    public int orders(Product product) {
+        return jdbc.sql("SELECT count(*) FROM order_items WHERE option_id = :id")
+                .param("id", product.optionId())
+                .query(Integer.class)
+                .single();
+    }
+
     /** 문장으로 찾을 수 있는 상품. 종류는 처음 목록에 있는 이름이고, 색은 없어도 된다. */
     public Product searchable(String kind, String color, int price, int stock, String... tags) {
         Product product = product(price, stock);
