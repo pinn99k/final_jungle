@@ -320,7 +320,10 @@ function Preview({ camera }: { camera: Camera }) {
         className="size-full object-contain"
       />
       {camera.state !== "on" && (
-        <p className="absolute inset-0 flex items-center justify-center p-4 text-center">
+        // 좁은 화면에서는 꺼졌다는 안내가 이 자리를 덮는다.
+        <p
+          className={`absolute inset-0 flex items-center justify-center p-4 text-center ${camera.state === "off" ? "narrow:hidden" : ""}`}
+        >
           {camera.state === "asking"
             ? "카메라와 마이크를 켜는 중"
             : "카메라가 꺼져 있어요"}
