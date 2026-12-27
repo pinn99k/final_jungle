@@ -132,7 +132,10 @@ class SpeechProfanityTest {
                 "키링 네 개 새끼토끼예요",
                 "양말 다섯 쌍 놓치지 마세요",
                 "장갑 두 쌍 년중 특가예요",
-                "사이즈 엠 창고에 남았어요"
+                "사이즈 엠 창고에 남았어요",
+                "지민 씨 팔찌 예뻐요",
+                "지민 씨 팔에 발라 보세요",
+                "참깨 씨 팔고 있어요"
             })
     void ignoresJoinedSalesWords(String said) {
         for (int i = said.indexOf(' '); i >= 0; i = said.indexOf(' ', i + 1)) {
