@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Link } from "react-router";
 import { liveBroadcastsQuery, searchQuery } from "../api/queries";
 import {
   chooseFound,
@@ -8,7 +8,7 @@ import {
   type SearchResult,
 } from "../api/search";
 import { LiveBroadcasts } from "../broadcast/LiveBroadcasts";
-import { LivePlayer } from "../broadcast/LivePlayer";
+import { PlayMark, Preview } from "../broadcast/Preview";
 import { CategoryRow } from "../products/CategoryRow";
 import { ProductCard } from "../products/ProductCard";
 import { Badges } from "../ui/Badges";
@@ -153,30 +153,38 @@ function LiveNow({
   live: FoundLive;
   onEnter: (broadcastId: number) => void;
 }) {
-  // 누르지 않았는데 소리가 나면 놀란다. 소리 없이 시작한다.
-  const [muted, setMuted] = useState(true);
   const { broadcastId, title, hostNickname, playbackUrl, product } = live;
+  const enter = {
+    to: `/broadcasts/${broadcastId}`,
+    onClick: () => onEnter(broadcastId),
+  };
 
   return (
     <section
       aria-labelledby="found-live"
       className="mb-12 grid gap-4 lg:grid-cols-3 lg:gap-6"
     >
-      <div className="overflow-hidden rounded-xl lg:col-span-2">
-        {playbackUrl ? (
-          <LivePlayer
-            key={playbackUrl}
-            url={playbackUrl}
-            muted={muted}
-            onMute={setMuted}
-          />
-        ) : (
+      <div className="lg:col-span-2">
+        <div className="relative aspect-video overflow-hidden rounded-xl bg-gray-100">
           <img
             src={product.imageUrl}
             alt=""
-            className="aspect-video w-full bg-gray-100 object-cover"
+            className="absolute inset-0 size-full object-cover"
           />
-        )}
+          {playbackUrl && (
+            <Preview key={playbackUrl} url={playbackUrl} sound>
+              {/* 옆의 '방송 들어가기'와 같은 곳이라 키보드로는 한 번만 멈춘다. */}
+              <Link
+                {...enter}
+                tabIndex={-1}
+                aria-hidden
+                className="absolute inset-0"
+              >
+                <PlayMark />
+              </Link>
+            </Preview>
+          )}
+        </div>
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <div className="wrap-anywhere">
@@ -194,12 +202,7 @@ function LiveNow({
           </b>
           <p className="mt-1 text-body-14 text-brand-600">{product.reason}</p>
         </div>
-        <LinkButton
-          to={`/broadcasts/${broadcastId}`}
-          tone="primary"
-          className="min-h-14"
-          onClick={() => onEnter(broadcastId)}
-        >
+        <LinkButton {...enter} tone="primary" className="min-h-14">
           방송 들어가기
         </LinkButton>
       </div>
