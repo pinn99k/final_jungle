@@ -418,7 +418,8 @@ final class SentenceParser {
             if (fronts.isEmpty() && pieces.get(head).includes(piece)) {
                 wider.add(head);
                 head = i;
-            } else {
+            } else if (!piece.covers(pieces.get(head)) && !pieces.get(head).covers(piece)) {
+                // "화장품 쿠션"처럼 뜻이 겹치면 다른 종류의 말이 아니다. 순서에만 쓴다.
                 fronts.add(i);
             }
         }

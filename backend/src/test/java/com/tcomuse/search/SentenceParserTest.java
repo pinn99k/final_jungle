@@ -64,6 +64,7 @@ class SentenceParserTest {
         "롱 패딩, 패딩, 롱패딩, '', ''",
         "롱 패딩을, 패딩, 롱패딩, '', ''",
         "롱 패딩인데요, 패딩, 롱패딩, '', ''",
+        "'롱, 패딩', 패딩, '', '', 롱",
         "노트 북 가방, 가방, '', 노트북, ''",
         "노트 북가방, 가방, '', 노트북, ''"
     })
@@ -213,10 +214,17 @@ class SentenceParserTest {
     @Test
     @DisplayName("T-86 뒤의 말이 앞말의 뜻을 모두 품을 때만 넓게 다시 말한 것으로 본다")
     void keepsHeadWhenMeaningsOnlyOverlap() {
-        Understood read = read("쿠션 화장품");
+        Understood makeup = read("쿠션 화장품");
+        assertThat(makeup.kinds()).isEqualTo(read("화장품").kinds());
+        assertThat(makeup.hints()).containsExactly("쿠션");
+        assertThat(makeup.fronts()).isEmpty();
 
-        assertThat(read.kinds()).isEqualTo(read("화장품").kinds());
-        assertThat(fronts(read)).containsExactly("쿠션");
+        for (String sentence : List.of("화장품 쿠션", "옷 바지", "옷 하의", "상의 겉옷")) {
+            assertThat(read(sentence).fronts()).as(sentence).isEmpty();
+            assertThat(read(sentence).kinds())
+                    .as(sentence)
+                    .isEqualTo(read(sentence.split(" ")[1]).kinds());
+        }
     }
 
     @Test

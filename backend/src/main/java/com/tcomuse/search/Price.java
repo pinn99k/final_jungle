@@ -31,11 +31,13 @@ record Price(Integer min, Integer max) {
                             + "|(?<digits>[0-9]{3,9})"
                             + WON
                             + ")"
-                            + "\\s*(?<range>"
+                            + "\\s*(?:(?<range>"
                             + IN_THE_RANGE_OF
                             + "|이하|아래|미만|까지|밑(?!반찬|창|단)|안쪽|이내|안에서"
                             + "|(?:[도이은]\\s*)?안\\s*(?:넘(?:는|게|고)?|[되돼](?:는|게|고))"
-                            + "|넘지\\s*않(?:는|게|고)?|이상|넘(?:는|게|고)?|부터|에서)?");
+                            + "|넘지\\s*않(?:는|게|고)?|이상|넘(?:는|게|고)?|부터|에서)"
+                            // "10만원 이상은 안 되는"은 10만원까지다.
+                            + "(?<not>(?:인)?\\s*[거것건걸]?\\s*[은는도]?\\s*(?:안\\s*[되돼](?:는|게|고)|말고|빼고|제외(?:하고|한)?))?)?");
 
     /** 물결표로 이은 두 수. "K200-50000원"의 모델 이름과 전화번호의 가운데는 앞의 수로 보지 않는다. */
     private static final Pattern RANGE =
@@ -85,7 +87,7 @@ record Price(Integer min, Integer max) {
                                 return found.group();
                             }
                             int won = amount(found);
-                            narrow(range, won, found.group("range"));
+                            narrow(range, won, found.group("range"), found.group("not") != null);
                             if (bare[0] != null
                                     && bare[0] < won
                                     && range[1] != null
@@ -147,19 +149,26 @@ record Price(Integer min, Integer max) {
         return total + digit;
     }
 
-    private static void narrow(Integer[] range, int won, String words) {
+    private static void narrow(Integer[] range, int won, String words, boolean not) {
         String kind = words == null ? "" : words.replaceAll("\\s", "");
         if (kind.equals("대")) {
-            // 5만 원대는 5만~5만 9,999원, 10만 원대는 10만~19만 9,999원이다.
-            int width = won >= 100_000 && won % 100_000 == 0 ? 100_000 : 10_000;
-            range[0] = won;
-            range[1] = won + width - 1;
-        } else if (kind.equals("이상")
-                || kind.equals("부터")
-                || kind.equals("에서")
-                || (kind.startsWith("넘") && !kind.startsWith("넘지"))) {
-            range[0] = won;
-        } else if (!kind.isEmpty() || range[0] != null) {
+            // "5만원대 말고"는 범위 하나로 적을 수 없어 가격을 보지 않는다.
+            if (!not) {
+                // 5만 원대는 5만~5만 9,999원, 10만 원대는 10만~19만 9,999원이다.
+                int width = won >= 100_000 && won % 100_000 == 0 ? 100_000 : 10_000;
+                range[0] = won;
+                range[1] = won + width - 1;
+            }
+            return;
+        }
+        boolean above =
+                kind.equals("이상")
+                        || kind.equals("부터")
+                        || kind.equals("에서")
+                        || (kind.startsWith("넘") && !kind.startsWith("넘지"));
+        if (!kind.isEmpty()) {
+            range[above != not ? 0 : 1] = won;
+        } else if (range[0] != null) {
             range[1] = won;
         } else {
             // "5만 원 가방"은 5만 원 근처를 찾는 말로 본다.
