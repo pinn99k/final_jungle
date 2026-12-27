@@ -12,10 +12,9 @@ const TICK_MS = 100;
 type Heard = "waiting" | "heard" | "silent" | "blocked";
 
 const GUIDE: Record<Heard, string> = {
-  waiting: "말해 보세요. 소리가 들어오면 막대가 움직여요.",
+  waiting: "말해 보세요. 막대가 움직이면 돼요.",
   heard: "소리가 잘 들어와요.",
-  silent:
-    "소리가 들리지 않아요. 마이크의 음소거와 컴퓨터의 입력 소리 크기를 확인해 주세요.",
+  silent: "소리가 안 들려요. 음소거인지 확인해 주세요.",
   blocked: "브라우저가 소리 확인을 막고 있어요.",
 };
 
@@ -69,7 +68,7 @@ export function MicCheck({ stream, onPick }: Props) {
         <b className="text-body-14">마이크</b>
         <div
           aria-hidden="true"
-          className="h-2 min-w-40 flex-1 overflow-hidden bg-dark-line"
+          className="h-2 min-w-20 flex-1 overflow-hidden bg-dark-line"
         >
           <div
             ref={bar}

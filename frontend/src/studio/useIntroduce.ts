@@ -1,0 +1,59 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+  type CurrentProduct,
+  finishProduct,
+  introduceProduct,
+} from "../api/broadcasts";
+import type { ApiError } from "../api/client";
+import { broadcastQuery } from "../api/queries";
+
+/** 소개하는 상품을 넘기고 설명을 끝낸다. 누른 때가 설명 장면이 시작하고 끝나는 곳이 된다. */
+export function useIntroduce(id: number) {
+  const queries = useQueryClient();
+  const query = broadcastQuery(id);
+  const { data, error: unread, refetch, isFetchedAfterMount } = useQuery(query);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const change = (request: Promise<CurrentProduct>) => {
+    setBusy(true);
+    setError(undefined);
+    request
+      .then(
+        (changed) =>
+          queries.setQueryData(
+            query.queryKey,
+            (before) => before && { ...before, current: changed },
+          ),
+        (failure: ApiError) => setError(failure.message),
+      )
+      .finally(() => setBusy(false));
+  };
+
+  // 보관해 둔 옛 값으로 '다음 상품'을 정하면 이미 소개한 상품으로 돌아갈 수 있다.
+  const broadcast = isFetchedAfterMount ? data : undefined;
+  const products = broadcast?.products ?? [];
+  const current = broadcast?.current ?? null;
+  return {
+    loading: !isFetchedAfterMount,
+    unread: broadcast ? undefined : unread,
+    refetch,
+    products,
+    current,
+    introducing:
+      current?.endedMs === null
+        ? products.find((each) => each.id === current.productId)
+        : undefined,
+    // 아직 소개한 상품이 없으면 -1이라 첫 상품이 다음 상품이다.
+    next: products[
+      products.findIndex((each) => each.id === current?.productId) + 1
+    ],
+    busy,
+    error,
+    introduce: (productId: number) => change(introduceProduct(id, productId)),
+    finish: () => change(finishProduct(id)),
+  };
+}
+
+export type Introduce = ReturnType<typeof useIntroduce>;
