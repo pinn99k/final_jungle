@@ -22,12 +22,7 @@ export function ProductList() {
     (!live || live.some((broadcast) => broadcast.id === broadcastId));
 
   return (
-    <section
-      id="new"
-      aria-labelledby="all-products"
-      // 다른 화면에서 상단 메뉴로 올 때, 읽는 동안에도 그 구역까지 내려갈 만큼 길어야 한다.
-      className={`mt-10 md:mt-14 ${products ? "" : "min-h-dvh"}`}
-    >
+    <section aria-labelledby="all-products" className="mt-10 md:mt-14">
       <h2
         id="all-products"
         className="mb-4 text-heading-20 font-bold md:text-heading-24"
