@@ -122,7 +122,7 @@ function Row({ broadcasts }: { broadcasts: LiveBroadcast[] }) {
                 : null,
           )
         }
-        className="-mx-4 flex snap-x scroll-px-4 gap-2.5 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:scroll-px-0 md:gap-4 md:px-0"
+        className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:scroll-px-0 md:gap-4 md:px-0"
       >
         {broadcasts.map((broadcast) => (
           <li

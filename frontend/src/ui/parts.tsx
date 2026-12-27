@@ -11,7 +11,7 @@ const TONE = {
   primary: "bg-brand-600 text-white hover:bg-brand-600/90",
   danger: "bg-danger text-white hover:bg-danger/90",
   plain:
-    "border border-gray-300 bg-white text-gray-900 hover:bg-gray-100 dark:border-dark-line dark:bg-transparent dark:text-dark-text dark:hover:bg-dark-line",
+    "border border-gray-300 bg-white text-gray-900 hover:bg-gray-100 dark:border-dark-muted dark:bg-transparent dark:text-dark-text dark:hover:bg-dark-line",
   /** 영상 위에 얹는 버튼. */
   overlay: "border border-dark-muted bg-black/70 text-white",
 };

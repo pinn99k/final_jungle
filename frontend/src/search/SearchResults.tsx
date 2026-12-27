@@ -58,7 +58,7 @@ export function SearchResults({ sentence }: { sentence: string }) {
       {groups(found, isOnAir).map(({ title, products }) => (
         <section key={title} aria-label={title} className="mb-12">
           <h2 className="mb-4 text-heading-20 font-bold">{title}</h2>
-          <ul className="grid grid-cols-2 gap-x-2.5 gap-y-7 md:grid-cols-3 md:gap-x-4 md:gap-y-10 lg:grid-cols-4">
+          <ul className="grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-3 md:gap-x-4 md:gap-y-10 lg:grid-cols-4">
             {products.map((product) => (
               <li key={product.id}>
                 <FoundCard

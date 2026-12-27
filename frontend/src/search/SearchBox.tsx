@@ -37,7 +37,7 @@ export function SearchBox({ sentence }: { sentence: string }) {
       </h1>
       <form
         onSubmit={submit}
-        className="flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-full border-2 border-brand-600 bg-white pr-1.5 pl-4 md:gap-3 md:pl-5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-600"
+        className="flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-full border-2 border-brand-600 bg-white pr-2 pl-4 md:gap-3 md:pl-5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-600"
       >
         <SearchIcon className="size-5 shrink-0 text-brand-600" />
         {/* 뒤로 가면 앞 문장이 다시 보이게 문장마다 새 칸으로 그린다. */}

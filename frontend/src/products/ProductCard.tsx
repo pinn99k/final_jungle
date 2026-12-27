@@ -42,10 +42,10 @@ export function ProductCard({
           {seller}
         </span>
       )}
-      <span className="mt-0.5 line-clamp-2 text-body-14 wrap-anywhere">
+      <span className="mt-1 line-clamp-2 text-body-14 wrap-anywhere">
         {name}
       </span>
-      <b className="mt-1 block text-[1.0625rem] leading-snug font-extrabold tabular-nums">
+      <b className="mt-1 block text-title-16 font-extrabold tabular-nums">
         {won(price)}
       </b>
       {note && (
