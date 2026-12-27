@@ -418,8 +418,8 @@ class SearchTest {
         Product tagged = fixtures.searchable("목도리", null, 1_000, 1, "간절기");
         Product winter = fixtures.searchable("목도리", null, 1_000, 1, "겨울용");
 
-        assertThat(ids(search("봄 말고 가을 목도리")))
-                .containsExactlyInAnyOrder(fall.id(), tagged.id(), winter.id());
+        // 앞에 세우지도 않으므로 최근에 올린 것부터 나온다.
+        assertThat(ids(search("봄 말고 가을 목도리"))).containsExactly(winter.id(), tagged.id(), fall.id());
         assertThat(ids(search("봄 말고 겨울 목도리"))).containsExactly(winter.id());
     }
 
