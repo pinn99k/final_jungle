@@ -112,8 +112,33 @@ class SpeechTest {
         assertThat(received(output)).isEqualTo(2);
         assertThat(output).contains("broadcastId=" + live.getId() + ", 1줄, 7자");
         assertThat(output).doesNotContain("비밀스러운").doesNotContain(ticket);
-        assertThat(host.get("/api/broadcasts/" + live.getId()).data().path("status").asText())
-                .isEqualTo("LIVE");
+        assertThat(status()).isEqualTo("LIVE");
+    }
+
+    /** 진짜 목록으로 방송이 어떻게 되는지까지 본다. 시험 방송에서 잘못 끝난 문장은 남기지 않아서 같은 꼴로 지었다. */
+    @Test
+    @DisplayName("T-176 판매 말이 붙어 적혀도 방송은 이어지고, 붙어 적힌 욕설이면 끝난다")
+    void joinedSalesWordsKeepBroadcast() throws Exception {
+        String ticket = ticket();
+        for (String said :
+                new String[] {
+                    "보온병신상품 들어왔어요",
+                    "꽃병신제품이에요",
+                    "한병신청하실 분",
+                    "두 병신상품 드려요",
+                    "두 병신선하게 보내 드려요",
+                    "지민 씨발볼이 넓으시죠"
+                }) {
+            assertThat(say(ticket, UUID.randomUUID(), said)).isEqualTo(200);
+            assertThat(status()).as(said).isEqualTo("LIVE");
+        }
+
+        assertThat(say(ticket, UUID.randomUUID(), "이런병신")).isEqualTo(200);
+        assertThat(status()).isEqualTo("ENDED");
+    }
+
+    private String status() {
+        return host.get("/api/broadcasts/" + live.getId()).data().path("status").asText();
     }
 
     private String ticket() {
