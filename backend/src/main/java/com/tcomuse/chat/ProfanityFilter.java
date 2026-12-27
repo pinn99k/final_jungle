@@ -35,7 +35,7 @@ class ProfanityFilter {
     // 다음 줄과 잇지 않는 줄. 숫자나, PersonalInfo가 번호를 가린 *가 있거나, 욕을 나눠 썼다기에는 길다.
     private static final Pattern NOT_JOINED = Pattern.compile("[\\d*]|.{21}");
     private static final Pattern NUMBER_FIRST = Pattern.compile("\\P{L}*\\d");
-    private static final Pattern ONLY_LEADS = Pattern.compile("[ㄱ-ㅎ]{2}");
+    private static final Pattern ONLY_LEADS = Pattern.compile("[ㄱ-ㅎ]+");
     private static final Pattern NOT_LETTERS = Pattern.compile("[^\\p{L}]+");
 
     // 한글의 첫소리, 가운뎃소리, 끝소리를 유니코드 순서대로 적었다. 줄마다 낱자, 영문 자판의 글쇠, 소리 나는 대로 쓰는 영문이다.
@@ -62,13 +62,22 @@ class ProfanityFilter {
     private final List<String> anywhere;
     private final List<String> allowed;
     private final List<Pattern> respelled;
+    // "ㅅㅂ"처럼 첫소리만 적은 말
+    private final List<String> onlyLeads;
 
     ProfanityFilter() {
         Map<String, List<String>> lists = read();
         starts = lists.get("starts");
         anywhere = lists.get("anywhere");
         allowed = lists.get("allowed");
-        respelled = lists.getOrDefault("respelled", List.of()).stream().map(this::respell).toList();
+        respelled =
+                lists.getOrDefault("respelled", List.of()).stream()
+                        .map(word -> respell(word, lists.get("starts").contains(word)))
+                        .toList();
+        onlyLeads =
+                lists.get("starts").stream()
+                        .filter(word -> ONLY_LEADS.matcher(word).matches())
+                        .toList();
     }
 
     boolean matches(String text) {
@@ -146,9 +155,7 @@ class ProfanityFilter {
     private boolean isSplit(List<String> pieces) {
         for (int i = 0; i < pieces.size() - 1; i++) {
             String letters = String.join("", pieces.subList(i, pieces.size()));
-            if (startsRespelled(letters)
-                    || ONLY_LEADS.matcher(letters).lookingAt()
-                            && starts.stream().anyMatch(letters::startsWith)) {
+            if (startsRespelled(letters) || onlyLeads.stream().anyMatch(letters::startsWith)) {
                 return true;
             }
         }
@@ -161,8 +168,8 @@ class ProfanityFilter {
     }
 
     /** 글자마다 다른 모양으로 쓴 말을 찾는 식. "qudtls", "byeongsin", "ㅂㅕㅇ신", "병ㅅ", "볎싮"과 이것을 섞은 것이다. */
-    private Pattern respell(String word) {
-        String from = starts.contains(word) ? "^" : "";
+    private static Pattern respell(String word, boolean onlyAtStart) {
+        String from = onlyAtStart ? "^" : "";
         // 모두 첫소리만 적은 것은 다른 말의 줄임일 수 있어서 "ㅅㅂ"처럼 목록에 따로 적은 것만 막는다.
         String notOnlyLeads = "(?![ㄱ-ㅎ]{" + word.length() + "})";
         return Pattern.compile(
