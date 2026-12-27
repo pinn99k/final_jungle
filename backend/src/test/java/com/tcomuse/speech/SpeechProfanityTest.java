@@ -172,7 +172,9 @@ class SpeechProfanityTest {
                 "민수 씨 팔이에요",
                 "들깨 씨 팔네요",
                 "식초병 신년 세트예요",
-                "사기병 신 제품이에요",
+                "컵라면병 신 제품이에요",
+                "이 병 신년 선물로 좋아요",
+                "민수 씨 팔년 전 사진이에요",
                 "풍산개 새끼 사진 엽서예요",
                 "민수 씨 팔아 드릴게요",
                 "참깨 씨 팔아 드려요",
@@ -221,7 +223,7 @@ class SpeechProfanityTest {
     }
 
     @ParameterizedTest(name = "T-177 판매 말과 헷갈리지 않는다: {0}")
-    @ValueSource(strings = {"이 병신아", "병신 같은", "개새끼야", "이런병신", "진짜개새끼"})
+    @ValueSource(strings = {"이 병신아", "병신년아", "씨발년", "병신 같은", "개새끼야", "이런병신", "진짜개새끼"})
     void findsWordsNextToOthers(String said) {
         assertThat(profanity.find("", said)).isPresent();
     }
