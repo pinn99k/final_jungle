@@ -268,14 +268,17 @@ function OnAir({
               </p>
             )}
             {notListening && (
-              <p role="status" className="text-body-14">
-                {notListening.why}
-              </p>
-            )}
-            {notListening?.resume && (
-              <Button tone="plain" onClick={notListening.resume}>
-                여기서 확인하기
-              </Button>
+              // 낮은 노트북에서 아래의 '다음 상품' 버튼이 잘리지 않게 자리가 있으면 한 줄에 둔다.
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <p role="status" className="text-body-14">
+                  {notListening.why}
+                </p>
+                {notListening.resume && (
+                  <Button tone="plain" onClick={notListening.resume}>
+                    여기서 확인하기
+                  </Button>
+                )}
+              </div>
             )}
             {endsAt && serverLate && (
               <p role="alert" className="text-dark-danger">
