@@ -21,6 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** 두 화면을 실제로 이어, 한 사람이 쓴 글이 누구에게 어떻게 뜨는지 본다. */
@@ -30,6 +31,7 @@ class ChatTest {
     @LocalServerPort private int port;
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
+    @Autowired private StringRedisTemplate redis;
 
     private Browser buyer;
     private Broadcast broadcast;
@@ -207,11 +209,40 @@ class ChatTest {
         assertThat(rejected.at("/data/clientId").asText()).isEqualTo(third.toString());
         assertThat(code(rejected)).isEqualTo("CHAT_REPEATED");
         assertThat(rejected.at("/data/retryAfterSeconds").asInt()).isEqualTo(10);
+        assertThat(rejected.at("/data/warning").toString())
+                .isEqualTo("{\"count\":1,\"limit\":3,\"nextRestSeconds\":60}");
         assertThat(everyone.poll(500, TimeUnit.MILLISECONDS)).isNull();
         assertThat(bodies(broadcast)).containsExactly("사세요", "사세요");
 
         other.send(chat(broadcast), message(UUID.randomUUID(), "사세요"));
         assertThat(chats(everyone, 1).getFirst().path("body").asText()).isEqualTo("사세요");
+    }
+
+    @Test
+    @DisplayName("T-166 경고를 여섯 번 받고 또 도배하면 이 방송에서는 못 쓰고, 다른 방송에서는 쓴다")
+    void banned() throws Exception {
+        long memberId = fixtures.member(Role.BUYER);
+        redis.opsForValue().set(FloodGuard.key(memberId, "warnings:" + broadcast.getId()), "6");
+        LiveSocket writer = Browser.as(port, memberId).connect();
+        var notices = writer.listen("/user/queue/notices");
+        for (int i = 0; i < 2; i++) {
+            writer.send(chat(broadcast), message(UUID.randomUUID(), "사세요"));
+            assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
+        }
+
+        for (String body : List.of("사세요", "이제 안 그럴게요")) {
+            writer.send(chat(broadcast), message(UUID.randomUUID(), body));
+            JsonNode rejected = LiveSocket.next(notices);
+            assertThat(code(rejected)).isEqualTo("CHAT_BANNED");
+            assertThat(rejected.at("/data/retryAfterSeconds").isNull()).isTrue();
+            assertThat(rejected.at("/data/warning").isNull()).isTrue();
+        }
+        assertThat(bodies(broadcast)).containsExactly("사세요", "사세요");
+
+        Broadcast another = live();
+        writer.send(chat(another), message(UUID.randomUUID(), "안녕하세요"));
+        assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
+        assertThat(bodies(another)).containsExactly("안녕하세요");
     }
 
     @Test

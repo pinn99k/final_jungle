@@ -1,11 +1,18 @@
--- 한 사람이 쓴 글을 세어, 쉬어야 하면 "까닭 끝나는_때"를 돌려준다. 써도 되면 이번 글을 기억하고 아무것도 돌려주지 않는다.
+-- 한 사람이 쓴 글을 세어, 쉬어야 하면 경고를 하나 올리고 "까닭 경고_횟수 끝나는_때"를 돌려준다.
+-- 경고가 쉬는 시간의 개수보다 많아지면 금지라서 끝나는 때가 없다. 써도 되면 이번 글을 기억하고 아무것도 돌려주지 않는다.
 -- Redis는 스크립트를 한 번에 하나씩 끝까지 돌린다. 서버 여러 대가 함께 불러도 읽고 적는 사이에 다른 글이 끼어들지 않는다.
--- KEYS: 쉬는 까닭과 끝나는 때, 최근에 쓴 글의 목록
--- ARGV: 지금, 글 번호, 글의 해시, 빠르기의 개수와 시간, 같은 말의 개수와 시간, 쉬는 시간 (시간은 모두 밀리초)
+-- KEYS: 쉬는 까닭과 끝나는 때, 최근에 쓴 글의 목록, 이 방송에서 받은 경고
+-- ARGV: 지금, 글 번호, 글의 해시, 빠르기의 개수와 시간, 같은 말의 개수와 시간, 경고를 기억하는 시간,
+--       그 뒤로는 첫 경고부터 차례로 쉬는 시간 (시간은 모두 밀리초)
 local now, clientId, text = tonumber(ARGV[1]), ARGV[2], ARGV[3]
 local fastLimit, fastWindow = tonumber(ARGV[4]), tonumber(ARGV[5])
 local sameLimit, sameWindow = tonumber(ARGV[6]), tonumber(ARGV[7])
-local restTime = tonumber(ARGV[8])
+local keepWarnings, BEFORE_RESTS = ARGV[8], 8
+
+local warnings = tonumber(redis.call('GET', KEYS[3]) or 0)
+if warnings > #ARGV - BEFORE_RESTS then
+  return 'CHAT_BANNED ' .. warnings
+end
 
 local rest = redis.call('GET', KEYS[1])
 if rest and tonumber(string.match(rest, '%d+$')) > now then
@@ -35,7 +42,13 @@ elseif fast >= fastLimit then
   reason = 'CHAT_TOO_FAST'
 end
 if reason then
-  rest = string.format('%s %.0f', reason, now + restTime)
+  warnings = redis.call('INCR', KEYS[3])
+  redis.call('PEXPIRE', KEYS[3], keepWarnings)
+  local restTime = ARGV[BEFORE_RESTS + warnings]
+  if not restTime then
+    return 'CHAT_BANNED ' .. warnings
+  end
+  rest = string.format('%s %d %.0f', reason, warnings, now + restTime)
   redis.call('SET', KEYS[1], rest, 'PX', restTime)
   return rest
 end
