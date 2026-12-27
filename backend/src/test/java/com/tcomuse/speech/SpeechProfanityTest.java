@@ -180,6 +180,8 @@ class SpeechProfanityTest {
                         word + "이에요",
                         word + "새끼야",
                         "네 " + word + "들아",
+                        "두 " + word + " 별로네",
+                        "이 사과 " + word + " 별로네",
                         "꽃병 " + word + "같은")) {
             assertThat(profanity.find("", said)).as(said).isPresent();
         }
