@@ -9,12 +9,12 @@ type Props = {
   className?: string;
 };
 
-/** 소재, 세탁 방법, 사이즈표. 기업이 적지 않은 것은 칸째 뺀다. */
+/** 소재, 관리 방법, 사이즈표. 기업이 적지 않은 것은 칸째 뺀다. */
 export function ProductFacts({ product, seller, className }: Props) {
   const facts = [
     ["파는 곳", seller],
     ["소재", product.material],
-    ["세탁 방법", product.care],
+    ["관리 방법", product.care],
     ["사이즈표", product.sizeGuide],
   ].filter(([, value]) => value);
   if (facts.length === 0) return null;
