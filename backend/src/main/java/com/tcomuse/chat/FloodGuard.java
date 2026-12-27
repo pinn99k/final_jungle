@@ -28,7 +28,7 @@ class FloodGuard {
     private static final RedisScript<String> SCRIPT =
             RedisScript.of(new ClassPathResource("chat/flood-guard.lua"), String.class);
 
-    // 빠르기와 쉬는 시간은 재지 않고 넣은 임시 값이다. 실제 방송의 채팅을 보고 고친다.
+    // 빠르기와 쉬는 시간은 실제 방송의 채팅으로 확인한 값이 아니다. 멀쩡한 손님이 막히면 고친다.
     private static final int FAST_LIMIT = 5;
     private static final Duration FAST_WINDOW = Duration.ofSeconds(3);
     private static final Duration REST = Duration.ofSeconds(10);
