@@ -4,6 +4,7 @@ import { endByOperator } from "../api/admin";
 import type { LiveBroadcast } from "../api/broadcasts";
 import type { ApiError } from "../api/client";
 import { endedBroadcastsQuery, liveBroadcastsQuery } from "../api/queries";
+import { Field } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { Button } from "../ui/parts";
 
@@ -55,20 +56,22 @@ export function EndForm({ broadcast: { id, title }, onClose }: Props) {
       className="mb-6 border border-danger bg-white p-4 wrap-anywhere"
     >
       <b className="block text-title-16">{title}</b>
-      <label className="mt-3 block text-caption-13 font-bold">
-        끝내는 이유
-        <textarea
-          autoFocus
-          rows={3}
-          maxLength={200}
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-          className={`${INPUT} py-2 font-normal`}
-        />
-      </label>
-      <p className="mt-1 text-caption-13 text-gray-500">
-        꼭 적어 주세요. 쇼호스트와 기업에게 보여요. {note.length}/200자
-      </p>
+      <div className="mt-3">
+        <Field
+          label="끝내는 이유"
+          hint={`쇼호스트와 기업에게 보여요. ${note.length}/200자`}
+        >
+          <textarea
+            autoFocus
+            required
+            rows={3}
+            maxLength={200}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            className={`${INPUT} py-2`}
+          />
+        </Field>
+      </div>
       <p className="my-3">정말 끝낼까요? 끝난 방송은 다시 켤 수 없어요.</p>
       {error && (
         <p role="alert" className="mb-3 text-danger">

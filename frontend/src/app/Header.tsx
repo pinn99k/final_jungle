@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { logout, type Role } from "../api/auth";
+import { useFromHere } from "../auth/useFromHere";
 import { useMember } from "../auth/member";
 import { FOCUS } from "../ui/parts";
 import { Link, NavLink } from "react-router";
@@ -17,10 +18,19 @@ const MENU: Record<Role, [string, string][]> = {
 
 const ITEM = `inline-flex min-h-11 items-center px-2 text-body-15 hover:underline sm:px-3 ${FOCUS}`;
 
-function MenuLink({ to, children }: { to: string; children: string }) {
+function MenuLink({
+  to,
+  state,
+  children,
+}: {
+  to: string;
+  state?: unknown;
+  children: string;
+}) {
   return (
     <NavLink
       to={to}
+      state={state}
       className={({ isActive }) =>
         `${ITEM} ${isActive ? "font-bold" : "font-medium"}`
       }
@@ -32,6 +42,7 @@ function MenuLink({ to, children }: { to: string; children: string }) {
 
 export function Header() {
   const member = useMember();
+  const fromHere = useFromHere();
   const [leaving, setLeaving] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -63,7 +74,11 @@ export function Header() {
               {name}
             </MenuLink>
           ))}
-        {member === null && <MenuLink to="/login">로그인</MenuLink>}
+        {member === null && (
+          <MenuLink to="/login" state={fromHere}>
+            로그인
+          </MenuLink>
+        )}
         {member && (
           <>
             <span className="px-2 text-body-14 text-gray-500 max-sm:hidden sm:px-3 dark:text-dark-muted">

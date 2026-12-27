@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { myBroadcastsQuery } from "../api/queries";
+import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
 import { HostControls } from "../studio/HostControls";
 import { LinkButton, Notice } from "../ui/parts";
@@ -19,10 +20,10 @@ export function StudioBroadcastPage({ id }: { id: number }) {
 
   if (error?.code === "UNAUTHORIZED") {
     return (
-      <>
+      <div className="text-center">
         <Notice>로그인해야 볼 수 있어요.</Notice>
-        <LinkButton to="/login">로그인</LinkButton>
-      </>
+        <LoginLink />
+      </div>
     );
   }
   if (error?.code === "FORBIDDEN") {
@@ -39,7 +40,13 @@ export function StudioBroadcastPage({ id }: { id: number }) {
     );
   }
   const broadcast = broadcasts.find((each) => each.id === id);
-  if (!broadcast) return <Notice>맡은 방송이 아니에요.</Notice>;
+  if (!broadcast) {
+    return (
+      <Notice action={<LinkButton to="/studio">내 방송으로</LinkButton>}>
+        맡은 방송이 아니에요.
+      </Notice>
+    );
+  }
   if (broadcast.hostId !== member.id) {
     return <Notice>쇼호스트에게 맡긴 방송이라 쇼호스트만 켤 수 있어요.</Notice>;
   }

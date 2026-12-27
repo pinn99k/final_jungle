@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import type { LiveBroadcast } from "../api/broadcasts";
 import { liveBroadcastsQuery } from "../api/queries";
 import { won } from "../ui/format";
 import { Badges } from "../ui/Badges";
 import { FOCUS, Notice } from "../ui/parts";
+import { Categories } from "./Categories";
 
 const REFRESH_MS = 10_000;
+const CATEGORY = "category";
 
 /** 방송 중인 방송 목록. 새로 켠 방송이 나타나고 끝난 방송이 빠지도록 열어 둔 동안 다시 읽는다. */
 export function LiveBroadcasts() {
@@ -21,6 +23,15 @@ export function LiveBroadcasts() {
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   });
+  // 주소에 담아, 방송을 보고 뒤로 와도 고른 것이 그대로 있다.
+  const [params, setParams] = useSearchParams();
+  const category = params.get(CATEGORY) || null;
+  // 고를 때마다 방문 기록을 쌓으면 뒤로 가기를 여러 번 눌러야 첫 화면을 벗어난다.
+  const select = (name: string | null) =>
+    setParams(name === null ? {} : { [CATEGORY]: name }, {
+      replace: true,
+      preventScrollReset: true,
+    });
 
   return (
     <section aria-labelledby="live-broadcasts">
@@ -32,7 +43,16 @@ export function LiveBroadcasts() {
           새로 불러오지 못했어요. 잠시 뒤 다시 해 볼게요
         </p>
       )}
-      <List broadcasts={broadcasts} />
+      {broadcasts && (
+        <>
+          <Categories
+            broadcasts={broadcasts}
+            selected={category}
+            onSelect={select}
+          />
+          <List broadcasts={broadcasts} category={category} />
+        </>
+      )}
       {!broadcasts && error && (
         <Notice onRetry={refetch}>{error.message}</Notice>
       )}
@@ -41,14 +61,31 @@ export function LiveBroadcasts() {
   );
 }
 
-function List({ broadcasts }: { broadcasts?: LiveBroadcast[] }) {
-  if (!broadcasts) return null;
-  if (broadcasts.length === 0) {
-    return <Notice>지금 방송 중인 방송이 없어요.</Notice>;
+function List({
+  broadcasts,
+  category,
+}: {
+  broadcasts: LiveBroadcast[];
+  category: string | null;
+}) {
+  const shown = broadcasts.filter(
+    ({ categories }) => category === null || categories.includes(category),
+  );
+  if (shown.length === 0) {
+    return (
+      <Notice>
+        {/* 고른 이름은 주소에서 오므로 아주 길 수도 있다. */}
+        <span className="wrap-anywhere">
+          {broadcasts.length === 0
+            ? "지금 방송 중인 방송이 없어요."
+            : `지금 '${category}' 방송이 없어요. '전체'를 누르면 다른 방송이 보여요.`}
+        </span>
+      </Notice>
+    );
   }
   return (
-    <ul className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-      {broadcasts.map((broadcast) => (
+    <ul className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+      {shown.map((broadcast) => (
         <li key={broadcast.id}>
           <Card broadcast={broadcast} />
         </li>
