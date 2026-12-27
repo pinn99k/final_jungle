@@ -81,7 +81,7 @@ class TagSuggestionTest {
         assertThat(names(suggest(drink))).containsExactly("저칼로리");
 
         drink.put("kindId", kind("패딩"));
-        assertThat(names(suggest(drink))).isEmpty();
+        assertThat(names(suggest(drink))).doesNotContain("저칼로리");
     }
 
     @Test
@@ -119,6 +119,34 @@ class TagSuggestionTest {
             assertThat(other.post(PATH, product).status()).as("%s", role).isEqualTo(403);
         }
         assertThat(Browser.visit(port).post(PATH, product).status()).isEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("T-126 글에 쓰임새가 없으면 종류에 어울리는 쓰임새를 짐작한다")
+    void guessesUseFromKind() {
+        JsonNode tote = suggest(Map.of("name", "클래식 토트백", "kindId", kind("가방")));
+        assertThat(names(tote)).containsExactly("평소용", "출근용");
+        assertThat(tote.get(0).path("evidence").isNull()).isTrue();
+
+        assertThat(names(suggest(Map.of("name", "등산 배낭", "kindId", kind("가방")))))
+                .containsExactly("등산용");
+    }
+
+    @Test
+    @DisplayName("T-126 미리 적어 둔 종류와 쓰임새는 모두 실제로 쓰는 말이다")
+    void usesKnownWords() {
+        Map<String, List<String>> uses = KindTagSuggester.read();
+
+        assertThat(jdbc.sql("SELECT name FROM product_kinds").query(String.class).list())
+                .containsAll(uses.keySet());
+        assertThat(
+                        jdbc.sql("SELECT value FROM search_words WHERE meaning = 'TAG' AND enabled")
+                                .query(String.class)
+                                .list())
+                .containsAll(uses.values().stream().flatMap(List::stream).toList());
+        assertThat(uses.values())
+                .allSatisfy(some ->
+                        assertThat(some).hasSizeBetween(1, 2).allMatch(TagEvidence::mayGuess));
     }
 
     @Test
