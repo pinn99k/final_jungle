@@ -223,7 +223,27 @@ class SpeechProfanityTest {
     }
 
     @ParameterizedTest(name = "T-177 판매 말과 헷갈리지 않는다: {0}")
-    @ValueSource(strings = {"이 병신아", "병신년아", "씨발년", "병신 같은", "개새끼야", "이런병신", "진짜개새끼"})
+    @ValueSource(
+            strings = {
+                "이 병신아",
+                "병신년아",
+                "씨발년",
+                "병신 같은",
+                "개새끼야",
+                "이런병신",
+                "진짜개새끼",
+                "진짜병신 제품 치워",
+                "이런병신 디자인",
+                "이번호로새끼",
+                "저기호로새끼야",
+                "무지개새끼",
+                "날개새끼야",
+                "들개새끼",
+                "씨팔아 주제 파악해",
+                "씨팔아 주먹",
+                "씨팔아 드립 치지 마",
+                "씨팔아 봐라"
+            })
     void findsWordsNextToOthers(String said) {
         assertThat(profanity.find("", said)).isPresent();
     }
