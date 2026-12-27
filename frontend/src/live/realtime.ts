@@ -43,7 +43,10 @@ export function openRealtime(
     maxReconnectDelay: 30_000,
     onConnect: ({ headers }) => {
       const receive = ({ body }: { body: string }) => {
-        if (!closed) onNews(JSON.parse(body) as News);
+        if (closed) return;
+        const news = JSON.parse(body) as News;
+        // 개인 소식은 내가 연 모든 창에 온다. 다른 방송의 것은 그 방송을 연 창이 쓴다.
+        if (news.broadcastId === broadcastId) onNews(news);
       };
       // 서버가 로그인한 사람으로 볼 때만 이름을 준다. 비로그인이 개인 소식을 들으려 하면 연결이 끊긴다.
       if (headers["user-name"]) {
