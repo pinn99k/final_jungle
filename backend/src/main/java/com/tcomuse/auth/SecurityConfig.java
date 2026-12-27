@@ -73,6 +73,8 @@ public class SecurityConfig {
                                 "/api/broadcasts/{id}/chats",
                                 "/api/broadcasts/{id}/scenes/{productId}",
                                 "/api/broadcasts/{id}/scenes/{productId}/playlist.m3u8",
+                                "/api/products",
+                                "/api/products/{id}",
                                 "/api/products/images/{id}",
                                 "/api/search")
                         .permitAll()
