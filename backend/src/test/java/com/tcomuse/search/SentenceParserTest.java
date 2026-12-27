@@ -56,6 +56,13 @@ class SentenceParserTest {
         assertThat(read.unknown()).isEqualTo(kind.isEmpty() ? List.of(sentence) : List.of());
     }
 
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-65 띄어 쓴 다음 낱말을 가운데서 끊지 않는다")
+    @CsvSource({"라운드 티셔츠, 티셔츠", "검은 라운드 티셔츠, 티셔츠", "롱 패딩, 패딩", "롱 패딩을, 패딩", "노트 북 가방, 가방"})
+    void keepsNextToken(String sentence, String kind) {
+        assertThat(names(read(sentence).kinds())).isEqualTo(split(kind));
+    }
+
     @Test
     @DisplayName("T-64 빼 달라는 말을 원하는 것으로 알아듣지 않는다")
     void understandsNegation() {
@@ -70,6 +77,10 @@ class SentenceParserTest {
         Understood shirt = read("흰색 아니고 검은색 셔츠");
         assertThat(shirt.colors()).containsExactly("검은색");
         assertThat(shirt.not().colors()).containsExactly("흰색");
+
+        Understood bag = read("방수 안 되는 에코백");
+        assertThat(bag.tags()).isEmpty();
+        assertThat(bag.not().tags()).containsExactly("방수");
 
         Understood lipstick = read("빨간 립스틱 말고 핑크로");
         assertThat(names(lipstick.kinds())).containsExactly("립스틱");

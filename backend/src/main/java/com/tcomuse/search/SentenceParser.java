@@ -31,7 +31,7 @@ final class SentenceParser {
     // "빨간색도 검정도 말고"에서 앞의 말까지 함께 뺀다.
     private static final Set<String> JOINERS = words("도 과 와 랑 이랑 하고 이나 나");
     private static final Set<String> NEGATIONS =
-            words("말고 빼고 빼 제외 제외하고 제외한 아닌 아니고 아니라 없는 없이 않은 않고 않게 싫어 싫고 싫은" + " 말고는 빼고는");
+            words("말고 빼고 빼 제외 제외하고 제외한 아닌 아니고 아니라 없는 없이 않은 않고 않게 싫어 싫고 싫은" + " 말고는 빼고는 안되는 안돼는");
 
     // "모자 없는 검은 패딩"처럼 바로 앞의 것만 없다는 말이다. "겨울용 모자 없는"의 "겨울용"은 모자를 꾸미지 않는다.
     private static final Set<String> WITHOUT = words("없는 없이");
@@ -213,6 +213,9 @@ final class SentenceParser {
         if (part.length() == 1 && !words.isEmpty() && !(open && closes(text, end, edges, words))) {
             words = List.of();
         }
+        if (!words.isEmpty() && breaksNextToken(text, start, end, edges)) {
+            words = List.of();
+        }
         if (!words.isEmpty()) {
             return new Piece(start, end, part, words, false, false);
         }
@@ -224,16 +227,29 @@ final class SentenceParser {
                 : null;
     }
 
+    // "롱 패딩"은 "롱패딩"이지만 "라운드 티셔츠"는 "라운드티"와 "셔츠"가 아니다. 띄어 쓴 다음 낱말을 가운데서 끊지 않는다.
+    private static boolean breaksNextToken(String text, int start, int end, Set<Integer> edges) {
+        if (edges.contains(end) || IntStream.range(start + 1, end).noneMatch(edges::contains)) {
+            return false;
+        }
+        String rest = text.substring(end, tokenEnd(end, edges));
+        return !PARTICLES.contains(rest) && !FILLERS.contains(rest) && !NEGATIONS.contains(rest);
+    }
+
+    private static int tokenEnd(int at, Set<Integer> edges) {
+        int end = at;
+        while (!edges.contains(end)) {
+            end++;
+        }
+        return end;
+    }
+
     // 한 글자는 다른 말의 일부일 때가 많다. "컵"은 "컵을"에서는 컵이지만 "컵홀더"에서는 아니다.
     private static boolean closes(String text, int end, Set<Integer> edges, List<Word> words) {
         if (edges.contains(end) || words.getFirst().meaning() == Meaning.COLOR) {
             return true;
         }
-        int next = end;
-        while (!edges.contains(next)) {
-            next++;
-        }
-        return PARTICLES.contains(text.substring(end, next));
+        return PARTICLES.contains(text.substring(end, tokenEnd(end, edges)));
     }
 
     /** 알아들은 말에 모르는 글자가 바로 붙어 있으면 다른 말이다. "가방끈"은 가방이 아니고 "니트릴"은 니트가 아니다. */
