@@ -30,6 +30,14 @@ export function post<T>(
   });
 }
 
+export function put<T>(path: string) {
+  return request<T>(path, { method: "PUT" });
+}
+
+export function remove<T>(path: string) {
+  return request<T>(path, { method: "DELETE" });
+}
+
 /** 로그인만 JSON이 아니라 폼 형식으로 보낸다. */
 export function postForm<T>(path: string, form: Record<string, string>) {
   return request<T>(path, { method: "POST", body: new URLSearchParams(form) });
