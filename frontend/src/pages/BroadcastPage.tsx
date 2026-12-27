@@ -3,12 +3,14 @@ import { useRef, useState } from "react";
 import { fetchScene, type Broadcast, type Scene } from "../api/broadcasts";
 import { broadcastQuery } from "../api/queries";
 import { ChatArea } from "../broadcast/ChatArea";
+import { CurrentProductBar } from "../broadcast/CurrentProductBar";
 import { ProductArea } from "../broadcast/ProductArea";
+import { Tabs } from "../broadcast/Tabs";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { VideoArea } from "../broadcast/VideoArea";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
-import { Notice, PageTitle } from "../ui/parts";
+import { LinkButton, Notice } from "../ui/parts";
 
 /** 읽은 뒤에 온 소식을 읽은 것 위에 덮는다. 소식보다 늦게 읽었으면 읽은 것이 맞다. */
 function latest(
@@ -45,6 +47,8 @@ export function BroadcastPage({ id }: { id: number }) {
   useNews(live, "BROADCAST_ENDED", setEnded);
   const { current, introduced } = useCurrentProduct(loaded, live);
   const [scene, setScene] = useState<Scene>();
+  // 고르기 전에는 방송 상태에 맞는 칸을 보여 준다. 끝나면 이 방송의 상품이 먼저다.
+  const [chosenTab, setChosenTab] = useState<"chat" | "products">();
   // 장면을 여는 요청이 늦게 돌아와도 마지막에 누른 버튼이 우선한다.
   const sceneRequest = useRef(0);
   const openScene = async (productId: number) => {
@@ -67,35 +71,70 @@ export function BroadcastPage({ id }: { id: number }) {
     if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
     return <Notice>불러오는 중</Notice>;
   }
+  const isLive = broadcast.status === "LIVE";
+  const tab = chosenTab ?? (broadcast.status === "ENDED" ? "products" : "chat");
   return (
-    <>
-      <PageTitle>{broadcast.title}</PageTitle>
-      {live.connection === "lost" && (
-        <p role="status" className="mb-3 text-sm text-amber-700">
-          다시 연결하는 중이에요
-        </p>
-      )}
-      <div className="grid gap-4 md:grid-cols-2">
+    <div className="flex h-full flex-col lg:grid lg:grid-cols-[1fr_360px]">
+      <div className="shrink-0 lg:min-h-0 lg:overflow-y-auto">
         <VideoArea
           broadcast={broadcast}
           // 끝난 방송에서는 끝났다는 안내가 먼저다.
-          scene={broadcast.status === "LIVE" ? scene : undefined}
+          scene={isLive ? scene : undefined}
           onBackToLive={backToLive}
           onSceneEnd={(finished) =>
             setScene((current) => (current === finished ? undefined : current))
           }
         />
-        <div>
-          <ProductArea
-            broadcast={broadcast}
-            current={current}
-            introduced={introduced}
-            scene={scene}
-            onOpenScene={openScene}
+        {isLive && (
+          <CurrentProductBar
+            product={broadcast.products.find(
+              ({ id }) => id === current?.productId,
+            )}
+            onOpen={() => setChosenTab("products")}
           />
-          <ChatArea broadcast={broadcast} live={live} />
+        )}
+        <div className="px-4 py-2 lg:py-4">
+          <h1 className="truncate text-title-16 font-bold lg:text-heading-24 lg:whitespace-normal lg:wrap-anywhere">
+            {broadcast.title}
+          </h1>
+          {live.connection === "lost" && (
+            <p role="status" className="text-body-14 text-dark-warning">
+              다시 연결하는 중이에요
+            </p>
+          )}
+          {broadcast.status === "ENDED" && (
+            <div className="mt-2">
+              <LinkButton to="/">다른 방송 보기</LinkButton>
+            </div>
+          )}
         </div>
       </div>
-    </>
+      <div className="min-h-64 flex-1 pb-[env(safe-area-inset-bottom)] lg:min-h-0 lg:border-l lg:border-dark-line">
+        <Tabs
+          selected={tab}
+          onSelect={setChosenTab}
+          tabs={[
+            {
+              name: "chat",
+              label: "채팅",
+              children: <ChatArea broadcast={broadcast} live={live} />,
+            },
+            {
+              name: "products",
+              label: `상품 ${broadcast.products.length}`,
+              children: (
+                <ProductArea
+                  broadcast={broadcast}
+                  current={current}
+                  introduced={introduced}
+                  scene={scene}
+                  onOpenScene={openScene}
+                />
+              ),
+            },
+          ]}
+        />
+      </div>
+    </div>
   );
 }

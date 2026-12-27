@@ -24,30 +24,52 @@ import { Header } from "./Header";
 const router = createBrowserRouter([
   {
     element: <Layout />,
-    // 화면을 그리다 난 오류. 없으면 React Router의 영어 화면이 나온다.
-    errorElement: (
-      <Notice onRetry={() => location.reload()}>화면을 열지 못했어요.</Notice>
-    ),
+    errorElement: <Broken />,
     children: [
       { path: "/", element: <HomePage /> },
       { path: "/login", element: <LoginPage /> },
-      { path: "/broadcasts/:id", element: <ById page={BroadcastPage} /> },
       { path: "/broadcasts/:id/report", element: <ById page={ReportPage} /> },
       { path: "/orders", element: <OrdersPage /> },
       { path: "/studio", element: <StudioPage /> },
       { path: "/studio/live", element: <GoLivePage /> },
       { path: "/studio/new", element: <BookingPage /> },
-      { path: "/studio/:id", element: <ById page={StudioBroadcastPage} /> },
       { path: "/products", element: <ProductsPage /> },
       { path: "/products/new", element: <NewProductPage /> },
       { path: "/admin", element: <AdminPage /> },
       { path: "*", element: <NotFound /> },
     ],
   },
+  {
+    element: <BroadcastLayout />,
+    errorElement: <Broken />,
+    children: [
+      { path: "/broadcasts/:id", element: <ById page={BroadcastPage} /> },
+      { path: "/studio/:id", element: <ById page={StudioBroadcastPage} /> },
+    ],
+  },
 ]);
 
 export function App() {
   return <RouterProvider router={router} />;
+}
+
+/** 화면을 그리다 난 오류. 없으면 React Router의 영어 화면이 나온다. */
+function Broken() {
+  return (
+    <Notice onRetry={() => location.reload()}>화면을 열지 못했어요.</Notice>
+  );
+}
+
+/** 방송을 보거나 진행하는 어두운 틀. 영상이 늘 보이게 화면 높이에 맞추고 채팅과 상품만 안에서 넘긴다. */
+function BroadcastLayout() {
+  return (
+    <div className="dark flex h-dvh flex-col bg-dark-bg text-dark-text">
+      <Header />
+      <main className="min-h-0 flex-1 overflow-y-auto">
+        <Outlet />
+      </main>
+    </div>
+  );
 }
 
 function Layout() {
