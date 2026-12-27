@@ -8,6 +8,7 @@ const END_REASON: Record<BroadcastReport["endReason"], string> = {
   HOST: "쇼호스트 종료",
   OPERATOR: "운영자 종료",
   PROFANITY: "위험 발언으로 종료",
+  TIME_LIMIT: "최대 방송 시간 초과",
 };
 
 const MISSING_METRICS = [

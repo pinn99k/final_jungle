@@ -10,6 +10,12 @@ const MESSAGE: Record<BroadcastStatus, string> = {
   ENDED: "방송이 끝났어요",
 };
 
+function message({ status, endReason }: Broadcast) {
+  return endReason === "TIME_LIMIT"
+    ? "최대 방송 시간이 지나 방송이 끝났어요"
+    : MESSAGE[status];
+}
+
 type Props = {
   broadcast: Broadcast;
   /** 있으면 지금 방송 대신 이 장면을 튼다. */
@@ -65,8 +71,8 @@ export function VideoArea({
           onMute={setMuted}
         />
       ) : (
-        <p className="mb-3 flex aspect-video items-center justify-center rounded-lg bg-neutral-900 text-white">
-          {MESSAGE[broadcast.status]}
+        <p className="mb-3 flex aspect-video items-center justify-center rounded-lg bg-neutral-900 p-4 text-center text-white">
+          {message(broadcast)}
         </p>
       )}
       <Todo flow="플로우 3. 위험한 말이 나오면 방송 끝내기">

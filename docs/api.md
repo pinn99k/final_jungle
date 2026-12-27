@@ -147,7 +147,7 @@
 ```json
 {
   "id": 1, "title": "겨울 방송", "status": "LIVE", "hostNickname": "수아", "companyNickname": "포근상점",
-  "startedAt": "2026-12-26T11:00:00Z", "endedAt": null, "endReason": null,
+  "startedAt": "2026-12-26T11:00:00Z", "endsAt": "2026-12-26T13:00:00Z", "endedAt": null, "endReason": null,
   "playbackUrl": "https://....m3u8", "recorded": true,
   "current": {"productId": 2, "eventId": 57, "offsetMs": 200000},
   "products": [
@@ -157,7 +157,9 @@
   ]
 }
 ```
-- `hostNickname`(플로우 1), `endedAt`과 `endReason`(플로우 3)은 아직 오지 않는다. 나머지는 온다
+- `hostNickname`(플로우 1), `endedAt`(플로우 3)은 아직 오지 않는다. 나머지는 온다
+- `endsAt`은 최대 방송 시간(2시간)이 지나 저절로 끝날 때다. 방송 중이 아니거나 영상을 보내지 않는 서버이면 `null`이다
+- `endReason`은 `HOST`, `OPERATOR`, `PROFANITY`, `TIME_LIMIT` 가운데 하나다. `TIME_LIMIT`은 최대 방송 시간이 지나 서버가 끝낸 것이다. 끝나지 않았으면 `null`이다
 - `products`는 소개할 순서대로 온다. 소개하는 상품을 맨 앞에, 품절된 상품을 뒤에 놓는 일은 화면이 한다. `material`, `care`, `sizeGuide`는 기업이 적지 않았으면 `null`이다
 - `companyNickname`은 상품을 파는 기업이다
 - `playbackUrl`은 IVS 플레이어로 틀 주소다. 방송 중이 아니거나 영상 없이 켠 방송이면 `null`이다
@@ -213,7 +215,7 @@
 - 성공: 200 `{"visitorCount": 3, "orderCount": 1, "salesAmount": 90000, "endReason": "HOST"}`
 - 입장: [방송 기록](erd.md)의 `ENTERED`를 센다. 익명도 포함한다. 입장 기록이 한 줄도 없으면 `visitorCount`는 `null`이고 화면은 '기록 없음'을 보여 준다
 - 구매: 이 방송의 주문 수와 주문 금액 합계다. 주문이 없으면 둘 다 0이다. 리포트를 열 때마다 다시 센다
-- 종료 이유: `HOST` 쇼호스트 종료, `OPERATOR` 운영자 종료, `PROFANITY` 위험 발언으로 종료
+- 종료 이유: 방송 상세와 같은 `endReason`이다. 최대 방송 시간이 지나 저절로 끝났으면 `TIME_LIMIT`이다
 - 실패: 401 로그인하지 않았을 때, 403 소비자일 때, 404 없는 방송이나 남의 방송일 때, 409 `INVALID_STATE` 볼 권한이 있는 방송이 아직 끝나지 않았을 때
 - 이번에 제공하는 값은 위 네 가지다. 최고 시청 시각, 상품 누름, 장면 보기, AI 답변, 가린 채팅, 위험 발언은 기록을 연결할 때까지 화면에 '기록 없음'으로 표시한다
 
@@ -271,7 +273,7 @@
 | `type` | 언제 | 누구에게 | `data` | 만들 플로우 |
 |---|---|---|---|---|
 | `BROADCAST_STARTED` | 방송이 켜졌다. 영상 없이 켠 방송에 영상이 붙었을 때도 간다 | 모두 | `{"startedAt": "...", "playbackUrl": "..."}`. 영상이 없으면 `playbackUrl`이 `null`이다 | 1 |
-| `BROADCAST_ENDED` | 방송이 끝났다 | 모두 | `{"endedAt": "...", "endReason": "HOST"}` | 1 |
+| `BROADCAST_ENDED` | 방송이 끝났다. 최대 방송 시간이 지나 서버가 끝냈을 때도 간다 | 모두 | `{"endedAt": "...", "endReason": "HOST"}` | 1 |
 | `CHAT_MESSAGE` | 새 글이 올라왔다 | 모두 | 4장의 채팅 하나와 같다 | 5 |
 | `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "INVALID_STATE"}` | 5 |
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었다 | 모두 | 4장의 `current`와 같다 | 7 |
