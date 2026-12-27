@@ -5,10 +5,11 @@ import os
 import uvicorn
 from fastapi import FastAPI
 
-from app import embeddings
+from app import embeddings, tag_suggestions
 
 app = FastAPI(title="AI 엔진")
 app.include_router(embeddings.router)
+app.include_router(tag_suggestions.router)
 
 
 # 로드밸런서와 배포 확인이 /stt-health를 부른다. 주소를 바꾸면 배포가 실패한다.

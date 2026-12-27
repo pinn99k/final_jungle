@@ -36,10 +36,10 @@
 | `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면의 상품 목록, 상품 상세 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
-| `GET /api/products/choices` | 백엔드 | 5장 | 상품 올리기 화면 |
+| `GET /api/products/choices`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
 | `GET /api/search`, `POST /api/search/{id}/choice` | 백엔드 | 5장 | 첫 화면의 찾기 |
 | `POST /api/orders` | 백엔드 | 5장 | 아직 없음. 방송 화면의 구매 버튼이 쓴다 |
-| `POST /embeddings` | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
+| `POST /embeddings`, `POST /tag-suggestions` | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
 | `/ws` | 백엔드 | 6장 | 방송 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다 |
 
@@ -288,6 +288,16 @@
 - 성공: 200 `{"kinds": [{"id": 1, "domain": "의류", "name": "패딩"}], "colors": ["검은색", "회색"]}`. 종류는 분야와 이름 순서다
 - 실패: 401, 403 기업이 아닐 때
 
+### POST /api/products/tag-suggestions : 태그 추천받기 (R-827) · 됨
+- 누가: 기업. 상품을 올리기 전에 부른다. 저장하는 것이 없어 몇 번 불러도 된다
+- 보내는 것: `{"name": "클래식 토트백", "material": "겉감 소가죽", "sizeGuide": null, "kindId": 1, "tags": ["검정"]}`. 지금까지 적은 것만 보내면 되고 모두 비워도 된다. 세탁 방법은 상품의 성질이 아니라서 받지 않는다
+- 성공: 200 `{"tags": [{"tag": "가죽", "evidence": "겉감 소가죽"}, {"tag": "출근용", "evidence": null}], "kindInName": null}`. 세 개까지 오고, 권할 것이 없으면 빈 목록이다
+- `evidence`는 상품 글에서 근거가 된 부분이다. `null`이면 근거 없이 짐작한 것이라 화면이 '추천'이라고 구분해 보인다. 짐작은 '출근용', '여행용' 같은 쓰임새만 하고, '방수', '가죽' 같은 사실은 근거가 있을 때만 온다
+- 이미 `tags`에 단 것은 오지 않는다. 고른 종류의 분야에 맞지 않는 태그('저칼로리' 신발)도 오지 않는다
+- `kindInName`은 이름이 고른 종류와 다르게 읽힐 때 그 종류의 이름이다("롱 패딩"에 가방을 골랐으면 `"패딩"`). 잘못 읽을 수 있어서 화면은 알려 주기만 하고 막지 않는다
+- AI 엔진이 꺼져 있거나 5초 안에 답하지 않으면 글에 적힌 태그만 온다. 오류가 나지 않는다
+- 실패: 400 `VALIDATION_ERROR` 글이 너무 길거나 태그가 11개 이상일 때. 401, 403 기업이 아닐 때
+
 ### POST /api/products : 상품 올리기 (R-801) · 됨
 - 누가: 기업
 - 보내는 것: `multipart/form-data`로 두 칸. `product`는 JSON `{"name": "패딩", "price": 90000, "stock": 5, "material": "오리털", "care": null, "sizeGuide": null}`, `image`는 1MB까지의 JPEG 사진이다. 화면은 고른 사진을 긴 쪽 1200px의 JPEG로 줄여 보낸다
@@ -393,6 +403,12 @@
 - `texts`가 비어 있으면 모델 이름만 준다. 백엔드가 1분마다 불러, 이름이 바뀌었으면 저장한 숫자를 다시 만든다
 - 실패: 422 말이 너무 많거나 길 때, 503 모델 파일이 없거나 열지 못할 때
 - 기다리는 시간: 찾을 때는 0.7초, 사전을 채울 때는 20초
+
+### POST /tag-suggestions : 상품 글을 읽고 태그 고르기 (R-827) · 초안
+- 보내는 것: `{"kind": "가방", "text": "클래식 토트백\n겉감 소가죽", "tags": ["가죽", "방수", "출근용"], "guessable": ["출근용"]}`. `tags`는 고를 수 있는 태그(200개까지), `guessable`은 그 가운데 글에 근거가 없어도 되는 것이다
+- 성공: 200 `{"tags": [{"tag": "가죽", "evidence": "겉감 소가죽"}, {"tag": "출근용", "evidence": null}]}`
+- 백엔드는 이 답을 그대로 믿지 않는다. 목록에 없는 태그는 버리고, `evidence`가 정말 글에 있는지 확인한다
+- 기다리는 시간: 5초
 
 ## 8. 적는 법
 
