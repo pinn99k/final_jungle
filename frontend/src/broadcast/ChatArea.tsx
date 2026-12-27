@@ -12,6 +12,7 @@ import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
 import { NoticeBar } from "./NoticeBar";
 import { elapsed } from "../ui/format";
+import { SendIcon } from "../ui/icons";
 import { Button, FOCUS, Todo } from "../ui/parts";
 import { type Draft, useChat } from "./useChat";
 
@@ -237,9 +238,10 @@ function ChatForm({
         value={draft.body}
         readOnly={sending}
         onChange={(event) => onWrite(event.target.value)}
-        className="min-h-11 min-w-0 flex-1 border border-dark-line bg-dark-panel px-3 text-base placeholder:text-dark-muted"
+        className="min-h-11 min-w-0 flex-1 rounded-lg border border-dark-line bg-dark-panel px-3 text-base placeholder:text-dark-muted"
       />
-      <Button type="submit" tone="plain" disabled={!ready}>
+      <Button type="submit" tone="plain" disabled={!ready} className="gap-1.5">
+        <SendIcon className="size-5" />
         보내기
       </Button>
     </form>
