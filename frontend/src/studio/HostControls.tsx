@@ -16,6 +16,7 @@ import { koreanTime } from "../ui/format";
 import { Button, LinkButton, Todo } from "../ui/parts";
 import { HostProducts } from "./HostProducts";
 import { LeaveGuard } from "./LeaveGuard";
+import { MicCheck } from "./MicCheck";
 import { RecordingNotice } from "./RecordingNotice";
 import { type Camera, useCamera } from "./useCamera";
 import { usePast } from "./usePast";
@@ -143,7 +144,7 @@ type OnAirProps = {
 };
 
 function OnAir({ id, title, status, endsAt, onChange }: OnAirProps) {
-  const [camera, retry] = useCamera();
+  const [camera, retry, pickMic] = useCamera();
   // 켜기를 누르면 영상부터 잇고, 이어진 뒤에 방송을 켠다. 들어온 시청자가 빈 화면을 보지 않게 하려는 것이다.
   const [pressed, setPressed] = useState(false);
   const live = status === "LIVE";
@@ -257,6 +258,9 @@ function OnAir({ id, title, status, endsAt, onChange }: OnAirProps) {
               </div>
             )}
           </>
+        )}
+        {!live && camera.state === "on" && camera.micOn && (
+          <MicCheck stream={camera.stream} onPick={pickMic} />
         )}
         {!live && camera.state === "on" && camera.micOn && (
           <Button

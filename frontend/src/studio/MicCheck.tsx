@@ -1,0 +1,139 @@
+import { useEffect, useRef, useState } from "react";
+import { Button } from "../ui/parts";
+
+/** 막대의 왼쪽 끝과 오른쪽 끝. 0dB가 마이크가 담을 수 있는 가장 큰 소리다. */
+const QUIET_DB = -60;
+const LOUD_DB = -10;
+/** 이보다 크면 말소리로 본다. 조용한 방의 소음은 보통 이보다 작다. */
+const VOICE_DB = -45;
+const SILENT_MS = 5_000;
+const TICK_MS = 100;
+
+type Heard = "waiting" | "heard" | "silent" | "blocked";
+
+const GUIDE: Record<Heard, string> = {
+  waiting: "말해 보세요. 소리가 들어오면 막대가 움직여요.",
+  heard: "소리가 잘 들어와요.",
+  silent:
+    "소리가 들리지 않아요. 마이크의 음소거와 컴퓨터의 입력 소리 크기를 확인해 주세요.",
+  blocked: "브라우저가 소리 확인을 막고 있어요.",
+};
+
+type Props = { stream: MediaStream; onPick: (micId: string) => void };
+
+/** 방송을 켜기 전에 말해 보고, 마이크로 소리가 들어오는지 눈으로 보는 자리. 소리를 저장하거나 보내지 않는다. */
+export function MicCheck({ stream, onPick }: Props) {
+  const bar = useRef<HTMLDivElement>(null);
+  const [heard, setHeard] = useState<Heard>("waiting");
+  const context = useRef<AudioContext>(null);
+  const mics = useMics(stream);
+
+  useEffect(() => {
+    const audio = new AudioContext();
+    context.current = audio;
+    const analyser = audio.createAnalyser();
+    audio.createMediaStreamSource(stream).connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    let silentFor = 0;
+
+    const timer = window.setInterval(() => {
+      if (audio.state !== "running") return setHeard("blocked");
+      analyser.getFloatTimeDomainData(samples);
+      const power =
+        samples.reduce((sum, value) => sum + value * value, 0) / samples.length;
+      const db = 10 * Math.log10(power || Number.MIN_VALUE);
+      const level = (db - QUIET_DB) / (LOUD_DB - QUIET_DB);
+      // 1초에 열 번 바뀌므로 화면을 다시 그리지 않고 막대만 움직인다.
+      if (bar.current) {
+        bar.current.style.transform = `scaleX(${Math.min(Math.max(level, 0), 1)})`;
+      }
+      silentFor += TICK_MS;
+      // 한 번 들렸으면 말을 멈춰도 괜찮다고 둔다.
+      setHeard((before) =>
+        db > VOICE_DB || before === "heard"
+          ? "heard"
+          : silentFor >= SILENT_MS
+            ? "silent"
+            : "waiting",
+      );
+    }, TICK_MS);
+    return () => {
+      clearInterval(timer);
+      void audio.close();
+    };
+  }, [stream]);
+
+  return (
+    <section aria-label="마이크 확인" className="grid w-full gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <b className="text-body-14">마이크</b>
+        <div
+          aria-hidden="true"
+          className="h-2 min-w-40 flex-1 overflow-hidden bg-dark-line"
+        >
+          <div
+            ref={bar}
+            className="size-full origin-left scale-x-0 bg-brand-400 transition-transform duration-100"
+          />
+        </div>
+        {mics.length > 1 && (
+          <select
+            aria-label="쓸 마이크"
+            className="min-h-11 w-full border border-dark-line bg-dark-panel px-3 text-base sm:w-72"
+            value={stream.getAudioTracks()[0].getSettings().deviceId}
+            onChange={({ target }) => onPick(target.value)}
+          >
+            {mics.map(({ deviceId, label }) => (
+              <option key={deviceId} value={deviceId}>
+                {label}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      <p
+        role="status"
+        className={`text-body-14 ${heard === "silent" ? "text-dark-warning" : ""}`}
+      >
+        {GUIDE[heard]}
+      </p>
+      {heard === "blocked" && (
+        <Button tone="plain" onClick={() => void context.current?.resume()}>
+          소리 확인하기
+        </Button>
+      )}
+    </section>
+  );
+}
+
+/** 고를 수 있는 마이크. 꽂거나 빼면 다시 읽는다. */
+function useMics(stream: MediaStream) {
+  const [mics, setMics] = useState<MediaDeviceInfo[]>([]);
+
+  useEffect(() => {
+    let left = false;
+    const read = async () => {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      if (left) return;
+      setMics(
+        devices.filter(
+          // 크롬은 통화용으로 고른 마이크를 'communications'로 한 번 더 준다.
+          ({ kind, deviceId }) =>
+            kind === "audioinput" && deviceId !== "communications",
+        ),
+      );
+    };
+    const reread = () =>
+      void read().catch((error: Error) =>
+        console.error("마이크 목록을 읽지 못함:", error.name),
+      );
+    reread();
+    navigator.mediaDevices.addEventListener("devicechange", reread);
+    return () => {
+      left = true;
+      navigator.mediaDevices.removeEventListener("devicechange", reread);
+    };
+  }, [stream]);
+
+  return mics;
+}

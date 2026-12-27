@@ -19,8 +19,13 @@ const UNKNOWN =
   "카메라와 마이크를 켜지 못했어요. 연결을 확인한 뒤 다시 확인해 주세요.";
 const LOST = "카메라나 마이크가 끊겼어요. 다시 연결한 뒤 다시 확인해 주세요.";
 
-/** 화면을 여는 동안 카메라와 마이크를 켠다. 떠나면 끈다. */
-export function useCamera(): [Camera, () => void] {
+/** 고른 마이크. 방송 중에 새로 고쳐도 다른 마이크로 바뀌지 않게 이 브라우저에 남긴다. */
+const MIC_KEY = "micId";
+
+/**
+ * 화면을 여는 동안 카메라와 마이크를 켠다. 떠나면 끈다. 돌려주는 것은 카메라, 다시 켜기, 마이크 바꾸기다.
+ */
+export function useCamera(): [Camera, () => void, (micId: string) => void] {
   const [camera, setCamera] = useState<Camera>({ state: "asking" });
   const [round, setRound] = useState(0);
 
@@ -64,14 +69,30 @@ export function useCamera(): [Camera, () => void] {
     setCamera({ state: "asking" });
     setRound((value) => value + 1);
   }, []);
-  return [camera, retry];
+  // '켜는 중'으로 바꾸지 않아 고르던 목록과 초점이 남는다.
+  const pickMic = useCallback((micId: string) => {
+    localStorage.setItem(MIC_KEY, micId);
+    setRound((value) => value + 1);
+  }, []);
+  return [camera, retry, pickMic];
 }
 
 // https나 localhost가 아니면 mediaDevices가 없다. 그때도 실패한 약속으로 돌려준다.
 async function openCamera() {
-  return navigator.mediaDevices.getUserMedia({
-    // 시청자에게 가는 영상과 같은 가로 화면으로 찍는다.
-    video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-    audio: true,
-  });
+  // 시청자에게 가는 영상과 같은 가로 화면으로 찍는다.
+  const video = { width: { ideal: 1280 }, height: { ideal: 720 } };
+  const micId = localStorage.getItem(MIC_KEY);
+  if (micId) {
+    try {
+      // exact가 아니면 크롬이 고른 것 대신 기본 마이크를 준다.
+      return await navigator.mediaDevices.getUserMedia({
+        video,
+        audio: { deviceId: { exact: micId } },
+      });
+    } catch (error) {
+      // 고른 마이크를 뺐다. 기본 마이크로 연다.
+      if ((error as Error).name !== "OverconstrainedError") throw error;
+    }
+  }
+  return navigator.mediaDevices.getUserMedia({ video, audio: true });
 }
