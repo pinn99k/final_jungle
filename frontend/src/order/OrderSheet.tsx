@@ -1,0 +1,268 @@
+import { type ReactNode, useLayoutEffect, useRef } from "react";
+import type { BroadcastProduct } from "../api/broadcasts";
+import type { Order } from "../api/orders";
+import { useFromHere } from "../auth/useFromHere";
+import { ProductFacts } from "../products/ProductFacts";
+import { koreanTime, won } from "../ui/format";
+import { Button, LinkButton } from "../ui/parts";
+import type { Step } from "./useOrder";
+
+type Props = {
+  step: Step;
+  product: BroadcastProduct;
+  /** 파는 기업. */
+  seller: string;
+  /** '구매'를 누를 때 본 가격. 보낸 뒤에는 보낸 가격이다. */
+  seenPrice: number;
+  ordered: Order | undefined;
+  onConfirm: () => void;
+  /** 로그인하러 떠난다. */
+  onLeave: () => void;
+  onReload: () => void;
+  onClose: () => void;
+};
+
+const TITLE: Record<Step, string> = {
+  checking: "이 상품을 주문할까요?",
+  ask: "이 상품을 주문할까요?",
+  login: "로그인하면 주문할 수 있어요",
+  notBuyer: "소비자 계정으로만 살 수 있어요",
+  memberChanged: "로그인한 계정이 바뀌었어요",
+  priceChanged: "그사이 가격이 바뀌었어요",
+  sending: "주문하는 중이에요",
+  unknown: "주문됐는지 확인하지 못했어요",
+  soldOut: "품절됐어요",
+  closed: "이 방송에서는 이제 살 수 없어요",
+  unavailable: "지금은 살 수 없어요",
+  done: "주문했어요",
+};
+
+const DOUBLE_PRESS_MS = 500;
+
+/**
+ * 방송 위에서 상품을 자세히 보고 사는 창(#218). 휴대폰에서는 아래에서 올라오고, 영상이 보이게 화면을 다 덮지 않는다. 길면
+ * 상품만 스크롤되고 버튼은 늘 보인다.
+ */
+export function OrderSheet({
+  step,
+  product,
+  seller,
+  seenPrice,
+  ordered,
+  onConfirm,
+  onLeave,
+  onReload,
+  onClose,
+}: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const changedAt = useRef(0);
+  const fromHere = useFromHere();
+
+  useLayoutEffect(() => {
+    const box = dialog.current;
+    box?.showModal();
+    // 닫고 나서 사라져야 초점이 '구매'로 돌아간다.
+    return () => box?.close();
+  }, []);
+
+  // 빠르게 두 번 누른 것의 두 번째가 방금 바뀐 버튼에 닿을 수 있다. 막지 않으면 보지 못한 새 가격에 산다.
+  const press = (act: () => void) => () => {
+    if (performance.now() - changedAt.current > DOUBLE_PRESS_MS) act();
+  };
+  const sending = step === "sending";
+  const asked = sending || step === "unknown";
+  const price = ordered?.totalAmount ?? (asked ? seenPrice : product.price);
+
+  // 다 그려진 뒤에 재면 그 사이에 누른 것이 지나간다. 그래서 화면에 나타나기 전에 잰다.
+  useLayoutEffect(() => {
+    changedAt.current = performance.now();
+    // 바뀐 것을 읽어 주고, 누르던 Enter가 새 버튼에 이어지지 않게 한다.
+    title.current?.focus();
+  }, [step, price]);
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="order-title"
+      aria-describedby="order-guide"
+      onCancel={(event) => {
+        if (sending) event.preventDefault();
+      }}
+      onClose={({ currentTarget }) => {
+        if (currentTarget.open) return;
+        // 브라우저는 Esc를 거듭 누르면 막아도 닫는다. 결과를 못 보고 지나가지 않게 다시 연다.
+        if (sending) currentTarget.showModal();
+        else onClose();
+      }}
+      onClick={({ target, currentTarget }) => {
+        if (target === currentTarget && !sending) press(onClose)();
+      }}
+      className="mt-auto max-h-none w-full max-w-none bg-dark-panel text-dark-text shadow-float transition-transform duration-200 backdrop:bg-black/60 motion-reduce:transition-none md:m-auto md:max-w-120 starting:translate-y-6"
+    >
+      <div className="flex max-h-[max(66dvh,min(100dvh,24rem))] flex-col md:max-h-[max(85dvh,min(100dvh,24rem))] pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <h2
+          ref={title}
+          id="order-title"
+          tabIndex={-1}
+          className="px-6 text-heading-20 font-bold break-keep outline-none"
+        >
+          {TITLE[step]}
+        </h2>
+        <section
+          aria-label="상품 상세"
+          // 마우스 없이도 스크롤할 수 있어야 한다.
+          tabIndex={0}
+          className="mt-4 min-h-0 overflow-y-auto overscroll-contain px-6 pb-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dark-text"
+        >
+          <div className="grid grid-cols-[2fr_3fr] gap-x-4 gap-y-4">
+            <img
+              src={product.imageUrl}
+              alt={product.name}
+              className="aspect-square w-full bg-dark-placeholder object-cover md:row-span-2"
+            />
+            <div className="min-w-0">
+              <p className="text-body-14 text-dark-muted">{seller}</p>
+              <p className="mt-1 text-title-16 wrap-anywhere">{product.name}</p>
+              <b className="mt-1 block text-heading-20 tabular-nums">
+                {won(price)}
+              </b>
+            </div>
+            <ProductFacts
+              product={product}
+              className="content-start gap-x-3 gap-y-2 text-body-14 max-md:col-span-2"
+            />
+          </div>
+        </section>
+        {/* 안내가 바뀌어도 버튼이 움직이지 않게 두 줄 자리를 비워 둔다. */}
+        <p
+          id="order-guide"
+          aria-live="polite"
+          className="min-h-14 border-t border-dark-line px-6 pt-3 text-body-14 break-keep text-dark-muted"
+        >
+          {guide(step, product, seenPrice, ordered)}
+        </p>
+        <div className="mt-3 flex gap-2 px-6">
+          <Button
+            tone="plain"
+            disabled={sending}
+            onClick={press(onClose)}
+            className="min-h-14 grow basis-0"
+          >
+            {step === "done" ? "방송 계속 보기" : "닫기"}
+          </Button>
+          <Main
+            step={step}
+            price={price}
+            stale={step === "priceChanged" && product.price === seenPrice}
+            onConfirm={press(onConfirm)}
+            onReload={press(onReload)}
+            onRefresh={press(() => location.reload())}
+            login={
+              <LinkButton
+                to="/login"
+                state={fromHere}
+                tone="primary"
+                onClick={onLeave}
+                className={MAIN}
+              >
+                로그인
+              </LinkButton>
+            }
+          />
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+const MAIN = "min-h-14 grow-2 basis-0 break-keep tabular-nums";
+
+/** 이 단계에서 할 일 하나. 할 일이 없으면 닫기만 남는다. */
+function Main({
+  step,
+  price,
+  stale,
+  onConfirm,
+  onReload,
+  onRefresh,
+  login,
+}: {
+  step: Step;
+  price: number;
+  /** 가격이 바뀌었다는 답만 받고 새 가격은 읽지 못했다. */
+  stale: boolean;
+  onConfirm: () => void;
+  onReload: () => void;
+  /** 화면을 새로 연다. */
+  onRefresh: () => void;
+  login: ReactNode;
+}) {
+  if (["done", "soldOut", "closed", "unavailable", "notBuyer"].includes(step)) {
+    return null;
+  }
+  if (step === "login") return login;
+  if (step === "memberChanged") {
+    return (
+      <Button onClick={onRefresh} className={MAIN}>
+        새로 고치기
+      </Button>
+    );
+  }
+  if (stale) {
+    return (
+      <Button onClick={onReload} className={MAIN}>
+        가격 다시 불러오기
+      </Button>
+    );
+  }
+  const label = {
+    sending: "주문하는 중",
+    unknown: "다시 시도하기",
+    priceChanged: `${won(price)}에 주문하기`,
+  }[step as string];
+  return (
+    <Button
+      disabled={step === "sending" || step === "checking"}
+      onClick={onConfirm}
+      className={MAIN}
+    >
+      {label ?? `${won(price)} 주문하기`}
+    </Button>
+  );
+}
+
+function guide(
+  step: Step,
+  { price }: BroadcastProduct,
+  seenPrice: number,
+  ordered: Order | undefined,
+) {
+  switch (step) {
+    case "checking":
+    case "ask":
+      return "누르면 바로 주문돼요. 지금은 주문한 뒤에 취소할 수 없어요.";
+    case "login":
+      return "로그인하면 이 방송과 고른 상품으로 돌아와요.";
+    case "notBuyer":
+      return "쇼호스트, 기업, 운영자 계정으로는 주문할 수 없어요.";
+    case "memberChanged":
+      return "다른 탭에서 계정이 바뀌어 주문을 보내지 않았어요. 새로 고치면 지금 계정으로 볼 수 있어요.";
+    case "priceChanged":
+      return price === seenPrice
+        ? "주문하지 않았어요. 새 가격을 불러오지 못했으니 다시 불러와 주세요."
+        : `주문하지 않았어요. ${won(seenPrice)}에서 ${won(price)}으로 바뀌었어요.`;
+    case "sending":
+      return "잠시만 기다려 주세요.";
+    case "unknown":
+      return "인터넷이 끊겼거나 답이 늦어요. 다시 눌러도 주문은 한 번만 돼요.";
+    case "soldOut":
+      return "주문하지 않았어요. 이 방송의 다른 상품을 둘러보세요.";
+    case "closed":
+      return "주문하지 않았어요. 방송이 끝나고 5분까지만 주문을 받아요.";
+    case "unavailable":
+      return "주문하지 않았어요. 상품이나 방송이 그사이 바뀌었어요.";
+    case "done":
+      return ordered && `${koreanTime(ordered.orderedAt)}에 주문했어요.`;
+  }
+}
