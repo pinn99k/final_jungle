@@ -121,6 +121,23 @@ class TagSuggestionTest {
         assertThat(Browser.visit(port).post(PATH, product).status()).isEqualTo(401);
     }
 
+    @Test
+    @DisplayName("T-125 이름과 고른 종류가 다르면 이름에서 읽은 종류를 알려 준다")
+    void tellsOtherKind() {
+        assertThat(kindInName("롱 패딩", "가방")).isEqualTo("패딩");
+        assertThat(kindInName("롱 패딩", "패딩")).isNull();
+        assertThat(kindInName("인생템", "가방")).isNull();
+        assertThat(company.post(PATH, Map.of("name", "롱 패딩")).data().path("kindInName").isNull())
+                .isTrue();
+    }
+
+    private String kindInName(String name, String kind) {
+        return company.post(PATH, Map.of("name", name, "kindId", kind(kind)))
+                .data()
+                .path("kindInName")
+                .textValue();
+    }
+
     private JsonNode suggest(Map<String, Object> product) {
         Browser.Answer answer = company.post(PATH, product);
         assertThat(answer.status()).isEqualTo(200);

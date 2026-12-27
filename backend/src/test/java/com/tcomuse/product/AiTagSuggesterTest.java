@@ -128,6 +128,6 @@ class AiTagSuggesterTest {
 
     private TagSuggestionService serviceFor(String url) {
         return new TagSuggestionService(
-                List.of(dictionary, new AiTagSuggester(url, reader)), vocabulary);
+                List.of(dictionary, new AiTagSuggester(url, reader)), vocabulary, reader);
     }
 }

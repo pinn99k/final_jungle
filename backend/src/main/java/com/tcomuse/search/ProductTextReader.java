@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -97,13 +98,30 @@ public class ProductTextReader {
                 .collect(Collectors.toSet());
     }
 
+    /** 이름을 읽었더니 고른 종류가 아닌 다른 종류이면 그 종류의 이름. 뜻이 여럿이라 하나로 좁히지 못하면 비운다. */
+    public Optional<String> otherKindIn(String name, Long kindId) {
+        if (name == null || kindId == null) {
+            return Optional.empty();
+        }
+        Understood read = SentenceParser.parse(name, vocabulary::find);
+        List<Long> kinds = read.kinds().size() == 1 ? read.kinds() : read.likelyKinds();
+        return kinds.size() != 1 || read.kinds().contains(kindId)
+                ? Optional.empty()
+                : nameOf(kinds.getFirst());
+    }
+
+    public Optional<String> nameOf(Long kindId) {
+        return column("name", kindId);
+    }
+
     private String domainOf(Long kindId) {
-        return kindId == null
-                ? null
-                : jdbc.sql("SELECT domain FROM product_kinds WHERE id = :id")
-                        .param("id", kindId)
-                        .query(String.class)
-                        .optional()
-                        .orElse(null);
+        return column("domain", kindId).orElse(null);
+    }
+
+    private Optional<String> column(String column, Long kindId) {
+        return jdbc.sql("SELECT " + column + " FROM product_kinds WHERE id = :id")
+                .param("id", kindId, Types.BIGINT)
+                .query(String.class)
+                .optional();
     }
 }

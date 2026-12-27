@@ -93,7 +93,7 @@ class ProductController {
     /** 저장하는 것이 없다. 올리기 전에 몇 번이든 물을 수 있다. */
     @PostMapping("/tag-suggestions")
     ApiResponse<TagSuggestionResponse> suggestTags(@Valid @RequestBody ProductText product) {
-        return ApiResponse.ok(new TagSuggestionResponse(suggestions.suggest(product)));
+        return ApiResponse.ok(suggestions.help(product));
     }
 
     /** 봉투에 담지 않고 사진 그대로 준다. 번호마다 사진이 바뀌지 않아 브라우저가 1년 동안 다시 묻지 않게 한다. */

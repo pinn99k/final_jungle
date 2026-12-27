@@ -41,6 +41,7 @@ class AiTagSuggester implements TagSuggester {
         List<String> choices = reader.tagsFor(product.kindId(), MAX_CHOICES);
         Question question =
                 new Question(
+                        reader.nameOf(product.kindId()).orElse(null),
                         String.join("\n", product.written()),
                         choices,
                         choices.stream().filter(TagEvidence::mayGuess).toList());
@@ -64,9 +65,10 @@ class AiTagSuggester implements TagSuggester {
     }
 
     /**
+     * @param kind 기업이 고른 종류. 고르지 않았으면 {@code null}
      * @param guessable {@code tags} 가운데 글에 근거가 없어도 되는 것
      */
-    private record Question(String text, List<String> tags, List<String> guessable) {}
+    private record Question(String kind, String text, List<String> tags, List<String> guessable) {}
 
     private record Reply(List<TagSuggestion> tags) {}
 }
