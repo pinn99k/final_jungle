@@ -60,7 +60,11 @@ public class SecurityConfig {
                                 "/api/products/mine",
                                 "/api/products/choices")
                         .hasRole(Role.COMPANY.name())
-                        .requestMatchers(HttpMethod.POST, "/api/broadcasts", "/api/products")
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/broadcasts",
+                                "/api/products",
+                                "/api/products/tag-suggestions")
                         .hasRole(Role.COMPANY.name())
                         // 기업이 직접 진행하는 방송도 있다. 그 방송을 맡은 사람인지는 서비스가 확인한다.
                         .requestMatchers(

@@ -17,6 +17,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -36,18 +37,21 @@ class ProductController {
     private final ProductService service;
     private final ProductImages images;
     private final SearchVocabulary vocabulary;
+    private final TagSuggestionService suggestions;
 
     ProductController(
             ProductStore products,
             ProductCatalogQuery catalog,
             ProductService service,
             ProductImages images,
-            SearchVocabulary vocabulary) {
+            SearchVocabulary vocabulary,
+            TagSuggestionService suggestions) {
         this.products = products;
         this.catalog = catalog;
         this.service = service;
         this.images = images;
         this.vocabulary = vocabulary;
+        this.suggestions = suggestions;
     }
 
     /** {@code before}를 보내지 않으면 가장 최근 것부터다. */
@@ -84,6 +88,12 @@ class ProductController {
             CurrentMember me)
             throws IOException {
         return ApiResponse.ok(service.add(me.id(), product, image.getBytes()));
+    }
+
+    /** 저장하는 것이 없다. 올리기 전에 몇 번이든 물을 수 있다. */
+    @PostMapping("/tag-suggestions")
+    ApiResponse<TagSuggestionResponse> suggestTags(@Valid @RequestBody ProductText product) {
+        return ApiResponse.ok(new TagSuggestionResponse(suggestions.suggest(product)));
     }
 
     /** 봉투에 담지 않고 사진 그대로 준다. 번호마다 사진이 바뀌지 않아 브라우저가 1년 동안 다시 묻지 않게 한다. */
