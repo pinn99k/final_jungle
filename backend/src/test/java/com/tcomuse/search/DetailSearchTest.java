@@ -74,6 +74,20 @@ class DetailSearchTest {
     }
 
     @Test
+    @DisplayName("T-277-1 '무농약'이나 '친환경'을 단 상품을 유기농이라고 하지 않는다")
+    void neverCallsOthersOrganic() {
+        Product organic = fixtures.searchable("채소", null, 1_000, 1, "유기농");
+        Product other = fixtures.searchable("채소", null, 1_000, 1, "무농약", "친환경");
+
+        JsonNode found = search("유기농 채소");
+
+        assertThat(ids(found)).containsExactly(organic.id(), other.id());
+        assertThat(similar(found)).containsExactly(false, true);
+        assertThat(found.at("/products/1/reason").asText()).isEqualTo("찾는 것과 비슷한 채소예요.");
+        assertThat(search("무농약 채소").at("/products/0/reason").asText()).isEqualTo("무농약 채소예요.");
+    }
+
+    @Test
     @DisplayName("T-277-2 색과 크기를 함께 가진 상품만 찾고, 그 색과 크기가 다 팔렸으면 품절로 뒤에 준다")
     void findsColorAndSizeTogether() {
         Product both = options(product("레깅스"), "검정:M:1", "검정:L:0");
