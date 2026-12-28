@@ -81,6 +81,8 @@ final class SentenceParser {
 
     private static final String FOOD = "식품";
 
+    private static final String FOOD = "식품";
+
     /** 잘라 낸 조각. {@code words}가 비어 있고 {@code unknown}이 아니면 찾는 데 쓰지 않는 말이다. */
     private record Piece(
             int start, int end, String text, List<Word> words, boolean unknown, boolean negation) {
