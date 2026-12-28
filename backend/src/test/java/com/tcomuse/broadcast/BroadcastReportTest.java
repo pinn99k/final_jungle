@@ -216,7 +216,7 @@ class BroadcastReportTest {
         var padding = fixtures.product(companyId, 1000, 9);
         var knit = fixtures.product(companyId, 300, 9);
         Broadcast morning = fixtures.liveBroadcast(Instant.now().minusSeconds(600), padding);
-        Broadcast evening = fixtures.liveBroadcast(Instant.now().minusSeconds(60), knit);
+        Broadcast evening = fixtures.liveBroadcast(Instant.now().minusSeconds(60), knit, padding);
         Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
 
         Answer ordered =
@@ -240,7 +240,9 @@ class BroadcastReportTest {
         assertThat(first.at("/timeline/0/offsetMs").asLong()).isBetween(600_000L, 630_000L);
         JsonNode second = report(evening);
         assertThat(second.path("salesAmount").asLong()).isEqualTo(300);
-        assertThat(second.at("/products/0/salesAmount").asLong()).isEqualTo(300);
+        assertThat(second.path("products").findValuesAsText("salesAmount"))
+                .as("아침 방송에서 산 패딩은 저녁 방송의 패딩에 더하지 않는다")
+                .containsExactlyInAnyOrder("300", "0");
         assertThat(second.at("/timeline/0/offsetMs").asLong()).isBetween(60_000L, 90_000L);
     }
 

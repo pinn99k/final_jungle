@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { type CartItem, canOrder } from "../api/cart";
 import { BuyerOnly } from "../auth/BuyerOnly";
@@ -31,13 +31,23 @@ function Cart() {
   const [chosen, setChosen] = useState(new Map<number, boolean>());
   const order = useCartOrder(setNews);
   const { changed, tooSoon } = useDoublePress();
-  // 처음 보일 때, 빼거나 사서 아래 것이 올라올 때, 가격이나 묶음이 바뀔 때 버튼이 바뀐다. 수량은 스스로 바꾼 것이라 뺀다.
+  // 처음 보일 때, 빼거나 사서 아래 것이 올라올 때, 가격이나 묶음이 바뀔 때 버튼이 바뀐다.
   const shown = cart?.items
     .map(({ optionId, price, broadcast }) => [optionId, price, broadcast?.id])
     .join();
-  // 거절되면 재고나 다른 창에서 바꾼 수량도 달라진다. 주문의 답이 온 때도 센다.
+  // 거절되면 재고도 달라진다. 주문의 답이 온 때도 센다.
   const { sending } = order;
   useLayoutEffect(changed, [changed, shown, sending]);
+
+  /** 손님이 아는 수량. 여기서 고친 것은 바로 살 수 있고, 다른 탭에서 바뀌어 온 것은 읽을 틈을 준다. */
+  const known = useRef(new Map<number, number>());
+  useLayoutEffect(() => {
+    for (const { optionId, quantity } of cart?.items ?? []) {
+      if (known.current.get(optionId) === quantity) continue;
+      known.current.set(optionId, quantity);
+      changed();
+    }
+  }, [changed, cart]);
 
   if (!cart) {
     if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
@@ -88,7 +98,10 @@ function Cart() {
                 onChoose={({ optionId }, next) =>
                   setChosen(new Map(chosen).set(optionId, next))
                 }
-                onChange={changeQuantity}
+                onChange={(item, quantity) => {
+                  known.current.set(item.optionId, quantity);
+                  changeQuantity(item, quantity);
+                }}
                 onRemove={removeOne}
               />
             ))}
