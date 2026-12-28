@@ -21,6 +21,7 @@ import java.util.stream.Stream;
  * @param fronts 종류 바로 앞에 붙은 다른 종류의 말. "노트북 가방"의 "노트북"이다. 상품의 이름이나 태그에 없으면 맞는 것이 아니다
  * @param hints 그 밖에 나온 종류의 말. "니트에 받쳐 입을 셔츠"의 "니트"이고, 순서에만 쓴다
  * @param unknown 알아듣지 못한 말
+ * @param specs 찾는 크기와 무게
  * @param not 빼 달라고 한 것. 같은 태그가 찾는 태그에도 있을 수 있다
  * @param phrase 뜻을 비교할 글. 가격과 색, 뺄 것을 뗀 문장이다
  */
@@ -38,23 +39,40 @@ record Understood(
         List<String> unknown,
         Not not,
         Price price,
+        Specs specs,
         String phrase) {
+
+    /**
+     * 상품 정보에서 숫자나 재고로 견주는 것.
+     *
+     * @param sizes 찾는 크기. 여럿이면 하나만 맞아도 된다
+     * @param colorWords 찾는 색을 뜻하는 말들. 옵션의 색은 기업이 적은 그대로("차콜")라 이 말들로 견준다
+     * @param amount 찾는 무게나 부피. 적지 않았으면 {@code null}이다
+     */
+    record Specs(List<String> sizes, @JsonIgnore List<String> colorWords, Amount amount) {
+
+        static final Specs NONE = new Specs(List.of(), List.of(), null);
+    }
 
     /**
      * @param same 손님이 쓴 말과 뜻이 같은 말들. 손님이 쓴 말이 맨 앞이다
      * @param longer 이 말을 품었지만 다른 종류인 말들. "셔츠"의 "티셔츠"이고, 여기에 든 것은 세지 않는다
+     * @param answers 이 말에 맞는 상품 정보의 답. JSON 글이다
      */
-    record Front(List<String> same, @JsonIgnore List<String> longer) {}
+    record Front(
+            List<String> same, @JsonIgnore List<String> longer, @JsonIgnore List<String> answers) {}
 
     /**
      * @param onTag 기업이 태그로 달았으면 맞는 말들
      * @param inName 상품 이름에 낱말로 있으면 맞는 말들. 이름에서는 다른 뜻일 때가 많은 말은 빠져 있다
+     * @param answers 기업이 상품 정보에 이렇게 답했으면 맞는 것. JSON 글이다
      */
-    record TagWords(Set<String> onTag, List<String> inName) {
+    record TagWords(Set<String> onTag, List<String> inName, List<String> answers) {
 
         /** 태그의 이름 하나만 든 채로 시작한다. 사전에 없거나 끈 말이어도 똑같이 단 상품은 맞다. */
         static TagWords only(String tag) {
-            return new TagWords(new LinkedHashSet<>(List.of(tag)), new ArrayList<>());
+            return new TagWords(
+                    new LinkedHashSet<>(List.of(tag)), new ArrayList<>(), new ArrayList<>());
         }
     }
 
@@ -80,6 +98,7 @@ record Understood(
                 left,
                 not,
                 price,
+                specs,
                 phrase);
     }
 
@@ -99,6 +118,7 @@ record Understood(
                 unknown,
                 new Not(not.kinds(), notWords, not.colors(), not.tags()),
                 price,
+                specs,
                 phrase);
     }
 
@@ -118,6 +138,7 @@ record Understood(
                 unknown,
                 not,
                 price,
+                specs,
                 phrase);
     }
 
@@ -137,6 +158,7 @@ record Understood(
                 unknown,
                 not,
                 price,
+                specs,
                 phrase);
     }
 
@@ -161,6 +183,7 @@ record Understood(
                 unknown,
                 new Not(not.kinds(), not.narrow(), not.colors(), notTags),
                 price,
+                specs,
                 phrase);
     }
 
@@ -178,9 +201,10 @@ record Understood(
                 .anyMatch(tag -> onTag(tag, product) || inName(tag, product).isPresent());
     }
 
-    /** 기업이 그 태그나 같은 뜻의 말을 태그로 달았는지. */
+    /** 기업이 그 태그나 같은 뜻의 말을 태그로 달았거나 상품 정보에 그렇게 답했는지. */
     boolean onTag(String tag, Hit product) {
-        return product.tags().stream().anyMatch(wordsOf(tag).onTag()::contains);
+        return product.answered().contains(tag)
+                || product.tags().stream().anyMatch(wordsOf(tag).onTag()::contains);
     }
 
     /** 상품 이름에 적힌 말 가운데 그 태그를 뜻하는 것. */
@@ -192,10 +216,49 @@ record Understood(
     Understood withKinds(List<Long> similar, List<String> words) {
         return new Understood(
                 similar, List.of(), words, List.of(), colors, tags, tagWords, fronts, hints, names,
-                unknown, not, price, phrase);
+                unknown, not, price, specs, phrase);
     }
 
-    /** 색, 가격, 이름을 풀고 종류만 남긴다. 빼 달라고 한 것은 계속 뺀다. */
+    /** 모르는 말 가운데 크기로 읽은 것을 옮긴다. */
+    Understood withSizes(List<String> sizes, List<String> left) {
+        return new Understood(
+                kinds,
+                likelyKinds,
+                narrow,
+                kindWords,
+                colors,
+                tags,
+                tagWords,
+                fronts,
+                hints,
+                names,
+                left,
+                not,
+                price,
+                new Specs(sizes, specs.colorWords(), specs.amount()),
+                phrase);
+    }
+
+    Understood withColorWords(List<String> words) {
+        return new Understood(
+                kinds,
+                likelyKinds,
+                narrow,
+                kindWords,
+                colors,
+                tags,
+                tagWords,
+                fronts,
+                hints,
+                names,
+                unknown,
+                not,
+                price,
+                new Specs(specs.sizes(), words, specs.amount()),
+                phrase);
+    }
+
+    /** 색, 가격, 크기, 이름을 풀고 종류만 남긴다. 빼 달라고 한 것은 계속 뺀다. */
     Understood onlyKinds() {
         return new Understood(
                 kinds,
@@ -211,6 +274,7 @@ record Understood(
                 unknown,
                 not,
                 Price.ANY,
+                Specs.NONE,
                 phrase);
     }
 
@@ -219,6 +283,7 @@ record Understood(
                 && colors.isEmpty()
                 && tags.isEmpty()
                 && names.isEmpty()
+                && specs.amount() == null
                 && price.equals(Price.ANY);
     }
 }

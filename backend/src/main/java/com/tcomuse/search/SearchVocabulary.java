@@ -324,6 +324,40 @@ public class SearchVocabulary {
         return words;
     }
 
+    /** 이 색들을 뜻하는 말. "회색"의 "차콜"이다. 옵션에 적힌 색은 기업이 쓴 그대로라 이 말들로 견준다. */
+    List<String> colorWords(Collection<String> colors) {
+        if (colors.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql(
+                        """
+                        SELECT word FROM search_words
+                        WHERE meaning = 'COLOR' AND value IN (:colors) AND enabled
+                        UNION
+                        -- 기업은 "크림색"을 "크림"이라고도 적는다.
+                        SELECT regexp_replace(word, '색$', '') FROM search_words
+                        WHERE meaning = 'COLOR' AND value IN (:colors) AND enabled AND length(word) > 2
+                        """)
+                .param("colors", colors)
+                .query(String.class)
+                .list();
+    }
+
+    /** 이 종류의 상품이 하나라도 이 크기로 나눠 파는지. */
+    boolean hasSize(Collection<Long> kinds, Collection<String> sizes) {
+        return jdbc.sql(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1 FROM products p JOIN product_options o ON o.product_id = p.id
+                            WHERE p.kind_id IN (:kinds) AND %s IN (:sizes))
+                        """
+                                .formatted(Sizes.OF_OPTION))
+                .param("kinds", kinds)
+                .param("sizes", sizes)
+                .query(Boolean.class)
+                .single();
+    }
+
     /** 사전에는 없지만 어떤 상품의 이름이나 태그에 그대로 있는 말만 남긴다. 사전에서 끈 말은 뺀다. */
     List<String> usedByProducts(List<String> words) {
         if (words.isEmpty()) {

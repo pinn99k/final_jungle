@@ -40,6 +40,7 @@ class SimilarKindsTest {
 
     @Autowired private JdbcClient jdbc;
     @Autowired private SearchVocabulary vocabulary;
+    @Autowired private AnswerWords answers;
     @Autowired private ProductSearchQuery query;
     @Autowired private SearchLogStore logs;
     @Autowired private Fixtures fixtures;
@@ -86,7 +87,7 @@ class SimilarKindsTest {
         similarKinds =
                 new SimilarKinds(
                         jdbc, new AiEngine("http://127.0.0.1:" + server.getAddress().getPort()));
-        service = new SearchService(vocabulary, query, similarKinds, logs);
+        service = new SearchService(vocabulary, answers, query, similarKinds, logs);
         similarKinds.fillAndLoad();
         asked.clear();
     }
@@ -102,23 +103,23 @@ class SimilarKindsTest {
         Product umbrella = fixtures.searchable("우산", null, 10_000, 1);
         fixtures.liveBroadcast(java.time.Instant.now(), umbrella);
 
-        SearchResponse sure = service.search("비가리개");
+        SearchResponse sure = service.search("비가리개", Place.START);
         assertThat(sure.match()).isEqualTo(Match.SIMILAR);
         assertThat(sure.live().product().id()).isEqualTo(umbrella.id());
         assertThat(sure.products().getFirst().reason()).isEqualTo("찾는 것과 비슷한 우산이에요.");
 
-        SearchResponse possible = service.search("비막이");
+        SearchResponse possible = service.search("비막이", Place.START);
         assertThat(possible.live()).isNull();
         assertThat(possible.products()).isNotEmpty();
 
-        assertThat(service.search("비구경").match()).isEqualTo(Match.NONE);
+        assertThat(service.search("비구경", Place.START).match()).isEqualTo(Match.NONE);
 
-        SearchResponse partOf = service.search("우산꽂이대");
+        SearchResponse partOf = service.search("우산꽂이대", Place.START);
         assertThat(partOf.live()).as("우산에 딸린 물건").isNull();
         assertThat(partOf.products()).isNotEmpty();
 
         asked.clear();
-        assertThat(service.search("우산").match()).isEqualTo(Match.EXACT);
+        assertThat(service.search("우산", Place.START).match()).isEqualTo(Match.EXACT);
         assertThat(asked).as("사전에 있는 말").isEmpty();
     }
 
@@ -128,13 +129,13 @@ class SimilarKindsTest {
         Product umbrella = fixtures.searchable("우산", "흰색", 300_000, 1);
         fixtures.liveBroadcast(java.time.Instant.now(), umbrella);
 
-        SearchResponse found = service.search("검은색 비가리개 10만원 이하");
+        SearchResponse found = service.search("검은색 비가리개 10만원 이하", Place.START);
 
         assertThat(found.match()).isEqualTo(Match.SIMILAR);
         assertThat(found.live()).isNull();
         assertThat(found.products()).extracting(SearchResponse.Product::id).contains(umbrella.id());
 
-        SearchResponse excluded = service.search("흰색 말고 검은색 비가리개 10만원 이하");
+        SearchResponse excluded = service.search("흰색 말고 검은색 비가리개 10만원 이하", Place.START);
         assertThat(excluded.live()).isNull();
         assertThat(excluded.products())
                 .as("빼 달라고 한 색")
@@ -147,13 +148,13 @@ class SimilarKindsTest {
     void playsOnlySimilarNarrowKind() {
         Product pillow = fixtures.searchable("베개", null, 10_000, 1);
         fixtures.liveBroadcast(java.time.Instant.now(), pillow);
-        SearchResponse other = service.search("목고이개");
+        SearchResponse other = service.search("목고이개", Place.START);
         assertThat(other.match()).isEqualTo(Match.SIMILAR);
         assertThat(other.live()).isNull();
 
         Product neck = fixtures.searchable("베개", null, 10_000, 1, "경추베개");
         fixtures.liveBroadcast(java.time.Instant.now(), neck);
-        assertThat(service.search("목고이개").live().product().id()).isEqualTo(neck.id());
+        assertThat(service.search("목고이개", Place.START).live().product().id()).isEqualTo(neck.id());
     }
 
     @Test
@@ -209,17 +210,18 @@ class SimilarKindsTest {
 
         delayMs = 5_000;
         long started = System.nanoTime();
-        assertThat(service.search("비가리개").match()).isEqualTo(Match.NONE);
+        assertThat(service.search("비가리개", Place.START).match()).isEqualTo(Match.NONE);
         assertThat((System.nanoTime() - started) / 1_000_000).as("기다린 시간(ms)").isLessThan(2_000);
-        assertThat(service.search("휴대용 우산").products().getFirst().id()).isEqualTo(umbrella.id());
+        assertThat(service.search("휴대용 우산", Place.START).products().getFirst().id())
+                .isEqualTo(umbrella.id());
 
         delayMs = 0;
         model = "fake-9";
-        assertThat(service.search("비가리개").match()).isEqualTo(Match.NONE);
+        assertThat(service.search("비가리개", Place.START).match()).isEqualTo(Match.NONE);
 
         server.stop(0);
-        assertThat(service.search("비가리개").match()).isEqualTo(Match.NONE);
-        assertThat(service.search("휴대용 우산").match()).isEqualTo(Match.EXACT);
+        assertThat(service.search("비가리개", Place.START).match()).isEqualTo(Match.NONE);
+        assertThat(service.search("휴대용 우산", Place.START).match()).isEqualTo(Match.EXACT);
     }
 
     private static void sleep(long ms) {

@@ -57,7 +57,8 @@ class SearchTest {
         assertThat(ids(found)).containsExactly(both.id(), one.id(), none.id());
         assertThat(found.at("/products/0/reason").asText()).isEqualTo("가벼운, 캠핑용 검은색 텐트예요.");
         assertThat(found.at("/products/0/broadcastId").asLong()).isEqualTo(live.getId());
-        assertThat(found.at("/products/2/reason").asText()).isEqualTo("검은색 텐트예요.");
+        assertThat(found.at("/products/2/reason").asText()).isEqualTo("찾는 것과 비슷한 검은색 텐트예요.");
+        assertThat(found.at("/products/2/similar").asBoolean()).as("말한 것이 하나도 안 맞음").isTrue();
         assertThat(found.at("/products/2/broadcastId").isNull()).isTrue();
     }
 
@@ -143,8 +144,8 @@ class SearchTest {
         JsonNode found = search("침낭");
         assertThat(found.path("match").asText()).isEqualTo("EXACT");
         assertThat(found.path("live").isNull()).isTrue();
-        assertThat(ids(found)).containsExactly(soldOut.id(), thin.id());
-        assertThat(found.at("/products/0/soldOut").asBoolean()).isTrue();
+        assertThat(ids(found)).as("품절은 살 수 있는 것 뒤").containsExactly(thin.id(), soldOut.id());
+        assertThat(found.at("/products/1/soldOut").asBoolean()).isTrue();
 
         fixtures.liveBroadcast(Instant.now(), thin);
         assertThat(search("침낭").at("/live/product/id").asLong()).isEqualTo(thin.id());

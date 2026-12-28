@@ -1,0 +1,319 @@
+package com.tcomuse.search;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.tcomuse.broadcast.Broadcast;
+import com.tcomuse.support.Browser;
+import com.tcomuse.support.Browser.Answer;
+import com.tcomuse.support.Fixtures;
+import com.tcomuse.support.Fixtures.Product;
+import com.tcomuse.support.IntegrationTest;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.stream.IntStream;
+import java.util.stream.StreamSupport;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/** 상품 정보의 답과 옵션으로 찾기, 이어서 보기. DB를 다른 시험과 함께 쓰므로 시험마다 다른 종류의 상품을 만든다. */
+@IntegrationTest
+class DetailSearchTest {
+
+    @LocalServerPort private int port;
+    @Autowired private Fixtures fixtures;
+    @Autowired private JdbcClient jdbc;
+
+    private Browser visitor;
+
+    @BeforeEach
+    void visit() {
+        visitor = Browser.visit(port);
+    }
+
+    @Test
+    @DisplayName("T-277-1 태그를 달지 않았어도 상품 정보에 그렇게 답했으면 맞고 방송을 튼다")
+    void findsByAnswer() {
+        Product little = answered(product("시계"), "{\"waterproof\": \"생활 방수\"}");
+        Product fully = answered(product("시계"), "{\"waterproof\": \"완전 방수\"}");
+        Product none = answered(product("시계"), "{\"waterproof\": \"방수 안 돼요\"}");
+        Broadcast live = fixtures.liveBroadcast(Instant.now(), little);
+
+        JsonNode found = search("방수 시계");
+
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(found.at("/live/broadcastId").asLong()).isEqualTo(live.getId());
+        assertThat(ids(found)).containsExactly(little.id(), fully.id(), none.id());
+        assertThat(found.at("/products/1/reason").asText()).isEqualTo("방수 시계예요.");
+        assertThat(similar(found)).containsExactly(false, false, true);
+        assertThat(ids(search("방수 말고 시계"))).containsExactly(none.id());
+    }
+
+    @Test
+    @DisplayName("T-277-1 사전에 없는 말도 상품 정보의 답이면 찾는다")
+    void findsWordOnlyInAnswers() {
+        Product home = answered(product("김치"), "{\"originType\": \"국산\"}");
+        Product imported = answered(product("김치"), "{\"originType\": \"수입산\"}");
+        Product named = named(product("김치"), "국내산 김치");
+
+        JsonNode found = search("국산 김치");
+
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(ids(found)).containsExactly(named.id(), home.id(), imported.id());
+        assertThat(similar(found)).containsExactly(false, false, true);
+        assertThat(found.at("/products/1/reason").asText()).isEqualTo("국산 김치예요.");
+        assertThat(ids(search("국산 말고 김치"))).containsExactly(imported.id());
+    }
+
+    @Test
+    @DisplayName("T-277-2 색과 크기를 함께 가진 상품만 찾고, 그 색과 크기가 다 팔렸으면 품절로 뒤에 준다")
+    void findsColorAndSizeTogether() {
+        Product both = options(product("레깅스"), "검정:M:1", "검정:L:0");
+        Product soldOut = options(product("레깅스"), "블랙:M사이즈:0", "블랙:L:5");
+        Product apart = options(product("레깅스"), "검정:L:5", "흰색:M:5");
+        Product navy = options(product("레깅스"), "네이비:M:5");
+        Broadcast soldOutLive = fixtures.liveBroadcast(Instant.now(), soldOut);
+
+        JsonNode found = search("검정 M 레깅스");
+
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(ids(found)).containsExactly(both.id(), soldOut.id());
+        assertThat(found.at("/products/0/soldOut").asBoolean()).isFalse();
+        assertThat(found.at("/products/1/soldOut").asBoolean()).isTrue();
+        assertThat(found.path("live").isNull()).as("그 크기가 품절인 방송").isTrue();
+        assertThat(ids(search("미디엄 검정 레깅스"))).containsExactly(both.id(), soldOut.id());
+        assertThat(ids(search("L 레깅스"))).containsExactly(soldOut.id(), apart.id(), both.id());
+        assertThat(search("L 레깅스").at("/live/broadcastId").asLong()).isEqualTo(soldOutLive.getId());
+
+        JsonNode none = search("흰색 L 레깅스");
+        assertThat(none.path("match").asText()).as("그 조합은 없음").isEqualTo("SIMILAR");
+        assertThat(ids(none)).contains(navy.id());
+    }
+
+    @Test
+    @DisplayName("T-277-2 신발 크기는 단위를 적지 않아도 찾고, 그 종류에 없는 크기는 모르는 말이다")
+    void findsShoeSize() {
+        Product small = options(product("슬리퍼"), "검정:260mm:1");
+        options(product("슬리퍼"), "검정:265:1");
+
+        assertThat(ids(search("260 슬리퍼"))).containsExactly(small.id());
+        assertThat(ids(search("260mm 슬리퍼"))).containsExactly(small.id());
+        assertThat(search("999 슬리퍼").path("match").asText()).isEqualTo("SIMILAR");
+    }
+
+    @Test
+    @DisplayName("T-277-3 무게와 부피는 적은 단위가 달라도 찾고, 정보에 없으면 이름에서 찾는다")
+    void findsByAmount() {
+        Product half = answered(product("돼지고기"), weight("0.5", "kg", 500));
+        Product grams = answered(product("돼지고기"), weight("500", "g", 500));
+        Product big = answered(product("돼지고기"), weight("5", "kg", 5000));
+        Product named = named(product("돼지고기"), "맛있는 돼지고기 500g");
+        Product unknown = product("돼지고기");
+
+        JsonNode found = search("500g 돼지고기");
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(ids(found)).containsExactly(named.id(), grams.id(), half.id());
+        assertThat(found.at("/products/0/reason").asText()).isEqualTo("돼지고기예요. 무게도 맞아요.");
+        assertThat(ids(search("0.5kg 돼지고기"))).containsExactly(named.id(), grams.id(), half.id());
+        assertThat(ids(search("1kg 이하 돼지고기"))).containsExactly(grams.id(), half.id());
+        assertThat(ids(search("1kg 넘는 돼지고기"))).containsExactly(big.id());
+        assertThat(ids(search("돼지고기"))).contains(unknown.id());
+
+        Product bottle =
+                answered(
+                        product("텀블러"),
+                        "{\"capacity\": {\"value\": 0.5, \"unit\": \"L\", \"ml\": 500}}");
+        Product large =
+                answered(
+                        product("텀블러"),
+                        "{\"capacity\": {\"value\": 1, \"unit\": \"L\", \"ml\": 1000}}");
+        assertThat(ids(search("500ml 텀블러"))).containsExactly(bottle.id());
+        assertThat(ids(search("1리터 이상 텀블러"))).containsExactly(large.id());
+    }
+
+    @Test
+    @DisplayName("T-277-4 스무 개씩 이어서 모두 보여 주고, 같은 상품을 두 번 주지 않는다")
+    void continuesFromLastProduct() {
+        // 방송 중 3개, 살 수 있는 것 25개, 품절 4개, 덜 맞는 것 22개.
+        List<Product> live = many(3, "커튼", 1, "두꺼운");
+        List<Product> recent = many(25, "커튼", 1, "두꺼운");
+        List<Product> soldOut = many(4, "커튼", 0, "두꺼운");
+        List<Product> similar = many(22, "커튼", 1);
+        live.forEach(each -> fixtures.liveBroadcast(Instant.now(), each));
+
+        List<JsonNode> pages = pages("두꺼운 커튼");
+
+        assertThat(pages)
+                .extracting(page -> page.path("products").size())
+                .containsExactly(20, 20, 14);
+        List<Long> expected = new ArrayList<>();
+        for (List<Product> each : List.of(live, recent, soldOut, similar)) {
+            expected.addAll(newestFirst(each));
+        }
+        assertThat(pages.stream().flatMap(page -> ids(page).stream()))
+                .containsExactlyElementsOf(expected);
+        assertThat(pages.getFirst().path("live").isNull()).isFalse();
+        assertThat(pages.get(1).path("live").isNull()).isTrue();
+        assertThat(pages.get(2).path("match").asText()).isEqualTo("SIMILAR");
+    }
+
+    @Test
+    @DisplayName("T-277-4 딱 스무 개면 더 있다고 하지 않고, 보는 사이에 새 상품이 올라와도 밀리지 않는다")
+    void keepsPlaceWhenProductsAreAdded() {
+        many(20, "거울", 1);
+        assertThat(search("거울").path("next").isNull()).isTrue();
+
+        Product oldest = fixtures.searchable("액자", null, 1_000, 1);
+        List<Product> rest = many(20, "액자", 1);
+        JsonNode first = search("액자");
+        assertThat(ids(first)).containsExactlyElementsOf(newestFirst(rest));
+        many(3, "액자", 1);
+
+        JsonNode next = more("액자", first.path("next").asText());
+        assertThat(ids(next)).containsExactly(oldest.id());
+        assertThat(next.path("next").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-277-4 이어서 본 것은 검색 기록에 남기지 않고, 없는 자리를 보내면 400이다")
+    void doesNotLogNextPages() {
+        many(21, "도마", 1);
+        JsonNode first = search("도마");
+        long before = logs("도마");
+
+        JsonNode next = more("도마", first.path("next").asText());
+
+        assertThat(next.path("id").isNull()).isTrue();
+        assertThat(logs("도마")).isEqualTo(before);
+        for (String place : List.of("3-0-1", "1-0", "1-0-1; DROP", "1-9999999999-1", "")) {
+            Answer answer = ask("도마", place);
+            assertThat(answer.status()).as(place).isEqualTo(400);
+            assertThat(answer.errorCode()).as(place).isEqualTo("VALIDATION_ERROR");
+        }
+    }
+
+    private List<JsonNode> pages(String sentence) {
+        List<JsonNode> pages = new ArrayList<>(List.of(search(sentence)));
+        while (!pages.getLast().path("next").isNull() && pages.size() < 10) {
+            pages.add(more(sentence, pages.getLast().path("next").asText()));
+        }
+        return pages;
+    }
+
+    private JsonNode search(String sentence) {
+        Answer answer = visitor.get("/api/search?q=" + encoded(sentence));
+        assertThat(answer.status()).as(sentence).isEqualTo(200);
+        return answer.data();
+    }
+
+    private JsonNode more(String sentence, String after) {
+        Answer answer = ask(sentence, after);
+        assertThat(answer.status()).as(sentence + after).isEqualTo(200);
+        return answer.data();
+    }
+
+    private Answer ask(String sentence, String after) {
+        return visitor.get("/api/search?q=" + encoded(sentence) + "&after=" + encoded(after));
+    }
+
+    private static String encoded(String text) {
+        return URLEncoder.encode(text, StandardCharsets.UTF_8);
+    }
+
+    private long logs(String sentence) {
+        return jdbc.sql("SELECT count(*) FROM search_logs WHERE sentence = :sentence")
+                .param("sentence", sentence)
+                .query(Long.class)
+                .single();
+    }
+
+    private Product product(String kind) {
+        return fixtures.searchable(kind, null, 1_000, 1);
+    }
+
+    private List<Product> many(int count, String kind, int stock, String... tags) {
+        return IntStream.range(0, count)
+                .mapToObj(i -> fixtures.searchable(kind, null, 1_000, stock, tags))
+                .toList();
+    }
+
+    private Product answered(Product product, String details) {
+        jdbc.sql("UPDATE products SET details = :details::jsonb WHERE id = :id")
+                .param("details", details)
+                .param("id", product.id())
+                .update();
+        return product;
+    }
+
+    private static String weight(String value, String unit, int grams) {
+        return "{\"weight\": {\"value\": %s, \"unit\": \"%s\", \"g\": %d}}"
+                .formatted(value, unit, grams);
+    }
+
+    private Product named(Product product, String name) {
+        jdbc.sql("UPDATE products SET name = :name WHERE id = :id")
+                .param("name", name)
+                .param("id", product.id())
+                .update();
+        return product;
+    }
+
+    /**
+     * @param written "색:크기:재고"
+     */
+    private Product options(Product product, String... written) {
+        jdbc.sql("DELETE FROM product_options WHERE product_id = :id")
+                .param("id", product.id())
+                .update();
+        for (String each : written) {
+            String[] option = each.split(":");
+            jdbc.sql(
+                            """
+                            INSERT INTO product_options (product_id, color, size, stock)
+                            VALUES (:id, :color, :size, :stock)
+                            """)
+                    .param("id", product.id())
+                    .param("color", option[0])
+                    .param("size", option[1])
+                    .param("stock", Integer.parseInt(option[2]))
+                    .update();
+            jdbc.sql(
+                            """
+                            UPDATE products SET colors = ARRAY(
+                                SELECT DISTINCT unnest(colors || ARRAY(
+                                    SELECT value::text FROM search_words WHERE word = :color AND meaning = 'COLOR')))
+                            WHERE id = :id
+                            """)
+                    .param("id", product.id())
+                    .param("color", option[0])
+                    .update();
+        }
+        return product;
+    }
+
+    private static List<Long> newestFirst(List<Product> products) {
+        List<Long> ids = new ArrayList<>(products.stream().map(Product::id).toList());
+        Collections.reverse(ids);
+        return ids;
+    }
+
+    private static List<Long> ids(JsonNode found) {
+        return StreamSupport.stream(found.path("products").spliterator(), false)
+                .map(product -> product.path("id").asLong())
+                .toList();
+    }
+
+    private static List<Boolean> similar(JsonNode found) {
+        return StreamSupport.stream(found.path("products").spliterator(), false)
+                .map(product -> product.path("similar").asBoolean())
+                .toList();
+    }
+}

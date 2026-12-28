@@ -53,7 +53,7 @@ final class SentenceParser {
                             + " 입을 입는 입고 입기 입을만한 신을 신는 신고 신기 들고 들기 멜 메는 덮을 덮는 덮고 바를 바르는 쓸 쓰는"
                             + " 쓰기 앉을 앉는 먹을 먹는 마실 마시는 담을 담아 담는 걸칠 껴입을 끼는 낄 볼때 할만한 만한 갈때 올때"
                             + " 수있는 수있게 있는 있게 있을까 있을까요 있나요 있어요 있어 있나 없나요 살수있는 가서 가기 갈만한 다닐 다니는"
-                            + " 찾아요 찾아줘 찾아주세요 찾습니다 찾는데 찾고있어요 추천 추천해 추천해줘 추천해주세요 추천좀 보여줘 보여주세요"
+                            + " 찾아요 찾아줘 찾아주세요 찾습니다 찾는데 찾고있어요 추천 추천해 추천해줘 추천해주세요 추천좀 보여줘 보여주세요 사이즈"
                             + " 알려줘 알려주세요 주세요 해주세요 사고싶어 사고싶어요 살만한 살래 살까 사려고 사줘 구해요 구합니다 원해요 필요해"
                             + " 필요해요 하나 제품 상품 물건 종류 스타일 느낌 느낌의 같은 같이 정도 정도의 짜리 쯤 안에 위에 밖에 속에 요즘"
                             + " 아침 아침에 저녁 저녁에 낮에 밤에 주말 주말에 오늘 내일 예산 예산은 좋아하는 좋아할 좋아해서"
@@ -130,7 +130,8 @@ final class SentenceParser {
      */
     static Understood parse(String sentence, Function<Set<String>, List<Word>> dictionary) {
         Price.Found found = Price.takeFrom(tidyKeepingCommas(Price.spellOutRange(sentence)));
-        String[] written = found.rest().strip().split("\\s+");
+        Amount.Found amount = Amount.takeFrom(found.rest());
+        String[] written = amount.rest().strip().split("\\s+");
         String[] tokens =
                 Stream.of(written).filter(token -> !token.equals(",")).toArray(String[]::new);
         String text = String.join("", tokens);
@@ -153,7 +154,12 @@ final class SentenceParser {
                 dictionary.apply(substrings(text)).stream()
                         .collect(Collectors.groupingBy(Word::word));
         List<Piece> pieces = distrustCutWords(cut(text, edges, commas, known), edges);
-        return read(pieces, tokens, commas, found.price());
+        return read(
+                pieces,
+                tokens,
+                commas,
+                found.price(),
+                new Understood.Specs(List.of(), List.of(), amount.amount()));
     }
 
     private static Set<String> substrings(String text) {
@@ -299,7 +305,11 @@ final class SentenceParser {
     }
 
     private static Understood read(
-            List<Piece> pieces, String[] tokens, Set<Integer> commas, Price price) {
+            List<Piece> pieces,
+            String[] tokens,
+            Set<Integer> commas,
+            Price price,
+            Understood.Specs specs) {
         Negated negated = negated(pieces);
         Target target = target(pieces, commas, negated.all());
         int head = target.head();
@@ -372,7 +382,7 @@ final class SentenceParser {
                 List.copyOf(tags),
                 Map.of(),
                 fronts.stream()
-                        .map(front -> new Understood.Front(List.of(front), List.of()))
+                        .map(front -> new Understood.Front(List.of(front), List.of(), List.of()))
                         .toList(),
                 List.copyOf(hints),
                 List.of(),
@@ -383,6 +393,7 @@ final class SentenceParser {
                         List.copyOf(notColors),
                         List.copyOf(notTags)),
                 price,
+                specs,
                 phrase(pieces, tokens, negated.all()));
     }
 
