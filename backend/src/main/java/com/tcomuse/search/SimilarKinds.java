@@ -22,7 +22,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 @EnableScheduling
 class SimilarKinds {
 
-    /** 이보다 비슷하면 방송까지 크게 튼다. 2026-12-26에 말 50개로 고른 임시 값이다. */
+    /** 풀어 쓴 말이 이보다 비슷하면 방송까지 크게 튼다. 2026-12-26에 말 50개로 고른 임시 값이다. */
     private static final double SURE = 0.75;
 
     /** 이보다 낮으면 비슷한 것이 없다고 한다. */
@@ -96,7 +96,14 @@ class SimilarKinds {
                         kindIds,
                         closest.narrow(),
                         top,
-                        top >= SURE && !isPartOf(closest.word(), phrase)));
+                        top >= SURE && isDescribed(phrase) && !isPartOf(closest.word(), phrase)));
+    }
+
+    /**
+     * "차에서 자는 매트"처럼 풀어 쓴 말이다. 낱말 하나("스쿠터")나 명사만 이은 것("사진 촬영")은 뜻보다 글자가 닮은 종류("스케이트")와 비슷하다고 나온다.
+     */
+    private static boolean isDescribed(String phrase) {
+        return phrase.contains("는 ");
     }
 
     /** 우리말은 찾는 것이 맨 뒤에 온다. "의자 커버"는 의자와 많이 비슷하지만 의자가 아니다. */

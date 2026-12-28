@@ -33,11 +33,12 @@ class SimilarKindsTest {
             Map.of(
                     "우산", new float[] {1, 0, 0},
                     "비가리개", new float[] {0.76f, 0.65f, 0},
+                    "비를 가리는 것", new float[] {0.76f, 0.65f, 0},
                     "비막이", new float[] {0.72f, 0.69f, 0},
                     "비구경", new float[] {0.69f, 0.72f, 0},
-                    "우산꽂이대", new float[] {0.9f, 0.43f, 0},
+                    "비 맞는 우산꽂이대", new float[] {0.9f, 0.43f, 0},
                     "경추베개", new float[] {0, 0, -1},
-                    "목고이개", new float[] {0, 0.6f, -0.8f});
+                    "목을 괴는 것", new float[] {0, 0.6f, -0.8f});
 
     private static final float[] OTHER = {0, 0, 1};
 
@@ -106,10 +107,14 @@ class SimilarKindsTest {
         Product umbrella = fixtures.searchable("우산", null, 10_000, 1);
         fixtures.liveBroadcast(java.time.Instant.now(), umbrella);
 
-        SearchResponse sure = service.search("비가리개", Place.START);
+        SearchResponse sure = service.search("비를 가리는 것", Place.START);
         assertThat(sure.match()).isEqualTo(Match.SIMILAR);
         assertThat(sure.live().product().id()).isEqualTo(umbrella.id());
         assertThat(sure.products().getFirst().reason()).isEqualTo("찾는 것과 비슷한 우산이에요.");
+
+        SearchResponse oneWord = service.search("비가리개", Place.START);
+        assertThat(oneWord.live()).as("똑같이 비슷해도 낱말 하나").isNull();
+        assertThat(oneWord.products()).isNotEmpty();
 
         SearchResponse possible = service.search("비막이", Place.START);
         assertThat(possible.live()).isNull();
@@ -117,7 +122,7 @@ class SimilarKindsTest {
 
         assertThat(service.search("비구경", Place.START).match()).isEqualTo(Match.NONE);
 
-        SearchResponse partOf = service.search("우산꽂이대", Place.START);
+        SearchResponse partOf = service.search("비 맞는 우산꽂이대", Place.START);
         assertThat(partOf.live()).as("우산에 딸린 물건").isNull();
         assertThat(partOf.products()).isNotEmpty();
 
@@ -151,13 +156,14 @@ class SimilarKindsTest {
     void playsOnlySimilarNarrowKind() {
         Product pillow = fixtures.searchable("베개", null, 10_000, 1);
         fixtures.liveBroadcast(java.time.Instant.now(), pillow);
-        SearchResponse other = service.search("목고이개", Place.START);
+        SearchResponse other = service.search("목을 괴는 것", Place.START);
         assertThat(other.match()).isEqualTo(Match.SIMILAR);
         assertThat(other.live()).isNull();
 
         Product neck = fixtures.searchable("베개", null, 10_000, 1, "경추베개");
         fixtures.liveBroadcast(java.time.Instant.now(), neck);
-        assertThat(service.search("목고이개", Place.START).live().product().id()).isEqualTo(neck.id());
+        assertThat(service.search("목을 괴는 것", Place.START).live().product().id())
+                .isEqualTo(neck.id());
     }
 
     @Test
