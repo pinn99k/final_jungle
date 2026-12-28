@@ -173,6 +173,23 @@ function Products({ products }: { products: BroadcastReport["products"] }) {
     </section>
   );
 }
+
+function TotalSales({ amount }: { amount: number }) {
+  const value = won(amount);
+  if (amount < 100_000) return value;
+
+  // 긴 금액은 쉼표 뒤에서만 줄을 바꿔 마지막 세 자리와 '원'을 함께 둔다.
+  return (
+    <span className="block text-title-16 text-balance @min-[8rem]:text-heading-20 @min-[10rem]:text-heading-24">
+      {value.split(/(?<=,)/).map((group, index) => (
+        <span key={index} className="inline-block">
+          {group}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function ReportPage({ id }: { id: number }) {
   const member = useMember();
   const {
@@ -220,13 +237,17 @@ export function ReportPage({ id }: { id: number }) {
       report.peak ? "첫 최고점 " + elapsed(report.peak.offsetMs) : null,
     ],
     ["총 구매 건수", comma(report.orderCount) + "건", "주문 기준"],
-    ["총 판매 금액", won(report.salesAmount), null],
+    [
+      "총 판매 금액",
+      <TotalSales key="sales" amount={report.salesAmount} />,
+      null,
+    ],
     [
       "가린 채팅",
       blocked ? comma(blocked) + "건" : "기록 없음",
       "욕설 자동 차단",
     ],
-  ];
+  ] as const;
   const metrics = [
     ["총 채팅 수", comma(report.chatCount) + "건"],
     [
@@ -273,7 +294,7 @@ export function ReportPage({ id }: { id: number }) {
             <dt className="text-caption-13 font-semibold text-gray-500">
               {label}
             </dt>
-            <dd className="mt-1 text-heading-24 font-bold wrap-anywhere tabular-nums">
+            <dd className="@container mt-1 text-heading-24 font-bold wrap-anywhere tabular-nums">
               {value}
             </dd>
             {note && (
