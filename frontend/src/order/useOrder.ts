@@ -68,6 +68,14 @@ export function useOrder(
   const resultOf = ({ requestId }: Attempt) =>
     sent.findLast(({ variables }) => variables?.requestId === requestId);
 
+  /** 화면을 다시 그리기 전에도 안다. */
+  const isSending = ({ requestId }: Attempt) =>
+    client.isMutating({
+      ...ORDER,
+      predicate: ({ state }: Mutation) =>
+        (state as Sent).variables?.requestId === requestId,
+    }) > 0;
+
   const kept = keptAttempts(broadcastId, member?.id ?? null);
   /** 보냈는데 됐는지 답을 듣지 못한 이 사람의 주문. */
   const unanswered = (productId: number) =>
@@ -154,23 +162,23 @@ export function useOrder(
       void client.invalidateQueries(query);
     },
     /** 색과 크기를 고른다. 거절된 답이 새로 고른 것에 이어지지 않게 번호도 새로 만든다. */
-    choose: (optionId: number | null) =>
-      attempt &&
+    choose: (optionId: number | null) => {
+      // 방금 보낸 것의 답을 창에서 보지 못하면 안 된 줄 알고 또 산다.
+      if (!attempt || isSending(attempt)) return;
       setOpened({
         ...attempt,
         requestId: crypto.randomUUID(),
         optionId,
         buyerId: null,
-      }),
+      });
+    },
     /** 창에 보이는 가격으로 산다. */
     confirm: () => {
       if (!attempt || !product || !member) return;
       const { optionId } = attempt;
       if (optionId === null) return;
       // step은 다시 그려야 바뀐다. 그 전에 한 번 더 누른 것도 막는다.
-      const isSame = ({ state }: Mutation) =>
-        (state as Sent).variables?.requestId === attempt.requestId;
-      if (client.isMutating({ ...ORDER, predicate: isSame })) return;
+      if (isSending(attempt)) return;
       mutate(
         {
           ...attempt,
