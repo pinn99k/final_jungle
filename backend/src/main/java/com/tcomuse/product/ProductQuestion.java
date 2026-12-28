@@ -6,6 +6,7 @@ import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 상품을 올릴 때 묻는 것 하나. 뜻은 {@code product/questions.yml}의 맨 위에 적혀 있다.
@@ -39,6 +40,9 @@ record ProductQuestion(
     private static final int LONGEST_LONG_TEXT = 2000;
     private static final BigDecimal LARGEST_NUMBER = BigDecimal.valueOf(1_000_000);
 
+    /** 앞의 단위 하나가 뒤의 단위 천 개다. */
+    private static final Map<String, String> THOUSANDS = Map.of("kg", "g", "L", "ml");
+
     ProductQuestion {
         options = options == null ? List.of() : options;
         units = units == null ? List.of() : units;
@@ -52,7 +56,10 @@ record ProductQuestion(
         return type == Type.NUMBER && answer.isObject() ? number(answer) : text(answer);
     }
 
-    /** {@code {"value": 720, "unit": "g"}}. 단위를 함께 남겨야 나중에 묻는 단위를 바꿔도 전에 적은 값을 읽을 수 있다. */
+    /**
+     * {@code {"value": 0.5, "unit": "kg", "g": 500}}. 화면에는 적은 대로 보이고, 찾을 때는 작은 단위의 값을 본다. 그래야 500g과
+     * 0.5kg이 같은 무게로 걸린다. 단위를 이름으로 써서 g과 ml은 섞이지 않는다.
+     */
     private JsonNode number(JsonNode answer) {
         JsonNode value = answer.path("value");
         if (value.isMissingNode() || value.isNull()) {
@@ -65,10 +72,15 @@ record ProductQuestion(
                 || !units.contains(unit)) {
             throw wrong("을(를) 숫자로 다시 적어 주세요.");
         }
+        BigDecimal written = value.decimalValue();
+        String smaller = THOUSANDS.get(unit);
         return JsonNodeFactory.instance
                 .objectNode()
-                .put("value", value.decimalValue())
-                .put("unit", unit);
+                .put("value", written)
+                .put("unit", unit)
+                .put(
+                        smaller == null ? unit : smaller,
+                        smaller == null ? written : written.movePointRight(3));
     }
 
     private JsonNode text(JsonNode answer) {

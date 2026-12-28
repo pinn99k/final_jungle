@@ -226,7 +226,7 @@ class ProductUploadTest {
     @DisplayName("T-213-2 종류마다 적은 것, 설명, 사진 여러 장을 적은 그대로 저장한다")
     void savesDetails() {
         Map<String, Object> details = padding();
-        details.put("weight", Map.of("value", 720, "unit", "g"));
+        details.put("weight", Map.of("value", 0.72, "unit", "kg"));
         details.put("thickness", "얇아요");
         details.put("length", " ");
         Map<String, Object> product = product();
@@ -245,8 +245,8 @@ class ProductUploadTest {
                                        image_url = :first AS first_photo,
                                        cardinality(extra_image_urls) AS extra_photos,
                                        details ->> 'thickness' AS thickness,
-                                       (details -> 'weight' ->> 'value')::int AS weight,
-                                       details -> 'weight' ->> 'unit' AS unit,
+                                       details -> 'weight' = '{"value": 0.72, "unit": "kg", "g": 720}'
+                                           AS weight,
                                        details ->> 'functionProof' AS none,
                                        details ?? 'length' AS blank,
                                        details ?? 'material' AS twice
@@ -264,8 +264,7 @@ class ProductUploadTest {
                 .containsEntry("first_photo", true)
                 .containsEntry("extra_photos", 2)
                 .containsEntry("thickness", "얇아요")
-                .containsEntry("weight", 720)
-                .containsEntry("unit", "g")
+                .containsEntry("weight", true)
                 .containsEntry("none", "해당 없음")
                 .containsEntry("blank", false)
                 .containsEntry("twice", false);
