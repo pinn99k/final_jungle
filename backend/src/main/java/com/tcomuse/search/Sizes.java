@@ -6,7 +6,10 @@ import java.util.Set;
 /** 손님이 말한 크기와 기업이 옵션에 적은 크기를 같은 모양으로 맞춘다. */
 final class Sizes {
 
-    /** 옵션 {@code o}의 크기를 맞추는 SQL. 기업이 적은 "260 mm"와 "M사이즈"는 260과 m이다. */
+    /**
+     * 옵션 {@code o}의 크기를 맞추는 SQL. 기업이 적은 "260 mm"와 "M사이즈"는 260과 m이다. 색인 ix_product_options_size와 식이
+     * 같아야 한다.
+     */
     static final String OF_OPTION =
             "regexp_replace(replace(lower(o.size), ' ', ''), '(mm|인치|사이즈|호)$', '')";
 

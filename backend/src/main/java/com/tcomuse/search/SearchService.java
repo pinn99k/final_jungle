@@ -2,6 +2,7 @@ package com.tcomuse.search;
 
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import com.tcomuse.search.Place.Way;
 import com.tcomuse.search.ProductSearchQuery.Hit;
 import com.tcomuse.search.ProductSearchQuery.Page;
 import com.tcomuse.search.SearchResponse.Live;
@@ -65,29 +66,44 @@ class SearchService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "찾는 말을 100자까지 적어 주세요.");
         }
         Understood wanted = read(written);
+        if (!after.equals(Place.START)) {
+            // 이어서 보는 것은 새로 찾은 것이 아니라 기록하지 않는다.
+            return answer(null, more(wanted, after), null);
+        }
         Optional<Similar> similar = Optional.empty();
         Found found = byTags(wanted, after);
         if (found == null && wanted.kinds().isEmpty() && !wanted.unknown().isEmpty()) {
             similar = similarKinds.find(wanted.phrase());
-            if (similar.isEmpty() && !after.equals(Place.START)) {
-                // 앞 묶음은 뜻 비교로 찾았다. 이번에 답을 못 받았다고 빈 목록을 주면 남은 상품이 없는 것처럼 보인다.
-                throw new BusinessException(ErrorCode.INTERNAL_ERROR);
-            }
-            found = similar.map(each -> bySimilarKinds(wanted, each, after)).orElse(null);
+            found = similar.map(each -> bySimilarKinds(wanted, each)).orElse(null);
         }
         if (found == null) {
-            found = byKindOnly(wanted, after);
+            found = byKindOnly(wanted, Place.startOf(Way.KIND));
         }
         if (found == null) {
-            found = byNameOnly(wanted, after);
-        }
-        if (!after.equals(Place.START)) {
-            // 이어서 보는 것은 새로 찾은 것이 아니라 기록하지 않는다.
-            return answer(null, found, null);
+            found = byNameOnly(wanted);
         }
         SearchResponse answer = answer(UUID.randomUUID(), found, live(found));
         logs.add(written, wanted, similar.map(Similar::similarity).orElse(null), answer);
         return answer;
+    }
+
+    /** 처음에 찾은 방법으로만 이어서 찾는다. 그사이 남은 상품이 품절되거나 사라졌다고 다음 방법으로 넘어가면, 앞에서 본 상품이 비슷한 것으로 또 나온다. */
+    private Found more(Understood wanted, Place after) {
+        return switch (after.way()) {
+            case TAGS -> byTags(wanted, after);
+            case SIMILAR, SIMILAR_KIND -> {
+                // 이번에 답을 못 받았다고 빈 목록을 주면 남은 상품이 없는 것처럼 보인다.
+                Similar similar =
+                        similarKinds
+                                .find(wanted.phrase())
+                                .orElseThrow(() -> new BusinessException(ErrorCode.INTERNAL_ERROR));
+                yield after.way() == Way.SIMILAR
+                        ? bySimilarKinds(wanted, similar, after)
+                        : byKindOnly(withKinds(wanted, similar), after);
+            }
+            case KIND -> byKindOnly(wanted, after);
+            case NAME -> byName(wanted, names(wanted), after);
+        };
     }
 
     private Understood read(String sentence) {
@@ -213,16 +229,25 @@ class SearchService {
                 && (wanted.tags().isEmpty() || wanted.hasAnyTag(hit));
     }
 
+    private Found bySimilarKinds(Understood wanted, Similar similar) {
+        Found found = bySimilarKinds(wanted, similar, Place.startOf(Way.SIMILAR));
+        return found != null
+                ? found
+                : byKindOnly(withKinds(wanted, similar), Place.startOf(Way.SIMILAR_KIND));
+    }
+
     private Found bySimilarKinds(Understood wanted, Similar similar, Place after) {
         if (similar.kindIds().isEmpty()) {
             return null;
         }
-        List<String> narrow = similar.narrow() == null ? List.of() : List.of(similar.narrow());
-        Understood kinds = wanted.withKinds(similar.kindIds(), sameNarrow(narrow));
+        Understood kinds = withKinds(wanted, similar);
         Page page = query.findProducts(kinds, after);
-        return page.products().isEmpty()
-                ? byKindOnly(kinds, after)
-                : new Found(kinds, page, false, similar.sure());
+        return page.products().isEmpty() ? null : new Found(kinds, page, false, similar.sure());
+    }
+
+    private Understood withKinds(Understood wanted, Similar similar) {
+        List<String> narrow = similar.narrow() == null ? List.of() : List.of(similar.narrow());
+        return wanted.withKinds(similar.kindIds(), sameNarrow(narrow));
     }
 
     /** 색이나 가격까지 맞는 것이 없으면 같은 종류를 비슷한 것으로 보여 준다. 방송은 틀지 않는다. */
@@ -236,24 +261,36 @@ class SearchService {
     }
 
     /** 그 종류의 상품이 하나도 없으면 이름에 그 말이 있는 다른 종류를 비슷한 것으로 보여 준다. "반팔"에 '반팔 셔츠'다. */
-    private Found byNameOnly(Understood wanted, Place after) {
-        List<String> words =
-                Stream.concat(
-                                Stream.of(String.join("", wanted.kindWords())),
-                                Stream.concat(
-                                        wanted.narrow().stream(),
-                                        vocabulary.kindNames(wanted.kinds()).stream()))
-                        .filter(word -> !word.isEmpty() && !word.contains(" "))
-                        .distinct()
-                        .toList();
-        for (String word : words) {
-            Understood named = wanted.onlyName(word);
-            Page page = query.findProducts(named, after);
-            if (!page.products().isEmpty()) {
-                return new Found(named, page, false, false);
+    private Found byNameOnly(Understood wanted) {
+        List<String> names = names(wanted);
+        for (int word = 0; word < names.size(); word++) {
+            Found found = byName(wanted, names, Place.startOf(Way.NAME, word));
+            if (found != null) {
+                return found;
             }
         }
         return null;
+    }
+
+    private Found byName(Understood wanted, List<String> names, Place after) {
+        if (after.word() >= names.size()) {
+            // 그사이 종류의 이름을 고쳤다.
+            return null;
+        }
+        Understood named = wanted.onlyName(names.get(after.word()));
+        Page page = query.findProducts(named, after);
+        return page.products().isEmpty() ? null : new Found(named, page, false, false);
+    }
+
+    private List<String> names(Understood wanted) {
+        return Stream.concat(
+                        Stream.of(String.join("", wanted.kindWords())),
+                        Stream.concat(
+                                wanted.narrow().stream(),
+                                vocabulary.kindNames(wanted.kinds()).stream()))
+                .filter(word -> !word.isEmpty() && !word.contains(" "))
+                .distinct()
+                .toList();
     }
 
     private static SearchResponse answer(UUID id, Found found, Live live) {

@@ -32,6 +32,12 @@ class ProductSearchQuery {
                 p.name_words @> ARRAY[:kindWords]::text[] OR p.name_words @> ARRAY[:kindWord]::text[])))
             """;
 
+    /** 상품 정보에 적은 무게와 부피. 색인 ix_products_weight, ix_products_volume과 식이 같아야 한다. */
+    static final String WEIGHT = "(p.details->'weight'->>'g')::numeric";
+
+    static final String VOLUME =
+            "COALESCE(p.details->'capacity'->>'ml', p.details->'weight'->>'ml')::numeric";
+
     /** 한 번에 주는 상품 수. */
     static final int PAGE_SIZE = 20;
 
@@ -87,31 +93,43 @@ class ProductSearchQuery {
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     Page findProducts(Understood wanted, Place after) {
-        planEachTime();
+        setPlanner();
         Conditions conditions = new Conditions(wanted, answers);
         List<Placed> found = new ArrayList<>();
         for (Step step : Step.values()) {
             if (step.compareTo(after.step()) >= 0 && found.size() <= PAGE_SIZE) {
-                Place from = step == after.step() ? after : Place.startOf(step);
+                Place from = step == after.step() ? after : after.startOf(step);
                 found.addAll(find(wanted, conditions, from));
             }
         }
         // 딸기를 찾는데 딸기가 있으면 다른 과일은 빼고, 없으면 다른 과일을 비슷한 것으로 준다. 딸기가 늘 앞에 오니 맨 앞만 보면 있는지 안다.
-        if (!found.isEmpty() && found.getFirst().product().narrow()) {
+        boolean onlyNarrow =
+                after.onlyNarrow() || (!found.isEmpty() && found.getFirst().product().narrow());
+        if (onlyNarrow) {
             found.removeIf(placed -> !placed.product().narrow());
         }
-        List<Placed> page = found.stream().limit(PAGE_SIZE).toList();
-        return new Page(
-                page.stream().map(Placed::product).toList(),
-                found.size() > PAGE_SIZE ? page.getLast().place() : null);
+        List<Hit> page = found.stream().limit(PAGE_SIZE).map(Placed::product).toList();
+        if (found.size() <= PAGE_SIZE) {
+            return new Page(page, null);
+        }
+        Place next = found.get(PAGE_SIZE - 1).place();
+        return new Page(page, onlyNarrow ? next.withOnlyNarrow() : next);
     }
 
     /**
      * 같은 모양의 SQL을 열 번쯤 받으면 DB는 찾는 말을 보지 않고 정한 순서를 다시 쓴다. 그러면 흔한 말인 "방수"를 드문 말처럼 읽어 1초가 넘게 걸린다. 이
      * 트랜잭션에서는 찾는 말을 볼 때마다 새로 정하게 한다.
+     *
+     * <p>JIT는 식을 기계어로 바꾸는 데만 0.5초가 들어 끈다. 상품이 많은 종류를 찾을 때마다 켜졌다.
      */
-    private void planEachTime() {
-        jdbc.sql("SET LOCAL plan_cache_mode = force_custom_plan").update();
+    private void setPlanner() {
+        jdbc.sql(
+                        """
+                        SELECT set_config('plan_cache_mode', 'force_custom_plan', true),
+                               set_config('jit', 'off', true)
+                        """)
+                .query()
+                .singleRow();
     }
 
     private List<Placed> find(Understood wanted, Conditions conditions, Place from) {
@@ -174,7 +192,7 @@ class ProductSearchQuery {
                 .param("fromId", from.id())
                 .query((row, number) -> {
                     Hit hit = hit(row, wanted);
-                    return new Placed(hit, new Place(from.step(), row.getInt("rank"), hit.id()));
+                    return new Placed(hit, from.at(from.step(), row.getInt("rank"), hit.id()));
                 })
                 .list();
     }
@@ -187,7 +205,7 @@ class ProductSearchQuery {
      */
     @Transactional(readOnly = true)
     Optional<LiveHit> findLive(Understood wanted) {
-        planEachTime();
+        setPlanner();
         Conditions conditions = new Conditions(wanted, answers);
         // 방송 중인 상품부터 모으지 않으면, 맞는 것이 드물 때 DB가 상품 50만 개를 처음부터 훑는다.
         return jdbc.sql(
@@ -470,10 +488,7 @@ class ProductSearchQuery {
 
         private String amount(Amount amount) {
             // 음식의 양은 무게로 묻고 g이나 ml로 적는다.
-            String written =
-                    amount.unit().equals("g")
-                            ? "(p.details->'weight'->>'g')::numeric"
-                            : "COALESCE(p.details->'capacity'->>'ml', p.details->'weight'->>'ml')::numeric";
+            String written = amount.unit().equals("g") ? WEIGHT : VOLUME;
             List<String> range = new ArrayList<>();
             if (amount.min() != null) {
                 range.add(written + (amount.min().itself() ? " >= " : " > ") + ":minAmount");
@@ -551,28 +566,38 @@ class ProductSearchQuery {
             return any.isEmpty() ? "TRUE" : "(" + String.join(" OR ", any) + ")";
         }
 
-        /** 이름이나 태그에 그 말이 있다. */
+        /** 이름이나 태그에 그 말이 있다. 뜻이 같은 말이 열 개쯤 되어, 말마다 이름을 다시 붙이지 않고 한 번에 견준다. */
         private List<String> written(String name, List<String> words) {
-            List<String> any = new ArrayList<>();
-            for (int i = 0; i < words.size(); i++) {
-                String param = name + i;
-                int space = words.get(i).indexOf(' ');
+            List<String> whole = new ArrayList<>();
+            List<String> letters = new ArrayList<>();
+            List<String> parts = new ArrayList<>();
+            List<String> apart = new ArrayList<>();
+            for (String word : words) {
+                int space = word.indexOf(' ');
                 if (space > 0) {
-                    any.add(
-                            "(p.kind_id IS NOT NULL AND p.name_words @> ARRAY[:%s]::text[])"
-                                    .formatted(param));
-                    params.put(param, words.get(i).substring(0, space));
+                    apart.add(word.substring(0, space));
                     continue;
                 }
-                any.add("p.tags @> ARRAY[:%s]::text[]".formatted(param));
-                any.add(
-                        (words.get(i).length() == 1
-                                        ? "p.name_words @> ARRAY[:%s]::text[]"
-                                        : "strpos(replace(lower(p.name), ' ', ''), :%s) > 0")
-                                .formatted(param));
-                params.put(param, words.get(i));
+                whole.add(word);
+                if (word.length() == 1) {
+                    letters.add(word);
+                } else {
+                    parts.add("%" + word + "%");
+                }
             }
+            List<String> any = new ArrayList<>();
+            addAny(any, "p.tags && %s", name + "Tags", whole);
+            addAny(any, "p.name_words && %s", name + "Letters", letters);
+            addAny(any, "replace(lower(p.name), ' ', '') LIKE ANY (%s)", name + "Parts", parts);
+            addAny(any, "(p.kind_id IS NOT NULL AND p.name_words && %s)", name + "Apart", apart);
             return any;
+        }
+
+        private void addAny(List<String> any, String condition, String param, List<String> words) {
+            if (!words.isEmpty()) {
+                any.add(condition.formatted("ARRAY[:" + param + "]::text[]"));
+                params.put(param, words);
+            }
         }
 
         /** 그 말에 맞는 답을 했거나, 그 말을 대신하는 태그에 맞다. 그 종류의 상품에서만 옳다. */

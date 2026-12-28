@@ -27,6 +27,8 @@ type Props = {
   product: BroadcastProduct;
   /** 고른 조합. 아직 고르지 않았으면 null. */
   optionId: number | null;
+  /** 이미 보냈고, 주문됐는지 아직 모른다. */
+  asked: boolean;
   /** 파는 기업. */
   seller: string;
   /** '구매'를 누를 때 본 가격. 보낸 뒤에는 보낸 가격이다. */
@@ -59,7 +61,7 @@ const TITLE: Record<Step, string> = {
   done: "주문했어요",
 };
 
-/** 아직 보내지 않아 색과 크기를 바꿀 수 있는 단계. */
+/** 보내기 전이면 색과 크기를 바꿀 수 있는 단계. */
 const CHOOSING: Step[] = [
   "checking",
   "login",
@@ -77,6 +79,7 @@ export function OrderSheet({
   step,
   product,
   optionId,
+  asked,
   seller,
   seenPrice,
   ordered,
@@ -97,7 +100,8 @@ export function OrderSheet({
     pickedAtFirst(product.options),
   );
   const picked = option ?? halfPicked;
-  const choosing = CHOOSING.includes(step) && product.options.length > 1;
+  const choosing =
+    CHOOSING.includes(step) && !asked && product.options.length > 1;
   const fromHere = useFromHere();
 
   useLayoutEffect(() => {
@@ -111,7 +115,6 @@ export function OrderSheet({
     if (!tooSoon()) act();
   };
   const sending = step === "sending";
-  const asked = sending || step === "unknown";
   const price = ordered?.totalAmount ?? (asked ? seenPrice : product.price);
 
   // 다 그려진 뒤에 재면 그 사이에 누른 것이 지나간다. 그래서 화면에 나타나기 전에 잰다.
