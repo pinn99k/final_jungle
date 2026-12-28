@@ -15,6 +15,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
@@ -50,13 +52,13 @@ class OrderService {
 
     /** 남의 주문도 없는 주문과 똑같이 답한다. 다르게 답하면 그 번호의 주문이 있다는 것을 알려 주게 된다. */
     MyOrderResponse findMyOrder(long buyerId, long orderId) {
-        return myOrders.find(buyerId, orderId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "없는 주문입니다."));
+        return myOrders.find(buyerId, orderId).orElseThrow(OrderService::noSuchOrder);
     }
 
     /** 주문, 주문 상품, 재고는 모두 저장되거나 하나도 저장되지 않는다. */
     @Transactional
     OrderResponse create(long buyerId, UUID requestId, OrderRequest request) {
+        orders.waitForEarlierOrderOf(buyerId);
         // 답을 못 받아 다시 온 요청이면, 그사이 가격이 바뀌었거나 다 팔렸어도 처음의 답을 준다.
         Optional<SavedOrder> earlier = orders.find(buyerId, requestId);
         if (earlier.isPresent()) {
@@ -75,14 +77,10 @@ class OrderService {
         Long offsetMs =
                 request.broadcastId() == null ? null : offsetIn(request.broadcastId(), prices, now);
 
-        Optional<Long> orderId =
+        long orderId =
                 orders.add(buyerId, requestId, request.broadcastId(), offsetMs, totalAmount, now);
-        if (orderId.isEmpty()) {
-            // 같은 순간에 온 같은 요청이 먼저 저장됐다.
-            return sameAnswer(orders.find(buyerId, requestId).orElseThrow(), request);
-        }
         for (OrderRequest.Item item : items) {
-            orders.addItem(orderId.get(), prices.get(item.optionId()), item.quantity());
+            orders.addItem(orderId, prices.get(item.optionId()), item.quantity());
         }
         // 재고를 빼면 그 상품의 재고 행이 트랜잭션이 끝날 때까지 잠겨, 같은 상품을 사는 다음 사람이 기다린다.
         // 잠기는 시간을 줄이려고 맨 마지막에 뺀다.
@@ -95,31 +93,57 @@ class OrderService {
                 new StocksChanged(
                         request.broadcastId(),
                         items.stream().map(OrderRequest.Item::optionId).toList()));
-        return new OrderResponse(orderId.get(), totalAmount, now);
+        return new OrderResponse(orderId, totalAmount, now);
     }
 
-    /** 주문을 통째로 취소하고 재고를 돌려놓는다. 이미 취소한 주문이면 아무것도 하지 않고 같은 답을 준다. */
+    /** 고른 상품을 고른 수만큼 취소하고, 그만큼 재고를 돌려놓는다. 하나라도 취소할 수 없으면 모두 그대로 둔다. */
     @Transactional
-    MyOrderResponse cancel(long buyerId, long orderId) {
-        // 두 번 눌러도 한 요청만 참을 받는다. 재고는 그 요청에서 한 번만 돌아간다.
-        boolean canceledNow =
-                orders.cancel(buyerId, orderId, Instant.now().truncatedTo(ChronoUnit.MILLIS));
-        MyOrderResponse order = findMyOrder(buyerId, orderId);
-        if (canceledNow) {
-            // 살 때와 같은 순서로 잠가, 같은 상품들을 사는 사람과 서로 기다리다 멈추지 않는다.
-            List<SavedItem> items =
-                    orders.items(orderId).stream()
-                            .sorted(Comparator.comparing(SavedItem::optionId))
-                            .toList();
-            for (SavedItem item : items) {
-                orders.returnStock(item.optionId(), item.quantity());
-            }
-            events.publishEvent(
-                    new StocksChanged(
-                            order.broadcast() == null ? null : order.broadcast().id(),
-                            items.stream().map(SavedItem::optionId).toList()));
+    MyOrderResponse cancel(long buyerId, long orderId, UUID requestId, CancelRequest request) {
+        long different =
+                request.items().stream().map(CancelRequest.Item::orderItemId).distinct().count();
+        if (different != request.items().size()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "같은 상품은 한 번만 적을 수 있습니다.");
         }
+        if (!orders.waitForEarlierCancellationOf(buyerId, orderId)) {
+            throw noSuchOrder();
+        }
+        Optional<Long> cancellationId =
+                orders.addCancellation(
+                        orderId, requestId, Instant.now().truncatedTo(ChronoUnit.MILLIS));
+        if (cancellationId.isEmpty()) {
+            // 답을 못 받아 다시 온 요청이다. 또 취소하면 3개 중 하나를 취소하려다 둘이 취소된다.
+            requireSame(orders.canceledBy(orderId, requestId), request);
+            return findMyOrder(buyerId, orderId);
+        }
+
+        // 살 때와 같은 순서로 재고를 잠가, 같은 상품들을 사는 사람과 서로 기다리다 멈추지 않는다.
+        SortedMap<Long, Integer> returned = new TreeMap<>();
+        for (CancelRequest.Item item : request.items()) {
+            Long optionId =
+                    orders.cancelItem(cancellationId.get(), orderId, item)
+                            .orElseThrow(() ->
+                                    new BusinessException(
+                                            ErrorCode.INVALID_STATE,
+                                            "남은 것보다 많이 취소할 수 없습니다. 주문을 다시 확인해 주세요."));
+            returned.merge(optionId, item.quantity(), Integer::sum);
+        }
+        returned.forEach(orders::returnStock);
+        MyOrderResponse order = findMyOrder(buyerId, orderId);
+        events.publishEvent(
+                new StocksChanged(
+                        order.broadcast() == null ? null : order.broadcast().id(),
+                        List.copyOf(returned.keySet())));
         return order;
+    }
+
+    private static void requireSame(List<CancelRequest.Item> canceled, CancelRequest request) {
+        if (canceled.size() != request.items().size() || !canceled.containsAll(request.items())) {
+            throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED);
+        }
+    }
+
+    private static BusinessException noSuchOrder() {
+        return new BusinessException(ErrorCode.NOT_FOUND, "없는 주문입니다.");
     }
 
     private Map<Long, OptionPrice> pricesOf(List<OrderRequest.Item> items) {
@@ -180,7 +204,7 @@ class OrderService {
         if (!same) {
             throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED);
         }
-        if (order.canceledAt() != null) {
+        if (order.canceled()) {
             // 처음의 답을 주면 이미 취소한 주문을 '주문했어요'라고 알리게 된다.
             throw new BusinessException(ErrorCode.ORDER_CANCELED);
         }

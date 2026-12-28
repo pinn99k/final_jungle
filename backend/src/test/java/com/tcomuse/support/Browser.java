@@ -16,6 +16,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -114,9 +116,24 @@ public final class Browser {
 
     /** 요청 번호를 붙여 산다. 같은 번호로 다시 부르면 다시 보낸 요청이다. */
     public Answer order(UUID requestId, Object body) {
+        return post("/api/orders", requestId, body);
+    }
+
+    /** 산 것을 남은 만큼 모두 취소한다. */
+    public Answer cancelAll(long orderId) {
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (JsonNode item : get("/api/orders/" + orderId).data().path("items")) {
+            int left = item.path("quantity").asInt() - item.path("canceledQuantity").asInt();
+            items.add(Map.of("orderItemId", item.path("id").asLong(), "quantity", left));
+        }
+        return post(
+                "/api/orders/" + orderId + "/cancel", UUID.randomUUID(), Map.of("items", items));
+    }
+
+    public Answer post(String path, UUID requestId, Object body) {
         try {
             return send(
-                    request("/api/orders")
+                    request(path)
                             .header("Content-Type", "application/json")
                             .header("Idempotency-Key", requestId.toString())
                             .POST(

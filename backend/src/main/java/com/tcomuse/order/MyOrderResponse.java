@@ -4,18 +4,30 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * 산 사람이 보는 주문 하나. 방송과 상관없이 샀으면 {@code broadcast}가, 취소하지 않았으면 {@code canceledAt}이 {@code null}이다.
+ * 산 사람이 보는 주문 하나. 방송과 상관없이 샀으면 {@code broadcast}가, 취소한 것이 없으면 {@code canceledAt}이 {@code null}이다.
+ *
+ * @param canceledAt 마지막으로 취소한 때
+ * @param totalAmount 살 때 낸 금액. 취소해도 그대로다
+ * @param canceledAmount 그 가운데 지금까지 취소한 금액. 둘이 같으면 모두 취소한 주문이다
  */
 record MyOrderResponse(
         long id,
         Instant orderedAt,
         Instant canceledAt,
         int totalAmount,
+        int canceledAmount,
         Broadcast broadcast,
         List<Item> items) {
 
     record Broadcast(long id, String title, String hostNickname) {}
 
-    /** 이름과 가격은 살 때의 것이고, 사진은 지금 상품의 것이다. */
-    record Item(long productId, String name, String imageUrl, int unitPrice, int quantity) {}
+    /** 이름과 가격은 살 때의 것이고, 사진은 지금 상품의 것이다. {@code quantity}는 취소해도 산 수 그대로다. */
+    record Item(
+            long id,
+            long productId,
+            String name,
+            String imageUrl,
+            int unitPrice,
+            int quantity,
+            int canceledQuantity) {}
 }

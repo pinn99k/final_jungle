@@ -108,11 +108,11 @@ class BroadcastReportService {
                             FROM segments GROUP BY product_id
                         ), sales AS (
                             SELECT opt.product_id, count(DISTINCT o.id) AS orders,
-                                sum(i.unit_price::bigint * i.quantity) AS amount
+                                sum(i.unit_price::bigint * (i.quantity - i.canceled_quantity)) AS amount
                             FROM orders o
                             JOIN order_items i ON i.order_id = o.id
                             JOIN product_options opt ON opt.id = i.option_id
-                            WHERE o.broadcast_id = :id AND o.canceled_at IS NULL
+                            WHERE o.broadcast_id = :id AND i.canceled_quantity < i.quantity
                             GROUP BY opt.product_id
                         )
                         SELECT p.name, t.introduced_ms, coalesce(s.orders, 0), coalesce(s.amount, 0)
@@ -146,10 +146,12 @@ class BroadcastReportService {
                           AND e.type IN ('STARTED', 'ENTERED', 'PRODUCT_CHANGED', 'CHAT_BLOCKED', 'ENDED')
                         UNION ALL
                         SELECT o.offset_ms, 'PURCHASED',
-                               (SELECT string_agg(DISTINCT i.product_name, ', ' ORDER BY i.product_name)
-                                FROM order_items i WHERE i.order_id = o.id),
-                               o.total_amount, 2, o.id
-                        FROM orders o WHERE o.broadcast_id = :id AND o.canceled_at IS NULL
+                               string_agg(DISTINCT i.product_name, ', ' ORDER BY i.product_name),
+                               sum(i.unit_price * (i.quantity - i.canceled_quantity))::int, 2, o.id
+                        FROM orders o
+                        JOIN order_items i ON i.order_id = o.id AND i.canceled_quantity < i.quantity
+                        WHERE o.broadcast_id = :id
+                        GROUP BY o.id
                         ORDER BY offset_ms, priority, id
                         """)
                 .param("id", id)

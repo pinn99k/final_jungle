@@ -32,7 +32,7 @@ export function StatusBadge({ status }: { status: BroadcastStatus }) {
   );
 }
 
-/** 주문의 상태. */
+/** 주문이나 산 상품 하나의 상태. */
 export function OrderBadge({ canceled }: { canceled: boolean }) {
   return (
     <span

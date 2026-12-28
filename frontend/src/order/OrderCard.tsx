@@ -1,13 +1,14 @@
 import { Link } from "react-router";
-import type { MyOrder } from "../api/orders";
+import type { MyOrder, MyOrderItem } from "../api/orders";
 import { OrderBadge } from "../ui/Badges";
 import { comma, koreanTime, won } from "../ui/format";
 import { FOCUS } from "../ui/parts";
 import { CancelButton } from "./CancelButton";
 
-/** 주문 하나. 취소한 주문도 지우지 않고 취소한 때를 남긴다. */
+/** 주문 하나. 취소한 것도 지우지 않고 무엇을 언제 취소했는지 남긴다. */
 export function OrderCard({ order }: { order: MyOrder }) {
-  const { orderedAt, canceledAt, broadcast, items, totalAmount } = order;
+  const { orderedAt, broadcast, items, totalAmount, canceledAmount } = order;
+  const allCanceled = canceledAmount === totalAmount;
   return (
     <article className="grid gap-4 py-6">
       <div className="flex items-start justify-between gap-3">
@@ -19,38 +20,54 @@ export function OrderCard({ order }: { order: MyOrder }) {
             </p>
           )}
         </div>
-        <OrderBadge canceled={canceledAt !== null} />
+        <OrderBadge canceled={allCanceled} />
       </div>
       <ul className="grid gap-4">
-        {items.map(({ productId, name, imageUrl, unitPrice, quantity }) => (
-          <li key={productId}>
+        {items.map((item) => (
+          <li key={item.id}>
             <Link
-              to={`/products/${productId}`}
+              to={`/products/${item.productId}`}
               className={`flex gap-3 rounded-lg ${FOCUS}`}
             >
               <img
-                src={imageUrl}
+                src={item.imageUrl}
                 alt=""
                 className="size-20 shrink-0 rounded-lg bg-gray-100 object-cover"
               />
               <span className="min-w-0 break-keep wrap-anywhere">
-                <span className="line-clamp-2 text-body-15">{name}</span>
+                <span className="line-clamp-2 text-body-15">{item.name}</span>
                 <b className="block text-title-16 font-extrabold tabular-nums">
-                  {won(unitPrice)}
+                  {won(item.unitPrice)}
                 </b>
                 <span className="text-body-14 text-gray-500 tabular-nums">
-                  {comma(quantity)}개
+                  {comma(item.quantity)}개{!allCanceled && canceledPart(item)}
                 </span>
               </span>
             </Link>
           </li>
         ))}
       </ul>
-      {/* 취소해서 버튼이 없어져도 아래의 주문이 움직이지 않게 높이를 지킨다. */}
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <b className="text-title-16 tabular-nums">합계 {won(totalAmount)}</b>
+      {/* 취소해서 버튼이 없어지거나 줄이 늘어도 아래의 주문이 움직이지 않게 높이를 지킨다. */}
+      <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div aria-live="polite" className="tabular-nums">
+          <b className="block text-title-16">
+            합계 {won(allCanceled ? totalAmount : totalAmount - canceledAmount)}
+          </b>
+          {canceledAmount > 0 && !allCanceled && (
+            <span className="block text-body-14 text-gray-500">
+              {won(totalAmount)}에서 {won(canceledAmount)} 취소
+            </span>
+          )}
+        </div>
         <CancelButton order={order} />
       </div>
     </article>
   );
+}
+
+function canceledPart({ quantity, canceledQuantity }: MyOrderItem) {
+  if (canceledQuantity === 0) return null;
+  return canceledQuantity === quantity
+    ? " · 취소됨"
+    : ` · ${comma(canceledQuantity)}개 취소됨`;
 }

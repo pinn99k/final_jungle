@@ -3,32 +3,53 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError } from "../api/client";
-import { cancelOrder, type fetchMyOrders, type MyOrder } from "../api/orders";
+import {
+  cancelOrder,
+  type fetchMyOrders,
+  leftOf,
+  type MyOrder,
+} from "../api/orders";
 import { myOrdersQuery } from "../api/queries";
 import { useMember } from "../auth/member";
 import { koreanTime, won } from "../ui/format";
 import { Button } from "../ui/parts";
 import { doublePressOver, useDoublePress } from "../ui/useDoublePress";
-
-/** 취소하지 않은 것을 아는 답. */
-const BLOCKED = ["UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND"];
+import { CancelChoice, type Chosen } from "./CancelChoice";
 
 type Pages = InfiniteData<Awaited<ReturnType<typeof fetchMyOrders>>>;
+type Attempt = {
+  /** 다시 보내도 한 번만 취소되게 하는 번호. */
+  requestId: string;
+  items: { orderItemId: number; quantity: number }[];
+};
 
-/** 주문 취소. 되돌릴 수 없어 한 번 더 묻는다. 취소하고 나면 취소한 때를 적는다. */
+/** 이번에 보낸 것은 취소되지 않은 것을 아는 답. */
+const REFUSED = [
+  "UNAUTHORIZED",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "INVALID_STATE",
+  "VALIDATION_ERROR",
+];
+
+/** 주문에서 상품과 수량을 골라 취소한다. 되돌릴 수 없어 창에서 한 번 더 묻는다. 모두 취소하고 나면 취소한 때를 적는다. */
 export function CancelButton({ order }: { order: MyOrder }) {
   const client = useQueryClient();
   const buyerId = useMember()!.id;
   const { changed, tooSoon } = useDoublePress();
   const dialog = useRef<HTMLDialogElement>(null);
   const result = useRef<HTMLParagraphElement>(null);
+  const [chosen, setChosen] = useState<Chosen>({});
+  /** 보냈지만 취소됐는지 모른다. 그대로 다시 물을 때까지 다른 것을 고르지 못한다. */
+  const [unsure, setUnsure] = useState(false);
   const { queryKey } = myOrdersQuery;
+
   const cancel = useMutation({
-    mutationFn: async () => {
+    mutationFn: async ({ requestId, items }: Attempt) => {
       const [canceled] = await Promise.all([
-        cancelOrder(buyerId, order.id),
+        cancelOrder(buyerId, order.id, requestId, items),
         // 창이 바로 사라지면 두 번째 누름이 그 자리에 있던 다른 주문에 닿는다.
         doublePressOver(),
       ]);
@@ -37,37 +58,72 @@ export function CancelButton({ order }: { order: MyOrder }) {
     // 기본값은 인터넷이 끊기면 실패를 알리지 않고 이어질 때까지 기다린다.
     networkMode: "always",
     onSuccess: async (canceled) => {
-      // 취소하기 전에 물은 답이 늦게 와서 '주문 완료'로 되돌리지 않게 한다.
+      setUnsure(false);
+      dialog.current?.close();
+      // 취소하기 전에 물은 답이 늦게 와서 취소하지 않은 모양으로 되돌리지 않게 한다.
       await client.cancelQueries({ queryKey });
       client.setQueryData<Pages>(queryKey, (pages) =>
         withOrder(pages, canceled),
       );
     },
-    // 답만 못 받고 취소됐을 수 있다. 다시 읽어 맞춘다.
     onError: ({ code }) => {
-      if (!BLOCKED.includes(code)) void client.invalidateQueries({ queryKey });
+      if (!REFUSED.includes(code)) setUnsure(true);
+      if (code === "INVALID_STATE") {
+        // 다른 창에서 먼저 취소했다. 남은 것을 다시 읽어 새로 고르게 한다.
+        setUnsure(false);
+        setChosen({});
+        void client.invalidateQueries({ queryKey });
+      }
     },
   });
 
   const press = (act: () => void) => {
     if (!tooSoon()) act();
   };
+  const left = order.items.filter((item) => leftOf(item) > 0);
+  const items = left.filter(({ id }) => chosen[id] > 0);
+  const amount = items.reduce(
+    (sum, { id, unitPrice }) => sum + unitPrice * chosen[id],
+    0,
+  );
+
+  const open = () => {
+    changed();
+    if (!unsure) {
+      cancel.reset();
+      // 하나뿐이면 고를 것이 없다. 여럿이면 다 취소하려던 것이 아닐 수 있어 비워 둔다.
+      setChosen(left.length === 1 ? { [left[0].id]: leftOf(left[0]) } : {});
+    }
+    dialog.current?.showModal();
+  };
+  const send = () =>
+    cancel.mutate(
+      unsure && cancel.variables
+        ? cancel.variables
+        : {
+            requestId: crypto.randomUUID(),
+            items: items.map(({ id }) => ({
+              orderItemId: id,
+              quantity: chosen[id],
+            })),
+          },
+    );
 
   // 창을 연 버튼이 없어지므로 초점을 결과로 옮긴다. 화면을 읽어 주는 프로그램도 이것을 읽는다.
   const { isIdle } = cancel;
-  const isCanceled = order.canceledAt !== null;
+  const allCanceled = left.length === 0;
   useEffect(() => {
-    if (isCanceled && !isIdle) result.current?.focus();
-  }, [isCanceled, isIdle]);
+    if (allCanceled && !isIdle) result.current?.focus();
+  }, [allCanceled, isIdle]);
 
-  if (order.canceledAt) {
+  if (allCanceled) {
     return (
       <p
         ref={result}
         tabIndex={-1}
         className="text-body-14 text-gray-500 outline-none"
       >
-        {koreanTime(order.canceledAt)}에 취소했어요
+        {order.canceledAt && koreanTime(order.canceledAt)}에 취소했어요
       </p>
     );
   }
@@ -76,10 +132,7 @@ export function CancelButton({ order }: { order: MyOrder }) {
       <Button
         tone="plain"
         aria-label={`${koreanTime(order.orderedAt)} 주문 취소`}
-        onClick={() => {
-          changed();
-          dialog.current?.showModal();
-        }}
+        onClick={open}
       >
         주문 취소
       </Button>
@@ -89,44 +142,50 @@ export function CancelButton({ order }: { order: MyOrder }) {
         onClick={({ target, currentTarget }) =>
           target === currentTarget && press(() => currentTarget.close())
         }
-        className="mt-auto w-full max-w-none rounded-t-xl bg-white text-gray-900 shadow-float backdrop:bg-black/45 md:m-auto md:max-w-120 md:rounded-xl"
+        className="mt-auto max-h-none w-full max-w-none rounded-t-xl bg-white text-gray-900 shadow-float backdrop:bg-black/45 md:m-auto md:max-w-120 md:rounded-xl"
       >
-        <div className="p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div className="flex max-h-[85dvh] flex-col pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           <h2
             id={`cancel-${order.id}`}
-            className="text-heading-20 font-bold break-keep"
+            className="px-6 text-heading-20 font-bold break-keep"
           >
-            이 주문을 취소할까요?
+            무엇을 취소할까요?
           </h2>
-          <p className="mt-2 text-body-14 break-keep">
-            상품 {order.items.length}가지, {won(order.totalAmount)}이{" "}
-            {order.items.length > 1 && "모두 "}취소돼요. 다시 사려면 새로
-            주문해야 하고, 그사이 품절될 수 있어요.
-          </p>
-          {cancel.error && !cancel.isPending && (
-            <p
-              role="alert"
-              className="mt-3 text-body-14 break-keep text-danger"
-            >
-              {failure(cancel.error)}
+          <CancelChoice
+            items={left}
+            chosen={chosen}
+            locked={cancel.isPending || unsure}
+            onChange={setChosen}
+          />
+          <div className="border-t border-gray-200 px-6 pt-4">
+            <p className="text-body-14 break-keep text-gray-500">
+              다시 사려면 새로 주문해야 하고, 그사이 품절될 수 있어요.
             </p>
-          )}
-          <div className="mt-6 flex gap-2">
-            <Button
-              tone="plain"
-              className="min-h-14 grow basis-0"
-              onClick={() => press(() => dialog.current?.close())}
-            >
-              닫기
-            </Button>
-            <Button
-              tone="danger"
-              disabled={cancel.isPending}
-              className="min-h-14 grow-2 basis-0"
-              onClick={() => press(() => cancel.mutate())}
-            >
-              {cancel.isPending ? "취소하는 중" : "주문 취소하기"}
-            </Button>
+            {cancel.error && !cancel.isPending && (
+              <p
+                role="alert"
+                className="mt-2 text-body-14 break-keep text-danger"
+              >
+                {failure(cancel.error, unsure)}
+              </p>
+            )}
+            <div className="mt-4 flex gap-2">
+              <Button
+                tone="plain"
+                className="min-h-14 grow basis-0"
+                onClick={() => press(() => dialog.current?.close())}
+              >
+                닫기
+              </Button>
+              <Button
+                tone="danger"
+                disabled={cancel.isPending || (!unsure && amount === 0)}
+                className="min-h-14 grow-2 basis-0 px-3! break-keep tabular-nums"
+                onClick={() => press(send)}
+              >
+                {label(cancel.isPending, unsure, amount)}
+              </Button>
+            </div>
           </div>
         </div>
       </dialog>
@@ -134,13 +193,25 @@ export function CancelButton({ order }: { order: MyOrder }) {
   );
 }
 
-function failure({ code }: ApiError) {
+function label(sending: boolean, unsure: boolean, amount: number) {
+  if (sending) return "취소하는 중";
+  if (unsure) return "다시 시도하기";
+  return amount === 0 ? "상품을 골라 주세요" : `${won(amount)} 취소하기`;
+}
+
+function failure({ code }: ApiError, unsure: boolean) {
   switch (code) {
     case "UNAUTHORIZED":
-      return "취소하지 않았어요. 로그인이 풀렸으니 다시 로그인해 주세요.";
+      return unsure
+        ? "로그인이 풀려서 취소됐는지 확인하지 못했어요. 다시 로그인해 주세요."
+        : "취소하지 않았어요. 로그인이 풀렸으니 다시 로그인해 주세요.";
     case "FORBIDDEN":
     case "NOT_FOUND":
-      return "취소하지 않았어요. 다른 탭에서 계정이 바뀌었으니 화면을 새로 고쳐 주세요.";
+      return unsure
+        ? "다른 탭에서 계정이 바뀌어 취소됐는지 확인하지 못했어요. 화면을 새로 고쳐 주세요."
+        : "취소하지 않았어요. 다른 탭에서 계정이 바뀌었으니 화면을 새로 고쳐 주세요.";
+    case "INVALID_STATE":
+      return "취소하지 않았어요. 다른 창에서 먼저 취소한 것이 있으니 다시 골라 주세요.";
     default:
       return "취소됐는지 확인하지 못했어요. 다시 눌러도 한 번만 취소돼요.";
   }
