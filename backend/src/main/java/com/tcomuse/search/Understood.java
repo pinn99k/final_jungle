@@ -83,8 +83,14 @@ record Understood(
 
     /**
      * @param narrow 이름이나 태그에 있으면 뺄 말. "딸기 말고 과일"의 "딸기", "후드 없는 패딩"의 "후드"
+     * @param unknown 빼 달라고 했지만 알아듣지 못한 말. "270 말고"의 270을 찾는 크기로 읽지 않는다
      */
-    record Not(List<Long> kinds, List<String> narrow, List<String> colors, List<String> tags) {}
+    record Not(
+            List<Long> kinds,
+            List<String> narrow,
+            List<String> colors,
+            List<String> tags,
+            List<String> unknown) {}
 
     /**
      * @param narrow 찾는 종류의 일부와 반대인 말들. "롱패딩"이면 "숏패딩"이다
@@ -137,7 +143,7 @@ record Understood(
                 names,
                 unknown,
                 ignored,
-                new Not(not.kinds(), notWords, not.colors(), not.tags()),
+                new Not(not.kinds(), notWords, not.colors(), not.tags(), not.unknown()),
                 opposite,
                 price,
                 specs,
@@ -208,7 +214,7 @@ record Understood(
                 names,
                 unknown,
                 ignored,
-                new Not(not.kinds(), not.narrow(), not.colors(), notTags),
+                new Not(not.kinds(), not.narrow(), not.colors(), notTags, not.unknown()),
                 opposite,
                 price,
                 specs,

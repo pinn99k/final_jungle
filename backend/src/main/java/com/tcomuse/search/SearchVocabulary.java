@@ -375,13 +375,11 @@ public class SearchVocabulary {
         }
         return jdbc.sql(
                         """
-                        SELECT CASE WHEN length(word) = 1 OR word = '은색' THEN word ELSE '%' || word END
+                        SELECT CASE WHEN length(each) = 1 OR each = '은색' THEN each ELSE '%' || each END
                         FROM search_words
+                        -- 기업은 "크림색"을 "크림", "금색"을 "금"이라고도 적는다.
+                        CROSS JOIN LATERAL (VALUES (word), (regexp_replace(word, '색$', ''))) AS name (each)
                         WHERE meaning = 'COLOR' AND value IN (:colors) AND enabled
-                        UNION
-                        -- 기업은 "크림색"을 "크림"이라고도 적는다.
-                        SELECT '%' || regexp_replace(word, '색$', '') FROM search_words
-                        WHERE meaning = 'COLOR' AND value IN (:colors) AND enabled AND length(word) > 2
                         """)
                 .param("colors", colors)
                 .query(String.class)

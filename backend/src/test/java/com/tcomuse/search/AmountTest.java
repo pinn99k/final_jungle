@@ -42,6 +42,7 @@ class AmountTest {
     @ValueSource(
             strings = {
                 "2xl 패딩",
+                "5g 스마트폰",
                 "k200g 키보드",
                 "아이폰 15 gb",
                 "3단 우산",

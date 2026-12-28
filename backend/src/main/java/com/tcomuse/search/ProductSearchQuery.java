@@ -452,10 +452,9 @@ class ProductSearchQuery {
                 option.append(
                         """
                          AND (o.color IS NULL OR EXISTS (
-                            SELECT 1 FROM regexp_split_to_table(regexp_replace(lower(o.color), '%s', ' ', 'g'), ' +') AS written
+                            SELECT 1 FROM regexp_split_to_table(lower(normalize(o.color, NFKC)), '[^0-9a-z가-힣]+') AS written
                             WHERE written LIKE ANY (ARRAY[:colorWords]::text[])))\
-                        """
-                                .formatted(MARKS));
+                        """);
             }
             if (!wanted.specs().sizes().isEmpty()) {
                 params.put("sizes", wanted.specs().sizes());
@@ -464,10 +463,6 @@ class ProductSearchQuery {
             // OFFSET 0이 없으면 DB가 옵션 백만 줄을 먼저 훑어 상품과 맞춘다. 상품마다 그 상품의 옵션만 보게 한다.
             return option.append(more).append(" OFFSET 0)").toString();
         }
-
-        /** 띄어쓰기로 볼 기호. products.name_words를 만드는 식과 같다. */
-        private static final String MARKS =
-                "[][(){}<>~!@#$%%^&*_+=|/:;\"'',?· -]+".replace("%%", "%");
 
         private String amount(Amount amount) {
             // 음식의 양은 무게로 묻고 g이나 ml로 적는다.

@@ -52,7 +52,11 @@ class AnswerWordsTest {
         for (AnswerWords.Entry entry : answers.entries()) {
             Set<String> known = new HashSet<>();
             vocabulary
-                    .find(Set.copyOf(entry.say().isEmpty() ? List.of(entry.word()) : entry.say()))
+                    .find(
+                            Set.copyOf(
+                                    entry.allSaid().isEmpty()
+                                            ? List.of(entry.word())
+                                            : entry.allSaid()))
                     .forEach(word -> known.add(word.word()));
             assertThat(known)
                     .as(entry.word())
