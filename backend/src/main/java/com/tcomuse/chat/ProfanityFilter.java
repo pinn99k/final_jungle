@@ -40,6 +40,7 @@ public class ProfanityFilter {
     private static final Pattern ONLY_LEADS = Pattern.compile("[ㄱ-ㅎ]+");
     private static final Pattern NOT_LETTERS = Pattern.compile("[^\\p{L}]+");
     private static final Pattern ATTACHED = Pattern.compile("^[아야이]");
+    private static final Pattern LAST_MARKS = Pattern.compile("[\\s.,?!…]+$");
 
     // 한글의 첫소리, 가운뎃소리, 끝소리를 유니코드 순서대로 적었다. 줄마다 낱자, 영문 자판의 글쇠, 소리 나는 대로 쓰는 영문이다.
     private static final String[][] LEADS = {
@@ -136,12 +137,14 @@ public class ProfanityFilter {
      * "이"는 떼고도 본다. "꽃병 신상품"을 붙여 적기도 해서, 걸린 말 뒤에 목록의 {@code endings}에 없는 말이 붙어 있으면 넘어간다.
      *
      * <p>{@code before}(바로 앞줄, 없으면 빈 글)는 앞말을 볼 때만 쓴다. 그 줄의 앞말은 여기에 없어서, 다시 견주면 멀쩡하다고 넘긴 말도 걸린다.
+     * 받아쓰기가 줄 끝에 붙인 문장부호는 떼고 본다. 이번 줄의 것은 떼지 않는다. "새끼들. 아 귀여워요"가 욕하며 부르는 말과 똑같아진다.
      */
     public Optional<String> findSpoken(String before, String text) {
-        int start = before.length() + 1;
+        String lead = LAST_MARKS.matcher(before).replaceFirst("");
+        int start = lead.length() + 1;
         // 앞줄에는 빈칸을 넣지 않으므로 이번 줄이 시작하는 자리가 그대로다.
         String spaced =
-                joined.matcher(before + " " + text)
+                joined.matcher(lead + " " + text)
                         .replaceAll(found -> found.start() < start ? "" : " ");
         return words(spaced.substring(start)).stream()
                 .flatMap(word -> Stream.of(word, ATTACHED.matcher(word).replaceFirst("")))

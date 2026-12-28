@@ -219,13 +219,18 @@ class SpeechProfanityTest {
                 List.of(
                         "이 옷 " + number + " 호로새끼 고양이 입혀요",
                         "이 옷 " + number + "호로새끼 강아지도 돼요",
-                        number + " 호로새끼는 커요")) {
+                        number + " 호로새끼는 커요",
+                        number + " 호로새끼들. 아 귀여워요")) {
             assertThat(profanity.find("", said)).as(said).isEmpty();
             for (int i = said.indexOf(' '); i >= 0; i = said.indexOf(' ', i + 1)) {
                 String before = said.substring(0, i);
                 String after = said.substring(i + 1);
                 assertThat(profanity.find("", before)).as(before).isEmpty();
-                assertThat(profanity.find(before, after)).as(before + " / " + after).isEmpty();
+                for (String mark : List.of("", ".", ",", "?", "!", "…", "...")) {
+                    assertThat(profanity.find(before + mark, after))
+                            .as(before + mark + " / " + after)
+                            .isEmpty();
+                }
             }
         }
     }
@@ -301,6 +306,7 @@ class SpeechProfanityTest {
         assertThat(profanity.find(word, "다음 상품이에요")).isEmpty();
         assertThat(profanity.find("다음 상품이에요", word)).isPresent();
         assertThat(profanity.find(word, word)).as("앞줄과 같은 말").isPresent();
+        assertThat(profanity.find("포도 3.", word + "아")).as("숫자는 떼지 않는다").isPresent();
     }
 
     @ParameterizedTest(name = "T-171 한 글자씩 띄어 적힌 말이다: {0}")
