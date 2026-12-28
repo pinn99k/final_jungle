@@ -21,7 +21,7 @@ export function LiveCard({ broadcast }: { broadcast: LiveBroadcast }) {
             src={product.imageUrl}
             alt=""
             loading="lazy"
-            className="size-full object-contain p-2 mix-blend-multiply transition-transform duration-200 motion-safe:group-hover:scale-103"
+            className="absolute inset-0 m-auto aspect-square h-5/6 rounded-lg object-cover transition-transform duration-200 motion-safe:group-hover:scale-103"
           />
         )}
         <span className="absolute top-2 left-2">

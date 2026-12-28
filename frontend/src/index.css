@@ -57,7 +57,7 @@
   --color-soldout: #5f6067;
   --color-evidence: #1b6a6d;
 
-  /* 방송마다 다른 바탕색. 방송 번호로 고른다(broadcast/tile.ts). 흰 배경의 상품 사진을 곱해도 상품 색이 크게 바뀌지 않게 옅다. */
+  /* 방송마다 다른 바탕색. 방송 번호로 고른다(broadcast/tile.ts). */
   --color-tile-peach: #ffd2ba;
   --color-tile-aqua: #bde7e7;
   --color-tile-rose: #fbc9c5;

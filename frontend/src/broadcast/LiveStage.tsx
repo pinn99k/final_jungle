@@ -231,14 +231,13 @@ function Screen({
   });
   return (
     <span
-      // 사진의 흰 배경이 곱해질 바탕색이 이 안에도 있어야 한다. isolate의 바깥과는 섞이지 않는다.
       className={`relative isolate block aspect-video overflow-hidden ${tileOf(id)} ${className}`}
     >
       {product && (
         <img
           src={product.imageUrl}
           alt=""
-          className="absolute inset-0 size-full object-contain p-3 mix-blend-multiply"
+          className="absolute inset-0 m-auto aspect-square h-5/6 rounded-lg object-cover"
         />
       )}
       {playing && detail?.playbackUrl && (
