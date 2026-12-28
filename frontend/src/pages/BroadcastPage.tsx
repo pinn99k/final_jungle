@@ -11,10 +11,12 @@ import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { useNotice } from "../broadcast/useNotice";
 import { useStocks } from "../broadcast/useStocks";
 import { VideoArea } from "../broadcast/VideoArea";
+import { useAddToCart } from "../cart/useAddToCart";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
 import { OrderSheet } from "../order/OrderSheet";
 import { useOrder } from "../order/useOrder";
+import { fullName, optionName } from "../products/optionChoice";
 import { Missing, Notice } from "../ui/parts";
 
 /** 읽은 뒤에 온 소식을 읽은 것 위에 덮는다. 소식보다 늦게 읽었으면 읽은 것이 맞다. */
@@ -73,6 +75,7 @@ export function BroadcastPage({ id }: { id: number }) {
   };
   const broadcast = loaded && latest(loaded, started, ended);
   const order = useOrder(id, loaded?.products, error !== null);
+  const cart = useAddToCart();
 
   if (!broadcast) {
     if (error?.code === "NOT_FOUND") {
@@ -164,6 +167,7 @@ export function BroadcastPage({ id }: { id: number }) {
                   scene={scene}
                   onOpenScene={openScene}
                   order={order}
+                  cart={cart}
                   canBuy={canBuy}
                 />
               ),
@@ -175,6 +179,18 @@ export function BroadcastPage({ id }: { id: number }) {
         <OrderSheet
           {...order.sheet}
           seller={broadcast.companyNickname}
+          onChoose={order.choose}
+          onAddToCart={(optionId) => {
+            const { name, options } = order.sheet!.product;
+            const option = options.find(({ id }) => id === optionId)!;
+            cart.add(
+              { optionId, broadcastId: id },
+              fullName({ name, optionName: optionName(option) }),
+            );
+            order.close();
+            // 담은 결과는 상품 칸 아래에 나온다.
+            setChosenTab("products");
+          }}
           onConfirm={order.confirm}
           onLeave={order.keep}
           onReload={order.reload}

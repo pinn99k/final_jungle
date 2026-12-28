@@ -57,11 +57,29 @@ class CartTest {
         assertThat(item.path("optionId").asLong()).isEqualTo(padding.optionId());
         assertThat(item.path("productId").asLong()).isEqualTo(padding.id());
         assertThat(item.path("name").asText()).isEqualTo("시험 상품");
+        assertThat(item.path("optionName").isNull()).as("나누지 않고 파는 상품").isTrue();
         assertThat(item.path("price").asInt()).isEqualTo(95_000);
         assertThat(item.path("stock").asInt()).isEqualTo(5);
         assertThat(item.path("quantity").asInt()).isEqualTo(2);
         assertThat(item.path("broadcast").isNull()).isTrue();
         assertThat(fixtures.stock(padding)).as("담기만 해서는 재고를 잡지 않는다").isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("T-281-7 담은 것에 고른 색과 크기가 함께 온다")
+    void showsOption() {
+        Product padding = fixtures.product(90_000, 5);
+        jdbc.sql("UPDATE product_options SET color = '아이보리', size = 'M' WHERE id = :id")
+                .param("id", padding.optionId())
+                .update();
+
+        JsonNode item = items(add(buyer, padding, null, 1)).get(0);
+
+        assertThat(item.path("optionName").asText()).isEqualTo("아이보리 / M");
+        JsonNode shown = buyer.get("/api/products/" + padding.id()).data().at("/options/0");
+        assertThat(shown.path("id").asLong()).isEqualTo(padding.optionId());
+        assertThat(shown.path("color").asText()).isEqualTo("아이보리");
+        assertThat(shown.path("size").asText()).isEqualTo("M");
     }
 
     @Test

@@ -8,12 +8,14 @@ record CartResponse(List<Item> items) {
     /**
      * 이름, 가격, 재고는 지금 상품의 것이다.
      *
+     * @param optionName 고른 색과 크기. 나누지 않고 파는 상품이면 {@code null}이다
      * @param broadcast 이 방송으로 살 수 있는 때가 지났거나 상품 화면에서 담았으면 {@code null}
      */
     record Item(
             long optionId,
             long productId,
             String name,
+            String optionName,
             String imageUrl,
             int price,
             int stock,

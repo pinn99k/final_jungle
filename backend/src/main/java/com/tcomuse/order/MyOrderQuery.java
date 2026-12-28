@@ -30,6 +30,7 @@ class MyOrderQuery {
             long id,
             long productId,
             String name,
+            String optionName,
             String imageUrl,
             int unitPrice,
             int quantity,
@@ -75,7 +76,8 @@ class MyOrderQuery {
                         .sql(
                                 """
                                 SELECT i.order_id, i.id, p.id AS product_id, i.product_name AS name,
-                                       p.image_url, i.unit_price, i.quantity, i.canceled_quantity,
+                                       i.option_name, p.image_url, i.unit_price, i.quantity,
+                                       i.canceled_quantity,
                                        b.id AS broadcast_id, b.title AS broadcast_title,
                                        host.nickname AS host_nickname
                                 FROM order_items i
@@ -100,6 +102,7 @@ class MyOrderQuery {
                                                                 row.id(),
                                                                 row.productId(),
                                                                 row.name(),
+                                                                row.optionName(),
                                                                 row.imageUrl(),
                                                                 row.unitPrice(),
                                                                 row.quantity(),

@@ -6,6 +6,7 @@ import {
   removeFromCart,
 } from "../api/cart";
 import type { ApiError } from "../api/client";
+import { fullName } from "../products/optionChoice";
 import { BAR_ACTION } from "../ui/Bar";
 import { type Change, useCartChange } from "./useCart";
 
@@ -27,7 +28,8 @@ export function useCartEdit() {
       }),
     );
   const putBack = (item: CartItem) => {
-    const { optionId, broadcast, quantity, name } = item;
+    const { optionId, broadcast, quantity } = item;
+    const name = fullName(item);
     void mutateAsync({
       send: (token) =>
         addToCart(
@@ -65,7 +67,7 @@ export function useCartEdit() {
       }),
     remove: (item: CartItem) => {
       setNews({
-        text: `'${item.name}' 상품을 뺐어요`,
+        text: `'${fullName(item)}' 상품을 뺐어요`,
         action: undo(item),
       });
       send({

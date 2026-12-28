@@ -26,6 +26,8 @@ export type MyOrderItem = {
   id: number;
   productId: number;
   name: string;
+  /** 산 색과 크기. "아이보리 / M". 나누지 않고 파는 상품이면 null. */
+  optionName: string | null;
   imageUrl: string;
   unitPrice: number;
   /** 산 수. 취소해도 그대로다. */

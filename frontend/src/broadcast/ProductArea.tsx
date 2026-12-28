@@ -6,7 +6,7 @@ import type {
   Scene,
 } from "../api/broadcasts";
 import { AddedBar } from "../cart/AddedBar";
-import { useAddToCart } from "../cart/useAddToCart";
+import type { useAddToCart } from "../cart/useAddToCart";
 import { BuyButton } from "../order/BuyButton";
 import { isSoldOut, type useOrder } from "../order/useOrder";
 import { ProductFacts } from "../products/ProductFacts";
@@ -26,6 +26,7 @@ type Props = {
   scene: Scene | undefined;
   onOpenScene: (productId: number) => Promise<void>;
   order: ReturnType<typeof useOrder>;
+  cart: ReturnType<typeof useAddToCart>;
   /** 이 방송에서 살 수 있는 때인가. 시작 전이거나 이미 끝난 방송이면 아니다. */
   canBuy: boolean;
 };
@@ -38,6 +39,7 @@ export function ProductArea({
   scene,
   onOpenScene,
   order,
+  cart,
   canBuy,
 }: Props) {
   // 끝난 방송이거나 설명을 끝냈으면 '지금' 소개하는 상품이 없다.
@@ -53,7 +55,6 @@ export function ProductArea({
     if (id === currentId) return 0;
     return soldOutAtFirst.has(id) ? 2 : 1;
   };
-  const cart = useAddToCart();
   const products = broadcast.products.toSorted((a, b) => place(a) - place(b));
 
   return (
@@ -88,16 +89,18 @@ export function ProductArea({
                       title="장바구니 담기"
                       aria-label={`${product.name} 장바구니 담기`}
                       disabled={isSoldOut(product)}
-                      onClick={() =>
-                        cart.add(
-                          {
-                            // 색과 크기를 만들기 전에는 상품마다 하나뿐이다.
-                            optionId: product.options[0].id,
-                            broadcastId: broadcast.id,
-                          },
-                          product.name,
-                        )
-                      }
+                      onClick={() => {
+                        const { name, options } = product;
+                        const broadcastId = broadcast.id;
+                        // 색이나 크기가 여럿이면 구매 창에서 고르고 담는다.
+                        if (options.length > 1) order.open(product);
+                        else {
+                          cart.add(
+                            { optionId: options[0].id, broadcastId },
+                            name,
+                          );
+                        }
+                      }}
                       className="w-11 px-0!"
                     >
                       <CartIcon />

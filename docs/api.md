@@ -194,7 +194,7 @@
 - `playbackUrl`은 IVS 플레이어로 틀 주소다. 방송 중이 아니거나 영상 없이 켠 방송이면 `null`이다
 - `current`는 마지막으로 소개한 상품이고, 아직 없으면 `null`이다. `endedMs`가 `null`이면 지금 소개하는 중이고, 숫자이면 다음 상품으로 넘기지 않고 설명을 끝낸 방송 시각이다
 - `recorded`는 이 서버가 방송을 녹화하는지, `introduced`는 한 번이라도 소개한 상품인지다. 둘 다 참일 때 '설명 장면 보기'를 보인다
-- 색과 크기로 나누지 않은 상품은 `options`가 하나이고 `color`와 `size`가 `null`이다. 화면은 하나뿐이면 고르는 칸을 보이지 않는다
+- 색과 크기로 나누지 않은 상품은 `options`가 하나이고 `color`와 `size`가 `null`이다. 화면은 하나뿐이면 고르는 칸을 보이지 않고, 둘부터는 하나를 골라야 주문을 보낸다. 재고가 0인 조합은 고를 수 없다
 - 실패: 404 `NOT_FOUND`
 
 ### POST /api/broadcasts/{id}/entries : 시청 구간 남기기 (R-001, R-601) · 됨
@@ -325,11 +325,11 @@
 {
   "id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "companyNickname": "겨울옷집", "soldOut": false,
   "material": "겉감 나일론", "care": "찬물 손세탁", "sizeGuide": null,
-  "options": [{"id": 2, "stock": 5}],
+  "options": [{"id": 2, "color": "아이보리", "size": "M", "stock": 5}],
   "broadcasts": [{"id": 1, "title": "겨울 방송", "hostNickname": "수아"}]
 }
 ```
-- `options`는 담거나 살 때 보내는 번호와 남은 수량이다. 색과 크기를 만들기 전에는 상품마다 하나다
+- `options`는 고를 수 있는 색과 크기의 조합이고, 담거나 살 때 `id`를 보낸다. 나누지 않고 파는 상품은 `color`와 `size`가 `null`인 하나뿐이다
 - `material`, `care`, `sizeGuide`는 기업이 적지 않았으면 `null`이다
 - `broadcasts`는 이 상품이 나오는 방송 중인 방송이고, 최근에 켠 것이 앞에 온다. 없으면 빈 목록이다. 예정된 방송과 끝난 방송은 오지 않는다
 - 실패: 400 `id`가 숫자가 아닐 때, 404 `NOT_FOUND` 없는 상품
@@ -432,12 +432,12 @@
 ```json
 {
   "items": [
-    {"optionId": 2, "productId": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "stock": 5, "quantity": 1,
+    {"optionId": 2, "productId": 2, "name": "패딩", "optionName": "아이보리 / M", "imageUrl": "...", "price": 90000, "stock": 5, "quantity": 1,
      "broadcast": {"id": 1, "title": "겨울 방송", "onAir": true}}
   ]
 }
 ```
-- 이름, 가격, 재고는 지금 상품의 것이다. 담을 때의 가격은 남기지 않는다. 담아도 재고를 잡아 두지 않는다
+- 이름, 가격, 재고는 지금 상품의 것이다. `optionName`은 고른 색과 크기이고, 나누지 않고 파는 상품이면 `null`이다. 담을 때의 가격은 남기지 않는다. 담아도 재고를 잡아 두지 않는다
 - `broadcast`는 이 방송에서 산 것으로 주문할 수 있을 때만 온다. 상품 화면에서 담았거나, 방송이 끝난 지 5분이 지났으면 `null`이다
 - 같은 방송에서 담은 것끼리 이어지고, 방송이 없는 것이 맨 뒤다. 담은 때가 아니라 번호 순서라, 뺐다가 되돌리면 같은 자리로 온다
 - 실패: 401, 403 소비자가 아닐 때
@@ -482,15 +482,15 @@
   "orders": [
     {"id": 31, "orderedAt": "2026-12-27T11:05:02Z", "canceledAt": "2026-12-28T01:20:00Z",
      "totalAmount": 270000, "canceledAmount": 90000,
-     "items": [{"id": 77, "productId": 2, "name": "패딩", "imageUrl": "...", "unitPrice": 90000,
-                "quantity": 3, "canceledQuantity": 1,
+     "items": [{"id": 77, "productId": 2, "name": "패딩", "optionName": "아이보리 / M",
+                "imageUrl": "...", "unitPrice": 90000, "quantity": 3, "canceledQuantity": 1,
                 "broadcast": {"id": 1, "title": "겨울 방송", "hostNickname": "수아"}}]}
   ],
   "nextBefore": null
 }
 ```
 - 최근 주문부터 30개씩 온다. 더 없으면 `nextBefore`가 `null`이고, 산 것이 없으면 `orders`가 빈 목록이다
-- `name`과 `unitPrice`는 살 때의 것이라 상품이 바뀌어도 그대로다. `imageUrl`은 지금 상품의 사진이다
+- `name`, `optionName`, `unitPrice`는 살 때의 것이라 상품이 바뀌어도 그대로다. `optionName`은 산 색과 크기이고, 나누지 않고 파는 상품이거나 이 칸이 생기기 전의 주문이면 `null`이다. `imageUrl`은 지금 상품의 사진이다
 - 방송과 상관없이 산 상품은 `broadcast`가 `null`이다
 - 취소해도 `quantity`와 `totalAmount`는 산 그대로다. 취소한 만큼은 `canceledQuantity`와 `canceledAmount`에 따로 온다. 두 금액이 같으면 모두 취소한 주문이다
 - `canceledAt`은 마지막으로 취소한 때다. 취소한 것이 없으면 `null`이다

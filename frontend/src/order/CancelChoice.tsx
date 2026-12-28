@@ -1,4 +1,5 @@
 import { leftOf, type MyOrderItem } from "../api/orders";
+import { fullName } from "../products/optionChoice";
 import { comma, won } from "../ui/format";
 import { FOCUS } from "../ui/parts";
 import { QuantityStepper } from "../ui/QuantityStepper";
@@ -40,7 +41,8 @@ export function CancelChoice({ items, chosen, locked, onChange }: Props) {
       )}
       <ul className="grid gap-4">
         {items.map((item) => {
-          const { id, name, imageUrl, unitPrice } = item;
+          const { id, imageUrl, unitPrice } = item;
+          const name = fullName(item);
           const left = leftOf(item);
           const quantity = chosen[id] ?? 0;
           return (

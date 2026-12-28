@@ -10,6 +10,7 @@ import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.Fixtures.Product;
 import com.tcomuse.support.IntegrationTest;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -20,14 +21,18 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 @IntegrationTest
 class MyOrdersTest {
 
     @LocalServerPort private int port;
     @Autowired private Fixtures fixtures;
+    @Autowired private JdbcClient jdbc;
 
     private Browser buyer;
 
@@ -64,11 +69,33 @@ class MyOrdersTest {
         JsonNode item = bought.at("/items/0");
         assertThat(item.path("productId").asLong()).isEqualTo(padding.id());
         assertThat(item.path("name").asText()).isEqualTo("시험 상품");
+        assertThat(item.path("optionName").isNull()).as("나누지 않고 파는 상품").isTrue();
         assertThat(item.path("imageUrl").asText()).isEqualTo("/x.svg");
         assertThat(item.path("unitPrice").asInt()).isEqualTo(90_000);
         assertThat(item.path("quantity").asInt()).isEqualTo(1);
 
         assertThat(buyer.get("/api/orders/" + inBroadcast).data()).isEqualTo(bought);
+    }
+
+    @ParameterizedTest(name = "{0} {1}: {2}")
+    @DisplayName("T-281-5 산 색과 크기가 살 때의 말로 남고, 기업이 이름을 고쳐도 그대로다")
+    @CsvSource({"아이보리, M, 아이보리 / M", "차콜, , 차콜", ", 270, 270"})
+    void remembersOption(String color, String size, String name) {
+        Product padding = fixtures.product(90_000, 5);
+        writeOption(padding, color, size);
+        long order = order(buyer, null, padding);
+        writeOption(padding, "다른 색", "다른 크기");
+
+        assertThat(buyer.get("/api/orders/" + order).data().at("/items/0/optionName").asText())
+                .isEqualTo(name);
+    }
+
+    private void writeOption(Product product, String color, String size) {
+        jdbc.sql("UPDATE product_options SET color = :color, size = :size WHERE id = :id")
+                .param("color", color, Types.VARCHAR)
+                .param("size", size, Types.VARCHAR)
+                .param("id", product.optionId())
+                .update();
     }
 
     @Test
