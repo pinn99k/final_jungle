@@ -176,16 +176,22 @@ export type ReportEntry = { offsetMs: number } & (
   | { type: "PURCHASED"; productName: string | null; amount: number }
 );
 
+export type ReportReaction = { visitorCount: number; totalCount: number };
+
 export type BroadcastReport = {
   visitorCount: number | null;
   trend: { count: number; offsetMs: number }[];
   averageWatchMs: number | null;
   durationMs: number;
   chatCount: number;
+  productClicks: ReportReaction | null;
+  sceneViews: ReportReaction | null;
   products: {
     name: string;
     introducedMs: number | null;
     newVisitorCount: number | null;
+    clickerCount: number | null;
+    sceneViewerCount: number | null;
     buyerCount: number;
     orderCount: number;
     salesAmount: number;
