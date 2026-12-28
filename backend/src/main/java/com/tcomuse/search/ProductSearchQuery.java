@@ -559,14 +559,23 @@ class ProductSearchQuery {
         /** 이름을 붙여서 견주면 색인을 못 써 5만 개짜리 종류에서 0.2초가 더 걸린다. */
         private List<String> spaced(String name, Set<String> words) {
             List<String> any = new ArrayList<>();
+            Set<String> firsts = new LinkedHashSet<>();
             for (String word : words) {
                 for (List<String> parts : Understood.spaced(word)) {
                     String param = name + any.size();
                     any.add("p.name_words @> ARRAY[:%s]::text[]".formatted(param));
                     params.put(param, parts);
+                    firsts.add(parts.getFirst());
                 }
             }
-            return any;
+            if (any.isEmpty()) {
+                return any;
+            }
+            // 뜻이 같은 말이 많으면 자리가 백 개를 넘는다. 앞 조각이 하나라도 있는 이름만 자리마다 본다.
+            params.put(name + "Firsts", firsts);
+            return List.of(
+                    "(p.name_words && ARRAY[:%sFirsts]::text[] AND (%s))"
+                            .formatted(name, String.join(" OR ", any)));
         }
 
         /**
