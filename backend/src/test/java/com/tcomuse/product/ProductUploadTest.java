@@ -347,6 +347,18 @@ class ProductUploadTest {
     }
 
     @Test
+    @DisplayName("T-213-6 같은 사진을 순서만 바꿔 다시 보내면 409다. 대표 사진이 달라진다")
+    void sameRequestWithReorderedPhotos() {
+        UUID requestId = UUID.randomUUID();
+        Map<String, Object> product = product();
+        assertThat(upload(company, requestId, product, List.of(PHOTO, photo(9))).status())
+                .isEqualTo(201);
+
+        assertThat(upload(company, requestId, product, List.of(photo(9), PHOTO)).errorCode())
+                .isEqualTo("IDEMPOTENCY_KEY_REUSED");
+    }
+
+    @Test
     @DisplayName("T-213-6 답을 못 받아 다시 보내면 상품은 하나이고 처음의 답이 온다")
     void sameRequestAddsOnce() {
         UUID requestId = UUID.randomUUID();
