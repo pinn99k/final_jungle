@@ -24,6 +24,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 상품 정보의 답과 옵션으로 찾기, 이어서 보기. DB를 다른 시험과 함께 쓰므로 시험마다 다른 종류의 상품을 만든다. */
 @IntegrationTest
@@ -33,6 +35,7 @@ class DetailSearchTest {
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
     @Autowired private SearchVocabulary vocabulary;
+    @Autowired private PlatformTransactionManager transactions;
 
     private Browser visitor;
 
@@ -114,14 +117,17 @@ class DetailSearchTest {
     @Test
     @DisplayName("T-65 '받침대'처럼 아는 말에 붙어 다른 말이 된 것은 빼고 찾지 않는다")
     void neverIgnoresPartOfWord() {
-        fixtures.liveBroadcast(Instant.now(), product("침대"));
+        fixtures.liveBroadcast(Instant.now(), tagged(product("침대"), "가죽"));
 
-        for (String sentence : List.of("뿡뿡이 받침대", "돌침대", "인조가죽 침대")) {
+        for (String sentence :
+                List.of("뿡뿡이 받침대", "돌침대", "돌 침대", "인조가죽 침대", "인조 가죽 침대", "비건 가죽 침대")) {
             JsonNode found = search(sentence);
             assertThat(found.path("match").asText()).as(sentence).isEqualTo("SIMILAR");
             assertThat(found.path("live").isNull()).as(sentence).isTrue();
         }
-        assertThat(search("뿡뿡이침대").path("live").isNull()).as("띄어 쓰지 않고 꾸민 말").isFalse();
+        for (String sentence : List.of("뿡뿡이침대", "뿡뿡이 침대", "새 침대", "비건 침대")) {
+            assertThat(search(sentence).path("live").isNull()).as(sentence).isFalse();
+        }
     }
 
     @Test
@@ -460,6 +466,47 @@ class DetailSearchTest {
     }
 
     @Test
+    @DisplayName("T-277-4 보는 사이에 남은 상품이 사라져도, 앞에서 본 것을 비슷한 것으로 또 주지 않는다")
+    void neverChangesWayWhileContinuing() {
+        // 색이 다른 것 하나, 색이 맞는 것 21개.
+        options(product("스마트워치"), "검정:M:1");
+        Product last = options(product("스마트워치"), "보라:M:1");
+        for (int i = 0; i < 20; i++) {
+            options(product("스마트워치"), "보라:M:1");
+        }
+        String rest = search("보라색 스마트워치").path("next").asText();
+        assertThat(ids(more("보라색 스마트워치", rest))).containsExactly(last.id());
+        remove(last);
+        assertThat(ids(more("보라색 스마트워치", rest))).isEmpty();
+
+        // 딸기 21개, 다른 과일 하나.
+        product("과일");
+        Product berry = named(product("과일"), "설향 딸기");
+        IntStream.range(0, 20).forEach(i -> named(product("과일"), "금실 딸기"));
+        rest = search("딸기").path("next").asText();
+        assertThat(ids(more("딸기", rest))).containsExactly(berry.id());
+        remove(berry);
+        assertThat(ids(more("딸기", rest))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-277-4 색이 맞는 것이 없어 종류만 보고 준 것은, 보는 사이에 그 색이 올라와도 이어서 준다")
+    void continuesKindOnly() {
+        Product oldest = options(product("프라이팬"), "검정:M:1");
+        for (int i = 0; i < 20; i++) {
+            options(product("프라이팬"), "검정:M:1");
+        }
+        JsonNode first = search("보라색 프라이팬");
+        assertThat(first.path("match").asText()).isEqualTo("SIMILAR");
+        Product soldOut = options(product("프라이팬"), "보라:M:0");
+
+        JsonNode next = more("보라색 프라이팬", first.path("next").asText());
+
+        assertThat(ids(next)).containsExactly(oldest.id(), soldOut.id());
+        assertThat(next.path("match").asText()).isEqualTo("SIMILAR");
+    }
+
+    @Test
     @DisplayName("T-277-4 이어서 본 것은 검색 기록에 남기지 않고, 없는 자리를 보내면 400이다")
     void doesNotLogNextPages() {
         many(21, "도마", 1);
@@ -470,11 +517,45 @@ class DetailSearchTest {
 
         assertThat(next.path("id").isNull()).isTrue();
         assertThat(logs("도마")).isEqualTo(before);
-        for (String place : List.of("3-0-1", "1-0", "1-0-1; DROP", "1-9999999999-1", "")) {
+        for (String place :
+                List.of(
+                        "0-0-0-3-0-1",
+                        "5-0-0-1-0-1",
+                        "1-0-1",
+                        "0-0-0-1-0-1; DROP",
+                        "0-0-0-1-9999999999-1",
+                        "")) {
             Answer answer = ask("도마", place);
             assertThat(answer.status()).as(place).isEqualTo(400);
             assertThat(answer.errorCode()).as(place).isEqualTo("VALIDATION_ERROR");
         }
+    }
+
+    @Test
+    @DisplayName("T-277-6 가격, 색, 무게, 부피, 크기로만 찾아도 색인을 쓴다")
+    void usesIndexes() {
+        assertThat(plan("products p", "p.price <= 500")).contains("ix_products_price");
+        assertThat(plan("products p", "p.colors && ARRAY['보라색']::text[]"))
+                .contains("ix_products_colors");
+        assertThat(plan("products p", ProductSearchQuery.WEIGHT + " <= 10"))
+                .contains("ix_products_weight");
+        assertThat(plan("products p", ProductSearchQuery.VOLUME + " <= 10"))
+                .contains("ix_products_volume");
+        assertThat(plan("product_options o", Sizes.OF_OPTION + " IN ('999')"))
+                .contains("ix_product_options_size");
+    }
+
+    /** 상품이 적으면 DB가 색인보다 표를 읽는 것을 고른다. 쓸 수 있는지만 보게 표를 읽는 것을 비싸게 매긴다. */
+    private String plan(String table, String where) {
+        return new TransactionTemplate(transactions)
+                .execute(status -> {
+                    jdbc.sql("SET LOCAL enable_seqscan = off").update();
+                    return String.join(
+                            "\n",
+                            jdbc.sql("EXPLAIN SELECT 1 FROM " + table + " WHERE " + where)
+                                    .query(String.class)
+                                    .list());
+                });
     }
 
     private List<JsonNode> pages(String sentence) {
@@ -520,6 +601,13 @@ class DetailSearchTest {
         return IntStream.range(0, count)
                 .mapToObj(i -> fixtures.searchable(kind, null, 1_000, stock, tags))
                 .toList();
+    }
+
+    private void remove(Product product) {
+        jdbc.sql("DELETE FROM product_options WHERE product_id = :id")
+                .param("id", product.id())
+                .update();
+        jdbc.sql("DELETE FROM products WHERE id = :id").param("id", product.id()).update();
     }
 
     private Product answered(Product product, String details) {

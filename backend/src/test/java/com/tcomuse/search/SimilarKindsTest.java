@@ -244,6 +244,25 @@ class SimilarKindsTest {
         assertThat(service.search("비가리개", next).products()).isNotEmpty();
     }
 
+    @Test
+    @DisplayName("T-277-4 비슷한 종류에서 색이 맞던 것이 사라져도, 이어서 볼 때 색이 다른 것으로 넘어가지 않는다")
+    void neverRelaxesWhileContinuing() {
+        Product last = fixtures.searchable("우산", "보라색", 10_000, 1);
+        for (int i = 0; i < ProductSearchQuery.PAGE_SIZE; i++) {
+            fixtures.searchable("우산", "보라색", 10_000, 1);
+            fixtures.searchable("우산", "검은색", 10_000, 1);
+        }
+        Place next = Place.read(service.search("보라색 비가리개", Place.START).next());
+        assertThat(service.search("보라색 비가리개", next).products())
+                .extracting(SearchResponse.Product::id)
+                .containsExactly(last.id());
+
+        jdbc.sql("UPDATE products SET colors = '{검은색}' WHERE id = :id")
+                .param("id", last.id())
+                .update();
+        assertThat(service.search("보라색 비가리개", next).products()).isEmpty();
+    }
+
     private static void sleep(long ms) {
         try {
             Thread.sleep(ms);
