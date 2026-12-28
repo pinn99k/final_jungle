@@ -32,6 +32,7 @@
 | `GET /api/broadcasts/{id}/live-metrics` | 백엔드 | 4장 | 방송 진행 |
 | `GET /api/broadcasts/comparison` | 백엔드 | 4장 | 방송 성과 비교 |
 | `POST /api/broadcasts/{id}/entries` | 백엔드 | 4장 | 시청 시작·유지·퇴장 |
+| `POST /api/broadcasts/{id}/clicks` (초안) | 백엔드 | 4장 | 방송 화면의 상품 누름과 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면과 방송 진행 화면의 채팅 |
 | `GET`, `PUT`, `DELETE /api/broadcasts/{id}/like` | 백엔드 | 4장 | 방송 화면의 좋아요 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면, 로그아웃 버튼 |
@@ -76,6 +77,7 @@
 | 409 | `IDEMPOTENCY_KEY_REUSED` | 새 번호로 다시 보낸다 |
 | 503 | `VIDEO_UNAVAILABLE` | 영상을 준비하지 못했다고 알리고 다시 누르게 한다 |
 | 503 | `IMAGE_UNAVAILABLE` | 사진을 저장하지 못했다고 알리고 다시 누르게 한다 |
+| 503 | `CLICK_UNAVAILABLE` | 아무것도 하지 않는다. 손님에게 알리지 않는다 |
 | 500 | `INTERNAL_ERROR` | 잠시 뒤 다시 하라고 알린다 |
 
 한 기능에서만 나는 실패(품절 같은 것)는 그 주소의 '실패'에 적고, 만들 때 `ErrorCode`에 더한다.
@@ -159,12 +161,14 @@
 - 실패: 401 로그인하지 않았을 때, 403 소비자나 운영자일 때
 
 ### GET /api/broadcasts/comparison : 방송 성과 비교 (R-603, R-610, R-612) · 됨
-- 누가: 기업이 만든 방송, 쇼호스트가 진행한 방송, 운영자는 모든 방송. 로그인한 사람의 권한으로 전체 기간의 종료 방송만 센다. 요청 인자는 없다
+- 누가: 기업은 직접 진행하거나 맡긴 자사 방송, 쇼호스트는 본인이 진행한 방송. 전체 기간의 종료 방송만 센다. 요청 인자는 없다
 - 성공: 200 `{"hosts":[{"name":"진행자 A","selfHosted":false,"broadcastCount":3,"recordedCount":2,"averageVisitors":12.5,"averageOrders":1.3,"averageSales":45000}],"products":[{"productId":7,"name":"니트","broadcastCount":2,"averageQuantity":1.5,"averageOrders":1,"averageSales":30000}]}`
 - 진행자: 기업이 직접 진행하면 `selfHosted`가 true다. `recordedCount`는 첫 입장 기록이 있는 방송 수다. 이 방송들의 누적 시청자 수만 평균 내며 한 번도 기록이 없으면 `averageVisitors`는 null이다
-- 상품: 같은 이름이라도 상품 번호로 구분한다. 소개했는지와 관계없이 등록된 모든 종료 방송을 센다. 한 주문에 같은 상품의 여러 옵션이 있어도 주문은 한 건이고 수량과 금액은 전부 더한다
+- 기업: 두 목록을 모두 보낸다. 상품별로 소개 여부와 관계없이 상품을 등록한 모든 종료 방송을 센다
+- 쇼호스트: `hosts`는 항상 빈 배열이다. `products`는 해당 상품 번호의 소개 시작 기록(`PRODUCT_CHANGED`)이 있는 방송만 센다. 한 방송에서 같은 상품을 여러 번 소개해도 한 회다
+- 상품: 같은 이름이라도 상품 번호로 구분한다. 집계 대상 방송에 연결된 해당 상품의 주문 전체를 센다. 한 주문에 같은 상품의 여러 옵션이 있어도 주문은 한 건이고 수량과 금액은 전부 더한다
 - 공통: 주문이 없던 방송도 0으로 포함한다. 한 방송당 평균 인원, 수량, 건수는 소수 첫째 자리까지, 판매 금액은 원까지 반올림한다. 방송 수가 많은 순, 동률은 이름과 번호순이다. 대상이 없는 목록은 빈 배열이다
-- 실패: 401 로그인하지 않았을 때, 403 소비자일 때
+- 실패: 401 로그인하지 않았을 때, 403 소비자나 운영자일 때
 
 ### GET /api/broadcasts/hosts : 맡길 수 있는 쇼호스트 목록 (R-701) · 됨
 - 누가: 기업
@@ -214,6 +218,15 @@
 - 재생 시작과 유지에는 true, 퇴장에는 false를 보낸다. [결정 #201](adr.md)의 간격을 따른다. 실패해도 재생은 계속하고 다음 신호로 다시 시도한다
 - 성공: 200 `null`. 첫 입장은 같은 브라우저에서 한 번만 남는다
 - 실패: 400 필수 값이 없거나 잘못된 경우, 404 없는 방송, 409 `INVALID_STATE` 방송 중이 아닐 때
+
+### POST /api/broadcasts/{id}/clicks : 상품 누름과 장면 보기 남기기 (R-001) · 초안
+- 누가: 누구나
+- 보내는 것: `{"clickId":"<UUID>","visitorId":"<UUID>","type":"PRODUCT_CLICKED","productId":3}`. `clickId`는 누를 때마다 화면이 새로 만들고, `visitorId`는 시청 구간에 보내는 것과 같은 번호다. `type`은 `PRODUCT_CLICKED`나 `SCENE_VIEWED`다. 누른 시각은 보내지 않고 서버가 정한다
+- 언제: 무엇을 누름과 장면 보기로 세는지는 [결정 #278](adr.md#4-3-데이터와-주문)을 따른다. '주문 확인'과 '상품 정보'를 접는 것은 보내지 않는다. 화면은 답을 기다리지 않고, 실패해도 손님에게 알리지 않는다
+- 성공: 200 `null`. 받았다는 뜻이고, [`broadcast_clicks`](erd.md)에는 모아서 1초쯤 뒤에 한 줄이 는다
+- 두 번 보냈을 때: 같은 `clickId`면 200이고 줄은 늘지 않는다. 그래서 답을 못 받았으면 같은 번호로 다시 보낸다. 끝난 지 5분이 지난 뒤에 다시 보내면 409지만 처음 남은 줄은 그대로다
+- 실패: 400 필수 값이 없거나 모르는 `type`, 404 없는 방송이나 이 방송에 없는 상품, 409 `INVALID_STATE` 켜지 않았거나 끝난 지 5분이 지난 방송, 503 `CLICK_UNAVAILABLE` 저장을 기다리는 것이 5만 개까지 찼을 때
+- 리포트의 `timeline`에는 넣지 않는다. 리포트에 숫자로 넣는 모양은 그 화면을 만들 때 정한다
 
 ### POST /api/broadcasts/{id}/ingest : 영상 보낼 곳 받기 (R-702) · 됨
 - 누가: 이 방송을 진행하는 쇼호스트나 기업. 켜기 전과 방송 중에 부른다
@@ -286,11 +299,13 @@
 - 주문과 판매 금액: 해당 방송의 주문 건수와 주문 당시 금액 합계다. 한 주문에 여러 상품이 있어도 한 건이다. 없으면 모두 0이다. 취소분 차감과 여러 방송에 걸친 주문의 방송별 분리는 각 주문 기능이 도입된 뒤 연동한다
 - 실패: 401 비로그인, 403 소비자·운영자, 404 없거나 남의 방송, 409 `INVALID_STATE` 시작 전·종료 후
 
-### GET /api/broadcasts/{id}/report : 리포트 숫자와 시간순 기록 보기 (R-601, R-602, R-603) · 됨
+### GET /api/broadcasts/{id}/report : 리포트 숫자와 시간순 기록 보기 (R-601, R-602, R-603, R-606, R-610) · 됨
 - 누가: 끝난 방송의 기업과 담당 쇼호스트, 운영자. 운영자는 모든 방송의 리포트를 읽는다
-- 성공: 200 `{"visitorCount": 3, "peak": {"count": 2, "offsetMs": 45000}, "durationMs": 1200000, "trend": [...], "averageWatchMs": 320000, "chatCount": 24, "products": [...], "orderCount": 1, "salesAmount": 90000, "endReason": "HOST", "timeline": [...]}`
+- 성공: 200 `{"visitorCount": 3, "peak": {"count": 2, "offsetMs": 45000}, "durationMs": 1200000, "trend": [...], "averageWatchMs": 320000, "chatCount": 24, "productClicks": {"visitorCount": 2, "totalCount": 4}, "sceneViews": {"visitorCount": 1, "totalCount": 2}, "products": [...], "orderCount": 1, "salesAmount": 90000, "endReason": "HOST", "timeline": [...]}`
 - 추이: `durationMs`는 전체 방송 길이, `trend`는 인원이 바뀐 시점의 `{count, offsetMs}` 배열이다. 그 시점부터 다음 변경 전까지 같은 인원이다. `averageWatchMs`는 겹치는 탭을 합친 총 시청 시간(밀리초)을 누적 방문자 수로 나눈 몫이다. 최고점이 없으면 추이는 빈 배열, 평균은 null이다
-- 상품: `products`는 방송 상품 순서의 `{name, introducedMs, newVisitorCount, buyerCount, orderCount, salesAmount}` 배열이다. `introducedMs`는 소개부터 다음 변경·설명 종료·방송 종료까지 합친 시간이며 소개 기록이 없으면 null이다
+- 시청자 반응: `productClicks`는 상품 누름, `sceneViews`는 지난 설명 장면 재생이다. 각각 `visitorCount`는 방송 전체에서 중복을 뺀 브라우저 수, `totalCount`는 저장된 횟수다. 같은 브라우저가 여러 상품에 반응해도 종류별로 한 명이다. 소개 시간 밖과 종료 후 5분까지 받은 기록도 저장된 뒤 다시 열면 반영된다
+- 상품: `products`는 방송 상품 순서의 `{name, introducedMs, newVisitorCount, clickerCount, sceneViewerCount, buyerCount, orderCount, salesAmount}` 배열이다. `introducedMs`는 소개부터 다음 변경·설명 종료·방송 종료까지 합친 시간이며 소개 기록이 없으면 null이다
+- 상품별 반응: `clickerCount`는 상품을 누른 브라우저 수, `sceneViewerCount`는 그 상품의 지난 설명을 다시 본 브라우저 수다. 각각 방송에 해당 종류의 기록이 없으면 전체 객체와 모든 상품의 해당 값이 null이다. 다른 상품에만 같은 종류의 기록이 있으면 0이다. 브라우저 번호와 개별 반응은 응답에 넣지 않는다
 - 소개 중 신규 입장: `newVisitorCount`는 이 상품을 소개하는 동안 방송에 처음 들어온 브라우저 수다. 소개 시작 시각은 포함하고 끝 시각은 뺀다. 반복 소개는 합치고 재입장은 빼며, 소개 기록이 없거나 방송 전체에 입장 기록이 없으면 null이다. 기록은 있지만 해당 구간에 첫 입장이 없으면 0이다
 - 상품별 구매: `buyerCount`는 이 방송에서 해당 상품을 산 계정 수다. 소개 시간 밖의 구매도 포함하고 같은 계정의 여러 주문과 옵션은 한 명으로 센다. `orderCount`는 상품마다 주문 하나를 한 번 세고 `salesAmount`는 주문 당시 단가와 수량을 곱해 합산한다. 주문이 없으면 셋 다 0이다. 여러 상품을 함께 산 주문 때문에 상품별 건수 합은 전체보다 클 수 있다
 - 채팅: `chatCount`는 해당 방송에 저장된 채팅 수다. 차단한 채팅은 별도로 센다
@@ -311,7 +326,7 @@
 | `CHAT_BLOCKED` | 욕설 채팅 차단 | null | null |
 | `ENDED` | 방송 종료. 이유는 위의 `endReason`을 쓴다 | null | null |
 
-- 화면은 `timeline`의 `CHAT_BLOCKED` 건수를 세어 '가린 채팅'에 표시하고(없으면 '기록 없음'), 상품 누름, 장면 보기, AI 답변, 위험 발언은 기록을 연결할 때까지 '기록 없음'으로 표시한다
+- 화면은 `timeline`의 `CHAT_BLOCKED` 건수를 세어 '가린 채팅'에 표시하고(없으면 '기록 없음'), AI 답변과 위험 발언은 기록을 연결할 때까지 '기록 없음'으로 표시한다
 
 ## 5. 상품, 찾기, 주문
 
@@ -343,12 +358,19 @@
 - 성공: 200
 ```json
 {
-  "id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "companyNickname": "겨울옷집", "soldOut": false,
-  "material": "겉감 나일론", "care": "찬물 손세탁", "sizeGuide": null,
-  "broadcasts": [{"id": 1, "title": "겨울 방송", "hostNickname": "수아"}]
+  "id": 2, "name": "설향 딸기 500g", "imageUrl": "...", "extraImageUrls": ["..."], "price": 12900,
+  "companyNickname": "딸기밭", "soldOut": false,
+  "origin": {"label": "원산지", "value": "국산(충남 논산)"},
+  "description": "아침에 따서 그날 보내요.",
+  "features": [{"label": "품종", "value": "설향"}, {"label": "담긴 양", "value": "500g"}],
+  "notices": [{"label": "원산지", "value": "국산(충남 논산)"}, {"label": "수입 신고", "value": "수입품이 아니에요"}],
+  "broadcasts": [{"id": 1, "title": "딸기 방송", "hostNickname": "수아"}]
 }
 ```
-- `material`, `care`, `sizeGuide`는 기업이 적지 않았으면 `null`이다
+- `extraImageUrls`는 대표 사진(`imageUrl`) 다음에 보일 사진이고 최대 아홉 장이다
+- `features`는 파는 색과 크기, 소재, 치수처럼 손님이 고르기 전에 찾는 것이고, `notices`는 그 밖에 법으로 알려야 하는 것이다. 이름과 값이 그대로 보일 말로 온다. 올릴 때 물은 순서대로이고, 적지 않은 것은 빠진다. 질문표가 바뀌어 지금은 묻지 않는 것도 적은 대로 `features`의 끝에 온다
+- `origin`은 이름 곁에 보일 원산지다. 농수축산물은 `value`에 원산지가 온다. 가공식품과 건강기능식품은 원재료마다 달라 `value`가 `null`이고, 어느 칸에 적었는지만 `label`로 알려 준다. 그 밖의 상품이면 `origin`이 `null`이다
+- `description`은 기업이 적지 않았으면 `null`이다
 - `broadcasts`는 이 상품이 나오는 방송 중인 방송이고, 최근에 켠 것이 앞에 온다. 없으면 빈 목록이다. 예정된 방송과 끝난 방송은 오지 않는다
 - 실패: 400 `id`가 숫자가 아닐 때, 404 `NOT_FOUND` 없는 상품
 

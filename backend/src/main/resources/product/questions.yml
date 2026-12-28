@@ -11,6 +11,7 @@
 # forms: 종류마다의 묶음. 종류는 product_kinds의 이름이고 한 종류는 한 곳에만 적는다. 시험이 확인한다.
 #   features 손님이 자주 묻는 것. 비워도 된다. 음식, 책, 음반, 살충제, 오일을 빼고는 색을 묻는다. 색을 못 적으면 "빨간 립스틱"으로 찾을 수 없다
 #   notices  법으로 알려야 하는 것. 비우면 올라가지 않는다
+#   originIn 원산지를 다른 것과 함께 적는 질문의 이름. 상품 화면이 이름 곁에 어디에 적었는지 알린다. origin을 묻는 묶음은 적은 원산지가 그대로 보이니 적지 않는다
 #   sizes    크기마다 재고를 나눠 파는 종류에서 눌러 고를 크기. 여기에 없는 크기는 기업이 직접 적는다. 안 나누는 종류면 뺀다
 #   한 종류에서만 말을 바꾸려면 이름 대신 {key: care, label: 보관 방법}처럼 적는다.
 # other: 위에 없는 종류와 '목록에 없어요'에 묻는 것.
@@ -72,7 +73,7 @@ questions:
   notMedicine: { type: CHOICE, label: 의약품이 아니라는 안내, options: [질병의 예방 및 치료를 위한 의약품이 아닙니다] }
   nutrition: { type: LONG_TEXT, label: 영양성분, hint: '예: 1봉지(120g)당 500kcal, 나트륨 1,790mg' }
   # 원산지는 글이라 '국산'만 골라 볼 수 없다. 손님이 거를 수 있게 따로 고르게 한다
-  originType: { type: CHOICE, label: 국산이나 수입산, options: [국산, 수입산, 섞여 있어요] }
+  originType: { type: CHOICE, label: 국산·수입산, options: [국산, 수입산, 섞여 있어요] }
   origin: { type: TEXT, label: 원산지, hint: '예: 국산(충남 논산). 거짓으로 적으면 처벌받을 수 있어요.' }
   pages: { type: NUMBER, label: 쪽수, units: [쪽] }
   permit: { type: TEXT, label: 허가·인증·신고 번호, none: 해당하지 않아요 }
@@ -263,7 +264,7 @@ forms:
       - warranty # (10)
       - { key: service, label: 상담 전화번호 } # (11)
 
-  # 고시 (20) 농수축산물. 원산지는 상세 화면에서도 상품 이름이나 가격 옆에 같은 크기 이상, 같은 색으로 보여야 한다(원산지표시법 시행규칙 별표 3)
+  # 고시 (20) 농수축산물. 원산지는 상품 화면에서 이름 곁에도 보인다(ProductFacts.Origin)
   - name: 과일·채소
     basis: 상품정보제공고시(농수축산물)
     kinds: [과일, 채소, 건과일]
@@ -326,7 +327,7 @@ forms:
       - { key: weight, label: 담긴 양 }
       - { key: pieceSize, label: 수량과 크기, hint: '예: 10마리, 한 마리 20cm' }
       - { key: maker, label: 생산자, hint: 수입품이면 수입한 곳도 함께 적어 주세요. }
-      - { key: originType, label: '국산, 수입산, 원양산', options: [국산, 수입산, 원양산, 섞여 있어요] }
+      - { key: originType, label: 국산·수입산·원양산, options: [국산, 수입산, 원양산, 섞여 있어요] }
       - { key: origin, hint: '예: 국산(통영), 원양산(태평양). 거짓으로 적으면 처벌받을 수 있어요.' }
       - { key: madeOn, label: 잡은 날이나 가공한 날과 소비기한 }
       - { key: legalMarks, hint: '유전자변형수산물이나 지리적 표시면 적어 주세요.' }
@@ -382,6 +383,7 @@ forms:
   - name: 가공식품
     basis: 상품정보제공고시(가공식품)
     kinds: [김치, 반찬, 라면, 국수, 즉석밥, 밀키트, 만두, 떡, 빵, 케이크, 과자, 초콜릿, 사탕, 아이스크림, 커피, 차, 생수, 음료, 우유, 치즈, 견과류, 식용유, 양념, 분유, 단백질보충제, 김, 꿀, 잼, 시리얼, 햄, 어묵, 통조림, 두부, 젓갈, 밀가루, 죽, 국물요리, 냉동식품, 샐러드, 건강즙]
+    originIn: ingredients
     features: [storage, spicy]
     notices:
       - foodType # (1-2)
@@ -400,6 +402,7 @@ forms:
   - name: 건강기능식품
     basis: 상품정보제공고시(건강기능식품)
     kinds: [비타민, 유산균, 홍삼, 오메가3, 콜라겐, 루테인, 밀크씨슬, 관절영양제, 프로폴리스, 다이어트보조제, 미네랄, 코큐텐]
+    originIn: ingredients
     features: []
     notices:
       - { key: foodType, none: 건강기능식품이에요, hint: '건강기능식품 표시가 없는 일반 식품이면 적어 주세요. 예: 고형차, 캔디류' } # (21)의 1-2

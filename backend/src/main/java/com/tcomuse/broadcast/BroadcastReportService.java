@@ -3,7 +3,9 @@ package com.tcomuse.broadcast;
 import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -22,16 +24,22 @@ class BroadcastReportService {
             Long averageWatchMs,
             long durationMs,
             long chatCount,
+            Reaction productClicks,
+            Reaction sceneViews,
             List<ProductResult> products,
             long orderCount,
             long salesAmount,
             EndReason endReason,
             List<Entry> timeline) {}
 
+    record Reaction(long visitorCount, long totalCount) {}
+
     record ProductResult(
             String name,
             Long introducedMs,
             Long newVisitorCount,
+            Long clickerCount,
+            Long sceneViewerCount,
             long buyerCount,
             long orderCount,
             long salesAmount) {}
@@ -86,6 +94,7 @@ class BroadcastReportService {
                         .param("id", id)
                         .query(Long.class)
                         .single();
+        Reactions reactions = reactions(id);
         return new Report(
                 visitors == 0 ? null : visitors,
                 audience.peak(),
@@ -93,14 +102,69 @@ class BroadcastReportService {
                 audience.averageWatchMs(),
                 duration,
                 chats,
-                products(id, duration, visitors > 0),
+                reactions.productClicks(),
+                reactions.sceneViews(),
+                products(id, duration, visitors > 0, reactions),
                 orders,
                 sales,
                 broadcast.getEndReason(),
                 timeline);
     }
 
-    private List<ProductResult> products(long id, long duration, boolean hasEntries) {
+    private record Reactions(
+            Reaction productClicks,
+            Reaction sceneViews,
+            Map<Long, Long> clickers,
+            Map<Long, Long> sceneViewers) {
+        // 그 종류의 기록이 방송에 한 건도 없으면 상품별 0명과 구분한다.
+        Long clickerCount(long productId) {
+            return productClicks == null ? null : clickers.getOrDefault(productId, 0L);
+        }
+
+        Long sceneViewerCount(long productId) {
+            return sceneViews == null ? null : sceneViewers.getOrDefault(productId, 0L);
+        }
+    }
+
+    private Reactions reactions(long id) {
+        // 여러 상품을 누른 브라우저도 전체에서는 한 명이다. ROLLUP의 상품 번호가 빈 행이 방송 전체다.
+        return jdbc.sql(
+                        """
+                        SELECT product_id,
+                               count(DISTINCT visitor_id) FILTER (WHERE type = 'PRODUCT_CLICKED') AS clickers,
+                               count(*) FILTER (WHERE type = 'PRODUCT_CLICKED') AS clicks,
+                               count(DISTINCT visitor_id) FILTER (WHERE type = 'SCENE_VIEWED') AS viewers,
+                               count(*) FILTER (WHERE type = 'SCENE_VIEWED') AS views
+                        FROM broadcast_clicks WHERE broadcast_id = :id
+                        GROUP BY ROLLUP (product_id)
+                        """)
+                .param("id", id)
+                .query(rs -> {
+                    Reaction productClicks = null;
+                    Reaction sceneViews = null;
+                    var clickers = new HashMap<Long, Long>();
+                    var sceneViewers = new HashMap<Long, Long>();
+                    while (rs.next()) {
+                        Long product = rs.getObject("product_id", Long.class);
+                        if (product != null) {
+                            clickers.put(product, rs.getLong("clickers"));
+                            sceneViewers.put(product, rs.getLong("viewers"));
+                            continue;
+                        }
+                        if (rs.getLong("clicks") > 0) {
+                            productClicks =
+                                    new Reaction(rs.getLong("clickers"), rs.getLong("clicks"));
+                        }
+                        if (rs.getLong("views") > 0) {
+                            sceneViews = new Reaction(rs.getLong("viewers"), rs.getLong("views"));
+                        }
+                    }
+                    return new Reactions(productClicks, sceneViews, clickers, sceneViewers);
+                });
+    }
+
+    private List<ProductResult> products(
+            long id, long duration, boolean hasEntries, Reactions reactions) {
         // 상품 번호가 빈 설명 종료도 다음 경계다. 소개 시간, 첫 입장, 주문은 따로 합쳐 곱집계를 막는다.
         return jdbc.sql(
                         """
@@ -128,7 +192,7 @@ class BroadcastReportService {
                             JOIN product_options opt ON opt.id = i.option_id
                             WHERE o.broadcast_id = :id GROUP BY opt.product_id
                         )
-                        SELECT p.name, t.introduced_ms,
+                        SELECT p.id, p.name, t.introduced_ms,
                                CASE WHEN :hasEntries AND t.introduced_ms IS NOT NULL
                                     THEN coalesce(a.visitors, 0) END AS new_visitors,
                                coalesce(s.buyers, 0) AS buyers, coalesce(s.orders, 0) AS orders,
@@ -148,6 +212,8 @@ class BroadcastReportService {
                                 rs.getString("name"),
                                 rs.getObject("introduced_ms", Long.class),
                                 rs.getObject("new_visitors", Long.class),
+                                reactions.clickerCount(rs.getLong("id")),
+                                reactions.sceneViewerCount(rs.getLong("id")),
                                 rs.getLong("buyers"),
                                 rs.getLong("orders"),
                                 rs.getLong("amount")))
