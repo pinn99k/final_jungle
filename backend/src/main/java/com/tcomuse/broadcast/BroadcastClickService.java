@@ -42,6 +42,7 @@ class BroadcastClickService {
     }
 
     void add(long broadcastId, Click click, Instant now) {
+        buffer.requireRoom();
         Known found = find(broadcastId, now);
         // 기억하는 동안 5분이 지날 수 있어 누를 때마다 본다.
         found.broadcast().requireOrderable(now);

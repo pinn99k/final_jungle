@@ -6,11 +6,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.tcomuse.broadcast.BroadcastClickController.Click;
 import com.tcomuse.broadcast.BroadcastClickController.Type;
+import com.tcomuse.broadcast.BroadcastClickStore.Row;
 import com.tcomuse.global.error.BusinessException;
+import com.tcomuse.global.error.ErrorCode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -131,11 +134,39 @@ class BroadcastClickServiceTest {
         verify(buffer, times(1)).add(any());
     }
 
+    @Test
+    @DisplayName("T-278-8 한도까지 찼으면 처음 보는 방송이라도 DB를 읽지 않고 거절한다")
+    void refusesBeforeReadingWhenFull() {
+        BroadcastClickStore store = mock(BroadcastClickStore.class);
+        BroadcastClickBuffer full = new BroadcastClickBuffer(store);
+        Row row =
+                new Row(
+                        UUID.randomUUID(),
+                        ID,
+                        PRODUCT,
+                        "PRODUCT_CLICKED",
+                        UUID.randomUUID(),
+                        Instant.now(),
+                        0);
+        for (int i = 0; i < BroadcastClickBuffer.LIMIT; i++) {
+            full.add(row);
+        }
+        BroadcastClickService busy = new BroadcastClickService(broadcasts, products, full);
+
+        assertThatThrownBy(() -> busy.add(ID, newClick()))
+                .isInstanceOfSatisfying(
+                        BusinessException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CLICK_UNAVAILABLE));
+
+        verifyNoInteractions(broadcasts, products, store);
+    }
+
     private void click(Instant now) {
-        service.add(
-                ID,
-                new Click(UUID.randomUUID(), UUID.randomUUID(), Type.PRODUCT_CLICKED, PRODUCT),
-                now);
+        service.add(ID, newClick(), now);
+    }
+
+    private static Click newClick() {
+        return new Click(UUID.randomUUID(), UUID.randomUUID(), Type.PRODUCT_CLICKED, PRODUCT);
     }
 
     private void remember(Broadcast broadcast) {

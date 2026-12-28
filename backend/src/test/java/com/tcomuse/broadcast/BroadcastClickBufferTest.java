@@ -117,20 +117,26 @@ class BroadcastClickBufferTest {
     @Test
     @DisplayName("T-278-9 저장하는 동안 온 누름은 다음 차례에 모아 저장한다")
     void leavesNewcomersToNextTurn() {
-        add(1_500);
+        List<Row> rows = add(1_500);
+        List<Row> newcomers = new ArrayList<>();
         // 잘못되면 끝없이 돌므로 백 번에서 멈춘다.
         whileSaving =
                 () -> {
                     if (calls < 100) {
-                        buffer.add(row(1));
+                        newcomers.addAll(add(1));
                     }
                 };
 
         buffer.save();
         assertThat(calls).isEqualTo(2);
+        assertThat(newcomers).hasSize(2);
+        assertThat(saved).containsExactlyElementsOf(rows);
 
+        whileSaving = () -> {};
         buffer.save();
         assertThat(calls).isEqualTo(3);
+        rows.addAll(newcomers);
+        assertThat(saved).containsExactlyElementsOf(rows);
     }
 
     @Test

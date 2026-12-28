@@ -39,6 +39,13 @@ class BroadcastClickBuffer {
         this.store = store;
     }
 
+    /** 방송을 확인하려고 DB를 읽기 전에 부른다. 이미 다 찼으면 그 읽기도 주문이 쓸 DB 연결을 차지한다. */
+    void requireRoom() {
+        if (waiting.remainingCapacity() == 0) {
+            throw new BusinessException(ErrorCode.CLICK_UNAVAILABLE);
+        }
+    }
+
     /** 한도까지 찼으면 DB가 이미 늦은 것이다. 여기서 바로 저장하면 주문이 쓸 DB 연결까지 차지하므로 거절한다. */
     void add(Row row) {
         if (!waiting.offer(row)) {
@@ -54,7 +61,7 @@ class BroadcastClickBuffer {
         while (left > 0) {
             if (pending.isEmpty()) {
                 pending = new ArrayList<>(BATCH);
-                waiting.drainTo(pending, BATCH);
+                waiting.drainTo(pending, Math.min(BATCH, left));
             }
             try {
                 saveAll(pending);
