@@ -54,12 +54,22 @@ class ProductController {
         this.suggestions = suggestions;
     }
 
-    /** {@code before}를 보내지 않으면 가장 최근 것부터다. */
+    /** {@code before}를 보내지 않으면 가장 최근 것부터다. 카테고리와 종류를 고르지 않으면 종류를 적지 않은 상품도 나온다. */
     @GetMapping
     ApiResponse<ProductPageResponse> list(
-            @RequestParam(defaultValue = "" + Long.MAX_VALUE) long before) {
-        return ApiResponse.ok(
-                ProductPageResponse.of(catalog.findBefore(before, PAGE_SIZE + 1), PAGE_SIZE));
+            @RequestParam(defaultValue = "" + Long.MAX_VALUE) long before,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) Long kindId) {
+        List<ProductCardResponse> found =
+                category == null && kindId == null
+                        ? catalog.findBefore(before, PAGE_SIZE + 1)
+                        : catalog.findBefore(before, PAGE_SIZE + 1, category, kindId);
+        return ApiResponse.ok(ProductPageResponse.of(found, PAGE_SIZE));
+    }
+
+    @GetMapping("/kinds")
+    ApiResponse<List<ProductKindResponse>> kinds() {
+        return ApiResponse.ok(catalog.findKinds());
     }
 
     @GetMapping("/{id}")

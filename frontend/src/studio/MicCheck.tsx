@@ -73,7 +73,7 @@ export function MicCheck({ stream, otherMic, onPick }: Props) {
         <b className="text-body-14">마이크</b>
         <div
           aria-hidden="true"
-          className="h-2 min-w-20 flex-1 overflow-hidden bg-dark-line"
+          className="h-2 min-w-20 flex-1 overflow-hidden rounded-full bg-dark-line"
         >
           <div
             ref={bar}
@@ -89,7 +89,7 @@ export function MicCheck({ stream, otherMic, onPick }: Props) {
         {heard !== "blocked" && mics.length > 1 && (
           <select
             aria-label="쓸 마이크"
-            className="min-h-11 w-full border border-dark-line bg-dark-panel px-3 text-base sm:w-72"
+            className="min-h-11 w-full rounded-lg border border-dark-line bg-dark-panel px-3 text-base sm:w-72"
             value={stream.getAudioTracks()[0].getSettings().deviceId}
             onChange={({ target }) => onPick(target.value)}
           >

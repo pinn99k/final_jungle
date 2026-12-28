@@ -84,11 +84,11 @@ export function BroadcastPage({ id }: { id: number }) {
   const canBuy = isLive || ended !== undefined;
   const tab = chosenTab ?? (broadcast.status === "ENDED" ? "products" : "chat");
   return (
-    <div className="flex h-full flex-col lg:grid lg:grid-cols-[1fr_360px]">
-      <div className="shrink-0 lg:min-h-0 lg:overflow-y-auto">
+    <div className="flex h-full flex-col lg:grid lg:grid-cols-[1fr_360px] lg:gap-4 lg:p-4">
+      <div className="shrink-0 lg:-mb-4 lg:grid lg:min-h-0 lg:auto-rows-max lg:grid-cols-1 lg:content-start lg:gap-3 lg:overflow-y-auto lg:pb-4">
         {/* 낮은 노트북이나 눕힌 휴대폰에서 영상이 화면을 다 차지해 상품이 밀려나지 않게, 남는 높이만큼만 넓힌다. */}
-        <div className="bg-black">
-          <div className="mx-auto max-w-[calc((100dvh-4.25rem)*16/9)] lg:max-w-[calc((100dvh-14.25rem)*16/9)]">
+        <div className="overflow-hidden bg-black lg:rounded-xl">
+          <div className="mx-auto max-w-[calc((100dvh-4.25rem)*16/9)] lg:max-w-[calc((100dvh-16rem)*16/9)]">
             <VideoArea
               broadcast={broadcast}
               // 끝난 방송에서는 끝났다는 안내가 먼저다.
@@ -113,7 +113,7 @@ export function BroadcastPage({ id }: { id: number }) {
           order={order}
           onOpen={() => setChosenTab("products")}
         />
-        <div className="px-4 py-2 lg:py-4">
+        <div className="px-4 py-2 lg:px-1 lg:py-0">
           <div className="flex min-h-11 flex-wrap items-center gap-x-3">
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-title-16 font-bold lg:text-heading-24 lg:whitespace-normal lg:wrap-anywhere">
@@ -139,7 +139,7 @@ export function BroadcastPage({ id }: { id: number }) {
           </div>
         </div>
       </div>
-      <div className="min-h-64 flex-1 pb-[env(safe-area-inset-bottom)] lg:min-h-0 lg:border-l lg:border-dark-line">
+      <div className="min-h-64 flex-1 pb-[env(safe-area-inset-bottom)] lg:min-h-0 lg:overflow-hidden lg:rounded-xl lg:border lg:border-dark-line">
         <Tabs
           selected={tab}
           onSelect={setChosenTab}

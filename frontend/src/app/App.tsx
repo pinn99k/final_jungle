@@ -9,6 +9,7 @@ import { RouterProvider } from "react-router/dom";
 import { AdminPage } from "../pages/AdminPage";
 import { BookingPage, GoLivePage } from "../pages/BookingPage";
 import { BroadcastPage } from "../pages/BroadcastPage";
+import { CategoryPage } from "../pages/CategoryPage";
 import { HomePage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
 import { NewProductPage } from "../pages/NewProductPage";
@@ -19,6 +20,7 @@ import { ReportPage } from "../pages/ReportPage";
 import { StudioBroadcastPage } from "../pages/StudioBroadcastPage";
 import { StudioPage } from "../pages/StudioPage";
 import { Missing, Notice } from "../ui/parts";
+import { Footer } from "./Footer";
 import { Header } from "./Header";
 
 /** 주소와 화면. 새 화면은 children에 한 줄을 더한다. */
@@ -28,6 +30,7 @@ const router = createBrowserRouter([
     errorElement: <Broken />,
     children: [
       { path: "/", element: <HomePage /> },
+      { path: "/categories/:name?", element: <CategoryPage /> },
       { path: "/login", element: <LoginPage /> },
       { path: "/broadcasts/:id/report", element: <ById page={ReportPage} /> },
       { path: "/orders", element: <OrdersPage /> },
@@ -76,11 +79,12 @@ function BroadcastLayout() {
 
 function Layout() {
   return (
-    <div className="min-h-dvh bg-gray-50 text-gray-900">
-      <Header />
-      <main className="mx-auto max-w-300 px-4 py-6 md:px-8 md:py-10">
+    <div className="flex min-h-dvh flex-col bg-white text-gray-900">
+      <Header browsing />
+      <main className="mx-auto w-full max-w-300 flex-1 px-4 pt-4 pb-16 md:px-8 md:pt-6 md:pb-24">
         <Outlet />
       </main>
+      <Footer />
       <ScrollRestoration />
     </div>
   );

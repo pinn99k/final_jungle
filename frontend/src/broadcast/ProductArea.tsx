@@ -12,6 +12,7 @@ import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
 import { FOCUS } from "../ui/parts";
 import { SceneButton } from "./SceneButton";
+import { StockLeft } from "./StockLeft";
 
 type Props = {
   broadcast: Broadcast;
@@ -101,22 +102,25 @@ function Item({ product, seller, isCurrent, children }: ItemProps) {
   return (
     <li
       aria-current={isCurrent || undefined}
-      className={`border bg-dark-panel px-3 pt-3 pb-1 ${isCurrent ? "border-dark-text" : "border-dark-line"}`}
+      className={`rounded-xl border bg-dark-panel px-3 pt-3 pb-1 ${isCurrent ? "border-dark-text" : "border-dark-line"}`}
     >
       <div className="flex gap-3">
         <img
           src={product.imageUrl}
           alt=""
-          className="size-20 shrink-0 bg-dark-placeholder object-cover"
+          className="size-20 shrink-0 rounded-lg bg-dark-placeholder object-cover"
         />
         <div className="min-w-0 text-body-15 wrap-anywhere">
           {isCurrent && (
             <b className="block text-caption-13 text-brand-400">지금 소개 중</b>
           )}
           <span className="block">{product.name}</span>
-          <b className="block text-title-16 tabular-nums">
-            {won(product.price)}
-          </b>
+          <span className="flex flex-wrap items-center gap-2">
+            <b className="text-title-16 font-extrabold tabular-nums">
+              {won(product.price)}
+            </b>
+            <StockLeft />
+          </span>
           {isSoldOut(product) && <Badges soldOut />}
         </div>
       </div>

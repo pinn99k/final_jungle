@@ -14,7 +14,7 @@ import { addProduct } from "../api/products";
 import {
   myProductsQuery,
   productChoicesQuery,
-  productsQuery,
+  PRODUCTS_KEY,
 } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { shrinkPhoto } from "../products/shrinkPhoto";
@@ -84,7 +84,7 @@ function ProductForm() {
     ).then(
       () => {
         queries.invalidateQueries({ queryKey: myProductsQuery.queryKey });
-        queries.invalidateQueries({ queryKey: productsQuery.queryKey });
+        queries.invalidateQueries({ queryKey: PRODUCTS_KEY });
         navigate("/products");
       },
       (failure: ApiError) => {
@@ -138,7 +138,7 @@ function ProductForm() {
         <Field label="소재" optional>
           <input name="material" maxLength={500} className={INPUT} />
         </Field>
-        <Field label="세탁 방법" optional>
+        <Field label="관리 방법" optional>
           <input name="care" maxLength={500} className={INPUT} />
         </Field>
         <Field label="사이즈표" optional>
@@ -312,7 +312,7 @@ function PhotoField({
           accept="image/*"
           required
           onChange={pick}
-          className={`${INPUT} py-1.5 file:mr-4 file:min-h-9 file:border file:border-gray-900 file:bg-white file:px-3 file:text-body-14 file:font-bold`}
+          className={`${INPUT} py-1.5 file:mr-4 file:min-h-9 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:text-body-14 file:font-bold`}
         />
       </Field>
       {failed && (
@@ -337,7 +337,7 @@ function Preview({ photo }: { photo: Blob }) {
     <img
       ref={show}
       alt="고른 사진"
-      className="mt-3 size-40 bg-gray-100 object-cover"
+      className="mt-3 size-40 rounded-lg bg-gray-100 object-cover"
     />
   );
 }

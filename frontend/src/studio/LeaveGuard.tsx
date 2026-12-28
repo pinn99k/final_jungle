@@ -37,7 +37,7 @@ export function LeaveGuard() {
       aria-labelledby="leave-title"
       // Esc로 닫은 것은 계속 방송하겠다는 뜻이다.
       onClose={() => blocker.state === "blocked" && blocker.reset()}
-      className="m-auto max-w-120 bg-dark-panel p-6 text-dark-text shadow-float backdrop:bg-black/60"
+      className="m-auto w-[calc(100%-2rem)] max-w-120 rounded-xl bg-dark-panel p-6 text-dark-text shadow-float backdrop:bg-black/60"
     >
       <h2 id="leave-title" className="mb-2 text-heading-20 font-bold">
         방송 화면을 나갈까요?

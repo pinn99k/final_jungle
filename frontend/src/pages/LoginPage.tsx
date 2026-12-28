@@ -5,6 +5,7 @@ import type { ApiError } from "../api/client";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { Button, PageTitle } from "../ui/parts";
+import { Soon } from "../ui/Soon";
 
 export function LoginPage() {
   const from: unknown = useLocation().state?.from;
@@ -34,7 +35,7 @@ export function LoginPage() {
   };
 
   return (
-    <div className="mx-auto max-w-110 border border-gray-200 bg-white p-6 md:mt-8 md:p-8">
+    <div className="mx-auto max-w-110 pt-4 md:mt-8 md:rounded-xl md:border md:border-gray-200 md:p-8">
       <PageTitle>로그인</PageTitle>
       <form onSubmit={submit} className="grid gap-5">
         <Field label="이메일">
@@ -64,6 +65,14 @@ export function LoginPage() {
         </Button>
         {error && <FieldError>{error.message}</FieldError>}
       </form>
+      <div className="mt-6 grid gap-2 border-t border-gray-200 pt-6">
+        <Soon feature="R-013" className="min-h-12">
+          카카오로 로그인
+        </Soon>
+        <Soon feature="R-007" className="min-h-12">
+          이메일로 가입하기
+        </Soon>
+      </div>
     </div>
   );
 }
