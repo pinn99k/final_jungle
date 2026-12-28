@@ -172,6 +172,55 @@ class TagSuggestionTest {
     }
 
     @Test
+    @DisplayName("T-276-1 태그의 이름을 끄면 같은 뜻의 말을 단 상품이 있어도, 미리 적어 두었어도 권하지 않는다")
+    void neverSuggestsDisabledName() {
+        fixtures.searchable("러그", null, 1_000, 1, "포근한");
+        jdbc.sql("UPDATE search_words SET enabled = FALSE WHERE word IN ('따뜻한', '사무용')").update();
+        try {
+            assertThat(popular("러그")).contains("대형").doesNotContain("따뜻한", "사무용");
+        } finally {
+            jdbc.sql("UPDATE search_words SET enabled = TRUE WHERE word IN ('따뜻한', '사무용')")
+                    .update();
+        }
+    }
+
+    @Test
+    @DisplayName("T-276-1 인증이 있어야 쓰는 '유기농'은 여러 기업이 달았어도 권하지 않고 열 개를 채운다")
+    void neverSuggestsCertifiedTag() {
+        for (int i = 0; i < 3; i++) {
+            fixtures.searchable("쌀", null, 1_000, 1, "유기농", "친환경");
+        }
+        assertThat(popular("쌀")).doesNotContain("유기농").contains("대용량");
+        assertThat(TagSuggestionService.readStarters().values())
+                .allSatisfy(tags -> assertThat(tags).doesNotContain("유기농"));
+    }
+
+    @Test
+    @DisplayName("T-276-1 쓰는 기업 수가 같으면 단 상품이 많은 태그가 먼저다")
+    void moreProductsFirst() {
+        long company = fixtures.searchable("라켓", null, 1_000, 1, "튼튼한", "가벼운").companyId();
+        ownedBy(company, fixtures.searchable("라켓", null, 1_000, 1, "튼튼한"));
+
+        assertThat(popular("라켓")).startsWith("튼튼한", "가벼운");
+    }
+
+    @Test
+    @DisplayName("T-276-1 최근 상품 2,000개만 센다")
+    void countsRecentProductsOnly() {
+        long company = fixtures.searchable("낚싯대", null, 1_000, 1, "커플").companyId();
+        jdbc.sql(
+                        """
+                        INSERT INTO products (company_id, name, image_url, price, created_at, kind_id, tags)
+                        SELECT :company, '낚싯대 ' || n, '/x', 1000, now(), :kind, '{튼튼한}' FROM generate_series(1, 2000) n
+                        """)
+                .param("company", company)
+                .param("kind", kind("낚싯대"))
+                .update();
+
+        assertThat(popular("낚싯대")).startsWith("튼튼한").doesNotContain("커플");
+    }
+
+    @Test
     @DisplayName("T-276-1 끈 태그는 권하지 않지만, 문장에서 나눠 읽으려고 꺼 둔 '부모님선물'은 권한다")
     void popularTagsWithoutDisabled() {
         fixtures.searchable("찜질기", null, 1_000, 1, "부모님선물", "저소음");

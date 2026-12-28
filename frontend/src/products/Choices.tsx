@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useId, useState } from "react";
 import { INPUT } from "../ui/input";
 import { Button } from "../ui/parts";
+import { splitWritten } from "./tags";
 
 /** 자주 쓰는 것은 눌러서, 없는 것은 적어서 여럿을 고른다. */
 export function Choices({
@@ -9,6 +10,7 @@ export function Choices({
   hint,
   example,
   maxLength,
+  name,
   choices,
   chosen,
   onChange,
@@ -19,6 +21,8 @@ export function Choices({
   example: string;
   /** 직접 적는 칸의 글자 수. */
   maxLength: number;
+  /** 넣기를 누르지 않은 말을 올릴 때 폼에서 읽을 이름. */
+  name: string;
   choices: string[];
   chosen: string[];
   onChange: (chosen: string[]) => void;
@@ -34,10 +38,7 @@ export function Choices({
     );
 
   const add = () => {
-    const written = writing
-      .split(/[,#]/)
-      .map((name) => name.trim())
-      .filter(Boolean);
+    const written = splitWritten(writing);
     if (!written.length) return;
     setWriting("");
     onChange([...new Set([...chosen, ...written])]);
@@ -69,12 +70,11 @@ export function Choices({
       <div className="mt-2 flex gap-2">
         <input
           aria-label={`${label} 직접 적기`}
+          name={name}
           value={writing}
           maxLength={maxLength}
           placeholder={`직접 적기 ${example}`}
           onChange={({ target }) => setWriting(target.value)}
-          // 넣기를 누르지 않고 다음 칸으로 가도 적은 것이 빠지지 않게 한다.
-          onBlur={add}
           onKeyDown={(event: KeyboardEvent) => {
             if (event.key === "Enter" && !event.nativeEvent.isComposing) add();
           }}

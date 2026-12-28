@@ -292,11 +292,13 @@ class ProductSearchQuery {
             all.addAll(matched);
             all.add(front);
             all.add(narrow);
-            // 앞에 적은 것이 맞는 상품이 늘 먼저다.
+            // 앞에 적은 것이 맞는 상품이 늘 먼저다. 처음 셋이 맞아야 찾은 것이고, 아니면 비슷한 것이라 그 뒤에 온다.
             List<List<String>> digits = new ArrayList<>();
             digits.add(wanted.narrow().isEmpty() ? List.of() : List.of(narrow));
             // "노트북 태블릿 파우치"에 둘 다 맞는 것이 없으면 하나라도 맞는 것이 앞에 온다.
             digits.add(fronts);
+            // "니트에 받쳐 입을 얇은 셔츠"에 니트만 맞는 것이 얇은 셔츠보다 앞에 오지 않게 한다.
+            digits.add(wanted.tags().isEmpty() ? List.of() : List.of(anyTag));
             if (!wanted.likelyKinds().isEmpty()) {
                 params.put("likely", wanted.likelyKinds());
                 all.add("p.kind_id IN (:likely)");
@@ -308,8 +310,6 @@ class ProductSearchQuery {
                 digits.add(List.of("p.kind_id IS NOT NULL"));
                 filters.addFirst(kinds(wanted.kindWords()));
             }
-            // "니트에 받쳐 입을 얇은 셔츠"에 니트만 맞는 것이 얇은 셔츠보다 앞에 오지 않게 한다.
-            digits.add(wanted.tags().isEmpty() ? List.of() : List.of(anyTag));
             digits.add(matched);
             // 상수만 적으면 ORDER BY가 몇 번째 칸인지로 읽는다.
             String score = "0::int";

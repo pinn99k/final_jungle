@@ -190,6 +190,19 @@ public class SearchVocabulary {
                 .list();
     }
 
+    /** 권해도 되는 태그의 이름. 뜻이 같은 말이 켜져 있어도 이름을 껐으면 뺀다. */
+    public Set<String> tagNames() {
+        return Set.copyOf(
+                jdbc.sql(
+                                """
+                                SELECT word FROM search_words
+                                WHERE meaning = 'TAG' AND word = value AND (enabled OR word = :split)
+                                """)
+                        .param("split", SPLIT_IN_SENTENCE)
+                        .query(String.class)
+                        .list());
+    }
+
     /** 켜 둔 말 모두. 긴 글을 여러 번 나눠 읽을 때 한 번만 가져오려고 쓴다. */
     List<Word> all() {
         return jdbc.sql(

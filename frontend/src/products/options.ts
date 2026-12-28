@@ -43,9 +43,21 @@ export const toOptions = (form: ProductForm, draft: OptionDraft) =>
       stock: Number(stock),
     }));
 
-/** 올리기 전에 고칠 것. 없으면 undefined. */
-export function problemIn(form: ProductForm, draft: OptionDraft) {
+/**
+ * 올리기 전에 고칠 것. 없으면 undefined.
+ *
+ * @param writing 색과 크기 칸에 적었지만 넣기를 누르지 않은 말. 재고를 물어야 해서 태그처럼 저절로 넣지 않는다
+ */
+export function problemIn(
+  form: ProductForm,
+  draft: OptionDraft,
+  writing: string[],
+) {
   const options = toOptions(form, draft);
+  const left = writing.find((written) => written.trim());
+  if (left) {
+    return `아직 넣지 않은 말이 있어요: ${left.trim()}. 넣기를 누르거나 지워 주세요.`;
+  }
   if (form.color?.required && !draft.colors.length) {
     return `${form.color.label}을 골라 주세요.`;
   }

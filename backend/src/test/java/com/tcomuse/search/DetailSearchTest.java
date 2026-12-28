@@ -166,6 +166,21 @@ class DetailSearchTest {
     }
 
     @Test
+    @DisplayName("T-277-4 찾은 상품은 종류를 고르지 않았어도 비슷한 상품보다 앞에 온다")
+    void putsFoundBeforeSimilar() {
+        Product found = answered(product("화분"), "{\"originType\": \"국산\"}");
+        Product kindless = named(fixtures.searchable(null, null, 1_000, 1), "국산 화분");
+        Product soldOut = fixtures.searchable("화분", null, 1_000, 0, "국산");
+        Product similar = product("화분");
+
+        JsonNode page = search("국산 화분");
+
+        assertThat(ids(page))
+                .containsExactly(found.id(), soldOut.id(), kindless.id(), similar.id());
+        assertThat(similar(page)).containsExactly(false, false, false, true);
+    }
+
+    @Test
     @DisplayName("T-277-4 딱 스무 개면 더 있다고 하지 않고, 보는 사이에 새 상품이 올라와도 밀리지 않는다")
     void keepsPlaceWhenProductsAreAdded() {
         many(20, "거울", 1);
