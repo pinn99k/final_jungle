@@ -32,11 +32,11 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
     (cursor === null ? "최고 " : "") + comma(count) + "명 · " + elapsed(at);
   return (
     <div className="mt-12 mr-4 mb-8 ml-10">
-      <div className="relative h-32 text-caption-12 tabular-nums sm:h-36">
+      <div className="relative h-36 text-caption-12 tabular-nums sm:h-44">
         {Array.from({ length: rows + 1 }, (_, i) => (
           <div
             key={i}
-            className="absolute inset-x-0 border-t border-dashed border-gray-200"
+            className="absolute inset-x-0 border-t border-gray-200"
             style={{ top: y(i * step) + "%" }}
           >
             <span className="absolute right-full -translate-y-1/2 pr-2 text-gray-500">
@@ -75,15 +75,16 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
           </span>
         ))}
         <div
-          className="absolute bottom-0 border-l border-dashed border-report"
+          className="absolute bottom-0 border-l border-report"
           style={{ left: left + "%", top: y(count) + "%" }}
         >
           <span className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-report" />
         </div>
         <span
-          className="absolute -top-10 rounded-md border border-gray-200 bg-white px-2 py-1 font-bold whitespace-nowrap text-report shadow-sm"
+          className="absolute -top-10 w-max rounded-lg border border-gray-200 bg-white px-2 py-1 font-bold text-report shadow-sm"
           style={{
-            left: `clamp(0px, calc(${left}% - 60px), max(0px, 100% - 120px))`,
+            left: left + "%",
+            transform: `translateX(-${left}%)`,
           }}
         >
           {label}
@@ -96,7 +97,7 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
           max={durationMs}
           step={1}
           value={at}
-          className="absolute inset-0 h-full w-full cursor-crosshair appearance-none bg-transparent opacity-0 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-report [&::-webkit-slider-thumb]:appearance-none"
+          className="absolute inset-0 h-full w-full cursor-crosshair appearance-none bg-transparent opacity-0 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report [&::-webkit-slider-thumb]:appearance-none"
           onChange={(e) => setCursor(e.currentTarget.valueAsNumber)}
           onPointerMove={(e) => {
             if (e.pointerType === "mouse") {
