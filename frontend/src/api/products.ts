@@ -41,11 +41,24 @@ export type ProductKind = {
 
 export const fetchProductKinds = () => get<ProductKind[]>("/products/kinds");
 
-/** 상품 상세. 소재, 관리 방법, 사이즈표는 기업이 적지 않았으면 null. */
+/** 기업이 적은 정보 하나. label은 '무게', value는 '1,200g'처럼 그대로 보일 말이다. */
+export type Fact = { label: string; value: string };
+
+/** 상품 상세. */
 export type ProductDetail = Omit<ProductSummary, "broadcastId"> & {
-  material: string | null;
-  care: string | null;
-  sizeGuide: string | null;
+  /** 대표 사진(imageUrl) 다음에 보일 순서대로다. */
+  extraImageUrls: string[];
+  /**
+   * 이름 곁에 보일 원산지. 원산지를 알려야 하는 먹거리가 아니면 null이다. label은 원산지를 적은 칸의 이름이고,
+   * 원재료마다 달라 그 칸이 어디인지만 알리면 value가 null이다.
+   */
+  origin: { label: string; value: string | null } | null;
+  /** 기업이 적은 설명. 적지 않았으면 null. */
+  description: string | null;
+  /** 파는 색과 크기, 소재처럼 손님이 고르기 전에 찾는 것. 적지 않은 것은 빠진다. */
+  features: Fact[];
+  /** 그 밖에 법으로 알려야 하는 것. */
+  notices: Fact[];
   /** 이 상품이 나오는 방송 중인 방송. */
   broadcasts: { id: number; title: string; hostNickname: string }[];
   /** 나누지 않고 팔면 하나뿐이다. */

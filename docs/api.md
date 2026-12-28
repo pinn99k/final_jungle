@@ -323,14 +323,21 @@
 - 성공: 200
 ```json
 {
-  "id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "companyNickname": "겨울옷집", "soldOut": false,
-  "material": "겉감 나일론", "care": "찬물 손세탁", "sizeGuide": null,
-  "options": [{"id": 2, "color": "아이보리", "size": "M", "stock": 5}],
-  "broadcasts": [{"id": 1, "title": "겨울 방송", "hostNickname": "수아"}]
+  "id": 2, "name": "설향 딸기 500g", "imageUrl": "...", "extraImageUrls": ["..."], "price": 12900,
+  "companyNickname": "딸기밭", "soldOut": false,
+  "origin": {"label": "원산지", "value": "국산(충남 논산)"},
+  "description": "아침에 따서 그날 보내요.",
+  "features": [{"label": "품종", "value": "설향"}, {"label": "담긴 양", "value": "500g"}],
+  "notices": [{"label": "원산지", "value": "국산(충남 논산)"}, {"label": "수입 신고", "value": "수입품이 아니에요"}],
+  "options": [{"id": 2, "color": null, "size": null, "stock": 5}],
+  "broadcasts": [{"id": 1, "title": "딸기 방송", "hostNickname": "수아"}]
 }
 ```
+- `extraImageUrls`는 대표 사진(`imageUrl`) 다음에 보일 사진이고 최대 아홉 장이다
+- `features`는 파는 색과 크기, 소재, 치수처럼 손님이 고르기 전에 찾는 것이고, `notices`는 그 밖에 법으로 알려야 하는 것이다. 이름과 값이 그대로 보일 말로 온다. 올릴 때 물은 순서대로이고, 적지 않은 것은 빠진다. 질문표가 바뀌어 지금은 묻지 않는 것도 적은 대로 `features`의 끝에 온다
+- `origin`은 이름 곁에 보일 원산지다. 농수축산물은 `value`에 원산지가 온다. 가공식품과 건강기능식품은 원재료마다 달라 `value`가 `null`이고, 어느 칸에 적었는지만 `label`로 알려 준다. 그 밖의 상품이면 `origin`이 `null`이다
+- `description`은 기업이 적지 않았으면 `null`이다
 - `options`는 고를 수 있는 색과 크기의 조합이고, 담거나 살 때 `id`를 보낸다. 나누지 않고 파는 상품은 `color`와 `size`가 `null`인 하나뿐이다
-- `material`, `care`, `sizeGuide`는 기업이 적지 않았으면 `null`이다
 - `broadcasts`는 이 상품이 나오는 방송 중인 방송이고, 최근에 켠 것이 앞에 온다. 없으면 빈 목록이다. 예정된 방송과 끝난 방송은 오지 않는다
 - 실패: 400 `id`가 숫자가 아닐 때, 404 `NOT_FOUND` 없는 상품
 
