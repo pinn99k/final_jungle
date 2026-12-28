@@ -50,6 +50,24 @@ class ProductFormsTest {
         assertThat(form("과일").sizes()).isNull();
     }
 
+    @Test
+    @DisplayName("T-213-8 원산지를 묻는 종류는 모두 상품 화면의 이름 곁에 보일 자리가 정해져 있다")
+    void knowsWhereOriginIs() {
+        assertThat(forms.byKind().values())
+                .allSatisfy(form -> {
+                    List<String> asked = form.notices().stream().map(ProductQuestion::key).toList();
+                    if (asked.contains("origin")) {
+                        assertThat(form.originIn()).as(form.name()).isEqualTo("origin");
+                    }
+                    if (form.originIn() != null) {
+                        assertThat(asked).as(form.name()).contains(form.originIn());
+                    }
+                });
+        assertThat(form("라면").originIn()).isEqualTo("ingredients");
+        assertThat(form("홍삼").originIn()).isEqualTo("ingredients");
+        assertThat(form("립스틱").originIn()).isNull();
+    }
+
     private ProductForm form(String kind) {
         return forms.byKind().get(kind);
     }

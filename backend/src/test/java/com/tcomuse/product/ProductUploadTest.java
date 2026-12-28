@@ -295,6 +295,91 @@ class ProductUploadTest {
     }
 
     @Test
+    @DisplayName("T-213-8 올린 사진, 설명, 정보가 묻던 순서대로 상품 화면에 보인다")
+    void showsWhatWasWritten() {
+        Map<String, Object> details = padding();
+        details.put("weight", Map.of("value", 1200, "unit", "g"));
+        details.put("fit", "오버핏");
+        Map<String, Object> product = product();
+        product.put("kindId", kind("패딩"));
+        product.put("details", details);
+        product.put(
+                "options",
+                List.of(option("차콜", "M", 3), option("크림", "M", 0), option("차콜", "L", 1)));
+        product.put("description", "등판이 얇아요.\n코트 안에도 입어요.");
+        Answer added = upload(company, product, List.of(photo(10), photo(20), photo(30)));
+
+        JsonNode shown = detail(added);
+
+        assertThat(shown.path("imageUrl")).isEqualTo(added.data().path("imageUrl"));
+        assertThat(shown.path("extraImageUrls"))
+                .hasSize(2)
+                .extracting(url -> image(url.asText()).body().length)
+                .containsExactly(20, 30);
+        assertThat(shown.path("description").asText()).isEqualTo("등판이 얇아요.\n코트 안에도 입어요.");
+        assertThat(shown.path("origin").isNull()).isTrue();
+        assertThat(facts(shown, "features"))
+                .containsExactly(
+                        "색상: 차콜, 크림",
+                        "파는 크기: M, L",
+                        "핏: 오버핏",
+                        "무게: 1,200g",
+                        "소재: 겉감 나일론 100%",
+                        "충전재: 오리 솜털 80%, 깃털 20%",
+                        "치수: M 가슴둘레 101cm");
+        assertThat(facts(shown, "notices"))
+                .containsExactly(
+                        "기능성 시험 성적서: 기능성 상품이 아니에요",
+                        "제조자: 포근공장",
+                        "제조국: 베트남",
+                        "세탁 방법과 주의할 점: 찬물에 손세탁",
+                        "제조연월: 2026년 9월",
+                        "품질보증 기준: 소비자분쟁해결기준",
+                        "A/S 책임자와 전화번호: 02-000-0000");
+    }
+
+    @Test
+    @DisplayName("T-213-8 먹거리는 이름 곁에 보일 원산지가 함께 오고, 원재료마다 다르면 적은 칸을 알려 준다")
+    void tellsOriginOfFood() {
+        Map<String, Object> fruit = answerAll(kind("과일"));
+        fruit.put("origin", "국산(충남 논산)");
+        fruit.put("weight", Map.of("value", 0.5, "unit", "kg"));
+        JsonNode strawberry = detail(uploadOf(kind("과일"), fruit));
+        assertThat(strawberry.path("origin").path("value").asText()).isEqualTo("국산(충남 논산)");
+        assertThat(facts(strawberry, "notices")).contains("원산지: 국산(충남 논산)");
+        assertThat(facts(strawberry, "features")).containsExactly("담긴 양: 0.5kg");
+
+        JsonNode ramen = detail(uploadOf(kind("라면"), answerAll(kind("라면"))));
+        assertThat(ramen.path("origin").path("value").isNull()).isTrue();
+        assertThat(ramen.path("origin").path("label").asText()).isEqualTo("원재료명과 함량");
+
+        JsonNode lipstick = detail(uploadOf(kind("립스틱"), answerAll(kind("립스틱"))));
+        assertThat(facts(lipstick, "notices")).anyMatch(fact -> fact.startsWith("모든 성분: "));
+        assertThat(lipstick.path("origin").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-213-8 올린 뒤에 묻지 않게 된 정보도 상품 화면에 남는다")
+    void keepsAnswersNoLongerAsked() {
+        Answer added = upload(company, product(), PHOTO);
+        jdbc.sql(
+                        """
+                        UPDATE products SET kind_id = :kind, care = '물에 닿지 않게',
+                               details = '{"scent": "무향", "certification": "해당 없음", "gone": "?"}'
+                        WHERE company_id = :company
+                        """)
+                .param("kind", kind("이어폰"))
+                .param("company", companyId)
+                .update();
+
+        JsonNode shown = detail(added);
+
+        assertThat(facts(shown, "notices")).containsExactly("KC 인증번호: 인증 대상이 아니에요");
+        assertThat(facts(shown, "features"))
+                .containsExactlyInAnyOrder("소재: 오리털", "관리 방법: 물에 닿지 않게", "향: 무향");
+    }
+
+    @Test
     @DisplayName("T-213-3 법으로 알려야 하는 것이 하나라도 비면 올라가지 않고, 무엇이 비었는지 알려 준다")
     void requiresNotices() {
         for (String key : padding().keySet()) {
@@ -533,11 +618,50 @@ class ProductUploadTest {
                 .toList();
     }
 
+    /** 이 종류에 꼭 적을 것을 모두 채운 답. */
+    private Map<String, Object> answerAll(long kindId) {
+        Map<String, Object> answers = new HashMap<>();
+        company.get("/api/products/form?kindId=" + kindId)
+                .data()
+                .path("notices")
+                .forEach(question -> answers.put(question.path("key").asText(), answer(question)));
+        return answers;
+    }
+
+    private static Object answer(JsonNode question) {
+        if (!question.path("none").isNull()) {
+            return "해당 없음";
+        }
+        return switch (question.path("type").asText()) {
+            case "NUMBER" -> Map.of("value", 1, "unit", question.at("/units/0").asText());
+            case "CHOICE" -> question.at("/options/0").asText();
+            default -> "적은 글";
+        };
+    }
+
     private boolean inDictionary(String word) {
         return jdbc.sql("SELECT EXISTS (SELECT 1 FROM search_words WHERE word = :word)")
                 .param("word", word)
                 .query(Boolean.class)
                 .single();
+    }
+
+    private JsonNode detail(Answer added) {
+        return Browser.visit(port).get("/api/products/" + added.data().path("id").asLong()).data();
+    }
+
+    private static List<String> facts(JsonNode shown, String table) {
+        return shown.path(table)
+                .valueStream()
+                .map(fact -> fact.path("label").asText() + ": " + fact.path("value").asText())
+                .toList();
+    }
+
+    private Answer uploadOf(long kindId, Map<String, Object> details) {
+        Map<String, Object> product = product();
+        product.put("kindId", kindId);
+        product.put("details", details);
+        return upload(company, product, PHOTO);
     }
 
     private static void assertRejected(Answer answer, String what) {
