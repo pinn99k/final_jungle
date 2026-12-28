@@ -117,7 +117,7 @@ class SpeechTest {
 
     /** 진짜 목록으로 방송이 어떻게 되는지까지 본다. 시험 방송에서 잘못 끝난 문장은 남기지 않아서 같은 꼴로 지었다. */
     @Test
-    @DisplayName("T-176 판매 말이 붙어 적혀도 방송은 이어지고, 붙어 적힌 욕설이면 끝난다")
+    @DisplayName("T-176 헷갈리는 판매 말에는 방송이 이어지고, 붙어 적힌 욕설이면 끝난다")
     void joinedSalesWordsKeepBroadcast() throws Exception {
         String ticket = ticket();
         for (String said :
@@ -130,7 +130,13 @@ class SpeechTest {
                     "지민 씨발볼이 넓으시죠",
                     "이 두 병신거예요",
                     "지민 씨발이라 편해 보여요",
-                    "개새끼는 사료를 따로 먹여요"
+                    "개새끼는 사료를 따로 먹여요",
+                    "아, 씨 팔 때는 열 알씩 포장해요",
+                    // 두 줄로 나뉘어 온 것
+                    "아, 씨",
+                    "팔 때는 열 알씩 포장해요",
+                    "아, 씨 팔",
+                    "때는 열 알씩 포장해요"
                 }) {
             assertThat(say(ticket, UUID.randomUUID(), said)).isEqualTo(200);
             assertThat(status()).as(said).isEqualTo("LIVE");

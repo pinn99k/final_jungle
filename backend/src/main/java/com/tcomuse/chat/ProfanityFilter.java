@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -40,7 +39,6 @@ public class ProfanityFilter {
     private static final Pattern NUMBER_FIRST = Pattern.compile("\\P{L}*\\d");
     private static final Pattern ONLY_LEADS = Pattern.compile("[ㄱ-ㅎ]+");
     private static final Pattern NOT_LETTERS = Pattern.compile("[^\\p{L}]+");
-    private static final Set<String> SIGHS = Set.of("아", "야");
     private static final Pattern ATTACHED = Pattern.compile("^[아야이]");
 
     // 한글의 첫소리, 가운뎃소리, 끝소리를 유니코드 순서대로 적었다. 줄마다 낱자, 영문 자판의 글쇠, 소리 나는 대로 쓰는 영문이다.
@@ -134,37 +132,14 @@ public class ProfanityFilter {
     /**
      * 받아쓴 말에서 처음 걸린 말. 글에 적힌 모양이 아니라 목록에 적힌 모양이다.
      *
-     * <p>받아쓰기는 맞춤법대로 띄어 적어서 채팅처럼 한 글자 말을 모두 이으면 "두 병 신 제품"도 걸린다. 그래서 "아"나 "야" 바로 뒤에서만 잇는다. 대신 앞말에
-     * 붙여 적은 "아", "야", "이"는 떼고도 본다. "꽃병 신상품"을 붙여 적기도 해서, 걸린 말 뒤에 목록의 {@code endings}에 없는 말이 붙어 있으면
-     * 넘어간다.
+     * <p>채팅과 달리 한 글자씩 띄어 적힌 말은 잇지 않는다. 받아쓰기는 맞춤법대로 띄어 적어서 "아, 씨 팔 때는"도 걸린다. 대신 앞말에 붙여 적은 "아", "야",
+     * "이"는 떼고도 본다. "꽃병 신상품"을 붙여 적기도 해서, 걸린 말 뒤에 목록의 {@code endings}에 없는 말이 붙어 있으면 넘어간다.
      */
     public Optional<String> findSpoken(String text) {
-        List<String> words = words(joined.matcher(text).replaceAll(" "));
-        for (int i = 0; i < words.size(); i++) {
-            String word = words.get(i);
-            Optional<String> found =
-                    word.length() == 1
-                            ? findSpelledOut(words, i)
-                            : findIn(word)
-                                    .or(() -> findIn(ATTACHED.matcher(word).replaceFirst("")));
-            if (found.isPresent()) {
-                return found;
-            }
-        }
-        return Optional.empty();
-    }
-
-    /** "아 두 병 신 제품"이 걸리지 않게, 이은 글자가 목록의 말로 시작할 때만 찾은 것으로 본다. */
-    private Optional<String> findSpelledOut(List<String> words, int from) {
-        if (from == 0 || !SIGHS.contains(words.get(from - 1))) {
-            return Optional.empty();
-        }
-        String letters =
-                words.stream()
-                        .skip(from)
-                        .takeWhile(word -> word.length() == 1)
-                        .collect(Collectors.joining());
-        return findIn(letters).filter(letters::startsWith);
+        return words(joined.matcher(text).replaceAll(" ")).stream()
+                .flatMap(word -> Stream.of(word, ATTACHED.matcher(word).replaceFirst("")))
+                .flatMap(word -> findIn(word).stream())
+                .findFirst();
     }
 
     private Optional<String> findIn(String word) {

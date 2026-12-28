@@ -70,7 +70,7 @@ class ProfanityEndTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {SAID, "뿡빵.", "아 뿡 빵", "야뿡빵", "앗뿡빵 뿡빵", "뿡빵역 앞에서 뿡빵"})
+    @ValueSource(strings = {SAID, "뿡빵.", "야뿡빵", "앗뿡빵 뿡빵", "뿡빵역 앞에서 뿡빵"})
     @DisplayName("T-170 목록의 말을 하면 방송이 끝나고, 보던 사람에게 한 번 알리고, 영상도 끊긴다")
     void ends(String said) throws Exception {
         long id = live();
@@ -111,48 +111,16 @@ class ProfanityEndTest {
     }
 
     @Test
-    @DisplayName("T-171 두 줄에 나뉘어 온 욕설로도 끝난다")
-    void endsAcrossLines() {
+    @DisplayName("T-171 한 글자씩 띄어 적힌 욕설로는 한 줄이든 두 줄이든 끝나지 않는다")
+    void spelledOutWordDoesNotEnd() {
         long id = live();
         String ticket = ticket(id);
-        assertThat(say(ticket, "이거 뭐야. 아 뿡").status()).isEqualTo(200);
-        assertThat(status(id)).isEqualTo("LIVE");
-
-        assertThat(say(ticket, "빵 다음 상품이에요").status()).isEqualTo(200);
-
-        assertThat(status(id)).isEqualTo("ENDED");
-        assertThat(incidents(id)).hasSize(1).first().asString().startsWith(WORD);
-    }
-
-    @Test
-    @DisplayName("T-171 바로 앞줄이 아니거나 연결이 바뀌었으면 잇지 않는다")
-    void joinsOnlyPreviousLine() {
-        long id = live();
-        String ticket = ticket(id);
-        say(ticket, "이거 뭐야. 아 뿡");
-        say(ticket, "다음 상품이에요");
-        say(ticket, "빵 드세요");
-        assertStillLive(id);
-
-        say(ticket, "이거 뭐야. 아 뿡");
-        String next = ticket(id);
-        say(next, "빵 드세요");
-        assertStillLive(id);
-    }
-
-    @Test
-    @DisplayName("T-171 다시 온 같은 줄은 자기 뒤에 잇지 않는다")
-    void doesNotJoinResentLine() {
-        long id = live();
-        String ticket = ticket(id);
-        UUID line = UUID.randomUUID();
-        // 같은 줄이 새 줄로 두 번 오면 "아 뿡 빵"이 되어 끝난다.
-        for (int i = 0; i < 2; i++) {
-            assertThat(say(ticket, line, Instant.now(), "빵 좋아하세요 아 뿡").status()).isEqualTo(200);
+        for (String said : List.of("이거 뭐야. 아 뿡 빵", "아 뿡", "빵 다음 상품이에요", "아", "뿡 빵")) {
+            assertThat(say(ticket, said).status()).isEqualTo(200);
         }
         assertStillLive(id);
 
-        say(ticket, "빵 좋아하세요 아 뿡");
+        say(ticket, SAID);
         assertThat(status(id)).isEqualTo("ENDED");
     }
 

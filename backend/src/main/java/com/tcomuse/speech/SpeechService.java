@@ -39,13 +39,13 @@ class SpeechService {
         }
     }
 
-    /** 두 줄에 걸친 욕설을 찾으려고 잠깐 두는 앞줄. */
+    /** 두 줄로 나뉜 판매 말을 앞말까지 보고 가리려고 잠깐 두는 앞줄. */
     private record Tail(String ticket, UUID lineId, String text) {}
 
     // 방송이 어떻게 끝나든 앞줄이 남지 않게 지운다. 다음 줄을 다시 보내는 동안(약 16초)에는 남아 있어야 한다.
     private static final Executor LATER = CompletableFuture.delayedExecutor(20, TimeUnit.SECONDS);
 
-    // 방송 번호로 찾는다. 메모리에만 있어 서버를 다시 켜는 사이에 걸친 욕설은 놓친다. 서버를 늘리면 Valkey로 옮긴다.
+    // 방송 번호로 찾는다. 메모리에만 있어 서버를 다시 켜면 사라진다. 서버를 늘리면 Valkey로 옮긴다.
     private final Map<Long, Tail> tails = new ConcurrentHashMap<>();
 
     private final BroadcastRepository broadcasts;

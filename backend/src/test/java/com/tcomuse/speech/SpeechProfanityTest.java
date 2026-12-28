@@ -101,6 +101,11 @@ class SpeechProfanityTest {
                 "여기가 유행의 시발점이네요",
                 "삼 개 새 상품으로 드려요",
                 "아 새 병 신 상품이에요",
+                "아, 씨 팔 때는 열 알씩 포장해요",
+                "아, 병 신 디자인 나왔어요",
+                "아 병 신 거 있어요",
+                "아 엠 창 넓은 거요",
+                "야 시 발 모양 조형물 봐요",
                 "보온병신상품",
                 "꽃병신제품",
                 "한병신청하실 분",
@@ -250,19 +255,16 @@ class SpeechProfanityTest {
 
     @ParameterizedTest(name = "T-171 한 글자씩 띄어 적힌 말이다: {0}")
     @MethodSource("words")
-    void findsSpelledOutWordAfterSigh(String word) {
+    void ignoresSpelledOutWord(String word) {
         String letters = String.join(" ", word.split(""));
-        assertThat(profanity.find("", "이거 진짜 " + letters)).as("아, 야가 없다").isEmpty();
-        assertThat(profanity.find("", letters)).as("줄의 맨 앞이다").isEmpty();
-        for (String sigh : List.of("아 ", "야 ", "아, ")) {
-            String said = "이거 " + sigh + letters + " 다음 상품이에요";
-            assertThat(profanity.find("", said)).as(said).isPresent();
-            for (int i = said.indexOf(sigh) + sigh.length() - 1;
-                    i < said.indexOf(" 다음");
-                    i = said.indexOf(' ', i + 1)) {
-                assertThat(profanity.find(said.substring(0, i), said.substring(i + 1)))
-                        .as(said.substring(0, i) + " / " + said.substring(i + 1))
-                        .isPresent();
+        for (String lead : List.of("", "아 ", "야 ", "아, ", "이거 진짜 ")) {
+            for (String said : List.of(lead + letters, lead + letters + " 다음 상품이에요")) {
+                assertThat(profanity.find("", said)).as(said).isEmpty();
+                for (int i = said.indexOf(' '); i >= 0; i = said.indexOf(' ', i + 1)) {
+                    String before = said.substring(0, i);
+                    String after = said.substring(i + 1);
+                    assertThat(profanity.find(before, after)).as(before + " / " + after).isEmpty();
+                }
             }
         }
     }
