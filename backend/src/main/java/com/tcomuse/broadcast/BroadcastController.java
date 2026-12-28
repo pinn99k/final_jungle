@@ -24,6 +24,7 @@ class BroadcastController {
     private final BroadcastVideoService videoService;
     private final BookingService bookingService;
     private final BroadcastReportService reports;
+    private final BroadcastComparisonService comparisons;
     private final ViewingService viewing;
 
     BroadcastController(
@@ -32,12 +33,14 @@ class BroadcastController {
             BroadcastVideoService videoService,
             BookingService bookingService,
             BroadcastReportService reports,
+            BroadcastComparisonService comparisons,
             ViewingService viewing) {
         this.service = service;
         this.hostService = hostService;
         this.videoService = videoService;
         this.bookingService = bookingService;
         this.reports = reports;
+        this.comparisons = comparisons;
         this.viewing = viewing;
     }
 
@@ -105,6 +108,11 @@ class BroadcastController {
     ApiResponse<Void> signal(@PathVariable long id, @Valid @RequestBody Signal signal) {
         viewing.signal(id, signal.visitorId(), signal.playbackId(), signal.watching());
         return ApiResponse.ok();
+    }
+
+    @GetMapping("/comparison")
+    ApiResponse<BroadcastComparisonService.Comparison> compare(CurrentMember me) {
+        return ApiResponse.ok(comparisons.get(me));
     }
 
     @GetMapping("/{id}/report")

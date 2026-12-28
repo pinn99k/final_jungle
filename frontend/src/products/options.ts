@@ -45,7 +45,10 @@ export function combosOf(form: ProductForm | undefined, draft: OptionDraft) {
   });
 }
 
-/** 색이나 크기를 바꿔 고른다. 앞뒤로 조합이 하나뿐이면 적은 재고를 옮긴다. 재고를 적은 뒤에 색을 골라도 남는다. */
+/**
+ * 색이나 크기를 바꿔 고른다. 앞뒤로 조합이 하나뿐이면 적은 재고를 옮긴다. 재고를 적은 뒤에 색을 골라도 남는다.
+ * 새로 고른 색이나 크기에 전에 적은 수가 있으면 그 수를 쓴다. 옮기면 다른 색의 재고가 된다.
+ */
 export function choose(
   form: ProductForm | undefined,
   draft: OptionDraft,
@@ -55,8 +58,13 @@ export function choose(
   const [before, ...others] = combosOf(form, draft);
   const [after, ...more] = combosOf(form, next);
   if (others.length || more.length) return next;
-  return { ...next, stocks: { ...next.stocks, [after.key]: before.stock } };
+  const added = divisionsOf(after) > divisionsOf(before);
+  const stock = (added && after.stock) || before.stock;
+  return { ...next, stocks: { ...next.stocks, [after.key]: stock } };
 }
+
+const divisionsOf = (combo: { color: string | null; size: string | null }) =>
+  [combo.color, combo.size].filter((part) => part !== null).length;
 
 /** 재고를 비운 조합은 팔지 않는 것이라 보내지 않는다. */
 export const toOptions = (form: ProductForm, draft: OptionDraft) =>

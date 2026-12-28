@@ -476,19 +476,21 @@ class ProductSearchQuery {
                             : "COALESCE(p.details->'capacity'->>'ml', p.details->'weight'->>'ml')::numeric";
             List<String> range = new ArrayList<>();
             if (amount.min() != null) {
-                range.add(written + " >= :minAmount");
-                params.put("minAmount", amount.min());
+                range.add(written + (amount.min().itself() ? " >= " : " > ") + ":minAmount");
+                params.put("minAmount", amount.min().value());
             }
             if (amount.max() != null) {
-                range.add(written + " <= :maxAmount");
-                params.put("maxAmount", amount.max());
+                range.add(written + (amount.max().itself() ? " <= " : " < ") + ":maxAmount");
+                params.put("maxAmount", amount.max().value());
             }
             String fits = String.join(" AND ", range);
             if (!amount.isExact()) {
                 return "(" + fits + ")";
             }
             params.put("amountWords", amount.asWords());
-            return "(" + fits + " OR p.name_words && ARRAY[:amountWords]::text[])";
+            // "500g 두 팩"이라고 이름을 짓고 무게를 1kg이라고 적었으면 1kg이다.
+            return "(%s OR (%s IS NULL AND p.name_words && ARRAY[:amountWords]::text[]))"
+                    .formatted(fits, written);
         }
 
         /** 기업이 상품 정보에 이렇게 답했다. */

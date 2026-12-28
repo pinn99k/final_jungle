@@ -20,7 +20,7 @@ record Price(Integer min, Integer max) {
             "(?:(?<!\\s)대(?!형|용량|게|야|걸레|자리|접(?!시))|(?<=\\s)대(?=\\s|$|로|의))";
 
     static final String LIMIT =
-            "이하|아래|미만|까지|밑(?!반찬|창|단)|안쪽|이내|안에서"
+            "이하|아래|미만|초과|까지|밑(?!반찬|창|단)|안쪽|이내|안에서"
                     + "|(?:[도이은]\\s*)?안\\s*(?:넘(?:는|게|고)?|[되돼](?:는|게|고))"
                     + "|넘지\\s*않(?:는|게|고)?|이상|넘(?:는|게|고|으면)?|부터|에서";
 
@@ -100,7 +100,7 @@ record Price(Integer min, Integer max) {
                             if (bare[0] != null
                                     && bare[0] < won
                                     && range[1] != null
-                                    && range[1] >= won) {
+                                    && range[1] >= won - 1) {
                                 range[0] = bare[0];
                             }
                             bare[0] = found.group("range") == null ? won : null;
@@ -171,7 +171,9 @@ record Price(Integer min, Integer max) {
             return;
         }
         if (!kind.isEmpty()) {
-            range[isFrom(kind, not) ? 0 : 1] = won;
+            Limit limit = Limit.read(kind, not);
+            int nearest = limit.itself() ? won : limit.above() ? won + 1 : won - 1;
+            range[limit.above() ? 0 : 1] = nearest;
         } else if (range[0] != null) {
             range[1] = won;
         } else {
@@ -182,18 +184,24 @@ record Price(Integer min, Integer max) {
     }
 
     /**
-     * 적은 수부터 위쪽을 말하는지. 아니면 그 수까지다.
+     * 적은 수에서 어느 쪽을 찾는지.
      *
-     * @param limit {@link #LIMIT}에 걸린 말
-     * @param not {@link #NOT}이 뒤에 붙었는지
+     * @param above 위쪽인지. 아니면 아래쪽이다
+     * @param itself 적은 수도 드는지. "10만원 이하"에는 10만원이 들고 "10만원 미만"에는 들지 않는다
      */
-    static boolean isFrom(String limit, boolean not) {
-        String word = limit.replaceAll("\\s", "");
-        boolean above =
-                word.equals("이상")
-                        || word.equals("부터")
-                        || word.equals("에서")
-                        || (word.startsWith("넘") && !word.startsWith("넘지"));
-        return above != not;
+    record Limit(boolean above, boolean itself) {
+
+        /**
+         * @param written {@link #LIMIT}에 걸린 말
+         * @param not {@link #NOT}이 뒤에 붙었는지. "10만원 이상 말고"는 10만원 미만이다
+         */
+        static Limit read(String written, boolean not) {
+            String word = written.replaceAll("\\s", "");
+            boolean over = word.equals("초과") || (word.startsWith("넘") && !word.startsWith("넘지"));
+            boolean under = word.equals("미만") || word.contains("안되") || word.contains("안돼");
+            boolean above = over || word.equals("이상") || word.equals("부터") || word.equals("에서");
+            boolean itself = !over && !under;
+            return new Limit(above != not, itself != not);
+        }
     }
 }

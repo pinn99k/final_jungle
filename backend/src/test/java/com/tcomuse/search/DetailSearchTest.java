@@ -376,13 +376,19 @@ class DetailSearchTest {
         Product big = answered(product("돼지고기"), weight("5", "kg", 5000));
         Product named = named(product("돼지고기"), "맛있는 돼지고기 500g");
         Product unknown = product("돼지고기");
+        Product twoPacks =
+                answered(named(product("돼지고기"), "돼지고기 500g 두 팩"), weight("1", "kg", 1000));
 
         JsonNode found = search("500g 돼지고기");
         assertThat(found.path("match").asText()).isEqualTo("EXACT");
         assertThat(ids(found)).containsExactly(named.id(), grams.id(), half.id());
         assertThat(found.at("/products/0/reason").asText()).isEqualTo("돼지고기예요. 무게도 맞아요.");
         assertThat(ids(search("0.5kg 돼지고기"))).containsExactly(named.id(), grams.id(), half.id());
-        assertThat(ids(search("1kg 이하 돼지고기"))).containsExactly(grams.id(), half.id());
+        assertThat(ids(search("1kg 돼지고기"))).containsExactly(twoPacks.id());
+        assertThat(ids(search("1kg 이하 돼지고기")))
+                .containsExactly(twoPacks.id(), grams.id(), half.id());
+        assertThat(ids(search("1kg 미만 돼지고기"))).containsExactly(grams.id(), half.id());
+        assertThat(ids(search("1kg 이상 돼지고기"))).containsExactly(twoPacks.id(), big.id());
         assertThat(ids(search("1kg 넘는 돼지고기"))).containsExactly(big.id());
         assertThat(ids(search("돼지고기"))).contains(unknown.id());
 

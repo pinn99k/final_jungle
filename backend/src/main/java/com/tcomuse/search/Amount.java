@@ -14,7 +14,14 @@ import java.util.stream.Stream;
  *
  * @param unit 무게는 g, 부피는 ml로 맞춘다. 상품 정보에도 이 단위의 값이 함께 저장되어 있다
  */
-record Amount(String unit, BigDecimal min, BigDecimal max) {
+record Amount(String unit, Edge min, Edge max) {
+
+    /**
+     * 범위의 끝.
+     *
+     * @param itself 이 값도 드는지. "1kg 이하"에는 1kg이 들고 "1kg 미만"에는 들지 않는다
+     */
+    record Edge(BigDecimal value, boolean itself) {}
 
     private static final Map<String, String> UNITS =
             Map.ofEntries(
@@ -83,11 +90,12 @@ record Amount(String unit, BigDecimal min, BigDecimal max) {
         }
         String limit = written.group("range");
         if (limit == null) {
-            return new Amount(unit, value, value);
+            Edge exactly = new Edge(value, true);
+            return new Amount(unit, exactly, exactly);
         }
-        return Price.isFrom(limit, written.group("not") != null)
-                ? new Amount(unit, value, null)
-                : new Amount(unit, null, value);
+        Price.Limit found = Price.Limit.read(limit, written.group("not") != null);
+        Edge edge = new Edge(value, found.itself());
+        return found.above() ? new Amount(unit, edge, null) : new Amount(unit, null, edge);
     }
 
     /** "500g~1kg"와 "500g 이상 1kg 이하"는 사이를 찾는 말이다. */
@@ -97,13 +105,14 @@ record Amount(String unit, BigDecimal min, BigDecimal max) {
 
     @JsonIgnore
     boolean isExact() {
-        return min != null && max != null && min.compareTo(max) == 0;
+        return min != null && min.equals(max);
     }
 
     /** 상품 이름에 이 양을 적는 여러 모양. 상품 정보에 적지 않은 상품은 이름으로 찾는다. */
     List<String> asWords() {
         String bigger = unit.equals("g") ? "kg" : "l";
-        return Stream.of(plain(min) + unit, plain(min.movePointLeft(3)) + bigger).toList();
+        return Stream.of(plain(min.value) + unit, plain(min.value.movePointLeft(3)) + bigger)
+                .toList();
     }
 
     private static String plain(BigDecimal number) {
