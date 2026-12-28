@@ -4,7 +4,12 @@ import { LiveStage, ROW, WALL } from "./LiveStage";
 import { useLiveBroadcasts } from "./useLiveBroadcasts";
 
 /** 첫 화면 맨 위의 방송 자리. 화면 폭을 다 쓰는 어두운 띠다. */
-export function LiveBroadcasts() {
+export function LiveBroadcasts({
+  still = false,
+}: {
+  /** 영상을 틀지 않고 사진만 보인다. */
+  still?: boolean;
+}) {
   const { data: broadcasts, error, refetch } = useLiveBroadcasts();
 
   return (
@@ -17,7 +22,11 @@ export function LiveBroadcasts() {
           방송 중
         </h2>
         {broadcasts && broadcasts.length > 0 ? (
-          <LiveStage broadcasts={broadcasts} outdated={error !== null} />
+          <LiveStage
+            broadcasts={broadcasts}
+            outdated={error !== null}
+            still={still}
+          />
         ) : broadcasts ? (
           <Empty>
             <Notice>

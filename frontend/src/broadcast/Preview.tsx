@@ -1,9 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { PlayIcon } from "../ui/icons";
 import { LivePlayer } from "./LivePlayer";
-
-/** 보는 사람마다 영상 요금이 나가므로, 켜 두고 떠나도 이만큼만 튼다. */
-const PREVIEW_MS = 30_000;
+import { newTimeLeft, type TimeLeft } from "./timeLeft";
 
 /**
  * 들어가지 않은 방송을 소리 없이 잠깐 튼다. 다 틀거나 화면이 가려지면 마지막 장면을 그림으로
@@ -12,9 +10,12 @@ const PREVIEW_MS = 30_000;
 export function Preview({
   url,
   sound,
+  timeLeft,
   children,
 }: {
   url: string;
+  /** 없으면 나타날 때마다 처음부터 센다. */
+  timeLeft?: TimeLeft;
   /** 소리를 켜는 버튼을 둔다. 카드 전체가 링크인 곳에서는 쓰지 않는다. */
   sound?: boolean;
   /** 멈춘 장면 위에 놓을 것. */
@@ -22,7 +23,8 @@ export function Preview({
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const still = useRef<HTMLCanvasElement>(null);
-  const left = useRef(PREVIEW_MS);
+  const [own] = useState(newTimeLeft);
+  const left = timeLeft ?? own;
   const [muted, setMuted] = useState(true);
   const [state, setState] = useState<"none" | "playing" | "stopped">("none");
 
@@ -46,9 +48,10 @@ export function Preview({
     document.addEventListener("visibilitychange", sync);
     return () => {
       clearTimeout(timer);
+      if (since) left.current -= Date.now() - since;
       document.removeEventListener("visibilitychange", sync);
     };
-  }, []);
+  }, [left]);
 
   return (
     <>

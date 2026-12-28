@@ -16,6 +16,7 @@ import { FOCUS } from "../ui/parts";
 import { LiveCard } from "./LiveCard";
 import { PlayMark, Preview } from "./Preview";
 import { tileOf } from "./tile";
+import { newTimeLeft, type TimeLeft } from "./timeLeft";
 
 /** 작은 방송이 큰 방송의 옆에 놓이는 너비. Tailwind의 lg와 같다. */
 const WIDE = "(width >= 64rem)";
@@ -42,8 +43,11 @@ type Big = {
 export function LiveStage({
   broadcasts,
   outdated,
+  still,
 }: {
   broadcasts: LiveBroadcast[];
+  /** 영상을 틀지 않는다. 누르면 큰 자리에 띄우지 않고 바로 들어간다. */
+  still: boolean;
   /** 새로 읽지 못해 이미 끝난 방송이 있을 수 있다. */
   outdated: boolean;
 }) {
@@ -52,6 +56,13 @@ export function LiveStage({
     picked: false,
   });
   const isWide = useIsWide();
+  // 창 너비가 바뀌거나 자리를 옮겨 영상이 다시 나와도 30초를 처음부터 세지 않는다.
+  const [timesLeft] = useState(() => new Map<number, TimeLeft>());
+  const timeLeftOf = (id: number) => {
+    const timeLeft = timesLeft.get(id) ?? newTimeLeft();
+    timesLeft.set(id, timeLeft);
+    return timeLeft;
+  };
   const live = broadcasts.find(({ id }) => id === big.broadcast.id);
   // 보는 사이에 새 방송이 켜져도 큰 방송은 끝날 때까지 바꾸지 않는다. 직접 고른 것은 끝나도 두고 끝났다고 알린다.
   if (!live && !big.picked) {
@@ -64,8 +75,10 @@ export function LiveStage({
   /** 컴퓨터에서는 큰 자리에 띄우고, 큰 자리를 누르면 들어간다. 휴대폰에서는 바로 들어간다. */
   const pick = (event: MouseEvent, broadcast: LiveBroadcast) => {
     const newTab = event.ctrlKey || event.metaKey || event.shiftKey;
-    if (newTab || !isWide) return;
+    if (newTab || !isWide || still) return;
     event.preventDefault();
+    // 보겠다고 고른 방송은 처음부터 튼다.
+    timesLeft.set(broadcast.id, newTimeLeft());
     setBig({ broadcast, picked: true });
     // 아래 줄에서 골랐을 때 큰 자리가 화면 밖에 있을 수 있다.
     scrollTo({ top: 0 });
@@ -84,13 +97,16 @@ export function LiveStage({
           broadcast={live ?? big.broadcast}
           ended={!live}
           picked={big.picked}
+          playing={!still && live !== undefined}
+          timeLeft={timeLeftOf(big.broadcast.id)}
           beside={beside.length}
         />
         {beside.map((broadcast) => (
           <SmallTile
             key={broadcast.id}
             broadcast={broadcast}
-            playing={isWide}
+            playing={!still && isWide}
+            timeLeft={timeLeftOf(broadcast.id)}
             tall={beside.length === 1}
             onClick={(event) => pick(event, broadcast)}
           />
@@ -133,12 +149,16 @@ function BigTile({
   broadcast,
   ended,
   picked,
+  playing,
+  timeLeft,
   beside,
 }: {
   broadcast: LiveBroadcast;
   /** 골라서 보던 방송이 끝났다. 말없이 다른 방송으로 바꾸면 고른 것이 사라진 까닭을 모른다. */
   ended: boolean;
   picked: boolean;
+  playing: boolean;
+  timeLeft: TimeLeft;
   /** 옆에 놓인 방송의 수. */
   beside: number;
 }) {
@@ -154,7 +174,8 @@ function BigTile({
     <>
       <Screen
         broadcast={broadcast}
-        playing={!ended}
+        playing={playing}
+        timeLeft={timeLeft}
         className={
           alone
             ? "lg:w-2/3"
@@ -216,11 +237,13 @@ function BigTile({
 function SmallTile({
   broadcast,
   playing,
+  timeLeft,
   tall,
   onClick,
 }: {
   broadcast: LiveBroadcast;
   playing: boolean;
+  timeLeft: TimeLeft;
   /** 혼자 옆자리를 다 쓴다. */
   tall: boolean;
   onClick: (event: MouseEvent) => void;
@@ -235,6 +258,7 @@ function SmallTile({
       <Screen
         broadcast={broadcast}
         playing={playing}
+        timeLeft={timeLeft}
         className={tall ? "lg:min-h-0 lg:flex-1" : ""}
       >
         <Badges onAir />
@@ -258,11 +282,13 @@ function SmallTile({
 function Screen({
   broadcast: { id, product },
   playing,
+  timeLeft,
   className,
   children,
 }: {
   broadcast: LiveBroadcast;
   playing: boolean;
+  timeLeft: TimeLeft;
   className: string;
   /** 왼쪽 위에 놓을 표시. */
   children: ReactNode;
@@ -284,7 +310,7 @@ function Screen({
         />
       )}
       {playing && detail?.playbackUrl && (
-        <Preview url={detail.playbackUrl}>
+        <Preview url={detail.playbackUrl} timeLeft={timeLeft}>
           <PlayMark />
         </Preview>
       )}
