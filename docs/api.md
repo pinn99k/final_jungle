@@ -32,6 +32,7 @@
 | `GET /api/broadcasts/{id}/live-metrics` | 백엔드 | 4장 | 방송 진행 |
 | `GET /api/broadcasts/comparison` | 백엔드 | 4장 | 방송 성과 비교 |
 | `POST /api/broadcasts/{id}/entries` | 백엔드 | 4장 | 시청 시작·유지·퇴장 |
+| `POST /api/broadcasts/{id}/clicks` (초안) | 백엔드 | 4장 | 방송 화면의 상품 누름과 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면과 방송 진행 화면의 채팅 |
 | `GET`, `PUT`, `DELETE /api/broadcasts/{id}/like` | 백엔드 | 4장 | 방송 화면의 좋아요 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면, 로그아웃 버튼 |
@@ -76,6 +77,7 @@
 | 409 | `IDEMPOTENCY_KEY_REUSED` | 새 번호로 다시 보낸다 |
 | 503 | `VIDEO_UNAVAILABLE` | 영상을 준비하지 못했다고 알리고 다시 누르게 한다 |
 | 503 | `IMAGE_UNAVAILABLE` | 사진을 저장하지 못했다고 알리고 다시 누르게 한다 |
+| 503 | `CLICK_UNAVAILABLE` | 아무것도 하지 않는다. 손님에게 알리지 않는다 |
 | 500 | `INTERNAL_ERROR` | 잠시 뒤 다시 하라고 알린다 |
 
 한 기능에서만 나는 실패(품절 같은 것)는 그 주소의 '실패'에 적고, 만들 때 `ErrorCode`에 더한다.
@@ -214,6 +216,15 @@
 - 재생 시작과 유지에는 true, 퇴장에는 false를 보낸다. [결정 #201](adr.md)의 간격을 따른다. 실패해도 재생은 계속하고 다음 신호로 다시 시도한다
 - 성공: 200 `null`. 첫 입장은 같은 브라우저에서 한 번만 남는다
 - 실패: 400 필수 값이 없거나 잘못된 경우, 404 없는 방송, 409 `INVALID_STATE` 방송 중이 아닐 때
+
+### POST /api/broadcasts/{id}/clicks : 상품 누름과 장면 보기 남기기 (R-001) · 초안
+- 누가: 누구나
+- 보내는 것: `{"clickId":"<UUID>","visitorId":"<UUID>","type":"PRODUCT_CLICKED","productId":3}`. `clickId`는 누를 때마다 화면이 새로 만들고, `visitorId`는 시청 구간에 보내는 것과 같은 번호다. `type`은 `PRODUCT_CLICKED`나 `SCENE_VIEWED`다. 누른 시각은 보내지 않고 서버가 정한다
+- 언제: 무엇을 누름과 장면 보기로 세는지는 [결정 #278](adr.md#4-3-데이터와-주문)을 따른다. '주문 확인'과 '상품 정보'를 접는 것은 보내지 않는다. 화면은 답을 기다리지 않고, 실패해도 손님에게 알리지 않는다
+- 성공: 200 `null`. 받았다는 뜻이고, [`broadcast_clicks`](erd.md)에는 모아서 1초쯤 뒤에 한 줄이 는다
+- 두 번 보냈을 때: 같은 `clickId`면 200이고 줄은 늘지 않는다. 그래서 답을 못 받았으면 같은 번호로 다시 보낸다. 끝난 지 5분이 지난 뒤에 다시 보내면 409지만 처음 남은 줄은 그대로다
+- 실패: 400 필수 값이 없거나 모르는 `type`, 404 없는 방송이나 이 방송에 없는 상품, 409 `INVALID_STATE` 켜지 않았거나 끝난 지 5분이 지난 방송, 503 `CLICK_UNAVAILABLE` 저장을 기다리는 것이 5만 개까지 찼을 때
+- 리포트의 `timeline`에는 넣지 않는다. 리포트에 숫자로 넣는 모양은 그 화면을 만들 때 정한다
 
 ### POST /api/broadcasts/{id}/ingest : 영상 보낼 곳 받기 (R-702) · 됨
 - 누가: 이 방송을 진행하는 쇼호스트나 기업. 켜기 전과 방송 중에 부른다

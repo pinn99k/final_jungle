@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -97,6 +98,16 @@ class BroadcastProductStore {
                 .param("product", productId)
                 .query(Boolean.class)
                 .single();
+    }
+
+    /** 이 방송에 담은 상품의 번호. */
+    Set<Long> findIds(long broadcastId) {
+        return Set.copyOf(
+                jdbc.sql(
+                                "SELECT product_id FROM broadcast_products WHERE broadcast_id = :broadcast")
+                        .param("broadcast", broadcastId)
+                        .query(Long.class)
+                        .list());
     }
 
     /** 마지막으로 소개한 상품. 아직 소개한 상품이 없으면 비어 있다. */
