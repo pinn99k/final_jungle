@@ -6,7 +6,7 @@ import { useMember } from "../auth/member";
 import { HostControls } from "../studio/HostControls";
 import { LinkButton, Notice } from "../ui/parts";
 
-/** 진행하는 사람이 방송하면서 보는 화면. */
+/** 진행자와 방송을 맡긴 기업이 함께 보는 화면. */
 export function StudioBroadcastPage({ id }: { id: number }) {
   const member = useMember();
   const [openedAt] = useState(Date.now);
@@ -52,14 +52,16 @@ export function StudioBroadcastPage({ id }: { id: number }) {
       </Notice>
     );
   }
-  if (broadcast.hostId !== member.id) {
-    return <Notice>쇼호스트에게 맡긴 방송이라 쇼호스트만 켤 수 있어요.</Notice>;
+  const monitoring = broadcast.hostId !== member.id;
+  if (monitoring && member.role !== "COMPANY") {
+    return <Notice>맡은 방송이 아니에요.</Notice>;
   }
   return (
     <HostControls
       id={id}
       title={broadcast.title}
       initialStatus={broadcast.status}
+      monitoring={monitoring}
     />
   );
 }
