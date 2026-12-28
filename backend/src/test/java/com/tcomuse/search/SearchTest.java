@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.tcomuse.auth.Role;
 import com.tcomuse.broadcast.Broadcast;
+import com.tcomuse.search.Understood.ColorWords;
 import com.tcomuse.support.Browser;
 import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
@@ -99,6 +100,19 @@ class SearchTest {
         fixtures.liveBroadcast(Instant.now(), hooded);
         assertThat(search("후드 없는 조끼").path("live").isNull()).isTrue();
         assertThat(ids(search("후드 없는 조끼"))).doesNotContain(hooded.id());
+    }
+
+    @Test
+    @DisplayName("T-64 이름에 우유가 없다고 우유 없는 빵이라고 하지 않는다")
+    void doesNotPromiseAbsentFood() {
+        Product bread = named(fixtures.searchable("빵", null, 1_000, 1), "통밀 캄파뉴");
+        fixtures.liveBroadcast(Instant.now(), bread);
+
+        JsonNode found = search("우유 없는 빵");
+
+        assertThat(ids(found)).contains(bread.id());
+        assertThat(found.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(found.path("live").isNull()).isTrue();
     }
 
     @Test
@@ -209,6 +223,42 @@ class SearchTest {
     })
     void readsColorNames(String written, String colors) {
         assertThat(String.join(" ", vocabulary.colorsIn(List.of(written)))).isEqualTo(colors);
+    }
+
+    @Test
+    @DisplayName("T-281-1 저장할 때와 찾을 때 색 이름을 똑같이 읽는다")
+    void readsColorNamesTheSameWhenSearching() {
+        List<String> names =
+                jdbc.sql(
+                                """
+                                SELECT DISTINCT front || name FROM search_words
+                                CROSS JOIN LATERAL (VALUES (word), (regexp_replace(word, '색$', ''))) AS written (name)
+                                CROSS JOIN (VALUES (''), ('다크')) AS fronts (front)
+                                WHERE meaning = 'COLOR'
+                                """)
+                        .query(String.class)
+                        .list();
+        for (String color : vocabulary.choices().colors()) {
+            ColorWords read = vocabulary.colorWords(List.of(color));
+            List<String> found =
+                    jdbc.sql(
+                                    """
+                                    SELECT name FROM unnest(:names::text[]) AS name
+                                    WHERE name LIKE ANY (:words::text[]) AND NOT name LIKE ANY (:others::text[])
+                                    """)
+                            .param("names", names.toArray(String[]::new))
+                            .param("words", read.words().toArray(String[]::new))
+                            .param("others", read.others().toArray(String[]::new))
+                            .query(String.class)
+                            .list();
+            assertThat(found)
+                    .as(color)
+                    .containsExactlyInAnyOrderElementsOf(
+                            names.stream()
+                                    .filter(name ->
+                                            vocabulary.colorsIn(List.of(name)).contains(color))
+                                    .toList());
+        }
     }
 
     @Test

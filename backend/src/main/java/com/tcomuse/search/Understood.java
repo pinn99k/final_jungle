@@ -51,12 +51,23 @@ record Understood(
      * 상품 정보에서 숫자나 재고로 견주는 것.
      *
      * @param sizes 찾는 크기. 여럿이면 하나만 맞아도 된다
-     * @param colorWords 찾는 색을 뜻하는 말로 끝나는지 보는 LIKE 식들. 옵션의 색은 기업이 적은 그대로("다크차콜")라 이것으로 견준다
+     * @param color 옵션의 색이 찾는 색인지 보는 말
      * @param amount 찾는 무게나 부피. 적지 않았으면 {@code null}이다
      */
-    record Specs(List<String> sizes, @JsonIgnore List<String> colorWords, Amount amount) {
+    record Specs(List<String> sizes, @JsonIgnore ColorWords color, Amount amount) {
 
-        static final Specs NONE = new Specs(List.of(), List.of(), null);
+        static final Specs NONE = new Specs(List.of(), ColorWords.NONE, null);
+    }
+
+    /**
+     * 옵션의 색은 기업이 적은 그대로("다크차콜")라, 색을 뜻하는 말로 끝나는지 본다.
+     *
+     * @param words 찾는 색의 LIKE 식들. 색을 찾지 않으면 비어 있다
+     * @param others 찾는 색의 말로 끝나지만 다른 색인 것의 LIKE 식들
+     */
+    record ColorWords(List<String> words, List<String> others) {
+
+        static final ColorWords NONE = new ColorWords(List.of(), List.of());
     }
 
     /**
@@ -303,11 +314,11 @@ record Understood(
                 not,
                 opposite,
                 price,
-                new Specs(sizes, specs.colorWords(), specs.amount()),
+                new Specs(sizes, specs.color(), specs.amount()),
                 phrase);
     }
 
-    Understood withColorWords(List<String> words) {
+    Understood withColorWords(ColorWords words) {
         return new Understood(
                 kinds,
                 likelyKinds,

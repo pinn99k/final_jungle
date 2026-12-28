@@ -1,5 +1,7 @@
 package com.tcomuse.search;
 
+import com.tcomuse.search.Understood.ColorWords;
+import com.tcomuse.search.Understood.Specs;
 import com.tcomuse.search.Word.Meaning;
 import java.text.Normalizer;
 import java.util.ArrayList;
@@ -72,6 +74,8 @@ final class SentenceParser {
                             + " 줄 둘 발 먹일 놓을 놓고 듣기 듣는 들을 드실 드리는"
                             + " 거실 거실에 침실 침실에 방에 부엌 주방 욕실 현관 베란다"
                             + " 친구 저는 제가 나는 내가 우리 라이브 방송 파는 판매 판매하는 인기 인기있는");
+
+    private static final String FOOD = "식품";
 
     /** 잘라 낸 조각. {@code words}가 비어 있고 {@code unknown}이 아니면 찾는 데 쓰지 않는 말이다. */
     private record Piece(
@@ -173,7 +177,7 @@ final class SentenceParser {
                 edges,
                 commas,
                 found.price(),
-                new Understood.Specs(List.of(), List.of(), amount.amount()));
+                new Specs(List.of(), ColorWords.NONE, amount.amount()));
     }
 
     private static Set<String> substrings(String text) {
@@ -427,6 +431,13 @@ final class SentenceParser {
             }
         }
         negated.absent().forEach(i -> notNarrow.add(pieces.get(i).text()));
+        // "밀가루 없는 빵"은 이름에 밀가루가 없다고 맞는 것이 아니다. 알레르기가 있는 손님에게 맞다고 하지 않는다.
+        List<String> notSure =
+                negated.absent().stream()
+                        .map(pieces::get)
+                        .filter(piece -> piece.kinds().stream().anyMatch(SentenceParser::isFood))
+                        .map(Piece::text)
+                        .toList();
         colors.removeAll(notColors);
         List<Word> kinds = head < 0 ? List.of() : pieces.get(head).kinds();
         Set<Long> kindIds =
@@ -451,16 +462,24 @@ final class SentenceParser {
                         .toList(),
                 List.copyOf(hints),
                 List.of(),
-                pieces.stream().filter(Piece::unknown).map(Piece::text).distinct().toList(),
+                Stream.concat(
+                                pieces.stream().filter(Piece::unknown).map(Piece::text),
+                                notSure.stream())
+                        .distinct()
+                        .toList(),
                 modifiers(pieces, head, edges),
                 new Understood.Not(
                         List.copyOf(notKinds),
                         List.copyOf(notNarrow),
                         List.copyOf(notColors),
                         List.copyOf(notTags),
-                        IntStream.range(0, pieces.size())
-                                .filter(i -> pieces.get(i).unknown() && isNegated(pieces, i))
-                                .mapToObj(i -> pieces.get(i).text())
+                        Stream.concat(
+                                        IntStream.range(0, pieces.size())
+                                                .filter(i ->
+                                                        pieces.get(i).unknown()
+                                                                && isNegated(pieces, i))
+                                                .mapToObj(i -> pieces.get(i).text()),
+                                        notSure.stream())
                                 .toList()),
                 Understood.Opposite.NONE,
                 price,
@@ -713,6 +732,10 @@ final class SentenceParser {
             }
         }
         return String.join(" ", left);
+    }
+
+    private static boolean isFood(Word kind) {
+        return FOOD.equals(kind.domain());
     }
 
     private static Set<String> words(String text) {
