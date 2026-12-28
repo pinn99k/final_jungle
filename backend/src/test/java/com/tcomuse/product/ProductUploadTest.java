@@ -120,6 +120,8 @@ class ProductUploadTest {
                 "사진이 아닌 파일");
         assertRejected(upload(company, product(), photo(1024 * 1024 + 1)), "1MB가 넘는 사진");
         assertRejected(
+                upload(company, with(product(), "description", "가\0나"), PHOTO), "저장할 수 없는 글자");
+        assertRejected(
                 upload(
                         company,
                         product(),
@@ -381,6 +383,30 @@ class ProductUploadTest {
         product.put("price", 90_000);
         product.put("details", with(padding(), "weight", Map.of("value", 0.8, "unit", "kg")));
         assertThat(upload(company, requestId, product, photos).status()).isEqualTo(409);
+        product.put("details", with(padding(), "weight", Map.of("value", 0.72, "unit", "kg")));
+        Map<String, Object> others =
+                Map.of(
+                        "name",
+                        "다른 이름",
+                        "stock",
+                        50,
+                        "description",
+                        "다른 설명",
+                        "kindId",
+                        kind("코트"),
+                        "tags",
+                        List.of("가벼운"));
+        others.forEach((name, value) -> {
+            Map<String, Object> other = with(new HashMap<>(product), name, value);
+            assertThat(upload(company, requestId, other, photos).status()).as(name).isEqualTo(409);
+        });
+        for (String name : List.of("color", "material", "care", "sizeGuide")) {
+            Map<String, Object> details =
+                    with(padding(), "weight", Map.of("value", 0.72, "unit", "kg"));
+            details.put(name, "흰색");
+            Map<String, Object> other = with(new HashMap<>(product), "details", details);
+            assertThat(upload(company, requestId, other, photos).status()).as(name).isEqualTo(409);
+        }
         assertThat(company.get("/api/products/mine").data()).hasSize(1);
 
         product.put("details", with(padding(), "weight", Map.of("value", 0.72, "unit", "kg")));
