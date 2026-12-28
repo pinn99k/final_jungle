@@ -114,6 +114,8 @@ public class SecurityConfig {
                         // 시연 자료를 읽는 주소. 배포 서버에는 컨트롤러가 없어 404다.
                         .requestMatchers(HttpMethod.GET, "/api/dev/demo")
                         .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/signup")
+                        .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me")
                         .authenticated()
                         // 운영자 API는 이 주소 아래에 만든다.
