@@ -33,6 +33,7 @@ export function OptionFields({
           hint="파는 색을 모두 골라 주세요."
           example="예: 차콜, 오트밀"
           maxLength={30}
+          name="newColors"
           choices={colors}
           chosen={draft.colors}
           onChange={(chosen) => onDraft({ ...draft, colors: chosen })}
@@ -45,6 +46,7 @@ export function OptionFields({
           hint="파는 크기를 모두 골라 주세요. 하나뿐이면 고르지 않아도 돼요."
           example="예: 95, 100"
           maxLength={30}
+          name="newSizes"
           choices={form.sizes}
           chosen={draft.sizes}
           onChange={(chosen) => onDraft({ ...draft, sizes: chosen })}
