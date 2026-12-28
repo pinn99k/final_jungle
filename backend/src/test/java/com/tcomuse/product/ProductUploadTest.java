@@ -388,8 +388,8 @@ class ProductUploadTest {
                 Map.of(
                         "name",
                         "다른 이름",
-                        "stock",
-                        50,
+                        "options",
+                        List.of(option("차콜", "M", 50), option("차콜", "L", 1)),
                         "description",
                         "다른 설명",
                         "kindId",
@@ -400,7 +400,7 @@ class ProductUploadTest {
             Map<String, Object> other = with(new HashMap<>(product), name, value);
             assertThat(upload(company, requestId, other, photos).status()).as(name).isEqualTo(409);
         });
-        for (String name : List.of("color", "material", "care", "sizeGuide")) {
+        for (String name : List.of("material", "care", "sizeGuide")) {
             Map<String, Object> details =
                     with(padding(), "weight", Map.of("value", 0.72, "unit", "kg"));
             details.put(name, "흰색");

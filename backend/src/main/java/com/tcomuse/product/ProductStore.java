@@ -49,12 +49,12 @@ class ProductStore {
                                 WHERE o.product_id = p.id) AS stock,
                                (p.name, p.price, p.description, p.material, p.care, p.size_guide,
                                 p.details, p.kind_id, p.colors, p.tags,
-                                ARRAY(SELECT concat_ws(' / ', o.color, o.size) FROM product_options o
+                                ARRAY(SELECT concat_ws(' / ', o.color, o.size, o.stock) FROM product_options o
                                       WHERE o.product_id = p.id ORDER BY o.id))
                                IS NOT DISTINCT FROM
                                (:name, :price, :description, :material, :care, :sizeGuide,
                                 :details::jsonb, :kind, :colors::text[], :tags::text[],
-                                :optionNames::text[]) AS same
+                                :options::text[]) AS same
                         FROM products p
                         WHERE p.company_id = :company AND p.request_id = :request
                         """,
@@ -69,7 +69,7 @@ class ProductStore {
                                         row.getString("image_url"),
                                         row.getInt("price"),
                                         row.getInt("stock")),
-                                row.getBoolean("same") && row.getInt("stock") == product.stock()))
+                                row.getBoolean("same")))
                 .optional();
     }
 
@@ -144,11 +144,12 @@ class ProductStore {
                 .param("colors", product.colors().toArray(String[]::new))
                 .param("tags", product.tags().toArray(String[]::new))
                 .param(
-                        "optionNames",
+                        "options",
                         product.options().stream()
                                 .map(option ->
-                                        Stream.of(option.color(), option.size())
+                                        Stream.of(option.color(), option.size(), option.stock())
                                                 .filter(Objects::nonNull)
+                                                .map(Object::toString)
                                                 .collect(Collectors.joining(" / ")))
                                 .toArray(String[]::new));
     }
