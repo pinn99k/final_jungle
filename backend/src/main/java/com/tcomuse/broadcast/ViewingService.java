@@ -5,7 +5,9 @@ import com.tcomuse.global.error.ErrorCode;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -88,10 +90,13 @@ class ViewingService {
         if (watching) events.entered(broadcast, visitor, null, now);
     }
 
-    record Peak(int count, long offsetMs) {}
+    record Point(int count, long offsetMs) {}
 
-    Peak peak(Broadcast broadcast, long visitors) {
-        if (visitors == 0) return null;
+    record Audience(Point peak, List<Point> trend, Long averageWatchMs) {}
+
+    Audience audience(Broadcast broadcast, long visitors) {
+        Audience missing = new Audience(null, List.of(), null);
+        if (visitors == 0) return missing;
         // 같은 브라우저에서 겹치는 탭을 하나의 시간 구간으로 합친 뒤 경계에서만 인원을 바꾼다.
         var changes = new TreeMap<Long, Integer>();
         int recorded =
@@ -123,15 +128,22 @@ class ViewingService {
                             }
                             return viewers.size();
                         });
-        if (recorded != visitors) return null;
+        if (recorded != visitors) return missing;
         int current = 0;
-        Peak peak = null;
+        long previous = 0;
+        long watchMs = 0;
+        Point peak = null;
+        var trend = new ArrayList<Point>();
         for (var change : changes.entrySet()) {
+            if (change.getValue() == 0) continue;
+            long offset = change.getKey();
+            watchMs += current * (offset - previous);
+            previous = offset;
             current += change.getValue();
-            if (current > 0 && (peak == null || current > peak.count())) {
-                peak = new Peak(current, change.getKey());
-            }
+            Point point = new Point(current, offset);
+            trend.add(point);
+            if (peak == null || current > peak.count()) peak = point;
         }
-        return peak;
+        return peak == null ? missing : new Audience(peak, trend, watchMs / visitors);
     }
 }

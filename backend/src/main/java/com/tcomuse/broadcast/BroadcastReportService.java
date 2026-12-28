@@ -7,19 +7,28 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@Transactional(readOnly = true)
+// 조회 중 주문이 추가돼도 상품별 금액과 전체 금액을 같은 시점에서 읽는다.
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 class BroadcastReportService {
 
     record Report(
             Long visitorCount,
-            ViewingService.Peak peak,
+            ViewingService.Point peak,
+            List<ViewingService.Point> trend,
+            Long averageWatchMs,
+            long durationMs,
+            long chatCount,
+            List<ProductResult> products,
             long orderCount,
             long salesAmount,
             EndReason endReason,
             List<Entry> timeline) {}
+
+    record ProductResult(String name, Long introducedMs, long orderCount, long salesAmount) {}
 
     record Entry(long offsetMs, String type, String productName, Integer amount) {}
 
@@ -64,13 +73,63 @@ class BroadcastReportService {
                 }
             }
         }
+        var audience = viewing.audience(broadcast, visitors);
+        long duration = broadcast.offsetMsAt(broadcast.getEndedAt());
+        long chats =
+                jdbc.sql("SELECT count(*) FROM chat_messages WHERE broadcast_id = :id")
+                        .param("id", id)
+                        .query(Long.class)
+                        .single();
         return new Report(
                 visitors == 0 ? null : visitors,
-                viewing.peak(broadcast, visitors),
+                audience.peak(),
+                audience.trend(),
+                audience.averageWatchMs(),
+                duration,
+                chats,
+                products(id, duration),
                 orders,
                 sales,
                 broadcast.getEndReason(),
                 timeline);
+    }
+
+    private List<ProductResult> products(long id, long duration) {
+        // 상품 번호가 빈 설명 종료도 다음 경계다. 소개와 주문을 먼저 따로 합쳐 곱집계를 막는다.
+        return jdbc.sql(
+                        """
+                        WITH segments AS (
+                            SELECT product_id, offset_ms,
+                                lead(offset_ms, 1, :duration) OVER (ORDER BY offset_ms, id) AS until_ms
+                            FROM broadcast_events
+                            WHERE broadcast_id = :id AND type = 'PRODUCT_CHANGED' AND offset_ms <= :duration
+                        ), introductions AS (
+                            SELECT product_id, sum(until_ms - offset_ms)::bigint AS introduced_ms
+                            FROM segments GROUP BY product_id
+                        ), sales AS (
+                            SELECT opt.product_id, count(DISTINCT o.id) AS orders,
+                                sum(i.unit_price::bigint * i.quantity) AS amount
+                            FROM orders o
+                            JOIN order_items i ON i.order_id = o.id
+                            JOIN product_options opt ON opt.id = i.option_id
+                            WHERE o.broadcast_id = :id GROUP BY opt.product_id
+                        )
+                        SELECT p.name, t.introduced_ms, coalesce(s.orders, 0), coalesce(s.amount, 0)
+                        FROM broadcast_products b
+                        JOIN products p ON p.id = b.product_id
+                        LEFT JOIN introductions t ON t.product_id = b.product_id
+                        LEFT JOIN sales s ON s.product_id = b.product_id
+                        WHERE b.broadcast_id = :id ORDER BY b.position
+                        """)
+                .param("id", id)
+                .param("duration", duration)
+                .query((rs, row) ->
+                        new ProductResult(
+                                rs.getString(1),
+                                rs.getObject(2, Long.class),
+                                rs.getLong(3),
+                                rs.getLong(4)))
+                .list();
     }
 
     private List<Entry> timeline(long id) {
