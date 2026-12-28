@@ -40,15 +40,14 @@ export function LikeButton({ broadcastId, open, live }: Props) {
   return (
     <>
       <Button
-        tone="plain"
+        tone="quiet"
         aria-pressed={likes?.mine ?? false}
         disabled={!likes || member === undefined}
         onClick={() => (member ? toggle() : setAskedLogin(true))}
-        className="relative gap-2 tabular-nums max-sm:px-3 aria-pressed:font-bold dark:aria-pressed:border-brand-400 dark:aria-pressed:text-brand-400"
+        className="relative -mr-3 gap-1.5 px-3! tabular-nums aria-pressed:text-brand-400"
       >
         {likes?.mine ? <HeartFilledIcon /> : <HeartIcon />}
-        {/* 휴대폰에서는 방송 제목이 잘리지 않게 하트와 수만 보인다. */}
-        <span className="max-sm:sr-only">좋아요</span>
+        <span className="sr-only">좋아요</span>
         {likes && comma(likes.count)}
       </Button>
       {(needsLogin || failure) && (

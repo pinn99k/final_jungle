@@ -1,6 +1,7 @@
 import {
   type FC,
   type FormEvent,
+  type ReactNode,
   useEffect,
   useId,
   useLayoutEffect,
@@ -14,7 +15,6 @@ import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
 import { NoticeBar } from "./NoticeBar";
 import { elapsed } from "../ui/format";
-import { SendIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
 import { AiManager } from "./AiManager";
 import { type Draft, type Warning, useChat } from "./useChat";
@@ -29,6 +29,8 @@ type Props = {
    * 화면에서는 늘 오른쪽 칸이다.
    */
   overCamera?: boolean;
+  /** 목록과 쓰는 칸 사이에 놓을 것. */
+  aboveForm?: ReactNode;
 };
 
 /** 눕힌 휴대폰에서는 화면이 넘친다. 상품까지 내려도 채팅과 쓰는 칸은 그대로 보이게 붙여 둔다. 65px은 상단 바의 높이다. */
@@ -52,6 +54,7 @@ export const ChatArea: FC<Props> = ({
   notice,
   live,
   overCamera = false,
+  aboveForm,
 }) => {
   const { chats, draft, banned, error, reload, write, submit } = useChat(
     broadcast.id,
@@ -97,7 +100,7 @@ export const ChatArea: FC<Props> = ({
       {/* 진행하는 휴대폰에서는 채팅이 카메라 위에 떠 있어 붙일 자리가 없다. 공지 쓰는 칸 아래에 적는다. */}
       <div className={`shrink-0 ${overCamera ? "narrow:hidden" : ""}`}>
         <NoticeBar notice={broadcast.status === "LIVE" ? notice : null} />
-        <AiManager host={overCamera} />
+        {overCamera && <AiManager />}
       </div>
       <div
         ref={list}
@@ -106,7 +109,7 @@ export const ChatArea: FC<Props> = ({
         aria-label="채팅 목록"
         // 키보드로도 지난 글을 올려 볼 수 있게 한다.
         tabIndex={0}
-        className={`min-h-0 flex-1 overflow-y-auto px-4 py-3 text-body-14 ${overCamera ? OVER_CAMERA : ""} ${overCamera && broadcast.status !== "LIVE" ? "narrow:hidden" : ""}`}
+        className={`group/log flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3 text-body-14 ${overCamera ? OVER_CAMERA : ""} ${overCamera && broadcast.status !== "LIVE" ? "narrow:hidden" : ""}`}
       >
         {error && (
           <p className="mb-2 text-dark-danger">
@@ -127,24 +130,27 @@ export const ChatArea: FC<Props> = ({
             아직 올라온 채팅이 없어요.
           </p>
         )}
-        <ul className="flex flex-col gap-2">
+        {/* 글이 적을 때도 쓰는 칸 바로 위에서부터 쌓인다. */}
+        <ul className="mt-auto flex flex-col gap-2.5">
           {chats.map(({ id, nickname, body, offsetMs }) => (
-            <li key={id} className="break-words">
-              <span
-                className={`mr-1 text-caption-12 text-dark-muted tabular-nums ${overCamera ? "narrow:hidden" : ""}`}
-              >
-                {elapsed(offsetMs)}
-              </span>
+            <li key={id} className="group/chat break-words">
               <b
-                className={`mr-1 ${overCamera ? "narrow:text-brand-400" : ""}`}
+                className={`mr-1.5 font-semibold text-dark-muted ${overCamera ? "narrow:text-brand-400" : ""}`}
               >
                 {nickname}
               </b>
               {body}
+              {/* 읽는 데 걸리지 않게, 시각은 마우스를 올리거나 키보드로 목록을 골랐을 때만 보인다. */}
+              <span
+                className={`ml-1.5 text-caption-12 text-dark-muted tabular-nums opacity-0 group-hover/chat:opacity-100 group-focus-visible/log:opacity-100 ${overCamera ? "narrow:hidden" : ""}`}
+              >
+                {elapsed(offsetMs)}
+              </span>
             </li>
           ))}
         </ul>
       </div>
+      {aboveForm}
       <ChatForm
         status={broadcast.status}
         draft={draft}
@@ -243,7 +249,7 @@ function ChatForm({
             <Link
               to="/login"
               state={fromHere}
-              className={`-my-3 inline-flex min-h-11 items-center underline ${FOCUS}`}
+              className={`-my-3 inline-flex min-h-11 min-w-11 items-center justify-center underline ${FOCUS}`}
             >
               로그인
             </Link>
@@ -288,10 +294,14 @@ function ChatForm({
         value={draft.body}
         readOnly={sending}
         onChange={(event) => onWrite(event.target.value)}
-        className="min-h-11 min-w-0 flex-1 rounded-lg border border-dark-line bg-dark-panel px-3 text-base placeholder:text-dark-muted"
+        className="min-h-11 min-w-0 flex-1 rounded-lg bg-dark-raised px-3 text-base placeholder:text-dark-muted"
       />
-      <Button type="submit" tone="plain" disabled={!ready} className="gap-1.5">
-        <SendIcon className="size-5" />
+      <Button
+        type="submit"
+        tone="quiet"
+        disabled={!ready}
+        className="shrink-0 px-3!"
+      >
         보내기
       </Button>
     </form>

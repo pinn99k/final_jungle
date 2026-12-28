@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Broadcast, BroadcastStatus, Scene } from "../api/broadcasts";
+import { Badges, StatusBadge } from "../ui/Badges";
 import { elapsed } from "../ui/format";
 import { Button, Todo } from "../ui/parts";
 import { LivePlayer } from "./LivePlayer";
@@ -54,7 +55,7 @@ export function VideoArea({
           />
           <p
             role="status"
-            className="absolute top-2 left-2 max-w-[calc(100%-1rem)] truncate rounded-sm bg-gray-900 px-2 py-1 text-caption-12"
+            className="absolute top-3 left-3 max-w-[calc(100%-1.5rem)] truncate rounded-sm bg-gray-900 px-2 py-1 lg:top-4 lg:left-4 text-caption-12"
           >
             <b>지난 장면 {elapsed(scene.offsetMs)}</b>{" "}
             {broadcast.products.find(({ id }) => id === scene.productId)?.name}
@@ -81,9 +82,14 @@ export function VideoArea({
         </p>
       )}
       {!scene && broadcast.status === "LIVE" && (
-        <b className="absolute top-3 left-3 rounded-sm bg-signal px-2 py-1 text-caption-12 text-white">
-          방송 중
-        </b>
+        <span className="absolute top-3 left-3 flex lg:top-4 lg:left-4">
+          <Badges onAir />
+        </span>
+      )}
+      {broadcast.status === "ENDED" && (
+        <span className="absolute top-3 left-3 flex lg:top-4 lg:left-4">
+          <StatusBadge status="ENDED" />
+        </span>
       )}
       {broadcast.status === "ENDED" && (
         <Todo flow="플로우 3. 위험한 말이 나오면 방송 끝내기">

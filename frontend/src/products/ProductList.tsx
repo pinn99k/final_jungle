@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { liveBroadcastsQuery, productsQuery } from "../api/queries";
 import type { ProductFilter } from "../api/products";
-import { Button, CARD_GRID, Notice } from "../ui/parts";
+import { Button, CARD_GRID, Notice, Skeleton } from "../ui/parts";
 import { ToTop } from "../ui/ToTop";
 import { ProductCard } from "./ProductCard";
 
@@ -36,7 +36,7 @@ export function ProductList({ filter, empty }: Props) {
         (error ? (
           <Notice onRetry={refetch}>{error.message}</Notice>
         ) : (
-          <Notice>불러오는 중</Notice>
+          <LoadingProducts />
         ))}
       {products?.length === 0 && <Notice>{empty}</Notice>}
       {products && products.length > 0 && (
@@ -72,5 +72,22 @@ export function ProductList({ filter, empty }: Props) {
       )}
       <ToTop />
     </>
+  );
+}
+
+/** 상품 카드와 같은 자리를 잡아 둔다. */
+export function LoadingProducts() {
+  return (
+    <div role="status" className={CARD_GRID}>
+      <span className="sr-only">상품을 불러오는 중</span>
+      {Array.from({ length: 8 }, (_, index) => (
+        <div key={index} className="grid gap-2">
+          <Skeleton className="aspect-square" />
+          <Skeleton className="mt-1 h-4 w-1/3" />
+          <Skeleton className="h-5 w-4/5" />
+          <Skeleton className="h-5 w-1/2" />
+        </div>
+      ))}
+    </div>
   );
 }

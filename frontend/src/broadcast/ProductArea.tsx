@@ -49,13 +49,13 @@ export function ProductArea({
   const products = broadcast.products.toSorted((a, b) => place(a) - place(b));
 
   return (
-    <section aria-label="상품" className="p-4">
+    <section aria-label="상품" className="pb-4">
       {products.length === 0 ? (
-        <p className="mb-3 text-body-14 text-dark-muted">
+        <p className="p-4 text-body-14 text-dark-muted">
           이 방송에는 상품이 없어요.
         </p>
       ) : (
-        <ul className="mb-3 grid gap-2">
+        <ul className="divide-y divide-dark-line">
           {products.map((product) => (
             <Item
               key={product.id}
@@ -102,7 +102,7 @@ function Item({ product, seller, isCurrent, children }: ItemProps) {
   return (
     <li
       aria-current={isCurrent || undefined}
-      className={`rounded-xl border bg-dark-panel px-3 pt-3 pb-1 ${isCurrent ? "border-dark-text" : "border-dark-line"}`}
+      className="px-4 pt-4 pb-1 transition-colors duration-200 aria-current:bg-dark-raised"
     >
       <div className="flex gap-3">
         <img
@@ -128,7 +128,7 @@ function Item({ product, seller, isCurrent, children }: ItemProps) {
       {/* 소개가 시작되면 펴지고, 다음 상품으로 넘어가거나 설명을 끝내면 접힌다. */}
       <details open={isCurrent}>
         <summary
-          className={`flex min-h-11 cursor-pointer items-center text-body-14 underline ${FOCUS}`}
+          className={`flex min-h-11 cursor-pointer items-center text-body-14 text-dark-muted ${FOCUS}`}
         >
           상품 정보
         </summary>

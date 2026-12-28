@@ -8,12 +8,14 @@ import {
   type SearchResult,
 } from "../api/search";
 import { LiveBroadcasts } from "../broadcast/LiveBroadcasts";
+import { STAGE } from "../broadcast/LiveStage";
 import { PlayMark, Preview } from "../broadcast/Preview";
 import { CategoryRow } from "../products/CategoryRow";
 import { ProductCard } from "../products/ProductCard";
+import { LoadingProducts } from "../products/ProductList";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
-import { CARD_GRID, LinkButton, Notice } from "../ui/parts";
+import { CARD_GRID, LinkButton, Notice, Skeleton } from "../ui/parts";
 
 const CHECK_MS = 10_000;
 
@@ -31,7 +33,7 @@ export function SearchResults({ sentence }: { sentence: string }) {
     return error ? (
       <Notice onRetry={refetch}>{error.message}</Notice>
     ) : (
-      <Notice>찾는 중</Notice>
+      <Loading />
     );
   }
   if (found.match === "NONE") {
@@ -76,6 +78,25 @@ export function SearchResults({ sentence }: { sentence: string }) {
           </ul>
         </section>
       ))}
+    </>
+  );
+}
+
+function Loading() {
+  return (
+    <>
+      <p role="status" className="mb-4 text-title-16 font-bold">
+        찾는 중이에요
+      </p>
+      <div className={`mb-12 ${STAGE}`}>
+        <Skeleton className="aspect-video max-md:-mx-4 max-md:rounded-none" />
+        <div className="grid content-start gap-3">
+          <Skeleton className="h-8" />
+          <Skeleton className="h-8 w-2/3" />
+          <Skeleton className="h-5 w-1/4" />
+        </div>
+      </div>
+      <LoadingProducts />
     </>
   );
 }
@@ -160,16 +181,13 @@ function LiveNow({
   };
 
   return (
-    <section
-      aria-labelledby="found-live"
-      className="mb-12 grid gap-4 lg:grid-cols-3 lg:gap-6"
-    >
-      <div className="lg:col-span-2">
-        <div className="relative aspect-video overflow-hidden rounded-xl bg-gray-100">
+    <section aria-labelledby="found-live" className={`mb-12 ${STAGE}`}>
+      <div>
+        <div className="relative isolate aspect-video overflow-hidden bg-gray-100 max-md:-mx-4 md:rounded-xl">
           <img
             src={product.imageUrl}
             alt=""
-            className="absolute inset-0 size-full object-cover"
+            className="absolute inset-0 size-full object-contain mix-blend-multiply"
           />
           {playbackUrl && (
             <Preview key={playbackUrl} url={playbackUrl} sound>
@@ -184,23 +202,27 @@ function LiveNow({
               </Link>
             </Preview>
           )}
+          <span className="absolute top-3 left-3 lg:top-4 lg:left-4">
+            <Badges onAir />
+          </span>
         </div>
       </div>
-      <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-4 lg:justify-between">
         <div className="wrap-anywhere">
-          <Badges onAir />
           <h2
             id="found-live"
-            className="mt-2 text-heading-20 font-bold break-keep md:text-heading-24"
+            className="text-heading-20 font-bold break-keep md:text-heading-24 xl:text-heading-28"
           >
             {title}
           </h2>
-          <p className="text-body-14 text-gray-500">{hostNickname}</p>
+          <p className="mt-1 text-body-14 text-gray-600">{hostNickname}</p>
           <p className="mt-4 text-body-14">{product.name}</p>
-          <b className="block text-title-16 font-extrabold tabular-nums">
+          <b className="block text-heading-20 font-extrabold tabular-nums">
             {won(product.price)}
           </b>
-          <p className="mt-1 text-body-14 text-brand-600">{product.reason}</p>
+          <p className="mt-2 text-body-15 font-bold text-evidence">
+            {product.reason}
+          </p>
         </div>
         <LinkButton {...enter} tone="primary" className="min-h-14">
           방송 들어가기

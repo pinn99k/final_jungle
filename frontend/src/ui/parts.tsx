@@ -12,10 +12,14 @@ export const CARD_GRID =
 const BUTTON = `inline-flex min-h-11 items-center justify-center rounded-lg px-5 text-body-15 font-bold transition-colors disabled:border-transparent disabled:bg-gray-100 disabled:text-gray-400 dark:disabled:border-transparent dark:disabled:bg-dark-line dark:disabled:text-dark-muted ${FOCUS}`;
 const TONE = {
   /** 한 화면에 하나만 쓴다. */
-  primary: "bg-brand-600 text-white hover:bg-brand-600/90",
-  danger: "bg-danger text-white hover:bg-danger/90",
+  primary:
+    "bg-brand-600 text-white hover:bg-brand-600/90 active:bg-brand-600/80 dark:bg-brand-400 dark:text-dark-bg dark:hover:bg-brand-400/90 dark:active:bg-brand-400/80",
+  danger: "bg-danger text-white hover:bg-danger/90 active:bg-danger/80",
   plain:
-    "border border-gray-300 bg-white text-gray-900 hover:bg-gray-100 dark:border-dark-muted dark:bg-transparent dark:text-dark-text dark:hover:bg-dark-line",
+    "border border-gray-300 bg-white text-gray-900 hover:bg-gray-100 active:bg-gray-200 dark:border-dark-muted dark:bg-transparent dark:text-dark-text dark:hover:bg-dark-line",
+  /** 어두운 화면에서 테두리 없이 두는 덜 중요한 버튼. */
+  quiet:
+    "text-dark-text hover:bg-dark-raised active:bg-dark-line disabled:bg-transparent!",
   /** 영상 위에 얹는 버튼. */
   overlay: "border border-dark-muted bg-black/70 text-white",
 };
@@ -78,7 +82,7 @@ export function Notice({
 }) {
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-12 text-center text-body-15 text-gray-500 dark:text-dark-text">
-      <p>{children}</p>
+      <p className="text-balance break-keep">{children}</p>
       {onRetry && (
         <Button tone="plain" onClick={onRetry}>
           다시 불러오기
@@ -86,6 +90,16 @@ export function Notice({
       )}
       {action}
     </div>
+  );
+}
+
+/** 불러오는 동안 들어올 내용과 같은 크기로 자리를 잡아 두는 칸. */
+export function Skeleton({ className = "" }: { className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={`block animate-pulse rounded-lg bg-gray-100 motion-reduce:animate-none dark:bg-dark-raised ${className}`}
+    />
   );
 }
 

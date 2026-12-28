@@ -23,14 +23,14 @@ export function Tabs<Name extends string>({
 }: Props<Name>) {
   return (
     <div className="flex h-full flex-col">
-      <div className="flex shrink-0 border-b border-dark-line">
+      <div className="flex shrink-0 gap-5 border-b border-dark-line px-4">
         {tabs.map(({ name, label }) => (
           <button
             key={name}
             type="button"
             aria-pressed={name === selected}
             onClick={() => onSelect(name)}
-            className={`min-h-11 flex-1 border-b-2 text-body-15 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dark-text ${name === selected ? "border-dark-text font-bold" : "border-transparent text-dark-muted"}`}
+            className={`-mb-px min-h-12 min-w-11 border-b-2 text-body-15 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dark-text ${name === selected ? "border-dark-text font-bold" : "border-transparent text-dark-muted"}`}
           >
             {label}
           </button>

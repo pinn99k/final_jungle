@@ -14,7 +14,7 @@ export function LiveRow({ broadcasts }: { broadcasts: LiveBroadcast[] }) {
       <div className="flex min-h-11 items-center justify-between">
         <h2 id="live-row" className="flex gap-2 text-heading-20 font-bold">
           방송 중
-          <span className="text-brand-600 tabular-nums">
+          <span className="text-gray-600 tabular-nums">
             {broadcasts.length}
           </span>
         </h2>

@@ -1,6 +1,4 @@
 import { LiveBroadcasts } from "../broadcast/LiveBroadcasts";
-import { CategoryRow } from "../products/CategoryRow";
-import { PopularProducts } from "../products/PopularProducts";
 import { ProductList } from "../products/ProductList";
 import { SearchResults } from "../search/SearchResults";
 import { useSentence } from "../search/useSentence";
@@ -14,8 +12,6 @@ export function HomePage() {
     <>
       <h1 className="sr-only">SALGU 첫 화면</h1>
       <LiveBroadcasts />
-      <CategoryRow />
-      <PopularProducts />
       <section aria-labelledby="new-products" className="mt-10 md:mt-14">
         <h2
           id="new-products"

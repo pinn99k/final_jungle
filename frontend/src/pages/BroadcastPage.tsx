@@ -14,7 +14,7 @@ import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
 import { OrderSheet } from "../order/OrderSheet";
 import { useOrder } from "../order/useOrder";
-import { Missing, Notice } from "../ui/parts";
+import { Missing, Notice, Skeleton } from "../ui/parts";
 
 /** 읽은 뒤에 온 소식을 읽은 것 위에 덮는다. 소식보다 늦게 읽었으면 읽은 것이 맞다. */
 function latest(
@@ -77,18 +77,28 @@ export function BroadcastPage({ id }: { id: number }) {
       return <Missing>없는 방송이에요.</Missing>;
     }
     if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
-    return <Notice>불러오는 중</Notice>;
+    return <Loading />;
   }
   const isLive = broadcast.status === "LIVE";
   // 보는 중에 끝나면 고르던 사람이 마저 산다(R-504). 언제까지 받을지는 서버가 정한다.
   const canBuy = isLive || ended !== undefined;
   const tab = chosenTab ?? (broadcast.status === "ENDED" ? "products" : "chat");
+  const bar = {
+    status: broadcast.status,
+    // 설명을 끝냈으면 지금 소개하는 상품이 아니다.
+    product:
+      isLive && current?.endedMs === null
+        ? broadcast.products.find(({ id }) => id === current.productId)
+        : undefined,
+    order,
+    onOpen: () => setChosenTab("products"),
+  };
   return (
-    <div className="flex h-full flex-col lg:grid lg:grid-cols-[1fr_360px] lg:gap-4 lg:p-4">
-      <div className="shrink-0 lg:-mb-4 lg:grid lg:min-h-0 lg:auto-rows-max lg:grid-cols-1 lg:content-start lg:gap-3 lg:overflow-y-auto lg:pb-4">
+    <div className="flex h-full flex-col lg:grid lg:grid-cols-[1fr_360px]">
+      <div className="shrink-0 lg:min-h-0 lg:overflow-y-auto lg:p-5">
         {/* 낮은 노트북이나 눕힌 휴대폰에서 영상이 화면을 다 차지해 상품이 밀려나지 않게, 남는 높이만큼만 넓힌다. */}
         <div className="overflow-hidden bg-black lg:rounded-xl">
-          <div className="mx-auto max-w-[calc((100dvh-4.25rem)*16/9)] lg:max-w-[calc((100dvh-16rem)*16/9)]">
+          <div className="mx-auto max-w-[calc((100dvh-4.25rem)*16/9)] lg:max-w-[calc((100dvh-17.5rem)*16/9)]">
             <VideoArea
               broadcast={broadcast}
               // 끝난 방송에서는 끝났다는 안내가 먼저다.
@@ -102,21 +112,11 @@ export function BroadcastPage({ id }: { id: number }) {
             />
           </div>
         </div>
-        <CurrentProductBar
-          status={broadcast.status}
-          // 설명을 끝냈으면 지금 소개하는 상품이 아니다.
-          product={
-            isLive && current?.endedMs === null
-              ? broadcast.products.find(({ id }) => id === current.productId)
-              : undefined
-          }
-          order={order}
-          onOpen={() => setChosenTab("products")}
-        />
-        <div className="px-4 py-2 lg:px-1 lg:py-0">
+        <CurrentProductBar {...bar} className="max-lg:hidden" />
+        <div className="px-4 py-2 lg:px-0 lg:py-4">
           <div className="flex min-h-11 flex-wrap items-center gap-x-3">
             <div className="min-w-0 flex-1">
-              <h1 className="truncate text-title-16 font-bold lg:text-heading-24 lg:whitespace-normal lg:wrap-anywhere">
+              <h1 className="truncate text-title-16 font-bold lg:text-heading-20 lg:whitespace-normal lg:wrap-anywhere">
                 {broadcast.title}
               </h1>
               {/* 끊겼다는 말도 같은 줄에 적어 아래의 채팅이 밀리지 않게 한다. */}
@@ -139,7 +139,7 @@ export function BroadcastPage({ id }: { id: number }) {
           </div>
         </div>
       </div>
-      <div className="min-h-64 flex-1 pb-[env(safe-area-inset-bottom)] lg:min-h-0 lg:overflow-hidden lg:rounded-xl lg:border lg:border-dark-line">
+      <div className="min-h-64 flex-1 pb-[env(safe-area-inset-bottom)] lg:min-h-0 lg:bg-dark-panel">
         <Tabs
           selected={tab}
           onSelect={setChosenTab}
@@ -148,22 +148,37 @@ export function BroadcastPage({ id }: { id: number }) {
               name: "chat",
               label: "채팅",
               children: (
-                <ChatArea broadcast={broadcast} notice={notice} live={live} />
+                <ChatArea
+                  broadcast={broadcast}
+                  notice={notice}
+                  live={live}
+                  aboveForm={
+                    <CurrentProductBar {...bar} className="lg:hidden" />
+                  }
+                />
               ),
             },
             {
               name: "products",
               label: `상품 ${broadcast.products.length}`,
               children: (
-                <ProductArea
-                  broadcast={broadcast}
-                  current={current}
-                  introduced={introduced}
-                  scene={scene}
-                  onOpenScene={openScene}
-                  order={order}
-                  canBuy={canBuy}
-                />
+                <div className="flex min-h-full flex-col">
+                  <div className="flex-1">
+                    <ProductArea
+                      broadcast={broadcast}
+                      current={current}
+                      introduced={introduced}
+                      scene={scene}
+                      onOpenScene={openScene}
+                      order={order}
+                      canBuy={canBuy}
+                    />
+                  </div>
+                  <CurrentProductBar
+                    {...bar}
+                    className="sticky bottom-0 lg:hidden"
+                  />
+                </div>
               ),
             },
           ]}
@@ -179,6 +194,28 @@ export function BroadcastPage({ id }: { id: number }) {
           onClose={order.close}
         />
       )}
+    </div>
+  );
+}
+
+/** 영상과 상품, 채팅이 들어올 자리를 먼저 잡는다. */
+function Loading() {
+  return (
+    <div
+      role="status"
+      className="flex h-full flex-col lg:grid lg:grid-cols-[1fr_360px]"
+    >
+      <span className="sr-only">방송을 불러오는 중</span>
+      <div className="lg:p-5">
+        <div className="mx-auto max-w-[calc((100dvh-4.25rem)*16/9)] lg:max-w-[calc((100dvh-17.5rem)*16/9)]">
+          <Skeleton className="aspect-video max-lg:rounded-none" />
+        </div>
+        <div className="grid gap-2 p-4 lg:px-0">
+          <Skeleton className="h-5 w-2/3" />
+          <Skeleton className="h-4 w-1/4" />
+        </div>
+      </div>
+      <div className="flex-1 lg:bg-dark-panel" />
     </div>
   );
 }

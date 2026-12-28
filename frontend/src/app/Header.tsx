@@ -64,7 +64,9 @@ export function Header({ browsing = false }: { browsing?: boolean }) {
         className={`mx-auto flex min-h-14 max-w-300 flex-wrap items-center px-4 md:min-h-16 md:px-8 dark:max-w-none dark:md:px-4 ${browsing ? "gap-x-1 md:grid md:gap-x-3 md:grid-cols-[minmax(0,1fr)_19rem_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_28rem_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_37.5rem_minmax(0,1fr)]" : ""}`}
       >
         <div className="mr-auto flex min-h-14 items-center gap-x-1">
-          {browsing && <CategoryMenu className="-ml-2.5" />}
+          {browsing && (
+            <CategoryMenu className="-ml-2.5 lg:order-last lg:ml-3" />
+          )}
           <Link
             to="/"
             className={`inline-flex min-h-11 items-center text-heading-24 font-extrabold text-brand-600 dark:text-dark-text ${FOCUS}`}
