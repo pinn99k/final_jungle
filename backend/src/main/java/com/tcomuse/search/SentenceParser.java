@@ -1,5 +1,7 @@
 package com.tcomuse.search;
 
+import com.tcomuse.search.Understood.ColorWords;
+import com.tcomuse.search.Understood.Specs;
 import com.tcomuse.search.Word.Meaning;
 import java.text.Normalizer;
 import java.util.ArrayList;
@@ -173,7 +175,7 @@ final class SentenceParser {
                 edges,
                 commas,
                 found.price(),
-                new Understood.Specs(List.of(), List.of(), amount.amount()));
+                new Specs(List.of(), ColorWords.NONE, amount.amount()));
     }
 
     private static Set<String> substrings(String text) {

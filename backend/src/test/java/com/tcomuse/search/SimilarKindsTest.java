@@ -1,9 +1,12 @@
 package com.tcomuse.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
+import com.tcomuse.global.error.BusinessException;
+import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.search.SearchResponse.Match;
 import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.Fixtures.Product;
@@ -222,6 +225,23 @@ class SimilarKindsTest {
         server.stop(0);
         assertThat(service.search("비가리개", Place.START).match()).isEqualTo(Match.NONE);
         assertThat(service.search("휴대용 우산", Place.START).match()).isEqualTo(Match.EXACT);
+    }
+
+    @Test
+    @DisplayName("T-277-4 비슷한 종류를 이어서 볼 때 ai-engine이 늦으면, 상품이 더 없다고 하지 않고 실패로 답한다")
+    void failsInsteadOfEndingWhenAiEngineIsLate() {
+        for (int i = 0; i <= ProductSearchQuery.PAGE_SIZE; i++) {
+            fixtures.searchable("우산", null, 10_000, 1);
+        }
+        Place next = Place.read(service.search("비가리개", Place.START).next());
+
+        delayMs = 5_000;
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> service.search("비가리개", next))
+                .satisfies(e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.INTERNAL_ERROR));
+
+        delayMs = 0;
+        assertThat(service.search("비가리개", next).products()).isNotEmpty();
     }
 
     private static void sleep(long ms) {

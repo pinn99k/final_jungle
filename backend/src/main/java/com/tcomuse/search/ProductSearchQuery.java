@@ -1,6 +1,7 @@
 package com.tcomuse.search;
 
 import com.tcomuse.search.Place.Step;
+import com.tcomuse.search.Understood.ColorWords;
 import com.tcomuse.search.Understood.Front;
 import com.tcomuse.search.Understood.TagWords;
 import java.sql.ResultSet;
@@ -447,13 +448,16 @@ class ProductSearchQuery {
             StringBuilder option =
                     new StringBuilder(
                             "EXISTS (SELECT 1 FROM product_options o WHERE o.product_id = p.id");
-            if (!wanted.specs().colorWords().isEmpty()) {
-                params.put("colorWords", wanted.specs().colorWords());
+            ColorWords color = wanted.specs().color();
+            if (!color.words().isEmpty()) {
+                params.put("colorWords", color.words());
+                params.put("otherColors", color.others());
                 option.append(
                         """
                          AND (o.color IS NULL OR EXISTS (
                             SELECT 1 FROM regexp_split_to_table(lower(normalize(o.color, NFKC)), '[^0-9a-z가-힣]+') AS written
-                            WHERE written LIKE ANY (ARRAY[:colorWords]::text[])))\
+                            WHERE written LIKE ANY (ARRAY[:colorWords]::text[])
+                              AND NOT written LIKE ANY (ARRAY[:otherColors]::text[])))\
                         """);
             }
             if (!wanted.specs().sizes().isEmpty()) {
