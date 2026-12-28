@@ -125,6 +125,8 @@ class ProductUploadTest {
         JsonNode choices = company.get("/api/products/choices").data();
         long padding = kind("패딩");
         assertThat(choices.path("colors").toString()).contains("검은색").doesNotContain("블랙");
+        assertThat(kindsCalled(choices, "딸기")).containsExactly("과일");
+        assertThat(kindsCalled(choices, "외투")).contains("패딩", "코트").doesNotContain("소파");
 
         Map<String, Object> product = product();
         product.put("kindId", padding);
@@ -372,6 +374,14 @@ class ProductUploadTest {
             Map<String, Object> details, String key, Object answer) {
         details.put(key, answer);
         return details;
+    }
+
+    private static List<String> kindsCalled(JsonNode choices, String word) {
+        return choices.path("kinds")
+                .valueStream()
+                .filter(kind -> kind.path("words").toString().contains("\"" + word + "\""))
+                .map(kind -> kind.path("name").asText())
+                .toList();
     }
 
     private long kind(String name) {

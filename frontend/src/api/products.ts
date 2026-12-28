@@ -109,7 +109,8 @@ export const fetchProductForm = (kindId: number | null) =>
 
 /** 상품을 올릴 때 고르는 목록. */
 export type ProductChoices = {
-  kinds: { id: number; domain: string; name: string }[];
+  /** words는 그 종류를 부르는 다른 말. '과일'에 "딸기"가 있다. */
+  kinds: { id: number; domain: string; name: string; words: string[] }[];
   colors: string[];
 };
 
