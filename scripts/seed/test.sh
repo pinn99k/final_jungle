@@ -39,7 +39,7 @@ expect "두 번 돌려도 그대로" "SELECT count(*) FROM members" 2001
 expect "만든 기업의 비밀번호는 포근상점을 따라감" "SELECT count(*) FROM members WHERE id >= 100 AND password_hash = '바꿈'" 1997
 expect "원래 있던 회원의 비밀번호는 그대로" "SELECT string_agg(password_hash, ',' ORDER BY id) FROM members WHERE id IN (2, 3, 4)" "손님,다른 기업,진짜 기업"
 
-# 상품 1~3만 더미다. 3은 방송에 나왔다. 4와 5는 요청 번호의 앞 네 글자만 같은 상품, 6은 명단에 없는 기업의 상품, 7은 요청 번호가 없는 옛 상품이다.
+# 상품 1~3만 더미다. 3은 방송에 나왔다. 4와 5는 요청 번호의 앞 네 글자만 같은 상품, 6은 명단에 없는 기업의 상품, 7은 요청 번호가 없는 옛 상품, 8은 명단의 이메일을 쓰는 다른 기업의 상품이다.
 run <<'SQL'
 INSERT INTO products (id, company_id, request_id, name, image_url, price, created_at) OVERRIDING SYSTEM VALUE
 SELECT v.id, coalesce(v.company, (SELECT id FROM members WHERE email = 'seed-0010@tcomuse.test')), v.request::uuid, '상품', '/x', 1000, now()
@@ -50,7 +50,8 @@ FROM (VALUES
     (4, 1, '5eed0100-3c1f-4a7e-9b52-7d1e0c9a4f33'),
     (5, NULL, '5eedabcd-0000-4000-9000-000000000001'),
     (6, 4, '5eed0100-0000-4000-8000-000000000001'),
-    (7, 1, NULL)) AS v (id, company, request);
+    (7, 1, NULL),
+    (8, 3, '5eed0100-0000-4000-8000-000000000001')) AS v (id, company, request);
 INSERT INTO product_options (product_id, stock) SELECT id, 1 FROM products;
 INSERT INTO members (id, email, password_hash, nickname, role, created_at) OVERRIDING SYSTEM VALUE
 VALUES (5, 'host@example.com', '진행자', '진행자', 'SHOWHOST', now());
@@ -59,8 +60,8 @@ VALUES (1, 1, 5, '방송', 'SCHEDULED', now(), now());
 INSERT INTO broadcast_products (broadcast_id, product_id, position) VALUES (1, 3, 1);
 SQL
 run -f remove.sql -v companies=0
-expect "방송에 안 나온 더미 상품만 지움" "SELECT string_agg(id::text, ',' ORDER BY id) FROM products" "3,4,5,6,7"
-expect "남은 상품의 재고도 그대로" "SELECT count(*) FROM product_options" 5
+expect "방송에 안 나온 더미 상품만 지움" "SELECT string_agg(id::text, ',' ORDER BY id) FROM products" "3,4,5,6,7,8"
+expect "남은 상품의 재고도 그대로" "SELECT count(*) FROM product_options" 6
 expect "companies=0이면 기업은 그대로" "SELECT count(*) FROM members" 2002
 run -v companies=1 -f remove.sql
 expect "companies=1이면 만든 기업만 지우고, 상품이 남은 기업은 남김" "SELECT string_agg(email, ',' ORDER BY id) FROM members" \
