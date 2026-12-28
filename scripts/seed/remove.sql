@@ -3,8 +3,8 @@
 -- 방송에 나왔거나 장바구니나 주문에 담긴 상품은 기록이 깨지므로 남기고 몇 개인지 알려 준다. 사진 파일은 지우지 않는다.
 --
 --   cd scripts/seed
---   psql "$DB주소" -f remove.sql                  상품만 지우고 기업은 남긴다
---   psql "$DB주소" -v companies=1 -f remove.sql   명단에서 만든 기업 계정까지 지운다. 포근상점, 그리고 상품이나 방송이 남은 기업은 남긴다
+--   psql "$DB_URL" -f remove.sql                  상품만 지우고 기업은 남긴다
+--   psql "$DB_URL" -v companies=1 -f remove.sql   명단에서 만든 기업 계정까지 지운다. 포근상점, 그리고 상품이나 방송이 남은 기업은 남긴다
 \set ON_ERROR_STOP on
 SET client_encoding = 'UTF8';
 BEGIN;

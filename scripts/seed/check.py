@@ -17,6 +17,7 @@ import sys
 
 FAKE = re.compile(r"시연용|가짜|실제 아님|실제로 팔|DEMO")
 NONE = "해당 없음"
+DUMMY_ID = re.compile(r"5eed[0-9a-f]{4}-0000-4000-8000-[0-9a-f]{12}")  # seed.py와 remove.sql이 더미를 알아보는 모양
 # "상세페이지 참조"라고 적어도 되는 칸과, 그때 설명에 있어야 하는 말. 손님이 찾거나 안전에 필요한 칸(소재, 크기, 제조국, 원산지, 인증, 알레르기, 사용 연령)은 뺐다
 SEE_PAGE_OK = {"care": "관리|세탁|보관", "cautions": "주의|확인", "contents": "구성", "warranty": "보증", "chemicals": "성분|물질", "intake": "먹는|섭취"}
 SEE_PAGE = re.compile(r"상세\s?(페이지|설명)\s?참[조고]")
@@ -132,6 +133,8 @@ def look(item):
     sizes = {o["size"] for o in options if o["size"]}
 
     yield from look_company(item)
+    if not DUMMY_ID.fullmatch(str(item.get("id"))):
+        yield "요청 번호의 모양이 다름", str(item.get("id"))
     if FAKE.search(say + facts):
         yield "가짜라는 말이 칸에 있음", FAKE.search(say + facts)[0]
     for phone in PHONE.findall(facts + say):
@@ -233,6 +236,9 @@ def look_all(items):
     for company, countries in made.items():
         if len(countries) > 2:
             yield "한 회사가 여러 나라에서 만듦", f"{company}: {', '.join(sorted(countries))}"
+    for number, many in collections.Counter(str(i.get("id")) for i in items).items():
+        if many > 1:
+            yield "요청 번호가 겹침", f"{number} {many}개"
     prices = collections.Counter(i["price"] % 10000 // 1000 for i in items if i["price"] >= 10000)
     if sum(prices.values()) >= 20:
         top, many = prices.most_common(1)[0]

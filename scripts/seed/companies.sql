@@ -1,7 +1,7 @@
 -- 지어낸 기업 2,000곳(companies.csv)의 계정을 만든다. 상품은 올리지 않는다. 여러 번 돌려도 된다.
 --
 --   cd scripts/seed
---   psql "$DB주소" -f companies.sql
+--   psql "$DB_URL" -f companies.sql
 --
 -- 비밀번호는 여기에 적지 않고 시험 계정 포근상점(company@tcomuse.test)의 것을 그대로 쓴다. 그래서 백엔드를 먼저 한 번 켜 둬야 한다.
 -- TEST_ACCOUNT_PASSWORD를 바꿨으면 백엔드를 다시 켠 뒤 이 파일도 다시 돌린다. 안 돌리면 앞의 비밀번호로 로그인된다.
