@@ -299,11 +299,13 @@
 - 주문과 판매 금액: 해당 방송의 주문 건수와 주문 당시 금액 합계다. 한 주문에 여러 상품이 있어도 한 건이다. 없으면 모두 0이다. 취소분 차감과 여러 방송에 걸친 주문의 방송별 분리는 각 주문 기능이 도입된 뒤 연동한다
 - 실패: 401 비로그인, 403 소비자·운영자, 404 없거나 남의 방송, 409 `INVALID_STATE` 시작 전·종료 후
 
-### GET /api/broadcasts/{id}/report : 리포트 숫자와 시간순 기록 보기 (R-601, R-602, R-603) · 됨
+### GET /api/broadcasts/{id}/report : 리포트 숫자와 시간순 기록 보기 (R-601, R-602, R-603, R-606, R-610) · 됨
 - 누가: 끝난 방송의 기업과 담당 쇼호스트, 운영자. 운영자는 모든 방송의 리포트를 읽는다
-- 성공: 200 `{"visitorCount": 3, "peak": {"count": 2, "offsetMs": 45000}, "durationMs": 1200000, "trend": [...], "averageWatchMs": 320000, "chatCount": 24, "products": [...], "orderCount": 1, "salesAmount": 90000, "endReason": "HOST", "timeline": [...]}`
+- 성공: 200 `{"visitorCount": 3, "peak": {"count": 2, "offsetMs": 45000}, "durationMs": 1200000, "trend": [...], "averageWatchMs": 320000, "chatCount": 24, "productClicks": {"visitorCount": 2, "totalCount": 4}, "sceneViews": {"visitorCount": 1, "totalCount": 2}, "products": [...], "orderCount": 1, "salesAmount": 90000, "endReason": "HOST", "timeline": [...]}`
 - 추이: `durationMs`는 전체 방송 길이, `trend`는 인원이 바뀐 시점의 `{count, offsetMs}` 배열이다. 그 시점부터 다음 변경 전까지 같은 인원이다. `averageWatchMs`는 겹치는 탭을 합친 총 시청 시간(밀리초)을 누적 방문자 수로 나눈 몫이다. 최고점이 없으면 추이는 빈 배열, 평균은 null이다
-- 상품: `products`는 방송 상품 순서의 `{name, introducedMs, newVisitorCount, buyerCount, orderCount, salesAmount}` 배열이다. `introducedMs`는 소개부터 다음 변경·설명 종료·방송 종료까지 합친 시간이며 소개 기록이 없으면 null이다
+- 시청자 반응: `productClicks`는 상품 누름, `sceneViews`는 지난 설명 장면 재생이다. 각각 `visitorCount`는 방송 전체에서 중복을 뺀 브라우저 수, `totalCount`는 저장된 횟수다. 같은 브라우저가 여러 상품에 반응해도 종류별로 한 명이다. 소개 시간 밖과 종료 후 5분까지 받은 기록도 저장된 뒤 다시 열면 반영된다
+- 상품: `products`는 방송 상품 순서의 `{name, introducedMs, newVisitorCount, clickerCount, sceneViewerCount, buyerCount, orderCount, salesAmount}` 배열이다. `introducedMs`는 소개부터 다음 변경·설명 종료·방송 종료까지 합친 시간이며 소개 기록이 없으면 null이다
+- 상품별 반응: `clickerCount`는 상품을 누른 브라우저 수, `sceneViewerCount`는 그 상품의 지난 설명을 다시 본 브라우저 수다. 각각 방송에 해당 종류의 기록이 없으면 전체 객체와 모든 상품의 해당 값이 null이다. 다른 상품에만 같은 종류의 기록이 있으면 0이다. 브라우저 번호와 개별 반응은 응답에 넣지 않는다
 - 소개 중 신규 입장: `newVisitorCount`는 이 상품을 소개하는 동안 방송에 처음 들어온 브라우저 수다. 소개 시작 시각은 포함하고 끝 시각은 뺀다. 반복 소개는 합치고 재입장은 빼며, 소개 기록이 없거나 방송 전체에 입장 기록이 없으면 null이다. 기록은 있지만 해당 구간에 첫 입장이 없으면 0이다
 - 상품별 구매: `buyerCount`는 이 방송에서 해당 상품을 산 계정 수다. 소개 시간 밖의 구매도 포함하고 같은 계정의 여러 주문과 옵션은 한 명으로 센다. `orderCount`는 상품마다 주문 하나를 한 번 세고 `salesAmount`는 주문 당시 단가와 수량을 곱해 합산한다. 주문이 없으면 셋 다 0이다. 여러 상품을 함께 산 주문 때문에 상품별 건수 합은 전체보다 클 수 있다
 - 채팅: `chatCount`는 해당 방송에 저장된 채팅 수다. 차단한 채팅은 별도로 센다
@@ -324,7 +326,7 @@
 | `CHAT_BLOCKED` | 욕설 채팅 차단 | null | null |
 | `ENDED` | 방송 종료. 이유는 위의 `endReason`을 쓴다 | null | null |
 
-- 화면은 `timeline`의 `CHAT_BLOCKED` 건수를 세어 '가린 채팅'에 표시하고(없으면 '기록 없음'), 상품 누름, 장면 보기, AI 답변, 위험 발언은 기록을 연결할 때까지 '기록 없음'으로 표시한다
+- 화면은 `timeline`의 `CHAT_BLOCKED` 건수를 세어 '가린 채팅'에 표시하고(없으면 '기록 없음'), AI 답변과 위험 발언은 기록을 연결할 때까지 '기록 없음'으로 표시한다
 
 ## 5. 상품, 찾기, 주문
 
