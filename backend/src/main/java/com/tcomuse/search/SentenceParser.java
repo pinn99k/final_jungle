@@ -387,11 +387,13 @@ final class SentenceParser {
                 List.copyOf(hints),
                 List.of(),
                 pieces.stream().filter(Piece::unknown).map(Piece::text).distinct().toList(),
+                modifiers(pieces, head),
                 new Understood.Not(
                         List.copyOf(notKinds),
                         List.copyOf(notNarrow),
                         List.copyOf(notColors),
                         List.copyOf(notTags)),
+                Understood.Opposite.NONE,
                 price,
                 specs,
                 phrase(pieces, tokens, negated.all()));
@@ -435,6 +437,31 @@ final class SentenceParser {
             }
         }
         return new Target(head, wider, fronts);
+    }
+
+    /** 찾는 종류를 앞에서 꾸미는 모르는 말. "패딩 세탁소"의 "세탁소"는 찾는 것 자체이고, "뽀글이 말고 패딩"의 "뽀글이"는 빼 달라는 말이라 넣지 않는다. */
+    private static List<String> modifiers(List<Piece> pieces, int head) {
+        Set<String> found = new LinkedHashSet<>();
+        Set<String> others = new HashSet<>();
+        for (int i = 0; i < pieces.size(); i++) {
+            Piece piece = pieces.get(i);
+            if (piece.unknown()) {
+                (i < head && !isNegated(pieces, i) ? found : others).add(piece.text());
+            }
+        }
+        found.removeAll(others);
+        return List.copyOf(found);
+    }
+
+    private static boolean isNegated(List<Piece> pieces, int at) {
+        int next = at + 1;
+        while (next < pieces.size()
+                && pieces.get(next).words().isEmpty()
+                && !pieces.get(next).unknown()
+                && !pieces.get(next).negation()) {
+            next++;
+        }
+        return next < pieces.size() && pieces.get(next).negation();
     }
 
     private static int lastKind(List<Piece> pieces, Set<Integer> except) {

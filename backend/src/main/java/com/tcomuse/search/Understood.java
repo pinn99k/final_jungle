@@ -3,6 +3,7 @@ package com.tcomuse.search;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.tcomuse.search.ProductSearchQuery.Hit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -20,9 +21,11 @@ import java.util.stream.Stream;
  * @param tagWords 태그마다 같은 뜻의 말들. 빼 달라고 한 태그도 들어 있다
  * @param fronts 종류 바로 앞에 붙은 다른 종류의 말. "노트북 가방"의 "노트북"이다. 상품의 이름이나 태그에 없으면 맞는 것이 아니다
  * @param hints 그 밖에 나온 종류의 말. "니트에 받쳐 입을 셔츠"의 "니트"이고, 순서에만 쓴다
- * @param unknown 알아듣지 못한 말
+ * @param unknown 알아듣지 못한 말. 남아 있으면 찾은 것을 믿지 않는다
+ * @param ignored 알아듣지 못했지만 종류를 꾸미기만 해서("생활 패딩") 없는 셈 치고 찾는 말. 손님에게 알린다
  * @param specs 찾는 크기와 무게
  * @param not 빼 달라고 한 것. 같은 태그가 찾는 태그에도 있을 수 있다
+ * @param opposite 찾는 것의 반대. 빼지는 않고 맨 뒤에 둔다
  * @param phrase 뜻을 비교할 글. 가격과 색, 뺄 것을 뗀 문장이다
  */
 record Understood(
@@ -37,7 +40,9 @@ record Understood(
         List<String> hints,
         List<String> names,
         List<String> unknown,
+        List<String> ignored,
         Not not,
+        @JsonIgnore Opposite opposite,
         Price price,
         Specs specs,
         String phrase) {
@@ -81,9 +86,22 @@ record Understood(
      */
     record Not(List<Long> kinds, List<String> narrow, List<String> colors, List<String> tags) {}
 
-    /** 이름에서 찾은 말을 알아들은 것으로 옮긴다. */
+    /**
+     * @param narrow 찾는 종류의 일부와 반대인 말들. "롱패딩"이면 "숏패딩"이다
+     * @param tags 찾는 태그마다 반대인 태그. "두꺼운"이면 "얇은"이다
+     */
+    record Opposite(List<String> narrow, Map<String, String> tags) {
+
+        static final Opposite NONE = new Opposite(List.of(), Map.of());
+    }
+
+    /** 모르는 말 가운데 이름에서 찾은 것을 알아들은 것으로 옮기고, 꾸미기만 하는 말은 알리기만 할 것으로 남긴다. */
     Understood withNames(List<String> found) {
-        List<String> left = unknown.stream().filter(word -> !found.contains(word)).toList();
+        List<String> skipped = ignored.stream().filter(word -> !found.contains(word)).toList();
+        List<String> left =
+                unknown.stream()
+                        .filter(word -> !found.contains(word) && !skipped.contains(word))
+                        .toList();
         return new Understood(
                 kinds,
                 likelyKinds,
@@ -96,7 +114,9 @@ record Understood(
                 hints,
                 found,
                 left,
+                skipped,
                 not,
+                opposite,
                 price,
                 specs,
                 phrase);
@@ -116,7 +136,9 @@ record Understood(
                 hints,
                 names,
                 unknown,
+                ignored,
                 new Not(not.kinds(), notWords, not.colors(), not.tags()),
+                opposite,
                 price,
                 specs,
                 phrase);
@@ -136,7 +158,9 @@ record Understood(
                 hints,
                 names,
                 unknown,
+                ignored,
                 not,
+                opposite,
                 price,
                 specs,
                 phrase);
@@ -156,7 +180,9 @@ record Understood(
                 hints,
                 names,
                 unknown,
+                ignored,
                 not,
+                opposite,
                 price,
                 specs,
                 phrase);
@@ -181,14 +207,39 @@ record Understood(
                 hints,
                 names,
                 unknown,
+                ignored,
                 new Not(not.kinds(), not.narrow(), not.colors(), notTags),
+                opposite,
+                price,
+                specs,
+                phrase);
+    }
+
+    Understood withOpposite(Opposite found) {
+        return new Understood(
+                kinds,
+                likelyKinds,
+                narrow,
+                kindWords,
+                colors,
+                tags,
+                tagWords,
+                fronts,
+                hints,
+                names,
+                unknown,
+                ignored,
+                not,
+                found,
                 price,
                 specs,
                 phrase);
     }
 
     List<String> allTags() {
-        return Stream.concat(tags.stream(), not.tags().stream()).toList();
+        return Stream.of(tags, not.tags(), opposite.tags().values())
+                .flatMap(Collection::stream)
+                .toList();
     }
 
     TagWords wordsOf(String tag) {
@@ -216,10 +267,10 @@ record Understood(
     Understood withKinds(List<Long> similar, List<String> words) {
         return new Understood(
                 similar, List.of(), words, List.of(), colors, tags, tagWords, fronts, hints, names,
-                unknown, not, price, specs, phrase);
+                unknown, ignored, not, opposite, price, specs, phrase);
     }
 
-    /** 모르는 말 가운데 크기로 읽은 것을 옮긴다. */
+    /** 모르는 말 가운데 크기로 읽은 것을 옮긴다. 크기인데 파는 상품이 없는 말은 없는 셈 치지 않는다. */
     Understood withSizes(List<String> sizes, List<String> left) {
         return new Understood(
                 kinds,
@@ -233,7 +284,11 @@ record Understood(
                 hints,
                 names,
                 left,
+                ignored.stream()
+                        .filter(word -> left.contains(word) && !Sizes.isSize(word))
+                        .toList(),
                 not,
+                opposite,
                 price,
                 new Specs(sizes, specs.colorWords(), specs.amount()),
                 phrase);
@@ -252,7 +307,9 @@ record Understood(
                 hints,
                 names,
                 unknown,
+                ignored,
                 not,
+                opposite,
                 price,
                 new Specs(specs.sizes(), words, specs.amount()),
                 phrase);
@@ -272,10 +329,23 @@ record Understood(
                 hints,
                 List.of(),
                 unknown,
+                ignored,
                 not,
+                opposite,
                 Price.ANY,
                 Specs.NONE,
                 phrase);
+    }
+
+    /** 종류와 태그 말고는 바란 것이 없는지. 태그는 맞지 않아도 거르지 않는다. */
+    boolean onlyKind() {
+        return colors.isEmpty()
+                && names.isEmpty()
+                && specs.sizes().isEmpty()
+                && specs.amount() == null
+                && price.equals(Price.ANY)
+                && Stream.of(not.kinds(), not.narrow(), not.colors(), not.tags())
+                        .allMatch(List::isEmpty);
     }
 
     boolean isEmpty() {

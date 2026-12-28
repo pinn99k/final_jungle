@@ -3,25 +3,38 @@
 # word     찾은 까닭에 보이는 말. 사전(search_words)에 태그나 종류로 있는 말이면 이것만 적는다
 # say      사전에 없는 말일 때, 손님이 이 뜻으로 쓰는 말
 # answers  질문의 이름과 맞는 답. product/questions.yml에 적힌 그대로여야 하고, 시험이 확인한다
+# opposite 반대인 말. 찾는 것이 없을 때 반대인 상품을 맨 뒤에 두고 방송도 틀지 않는다. 한쪽에만 적으면 서로 반대가 된다
 #
 # 사계절 이불은 겨울에도 덮지만 '겨울용'에 넣지 않는다. 기업이 적지 않은 말을 까닭으로 보이게 된다.
 
 - { word: 방수, answers: { waterproof: [생활 방수, 완전 방수] } }
 - { word: 두꺼운, answers: { thickness: [두꺼워요] } }
-- { word: 얇은, answers: { thickness: [얇아요] } }
+- { word: 얇은, answers: { thickness: [얇아요] }, opposite: 두꺼운 }
 - { word: 넉넉한, answers: { fit: [오버핏] } }
-- { word: 슬림한, answers: { fit: [슬림] } }
+- { word: 슬림한, answers: { fit: [슬림] }, opposite: 넉넉한 }
 - { word: 간절기, answers: { season: [봄·가을] } }
 - { word: 여름용, answers: { season: [여름] } }
-- { word: 겨울용, answers: { season: [겨울] } }
+- { word: 겨울용, answers: { season: [겨울] }, opposite: 여름용 }
 - { word: 사계절, say: [사계절, 사계절용, 사철], answers: { season: [사계절] } }
 - { word: 매운, answers: { spicy: [조금 매워요, 매워요] } }
 - { word: 강아지용, answers: { petKind: [강아지, 둘 다] } }
-- { word: 고양이용, answers: { petKind: [고양이, 둘 다] } }
+- { word: 고양이용, answers: { petKind: [고양이, 둘 다] }, opposite: 강아지용 }
 - { word: 국산, say: [국산, 국내산], answers: { originType: [국산] } }
-- { word: 수입산, say: [수입산], answers: { originType: [수입산] } }
+- { word: 수입산, say: [수입산], answers: { originType: [수입산] }, opposite: 국산 }
 - { word: 자연산, say: [자연산], answers: { catchType: [자연산] } }
 - { word: 냉장, say: [냉장], answers: { storage: [냉장] } }
-- { word: 냉동, say: [냉동], answers: { storage: [냉동] } }
+- { word: 냉동, say: [냉동], answers: { storage: [냉동] }, opposite: 냉장 }
 # "전자레인지 용기"의 전자레인지는 종류의 이름이다. 그릇이 이렇게 답했으면 전자레인지에 쓰는 용기다.
 - { word: 전자레인지, answers: { microwave: [쓸 수 있어요] } }
+- { word: 롱패딩, answers: { length: [길어요] } }
+- { word: 숏패딩, answers: { length: [짧아요] }, opposite: 롱패딩 }
+- { word: 롱코트, answers: { length: [길어요] } }
+- { word: 숏코트, answers: { length: [짧아요] }, opposite: 롱코트 }
+- { word: 롱원피스, opposite: 미니원피스 }
+- { word: 롱스커트, opposite: 미니스커트 }
+- { word: 롱부츠, opposite: 앵클부츠 }
+- { word: 긴팔, opposite: 반팔 }
+- { word: 따뜻한, opposite: 시원한 }
+- { word: 대형, opposite: 소형 }
+- { word: 여성용, opposite: 남성용 }
+- { word: 유선, say: [유선], opposite: 무선 }

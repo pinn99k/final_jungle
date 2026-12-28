@@ -35,4 +35,11 @@ final class Sizes {
                 .findFirst()
                 .orElse(size.matches("[0-9]{1,3}[a-z]{0,2}|[a-z]{1,3}") ? Set.of(size) : Set.of());
     }
+
+    /** 크기로만 쓰는 말인지. "led"는 옵션에서 찾아보기는 하지만 크기라고 보지 않는다. */
+    static boolean isSize(String word) {
+        return !of(word).isEmpty()
+                && (Character.isDigit(word.charAt(0))
+                        || SAME.stream().anyMatch(same -> same.contains(word)));
+    }
 }

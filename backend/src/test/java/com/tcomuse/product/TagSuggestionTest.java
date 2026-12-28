@@ -185,14 +185,14 @@ class TagSuggestionTest {
     }
 
     @Test
-    @DisplayName("T-276-1 인증이 있어야 쓰는 말은 여러 기업이 달았어도 권하지 않고 열 개를 채운다")
+    @DisplayName("T-276-1 인증이나 기준을 맞춰야 쓰는 말은 여러 기업이 달았어도 권하지 않고 열 개를 채운다")
     void neverSuggestsCertifiedTag() {
         for (int i = 0; i < 3; i++) {
-            fixtures.searchable("쌀", null, 1_000, 1, "유기농", "친환경");
+            fixtures.searchable("쌀", null, 1_000, 1, "유기농", "친환경", "저칼로리");
         }
-        assertThat(popular("쌀")).doesNotContain("유기농", "친환경").contains("대용량");
+        assertThat(popular("쌀")).doesNotContain("유기농", "친환경", "저칼로리").contains("대용량");
         assertThat(TagSuggestionService.readStarters().values())
-                .allSatisfy(tags -> assertThat(tags).doesNotContain("유기농", "무농약", "친환경"));
+                .allSatisfy(tags -> assertThat(tags).doesNotContain("유기농", "무농약", "친환경", "저칼로리"));
     }
 
     @Test

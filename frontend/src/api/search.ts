@@ -1,7 +1,7 @@
 import { get, post } from "./client";
 
 /**
- * similar는 찾는 것과 똑같지는 않은 상품이다. broadcastId는 이 상품을 파는 방송 중인 방송이고, 없으면 null.
+ * similar는 찾는 것과 똑같지는 않은 상품이고, 그 가운데 opposite는 찾는 것과 반대인 상품("롱패딩"에 숏패딩)이다. broadcastId는 이 상품을 파는 방송 중인 방송이고, 없으면 null.
  * reason은 왜 나왔는지 한 줄이다.
  */
 export type FoundProduct = {
@@ -11,6 +11,7 @@ export type FoundProduct = {
   price: number;
   soldOut: boolean;
   similar: boolean;
+  opposite: boolean;
   reason: string;
   broadcastId: number | null;
 };
@@ -29,6 +30,10 @@ export type SearchResult = {
   id: string | null;
   /** SIMILAR는 똑같은 것이 없어 비슷한 것을 준 것이다. 화면은 이것을 먼저 알린다. */
   match: "EXACT" | "SIMILAR" | "NONE";
+  /** 알아듣지 못해 빼고 찾은 말을 알리는 글. */
+  ignored: string | null;
+  /** 찾는 것이 하나도 없어 다른 것을 준다고 알리는 글. */
+  missing: string | null;
   live: FoundLive | null;
   products: FoundProduct[];
   /** 이어서 볼 때 그대로 돌려보내는 자리. 더 없으면 null. */
