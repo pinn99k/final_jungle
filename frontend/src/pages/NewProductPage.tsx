@@ -11,17 +11,19 @@ import type { ApiError } from "../api/client";
 import { addProduct, type NewProduct } from "../api/products";
 import {
   myProductsQuery,
+  popularTagsQuery,
   productChoicesQuery,
   productFormQuery,
   PRODUCTS_KEY,
 } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { type Answer, toDetails } from "../products/answers";
+import { Choices } from "../products/Choices";
 import { KindField } from "../products/KindField";
 import { PhotosField } from "../products/PhotosField";
 import { QuestionFields } from "../products/QuestionFields";
 import { TagSuggestions } from "../products/TagSuggestions";
-import { READ_FOR_TAGS, splitTags } from "../products/tags";
+import { READ_FOR_TAGS, splitWritten } from "../products/tags";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { Button, Notice, PageTitle } from "../ui/parts";
@@ -55,7 +57,7 @@ function NewProductForm() {
   const [shrinking, setShrinking] = useState(false);
   const [kind, setKind] = useState("");
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
-  const [tagText, setTagText] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
   const [edits, setEdits] = useState(0);
   const [problem, setProblem] = useState<string>();
   // 이 화면에서 올리는 상품은 하나다. 답을 못 받아 몇 번을 다시 눌러도 같은 번호로 보내 두 개가 되지 않게 한다.
@@ -73,7 +75,9 @@ function NewProductForm() {
     upload.error && (FAILURES[upload.error.code] ?? upload.error.message);
   const choices = useQuery(productChoicesQuery);
   const kindId = Number(kind) || null;
+  const kindName = choices.data?.kinds.find(({ id }) => id === kindId)?.name;
   const form = useQuery({ ...productFormQuery(kindId), enabled: kind !== "" });
+  const popularTags = useQuery(popularTagsQuery(kindId));
   // 분야를 바꿔 종류가 비면, 전에 읽은 '목록에 없어요'의 질문이 남아 있어도 보이지 않게 한다.
   const questions = kind ? form.data : undefined;
 
@@ -84,19 +88,21 @@ function NewProductForm() {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const tags = splitTags(tagText);
+    const written = new FormData(event.currentTarget);
+    const text = (name: string) => String(written.get(name));
+    // 넣기를 누르지 않고 올려도 적은 태그가 빠지지 않게 한다. 칸을 떠날 때 넣으면 버튼이 밀려 누른 것이 빗나간다.
+    const allTags = [...new Set([...tags, ...splitWritten(text("newTags"))])];
     const found = !photos.length
       ? "사진을 골라 주세요."
       : !questions
         ? "종류에 맞는 질문을 불러온 뒤에 올릴 수 있어요."
-        : tags.length > MOST_TAGS && `태그는 ${MOST_TAGS}개까지 달 수 있어요.`;
+        : allTags.length > MOST_TAGS &&
+          `태그는 ${MOST_TAGS}개까지 달 수 있어요.`;
     setProblem(found || undefined);
     if (found || !questions) {
       upload.reset();
       return;
     }
-    const written = new FormData(event.currentTarget);
-    const text = (name: string) => String(written.get(name));
     upload.mutate(
       {
         name: text("name"),
@@ -104,7 +110,7 @@ function NewProductForm() {
         stock: Number(text("stock")),
         description: text("description"),
         kindId,
-        tags,
+        tags: allTags,
         details: toDetails(questions, answers),
       },
       // 올리는 동안 다른 화면으로 간 사람은 끌고 오지 않는다. 떠나면 불리지 않는다.
@@ -221,21 +227,23 @@ function NewProductForm() {
         title="태그"
         about="손님이 “출근할 때 입을 검은 패딩”처럼 찾으면 종류, 색과 함께 태그로 찾아요."
       >
-        <Field
+        <Choices
           label="태그"
           optional
-          hint="쉼표로 나눠서 10개까지 적을 수 있어요."
-        >
-          <input
-            value={tagText}
-            onChange={(event) => setTagText(event.target.value)}
-            maxLength={220}
-            placeholder="얇은, 출근용"
-            className={INPUT}
-          />
-        </Field>
-        {/* 글을 고치면 새로 시작해 옛 추천을 지운다. */}
-        <TagSuggestions key={edits} tagText={tagText} onTagText={setTagText} />
+          hint={
+            popularTags.data?.length
+              ? `${kindName}에 자주 쓰는 태그예요. 이 상품에 맞는 것만 ${MOST_TAGS}개까지 골라 주세요.`
+              : `${popularTags.error ? "자주 쓰는 태그를 불러오지 못했어요. " : ""}${MOST_TAGS}개까지 달 수 있어요.`
+          }
+          example="예: 얇은, 출근용"
+          maxLength={220}
+          name="newTags"
+          choices={popularTags.data ?? []}
+          chosen={tags}
+          onChange={setTags}
+        />
+        {/* 글을 고치면 새로 시작해 앞서 찾은 것을 지운다. */}
+        <TagSuggestions key={edits} tags={tags} onTags={setTags} />
       </Group>
       <div className="grid gap-3">
         <Button

@@ -117,14 +117,18 @@ export type ProductChoices = {
 export const fetchProductChoices = () =>
   get<ProductChoices>("/products/choices");
 
-/** 태그를 추천받으려고 보내는, 지금까지 적은 것. */
+/** 고른 종류의 상품에 많이 다는 태그. 많이 다는 것부터 열 개까지다. */
+export const fetchPopularTags = (kindId: number) =>
+  get<string[]>(`/products/popular-tags?kindId=${kindId}`);
+
+/** 글에서 태그를 찾으려고 보내는, 지금까지 적은 것. */
 export type ProductText = Pick<NewProduct, "name" | "kindId" | "tags"> & {
   material: string;
   sizeGuide: string;
 };
 
-/** evidence는 상품 글에서 근거가 된 부분. 근거 없이 짐작한 것이면 null이다. */
-export type TagSuggestion = { tag: string; evidence: string | null };
+/** evidence는 상품 글에서 근거가 된 부분. */
+export type TagSuggestion = { tag: string; evidence: string };
 
 export type TagSuggestions = {
   tags: TagSuggestion[];

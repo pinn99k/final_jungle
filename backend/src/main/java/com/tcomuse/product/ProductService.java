@@ -155,7 +155,7 @@ class ProductService {
                 ProductDetails.of(forms.of(written.kindId()).tidy(written.details()));
         vocabulary.requireChoice(written.kindId(), details.color());
         return ProductToAdd.of(
-                written, details, vocabulary.canonicalTags(written.tags()), hashOf(photos));
+                written, details, vocabulary.tidyTags(written.tags()), hashOf(photos));
     }
 
     private static MyProductResponse sameAnswer(AddedBefore earlier) {
