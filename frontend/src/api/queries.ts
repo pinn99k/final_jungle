@@ -50,7 +50,7 @@ export const broadcastQuery = (id: number) =>
     queryKey: ["broadcast", id],
     queryFn: async () => {
       // 언제 물은 답인지 함께 둔다. 그 뒤에 온 남은 수량의 소식이 더 새것이다.
-      const askedAt = Date.now();
+      const askedAt = performance.now();
       return { ...(await fetchBroadcast(id)), askedAt };
     },
   });

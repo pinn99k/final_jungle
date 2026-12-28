@@ -1,10 +1,16 @@
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import type { BroadcastProduct } from "../api/broadcasts";
 import type { Order } from "../api/orders";
 import { useFromHere } from "../auth/useFromHere";
 import { ProductFacts } from "../products/ProductFacts";
 import { koreanTime, won } from "../ui/format";
 import { Button, LinkButton } from "../ui/parts";
+import { useDoublePress } from "../ui/useDoublePress";
 import type { Step } from "./useOrder";
 
 type Props = {
@@ -38,8 +44,6 @@ const TITLE: Record<Step, string> = {
   done: "주문했어요",
 };
 
-const DOUBLE_PRESS_MS = 500;
-
 /**
  * 방송 위에서 상품을 자세히 보고 사는 창(#218). 휴대폰에서는 아래에서 올라오고, 영상이 보이게 화면을 다 덮지 않는다. 길면
  * 상품만 스크롤되고 버튼은 늘 보인다.
@@ -57,7 +61,7 @@ export function OrderSheet({
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
-  const changedAt = useRef(0);
+  const { changed, tooSoon } = useDoublePress();
   const fromHere = useFromHere();
 
   useLayoutEffect(() => {
@@ -67,9 +71,8 @@ export function OrderSheet({
     return () => box?.close();
   }, []);
 
-  // 빠르게 두 번 누른 것의 두 번째가 방금 바뀐 버튼에 닿을 수 있다. 막지 않으면 보지 못한 새 가격에 산다.
   const press = (act: () => void) => () => {
-    if (performance.now() - changedAt.current > DOUBLE_PRESS_MS) act();
+    if (!tooSoon()) act();
   };
   const sending = step === "sending";
   const asked = sending || step === "unknown";
@@ -77,10 +80,10 @@ export function OrderSheet({
 
   // 다 그려진 뒤에 재면 그 사이에 누른 것이 지나간다. 그래서 화면에 나타나기 전에 잰다.
   useLayoutEffect(() => {
-    changedAt.current = performance.now();
+    changed();
     // 바뀐 것을 읽어 주고, 누르던 Enter가 새 버튼에 이어지지 않게 한다.
     title.current?.focus();
-  }, [step, price]);
+  }, [step, price, changed]);
 
   return (
     <dialog
@@ -159,6 +162,9 @@ export function OrderSheet({
             onConfirm={press(onConfirm)}
             onReload={press(onReload)}
             onRefresh={press(() => location.reload())}
+            onOrders={(event) => {
+              if (tooSoon()) event.preventDefault();
+            }}
             login={
               <LinkButton
                 to="/login"
@@ -187,6 +193,7 @@ function Main({
   onConfirm,
   onReload,
   onRefresh,
+  onOrders,
   login,
 }: {
   step: Step;
@@ -197,6 +204,8 @@ function Main({
   onReload: () => void;
   /** 화면을 새로 연다. */
   onRefresh: () => void;
+  /** 내 주문을 새 탭으로 연다. 방금 바뀐 버튼이면 막는다. */
+  onOrders: (event: MouseEvent) => void;
   login: ReactNode;
 }) {
   if (
@@ -211,6 +220,7 @@ function Main({
         // 보던 방송이 끊기지 않게 새 창으로 연다.
         target="_blank"
         tone="primary"
+        onClick={onOrders}
         className={MAIN}
       >
         내 주문 보기

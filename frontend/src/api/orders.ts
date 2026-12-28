@@ -33,9 +33,10 @@ export function fetchMyOrders(before: number | null) {
   );
 }
 
-/** 주문을 통째로 취소한다. 두 번 보내도 한 번만 취소되고 같은 답이 온다. */
-export function cancelOrder(id: number) {
-  return post<MyOrder>(`/orders/${id}/cancel`);
+/** buyerId로 로그인해 있을 때만 주문을 통째로 취소한다. 두 번 보내도 한 번만 취소되고 같은 답이 온다. */
+export async function cancelOrder(buyerId: number, id: number) {
+  const token = await tokenOf(buyerId);
+  return post<MyOrder>(`/orders/${id}/cancel`, undefined, token);
 }
 
 /**
@@ -51,16 +52,23 @@ export async function placeOrder(
     items: { optionId: number; quantity: number; unitPrice: number }[];
   },
 ) {
-  // 다른 탭에서 로그인한 사람이 바뀌어도 이 탭은 모르고, 서버는 지금 로그인한 사람의 주문으로 받는다. 그래서 보내기 직전에
-  // 누구인지 묻는다. 물은 뒤에 바뀌어도 걸리게, 로그인하면 바뀌는 토큰을 묻기 전에 받아 그것으로 보낸다.
+  const token = await tokenOf(buyerId);
+  return post<Order>("/orders", order, {
+    "Idempotency-Key": requestId,
+    ...token,
+  });
+}
+
+/**
+ * 다른 탭에서 로그인한 사람이 바뀌어도 이 탭은 모르고, 서버는 지금 로그인한 사람의 것으로 받는다. 그래서 보내기 직전에
+ * 누구인지 묻는다. 물은 뒤에 바뀌어도 걸리게, 로그인하면 바뀌는 토큰을 묻기 전에 받아 그것으로 보낸다.
+ */
+async function tokenOf(buyerId: number) {
   const token = await csrfHeader();
   const me = await fetchMe();
   if (me === null) throw new ApiError("UNAUTHORIZED", "로그인이 풀렸어요.");
   if (me.id !== buyerId) {
     throw new ApiError("FORBIDDEN", "로그인한 계정이 바뀌었어요.");
   }
-  return post<Order>("/orders", order, {
-    "Idempotency-Key": requestId,
-    ...token,
-  });
+  return token;
 }

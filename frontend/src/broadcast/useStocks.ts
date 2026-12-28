@@ -16,7 +16,7 @@ export function useStocks(
     new Map<number, { stock: number; at: number }>(),
   );
   useNews<StockNews>(live, "STOCK_CHANGED", ({ stocks }) => {
-    const at = Date.now();
+    const at = performance.now();
     setNews((before) => {
       const next = new Map(before);
       for (const { optionId, stock } of stocks)

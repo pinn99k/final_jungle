@@ -7,19 +7,33 @@ import { useEffect, useRef } from "react";
 import type { ApiError } from "../api/client";
 import { cancelOrder, type fetchMyOrders, type MyOrder } from "../api/orders";
 import { myOrdersQuery } from "../api/queries";
+import { useMember } from "../auth/member";
 import { koreanTime, won } from "../ui/format";
 import { Button } from "../ui/parts";
+import { doublePressOver, useDoublePress } from "../ui/useDoublePress";
+
+/** 취소하지 않은 것을 아는 답. */
+const BLOCKED = ["UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND"];
 
 type Pages = InfiniteData<Awaited<ReturnType<typeof fetchMyOrders>>>;
 
 /** 주문 취소. 되돌릴 수 없어 한 번 더 묻는다. 취소하고 나면 취소한 때를 적는다. */
 export function CancelButton({ order }: { order: MyOrder }) {
   const client = useQueryClient();
+  const buyerId = useMember()!.id;
+  const { changed, tooSoon } = useDoublePress();
   const dialog = useRef<HTMLDialogElement>(null);
   const result = useRef<HTMLParagraphElement>(null);
   const { queryKey } = myOrdersQuery;
   const cancel = useMutation({
-    mutationFn: () => cancelOrder(order.id),
+    mutationFn: async () => {
+      const [canceled] = await Promise.all([
+        cancelOrder(buyerId, order.id),
+        // 창이 바로 사라지면 두 번째 누름이 그 자리에 있던 다른 주문에 닿는다.
+        doublePressOver(),
+      ]);
+      return canceled;
+    },
     // 기본값은 인터넷이 끊기면 실패를 알리지 않고 이어질 때까지 기다린다.
     networkMode: "always",
     onSuccess: async (canceled) => {
@@ -30,14 +44,21 @@ export function CancelButton({ order }: { order: MyOrder }) {
       );
     },
     // 답만 못 받고 취소됐을 수 있다. 다시 읽어 맞춘다.
-    onError: () => void client.invalidateQueries({ queryKey }),
+    onError: ({ code }) => {
+      if (!BLOCKED.includes(code)) void client.invalidateQueries({ queryKey });
+    },
   });
 
+  const press = (act: () => void) => {
+    if (!tooSoon()) act();
+  };
+
   // 창을 연 버튼이 없어지므로 초점을 결과로 옮긴다. 화면을 읽어 주는 프로그램도 이것을 읽는다.
-  const { isSuccess } = cancel;
+  const { isIdle } = cancel;
+  const isCanceled = order.canceledAt !== null;
   useEffect(() => {
-    if (isSuccess) result.current?.focus();
-  }, [isSuccess]);
+    if (isCanceled && !isIdle) result.current?.focus();
+  }, [isCanceled, isIdle]);
 
   if (order.canceledAt) {
     return (
@@ -55,7 +76,10 @@ export function CancelButton({ order }: { order: MyOrder }) {
       <Button
         tone="plain"
         aria-label={`${koreanTime(order.orderedAt)} 주문 취소`}
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => {
+          changed();
+          dialog.current?.showModal();
+        }}
       >
         주문 취소
       </Button>
@@ -63,7 +87,7 @@ export function CancelButton({ order }: { order: MyOrder }) {
         ref={dialog}
         aria-labelledby={`cancel-${order.id}`}
         onClick={({ target, currentTarget }) =>
-          target === currentTarget && currentTarget.close()
+          target === currentTarget && press(() => currentTarget.close())
         }
         className="mt-auto w-full max-w-none rounded-t-xl bg-white text-gray-900 shadow-float backdrop:bg-black/45 md:m-auto md:max-w-120 md:rounded-xl"
       >
@@ -91,7 +115,7 @@ export function CancelButton({ order }: { order: MyOrder }) {
             <Button
               tone="plain"
               className="min-h-14 grow basis-0"
-              onClick={() => dialog.current?.close()}
+              onClick={() => press(() => dialog.current?.close())}
             >
               닫기
             </Button>
@@ -99,7 +123,7 @@ export function CancelButton({ order }: { order: MyOrder }) {
               tone="danger"
               disabled={cancel.isPending}
               className="min-h-14 grow-2 basis-0"
-              onClick={() => cancel.mutate()}
+              onClick={() => press(() => cancel.mutate())}
             >
               {cancel.isPending ? "취소하는 중" : "주문 취소하기"}
             </Button>
