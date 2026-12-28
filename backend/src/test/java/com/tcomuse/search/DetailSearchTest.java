@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +32,7 @@ class DetailSearchTest {
     @LocalServerPort private int port;
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
+    @Autowired private SearchVocabulary vocabulary;
 
     private Browser visitor;
 
@@ -218,7 +220,7 @@ class DetailSearchTest {
         Product both = options(product("레깅스"), "검정:M:1", "검정:L:0");
         Product soldOut = options(product("레깅스"), "블랙:M사이즈:0", "블랙:L:5");
         Product apart = options(product("레깅스"), "검정:L:5", "흰색:M:5");
-        Product navy = options(product("레깅스"), "네이비:M:5");
+        Product navy = options(product("레깅스"), "다크네이비:M:5");
         Broadcast soldOutLive = fixtures.liveBroadcast(Instant.now(), soldOut);
 
         JsonNode found = search("검정 M 레깅스");
@@ -235,6 +237,10 @@ class DetailSearchTest {
         JsonNode none = search("흰색 L 레깅스");
         assertThat(none.path("match").asText()).as("그 조합은 없음").isEqualTo("SIMILAR");
         assertThat(ids(none)).contains(navy.id());
+
+        JsonNode dark = search("네이비 M 레깅스");
+        assertThat(dark.path("match").asText()).as("색 이름의 끝으로 읽음").isEqualTo("EXACT");
+        assertThat(ids(dark).getFirst()).isEqualTo(navy.id());
     }
 
     @Test
@@ -447,17 +453,13 @@ class DetailSearchTest {
                     .param("size", option[1])
                     .param("stock", Integer.parseInt(option[2]))
                     .update();
-            jdbc.sql(
-                            """
-                            UPDATE products SET colors = ARRAY(
-                                SELECT DISTINCT unnest(colors || ARRAY(
-                                    SELECT value::text FROM search_words WHERE word = :color AND meaning = 'COLOR')))
-                            WHERE id = :id
-                            """)
-                    .param("id", product.id())
-                    .param("color", option[0])
-                    .update();
         }
+        List<String> colors =
+                vocabulary.colorsIn(Stream.of(written).map(each -> each.split(":")[0]).toList());
+        jdbc.sql("UPDATE products SET colors = :colors WHERE id = :id")
+                .param("colors", colors.toArray(String[]::new))
+                .param("id", product.id())
+                .update();
         return product;
     }
 

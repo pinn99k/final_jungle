@@ -51,7 +51,7 @@ record Understood(
      * 상품 정보에서 숫자나 재고로 견주는 것.
      *
      * @param sizes 찾는 크기. 여럿이면 하나만 맞아도 된다
-     * @param colorWords 찾는 색을 뜻하는 말들. 옵션의 색은 기업이 적은 그대로("차콜")라 이 말들로 견준다
+     * @param colorWords 찾는 색을 뜻하는 말로 끝나는지 보는 LIKE 식들. 옵션의 색은 기업이 적은 그대로("다크차콜")라 이것으로 견준다
      * @param amount 찾는 무게나 부피. 적지 않았으면 {@code null}이다
      */
     record Specs(List<String> sizes, @JsonIgnore List<String> colorWords, Amount amount) {

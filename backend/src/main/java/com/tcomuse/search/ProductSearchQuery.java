@@ -451,10 +451,9 @@ class ProductSearchQuery {
                 params.put("colorWords", wanted.specs().colorWords());
                 option.append(
                         """
-                         AND (o.color IS NULL OR
-                            regexp_split_to_array(btrim(regexp_replace(lower(o.color), '%1$s', ' ', 'g')), ' +')
-                            || regexp_replace(lower(o.color), '%1$s', '', 'g')
-                            && ARRAY[:colorWords]::text[])\
+                         AND (o.color IS NULL OR EXISTS (
+                            SELECT 1 FROM regexp_split_to_table(regexp_replace(lower(o.color), '%s', ' ', 'g'), ' +') AS written
+                            WHERE written LIKE ANY (ARRAY[:colorWords]::text[])))\
                         """
                                 .formatted(MARKS));
             }

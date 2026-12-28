@@ -412,6 +412,8 @@ class ProductUploadTest {
         product.put("details", with(padding(), "weight", Map.of("value", 0.72, "unit", "kg")));
         product.put("options", List.of(option("차콜", "M", 3), option("차콜", "XL", 1)));
         assertThat(upload(company, requestId, product, photos).status()).isEqualTo(409);
+        product.put("options", List.of(option("차콜 / M", null, 3), option("차콜 / L", null, 1)));
+        assertThat(upload(company, requestId, product, photos).status()).isEqualTo(409);
 
         Browser another = Browser.as(port, fixtures.member(Role.COMPANY));
         assertThat(upload(another, requestId, product, photos).status()).isEqualTo(201);
@@ -465,10 +467,11 @@ class ProductUploadTest {
                                 option("차콜", "M", 3),
                                 option("차콜", "L", 0),
                                 option(" 크림 ", "M", 7),
-                                option("오로라", "95", 1)));
+                                option("오로라", "95", 1),
+                                option("네이비/화이트", "M", 2)));
 
         assertThat(answer.status()).isEqualTo(201);
-        assertThat(answer.data().path("stock").asInt()).isEqualTo(11);
+        assertThat(answer.data().path("stock").asInt()).isEqualTo(13);
         assertThat(
                         jdbc.sql(
                                         """
@@ -478,13 +481,13 @@ class ProductUploadTest {
                                 .param("id", answer.data().path("id").asLong())
                                 .query(String.class)
                                 .list())
-                .containsExactly("차콜 M 3", "차콜 L 0", "크림 M 7", "오로라 95 1");
+                .containsExactly("차콜 M 3", "차콜 L 0", "크림 M 7", "오로라 95 1", "네이비/화이트 M 2");
         assertThat(
                         jdbc.sql("SELECT array_to_string(colors, ',') FROM products WHERE id = :id")
                                 .param("id", answer.data().path("id").asLong())
                                 .query(String.class)
                                 .single())
-                .isEqualTo("베이지색,회색");
+                .isEqualTo("남색,베이지색,회색,흰색");
     }
 
     @Test
@@ -509,11 +512,13 @@ class ProductUploadTest {
                 "조합 101개");
 
         Map<String, Object> rice = product();
-        rice.put("options", List.of(option(null, "M", 1)));
         rice.put("kindId", kind("쌀"));
         rice.put("details", Map.of());
-        assertThat(upload(company, rice, PHOTO).body().at("/error/message").asText())
-                .contains("색과 크기");
+        for (Map<String, Object> option : List.of(option(null, "M", 1), option("흰색", null, 1))) {
+            rice.put("options", List.of(option));
+            assertThat(upload(company, rice, PHOTO).body().at("/error/message").asText())
+                    .contains("색과 크기");
+        }
         assertThat(company.get("/api/products/mine").data()).isEmpty();
     }
 
