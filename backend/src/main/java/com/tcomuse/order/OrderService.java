@@ -2,6 +2,7 @@ package com.tcomuse.order;
 
 import com.tcomuse.broadcast.Broadcast;
 import com.tcomuse.broadcast.BroadcastRepository;
+import com.tcomuse.cart.CartService;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.order.OrderStore.OptionPrice;
@@ -30,16 +31,19 @@ class OrderService {
     private final OrderStore orders;
     private final MyOrderQuery myOrders;
     private final BroadcastRepository broadcasts;
+    private final CartService cart;
     private final ApplicationEventPublisher events;
 
     OrderService(
             OrderStore orders,
             MyOrderQuery myOrders,
             BroadcastRepository broadcasts,
+            CartService cart,
             ApplicationEventPublisher events) {
         this.orders = orders;
         this.myOrders = myOrders;
         this.broadcasts = broadcasts;
+        this.cart = cart;
         this.events = events;
     }
 
@@ -83,6 +87,9 @@ class OrderService {
         }
         for (OrderRequest.Item item : items) {
             orders.addItem(orderId.get(), prices.get(item.optionId()), item.quantity());
+            if (request.fromCart()) {
+                cart.take(buyerId, item.optionId(), item.quantity());
+            }
         }
         // 재고를 빼면 그 상품의 재고 행이 트랜잭션이 끝날 때까지 잠겨, 같은 상품을 사는 다음 사람이 기다린다.
         // 잠기는 시간을 줄이려고 맨 마지막에 뺀다.

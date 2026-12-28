@@ -40,7 +40,8 @@
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
 | `GET /api/products/choices`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
 | `GET /api/search`, `POST /api/search/{id}/choice` | 백엔드 | 5장 | 첫 화면의 찾기 |
-| `POST /api/orders` | 백엔드 | 5장 | 방송 화면의 구매 창 |
+| `GET /api/cart`, `POST /api/cart`, `PUT /api/cart/{optionId}`, `DELETE /api/cart/{optionId}` | 백엔드 | 5장 | 장바구니 화면, 상단 바, 상품 상세 화면, 방송 화면의 상품 자리 |
+| `POST /api/orders` | 백엔드 | 5장 | 방송 화면의 구매 창, 장바구니 화면 |
 | `GET /api/orders` | 백엔드 | 5장 | 내 주문 화면 |
 | `GET /api/orders/{id}` | 백엔드 | 5장 | 아직 없음 |
 | `POST /api/orders/{id}/cancel` | 백엔드 | 5장 | 내 주문 화면 |
@@ -314,9 +315,11 @@
 {
   "id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "companyNickname": "겨울옷집", "soldOut": false,
   "material": "겉감 나일론", "care": "찬물 손세탁", "sizeGuide": null,
+  "options": [{"id": 2, "stock": 5}],
   "broadcasts": [{"id": 1, "title": "겨울 방송", "hostNickname": "수아"}]
 }
 ```
+- `options`는 담거나 살 때 보내는 번호와 남은 수량이다. 색과 크기를 만들기 전에는 상품마다 하나다
 - `material`, `care`, `sizeGuide`는 기업이 적지 않았으면 `null`이다
 - `broadcasts`는 이 상품이 나오는 방송 중인 방송이고, 최근에 켠 것이 앞에 온다. 없으면 빈 목록이다. 예정된 방송과 끝난 방송은 오지 않는다
 - 실패: 400 `id`가 숫자가 아닐 때, 404 `NOT_FOUND` 없는 상품
@@ -384,12 +387,46 @@
 - 성공: 200 `null`. 두 번 오면 처음 고른 것이 남는다
 - 실패: 404 `NOT_FOUND` 없는 검색이거나 없는 방송
 
+### GET /api/cart : 내 장바구니 (R-812) · 됨
+- 누가: 로그인한 소비자. 자기 것만 온다
+- 성공: 200
+```json
+{
+  "items": [
+    {"optionId": 2, "productId": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "stock": 5, "quantity": 1,
+     "broadcast": {"id": 1, "title": "겨울 방송", "onAir": true}}
+  ]
+}
+```
+- 이름, 가격, 재고는 지금 상품의 것이다. 담을 때의 가격은 남기지 않는다. 담아도 재고를 잡아 두지 않는다
+- `broadcast`는 이 방송에서 산 것으로 주문할 수 있을 때만 온다. 상품 화면에서 담았거나, 방송이 끝난 지 5분이 지났으면 `null`이다
+- 같은 방송에서 담은 것끼리 이어지고, 방송이 없는 것이 맨 뒤다. 담은 때가 아니라 번호 순서라, 뺐다가 되돌리면 같은 자리로 온다
+- 실패: 401, 403 소비자가 아닐 때
+
+### POST /api/cart : 담기 (R-812) · 됨
+- 누가: 로그인한 소비자
+- 보내는 것: `{"optionId": 2, "broadcastId": 1, "quantity": 1}`. 방송을 보면서 담지 않았으면 `broadcastId`는 `null`이다. 뺀 것을 되돌릴 때도 이 주소에 빼기 전의 값을 보낸다
+- 성공: 200 바뀐 장바구니 전체. 아래의 수량 바꾸기와 빼기도 같다
+- 실패: 400 `VALIDATION_ERROR` 수량이 1~99가 아닐 때, 401, 403 소비자가 아닐 때, 404 없는 옵션, 409 `CART_FULL` 20가지를 넘을 때
+- 두 번 눌렀을 때: 이미 담은 것이면 수량을 그대로 둔다. 방송에서 다시 담으면 그 방송으로 바뀐다
+- 그 방송에 나오지 않는 상품이면 방송 없이 담긴다
+
+### PUT /api/cart/{optionId} : 수량 바꾸기 (R-812) · 됨
+- 누가: 로그인한 소비자
+- 보내는 것: `{"quantity": 3}`. 더한 만큼이 아니라 바꾼 뒤의 수라, 두 번 보내도 같다. 재고보다 많이 담을 수 있고, 모자란 것은 주문할 때 막는다
+- 실패: 400 `VALIDATION_ERROR` 수량이 1~99가 아닐 때, 401, 403 소비자가 아닐 때, 404 담지 않은 옵션
+
+### DELETE /api/cart/{optionId} : 빼기 (R-812) · 됨
+- 누가: 로그인한 소비자
+- 실패: 401, 403 소비자가 아닐 때. 이미 뺀 것을 또 빼도 200이다
+
 ### POST /api/orders : 주문하기 (R-803, R-804, R-805, R-808) · 됨
 - 누가: 로그인한 소비자
 - 헤더: `Idempotency-Key: <UUID>`. '구매'를 누를 때 하나 만든다
-- 보내는 것: `{"broadcastId": 1, "items": [{"optionId": 2, "quantity": 1, "unitPrice": 90000}]}`. `unitPrice`는 화면에서 본 가격이고, 낼 돈은 서버가 계산한다
+- 보내는 것: `{"broadcastId": 1, "items": [{"optionId": 2, "quantity": 1, "unitPrice": 90000}]}`. `unitPrice`는 화면에서 본 가격이고, 낼 돈은 서버가 계산한다. 장바구니에서 살 때는 `"fromCart": true`를 더한다
 - 성공: 201 `{"orderId": 31, "totalAmount": 90000, "orderedAt": "..."}`
 - 실패: 409 `OUT_OF_STOCK` 재고가 모자랄 때, 409 `PRICE_CHANGED` 본 가격과 지금 가격이 다를 때, 409 `IDEMPOTENCY_KEY_REUSED` 같은 번호로 다른 것을 살 때, 409 `INVALID_STATE` 켜지 않은 방송이거나 끝난 지 5분이 지난 방송일 때, 404 없는 옵션, 없는 방송이거나 이 방송에 없는 상품, 400 `VALIDATION_ERROR` 요청 번호가 없거나 수량이 1~99가 아니거나 같은 옵션을 두 번 담았을 때, 401, 403 소비자가 아닐 때
+- `fromCart`가 참이면 산 것이 같은 트랜잭션에서 장바구니에서 빠진다. 보낸 수량만큼 담겨 있지 않으면 409 `CART_CHANGED`이고 아무것도 사지지 않는다. 그래서 창 두 개에서 같은 장바구니를 주문해도 한 번만 사진다. 보내지 않으면 장바구니를 건드리지 않는다
 - 한 번에 20가지까지 담는다. 하나라도 재고가 모자라면 아무것도 사지지 않는다
 - `broadcastId`가 `null`이면 방송과 상관없이 산 주문이다
 - 사고 나면 1초쯤 뒤 그 상품이 나오는 방송 중인 방송 모두와 주문한 방송에 `STOCK_CHANGED`가 간다(6장). 주문한 방송은 끝났어도 받는다

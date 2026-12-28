@@ -5,12 +5,15 @@ import type {
   CurrentProduct,
   Scene,
 } from "../api/broadcasts";
+import { AddedBar } from "../cart/AddedBar";
+import { useAddToCart } from "../cart/useAddToCart";
 import { BuyButton } from "../order/BuyButton";
 import { isSoldOut, type useOrder } from "../order/useOrder";
 import { ProductFacts } from "../products/ProductFacts";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
-import { FOCUS } from "../ui/parts";
+import { CartIcon } from "../ui/icons";
+import { Button, FOCUS } from "../ui/parts";
 import { SceneButton } from "./SceneButton";
 import { StockLeft } from "./StockLeft";
 
@@ -50,6 +53,7 @@ export function ProductArea({
     if (id === currentId) return 0;
     return soldOutAtFirst.has(id) ? 2 : 1;
   };
+  const cart = useAddToCart();
   const products = broadcast.products.toSorted((a, b) => place(a) - place(b));
 
   return (
@@ -78,19 +82,36 @@ export function ProductArea({
                 )}
                 {/* 답을 못 받은 주문은 살 수 없게 된 뒤에도 물어볼 수 있어야 한다. */}
                 {(canBuy || order.isUnknown(product.id)) && (
-                  <BuyButton
-                    product={product}
-                    order={order}
-                    // 칠한 버튼은 영상 아래의 '구매' 하나다.
-                    tone="plain"
-                    className="mt-2 ml-auto"
-                  />
+                  <div className="mt-2 ml-auto flex gap-2">
+                    <Button
+                      tone="plain"
+                      title="장바구니 담기"
+                      aria-label={`${product.name} 장바구니 담기`}
+                      disabled={isSoldOut(product)}
+                      onClick={() =>
+                        cart.add(
+                          {
+                            // 색과 크기를 만들기 전에는 상품마다 하나뿐이다.
+                            optionId: product.options[0].id,
+                            broadcastId: broadcast.id,
+                          },
+                          product.name,
+                        )
+                      }
+                      className="w-11 shrink-0 px-0!"
+                    >
+                      <CartIcon />
+                    </Button>
+                    {/* 칠한 버튼은 영상 아래의 '구매' 하나다. */}
+                    <BuyButton product={product} order={order} tone="plain" />
+                  </div>
                 )}
               </div>
             </Item>
           ))}
         </ul>
       )}
+      <AddedBar added={cart} newTab />
     </section>
   );
 }

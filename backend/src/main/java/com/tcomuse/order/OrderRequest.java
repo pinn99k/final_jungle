@@ -7,9 +7,15 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 
-/** 살 것. {@code broadcastId}가 비어 있으면 방송과 상관없이 산 주문이다. */
+/**
+ * 살 것.
+ *
+ * @param broadcastId 비어 있으면 방송과 상관없이 산 주문이다
+ * @param fromCart 장바구니에 담긴 것을 산다. 사면 장바구니에서 빠진다. 보내지 않으면 거짓이다
+ */
 record OrderRequest(
         Long broadcastId,
+        boolean fromCart,
         @NotNull(message = "살 것이 없습니다.")
                 @Size(min = 1, max = 20, message = "한 번에 1가지부터 20가지까지 살 수 있습니다.")
                 List<@Valid @NotNull(message = "살 것이 비어 있습니다.") Item> items) {

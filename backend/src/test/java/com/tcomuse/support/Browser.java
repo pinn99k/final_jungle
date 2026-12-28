@@ -95,6 +95,19 @@ public final class Browser {
         return send(request(path).PUT(HttpRequest.BodyPublishers.noBody()));
     }
 
+    public Answer put(String path, Object body) {
+        try {
+            return send(
+                    request(path)
+                            .header("Content-Type", "application/json")
+                            .PUT(
+                                    HttpRequest.BodyPublishers.ofString(
+                                            JSON.writeValueAsString(body))));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     public Answer delete(String path) {
         return send(request(path).DELETE());
     }

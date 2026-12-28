@@ -48,6 +48,8 @@ export type ProductDetail = Omit<ProductSummary, "broadcastId"> & {
   sizeGuide: string | null;
   /** 이 상품이 나오는 방송 중인 방송. */
   broadcasts: { id: number; title: string; hostNickname: string }[];
+  /** 색과 크기를 만들기 전에는 상품마다 하나뿐이다. */
+  options: { id: number; stock: number }[];
 };
 
 export const fetchProduct = (id: number) =>

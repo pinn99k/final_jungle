@@ -20,6 +20,8 @@ public enum ErrorCode {
     OUT_OF_STOCK(HttpStatus.CONFLICT, "재고가 부족합니다."),
     PRICE_CHANGED(HttpStatus.CONFLICT, "그사이 가격이 바뀌었습니다."),
     ORDER_CANCELED(HttpStatus.CONFLICT, "이미 취소한 주문입니다."),
+    CART_CHANGED(HttpStatus.CONFLICT, "장바구니가 바뀌었습니다."),
+    CART_FULL(HttpStatus.CONFLICT, "장바구니에는 20가지까지 담을 수 있습니다."),
     VIDEO_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "영상을 준비하지 못했습니다. 잠시 뒤 다시 시도해 주세요."),
     IMAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "사진을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 내부 오류가 발생했습니다.");

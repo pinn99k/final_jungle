@@ -47,9 +47,11 @@ export async function placeOrder(
   buyerId: number,
   requestId: string,
   order: {
-    /** 어느 방송에서 샀는지. 이 번호가 있어야 리포트에 잡힌다. */
-    broadcastId: number;
+    /** 어느 방송에서 샀는지. 이 번호가 있어야 리포트에 잡힌다. 방송과 상관없이 샀으면 null. */
+    broadcastId: number | null;
     items: { optionId: number; quantity: number; unitPrice: number }[];
+    /** 장바구니에 담긴 것을 산다. 산 것은 장바구니에서 빠지고, 이미 빠졌으면 주문되지 않는다. */
+    fromCart?: boolean;
   },
 ) {
   const token = await tokenOf(buyerId);

@@ -1,0 +1,70 @@
+import { type ReactNode, useState } from "react";
+import {
+  addToCart,
+  type CartItem,
+  changeQuantity,
+  removeFromCart,
+} from "../api/cart";
+import type { ApiError } from "../api/client";
+import { BAR_ACTION } from "../ui/Bar";
+import { type Change, useCartChange } from "./useCart";
+
+/** 장바구니 화면 아래의 띠에 알릴 것. */
+export type News = { text: string; action?: ReactNode };
+
+/** 장바구니 화면에서 수량을 바꾸고, 빼고, 되돌린다. */
+export function useCartEdit() {
+  const { mutateAsync } = useCartChange();
+  const [news, setNews] = useState<News>();
+
+  const send = (change: Change) =>
+    void mutateAsync(change).catch(() =>
+      setNews({ text: "바꾸지 못했어요. 다시 해 주세요" }),
+    );
+  const putBack = (item: CartItem) => {
+    const { optionId, broadcast, quantity, name } = item;
+    void mutateAsync({
+      send: () =>
+        addToCart({ optionId, broadcastId: broadcast?.id ?? null, quantity }),
+    }).then(
+      () => setNews({ text: `'${name}' 상품을 다시 담았어요` }),
+      ({ code }: ApiError) =>
+        setNews({
+          text:
+            code === "CART_FULL"
+              ? "20가지가 모두 차서 되돌리지 못했어요"
+              : `'${name}' 상품을 되돌리지 못했어요. 다시 눌러 주세요`,
+          action: undo(item),
+        }),
+    );
+  };
+  const undo = (item: CartItem) => (
+    <button type="button" onClick={() => putBack(item)} className={BAR_ACTION}>
+      되돌리기
+    </button>
+  );
+
+  return {
+    news,
+    setNews,
+    changeQuantity: ({ optionId }: CartItem, quantity: number) =>
+      send({
+        send: () => changeQuantity(optionId, quantity),
+        preview: (items) =>
+          items.map((item) =>
+            item.optionId === optionId ? { ...item, quantity } : item,
+          ),
+      }),
+    remove: (item: CartItem) => {
+      setNews({
+        text: `'${item.name}' 상품을 뺐어요`,
+        action: undo(item),
+      });
+      send({
+        send: () => removeFromCart(item.optionId),
+        preview: (items) =>
+          items.filter(({ optionId }) => optionId !== item.optionId),
+      });
+    },
+  };
+}

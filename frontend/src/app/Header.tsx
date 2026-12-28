@@ -2,10 +2,10 @@ import { Link, NavLink, useLocation } from "react-router";
 import type { Role } from "../api/auth";
 import { useMember } from "../auth/member";
 import { useFromHere } from "../auth/useFromHere";
+import { CartLink } from "../cart/CartLink";
 import { SearchBox } from "../search/SearchBox";
-import { CartIcon, ProductsIcon, StudioIcon, UserIcon } from "../ui/icons";
+import { ProductsIcon, StudioIcon, UserIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
-import { Soon } from "../ui/Soon";
 import { CategoryMenu } from "./CategoryMenu";
 import { UserMenu } from "./UserMenu";
 
@@ -85,12 +85,7 @@ export function Header({ browsing = false }: { browsing?: boolean }) {
           />
         )}
         <div className="flex items-center justify-end">
-          {browsing && isShopper && (
-            <Soon feature="R-812" className="mr-1 px-2.5!">
-              <CartIcon />
-              <span className="sr-only">장바구니</span>
-            </Soon>
-          )}
+          {browsing && isShopper && <CartLink />}
           {member &&
             MENU[member.role].map(([to, name, icon], _, { length }) => (
               <MenuLink

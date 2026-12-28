@@ -10,6 +10,7 @@ import {
   fetchLiveBroadcasts,
   fetchMyBroadcasts,
 } from "./broadcasts";
+import { fetchCart } from "./cart";
 import type { ApiError } from "./client";
 import {
   fetchMyProducts,
@@ -132,6 +133,11 @@ export const myOrdersQuery = infiniteQueryOptions({
   queryFn: ({ pageParam }) => fetchMyOrders(pageParam),
   initialPageParam: null as number | null,
   getNextPageParam: ({ nextBefore }) => nextBefore,
+});
+
+export const cartQuery = queryOptions({
+  queryKey: ["cart"],
+  queryFn: fetchCart,
 });
 
 export const productQuery = (id: number) =>
