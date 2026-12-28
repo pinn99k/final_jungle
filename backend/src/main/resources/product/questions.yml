@@ -69,6 +69,8 @@ questions:
   modelName: { type: TEXT, label: 모델명, none: 모델명이 없어요 }
   notMedicine: { type: CHOICE, label: 의약품이 아니라는 안내, options: [질병의 예방 및 치료를 위한 의약품이 아닙니다] }
   nutrition: { type: LONG_TEXT, label: 영양성분, hint: '예: 1봉지(120g)당 500kcal, 나트륨 1,790mg' }
+  # 원산지는 글이라 '국산'만 골라 볼 수 없다. 손님이 거를 수 있게 따로 고르게 한다
+  originType: { type: CHOICE, label: 국산이나 수입산, options: [국산, 수입산, 섞여 있어요] }
   origin: { type: TEXT, label: 원산지, hint: '예: 국산(충남 논산). 거짓으로 적으면 처벌받을 수 있어요.' }
   pages: { type: NUMBER, label: 쪽수, units: [쪽] }
   permit: { type: TEXT, label: 허가·인증·신고 번호, none: 해당하지 않아요 }
@@ -267,6 +269,7 @@ forms:
       - { key: weight, label: 담긴 양 } # (2)
       - { key: pieceSize, label: 수량과 크기, hint: '예: 20~25알, 한 알 25~30g' } # (2)
       - { key: maker, label: 생산자, hint: 수입품이면 수입한 곳도 함께 적어 주세요. } # (3)
+      - originType
       - origin # (4)
       - { key: madeOn, label: 수확일과 먹을 수 있는 기간, hint: '예: 주문한 날 아침에 수확, 받은 뒤 3일' } # (5)
       - { key: legalMarks, hint: '유전자변형농산물이나 지리적 표시면 적어 주세요.' } # (6-1)
@@ -284,6 +287,7 @@ forms:
     notices:
       - { key: weight, label: 담긴 양, units: [kg, g] }
       - { key: maker, label: 생산자, hint: 수입품이면 수입한 곳도 함께 적어 주세요. }
+      - originType
       - origin
       - { key: madeOn, label: 도정한 날과 먹을 수 있는 기간 }
       - { key: legalMarks, hint: '유전자변형농산물이나 지리적 표시면 적어 주세요.' }
@@ -300,6 +304,7 @@ forms:
     notices:
       - { key: weight, label: 담긴 양 }
       - { key: maker, label: 생산자, hint: 수입품이면 수입한 곳도 함께 적어 주세요. }
+      - originType
       - { key: origin, hint: '예: 국내산(한우). 거짓으로 적으면 처벌받을 수 있어요.' }
       - { key: madeOn, label: 포장한 날과 소비기한 }
       - meatGrade # (6-2)
@@ -318,6 +323,7 @@ forms:
       - { key: weight, label: 담긴 양 }
       - { key: pieceSize, label: 수량과 크기, hint: '예: 10마리, 한 마리 20cm' }
       - { key: maker, label: 생산자, hint: 수입품이면 수입한 곳도 함께 적어 주세요. }
+      - { key: originType, label: '국산, 수입산, 원양산', options: [국산, 수입산, 원양산, 섞여 있어요] }
       - { key: origin, hint: '예: 국산(통영), 원양산(태평양). 거짓으로 적으면 처벌받을 수 있어요.' }
       - { key: madeOn, label: 잡은 날이나 가공한 날과 소비기한 }
       - { key: legalMarks, hint: '유전자변형수산물이나 지리적 표시면 적어 주세요.' }
@@ -336,6 +342,7 @@ forms:
       - { key: weight, label: 담긴 양 }
       - { key: pieceSize, label: 수량과 크기, hint: '예: 30알, 특란' }
       - { key: maker, label: 생산자 }
+      - originType
       - origin
       - { key: madeOn, label: 산란일과 소비기한 }
       - meatGrade
