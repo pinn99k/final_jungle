@@ -95,6 +95,8 @@ export function useOrder(
     (opened?.buyerId === null && unanswered(opened.productId)) || opened;
 
   const result = attempt ? resultOf(attempt) : undefined;
+  /** 이미 보냈고, 주문됐는지 아직 모른다. 살 것을 바꾸면 안 된다. */
+  const asked = !!attempt && attempt.buyerId !== null && !isAnswered(result);
   const product = products?.find(({ id }) => id === attempt?.productId);
   const step =
     attempt &&
@@ -143,6 +145,7 @@ export function useOrder(
             step,
             product,
             optionId: attempt.optionId,
+            asked,
             seenPrice: attempt.price,
             ordered: result?.data,
           }
@@ -161,13 +164,19 @@ export function useOrder(
       // 남은 수량과 가격은 화면을 연 때의 것이다. 묻는 동안 지금 것으로 맞춘다.
       void client.invalidateQueries(query);
     },
-    /** 색과 크기를 고른다. 거절된 답이 새로 고른 것에 이어지지 않게 번호도 새로 만든다. */
+    /**
+     * 색과 크기를 고른다. 거절된 답이 새로 고른 것에 이어지지 않게 번호도 새로 만든다. 로그인이 풀렸다는 답은 무엇을 골라도
+     * 같으니 번호를 그대로 둔다.
+     */
     choose: (optionId: number | null) => {
       // 방금 보낸 것의 답을 창에서 보지 못하면 안 된 줄 알고 또 산다.
-      if (!attempt || isSending(attempt)) return;
+      if (!attempt || asked || isSending(attempt)) return;
       setOpened({
         ...attempt,
-        requestId: crypto.randomUUID(),
+        requestId:
+          result?.error?.code === "UNAUTHORIZED"
+            ? attempt.requestId
+            : crypto.randomUUID(),
         optionId,
         buyerId: null,
       });
