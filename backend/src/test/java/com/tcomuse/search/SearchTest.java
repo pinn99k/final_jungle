@@ -375,7 +375,9 @@ class SearchTest {
     @Test
     @DisplayName("T-65 찾는 것 자체나 빼 달라는 말, 없는 크기를 모르면 비슷한 것이라고 하고 방송을 틀지 않는다")
     void unknownTarget() {
-        fixtures.liveBroadcast(Instant.now(), fixtures.searchable("낚싯대", null, 1_000, 1));
+        // 저절로 붙는 이름에는 번호가 있어 "270"과 우연히 맞을 수 있다.
+        fixtures.liveBroadcast(
+                Instant.now(), named(fixtures.searchable("낚싯대", null, 1_000, 1), "민물 릴대"));
 
         for (String sentence :
                 List.of(
