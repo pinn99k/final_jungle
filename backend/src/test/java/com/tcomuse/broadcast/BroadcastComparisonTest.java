@@ -46,15 +46,10 @@ class BroadcastComparisonTest {
         Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
         var items =
                 List.of(
-                        item(knit.optionId(), 1, 1001),
-                        item(extra, 2, 1001),
-                        item(other.optionId(), 1, 2500));
-        assertThat(
-                        buyer.order(
-                                        UUID.randomUUID(),
-                                        Map.of("broadcastId", first.getId(), "items", items))
-                                .status())
-                .isEqualTo(201);
+                        item(knit.optionId(), first, 1, 1001),
+                        item(extra, first, 2, 1001),
+                        item(other.optionId(), first, 1, 2500));
+        assertThat(buyer.order(UUID.randomUUID(), Map.of("items", items)).status()).isEqualTo(201);
         end(first);
 
         Broadcast second = live(company, host, knit);
@@ -64,12 +59,7 @@ class BroadcastComparisonTest {
         events.entered(second, UUID.randomUUID(), null, second.getStartedAt().plusSeconds(2));
         end(second);
         end(live(company, host, knit));
-        var late =
-                Map.of(
-                        "broadcastId",
-                        second.getId(),
-                        "items",
-                        List.of(item(knit.optionId(), 1, 1001)));
+        var late = Map.of("items", List.of(item(knit.optionId(), second, 1, 1001)));
         assertThat(buyer.order(UUID.randomUUID(), late).status()).isEqualTo(201);
         fixtures.changePrice(knit, 5000);
 
@@ -169,8 +159,12 @@ class BroadcastComparisonTest {
         broadcasts.save(broadcast);
     }
 
-    private Map<String, Object> item(long optionId, int quantity, int price) {
-        return Map.of("optionId", optionId, "quantity", quantity, "unitPrice", price);
+    private Map<String, Object> item(long optionId, Broadcast broadcast, int quantity, int price) {
+        return Map.of(
+                "optionId", optionId,
+                "broadcastId", broadcast.getId(),
+                "quantity", quantity,
+                "unitPrice", price);
     }
 
     private JsonNode compare(long member) {

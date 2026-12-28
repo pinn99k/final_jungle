@@ -406,11 +406,19 @@ class BroadcastReportTest {
         Browser first = Browser.as(port, fixtures.member(Role.BUYER));
         Browser second = Browser.as(port, fixtures.member(Role.BUYER));
         Browser third = Browser.as(port, fixtures.member(Role.BUYER));
-        var items =
-                List.of(Map.of("optionId", product.optionId(), "quantity", 2, "unitPrice", 1000));
         for (Browser buyer : List.of(first, first, second, third)) {
             long broadcastId = buyer == third ? other.getId() : live.getId();
-            var body = Map.of("broadcastId", broadcastId, "items", items);
+            var item =
+                    Map.of(
+                            "optionId",
+                            product.optionId(),
+                            "broadcastId",
+                            broadcastId,
+                            "quantity",
+                            2,
+                            "unitPrice",
+                            1000);
+            var body = Map.of("items", List.of(item));
             assertThat(buyer.order(UUID.randomUUID(), body).status()).isEqualTo(201);
         }
         live.end(EndReason.HOST, Instant.now());
