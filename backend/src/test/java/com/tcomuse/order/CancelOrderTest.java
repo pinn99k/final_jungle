@@ -157,6 +157,40 @@ class CancelOrderTest {
     }
 
     @Test
+    @DisplayName("T-205-23 취소하는 사이에 내 주문을 읽어도 취소한 금액과 취소한 때가 함께 온다")
+    void readingWhileCanceling() throws Exception {
+        Product product = fixtures.product(1_000, 90);
+        List<Long> orderIds = new ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            orderIds.add(order(buyer, item(product, 1)));
+        }
+
+        try (var threads = Executors.newFixedThreadPool(5)) {
+            Future<?> canceling = threads.submit(() -> orderIds.forEach(buyer::cancelAll));
+            List<Future<Boolean>> readers = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                readers.add(threads.submit(() -> alwaysMatches(canceling)));
+            }
+            for (Future<Boolean> reader : readers) {
+                assertThat(reader.get()).isTrue();
+            }
+            canceling.get();
+        }
+    }
+
+    private boolean alwaysMatches(Future<?> canceling) {
+        do {
+            for (JsonNode order : buyer.get("/api/orders").data().path("orders")) {
+                boolean canceled = order.path("canceledAmount").asInt() > 0;
+                if (canceled == order.path("canceledAt").isNull()) {
+                    return false;
+                }
+            }
+        } while (!canceling.isDone());
+        return true;
+    }
+
+    @Test
     @DisplayName("T-205-5 모두 취소한 주문을 같은 번호로 다시 보내면 '주문했다'고 답하지 않고 새로 사지도 않는다")
     void retryAfterCancel() {
         Product product = fixtures.product(90_000, 5);
