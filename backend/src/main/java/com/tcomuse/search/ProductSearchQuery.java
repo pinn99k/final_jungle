@@ -347,7 +347,8 @@ class ProductSearchQuery {
                     word.chars()
                             .mapToObj(letter -> letter == '.' ? "\\." : Character.toString(letter))
                             .collect(Collectors.joining("\\s*"));
-            return plain + "|(?<!\\S)" + spaced;
+            // "설탕 쿠키"에 '무설탕' 쿠키는 맞지 않고, "식탁 의자"에 '나무식탁의자'는 맞다.
+            return "(?<!(^|[^가-힣])무)" + plain + "|(?<!\\S)" + spaced;
         }
 
         private List<String> each(String name, List<String> words) {

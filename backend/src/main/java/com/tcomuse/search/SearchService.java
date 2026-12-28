@@ -81,13 +81,7 @@ class SearchService {
             // 문장을 읽은 뒤에 그 말을 사전에서 껐다.
             same = read.same();
         }
-        // "설탕 쿠키"를 찾는데 '무설탕'을 단 쿠키가 맞지 않게 한다.
-        List<String> longer =
-                Stream.concat(
-                                vocabulary.longerKinds(same, kinds).stream(),
-                                same.stream().map(word -> "무" + word))
-                        .toList();
-        return new Front(same, longer);
+        return new Front(same, vocabulary.longerKinds(same, kinds));
     }
 
     private List<String> sameNarrow(List<String> narrow) {
