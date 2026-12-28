@@ -85,7 +85,7 @@ class ProductService {
                                 .filter(Objects::nonNull)
                                 .distinct()
                                 .toList());
-        return ProductToAdd.of(written, details, colors, vocabulary.canonicalTags(written.tags()));
+        return ProductToAdd.of(written, details, colors, vocabulary.tidyTags(written.tags()));
     }
 
     private static MyProductResponse sameAnswer(AddedBefore earlier) {

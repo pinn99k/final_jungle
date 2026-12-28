@@ -1,11 +1,14 @@
 package com.tcomuse.search;
 
 import com.tcomuse.search.Understood.Front;
+import com.tcomuse.search.Understood.TagWords;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -250,16 +253,18 @@ class ProductSearchQuery {
 
         /** 태그를 하나라도 달았거나, 이름에 그 태그를 뜻하는 말이 낱말로 있다. */
         private String tagged(String name, List<String> tags, Understood wanted) {
-            params.put(name, tags);
-            List<String> words =
-                    tags.stream()
-                            .flatMap(tag -> wanted.tagWords().getOrDefault(tag, List.of()).stream())
-                            .distinct()
-                            .toList();
-            if (words.isEmpty()) {
+            Set<String> onTag = new LinkedHashSet<>();
+            Set<String> inName = new LinkedHashSet<>();
+            for (String tag : tags) {
+                TagWords words = wanted.wordsOf(tag);
+                onTag.addAll(words.onTag());
+                inName.addAll(words.inName());
+            }
+            params.put(name, onTag);
+            if (inName.isEmpty()) {
                 return "p.tags && ARRAY[:%s]::text[]".formatted(name);
             }
-            params.put(name + "Words", words);
+            params.put(name + "Words", inName);
             return "(p.tags && ARRAY[:%1$s]::text[] OR p.name_words && ARRAY[:%1$sWords]::text[])"
                     .formatted(name);
         }

@@ -11,19 +11,21 @@ import type { ApiError } from "../api/client";
 import { addProduct, type NewProduct } from "../api/products";
 import {
   myProductsQuery,
+  popularTagsQuery,
   productChoicesQuery,
   productFormQuery,
   PRODUCTS_KEY,
 } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { type Answer, toDetails } from "../products/answers";
+import { Choices } from "../products/Choices";
 import { KindField } from "../products/KindField";
 import { OptionFields } from "../products/OptionFields";
 import { NO_OPTIONS, problemIn, toOptions } from "../products/options";
 import { PhotosField } from "../products/PhotosField";
 import { QuestionFields } from "../products/QuestionFields";
 import { TagSuggestions } from "../products/TagSuggestions";
-import { READ_FOR_TAGS, splitTags } from "../products/tags";
+import { READ_FOR_TAGS } from "../products/tags";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { Button, Notice, PageTitle } from "../ui/parts";
@@ -58,7 +60,7 @@ function NewProductForm() {
   const [kind, setKind] = useState("");
   const [options, setOptions] = useState(NO_OPTIONS);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
-  const [tagText, setTagText] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
   const [edits, setEdits] = useState(0);
   const [problem, setProblem] = useState<string>();
   // 이 화면에서 올리는 상품은 하나다. 답을 못 받아 몇 번을 다시 눌러도 같은 번호로 보내 두 개가 되지 않게 한다.
@@ -76,7 +78,9 @@ function NewProductForm() {
     upload.error && (FAILURES[upload.error.code] ?? upload.error.message);
   const choices = useQuery(productChoicesQuery);
   const kindId = Number(kind) || null;
+  const kindName = choices.data?.kinds.find(({ id }) => id === kindId)?.name;
   const form = useQuery({ ...productFormQuery(kindId), enabled: kind !== "" });
+  const popularTags = useQuery(popularTagsQuery(kindId));
   // 분야를 바꿔 종류가 비면, 전에 읽은 '목록에 없어요'의 질문이 남아 있어도 보이지 않게 한다.
   const questions = kind ? form.data : undefined;
 
@@ -95,7 +99,6 @@ function NewProductForm() {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const tags = splitTags(tagText);
     const found = !photos.length
       ? "사진을 골라 주세요."
       : !questions
@@ -228,21 +231,22 @@ function NewProductForm() {
         title="태그"
         about="손님이 “출근할 때 입을 검은 패딩”처럼 찾으면 종류, 색과 함께 태그로 찾아요."
       >
-        <Field
+        <Choices
           label="태그"
           optional
-          hint="쉼표로 나눠서 10개까지 적을 수 있어요."
-        >
-          <input
-            value={tagText}
-            onChange={(event) => setTagText(event.target.value)}
-            maxLength={220}
-            placeholder="얇은, 출근용"
-            className={INPUT}
-          />
-        </Field>
-        {/* 글을 고치면 새로 시작해 옛 추천을 지운다. */}
-        <TagSuggestions key={edits} tagText={tagText} onTagText={setTagText} />
+          hint={
+            popularTags.data?.length
+              ? `${kindName}에 자주 쓰는 태그예요. 이 상품에 맞는 것만 ${MOST_TAGS}개까지 골라 주세요.`
+              : `${popularTags.error ? "자주 쓰는 태그를 불러오지 못했어요. " : ""}${MOST_TAGS}개까지 달 수 있어요.`
+          }
+          example="예: 얇은, 출근용"
+          maxLength={220}
+          choices={popularTags.data ?? []}
+          chosen={tags}
+          onChange={setTags}
+        />
+        {/* 글을 고치면 새로 시작해 앞서 찾은 것을 지운다. */}
+        <TagSuggestions key={edits} tags={tags} onTags={setTags} />
       </Group>
       <div className="grid gap-3">
         <Button

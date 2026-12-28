@@ -164,7 +164,7 @@ class ProductUploadTest {
                                 .param("company", companyId)
                                 .query(String.class)
                                 .single())
-                .isEqualTo(padding + "|검은색|출근용,goosedown");
+                .isEqualTo(padding + "|검은색|오피스룩,출근용,goosedown");
 
         Map.of(
                         "kindId", 999_999,

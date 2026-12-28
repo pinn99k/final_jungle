@@ -14,7 +14,8 @@ final class Reason {
         if (product.kind() != null && product.narrow() && !wanted.narrow().isEmpty()) {
             kind = wanted.narrow().getFirst();
         }
-        List<String> matched = wanted.tags().stream().filter(product.tags()::contains).toList();
+        List<String> matched =
+                wanted.tags().stream().filter(tag -> wanted.onTag(tag, product)).toList();
         List<String> words = new ArrayList<>();
         if (similar) {
             words.add("찾는 것과 비슷한");
@@ -55,7 +56,7 @@ final class Reason {
             words.add(String.join(" ", wanted.kindWords()));
         }
         wanted.tags().stream()
-                .filter(tag -> !product.tags().contains(tag))
+                .filter(tag -> !wanted.onTag(tag, product))
                 .flatMap(tag -> wanted.inName(tag, product).stream())
                 .filter(word -> !words.contains(word))
                 .forEach(words::add);
