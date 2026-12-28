@@ -3,6 +3,7 @@ package com.tcomuse.product;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,6 +38,9 @@ class ProductImagesConfig {
         public void save(UUID id, byte[] jpeg) {
             throw new BusinessException(ErrorCode.IMAGE_UNAVAILABLE, "사진 저장소가 아직 준비되지 않았습니다.");
         }
+
+        @Override
+        public void delete(List<UUID> ids) {}
 
         @Override
         public Optional<byte[]> find(UUID id) {

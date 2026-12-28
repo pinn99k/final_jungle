@@ -1,0 +1,48 @@
+package com.tcomuse.product;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.tcomuse.product.ProductQuestion.Type;
+import com.tcomuse.support.IntegrationTest;
+import java.util.List;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+@IntegrationTest
+class ProductFormsTest {
+
+    @Autowired private ProductForms forms;
+    @Autowired private JdbcClient jdbc;
+
+    @Test
+    @DisplayName("T-213-4 질문표의 종류는 모두 실제로 있고, 질문마다 답하는 데 필요한 것이 적혀 있다")
+    void questionsAreComplete() {
+        assertThat(jdbc.sql("SELECT name FROM product_kinds").query(String.class).list())
+                .containsExactlyInAnyOrderElementsOf(forms.byKind().keySet());
+
+        assertThat(Stream.concat(forms.byKind().values().stream(), Stream.of(forms.of(null))))
+                .allSatisfy(form -> {
+                    List<ProductQuestion> questions = form.questions().toList();
+                    assertThat(form.name()).isNotBlank();
+                    assertThat(form.basis()).isNotBlank();
+                    assertThat(form.notices()).isNotEmpty();
+                    assertThat(questions).extracting(ProductQuestion::key).doesNotHaveDuplicates();
+                    assertThat(questions).allSatisfy(ProductFormsTest::assertAnswerable);
+                });
+
+        assertThat(forms.byKind().values())
+                .filteredOn(form -> form.questions().noneMatch(q -> q.key().equals("color")))
+                .extracting(ProductForm::name)
+                .containsOnly("과일·채소", "쌀", "고기", "해산물", "달걀", "가공식품", "건강기능식품", "반려동물 먹거리", "책");
+    }
+
+    private static void assertAnswerable(ProductQuestion question) {
+        assertThat(question.label()).isNotBlank();
+        assertThat(question.type()).isNotNull();
+        assertThat(question.options().isEmpty()).isEqualTo(question.type() != Type.CHOICE);
+        assertThat(question.units().isEmpty()).isEqualTo(question.type() != Type.NUMBER);
+    }
+}

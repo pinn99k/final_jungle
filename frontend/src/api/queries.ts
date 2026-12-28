@@ -16,6 +16,7 @@ import {
   fetchMyProducts,
   fetchProduct,
   fetchProductChoices,
+  fetchProductForm,
   fetchProductKinds,
   fetchProducts,
   type ProductFilter,
@@ -99,6 +100,12 @@ export const productChoicesQuery = queryOptions({
   queryKey: ["productChoices"],
   queryFn: fetchProductChoices,
 });
+
+export const productFormQuery = (kindId: number | null) =>
+  queryOptions({
+    queryKey: ["productForm", kindId],
+    queryFn: () => fetchProductForm(kindId),
+  });
 
 export const searchQuery = (sentence: string) =>
   queryOptions({
