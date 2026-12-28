@@ -35,7 +35,9 @@ record Amount(String unit, BigDecimal min, BigDecimal max) {
     // "k200g"의 200과 "2xl"의 l, "5g 스마트폰"의 5g는 무게나 부피가 아니다.
     private static final Pattern WRITTEN =
             Pattern.compile(
-                    "(?<![a-z0-9.])(?![345]g(?![a-z]))(?<number>[0-9]{1,6}(?:\\.[0-9]{1,3})?)\\s*"
+                    "(?<![a-z0-9.])(?![345]g(?!\\s*(?:"
+                            + Price.LIMIT
+                            + ")|[a-z]))(?<number>[0-9]{1,6}(?:\\.[0-9]{1,3})?)\\s*"
                             + "(?<unit>킬로그램|밀리리터|킬로|키로|그램|리터|kg|ml|g|l)(?![a-z0-9]|바이트)"
                             + "\\s*(?:(?<range>"
                             + Price.LIMIT

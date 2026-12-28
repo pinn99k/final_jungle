@@ -22,10 +22,11 @@ const CHECK_MS = 10_000;
 /** 찾은 결과. 맞는 방송이 있으면 맨 위에서 크게 틀고, 아래에 상품을 놓는다. */
 export function SearchResults({ sentence }: { sentence: string }) {
   const search = useInfiniteQuery(searchQuery(sentence));
-  const { data, error, refetch, dataUpdatedAt } = search;
-  const isOnAir = useOnAir(dataUpdatedAt);
+  const { data, error, refetch } = search;
   // 방송과 맨 위의 글은 처음 찾은 것을 따른다. 이어서 볼 때 바뀌지 않는다.
   const found = data?.pages[0];
+  // dataUpdatedAt은 이어서 볼 때도 바뀌어, 내린 방송이 다시 나온다.
+  const isOnAir = useOnAir(found?.foundAt ?? 0);
 
   if (!found) {
     return error ? (
@@ -55,7 +56,7 @@ export function SearchResults({ sentence }: { sentence: string }) {
   return (
     <>
       <h1 className="sr-only">찾은 결과</h1>
-      <p role="status" className="mb-4 text-title-16 font-bold">
+      <p role="status" className="mb-4 text-title-16 font-bold wrap-anywhere">
         {messages(found, live !== null, isOnAir).map((message) => (
           <span key={message} className="block">
             {message}

@@ -26,7 +26,8 @@ class AmountTest {
                 "500ml 텀블러, ml, 500, 500, 텀블러",
                 "1.5l 이하 텀블러, ml, -, 1500, 텀블러",
                 "1리터 넘는 텀블러, ml, 1000, -, 텀블러",
-                "500g 이상 1kg 이하 딸기, g, 500, 1000, 딸기"
+                "500g 이상 1kg 이하 딸기, g, 500, 1000, 딸기",
+                "3g 이하 반지, g, -, 3, 반지"
             })
     void understands(String sentence, String unit, BigDecimal min, BigDecimal max, String rest) {
         Found found = Amount.takeFrom(sentence);
