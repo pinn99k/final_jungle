@@ -295,6 +295,14 @@ class SpeechProfanityTest {
         assertThat(profanity.find("", said)).isPresent();
     }
 
+    @ParameterizedTest(name = "T-177 앞줄이 아니라 이번 줄에 있을 때 걸린다: {0}")
+    @MethodSource("words")
+    void findsOnlyInThisLine(String word) {
+        assertThat(profanity.find(word, "다음 상품이에요")).isEmpty();
+        assertThat(profanity.find("다음 상품이에요", word)).isPresent();
+        assertThat(profanity.find(word, word)).as("앞줄과 같은 말").isPresent();
+    }
+
     @ParameterizedTest(name = "T-171 한 글자씩 띄어 적힌 말이다: {0}")
     @MethodSource("words")
     void ignoresSpelledOutWord(String word) {

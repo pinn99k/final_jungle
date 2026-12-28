@@ -20,8 +20,11 @@ class SpeechProfanity {
         filter = new ProfanityFilter(list);
     }
 
-    /** 처음 걸린 말. 판매 말은 앞말을 보고 가리기도 하는데 받아쓰기가 3초마다 줄을 나누므로 {@code before}(바로 앞줄, 없으면 빈 글)를 이어서 본다. */
+    /**
+     * {@code text}에서 처음 걸린 말. 판매 말은 앞말을 보고 가리기도 하는데 받아쓰기가 3초마다 줄을 나누므로 앞말은 {@code before}(바로 앞줄,
+     * 없으면 빈 글)에서도 본다.
+     */
     Optional<String> find(String before, String text) {
-        return filter.findSpoken(before + " " + text);
+        return filter.findSpoken(before, text);
     }
 }

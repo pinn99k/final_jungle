@@ -158,6 +158,33 @@ class SpeechTest {
         assertThat(status()).isEqualTo("ENDED");
     }
 
+    @Test
+    @DisplayName("T-176 앞줄을 보고 넘긴 말은 같은 줄이 다시 오거나 다음 줄이 와도 방송이 이어진다")
+    void passedLineKeepsBroadcast() throws Exception {
+        String ticket = ticket();
+        for (String[] said : new String[][] {{"이 옷 삼", "호로새끼는 커요"}, {"텃밭에 심은 고추", "씨발아 잘 돼요"}}) {
+            UUID resent = UUID.randomUUID();
+            assertKeeps(ticket, UUID.randomUUID(), said[0]);
+            assertKeeps(ticket, resent, said[1]);
+            assertKeeps(ticket, resent, said[1]);
+            assertKeeps(ticket, resent, said[1]);
+
+            assertKeeps(ticket, UUID.randomUUID(), said[0]);
+            assertKeeps(ticket, UUID.randomUUID(), said[1]);
+            assertKeeps(ticket, UUID.randomUUID(), "다음 상품입니다");
+        }
+
+        // 새로 이은 연결에서는 앞 연결의 줄을 앞말로 보지 않는다.
+        assertKeeps(ticket, UUID.randomUUID(), "이 옷 삼");
+        assertThat(say(ticket(), UUID.randomUUID(), "호로새끼")).isEqualTo(200);
+        assertThat(status()).isEqualTo("ENDED");
+    }
+
+    private void assertKeeps(String ticket, UUID lineId, String said) throws Exception {
+        assertThat(say(ticket, lineId, said)).as(said).isEqualTo(200);
+        assertThat(status()).as(said).isEqualTo("LIVE");
+    }
+
     private String status() {
         return host.get("/api/broadcasts/" + live.getId()).data().path("status").asText();
     }

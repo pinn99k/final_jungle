@@ -134,9 +134,16 @@ public class ProfanityFilter {
      *
      * <p>채팅과 달리 한 글자씩 띄어 적힌 말은 잇지 않는다. 받아쓰기는 맞춤법대로 띄어 적어서 "아, 씨 팔 때는"도 걸린다. 대신 앞말에 붙여 적은 "아", "야",
      * "이"는 떼고도 본다. "꽃병 신상품"을 붙여 적기도 해서, 걸린 말 뒤에 목록의 {@code endings}에 없는 말이 붙어 있으면 넘어간다.
+     *
+     * <p>{@code before}(바로 앞줄, 없으면 빈 글)는 앞말을 볼 때만 쓴다. 그 줄의 앞말은 여기에 없어서, 다시 견주면 멀쩡하다고 넘긴 말도 걸린다.
      */
-    public Optional<String> findSpoken(String text) {
-        return words(joined.matcher(text).replaceAll(" ")).stream()
+    public Optional<String> findSpoken(String before, String text) {
+        int start = before.length() + 1;
+        // 앞줄에는 빈칸을 넣지 않으므로 이번 줄이 시작하는 자리가 그대로다.
+        String spaced =
+                joined.matcher(before + " " + text)
+                        .replaceAll(found -> found.start() < start ? "" : " ");
+        return words(spaced.substring(start)).stream()
                 .flatMap(word -> Stream.of(word, ATTACHED.matcher(word).replaceFirst("")))
                 .flatMap(word -> findIn(word).stream())
                 .findFirst();

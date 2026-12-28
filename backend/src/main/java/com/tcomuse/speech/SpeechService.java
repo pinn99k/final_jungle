@@ -39,8 +39,8 @@ class SpeechService {
         }
     }
 
-    /** 두 줄로 나뉜 판매 말을 앞말까지 보고 가리려고 잠깐 두는 앞줄. */
-    private record Tail(String ticket, UUID lineId, String text) {}
+    /** 두 줄로 나뉜 판매 말을 앞말까지 보고 가리려고 잠깐 두는 마지막 줄. {@code before}는 이 줄이 처음 왔을 때의 앞줄이다. */
+    private record Tail(String ticket, UUID lineId, String before, String text) {}
 
     // 방송이 어떻게 끝나든 앞줄이 남지 않게 지운다. 다음 줄을 다시 보내는 동안(약 16초)에는 남아 있어야 한다.
     private static final Executor LATER = CompletableFuture.delayedExecutor(20, TimeUnit.SECONDS);
@@ -95,7 +95,8 @@ class SpeechService {
     /** 답을 못 받은 줄은 AI 엔진이 다시 보낸다. 받았다고 먼저 표시하면 끝내다 실패한 욕설을 버리게 되므로 끝낸 다음에 표시한다. */
     void hear(String ticket, UUID lineId, Instant spokenAt, String text) {
         long broadcastId = check(ticket);
-        Optional<String> word = profanity.find(before(broadcastId, ticket, lineId), text);
+        String before = before(broadcastId, ticket, lineId);
+        Optional<String> word = profanity.find(before, text);
         if (word.isPresent()) {
             if (ender.end(broadcastId, word.get(), spokenAt)) {
                 log.info("욕설이 나와 방송을 끝냄: broadcastId={}", broadcastId);
@@ -103,7 +104,7 @@ class SpeechService {
             tails.remove(broadcastId);
             return;
         }
-        Tail tail = new Tail(ticket, lineId, text);
+        Tail tail = new Tail(ticket, lineId, before, text);
         tails.put(broadcastId, tail);
         LATER.execute(() -> tails.remove(broadcastId, tail));
         if (!Boolean.TRUE.equals(
@@ -113,12 +114,13 @@ class SpeechService {
         log.info("말을 글자로 받음: broadcastId={}, 1줄, {}자", broadcastId, text.length());
     }
 
-    /** 같은 연결에서 바로 앞에 온 줄. 없거나 다시 온 같은 줄이면 빈 글이다. */
+    /** 같은 연결에서 바로 앞에 온 줄. 다시 온 같은 줄이면 처음 왔을 때의 앞줄이다. 없으면 빈 글이다. */
     private String before(long broadcastId, String ticket, UUID lineId) {
         Tail tail = tails.get(broadcastId);
-        return tail == null || !tail.ticket().equals(ticket) || tail.lineId().equals(lineId)
-                ? ""
-                : tail.text();
+        if (tail == null || !tail.ticket().equals(ticket)) {
+            return "";
+        }
+        return tail.lineId().equals(lineId) ? tail.before() : tail.text();
     }
 
     private static long broadcastIdOf(String ticket) {
