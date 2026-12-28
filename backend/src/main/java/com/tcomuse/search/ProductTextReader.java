@@ -29,15 +29,11 @@ public class ProductTextReader {
     }
 
     /**
-     * @param written 태그와, 그 태그가 적혀 있던 부분. 글에 나온 순서다
-     * @param denied "겨울용 아님"처럼 아니라고 적은 태그
-     */
-    public record Tags(Map<String, String> written, Set<String> denied) {}
-
-    /**
+     * 글에 적힌 태그와, 그 태그가 적혀 있던 부분. 글에 나온 순서다. "겨울용 아님"처럼 아니라고 적은 태그는 뺀다.
+     *
      * @param texts 이름, 소재처럼 칸마다 적은 글. 앞에 있는 글의 태그가 먼저 나온다
      */
-    public Tags tagsIn(Collection<String> texts, Long kindId) {
+    public Map<String, String> tagsIn(Collection<String> texts, Long kindId) {
         List<Word> all = vocabulary.all();
         Map<String, List<Word>> words = all.stream().collect(Collectors.groupingBy(Word::word));
         Function<Set<String>, List<Word>> dictionary =
@@ -57,7 +53,7 @@ public class ProductTextReader {
         }
         found.keySet().removeAll(denied);
         found.keySet().retainAll(tagsFor(domainOf(kindId), all));
-        return new Tags(found, denied);
+        return found;
     }
 
     /** "방수되지 않아요"의 '방수되지'처럼 모르는 글자가 붙은 말도 읽는다. 추천하지 않을 것이라 넉넉히 잡아도 된다. */

@@ -410,6 +410,22 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-276-2 앞말 앞에 '무'가 붙은 태그나 이름은 그 앞말이 아니다")
+    void ignoresFrontWordInNegatedTag() {
+        Product tagged = fixtures.searchable("과자", null, 1_000, 1, "무설탕");
+        Product named = named(fixtures.searchable("과자", null, 1_000, 1), "무설탕 과자");
+        fixtures.liveBroadcast(Instant.now(), tagged);
+
+        JsonNode none = search("설탕 과자");
+        assertThat(none.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(none.path("live").isNull()).isTrue();
+        assertThat(ids(none)).contains(tagged.id(), named.id());
+
+        Product sugar = fixtures.searchable("과자", null, 1_000, 1, "설탕듬뿍");
+        assertThat(ids(search("설탕 과자"))).startsWith(sugar.id());
+    }
+
+    @Test
     @DisplayName("T-276-2 사전에서 뜻을 떼면 그 말을 단 상품은 더 나오지 않는다")
     void forgetsMeaningOfDisabledWord() {
         fixtures.searchable("러그", null, 1_000, 1, "포근한");
