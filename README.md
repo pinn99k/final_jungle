@@ -61,6 +61,8 @@ docker compose -f infra/docker-compose.yml up -d
 docker compose -f infra/docker-compose.yml down -v
 ```
 
+상품을 더 채워 보려면 `scripts/seed/`의 더미 상품 108개와 더미 기업 2,000곳을 넣습니다. 넣고 지우는 법, 새로 만들 때 지킬 것은 [더미 상품 만들기](.agents/skills/dummy-products/SKILL.md)에 있습니다. 내 컴퓨터의 DB에만 넣습니다.
+
 앱을 켜고 검사하는 명령은 [frontend](frontend/AGENTS.md), [backend](backend/AGENTS.md), [ai-engine](ai-engine/AGENTS.md)의 AGENTS.md에 있습니다.
 
 ## 3. 문서
