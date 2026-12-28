@@ -3,6 +3,19 @@
 --
 -- 이미 종류나 상품 정보의 답으로 찾는 말("인덕션용"), 찾는 데 쓰지 않는 장소 이름("거실")은 넣지 않는다.
 -- 한쪽이 다른 쪽을 뜻하지 않으면 나눈다. '저염'은 '무염'이 아니고 '오리털'은 '거위털'이 아니다.
+-- 기업 세 곳이 써서 저절로 배운 말('골프')은 한 낱말짜리 묶음이라, 아래의 묶음('골프용')보다 좁은 말로 읽혀 뜻이 같은 말과 끊긴다.
+-- 잠시 빼 두었다가 아래에서 넣지 않은 말만 되돌린다.
+CREATE TEMP TABLE learned_words ON COMMIT DROP AS
+SELECT word FROM search_words learned
+WHERE meaning = 'TAG' AND domain IS NULL AND word = value AND enabled
+  AND NOT EXISTS (
+    SELECT 1 FROM search_words other
+    WHERE other.meaning = 'TAG' AND other.value = learned.value AND other.word <> learned.word);
+
+DELETE FROM search_words
+WHERE meaning = 'TAG' AND domain IS NULL AND word = value
+  AND word IN (SELECT word FROM learned_words);
+
 INSERT INTO search_words (word, meaning, value, domain)
 SELECT DISTINCT said.word, 'TAG', tag.value, tag.domain
 FROM (VALUES
@@ -590,7 +603,7 @@ FROM (VALUES
     ('디지털', '탭용', '탭용'),
     ('디지털', '고음질', '고음질, 음질좋은, 하이파이, 좋은소리, 무손실'),
     ('디지털', '저음강한', '저음강한, 베이스, 저음좋은, 웅장한소리'),
-    ('디지털', '마이크달린', '마이크달린, 통화가능'),
+    ('디지털', '마이크달린', '마이크달린, 통화가능, 마이크내장, 내장마이크, 마이크있는'),
     ('디지털', '고용량배터리', '고용량배터리, 대용량배터리, 오래가는배터리'),
     ('디지털', '기내반입배터리', '기내반입배터리, 비행기반입'),
     ('디지털', '거치대', '거치대, 거치, 세워놓는'),
@@ -897,6 +910,7 @@ FROM (VALUES
     ('수면바지', '수면바지, 파자마바지, 잠옷바지', '잠옷'),
     ('수면양말', '수면양말', '양말'),
     (NULL, '보냉가방', '아이스박스'),
+    (NULL, '헤어드라이기', '드라이기'),
     ('핀마이크', '핀마이크, 무선핀마이크', '마이크'),
     (NULL, '신생아옷, 갓난아기옷, 아가옷, 유아복', '아기옷'),
     ('턱시도', '턱시도', '정장'),
@@ -958,3 +972,7 @@ FROM (VALUES
 CROSS JOIN LATERAL unnest(string_to_array(wide.words, ', ')) AS said (word)
 JOIN product_kinds k ON k.domain = wide.domain
 ON CONFLICT DO NOTHING;
+
+INSERT INTO search_words (word, meaning, value)
+SELECT word, 'TAG', word FROM learned_words
+WHERE NOT EXISTS (SELECT 1 FROM search_words WHERE search_words.word = learned_words.word);

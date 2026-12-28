@@ -753,6 +753,21 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-296-4 '마이크 달린'은 이름에 '마이크'만 적은 상품도 맞다")
+    void findsAttachedPartInName() {
+        Product mic = named(fixtures.searchable("웹캠", null, 1_000, 1), "풀HD 웹캠 마이크 내장");
+        fixtures.liveBroadcast(Instant.now(), mic);
+        fixtures.searchable("웹캠", null, 1_000, 1);
+
+        JsonNode found = search("마이크 달린 웹캠");
+
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(ids(found).getFirst()).isEqualTo(mic.id());
+        assertThat(found.at("/products/0/reason").asText()).isEqualTo("웹캠이에요. 이름에 '마이크'가 있어요.");
+        assertThat(found.at("/live/product/id").asLong()).isEqualTo(mic.id());
+    }
+
+    @Test
     @DisplayName("T-296-4 태그의 말을 이름에 띄어 적은 상품도 찾는다")
     void findsTagSpacedInName() {
         Product spaced = named(fixtures.searchable("화장대", null, 1_000, 1), "하늘빛 높이 조절 원목 화장대");

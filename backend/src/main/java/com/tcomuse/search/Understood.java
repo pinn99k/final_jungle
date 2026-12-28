@@ -283,16 +283,24 @@ record Understood(
     /** 상품 이름에 적힌 말 가운데 그 태그를 뜻하는 것. */
     Optional<String> inName(String tag, Hit product) {
         return wordsOf(tag).inName().stream()
-                .filter(word ->
-                        product.nameWords().contains(word)
-                                || spaced(word).stream().anyMatch(product.nameWords()::containsAll))
+                .flatMap(word -> Stream.concat(Stream.of(List.of(word)), spaced(word).stream()))
+                .filter(product.nameWords()::containsAll)
+                .map(parts -> String.join("", parts))
                 .findFirst();
     }
 
-    /** '높이조절'을 이름에 "높이 조절"로 띄어 쓸 수 있는 자리마다 나눈 것. "여름 용"처럼 끝의 한 글자는 떼지 않는다. */
+    /**
+     * '높이조절'을 이름에 "높이 조절"로 띄어 쓸 수 있는 자리마다 나눈 것. "여름 용"처럼 끝의 한 글자는 떼지 않는다.
+     *
+     * <p>'마이크달린'은 이름에 "이어폰 마이크"나 "마이크 내장"으로 적으니 '마이크'만 본다.
+     */
     static List<List<String>> spaced(String word) {
         return IntStream.rangeClosed(1, word.length() - 2)
                 .mapToObj(at -> List.of(word.substring(0, at), word.substring(at)))
+                .map(parts ->
+                        parts.getLast().equals(SentenceParser.ATTACHED)
+                                ? parts.subList(0, 1)
+                                : parts)
                 .toList();
     }
 

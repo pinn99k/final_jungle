@@ -92,7 +92,7 @@ final class SentenceParser {
 
     private static final String FOOD = "식품";
 
-    private static final String ATTACHED = "달린";
+    static final String ATTACHED = "달린";
 
     /** 분야를 가리지 않는다. 침대나 샴푸도 강아지에게 쓴다. */
     private static final Set<String> FOR_PETS = words("강아지용 고양이용");

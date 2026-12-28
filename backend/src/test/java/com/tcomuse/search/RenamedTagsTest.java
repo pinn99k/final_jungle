@@ -22,6 +22,8 @@ class RenamedTagsTest {
     private static final String BEFORE = "202612271320";
     private static final String RENAME = "202612271730";
     private static final String SHOP_USE = "202612271800";
+    private static final String MORE_KINDS = "202612290100";
+    private static final String TAG_WORDS = "202612290110";
     private static final String SCHEMA = "before_rename";
 
     @Autowired private DataSource dataSource;
@@ -149,6 +151,20 @@ class RenamedTagsTest {
     void readsUsesOutsideFashion() {
         assertThat(vocabulary.canonicalTags(List.of("가정용", "식당용", "포터블", "자동차")))
                 .containsExactly("가정용", "업소용", "휴대용", "차량용");
+    }
+
+    @Test
+    @DisplayName("T-296-1 기업 세 곳이 써서 이미 배운 말도 뜻이 같은 말과 이어지고, 사전에 없는 말은 그대로 남는다")
+    void linksLearnedWords() {
+        migrateTo(MORE_KINDS);
+        word("골프", "골프", true);
+        word("레트로", "레트로", true);
+        word("모임룩", "모임룩", true);
+
+        migrateTo(TAG_WORDS);
+
+        assertThat(words("골프", "레트로", "모임룩"))
+                .containsExactly("골프=골프용 true", "레트로=빈티지 true", "모임룩=모임룩 true");
     }
 
     private void migrateTo(String version) {
