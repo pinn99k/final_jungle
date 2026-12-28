@@ -43,10 +43,8 @@ export function SearchResults({ sentence }: { sentence: string }) {
     return (
       <>
         <Notice>맞는 방송과 상품이 없어요. 말을 바꿔서 다시 찾아보세요.</Notice>
-        <div className="overflow-hidden rounded-xl">
-          {/* 찾던 방송이 아니라서 보는 사람마다 요금이 나가는 영상은 틀지 않는다. */}
-          <LiveBroadcasts still />
-        </div>
+        {/* 찾던 방송이 아니라서 보는 사람마다 요금이 나가는 영상은 틀지 않는다. */}
+        <LiveBroadcasts still />
         <CategoryRow />
       </>
     );

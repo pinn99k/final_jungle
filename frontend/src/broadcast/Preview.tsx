@@ -1,7 +1,15 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { PlayIcon } from "../ui/icons";
 import { LivePlayer } from "./LivePlayer";
-import { newTimeLeft, type TimeLeft } from "./timeLeft";
+
+/** 보는 사람마다 영상 요금이 나가므로, 켜 두고 떠나도 이만큼만 튼다. */
+const PREVIEW_MS = 30_000;
+
+/** 영상 주소마다 더 틀 수 있는 시간과 멈춘 장면. */
+export type Played = Map<
+  string,
+  { left: number; frame: HTMLCanvasElement | null }
+>;
 
 /**
  * 들어가지 않은 방송을 소리 없이 잠깐 튼다. 다 틀거나 화면이 가려지면 마지막 장면을 그림으로
@@ -9,13 +17,13 @@ import { newTimeLeft, type TimeLeft } from "./timeLeft";
  */
 export function Preview({
   url,
+  played: given,
   sound,
-  timeLeft,
   children,
 }: {
   url: string;
-  /** 없으면 나타날 때마다 처음부터 센다. */
-  timeLeft?: TimeLeft;
+  /** 여러 방송을 바꿔 가며 틀 때 부모가 들고 있는다. 돌아온 방송을 처음부터 다시 틀지 않게 한다. */
+  played?: Played;
   /** 소리를 켜는 버튼을 둔다. 카드 전체가 링크인 곳에서는 쓰지 않는다. */
   sound?: boolean;
   /** 멈춘 장면 위에 놓을 것. */
@@ -23,35 +31,43 @@ export function Preview({
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const still = useRef<HTMLCanvasElement>(null);
-  const [own] = useState(newTimeLeft);
-  const left = timeLeft ?? own;
+  const [own] = useState<Played>(() => new Map());
+  const played = given ?? own;
   const [muted, setMuted] = useState(true);
-  const [state, setState] = useState<"none" | "playing" | "stopped">("none");
+  const [state, setState] = useState<"none" | "playing" | "stopped">(() =>
+    played.get(url)?.frame ? "stopped" : "none",
+  );
 
   useEffect(() => {
+    let { left, frame } = played.get(url) ?? { left: PREVIEW_MS, frame: null };
     let since = 0;
     let timer: number | undefined;
-    const stop = () => {
+    const pause = () => {
       clearTimeout(timer);
-      left.current -= Date.now() - since;
+      if (since) left -= Date.now() - since;
       since = 0;
-      setState(keepFrame(video.current, still.current) ? "stopped" : "none");
+      played.set(url, { left, frame });
+    };
+    const stop = () => {
+      if (keepFrame(video.current, still.current)) frame = still.current;
+      pause();
+      setState(frame ? "stopped" : "none");
     };
     const sync = () => {
       if (since && document.hidden) stop();
-      if (since || document.hidden || left.current <= 0) return;
+      if (since || document.hidden || left <= 0) return;
       since = Date.now();
-      timer = window.setTimeout(stop, left.current);
+      timer = window.setTimeout(stop, left);
       setState("playing");
     };
+    if (frame) copy(frame, frame.width, frame.height, still.current);
     sync();
     document.addEventListener("visibilitychange", sync);
     return () => {
-      clearTimeout(timer);
-      if (since) left.current -= Date.now() - since;
+      pause();
       document.removeEventListener("visibilitychange", sync);
     };
-  }, [left]);
+  }, [url, played]);
 
   return (
     <>
@@ -90,8 +106,18 @@ function keepFrame(
   if (!canvas || !video || video.readyState < video.HAVE_CURRENT_DATA) {
     return false;
   }
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
-  canvas.getContext("2d")?.drawImage(video, 0, 0);
+  copy(video, video.videoWidth, video.videoHeight, canvas);
   return true;
+}
+
+function copy(
+  from: CanvasImageSource,
+  width: number,
+  height: number,
+  to: HTMLCanvasElement | null,
+) {
+  if (!to) return;
+  to.width = width;
+  to.height = height;
+  to.getContext("2d")?.drawImage(from, 0, 0);
 }

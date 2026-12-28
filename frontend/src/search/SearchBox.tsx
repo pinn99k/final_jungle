@@ -47,7 +47,7 @@ export function SearchBox({ className = "" }: { className?: string }) {
     >
       <form
         onSubmit={submit}
-        className="flex items-center rounded-full border-2 border-transparent bg-gray-100 pl-4 transition-colors hover:bg-gray-200 has-[input:focus]:border-gray-900 has-[input:focus]:bg-white dark:bg-dark-raised dark:hover:bg-dark-line dark:has-[input:focus]:border-dark-text dark:has-[input:focus]:bg-dark-raised"
+        className="flex items-center rounded-full border-2 border-transparent bg-gray-100 pl-4 transition-colors hover:bg-gray-200 has-[input:focus]:border-gray-900 has-[input:focus]:bg-white"
       >
         {/* 뒤로 가면 앞 문장이 다시 보이게 문장마다 새 칸으로 그린다. */}
         <input
@@ -61,7 +61,7 @@ export function SearchBox({ className = "" }: { className?: string }) {
           maxLength={LONGEST_SENTENCE}
           defaultValue={sentence}
           placeholder="원하는 상품을 말하듯 적어 보세요"
-          className="min-h-11 w-full min-w-0 bg-transparent text-base outline-none placeholder:text-gray-600 dark:placeholder:text-dark-muted"
+          className="min-h-11 w-full min-w-0 bg-transparent text-base outline-none placeholder:text-gray-600"
         />
         <button
           type="submit"
@@ -74,7 +74,7 @@ export function SearchBox({ className = "" }: { className?: string }) {
       <div
         // 누르는 순간 칸에서 벗어나 닫히면 예시가 눌리지 않는다.
         onMouseDown={(event) => event.preventDefault()}
-        className="light absolute inset-x-0 top-full mt-2 hidden rounded-xl bg-white p-2 text-gray-900 shadow-float group-focus-within:block"
+        className="absolute inset-x-0 top-full mt-2 hidden rounded-xl bg-white p-2 shadow-float group-focus-within:block"
       >
         <p className="px-3 py-2 text-caption-13 text-gray-500">
           이렇게 찾아보세요
