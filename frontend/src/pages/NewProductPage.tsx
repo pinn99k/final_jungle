@@ -109,6 +109,26 @@ function NewProductForm() {
       onKeyDown={keepWriting}
       className="grid gap-10"
     >
+      {/* 아래에서 묻는 것이 모두 종류를 따라 바뀌어 맨 먼저 고른다. */}
+      <Group title="종류">
+        <KindField
+          kinds={choices.data?.kinds ?? []}
+          kind={kind}
+          onKind={setKind}
+        />
+        {!choices.data && choices.error && (
+          <div>
+            <FieldError>종류를 불러오지 못했어요.</FieldError>
+            <Button
+              tone="plain"
+              className="mt-2"
+              onClick={() => choices.refetch()}
+            >
+              다시 불러오기
+            </Button>
+          </div>
+        )}
+      </Group>
       <Group title="기본 정보">
         <PhotosField
           photos={photos}
@@ -143,23 +163,6 @@ function NewProductForm() {
             />
           </Field>
         </div>
-        <KindField
-          kinds={choices.data?.kinds ?? []}
-          kind={kind}
-          onKind={setKind}
-        />
-        {!choices.data && choices.error && (
-          <div>
-            <FieldError>종류를 불러오지 못했어요.</FieldError>
-            <Button
-              tone="plain"
-              className="mt-2"
-              onClick={() => choices.refetch()}
-            >
-              다시 불러오기
-            </Button>
-          </div>
-        )}
       </Group>
       <section className="rounded-xl border border-gray-200 p-5 md:p-6">
         {questions ? (
