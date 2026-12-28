@@ -194,7 +194,7 @@
 - `playbackUrl`은 IVS 플레이어로 틀 주소다. 방송 중이 아니거나 영상 없이 켠 방송이면 `null`이다
 - `current`는 마지막으로 소개한 상품이고, 아직 없으면 `null`이다. `endedMs`가 `null`이면 지금 소개하는 중이고, 숫자이면 다음 상품으로 넘기지 않고 설명을 끝낸 방송 시각이다
 - `recorded`는 이 서버가 방송을 녹화하는지, `introduced`는 한 번이라도 소개한 상품인지다. 둘 다 참일 때 '설명 장면 보기'를 보인다
-- 색과 크기를 만들기 전에는 `options`가 늘 하나이고 `color`와 `size`가 `null`이다. 화면은 하나뿐이면 고르는 칸을 보이지 않는다
+- 색과 크기로 나누지 않은 상품은 `options`가 하나이고 `color`와 `size`가 `null`이다. 화면은 하나뿐이면 고르는 칸을 보이지 않는다
 - 실패: 404 `NOT_FOUND`
 
 ### POST /api/broadcasts/{id}/entries : 시청 구간 남기기 (R-001, R-601) · 됨
@@ -341,15 +341,16 @@
 
 ### GET /api/products/choices : 상품을 올릴 때 고를 종류와 색 (R-801) · 됨
 - 누가: 기업
-- 성공: 200 `{"kinds": [{"id": 1, "domain": "의류", "name": "패딩", "words": ["다운재킷", "롱패딩", "패딩"]}], "colors": ["검은색", "회색"]}`. 종류는 분야와 이름 순서다. `words`는 손님이 그 종류를 찾을 때 쓰는 말이라, 기업도 그 말로 종류를 찾는다
+- 성공: 200 `{"kinds": [{"id": 1, "domain": "의류", "name": "패딩", "words": ["다운재킷", "롱패딩", "패딩"]}], "colors": ["검은색", "회색"]}`. 종류는 분야와 이름 순서다. `colors`는 눌러 고를 색이고, 없는 색은 직접 적는다. `words`는 손님이 그 종류를 찾을 때 쓰는 말이라, 기업도 그 말로 종류를 찾는다
 - 실패: 401, 403 기업이 아닐 때
 
 ### GET /api/products/form?kindId=번호 : 고른 종류에 더 묻는 것 (R-801) · 됨
 - 누가: 기업
 - 보내는 것: 종류의 번호. 목록에 없는 상품이면 보내지 않고, 그때는 어느 상품에나 묻는 것이 온다
-- 성공: 200 `{"name": "겉옷", "basis": "상품정보제공고시(의류)", "features": [{"key": "weight", "label": "무게", "type": "NUMBER", "required": false, "options": [], "units": ["g", "kg"], "none": null, "hint": null}], "notices": [{"key": "madeOn", "label": "제조연월", "type": "TEXT", "required": true, "options": [], "units": [], "none": null, "hint": "예: 2026년 9월"}]}`
+- 성공: 200 `{"name": "겉옷", "basis": "상품정보제공고시(의류)", "color": {"key": "color", "label": "색상", "type": "COLOR", "required": true, "options": [], "units": [], "none": null, "hint": null}, "sizes": ["XS", "S", "M"], "features": [{"key": "weight", "label": "무게", "type": "NUMBER", "required": false, "options": [], "units": ["g", "kg"], "none": null, "hint": null}], "notices": [{"key": "madeOn", "label": "제조연월", "type": "TEXT", "required": true, "options": [], "units": [], "none": null, "hint": "예: 2026년 9월"}]}`
 - `notices`는 법으로 알려야 하는 것이라 모두 적어야 올라가고, `features`는 비워도 된다. 화면은 온 순서대로 칸을 그린다
-- `type`은 `TEXT`(500자까지), `LONG_TEXT`(2,000자까지), `NUMBER`(숫자와 `units` 가운데 하나), `CHOICE`(`options` 가운데 하나), `COLOR`(`/choices`의 색 가운데 하나)다
+- `type`은 `TEXT`(500자까지), `LONG_TEXT`(2,000자까지), `NUMBER`(숫자와 `units` 가운데 하나), `CHOICE`(`options` 가운데 하나)다
+- `color`가 있으면 색으로 나눠 팔 수 있는 종류이고, `required`면 색을 하나는 골라야 한다. `sizes`가 있으면 크기로 나눠 팔 수 있는 종류이고, 눌러 고를 크기가 들어 있다. 여기에 없는 크기도 적을 수 있어 빈 목록일 때도 있다. 나누지 않는 종류면 `null`이다
 - `none`이 있으면 적을 것이 없다고 고를 수 있다. 화면에는 그 말을 보이고, 고르면 `"해당 없음"`을 보낸다. `none`이 없는 것에 `"해당 없음"`을 보내면 400이다. 그래서 카시트는 KC 인증번호 없이 올라가지 않는다
 - 묻는 것은 `backend/src/main/resources/product/questions.yml`에 있다. 법이 바뀌거나 종류가 늘면 이 파일만 고친다
 - 실패: 401, 403 기업이 아닐 때
@@ -374,12 +375,13 @@
 ### POST /api/products : 상품 올리기 (R-801) · 됨
 - 누가: 기업
 - 헤더: `Idempotency-Key: <UUID>`. 상품 올리기 화면을 열 때 하나 만들고, 그 화면에서는 몇 번을 다시 눌러도 같은 번호를 쓴다
-- 보내는 것: `multipart/form-data`. `product`는 JSON `{"name": "패딩", "price": 90000, "stock": 5, "description": "등판이 얇아요", "kindId": 1, "tags": ["얇은", "출근용"], "details": {"color": "검은색", "weight": {"value": 720, "unit": "g"}, "functionProof": "해당 없음"}}`, `images`는 이름이 같은 JPEG 사진 1~10장이다. 첫 장이 대표 사진이다. 한 장은 1MB까지이고, 화면은 고른 사진을 긴 쪽 1200px의 JPEG로 줄여 보낸다
+- 보내는 것: `multipart/form-data`. `product`는 JSON `{"name": "패딩", "price": 90000, "options": [{"color": "차콜", "size": "M", "stock": 5}], "description": "등판이 얇아요", "kindId": 1, "tags": ["얇은", "출근용"], "details": {"weight": {"value": 720, "unit": "g"}, "functionProof": "해당 없음"}}`, `images`는 이름이 같은 JPEG 사진 1~10장이다. 첫 장이 대표 사진이다. 한 장은 1MB까지이고, 화면은 고른 사진을 긴 쪽 1200px의 JPEG로 줄여 보낸다
 - `details`는 위의 `/form`이 물은 것의 답이고, 이름은 `key`다. `NUMBER`만 숫자와 단위를 묶어 보내고 나머지는 글이다
+- `options`는 재고를 따로 두는 색과 크기의 조합이고 1~100개다. 나누지 않고 팔면 `color`와 `size`가 `null`인 하나를 보낸다. 색과 크기는 30자까지 적은 그대로 저장하고, 재고는 0~100,000개다. 0이면 품절로 올라간다
 - `description`과 `tags`는 비워도 된다. `kindId`가 없으면 이름과 태그로만 찾아진다. 태그는 10개까지이고, 띄어쓰기와 기호만 없애고 적은 그대로 저장한다. '미니'라고 달아도 "소형 가방"으로 찾아진다
 - 성공: 201 `GET /api/products/mine`의 상품 하나와 같은 답
-- 실패: 400 `VALIDATION_ERROR` 이름, 사진, 가격, 재고나 법으로 알려야 하는 것이 없거나 잘못됐을 때, 그 종류에 묻지 않은 것을 보냈을 때, JPEG가 아니거나 너무 크거나 10장이 넘을 때. 401, 403 기업이 아닐 때, 409 `IDEMPOTENCY_KEY_REUSED` 이미 올라간 뒤에 같은 번호로 다른 내용을 보냈을 때, 503 `IMAGE_UNAVAILABLE` 사진을 저장하지 못했을 때
-- 두 번 눌렀을 때: 상품은 하나만 생기고 같은 답이 온다. 사진이 처음과 다른지는 보지 않는다. 재고를 바꿔 보냈거나 그사이 팔려 재고가 줄었으면 409다. 실패한 것은 남지 않으므로 고쳐서 같은 번호로 다시 보내도 된다
+- 실패: 400 `VALIDATION_ERROR` 이름, 사진, 가격, 재고나 법으로 알려야 하는 것이 없거나 잘못됐을 때, 그 종류에 묻지 않은 것을 보냈을 때, 재고가 모두 0이거나, 같은 조합이 둘이거나, 색이나 크기가 있는 조합과 없는 조합이 섞였을 때, JPEG가 아니거나 너무 크거나 10장이 넘을 때. 401, 403 기업이 아닐 때, 409 `IDEMPOTENCY_KEY_REUSED` 이미 올라간 뒤에 같은 번호로 다른 내용을 보냈을 때, 503 `IMAGE_UNAVAILABLE` 사진을 저장하지 못했을 때
+- 두 번 눌렀을 때: 상품은 하나만 생기고 같은 답이 온다. 사진이 처음과 다른지는 보지 않는다. 색, 크기, 재고를 바꿔 보냈거나 그사이 팔려 재고가 줄었으면 409다. 실패한 것은 남지 않으므로 고쳐서 같은 번호로 다시 보내도 된다
 
 ### GET /api/products/images/{id} : 상품 사진 보기 (R-801) · 됨
 - 누가: 누구나. 상품의 `imageUrl`이 이 주소다

@@ -189,7 +189,7 @@ class SearchTest {
     }
 
     @Test
-    @DisplayName("T-78-3 여러 색으로 파는 상품은 그 가운데 어느 색으로 찾아도 나오고, 한 색을 빼 달라고 해도 남는다")
+    @DisplayName("T-281-3 여러 색으로 파는 상품은 그 가운데 어느 색으로 찾아도 나오고, 한 색을 빼 달라고 해도 남는다")
     void findsAnyColorOfProduct() {
         Product both = fixtures.searchable("캣타워", null, 1_000, 1);
         jdbc.sql("UPDATE products SET colors = ARRAY['검은색', '빨간색'] WHERE id = :id")
@@ -375,7 +375,9 @@ class SearchTest {
     @Test
     @DisplayName("T-65 찾는 것 자체나 빼 달라는 말, 없는 크기를 모르면 비슷한 것이라고 하고 방송을 틀지 않는다")
     void unknownTarget() {
-        fixtures.liveBroadcast(Instant.now(), fixtures.searchable("낚싯대", null, 1_000, 1));
+        // 저절로 붙는 이름에는 번호가 있어 "270"과 우연히 맞을 수 있다.
+        fixtures.liveBroadcast(
+                Instant.now(), named(fixtures.searchable("낚싯대", null, 1_000, 1), "민물 릴대"));
 
         for (String sentence :
                 List.of(
