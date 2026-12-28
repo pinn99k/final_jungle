@@ -10,8 +10,8 @@ export const NOTHING = "해당 없음";
  * 답을 담아 두는 이름. 종류를 바꿔도 똑같이 묻는 것(제조자, 제조국)의 답은 남고, 같은 key라도 다르게 묻는 것(세탁
  * 방법과 보관 방법, g과 kg)에는 전에 적은 답이 따라가지 않는다.
  */
-export const slotOf = ({ key, label, units, options }: ProductQuestion) =>
-  [key, label, ...units, ...options].join("|");
+export const slotOf = ({ key, label, none, units, options }: ProductQuestion) =>
+  [key, label, none ?? "", ...units, ...options].join("|");
 
 /** 지금 묻는 것의 답만 서버가 받는 모양으로 바꾼다. */
 export function toDetails(

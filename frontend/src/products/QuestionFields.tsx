@@ -18,7 +18,7 @@ export function QuestionFields({ form, ...rest }: Props) {
     <div className="grid gap-8">
       <Questions
         title="꼭 알려야 하는 정보"
-        about={`${form.basis}에서 알리라고 정한 정보예요. 모두 적어야 올릴 수 있어요.`}
+        about={`${form.basis}가 알리라고 정한 정보예요. 모두 적어야 올릴 수 있어요.`}
         questions={form.notices}
         {...rest}
       />
@@ -84,7 +84,7 @@ function Question(props: QuestionProps) {
   const { label, type, required, none, hint } = props.question;
   const { answer, onAnswer } = props;
   const written = type === "TEXT" || type === "LONG_TEXT";
-  const nothing = written && answer.text === NOTHING;
+  const nothing = written && none !== null && answer.text === NOTHING;
 
   return (
     <div className={required || written ? "md:col-span-2" : ""}>

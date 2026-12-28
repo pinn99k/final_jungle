@@ -128,9 +128,14 @@ public final class Browser {
         }
     }
 
-    /** 상품 올리기처럼 JSON 한 칸과 이름이 같은 파일 여럿을 함께 보낸다. */
+    /** 상품 올리기처럼 요청 번호를 붙여, JSON 한 칸과 이름이 같은 파일 여럿을 함께 보낸다. */
     public Answer postWithFiles(
-            String path, String jsonName, Object json, String fileName, List<byte[]> files) {
+            UUID requestId,
+            String path,
+            String jsonName,
+            Object json,
+            String fileName,
+            List<byte[]> files) {
         String boundary = "----tcomuse-test";
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         try {
@@ -147,6 +152,7 @@ public final class Browser {
         return send(
                 request(path)
                         .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                        .header("Idempotency-Key", requestId.toString())
                         .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())));
     }
 

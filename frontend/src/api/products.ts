@@ -136,13 +136,19 @@ export type TagSuggestions = {
 export const suggestTags = (product: ProductText) =>
   post<TagSuggestions>("/products/tag-suggestions", product);
 
-/** images는 한 장이 1MB를 넘지 않는 JPEG이고, 첫 장이 대표 사진이다. */
-export function addProduct(product: NewProduct, images: Blob[]) {
+/** images는 한 장이 1MB를 넘지 않는 JPEG이고, 첫 장이 대표 사진이다. 같은 requestId로 다시 보내면 새로 만들지 않고 처음의 답이 온다. */
+export function addProduct(
+  requestId: string,
+  product: NewProduct,
+  images: Blob[],
+) {
   const parts = new FormData();
   parts.append(
     "product",
     new Blob([JSON.stringify(product)], { type: "application/json" }),
   );
   images.forEach((image) => parts.append("images", image, "photo.jpg"));
-  return postFiles<MyProduct>("/products", parts);
+  return postFiles<MyProduct>("/products", parts, {
+    "Idempotency-Key": requestId,
+  });
 }

@@ -6,9 +6,7 @@ import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.global.response.ApiResponse;
 import com.tcomuse.search.SearchVocabulary;
 import jakarta.validation.Valid;
-import java.io.IOException;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
@@ -19,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -103,15 +102,11 @@ class ProductController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     ApiResponse<MyProductResponse> add(
+            @RequestHeader("Idempotency-Key") UUID requestId,
             @Valid @RequestPart("product") ProductRequest product,
             @RequestPart("images") List<MultipartFile> images,
-            CurrentMember me)
-            throws IOException {
-        List<byte[]> photos = new ArrayList<>();
-        for (MultipartFile image : images) {
-            photos.add(image.getBytes());
-        }
-        return ApiResponse.ok(service.add(me.id(), product, photos));
+            CurrentMember me) {
+        return ApiResponse.ok(service.add(me.id(), requestId, product, images));
     }
 
     /** 저장하는 것이 없다. 올리기 전에 몇 번이든 물을 수 있다. */

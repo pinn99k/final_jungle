@@ -13,7 +13,7 @@ type Envelope<T> =
   | { success: false; data: null; error: { code: string; message: string } };
 
 const TIMEOUT_MS = 10_000;
-/** 느린 휴대폰 인터넷에서 사진 열 장이 다 올라가는 시간. 먼저 끊으면 저장된 줄 모르고 같은 상품을 또 올린다. */
+/** 느린 휴대폰 인터넷에서 사진 열 장이 다 올라가는 시간. */
 const FILES_TIMEOUT_MS = 60_000;
 
 export function get<T>(path: string) {
@@ -48,9 +48,14 @@ export function postForm<T>(path: string, form: Record<string, string>) {
 }
 
 /** 파일을 함께 보낸다. Content-Type은 브라우저가 붙인다. */
-export function postFiles<T>(path: string, parts: FormData) {
+export function postFiles<T>(
+  path: string,
+  parts: FormData,
+  headers: Record<string, string> = {},
+) {
   return request<T>(path, {
     method: "POST",
+    headers,
     body: parts,
     signal: AbortSignal.timeout(FILES_TIMEOUT_MS),
   });
