@@ -103,6 +103,19 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-64 이름에 우유가 없다고 우유 없는 빵이라고 하지 않는다")
+    void doesNotPromiseAbsentFood() {
+        Product bread = named(fixtures.searchable("빵", null, 1_000, 1), "통밀 캄파뉴");
+        fixtures.liveBroadcast(Instant.now(), bread);
+
+        JsonNode found = search("우유 없는 빵");
+
+        assertThat(ids(found)).contains(bread.id());
+        assertThat(found.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(found.path("live").isNull()).isTrue();
+    }
+
+    @Test
     @DisplayName("T-65 종류를 고르지 않은 상품은 이름에 있는 말로 찾는다")
     void findsByNameWithoutKind() {
         Product tie = named(fixtures.searchable(null, null, 1_000, 1), "[정품] 가죽 넥타이");
