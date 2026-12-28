@@ -20,12 +20,12 @@ class TagSuggestionService {
     static final int MAX_POPULAR = 10;
     static final int MAX_FROM_TEXT = 3;
 
-    private static final String USES = "product/uses-by-kind.yml";
+    private static final String STARTERS = "product/tags-by-kind.yml";
 
     /** 틀리면 안전 인증이 없는 물건을 아이나 동물에게 쓴다. "어린이 손에 닿지 않게" 같은 주의 글이 많아서 이름에 적혀 있을 때만 읽는다. */
     private static final Set<String> NAME_ONLY = Set.of("아이용", "강아지용", "고양이용");
 
-    private final Map<String, List<String>> usesByKind = readUses();
+    private final Map<String, List<String>> startersByKind = readStarters();
     private final SearchVocabulary vocabulary;
     private final ProductTextReader reader;
 
@@ -34,11 +34,11 @@ class TagSuggestionService {
         this.reader = reader;
     }
 
-    /** 같은 종류의 상품에 많이 단 태그. 그런 상품이 아직 적으면 미리 적어 둔 쓰임새로 채운다. */
+    /** 같은 종류의 상품에 많이 단 태그. 그런 상품이 아직 적으면 미리 적어 둔 태그로 채운다. */
     List<String> popular(long kindId) {
         Set<String> tags = new LinkedHashSet<>(vocabulary.popularTags(kindId, MAX_POPULAR));
         reader.nameOf(kindId)
-                .ifPresent(kind -> tags.addAll(usesByKind.getOrDefault(kind, List.of())));
+                .ifPresent(kind -> tags.addAll(startersByKind.getOrDefault(kind, List.of())));
         return tags.stream().limit(MAX_POPULAR).toList();
     }
 
@@ -61,8 +61,8 @@ class TagSuggestionService {
         return product.name() != null && product.name().contains(found.evidence());
     }
 
-    static Map<String, List<String>> readUses() {
-        try (InputStream file = new ClassPathResource(USES).getInputStream()) {
+    static Map<String, List<String>> readStarters() {
+        try (InputStream file = new ClassPathResource(STARTERS).getInputStream()) {
             return new Yaml().load(file);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
