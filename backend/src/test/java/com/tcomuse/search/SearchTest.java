@@ -189,7 +189,7 @@ class SearchTest {
     }
 
     @Test
-    @DisplayName("T-78-3 여러 색으로 파는 상품은 그 가운데 어느 색으로 찾아도 나오고, 한 색을 빼 달라고 해도 남는다")
+    @DisplayName("T-281-3 여러 색으로 파는 상품은 그 가운데 어느 색으로 찾아도 나오고, 한 색을 빼 달라고 해도 남는다")
     void findsAnyColorOfProduct() {
         Product both = fixtures.searchable("캣타워", null, 1_000, 1);
         jdbc.sql("UPDATE products SET colors = ARRAY['검은색', '빨간색'] WHERE id = :id")
