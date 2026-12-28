@@ -196,6 +196,40 @@ class SpeechProfanityTest {
         }
     }
 
+    @ParameterizedTest(name = "T-176 수를 센 쌍의 연도다: {0}")
+    @ValueSource(
+            strings = {
+                "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열", "열한", "열두", "열세", "열네",
+                "열다섯", "열여섯", "열일곱", "열여덟", "열아홉", "스무", "스물한", "스물두", "서른", "마흔", "쉰", "예순", "일흔",
+                "여든", "아흔", "몇", "여러", "한두", "두세", "서너", "너덧", "대여섯", "예닐곱", "3", "12"
+            })
+    void ignoresYearAfterPairs(String count) {
+        String year = "쌍년도 표시예요";
+        assertThat(profanity.find("", "접시 " + count + " " + year)).isEmpty();
+        assertThat(profanity.find("", "접시 " + count + year)).isEmpty();
+        assertThat(profanity.find("접시 " + count, year)).as("두 줄").isEmpty();
+        assertThat(profanity.find(year, "다음 상품이에요")).as("셋째 줄이 왔다").isEmpty();
+        assertThat(profanity.find("", year)).as("같은 줄이 다시 왔다").isEmpty();
+    }
+
+    @ParameterizedTest(name = "T-176 한글로 적은 번호와 동물의 새끼다: {0}")
+    @ValueSource(strings = {"삼", "사", "육", "칠", "팔", "구", "십", "십이", "이십오", "백오"})
+    void ignoresBabyAnimalAfterNumber(String number) {
+        for (String said :
+                List.of(
+                        "이 옷 " + number + " 호로새끼 고양이 입혀요",
+                        "이 옷 " + number + "호로새끼 강아지도 돼요",
+                        number + " 호로새끼는 커요")) {
+            assertThat(profanity.find("", said)).as(said).isEmpty();
+            for (int i = said.indexOf(' '); i >= 0; i = said.indexOf(' ', i + 1)) {
+                String before = said.substring(0, i);
+                String after = said.substring(i + 1);
+                assertThat(profanity.find("", before)).as(before).isEmpty();
+                assertThat(profanity.find(before, after)).as(before + " / " + after).isEmpty();
+            }
+        }
+    }
+
     @ParameterizedTest(name = "T-176 채팅에서만 막는 말이다: {0}")
     @ValueSource(strings = {"존나 비싸네", "지랄 말고", "이 또라이야", "뒤져라 진짜", "등신 같네", "짱깨 물건", "미친놈인가"})
     void ignoresWordsBlockedOnlyInChat(String said) {
@@ -247,7 +281,15 @@ class SpeechProfanityTest {
                 "씨팔아 주제 파악해",
                 "씨팔아 주먹",
                 "씨팔아 드립 치지 마",
-                "씨팔아 봐라"
+                "씨팔아 봐라",
+                "네 쌍년",
+                "네 쌍년아",
+                "이 호로새끼",
+                "사이 호로새끼",
+                "구이 호로새끼네",
+                "삼 호로새끼야",
+                "십이 호로새끼들아",
+                "삼 호로새끼 놈아"
             })
     void findsWordsNextToOthers(String said) {
         assertThat(profanity.find("", said)).isPresent();

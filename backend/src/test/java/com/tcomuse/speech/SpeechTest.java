@@ -136,10 +136,22 @@ class SpeechTest {
                     "아, 씨",
                     "팔 때는 열 알씩 포장해요",
                     "아, 씨 팔",
-                    "때는 열 알씩 포장해요"
+                    "때는 열 알씩 포장해요",
+                    "이 옷 삼 호로새끼 고양이도 입어요",
+                    "젓가락 열네 쌍년도 표시돼요",
+                    // 세 줄로 나뉘어 온 것
+                    "접시 두",
+                    "쌍년도 각인 돼요",
+                    "다음 상품이에요"
                 }) {
             assertThat(say(ticket, UUID.randomUUID(), said)).isEqualTo(200);
             assertThat(status()).as(said).isEqualTo("LIVE");
+        }
+
+        UUID line = UUID.randomUUID();
+        for (int i = 0; i < 2; i++) {
+            assertThat(say(ticket, line, "쌍년도 각인 돼요")).isEqualTo(200);
+            assertThat(status()).as("같은 줄이 다시 와도").isEqualTo("LIVE");
         }
 
         assertThat(say(ticket, UUID.randomUUID(), "이런병신아")).isEqualTo(200);
