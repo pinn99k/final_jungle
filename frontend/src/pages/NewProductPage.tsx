@@ -5,10 +5,10 @@ import {
   useId,
   useState,
 } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import type { ApiError } from "../api/client";
-import { addProduct } from "../api/products";
+import { addProduct, type NewProduct } from "../api/products";
 import {
   myProductsQuery,
   productChoicesQuery,
@@ -29,6 +29,14 @@ import { INPUT } from "../ui/input";
 import { Button, Notice, PageTitle } from "../ui/parts";
 
 const MOST_TAGS = 10;
+
+/** 서버의 말이 그대로는 이 화면에 맞지 않는 것. */
+const FAILURES: Record<string, string> = {
+  NETWORK:
+    "답을 받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요. 같은 상품이 두 번 올라가지는 않아요.",
+  IDEMPOTENCY_KEY_REUSED:
+    "앞서 누른 상품이 이미 올라갔어요. 내 상품에서 확인해 주세요.",
+};
 
 /** 기업이 상품을 올리는 화면. */
 export function NewProductPage() {
@@ -52,8 +60,20 @@ function NewProductForm() {
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [tagText, setTagText] = useState("");
   const [edits, setEdits] = useState(0);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string>();
+  const [problem, setProblem] = useState<string>();
+  // 이 화면에서 올리는 상품은 하나다. 답을 못 받아 몇 번을 다시 눌러도 같은 번호로 보내 두 개가 되지 않게 한다.
+  const [requestId] = useState(() => crypto.randomUUID());
+  const upload = useMutation<unknown, ApiError, NewProduct>({
+    mutationFn: (product) => addProduct(requestId, product, photos),
+    // 기본값은 인터넷이 끊기면 실패를 알리지 않고 이어질 때까지 기다린다.
+    networkMode: "always",
+    onSuccess: () => {
+      queries.invalidateQueries({ queryKey: myProductsQuery.queryKey });
+      queries.invalidateQueries({ queryKey: PRODUCTS_KEY });
+    },
+  });
+  const failure =
+    upload.error && (FAILURES[upload.error.code] ?? upload.error.message);
   const choices = useQuery(productChoicesQuery);
   const kindId = Number(kind) || null;
   const form = useQuery({ ...productFormQuery(kindId), enabled: kind !== "" });
@@ -69,27 +89,28 @@ function NewProductForm() {
     setKind(changed);
     // 옷의 M이 신발의 크기로 남지 않게 한다.
     setOptions({ ...options, sizes: [] });
+    // 찾기나 분야로 바꾸면 폼에 change가 오지 않아, 앞의 종류로 받은 태그 추천이 남는다.
+    setEdits((count) => count + 1);
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const tags = splitTags(tagText);
-    const problem = !photos.length
+    const found = !photos.length
       ? "사진을 골라 주세요."
       : !questions
         ? "종류에 맞는 질문을 불러온 뒤에 올릴 수 있어요."
         : tags.length > MOST_TAGS
           ? `태그는 ${MOST_TAGS}개까지 달 수 있어요.`
           : problemIn(questions, options);
-    if (problem || !questions) {
-      setError(problem);
+    setProblem(found);
+    if (found || !questions) {
+      upload.reset();
       return;
     }
     const written = new FormData(event.currentTarget);
     const text = (name: string) => String(written.get(name));
-    setSending(true);
-    setError(undefined);
-    addProduct(
+    upload.mutate(
       {
         name: text("name"),
         price: Number(text("price")),
@@ -99,17 +120,8 @@ function NewProductForm() {
         tags,
         details: toDetails(questions, answers),
       },
-      photos,
-    ).then(
-      () => {
-        queries.invalidateQueries({ queryKey: myProductsQuery.queryKey });
-        queries.invalidateQueries({ queryKey: PRODUCTS_KEY });
-        navigate("/products");
-      },
-      (failure: ApiError) => {
-        setError(failure.message);
-        setSending(false);
-      },
+      // 올리는 동안 다른 화면으로 간 사람은 끌고 오지 않는다. 떠나면 불리지 않는다.
+      { onSuccess: () => navigate("/products") },
     );
   };
 
@@ -235,12 +247,16 @@ function NewProductForm() {
       <div className="grid gap-3">
         <Button
           type="submit"
-          disabled={sending || shrinking}
+          disabled={upload.isPending || shrinking}
           className="min-h-14"
         >
-          {sending ? "올리는 중" : shrinking ? "사진 줄이는 중" : "상품 올리기"}
+          {upload.isPending
+            ? "올리는 중"
+            : shrinking
+              ? "사진 줄이는 중"
+              : "상품 올리기"}
         </Button>
-        {error && <FieldError>{error}</FieldError>}
+        {(problem ?? failure) && <FieldError>{problem ?? failure}</FieldError>}
       </div>
     </form>
   );

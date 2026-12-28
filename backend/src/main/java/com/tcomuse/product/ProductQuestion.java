@@ -67,6 +67,8 @@ record ProductQuestion(
         }
         String unit = answer.path("unit").asText();
         if (!value.isNumber()
+                // 1e309처럼 너무 큰 수는 무한대로 읽혀 decimalValue()가 실패한다.
+                || !Double.isFinite(value.doubleValue())
                 || value.decimalValue().signum() <= 0
                 || value.decimalValue().compareTo(LARGEST_NUMBER) > 0
                 || !units.contains(unit)) {
@@ -88,9 +90,11 @@ record ProductQuestion(
         if (text.isEmpty() && !answer.isContainerNode()) {
             return null;
         }
+        // 적을 것이 없다고 고를 수 없는 질문에 손으로 '해당 없음'을 적어도 받지 않는다.
         boolean allowed =
-                (none != null && text.equals(NOTHING))
-                        || switch (type) {
+                text.equals(NOTHING)
+                        ? none != null
+                        : switch (type) {
                             case TEXT -> text.length() <= LONGEST_TEXT;
                             case LONG_TEXT -> text.length() <= LONGEST_LONG_TEXT;
                             case CHOICE -> options.contains(text);

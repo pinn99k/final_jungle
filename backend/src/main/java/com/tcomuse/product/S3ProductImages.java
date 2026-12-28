@@ -22,7 +22,7 @@ class S3ProductImages implements ProductImages, AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(S3ProductImages.class);
 
-    // 화면은 10초를 기다린다. 그 전에 실패를 알려 준다.
+    // 한 장을 기다리는 시간. 화면은 사진을 읽을 때 10초, 상품을 올릴 때 60초를 기다린다.
     private static final Duration TOTAL_TIMEOUT = Duration.ofSeconds(8);
     private static final Duration ATTEMPT_TIMEOUT = Duration.ofSeconds(4);
 

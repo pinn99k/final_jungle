@@ -21,7 +21,7 @@ class ProductFormsTest {
     @DisplayName("T-213-4 질문표의 종류는 모두 실제로 있고, 질문마다 답하는 데 필요한 것이 적혀 있다")
     void questionsAreComplete() {
         assertThat(jdbc.sql("SELECT name FROM product_kinds").query(String.class).list())
-                .containsAll(forms.byKind().keySet());
+                .containsExactlyInAnyOrderElementsOf(forms.byKind().keySet());
 
         assertThat(Stream.concat(forms.byKind().values().stream(), Stream.of(forms.of(null))))
                 .allSatisfy(form -> {
