@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { type MouseEvent, useSyncExternalStore } from "react";
 import { UpIcon } from "./icons";
 import { FOCUS } from "./parts";
 
@@ -14,13 +14,16 @@ export function ToTop() {
   const far = useSyncExternalStore(subscribe, isFar);
   if (!far) return null;
 
-  const goUp = () => {
+  const goUp = ({ detail }: MouseEvent) => {
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.scrollTo({ top: 0, behavior: calm ? "instant" : "smooth" });
-    // 버튼은 곧 사라진다. 키보드로 눌렀을 때 초점도 맨 위에서 이어지게 상단 바의 첫 링크로 보낸다.
-    document
-      .querySelector<HTMLElement>("header a")
-      ?.focus({ preventScroll: true });
+    // 버튼은 곧 사라진다. 키보드로 눌렀으면(detail이 0) 초점도 맨 위에서 이어지게 상단 바의 첫 링크로 보낸다.
+    // 상단 바 안에는 닫혀 있는 카테고리 판도 있다. 그 안의 링크는 초점을 받지 못한다.
+    if (detail === 0) {
+      document
+        .querySelector<HTMLElement>("header a:not(dialog *)")
+        ?.focus({ preventScroll: true });
+    }
   };
   return (
     <button
