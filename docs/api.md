@@ -65,6 +65,7 @@
 | 404 | `NOT_FOUND` | 없는 화면이라고 알린다. 남의 것을 열어도 이 답이 온다 |
 | 400 | `PROFANITY` | 입력칸을 비우고 부적절한 단어가 있어 올리지 않았다고 알린다. 채팅에서만 난다 |
 | 429 | `CHAT_TOO_FAST`, `CHAT_REPEATED` | 너무 빨리 썼는지, 같은 말을 되풀이했는지와 남은 시간을 보여 주고 그동안 보내지 못하게 한다. 채팅에서만 난다 |
+| 403 | `CHAT_BANNED` | 쓰는 칸을 닫고, 도배가 이어져 이 방송에서는 쓸 수 없다고 알린다. 채팅에서만 난다 |
 | 409 | `INVALID_STATE` | 그사이 바뀐 것을 다시 읽어 보여 준다 |
 | 409 | `NOT_INTRODUCED` | '아직 소개 전'이라고 알린다 |
 | 409 | `SCENE_NOT_READY` | '잠시 뒤에 볼 수 있어요'라고 알린다 |
@@ -443,7 +444,7 @@
 | `BROADCAST_ENDED` | 방송이 끝났다. 최대 방송 시간이 지나 서버가 끝냈을 때도 간다 | 모두 | `{"endedAt": "...", "endReason": "HOST"}` | 1 |
 | `CHAT_MESSAGES` | 새 글이 올라왔다. 조용한 방송의 글은 바로, 이어서 올라온 글은 0.2초마다 묶어서 간다 | 모두 | `{"chats": [{"id": 121, "nickname": "지민", "body": "세탁기 돌려도 돼요?", "offsetMs": 240000}]}`. 화면은 `id` 순서로 놓는다 | 5 |
 | `CHAT_ACCEPTED` | 내 글이 올라갔다. `CHAT_MESSAGES`보다 먼저 올 수도, 늦게 올 수도 있다 | 본인 | `{"clientId": "<UUID>", "chat": {"id": 121, …}}`. `chat`은 `CHAT_MESSAGES`의 글과 같다 | 5 |
-| `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "CHAT_REPEATED", "retryAfterSeconds": 10}`. `retryAfterSeconds`는 도배일 때만 있고 나머지는 `null`이다 | 5 |
+| `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "CHAT_REPEATED", "retryAfterSeconds": 10, "warning": {"count": 2, "limit": 3, "nextRestSeconds": 60}}`. `retryAfterSeconds`와 `warning`은 도배해서 쉬는 동안에만 있고 나머지는 `null`이다. 다른 방송에서 도배해 쉬는 중이고 이 방송에서는 경고가 없으면 `warning`만 `null`이다. 이 방송에서 받은 경고가 `count`번이고, `limit`번을 넘으면 `nextRestSeconds`초씩 쉰다. `nextRestSeconds`가 `null`이면 방송이 끝날 때까지다 | 5 |
 | `LIKES_CHANGED` | 좋아요를 누르거나 취소한 사람이 있었다. 몇 명이 눌러도 1초에 한 번만 간다 | 모두 | `{"count": 12}`. 늘어난 만큼이 아니라 지금의 수다 | 5 |
 | `NOTICE_CHANGED` | 새 공지가 올라왔다. 앞의 공지는 내려간다 | 모두 | `{"body": "오늘만 20% 할인", "postedAt": "..."}` | 5 |
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었거나 설명이 끝났다 | 모두 | 4장의 `current`와 같다 | 7 |
@@ -454,7 +455,8 @@
 - 성공: 모두에게 `CHAT_MESSAGES`가, 쓴 사람에게 `CHAT_ACCEPTED`가 간다. 쓴 사람이 창을 여러 개 열었으면 모든 창에 가므로, 화면은 `clientId`가 자기가 보낸 것일 때만 입력칸을 비운다
 - 전화번호와 주소는 거절하지 않고 `***-****-****`처럼 가려서 올린다. 쓴 사람에게도 가린 글이 간다. 무엇을 가리는지는 결정 [#207](adr.md#4-3-데이터와-주문)에 있다
 - 실패: 쓴 사람에게 `CHAT_REJECTED`가 간다. 빈 글이거나 200자를 넘으면 `VALIDATION_ERROR`, 방송 중이 아니면 `INVALID_STATE`, 목록에 있는 욕이 들었으면 `PROFANITY`(이 방송에 10초 안에 쓴 글과 이어서 욕이 될 때도. 결정 [#245](adr.md#4-3-데이터와-주문)), 다른 방송에 쓴 글의 번호를 다시 쓰면 `IDEMPOTENCY_KEY_REUSED`
-- 도배: 3초에 5개를 넘으면 `CHAT_TOO_FAST`, 30초 안에 같은 말을 세 번째 쓰면 `CHAT_REPEATED`다. 둘 다면 `CHAT_REPEATED`가 간다. 그때부터 10초 동안 어느 방송에 무엇을 써도 같은 까닭과 남은 시간이 온다. 그동안 또 보내도 시간은 늘지 않는다 (결정 [#232](adr.md#4-3-데이터와-주문))
+- 도배: 3초에 5개를 넘으면 `CHAT_TOO_FAST`, 30초 안에 같은 말을 세 번째 쓰면 `CHAT_REPEATED`다. 둘 다면 `CHAT_REPEATED`가 간다. 그때부터 쉬는 동안 어느 방송에 무엇을 써도 같은 까닭과 남은 시간이 온다. 그동안 또 보내도 시간과 경고는 늘지 않는다. 막힌 글을 쉬고 나서 같은 `clientId`와 같은 글로 다시 보내면 올라간다 (결정 [#232](adr.md#4-3-데이터와-주문))
+- 도배할 때마다 경고가 하나 쌓인다. 세 번째까지는 10초, 여섯 번째까지는 1분을 쉰다. 그다음부터는 이 방송에 쓸 때마다 `CHAT_BANNED`가 오고, 다른 방송에는 쓸 수 있다. `CHAT_BANNED`는 같은 사람이 연 다른 창에서도 쓰는 칸을 닫는다. 5분 동안 도배하지 않으면 경고를 처음부터 센다 (결정 [#238](adr.md#4-3-데이터와-주문))
 - 두 번 보냈을 때: 글은 하나만 남고, 쓴 사람에게 `CHAT_ACCEPTED`만 한 번 더 간다. 모두에게는 다시 보내지 않는다. 화면은 답에 담긴 글을 목록에 넣는다. 첫 답을 놓친 사이에 글이 50개 넘게 올라왔으면 최근 글을 다시 읽어도 내 글이 없기 때문이다
 
 ### 놓치지 않는 법
