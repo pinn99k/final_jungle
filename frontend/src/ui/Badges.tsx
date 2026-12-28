@@ -1,6 +1,6 @@
 import type { BroadcastStatus } from "../api/broadcasts";
 
-const BADGE = "rounded-xs px-2 text-caption-12 leading-5.5 font-bold";
+const BADGE = "rounded-sm px-2 text-caption-12 leading-6 font-bold";
 
 /** 방송 중, 품절 배지. 둘 다 아니면 자리를 차지하지 않는다. */
 export function Badges({

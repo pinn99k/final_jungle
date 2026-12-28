@@ -70,7 +70,7 @@ export function TagSuggestions({
           </p>
         )}
         {ask.data && ask.data.tags.length > 0 && (
-          <ul className="divide-y divide-gray-200 border border-gray-200">
+          <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200">
             {ask.data.tags.map((suggestion) => {
               const { tag } = suggestion;
               const others = tags.filter((written) => written !== tag);

@@ -37,13 +37,13 @@ export function HostProducts({ products: state, live }: Props) {
             <li
               key={product.id}
               aria-current={isCurrent || undefined}
-              className={`flex items-center gap-2 border bg-dark-panel p-2 ${isCurrent ? "border-dark-text" : "border-dark-line"}`}
+              className={`flex items-center gap-2 rounded-xl border bg-dark-panel p-2 ${isCurrent ? "border-dark-text" : "border-dark-line"}`}
             >
               <b className="w-6 text-center tabular-nums">{index + 1}</b>
               <img
                 src={product.imageUrl}
                 alt=""
-                className="size-12 bg-dark-placeholder object-cover"
+                className="size-12 rounded-lg bg-dark-placeholder object-cover"
               />
               <span className="min-w-0 flex-1 text-body-15 wrap-anywhere">
                 {product.name}

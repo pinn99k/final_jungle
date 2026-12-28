@@ -124,10 +124,11 @@ export function LogoutButton({
         className={className}
         onClick={ask}
         disabled={busy}
+        aria-busy={busy}
       >
         로그아웃
       </button>
-      {!asked && alert}
+      {!asked && error && <div className="px-3">{alert}</div>}
       <dialog
         ref={dialog}
         aria-labelledby="logout-title"
@@ -144,7 +145,7 @@ export function LogoutButton({
         onClick={({ target, currentTarget }) =>
           !busy && target === currentTarget && currentTarget.close()
         }
-        className="m-auto max-w-120 bg-white text-gray-900 shadow-float backdrop:bg-black/45 dark:bg-dark-panel dark:text-dark-text dark:backdrop:bg-black/60"
+        className="m-auto w-[calc(100%-2rem)] max-w-120 rounded-xl bg-white text-gray-900 shadow-float backdrop:bg-black/45 dark:bg-dark-panel dark:text-dark-text dark:backdrop:bg-black/60"
       >
         <div className="p-6">
           <h2 id="logout-title" className="mb-2 text-heading-20 font-bold">

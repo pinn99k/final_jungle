@@ -124,6 +124,25 @@ class LiveBroadcastsTest {
         assertThat(categories(empty)).isEmpty();
     }
 
+    @Test
+    @DisplayName("T-187 담은 상품 모두의 종류가 한 번씩 오고, 종류를 적은 상품이 없으면 비어 있다")
+    void kinds() {
+        Broadcast broadcast = liveWith("패딩", "패딩", "냉장고");
+        assertThat(find(list(), broadcast).path("kindIds"))
+                .extracting(JsonNode::asLong)
+                .containsExactlyInAnyOrder(kindId("패딩"), kindId("냉장고"));
+        Broadcast unknownKind = fixtures.liveBroadcast(EIGHT, fixtures.product(1_000, 1));
+        assertThat(find(list(), unknownKind).path("kindIds").isArray()).isTrue();
+        assertThat(find(list(), unknownKind).path("kindIds")).isEmpty();
+    }
+
+    private long kindId(String name) {
+        return jdbc.sql("SELECT id FROM product_kinds WHERE name = :name")
+                .param("name", name)
+                .query(Long.class)
+                .single();
+    }
+
     /** 이 종류의 상품을 하나씩 담은 방송. */
     private Broadcast liveWith(String... kinds) {
         long companyId = fixtures.member(Role.COMPANY);

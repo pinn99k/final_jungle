@@ -4,7 +4,9 @@ import { productQuery } from "../api/queries";
 import { ProductFacts } from "../products/ProductFacts";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
+import { CartIcon } from "../ui/icons";
 import { LinkButton, Missing, Notice } from "../ui/parts";
+import { Soon } from "../ui/Soon";
 
 const CHECK_MS = 10_000;
 
@@ -34,21 +36,32 @@ export function ProductPage({ id }: { id: number }) {
   const { name, imageUrl, price, companyNickname, soldOut, broadcasts } =
     product;
   return (
-    <article className="grid gap-6 md:grid-cols-2 md:gap-8">
+    <article className="grid gap-6 md:grid-cols-2 md:gap-10">
       <img
         src={imageUrl}
         alt={name}
-        className="aspect-square w-full bg-gray-100 object-contain"
+        // 휴대폰에서는 사진이 화면 폭을 다 쓴다. 상품을 끝까지 볼 수 있는 곳은 여기뿐이라 자르지 않는다.
+        className="-mx-4 -mt-4 aspect-square w-[calc(100%+2rem)] max-w-none bg-gray-100 object-contain md:m-0 md:w-full md:rounded-xl"
       />
       <div className="min-w-0">
         <p className="text-body-14 text-gray-500">{companyNickname}</p>
-        <h1 className="mt-1 text-heading-24 font-bold break-keep wrap-anywhere md:text-heading-28">
+        <h1 className="mt-1 text-heading-20 font-bold break-keep wrap-anywhere md:text-heading-24">
           {name}
         </h1>
-        <p className="mt-3 mb-2 text-heading-24 font-bold tabular-nums">
+        <p className="my-3 text-heading-28 font-extrabold tabular-nums">
           {won(price)}
         </p>
         <Badges onAir={broadcasts.length > 0} soldOut={soldOut} />
+        {/* 방송을 거치지 않고 사는 자리. 구매 창(OrderSheet)은 방송 안에서만 열린다. */}
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          <Soon feature="R-812" className="min-h-14">
+            <CartIcon />
+            장바구니
+          </Soon>
+          <Soon feature="R-803" className="min-h-14">
+            구매
+          </Soon>
+        </div>
         <Broadcasts broadcasts={broadcasts} outdated={error !== null} />
         <Facts product={product} />
       </div>
@@ -66,7 +79,7 @@ function Broadcasts({
   return (
     <section
       aria-labelledby="product-broadcasts"
-      className="mt-8 border-t border-gray-200 pt-6"
+      className="mt-6 rounded-xl bg-gray-100 p-4 md:p-6"
     >
       <h2 id="product-broadcasts" className="mb-3 text-title-16 font-bold">
         이 상품이 나오는 방송
@@ -77,18 +90,14 @@ function Broadcasts({
         </p>
       )}
       {broadcasts.length === 0 ? (
-        <p className="text-body-14 text-gray-500">
-          지금은 이 상품이 나오는 방송이 없어요.
-        </p>
+        <p className="text-body-14">지금은 이 상품이 나오는 방송이 없어요.</p>
       ) : (
         <ul className="grid gap-4">
           {broadcasts.map(({ id, title, hostNickname }, index) => (
             <li key={id} className="grid gap-3">
               <div className="wrap-anywhere">
                 <b className="block text-body-15">{title}</b>
-                <span className="text-body-14 text-gray-500">
-                  {hostNickname}
-                </span>
+                <span className="text-body-14">{hostNickname}</span>
               </div>
               <LinkButton
                 to={`/broadcasts/${id}`}

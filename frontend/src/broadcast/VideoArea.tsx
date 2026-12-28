@@ -54,7 +54,7 @@ export function VideoArea({
           />
           <p
             role="status"
-            className="absolute top-2 left-2 max-w-[calc(100%-1rem)] truncate bg-gray-900 px-2 py-1 text-caption-12"
+            className="absolute top-2 left-2 max-w-[calc(100%-1rem)] truncate rounded-sm bg-gray-900 px-2 py-1 text-caption-12"
           >
             <b>지난 장면 {elapsed(scene.offsetMs)}</b>{" "}
             {broadcast.products.find(({ id }) => id === scene.productId)?.name}
@@ -81,7 +81,7 @@ export function VideoArea({
         </p>
       )}
       {!scene && broadcast.status === "LIVE" && (
-        <b className="absolute top-2 left-2 rounded-xs bg-signal px-2 py-1 text-caption-12 text-white">
+        <b className="absolute top-3 left-3 rounded-sm bg-signal px-2 py-1 text-caption-12 text-white">
           방송 중
         </b>
       )}

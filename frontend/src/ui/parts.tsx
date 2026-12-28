@@ -5,13 +5,17 @@ import { Link, type LinkProps } from "react-router";
 export const FOCUS =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 dark:focus-visible:outline-dark-text";
 
-const BUTTON = `inline-flex min-h-11 items-center justify-center px-5 text-body-15 font-bold transition-colors disabled:border-transparent disabled:bg-gray-100 disabled:text-gray-400 dark:disabled:border-transparent dark:disabled:bg-dark-line dark:disabled:text-dark-muted ${FOCUS}`;
+/** 상품이나 방송 카드를 늘어놓는 격자. */
+export const CARD_GRID =
+  "grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-3 md:gap-x-4 md:gap-y-10 lg:grid-cols-4";
+
+const BUTTON = `inline-flex min-h-11 items-center justify-center rounded-lg px-5 text-body-15 font-bold transition-colors disabled:border-transparent disabled:bg-gray-100 disabled:text-gray-400 dark:disabled:border-transparent dark:disabled:bg-dark-line dark:disabled:text-dark-muted ${FOCUS}`;
 const TONE = {
   /** 한 화면에 하나만 쓴다. */
   primary: "bg-brand-600 text-white hover:bg-brand-600/90",
   danger: "bg-danger text-white hover:bg-danger/90",
   plain:
-    "border border-gray-900 bg-white text-gray-900 hover:bg-gray-100 dark:border-dark-muted dark:bg-transparent dark:text-dark-text dark:hover:bg-dark-line",
+    "border border-gray-300 bg-white text-gray-900 hover:bg-gray-100 dark:border-dark-muted dark:bg-transparent dark:text-dark-text dark:hover:bg-dark-line",
   /** 영상 위에 얹는 버튼. */
   overlay: "border border-dark-muted bg-black/70 text-white",
 };

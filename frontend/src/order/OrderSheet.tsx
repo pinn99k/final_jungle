@@ -98,7 +98,7 @@ export function OrderSheet({
       onClick={({ target, currentTarget }) => {
         if (target === currentTarget && !sending) press(onClose)();
       }}
-      className="mt-auto max-h-none w-full max-w-none bg-dark-panel text-dark-text shadow-float transition-transform duration-200 backdrop:bg-black/60 motion-reduce:transition-none md:m-auto md:max-w-120 starting:translate-y-6"
+      className="mt-auto max-h-none w-full max-w-none rounded-t-xl bg-dark-panel text-dark-text shadow-float transition-transform duration-200 backdrop:bg-black/60 motion-reduce:transition-none md:m-auto md:max-w-120 md:rounded-xl starting:translate-y-6"
     >
       <div className="flex max-h-[max(66dvh,min(100dvh,24rem))] flex-col md:max-h-[max(85dvh,min(100dvh,24rem))] pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <h2
@@ -119,12 +119,12 @@ export function OrderSheet({
             <img
               src={product.imageUrl}
               alt={product.name}
-              className="aspect-square w-full bg-dark-placeholder object-cover md:row-span-2"
+              className="aspect-square w-full rounded-lg bg-dark-placeholder object-cover md:row-span-2"
             />
             <div className="min-w-0">
               <p className="text-body-14 text-dark-muted">{seller}</p>
               <p className="mt-1 text-title-16 wrap-anywhere">{product.name}</p>
-              <b className="mt-1 block text-heading-20 tabular-nums">
+              <b className="mt-1 block text-heading-20 font-extrabold tabular-nums">
                 {won(price)}
               </b>
             </div>
