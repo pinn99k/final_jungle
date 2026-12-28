@@ -3,6 +3,7 @@ import {
   createBrowserRouter,
   Outlet,
   ScrollRestoration,
+  useLocation,
   useParams,
 } from "react-router";
 import { RouterProvider } from "react-router/dom";
@@ -20,7 +21,7 @@ import { ReportPage } from "../pages/ReportPage";
 import { SignupPage } from "../pages/SignupPage";
 import { StudioBroadcastPage } from "../pages/StudioBroadcastPage";
 import { StudioPage } from "../pages/StudioPage";
-import { Missing, Notice } from "../ui/parts";
+import { Missing, Notice, PAGE } from "../ui/parts";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
 
@@ -80,10 +81,12 @@ function BroadcastLayout() {
 }
 
 function Layout() {
+  const isHome = useLocation().pathname === "/";
   return (
     <div className="flex min-h-dvh flex-col bg-white text-gray-900">
       <Header browsing />
-      <main className="mx-auto w-full max-w-300 flex-1 px-4 pt-4 pb-16 md:px-8 md:pt-6 md:pb-24">
+      {/* 첫 화면은 방송 자리가 화면 폭을 다 써서 여백을 스스로 정한다. */}
+      <main className={`flex-1 ${isHome ? "" : PAGE}`}>
         <Outlet />
       </main>
       <Footer />

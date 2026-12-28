@@ -6,6 +6,10 @@ export const FOCUS =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 dark:focus-visible:outline-dark-text";
 
 /** 상품이나 방송 카드를 늘어놓는 격자. */
+/** 밝은 화면의 본문 폭과 여백. */
+export const PAGE =
+  "mx-auto w-full max-w-300 px-4 pt-4 pb-16 md:px-8 md:pt-6 md:pb-24";
+
 export const CARD_GRID =
   "grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-3 md:gap-x-4 md:gap-y-10 lg:grid-cols-4";
 

@@ -16,7 +16,7 @@ export function CategoryRow() {
           to={categoryPath(picture === null ? null : name)}
           className={`group flex min-w-0 flex-col items-center gap-2 rounded-xl text-caption-13 whitespace-nowrap ${FOCUS}`}
         >
-          <span className="flex size-16 items-center justify-center rounded-xl bg-gray-100 group-hover:bg-gray-200 lg:size-14 xl:size-16">
+          <span className="flex size-16 items-center justify-center overflow-hidden rounded-full bg-gray-100 p-2 group-hover:bg-gray-200">
             {picture === null ? (
               <AllIcon />
             ) : (

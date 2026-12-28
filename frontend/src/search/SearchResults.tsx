@@ -8,7 +8,6 @@ import {
   type SearchResult,
 } from "../api/search";
 import { LiveBroadcasts } from "../broadcast/LiveBroadcasts";
-import { STAGE } from "../broadcast/LiveStage";
 import { PlayMark, Preview } from "../broadcast/Preview";
 import { CategoryRow } from "../products/CategoryRow";
 import { ProductCard } from "../products/ProductCard";
@@ -16,6 +15,10 @@ import { LoadingProducts } from "../products/ProductList";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
 import { CARD_GRID, LinkButton, Notice, Skeleton } from "../ui/parts";
+
+/** 왼쪽에 영상, 오른쪽에 정보. 휴대폰에서는 정보가 아래로 간다. */
+const STAGE =
+  "grid gap-4 lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)] lg:gap-8";
 
 const CHECK_MS = 10_000;
 
@@ -40,7 +43,9 @@ export function SearchResults({ sentence }: { sentence: string }) {
     return (
       <>
         <Notice>맞는 방송과 상품이 없어요. 말을 바꿔서 다시 찾아보세요.</Notice>
-        <LiveBroadcasts />
+        <div className="overflow-hidden rounded-xl">
+          <LiveBroadcasts />
+        </div>
         <CategoryRow />
       </>
     );

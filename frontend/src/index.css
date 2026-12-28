@@ -9,8 +9,9 @@
   src: url("./fonts/SUIT-Variable.woff2") format("woff2");
 }
 
-/* 방송 틀 안에서만 어둡게 한다. 기기의 어두운 모드와는 상관없다. */
-@custom-variant dark (&:where(.dark, .dark *));
+/* 방송 틀과 첫 화면의 방송 자리에서만 어둡게 한다. 기기의 어두운 모드와는 상관없다. 어두운 상단 바에서 열리는 흰 판은
+   light로 되돌린다. */
+@custom-variant dark (&:where(.dark, .dark *):not(:where(.light, .light *)));
 
 /* 방송 진행 화면의 배치. 눕힌 휴대폰은 낮아서 세로로 다 쌓이지 않으므로 컴퓨터처럼 채팅을 옆에 둔다. */
 @custom-variant wide {
@@ -55,6 +56,13 @@
   --color-success-soft: #f0fdf4;
   --color-soldout: #5f6067;
   --color-evidence: #1b6a6d;
+
+  /* 방송마다 다른 바탕색. 방송 번호로 고른다(broadcast/tile.ts). 흰 배경의 상품 사진을 곱해도 상품 색이 크게 바뀌지 않게 옅다. */
+  --color-tile-peach: #ffd2ba;
+  --color-tile-aqua: #bde7e7;
+  --color-tile-rose: #fbc9c5;
+  --color-tile-lemon: #ffd982;
+  --color-tile-pink: #f9cadb;
 
   --color-dark-bg: #0f1011;
   --color-dark-panel: #1a1b1e;
