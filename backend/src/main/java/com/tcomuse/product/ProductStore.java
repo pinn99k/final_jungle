@@ -37,7 +37,7 @@ class ProductStore {
                 .list();
     }
 
-    /** 이 요청 번호로 이미 올린 상품. 사진은 견주지 않는다. 그사이 팔려 재고가 줄었으면 다르다고 하지만, 이미 올라갔다고 알려 주는 것은 맞다. */
+    /** 이 요청 번호로 이미 올린 상품. 그사이 팔려 재고가 줄었으면 다르다고 하지만, 이미 올라갔다고 알려 주는 것은 맞다. */
     Optional<AddedBefore> findAdded(long companyId, UUID requestId, ProductToAdd product) {
         return bind(
                         """
@@ -45,10 +45,11 @@ class ProductStore {
                                (SELECT COALESCE(sum(o.stock), 0) FROM product_options o
                                 WHERE o.product_id = p.id) AS stock,
                                (p.name, p.price, p.description, p.material, p.care, p.size_guide,
-                                p.details, p.kind_id, p.color, p.tags)
+                                p.details, p.kind_id, p.color, p.tags, p.photos_hash)
                                IS NOT DISTINCT FROM
                                (:name, :price, :description, :material, :care, :sizeGuide,
-                                :details::jsonb, :kind, :color, :tags::text[]) AS same
+                                :details::jsonb, :kind, :color, :tags::text[],
+                                :photosHash) AS same
                         FROM products p
                         WHERE p.company_id = :company AND p.request_id = :request
                         """,
@@ -82,12 +83,13 @@ class ProductStore {
                                 INSERT INTO products
                                     (company_id, request_id, name, image_url, extra_image_urls, price,
                                      description, material, care, size_guide, details, kind_id, color,
-                                     tags, created_at)
+                                     tags, photos_hash, created_at)
                                 VALUES
                                     (:company, :request, :name, :imageUrl, :extraImageUrls, :price,
                                      :description, :material, :care, :sizeGuide, :details::jsonb, :kind,
-                                     :color, :tags, now())
-                                ON CONFLICT (company_id, request_id) DO NOTHING
+                                     :color, :tags, :photosHash, now())
+                                ON CONFLICT (company_id, request_id) WHERE request_id IS NOT NULL
+                                DO NOTHING
                                 RETURNING id
                                 """,
                                 companyId,
@@ -122,7 +124,8 @@ class ProductStore {
                 .param("details", json.valueToTree(details.others()).toString())
                 .param("kind", product.kindId(), Types.BIGINT)
                 .param("color", details.color())
-                .param("tags", product.tags().toArray(String[]::new));
+                .param("tags", product.tags().toArray(String[]::new))
+                .param("photosHash", product.photosHash());
     }
 
     /**

@@ -7,13 +7,22 @@ import com.tcomuse.search.SearchVocabulary;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 import org.springframework.web.multipart.MultipartFile;
 
 /** 기업이 상품을 올린다(R-801). */
@@ -27,6 +36,12 @@ class ProductService {
 
     /** 대표 사진 한 장과 더 보여 줄 사진 아홉 장. 스마트스토어와 쿠팡도 같다. */
     static final int MAX_IMAGES = 10;
+
+    /**
+     * 나란히 저장하는 사진 수. 한 장을 8초까지 기다리므로({@link S3ProductImages}) 한 장씩이면 열 장이 80초까지 걸려, 화면이 기다리는 60초를
+     * 넘는다. 네 장씩이면 24초 안에 끝난다. 늘리면 그만큼 메모리를 더 쓴다.
+     */
+    private static final int SAVES_AT_ONCE = 4;
 
     private final ProductStore products;
     private final ProductImages images;
@@ -45,8 +60,8 @@ class ProductService {
     }
 
     /**
-     * 사진을 먼저 저장한다. 거꾸로 하면 사진 없는 상품이 생길 수 있다. 상품을 저장하지 못하면 쓰지 않는 사진이 남지만 보이는 곳은 없다. S3를 기다리는 동안 DB
-     * 커넥션을 잡지 않게 트랜잭션은 저장할 때만 연다.
+     * 사진을 먼저 저장한다. 거꾸로 하면 사진 없는 상품이 생길 수 있다. 상품을 저장하지 못하면 사진을 치운다. S3를 기다리는 동안 DB 커넥션을 잡지 않게 트랜잭션은
+     * 저장할 때만 연다.
      *
      * @param requestId 화면이 만든 번호. 답을 못 받아 같은 번호로 다시 보내면 새로 만들지 않고 처음의 답을 준다
      * @param photos 첫 장이 목록에 보이는 대표 사진이다
@@ -54,21 +69,64 @@ class ProductService {
     MyProductResponse add(
             long companyId, UUID requestId, ProductRequest written, List<MultipartFile> photos) {
         requirePhotos(photos);
-        ProductToAdd product = check(written);
+        ProductToAdd product = check(written, photos);
         Optional<AddedBefore> earlier = products.findAdded(companyId, requestId, product);
         if (earlier.isPresent()) {
             return sameAnswer(earlier.get());
         }
-        List<String> imageUrls = photos.stream().map(this::save).toList();
-        Optional<MyProductResponse> added = products.add(companyId, requestId, product, imageUrls);
+        List<UUID> saved = saveAll(photos);
+        Optional<MyProductResponse> added;
+        try {
+            added =
+                    products.add(
+                            companyId,
+                            requestId,
+                            product,
+                            saved.stream().map(id -> "/api/products/images/" + id).toList());
+        } catch (DataAccessException | TransactionException e) {
+            deleteUnlessAdded(companyId, requestId, product, saved);
+            throw e;
+        }
         if (added.isEmpty()) {
+            images.delete(saved);
             return sameAnswer(products.findAdded(companyId, requestId, product).orElseThrow());
         }
         learn(product.tags());
         return added.get();
     }
 
-    private ProductToAdd check(ProductRequest written) {
+    private List<UUID> saveAll(List<MultipartFile> photos) {
+        List<UUID> ids = photos.stream().map(photo -> UUID.randomUUID()).toList();
+        try (ExecutorService workers = Executors.newFixedThreadPool(SAVES_AT_ONCE)) {
+            CompletableFuture<?>[] saves =
+                    IntStream.range(0, ids.size())
+                            .mapToObj(i ->
+                                    CompletableFuture.runAsync(
+                                            () -> images.save(ids.get(i), read(photos.get(i))),
+                                            workers))
+                            .toArray(CompletableFuture[]::new);
+            // 하나가 실패해도 나머지가 끝나기를 기다린다. 먼저 치우면 그 뒤에 저장된 사진이 남는다.
+            CompletableFuture.allOf(saves).join();
+        } catch (CompletionException e) {
+            images.delete(ids);
+            throw e.getCause() instanceof RuntimeException cause ? cause : e;
+        }
+        return ids;
+    }
+
+    /** 저장을 마친 뒤에 DB와 연결만 끊겨도 실패로 온다. 상품이 없는 것을 확인했을 때만 치워야 상품의 사진이 사라지지 않는다. */
+    private void deleteUnlessAdded(
+            long companyId, UUID requestId, ProductToAdd product, List<UUID> saved) {
+        try {
+            if (products.findAdded(companyId, requestId, product).isEmpty()) {
+                images.delete(saved);
+            }
+        } catch (DataAccessException | TransactionException e) {
+            log.warn("상품이 저장됐는지 몰라 사진을 남긴다: {}", saved, e);
+        }
+    }
+
+    private ProductToAdd check(ProductRequest written, List<MultipartFile> photos) {
         if ((written.name() + written.description()).indexOf('\0') >= 0) {
             // PostgreSQL의 글자에는 NUL을 담지 못한다.
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "이름이나 설명에 저장할 수 없는 글자가 있습니다.");
@@ -76,7 +134,8 @@ class ProductService {
         ProductDetails details =
                 ProductDetails.of(forms.of(written.kindId()).tidy(written.details()));
         vocabulary.requireChoice(written.kindId(), details.color());
-        return ProductToAdd.of(written, details, vocabulary.canonicalTags(written.tags()));
+        return ProductToAdd.of(
+                written, details, vocabulary.canonicalTags(written.tags()), hashOf(photos));
     }
 
     private static MyProductResponse sameAnswer(AddedBefore earlier) {
@@ -99,19 +158,27 @@ class ProductService {
         }
     }
 
-    /** 저장할 때 한 장씩만 읽는다. 열 장을 한꺼번에 들고 있으면 여럿이 함께 올릴 때 메모리가 모자란다. */
+    private static String hashOf(List<MultipartFile> photos) {
+        MessageDigest all = sha256();
+        photos.forEach(photo -> all.update(sha256().digest(read(photo))));
+        return HexFormat.of().formatHex(all.digest());
+    }
+
+    private static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 쓸 때마다 읽는다. 열 장을 한꺼번에 들고 있으면 여럿이 함께 올릴 때 메모리가 모자란다. */
     private static byte[] read(MultipartFile photo) {
         try {
             return photo.getBytes();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-    }
-
-    private String save(MultipartFile photo) {
-        UUID id = UUID.randomUUID();
-        images.save(id, read(photo));
-        return "/api/products/images/" + id;
     }
 
     // 상품은 이미 저장됐다. 여기서 오류로 답하면 기업이 다시 눌러 같은 상품이 두 개가 된다.

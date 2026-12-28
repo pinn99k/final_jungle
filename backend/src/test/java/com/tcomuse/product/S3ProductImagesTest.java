@@ -10,9 +10,12 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -25,6 +28,8 @@ import software.amazon.awssdk.services.s3.S3Client;
 
 /** 진짜 AWS 대신 S3처럼 답하는 작은 서버에 붙인다. */
 class S3ProductImagesTest {
+
+    private static final Pattern KEY = Pattern.compile("<Key>(.*?)</Key>");
 
     private final Map<String, byte[]> objects = new ConcurrentHashMap<>();
     private volatile int broken = 0;
@@ -46,6 +51,11 @@ class S3ProductImagesTest {
                         answer = error("AccessDenied");
                     } else if (exchange.getRequestMethod().equals("PUT")) {
                         objects.put(path, sent);
+                    } else if (exchange.getRequestMethod().equals("POST")) {
+                        KEY.matcher(new String(sent, StandardCharsets.UTF_8))
+                                .results()
+                                .forEach(key -> objects.remove("/photos/" + key.group(1)));
+                        answer = "<DeleteResult/>".getBytes(StandardCharsets.UTF_8);
                     } else if (objects.containsKey(path)) {
                         answer = objects.get(path);
                     } else {
@@ -100,6 +110,20 @@ class S3ProductImagesTest {
 
         broken = 500;
         assertUnavailable(() -> images.find(UUID.randomUUID()));
+    }
+
+    @Test
+    @DisplayName("T-213-9 쓰지 않게 된 사진만 치우고, S3가 거절해도 오류를 내지 않는다")
+    void deletes() {
+        List<UUID> ids = Stream.generate(UUID::randomUUID).limit(3).toList();
+        ids.forEach(id -> images.save(id, new byte[] {1}));
+
+        images.delete(ids.subList(0, 2));
+
+        assertThat(objects).containsOnlyKeys("/photos/products/" + ids.get(2) + ".jpg");
+        broken = 403;
+        images.delete(ids);
+        assertThat(objects).hasSize(1);
     }
 
     private static void assertUnavailable(Runnable call) {
