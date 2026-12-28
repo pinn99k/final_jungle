@@ -46,8 +46,22 @@ class ChatController {
     /** 글도 함께 돌려준다. 끊긴 사이에 50개 넘게 올라오면, 다시 읽은 최근 글에는 내 글이 없다. */
     record Acceptance(UUID clientId, ChatResponse chat) {}
 
-    /** 도배라서 쉬어야 할 때만 {@code retryAfterSeconds}가 있다. */
-    record Rejection(UUID clientId, String code, Long retryAfterSeconds) {}
+    /** 도배라서 쉬어야 할 때만 {@code retryAfterSeconds}와 {@code warning}이 있다. */
+    record Rejection(
+            UUID clientId, String code, Long retryAfterSeconds, FloodGuard.Warning warning) {
+
+        Rejection(UUID clientId, ErrorCode reason) {
+            this(clientId, reason.name(), null, null);
+        }
+
+        Rejection(UUID clientId, FloodGuard.Rest rest, Instant now) {
+            this(
+                    clientId,
+                    rest.reason().name(),
+                    rest.secondsLeft(now).orElse(null),
+                    rest.warning().orElse(null));
+        }
+    }
 
     @GetMapping("/api/broadcasts/{id}/chats")
     ApiResponse<List<RecentChatResponse>> recent(
@@ -63,9 +77,9 @@ class ChatController {
         // 막을 글로 DB를 쓰지 않게 가장 먼저 본다. 욕설이라 올라가지 않은 글도 센다.
         Instant now = Instant.now();
         Optional<FloodGuard.Rest> rest =
-                floodGuard.check(memberId, request.clientId(), request.body(), now);
+                floodGuard.check(id, memberId, request.clientId(), request.body(), now);
         if (rest.isPresent()) {
-            reject(id, memberId, request, rest.get().reason(), rest.get().secondsLeft(now));
+            reject(id, memberId, new Rejection(request.clientId(), rest.get(), now));
             return;
         }
         ErrorCode failure;
@@ -90,16 +104,10 @@ class ChatController {
             log.error("Chat failed: broadcastId={}", id, e);
             failure = ErrorCode.INTERNAL_ERROR;
         }
-        reject(id, memberId, request, failure, null);
+        reject(id, memberId, new Rejection(request.clientId(), failure));
     }
 
-    private void reject(
-            long id, long memberId, ChatRequest request, ErrorCode reason, Long retryAfterSeconds) {
-        publisher.toMember(
-                memberId,
-                new RealtimeMessage(
-                        "CHAT_REJECTED",
-                        id,
-                        new Rejection(request.clientId(), reason.name(), retryAfterSeconds)));
+    private void reject(long id, long memberId, Rejection rejection) {
+        publisher.toMember(memberId, new RealtimeMessage("CHAT_REJECTED", id, rejection));
     }
 }

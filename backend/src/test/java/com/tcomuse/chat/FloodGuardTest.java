@@ -2,6 +2,9 @@ package com.tcomuse.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tcomuse.chat.FloodGuard.Rest;
+import com.tcomuse.chat.FloodGuard.Warning;
+import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.support.IntegrationTest;
 import io.lettuce.core.cluster.SlotHash;
 import java.net.ServerSocket;
@@ -9,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -32,6 +36,8 @@ class FloodGuardTest {
 
     private final long jimin = MEMBERS.incrementAndGet();
     private final long other = MEMBERS.incrementAndGet();
+    private static final long BROADCAST = 1;
+    private static final long OTHER_BROADCAST = 2;
 
     @Autowired private StringRedisTemplate redis;
     @Autowired private FloodGuard guard;
@@ -147,13 +153,17 @@ class FloodGuardTest {
                 var work = new ArrayList<Callable<Boolean>>();
                 for (int i = 0; i < 8; i++) {
                     FloodGuard server = servers.get(i % 2);
-                    work.add(() -> server.check(member, UUID.randomUUID(), "사세요", START).isEmpty());
+                    work.add(() ->
+                            server.check(BROADCAST, member, UUID.randomUUID(), "사세요", START)
+                                    .isEmpty());
                 }
                 int written = 0;
                 for (var done : pool.invokeAll(work)) {
                     written += done.get() ? 1 : 0;
                 }
                 assertThat(written).isEqualTo(2);
+                // 막힌 여섯 개는 한 번의 도배다.
+                assertThat(warnings(member, BROADCAST)).isEqualTo("1");
             }
         }
     }
@@ -161,8 +171,9 @@ class FloodGuardTest {
     @Test
     @DisplayName("T-164 Redis가 클러스터 모드여도 한 사람의 기억은 같은 칸에 놓인다")
     void sameSlot() {
-        assertThat(SlotHash.getSlot(FloodGuard.key(jimin, "rest")))
-                .isEqualTo(SlotHash.getSlot(FloodGuard.key(jimin, "said")));
+        assertThat(List.of("rest", "said", "warnings:" + BROADCAST))
+                .extracting(kind -> SlotHash.getSlot(FloodGuard.key(jimin, kind)))
+                .containsOnly(SlotHash.getSlot(FloodGuard.key(jimin, "rest")));
     }
 
     @Test
@@ -176,6 +187,21 @@ class FloodGuardTest {
                 .isBetween(25L, 30L);
         assertThat(redis.getExpire(FloodGuard.key(jimin, "rest"), TimeUnit.SECONDS))
                 .isBetween(5L, 10L);
+    }
+
+    @Test
+    @DisplayName("T-166 5분 동안 도배하지 않으면 경고가 지워지고, 금지는 방송이 끝날 때까지 남는다")
+    void forgetsWarningsButNotBan() {
+        String warnings = FloodGuard.key(jimin, "warnings:" + BROADCAST);
+        for (int i = 1; i <= 6; i++) {
+            // 도배할 때마다 5분을 다시 센다.
+            redis.expire(warnings, Duration.ofSeconds(5));
+            floods(jimin, BROADCAST, i * 100);
+            assertThat(redis.getExpire(warnings, TimeUnit.SECONDS)).isBetween(290L, 300L);
+        }
+        floods(jimin, BROADCAST, 700);
+        // 최대 방송 시간인 2시간보다는 길고, 언젠가는 지워진다.
+        assertThat(redis.getExpire(warnings, TimeUnit.HOURS)).isBetween(3L, 24L);
     }
 
     @Test
@@ -195,7 +221,8 @@ class FloodGuardTest {
                 var alone = new FloodGuard(new StringRedisTemplate(connections));
                 Instant start = Instant.now();
                 for (int i = 0; i < 3; i++) {
-                    assertThat(alone.check(jimin, UUID.randomUUID(), "사세요", START)).isEmpty();
+                    assertThat(alone.check(BROADCAST, jimin, UUID.randomUUID(), "사세요", START))
+                            .isEmpty();
                 }
                 assertThat(Duration.between(start, Instant.now()))
                         .isLessThan(Duration.ofSeconds(8));
@@ -205,15 +232,141 @@ class FloodGuardTest {
         }
     }
 
-    /** 쓸 수 있으면 null, 쉬어야 하면 "까닭 남은 초". */
+    @Test
+    @DisplayName("T-166 도배할 때마다 경고가 하나씩 쌓여 10초씩 세 번, 1분씩 세 번 쉬고, 일곱 번째부터 못 쓴다")
+    void warningsPileUp() {
+        for (int i = 1; i <= 3; i++) {
+            assertThat(floods(jimin, BROADCAST, i * 100)).isEqualTo("CHAT_REPEATED 10");
+            assertThat(warnings(jimin, BROADCAST)).isEqualTo("" + i);
+        }
+        for (int i = 4; i <= 6; i++) {
+            assertThat(floods(jimin, BROADCAST, i * 100)).isEqualTo("CHAT_REPEATED 60");
+            assertThat(says(jimin, "이제 돼요?", i * 100 + 59)).isEqualTo("CHAT_REPEATED 1");
+            assertThat(warnings(jimin, BROADCAST)).isEqualTo("" + i);
+        }
+        assertThat(floods(jimin, BROADCAST, 700)).isEqualTo("CHAT_BANNED");
+
+        // 방송이 이어지는 동안에는 시간이 지나도 풀리지 않는다. 다른 사람은 그대로 쓴다.
+        assertThat(says(jimin, "이제 돼요?", 7_200)).isEqualTo("CHAT_BANNED");
+        assertThat(warnings(jimin, BROADCAST)).isEqualTo("7");
+        assertThat(says(other, "저요!", 7_200)).isNull();
+    }
+
+    @Test
+    @DisplayName("T-166 몇 번을 넘기면 무엇이 달라지는지 경고와 함께 알린다")
+    void warnsWhatComesNext() {
+        Optional<Instant> until = Optional.of(START);
+        assertThat(new Rest(ErrorCode.CHAT_REPEATED, 1, until).warning())
+                .contains(new Warning(1, 3, 60L));
+        assertThat(new Rest(ErrorCode.CHAT_REPEATED, 3, until).warning())
+                .contains(new Warning(3, 3, 60L));
+        assertThat(new Rest(ErrorCode.CHAT_REPEATED, 4, until).warning())
+                .contains(new Warning(4, 6, null));
+        assertThat(new Rest(ErrorCode.CHAT_REPEATED, 6, until).warning())
+                .contains(new Warning(6, 6, null));
+        assertThat(new Rest(ErrorCode.CHAT_BANNED, 7, Optional.empty()).warning()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-166 너무 빨리 써서 쉰 것도 같은 경고로 센다")
+    void bothRulesShareWarnings() {
+        floods(jimin, BROADCAST, 0);
+        for (int i = 0; i < 6; i++) {
+            says(jimin, "글 " + i, 100);
+        }
+        assertThat(warnings(jimin, BROADCAST)).isEqualTo("2");
+    }
+
+    @Test
+    @DisplayName("T-166 쉬는 동안 자꾸 눌러도 경고는 늘지 않는다")
+    void noWarningWhileResting() {
+        floods(jimin, BROADCAST, 0);
+        for (int i = 0; i < 20; i++) {
+            says(jimin, "저요!", 1 + i * 0.4);
+        }
+        assertThat(warnings(jimin, BROADCAST)).isEqualTo("1");
+    }
+
+    @Test
+    @DisplayName("T-166 막힌 글을 쉬고 나서 그대로 다시 누르면 경고 없이 올라가고, 새로 쓴 같은 말은 또 막힌다")
+    void sameMessageAfterRest() {
+        says(jimin, "저요!", 0);
+        says(jimin, "저요!", 1);
+        UUID blocked = UUID.randomUUID();
+        assertThat(says(jimin, blocked, "저요!", 2)).isEqualTo("CHAT_REPEATED 10");
+        // 막혔다는 답을 놓쳐 쉬는 동안 다시 눌러도 경고는 그대로다.
+        assertThat(says(jimin, blocked, "저요!", 5)).isEqualTo("CHAT_REPEATED 7");
+
+        assertThat(says(jimin, blocked, "저요!", 12)).isNull();
+        assertThat(warnings(jimin, BROADCAST)).isEqualTo("1");
+
+        // 번호만 같고 글을 바꾸면 다시 누른 것이 아니다.
+        assertThat(says(jimin, blocked, "사세요", 13)).isNull();
+        assertThat(says(jimin, "저요!", 14)).isEqualTo("CHAT_REPEATED 10");
+        assertThat(warnings(jimin, BROADCAST)).isEqualTo("2");
+    }
+
+    @Test
+    @DisplayName("T-166 경고와 금지는 방송마다 따로다")
+    void warningsBelongToBroadcast() {
+        for (int i = 1; i <= 7; i++) {
+            floods(jimin, BROADCAST, i * 100);
+        }
+        assertThat(says(jimin, "안녕하세요", 701)).isEqualTo("CHAT_BANNED");
+
+        assertThat(says(jimin, OTHER_BROADCAST, "안녕하세요", 701)).isNull();
+        assertThat(floods(jimin, OTHER_BROADCAST, 800)).isEqualTo("CHAT_REPEATED 10");
+        assertThat(warnings(jimin, OTHER_BROADCAST)).isEqualTo("1");
+    }
+
+    @Test
+    @DisplayName("T-166 다른 방송에서 도배해 쉬는 중이면 그 방송의 경고 횟수를 보이지 않는다")
+    void restElsewhereShowsOwnWarnings() {
+        floods(jimin, BROADCAST, 0);
+        floods(jimin, BROADCAST, 100);
+        floods(jimin, OTHER_BROADCAST, 200);
+
+        assertThat(warningAt(BROADCAST, 205)).contains(new Warning(2, 3, 60L));
+        assertThat(warningAt(OTHER_BROADCAST, 205)).contains(new Warning(1, 3, 60L));
+        assertThat(warningAt(3, 205)).isEmpty();
+    }
+
+    private Optional<Warning> warningAt(long broadcastId, double second) {
+        return guard.check(broadcastId, jimin, UUID.randomUUID(), "안녕하세요", at(second))
+                .orElseThrow()
+                .warning();
+    }
+
+    /** 같은 말을 세 번 써서 한 번 도배한다. 마지막 글의 답을 돌려준다. */
+    private String floods(long memberId, long broadcastId, double second) {
+        says(memberId, broadcastId, "사세요", second);
+        says(memberId, broadcastId, "사세요", second);
+        return says(memberId, broadcastId, "사세요", second);
+    }
+
+    private String warnings(long memberId, long broadcastId) {
+        return redis.opsForValue().get(FloodGuard.key(memberId, "warnings:" + broadcastId));
+    }
+
+    /** 쓸 수 있으면 null, 쉬어야 하면 "까닭 남은 초", 방송이 끝날 때까지 못 쓰면 "까닭". */
     private String says(long memberId, String body, double second) {
-        return says(memberId, UUID.randomUUID(), body, second);
+        return says(memberId, BROADCAST, body, second);
+    }
+
+    private String says(long memberId, long broadcastId, String body, double second) {
+        return says(memberId, broadcastId, UUID.randomUUID(), body, second);
     }
 
     private String says(long memberId, UUID clientId, String body, double second) {
+        return says(memberId, BROADCAST, clientId, body, second);
+    }
+
+    private String says(
+            long memberId, long broadcastId, UUID clientId, String body, double second) {
         Instant now = at(second);
-        return guard.check(memberId, clientId, body, now)
-                .map(rest -> rest.reason() + " " + rest.secondsLeft(now))
+        return guard.check(broadcastId, memberId, clientId, body, now)
+                .map(rest ->
+                        rest.reason() + rest.secondsLeft(now).map(left -> " " + left).orElse(""))
                 .orElse(null);
     }
 
