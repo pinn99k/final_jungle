@@ -25,8 +25,12 @@ class TagSuggestionService {
     /** 틀리면 안전 인증이 없는 물건을 아이나 동물에게 쓴다. "어린이 손에 닿지 않게" 같은 주의 글이 많아서 이름에 적혀 있을 때만 읽는다. */
     private static final Set<String> NAME_ONLY = Set.of("아이용", "강아지용", "고양이용");
 
-    /** 인증을 받지 않고 쓰면 처벌받는 말. 많이 달았어도 버튼으로 권하지 않는다. 글에 적혀 있으면 근거와 함께 권한다. */
-    private static final Set<String> CERTIFIED = Set.of("유기농", "무농약", "친환경");
+    /**
+     * 법으로 정한 인증이나 기준을 맞춰야 쓸 수 있는 말. 많이 달았어도 버튼으로 권하지 않는다. 글에 적혀 있으면 근거와 함께 권한다.
+     *
+     * <p>'저칼로리'는 100g에 40kcal(마실 것은 100ml에 20kcal)보다 적어야 한다(식품등의 표시기준의 영양강조표시).
+     */
+    private static final Set<String> REGULATED = Set.of("유기농", "무농약", "친환경", "저칼로리");
 
     private final Map<String, List<String>> startersByKind = readStarters();
     private final SearchVocabulary vocabulary;
@@ -41,11 +45,11 @@ class TagSuggestionService {
     List<String> popular(long kindId) {
         // 뒤에서 뺄 것이 있어도 열 개를 채우게 넉넉히 센다.
         Set<String> tags =
-                new LinkedHashSet<>(vocabulary.popularTags(kindId, MAX_POPULAR + CERTIFIED.size()));
+                new LinkedHashSet<>(vocabulary.popularTags(kindId, MAX_POPULAR + REGULATED.size()));
         reader.nameOf(kindId)
                 .ifPresent(kind -> tags.addAll(startersByKind.getOrDefault(kind, List.of())));
         tags.retainAll(vocabulary.tagNames());
-        tags.removeAll(CERTIFIED);
+        tags.removeAll(REGULATED);
         return tags.stream().limit(MAX_POPULAR).toList();
     }
 
