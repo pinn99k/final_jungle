@@ -33,12 +33,14 @@ class ChatTest {
     @Autowired private JdbcClient jdbc;
     @Autowired private StringRedisTemplate redis;
 
+    private long buyerId;
     private Browser buyer;
     private Broadcast broadcast;
 
     @BeforeEach
     void setUp() {
-        buyer = Browser.as(port, fixtures.member(Role.BUYER));
+        buyerId = fixtures.member(Role.BUYER);
+        buyer = Browser.as(port, buyerId);
         broadcast = live();
     }
 
@@ -58,7 +60,7 @@ class ChatTest {
             assertThat(news.path("type").asText()).isEqualTo("CHAT_MESSAGES");
             JsonNode chat = news.at("/data/chats/0");
             assertThat(chat.path("body").asText()).isEqualTo("세탁기 돌려도 돼요?");
-            assertThat(chat.path("nickname").asText()).isEqualTo("시험 회원");
+            assertThat(chat.path("nickname").asText()).isEqualTo(Fixtures.nicknameOf(buyerId));
             assertThat(chat.path("offsetMs").asLong()).isBetween(200_000L, 260_000L);
             assertThat(chat.has("clientId")).isFalse();
         }
