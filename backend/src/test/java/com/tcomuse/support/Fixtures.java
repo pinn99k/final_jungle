@@ -32,7 +32,7 @@ public class Fixtures {
         return jdbc.sql(
                         """
                         INSERT INTO members (id, email, password_hash, nickname, role, created_at)
-                        SELECT id, 'member-' || id || '@tcomuse.test', :hash, '시험 회원', :role, now()
+                        SELECT id, 'member-' || id || '@tcomuse.test', :hash, '시험 회원 ' || id, :role, now()
                         FROM nextval(pg_get_serial_sequence('members', 'id')) AS id
                         RETURNING id
                         """)

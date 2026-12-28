@@ -9,6 +9,8 @@ public enum ErrorCode {
     FORBIDDEN(HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 자원을 찾을 수 없습니다."),
     INVALID_STATE(HttpStatus.CONFLICT, "현재 상태에서는 처리할 수 없는 요청입니다."),
+    EMAIL_TAKEN(HttpStatus.CONFLICT, "이미 가입한 이메일입니다."),
+    NICKNAME_TAKEN(HttpStatus.CONFLICT, "이미 쓰는 닉네임입니다."),
     BROADCAST_EXISTS(HttpStatus.CONFLICT, "같은 제목의 방송이 아직 시작 전입니다. 내 방송에서 확인해 주세요."),
     NOT_INTRODUCED(HttpStatus.CONFLICT, "아직 소개하지 않은 상품입니다."),
     SCENE_NOT_READY(HttpStatus.CONFLICT, "잠시 뒤에 볼 수 있습니다."),

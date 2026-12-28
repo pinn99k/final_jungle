@@ -17,6 +17,7 @@ import { OrdersPage } from "../pages/OrdersPage";
 import { ProductPage } from "../pages/ProductPage";
 import { ProductsPage } from "../pages/ProductsPage";
 import { ReportPage } from "../pages/ReportPage";
+import { SignupPage } from "../pages/SignupPage";
 import { StudioBroadcastPage } from "../pages/StudioBroadcastPage";
 import { StudioPage } from "../pages/StudioPage";
 import { Missing, Notice } from "../ui/parts";
@@ -32,6 +33,7 @@ const router = createBrowserRouter([
       { path: "/", element: <HomePage /> },
       { path: "/categories/:name?", element: <CategoryPage /> },
       { path: "/login", element: <LoginPage /> },
+      { path: "/signup", element: <SignupPage /> },
       { path: "/broadcasts/:id/report", element: <ById page={ReportPage} /> },
       { path: "/orders", element: <OrdersPage /> },
       { path: "/studio", element: <StudioPage /> },

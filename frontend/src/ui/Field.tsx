@@ -16,6 +16,8 @@ type FieldProps = {
   optional?: boolean;
   /** 이름 아래에 적는 짧은 도움말. */
   hint?: string;
+  /** 비밀번호 확인처럼 다른 칸을 고쳐서 맞게 됐을 때. 이 칸에는 아무 일도 일어나지 않아 알린 것이 남는다. */
+  isFixed?: boolean;
   /** INPUT 모양의 칸 하나. */
   children: ReactElement<{
     id?: string;
@@ -28,9 +30,16 @@ type FieldProps = {
  * 이름이 늘 위에 보이는 입력 칸. 틀린 채로 칸을 벗어나거나 보내면 칸 아래에 고치는 방법을 적는다. 무엇이 틀린
  * 것인지는 칸의 `required`, `min`, `type`이 정한다.
  */
-export function Field({ label, optional, hint, children }: FieldProps) {
+export function Field({
+  label,
+  optional,
+  hint,
+  isFixed,
+  children,
+}: FieldProps) {
   const id = useId();
-  const [problem, setProblem] = useState("");
+  const [found, setProblem] = useState("");
+  const problem = isFixed ? "" : found;
   const check = ({ target }: SyntheticEvent) =>
     setProblem(howToFix(target as Control));
 
@@ -84,6 +93,9 @@ function howToFix(control: Control) {
     return "이메일 주소를 다시 확인해 주세요. 예: name@example.com";
   }
   if (control instanceof HTMLInputElement) {
+    if (validity.tooShort) {
+      return `${control.minLength}자 이상 적어 주세요.`;
+    }
     const { min, max } = control;
     if (validity.rangeUnderflow) {
       return `${comma(Number(min))}부터 적을 수 있어요.`;

@@ -53,7 +53,7 @@ class ProductCatalogTest {
         assertThat(first.path("name").asText()).isEqualTo("시험 상품");
         assertThat(first.path("imageUrl").asText()).isEqualTo("/x.svg");
         assertThat(first.path("price").asInt()).isEqualTo(90_000);
-        assertThat(first.path("companyNickname").asText()).isEqualTo("시험 회원");
+        assertThat(first.path("companyNickname").asText()).startsWith("시험 회원");
         assertThat(first.path("soldOut").asBoolean()).isFalse();
         assertThat(first.path("broadcastId").isNull()).isTrue();
         // 번호를 보내지 않으면 맨 앞부터다.
@@ -219,14 +219,14 @@ class ProductCatalogTest {
         JsonNode data = answer.data();
         assertThat(data.path("name").asText()).isEqualTo("시험 상품");
         assertThat(data.path("price").asInt()).isEqualTo(90_000);
-        assertThat(data.path("companyNickname").asText()).isEqualTo("시험 회원");
+        assertThat(data.path("companyNickname").asText()).startsWith("시험 회원");
         assertThat(data.path("soldOut").asBoolean()).isFalse();
         assertThat(data.path("material").asText()).isEqualTo("오리털");
         assertThat(data.path("care").isNull()).isTrue();
         assertThat(data.path("sizeGuide").isNull()).isTrue();
         assertThat(broadcastIds(data)).containsExactly(newer, older);
         assertThat(data.at("/broadcasts/0/title").asText()).isEqualTo("시험 방송");
-        assertThat(data.at("/broadcasts/0/hostNickname").asText()).isEqualTo("시험 회원");
+        assertThat(data.at("/broadcasts/0/hostNickname").asText()).startsWith("시험 회원");
     }
 
     @Test

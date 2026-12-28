@@ -58,7 +58,7 @@ class MyOrdersTest {
                 .isBetween(Instant.now().minusSeconds(60), Instant.now());
         assertThat(bought.at("/broadcast/id").asLong()).isEqualTo(broadcast.getId());
         assertThat(bought.at("/broadcast/title").asText()).isEqualTo("시험 방송");
-        assertThat(bought.at("/broadcast/hostNickname").asText()).isEqualTo("시험 회원");
+        assertThat(bought.at("/broadcast/hostNickname").asText()).startsWith("시험 회원");
         assertThat(bought.path("items")).hasSize(2);
         JsonNode item = bought.at("/items/0");
         assertThat(item.path("productId").asLong()).isEqualTo(padding.id());
