@@ -34,9 +34,24 @@ class ProductFormsTest {
                 });
 
         assertThat(forms.byKind().values())
-                .filteredOn(form -> form.questions().noneMatch(q -> q.key().equals("color")))
+                .filteredOn(form -> form.color() == null)
                 .extracting(ProductForm::name)
                 .containsOnly("과일·채소", "쌀", "고기", "해산물", "달걀", "가공식품", "건강기능식품", "반려동물 먹거리", "책");
+    }
+
+    @Test
+    @DisplayName("T-213-4 색과 크기는 나눠 파는 종류에만 묻는다")
+    void asksOptionsByKind() {
+        assertThat(form("패딩").color().required()).isTrue();
+        assertThat(form("패딩").sizes()).contains("M");
+        assertThat(form("운동화").sizes()).contains("260");
+        assertThat(form("양말").color().required()).isFalse();
+        assertThat(form("과일").color()).isNull();
+        assertThat(form("과일").sizes()).isNull();
+    }
+
+    private ProductForm form(String kind) {
+        return forms.byKind().get(kind);
     }
 
     private static void assertAnswerable(ProductQuestion question) {

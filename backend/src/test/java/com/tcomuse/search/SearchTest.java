@@ -188,6 +188,22 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-78-3 여러 색으로 파는 상품은 그 가운데 어느 색으로 찾아도 나오고, 한 색을 빼 달라고 해도 남는다")
+    void findsAnyColorOfProduct() {
+        Product both = fixtures.searchable("캣타워", null, 1_000, 1);
+        jdbc.sql("UPDATE products SET colors = ARRAY['검은색', '빨간색'] WHERE id = :id")
+                .param("id", both.id())
+                .update();
+        Product red = fixtures.searchable("캣타워", "빨간색", 1_000, 1);
+        Product unknown = fixtures.searchable("캣타워", null, 1_000, 1);
+
+        assertThat(ids(search("검은색 캣타워"))).containsExactly(both.id());
+        assertThat(ids(search("빨간색 캣타워"))).containsExactly(red.id(), both.id());
+        assertThat(ids(search("빨간색 말고 캣타워"))).containsExactly(unknown.id(), both.id());
+        assertThat(search("검은색 캣타워").at("/products/0/reason").asText()).isEqualTo("검은색 캣타워예요.");
+    }
+
+    @Test
     @DisplayName("T-66 색이나 가격이 맞는 것이 없으면 같은 종류를 비슷한 것으로 주고, 방송은 틀지 않는다")
     void relaxesToSameKind() {
         Product bicycle = fixtures.searchable("자전거", "흰색", 300_000, 1);

@@ -3,8 +3,11 @@ package com.tcomuse.product;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Types;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,10 +48,13 @@ class ProductStore {
                                (SELECT COALESCE(sum(o.stock), 0) FROM product_options o
                                 WHERE o.product_id = p.id) AS stock,
                                (p.name, p.price, p.description, p.material, p.care, p.size_guide,
-                                p.details, p.kind_id, p.color, p.tags)
+                                p.details, p.kind_id, p.colors, p.tags,
+                                ARRAY(SELECT concat_ws(' / ', o.color, o.size, o.stock) FROM product_options o
+                                      WHERE o.product_id = p.id ORDER BY o.id))
                                IS NOT DISTINCT FROM
                                (:name, :price, :description, :material, :care, :sizeGuide,
-                                :details::jsonb, :kind, :color, :tags::text[]) AS same
+                                :details::jsonb, :kind, :colors::text[], :tags::text[],
+                                :options::text[]) AS same
                         FROM products p
                         WHERE p.company_id = :company AND p.request_id = :request
                         """,
@@ -63,12 +69,12 @@ class ProductStore {
                                         row.getString("image_url"),
                                         row.getInt("price"),
                                         row.getInt("stock")),
-                                row.getBoolean("same") && row.getInt("stock") == product.stock()))
+                                row.getBoolean("same")))
                 .optional();
     }
 
     /**
-     * 상품과, 재고를 담는 '기본' 옵션(docs/adr.md #142)을 함께 넣는다.
+     * 상품과, 재고를 담는 옵션(docs/adr.md #142)을 함께 넣는다.
      *
      * @return 같은 순간에 온 같은 요청이 먼저 저장됐으면 비어 있다
      */
@@ -81,12 +87,12 @@ class ProductStore {
                                 """
                                 INSERT INTO products
                                     (company_id, request_id, name, image_url, extra_image_urls, price,
-                                     description, material, care, size_guide, details, kind_id, color,
+                                     description, material, care, size_guide, details, kind_id, colors,
                                      tags, created_at)
                                 VALUES
                                     (:company, :request, :name, :imageUrl, :extraImageUrls, :price,
                                      :description, :material, :care, :sizeGuide, :details::jsonb, :kind,
-                                     :color, :tags, now())
+                                     :colors, :tags, now())
                                 ON CONFLICT (company_id, request_id) DO NOTHING
                                 RETURNING id
                                 """,
@@ -98,13 +104,27 @@ class ProductStore {
                         .query(Long.class)
                         .optional();
         return id.map(added -> {
-            jdbc.sql("INSERT INTO product_options (product_id, stock) VALUES (:product, :stock)")
-                    .param("product", added)
-                    .param("stock", product.stock())
-                    .update();
-            return new MyProductResponse(
-                    added, product.name(), imageUrl, product.price(), product.stock());
+            addOptions(added, product.options());
+            int stock = product.options().stream().mapToInt(ProductOption::stock).sum();
+            return new MyProductResponse(added, product.name(), imageUrl, product.price(), stock);
         });
+    }
+
+    /** 번호가 적은 순서대로 붙어, 손님에게도 그 순서로 보인다. */
+    private void addOptions(long productId, List<ProductOption> options) {
+        jdbc.sql(
+                        """
+                        INSERT INTO product_options (product_id, color, size, stock)
+                        SELECT :product, color, size, stock
+                        FROM unnest(:colors::text[], :sizes::text[], :stocks::int[])
+                            WITH ORDINALITY AS written (color, size, stock, place)
+                        ORDER BY place
+                        """)
+                .param("product", productId)
+                .param("colors", options.stream().map(ProductOption::color).toArray(String[]::new))
+                .param("sizes", options.stream().map(ProductOption::size).toArray(String[]::new))
+                .param("stocks", options.stream().map(ProductOption::stock).toArray(Integer[]::new))
+                .update();
     }
 
     private JdbcClient.StatementSpec bind(
@@ -121,8 +141,17 @@ class ProductStore {
                 .param("sizeGuide", details.sizeGuide())
                 .param("details", json.valueToTree(details.others()).toString())
                 .param("kind", product.kindId(), Types.BIGINT)
-                .param("color", details.color())
-                .param("tags", product.tags().toArray(String[]::new));
+                .param("colors", product.colors().toArray(String[]::new))
+                .param("tags", product.tags().toArray(String[]::new))
+                .param(
+                        "options",
+                        product.options().stream()
+                                .map(option ->
+                                        Stream.of(option.color(), option.size(), option.stock())
+                                                .filter(Objects::nonNull)
+                                                .map(Object::toString)
+                                                .collect(Collectors.joining(" / ")))
+                                .toArray(String[]::new));
     }
 
     /**

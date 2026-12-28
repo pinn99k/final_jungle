@@ -1,0 +1,58 @@
+import type { ProductForm, ProductOption } from "../api/products";
+
+/** 색과 크기를 고르고 조합마다 적은 재고. */
+export type OptionDraft = {
+  colors: string[];
+  sizes: string[];
+  /** 이름은 combosOf가 만든다. 고르기를 뺐다가 다시 골라도 적은 재고가 남는다. */
+  stocks: Record<string, string>;
+};
+
+export const NO_OPTIONS: OptionDraft = { colors: [], sizes: [], stocks: {} };
+
+/** 서버도 이보다 많으면 받지 않는다. */
+const MOST = 100;
+
+/**
+ * 지금 종류와 고른 것으로 생기는 조합. 하나뿐이면 무엇을 골랐든 재고를 적는 칸이 같다. 재고를 적은 뒤에 색을 골라도 적은
+ * 것이 남는다.
+ */
+export function combosOf(
+  form: ProductForm | undefined,
+  { colors, sizes, stocks }: OptionDraft,
+) {
+  const picked: (string | null)[] = form?.color ? colors : [];
+  const sized: (string | null)[] = form?.sizes ? sizes : [];
+  const combos = (picked.length ? picked : [null]).flatMap((color) =>
+    (sized.length ? sized : [null]).map((size) => ({ color, size })),
+  );
+  return combos.map((combo) => {
+    const key =
+      combos.length === 1 ? "" : JSON.stringify([combo.color, combo.size]);
+    return { ...combo, key, stock: stocks[key] ?? "" };
+  });
+}
+
+/** 재고를 비운 조합은 팔지 않는 것이라 보내지 않는다. */
+export const toOptions = (form: ProductForm, draft: OptionDraft) =>
+  combosOf(form, draft)
+    .filter(({ stock }) => stock)
+    .map(({ color, size, stock }): ProductOption => ({
+      color,
+      size,
+      stock: Number(stock),
+    }));
+
+/** 올리기 전에 고칠 것. 없으면 undefined. */
+export function problemIn(form: ProductForm, draft: OptionDraft) {
+  const options = toOptions(form, draft);
+  if (form.color?.required && !draft.colors.length) {
+    return `${form.color.label}을 골라 주세요.`;
+  }
+  if (options.every(({ stock }) => stock === 0)) {
+    return "재고를 1개 이상 적어 주세요.";
+  }
+  if (options.length > MOST) {
+    return `색과 크기의 조합은 ${MOST}개까지 만들 수 있어요.`;
+  }
+}

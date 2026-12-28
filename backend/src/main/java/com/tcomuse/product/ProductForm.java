@@ -3,6 +3,7 @@ package com.tcomuse.product;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,14 +15,49 @@ import java.util.stream.Stream;
  * 한 종류의 상품을 올릴 때 더 묻는 것.
  *
  * @param basis 알려야 한다고 정한 법의 이름
+ * @param color 색으로 나눠 팔 수 있는 종류에 묻는 것. 아니면 {@code null}이다. 답은 {@link ProductOption}에 담는다
+ * @param sizes 크기로 나눠 팔 수 있는 종류에서 눌러 고를 크기. 아니면 {@code null}이다. 여기에 없는 크기도 적을 수 있다
  * @param features 손님이 자주 묻는 것. 비워도 된다
  * @param notices 법으로 알려야 하는 것
  */
 record ProductForm(
-        String name, String basis, List<ProductQuestion> features, List<ProductQuestion> notices) {
+        String name,
+        String basis,
+        ProductQuestion color,
+        List<String> sizes,
+        List<ProductQuestion> features,
+        List<ProductQuestion> notices) {
 
     Stream<ProductQuestion> questions() {
         return Stream.concat(features.stream(), notices.stream());
+    }
+
+    /** 조합마다 나눈 것이 제각각이면 손님이 고를 수 없는 조합이 생긴다. */
+    void requireOptions(List<ProductOption> options) {
+        boolean byColor = options.stream().anyMatch(option -> option.color() != null);
+        boolean bySize = options.stream().anyMatch(option -> option.size() != null);
+        if (color != null && color.required() && !byColor) {
+            throw color.wrong("을(를) 골라 주세요.");
+        }
+        boolean mixed =
+                options.stream()
+                        .anyMatch(option ->
+                                (option.color() != null) != byColor
+                                        || (option.size() != null) != bySize);
+        long different =
+                options.stream()
+                        .map(option -> Arrays.asList(option.color(), option.size()))
+                        .distinct()
+                        .count();
+        if (mixed
+                || different < options.size()
+                || byColor && color == null
+                || bySize && sizes == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "색과 크기를 다시 확인해 주세요.");
+        }
+        if (options.stream().allMatch(option -> option.stock() == 0)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "재고를 1개 이상 적어 주세요.");
+        }
     }
 
     /** 적은 것만 다듬어 묻는 순서대로 돌려준다. 꼭 적을 것이 비었거나 묻지 않은 것이 있으면 막는다. */

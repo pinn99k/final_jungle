@@ -29,6 +29,7 @@ record ProductQuestion(
         LONG_TEXT,
         NUMBER,
         CHOICE,
+        /** 답을 조합마다 {@link ProductOption}에 적는다. */
         COLOR
     }
 
@@ -97,9 +98,7 @@ record ProductQuestion(
                             case TEXT -> text.length() <= LONGEST_TEXT;
                             case LONG_TEXT -> text.length() <= LONGEST_LONG_TEXT;
                             case CHOICE -> options.contains(text);
-                            // 색이 목록에 있는지는 SearchVocabulary가 본다.
-                            case COLOR -> true;
-                            case NUMBER -> false;
+                            case NUMBER, COLOR -> false;
                         };
         // PostgreSQL의 글자에는 NUL을 담지 못한다.
         if (!answer.isTextual() || !allowed || text.indexOf('\0') >= 0) {

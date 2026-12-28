@@ -6,8 +6,6 @@ import { type Answer, NOTHING, slotOf } from "./answers";
 
 type Props = {
   form: ProductForm;
-  /** COLOR에서 고를 색. */
-  colors: string[];
   answers: Record<string, Answer>;
   onAnswer: (slot: string, answer: Answer) => void;
 };
@@ -38,7 +36,6 @@ function Questions({
   title,
   about,
   questions,
-  colors,
   answers,
   onAnswer,
 }: Omit<Props, "form"> & {
@@ -60,11 +57,7 @@ function Questions({
         return (
           <Question
             key={slot}
-            question={
-              question.type === "COLOR"
-                ? { ...question, options: colors }
-                : question
-            }
+            question={question}
             answer={answers[slot] ?? { text: "" }}
             onAnswer={(answer) => onAnswer(slot, answer)}
           />
