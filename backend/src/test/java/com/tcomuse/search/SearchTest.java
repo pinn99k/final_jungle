@@ -623,6 +623,26 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-213-7 새 종류의 이름을 띄어 쓴 상품이 다른 종류에 있어도 비슷한 것으로 보여 준다")
+    void findsSpacedNameInOtherKind() {
+        Product litterBox = named(fixtures.searchable("고양이모래", null, 1_000, 1), "후드형 고양이 화장실");
+
+        JsonNode found = search("고양이 화장실");
+
+        assertThat(ids(found)).containsExactly(litterBox.id());
+        assertThat(found.path("match").asText()).isEqualTo("SIMILAR");
+    }
+
+    @Test
+    @DisplayName("T-213-7 '왁스'라고만 적은 세차용품도 자동차 왁스다")
+    void findsCarWax() {
+        Product wax = named(fixtures.searchable("세차용품", null, 1_000, 1), "고광택 왁스");
+
+        assertThat(search("자동차 왁스").at("/products/0/id").asLong()).isEqualTo(wax.id());
+        assertThat(search("자동차 왁스").path("match").asText()).isEqualTo("EXACT");
+    }
+
+    @Test
     @DisplayName("T-129 사전에서 끈 말은 이름에 있어도 태그로 보지 않는다")
     void doesNotTrustDisabledWordInName() {
         Product bag = fixtures.searchable("침낭", null, 1_000, 1);

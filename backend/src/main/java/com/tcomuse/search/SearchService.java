@@ -229,23 +229,33 @@ class SearchService {
 
     /** 그 종류의 상품이 하나도 없으면 이름에 그 말이 있는 다른 종류를 비슷한 것으로 보여 준다. "반팔"에 '반팔 셔츠'다. */
     private Found byNameOnly(Understood wanted, Place after) {
-        List<String> words =
+        // 띄어 쓴 이름도 찾는다. "고양이 화장실"을 붙여서만 찾으면 '후드형 고양이 화장실'이 안 나온다.
+        List<List<String>> names =
                 Stream.concat(
-                                Stream.of(String.join("", wanted.kindWords())),
+                                Stream.of(
+                                        List.of(String.join("", wanted.kindWords())),
+                                        wanted.kindWords()),
                                 Stream.concat(
-                                        wanted.narrow().stream(),
-                                        vocabulary.kindNames(wanted.kinds()).stream()))
-                        .filter(word -> !word.isEmpty() && !word.contains(" "))
+                                                wanted.narrow().stream(),
+                                                vocabulary.kindNames(wanted.kinds()).stream())
+                                        .map(List::of))
+                        .filter(words ->
+                                !words.isEmpty()
+                                        && words.stream().noneMatch(SearchService::isBroken))
                         .distinct()
                         .toList();
-        for (String word : words) {
-            Understood named = wanted.onlyName(word);
+        for (List<String> words : names) {
+            Understood named = wanted.onlyNames(words);
             Page page = query.findProducts(named, after);
             if (!page.products().isEmpty()) {
                 return new Found(named, page, false, false);
             }
         }
         return null;
+    }
+
+    private static boolean isBroken(String word) {
+        return word.isEmpty() || word.contains(" ");
     }
 
     private static SearchResponse answer(UUID id, Found found, Live live) {

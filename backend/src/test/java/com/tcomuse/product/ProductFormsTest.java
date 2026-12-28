@@ -41,6 +41,7 @@ class ProductFormsTest {
                         "쌀",
                         "고기",
                         "해산물",
+                        "건어물",
                         "달걀",
                         "가공식품",
                         "건강기능식품",
@@ -60,6 +61,29 @@ class ProductFormsTest {
         assertThat(form("양말").color().required()).isFalse();
         assertThat(form("과일").color()).isNull();
         assertThat(form("과일").sizes()).isNull();
+    }
+
+    @Test
+    @DisplayName("T-213-7 새 묶음에서 법으로 알려야 하는 것을 묻는다")
+    void asksWhatTheLawRequires() {
+        assertThat(notice("살충제", "chemicalNo").none()).contains("의약외품");
+        assertThat(notice("살충제", "permit").none()).contains("의약외품");
+        assertThat(notice("프린터잉크", "chemicalNo").none()).isNull();
+        assertThat(notice("내비게이션", "mapUpdate").none()).isNull();
+        assertThat(notice("콜라겐", "foodType").none()).isNotNull();
+        assertThat(notice("콜라겐", "functionInfo").none()).isNotNull();
+        assertThat(notice("콜라겐", "notMedicine").none()).isNotNull();
+        assertThat(notice("건어물", "origin").none()).isNull();
+        assertThat(notice("건어물", "ingredients").none()).isNotNull();
+        assertThat(form("보호대").sizes()).contains("M");
+        assertThat(form("혈압계").sizes()).isNull();
+    }
+
+    private ProductQuestion notice(String kind, String key) {
+        return form(kind).notices().stream()
+                .filter(question -> question.key().equals(key))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError(kind + "에 " + key + "가 없다"));
     }
 
     private ProductForm form(String kind) {

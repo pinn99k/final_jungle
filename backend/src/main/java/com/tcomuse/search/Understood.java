@@ -362,7 +362,7 @@ record Understood(
     }
 
     /** 종류 대신 이름이나 태그에 이 말이 있는 상품만 찾는다. 빼 달라고 한 것은 계속 뺀다. */
-    Understood onlyName(String name) {
+    Understood onlyNames(List<String> names) {
         return new Understood(
                 List.of(),
                 List.of(),
@@ -373,7 +373,7 @@ record Understood(
                 tagWords,
                 List.of(),
                 List.of(),
-                List.of(name),
+                names,
                 unknown,
                 List.of(),
                 not,

@@ -66,7 +66,9 @@ class SentenceParserTest {
         "롱 패딩인데요, 패딩, 롱패딩, '', ''",
         "'롱, 패딩', 패딩, '', '', 롱",
         "노트 북 가방, 가방, '', 노트북, ''",
-        "노트 북가방, 가방, '', 노트북, ''"
+        "노트 북가방, 가방, '', 노트북, ''",
+        "신발 장식, 구두|등산화|부츠|샌들|슬리퍼|운동화|장화|골프화, '', '', 장식",
+        "신발 장에, 수납장, 신발장, '', ''"
     })
     void keepsNextToken(String sentence, String kind, String narrow, String front, String unknown) {
         Understood read = read(sentence);
@@ -75,6 +77,45 @@ class SentenceParserTest {
         assertThat(read.narrow()).isEqualTo(split(narrow));
         assertThat(fronts(read)).isEqualTo(split(front));
         assertThat(read.unknown()).isEqualTo(split(unknown));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-65 다른 종류 앞의 재료와 모양은 찾는 것을 좁히지 않는다")
+    @CsvSource({
+        "좋은 원단 커튼, 커튼, 원단",
+        "거즈 이불, 이불, 거즈",
+        "튜브 크림, 크림, 튜브",
+        "유튜브 조명, 조명, ''",
+        "린넨 원단, 원단, 린넨",
+        "거즈, 구급용품, ''"
+    })
+    void readsMaterialAsModifier(String sentence, String kind, String unknown) {
+        Understood read = read(sentence);
+
+        assertThat(names(read.kinds())).containsExactly(kind);
+        assertThat(read.fronts()).isEmpty();
+        assertThat(read.hints()).isEmpty();
+        assertThat(read.unknown()).isEqualTo(split(unknown));
+    }
+
+    @Test
+    @DisplayName("T-63 넓은 말은 새 종류까지 함께 가리킨다")
+    void readsWideWords() {
+        assertThat(names(read("신발").kinds())).contains("골프화");
+        assertThat(names(read("세제").kinds())).containsExactlyInAnyOrder("세탁세제", "주방세제", "청소세제");
+        assertThat(names(read("사무용품").kinds())).contains("노트", "볼펜", "사무용품");
+        assertThat(names(read("기타").kinds())).containsExactlyInAnyOrder("통기타", "일렉기타");
+        assertThat(names(read("영양제").kinds())).contains("비타민", "콜라겐");
+        assertThat(names(read("킥보드 보호장구").kinds())).containsExactly("보호대");
+        assertThat(read("수영모자").narrow()).containsExactly("수영모");
+    }
+
+    @Test
+    @DisplayName("T-64 없어야 하는 음식은 이름에 없다고 맞는 것으로 보지 않는다")
+    void doesNotPromiseAbsentFood() {
+        assertThat(read("밀가루 없는 빵").unknown()).containsExactly("밀가루");
+        assertThat(read("밀가루 없는 빵").ignored()).isEmpty();
+        assertThat(read("후드 없는 패딩").unknown()).isEmpty();
     }
 
     @Test

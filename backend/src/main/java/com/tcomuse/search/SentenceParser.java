@@ -73,7 +73,13 @@ final class SentenceParser {
                             + " 아침 아침에 저녁 저녁에 낮에 밤에 주말 주말에 오늘 내일 예산 예산은 좋아하는 좋아할 좋아해서"
                             + " 줄 둘 발 먹일 놓을 놓고 듣기 듣는 들을 드실 드리는"
                             + " 거실 거실에 침실 침실에 방에 부엌 주방 욕실 현관 베란다"
-                            + " 친구 저는 제가 나는 내가 우리 라이브 방송 파는 판매 판매하는 인기 인기있는");
+                            + " 친구 저는 제가 나는 내가 우리 라이브 방송 유튜브 유튜버 파는 판매 판매하는 인기 인기있는");
+
+    /** 따로도 팔지만 다른 종류 앞에서는 재료, 모양, 기능을 꾸미는 말. "거즈 이불"은 거즈에 쓰는 이불이 아니라서, 거기서는 모르는 말로 둔다. */
+    private static final Set<String> MATERIALS =
+            words("원단 거즈 튜브 파일 숯 클레이 점토 꿀 콜라겐 비오틴 미네랄 칼슘 아연 철분 효소 마이크 라디오");
+
+    private static final String FOOD = "식품";
 
     /** 잘라 낸 조각. {@code words}가 비어 있고 {@code unknown}이 아니면 찾는 데 쓰지 않는 말이다. */
     private record Piece(
@@ -168,7 +174,12 @@ final class SentenceParser {
                 dictionary.apply(withLengths(substrings(text), tokens)).stream()
                         .collect(Collectors.groupingBy(Word::word));
         List<Piece> pieces =
-                joinLength(distrustCutWords(cut(text, edges, commas, known), edges), commas, known);
+                forgetMaterials(
+                        joinLength(
+                                distrustCutWords(cut(text, edges, commas, known), edges),
+                                commas,
+                                known),
+                        commas);
         return read(
                 pieces,
                 tokens,
@@ -233,6 +244,25 @@ final class SentenceParser {
             }
         }
         return pieces;
+    }
+
+    private static List<Piece> forgetMaterials(List<Piece> pieces, Set<Integer> commas) {
+        Set<Integer> negated = negated(pieces).all();
+        int head = target(pieces, commas, negated).head();
+        return IntStream.range(0, pieces.size())
+                .mapToObj(i -> {
+                    Piece piece = pieces.get(i);
+                    return i < head && !negated.contains(i) && MATERIALS.contains(piece.text())
+                            ? new Piece(
+                                    piece.start(),
+                                    piece.end(),
+                                    piece.text(),
+                                    List.of(),
+                                    true,
+                                    false)
+                            : piece;
+                })
+                .toList();
     }
 
     /** 앞에서부터, 그 자리까지 가장 적은 값으로 자르는 방법을 적어 나간다. */
@@ -304,7 +334,9 @@ final class SentenceParser {
         if (part.equals(HOMEGROWN) && !edges.contains(start)) {
             words = List.of();
         }
-        if (!words.isEmpty() && breaksNextToken(text, start, end, edges, known)) {
+        if (!words.isEmpty()
+                && (breaksNextToken(text, start, end, edges, known)
+                        || leavesRest(text, start, end, edges, known))) {
             words = List.of();
         }
         if (!words.isEmpty()) {
@@ -331,6 +363,20 @@ final class SentenceParser {
         String next = text.substring(token, tokenEnd(end, edges));
         return IntStream.rangeClosed(end - token + 1, next.length())
                 .anyMatch(length -> known.containsKey(next.substring(0, length)));
+    }
+
+    // "거실 장식"은 "거실장"과 모르는 "식"이 아니다. 띄어 쓴 자리를 넘는 말은 뒤 낱말에 모르는 글자를 남기지 않을 때만 믿는다.
+    private static boolean leavesRest(
+            String text, int start, int end, Set<Integer> edges, Map<String, List<Word>> known) {
+        String rest = text.substring(end, tokenEnd(end, edges));
+        return !rest.isEmpty()
+                && IntStream.range(start + 1, end).anyMatch(edges::contains)
+                && IntStream.rangeClosed(1, rest.length())
+                        .mapToObj(length -> rest.substring(0, length))
+                        .noneMatch(word ->
+                                PARTICLES.contains(word)
+                                        || FILLERS.contains(word)
+                                        || (word.length() > 1 && known.containsKey(word)));
     }
 
     private static int tokenEnd(int at, Set<Integer> edges) {
@@ -429,6 +475,13 @@ final class SentenceParser {
             }
         }
         negated.absent().forEach(i -> notNarrow.add(pieces.get(i).text()));
+        // "밀가루 없는 빵"은 이름에 밀가루가 없다고 맞는 것이 아니다. 알레르기가 있는 손님에게 맞다고 하지 않는다.
+        List<String> notSure =
+                negated.absent().stream()
+                        .map(pieces::get)
+                        .filter(piece -> piece.kinds().stream().anyMatch(SentenceParser::isFood))
+                        .map(Piece::text)
+                        .toList();
         colors.removeAll(notColors);
         List<Word> kinds = head < 0 ? List.of() : pieces.get(head).kinds();
         Set<Long> kindIds =
@@ -453,16 +506,24 @@ final class SentenceParser {
                         .toList(),
                 List.copyOf(hints),
                 List.of(),
-                pieces.stream().filter(Piece::unknown).map(Piece::text).distinct().toList(),
+                Stream.concat(
+                                pieces.stream().filter(Piece::unknown).map(Piece::text),
+                                notSure.stream())
+                        .distinct()
+                        .toList(),
                 modifiers(pieces, head, edges),
                 new Understood.Not(
                         List.copyOf(notKinds),
                         List.copyOf(notNarrow),
                         List.copyOf(notColors),
                         List.copyOf(notTags),
-                        IntStream.range(0, pieces.size())
-                                .filter(i -> pieces.get(i).unknown() && isNegated(pieces, i))
-                                .mapToObj(i -> pieces.get(i).text())
+                        Stream.concat(
+                                        IntStream.range(0, pieces.size())
+                                                .filter(i ->
+                                                        pieces.get(i).unknown()
+                                                                && isNegated(pieces, i))
+                                                .mapToObj(i -> pieces.get(i).text()),
+                                        notSure.stream())
                                 .toList()),
                 Understood.Opposite.NONE,
                 price,
@@ -715,6 +776,10 @@ final class SentenceParser {
             }
         }
         return String.join(" ", left);
+    }
+
+    private static boolean isFood(Word kind) {
+        return FOOD.equals(kind.domain());
     }
 
     private static Set<String> words(String text) {
