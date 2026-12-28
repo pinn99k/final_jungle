@@ -37,7 +37,7 @@ class ProductStore {
                 .list();
     }
 
-    /** 이 요청 번호로 이미 올린 상품. 사진과 재고는 견주지 않는다. 재고는 팔리면 줄어든다. */
+    /** 이 요청 번호로 이미 올린 상품. 사진은 견주지 않는다. 그사이 팔려 재고가 줄었으면 다르다고 하지만, 이미 올라갔다고 알려 주는 것은 맞다. */
     Optional<AddedBefore> findAdded(long companyId, UUID requestId, ProductToAdd product) {
         return bind(
                         """
@@ -63,7 +63,7 @@ class ProductStore {
                                         row.getString("image_url"),
                                         row.getInt("price"),
                                         row.getInt("stock")),
-                                row.getBoolean("same")))
+                                row.getBoolean("same") && row.getInt("stock") == product.stock()))
                 .optional();
     }
 
