@@ -426,6 +426,19 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-276-2 '나무'처럼 '무'로 끝나는 말이 앞말 앞에 있으면 그 앞말로 본다")
+    void keepsFrontWordAfterWordEndingInMu() {
+        for (String name : List.of("나무 식탁 의자", "원목나무식탁의자")) {
+            Product chair = named(fixtures.searchable("의자", null, 1_000, 1), name);
+            JsonNode found = search("식탁 의자");
+            assertThat(found.path("match").asText()).as(name).isEqualTo("EXACT");
+            assertThat(ids(found)).as(name).startsWith(chair.id());
+        }
+        named(fixtures.searchable("과자", null, 1_000, 1), "바삭한 쿠키(무설탕)");
+        assertThat(search("설탕 과자").path("match").asText()).isEqualTo("SIMILAR");
+    }
+
+    @Test
     @DisplayName("T-276-2 사전에서 뜻을 떼면 그 말을 단 상품은 더 나오지 않는다")
     void forgetsMeaningOfDisabledWord() {
         fixtures.searchable("러그", null, 1_000, 1, "포근한");
