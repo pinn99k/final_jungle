@@ -50,6 +50,21 @@ class ProductFormsTest {
         assertThat(form("과일").sizes()).isNull();
     }
 
+    @Test
+    @DisplayName("T-213-8 원산지를 원재료와 함께 적는 종류는 어느 칸에 적었는지 알 수 있다")
+    void knowsWhereOriginIs() {
+        assertThat(forms.byKind().values())
+                .allSatisfy(form -> {
+                    List<String> asked = form.notices().stream().map(ProductQuestion::key).toList();
+                    if (form.originIn() != null) {
+                        assertThat(asked).as(form.name()).contains(form.originIn());
+                    }
+                });
+        assertThat(form("라면").originIn()).isEqualTo("ingredients");
+        assertThat(form("홍삼").originIn()).isEqualTo("ingredients");
+        assertThat(form("립스틱").originIn()).isNull();
+    }
+
     private ProductForm form(String kind) {
         return forms.byKind().get(kind);
     }

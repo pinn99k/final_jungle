@@ -1,5 +1,6 @@
 package com.tcomuse.product;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tcomuse.search.ProductTextReader;
 import java.io.IOException;
@@ -21,6 +22,7 @@ class ProductForms {
 
     private final Map<String, ProductForm> formsByKind = new HashMap<>();
     private final ProductForm other;
+    private final List<ProductQuestion> questions;
     private final ProductTextReader reader;
 
     ProductForms(ProductTextReader reader, ObjectMapper json) {
@@ -38,6 +40,7 @@ class ProductForms {
                             });
                 });
         this.other = written.make(written.other(), json);
+        this.questions = written.make(List.copyOf(written.questions().keySet()), false, json);
     }
 
     /** 종류가 없거나 따로 정한 것이 없으면 어느 상품에나 묻는 것을 준다. */
@@ -45,6 +48,11 @@ class ProductForms {
         return reader.nameOf(kindId)
                 .map(kind -> formsByKind.getOrDefault(kind, other))
                 .orElse(other);
+    }
+
+    /** 기업이 적은 것을 상품 화면에 보일 말로 바꾼다. */
+    ProductFacts read(Long kindId, Map<String, JsonNode> answers, List<ProductOption> options) {
+        return ProductFacts.of(of(kindId), questions, answers, options);
     }
 
     Map<String, ProductForm> byKind() {
@@ -77,7 +85,8 @@ class ProductForms {
                             .orElse(null),
                     form.sizes(),
                     features.stream().filter(question -> !isColor(question)).toList(),
-                    notices.stream().filter(question -> !isColor(question)).toList());
+                    notices.stream().filter(question -> !isColor(question)).toList(),
+                    form.originIn());
         }
 
         private static boolean isColor(ProductQuestion question) {
@@ -111,5 +120,6 @@ class ProductForms {
             List<String> kinds,
             List<String> sizes,
             List<Object> features,
-            List<Object> notices) {}
+            List<Object> notices,
+            String originIn) {}
 }

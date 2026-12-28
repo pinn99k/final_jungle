@@ -1,5 +1,6 @@
 package com.tcomuse.product;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
@@ -19,6 +20,8 @@ import java.util.stream.Stream;
  * @param sizes 크기로 나눠 팔 수 있는 종류에서 눌러 고를 크기. 아니면 {@code null}이다. 여기에 없는 크기도 적을 수 있다
  * @param features 손님이 자주 묻는 것. 비워도 된다
  * @param notices 법으로 알려야 하는 것
+ * @param originIn 원산지를 다른 것과 함께 적는 {@code notices}의 질문({@link ProductQuestion#key}). 원산지를 따로 묻거나 알릴
+ *     것이 없으면 {@code null}이다
  */
 record ProductForm(
         String name,
@@ -26,7 +29,8 @@ record ProductForm(
         ProductQuestion color,
         List<String> sizes,
         List<ProductQuestion> features,
-        List<ProductQuestion> notices) {
+        List<ProductQuestion> notices,
+        @JsonIgnore String originIn) {
 
     Stream<ProductQuestion> questions() {
         return Stream.concat(features.stream(), notices.stream());
