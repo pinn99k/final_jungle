@@ -18,12 +18,14 @@ import http.cookies
 import json
 import os
 import pathlib
+import re
 import sys
 import urllib.parse
 import uuid
 
 HERE = pathlib.Path(__file__).resolve().parent
 LOCAL = {"localhost", "127.0.0.1"}
+DUMMY_ID = re.compile(r"5eed[0-9a-f]{4}-0000-4000-8000-[0-9a-f]{12}")
 
 
 class Refused(Exception):
@@ -91,8 +93,8 @@ def read(products):
         emails = {row["이름"]: row["이메일"] for row in csv.DictReader(file)}
     wrong = [f"사진이 없어요: {name}" for item in items for name in item["photos"] if not (photos / name).is_file()]
     wrong += [f"명단에 없는 기업이에요: {name}" for name in {item["company"] for item in items} - set(emails)]
-    # 5eed로 시작하지 않으면 remove.sql이 지우지 못한다.
-    wrong += [f"요청 번호가 5eed로 시작하지 않아요: {item['id']}" for item in items if not item["id"].startswith("5eed")]
+    # 이 모양이 아니면 remove.sql이 더미로 알아보지 못해 지우지 않는다.
+    wrong += [f"요청 번호가 5eed□□□□-0000-4000-8000-□□□□□□□□□□□□ 모양이 아니에요: {item['id']}" for item in items if not DUMMY_ID.fullmatch(item["id"])]
     wrong += [f"요청 번호가 겹쳐요: {number}" for number, many in collections.Counter(item["id"] for item in items).items() if many > 1]
     if wrong:
         sys.exit("멈춤\n" + "\n".join(wrong[:10]))
