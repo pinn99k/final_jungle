@@ -16,7 +16,9 @@ class MyOrderQuery {
 
     private static final String SELECT =
             """
-            SELECT o.id, o.ordered_at, o.canceled_at, o.total_amount,
+            SELECT o.id, o.ordered_at, o.total_amount,
+                   (SELECT max(c.canceled_at) FROM order_cancellations c WHERE c.order_id = o.id)
+                       AS canceled_at,
                    b.id AS broadcast_id, b.title AS broadcast_title, host.nickname AS host_nickname
             FROM orders o
             LEFT JOIN broadcasts b ON b.id = o.broadcast_id
@@ -35,11 +37,13 @@ class MyOrderQuery {
 
     private record ItemRow(
             long orderId,
+            long id,
             long productId,
             String name,
             String imageUrl,
             int unitPrice,
-            int quantity) {}
+            int quantity,
+            int canceledQuantity) {}
 
     private final JdbcClient jdbc;
 
@@ -77,8 +81,8 @@ class MyOrderQuery {
                 jdbc
                         .sql(
                                 """
-                                SELECT i.order_id, p.id AS product_id, i.product_name AS name,
-                                       p.image_url, i.unit_price, i.quantity
+                                SELECT i.order_id, i.id, p.id AS product_id, i.product_name AS name,
+                                       p.image_url, i.unit_price, i.quantity, i.canceled_quantity
                                 FROM order_items i
                                 JOIN product_options o ON o.id = i.option_id
                                 JOIN products p ON p.id = o.product_id
@@ -96,11 +100,13 @@ class MyOrderQuery {
                                         Collectors.mapping(
                                                 row ->
                                                         new Item(
+                                                                row.id(),
                                                                 row.productId(),
                                                                 row.name(),
                                                                 row.imageUrl(),
                                                                 row.unitPrice(),
-                                                                row.quantity()),
+                                                                row.quantity(),
+                                                                row.canceledQuantity()),
                                                 Collectors.toList())));
         return orders.stream()
                 .map(row ->
@@ -109,6 +115,7 @@ class MyOrderQuery {
                                 row.orderedAt(),
                                 row.canceledAt(),
                                 row.totalAmount(),
+                                canceledAmount(items.get(row.id())),
                                 row.broadcastId() == null
                                         ? null
                                         : new Broadcast(
@@ -117,5 +124,10 @@ class MyOrderQuery {
                                                 row.hostNickname()),
                                 items.get(row.id())))
                 .toList();
+    }
+
+    /** 산 금액을 넘지 않으니 주문의 합계처럼 {@code int}에 들어간다. */
+    private static int canceledAmount(List<Item> items) {
+        return items.stream().mapToInt(item -> item.unitPrice() * item.canceledQuantity()).sum();
     }
 }

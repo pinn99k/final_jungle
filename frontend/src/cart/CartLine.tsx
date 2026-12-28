@@ -1,10 +1,9 @@
-import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { type CartItem, canOrder } from "../api/cart";
 import { Badges } from "../ui/Badges";
 import { comma, won } from "../ui/format";
-import { MinusIcon, PlusIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
+import { QuantityStepper } from "../ui/QuantityStepper";
 
 const MAX_QUANTITY = 99;
 
@@ -59,33 +58,13 @@ export function CartLine({
           <Left item={item} />
         </div>
         <div className="mt-2 flex items-center justify-between">
-          <div
-            role="group"
-            aria-label={`${name} 수량`}
-            className="flex items-center rounded-lg border border-gray-300"
-          >
-            <Step
-              label="하나 줄이기"
-              disabled={locked || quantity === 1 || stock === 0}
-              // 남은 것보다 많이 담겨 있으면 한 번에 살 수 있는 만큼으로 줄인다.
-              onClick={() => onChange(Math.min(quantity - 1, stock))}
-            >
-              <MinusIcon className="size-4" />
-            </Step>
-            <span
-              aria-live="polite"
-              className="min-w-6 text-center text-body-15 tabular-nums"
-            >
-              {quantity}
-            </span>
-            <Step
-              label="하나 늘리기"
-              disabled={locked || quantity >= Math.min(stock, MAX_QUANTITY)}
-              onClick={() => onChange(quantity + 1)}
-            >
-              <PlusIcon className="size-4" />
-            </Step>
-          </div>
+          <QuantityStepper
+            label={`${name} 수량`}
+            quantity={quantity}
+            max={Math.min(stock, MAX_QUANTITY)}
+            disabled={locked}
+            onChange={onChange}
+          />
           <button
             type="button"
             aria-label={`${name} 빼기`}
@@ -114,29 +93,5 @@ function Left({ item }: { item: CartItem }) {
     <span className="text-caption-13 text-gray-500 tabular-nums">
       {comma(item.stock)}개 남음
     </span>
-  );
-}
-
-function Step({
-  label,
-  disabled,
-  onClick,
-  children,
-}: {
-  label: string;
-  disabled: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className={`flex size-11 items-center justify-center rounded-lg hover:bg-gray-100 disabled:bg-transparent disabled:text-gray-400 ${FOCUS}`}
-    >
-      {children}
-    </button>
   );
 }

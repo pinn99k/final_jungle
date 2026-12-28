@@ -210,34 +210,62 @@ class BroadcastReportTest {
     }
 
     @Test
-    @DisplayName("T-205-8 취소한 주문은 전체와 상품별 구매 수와 금액, 시간순 기록에서 모두 빠진다")
-    void leavesOutCanceledOrders() {
-        var product = fixtures.product(companyId, 1000, 5);
-        Broadcast live = fixtures.liveBroadcast(Instant.now(), product);
+    @DisplayName("T-205-8 취소한 만큼만 전체와 상품별 구매 수와 금액, 시간순 기록에서 빠진다")
+    void leavesOutWhatWasCanceled() {
+        var padding = fixtures.product(companyId, 1000, 9);
+        var knit = fixtures.product(companyId, 300, 9);
+        jdbc.sql("UPDATE products SET name = '니트' WHERE id = :id").param("id", knit.id()).update();
+        Broadcast live = fixtures.liveBroadcast(Instant.now(), padding, knit);
         Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
-        long canceled = 0;
-        for (int i = 0; i < 2; i++) {
-            Map<String, Object> item =
-                    Map.of("optionId", product.optionId(), "quantity", 1, "unitPrice", 1000);
-            Map<String, Object> order = Map.of("broadcastId", live.getId(), "items", List.of(item));
-            canceled = buyer.order(UUID.randomUUID(), order).data().path("orderId").asLong();
-        }
+        Map<String, Object> order =
+                Map.of(
+                        "broadcastId",
+                        live.getId(),
+                        "items",
+                        List.of(
+                                Map.of(
+                                        "optionId", padding.optionId(),
+                                        "quantity", 3,
+                                        "unitPrice", 1000),
+                                Map.of(
+                                        "optionId", knit.optionId(),
+                                        "quantity", 1,
+                                        "unitPrice", 300)));
+        long partly = buyer.order(UUID.randomUUID(), order).data().path("orderId").asLong();
+        long wholly = buyer.order(UUID.randomUUID(), order).data().path("orderId").asLong();
         live.end(EndReason.HOST, Instant.now());
         broadcasts.save(live);
 
-        assertThat(buyer.post("/api/orders/" + canceled + "/cancel").status()).isEqualTo(200);
+        JsonNode items = buyer.get("/api/orders/" + partly).data().path("items");
+        Map<String, Object> canceled =
+                Map.of(
+                        "items",
+                        List.of(
+                                Map.of("orderItemId", items.at("/0/id").asLong(), "quantity", 1),
+                                Map.of("orderItemId", items.at("/1/id").asLong(), "quantity", 1)));
+        assertThat(
+                        buyer.post("/api/orders/" + partly + "/cancel", UUID.randomUUID(), canceled)
+                                .status())
+                .isEqualTo(200);
+        assertThat(buyer.cancelAll(wholly).status()).isEqualTo(200);
 
         JsonNode data =
                 Browser.as(port, companyId)
                         .get("/api/broadcasts/" + live.getId() + "/report")
                         .data();
         assertThat(data.path("orderCount").asLong()).isOne();
-        assertThat(data.path("salesAmount").asLong()).isEqualTo(1000);
+        assertThat(data.path("salesAmount").asLong()).isEqualTo(2000);
         assertThat(data.at("/products/0/orderCount").asLong()).isOne();
-        assertThat(data.at("/products/0/salesAmount").asLong()).isEqualTo(1000);
-        assertThat(data.path("timeline").findValuesAsText("type"))
-                .filteredOn("PURCHASED"::equals)
-                .hasSize(1);
+        assertThat(data.at("/products/0/salesAmount").asLong()).isEqualTo(2000);
+        assertThat(data.at("/products/1/orderCount").asLong()).isZero();
+        assertThat(data.at("/products/1/salesAmount").asLong()).isZero();
+        assertThat(data.path("timeline"))
+                .filteredOn(entry -> entry.path("type").asText().equals("PURCHASED"))
+                .singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.path("productName").asText()).isEqualTo("시험 상품");
+                    assertThat(entry.path("amount").asInt()).isEqualTo(2000);
+                });
     }
 
     @Test
@@ -413,15 +441,21 @@ class BroadcastReportTest {
     private void order(long buyer, Long broadcastId, UUID requestId, int total) {
         jdbc.sql(
                         """
-                        INSERT INTO orders (buyer_id, broadcast_id, offset_ms, request_id, total_amount, ordered_at)
-                        VALUES (:buyer, :broadcast, :offset, :request, :total, now())
-                        ON CONFLICT (buyer_id, request_id) DO NOTHING
+                        WITH sale AS (
+                            INSERT INTO orders (buyer_id, broadcast_id, offset_ms, request_id, total_amount, ordered_at)
+                            VALUES (:buyer, :broadcast, :offset, :request, :total, now())
+                            ON CONFLICT (buyer_id, request_id) DO NOTHING
+                            RETURNING id
+                        )
+                        INSERT INTO order_items (order_id, option_id, product_name, unit_price, quantity)
+                        SELECT id, :option, 'A', :total, 1 FROM sale
                         """)
                 .param("buyer", buyer)
                 .param("broadcast", broadcastId, Types.BIGINT)
                 .param("offset", broadcastId == null ? null : 0L, Types.BIGINT)
                 .param("request", requestId)
                 .param("total", total)
+                .param("option", fixtures.product(companyId, total, 1).optionId())
                 .update();
     }
 }

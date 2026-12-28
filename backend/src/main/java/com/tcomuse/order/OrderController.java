@@ -47,7 +47,11 @@ class OrderController {
     }
 
     @PostMapping("/{id}/cancel")
-    ApiResponse<MyOrderResponse> cancel(@PathVariable long id, CurrentMember me) {
-        return ApiResponse.ok(service.cancel(me.id(), id));
+    ApiResponse<MyOrderResponse> cancel(
+            @PathVariable long id,
+            @RequestHeader("Idempotency-Key") UUID requestId,
+            @Valid @RequestBody CancelRequest request,
+            CurrentMember me) {
+        return ApiResponse.ok(service.cancel(me.id(), id, requestId, request));
     }
 }

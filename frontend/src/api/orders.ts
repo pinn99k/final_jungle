@@ -12,19 +12,32 @@ export type Order = {
 export type MyOrder = {
   id: number;
   orderedAt: string;
-  /** 취소하지 않았으면 null. */
+  /** 마지막으로 취소한 때. 취소한 것이 없으면 null. */
   canceledAt: string | null;
+  /** 살 때 낸 금액. 취소해도 그대로다. */
   totalAmount: number;
+  /** 그 가운데 취소한 금액. 둘이 같으면 모두 취소한 주문이다. */
+  canceledAmount: number;
   /** 방송과 상관없이 샀으면 null. */
   broadcast: { id: number; title: string; hostNickname: string } | null;
-  items: {
-    productId: number;
-    name: string;
-    imageUrl: string;
-    unitPrice: number;
-    quantity: number;
-  }[];
+  items: MyOrderItem[];
 };
+
+export type MyOrderItem = {
+  /** 취소할 때 보내는 번호. */
+  id: number;
+  productId: number;
+  name: string;
+  imageUrl: string;
+  unitPrice: number;
+  /** 산 수. 취소해도 그대로다. */
+  quantity: number;
+  canceledQuantity: number;
+};
+
+/** 아직 취소하지 않은 수. */
+export const leftOf = ({ quantity, canceledQuantity }: MyOrderItem) =>
+  quantity - canceledQuantity;
 
 /** 최근 주문부터 한 묶음. nextBefore를 다시 보내면 다음 묶음이고, 더 없으면 null이다. */
 export function fetchMyOrders(before: number | null) {
@@ -33,10 +46,19 @@ export function fetchMyOrders(before: number | null) {
   );
 }
 
-/** buyerId로 로그인해 있을 때만 주문을 통째로 취소한다. 두 번 보내도 한 번만 취소되고 같은 답이 온다. */
-export async function cancelOrder(buyerId: number, id: number) {
+/** buyerId로 로그인해 있을 때만 고른 것을 고른 수만큼 취소한다. 같은 requestId로 다시 보내도 한 번만 취소된다. */
+export async function cancelOrder(
+  buyerId: number,
+  id: number,
+  requestId: string,
+  items: { orderItemId: number; quantity: number }[],
+) {
   const token = await tokenOf(buyerId);
-  return post<MyOrder>(`/orders/${id}/cancel`, undefined, token);
+  return post<MyOrder>(
+    `/orders/${id}/cancel`,
+    { items },
+    { "Idempotency-Key": requestId, ...token },
+  );
 }
 
 /**

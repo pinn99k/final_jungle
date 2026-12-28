@@ -111,13 +111,10 @@ class StockNewsTest {
         assertThat(nextStocks(onAir)).isEqualTo(Map.of(product.optionId(), 0));
         assertThat(nextStocks(after)).isEqualTo(Map.of(product.optionId(), 0));
 
-        assertThat(buyer.post("/api/orders/" + orderId + "/cancel").status()).isEqualTo(200);
+        assertThat(buyer.cancelAll(orderId).status()).isEqualTo(200);
 
         assertThat(nextStocks(onAir)).isEqualTo(Map.of(product.optionId(), 1));
         assertThat(nextStocks(after)).isEqualTo(Map.of(product.optionId(), 1));
-        // 이미 취소한 것을 또 취소하면 바뀐 것이 없어 알리지 않는다.
-        buyer.post("/api/orders/" + orderId + "/cancel");
-        assertThat(onAir.poll(2, TimeUnit.SECONDS)).isNull();
     }
 
     @Test

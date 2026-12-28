@@ -19,12 +19,9 @@ class OrderStore {
         this.jdbc = jdbc;
     }
 
+    /** {@code canceled}는 산 것을 모두 취소했는지다. */
     record SavedOrder(
-            long orderId,
-            Long broadcastId,
-            int totalAmount,
-            Instant orderedAt,
-            Instant canceledAt) {}
+            long orderId, Long broadcastId, int totalAmount, Instant orderedAt, boolean canceled) {}
 
     record SavedItem(long optionId, int quantity) {}
 
@@ -32,11 +29,28 @@ class OrderStore {
 
     record OptionPrice(long optionId, long productId, String productName, int price) {}
 
+    /**
+     * 이 사람이 하던 주문이 끝날 때까지 기다린다. 트랜잭션이 끝나면 풀린다.
+     *
+     * <p>같은 요청이 처리되는 사이에 다시 오면 앞의 것이 아직 안 보인다. 그대로 가격이나 방송을 살피면, 앞의 것은 주문되는데 나중 것에는 '주문하지 않았다'고 답할
+     * 수 있다.
+     */
+    void waitForEarlierOrderOf(long buyerId) {
+        jdbc.sql("SELECT id FROM members WHERE id = :buyerId FOR NO KEY UPDATE")
+                .param("buyerId", buyerId)
+                .query(Long.class)
+                .single();
+    }
+
     Optional<SavedOrder> find(long buyerId, UUID requestId) {
         return jdbc.sql(
                         """
-                        SELECT id AS order_id, broadcast_id, total_amount, ordered_at, canceled_at
-                        FROM orders WHERE buyer_id = :buyerId AND request_id = :requestId
+                        SELECT o.id AS order_id, o.broadcast_id, o.total_amount, o.ordered_at,
+                               NOT EXISTS (
+                                   SELECT 1 FROM order_items i
+                                   WHERE i.order_id = o.id AND i.canceled_quantity < i.quantity
+                               ) AS canceled
+                        FROM orders o WHERE o.buyer_id = :buyerId AND o.request_id = :requestId
                         """)
                 .param("buyerId", buyerId)
                 .param("requestId", requestId)
@@ -76,12 +90,7 @@ class OrderStore {
                 .single();
     }
 
-    /**
-     * 같은 요청 번호의 주문이 이미 있으면 비어 있다.
-     *
-     * <p>두 요청이 같은 순간에 오면 나중 것은 앞선 것이 끝날 때까지 여기서 기다린다. 앞선 것이 실패해 되돌려지면 나중 것이 저장된다.
-     */
-    Optional<Long> add(
+    long add(
             long buyerId,
             UUID requestId,
             Long broadcastId,
@@ -93,7 +102,6 @@ class OrderStore {
                         INSERT INTO orders
                             (buyer_id, request_id, broadcast_id, offset_ms, total_amount, ordered_at)
                         VALUES (:buyerId, :requestId, :broadcastId, :offsetMs, :totalAmount, :now)
-                        ON CONFLICT (buyer_id, request_id) DO NOTHING
                         RETURNING id
                         """)
                 .param("buyerId", buyerId)
@@ -103,7 +111,7 @@ class OrderStore {
                 .param("totalAmount", totalAmount)
                 .param("now", Timestamp.from(now))
                 .query(Long.class)
-                .optional();
+                .single();
     }
 
     /** 이름과 가격을 옮겨 적는다. 나중에 상품이 바뀌어도 살 때의 값이 남는다. */
@@ -140,18 +148,73 @@ class OrderStore {
                 == 1;
     }
 
-    /** 이 사람의 주문이고 아직 취소하지 않았을 때만 취소한다. 취소하지 못했으면 거짓. */
-    boolean cancel(long buyerId, long orderId, Instant now) {
+    /** 같은 주문의 취소가 겹치면 앞의 것이 끝날 때까지 기다린다. 없는 주문이거나 남의 주문이면 거짓. */
+    boolean waitForEarlierCancellationOf(long buyerId, long orderId) {
         return jdbc.sql(
-                                """
-                                UPDATE orders SET canceled_at = :now
-                                WHERE id = :orderId AND buyer_id = :buyerId AND canceled_at IS NULL
-                                """)
-                        .param("orderId", orderId)
-                        .param("buyerId", buyerId)
-                        .param("now", Timestamp.from(now))
-                        .update()
-                == 1;
+                        """
+                        SELECT id FROM orders WHERE id = :orderId AND buyer_id = :buyerId
+                        FOR NO KEY UPDATE
+                        """)
+                .param("orderId", orderId)
+                .param("buyerId", buyerId)
+                .query(Long.class)
+                .optional()
+                .isPresent();
+    }
+
+    /** 같은 요청 번호의 취소가 이미 있으면 비어 있다. */
+    Optional<Long> addCancellation(long orderId, UUID requestId, Instant now) {
+        return jdbc.sql(
+                        """
+                        INSERT INTO order_cancellations (order_id, request_id, canceled_at)
+                        VALUES (:orderId, :requestId, :now)
+                        ON CONFLICT (order_id, request_id) DO NOTHING
+                        RETURNING id
+                        """)
+                .param("orderId", orderId)
+                .param("requestId", requestId)
+                .param("now", Timestamp.from(now))
+                .query(Long.class)
+                .optional();
+    }
+
+    /** 이 요청 번호로 취소한 것. */
+    List<CancelRequest.Item> canceledBy(long orderId, UUID requestId) {
+        return jdbc.sql(
+                        """
+                        SELECT i.order_item_id, i.quantity
+                        FROM order_cancellation_items i
+                        JOIN order_cancellations c ON c.id = i.cancellation_id
+                        WHERE c.order_id = :orderId AND c.request_id = :requestId
+                        """)
+                .param("orderId", orderId)
+                .param("requestId", requestId)
+                .query(CancelRequest.Item.class)
+                .list();
+    }
+
+    /** 취소하고 그 옵션 번호를 준다. 이 주문의 것이 아니거나 남은 것보다 많으면 비어 있다. */
+    Optional<Long> cancelItem(long cancellationId, long orderId, CancelRequest.Item item) {
+        return jdbc.sql(
+                        """
+                        WITH canceled AS (
+                            UPDATE order_items SET canceled_quantity = canceled_quantity + :quantity
+                            WHERE id = :itemId AND order_id = :orderId
+                              AND canceled_quantity + :quantity <= quantity
+                            RETURNING id, option_id
+                        ), recorded AS (
+                            INSERT INTO order_cancellation_items
+                                (cancellation_id, order_item_id, quantity)
+                            SELECT :cancellationId, id, :quantity FROM canceled
+                        )
+                        SELECT option_id FROM canceled
+                        """)
+                .param("cancellationId", cancellationId)
+                .param("orderId", orderId)
+                .param("itemId", item.orderItemId())
+                .param("quantity", item.quantity())
+                .query(Long.class)
+                .optional();
     }
 
     void returnStock(long optionId, int quantity) {
