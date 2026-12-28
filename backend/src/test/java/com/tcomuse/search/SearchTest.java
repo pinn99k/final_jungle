@@ -565,10 +565,24 @@ class SearchTest {
         named(snack, "수분 가득 과자");
         assertThat(search("촉촉한 과자").path("match").asText()).isEqualTo("EXACT");
 
-        // 샴푸는 뷰티의 종류지만 반려동물의 말은 종류를 가리지 않는다.
-        named(fixtures.searchable("샴푸", null, 1_000, 1), "강아지 샴푸");
-        assertThat(search("반려견 샴푸").at("/products/0/reason").asText())
-                .isEqualTo("샴푸예요. 이름에 '강아지'가 있어요.");
+        // 비누는 뷰티의 종류지만 반려동물의 말은 종류를 가리지 않는다.
+        named(fixtures.searchable("비누", null, 1_000, 1), "강아지 비누");
+        assertThat(search("반려견 비누").at("/products/0/reason").asText())
+                .isEqualTo("비누예요. 이름에 '강아지'가 있어요.");
+    }
+
+    @Test
+    @DisplayName("T-213-7 이름이 비슷한 다른 물건은 다른 종류로 찾는다")
+    void separatesAlikeKinds() {
+        Product watch = fixtures.searchable("시계", null, 1_000, 1);
+        Product clock = named(fixtures.searchable("인테리어시계", null, 1_000, 1), "무소음 탁상시계");
+        Product washing = fixtures.searchable("세탁세제", null, 1_000, 1);
+        Product dogShampoo = named(fixtures.searchable("반려동물샴푸", null, 1_000, 1), "강아지 샴푸");
+
+        assertThat(ids(search("탁상시계"))).contains(clock.id()).doesNotContain(watch.id());
+        assertThat(ids(search("손목시계"))).contains(watch.id()).doesNotContain(clock.id());
+        assertThat(ids(search("욕실 세제"))).doesNotContain(washing.id());
+        assertThat(search("반려견 샴푸").at("/products/0/id").asLong()).isEqualTo(dogShampoo.id());
     }
 
     @Test

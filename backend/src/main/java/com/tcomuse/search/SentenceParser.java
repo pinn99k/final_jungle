@@ -510,7 +510,7 @@ final class SentenceParser {
 
     /**
      * 찾는 종류를 앞에서 꾸미는 모르는 말. "패딩 세탁소"의 "세탁소"는 찾는 것 자체이고, "뽀글이 말고 패딩"의 "뽀글이"는 빼 달라는 말이라 넣지 않는다.
-     * "벽시계"의 "벽"처럼 다른 말을 만든 것과 "미국산", 빼면 반대인 것을 틀 수 있는 "롱"도 넣지 않는다.
+     * "돌침대"의 "돌"처럼 다른 말을 만든 것과 "미국산", 빼면 반대인 것을 틀 수 있는 "롱"도 넣지 않는다.
      */
     private static List<String> modifiers(List<Piece> pieces, int head, Set<Integer> edges) {
         Set<String> found = new LinkedHashSet<>();
@@ -532,7 +532,7 @@ final class SentenceParser {
     }
 
     /**
-     * 같은 낱말의 뒤에 붙은 말을 다른 말로 바꾼다. "인조가죽"은 가죽이 아니고 "벽시계"는 손목시계가 아니다. 종류 앞에 붙은 두 글자부터는 띄어 쓰지 않고 꾸민
+     * 같은 낱말의 뒤에 붙은 말을 다른 말로 바꾼다. "인조가죽"은 가죽이 아니고 "돌침대"는 그냥 침대가 아니다. 종류 앞에 붙은 두 글자부터는 띄어 쓰지 않고 꾸민
      * 것("생활패딩")으로 본다.
      */
     private static boolean changesWord(List<Piece> pieces, int at, Set<Integer> edges) {

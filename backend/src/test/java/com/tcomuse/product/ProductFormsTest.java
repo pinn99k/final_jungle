@@ -36,7 +36,19 @@ class ProductFormsTest {
         assertThat(forms.byKind().values())
                 .filteredOn(form -> form.color() == null)
                 .extracting(ProductForm::name)
-                .containsOnly("과일·채소", "쌀", "고기", "해산물", "달걀", "가공식품", "건강기능식품", "반려동물 먹거리", "책");
+                .containsOnly(
+                        "과일·채소",
+                        "쌀",
+                        "고기",
+                        "해산물",
+                        "달걀",
+                        "가공식품",
+                        "건강기능식품",
+                        "반려동물 먹거리",
+                        "책",
+                        "음반",
+                        "살충제",
+                        "자동차 오일·첨가제");
     }
 
     @Test

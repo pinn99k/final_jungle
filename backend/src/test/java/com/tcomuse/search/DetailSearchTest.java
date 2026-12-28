@@ -200,7 +200,10 @@ class DetailSearchTest {
         assertThat(pots.path("ignored").isNull()).isTrue();
         assertThat(ids(pots)).containsExactly(works.id(), fails.id());
         assertThat(similar(pots)).containsExactly(false, true);
-        assertThat(pots.at("/products/0/reason").asText()).isEqualTo("인덕션용 냄비예요.");
+        assertThat(pots.at("/products/0/reason").asText()).isEqualTo("냄비예요. '인덕션'도 맞아요.");
+        for (String sentence : List.of("인덕션 냄비", "인덕션용 냄비")) {
+            assertThat(similar(search(sentence))).as(sentence).containsExactly(false, true);
+        }
         assertThat(bowls.path("ignored").isNull()).isTrue();
         assertThat(ids(bowls)).containsExactly(bowl.id(), other.id());
         assertThat(similar(bowls)).containsExactly(false, true);

@@ -87,7 +87,7 @@ class SearchService {
     }
 
     private Understood read(String sentence) {
-        Understood read = parse(sentence).withoutConflicts();
+        Understood read = SentenceParser.parse(sentence, this::find).withoutConflicts();
         Understood sized = withSizes(read);
         Understood named =
                 sized.withNames(
@@ -108,14 +108,6 @@ class SearchService {
                 .withColorWords(vocabulary.colorWords(read.colors()))
                 .withFronts(
                         read.fronts().stream().map(front -> front(front, read.kinds())).toList());
-    }
-
-    private Understood parse(String sentence) {
-        Understood read =
-                SentenceParser.parse(
-                        sentence, words -> concat(find(words), answers.findWithKind(words)));
-        // "휴대용 인덕션"은 인덕션에 쓰는 것이 아니라 인덕션을 찾는다.
-        return read.kinds().isEmpty() ? SentenceParser.parse(sentence, this::find) : read;
     }
 
     private Opposite opposite(Understood read) {
