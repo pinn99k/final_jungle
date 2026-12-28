@@ -32,6 +32,17 @@ export function StatusBadge({ status }: { status: BroadcastStatus }) {
   );
 }
 
+/** 주문의 상태. */
+export function OrderBadge({ canceled }: { canceled: boolean }) {
+  return (
+    <span
+      className={`${BADGE} shrink-0 ${canceled ? "bg-gray-100 text-gray-900" : "bg-success-soft text-success"}`}
+    >
+      {canceled ? "취소됨" : "주문 완료"}
+    </span>
+  );
+}
+
 /** 근거 없이 짐작한 것. 기업이 맞는지 보고 고른다. */
 export function GuessBadge() {
   return <span className={`${BADGE} bg-gray-900 text-white`}>추천</span>;

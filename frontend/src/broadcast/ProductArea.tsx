@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import type {
   Broadcast,
   BroadcastProduct,
@@ -27,7 +27,7 @@ type Props = {
   canBuy: boolean;
 };
 
-/** 상품 자리. 소개하는 상품이 맨 앞에, 품절된 상품은 뒤에 온다. */
+/** 상품 자리. 소개하는 상품이 맨 앞에, 화면을 열 때 품절이던 상품은 뒤에 온다. */
 export function ProductArea({
   broadcast,
   current,
@@ -42,9 +42,13 @@ export function ProductArea({
     broadcast.status === "LIVE" && current?.endedMs === null
       ? current.productId
       : undefined;
-  const place = (product: BroadcastProduct) => {
-    if (product.id === currentId) return 0;
-    return isSoldOut(product) ? 2 : 1;
+  // 보는 사이에 품절된 것은 뒤로 보내지 않는다. 아래의 상품이 올라와, 누르려던 것과 다른 것을 누르게 된다.
+  const [soldOutAtFirst] = useState(
+    () => new Set(broadcast.products.filter(isSoldOut).map(({ id }) => id)),
+  );
+  const place = ({ id }: BroadcastProduct) => {
+    if (id === currentId) return 0;
+    return soldOutAtFirst.has(id) ? 2 : 1;
   };
   const products = broadcast.products.toSorted((a, b) => place(a) - place(b));
 
@@ -119,9 +123,13 @@ function Item({ product, seller, isCurrent, children }: ItemProps) {
             <b className="text-title-16 font-extrabold tabular-nums">
               {won(product.price)}
             </b>
-            <StockLeft />
+            {/* 보는 사이에 품절돼도 줄이 늘지 않게 남은 수량의 자리에 둔다. */}
+            {isSoldOut(product) ? (
+              <Badges soldOut />
+            ) : (
+              <StockLeft product={product} />
+            )}
           </span>
-          {isSoldOut(product) && <Badges soldOut />}
         </div>
       </div>
       {children}

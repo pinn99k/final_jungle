@@ -54,7 +54,7 @@ export function CurrentProductBar({ status, product, order, onOpen }: Props) {
             <b className="text-title-16 font-extrabold tabular-nums">
               {won(product.price)}
             </b>
-            <StockLeft />
+            <StockLeft product={product} />
           </span>
         </span>
         <span className="shrink-0 text-body-14 underline max-sm:hidden">

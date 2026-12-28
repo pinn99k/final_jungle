@@ -21,7 +21,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 방송을 보면서 사고, 산 것을 다시 본다(R-803, R-804, R-805, R-807, R-808). */
+/** 사고, 산 것을 다시 보고, 취소한다(R-803, R-804, R-805, R-807, R-808, R-819). */
 @Service
 class OrderService {
 
@@ -92,10 +92,34 @@ class OrderService {
             }
         }
         events.publishEvent(
-                new StocksTaken(
+                new StocksChanged(
                         request.broadcastId(),
                         items.stream().map(OrderRequest.Item::optionId).toList()));
         return new OrderResponse(orderId.get(), totalAmount, now);
+    }
+
+    /** 주문을 통째로 취소하고 재고를 돌려놓는다. 이미 취소한 주문이면 아무것도 하지 않고 같은 답을 준다. */
+    @Transactional
+    MyOrderResponse cancel(long buyerId, long orderId) {
+        // 두 번 눌러도 한 요청만 참을 받는다. 재고는 그 요청에서 한 번만 돌아간다.
+        boolean canceledNow =
+                orders.cancel(buyerId, orderId, Instant.now().truncatedTo(ChronoUnit.MILLIS));
+        MyOrderResponse order = findMyOrder(buyerId, orderId);
+        if (canceledNow) {
+            // 살 때와 같은 순서로 잠가, 같은 상품들을 사는 사람과 서로 기다리다 멈추지 않는다.
+            List<SavedItem> items =
+                    orders.items(orderId).stream()
+                            .sorted(Comparator.comparing(SavedItem::optionId))
+                            .toList();
+            for (SavedItem item : items) {
+                orders.returnStock(item.optionId(), item.quantity());
+            }
+            events.publishEvent(
+                    new StocksChanged(
+                            order.broadcast() == null ? null : order.broadcast().id(),
+                            items.stream().map(SavedItem::optionId).toList()));
+        }
+        return order;
     }
 
     private Map<Long, OptionPrice> pricesOf(List<OrderRequest.Item> items) {
@@ -155,6 +179,10 @@ class OrderService {
                         && requested.equals(Set.copyOf(orders.items(order.orderId())));
         if (!same) {
             throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED);
+        }
+        if (order.canceledAt() != null) {
+            // 처음의 답을 주면 이미 취소한 주문을 '주문했어요'라고 알리게 된다.
+            throw new BusinessException(ErrorCode.ORDER_CANCELED);
         }
         return new OrderResponse(order.orderId(), order.totalAmount(), order.orderedAt());
     }

@@ -34,6 +34,7 @@ const TITLE: Record<Step, string> = {
   soldOut: "품절됐어요",
   closed: "이 방송에서는 이제 살 수 없어요",
   unavailable: "지금은 살 수 없어요",
+  canceled: "이미 취소한 주문이에요",
   done: "주문했어요",
 };
 
@@ -147,7 +148,7 @@ export function OrderSheet({
             tone="plain"
             disabled={sending}
             onClick={press(onClose)}
-            className="min-h-14 grow basis-0"
+            className={`min-h-14 basis-0 px-3! break-keep ${step === "done" ? "grow-2" : "grow"}`}
           >
             {step === "done" ? "방송 계속 보기" : "닫기"}
           </Button>
@@ -198,8 +199,23 @@ function Main({
   onRefresh: () => void;
   login: ReactNode;
 }) {
-  if (["done", "soldOut", "closed", "unavailable", "notBuyer"].includes(step)) {
+  if (
+    ["soldOut", "closed", "unavailable", "canceled", "notBuyer"].includes(step)
+  ) {
     return null;
+  }
+  if (step === "done") {
+    return (
+      <LinkButton
+        to="/orders"
+        // 보던 방송이 끊기지 않게 새 창으로 연다.
+        target="_blank"
+        tone="primary"
+        className={MAIN}
+      >
+        내 주문 보기
+      </LinkButton>
+    );
   }
   if (step === "login") return login;
   if (step === "memberChanged") {
@@ -241,7 +257,7 @@ function guide(
   switch (step) {
     case "checking":
     case "ask":
-      return "누르면 바로 주문돼요. 지금은 주문한 뒤에 취소할 수 없어요.";
+      return "누르면 바로 주문돼요. 산 뒤에도 내 주문에서 취소할 수 있어요.";
     case "login":
       return "로그인하면 이 방송과 고른 상품으로 돌아와요.";
     case "notBuyer":
@@ -262,7 +278,12 @@ function guide(
       return "주문하지 않았어요. 방송이 끝나고 5분까지만 주문을 받아요.";
     case "unavailable":
       return "주문하지 않았어요. 상품이나 방송이 그사이 바뀌었어요.";
+    case "canceled":
+      return "내 주문에서 취소했어요. 다시 사려면 창을 닫고 '구매'를 눌러 주세요.";
     case "done":
-      return ordered && `${koreanTime(ordered.orderedAt)}에 주문했어요.`;
+      return (
+        ordered &&
+        `${koreanTime(ordered.orderedAt)}에 주문했어요. 내 주문에서 취소할 수 있어요.`
+      );
   }
 }

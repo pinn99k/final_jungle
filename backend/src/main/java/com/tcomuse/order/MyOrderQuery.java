@@ -16,7 +16,7 @@ class MyOrderQuery {
 
     private static final String SELECT =
             """
-            SELECT o.id, o.ordered_at, o.total_amount,
+            SELECT o.id, o.ordered_at, o.canceled_at, o.total_amount,
                    b.id AS broadcast_id, b.title AS broadcast_title, host.nickname AS host_nickname
             FROM orders o
             LEFT JOIN broadcasts b ON b.id = o.broadcast_id
@@ -27,6 +27,7 @@ class MyOrderQuery {
     private record OrderRow(
             long id,
             Instant orderedAt,
+            Instant canceledAt,
             int totalAmount,
             Long broadcastId,
             String broadcastTitle,
@@ -106,6 +107,7 @@ class MyOrderQuery {
                         new MyOrderResponse(
                                 row.id(),
                                 row.orderedAt(),
+                                row.canceledAt(),
                                 row.totalAmount(),
                                 row.broadcastId() == null
                                         ? null

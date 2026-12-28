@@ -99,6 +99,28 @@ class StockNewsTest {
     }
 
     @Test
+    @DisplayName("T-205-7 취소하면 그 상품이 나오는 방송 모두에서 남은 수량이 다시 늘어난다")
+    void cancelRaisesItAgain() throws Exception {
+        Product product = fixtures.product(90_000, 1);
+        Broadcast live = fixtures.liveBroadcast(Instant.now(), product);
+        Broadcast ended = fixtures.liveBroadcast(Instant.now(), product);
+        end(ended);
+        var onAir = watch(live);
+        var after = watch(ended);
+        long orderId = order(buyer, ended.getId(), product).data().path("orderId").asLong();
+        assertThat(nextStocks(onAir)).isEqualTo(Map.of(product.optionId(), 0));
+        assertThat(nextStocks(after)).isEqualTo(Map.of(product.optionId(), 0));
+
+        assertThat(buyer.post("/api/orders/" + orderId + "/cancel").status()).isEqualTo(200);
+
+        assertThat(nextStocks(onAir)).isEqualTo(Map.of(product.optionId(), 1));
+        assertThat(nextStocks(after)).isEqualTo(Map.of(product.optionId(), 1));
+        // 이미 취소한 것을 또 취소하면 바뀐 것이 없어 알리지 않는다.
+        buyer.post("/api/orders/" + orderId + "/cancel");
+        assertThat(onAir.poll(2, TimeUnit.SECONDS)).isNull();
+    }
+
+    @Test
     @DisplayName("T-107 함께 산 두 상품은 소식 하나로 온다")
     void twoProductsInOneNews() throws Exception {
         Product padding = fixtures.product(90_000, 5);
@@ -175,7 +197,8 @@ class StockNewsTest {
                 new TransactionTemplate(transactions)
                         .execute(status -> {
                             orders.takeStock(product.optionId(), 1);
-                            events.publishEvent(new StocksTaken(null, List.of(product.optionId())));
+                            events.publishEvent(
+                                    new StocksChanged(null, List.of(product.optionId())));
                             // 1초마다 보내므로 한 차례가 지나갈 만큼 기다린다.
                             LiveSocket.pause(1_500);
                             return inbox.poll();

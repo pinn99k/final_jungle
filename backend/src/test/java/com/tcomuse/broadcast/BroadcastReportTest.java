@@ -12,6 +12,8 @@ import com.tcomuse.support.IntegrationTest;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -205,6 +207,37 @@ class BroadcastReportTest {
                                         ]
                                         """));
         assertThat(company.get(path).data()).isEqualTo(data);
+    }
+
+    @Test
+    @DisplayName("T-205-8 취소한 주문은 전체와 상품별 구매 수와 금액, 시간순 기록에서 모두 빠진다")
+    void leavesOutCanceledOrders() {
+        var product = fixtures.product(companyId, 1000, 5);
+        Broadcast live = fixtures.liveBroadcast(Instant.now(), product);
+        Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
+        long canceled = 0;
+        for (int i = 0; i < 2; i++) {
+            Map<String, Object> item =
+                    Map.of("optionId", product.optionId(), "quantity", 1, "unitPrice", 1000);
+            Map<String, Object> order = Map.of("broadcastId", live.getId(), "items", List.of(item));
+            canceled = buyer.order(UUID.randomUUID(), order).data().path("orderId").asLong();
+        }
+        live.end(EndReason.HOST, Instant.now());
+        broadcasts.save(live);
+
+        assertThat(buyer.post("/api/orders/" + canceled + "/cancel").status()).isEqualTo(200);
+
+        JsonNode data =
+                Browser.as(port, companyId)
+                        .get("/api/broadcasts/" + live.getId() + "/report")
+                        .data();
+        assertThat(data.path("orderCount").asLong()).isOne();
+        assertThat(data.path("salesAmount").asLong()).isEqualTo(1000);
+        assertThat(data.at("/products/0/orderCount").asLong()).isOne();
+        assertThat(data.at("/products/0/salesAmount").asLong()).isEqualTo(1000);
+        assertThat(data.path("timeline").findValuesAsText("type"))
+                .filteredOn("PURCHASED"::equals)
+                .hasSize(1);
     }
 
     @Test

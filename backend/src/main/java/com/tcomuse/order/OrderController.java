@@ -45,4 +45,9 @@ class OrderController {
             CurrentMember me) {
         return ApiResponse.ok(service.create(me.id(), requestId, request));
     }
+
+    @PostMapping("/{id}/cancel")
+    ApiResponse<MyOrderResponse> cancel(@PathVariable long id, CurrentMember me) {
+        return ApiResponse.ok(service.cancel(me.id(), id));
+    }
 }

@@ -19,7 +19,12 @@ class OrderStore {
         this.jdbc = jdbc;
     }
 
-    record SavedOrder(long orderId, Long broadcastId, int totalAmount, Instant orderedAt) {}
+    record SavedOrder(
+            long orderId,
+            Long broadcastId,
+            int totalAmount,
+            Instant orderedAt,
+            Instant canceledAt) {}
 
     record SavedItem(long optionId, int quantity) {}
 
@@ -30,7 +35,7 @@ class OrderStore {
     Optional<SavedOrder> find(long buyerId, UUID requestId) {
         return jdbc.sql(
                         """
-                        SELECT id AS order_id, broadcast_id, total_amount, ordered_at
+                        SELECT id AS order_id, broadcast_id, total_amount, ordered_at, canceled_at
                         FROM orders WHERE buyer_id = :buyerId AND request_id = :requestId
                         """)
                 .param("buyerId", buyerId)
@@ -133,6 +138,27 @@ class OrderStore {
                         .param("quantity", quantity)
                         .update()
                 == 1;
+    }
+
+    /** 이 사람의 주문이고 아직 취소하지 않았을 때만 취소한다. 취소하지 못했으면 거짓. */
+    boolean cancel(long buyerId, long orderId, Instant now) {
+        return jdbc.sql(
+                                """
+                                UPDATE orders SET canceled_at = :now
+                                WHERE id = :orderId AND buyer_id = :buyerId AND canceled_at IS NULL
+                                """)
+                        .param("orderId", orderId)
+                        .param("buyerId", buyerId)
+                        .param("now", Timestamp.from(now))
+                        .update()
+                == 1;
+    }
+
+    void returnStock(long optionId, int quantity) {
+        jdbc.sql("UPDATE product_options SET stock = stock + :quantity WHERE id = :optionId")
+                .param("optionId", optionId)
+                .param("quantity", quantity)
+                .update();
     }
 
     /** 이 옵션들의 지금 재고를, 그 상품이 나오는 방송마다 한 줄씩. 방송 중이거나 {@code orderedIn}에 든 방송만 본다. */

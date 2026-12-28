@@ -75,7 +75,7 @@ class StockBroadcasterTest {
     }
 
     private void sold() {
-        broadcaster.changed(new StocksTaken(BROADCAST, List.of(OPTION)));
+        broadcaster.changed(new StocksChanged(BROADCAST, List.of(OPTION)));
     }
 
     private static List<ShownStock> left(int stock) {

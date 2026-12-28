@@ -1,5 +1,5 @@
 import { fetchMe } from "./auth";
-import { ApiError, csrfHeader, post } from "./client";
+import { ApiError, csrfHeader, get, post } from "./client";
 
 /** 낼 돈은 서버가 계산한 값이다. */
 export type Order = {
@@ -7,6 +7,36 @@ export type Order = {
   totalAmount: number;
   orderedAt: string;
 };
+
+/** 내 주문 하나. 이름과 가격은 살 때의 것이다. */
+export type MyOrder = {
+  id: number;
+  orderedAt: string;
+  /** 취소하지 않았으면 null. */
+  canceledAt: string | null;
+  totalAmount: number;
+  /** 방송과 상관없이 샀으면 null. */
+  broadcast: { id: number; title: string; hostNickname: string } | null;
+  items: {
+    productId: number;
+    name: string;
+    imageUrl: string;
+    unitPrice: number;
+    quantity: number;
+  }[];
+};
+
+/** 최근 주문부터 한 묶음. nextBefore를 다시 보내면 다음 묶음이고, 더 없으면 null이다. */
+export function fetchMyOrders(before: number | null) {
+  return get<{ orders: MyOrder[]; nextBefore: number | null }>(
+    before === null ? "/orders" : `/orders?before=${before}`,
+  );
+}
+
+/** 주문을 통째로 취소한다. 두 번 보내도 한 번만 취소되고 같은 답이 온다. */
+export function cancelOrder(id: number) {
+  return post<MyOrder>(`/orders/${id}/cancel`);
+}
 
 /**
  * buyerId로 로그인해 있을 때만 주문한다. unitPrice는 화면에서 본 가격이고, 지금 가격과 다르면 주문되지 않는다. 같은 requestId로 다시 보내면 새로

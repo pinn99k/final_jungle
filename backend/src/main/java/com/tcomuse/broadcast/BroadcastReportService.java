@@ -112,7 +112,8 @@ class BroadcastReportService {
                             FROM orders o
                             JOIN order_items i ON i.order_id = o.id
                             JOIN product_options opt ON opt.id = i.option_id
-                            WHERE o.broadcast_id = :id GROUP BY opt.product_id
+                            WHERE o.broadcast_id = :id AND o.canceled_at IS NULL
+                            GROUP BY opt.product_id
                         )
                         SELECT p.name, t.introduced_ms, coalesce(s.orders, 0), coalesce(s.amount, 0)
                         FROM broadcast_products b
@@ -148,7 +149,7 @@ class BroadcastReportService {
                                (SELECT string_agg(DISTINCT i.product_name, ', ' ORDER BY i.product_name)
                                 FROM order_items i WHERE i.order_id = o.id),
                                o.total_amount, 2, o.id
-                        FROM orders o WHERE o.broadcast_id = :id
+                        FROM orders o WHERE o.broadcast_id = :id AND o.canceled_at IS NULL
                         ORDER BY offset_ms, priority, id
                         """)
                 .param("id", id)

@@ -9,6 +9,7 @@ import { ProductArea } from "../broadcast/ProductArea";
 import { Tabs } from "../broadcast/Tabs";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { useNotice } from "../broadcast/useNotice";
+import { useStocks } from "../broadcast/useStocks";
 import { VideoArea } from "../broadcast/VideoArea";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
@@ -39,8 +40,9 @@ function latest(
 export function BroadcastPage({ id }: { id: number }) {
   const live = useLive(id);
   const query = broadcastQuery(id);
-  const { data: loaded, error, refetch } = useQuery(query);
+  const { data, error, refetch } = useQuery(query);
   useReadAgain(live, query.queryKey);
+  const loaded = useStocks(data, live);
 
   // 기다리던 모두가 한꺼번에 다시 읽지 않게 소식에 담긴 것만 바꾼다.
   const [started, setStarted] =
