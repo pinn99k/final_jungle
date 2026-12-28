@@ -101,6 +101,18 @@ class MyOrdersTest {
     }
 
     @Test
+    @DisplayName("T-205-1 내 주문을 이어서 여러 번 열어도 서버가 계속 답한다")
+    void keepsAnswering() {
+        long orderId = order(buyer, null, fixtures.product(90_000, 5));
+
+        // DB 연결은 모두 10개다. 읽을 때마다 하나씩 돌려주지 않으면 열한 번째부터 막힌다.
+        for (int i = 0; i < 15; i++) {
+            assertThat(buyer.get("/api/orders").status()).as("%d번째", i + 1).isEqualTo(200);
+            assertThat(buyer.get("/api/orders/" + orderId).status()).isEqualTo(200);
+        }
+    }
+
+    @Test
     @DisplayName("T-131 남의 주문 번호는 없는 번호와 똑같이 답하고, 숫자가 아니면 400이다")
     void othersOrder() {
         long orderId = order(buyer, null, fixtures.product(90_000, 5));
