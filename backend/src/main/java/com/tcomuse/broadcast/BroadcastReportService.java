@@ -107,12 +107,11 @@ class BroadcastReportService {
                             SELECT product_id, sum(until_ms - offset_ms)::bigint AS introduced_ms
                             FROM segments GROUP BY product_id
                         ), sales AS (
-                            SELECT opt.product_id, count(DISTINCT o.id) AS orders,
+                            SELECT opt.product_id, count(DISTINCT i.order_id) AS orders,
                                 sum(i.unit_price::bigint * (i.quantity - i.canceled_quantity)) AS amount
-                            FROM orders o
-                            JOIN order_items i ON i.order_id = o.id
+                            FROM order_items i
                             JOIN product_options opt ON opt.id = i.option_id
-                            WHERE o.broadcast_id = :id AND i.canceled_quantity < i.quantity
+                            WHERE i.broadcast_id = :id AND i.canceled_quantity < i.quantity
                             GROUP BY opt.product_id
                         )
                         SELECT p.name, t.introduced_ms, coalesce(s.orders, 0), coalesce(s.amount, 0)
@@ -134,7 +133,7 @@ class BroadcastReportService {
     }
 
     private List<Entry> timeline(long id) {
-        // 주문에 담긴 상품이 여럿이어도 한 주문의 금액은 한 번만 나온다.
+        // 한 주문에 상품이 여럿이어도 한 줄로 나온다. 다른 방송의 상품도 함께 샀으면 이 방송의 것만 센다.
         return jdbc.sql(
                         """
                         SELECT e.offset_ms, e.type, p.name AS product_name, NULL AS amount,
@@ -145,13 +144,12 @@ class BroadcastReportService {
                         WHERE e.broadcast_id = :id
                           AND e.type IN ('STARTED', 'ENTERED', 'PRODUCT_CHANGED', 'CHAT_BLOCKED', 'ENDED')
                         UNION ALL
-                        SELECT o.offset_ms, 'PURCHASED',
+                        SELECT min(i.offset_ms), 'PURCHASED',
                                string_agg(DISTINCT i.product_name, ', ' ORDER BY i.product_name),
-                               sum(i.unit_price * (i.quantity - i.canceled_quantity))::int, 2, o.id
-                        FROM orders o
-                        JOIN order_items i ON i.order_id = o.id AND i.canceled_quantity < i.quantity
-                        WHERE o.broadcast_id = :id
-                        GROUP BY o.id
+                               sum(i.unit_price * (i.quantity - i.canceled_quantity))::int, 2, i.order_id
+                        FROM order_items i
+                        WHERE i.broadcast_id = :id AND i.canceled_quantity < i.quantity
+                        GROUP BY i.order_id
                         ORDER BY offset_ms, priority, id
                         """)
                 .param("id", id)

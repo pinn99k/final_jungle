@@ -8,6 +8,7 @@ import com.tcomuse.auth.Role;
 import com.tcomuse.support.Browser;
 import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
+import com.tcomuse.support.Fixtures.Product;
 import com.tcomuse.support.IntegrationTest;
 import java.sql.Timestamp;
 import java.sql.Types;
@@ -160,12 +161,12 @@ class BroadcastReportTest {
         jdbc.sql(
                         """
                         WITH sale AS (
-                            INSERT INTO orders (buyer_id, broadcast_id, offset_ms, request_id, total_amount, ordered_at)
-                            VALUES (:buyer, :id, 20000, :request, 3000, now()) RETURNING id
+                            INSERT INTO orders (buyer_id, request_id, total_amount, ordered_at)
+                            VALUES (:buyer, :request, 3000, now()) RETURNING id
                         )
-                        INSERT INTO order_items (order_id, option_id, product_name, unit_price, quantity)
-                        SELECT id, :first, 'A', 1000, 1 FROM sale
-                        UNION ALL SELECT id, :second, 'B', 2000, 1 FROM sale
+                        INSERT INTO order_items (order_id, option_id, product_name, unit_price, quantity, broadcast_id, offset_ms)
+                        SELECT id, :first, 'A', 1000, 1, :id, 20000 FROM sale
+                        UNION ALL SELECT id, :second, 'B', 2000, 1, :id, 20000 FROM sale
                         """)
                 .param("buyer", buyer)
                 .param("id", live.getId())
@@ -210,6 +211,46 @@ class BroadcastReportTest {
     }
 
     @Test
+    @DisplayName("T-205-22 두 방송의 상품을 한 번에 사면 방송마다 그 방송의 상품과 금액만 리포트에 나온다")
+    void eachBroadcastCountsItsOwn() {
+        var padding = fixtures.product(companyId, 1000, 9);
+        var knit = fixtures.product(companyId, 300, 9);
+        Broadcast morning = fixtures.liveBroadcast(Instant.now().minusSeconds(600), padding);
+        Broadcast evening = fixtures.liveBroadcast(Instant.now().minusSeconds(60), knit);
+        Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
+
+        Answer ordered =
+                buyer.order(
+                        UUID.randomUUID(),
+                        Map.of(
+                                "items",
+                                List.of(
+                                        bought(morning, padding, 2, 1000),
+                                        bought(evening, knit, 1, 300))));
+        assertThat(ordered.data().path("totalAmount").asInt()).isEqualTo(2300);
+
+        for (Broadcast broadcast : List.of(morning, evening)) {
+            broadcast.end(EndReason.HOST, Instant.now());
+            broadcasts.save(broadcast);
+        }
+        JsonNode first = report(morning);
+        assertThat(first.path("orderCount").asLong()).isOne();
+        assertThat(first.path("salesAmount").asLong()).isEqualTo(2000);
+        assertThat(first.at("/products/0/salesAmount").asLong()).isEqualTo(2000);
+        assertThat(first.at("/timeline/0/offsetMs").asLong()).isBetween(600_000L, 630_000L);
+        JsonNode second = report(evening);
+        assertThat(second.path("salesAmount").asLong()).isEqualTo(300);
+        assertThat(second.at("/products/0/salesAmount").asLong()).isEqualTo(300);
+        assertThat(second.at("/timeline/0/offsetMs").asLong()).isBetween(60_000L, 90_000L);
+    }
+
+    private JsonNode report(Broadcast broadcast) {
+        return Browser.as(port, companyId)
+                .get("/api/broadcasts/" + broadcast.getId() + "/report")
+                .data();
+    }
+
+    @Test
     @DisplayName("T-205-8 취소한 만큼만 전체와 상품별 구매 수와 금액, 시간순 기록에서 빠진다")
     void leavesOutWhatWasCanceled() {
         var padding = fixtures.product(companyId, 1000, 9);
@@ -219,18 +260,8 @@ class BroadcastReportTest {
         Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
         Map<String, Object> order =
                 Map.of(
-                        "broadcastId",
-                        live.getId(),
                         "items",
-                        List.of(
-                                Map.of(
-                                        "optionId", padding.optionId(),
-                                        "quantity", 3,
-                                        "unitPrice", 1000),
-                                Map.of(
-                                        "optionId", knit.optionId(),
-                                        "quantity", 1,
-                                        "unitPrice", 300)));
+                        List.of(bought(live, padding, 3, 1000), bought(live, knit, 1, 300)));
         long partly = buyer.order(UUID.randomUUID(), order).data().path("orderId").asLong();
         long wholly = buyer.order(UUID.randomUUID(), order).data().path("orderId").asLong();
         live.end(EndReason.HOST, Instant.now());
@@ -438,17 +469,30 @@ class BroadcastReportTest {
         assertThat(data.path("visitorCount").asInt()).isEqualTo(2);
     }
 
+    private static Map<String, Object> bought(
+            Broadcast broadcast, Product product, int quantity, int price) {
+        return Map.of(
+                "optionId",
+                product.optionId(),
+                "broadcastId",
+                broadcast.getId(),
+                "quantity",
+                quantity,
+                "unitPrice",
+                price);
+    }
+
     private void order(long buyer, Long broadcastId, UUID requestId, int total) {
         jdbc.sql(
                         """
                         WITH sale AS (
-                            INSERT INTO orders (buyer_id, broadcast_id, offset_ms, request_id, total_amount, ordered_at)
-                            VALUES (:buyer, :broadcast, :offset, :request, :total, now())
+                            INSERT INTO orders (buyer_id, request_id, total_amount, ordered_at)
+                            VALUES (:buyer, :request, :total, now())
                             ON CONFLICT (buyer_id, request_id) DO NOTHING
                             RETURNING id
                         )
-                        INSERT INTO order_items (order_id, option_id, product_name, unit_price, quantity)
-                        SELECT id, :option, 'A', :total, 1 FROM sale
+                        INSERT INTO order_items (order_id, option_id, product_name, unit_price, quantity, broadcast_id, offset_ms)
+                        SELECT id, :option, 'A', :total, 1, :broadcast, :offset FROM sale
                         """)
                 .param("buyer", buyer)
                 .param("broadcast", broadcastId, Types.BIGINT)

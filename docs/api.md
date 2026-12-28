@@ -423,12 +423,12 @@
 ### POST /api/orders : 주문하기 (R-803, R-804, R-805, R-808) · 됨
 - 누가: 로그인한 소비자
 - 헤더: `Idempotency-Key: <UUID>`. '구매'를 누를 때 하나 만든다
-- 보내는 것: `{"broadcastId": 1, "items": [{"optionId": 2, "quantity": 1, "unitPrice": 90000}]}`. `unitPrice`는 화면에서 본 가격이고, 낼 돈은 서버가 계산한다. 장바구니에서 살 때는 `"fromCart": true`를 더한다
+- 보내는 것: `{"items": [{"optionId": 2, "broadcastId": 1, "quantity": 1, "unitPrice": 90000}]}`. `broadcastId`는 그 상품을 산 방송이고, 상품마다 달라도 된다. `unitPrice`는 화면에서 본 가격이고, 낼 돈은 서버가 계산한다. 장바구니에서 살 때는 `"fromCart": true`를 더한다
 - 성공: 201 `{"orderId": 31, "totalAmount": 90000, "orderedAt": "..."}`
 - 실패: 409 `OUT_OF_STOCK` 재고가 모자랄 때, 409 `PRICE_CHANGED` 본 가격과 지금 가격이 다를 때, 409 `IDEMPOTENCY_KEY_REUSED` 같은 번호로 다른 것을 살 때, 409 `INVALID_STATE` 켜지 않은 방송이거나 끝난 지 5분이 지난 방송일 때, 404 없는 옵션, 없는 방송이거나 이 방송에 없는 상품, 400 `VALIDATION_ERROR` 요청 번호가 없거나 수량이 1~99가 아니거나 같은 옵션을 두 번 담았을 때, 401, 403 소비자가 아닐 때
 - `fromCart`가 참이면 산 것이 같은 트랜잭션에서 장바구니에서 빠진다. 보낸 수량만큼 담겨 있지 않으면 409 `CART_CHANGED`이고 아무것도 사지지 않는다. 그래서 창 두 개에서 같은 장바구니를 주문해도 한 번만 사진다. 보내지 않으면 장바구니를 건드리지 않는다
 - 한 번에 20가지까지 담는다. 하나라도 재고가 모자라면 아무것도 사지지 않는다
-- `broadcastId`가 `null`이면 방송과 상관없이 산 주문이다
+- `broadcastId`가 `null`이면 방송과 상관없이 산 상품이다. 방송 하나라도 살 수 없으면(끝난 지 5분이 지남) 아무것도 사지지 않는다
 - 사고 나면 1초쯤 뒤 그 상품이 나오는 방송 중인 방송 모두와 주문한 방송에 `STOCK_CHANGED`가 간다(6장). 주문한 방송은 끝났어도 받는다
 - 두 번 눌렀을 때: 주문은 하나만 생기고 같은 답이 온다. 답을 못 받아 같은 번호로 다시 보내면, 그사이 다 팔리거나 가격이 바뀌었어도 처음의 답이 온다. 앞의 요청이 아직 처리되는 중이면 끝날 때까지 기다렸다가 답한다. 실패한 주문은 남지 않으므로 같은 번호로 다시 사도 된다
 - 방송이 끝난 뒤 5분까지 그 방송으로 살 수 있다 (R-504, 결정 [#187](https://github.com/pinn99k/final_jungle/issues/187)). 5분이 지나도 제때 산 주문을 같은 번호로 다시 보내면 처음의 답이 오고, 방송과 상관없이 사는 것은 된다
@@ -443,16 +443,16 @@
   "orders": [
     {"id": 31, "orderedAt": "2026-12-27T11:05:02Z", "canceledAt": "2026-12-28T01:20:00Z",
      "totalAmount": 270000, "canceledAmount": 90000,
-     "broadcast": {"id": 1, "title": "겨울 방송", "hostNickname": "수아"},
      "items": [{"id": 77, "productId": 2, "name": "패딩", "imageUrl": "...", "unitPrice": 90000,
-                "quantity": 3, "canceledQuantity": 1}]}
+                "quantity": 3, "canceledQuantity": 1,
+                "broadcast": {"id": 1, "title": "겨울 방송", "hostNickname": "수아"}}]}
   ],
   "nextBefore": null
 }
 ```
 - 최근 주문부터 30개씩 온다. 더 없으면 `nextBefore`가 `null`이고, 산 것이 없으면 `orders`가 빈 목록이다
 - `name`과 `unitPrice`는 살 때의 것이라 상품이 바뀌어도 그대로다. `imageUrl`은 지금 상품의 사진이다
-- 방송과 상관없이 산 주문은 `broadcast`가 `null`이다
+- 방송과 상관없이 산 상품은 `broadcast`가 `null`이다
 - 취소해도 `quantity`와 `totalAmount`는 산 그대로다. 취소한 만큼은 `canceledQuantity`와 `canceledAmount`에 따로 온다. 두 금액이 같으면 모두 취소한 주문이다
 - `canceledAt`은 마지막으로 취소한 때다. 취소한 것이 없으면 `null`이다
 - 실패: 400 `before`가 숫자가 아닐 때, 401, 403 소비자가 아닐 때

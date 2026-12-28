@@ -7,18 +7,17 @@ import { CancelButton } from "./CancelButton";
 
 /** 주문 하나. 취소한 것도 지우지 않고 무엇을 언제 취소했는지 남긴다. */
 export function OrderCard({ order }: { order: MyOrder }) {
-  const { orderedAt, broadcast, items, totalAmount, canceledAmount } = order;
+  const { orderedAt, items, totalAmount, canceledAmount } = order;
   const allCanceled = canceledAmount === totalAmount;
+  const [{ broadcast }] = items;
+  /** 모두 한 방송에서 샀으면 상품마다 되풀이하지 않고 위에 한 번 적는다. */
+  const fromOne = items.every((item) => item.broadcast?.id === broadcast?.id);
   return (
     <article className="grid gap-4 py-6">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-body-15 font-bold">{koreanTime(orderedAt)}</h2>
-          {broadcast && (
-            <p className="text-body-14 wrap-anywhere text-gray-500">
-              {broadcast.title} · {broadcast.hostNickname}
-            </p>
-          )}
+          {fromOne && <BoughtIn broadcast={broadcast} />}
         </div>
         <OrderBadge canceled={allCanceled} />
       </div>
@@ -42,6 +41,7 @@ export function OrderCard({ order }: { order: MyOrder }) {
                 <span className="text-body-14 text-gray-500 tabular-nums">
                   {comma(item.quantity)}개{!allCanceled && canceledPart(item)}
                 </span>
+                {!fromOne && <BoughtIn broadcast={item.broadcast} />}
               </span>
             </Link>
           </li>
@@ -62,6 +62,17 @@ export function OrderCard({ order }: { order: MyOrder }) {
         <CancelButton order={order} />
       </div>
     </article>
+  );
+}
+
+/** 어느 방송에서 샀는지. 방송과 상관없이 샀으면 아무것도 없다. */
+function BoughtIn({ broadcast }: Pick<MyOrderItem, "broadcast">) {
+  return (
+    broadcast && (
+      <span className="block text-body-14 wrap-anywhere text-gray-500">
+        {broadcast.title} · {broadcast.hostNickname}
+      </span>
+    )
   );
 }
 

@@ -18,14 +18,22 @@ export function useCartEdit() {
   const [news, setNews] = useState<News>();
 
   const send = (change: Change) =>
-    void mutateAsync(change).catch(() =>
-      setNews({ text: "바꾸지 못했어요. 다시 해 주세요" }),
+    void mutateAsync(change).catch(({ code }: ApiError) =>
+      setNews({
+        text:
+          code === "FORBIDDEN"
+            ? "다른 탭에서 계정이 바뀌어 바꾸지 않았어요. 화면을 새로 고쳐 주세요"
+            : "바꾸지 못했어요. 다시 해 주세요",
+      }),
     );
   const putBack = (item: CartItem) => {
     const { optionId, broadcast, quantity, name } = item;
     void mutateAsync({
-      send: () =>
-        addToCart({ optionId, broadcastId: broadcast?.id ?? null, quantity }),
+      send: (token) =>
+        addToCart(
+          { optionId, broadcastId: broadcast?.id ?? null, quantity },
+          token,
+        ),
     }).then(
       () => setNews({ text: `'${name}' 상품을 다시 담았어요` }),
       ({ code }: ApiError) =>
@@ -49,7 +57,7 @@ export function useCartEdit() {
     setNews,
     changeQuantity: ({ optionId }: CartItem, quantity: number) =>
       send({
-        send: () => changeQuantity(optionId, quantity),
+        send: (token) => changeQuantity(optionId, quantity, token),
         preview: (items) =>
           items.map((item) =>
             item.optionId === optionId ? { ...item, quantity } : item,
@@ -61,7 +69,7 @@ export function useCartEdit() {
         action: undo(item),
       });
       send({
-        send: () => removeFromCart(item.optionId),
+        send: (token) => removeFromCart(item.optionId, token),
         preview: (items) =>
           items.filter(({ optionId }) => optionId !== item.optionId),
       });

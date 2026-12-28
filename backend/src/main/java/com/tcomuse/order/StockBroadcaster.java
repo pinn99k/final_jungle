@@ -5,7 +5,6 @@ import com.tcomuse.global.realtime.RealtimePublisher;
 import com.tcomuse.order.OrderStore.ShownStock;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -66,8 +65,7 @@ class StockBroadcaster {
                         .collect(Collectors.toSet());
         Set<Long> orderedIn =
                 batch.stream()
-                        .map(StocksChanged::broadcastId)
-                        .filter(Objects::nonNull)
+                        .flatMap(stocks -> stocks.broadcastIds().stream())
                         .collect(Collectors.toSet());
         try {
             Map<Long, List<Stock>> byBroadcast =

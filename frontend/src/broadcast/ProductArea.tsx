@@ -82,7 +82,7 @@ export function ProductArea({
                 )}
                 {/* 답을 못 받은 주문은 살 수 없게 된 뒤에도 물어볼 수 있어야 한다. */}
                 {(canBuy || order.isUnknown(product.id)) && (
-                  <div className="mt-2 ml-auto flex gap-2">
+                  <div className="mt-2 ml-auto flex shrink-0 gap-2">
                     <Button
                       tone="plain"
                       title="장바구니 담기"
@@ -98,7 +98,7 @@ export function ProductArea({
                           product.name,
                         )
                       }
-                      className="w-11 shrink-0 px-0!"
+                      className="w-11 px-0!"
                     >
                       <CartIcon />
                     </Button>

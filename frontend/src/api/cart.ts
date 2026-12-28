@@ -28,11 +28,18 @@ export type CartAdd = {
   quantity: number;
 };
 
+/** 누구의 장바구니를 바꾸려는지 확인한 토큰. tokenOf가 준다. */
+export type Token = Record<string, string>;
+
 /** 이미 담은 것이면 수량을 그대로 둔다. */
-export const addToCart = (item: CartAdd) => post<Cart>("/cart", item);
+export const addToCart = (item: CartAdd, token: Token) =>
+  post<Cart>("/cart", item, token);
 
-export const changeQuantity = (optionId: number, quantity: number) =>
-  put<Cart>(`/cart/${optionId}`, { quantity });
+export const changeQuantity = (
+  optionId: number,
+  quantity: number,
+  token: Token,
+) => put<Cart>(`/cart/${optionId}`, { quantity }, token);
 
-export const removeFromCart = (optionId: number) =>
-  remove<Cart>(`/cart/${optionId}`);
+export const removeFromCart = (optionId: number, token: Token) =>
+  remove<Cart>(`/cart/${optionId}`, token);

@@ -1,10 +1,9 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { type CartItem, canOrder } from "../api/cart";
-import { cartQuery } from "../api/queries";
 import { BuyerOnly } from "../auth/BuyerOnly";
 import { CartGroup } from "../cart/CartGroup";
+import { CartOrderBar } from "../cart/CartOrderBar";
 import { useCart } from "../cart/useCart";
 import { useCartEdit } from "../cart/useCartEdit";
 import { useCartOrder } from "../cart/useCartOrder";
@@ -30,19 +29,7 @@ function Cart() {
   /** 상품 화면에서 '구매'를 눌러 왔으면 그 상품을 맨 위에 두고 그것만 고른 채로 시작한다. */
   const only: unknown = useLocation().state?.only;
   const [chosen, setChosen] = useState(new Map<number, boolean>());
-  const client = useQueryClient();
-  const order = useCartOrder(setNews, (pressed) => {
-    // 방송이 끝나면 '그 밖의 상품'과 한 묶음이 된다. 누르지 않은 것까지 다시 누를 때 딸려 사지지 않게 한다.
-    const now = client.getQueryData(cartQuery.queryKey)?.items ?? [];
-    const next = new Map(chosen);
-    for (const { optionId, broadcast } of now)
-      if (!broadcast)
-        next.set(
-          optionId,
-          pressed.some((item) => item.optionId === optionId),
-        );
-    setChosen(next);
-  });
+  const order = useCartOrder(setNews);
   const { changed, tooSoon } = useDoublePress();
   // 처음 보일 때, 빼거나 사서 아래 것이 올라올 때, 가격이나 묶음이 바뀔 때 버튼이 바뀐다. 수량은 스스로 바꾼 것이라 뺀다.
   const shown = cart?.items
@@ -61,8 +48,11 @@ function Cart() {
     (chosen.get(item.optionId) ??
       (typeof only !== "number" || only === item.optionId));
 
-  const buy = (items: CartItem[]) => {
-    if (!tooSoon()) order.buy(items);
+  const buying = cart.items.filter(isChosen);
+  // 주문됐는지 모를 때 다른 것을 바꾸면 '다시 시도하기'가 사라져, 샀는지 모른 채 지나간다.
+  const locked = sending || order.isUnsure;
+  const buy = () => {
+    if (!tooSoon()) order.buy(buying);
   };
   const removeOne = (item: CartItem) => {
     // 뺀 자리로 다음 상품이 올라온다. 막지 않으면 두 번 누를 때 그것까지 빠진다.
@@ -70,45 +60,49 @@ function Cart() {
   };
 
   const groups = byBroadcast(cart.items, only);
+  const bar = news && (
+    <Bar key={news.text} action={news.action} takeFocus>
+      {news.text}
+    </Bar>
+  );
   return (
     <div className="max-w-180">
       {groups.length === 0 ? (
-        <Notice action={<LinkButton to="/">첫 화면으로</LinkButton>}>
-          장바구니가 비어 있어요.
-        </Notice>
+        <>
+          <Notice action={<LinkButton to="/">첫 화면으로</LinkButton>}>
+            장바구니가 비어 있어요.
+          </Notice>
+          {bar}
+        </>
       ) : (
         <>
           <div className="divide-y divide-gray-200">
-            {groups.map((items, index) => (
+            {groups.map((items) => (
               <CartGroup
                 key={items[0].broadcast?.id ?? "none"}
                 broadcast={items[0].broadcast}
                 otherwise={groups.length > 1 ? "그 밖의 상품" : "담은 상품"}
                 items={items}
                 isChosen={isChosen}
-                sending={sending}
-                // 주문됐는지 모를 때 다른 것을 바꾸면 '다시 시도하기'가 사라져, 샀는지 모른 채 지나간다.
-                locked={sending || order.isUnknown}
-                isFirst={index === 0}
+                locked={locked}
                 onChoose={({ optionId }, next) =>
                   setChosen(new Map(chosen).set(optionId, next))
                 }
                 onChange={changeQuantity}
                 onRemove={removeOne}
-                onOrder={buy}
               />
             ))}
           </div>
-          <p className="text-body-14 break-keep text-gray-500">
-            {groups.length > 1 && "방송마다 따로 주문해요. "}
-            누르면 바로 주문되고, 산 뒤에도 내 주문에서 취소할 수 있어요.
-          </p>
+          <CartOrderBar
+            items={cart.items}
+            buying={buying}
+            sending={sending}
+            locked={locked}
+            onOrder={buy}
+          >
+            {bar}
+          </CartOrderBar>
         </>
-      )}
-      {news && (
-        <Bar key={news.text} action={news.action} takeFocus>
-          {news.text}
-        </Bar>
       )}
     </div>
   );

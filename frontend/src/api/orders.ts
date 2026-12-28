@@ -1,5 +1,5 @@
-import { fetchMe } from "./auth";
-import { ApiError, csrfHeader, get, post } from "./client";
+import { tokenOf } from "./auth";
+import { get, post } from "./client";
 
 /** 낼 돈은 서버가 계산한 값이다. */
 export type Order = {
@@ -18,8 +18,6 @@ export type MyOrder = {
   totalAmount: number;
   /** 그 가운데 취소한 금액. 둘이 같으면 모두 취소한 주문이다. */
   canceledAmount: number;
-  /** 방송과 상관없이 샀으면 null. */
-  broadcast: { id: number; title: string; hostNickname: string } | null;
   items: MyOrderItem[];
 };
 
@@ -33,6 +31,8 @@ export type MyOrderItem = {
   /** 산 수. 취소해도 그대로다. */
   quantity: number;
   canceledQuantity: number;
+  /** 이 상품을 산 방송. 방송과 상관없이 샀으면 null. */
+  broadcast: { id: number; title: string; hostNickname: string } | null;
 };
 
 /** 아직 취소하지 않은 수. */
@@ -69,9 +69,13 @@ export async function placeOrder(
   buyerId: number,
   requestId: string,
   order: {
-    /** 어느 방송에서 샀는지. 이 번호가 있어야 리포트에 잡힌다. 방송과 상관없이 샀으면 null. */
-    broadcastId: number | null;
-    items: { optionId: number; quantity: number; unitPrice: number }[];
+    items: {
+      optionId: number;
+      /** 어느 방송에서 샀는지. 이 번호가 있어야 리포트에 잡힌다. 방송과 상관없이 샀으면 null. */
+      broadcastId: number | null;
+      quantity: number;
+      unitPrice: number;
+    }[];
     /** 장바구니에 담긴 것을 산다. 산 것은 장바구니에서 빠지고, 이미 빠졌으면 주문되지 않는다. */
     fromCart?: boolean;
   },
@@ -81,18 +85,4 @@ export async function placeOrder(
     "Idempotency-Key": requestId,
     ...token,
   });
-}
-
-/**
- * 다른 탭에서 로그인한 사람이 바뀌어도 이 탭은 모르고, 서버는 지금 로그인한 사람의 것으로 받는다. 그래서 보내기 직전에
- * 누구인지 묻는다. 물은 뒤에 바뀌어도 걸리게, 로그인하면 바뀌는 토큰을 묻기 전에 받아 그것으로 보낸다.
- */
-async function tokenOf(buyerId: number) {
-  const token = await csrfHeader();
-  const me = await fetchMe();
-  if (me === null) throw new ApiError("UNAUTHORIZED", "로그인이 풀렸어요.");
-  if (me.id !== buyerId) {
-    throw new ApiError("FORBIDDEN", "로그인한 계정이 바뀌었어요.");
-  }
-  return token;
 }

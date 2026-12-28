@@ -20,10 +20,9 @@ class OrderStore {
     }
 
     /** {@code canceled}는 산 것을 모두 취소했는지다. */
-    record SavedOrder(
-            long orderId, Long broadcastId, int totalAmount, Instant orderedAt, boolean canceled) {}
+    record SavedOrder(long orderId, int totalAmount, Instant orderedAt, boolean canceled) {}
 
-    record SavedItem(long optionId, int quantity) {}
+    record SavedItem(long optionId, Long broadcastId, int quantity) {}
 
     record ShownStock(long broadcastId, long optionId, int stock) {}
 
@@ -45,7 +44,7 @@ class OrderStore {
     Optional<SavedOrder> find(long buyerId, UUID requestId) {
         return jdbc.sql(
                         """
-                        SELECT o.id AS order_id, o.broadcast_id, o.total_amount, o.ordered_at,
+                        SELECT o.id AS order_id, o.total_amount, o.ordered_at,
                                NOT EXISTS (
                                    SELECT 1 FROM order_items i
                                    WHERE i.order_id = o.id AND i.canceled_quantity < i.quantity
@@ -59,7 +58,11 @@ class OrderStore {
     }
 
     List<SavedItem> items(long orderId) {
-        return jdbc.sql("SELECT option_id, quantity FROM order_items WHERE order_id = :orderId")
+        return jdbc.sql(
+                        """
+                        SELECT option_id, broadcast_id, quantity
+                        FROM order_items WHERE order_id = :orderId
+                        """)
                 .param("orderId", orderId)
                 .query(SavedItem.class)
                 .list();
@@ -90,43 +93,38 @@ class OrderStore {
                 .single();
     }
 
-    long add(
-            long buyerId,
-            UUID requestId,
-            Long broadcastId,
-            Long offsetMs,
-            int totalAmount,
-            Instant now) {
+    long add(long buyerId, UUID requestId, int totalAmount, Instant now) {
         return jdbc.sql(
                         """
-                        INSERT INTO orders
-                            (buyer_id, request_id, broadcast_id, offset_ms, total_amount, ordered_at)
-                        VALUES (:buyerId, :requestId, :broadcastId, :offsetMs, :totalAmount, :now)
+                        INSERT INTO orders (buyer_id, request_id, total_amount, ordered_at)
+                        VALUES (:buyerId, :requestId, :totalAmount, :now)
                         RETURNING id
                         """)
                 .param("buyerId", buyerId)
                 .param("requestId", requestId)
-                .param("broadcastId", broadcastId, Types.BIGINT)
-                .param("offsetMs", offsetMs, Types.BIGINT)
                 .param("totalAmount", totalAmount)
                 .param("now", Timestamp.from(now))
                 .query(Long.class)
                 .single();
     }
 
-    /** 이름과 가격을 옮겨 적는다. 나중에 상품이 바뀌어도 살 때의 값이 남는다. */
-    void addItem(long orderId, OptionPrice option, int quantity) {
+    /** 이름과 가격을 옮겨 적는다. 나중에 상품이 바뀌어도 살 때의 값이 남는다. {@code offsetMs}는 그 방송의 어느 때 샀는지다. */
+    void addItem(long orderId, OptionPrice option, int quantity, Long broadcastId, Long offsetMs) {
         jdbc.sql(
                         """
                         INSERT INTO order_items
-                            (order_id, option_id, product_name, unit_price, quantity)
-                        VALUES (:orderId, :optionId, :productName, :unitPrice, :quantity)
+                            (order_id, option_id, product_name, unit_price, quantity,
+                             broadcast_id, offset_ms)
+                        VALUES (:orderId, :optionId, :productName, :unitPrice, :quantity,
+                                :broadcastId, :offsetMs)
                         """)
                 .param("orderId", orderId)
                 .param("optionId", option.optionId())
                 .param("productName", option.productName())
                 .param("unitPrice", option.price())
                 .param("quantity", quantity)
+                .param("broadcastId", broadcastId, Types.BIGINT)
+                .param("offsetMs", offsetMs, Types.BIGINT)
                 .update();
     }
 

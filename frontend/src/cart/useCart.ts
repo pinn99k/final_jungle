@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Cart, CartItem } from "../api/cart";
+import { tokenOf } from "../api/auth";
+import type { Cart, CartItem, Token } from "../api/cart";
 import type { ApiError } from "../api/client";
 import { cartQuery } from "../api/queries";
 import { useMember } from "../auth/member";
@@ -15,7 +16,7 @@ export function useCart() {
 }
 
 export type Change = {
-  send: () => Promise<Cart>;
+  send: (token: Token) => Promise<Cart>;
   /** 답이 오기 전에 먼저 보여 줄 모습. */
   preview?: (items: CartItem[]) => CartItem[];
 };
@@ -30,10 +31,13 @@ export const CART_WORK = {
 
 export function useCartChange() {
   const client = useQueryClient();
+  const member = useMember();
   const { queryKey } = cartQuery;
   return useMutation<Cart, ApiError, Change>({
     ...CART_WORK,
-    mutationFn: ({ send }) => send(),
+    // 로그인하지 않았으면 서버가 그렇게 답한다. 로그인한 사람이 다른 탭에서 바뀌었으면 그 사람의 장바구니를 건드리지 않는다.
+    mutationFn: async ({ send }) =>
+      send(member ? await tokenOf(member.id) : {}),
     onMutate: async ({ preview }) => {
       // 바꾸기 전에 물은 답이 늦게 와서 되돌려 놓지 않게 한다.
       await client.cancelQueries({ queryKey });

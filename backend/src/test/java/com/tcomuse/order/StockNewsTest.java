@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
@@ -195,7 +196,7 @@ class StockNewsTest {
                         .execute(status -> {
                             orders.takeStock(product.optionId(), 1);
                             events.publishEvent(
-                                    new StocksChanged(null, List.of(product.optionId())));
+                                    new StocksChanged(Set.of(), List.of(product.optionId())));
                             // 1초마다 보내므로 한 차례가 지나갈 만큼 기다린다.
                             LiveSocket.pause(1_500);
                             return inbox.poll();
@@ -240,18 +241,18 @@ class StockNewsTest {
     }
 
     private static Map<String, Object> body(Long broadcastId, Product... products) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("broadcastId", broadcastId);
-        body.put(
+        return Map.of(
                 "items",
                 Arrays.stream(products)
-                        .map(product ->
-                                Map.of(
-                                        "optionId", product.optionId(),
-                                        "quantity", 1,
-                                        "unitPrice", product.price()))
+                        .map(product -> {
+                            Map<String, Object> item = new HashMap<>();
+                            item.put("optionId", product.optionId());
+                            item.put("broadcastId", broadcastId);
+                            item.put("quantity", 1);
+                            item.put("unitPrice", product.price());
+                            return item;
+                        })
                         .toList());
-        return body;
     }
 
     private static Map<Long, Integer> nextStocks(BlockingQueue<JsonNode> inbox)

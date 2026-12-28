@@ -18,22 +18,12 @@ class MyOrderQuery {
             """
             SELECT o.id, o.ordered_at, o.total_amount,
                    (SELECT max(c.canceled_at) FROM order_cancellations c WHERE c.order_id = o.id)
-                       AS canceled_at,
-                   b.id AS broadcast_id, b.title AS broadcast_title, host.nickname AS host_nickname
+                       AS canceled_at
             FROM orders o
-            LEFT JOIN broadcasts b ON b.id = o.broadcast_id
-            LEFT JOIN members host ON host.id = b.host_id
             WHERE o.buyer_id = :buyer
             """;
 
-    private record OrderRow(
-            long id,
-            Instant orderedAt,
-            Instant canceledAt,
-            int totalAmount,
-            Long broadcastId,
-            String broadcastTitle,
-            String hostNickname) {}
+    private record OrderRow(long id, Instant orderedAt, Instant canceledAt, int totalAmount) {}
 
     private record ItemRow(
             long orderId,
@@ -43,7 +33,10 @@ class MyOrderQuery {
             String imageUrl,
             int unitPrice,
             int quantity,
-            int canceledQuantity) {}
+            int canceledQuantity,
+            Long broadcastId,
+            String broadcastTitle,
+            String hostNickname) {}
 
     private final JdbcClient jdbc;
 
@@ -82,10 +75,14 @@ class MyOrderQuery {
                         .sql(
                                 """
                                 SELECT i.order_id, i.id, p.id AS product_id, i.product_name AS name,
-                                       p.image_url, i.unit_price, i.quantity, i.canceled_quantity
+                                       p.image_url, i.unit_price, i.quantity, i.canceled_quantity,
+                                       b.id AS broadcast_id, b.title AS broadcast_title,
+                                       host.nickname AS host_nickname
                                 FROM order_items i
                                 JOIN product_options o ON o.id = i.option_id
                                 JOIN products p ON p.id = o.product_id
+                                LEFT JOIN broadcasts b ON b.id = i.broadcast_id
+                                LEFT JOIN members host ON host.id = b.host_id
                                 WHERE i.order_id IN (:orders)
                                 ORDER BY i.id
                                 """)
@@ -106,7 +103,8 @@ class MyOrderQuery {
                                                                 row.imageUrl(),
                                                                 row.unitPrice(),
                                                                 row.quantity(),
-                                                                row.canceledQuantity()),
+                                                                row.canceledQuantity(),
+                                                                broadcastOf(row)),
                                                 Collectors.toList())));
         return orders.stream()
                 .map(row ->
@@ -116,14 +114,14 @@ class MyOrderQuery {
                                 row.canceledAt(),
                                 row.totalAmount(),
                                 canceledAmount(items.get(row.id())),
-                                row.broadcastId() == null
-                                        ? null
-                                        : new Broadcast(
-                                                row.broadcastId(),
-                                                row.broadcastTitle(),
-                                                row.hostNickname()),
                                 items.get(row.id())))
                 .toList();
+    }
+
+    private static Broadcast broadcastOf(ItemRow row) {
+        return row.broadcastId() == null
+                ? null
+                : new Broadcast(row.broadcastId(), row.broadcastTitle(), row.hostNickname());
     }
 
     /** 산 금액을 넘지 않으니 주문의 합계처럼 {@code int}에 들어간다. */

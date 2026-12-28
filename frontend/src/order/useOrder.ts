@@ -112,8 +112,7 @@ export function useOrder(
     ...ORDER,
     mutationFn: ({ buyerId, requestId, optionId, price }: ToSend) =>
       placeOrder(buyerId, requestId, {
-        broadcastId,
-        items: [{ optionId, quantity: 1, unitPrice: price }],
+        items: [{ optionId, broadcastId, quantity: 1, unitPrice: price }],
       }),
     // 기본값은 인터넷이 끊기면 실패를 알리지 않고 이어질 때까지 기다린다.
     networkMode: "always",

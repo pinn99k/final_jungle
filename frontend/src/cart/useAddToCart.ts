@@ -22,7 +22,7 @@ export function useAddToCart() {
       onAdded?: () => void,
     ) => {
       mutate(
-        { send: () => addToCart({ ...item, quantity: 1 }) },
+        { send: (token) => addToCart({ ...item, quantity: 1 }, token) },
         {
           onSuccess: ({ items }) => {
             const added = items.find(

@@ -411,8 +411,8 @@ class OrderTest {
     private Map<String, Object> saved(Answer answer) {
         return jdbc.sql(
                         """
-                        SELECT o.broadcast_id, o.offset_ms, i.product_name, i.unit_price
-                        FROM orders o JOIN order_items i ON i.order_id = o.id WHERE o.id = :id
+                        SELECT broadcast_id, offset_ms, product_name, unit_price
+                        FROM order_items WHERE order_id = :id
                         """)
                 .param("id", answer.data().path("orderId").asLong())
                 .query()
@@ -420,10 +420,9 @@ class OrderTest {
     }
 
     private static Map<String, Object> buy(Long broadcastId, Product product, int quantity) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("broadcastId", broadcastId);
-        body.put("items", List.of(item(product, quantity)));
-        return body;
+        Map<String, Object> item = new HashMap<>(item(product, quantity));
+        item.put("broadcastId", broadcastId);
+        return Map.of("items", List.of(item));
     }
 
     private static Map<String, Object> item(Product product, int quantity) {

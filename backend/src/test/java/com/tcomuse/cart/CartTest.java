@@ -216,6 +216,40 @@ class CartTest {
     }
 
     @Test
+    @DisplayName("T-205-22 방송 둘과 상품 화면에서 담은 것을 한 번에 주문하고, 상품마다 산 방송이 남는다")
+    void fromSeveralBroadcasts() {
+        Product padding = fixtures.product(90_000, 5);
+        Product knit = fixtures.product(39_000, 5);
+        Product coat = fixtures.product(120_000, 5);
+        Broadcast one = fixtures.liveBroadcast(Instant.now(), padding);
+        Broadcast two = fixtures.liveBroadcast(Instant.now(), knit);
+        add(buyer, padding, one.getId(), 1);
+        add(buyer, knit, two.getId(), 1);
+        add(buyer, coat, null, 1);
+        List<Object> items = new ArrayList<>();
+        items.addAll((List<?>) order(one.getId(), item(padding, 1)).get("items"));
+        items.addAll((List<?>) order(two.getId(), item(knit, 1)).get("items"));
+        items.addAll((List<?>) order(null, item(coat, 1)).get("items"));
+        Map<String, Object> body = Map.of("fromCart", true, "items", items);
+
+        end(two, Duration.ofMinutes(6));
+        assertThat(buyer.order(UUID.randomUUID(), body).errorCode()).isEqualTo("INVALID_STATE");
+        assertThat(items(buyer.get("/api/cart"))).hasSize(3);
+        assertThat(fixtures.stock(padding)).isEqualTo(5);
+
+        end(two, Duration.ofMinutes(4));
+        Answer ordered = buyer.order(UUID.randomUUID(), body);
+
+        assertThat(ordered.data().path("totalAmount").asInt()).isEqualTo(249_000);
+        assertThat(items(buyer.get("/api/cart"))).isEmpty();
+        JsonNode mine = buyer.get("/api/orders").data().path("orders");
+        assertThat(mine).hasSize(1);
+        assertThat(mine.at("/0/items/0/broadcast/id").asLong()).isEqualTo(one.getId());
+        assertThat(mine.at("/0/items/1/broadcast/id").asLong()).isEqualTo(two.getId());
+        assertThat(mine.at("/0/items/2/broadcast").isNull()).isTrue();
+    }
+
+    @Test
     @DisplayName("T-205-15 하나라도 품절이면 아무것도 사지지 않고 장바구니도 그대로다")
     void soldOut() {
         Product padding = fixtures.product(90_000, 5);
@@ -342,15 +376,17 @@ class CartTest {
 
     @SafeVarargs
     private static Map<String, Object> order(Long broadcastId, Map<String, Object>... items) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("broadcastId", broadcastId);
-        body.put("fromCart", true);
-        body.put("items", List.of(items));
-        return body;
+        for (Map<String, Object> item : items) {
+            item.put("broadcastId", broadcastId);
+        }
+        return Map.of("fromCart", true, "items", List.of(items));
     }
 
     private static Map<String, Object> item(Product product, int quantity) {
-        return Map.of(
-                "optionId", product.optionId(), "quantity", quantity, "unitPrice", product.price());
+        Map<String, Object> item = new HashMap<>();
+        item.put("optionId", product.optionId());
+        item.put("quantity", quantity);
+        item.put("unitPrice", product.price());
+        return item;
     }
 }

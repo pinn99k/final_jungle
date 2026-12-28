@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import type { ApiError } from "../api/client";
+import { useMember } from "../auth/member";
 import { useFromHere } from "../auth/useFromHere";
 import { BAR_ACTION, Bar } from "../ui/Bar";
 import type { useAddToCart } from "./useAddToCart";
@@ -14,6 +15,7 @@ type Props = {
 export function AddedBar({ added, newTab = false }: Props) {
   const { name, quantity, error } = added;
   const fromHere = useFromHere();
+  const isBuyer = useMember()?.role === "BUYER";
   if (!error && quantity === undefined) return null;
 
   if (error?.code === "UNAUTHORIZED") {
@@ -43,15 +45,19 @@ export function AddedBar({ added, newTab = false }: Props) {
         )
       }
     >
-      {error ? failure(error) : `장바구니에 담았어요 · ${name} ${quantity}개`}
+      {error
+        ? failure(error, isBuyer)
+        : `장바구니에 담았어요 · ${name} ${quantity}개`}
     </Bar>
   );
 }
 
-function failure({ code }: ApiError) {
+function failure({ code }: ApiError, isBuyer: boolean) {
   switch (code) {
     case "FORBIDDEN":
-      return "소비자 계정으로만 담을 수 있어요";
+      return isBuyer
+        ? "다른 탭에서 계정이 바뀌어 담지 않았어요. 화면을 새로 고쳐 주세요"
+        : "소비자 계정으로만 담을 수 있어요";
     case "CART_FULL":
       return "20가지까지 담을 수 있어요. 몇 개 빼고 다시 담아 주세요";
     case "NOT_FOUND":
