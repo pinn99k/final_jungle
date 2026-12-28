@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { GestureControls } from "./GestureControls";
 
 type Props = {
+  monitoring?: boolean;
   title: string;
   status: ReactNode;
   /** 방송을 켜고 끄는 버튼 자리. */
@@ -28,6 +29,7 @@ export const STAGE_GRID =
  * 급하게 누르므로, 누를 것이 움직이면 잘못 누른다.
  */
 export function Stage({
+  monitoring = false,
   title,
   status,
   power,
@@ -36,13 +38,16 @@ export function Stage({
   controls,
 }: Props) {
   return (
-    <section aria-label="방송 켜기" className="contents">
+    <section
+      aria-label={monitoring ? "방송 진행 확인" : "방송 켜기"}
+      className="contents"
+    >
       <div className="flex h-16 items-center gap-3 px-4 wide:col-start-1">
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-title-16 font-bold">{title}</h1>
           <p className="truncate text-caption-13 text-dark-muted">{status}</p>
         </div>
-        <GestureControls className="narrow:hidden" />
+        {!monitoring && <GestureControls className="narrow:hidden" />}
         {power}
       </div>
       <div className="relative col-start-1 row-start-2 h-(--camera) bg-black">

@@ -25,6 +25,7 @@ class BroadcastController {
     private final BookingService bookingService;
     private final BroadcastReportService reports;
     private final BroadcastComparisonService comparisons;
+    private final LiveMetricsService liveMetrics;
     private final ViewingService viewing;
 
     BroadcastController(
@@ -34,6 +35,7 @@ class BroadcastController {
             BookingService bookingService,
             BroadcastReportService reports,
             BroadcastComparisonService comparisons,
+            LiveMetricsService liveMetrics,
             ViewingService viewing) {
         this.service = service;
         this.hostService = hostService;
@@ -41,6 +43,7 @@ class BroadcastController {
         this.bookingService = bookingService;
         this.reports = reports;
         this.comparisons = comparisons;
+        this.liveMetrics = liveMetrics;
         this.viewing = viewing;
     }
 
@@ -113,6 +116,11 @@ class BroadcastController {
     @GetMapping("/comparison")
     ApiResponse<BroadcastComparisonService.Comparison> compare(CurrentMember me) {
         return ApiResponse.ok(comparisons.get(me));
+    }
+
+    @GetMapping("/{id}/live-metrics")
+    ApiResponse<LiveMetricsService.Metrics> metrics(@PathVariable long id, CurrentMember me) {
+        return ApiResponse.ok(liveMetrics.get(id, me));
     }
 
     @GetMapping("/{id}/report")
