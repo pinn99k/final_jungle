@@ -114,6 +114,7 @@ class ProductUploadTest {
         for (Role role : List.of(Role.BUYER, Role.SHOWHOST, Role.ADMIN)) {
             Browser other = Browser.as(port, fixtures.member(role));
             assertThat(upload(other, product(), PHOTO).status()).as("%s", role).isEqualTo(403);
+            assertThat(other.get("/api/products/form").status()).as("%s", role).isEqualTo(403);
         }
         assertThat(upload(Browser.visit(port), product(), PHOTO).status()).isEqualTo(401);
     }
