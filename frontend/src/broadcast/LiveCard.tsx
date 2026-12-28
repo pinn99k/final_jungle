@@ -1,4 +1,3 @@
-import type { MouseEvent } from "react";
 import { Link } from "react-router";
 import type { LiveBroadcast } from "../api/broadcasts";
 import { Badges } from "../ui/Badges";
@@ -6,18 +5,12 @@ import { won } from "../ui/format";
 import { FOCUS } from "../ui/parts";
 import { tileOf } from "./tile";
 
-type Props = {
-  broadcast: LiveBroadcast;
-  onClick?: (event: MouseEvent) => void;
-};
-
 /** 여러 방송을 늘어놓을 때의 방송 하나. 정사각인 상품 카드와 모양으로 구별되게 영상처럼 가로로 길다. */
-export function LiveCard({ broadcast, onClick }: Props) {
+export function LiveCard({ broadcast }: { broadcast: LiveBroadcast }) {
   const { id, title, hostNickname, product, categories } = broadcast;
   return (
     <Link
       to={`/broadcasts/${id}`}
-      onClick={onClick}
       className={`group block rounded-lg ${FOCUS}`}
     >
       <span

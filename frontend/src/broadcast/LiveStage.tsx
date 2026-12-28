@@ -1,12 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  type MouseEvent,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import type { LiveBroadcast } from "../api/broadcasts";
 import { broadcastQuery } from "../api/queries";
@@ -33,28 +26,19 @@ export const ROW =
 /** 큰 방송 옆에 놓는 수. */
 const BESIDE = 2;
 
-type Big = {
-  broadcast: LiveBroadcast;
-  /** 목록에서 눌러 고른 것인가. 처음부터 떠 있던 것이면 false. */
-  picked: boolean;
-};
-
-/** 하나를 크게, 둘을 그 옆에, 나머지를 아래 한 줄에 놓는다. 컴퓨터에서는 누른 방송이 큰 자리로 온다. */
+/** 하나를 크게, 둘을 그 옆에, 나머지를 아래 한 줄에 놓는다. 어느 것이든 누르면 그 방송에 들어간다. */
 export function LiveStage({
   broadcasts,
   outdated,
   still,
 }: {
   broadcasts: LiveBroadcast[];
-  /** 영상을 틀지 않는다. 누르면 큰 자리에 띄우지 않고 바로 들어간다. */
+  /** 영상을 틀지 않는다. */
   still: boolean;
   /** 새로 읽지 못해 이미 끝난 방송이 있을 수 있다. */
   outdated: boolean;
 }) {
-  const [big, setBig] = useState<Big>({
-    broadcast: broadcasts[0],
-    picked: false,
-  });
+  const [bigId, setBigId] = useState(broadcasts[0].id);
   const isWide = useIsWide();
   // 창 너비가 바뀌거나 자리를 옮겨 영상이 다시 나와도 30초를 처음부터 세지 않는다.
   const [timesLeft] = useState(() => new Map<number, TimeLeft>());
@@ -63,26 +47,12 @@ export function LiveStage({
     timesLeft.set(id, timeLeft);
     return timeLeft;
   };
-  const live = broadcasts.find(({ id }) => id === big.broadcast.id);
-  // 보는 사이에 새 방송이 켜져도 큰 방송은 끝날 때까지 바꾸지 않는다. 직접 고른 것은 끝나도 두고 끝났다고 알린다.
-  if (!live && !big.picked) {
-    setBig({ broadcast: broadcasts[0], picked: false });
-  }
-  const others = broadcasts.filter(({ id }) => id !== live?.id);
+  // 보는 사이에 새 방송이 켜져도 큰 방송은 끝날 때까지 바꾸지 않는다.
+  const big = broadcasts.find(({ id }) => id === bigId) ?? broadcasts[0];
+  if (big.id !== bigId) setBigId(big.id);
+  const others = broadcasts.filter(({ id }) => id !== big.id);
   const beside = others.slice(0, BESIDE);
   const rest = others.slice(BESIDE);
-
-  /** 컴퓨터에서는 큰 자리에 띄우고, 큰 자리를 누르면 들어간다. 휴대폰에서는 바로 들어간다. */
-  const pick = (event: MouseEvent, broadcast: LiveBroadcast) => {
-    const newTab = event.ctrlKey || event.metaKey || event.shiftKey;
-    if (newTab || !isWide || still) return;
-    event.preventDefault();
-    // 보겠다고 고른 방송은 처음부터 튼다.
-    timesLeft.set(broadcast.id, newTimeLeft());
-    setBig({ broadcast, picked: true });
-    // 아래 줄에서 골랐을 때 큰 자리가 화면 밖에 있을 수 있다.
-    scrollTo({ top: 0 });
-  };
 
   return (
     <>
@@ -93,12 +63,10 @@ export function LiveStage({
       )}
       <div className={WALL}>
         <BigTile
-          key={big.broadcast.id}
-          broadcast={live ?? big.broadcast}
-          ended={!live}
-          picked={big.picked}
-          playing={!still && live !== undefined}
-          timeLeft={timeLeftOf(big.broadcast.id)}
+          key={big.id}
+          broadcast={big}
+          playing={!still}
+          timeLeft={timeLeftOf(big.id)}
           beside={beside.length}
         />
         {beside.map((broadcast) => (
@@ -108,7 +76,6 @@ export function LiveStage({
             playing={!still && isWide}
             timeLeft={timeLeftOf(broadcast.id)}
             tall={beside.length === 1}
-            onClick={(event) => pick(event, broadcast)}
           />
         ))}
       </div>
@@ -121,10 +88,7 @@ export function LiveStage({
           <ul className={`-mx-4 -my-1 px-4 py-1 lg:-mx-1 lg:px-1 ${ROW}`}>
             {rest.map((broadcast) => (
               <li key={broadcast.id}>
-                <LiveCard
-                  broadcast={broadcast}
-                  onClick={(event) => pick(event, broadcast)}
-                />
+                <LiveCard broadcast={broadcast} />
               </li>
             ))}
           </ul>
@@ -147,31 +111,23 @@ function useIsWide() {
 
 function BigTile({
   broadcast,
-  ended,
-  picked,
   playing,
   timeLeft,
   beside,
 }: {
   broadcast: LiveBroadcast;
-  /** 골라서 보던 방송이 끝났다. 말없이 다른 방송으로 바꾸면 고른 것이 사라진 까닭을 모른다. */
-  ended: boolean;
-  picked: boolean;
   playing: boolean;
   timeLeft: TimeLeft;
   /** 옆에 놓인 방송의 수. */
   beside: number;
 }) {
-  const link = useRef<HTMLAnchorElement>(null);
-  // 누른 카드는 목록에서 사라진다. 키보드로 고른 사람이 자리를 잃지 않고 Enter로 바로 들어가게 한다.
-  useEffect(() => {
-    if (picked) link.current?.focus({ preventScroll: true });
-  }, [picked]);
   const alone = beside === 0;
   const { id, title, hostNickname, product } = broadcast;
-  const className = `group flex flex-col overflow-hidden rounded-xl text-gray-900 max-lg:col-span-2 ${alone ? "lg:col-span-2 lg:flex-row" : "lg:row-span-2"} ${tileOf(id)}`;
-  const inside = (
-    <>
+  return (
+    <Link
+      to={`/broadcasts/${id}`}
+      className={`group flex flex-col overflow-hidden rounded-xl text-gray-900 max-lg:col-span-2 ${alone ? "lg:col-span-2 lg:flex-row" : "lg:row-span-2"} ${tileOf(id)} ${FOCUS}`}
+    >
       <Screen
         broadcast={broadcast}
         playing={playing}
@@ -184,16 +140,7 @@ function BigTile({
               : "lg:aspect-auto lg:min-h-0 lg:flex-1"
         }
       >
-        {ended ? (
-          <span
-            role="status"
-            className="rounded-sm bg-gray-900 px-2 text-caption-12 leading-6 font-bold text-white"
-          >
-            방송이 끝났어요
-          </span>
-        ) : (
-          <Badges onAir />
-        )}
+        <Badges onAir />
       </Screen>
       <span
         className={`flex justify-between gap-4 p-4 wrap-anywhere max-sm:flex-col sm:items-end lg:px-6 lg:py-5 ${alone ? "lg:w-1/3 lg:flex-col lg:items-stretch" : ""}`}
@@ -214,22 +161,10 @@ function BigTile({
           </span>
         </span>
         {/* 타일 전체가 링크다. 누를 수 있다는 것을 알리는 모양일 뿐이다. */}
-        <span
-          className={`flex min-h-12 shrink-0 items-center justify-center text-body-15 ${ended ? "" : "rounded-lg bg-gray-900 px-5 font-bold text-white transition-colors group-hover:bg-gray-900/85"}`}
-        >
-          {ended ? "다른 방송을 골라 보세요" : "방송 들어가기"}
+        <span className="flex min-h-12 shrink-0 items-center justify-center rounded-lg bg-gray-900 px-5 text-body-15 font-bold text-white transition-colors group-hover:bg-gray-900/85">
+          방송 들어가기
         </span>
       </span>
-    </>
-  );
-  if (ended) return <div className={className}>{inside}</div>;
-  return (
-    <Link
-      ref={link}
-      to={`/broadcasts/${id}`}
-      className={`${className} ${FOCUS}`}
-    >
-      {inside}
     </Link>
   );
 }
@@ -239,20 +174,17 @@ function SmallTile({
   playing,
   timeLeft,
   tall,
-  onClick,
 }: {
   broadcast: LiveBroadcast;
   playing: boolean;
   timeLeft: TimeLeft;
   /** 혼자 옆자리를 다 쓴다. */
   tall: boolean;
-  onClick: (event: MouseEvent) => void;
 }) {
   const { id, title, hostNickname, product } = broadcast;
   return (
     <Link
       to={`/broadcasts/${id}`}
-      onClick={onClick}
       className={`group flex min-w-0 flex-col overflow-hidden rounded-xl text-gray-900 ${tall ? "max-lg:col-span-2 lg:row-span-2" : ""} ${tileOf(id)} ${FOCUS}`}
     >
       <Screen
