@@ -67,8 +67,23 @@ class BroadcastReportTest {
         Answer answer = Browser.as(port, companyId).get(report);
         assertThat(answer.status()).isEqualTo(200);
         JsonNode data = answer.data();
-        assertThat(data.size()).isEqualTo(6);
+        assertThat(data.properties())
+                .extracting(java.util.Map.Entry::getKey)
+                .containsExactlyInAnyOrder(
+                        "visitorCount",
+                        "peak",
+                        "trend",
+                        "averageWatchMs",
+                        "durationMs",
+                        "chatCount",
+                        "products",
+                        "orderCount",
+                        "salesAmount",
+                        "endReason",
+                        "timeline");
         assertThat(data.path("peak").isNull()).isTrue();
+        assertThat(data.path("trend")).isEmpty();
+        assertThat(data.path("averageWatchMs").isNull()).isTrue();
         assertThat(data.path("timeline")).hasSize(6);
         assertThat(data.path("visitorCount").asLong()).isEqualTo(2);
         assertThat(data.path("orderCount").asLong()).isEqualTo(2);
@@ -126,7 +141,7 @@ class BroadcastReportTest {
     }
 
     @Test
-    @DisplayName("T-94 상품과 입장, 욕설 채팅 차단, 구매, 종료를 방송 시각 순으로 합친다")
+    @DisplayName("T-94 T-280 상품과 입장, 욕설 채팅 차단, 구매, 종료를 방송 시각 순으로 합친다")
     void mergesRecordsInBroadcastTime() throws Exception {
         var first = fixtures.product(companyId, 1000, 1);
         var second = fixtures.product(companyId, 2000, 1);
@@ -167,6 +182,13 @@ class BroadcastReportTest {
         assertThat(data.path("orderCount").asLong()).isOne();
         assertThat(data.path("salesAmount").asLong()).isEqualTo(3000);
         assertThat(data.path("endReason").asText()).isEqualTo("PROFANITY");
+        assertThat(data.path("products")).hasSize(2);
+        assertThat(data.at("/products/0/introducedMs").asLong()).isEqualTo(19000);
+        assertThat(data.at("/products/1/introducedMs").isNull()).isTrue();
+        assertThat(data.at("/products/0/orderCount").asInt()).isOne();
+        assertThat(data.at("/products/1/orderCount").asInt()).isOne();
+        assertThat(data.at("/products/0/salesAmount").asLong()).isEqualTo(1000);
+        assertThat(data.at("/products/1/salesAmount").asLong()).isEqualTo(2000);
         assertThat(data.path("timeline"))
                 .isEqualTo(
                         new ObjectMapper()
@@ -201,7 +223,42 @@ class BroadcastReportTest {
     }
 
     @Test
-    @DisplayName("T-142 겹치는 탭과 재입장은 한 명으로 세고 첫 최고 시각을 남긴다")
+    @DisplayName("T-280 반복 소개는 합치고 설명을 멈춘 시간과 다른 방송의 채팅은 제외한다")
+    void productSegmentsAndChats() {
+        var first = fixtures.product(companyId, 1000, 1);
+        var second = fixtures.product(companyId, 2000, 1);
+        Instant start = Instant.ofEpochMilli(System.currentTimeMillis() - 60_000);
+        Broadcast live = fixtures.liveBroadcast(start, first, second);
+        events.productChanged(live, first.id(), start);
+        events.productCleared(live, start.plusSeconds(2));
+        events.productChanged(live, second.id(), start.plusSeconds(4));
+        events.productChanged(live, first.id(), start.plusSeconds(7));
+        for (long broadcast : new long[] {live.getId(), fixtures.liveBroadcast(start).getId()}) {
+            jdbc.sql(
+                            """
+                            INSERT INTO chat_messages(broadcast_id, member_id, client_id, body, sent_at, offset_ms)
+                            VALUES (:id, :member, :client, '안녕하세요', :sent, 0)
+                            """)
+                    .param("id", broadcast)
+                    .param("member", companyId)
+                    .param("client", UUID.randomUUID())
+                    .param("sent", java.sql.Timestamp.from(start))
+                    .update();
+        }
+        live.end(EndReason.HOST, start.plusSeconds(10));
+        broadcasts.save(live);
+        JsonNode data =
+                Browser.as(port, live.getHostId())
+                        .get("/api/broadcasts/" + live.getId() + "/report")
+                        .data();
+        assertThat(data.path("chatCount").asInt()).isOne();
+        assertThat(data.at("/products/0/introducedMs").asLong()).isEqualTo(5000);
+        assertThat(data.at("/products/1/introducedMs").asLong()).isEqualTo(3000);
+        assertThat(data.at("/products/0/orderCount").asInt()).isZero();
+    }
+
+    @Test
+    @DisplayName("T-142 T-280 겹치는 탭과 재입장은 한 명으로 세고 첫 최고 시각을 남긴다")
     void firstPeak() {
         Instant start =
                 Instant.now().minusSeconds(90).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
@@ -222,6 +279,14 @@ class BroadcastReportTest {
         assertThat(data.path("visitorCount").asInt()).isEqualTo(3);
         assertThat(data.at("/peak/count").asInt()).isEqualTo(2);
         assertThat(data.at("/peak/offsetMs").asLong()).isEqualTo(3000);
+        assertThat(data.path("durationMs").asLong()).isEqualTo(30000);
+        assertThat(data.path("averageWatchMs").asLong()).isEqualTo(49000 / 3);
+        assertThat(data.path("trend"))
+                .extracting(n -> n.path("count").asInt())
+                .containsExactly(1, 2, 1, 2, 1, 0);
+        assertThat(data.path("trend"))
+                .extracting(n -> n.path("offsetMs").asLong())
+                .containsExactly(0L, 3000L, 20000L, 21000L, 25000L, 28000L);
         assertThat(data.path("peak").size()).isEqualTo(2);
         assertThat(data.toString()).doesNotContain(a.toString(), b.toString(), c.toString());
     }
