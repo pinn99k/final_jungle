@@ -633,6 +633,12 @@ class SearchTest {
         assertThat(ids(search("손목시계"))).contains(watch.id()).doesNotContain(clock.id());
         assertThat(ids(search("욕실 세제"))).doesNotContain(washing.id());
         assertThat(search("반려견 샴푸").at("/products/0/id").asLong()).isEqualTo(dogShampoo.id());
+
+        // DetailSearchTest가 시계를 모두 세므로, 시험이 도는 순서가 바뀌어도 섞이지 않게 치운다.
+        jdbc.sql("DELETE FROM product_options WHERE product_id = :id")
+                .param("id", watch.id())
+                .update();
+        jdbc.sql("DELETE FROM products WHERE id = :id").param("id", watch.id()).update();
     }
 
     @Test
@@ -644,6 +650,20 @@ class SearchTest {
 
         assertThat(ids(found)).containsExactly(litterBox.id());
         assertThat(found.path("match").asText()).isEqualTo("SIMILAR");
+    }
+
+    @Test
+    @DisplayName("T-213-7 쓰임새로 풀어 쓰면 '옷'만 알아듣고 다른 옷 방송을 틀지 않는다")
+    void findsDescribedKind() {
+        Product pajamas = fixtures.searchable("잠옷", null, 1_000, 1);
+        fixtures.liveBroadcast(Instant.now(), pajamas);
+        // 나중에 시작한 방송이 앞에 오니, '옷'만 알아들으면 후드티가 나온다.
+        fixtures.liveBroadcast(Instant.now(), fixtures.searchable("후드티", null, 1_000, 1));
+
+        JsonNode found = search("잠잘 때 입는 옷");
+
+        assertThat(found.at("/live/product/id").asLong()).isEqualTo(pajamas.id());
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
     }
 
     @Test

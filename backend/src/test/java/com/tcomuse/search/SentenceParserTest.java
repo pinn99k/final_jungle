@@ -46,6 +46,44 @@ class SentenceParserTest {
     }
 
     @ParameterizedTest(name = "{0}")
+    @DisplayName("T-213-7 쓰임새로 풀어 쓴 말을 그 종류로 알아듣는다")
+    @CsvSource({
+        "잠잘 때 입는 옷, 잠옷",
+        "수영할 때 입는 옷, 수영복",
+        "운동할 때 입는 바지, 트레이닝복",
+        "신생아가 입는 옷, 아기옷",
+        "강아지가 입는 옷, 반려동물옷",
+        "등산할 때 신는 신발, 등산화",
+        "운동할 때 신는 신발, 운동화",
+        "비 올 때 신는 신발, 장화",
+        "집에서 신는 신발, 슬리퍼",
+        "비 올 때 쓰는 거, 우산",
+        "목에 두르는 거, 목도리",
+        "햇빛 막아주는 크림, 선크림",
+        "설거지할 때 쓰는 세제, 주방세제",
+        "빨래할 때 쓰는 세제, 세탁세제",
+        "반찬 담는 통, 밀폐용기",
+        "커피 내리는 기계, 커피머신",
+        "빵 굽는 기계, 토스터",
+        "밥 짓는 기계, 밥솥",
+        "빨래 말리는 기계, 건조기",
+        "머리 말리는 기계, 드라이기",
+        "수염 깎는 기계, 면도기",
+        "몸무게 재는 거, 체중계",
+        "혈압 재는 기계, 혈압계",
+        "열 재는 거, 체온계",
+        "캠핑할 때 앉는 의자, 캠핑의자",
+        "벽에 거는 시계, 인테리어시계",
+        "모기 잡는 기계, 모기퇴치기"
+    })
+    void understandsDescription(String sentence, String kind) {
+        Understood read = read(sentence);
+
+        assertThat(names(read.kinds())).containsExactly(kind);
+        assertThat(read.unknown()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
     @DisplayName("T-65 다른 말의 일부를 그 상품으로 알아듣지 않는다")
     @CsvSource({"니트릴장갑, 고무장갑", "구두약, 구두약", "블랙박스, 블랙박스", "휴지, 휴지", "만두, 만두", "가방끈, ''", "컵홀더, ''"})
     void doesNotCutWords(String sentence, String kind) {
