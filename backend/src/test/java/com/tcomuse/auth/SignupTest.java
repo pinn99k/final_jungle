@@ -145,6 +145,35 @@ class SignupTest {
         verify(members, times(1)).insertIfNew(any(), any(), any(), any(), any());
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "운영자\u200B",
+                "운영\u2060자",
+                "운영자\u00A0",
+                "운영자\u3164",
+                "\u3164",
+                "\u202E운영자",
+                "운영\u0000자",
+                // 자음과 모음을 나눠 적은 '운영자'
+                "\u110B\u116E\u11AB\u110B\u1167\u11BC\u110C\u1161",
+                "포근  상점",
+                "ㅋㅋ",
+                "손님😀",
+            })
+    @DisplayName("T-264-8 남과 똑같이 보일 수 있는 글자나 겹친 빈칸이 든 닉네임으로는 가입할 수 없다")
+    void rejectsLookalikeNickname(String lookalike) {
+        assertRejected(signup(Browser.visit(port), email, PASSWORD, lookalike));
+    }
+
+    @Test
+    @DisplayName("T-264-8 완성된 한글, 영문, 숫자, 기호 _ . -와 한 칸짜리 빈칸은 쓸 수 있다")
+    void acceptsPlainNickname() {
+        String plain = "가힣 Az_0.9 " + nickname.substring(0, 11);
+
+        assertThat(signup(Browser.visit(port), email, PASSWORD, plain).status()).isEqualTo(201);
+    }
+
     private void assertOnlyOneSignsUp(IntFunction<Object> form) throws Exception {
         int people = 8;
         CyclicBarrier everyone = new CyclicBarrier(people);
@@ -191,12 +220,11 @@ class SignupTest {
     }
 
     @Test
-    @DisplayName("T-264-4 비밀번호는 72바이트까지, 이메일은 254자까지고 닉네임에 제어 문자를 넣을 수 없다")
+    @DisplayName("T-264-4 비밀번호는 72바이트까지, 이메일은 254자까지다")
     void limits() {
         Browser browser = Browser.visit(port);
         assertRejected(signup(browser, email, "가".repeat(25), nickname));
         assertRejected(signup(browser, "a".repeat(243) + "@example.com", PASSWORD, nickname));
-        assertRejected(signup(browser, email, PASSWORD, "지\u0000민"));
 
         assertThat(signup(browser, email, "가".repeat(24), nickname).status()).isEqualTo(201);
         Browser.login(port, email, "가".repeat(24));

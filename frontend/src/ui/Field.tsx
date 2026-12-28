@@ -93,6 +93,8 @@ function howToFix(control: Control) {
     return "이메일 주소를 다시 확인해 주세요. 예: name@example.com";
   }
   if (control instanceof HTMLInputElement) {
+    // 어떤 모양이어야 하는지는 칸마다 달라 칸의 title에 적는다.
+    if (validity.patternMismatch) return control.title;
     if (validity.tooShort) {
       return `${control.minLength}자 이상 적어 주세요.`;
     }

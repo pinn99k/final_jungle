@@ -90,13 +90,15 @@ export function SignupPage() {
         </Field>
         <Field
           label="닉네임"
-          hint="채팅에 보이는 이름이에요. 30자까지 적을 수 있어요."
+          hint="채팅에 보여요. 한글, 영문, 숫자로 30자까지 적어 주세요."
         >
           <input
             name="nickname"
             autoComplete="nickname"
             required
             maxLength={30}
+            pattern=" *[가-힣A-Za-z0-9_.\-]+( [가-힣A-Za-z0-9_.\-]+)* *"
+            title="완성된 한글, 영문, 숫자, _ . - 로 적고 빈칸은 한 칸씩만 넣어 주세요."
             value={nickname}
             onChange={(event) => setNickname(event.target.value)}
             className={INPUT}
