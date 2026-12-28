@@ -190,6 +190,19 @@ public class SearchVocabulary {
                 .list();
     }
 
+    /** 권해도 되는 태그의 이름. 뜻이 같은 말이 켜져 있어도 이름을 껐으면 뺀다. */
+    public Set<String> tagNames() {
+        return Set.copyOf(
+                jdbc.sql(
+                                """
+                                SELECT word FROM search_words
+                                WHERE meaning = 'TAG' AND word = value AND (enabled OR word = :split)
+                                """)
+                        .param("split", SPLIT_IN_SENTENCE)
+                        .query(String.class)
+                        .list());
+    }
+
     /** 켜 둔 말 모두. 긴 글을 여러 번 나눠 읽을 때 한 번만 가져오려고 쓴다. */
     List<Word> all() {
         return jdbc.sql(
@@ -322,6 +335,40 @@ public class SearchVocabulary {
                     }
                 });
         return words;
+    }
+
+    /** 이 색들을 뜻하는 말. "회색"의 "차콜"이다. 옵션에 적힌 색은 기업이 쓴 그대로라 이 말들로 견준다. */
+    List<String> colorWords(Collection<String> colors) {
+        if (colors.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql(
+                        """
+                        SELECT word FROM search_words
+                        WHERE meaning = 'COLOR' AND value IN (:colors) AND enabled
+                        UNION
+                        -- 기업은 "크림색"을 "크림"이라고도 적는다.
+                        SELECT regexp_replace(word, '색$', '') FROM search_words
+                        WHERE meaning = 'COLOR' AND value IN (:colors) AND enabled AND length(word) > 2
+                        """)
+                .param("colors", colors)
+                .query(String.class)
+                .list();
+    }
+
+    /** 이 종류의 상품이 하나라도 이 크기로 나눠 파는지. */
+    boolean hasSize(Collection<Long> kinds, Collection<String> sizes) {
+        return jdbc.sql(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1 FROM products p JOIN product_options o ON o.product_id = p.id
+                            WHERE p.kind_id IN (:kinds) AND %s IN (:sizes))
+                        """
+                                .formatted(Sizes.OF_OPTION))
+                .param("kinds", kinds)
+                .param("sizes", sizes)
+                .query(Boolean.class)
+                .single();
     }
 
     /** 사전에는 없지만 어떤 상품의 이름이나 태그에 그대로 있는 말만 남긴다. 사전에서 끈 말은 뺀다. */

@@ -1,7 +1,8 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { liveBroadcastsQuery, productsQuery } from "../api/queries";
 import type { ProductFilter } from "../api/products";
-import { Button, CARD_GRID, Notice } from "../ui/parts";
+import { MoreButton } from "../ui/MoreButton";
+import { CARD_GRID, Notice } from "../ui/parts";
 import { ToTop } from "../ui/ToTop";
 import { ProductCard } from "./ProductCard";
 
@@ -14,15 +15,8 @@ type Props = {
 
 /** 이어서 더 볼 수 있는 상품 목록. 최근에 올린 것이 앞에 온다. */
 export function ProductList({ filter, empty }: Props) {
-  const {
-    data,
-    error,
-    refetch,
-    hasNextPage,
-    fetchNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError,
-  } = useInfiniteQuery(productsQuery(filter));
+  const list = useInfiniteQuery(productsQuery(filter));
+  const { data, error, refetch } = list;
   const products = data?.pages.flatMap((page) => page.products);
   // 상품 목록은 잠시 묵혀 두므로 그사이 끝난 방송이 남아 있다. 화면이 다시 읽는 방송 목록에 맞춘다.
   const { data: live } = useQuery(liveBroadcastsQuery);
@@ -53,23 +47,7 @@ export function ProductList({ filter, empty }: Props) {
           ))}
         </ul>
       )}
-      {hasNextPage && (
-        <div className="mt-10 flex flex-col items-center gap-2">
-          <Button
-            tone="plain"
-            onClick={() => fetchNextPage()}
-            disabled={isFetchingNextPage}
-            className="min-w-36"
-          >
-            {isFetchingNextPage ? "불러오는 중" : "상품 더 보기"}
-          </Button>
-          {isFetchNextPageError && (
-            <p role="alert" className="text-body-14 text-danger">
-              상품을 더 불러오지 못했어요. 다시 눌러 주세요.
-            </p>
-          )}
-        </div>
-      )}
+      <MoreButton {...list} />
       <ToTop />
     </>
   );

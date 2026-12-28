@@ -57,7 +57,8 @@ class SearchTest {
         assertThat(ids(found)).containsExactly(both.id(), one.id(), none.id());
         assertThat(found.at("/products/0/reason").asText()).isEqualTo("가벼운, 캠핑용 검은색 텐트예요.");
         assertThat(found.at("/products/0/broadcastId").asLong()).isEqualTo(live.getId());
-        assertThat(found.at("/products/2/reason").asText()).isEqualTo("검은색 텐트예요.");
+        assertThat(found.at("/products/2/reason").asText()).isEqualTo("찾는 것과 비슷한 검은색 텐트예요.");
+        assertThat(found.at("/products/2/similar").asBoolean()).as("말한 것이 하나도 안 맞음").isTrue();
         assertThat(found.at("/products/2/broadcastId").isNull()).isTrue();
     }
 
@@ -143,8 +144,8 @@ class SearchTest {
         JsonNode found = search("침낭");
         assertThat(found.path("match").asText()).isEqualTo("EXACT");
         assertThat(found.path("live").isNull()).isTrue();
-        assertThat(ids(found)).containsExactly(soldOut.id(), thin.id());
-        assertThat(found.at("/products/0/soldOut").asBoolean()).isTrue();
+        assertThat(ids(found)).as("품절은 살 수 있는 것 뒤").containsExactly(thin.id(), soldOut.id());
+        assertThat(found.at("/products/1/soldOut").asBoolean()).isTrue();
 
         fixtures.liveBroadcast(Instant.now(), thin);
         assertThat(search("침낭").at("/live/product/id").asLong()).isEqualTo(thin.id());
@@ -423,6 +424,22 @@ class SearchTest {
         for (String sentence : List.of("친환경 밀폐용기", "유기농 밀폐용기")) {
             assertThat(search(sentence).path("match").asText()).as(sentence).isEqualTo("EXACT");
         }
+    }
+
+    @Test
+    @DisplayName("T-276-2 앞말 앞에 '무'가 붙은 태그나 이름은 그 앞말이 아니다")
+    void ignoresFrontWordInNegatedTag() {
+        Product tagged = fixtures.searchable("과자", null, 1_000, 1, "무설탕");
+        Product named = named(fixtures.searchable("과자", null, 1_000, 1), "무설탕 과자");
+        fixtures.liveBroadcast(Instant.now(), tagged);
+
+        JsonNode none = search("설탕 과자");
+        assertThat(none.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(none.path("live").isNull()).isTrue();
+        assertThat(ids(none)).contains(tagged.id(), named.id());
+
+        Product sugar = fixtures.searchable("과자", null, 1_000, 1, "설탕듬뿍");
+        assertThat(ids(search("설탕 과자"))).startsWith(sugar.id());
     }
 
     @Test

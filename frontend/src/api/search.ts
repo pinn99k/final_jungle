@@ -25,18 +25,23 @@ export type FoundLive = {
 };
 
 export type SearchResult = {
-  /** 고른 결과를 알릴 때 쓰는 이 검색의 번호. */
-  id: string;
+  /** 고른 결과를 알릴 때 쓰는 이 검색의 번호. 이어서 본 것이면 null. */
+  id: string | null;
   /** SIMILAR는 똑같은 것이 없어 비슷한 것을 준 것이다. 화면은 이것을 먼저 알린다. */
   match: "EXACT" | "SIMILAR" | "NONE";
   live: FoundLive | null;
   products: FoundProduct[];
+  /** 이어서 볼 때 그대로 돌려보내는 자리. 더 없으면 null. */
+  next: string | null;
 };
 
 export const LONGEST_SENTENCE = 100;
 
-export const searchBySentence = (sentence: string) =>
-  get<SearchResult>(`/search?${new URLSearchParams({ q: sentence })}`);
+/** after는 앞서 받은 next다. 처음 찾으면 null. */
+export const searchBySentence = (sentence: string, after: string | null) =>
+  get<SearchResult>(
+    `/search?${new URLSearchParams({ q: sentence, ...(after && { after }) })}`,
+  );
 
 /** 찾은 결과에서 들어간 방송을 남긴다. */
 export const chooseFound = (searchId: string, broadcastId: number) =>

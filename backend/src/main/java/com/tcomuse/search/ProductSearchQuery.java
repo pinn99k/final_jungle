@@ -1,7 +1,10 @@
 package com.tcomuse.search;
 
+import com.tcomuse.search.Place.Step;
 import com.tcomuse.search.Understood.Front;
 import com.tcomuse.search.Understood.TagWords;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -10,14 +13,18 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** 알아들은 것으로 상품과 방송을 찾는다. */
 @Repository
 class ProductSearchQuery {
 
-    static final int MAX_PRODUCTS = 20;
+    /** 한 번에 주는 상품 수. */
+    static final int PAGE_SIZE = 20;
 
     private final JdbcClient jdbc;
 
@@ -28,6 +35,8 @@ class ProductSearchQuery {
     /**
      * 찾은 상품.
      *
+     * @param answered 찾는 태그 가운데 기업이 상품 정보에 그렇다고 답한 것
+     * @param soldOut 손님이 색이나 크기를 말했으면 그 색과 크기가 품절인지
      * @param narrow 종류의 일부("딸기")를 찾았을 때 그것이 맞는지. 종류만 찾았으면 늘 참이다
      * @param front 앞말("노트북 가방"의 "노트북")이 이름이나 태그에 있는지. 앞말이 없으면 늘 참이다
      * @param broadcastId 이 상품을 파는 방송 중인 방송. 없으면 {@code null}이다
@@ -39,6 +48,7 @@ class ProductSearchQuery {
             int price,
             List<String> colors,
             List<String> tags,
+            Set<String> answered,
             List<String> nameWords,
             String kind,
             boolean soldOut,
@@ -46,11 +56,98 @@ class ProductSearchQuery {
             boolean front,
             Long broadcastId) {}
 
+    /**
+     * @param next 이어서 찾을 자리. 더 없으면 {@code null}이다
+     */
+    record Page(List<Hit> products, Place next) {}
+
     record LiveHit(Hit product, String title, String hostNickname, String playbackUrl) {}
 
-    /** 원하는 것이 많이 맞는 상품이 앞에 오고, 같으면 방송 중인 상품이 앞에 온다. */
-    List<Hit> findProducts(Understood wanted) {
-        Conditions conditions = new Conditions(wanted);
+    private record Placed(Hit product, Place place) {}
+
+    /**
+     * 원하는 것이 모두 맞고 살 수 있는 상품, 나머지는 많이 맞는 것부터. 같으면 방송 중인 것, 최근에 올린 것이 앞에 온다.
+     *
+     * <p>앞 단계에서 한 묶음이 차면 멈춘다. 한 번에 줄을 세우면 스무 개를 주려고 그 종류의 상품 수만 개를 모두 꺼낸다(docs/adr.md #277).
+     *
+     * <p>보는 사이에 방송이 켜지거나 꺼지고 품절되면 상품의 자리가 바뀐다. 그 상품은 다음 묶음에 또 있거나 빠질 수 있다.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    Page findProducts(Understood wanted, Place after) {
+        planEachTime();
+        // 딸기를 찾는데 딸기가 있으면 다른 과일은 빼고, 없으면 다른 과일을 비슷한 것으로 준다.
+        if (!wanted.narrow().isEmpty()) {
+            Page narrowed = findProducts(wanted, true, after);
+            if (!narrowed.products().isEmpty()) {
+                return narrowed;
+            }
+        }
+        return findProducts(wanted, false, after);
+    }
+
+    /**
+     * 같은 모양의 SQL을 열 번쯤 받으면 DB는 찾는 말을 보지 않고 정한 순서를 다시 쓴다. 그러면 흔한 말인 "방수"를 드문 말처럼 읽어 1초가 넘게 걸린다. 이
+     * 트랜잭션에서는 찾는 말을 볼 때마다 새로 정하게 한다.
+     */
+    private void planEachTime() {
+        jdbc.sql("SET LOCAL plan_cache_mode = force_custom_plan").update();
+    }
+
+    private Page findProducts(Understood wanted, boolean onlyNarrow, Place after) {
+        Conditions conditions = new Conditions(wanted, onlyNarrow);
+        List<Placed> found = new ArrayList<>();
+        for (Step step : Step.values()) {
+            if (step.compareTo(after.step()) >= 0 && found.size() <= PAGE_SIZE) {
+                Place from = step == after.step() ? after : Place.startOf(step);
+                found.addAll(find(wanted, conditions, from));
+            }
+        }
+        List<Placed> page = found.stream().limit(PAGE_SIZE).toList();
+        return new Page(
+                page.stream().map(Placed::product).toList(),
+                found.size() > PAGE_SIZE ? page.getLast().place() : null);
+    }
+
+    private List<Placed> find(Understood wanted, Conditions conditions, Place from) {
+        String found =
+                switch (from.step()) {
+                    case LIVE ->
+                            """
+                            SELECT p.id, 0 AS rank FROM live JOIN products p ON p.id = live.product_id
+                            WHERE %s AND %s AND p.id < :fromId
+                            ORDER BY p.id DESC LIMIT %d
+                            """
+                                    .formatted(
+                                            conditions.perfect, conditions.inStock, PAGE_SIZE + 1);
+                    case RECENT ->
+                            """
+                            SELECT p.id, 0 AS rank FROM products p
+                            WHERE %s AND %s AND p.id < :fromId
+                              AND NOT EXISTS (SELECT 1 FROM live WHERE live.product_id = p.id)
+                            ORDER BY p.id DESC LIMIT %d
+                            """
+                                    .formatted(
+                                            conditions.perfect, conditions.inStock, PAGE_SIZE + 1);
+                    // 맞는 정도와 재고를 한 번만 셈하려고 안에서 모두 셈하고(OFFSET 0) 밖에서 고른다.
+                    case REST ->
+                            """
+                            SELECT id, rank FROM (
+                                SELECT id, match = %d AND in_stock AS shown,
+                                       match * 4 + in_stock::int * 2 + on_air::int AS rank
+                                FROM (SELECT p.id, %s AS match, %s AS in_stock,
+                                             live.product_id IS NOT NULL AS on_air
+                                      FROM products p LEFT JOIN live ON live.product_id = p.id
+                                      WHERE %s OFFSET 0) AS counted) AS ranked
+                            WHERE NOT shown AND (rank, id) < (:fromRank, :fromId)
+                            ORDER BY rank DESC, id DESC LIMIT %d
+                            """
+                                    .formatted(
+                                            conditions.perfectMatch,
+                                            conditions.match,
+                                            conditions.inStock,
+                                            conditions.where,
+                                            PAGE_SIZE + 1);
+                };
         return jdbc.sql(
                         """
                         WITH live AS (
@@ -58,26 +155,21 @@ class ProductSearchQuery {
                             FROM broadcasts b JOIN broadcast_products bp ON bp.broadcast_id = b.id
                             WHERE b.status = 'LIVE'
                             ORDER BY bp.product_id, b.started_at DESC, b.id DESC),
-                        found AS (
-                            SELECT p.id, live.broadcast_id,
-                                   row_number() OVER (ORDER BY %s (live.broadcast_id IS NOT NULL) DESC, p.id DESC) AS place
-                            FROM products p LEFT JOIN live ON live.product_id = p.id
-                            WHERE %s
-                            ORDER BY place LIMIT %d)
-                        SELECT %s, %s AS narrow, %s AS front, found.broadcast_id
+                        found AS MATERIALIZED (%s)
+                        SELECT %s, live.broadcast_id, found.rank
                         FROM found JOIN products p ON p.id = found.id
+                        LEFT JOIN live ON live.product_id = p.id
                         LEFT JOIN product_kinds k ON k.id = p.kind_id
-                        ORDER BY found.place
+                        ORDER BY found.rank DESC, found.id DESC
                         """
-                                .formatted(
-                                        conditions.order,
-                                        conditions.where,
-                                        MAX_PRODUCTS,
-                                        PRODUCT,
-                                        conditions.narrow,
-                                        conditions.front))
+                                .formatted(found, conditions.product))
                 .params(conditions.params)
-                .query((row, number) -> hit(row))
+                .param("fromRank", from.rank())
+                .param("fromId", from.id())
+                .query((row, number) -> {
+                    Hit hit = hit(row, wanted);
+                    return new Placed(hit, new Place(from.step(), row.getInt("rank"), hit.id()));
+                })
                 .list();
     }
 
@@ -87,8 +179,10 @@ class ProductSearchQuery {
      * <p>품절된 상품으로는 부르지 않는다. "두꺼운 이불"에 얇은 이불 방송을 틀지 않게, 태그를 말했으면 하나는 맞아야 한다. 앞말("노트북 가방"의 "노트북")도
      * 맞아야 한다. 종류의 일부("딸기")를 찾으면 그것이 맞아야 한다.
      */
+    @Transactional(readOnly = true)
     Optional<LiveHit> findLive(Understood wanted) {
-        Conditions conditions = new Conditions(wanted);
+        planEachTime();
+        Conditions conditions = new Conditions(wanted, true);
         // 방송 중인 상품부터 모으지 않으면, 맞는 것이 드물 때 DB가 상품 50만 개를 처음부터 훑는다.
         return jdbc.sql(
                         """
@@ -96,16 +190,14 @@ class ProductSearchQuery {
                             SELECT b.*, bp.product_id, bp.position
                             FROM broadcasts b JOIN broadcast_products bp ON bp.broadcast_id = b.id
                             WHERE b.status = 'LIVE')
-                        SELECT %s, %s AS narrow, %s AS front, b.id AS broadcast_id, b.title, host.nickname, v.playback_url
+                        SELECT %s, b.id AS broadcast_id, b.title, host.nickname, v.playback_url
                         FROM on_air b
                         JOIN members host ON host.id = b.host_id
                         JOIN products p ON p.id = b.product_id
                         LEFT JOIN product_kinds k ON k.id = p.kind_id
                         LEFT JOIN broadcast_videos v ON v.broadcast_id = b.id
                         WHERE %s AND %s AND %s AND %s
-                          AND EXISTS (SELECT 1 FROM product_options o
-                                      WHERE o.product_id = p.id AND o.stock > 0)
-                        ORDER BY %s
+                        ORDER BY %s DESC,
                             (SELECT count(*) FROM chat_messages c
                              WHERE c.broadcast_id = b.id
                                AND c.sent_at > now() - INTERVAL '5 minutes') DESC,
@@ -113,32 +205,24 @@ class ProductSearchQuery {
                         LIMIT 1
                         """
                                 .formatted(
-                                        PRODUCT,
-                                        conditions.narrow,
-                                        conditions.front,
+                                        conditions.product,
                                         conditions.where,
                                         conditions.anyTag,
-                                        conditions.narrow,
                                         conditions.front,
-                                        conditions.order))
+                                        conditions.inStock,
+                                        conditions.match))
                 .params(conditions.params)
                 .query((row, number) ->
                         new LiveHit(
-                                hit(row),
+                                hit(row, wanted),
                                 row.getString("title"),
                                 row.getString("nickname"),
                                 row.getString("playback_url")))
                 .optional();
     }
 
-    private static final String PRODUCT =
-            """
-            p.id, p.name, p.image_url, p.price, p.colors, p.tags, p.name_words, k.name AS kind,
-            NOT EXISTS (SELECT 1 FROM product_options o
-                        WHERE o.product_id = p.id AND o.stock > 0) AS sold_out\
-            """;
-
-    private static Hit hit(java.sql.ResultSet row) throws java.sql.SQLException {
+    private static Hit hit(ResultSet row, Understood wanted) throws SQLException {
+        Boolean[] answered = (Boolean[]) row.getArray("answered").getArray();
         return new Hit(
                 row.getLong("id"),
                 row.getString("name"),
@@ -146,6 +230,10 @@ class ProductSearchQuery {
                 row.getInt("price"),
                 List.of((String[]) row.getArray("colors").getArray()),
                 List.of((String[]) row.getArray("tags").getArray()),
+                IntStream.range(0, answered.length)
+                        .filter(i -> answered[i])
+                        .mapToObj(wanted.tags()::get)
+                        .collect(Collectors.toSet()),
                 List.of((String[]) row.getArray("name_words").getArray()),
                 row.getString("kind"),
                 row.getBoolean("sold_out"),
@@ -158,22 +246,108 @@ class ProductSearchQuery {
     private static class Conditions {
 
         final Map<String, Object> params = new HashMap<>();
-        final String where;
-        final String anyTag;
-        final String narrow;
-        final String front;
-        final String order;
 
-        Conditions(Understood wanted) {
-            List<String> filters = new ArrayList<>();
-            if (!wanted.kinds().isEmpty()) {
-                filters.add(kinds(wanted.kindWords()));
-                params.put("kinds", wanted.kinds());
-            }
+        /** 하나라도 어기면 보여 주지 않는다. */
+        final String where;
+
+        /** {@link #where}에 더해 원하는 것이 모두 맞다. */
+        final String perfect;
+
+        final String anyTag;
+        final String front;
+
+        /** 손님이 말한 색과 크기를 지금 살 수 있다. */
+        final String inStock;
+
+        /** 원하는 것이 많이 맞을수록 큰 수. 모두 맞으면 {@link #perfectMatch}다. */
+        final String match;
+
+        final int perfectMatch;
+
+        /** 상품에서 읽는 칸. */
+        final String product;
+
+        Conditions(Understood wanted, boolean onlyNarrow) {
             anyTag = wanted.tags().isEmpty() ? "TRUE" : tagged("tags", wanted.tags(), wanted);
+            String narrow = narrow("narrow", wanted.narrow());
+            List<String> filters = filters(wanted);
             if (wanted.kinds().isEmpty()) {
                 filters.add(anyTag);
             }
+            if (onlyNarrow && !wanted.narrow().isEmpty()) {
+                filters.add(narrow);
+            }
+
+            List<String> matched = new ArrayList<>(each("hint", wanted.hints()));
+            for (int i = 0; i < wanted.tags().size(); i++) {
+                matched.add(tagged("tag" + i, List.of(wanted.tags().get(i)), wanted));
+            }
+            List<String> fronts = new ArrayList<>();
+            for (int i = 0; i < wanted.fronts().size(); i++) {
+                fronts.add(front(i, wanted.fronts().get(i)));
+            }
+            front = fronts.isEmpty() ? "TRUE" : "(" + String.join(" AND ", fronts) + ")";
+
+            List<String> all = new ArrayList<>(filters);
+            all.addAll(matched);
+            all.add(front);
+            all.add(narrow);
+            // 앞에 적은 것이 맞는 상품이 늘 먼저다. 처음 셋이 맞아야 찾은 것이고, 아니면 비슷한 것이라 그 뒤에 온다.
+            List<List<String>> digits = new ArrayList<>();
+            digits.add(wanted.narrow().isEmpty() ? List.of() : List.of(narrow));
+            // "노트북 태블릿 파우치"에 둘 다 맞는 것이 없으면 하나라도 맞는 것이 앞에 온다.
+            digits.add(fronts);
+            // "니트에 받쳐 입을 얇은 셔츠"에 니트만 맞는 것이 얇은 셔츠보다 앞에 오지 않게 한다.
+            digits.add(wanted.tags().isEmpty() ? List.of() : List.of(anyTag));
+            if (!wanted.likelyKinds().isEmpty()) {
+                params.put("likely", wanted.likelyKinds());
+                all.add("p.kind_id IN (:likely)");
+                digits.add(List.of("p.kind_id IN (:likely)"));
+            }
+            if (!wanted.kinds().isEmpty()) {
+                params.put("kinds", wanted.kinds());
+                all.add("p.kind_id IN (:kinds)");
+                digits.add(List.of("p.kind_id IS NOT NULL"));
+                filters.addFirst(kinds(wanted.kindWords()));
+            }
+            digits.add(matched);
+            // 상수만 적으면 ORDER BY가 몇 번째 칸인지로 읽는다.
+            String score = "0::int";
+            int most = 0;
+            for (List<String> digit : digits) {
+                if (!digit.isEmpty()) {
+                    score = "(%s) * %d + %s".formatted(score, digit.size() + 1, count(digit));
+                    most = most * (digit.size() + 1) + digit.size();
+                }
+            }
+            match = score;
+            perfectMatch = most;
+            where = filters.isEmpty() ? "TRUE" : String.join(" AND ", filters);
+            perfect = String.join(" AND ", all);
+
+            inStock = option(wanted, " AND o.stock > 0");
+            product =
+                    """
+                    p.id, p.name, p.image_url, p.price, p.colors, p.tags, p.name_words, k.name AS kind,
+                    NOT %s AS sold_out, %s AS narrow, %s AS front, ARRAY[%s]::boolean[] AS answered\
+                    """
+                            .formatted(
+                                    inStock,
+                                    narrow,
+                                    front,
+                                    IntStream.range(0, wanted.tags().size())
+                                            .mapToObj(i -> answered(i, wanted))
+                                            .collect(Collectors.joining(", ")));
+        }
+
+        private static String count(List<String> conditions) {
+            return conditions.stream()
+                    .map(each -> "((" + each + ") IS TRUE)::int")
+                    .collect(Collectors.joining(" + "));
+        }
+
+        private List<String> filters(Understood wanted) {
+            List<String> filters = new ArrayList<>();
             if (!wanted.colors().isEmpty()) {
                 filters.add("p.colors && ARRAY[:colors]::text[]");
                 params.put("colors", wanted.colors());
@@ -201,41 +375,79 @@ class ProductSearchQuery {
                 filters.add("p.price <= :maxPrice");
                 params.put("maxPrice", wanted.price().max());
             }
-            each("name", wanted.names()).forEach(filters::add);
-            where = filters.isEmpty() ? "TRUE" : String.join(" AND ", filters);
+            if (!wanted.specs().sizes().isEmpty()) {
+                filters.add(option(wanted, ""));
+            }
+            if (wanted.specs().amount() != null) {
+                filters.add(amount(wanted.specs().amount()));
+            }
+            filters.addAll(each("name", wanted.names()));
+            return filters;
+        }
 
-            List<String> matched = new ArrayList<>(each("hint", wanted.hints()));
-            for (int i = 0; i < wanted.tags().size(); i++) {
-                matched.add(tagged("tag" + i, List.of(wanted.tags().get(i)), wanted));
+        /** 손님이 말한 색과 크기를 함께 가진 옵션이 있다. "검정 M"에 검정 L과 흰색 M만 있으면 맞지 않는다. */
+        private String option(Understood wanted, String more) {
+            StringBuilder option =
+                    new StringBuilder(
+                            "EXISTS (SELECT 1 FROM product_options o WHERE o.product_id = p.id");
+            if (!wanted.specs().colorWords().isEmpty()) {
+                params.put("colorWords", wanted.specs().colorWords());
+                option.append(
+                        """
+                         AND (o.color IS NULL OR
+                            regexp_split_to_array(btrim(regexp_replace(lower(o.color), '%1$s', ' ', 'g')), ' +')
+                            || regexp_replace(lower(o.color), '%1$s', '', 'g')
+                            && ARRAY[:colorWords]::text[])\
+                        """
+                                .formatted(MARKS));
             }
-            narrow = narrow("narrow", wanted.narrow());
-            List<String> fronts = new ArrayList<>();
-            for (int i = 0; i < wanted.fronts().size(); i++) {
-                fronts.add(front(i, wanted.fronts().get(i)));
+            if (!wanted.specs().sizes().isEmpty()) {
+                params.put("sizes", wanted.specs().sizes());
+                option.append(" AND ").append(Sizes.OF_OPTION).append(" IN (:sizes)");
             }
-            front = fronts.isEmpty() ? "TRUE" : "(" + String.join(" AND ", fronts) + ")";
-            String likely = wanted.narrow().isEmpty() ? "" : narrow + " DESC, ";
-            if (!fronts.isEmpty()) {
-                // "노트북 태블릿 파우치"에 둘 다 맞는 것이 없으면 하나라도 맞는 것이 앞에 온다.
-                likely += "(" + String.join("::int + ", fronts) + "::int) DESC, ";
+            // OFFSET 0이 없으면 DB가 옵션 백만 줄을 먼저 훑어 상품과 맞춘다. 상품마다 그 상품의 옵션만 보게 한다.
+            return option.append(more).append(" OFFSET 0)").toString();
+        }
+
+        /** 띄어쓰기로 볼 기호. products.name_words를 만드는 식과 같다. */
+        private static final String MARKS =
+                "[][(){}<>~!@#$%%^&*_+=|/:;\"'',?· -]+".replace("%%", "%");
+
+        private String amount(Amount amount) {
+            // 음식의 양은 무게로 묻고 g이나 ml로 적는다.
+            String written =
+                    amount.unit().equals("g")
+                            ? "(p.details->'weight'->>'g')::numeric"
+                            : "COALESCE(p.details->'capacity'->>'ml', p.details->'weight'->>'ml')::numeric";
+            List<String> range = new ArrayList<>();
+            if (amount.min() != null) {
+                range.add(written + " >= :minAmount");
+                params.put("minAmount", amount.min());
             }
-            if (!wanted.likelyKinds().isEmpty()) {
-                // 종류를 고르지 않은 상품은 NULL이 되는데, PostgreSQL은 큰 것부터 줄 세울 때 NULL을 맨 앞에 둔다.
-                likely += "(p.kind_id IN (:likely)) IS TRUE DESC, ";
-                params.put("likely", wanted.likelyKinds());
+            if (amount.max() != null) {
+                range.add(written + " <= :maxAmount");
+                params.put("maxAmount", amount.max());
             }
-            if (!wanted.kindWords().isEmpty()) {
-                likely += "(p.kind_id IS NOT NULL) DESC, ";
+            String fits = String.join(" AND ", range);
+            if (!amount.isExact()) {
+                return "(" + fits + ")";
             }
-            order =
-                    matched.isEmpty()
-                            ? likely
-                            : likely
-                                    + matched.stream()
-                                            .map(each -> "(" + each + ")::int")
-                                            .reduce((a, b) -> a + " + " + b)
-                                            .orElseThrow()
-                                    + " DESC, ";
+            params.put("amountWords", amount.asWords());
+            return "(" + fits + " OR p.name_words && ARRAY[:amountWords]::text[])";
+        }
+
+        /** 기업이 상품 정보에 이렇게 답했다. */
+        private String answers(String name, List<String> answers) {
+            List<String> any = new ArrayList<>();
+            for (int i = 0; i < answers.size(); i++) {
+                any.add("p.details @> :%sAnswer%d::jsonb".formatted(name, i));
+                params.put(name + "Answer" + i, answers.get(i));
+            }
+            return any.isEmpty() ? "FALSE" : String.join(" OR ", any);
+        }
+
+        private String answered(int tag, Understood wanted) {
+            return answers("tag" + tag, wanted.wordsOf(wanted.tags().get(tag)).answers());
         }
 
         /** 기업이 종류를 고르지 않은 상품은 이름에 그 말이 있으면 맞다. "롱 패딩"은 이름에 붙여 썼을 수도 있다. */
@@ -251,22 +463,28 @@ class ProductSearchQuery {
             """;
         }
 
-        /** 태그를 하나라도 달았거나, 이름에 그 태그를 뜻하는 말이 낱말로 있다. */
+        /** 태그를 하나라도 달았거나, 이름에 그 태그를 뜻하는 말이 낱말로 있거나, 상품 정보에 그렇게 답했다. */
         private String tagged(String name, List<String> tags, Understood wanted) {
             Set<String> onTag = new LinkedHashSet<>();
             Set<String> inName = new LinkedHashSet<>();
+            Set<String> answers = new LinkedHashSet<>();
             for (String tag : tags) {
                 TagWords words = wanted.wordsOf(tag);
                 onTag.addAll(words.onTag());
                 inName.addAll(words.inName());
+                answers.addAll(words.answers());
             }
+            List<String> any = new ArrayList<>();
+            any.add("p.tags && ARRAY[:%s]::text[]".formatted(name));
             params.put(name, onTag);
-            if (inName.isEmpty()) {
-                return "p.tags && ARRAY[:%s]::text[]".formatted(name);
+            if (!inName.isEmpty()) {
+                any.add("p.name_words && ARRAY[:%sWords]::text[]".formatted(name));
+                params.put(name + "Words", inName);
             }
-            params.put(name + "Words", inName);
-            return "(p.tags && ARRAY[:%1$s]::text[] OR p.name_words && ARRAY[:%1$sWords]::text[])"
-                    .formatted(name);
+            if (!answers.isEmpty()) {
+                any.add(answers(name, List.copyOf(answers)));
+            }
+            return "(" + String.join(" OR ", any) + ")";
         }
 
         /** 이름은 띄어쓰기가 제각각이라 붙여서 견준다. "배"는 "배송"에도 있어 한 글자는 낱말이 같을 때만 맞다. */
@@ -303,6 +521,9 @@ class ProductSearchQuery {
                 params.put(param, front.longer().get(i));
             }
             List<String> any = new ArrayList<>();
+            if (!front.answers().isEmpty()) {
+                any.add(answers(prefix, front.answers()));
+            }
             List<String> inJoined = new ArrayList<>();
             List<String> inLeft = new ArrayList<>();
             List<String> patterns = new ArrayList<>();

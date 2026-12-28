@@ -25,6 +25,9 @@ class TagSuggestionService {
     /** 틀리면 안전 인증이 없는 물건을 아이나 동물에게 쓴다. "어린이 손에 닿지 않게" 같은 주의 글이 많아서 이름에 적혀 있을 때만 읽는다. */
     private static final Set<String> NAME_ONLY = Set.of("아이용", "강아지용", "고양이용");
 
+    /** 인증을 받지 않고 쓰면 처벌받는 말. 많이 달았어도 버튼으로 권하지 않는다. 글에 적혀 있으면 근거와 함께 권한다. */
+    private static final Set<String> CERTIFIED = Set.of("유기농");
+
     private final Map<String, List<String>> startersByKind = readStarters();
     private final SearchVocabulary vocabulary;
     private final ProductTextReader reader;
@@ -36,9 +39,13 @@ class TagSuggestionService {
 
     /** 같은 종류의 상품에 많이 단 태그. 그런 상품이 아직 적으면 미리 적어 둔 태그로 채운다. */
     List<String> popular(long kindId) {
-        Set<String> tags = new LinkedHashSet<>(vocabulary.popularTags(kindId, MAX_POPULAR));
+        // 뒤에서 뺄 것이 있어도 열 개를 채우게 넉넉히 센다.
+        Set<String> tags =
+                new LinkedHashSet<>(vocabulary.popularTags(kindId, MAX_POPULAR + CERTIFIED.size()));
         reader.nameOf(kindId)
                 .ifPresent(kind -> tags.addAll(startersByKind.getOrDefault(kind, List.of())));
+        tags.retainAll(vocabulary.tagNames());
+        tags.removeAll(CERTIFIED);
         return tags.stream().limit(MAX_POPULAR).toList();
     }
 
@@ -46,7 +53,7 @@ class TagSuggestionService {
     TagSuggestionResponse readFrom(ProductText product) {
         Set<String> already = Set.copyOf(vocabulary.canonicalTags(product.tags()));
         List<TagSuggestion> tags =
-                reader.tagsIn(product.written(), product.kindId()).written().entrySet().stream()
+                reader.tagsIn(product.written(), product.kindId()).entrySet().stream()
                         .map(found -> new TagSuggestion(found.getKey(), found.getValue()))
                         .filter(found -> !already.contains(found.tag()))
                         .filter(found ->

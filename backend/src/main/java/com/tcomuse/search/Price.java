@@ -19,6 +19,15 @@ record Price(Integer min, Integer max) {
     private static final String IN_THE_RANGE_OF =
             "(?:(?<!\\s)대(?!형|용량|게|야|걸레|자리|접(?!시))|(?<=\\s)대(?=\\s|$|로|의))";
 
+    static final String LIMIT =
+            "이하|아래|미만|까지|밑(?!반찬|창|단)|안쪽|이내|안에서"
+                    + "|(?:[도이은]\\s*)?안\\s*(?:넘(?:는|게|고)?|[되돼](?:는|게|고))"
+                    + "|넘지\\s*않(?:는|게|고)?|이상|넘(?:는|게|고|으면)?|부터|에서";
+
+    /** "10만원 이상은 안 되는"은 10만원까지다. "3만원 이하 은 말고"의 띄어 쓴 "은"은 조사가 아니다. */
+    static final String NOT =
+            "(?<not>(?:인|이면|면|짜리)?(?:\\s*[거것건걸])?[은는도]?\\s*(?:안\\s*[되돼](?:는|게|고)|말고|빼고|제외(?:하고|한)?))?";
+
     /** 숫자 뒤에 '만'이나 '원'이 있어야 가격이다. "2인용", "15인치"는 가격이 아니다. */
     private static final Pattern AMOUNT =
             Pattern.compile(
@@ -33,11 +42,11 @@ record Price(Integer min, Integer max) {
                             + ")"
                             + "\\s*(?:(?<range>"
                             + IN_THE_RANGE_OF
-                            + "|이하|아래|미만|까지|밑(?!반찬|창|단)|안쪽|이내|안에서"
-                            + "|(?:[도이은]\\s*)?안\\s*(?:넘(?:는|게|고)?|[되돼](?:는|게|고))"
-                            + "|넘지\\s*않(?:는|게|고)?|이상|넘(?:는|게|고|으면)?|부터|에서)"
-                            // "10만원 이상은 안 되는"은 10만원까지다. "3만원 이하 은 말고"의 띄어 쓴 "은"은 조사가 아니다.
-                            + "(?<not>(?:인|이면|면|짜리)?(?:\\s*[거것건걸])?[은는도]?\\s*(?:안\\s*[되돼](?:는|게|고)|말고|빼고|제외(?:하고|한)?))?)?");
+                            + "|"
+                            + LIMIT
+                            + ")"
+                            + NOT
+                            + ")?");
 
     /** 물결표로 이은 두 수. "K200-50000원"의 모델 이름과 전화번호의 가운데는 앞의 수로 보지 않는다. */
     private static final Pattern RANGE =
@@ -161,13 +170,8 @@ record Price(Integer min, Integer max) {
             }
             return;
         }
-        boolean above =
-                kind.equals("이상")
-                        || kind.equals("부터")
-                        || kind.equals("에서")
-                        || (kind.startsWith("넘") && !kind.startsWith("넘지"));
         if (!kind.isEmpty()) {
-            range[above != not ? 0 : 1] = won;
+            range[isFrom(kind, not) ? 0 : 1] = won;
         } else if (range[0] != null) {
             range[1] = won;
         } else {
@@ -175,5 +179,21 @@ record Price(Integer min, Integer max) {
             range[0] = (int) (won * 0.8);
             range[1] = (int) Math.min(won * 1.2, LARGEST);
         }
+    }
+
+    /**
+     * 적은 수부터 위쪽을 말하는지. 아니면 그 수까지다.
+     *
+     * @param limit {@link #LIMIT}에 걸린 말
+     * @param not {@link #NOT}이 뒤에 붙었는지
+     */
+    static boolean isFrom(String limit, boolean not) {
+        String word = limit.replaceAll("\\s", "");
+        boolean above =
+                word.equals("이상")
+                        || word.equals("부터")
+                        || word.equals("에서")
+                        || (word.startsWith("넘") && !word.startsWith("넘지"));
+        return above != not;
     }
 }

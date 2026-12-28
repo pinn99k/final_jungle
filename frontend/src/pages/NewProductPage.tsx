@@ -25,7 +25,7 @@ import { NO_OPTIONS, problemIn, toOptions } from "../products/options";
 import { PhotosField } from "../products/PhotosField";
 import { QuestionFields } from "../products/QuestionFields";
 import { TagSuggestions } from "../products/TagSuggestions";
-import { READ_FOR_TAGS } from "../products/tags";
+import { READ_FOR_TAGS, splitWritten } from "../products/tags";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { Button, Notice, PageTitle } from "../ui/parts";
@@ -99,20 +99,26 @@ function NewProductForm() {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const written = new FormData(event.currentTarget);
+    // 종류에 따라 없는 칸도 있다.
+    const text = (name: string) => String(written.get(name) ?? "");
+    // 넣기를 누르지 않고 올려도 적은 태그가 빠지지 않게 한다. 칸을 떠날 때 넣으면 버튼이 밀려 누른 것이 빗나간다.
+    const allTags = [...new Set([...tags, ...splitWritten(text("newTags"))])];
     const found = !photos.length
       ? "사진을 골라 주세요."
       : !questions
         ? "종류에 맞는 질문을 불러온 뒤에 올릴 수 있어요."
-        : tags.length > MOST_TAGS
+        : allTags.length > MOST_TAGS
           ? `태그는 ${MOST_TAGS}개까지 달 수 있어요.`
-          : problemIn(questions, options);
+          : problemIn(questions, options, [
+              text("newColors"),
+              text("newSizes"),
+            ]);
     setProblem(found);
     if (found || !questions) {
       upload.reset();
       return;
     }
-    const written = new FormData(event.currentTarget);
-    const text = (name: string) => String(written.get(name));
     upload.mutate(
       {
         name: text("name"),
@@ -120,7 +126,7 @@ function NewProductForm() {
         options: toOptions(questions, options),
         description: text("description"),
         kindId,
-        tags,
+        tags: allTags,
         details: toDetails(questions, answers),
       },
       // 올리는 동안 다른 화면으로 간 사람은 끌고 오지 않는다. 떠나면 불리지 않는다.
@@ -241,6 +247,7 @@ function NewProductForm() {
           }
           example="예: 얇은, 출근용"
           maxLength={220}
+          name="newTags"
           choices={popularTags.data ?? []}
           chosen={tags}
           onChange={setTags}

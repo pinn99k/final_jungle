@@ -43,8 +43,18 @@ final class Reason {
         if (!named.isEmpty()) {
             reason.append(" '").append(String.join("', '", named)).append("'도 맞아요.");
         }
+        List<String> measured = new ArrayList<>();
         if (!wanted.price().equals(Price.ANY)) {
-            reason.append(" 가격도 맞아요.");
+            measured.add("가격");
+        }
+        if (!wanted.specs().sizes().isEmpty()) {
+            measured.add("크기");
+        }
+        if (wanted.specs().amount() != null) {
+            measured.add(wanted.specs().amount().unit().equals("g") ? "무게" : "용량");
+        }
+        if (!measured.isEmpty()) {
+            reason.append(" ").append(String.join(", ", measured)).append("도 맞아요.");
         }
         return reason.toString();
     }
