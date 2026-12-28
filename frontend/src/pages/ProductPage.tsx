@@ -110,6 +110,10 @@ function Origin({ label, value }: NonNullable<ProductDetail["origin"]>) {
   return (
     <Link
       to={`#${ORIGIN_ID}`}
+      // Link는 화면만 옮긴다. 초점도 옮겨야 화면 낭독기가 그 줄을 읽고, 탭이 거기서 이어진다.
+      onClick={() =>
+        document.getElementById(ORIGIN_ID)?.focus({ preventScroll: true })
+      }
       className={`inline-flex min-h-11 items-center text-body-15 underline underline-offset-4 ${FOCUS}`}
     >
       원산지는 ‘{label}’에 있어요

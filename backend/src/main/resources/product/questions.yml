@@ -11,7 +11,7 @@
 # forms: 종류마다의 묶음. 종류는 product_kinds의 이름이고 한 종류는 한 곳에만 적는다. 시험이 확인한다.
 #   features 손님이 자주 묻는 것. 비워도 된다. 음식과 책을 빼고는 색을 묻는다. 색을 못 적으면 "빨간 립스틱"으로 찾을 수 없다
 #   notices  법으로 알려야 하는 것. 비우면 올라가지 않는다
-#   originIn 원산지를 적는 질문의 이름. 원산지를 알려야 하는 먹거리에만 적는다. 상품 화면이 이름 곁에 원산지나 적은 곳을 보인다
+#   originIn 원산지를 다른 것과 함께 적는 질문의 이름. 상품 화면이 이름 곁에 어디에 적었는지 알린다. origin을 묻는 묶음은 적은 원산지가 그대로 보이니 적지 않는다
 #   sizes    크기마다 재고를 나눠 파는 종류에서 눌러 고를 크기. 여기에 없는 크기는 기업이 직접 적는다. 안 나누는 종류면 뺀다
 #   한 종류에서만 말을 바꾸려면 이름 대신 {key: care, label: 보관 방법}처럼 적는다.
 # other: 위에 없는 종류와 '목록에 없어요'에 묻는 것.
@@ -265,7 +265,6 @@ forms:
   - name: 과일·채소
     basis: 상품정보제공고시(농수축산물)
     kinds: [과일, 채소]
-    originIn: origin
     features: [variety, sweetness, grade]
     notices:
       - { key: weight, label: 담긴 양 } # (2)
@@ -285,7 +284,6 @@ forms:
   - name: 쌀
     basis: 상품정보제공고시(농수축산물)
     kinds: [쌀]
-    originIn: origin
     features: [variety, harvestYear, milledOn, { key: grade, options: [특, 상, 보통, 등외, 미검사] }]
     notices:
       - { key: weight, label: 담긴 양, units: [kg, g] }
@@ -303,7 +301,6 @@ forms:
   - name: 고기
     basis: 상품정보제공고시(농수축산물)
     kinds: [소고기, 돼지고기, 닭고기]
-    originIn: origin
     features: [cut, storage]
     notices:
       - { key: weight, label: 담긴 양 }
@@ -322,7 +319,6 @@ forms:
   - name: 해산물
     basis: 상품정보제공고시(농수축산물)
     kinds: [해산물]
-    originIn: origin
     features: [catchType, storage]
     notices:
       - { key: weight, label: 담긴 양 }
@@ -342,7 +338,6 @@ forms:
   - name: 달걀
     basis: 상품정보제공고시(농수축산물)
     kinds: [달걀]
-    originIn: origin
     features: [henCode]
     notices:
       - { key: weight, label: 담긴 양 }

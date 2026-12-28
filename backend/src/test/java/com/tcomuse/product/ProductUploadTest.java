@@ -347,7 +347,14 @@ class ProductUploadTest {
         JsonNode strawberry = detail(uploadOf(kind("과일"), fruit));
         assertThat(strawberry.path("origin").path("value").asText()).isEqualTo("국산(충남 논산)");
         assertThat(facts(strawberry, "notices")).contains("원산지: 국산(충남 논산)");
-        assertThat(facts(strawberry, "features")).containsExactly("담긴 양: 0.5kg");
+        assertThat(facts(strawberry, "features")).containsExactly("담긴 양: 0.5kg", "수량과 크기: 적은 글");
+        // 종류가 없어져도 적은 원산지는 이름 곁에 남는다.
+        jdbc.sql("UPDATE products SET kind_id = NULL WHERE id = :id")
+                .param("id", strawberry.path("id").asLong())
+                .update();
+        JsonNode moved =
+                Browser.visit(port).get("/api/products/" + strawberry.path("id").asLong()).data();
+        assertThat(moved.path("origin").path("value").asText()).isEqualTo("국산(충남 논산)");
 
         JsonNode ramen = detail(uploadOf(kind("라면"), answerAll(kind("라면"))));
         assertThat(ramen.path("origin").path("value").isNull()).isTrue();
