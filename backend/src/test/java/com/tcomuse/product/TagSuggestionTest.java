@@ -161,14 +161,14 @@ class TagSuggestionTest {
     }
 
     @Test
-    @DisplayName("T-276-1 올라온 상품이 없는 종류에는 미리 적어 둔 쓰임새를, 많으면 열 개까지만 권한다")
+    @DisplayName("T-276-1 올라온 상품이 없는 종류에는 미리 적어 둔 태그를, 많으면 열 개까지만 권한다")
     void popularTagsWhenFewOrMany() {
-        assertThat(popular("담요")).containsExactly("겨울용", "캠핑용");
+        assertThat(popular("담요")).startsWith("겨울용", "면", "따뜻한").hasSize(6);
 
         fixtures.searchable(
                 "담요", null, 1_000, 1, "가벼운", "두꺼운", "따뜻한", "부드러운", "편한", "여성용", "남성용", "데일리");
         fixtures.searchable("담요", null, 1_000, 1, "선물용", "울", "커플");
-        assertThat(popular("담요")).hasSize(TagSuggestionService.MAX_POPULAR).doesNotContain("겨울용");
+        assertThat(popular("담요")).hasSize(TagSuggestionService.MAX_POPULAR).doesNotContain("캠핑용");
     }
 
     @Test
@@ -197,18 +197,22 @@ class TagSuggestionTest {
     }
 
     @Test
-    @DisplayName("T-276-1 미리 적어 둔 종류와 쓰임새는 모두 실제로 쓰는 말이다")
-    void usesKnownWords() {
-        Map<String, List<String>> uses = TagSuggestionService.readUses();
+    @DisplayName("T-276-1 미리 적어 둔 종류와 태그는 모두 실제로 쓰는 말이다")
+    void startersAreKnownWords() {
+        Map<String, List<String>> starters = TagSuggestionService.readStarters();
 
         assertThat(jdbc.sql("SELECT name FROM product_kinds").query(String.class).list())
-                .containsAll(uses.keySet());
+                .containsAll(starters.keySet());
         assertThat(
                         jdbc.sql("SELECT value FROM search_words WHERE meaning = 'TAG' AND enabled")
                                 .query(String.class)
                                 .list())
-                .containsAll(uses.values().stream().flatMap(List::stream).toList());
-        assertThat(uses.values()).allSatisfy(some -> assertThat(some).hasSizeBetween(1, 2));
+                .containsAll(starters.values().stream().flatMap(List::stream).toList());
+        assertThat(starters.values())
+                .allSatisfy(some ->
+                        assertThat(some)
+                                .doesNotHaveDuplicates()
+                                .hasSizeBetween(1, TagSuggestionService.MAX_POPULAR));
     }
 
     @Test
