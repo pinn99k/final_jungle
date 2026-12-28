@@ -2,6 +2,7 @@ package com.tcomuse.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -38,7 +39,23 @@ class ProfanityFilterTest {
                 "호로새끼네",
                 "짱깨 물건이네",
                 "섹스",
-                "뻐큐"
+                "뻐큐",
+                "Tlval",
+                "qudtls이네",
+                "Byeongsin a",
+                "아 shibal",
+                "존na 비싸네",
+                "ㅂㅕㅇ신 같네",
+                "ㅆ ㅣ 발",
+                "ㅅ발 뭐야",
+                "아 시ㅂ",
+                "ㅁㅊ놈이네",
+                "갮볎싮잆넶",
+                "개새/끼들아",
+                "미친.놈이",
+                "ㅅ1발",
+                "개/머저리노",
+                "아니/개새/끼야"
             })
     void blocks(String text) {
         assertThat(filter.matches(text)).isTrue();
@@ -85,9 +102,81 @@ class ProfanityFilterTest {
                 "5개년 계획표인가요",
                 "이 색 미쳤네요",
                 "흰색이라 금방 더럽네요",
-                "이 제품은 개쓰레기예요"
+                "이 제품은 개쓰레기예요",
+                "Torriden 세럼 있어요?",
+                "slalom 스키 있나요",
+                "EM발효 비누예요?",
+                "시밝 손세정제 있어요?",
+                "Shiba 인형 귀여워요",
+                "ㅁㅊㄴ 가격 실화예요?",
+                "화병/신발장 세트예요?",
+                "미친...넘 예뻐요",
+                "3시/발라 보는 시간인가요",
+                "값이 얇은 옷보다 싸네요",
+                "애인 선물로 샀어요",
+                "제 인생 코트예요",
+                "장인이 만든 가방인가요",
+                "장애인 할인 되나요?",
+                "저리노 ㅋㅋ"
             })
     void allows(String text) {
         assertThat(filter.matches(text)).isFalse();
+    }
+
+    @ParameterizedTest(name = "T-200 줄을 나눠도 막는다: {0}")
+    @ValueSource(
+            strings = {
+                "개/머 | 저리노 ㅋㅋ",
+                "시 | 발",
+                "시 | ㅋㅋ | 발",
+                "시 | ㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋㅋ | 발",
+                "시 | 발 뭐야",
+                "대박 | ㅅ | ㅂ",
+                "개 | 새 | 끼",
+                "100 | 개새 | 끼",
+                "미친 | 놈인가 봐요",
+                "병 | sin이네"
+            })
+    void blocksAcrossLines(String lines) {
+        assertThat(matchesLines(lines)).isTrue();
+    }
+
+    @ParameterizedTest(name = "T-42 줄을 나눈 멀쩡한 말은 막지 않는다: {0}")
+    @ValueSource(
+            strings = {
+                "우유 한 병 | 신청할게요",
+                "저녁 8시 | 발송 맞죠?",
+                "오후3시 | 발송돼요?",
+                "오후3시 | 발라 보나요?",
+                "오늘 | 3시발송 | 맞죠?",
+                "저녁 | 8시 | 발송 맞죠?",
+                "두 | 시 | 발송돼요?",
+                "올해 | 5개년 계획표인가요",
+                "몇 시 | 발송돼요?",
+                "몇 시 | 발 볼 넓어요?",
+                "병 | ***-****-**** | 신청해요",
+                "다시 | 발라 봐 주세요",
+                "강아지 | 새끼도 먹어요?",
+                "짱!! | 개예뻐요",
+                "짱!! | 개 예뻐요",
+                "미친 | 넘 예뻐요",
+                "미친 | (1년 보증이래요)",
+                "후 | 장바구니에 담았어요",
+                "야 | 설마 품절이에요?",
+                "자 | 위에 거 보여 주세요",
+                "또 | 라이브 하나요?",
+                "또 | 라이언 인형 있어요?",
+                "화병 | 신발장",
+                "지 인@ | 생마냥",
+                "장 | 애인이네 | ㅋㅋ"
+            })
+    void allowsAcrossLines(String lines) {
+        assertThat(matchesLines(lines)).isFalse();
+    }
+
+    private boolean matchesLines(String lines) {
+        List<String> written = List.of(lines.split(" \\| "));
+        int last = written.size() - 1;
+        return filter.matches(written.subList(0, last), written.get(last));
     }
 }
