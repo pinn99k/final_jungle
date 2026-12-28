@@ -379,19 +379,7 @@ final class SentenceParser {
             Set<Integer> edges,
             Map<String, List<Word>> known) {
         String part = text.substring(start, end);
-        List<Word> words = known.getOrDefault(part, List.of());
-        if (part.length() == 1 && !words.isEmpty() && !(open && closes(text, end, edges, words))) {
-            words = List.of();
-        }
-        if (part.equals(HOMEGROWN) && !edges.contains(start)) {
-            words = List.of();
-        }
-        if (!words.isEmpty()
-                && (breaksNextToken(text, start, end, edges, known)
-                        || leavesRest(text, start, end, edges, known)
-                        || hidesKind(text, start, end, edges, known))) {
-            words = List.of();
-        }
+        List<Word> words = readable(text, start, end, open, edges, known);
         if (!words.isEmpty()) {
             return new Piece(start, end, part, words, false, false);
         }
@@ -401,6 +389,28 @@ final class SentenceParser {
         return FILLERS.contains(part) && (part.length() > 1 || open)
                 ? new Piece(start, end, part, words, false, false)
                 : null;
+    }
+
+    /** 이 자리에서 믿을 수 있는 말의 뜻. 다른 낱말을 자른 것 같으면 비운다. */
+    private static List<Word> readable(
+            String text,
+            int start,
+            int end,
+            boolean open,
+            Set<Integer> edges,
+            Map<String, List<Word>> known) {
+        String part = text.substring(start, end);
+        List<Word> words = known.getOrDefault(part, List.of());
+        if (words.isEmpty()) {
+            return words;
+        }
+        boolean cutLetter = part.length() == 1 && !(open && closes(text, end, edges, words));
+        boolean cutHomegrown = part.equals(HOMEGROWN) && !edges.contains(start);
+        boolean cutsOther =
+                breaksNextToken(text, start, end, edges, known)
+                        || leavesRest(text, start, end, edges, known)
+                        || hidesKind(text, start, end, edges, known);
+        return cutLetter || cutHomegrown || cutsOther ? List.of() : words;
     }
 
     // "롱 패딩"은 "롱패딩"이지만 "라운드 티셔츠"는 "라운드티"와 "셔츠"가 아니다. 띄어 쓴 다음 낱말의 첫머리에 있는 말("티셔츠")을 끊지 않는다.
