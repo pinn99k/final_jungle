@@ -86,6 +86,8 @@ class MyOrderQuery {
                                 """)
                         .param("orders", orders.stream().map(OrderRow::id).toList())
                         .query(ItemRow.class)
+                        // 바로 stream()을 부르면 닫을 때까지 DB 연결을 돌려주지 않는다.
+                        .list()
                         .stream()
                         .collect(
                                 Collectors.groupingBy(
