@@ -8,7 +8,7 @@ import { won } from "../ui/format";
 import { FOCUS } from "../ui/parts";
 import { Soon } from "../ui/Soon";
 import { LIVE_HEIGHT } from "./liveHeight";
-import { PlayMark, Preview } from "./Preview";
+import { PlayMark, type Played, Preview } from "./Preview";
 
 /** 목록이 큰 자리의 옆에 놓이는 너비. Tailwind의 lg와 같다. */
 const BESIDE = "(width >= 64rem)";
@@ -35,6 +35,7 @@ export function LiveStage({
     broadcast: broadcasts[0],
     picked: false,
   });
+  const [played] = useState<Played>(() => new Map());
   const live = broadcasts.find(({ id }) => id === big.broadcast.id);
   // 보는 사이에 새 방송이 켜져도 큰 방송은 끝날 때까지 바꾸지 않는다. 직접 고른 것은 끝나도 두고 끝났다고 알린다.
   if (!live && !big.picked) {
@@ -45,7 +46,7 @@ export function LiveStage({
       className={`${LIVE_HEIGHT} relative flex flex-col gap-3 lg:flex-row lg:gap-4`}
     >
       {live ? (
-        <BigCard key={live.id} broadcast={live} still={still} />
+        <BigCard key={live.id} broadcast={live} still={still} played={played} />
       ) : (
         <EndedCard broadcast={big.broadcast} />
       )}
@@ -73,9 +74,11 @@ const BIG =
 function BigCard({
   broadcast,
   still,
+  played,
 }: {
   broadcast: LiveBroadcast;
   still: boolean;
+  played: Played;
 }) {
   const { id, product } = broadcast;
   const { data: detail } = useQuery({ ...broadcastQuery(id), enabled: !still });
@@ -90,7 +93,7 @@ function BigCard({
           />
         )}
         {!still && detail?.playbackUrl && (
-          <Preview url={detail.playbackUrl}>
+          <Preview url={detail.playbackUrl} played={played}>
             <PlayMark />
           </Preview>
         )}

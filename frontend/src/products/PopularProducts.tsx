@@ -11,7 +11,8 @@ const COUNT = 6;
 
 /**
  * 인기 상품이 놓일 자리. 아직 주문 수로 줄 세운 목록을 주는 서버가 없어, 고른 카테고리에서 읽어 둔 상품의 맨 끝 여섯을
- * 예시로 놓는다. 아래 '새 상품'의 앞쪽과 겹치지 않게 하려고 끝에서 고른다.
+ * 예시로 놓는다. 아래 '새 상품'의 앞쪽과 겹치지 않게 하려고 끝에서 고른다. 상품이 적거나 없어도 구역을 지우지 않는다.
+ * 다 읽은 뒤에 지우면 '새 상품'이 위로 튄다.
  */
 export function PopularProducts() {
   const [params] = useSearchParams();
@@ -26,7 +27,6 @@ export function PopularProducts() {
     productsQuery({ category: chosen, kindId: null }),
   );
   const products = data?.pages[0].products.slice(-COUNT) ?? [];
-  if (chosen === null && data && products.length < COUNT) return null;
 
   return (
     <section aria-labelledby="popular-products" className="mt-10 md:mt-14">
@@ -54,6 +54,9 @@ export function PopularProducts() {
       </div>
       <div className="min-h-64 md:min-h-72">
         {error && !data && <Notice onRetry={refetch}>{error.message}</Notice>}
+        {data && products.length === 0 && (
+          <Notice>상품이 올라오면 여기에 보여요.</Notice>
+        )}
         <ol className="-mx-4 flex gap-3 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-6 md:gap-4 md:px-0">
           {products.map((product, index) => (
             <li key={product.id} className="w-36 shrink-0 md:w-auto">
