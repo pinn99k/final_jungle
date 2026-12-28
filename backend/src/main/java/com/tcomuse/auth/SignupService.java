@@ -31,9 +31,7 @@ class SignupService {
         }
         String email = Member.normalizeEmail(request.email());
         String nickname = request.nickname().strip();
-        if (isReserved(nickname)) {
-            throw new BusinessException(ErrorCode.NICKNAME_TAKEN);
-        }
+        rejectReserved(email, nickname);
         int saved =
                 members.insertIfNew(
                         email,
@@ -49,9 +47,18 @@ class SignupService {
         }
     }
 
-    // 미리 만드는 계정은 비밀번호를 정해야 생긴다. 그 전에 누가 이름을 쓰면 계정을 만들다 실패해 서버가 켜지지 않는다.
-    private boolean isReserved(String nickname) {
-        return testAccounts.members().stream()
-                .anyMatch(account -> account.nickname().equalsIgnoreCase(nickname));
+    /**
+     * 미리 만드는 계정은 비밀번호를 정해야 생긴다. 그 전에 누가 그 이메일로 가입하면 다시 켤 때 그 사람의 비밀번호가 잠기거나 바뀌고, 닉네임을 쓰면 계정을 만들다
+     * 실패해 서버가 켜지지 않는다.
+     */
+    private void rejectReserved(String email, String nickname) {
+        for (var account : testAccounts.members()) {
+            if (Member.normalizeEmail(account.email()).equals(email)) {
+                throw new BusinessException(ErrorCode.EMAIL_TAKEN);
+            }
+            if (account.nickname().equalsIgnoreCase(nickname)) {
+                throw new BusinessException(ErrorCode.NICKNAME_TAKEN);
+            }
+        }
     }
 }

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.tcomuse.global.error.BusinessException;
@@ -117,13 +119,16 @@ class SignupTest {
         assertOnlyOneSignsUp(i -> body(newEmail(), PASSWORD, nickname));
     }
 
-    @Test
-    @DisplayName("T-264-7 미리 만드는 계정의 닉네임은 그 계정이 아직 없어도 쓸 수 없다")
-    void rejectsReservedNickname() {
+    @ParameterizedTest
+    @CsvSource({
+        "aDMIN@Example.com, 손님, EMAIL_TAKEN",
+        "guest@example.com, ' admin ', NICKNAME_TAKEN"
+    })
+    @DisplayName("T-264-3 T-264-7 미리 만드는 계정의 이메일과 닉네임은 그 계정이 아직 없어도 쓸 수 없다")
+    void rejectsReserved(String reservedEmail, String reservedNickname, ErrorCode code) {
         MemberRepository members = mock(MemberRepository.class);
         when(members.insertIfNew(any(), any(), any(), any(), any())).thenReturn(1);
-        var admin =
-                new TestAccountProperties.Account("admin@tcomuse.test", "Admin", Role.ADMIN, "");
+        var admin = new TestAccountProperties.Account("Admin@example.com", "Admin", Role.ADMIN, "");
         var service =
                 new SignupService(
                         members,
@@ -132,10 +137,12 @@ class SignupTest {
 
         service.signup(new SignupRequest(email, PASSWORD, nickname));
 
-        assertThatThrownBy(() -> service.signup(new SignupRequest(email, PASSWORD, " admin ")))
+        var reserved = new SignupRequest(reservedEmail, PASSWORD, reservedNickname);
+        assertThatThrownBy(() -> service.signup(reserved))
                 .isInstanceOfSatisfying(
-                        BusinessException.class,
-                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NICKNAME_TAKEN));
+                        BusinessException.class, e -> assertThat(e.errorCode()).isEqualTo(code));
+        // 처음의 한 번만 저장한다.
+        verify(members, times(1)).insertIfNew(any(), any(), any(), any(), any());
     }
 
     private void assertOnlyOneSignsUp(IntFunction<Object> form) throws Exception {

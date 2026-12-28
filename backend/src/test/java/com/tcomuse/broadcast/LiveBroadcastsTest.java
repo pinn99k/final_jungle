@@ -39,7 +39,8 @@ class LiveBroadcastsTest {
         assertThat(answer.status()).isEqualTo(200);
         JsonNode found = find(answer, broadcast);
         assertThat(found.path("title").asText()).isEqualTo("시험 방송");
-        assertThat(found.path("hostNickname").asText()).startsWith("시험 회원");
+        assertThat(found.path("hostNickname").asText())
+                .isEqualTo(fixtures.hostNicknameOf(broadcast));
         assertThat(found.path("startedAt").asText()).isEqualTo("2026-12-26T11:00:00Z");
         assertThat(found.at("/product/name").asText()).isEqualTo("시험 상품");
         assertThat(found.at("/product/imageUrl").asText()).isEqualTo("/x.svg");

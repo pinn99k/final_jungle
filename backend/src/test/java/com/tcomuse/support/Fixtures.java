@@ -42,6 +42,20 @@ public class Fixtures {
                 .single();
     }
 
+    /** {@link #member}로 만든 회원의 닉네임. */
+    public static String nicknameOf(long memberId) {
+        return "시험 회원 " + memberId;
+    }
+
+    /** 이 방송을 진행하는 사람의 닉네임. */
+    public String hostNicknameOf(Broadcast broadcast) {
+        return nicknameOf(
+                jdbc.sql("SELECT host_id FROM broadcasts WHERE id = :id")
+                        .param("id", broadcast.getId())
+                        .query(Long.class)
+                        .single());
+    }
+
     static String emailOf(long memberId) {
         return "member-" + memberId + "@tcomuse.test";
     }
