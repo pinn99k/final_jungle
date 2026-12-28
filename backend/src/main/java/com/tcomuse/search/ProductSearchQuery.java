@@ -539,11 +539,21 @@ class ProductSearchQuery {
 
         /**
          * 이름이나 태그에 있거나, 상품 정보에 그렇게 답했다. 이름은 띄어쓰기가 제각각이라 붙여서 견준다. "배"는 "배송"에도 있어 한 글자는 낱말이 같을 때만 맞다.
+         *
+         * <p>"롱 코트"처럼 띄운 말은 "롱 울 코트"를 찾으려는 것이다. 코트인지는 종류로 이미 알아 앞의 낱말만 본다.
          */
         private String narrow(String name, List<String> words) {
             List<String> any = new ArrayList<>();
             for (int i = 0; i < words.size(); i++) {
                 String param = name + i;
+                int space = words.get(i).indexOf(' ');
+                if (space > 0) {
+                    any.add(
+                            "(p.kind_id IS NOT NULL AND p.name_words @> ARRAY[:%s]::text[])"
+                                    .formatted(param));
+                    params.put(param, words.get(i).substring(0, space));
+                    continue;
+                }
                 any.add("p.tags @> ARRAY[:%s]::text[]".formatted(param));
                 any.add(
                         (words.get(i).length() == 1

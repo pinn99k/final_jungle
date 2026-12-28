@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -229,15 +230,32 @@ public class SearchVocabulary {
                 .list();
     }
 
-    /** 종류의 일부를 가리키는 말과 뜻이 같은 말들. 앞에 대표하는 말이 온다. */
+    /**
+     * 종류의 일부를 가리키는 말과 뜻이 같은 말들. 앞에 대표하는 말이 온다.
+     *
+     * <p>"롱코트"에는 종류의 말을 띄운 "롱 코트"도 준다. 이름이 "롱 울 코트"처럼 떨어져 있을 때 쓴다. "아이 크림"은 "아이 보습 크림"과 다른 것이라 이름에서
+     * 믿지 않는 말은 띄우지 않는다.
+     */
     List<String> sameNarrow(String value) {
         return jdbc.sql(
                         """
-                        SELECT DISTINCT word, word = :value AS first FROM search_words
-                        WHERE meaning = 'KIND' AND value = :value AND enabled
+                        WITH same AS (
+                            SELECT word, kind_id FROM search_words
+                            WHERE meaning = 'KIND' AND value = :value AND enabled)
+                        SELECT word, word = :value AS first FROM same
+                        UNION
+                        SELECT left(same.word, -length(whole.word)) || ' ' || whole.word, FALSE
+                        FROM same JOIN search_words whole
+                            ON whole.kind_id = same.kind_id AND whole.meaning = 'KIND'
+                            AND whole.value IS NULL AND whole.enabled
+                            AND same.word LIKE '_%' || whole.word
+                        WHERE left(same.word, -length(whole.word)) NOT IN (:unsure)
                         ORDER BY first DESC, word
                         """)
                 .param("value", value)
+                .param(
+                        "unsure",
+                        Stream.concat(MATERIALS.stream(), AMBIGUOUS_IN_NAME.stream()).toList())
                 .query((row, number) -> row.getString("word"))
                 .list();
     }
