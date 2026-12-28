@@ -17,6 +17,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -105,9 +106,20 @@ class CancelOrderTest {
         long orderId = order(buyer, item(padding, 3), item(knit, 20));
         List<Map<String, Object>> oneEach = new ArrayList<>(of(orderId, 0, 1));
         oneEach.addAll(of(orderId, 1, 1));
+        AtomicInteger turn = new AtomicInteger();
 
+        // 절반은 거꾸로 적어 보낸다. 주문을 먼저 잠그지 않으면 두 상품을 하나씩 잡고 서로 기다린다.
         List<Answer> answers =
-                together(20, () -> cancel(buyer, orderId, UUID.randomUUID(), oneEach));
+                together(
+                        20,
+                        () ->
+                                cancel(
+                                        buyer,
+                                        orderId,
+                                        UUID.randomUUID(),
+                                        turn.getAndIncrement() % 2 == 0
+                                                ? oneEach
+                                                : oneEach.reversed()));
 
         assertThat(answers).filteredOn(answer -> answer.status() == 200).hasSize(3);
         assertThat(answers)
