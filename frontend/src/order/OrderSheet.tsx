@@ -90,10 +90,14 @@ export function OrderSheet({
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const { changed, tooSoon } = useDoublePress();
+  const before = useRef({ step, price: 0 });
   const option = product.options.find(({ id }) => id === optionId);
-  const [picked, setPicked] = useState(
-    () => option ?? pickedAtFirst(product.options),
+  // 다 고른 뒤에는 살 것을 그대로 보인다. 따로 기억하면 화면에 고른 것과 다른 것을 살 수 있다.
+  const [halfPicked, setHalfPicked] = useState(() =>
+    pickedAtFirst(product.options),
   );
+  const picked = option ?? halfPicked;
+  const choosing = CHOOSING.includes(step) && product.options.length > 1;
   const fromHere = useFromHere();
 
   useLayoutEffect(() => {
@@ -112,11 +116,17 @@ export function OrderSheet({
 
   // 다 그려진 뒤에 재면 그 사이에 누른 것이 지나간다. 그래서 화면에 나타나기 전에 잰다.
   useLayoutEffect(() => {
-    changed();
+    // 색과 크기를 다 골라서 켜진 버튼은 바로 눌리게 둔다. 손님이 보고 고른 것이라 잘못 이어 누른 것이 아니다.
+    const last = before.current;
+    const justPicked =
+      ["choose", "optionSoldOut"].includes(last.step) && last.price === price;
+    if (!justPicked) changed();
+    before.current = { step, price };
     // 바뀐 것을 읽어 주고, 누르던 Enter가 새 버튼에 이어지지 않게 한다. 색과 크기를 고르는 중이면 이어서 고르게 둔다.
-    if (!(document.activeElement instanceof HTMLInputElement)) {
+    // 고른 것이 그사이 팔려 막힌 칸에서는 키보드로 옮겨 갈 수 없다.
+    const at = document.activeElement;
+    if (!(at instanceof HTMLInputElement) || at.disabled)
       title.current?.focus();
-    }
   }, [step, price, changed]);
 
   return (
@@ -162,7 +172,7 @@ export function OrderSheet({
             <div className="min-w-0">
               <p className="text-body-14 text-dark-muted">{seller}</p>
               <p className="mt-1 text-title-16 wrap-anywhere">{product.name}</p>
-              {!CHOOSING.includes(step) && option && (
+              {!choosing && option && (
                 <p className="text-body-14 text-dark-muted">
                   {optionName(option)}
                 </p>
@@ -171,13 +181,13 @@ export function OrderSheet({
                 {won(price)}
               </b>
             </div>
-            {CHOOSING.includes(step) && product.options.length > 1 && (
+            {choosing && (
               <div className="grid gap-4 max-md:col-span-2">
                 <OptionPicker
                   options={product.options}
                   picked={picked}
                   onPick={(next) => {
-                    setPicked(next);
+                    setHalfPicked(next);
                     onChoose(findOption(product.options, next)?.id ?? null);
                   }}
                 />
@@ -355,7 +365,7 @@ function guide(
     case "soldOut":
       return "주문하지 않았어요. 이 방송의 다른 상품을 둘러보세요.";
     case "optionSoldOut":
-      return "주문하지 않았어요. 다른 색이나 크기를 골라 주세요.";
+      return "주문하지 않았어요. 다른 것을 골라 주세요.";
     case "closed":
       return "주문하지 않았어요. 방송이 끝나고 5분까지만 주문을 받아요.";
     case "unavailable":
