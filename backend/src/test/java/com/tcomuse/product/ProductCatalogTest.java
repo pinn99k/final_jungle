@@ -117,6 +117,10 @@ class ProductCatalogTest {
         assertThat(ids(visitor.get(recent + paddingOnly))).startsWith(padding.id());
         assertThat(ids(visitor.get(recent + "&category=가전" + paddingOnly))).isEmpty();
         assertThat(ids(visitor.get(recent + "&category=없는카테고리"))).isEmpty();
+        // PostgreSQL의 글자에 담지 못하는 문자여도 없는 카테고리일 뿐이다.
+        Answer nul = visitor.get(recent + "&category=패션%00");
+        assertThat(nul.status()).isEqualTo(200);
+        assertThat(ids(nul)).isEmpty();
         assertThat(visitor.get(recent + "&kindId=abc").status()).isEqualTo(400);
     }
 
