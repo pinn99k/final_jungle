@@ -511,6 +511,25 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-276-2 버리는 말이거나 잘라 읽히는 말도 기업이 단 태그이면 그 말만으로 찾는다")
+    void findsByWrittenTag() {
+        Product porch = fixtures.searchable("돗자리", null, 1_000, 1, "베란다");
+        Product clear = fixtures.searchable("돗자리", null, 1_000, 1, "반투명");
+
+        // '베란다'는 찾는 데 쓰지 않는 말이고, '반투명'은 모르는 '반'과 색 '투명'으로 잘린다.
+        assertThat(ids(search("베란다"))).containsExactly(porch.id());
+        assertThat(ids(search("베란다 추천해줘"))).containsExactly(porch.id());
+        assertThat(ids(search("반투명"))).containsExactly(clear.id());
+        assertThat(search("반투명").path("match").asText()).isEqualTo("EXACT");
+
+        assertThat(search("베란다 말고").path("match").asText()).isEqualTo("NONE");
+        assertThat(search("반투명 보온통").path("match").asText()).isEqualTo("NONE");
+        // 이름에 흔한 말이라 태그로 단 것만 본다.
+        named(clear, "오늘 저녁 돗자리");
+        assertThat(search("오늘").path("match").asText()).isEqualTo("NONE");
+    }
+
+    @Test
     @DisplayName("T-276-2 이름에서는 믿지 않는 말도 기업이 태그로 달았으면 믿는다")
     void trustsEveryWordOnTags() {
         fixtures.searchable("부츠", null, 1_000, 1, "엄마");

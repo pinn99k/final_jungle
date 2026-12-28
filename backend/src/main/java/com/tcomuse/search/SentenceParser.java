@@ -141,6 +141,16 @@ final class SentenceParser {
 
     private SentenceParser() {}
 
+    /** 찾는 데 쓰지 않고 버리는 말인지. */
+    static boolean isFiller(String word) {
+        return FILLERS.contains(word);
+    }
+
+    /** "말고", "없는"처럼 앞의 말을 빼 달라는 말인지. */
+    static boolean isNegation(String word) {
+        return NEGATIONS.contains(word);
+    }
+
     /** 태그와 문장을 같은 모양으로 맞춘다. 글자와 숫자만 소문자로 남긴다. */
     static String tidy(String text) {
         return tidyKeepingCommas(text).replaceAll("[,\\s]+", " ").strip();

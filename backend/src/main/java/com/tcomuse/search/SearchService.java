@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 
@@ -109,7 +110,7 @@ class SearchService {
     private Understood read(String sentence) {
         Understood read = SentenceParser.parse(sentence, this::find).withoutConflicts();
         Understood sized = withSizes(read);
-        Understood named =
+        Understood split =
                 sized.withNames(
                                 vocabulary.usedByProducts(
                                         sized.unknown().stream()
@@ -119,6 +120,7 @@ class SearchService {
                                         read.kinds(),
                                         read.kindWords()))
                         .withOpposite(opposite(read));
+        Understood named = canFind(split) ? split : byWritten(split, sentence);
         // 종류의 일부("강아지옷")를 대신하는 태그('강아지용')도 뜻이 같은 말로 넓혀 둔다.
         List<String> tags =
                 Stream.concat(named.allTags().stream(), answers.tagsOf(named.allNarrow()).stream())
@@ -128,6 +130,38 @@ class SearchService {
                 .withColorWords(vocabulary.colorWords(read.colors()))
                 .withFronts(
                         read.fronts().stream().map(front -> front(front, read.kinds())).toList());
+    }
+
+    /** 종류를 모르고 모르는 말도 남았으면 찾지 않는다. "커피 담아 다닐 컵"에서 컵을 모르면 태그만으로는 엉뚱한 상품이 나온다. */
+    private static boolean canFind(Understood wanted) {
+        return !wanted.isEmpty()
+                && !(wanted.kinds().isEmpty()
+                        && wanted.names().isEmpty()
+                        && !wanted.unknown().isEmpty());
+    }
+
+    /**
+     * 잘라 읽어서는 찾을 것이 없지만, 적은 낱말이 그대로 상품의 이름이나 태그에 있으면 그 낱말로 찾는다. "반투명"은 모르는 '반'과 '투명'이고 "거실"은 찾는 데
+     * 쓰지 않는 말이지만, 기업은 태그로 단다.
+     */
+    private Understood byWritten(Understood read, String sentence) {
+        Map<Boolean, List<String>> words =
+                Stream.of(SentenceParser.tidy(sentence).split(" "))
+                        .distinct()
+                        .collect(Collectors.partitioningBy(SentenceParser::isFiller));
+        List<String> asked = words.get(false);
+        if (asked.stream().anyMatch(SentenceParser::isNegation)) {
+            return read;
+        }
+        List<String> used =
+                asked.isEmpty()
+                        // "인기", "추천"은 이름에 흔해서 태그로 단 것만 본다.
+                        ? vocabulary.usedAsTags(words.get(true))
+                        : vocabulary.usedByProducts(asked, List.of(), List.of());
+        if (used.isEmpty() || used.size() < asked.size()) {
+            return read;
+        }
+        return read.onlyNames(used).withSizes(List.of(), List.of());
     }
 
     private Opposite opposite(Understood read) {
@@ -193,11 +227,9 @@ class SearchService {
         }
     }
 
-    /** 종류를 모르고 모르는 말도 남았으면 넘긴다. "커피 담아 다닐 컵"에서 컵을 모르면 태그만으로는 엉뚱한 상품이 나온다. */
     private Found byTags(Understood wanted, Place after) {
         boolean allRead = wanted.unknown().isEmpty();
-        if (wanted.isEmpty()
-                || (wanted.kinds().isEmpty() && wanted.names().isEmpty() && !allRead)) {
+        if (!canFind(wanted)) {
             return null;
         }
         Page page = query.findProducts(wanted, after);

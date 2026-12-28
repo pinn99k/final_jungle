@@ -455,4 +455,19 @@ public class SearchVocabulary {
                 .query(String.class)
                 .list();
     }
+
+    /** 기업이 태그로 단 말만 남긴다. */
+    List<String> usedAsTags(List<String> words) {
+        return words.isEmpty()
+                ? List.of()
+                : jdbc.sql(
+                                """
+                                SELECT asked.word FROM unnest(ARRAY[:words]::text[]) WITH ORDINALITY AS asked (word, place)
+                                WHERE EXISTS (SELECT 1 FROM products p WHERE p.tags @> ARRAY[asked.word])
+                                ORDER BY asked.place
+                                """)
+                        .param("words", words)
+                        .query(String.class)
+                        .list();
+    }
 }
