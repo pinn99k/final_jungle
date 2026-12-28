@@ -87,7 +87,9 @@ class SearchService {
         Understood read = SentenceParser.parse(sentence, this::find).withoutConflicts();
         Understood sized = withSizes(read);
         Understood named =
-                sized.withNames(vocabulary.usedByProducts(sized.unknown(), read.kinds()))
+                sized.withNames(
+                                vocabulary.usedByProducts(
+                                        sized.unknown(), read.kinds(), read.kindWords()))
                         .withOpposite(opposite(read));
         return named.withNarrow(sameNarrow(read.narrow()), sameNarrow(read.not().narrow()))
                 .withTagWords(answers.with(vocabulary.tagWords(named.allTags(), read.kinds())))

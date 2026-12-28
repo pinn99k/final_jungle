@@ -125,6 +125,10 @@ class DetailSearchTest {
                 .as("'롱'과 '코트'가 떨어진 이름")
                 .containsExactly(apart.id(), longer.id());
         assertThat(ids(search("롱코트 말고 코트"))).contains(shortApart.id()).doesNotContain(apart.id());
+
+        Product ankle = named(product("부츠"), "가죽 앵클부츠");
+        product("부츠");
+        assertThat(ids(search("숏 부츠"))).as("앵클부츠의 다른 말").containsExactly(ankle.id());
     }
 
     @Test
