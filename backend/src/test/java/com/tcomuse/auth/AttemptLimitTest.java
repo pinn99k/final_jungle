@@ -1,0 +1,319 @@
+package com.tcomuse.auth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.tcomuse.auth.AttemptLimiter.Rule;
+import com.tcomuse.global.error.BusinessException;
+import com.tcomuse.support.Browser;
+import com.tcomuse.support.Browser.Answer;
+import com.tcomuse.support.IntegrationTest;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.authentication.AuthenticationServiceException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.authentication.WebAuthenticationDetails;
+
+/** 시험마다 다른 IP를 쓴다. 서버 하나를 함께 쓰므로 같은 IP면 앞 시험의 횟수가 섞인다. */
+@IntegrationTest
+class AttemptLimitTest {
+
+    private static final String PASSWORD = "only-for-limits";
+    private static final String WRONG = "wrong-password";
+
+    @LocalServerPort private int port;
+    @Autowired private AttemptLimiter limiter;
+    @Autowired private JdbcClient jdbc;
+    @Autowired private PasswordEncoder encoder;
+
+    private final String ip = newIp();
+    private final String email = newEmail();
+
+    @Test
+    @DisplayName("T-273-1 다섯 번 틀리면 맞는 비밀번호도 5분 동안 받지 않고, 이메일의 모양을 바꿔도 같다")
+    void blocksAfterFiveFailures() {
+        join(email);
+        Browser browser = Browser.visitFrom(port, ip);
+
+        for (int i = 0; i < 5; i++) {
+            assertThat(browser.tryLogin(email, WRONG).status()).isEqualTo(401);
+        }
+
+        for (String same : List.of(email, email.toUpperCase(), " " + email + " ")) {
+            assertBlocked(browser.tryLogin(same, PASSWORD), "5분 뒤");
+        }
+        // 앞쪽은 보낸 사람이 지어낼 수 있다. 로드밸런서가 맨 뒤에 붙인 것만 믿는다.
+        assertBlocked(
+                Browser.visitFrom(port, newIp() + ", " + ip).tryLogin(email, PASSWORD), "5분 뒤");
+    }
+
+    @Test
+    @DisplayName("T-273-1 막힌 사람과 IP나 이메일이 다르면 로그인할 수 있다")
+    void doesNotBlockOthers() {
+        String neighbor = newEmail();
+        join(email);
+        join(neighbor);
+        Browser attacker = Browser.visitFrom(port, ip);
+        for (int i = 0; i < 6; i++) {
+            attacker.tryLogin(email, WRONG);
+        }
+        assertBlocked(attacker.tryLogin(email, PASSWORD), "5분 뒤");
+
+        assertThat(Browser.visitFrom(port, newIp()).tryLogin(email, PASSWORD).status())
+                .isEqualTo(200);
+        assertThat(Browser.visitFrom(port, ip).tryLogin(neighbor, PASSWORD).status())
+                .isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("T-273-1 로그인에 성공하면 틀린 횟수를 처음부터 센다")
+    void successStartsOver() {
+        join(email);
+
+        for (int round = 0; round < 2; round++) {
+            Browser browser = Browser.visitFrom(port, ip);
+            for (int i = 0; i < 4; i++) {
+                assertThat(browser.tryLogin(email, WRONG).status()).isEqualTo(401);
+            }
+            assertThat(browser.tryLogin(email, PASSWORD).status()).isEqualTo(200);
+        }
+    }
+
+    @Test
+    @DisplayName("T-273-1 비밀번호를 한꺼번에 넣어 봐도 다섯 번만 확인한다")
+    void countsLoginsTogether() throws Exception {
+        List<Browser> windows =
+                IntStream.range(0, 20).mapToObj(i -> Browser.visitFrom(port, ip)).toList();
+
+        // 없는 이메일도 똑같이 막아, 막히는지를 보고 가입한 이메일을 알아낼 수 없다.
+        List<Integer> statuses =
+                together(
+                        windows.stream()
+                                .<Callable<Integer>>map(
+                                        window -> () -> window.tryLogin(email, WRONG).status())
+                                .toList());
+
+        assertThat(statuses).filteredOn(status -> status == 401).hasSize(5);
+        assertThat(statuses).filteredOn(status -> status == 429).hasSize(15);
+    }
+
+    @Test
+    @DisplayName("T-273-1 DB가 멈춰 실패한 로그인은 세지 않는다")
+    void doesNotCountOutage() {
+        MemberRepository members = mock(MemberRepository.class);
+        when(members.findByEmail(email)).thenThrow(new DataAccessResourceFailureException("db"));
+        var provider = new LimitedLoginProvider(new MemberLoginService(members), encoder, limiter);
+        var request = new MockHttpServletRequest();
+        request.setRemoteAddr(ip);
+        var login = UsernamePasswordAuthenticationToken.unauthenticated(email, PASSWORD);
+        login.setDetails(new WebAuthenticationDetails(request));
+
+        for (int i = 0; i < 6; i++) {
+            assertThatThrownBy(() -> provider.authenticate(login))
+                    .isInstanceOf(AuthenticationServiceException.class);
+        }
+
+        // 다섯 번이 그대로 남아 있다.
+        MemberRepository recovered = mock(MemberRepository.class);
+        var again = new LimitedLoginProvider(new MemberLoginService(recovered), encoder, limiter);
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> again.authenticate(login))
+                    .isInstanceOf(BadCredentialsException.class);
+        }
+        assertThatThrownBy(() -> again.authenticate(login))
+                .isInstanceOf(LimitedLoginProvider.TooManyLogins.class);
+    }
+
+    @Test
+    @DisplayName("T-273-2 한 IP에서 서른 번 가입하면 10분 동안 더 가입할 수 없고, 다른 IP에서는 된다")
+    void limitsSignupsPerIp() {
+        Browser hall = Browser.visitFrom(port, ip);
+        for (int i = 0; i < 30; i++) {
+            assertThat(signup(hall, newEmail(), newNickname()).status()).isEqualTo(201);
+        }
+
+        Answer blocked = signup(hall, email, newNickname());
+
+        assertBlocked(blocked, "10분 뒤");
+        assertThat(
+                        jdbc.sql("SELECT count(*) FROM members WHERE email = :email")
+                                .param("email", email)
+                                .query(Integer.class)
+                                .single())
+                .isZero();
+        assertThat(signup(Browser.visitFrom(port, newIp()), email, newNickname()).status())
+                .isEqualTo(201);
+        // 가입한 사람은 막힌 곳에서도 로그인한다.
+        assertThat(hall.tryLogin(email, PASSWORD).status()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("T-273-2 실패한 가입은 세지 않는다")
+    void doesNotCountFailedSignups() {
+        Browser browser = Browser.visitFrom(port, ip);
+        String taken = newNickname();
+        assertThat(signup(browser, newEmail(), taken).status()).isEqualTo(201);
+
+        for (int i = 0; i < 31; i++) {
+            assertThat(signup(browser, email, taken).status()).isEqualTo(409);
+        }
+
+        assertThat(signup(browser, email, newNickname()).status()).isEqualTo(201);
+    }
+
+    @Test
+    @DisplayName("T-273-2 한꺼번에 가입해도 정한 횟수만 되고, 그 횟수는 설정으로 바꾼다")
+    void countsSignupsTogether() throws Exception {
+        MemberRepository members = mock(MemberRepository.class);
+        when(members.insertIfNew(any(), any(), any(), any(), any())).thenReturn(1);
+        var service =
+                new SignupService(
+                        members,
+                        new BCryptPasswordEncoder(4),
+                        new TestAccountProperties(List.of()),
+                        limiter,
+                        3);
+        var request = new SignupRequest(email, PASSWORD, "손님");
+
+        List<Boolean> joined =
+                together(
+                        Stream.<Callable<Boolean>>generate(() ->
+                                        () -> {
+                                            try {
+                                                service.signup(request, ip);
+                                                return true;
+                                            } catch (BusinessException e) {
+                                                return false;
+                                            }
+                                        })
+                                .limit(12)
+                                .toList());
+
+        assertThat(joined).filteredOn(ok -> ok).hasSize(3);
+    }
+
+    @Test
+    @DisplayName("T-273-1 T-273-2 시간이 지나면 풀리고, 막힌 동안 또 해도 늘지 않는다")
+    void opensAgain() throws Exception {
+        for (boolean renewed : List.of(true, false)) {
+            var rule = new Rule("test-" + renewed, 1, Duration.ofSeconds(1), renewed);
+            assertThat(limiter.take(rule, ip)).isEmpty();
+            Duration first = limiter.take(rule, ip).orElseThrow();
+            Thread.sleep(300);
+            Duration later = limiter.take(rule, ip).orElseThrow();
+            assertThat(later).isLessThanOrEqualTo(first.minusMillis(250));
+            Thread.sleep(later.toMillis() + 50);
+            assertThat(limiter.take(rule, ip)).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("T-273-1 T-273-2 로그인은 마지막에 틀린 때부터, 가입은 처음 가입한 때부터 시간을 잰다")
+    void startsWindow() throws Exception {
+        for (boolean renewed : List.of(true, false)) {
+            var rule = new Rule("window-" + renewed, 2, Duration.ofSeconds(10), renewed);
+            limiter.take(rule, ip);
+            Thread.sleep(1_000);
+            limiter.take(rule, ip);
+
+            Duration left = limiter.take(rule, ip).orElseThrow();
+
+            assertThat(left.compareTo(Duration.ofMillis(9_050)) > 0).isEqualTo(renewed);
+        }
+    }
+
+    @Test
+    @DisplayName("T-273-2 기억하는 시간이 지난 뒤에 되돌려도 다음부터 제대로 센다")
+    void givesBackAfterWindow() throws Exception {
+        var rule = new Rule("late", 1, Duration.ofMillis(200), false);
+        limiter.take(rule, ip);
+        Thread.sleep(300);
+
+        limiter.giveBack(rule, ip);
+
+        assertThat(limiter.take(rule, ip)).isEmpty();
+        assertThat(limiter.take(rule, ip)).isPresent();
+    }
+
+    @Test
+    @DisplayName("T-273-1 T-273-2 남은 시간이 0밀리초여도 1분 뒤로 알리고, 잘못된 제한 설정은 바로 막는다")
+    void guardsMinutesAndRule() {
+        assertThat(AttemptLimiter.inMinutes(Duration.ofMillis(-2))).isEqualTo("1분 뒤");
+        assertThat(AttemptLimiter.inMinutes(Duration.ZERO)).isEqualTo("1분 뒤");
+        assertThat(AttemptLimiter.inMinutes(Duration.ofMillis(1))).isEqualTo("1분 뒤");
+        assertThat(AttemptLimiter.inMinutes(Duration.ofMillis(60_001))).isEqualTo("2분 뒤");
+
+        assertThatThrownBy(() -> new Rule("bad", 0, Duration.ofMinutes(10), false))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Rule("bad", -1, Duration.ofMinutes(10), false))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Rule("bad", 1, Duration.ZERO, false))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Rule("bad", 1, null, false))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static <T> List<T> together(List<Callable<T>> all) throws Exception {
+        try (ExecutorService threads = Executors.newFixedThreadPool(all.size())) {
+            List<T> results = new ArrayList<>();
+            for (Future<T> one : threads.invokeAll(all)) {
+                results.add(one.get());
+            }
+            return results;
+        }
+    }
+
+    private static void assertBlocked(Answer answer, String when) {
+        assertThat(answer.status()).isEqualTo(429);
+        assertThat(answer.errorCode()).isEqualTo("TOO_MANY_ATTEMPTS");
+        assertThat(answer.body().at("/error/message").asText()).contains(when);
+    }
+
+    /** 가입 횟수가 섞이지 않게 다른 IP에서 가입해 둔다. */
+    private void join(String email) {
+        assertThat(signup(Browser.visitFrom(port, newIp()), email, newNickname()).status())
+                .isEqualTo(201);
+    }
+
+    private static Answer signup(Browser browser, String email, String nickname) {
+        return browser.post(
+                "/api/auth/signup",
+                Map.of("email", email, "password", PASSWORD, "nickname", nickname));
+    }
+
+    private static String newEmail() {
+        return "limit-" + UUID.randomUUID() + "@example.com";
+    }
+
+    private static String newNickname() {
+        return "손님" + UUID.randomUUID().toString().substring(0, 13);
+    }
+
+    // 인터넷에서 쓰지 않는 시험용 주소(198.18.0.0/15). 10.x 같은 내부 주소는 로드밸런서로 보고 건너뛴다.
+    private static String newIp() {
+        int number = UUID.randomUUID().hashCode();
+        return "198.%d.%d.%d".formatted(18 + (number >>> 16 & 1), number >>> 8 & 255, number & 255);
+    }
+}
