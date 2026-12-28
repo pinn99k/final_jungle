@@ -78,10 +78,8 @@ export function KindField({
                     onClick={() => take(choice)}
                     className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-body-15 hover:bg-gray-100 ${FOCUS}`}
                   >
+                    <span className="text-gray-500">{choice.domain} ›</span>
                     {choice.name}
-                    <span className="text-body-14 text-gray-500">
-                      {choice.domain}
-                    </span>
                   </button>
                 </li>
               ))}
