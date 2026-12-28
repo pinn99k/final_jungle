@@ -91,8 +91,6 @@ function NewProductForm() {
 
   const changeKind = (changed: string) => {
     setKind(changed);
-    // 옷의 M이 신발의 크기로 남지 않게 한다.
-    setOptions({ ...options, sizes: [] });
     // 찾기나 분야로 바꾸면 폼에 change가 오지 않아, 앞의 종류로 받은 태그 추천이 남는다.
     setEdits((count) => count + 1);
   };

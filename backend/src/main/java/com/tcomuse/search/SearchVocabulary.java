@@ -6,12 +6,12 @@ import com.tcomuse.search.Understood.TagWords;
 import com.tcomuse.search.Word.Meaning;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -90,24 +90,35 @@ public class SearchVocabulary {
         }
     }
 
-    /** 기업이 적은 색 이름을 손님이 찾는 색으로 바꾼다. "차콜"은 회색, "블랙/화이트"는 검은색과 흰색이다. 사전에 없는 이름은 빠진다. */
+    /**
+     * 기업이 적은 색 이름을 손님이 찾는 색으로 바꾼다. "차콜"은 회색, "블랙/화이트"는 검은색과 흰색이다.
+     *
+     * <p>사전에 없는 이름은 끝에 있는 색으로 읽는다. "다크네이비"는 남색이다. 그래도 색이 없으면 빠진다.
+     */
     public List<String> colorsIn(Collection<String> names) {
-        Set<String> words = new HashSet<>();
-        for (String name : names) {
-            String tidied = SentenceParser.tidy(name);
-            words.add(tidied.replace(" ", ""));
-            for (String word : tidied.split(" ")) {
-                words.add(word);
-                // 사전에는 "크림색"처럼 색을 붙여야 색이 되는 말이 있다.
-                words.add(word + "색");
-            }
-        }
-        return find(words).stream()
-                .filter(word -> word.meaning() == Meaning.COLOR)
-                .map(Word::value)
-                .distinct()
-                .sorted()
-                .toList();
+        String[] written =
+                names.stream()
+                        .flatMap(name -> Stream.of(SentenceParser.tidy(name).split(" ")))
+                        .distinct()
+                        .toArray(String[]::new);
+        // 사전에는 "크림색"처럼 색을 붙여야 색이 되는 말이 있다. "밝은색"은 은색이 아니다.
+        return jdbc.sql(
+                        """
+                        SELECT DISTINCT color.value
+                        FROM unnest(:written::text[]) AS written (name)
+                        CROSS JOIN LATERAL (
+                            SELECT value FROM search_words
+                            WHERE meaning = 'COLOR' AND enabled
+                              AND (word IN (name, name || '색')
+                                   OR length(word) > 1 AND word <> '은색' AND name LIKE '%' || word
+                                   OR length(word) > 2 AND name || '색' LIKE '%' || word)
+                            ORDER BY length(word) DESC, value
+                            LIMIT 1) AS color
+                        ORDER BY color.value
+                        """)
+                .param("written", written)
+                .query(String.class)
+                .list();
     }
 
     /**

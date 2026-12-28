@@ -2,12 +2,10 @@ package com.tcomuse.product;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Types;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,12 +47,12 @@ class ProductStore {
                                 WHERE o.product_id = p.id) AS stock,
                                (p.name, p.price, p.description, p.material, p.care, p.size_guide,
                                 p.details, p.kind_id, p.colors, p.tags,
-                                ARRAY(SELECT concat_ws(' / ', o.color, o.size, o.stock) FROM product_options o
-                                      WHERE o.product_id = p.id ORDER BY o.id))
+                                (SELECT jsonb_agg(jsonb_build_array(o.color, o.size, o.stock) ORDER BY o.id)
+                                 FROM product_options o WHERE o.product_id = p.id))
                                IS NOT DISTINCT FROM
                                (:name, :price, :description, :material, :care, :sizeGuide,
                                 :details::jsonb, :kind, :colors::text[], :tags::text[],
-                                :options::text[]) AS same
+                                :options::jsonb) AS same
                         FROM products p
                         WHERE p.company_id = :company AND p.request_id = :request
                         """,
@@ -145,13 +143,15 @@ class ProductStore {
                 .param("tags", product.tags().toArray(String[]::new))
                 .param(
                         "options",
-                        product.options().stream()
-                                .map(option ->
-                                        Stream.of(option.color(), option.size(), option.stock())
-                                                .filter(Objects::nonNull)
-                                                .map(Object::toString)
-                                                .collect(Collectors.joining(" / ")))
-                                .toArray(String[]::new));
+                        json.valueToTree(
+                                        product.options().stream()
+                                                .map(option ->
+                                                        Arrays.asList(
+                                                                option.color(),
+                                                                option.size(),
+                                                                option.stock()))
+                                                .toList())
+                                .toString());
     }
 
     /**

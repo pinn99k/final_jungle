@@ -4,33 +4,58 @@ import type { ProductForm, ProductOption } from "../api/products";
 export type OptionDraft = {
   colors: string[];
   sizes: string[];
+  /** 크기를 고를 때 보던 목록. 종류를 바꿔 목록이 달라지면 고른 크기를 쓰지 않는다. 옷의 M이 신발의 크기로 남지 않는다. */
+  sizesFrom: string;
   /** 이름은 combosOf가 만든다. 고르기를 뺐다가 다시 골라도 적은 재고가 남는다. */
   stocks: Record<string, string>;
 };
 
-export const NO_OPTIONS: OptionDraft = { colors: [], sizes: [], stocks: {} };
+export const NO_OPTIONS: OptionDraft = {
+  colors: [],
+  sizes: [],
+  sizesFrom: "",
+  stocks: {},
+};
 
 /** 서버도 이보다 많으면 받지 않는다. */
 const MOST = 100;
 
-/**
- * 지금 종류와 고른 것으로 생기는 조합. 하나뿐이면 무엇을 골랐든 재고를 적는 칸이 같다. 재고를 적은 뒤에 색을 골라도 적은
- * 것이 남는다.
- */
-export function combosOf(
-  form: ProductForm | undefined,
-  { colors, sizes, stocks }: OptionDraft,
-) {
+/** 나누지 않을 때의 이름. */
+const WHOLE = "";
+
+/** 지금 종류에서 고른 크기. */
+export const sizesOf = (form: ProductForm | undefined, draft: OptionDraft) =>
+  String(form?.sizes) === draft.sizesFrom ? draft.sizes : [];
+
+/** 지금 종류와 고른 것으로 생기는 조합. */
+export function combosOf(form: ProductForm | undefined, draft: OptionDraft) {
+  const { colors, stocks } = draft;
+  const sizes = sizesOf(form, draft);
   const picked: (string | null)[] = form?.color ? colors : [];
-  const sized: (string | null)[] = form?.sizes ? sizes : [];
+  const sized: (string | null)[] = sizes;
   const combos = (picked.length ? picked : [null]).flatMap((color) =>
     (sized.length ? sized : [null]).map((size) => ({ color, size })),
   );
   return combos.map((combo) => {
     const key =
-      combos.length === 1 ? "" : JSON.stringify([combo.color, combo.size]);
+      combo.color === null && combo.size === null
+        ? WHOLE
+        : JSON.stringify([combo.color, combo.size]);
     return { ...combo, key, stock: stocks[key] ?? "" };
   });
+}
+
+/** 색이나 크기를 바꿔 고른다. 앞뒤로 조합이 하나뿐이면 적은 재고를 옮긴다. 재고를 적은 뒤에 색을 골라도 남는다. */
+export function choose(
+  form: ProductForm | undefined,
+  draft: OptionDraft,
+  changed: Partial<OptionDraft>,
+): OptionDraft {
+  const next = { ...draft, ...changed };
+  const [before, ...others] = combosOf(form, draft);
+  const [after, ...more] = combosOf(form, next);
+  if (others.length || more.length) return next;
+  return { ...next, stocks: { ...next.stocks, [after.key]: before.stock } };
 }
 
 /** 재고를 비운 조합은 팔지 않는 것이라 보내지 않는다. */

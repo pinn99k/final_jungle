@@ -4,7 +4,7 @@ import { Field } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { Button } from "../ui/parts";
 import { Choices } from "./Choices";
-import { combosOf, type OptionDraft } from "./options";
+import { choose, combosOf, type OptionDraft, sizesOf } from "./options";
 
 const MOST_STOCK = 100_000;
 
@@ -36,7 +36,7 @@ export function OptionFields({
           name="newColors"
           choices={colors}
           chosen={draft.colors}
-          onChange={(chosen) => onDraft({ ...draft, colors: chosen })}
+          onChange={(colors) => onDraft(choose(form, draft, { colors }))}
         />
       )}
       {form?.sizes && (
@@ -48,8 +48,12 @@ export function OptionFields({
           maxLength={30}
           name="newSizes"
           choices={form.sizes}
-          chosen={draft.sizes}
-          onChange={(chosen) => onDraft({ ...draft, sizes: chosen })}
+          chosen={sizesOf(form, draft)}
+          onChange={(sizes) =>
+            onDraft(
+              choose(form, draft, { sizes, sizesFrom: String(form.sizes) }),
+            )
+          }
         />
       )}
       <Stocks form={form} draft={draft} onDraft={onDraft} />
@@ -87,6 +91,12 @@ function Stocks({
         min={single ? 1 : 0}
         max={MOST_STOCK}
         value={combo.stock}
+        // 색 버튼과 이름이 같고, 색이 둘이면 'M' 칸도 둘이다. 소리로 들어도 어느 칸인지 알게 한다.
+        aria-label={
+          single
+            ? undefined
+            : [combo.color, combo.size, "재고"].filter(Boolean).join(" ")
+        }
         onChange={({ target }) => write([combo], target.value)}
         className={INPUT}
       />
@@ -119,7 +129,7 @@ function Stocks({
         <Button
           tone="plain"
           disabled={!all}
-          className="min-h-12"
+          className="min-h-12 shrink-0"
           onClick={() => write(combos, all)}
         >
           채우기
