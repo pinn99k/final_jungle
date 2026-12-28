@@ -2,7 +2,8 @@
 # 법이 바뀌거나 종류가 늘면 화면 코드가 아니라 이 파일을 고친다.
 #
 # questions: 질문 하나하나. 이름(영문)은 DB의 products.details에 그대로 남으니 쓰기 시작한 뒤에는 바꾸지 않는다.
-#   type    TEXT 한 줄, LONG_TEXT 여러 줄, NUMBER 숫자와 단위, CHOICE 고르기, COLOR 색 목록에서 고르기
+#   type    TEXT 한 줄, LONG_TEXT 여러 줄, NUMBER 숫자와 단위, CHOICE 고르기,
+#           COLOR 파는 색. 색마다 재고를 나눠 product_options에 적는다
 #   units   NUMBER의 단위. 여럿이면 고른다
 #   options CHOICE에서 고를 것
 #   none    적을 것이 없을 때 고르는 말. 고르면 '해당 없음'으로 저장한다
@@ -10,6 +11,7 @@
 # forms: 종류마다의 묶음. 종류는 product_kinds의 이름이고 한 종류는 한 곳에만 적는다. 시험이 확인한다.
 #   features 손님이 자주 묻는 것. 비워도 된다
 #   notices  법으로 알려야 하는 것. 비우면 올라가지 않는다
+#   sizes    크기마다 재고를 나눠 파는 종류에서 눌러 고를 크기. 여기에 없는 크기는 기업이 직접 적는다. 안 나누는 종류면 뺀다
 #   한 종류에서만 말을 바꾸려면 이름 대신 {key: care, label: 보관 방법}처럼 적는다.
 # other: 위에 없는 종류와 '목록에 없어요'에 묻는 것.
 #
@@ -19,8 +21,9 @@
 #   features는 고시에 없는 것으로, 우리가 골랐다.
 
 questions:
-  # 이 넷은 표에 칸이 따로 있다. 검색, 태그 추천, 방송 화면이 읽는다.
   color: { type: COLOR, label: 색상 }
+
+  # 이 셋은 표에 칸이 따로 있다. 태그 추천, 방송 화면이 읽는다.
   material: { type: TEXT, label: 소재 }
   care: { type: TEXT, label: 관리 방법 }
   sizeGuide: { type: LONG_TEXT, label: 사이즈표 }
@@ -126,6 +129,7 @@ forms:
   - name: 겉옷
     basis: 상품정보제공고시 의류
     kinds: [패딩, 코트, 재킷]
+    sizes: [XS, S, M, L, XL, 2XL, FREE]
     features: [fit, length, thickness, weight, waterproof]
     notices:
       - { key: material, hint: '겉감과 안감을 나눠 %까지 적어 주세요. 예: 겉감 나일론 100%, 안감 폴리에스터 100%' } # (1)
@@ -143,6 +147,7 @@ forms:
   - name: 옷
     basis: 상품정보제공고시 의류
     kinds: [니트, 가디건, 셔츠, 티셔츠, 맨투맨, 후드티, 조끼, 청바지, 슬랙스, 트레이닝복, 반바지, 치마, 원피스, 정장, 한복, 수영복, 잠옷, 속옷, 내복, 레깅스]
+    sizes: [XS, S, M, L, XL, 2XL, FREE]
     features: [fit, thickness, stretch, sheer, season]
     notices:
       - { key: material, hint: '%까지 적어 주세요. 안감이 있으면 나눠 적어 주세요. 예: 면 95%, 폴리우레탄 5%' }
@@ -160,6 +165,7 @@ forms:
   - name: 신발
     basis: 상품정보제공고시 구두·신발
     kinds: [운동화, 구두, 부츠, 슬리퍼, 샌들, 장화, 등산화]
+    sizes: [220, 225, 230, 235, 240, 245, 250, 255, 260, 265, 270, 275, 280, 285, 290]
     features: [waterproof, weight, season]
     notices:
       - { key: material, label: 주소재, hint: '운동화는 겉감과 안감을 나눠 적어 주세요.' } # (1)
@@ -175,6 +181,7 @@ forms:
   - name: 가방
     basis: 상품정보제공고시 가방
     kinds: [가방, 지갑, 캐리어, 파우치]
+    sizes: [S, M, L]
     features: [weight, waterproof, { key: capacity, units: [L] }]
     notices:
       - material # (2)
@@ -190,6 +197,7 @@ forms:
   - name: 패션 소품
     basis: 상품정보제공고시 패션잡화
     kinds: [모자, 목도리, 장갑, 양말, 벨트, 넥타이, 우산, 머리끈]
+    sizes: [S, M, L, FREE]
     features: [color, season]
     notices:
       - { key: material, hint: '천이면 %까지 적어 주세요. 예: 면 80%, 폴리에스터 20%' } # (2)
@@ -218,6 +226,7 @@ forms:
   - name: 시계·장신구
     basis: 상품정보제공고시 귀금속·보석·시계류
     kinds: [시계, 목걸이, 귀걸이, 반지, 팔찌]
+    sizes: []
     features: [color, waterproof]
     notices:
       - { key: material, label: 소재와 순도, hint: '시계는 밴드 재질을 적어 주세요. 예: 14K 금(585)' } # (1)
@@ -446,6 +455,7 @@ forms:
   - name: 침구·커튼
     basis: 상품정보제공고시 침구류·커튼
     kinds: [이불, 베개, 담요, 커튼, 러그, 쿠션, 수건]
+    sizes: [싱글, 슈퍼싱글, 퀸, 킹]
     features: [thickness, season]
     notices:
       - { key: material, hint: '%까지 적어 주세요. 예: 겉감 면 100%' } # (1)
@@ -617,6 +627,7 @@ forms:
   - name: 아기용품·장난감
     basis: 상품정보제공고시 어린이제품
     kinds: [아기옷, 기저귀, 젖병, 유모차, 카시트, 블록, 인형, 장난감, 보드게임]
+    sizes: [80, 90, 100, 110, 120, 130]
     features: [contents]
     notices:
       - modelName # (1)
@@ -648,6 +659,7 @@ forms:
   - name: 반려동물 용품
     basis: 상품정보제공고시 기타 재화
     kinds: [고양이모래, 배변패드, 목줄, 캣타워, 반려동물옷]
+    sizes: [XS, S, M, L, XL]
     features: [petKind, material, dimensions, weight, color]
     notices:
       - modelName
@@ -660,6 +672,7 @@ forms:
   - name: 스포츠·캠핑
     basis: 상품정보제공고시 스포츠용품
     kinds: [텐트, 침낭, 캠핑의자, 아이스박스, 랜턴, 요가매트, 아령, 자전거, 골프채, 공, 라켓, 낚싯대]
+    sizes: [S, M, L]
     features: [people, waterproof]
     notices:
       - modelName # (1)
@@ -720,6 +733,7 @@ forms:
 other:
   name: 그 밖의 상품
   basis: 상품정보제공고시 기타 재화
+  sizes: []
   features: [material, care, sizeGuide, color]
   notices:
     - modelName # (1)

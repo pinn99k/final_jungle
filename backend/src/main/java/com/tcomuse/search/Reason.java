@@ -22,8 +22,9 @@ final class Reason {
         if (!matched.isEmpty()) {
             words.add(String.join(", ", matched));
         }
-        if (product.color() != null && wanted.colors().contains(product.color())) {
-            words.add(product.color());
+        List<String> colors = wanted.colors().stream().filter(product.colors()::contains).toList();
+        if (!colors.isEmpty()) {
+            words.add(String.join(", ", colors));
         }
         words.add(kind);
         StringBuilder reason =

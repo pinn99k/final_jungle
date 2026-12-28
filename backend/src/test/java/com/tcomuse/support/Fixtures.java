@@ -101,7 +101,7 @@ public class Fixtures {
         Product product = product(price, stock);
         jdbc.sql(
                         """
-                        UPDATE products SET color = :color, tags = :tags,
+                        UPDATE products SET colors = array_remove(ARRAY[:color]::text[], NULL), tags = :tags,
                             kind_id = (SELECT id FROM product_kinds WHERE name = :kind)
                         WHERE id = :id
                         """)

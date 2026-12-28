@@ -34,6 +34,21 @@ class ProductFormsTest {
                 });
     }
 
+    @Test
+    @DisplayName("T-213-4 색과 크기는 나눠 파는 종류에만 묻는다")
+    void asksOptionsByKind() {
+        assertThat(form("패딩").color().required()).isTrue();
+        assertThat(form("패딩").sizes()).contains("M");
+        assertThat(form("운동화").sizes()).contains("260");
+        assertThat(form("양말").color().required()).isFalse();
+        assertThat(form("과일").color()).isNull();
+        assertThat(form("과일").sizes()).isNull();
+    }
+
+    private ProductForm form(String kind) {
+        return forms.byKind().get(kind);
+    }
+
     private static void assertAnswerable(ProductQuestion question) {
         assertThat(question.label()).isNotBlank();
         assertThat(question.type()).isNotNull();

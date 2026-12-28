@@ -62,27 +62,37 @@ public class SearchVocabulary {
                         .list());
     }
 
-    /** 목록에 없는 종류나 색이면 막는다. 고르지 않은 것({@code null})은 괜찮다. */
-    public void requireChoice(Long kindId, String color) {
+    /** 목록에 없는 종류면 막는다. 고르지 않은 것({@code null})은 괜찮다. */
+    public void requireKind(Long kindId) {
         boolean kindExists =
                 kindId == null
                         || jdbc.sql("SELECT EXISTS (SELECT 1 FROM product_kinds WHERE id = :id)")
                                 .param("id", kindId)
                                 .query(Boolean.class)
                                 .single();
-        boolean colorExists =
-                color == null
-                        || jdbc.sql(
-                                        """
-                                        SELECT EXISTS (SELECT 1 FROM search_words
-                                                       WHERE meaning = 'COLOR' AND value = :color AND enabled)
-                                        """)
-                                .param("color", color)
-                                .query(Boolean.class)
-                                .single();
-        if (!kindExists || !colorExists) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "종류와 색은 목록에서 골라 주세요.");
+        if (!kindExists) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "종류는 목록에서 골라 주세요.");
         }
+    }
+
+    /** 기업이 적은 색 이름을 손님이 찾는 색으로 바꾼다. "차콜"은 회색, "블랙/화이트"는 검은색과 흰색이다. 사전에 없는 이름은 빠진다. */
+    public List<String> colorsIn(Collection<String> names) {
+        Set<String> words = new HashSet<>();
+        for (String name : names) {
+            String tidied = SentenceParser.tidy(name);
+            words.add(tidied.replace(" ", ""));
+            for (String word : tidied.split(" ")) {
+                words.add(word);
+                // 사전에는 "크림색"처럼 색을 붙여야 색이 되는 말이 있다.
+                words.add(word + "색");
+            }
+        }
+        return find(words).stream()
+                .filter(word -> word.meaning() == Meaning.COLOR)
+                .map(Word::value)
+                .distinct()
+                .sorted()
+                .toList();
     }
 
     /** 같은 뜻의 태그는 한 가지로 적는다. "오피스룩"은 "출근용"이 된다. 사전에 없는 태그는 적은 그대로 둔다. */

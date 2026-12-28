@@ -35,12 +35,17 @@ class ProductStore {
                 .list();
     }
 
-    /** 상품과, 재고를 담는 '기본' 옵션(docs/adr.md #142)을 함께 넣는다. */
+    /**
+     * 상품과, 재고를 담는 옵션(docs/adr.md #142)을 함께 넣는다.
+     *
+     * @param colors 옵션에 적은 색을 손님이 찾는 말로 바꾼 것
+     */
     @Transactional
     MyProductResponse add(
             long companyId,
             ProductRequest product,
             ProductDetails details,
+            List<String> colors,
             List<String> tags,
             List<String> imageUrls) {
         String name = product.name().strip();
@@ -50,10 +55,10 @@ class ProductStore {
                                 """
                                 INSERT INTO products
                                     (company_id, name, image_url, extra_image_urls, price, description,
-                                     material, care, size_guide, details, kind_id, color, tags, created_at)
+                                     material, care, size_guide, details, kind_id, colors, tags, created_at)
                                 VALUES
                                     (:company, :name, :imageUrl, :extraImageUrls, :price, :description,
-                                     :material, :care, :sizeGuide, :details::jsonb, :kind, :color, :tags, now())
+                                     :material, :care, :sizeGuide, :details::jsonb, :kind, :colors, :tags, now())
                                 RETURNING id
                                 """)
                         .param("company", companyId)
@@ -67,15 +72,27 @@ class ProductStore {
                         .param("sizeGuide", details.sizeGuide())
                         .param("details", json.valueToTree(details.others()).toString())
                         .param("kind", product.kindId(), Types.BIGINT)
-                        .param("color", details.color())
+                        .param("colors", colors.toArray(String[]::new))
                         .param("tags", tags.toArray(String[]::new))
                         .query(Long.class)
                         .single();
-        jdbc.sql("INSERT INTO product_options (product_id, stock) VALUES (:product, :stock)")
+        List<ProductOption> options = product.options();
+        // 번호가 적은 순서대로 붙어, 손님에게도 그 순서로 보인다.
+        jdbc.sql(
+                        """
+                        INSERT INTO product_options (product_id, color, size, stock)
+                        SELECT :product, color, size, stock
+                        FROM unnest(:colors::text[], :sizes::text[], :stocks::int[])
+                            WITH ORDINALITY AS written (color, size, stock, place)
+                        ORDER BY place
+                        """)
                 .param("product", id)
-                .param("stock", product.stock())
+                .param("colors", options.stream().map(ProductOption::color).toArray(String[]::new))
+                .param("sizes", options.stream().map(ProductOption::size).toArray(String[]::new))
+                .param("stocks", options.stream().map(ProductOption::stock).toArray(Integer[]::new))
                 .update();
-        return new MyProductResponse(id, name, imageUrl, product.price(), product.stock());
+        int stock = options.stream().mapToInt(ProductOption::stock).sum();
+        return new MyProductResponse(id, name, imageUrl, product.price(), stock);
     }
 
     // 적지 않은 것은 비워 둔다. AI가 빈 글을 근거로 쓰지 않는다.

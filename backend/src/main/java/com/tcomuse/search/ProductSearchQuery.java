@@ -34,7 +34,7 @@ class ProductSearchQuery {
             String name,
             String imageUrl,
             int price,
-            String color,
+            List<String> colors,
             List<String> tags,
             List<String> nameWords,
             String kind,
@@ -130,7 +130,7 @@ class ProductSearchQuery {
 
     private static final String PRODUCT =
             """
-            p.id, p.name, p.image_url, p.price, p.color, p.tags, p.name_words, k.name AS kind,
+            p.id, p.name, p.image_url, p.price, p.colors, p.tags, p.name_words, k.name AS kind,
             NOT EXISTS (SELECT 1 FROM product_options o
                         WHERE o.product_id = p.id AND o.stock > 0) AS sold_out\
             """;
@@ -141,7 +141,7 @@ class ProductSearchQuery {
                 row.getString("name"),
                 row.getString("image_url"),
                 row.getInt("price"),
-                row.getString("color"),
+                List.of((String[]) row.getArray("colors").getArray()),
                 List.of((String[]) row.getArray("tags").getArray()),
                 List.of((String[]) row.getArray("name_words").getArray()),
                 row.getString("kind"),
@@ -172,11 +172,12 @@ class ProductSearchQuery {
                 filters.add(anyTag);
             }
             if (!wanted.colors().isEmpty()) {
-                filters.add("p.color IN (:colors)");
+                filters.add("p.colors && ARRAY[:colors]::text[]");
                 params.put("colors", wanted.colors());
             }
             if (!wanted.not().colors().isEmpty()) {
-                filters.add("(p.color IS NULL OR p.color NOT IN (:notColors))");
+                // 다른 색으로도 팔면 남긴다.
+                filters.add("(p.colors = '{}' OR NOT p.colors <@ ARRAY[:notColors]::text[])");
                 params.put("notColors", wanted.not().colors());
             }
             if (!wanted.not().tags().isEmpty()) {

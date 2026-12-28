@@ -4,6 +4,7 @@ import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.search.SearchVocabulary;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,12 +47,21 @@ class ProductService {
      */
     MyProductResponse add(long companyId, ProductRequest product, List<byte[]> photos) {
         requirePhotos(photos);
-        ProductDetails details =
-                ProductDetails.of(forms.of(product.kindId()).tidy(product.details()));
-        vocabulary.requireChoice(product.kindId(), details.color());
+        vocabulary.requireKind(product.kindId());
+        ProductForm form = forms.of(product.kindId());
+        form.requireOptions(product.options());
+        ProductDetails details = ProductDetails.of(form.tidy(product.details()));
+        List<String> colors =
+                vocabulary.colorsIn(
+                        product.options().stream()
+                                .map(ProductOption::color)
+                                .filter(Objects::nonNull)
+                                .distinct()
+                                .toList());
         List<String> tags = vocabulary.canonicalTags(product.tags());
         List<String> imageUrls = photos.stream().map(this::save).toList();
-        MyProductResponse added = products.add(companyId, product, details, tags, imageUrls);
+        MyProductResponse added =
+                products.add(companyId, product, details, colors, tags, imageUrls);
         learn(tags);
         return added;
     }

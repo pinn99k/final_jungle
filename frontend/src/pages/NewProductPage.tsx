@@ -17,6 +17,8 @@ import {
 } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { type Answer, toDetails } from "../products/answers";
+import { OptionFields } from "../products/OptionFields";
+import { NO_OPTIONS, problemIn, toOptions } from "../products/options";
 import { PhotosField } from "../products/PhotosField";
 import { QuestionFields } from "../products/QuestionFields";
 import { TagSuggestions } from "../products/TagSuggestions";
@@ -48,6 +50,7 @@ function NewProductForm() {
   const [photos, setPhotos] = useState<Blob[]>([]);
   const [shrinking, setShrinking] = useState(false);
   const [kind, setKind] = useState("");
+  const [options, setOptions] = useState(NO_OPTIONS);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [tagText, setTagText] = useState("");
   const [edits, setEdits] = useState(0);
@@ -62,6 +65,12 @@ function NewProductForm() {
     if (READ_FOR_TAGS.includes(name)) setEdits((count) => count + 1);
   };
 
+  const changeKind = (changed: string) => {
+    setKind(changed);
+    // 옷의 M이 신발의 크기로 남지 않게 한다.
+    setOptions({ ...options, sizes: [] });
+  };
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const tags = splitTags(tagText);
@@ -69,9 +78,11 @@ function NewProductForm() {
       ? "사진을 골라 주세요."
       : !form.data
         ? "종류에 맞는 질문을 불러온 뒤에 올릴 수 있어요."
-        : tags.length > MOST_TAGS && `태그는 ${MOST_TAGS}개까지 달 수 있어요.`;
+        : tags.length > MOST_TAGS
+          ? `태그는 ${MOST_TAGS}개까지 달 수 있어요.`
+          : problemIn(form.data, options);
     if (problem || !form.data) {
-      setError(problem || undefined);
+      setError(problem);
       return;
     }
     const written = new FormData(event.currentTarget);
@@ -82,7 +93,7 @@ function NewProductForm() {
       {
         name: text("name"),
         price: Number(text("price")),
-        stock: Number(text("stock")),
+        options: toOptions(form.data, options),
         description: text("description"),
         kindId,
         tags,
@@ -119,31 +130,18 @@ function NewProductForm() {
         <Field label="이름">
           <input name="name" required maxLength={100} className={INPUT} />
         </Field>
-        <div className="grid gap-5 md:grid-cols-2">
-          <Field label="가격 (원)">
-            <input
-              type="number"
-              name="price"
-              inputMode="numeric"
-              required
-              min={1}
-              max={10_000_000}
-              className={INPUT}
-            />
-          </Field>
-          <Field label="재고 (개)">
-            <input
-              type="number"
-              name="stock"
-              inputMode="numeric"
-              required
-              min={1}
-              max={100_000}
-              className={INPUT}
-            />
-          </Field>
-        </div>
-        <KindField choices={choices.data} kind={kind} onKind={setKind} />
+        <Field label="가격 (원)">
+          <input
+            type="number"
+            name="price"
+            inputMode="numeric"
+            required
+            min={1}
+            max={10_000_000}
+            className={INPUT}
+          />
+        </Field>
+        <KindField choices={choices.data} kind={kind} onKind={changeKind} />
         {!choices.data && choices.error && (
           <div>
             <FieldError>종류를 불러오지 못했어요.</FieldError>
@@ -157,6 +155,18 @@ function NewProductForm() {
           </div>
         )}
       </Group>
+      <Group
+        title={[form.data?.color && "색", form.data?.sizes && "크기", "재고"]
+          .filter(Boolean)
+          .join(", ")}
+      >
+        <OptionFields
+          form={form.data}
+          colors={choices.data?.colors ?? []}
+          draft={options}
+          onDraft={setOptions}
+        />
+      </Group>
       <section className="rounded-xl border border-gray-200 p-5 md:p-6">
         {form.data ? (
           <>
@@ -165,7 +175,6 @@ function NewProductForm() {
             </h2>
             <QuestionFields
               form={form.data}
-              colors={choices.data?.colors ?? []}
               answers={answers}
               onAnswer={(slot, answer) =>
                 setAnswers((before) => ({ ...before, [slot]: answer }))
