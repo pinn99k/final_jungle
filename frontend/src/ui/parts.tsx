@@ -81,7 +81,7 @@ export function Notice({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center gap-3 px-4 py-12 text-center text-body-15 text-gray-500 dark:text-dark-text">
+    <div className="flex flex-col items-center gap-3 px-4 py-12 text-center text-body-15 text-gray-600 dark:text-dark-text">
       <p className="text-balance break-keep">{children}</p>
       {onRetry && (
         <Button tone="plain" onClick={onRetry}>

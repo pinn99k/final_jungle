@@ -139,7 +139,7 @@ export function BroadcastPage({ id }: { id: number }) {
           </div>
         </div>
       </div>
-      <div className="min-h-64 flex-1 pb-[env(safe-area-inset-bottom)] lg:min-h-0 lg:bg-dark-panel">
+      <div className="min-h-64 flex-1 pb-[env(safe-area-inset-bottom)] lg:min-h-0 lg:border-l lg:border-dark-line lg:bg-dark-panel">
         <Tabs
           selected={tab}
           onSelect={setChosenTab}
@@ -215,7 +215,7 @@ function Loading() {
           <Skeleton className="h-4 w-1/4" />
         </div>
       </div>
-      <div className="flex-1 lg:bg-dark-panel" />
+      <div className="flex-1 lg:border-l lg:border-dark-line lg:bg-dark-panel" />
     </div>
   );
 }
