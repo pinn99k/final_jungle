@@ -2,13 +2,29 @@ package com.tcomuse.product;
 
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import com.tcomuse.product.ProductStore.AddedBefore;
 import com.tcomuse.search.SearchVocabulary;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.multipart.MultipartFile;
 
 /** 기업이 상품을 올린다(R-801). */
 @Service
@@ -19,35 +35,170 @@ class ProductService {
     /** 화면이 사진을 줄여서 보내므로 넉넉하다. 더 큰 요청은 application.yml의 한도에서 먼저 막힌다. */
     static final int MAX_IMAGE_BYTES = 1024 * 1024;
 
+    /** 대표 사진 한 장과 더 보여 줄 사진 아홉 장. 스마트스토어와 쿠팡도 같다. */
+    static final int MAX_IMAGES = 10;
+
+    /**
+     * 나란히 저장하는 사진 수. 한 장을 8초까지 기다리므로({@link S3ProductImages}) 한 장씩이면 열 장이 80초까지 걸려, 화면이 기다리는 60초를
+     * 넘는다. 네 장씩이면 24초 안에 끝난다. 늘리면 그만큼 메모리를 더 쓴다.
+     */
+    private static final int SAVES_AT_ONCE = 4;
+
     private final ProductStore products;
     private final ProductImages images;
     private final SearchVocabulary vocabulary;
+    private final ProductForms forms;
+    private final TransactionTemplate transaction;
 
-    ProductService(ProductStore products, ProductImages images, SearchVocabulary vocabulary) {
+    ProductService(
+            ProductStore products,
+            ProductImages images,
+            SearchVocabulary vocabulary,
+            ProductForms forms,
+            TransactionTemplate transaction) {
         this.products = products;
         this.images = images;
         this.vocabulary = vocabulary;
+        this.forms = forms;
+        this.transaction = transaction;
     }
 
     /**
-     * 사진을 먼저 저장한다. 거꾸로 하면 사진 없는 상품이 생길 수 있다. 상품을 저장하지 못하면 쓰지 않는 사진이 남지만 보이는 곳은 없다. S3를 기다리는 동안 DB
-     * 커넥션을 잡지 않게 트랜잭션은 저장할 때만 연다.
+     * 사진을 먼저 저장한다. 거꾸로 하면 사진 없는 상품이 생길 수 있다. 상품을 저장하지 못하면 사진을 치운다. S3를 기다리는 동안 DB 커넥션을 잡지 않게 트랜잭션은
+     * 저장할 때만 연다.
+     *
+     * @param requestId 화면이 만든 번호. 답을 못 받아 같은 번호로 다시 보내면 새로 만들지 않고 처음의 답을 준다
+     * @param photos 첫 장이 목록에 보이는 대표 사진이다
      */
-    MyProductResponse add(long companyId, ProductRequest product, byte[] image) {
-        if (image.length > MAX_IMAGE_BYTES) {
+    MyProductResponse add(
+            long companyId, UUID requestId, ProductRequest written, List<MultipartFile> photos) {
+        requirePhotos(photos);
+        ProductToAdd product = check(written, photos);
+        Optional<AddedBefore> earlier = products.findAdded(companyId, requestId, product);
+        if (earlier.isPresent()) {
+            return sameAnswer(earlier.get());
+        }
+        List<UUID> saved = saveAll(photos);
+        Optional<MyProductResponse> added = addOrDelete(companyId, requestId, product, saved);
+        if (added.isEmpty()) {
+            images.delete(saved);
+            return sameAnswer(products.findAdded(companyId, requestId, product).orElseThrow());
+        }
+        learn(product.tags());
+        return added.get();
+    }
+
+    private List<UUID> saveAll(List<MultipartFile> photos) {
+        List<UUID> ids = photos.stream().map(photo -> UUID.randomUUID()).toList();
+        AtomicBoolean failed = new AtomicBoolean();
+        try (ExecutorService workers = Executors.newFixedThreadPool(SAVES_AT_ONCE)) {
+            CompletableFuture<?>[] saves =
+                    IntStream.range(0, ids.size())
+                            .mapToObj(i ->
+                                    CompletableFuture.runAsync(
+                                            () -> saveUnless(failed, ids.get(i), photos.get(i)),
+                                            workers))
+                            .toArray(CompletableFuture[]::new);
+            // 하나가 실패해도 이미 저장하고 있는 것은 끝나기를 기다린다. 먼저 치우면 그 뒤에 저장된 사진이 남는다.
+            CompletableFuture.allOf(saves).join();
+        } catch (CompletionException e) {
+            images.delete(ids);
+            throw e.getCause() instanceof RuntimeException cause ? cause : e;
+        }
+        return ids;
+    }
+
+    /** 앞의 사진이 실패했으면 저장하지 않는다. S3가 멈췄을 때 남은 사진까지 기다리면 기업이 실패를 24초 뒤에 안다. */
+    private void saveUnless(AtomicBoolean failed, UUID id, MultipartFile photo) {
+        if (failed.get()) {
+            return;
+        }
+        try {
+            images.save(id, read(photo));
+        } catch (RuntimeException e) {
+            failed.set(true);
+            throw e;
+        }
+    }
+
+    /**
+     * 저장하지 못하면 사진을 치운다. COMMIT을 보낸 뒤에 실패했으면 저장됐을 수도 있어 사진을 남긴다. 그때 상품이 있는지 다시 묻는 것으로는 모자란다. COMMIT이
+     * 아직 끝나지 않았으면 없다고 나오고, 그 뒤에 저장되면 사진 없는 상품이 보인다.
+     */
+    private Optional<MyProductResponse> addOrDelete(
+            long companyId, UUID requestId, ProductToAdd product, List<UUID> saved) {
+        List<String> urls = saved.stream().map(id -> "/api/products/images/" + id).toList();
+        AtomicBoolean committing = new AtomicBoolean();
+        try {
+            return transaction.execute(status -> {
+                Optional<MyProductResponse> added =
+                        products.add(companyId, requestId, product, urls);
+                committing.set(true);
+                return added;
+            });
+        } catch (RuntimeException e) {
+            if (committing.get()) {
+                log.warn("상품이 저장됐는지 몰라 사진을 남긴다: {}", saved, e);
+            } else {
+                images.delete(saved);
+            }
+            throw e;
+        }
+    }
+
+    private ProductToAdd check(ProductRequest written, List<MultipartFile> photos) {
+        if ((written.name() + written.description()).indexOf('\0') >= 0) {
+            // PostgreSQL의 글자에는 NUL을 담지 못한다.
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "이름이나 설명에 저장할 수 없는 글자가 있습니다.");
+        }
+        ProductDetails details =
+                ProductDetails.of(forms.of(written.kindId()).tidy(written.details()));
+        vocabulary.requireChoice(written.kindId(), details.color());
+        return ProductToAdd.of(
+                written, details, vocabulary.tidyTags(written.tags()), hashOf(photos));
+    }
+
+    private static MyProductResponse sameAnswer(AddedBefore earlier) {
+        if (!earlier.same()) {
+            throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED);
+        }
+        return earlier.product();
+    }
+
+    private static void requirePhotos(List<MultipartFile> photos) {
+        if (photos.size() > MAX_IMAGES) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR, "사진은 %d장까지 올릴 수 있습니다.".formatted(MAX_IMAGES));
+        }
+        if (photos.stream().anyMatch(photo -> photo.getSize() > MAX_IMAGE_BYTES)) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "사진이 너무 큽니다.");
         }
-        if (!isJpeg(image)) {
+        if (photos.isEmpty() || !photos.stream().allMatch(ProductService::isJpeg)) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "JPEG 사진만 올릴 수 있습니다.");
         }
-        vocabulary.requireChoice(product.kindId(), product.color());
-        List<String> tags = vocabulary.canonicalTags(product.tags());
-        UUID imageId = UUID.randomUUID();
-        images.save(imageId, image);
-        MyProductResponse added =
-                products.add(companyId, product, tags, "/api/products/images/" + imageId);
-        learn(tags);
-        return added;
+    }
+
+    private static String hashOf(List<MultipartFile> photos) {
+        MessageDigest all = sha256();
+        photos.forEach(photo -> all.update(sha256().digest(read(photo))));
+        return HexFormat.of().formatHex(all.digest());
+    }
+
+    private static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 쓸 때마다 읽는다. 열 장을 한꺼번에 들고 있으면 여럿이 함께 올릴 때 메모리가 모자란다. */
+    private static byte[] read(MultipartFile photo) {
+        try {
+            return photo.getBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     // 상품은 이미 저장됐다. 여기서 오류로 답하면 기업이 다시 눌러 같은 상품이 두 개가 된다.
@@ -61,7 +212,13 @@ class ProductService {
     }
 
     // 보낸 쪽이 적은 파일 종류는 믿지 않는다.
-    private static boolean isJpeg(byte[] image) {
+    private static boolean isJpeg(MultipartFile photo) {
+        byte[] image;
+        try (InputStream file = photo.getInputStream()) {
+            image = file.readNBytes(4);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
         return image.length > 3
                 && (image[0] & 0xFF) == 0xFF
                 && (image[1] & 0xFF) == 0xD8

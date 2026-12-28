@@ -380,6 +380,78 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-276-2 기업이 적은 태그와 손님의 말이 달라도 뜻이 같으면 맞다")
+    void findsTagsWithSameMeaning() {
+        Product plain = fixtures.searchable("옷장", null, 1_000, 1);
+        Product written = fixtures.searchable("옷장", null, 1_000, 1, "소가죽");
+        Product before = fixtures.searchable("옷장", null, 1_000, 1, "가죽");
+        Broadcast live = fixtures.liveBroadcast(Instant.now(), written);
+
+        JsonNode found = search("레더 옷장");
+
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(found.at("/live/broadcastId").asLong()).isEqualTo(live.getId());
+        assertThat(ids(found)).containsExactly(written.id(), before.id(), plain.id());
+        assertThat(found.at("/products/0/reason").asText()).isEqualTo("가죽 옷장이에요.");
+        assertThat(ids(search("가죽 말고 옷장"))).containsExactly(plain.id());
+        assertThat(ids(search("소가죽"))).contains(written.id(), before.id());
+    }
+
+    @Test
+    @DisplayName("T-276-2 이름에서는 믿지 않는 말도 기업이 태그로 달았으면 믿는다")
+    void trustsEveryWordOnTags() {
+        fixtures.searchable("부츠", null, 1_000, 1, "엄마");
+        assertThat(search("효도 부츠").path("match").asText()).isEqualTo("EXACT");
+
+        fixtures.searchable("밀폐용기", null, 1_000, 1, "친환경");
+        for (String sentence : List.of("친환경 밀폐용기", "유기농 밀폐용기")) {
+            assertThat(search(sentence).path("match").asText()).as(sentence).isEqualTo("EXACT");
+        }
+    }
+
+    @Test
+    @DisplayName("T-276-2 앞말 앞에 '무'가 붙은 태그나 이름은 그 앞말이 아니다")
+    void ignoresFrontWordInNegatedTag() {
+        Product tagged = fixtures.searchable("과자", null, 1_000, 1, "무설탕");
+        Product named = named(fixtures.searchable("과자", null, 1_000, 1), "무설탕 과자");
+        fixtures.liveBroadcast(Instant.now(), tagged);
+
+        JsonNode none = search("설탕 과자");
+        assertThat(none.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(none.path("live").isNull()).isTrue();
+        assertThat(ids(none)).contains(tagged.id(), named.id());
+
+        Product sugar = fixtures.searchable("과자", null, 1_000, 1, "설탕듬뿍");
+        assertThat(ids(search("설탕 과자"))).startsWith(sugar.id());
+    }
+
+    @Test
+    @DisplayName("T-276-2 '나무'처럼 '무'로 끝나는 말이 앞말 앞에 있으면 그 앞말로 본다")
+    void keepsFrontWordAfterWordEndingInMu() {
+        for (String name : List.of("나무 식탁 의자", "원목나무식탁의자")) {
+            Product chair = named(fixtures.searchable("의자", null, 1_000, 1), name);
+            JsonNode found = search("식탁 의자");
+            assertThat(found.path("match").asText()).as(name).isEqualTo("EXACT");
+            assertThat(ids(found)).as(name).startsWith(chair.id());
+        }
+        named(fixtures.searchable("과자", null, 1_000, 1), "바삭한 쿠키(무설탕)");
+        assertThat(search("설탕 과자").path("match").asText()).isEqualTo("SIMILAR");
+    }
+
+    @Test
+    @DisplayName("T-276-2 사전에서 뜻을 떼면 그 말을 단 상품은 더 나오지 않는다")
+    void forgetsMeaningOfDisabledWord() {
+        fixtures.searchable("러그", null, 1_000, 1, "포근한");
+        assertThat(search("따뜻한 러그").path("match").asText()).isEqualTo("EXACT");
+        enable("포근한", false);
+        try {
+            assertThat(search("따뜻한 러그").path("match").asText()).isEqualTo("SIMILAR");
+        } finally {
+            enable("포근한", true);
+        }
+    }
+
+    @Test
     @DisplayName("T-129 이름에 있어도 낱말이 다르거나 소재이면 맞다고 하지 않는다")
     void doesNotTrustEveryNameWord() {
         Product stand = named(fixtures.searchable("스피커", null, 1_000, 1), "휴대용품 스피커");

@@ -65,7 +65,9 @@ public class SecurityConfig {
                                 HttpMethod.GET,
                                 "/api/broadcasts/hosts",
                                 "/api/products/mine",
-                                "/api/products/choices")
+                                "/api/products/choices",
+                                "/api/products/form",
+                                "/api/products/popular-tags")
                         .hasRole(Role.COMPANY.name())
                         .requestMatchers(
                                 HttpMethod.POST,

@@ -2,11 +2,10 @@ package com.tcomuse.search;
 
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import com.tcomuse.search.Understood.TagWords;
 import com.tcomuse.search.Word.Meaning;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +35,9 @@ public class SearchVocabulary {
 
     private static final int LONGEST_TAG = 20;
 
+    /** 많이 다는 태그를 셀 상품 수. 종류마다 상품이 수만 개여도 빠르고, 철이 지난 태그는 저절로 밀려난다. */
+    private static final int RECENT_PRODUCTS = 2_000;
+
     private final JdbcClient jdbc;
 
     SearchVocabulary(JdbcClient jdbc) {
@@ -45,13 +47,25 @@ public class SearchVocabulary {
     /** 상품을 올릴 때 고르는 목록. */
     public record Choices(List<Kind> kinds, List<String> colors) {
 
-        public record Kind(long id, String domain, String name) {}
+        /** words는 손님이 이 종류를 찾을 때 쓰는 말. 기업도 "딸기"를 적어 '과일'을 찾는다. */
+        public record Kind(long id, String domain, String name, List<String> words) {}
     }
 
     public Choices choices() {
         return new Choices(
-                jdbc.sql("SELECT id, domain, name FROM product_kinds ORDER BY domain, name")
-                        .query(Choices.Kind.class)
+                jdbc.sql(
+                                """
+                                SELECT k.id, k.domain, k.name,
+                                       ARRAY(SELECT w.word FROM search_words w
+                                             WHERE w.kind_id = k.id AND w.enabled ORDER BY w.word) AS words
+                                FROM product_kinds k ORDER BY k.domain, k.name
+                                """)
+                        .query((row, index) ->
+                                new Choices.Kind(
+                                        row.getLong("id"),
+                                        row.getString("domain"),
+                                        row.getString("name"),
+                                        List.of((String[]) row.getArray("words").getArray())))
                         .list(),
                 jdbc.sql(
                                 """
@@ -85,8 +99,10 @@ public class SearchVocabulary {
         }
     }
 
-    /** 같은 뜻의 태그는 한 가지로 적는다. "오피스룩"은 "출근용"이 된다. 사전에 없는 태그는 적은 그대로 둔다. */
-    public List<String> canonicalTags(Collection<String> written) {
+    /**
+     * 상품에 저장할 태그. 띄어쓰기와 기호를 없애고 영문을 소문자로 바꿀 뿐 다른 말로 고치지 않는다. 같은 뜻의 말은 찾을 때 함께 본다(docs/adr.md #276).
+     */
+    public List<String> tidyTags(Collection<String> written) {
         List<String> tidied =
                 written.stream()
                         .map(tag -> SentenceParser.tidy(tag).replaceAll("\\s", ""))
@@ -96,6 +112,12 @@ public class SearchVocabulary {
         if (tidied.stream().anyMatch(tag -> tag.length() > LONGEST_TAG)) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "태그는 20자까지 쓸 수 있습니다.");
         }
+        return tidied;
+    }
+
+    /** 태그를 사전의 말로 읽는다. "오피스룩"은 "출근용"이다. 사전에 없는 태그는 적은 그대로다. */
+    public List<String> canonicalTags(Collection<String> written) {
+        List<String> tidied = tidyTags(written);
         Map<String, String> known =
                 find(Set.copyOf(tidied)).stream()
                         .filter(word -> word.meaning() == Meaning.TAG)
@@ -129,6 +151,45 @@ public class SearchVocabulary {
                     .param("companies", COMPANIES_TO_LEARN)
                     .update();
         }
+    }
+
+    /**
+     * 이 종류에 요즘 많이 다는 태그. 쓰는 기업이 많은 것부터이고, 같은 뜻의 말은 묶어서 센다.
+     *
+     * <p>사전에 있는 태그만 준다. 한 기업이 지어낸 말이나 운영자가 끈 말을 다른 기업에게 권하지 않는다. 몇 개만 쓸지는 받는 쪽이 뺄 것을 다 뺀 뒤에 정한다.
+     */
+    public List<String> popularTags(long kindId) {
+        return jdbc.sql(
+                        """
+                        SELECT w.value
+                        FROM (SELECT id, company_id, tags FROM products
+                              WHERE kind_id = :kindId ORDER BY id DESC LIMIT :recent) AS p
+                        CROSS JOIN unnest(p.tags) AS written (tag)
+                        JOIN search_words w ON w.word = written.tag AND w.meaning = 'TAG'
+                        WHERE (w.enabled OR w.word = :split)
+                          AND (w.domain IS NULL
+                               OR w.domain = (SELECT k.domain FROM product_kinds k WHERE k.id = :kindId))
+                        GROUP BY w.value
+                        ORDER BY count(DISTINCT p.company_id) DESC, count(DISTINCT p.id) DESC, w.value
+                        """)
+                .param("kindId", kindId)
+                .param("recent", RECENT_PRODUCTS)
+                .param("split", SPLIT_IN_SENTENCE)
+                .query(String.class)
+                .list();
+    }
+
+    /** 권해도 되는 태그의 이름. 뜻이 같은 말이 켜져 있어도 이름을 껐으면 뺀다. */
+    public Set<String> tagNames() {
+        return Set.copyOf(
+                jdbc.sql(
+                                """
+                                SELECT word FROM search_words
+                                WHERE meaning = 'TAG' AND word = value AND (enabled OR word = :split)
+                                """)
+                        .param("split", SPLIT_IN_SENTENCE)
+                        .query(String.class)
+                        .list());
     }
 
     /** 켜 둔 말 모두. 긴 글을 여러 번 나눠 읽을 때 한 번만 가져오려고 쓴다. */
@@ -220,40 +281,48 @@ public class SearchVocabulary {
     }
 
     /**
-     * 태그마다, 상품 이름에 있으면 그 태그를 단 것으로 볼 말들. '휴대용'의 "휴대용", "포터블"이다.
+     * 태그마다 같은 뜻의 말들. '휴대용'의 "휴대용", "포터블"이다.
      *
-     * <p>소재는 뺀다. 이름에 "가죽"이 있어도 "인조 가죽"이거나 "가죽 느낌"일 때가 많다. 분야가 있는 태그는 그 분야의 종류를 찾을 때만 뜻이 같은 말까지 믿는다.
-     * "건조한"은 화장품에서는 '수분'이지만 "건조한 딸기"는 아니다. 반려동물만 종류를 가리지 않는다.
+     * <p>기업이 태그로 단 말은 모두 믿고, 이름에 적힌 말은 가려서 믿는다. 소재는 뺀다. 이름에 "가죽"이 있어도 "인조 가죽"이거나 "가죽 느낌"일 때가 많다.
+     * 분야가 있는 태그는 그 분야의 종류를 찾을 때만 뜻이 같은 말까지 믿는다. "건조한"은 화장품에서는 '수분'이지만 "건조한 딸기"는 아니다. 반려동물만 종류를 가리지
+     * 않는다.
      *
      * @param kinds 찾는 종류
      */
-    Map<String, List<String>> tagWords(Collection<String> tags, Collection<Long> kinds) {
-        Set<String> asked = new HashSet<>(tags);
-        asked.removeAll(MATERIALS);
-        if (asked.isEmpty()) {
+    Map<String, TagWords> tagWords(Collection<String> tags, Collection<Long> kinds) {
+        if (tags.isEmpty()) {
             return Map.of();
         }
-        Map<String, List<String>> words = new HashMap<>();
+        Map<String, TagWords> words = new HashMap<>();
+        tags.forEach(tag -> words.put(tag, TagWords.only(tag)));
         jdbc.sql(
                         """
-                        SELECT word, meaning, kind_id, value, domain FROM search_words
-                        WHERE meaning = 'TAG' AND value IN (:tags) AND word NOT IN (:ambiguous)
-                          AND (enabled OR word = :split)
-                          AND (word = value OR domain IS NULL OR domain = :pets
-                               OR domain IN (SELECT k.domain FROM product_kinds k
-                                             WHERE k.id = ANY (ARRAY[:kinds]::bigint[])))
+                        SELECT word, value, enabled,
+                               value NOT IN (:materials) AND word NOT IN (:ambiguous)
+                               AND (enabled OR word = :split)
+                               AND (word = value OR domain IS NULL OR domain = :pets
+                                    OR domain IN (SELECT k.domain FROM product_kinds k
+                                                  WHERE k.id = ANY (ARRAY[:kinds]::bigint[]))) AS in_name
+                        FROM search_words
+                        WHERE meaning = 'TAG' AND value IN (:tags)
                         ORDER BY word = value DESC, length(word) DESC, word
                         """)
-                .param("tags", asked)
+                .param("materials", MATERIALS)
                 .param("ambiguous", AMBIGUOUS_IN_NAME)
                 .param("split", SPLIT_IN_SENTENCE)
                 .param("pets", PETS)
                 .param("kinds", kinds)
-                .query(Word.class)
-                .list()
-                .forEach(word ->
-                        words.computeIfAbsent(word.value(), tag -> new ArrayList<>())
-                                .add(word.word()));
+                .param("tags", tags)
+                .query(row -> {
+                    String word = row.getString("word");
+                    TagWords same = words.get(row.getString("value"));
+                    if (row.getBoolean("enabled")) {
+                        same.onTag().add(word);
+                    }
+                    if (row.getBoolean("in_name")) {
+                        same.inName().add(word);
+                    }
+                });
         return words;
     }
 

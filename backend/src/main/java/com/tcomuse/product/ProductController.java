@@ -6,7 +6,6 @@ import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.global.response.ApiResponse;
 import com.tcomuse.search.SearchVocabulary;
 import jakarta.validation.Valid;
-import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -18,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -38,6 +38,7 @@ class ProductController {
     private final ProductImages images;
     private final SearchVocabulary vocabulary;
     private final TagSuggestionService suggestions;
+    private final ProductForms forms;
 
     ProductController(
             ProductStore products,
@@ -45,13 +46,15 @@ class ProductController {
             ProductService service,
             ProductImages images,
             SearchVocabulary vocabulary,
-            TagSuggestionService suggestions) {
+            TagSuggestionService suggestions,
+            ProductForms forms) {
         this.products = products;
         this.catalog = catalog;
         this.service = service;
         this.images = images;
         this.vocabulary = vocabulary;
         this.suggestions = suggestions;
+        this.forms = forms;
     }
 
     /** {@code before}를 보내지 않으면 가장 최근 것부터다. 카테고리와 종류를 고르지 않으면 종류를 적지 않은 상품도 나온다. */
@@ -90,20 +93,32 @@ class ProductController {
         return ApiResponse.ok(vocabulary.choices());
     }
 
+    /** 고른 종류의 상품을 올릴 때 더 묻는 것. 목록에 없는 상품이면 종류를 보내지 않는다. */
+    @GetMapping("/form")
+    ApiResponse<ProductForm> form(@RequestParam(required = false) Long kindId) {
+        return ApiResponse.ok(forms.of(kindId));
+    }
+
+    /** 고른 종류에 많이 다는 태그. */
+    @GetMapping("/popular-tags")
+    ApiResponse<List<String>> popularTags(@RequestParam long kindId) {
+        return ApiResponse.ok(suggestions.popular(kindId));
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     ApiResponse<MyProductResponse> add(
+            @RequestHeader("Idempotency-Key") UUID requestId,
             @Valid @RequestPart("product") ProductRequest product,
-            @RequestPart("image") MultipartFile image,
-            CurrentMember me)
-            throws IOException {
-        return ApiResponse.ok(service.add(me.id(), product, image.getBytes()));
+            @RequestPart("images") List<MultipartFile> images,
+            CurrentMember me) {
+        return ApiResponse.ok(service.add(me.id(), requestId, product, images));
     }
 
     /** 저장하는 것이 없다. 올리기 전에 몇 번이든 물을 수 있다. */
     @PostMapping("/tag-suggestions")
     ApiResponse<TagSuggestionResponse> suggestTags(@Valid @RequestBody ProductText product) {
-        return ApiResponse.ok(suggestions.help(product));
+        return ApiResponse.ok(suggestions.readFrom(product));
     }
 
     /** 봉투에 담지 않고 사진 그대로 준다. 번호마다 사진이 바뀌지 않아 브라우저가 1년 동안 다시 묻지 않게 한다. */

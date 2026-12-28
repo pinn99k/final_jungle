@@ -2,6 +2,7 @@ import {
   infiniteQueryOptions,
   QueryClient,
   queryOptions,
+  skipToken,
 } from "@tanstack/react-query";
 import { fetchEndedBroadcasts } from "./admin";
 import {
@@ -15,8 +16,10 @@ import {
 import type { ApiError } from "./client";
 import {
   fetchMyProducts,
+  fetchPopularTags,
   fetchProduct,
   fetchProductChoices,
+  fetchProductForm,
   fetchProductKinds,
   fetchProducts,
   type ProductFilter,
@@ -105,6 +108,18 @@ export const productChoicesQuery = queryOptions({
   queryKey: ["productChoices"],
   queryFn: fetchProductChoices,
 });
+
+export const productFormQuery = (kindId: number | null) =>
+  queryOptions({
+    queryKey: ["productForm", kindId],
+    queryFn: () => fetchProductForm(kindId),
+  });
+
+export const popularTagsQuery = (kindId: number | null) =>
+  queryOptions({
+    queryKey: ["popularTags", kindId],
+    queryFn: kindId === null ? skipToken : () => fetchPopularTags(kindId),
+  });
 
 export const searchQuery = (sentence: string) =>
   queryOptions({

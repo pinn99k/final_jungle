@@ -8,6 +8,7 @@ import com.tcomuse.support.Browser;
 import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.IntegrationTest;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -20,6 +21,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -91,18 +98,27 @@ class ProductUploadTest {
             assertRejected(upload(company, product, PHOTO), missing + " 없음");
         }
         Map<String, Object> wrong =
-                Map.of("name", " ", "price", 0, "stock", -1, "care", "가".repeat(501));
+                Map.of("name", " ", "price", 0, "stock", -1, "description", "가".repeat(5001));
         wrong.forEach((name, value) -> {
             Map<String, Object> product = product();
             product.put(name, value);
             assertRejected(upload(company, product, PHOTO), name);
         });
-        assertRejected(upload(company, product(), null), "사진 없음");
+        assertRejected(upload(company, product(), List.of()), "사진 없음");
+        assertRejected(upload(company, product(), Collections.nCopies(11, PHOTO)), "사진 열한 장");
         assertRejected(upload(company, product(), new byte[0]), "빈 사진");
         assertRejected(
                 upload(company, product(), "<svg onload=x>".getBytes(StandardCharsets.UTF_8)),
                 "사진이 아닌 파일");
         assertRejected(upload(company, product(), photo(1024 * 1024 + 1)), "1MB가 넘는 사진");
+        assertRejected(
+                upload(company, with(product(), "description", "가\0나"), PHOTO), "저장할 수 없는 글자");
+        assertRejected(
+                upload(
+                        company,
+                        product(),
+                        List.of(PHOTO, "<svg>".getBytes(StandardCharsets.UTF_8))),
+                "뒤의 사진만 JPEG가 아님");
         assertThat(company.get("/api/products/mine").data()).isEmpty();
     }
 
@@ -112,6 +128,7 @@ class ProductUploadTest {
         for (Role role : List.of(Role.BUYER, Role.SHOWHOST, Role.ADMIN)) {
             Browser other = Browser.as(port, fixtures.member(role));
             assertThat(upload(other, product(), PHOTO).status()).as("%s", role).isEqualTo(403);
+            assertThat(other.get("/api/products/form").status()).as("%s", role).isEqualTo(403);
         }
         assertThat(upload(Browser.visit(port), product(), PHOTO).status()).isEqualTo(401);
     }
@@ -120,18 +137,14 @@ class ProductUploadTest {
     @DisplayName("T-72 종류와 색은 목록에서 고르고, 같은 뜻의 태그는 한 가지로 저장한다")
     void savesSearchFields() {
         JsonNode choices = company.get("/api/products/choices").data();
-        long padding =
-                StreamSupport.stream(choices.path("kinds").spliterator(), false)
-                        .filter(kind -> kind.path("name").asText().equals("패딩"))
-                        .findFirst()
-                        .orElseThrow()
-                        .path("id")
-                        .asLong();
+        long padding = kind("패딩");
         assertThat(choices.path("colors").toString()).contains("검은색").doesNotContain("블랙");
+        assertThat(kindsCalled(choices, "딸기")).containsExactly("과일");
+        assertThat(kindsCalled(choices, "외투")).contains("패딩", "코트").doesNotContain("소파");
 
         Map<String, Object> product = product();
         product.put("kindId", padding);
-        product.put("color", "검은색");
+        product.put("details", padding());
         product.put("tags", List.of("오피스 룩", "출근용", "Goose Down", " "));
         assertThat(upload(company, product, PHOTO).status()).isEqualTo(201);
 
@@ -144,9 +157,12 @@ class ProductUploadTest {
                                 .param("company", companyId)
                                 .query(String.class)
                                 .single())
-                .isEqualTo(padding + "|검은색|출근용,goosedown");
+                .isEqualTo(padding + "|검은색|오피스룩,출근용,goosedown");
 
-        Map.of("kindId", 999_999, "color", "블랙", "tags", Collections.nCopies(11, "태그"))
+        Map.of(
+                        "kindId", 999_999,
+                        "details", with(details(), "color", "블랙"),
+                        "tags", Collections.nCopies(11, "태그"))
                 .forEach((name, value) -> {
                     Map<String, Object> wrong = product();
                     wrong.put(name, value);
@@ -201,6 +217,244 @@ class ProductUploadTest {
         assertThat(Browser.visit(port).get("/api/products/choices").status()).isEqualTo(401);
     }
 
+    @Test
+    @DisplayName("T-213-1 고른 종류마다 묻는 것이 다르고, 목록에 없으면 어느 상품에나 묻는 것이 온다")
+    void asksByKind() {
+        assertThat(asked(kind("패딩"))).contains("filling", "madeOn").doesNotContain("origin");
+        assertThat(asked(kind("과일"))).contains("origin", "weight").doesNotContain("color");
+        assertThat(asked(kind("립스틱"))).contains("color");
+        assertThat(asked(null)).contains("certification").doesNotContain("filling");
+        assertThat(Browser.visit(port).get("/api/products/form").status()).isEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("T-213-2 종류마다 적은 것, 설명, 사진 여러 장을 적은 그대로 저장한다")
+    void savesDetails() {
+        Map<String, Object> details = padding();
+        details.put("weight", Map.of("value", 0.72, "unit", "kg"));
+        details.put("thickness", "얇아요");
+        details.put("length", " ");
+        Map<String, Object> product = product();
+        product.put("kindId", kind("패딩"));
+        product.put("details", details);
+        product.put("description", " 등판이 얇아요.\n코트 안에도 입어요. ");
+
+        Answer answer =
+                upload(
+                        company,
+                        product,
+                        IntStream.range(0, 10).mapToObj(i -> photo(10 + i)).toList());
+
+        assertThat(answer.status()).isEqualTo(201);
+        Map<String, Object> saved =
+                jdbc.sql(
+                                """
+                                SELECT material, care, size_guide, color, description,
+                                       image_url = :first AS first_photo,
+                                       cardinality(extra_image_urls) AS extra_photos,
+                                       details ->> 'thickness' AS thickness,
+                                       details -> 'weight' = '{"value": 0.72, "unit": "kg", "g": 720}'
+                                           AS weight,
+                                       details ->> 'functionProof' AS none,
+                                       details ?? 'length' AS blank,
+                                       details ?? 'material' AS twice
+                                FROM products WHERE company_id = :company
+                                """)
+                        .param("first", answer.data().path("imageUrl").asText())
+                        .param("company", companyId)
+                        .query()
+                        .singleRow();
+        assertThat(saved)
+                .containsEntry("material", "겉감 나일론 100%")
+                .containsEntry("care", "찬물에 손세탁")
+                .containsEntry("size_guide", "M 가슴둘레 101cm")
+                .containsEntry("color", "검은색")
+                .containsEntry("description", "등판이 얇아요.\n코트 안에도 입어요.")
+                .containsEntry("first_photo", true)
+                .containsEntry("extra_photos", 9)
+                .containsEntry("thickness", "얇아요")
+                .containsEntry("weight", true)
+                .containsEntry("none", "해당 없음")
+                .containsEntry("blank", false)
+                .containsEntry("twice", false);
+    }
+
+    @Test
+    @DisplayName("T-213-3 법으로 알려야 하는 것이 하나라도 비면 올라가지 않고, 무엇이 비었는지 알려 준다")
+    void requiresNotices() {
+        for (String key : padding().keySet()) {
+            for (Object blank : Arrays.asList(null, " ")) {
+                Answer answer = uploadPadding(with(padding(), key, blank));
+                assertRejected(answer, key + "=" + blank);
+            }
+        }
+        Answer noCountry = uploadPadding(with(padding(), "country", ""));
+        assertThat(noCountry.body().at("/error/message").asText()).contains("제조국");
+        assertThat(company.get("/api/products/mine").data()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-213-3 묻지 않은 것, 목록에 없는 답, 숫자나 단위가 틀린 답은 받지 않는다")
+    void rejectsWrongAnswers() {
+        assertRejected(uploadPadding(with(padding(), "origin", "국산")), "묻지 않은 것");
+        assertRejected(uploadPadding(with(padding(), "thickness", "아주 얇음")), "목록에 없는 답");
+        assertRejected(uploadPadding(with(padding(), "thickness", "해당 없음")), "고를 수 없는 '해당 없음'");
+        assertRejected(uploadPadding(with(padding(), "maker", "가".repeat(501))), "긴 글");
+        assertRejected(uploadPadding(with(padding(), "maker", "포근\0공장")), "저장할 수 없는 글자");
+        assertRejected(uploadPadding(with(padding(), "sizeGuide", "가".repeat(2001))), "긴 여러 줄 글");
+        assertRejected(uploadPadding(with(padding(), "country", "해당 없음")), "없다고 할 수 없는 제조국");
+        assertRejected(
+                uploadPadding(
+                        with(
+                                padding(),
+                                "weight",
+                                Map.of("value", new BigDecimal("1e309"), "unit", "g"))),
+                "너무 큰 수");
+        for (Object maker : List.of(3, true, List.of("가"), Map.of("value", "가"))) {
+            assertRejected(uploadPadding(with(padding(), "maker", maker)), "글이 아닌 것 " + maker);
+        }
+        for (Object weight :
+                List.of(
+                        "720g",
+                        720,
+                        Map.of("value", "720", "unit", "g"),
+                        Map.of("value", 0, "unit", "g"),
+                        Map.of("value", 1_000_001, "unit", "g"),
+                        Map.of("value", 720, "unit", "근"),
+                        Map.of("value", 720))) {
+            assertRejected(uploadPadding(with(padding(), "weight", weight)), "무게 " + weight);
+        }
+        assertThat(company.get("/api/products/mine").data()).isEmpty();
+        assertThat(uploadPadding(padding()).status()).isEqualTo(201);
+    }
+
+    @Test
+    @DisplayName("T-213-3 어린이제품은 KC 인증 대상이 아니라고 할 수 없다")
+    void requiresCertificationForChildren() {
+        Map<String, Object> product = product();
+        product.put("kindId", kind("카시트"));
+        JsonNode form = company.get("/api/products/form?kindId=" + kind("카시트")).data();
+        Map<String, Object> details = new HashMap<>();
+        form.path("notices")
+                .forEach(question ->
+                        details.put(
+                                question.path("key").asText(),
+                                question.path("type").asText().equals("COLOR") ? "검은색" : "가나다"));
+        product.put("details", details);
+        assertThat(upload(company, product, PHOTO).status()).isEqualTo(201);
+        details.put("certification", "해당 없음");
+        assertRejected(upload(company, product, PHOTO), "KC 인증 없는 카시트");
+    }
+
+    @Test
+    @DisplayName("T-213-6 같은 사진을 순서만 바꿔 다시 보내면 409다. 대표 사진이 달라진다")
+    void sameRequestWithReorderedPhotos() {
+        UUID requestId = UUID.randomUUID();
+        Map<String, Object> product = product();
+        assertThat(upload(company, requestId, product, List.of(PHOTO, photo(9))).status())
+                .isEqualTo(201);
+
+        assertThat(upload(company, requestId, product, List.of(photo(9), PHOTO)).errorCode())
+                .isEqualTo("IDEMPOTENCY_KEY_REUSED");
+    }
+
+    @Test
+    @DisplayName("T-213-6 답을 못 받아 다시 보내면 상품은 하나이고 처음의 답이 온다")
+    void sameRequestAddsOnce() {
+        UUID requestId = UUID.randomUUID();
+        List<byte[]> photos = List.of(PHOTO);
+        Map<String, Object> product = product();
+        product.put("kindId", kind("패딩"));
+        product.put("details", with(padding(), "weight", Map.of("value", 0.72, "unit", "kg")));
+        product.put("tags", List.of("출근용"));
+        Answer first = upload(company, requestId, product, photos);
+
+        Answer again = upload(company, requestId, product, photos);
+
+        assertThat(again.status()).isEqualTo(201);
+        assertThat(again.data()).isEqualTo(first.data());
+        assertThat(company.get("/api/products/mine").data()).hasSize(1);
+
+        for (List<byte[]> others :
+                List.of(
+                        List.of(photo(5_001)),
+                        List.of(PHOTO, photo(9)),
+                        List.of(photo(9), PHOTO))) {
+            assertThat(upload(company, requestId, product, others).errorCode())
+                    .as("바꾼 사진 %d장", others.size())
+                    .isEqualTo("IDEMPOTENCY_KEY_REUSED");
+        }
+
+        product.put("price", 80_000);
+        Answer changed = upload(company, requestId, product, photos);
+        assertThat(changed.status()).isEqualTo(409);
+        assertThat(changed.errorCode()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
+        product.put("price", 90_000);
+        product.put("details", with(padding(), "weight", Map.of("value", 0.8, "unit", "kg")));
+        assertThat(upload(company, requestId, product, photos).status()).isEqualTo(409);
+        product.put("details", with(padding(), "weight", Map.of("value", 0.72, "unit", "kg")));
+        Map<String, Object> others =
+                Map.of(
+                        "name",
+                        "다른 이름",
+                        "stock",
+                        50,
+                        "description",
+                        "다른 설명",
+                        "kindId",
+                        kind("코트"),
+                        "tags",
+                        List.of("가벼운"));
+        others.forEach((name, value) -> {
+            Map<String, Object> other = with(new HashMap<>(product), name, value);
+            assertThat(upload(company, requestId, other, photos).status()).as(name).isEqualTo(409);
+        });
+        for (String name : List.of("color", "material", "care", "sizeGuide")) {
+            Map<String, Object> details =
+                    with(padding(), "weight", Map.of("value", 0.72, "unit", "kg"));
+            details.put(name, "흰색");
+            Map<String, Object> other = with(new HashMap<>(product), "details", details);
+            assertThat(upload(company, requestId, other, photos).status()).as(name).isEqualTo(409);
+        }
+        assertThat(company.get("/api/products/mine").data()).hasSize(1);
+
+        Browser another = Browser.as(port, fixtures.member(Role.COMPANY));
+        assertThat(upload(another, requestId, product, photos).status()).isEqualTo(201);
+        assertThat(another.get("/api/products/mine").data()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("T-213-6 같은 요청 여덟 개가 한꺼번에 와도 상품은 하나다")
+    void sameRequestAtOnceAddsOnce() throws Exception {
+        UUID requestId = UUID.randomUUID();
+        List<Callable<Answer>> taps =
+                Collections.nCopies(8, () -> upload(company, requestId, product(), List.of(PHOTO)));
+        try (ExecutorService threads = Executors.newFixedThreadPool(taps.size())) {
+            for (Future<Answer> tap : threads.invokeAll(taps)) {
+                assertThat(tap.get().status()).isEqualTo(201);
+            }
+        }
+        assertThat(company.get("/api/products/mine").data()).hasSize(1);
+    }
+
+    private Answer uploadPadding(Map<String, Object> details) {
+        Map<String, Object> product = product();
+        product.put("kindId", kind("패딩"));
+        product.put("details", details);
+        return upload(company, product, PHOTO);
+    }
+
+    /** 이 종류에 묻는 것들의 이름. */
+    private List<String> asked(Long kindId) {
+        JsonNode form =
+                company.get("/api/products/form" + (kindId == null ? "" : "?kindId=" + kindId))
+                        .data();
+        return Stream.of("features", "notices")
+                .flatMap(part -> StreamSupport.stream(form.path(part).spliterator(), false))
+                .map(question -> question.path("key").asText())
+                .toList();
+    }
+
     private boolean inDictionary(String word) {
         return jdbc.sql("SELECT EXISTS (SELECT 1 FROM search_words WHERE word = :word)")
                 .param("word", word)
@@ -218,13 +472,72 @@ class ProductUploadTest {
         product.put("name", " 숏 패딩 ");
         product.put("price", 90_000);
         product.put("stock", 5);
-        product.put("material", "오리털");
-        product.put("care", " ");
+        product.put("details", details());
         return product;
     }
 
+    /** 종류를 고르지 않았을 때 꼭 적을 것과, 비워도 되는 소재와 관리 방법. */
+    private static Map<String, Object> details() {
+        Map<String, Object> details = new HashMap<>();
+        details.put("material", " 오리털 ");
+        details.put("care", " ");
+        details.put("modelName", "해당 없음");
+        details.put("certification", "해당 없음");
+        details.put("country", "대한민국");
+        details.put("maker", "포근공장");
+        details.put("service", "02-000-0000");
+        return details;
+    }
+
+    /** 패딩에 꼭 적을 것. */
+    private static Map<String, Object> padding() {
+        Map<String, Object> details = new HashMap<>();
+        details.put("material", "겉감 나일론 100%");
+        details.put("filling", "오리 솜털 80%, 깃털 20%");
+        details.put("functionProof", "해당 없음");
+        details.put("color", "검은색");
+        details.put("sizeGuide", "M 가슴둘레 101cm");
+        details.put("care", "찬물에 손세탁");
+        details.put("maker", "포근공장");
+        details.put("country", "베트남");
+        details.put("madeOn", "2026년 9월");
+        details.put("warranty", "소비자분쟁해결기준");
+        details.put("service", "02-000-0000");
+        return details;
+    }
+
+    private static Map<String, Object> with(
+            Map<String, Object> details, String key, Object answer) {
+        details.put(key, answer);
+        return details;
+    }
+
+    private static List<String> kindsCalled(JsonNode choices, String word) {
+        return choices.path("kinds")
+                .valueStream()
+                .filter(kind -> kind.path("words").toString().contains("\"" + word + "\""))
+                .map(kind -> kind.path("name").asText())
+                .toList();
+    }
+
+    private long kind(String name) {
+        return jdbc.sql("SELECT id FROM product_kinds WHERE name = :name")
+                .param("name", name)
+                .query(Long.class)
+                .single();
+    }
+
     private static Answer upload(Browser who, Map<String, Object> product, byte[] photo) {
-        return who.postWithFile("/api/products", "product", product, "image", photo);
+        return upload(who, product, List.of(photo));
+    }
+
+    private static Answer upload(Browser who, Map<String, Object> product, List<byte[]> photos) {
+        return upload(who, UUID.randomUUID(), product, photos);
+    }
+
+    private static Answer upload(
+            Browser who, UUID requestId, Map<String, Object> product, List<byte[]> photos) {
+        return who.postWithFiles(requestId, "/api/products", "product", product, "images", photos);
     }
 
     private HttpResponse<byte[]> image(String path) throws Exception {
