@@ -28,6 +28,7 @@ import java.util.concurrent.Future;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -43,6 +44,7 @@ class ProductUploadTest {
     @LocalServerPort private int port;
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
+    @Autowired private Flyway flyway;
 
     private long companyId;
     private Browser company;
@@ -359,6 +361,18 @@ class ProductUploadTest {
     }
 
     @Test
+    @DisplayName("T-213-6 같은 사진을 순서만 바꿔 다시 보내면 409다. 대표 사진이 달라진다")
+    void sameRequestWithReorderedPhotos() {
+        UUID requestId = UUID.randomUUID();
+        Map<String, Object> product = product();
+        assertThat(upload(company, requestId, product, List.of(PHOTO, photo(9))).status())
+                .isEqualTo(201);
+
+        assertThat(upload(company, requestId, product, List.of(photo(9), PHOTO)).errorCode())
+                .isEqualTo("IDEMPOTENCY_KEY_REUSED");
+    }
+
+    @Test
     @DisplayName("T-213-6 답을 못 받아 다시 보내면 상품은 하나이고 처음의 답이 온다")
     void sameRequestAddsOnce() {
         UUID requestId = UUID.randomUUID();
@@ -498,6 +512,63 @@ class ProductUploadTest {
                                 .query(String.class)
                                 .single())
                 .isEqualTo("남색,베이지색,회색,흰색");
+    }
+
+    @Test
+    @DisplayName("T-281-8 배포를 되돌린 사이에 앞의 서버가 올린 상품도 서버를 켤 때 색을 옮긴다")
+    void copiesColorOfPreviousServer() {
+        long colored = addAsPreviousServer("남색");
+        long plain = addAsPreviousServer(null);
+
+        flyway.migrate();
+
+        assertThat(colorsAndOptions(colored)).containsExactly("{남색} 남색 3");
+        assertThat(colorsAndOptions(plain)).containsExactly("{} - 3");
+    }
+
+    @Test
+    @DisplayName("T-281-8 지금 서버가 올린 상품은 앞의 서버가 읽는 칸에도 색이 있다")
+    void writesColorForPreviousServer() {
+        long id =
+                uploadPadding(List.of(option("검은색", "M", 1), option("흰색", "M", 1)))
+                        .data()
+                        .path("id")
+                        .asLong();
+
+        assertThat(
+                        jdbc.sql("SELECT color FROM products WHERE id = :id")
+                                .param("id", id)
+                                .query(String.class)
+                                .single())
+                .isEqualTo("검은색");
+    }
+
+    private long addAsPreviousServer(String color) {
+        long id =
+                jdbc.sql(
+                                """
+                                INSERT INTO products (company_id, name, image_url, price, color, created_at)
+                                VALUES (:company, '니트', '/knit.jpg', 1000, :color, now()) RETURNING id
+                                """)
+                        .param("company", fixtures.member(Role.COMPANY))
+                        .param("color", color)
+                        .query(Long.class)
+                        .single();
+        jdbc.sql("INSERT INTO product_options (product_id, stock) VALUES (:id, 3)")
+                .param("id", id)
+                .update();
+        return id;
+    }
+
+    private List<String> colorsAndOptions(long productId) {
+        return jdbc.sql(
+                        """
+                        SELECT concat_ws(' ', p.colors::text, coalesce(o.color, '-'), o.stock)
+                        FROM products p JOIN product_options o ON o.product_id = p.id WHERE p.id = :id
+                        """)
+                .param("id", productId)
+                .query(String.class)
+                .list();
     }
 
     @Test

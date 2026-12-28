@@ -12,6 +12,7 @@ import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.search.SearchVocabulary;
 import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.IntegrationTest;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -35,6 +36,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.TransactionSystemException;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 /** 사진을 저장하는 곳만 바꿔 끼워, 저장하다 실패했을 때 무엇이 남는지 본다. */
@@ -47,6 +53,8 @@ class ProductPhotosTest {
     @Autowired private ProductStore products;
     @Autowired private SearchVocabulary vocabulary;
     @Autowired private ProductForms forms;
+    @Autowired private PlatformTransactionManager database;
+    @Autowired private TransactionTemplate transaction;
 
     private final Photos photos = new Photos();
     private final UUID requestId = UUID.randomUUID();
@@ -72,6 +80,20 @@ class ProductPhotosTest {
     }
 
     @Test
+    @DisplayName("T-213-9 사진 하나를 저장하지 못하면 아직 시작하지 않은 사진은 저장하지 않는다")
+    void stopsAfterFailure() {
+        photos.broken = 0;
+        photos.together = new CountDownLatch(4);
+        photos.millis = 200;
+
+        assertThatThrownBy(() -> upload(products, tenPhotos()))
+                .isInstanceOf(BusinessException.class);
+
+        assertThat(photos.asked).hasValue(4);
+        assertThat(photos.saved).isEmpty();
+    }
+
+    @Test
     @DisplayName("T-213-9 같은 요청이 한꺼번에 와도 올라간 상품의 사진만 남는다")
     void keepsOnlyPhotosOfAddedProduct() throws Exception {
         List<Callable<MyProductResponse>> taps =
@@ -86,32 +108,52 @@ class ProductPhotosTest {
     }
 
     @Test
-    @DisplayName("T-213-9 DB에 저장하지 못하면 사진을 치우고, 저장됐는데 답만 못 받았으면 남긴다")
-    void deletesPhotosOnlyWhenProductIsMissing() {
+    @DisplayName("T-213-9 DB에 저장하지 못하면 사진을 치운다")
+    void deletesPhotosWhenProductIsNotAdded() {
         ProductStore broken =
                 new ProductStore(jdbc, json) {
                     @Override
                     Optional<MyProductResponse> add(
                             long company, UUID request, ProductToAdd product, List<String> urls) {
-                        throw new DataAccessResourceFailureException("저장하기 전에 끊김");
+                        throw new DataAccessResourceFailureException("넣다가 끊김");
                     }
                 };
+
         assertThatThrownBy(() -> upload(broken, tenPhotos()))
                 .isInstanceOf(DataAccessResourceFailureException.class);
-        assertThat(photos.saved).isEmpty();
 
-        ProductStore silent =
-                new ProductStore(jdbc, json) {
-                    @Override
-                    Optional<MyProductResponse> add(
-                            long company, UUID request, ProductToAdd product, List<String> urls) {
-                        products.add(company, request, product, urls);
-                        throw new DataAccessResourceFailureException("저장한 뒤에 끊김");
-                    }
-                };
-        assertThatThrownBy(() -> upload(silent, tenPhotos()))
-                .isInstanceOf(DataAccessResourceFailureException.class);
-        assertThat(photos.saved).containsOnlyKeys(photosOfProduct());
+        assertThat(photos.saved).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-213-9 저장하라고 한 뒤에 끊기면 상품이 아직 안 보여도 사진을 남긴다")
+    void keepsPhotosWhenCommitIsUnknown() {
+        List<TransactionStatus> late = new ArrayList<>();
+        transaction =
+                new TransactionTemplate(
+                        new PlatformTransactionManager() {
+                            @Override
+                            public TransactionStatus getTransaction(TransactionDefinition asked) {
+                                return database.getTransaction(asked);
+                            }
+
+                            @Override
+                            public void commit(TransactionStatus status) {
+                                late.add(status);
+                                throw new TransactionSystemException("COMMIT의 답을 못 받음");
+                            }
+
+                            @Override
+                            public void rollback(TransactionStatus status) {
+                                database.rollback(status);
+                            }
+                        });
+
+        assertThatThrownBy(() -> upload(products, tenPhotos()))
+                .isInstanceOf(TransactionSystemException.class);
+        database.commit(late.getFirst());
+
+        assertThat(photos.saved).hasSize(10).containsOnlyKeys(photosOfProduct());
     }
 
     @Test
@@ -136,7 +178,7 @@ class ProductPhotosTest {
                         "service", "02-000-0000")
                 .forEach((key, answer) ->
                         details.put(key, JsonNodeFactory.instance.textNode(answer)));
-        return new ProductService(store, photos, vocabulary, forms)
+        return new ProductService(store, photos, vocabulary, forms, transaction)
                 .add(
                         companyId,
                         requestId,
@@ -181,6 +223,7 @@ class ProductPhotosTest {
         private final Map<UUID, byte[]> saved = new ConcurrentHashMap<>();
         private final AtomicInteger now = new AtomicInteger();
         private final AtomicInteger most = new AtomicInteger();
+        private final AtomicInteger asked = new AtomicInteger();
 
         /** 몇 번째 사진을 저장하지 못하나. */
         private int broken = -1;
@@ -188,14 +231,19 @@ class ProductPhotosTest {
         /** 이만큼 함께 와야 저장이 끝난다. */
         private CountDownLatch together = new CountDownLatch(0);
 
+        /** 저장되는 사진 한 장에 걸리는 시간. */
+        private int millis = 0;
+
         @Override
         public void save(UUID id, byte[] jpeg) {
+            asked.incrementAndGet();
             most.accumulateAndGet(now.incrementAndGet(), Math::max);
             try {
                 together.countDown();
                 if (!together.await(5, TimeUnit.SECONDS) || jpeg[3] == broken) {
                     throw new BusinessException(ErrorCode.IMAGE_UNAVAILABLE);
                 }
+                Thread.sleep(millis);
                 saved.put(id, jpeg);
             } catch (InterruptedException e) {
                 throw new IllegalStateException(e);

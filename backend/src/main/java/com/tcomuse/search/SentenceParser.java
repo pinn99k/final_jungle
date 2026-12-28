@@ -43,6 +43,17 @@ final class SentenceParser {
     /** "롱 블랙 패딩"처럼 종류와 떨어져 있어도 길이를 말한 것이다. */
     private static final Set<String> LENGTHS = words("롱 긴 숏 짧은");
 
+    /** 바로 뒤의 색이나 태그가 아니라는 말이다. "인조 가죽"은 가죽이 아니다. */
+    private static final Set<String> NOT_REAL = words("인조 합성 모조 가짜 페이크 이미테이션");
+
+    private static final String LEATHER = "가죽";
+
+    /** 가죽 앞에서만 그렇다. "비건 저자극 크림"은 저자극이 맞다. */
+    private static final Set<String> NOT_LEATHER = words("비건 에코 신세틱 레자 우레탄 폴리우레탄 pu");
+
+    /** 한 글자여도 뒤의 말을 다른 말로 바꾸지 않는다. "돌 침대"와 달리 "새 가방"은 가방이다. */
+    private static final Set<String> PLAIN_LETTERS = words("새 헌 첫 내 네 제 그 저 큰 싼 핫 딸 형 애");
+
     /** "미국산"은 국산이 아니다. 띄어 쓴 낱말의 첫머리에 있을 때만 믿는다. */
     private static final String HOMEGROWN = "국산";
 
@@ -595,14 +606,23 @@ final class SentenceParser {
     }
 
     /**
-     * 같은 낱말의 뒤에 붙은 말을 다른 말로 바꾼다. "인조가죽"은 가죽이 아니고 "돌침대"는 그냥 침대가 아니다. 종류 앞에 붙은 두 글자부터는 띄어 쓰지 않고 꾸민
-     * 것("생활패딩")으로 본다.
+     * 뒤의 말을 다른 말로 바꾼다. "인조가죽"은 가죽이 아니고 "돌침대"는 그냥 침대가 아니다. 띄어 쓴 "인조 가죽"과 "돌 침대"도 같다. 종류 앞의 두 글자부터는
+     * 꾸민 것("생활패딩")으로 본다.
      */
     private static boolean changesWord(List<Piece> pieces, int at, Set<Integer> edges) {
+        String text = pieces.get(at).text();
+        boolean letter = text.length() == 1;
+        Piece after = pieces.get(at + 1);
+        if (edges.contains(after.start())) {
+            return !after.words().isEmpty()
+                    && ((letter && !PLAIN_LETTERS.contains(text))
+                            || (NOT_REAL.contains(text) && !after.has(Meaning.KIND))
+                            || (NOT_LEATHER.contains(text) && after.text().endsWith(LEATHER)));
+        }
         for (int i = at; !edges.contains(pieces.get(i).end()); i++) {
             Piece next = pieces.get(i + 1);
             if (!next.words().isEmpty()) {
-                return !next.has(Meaning.KIND) || pieces.get(at).text().length() == 1;
+                return !next.has(Meaning.KIND) || letter;
             }
         }
         return false;

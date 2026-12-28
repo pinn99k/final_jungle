@@ -75,6 +75,8 @@ class ProductStore {
     /**
      * 상품과, 재고를 담는 옵션(docs/adr.md #142)을 함께 넣는다.
      *
+     * <p>{@code color}는 이 서버가 읽지 않는다. 배포를 되돌리면 전의 서버가 색을 찾을 때 읽는다.
+     *
      * @return 같은 순간에 온 같은 요청이 먼저 저장됐으면 비어 있다
      */
     @Transactional
@@ -86,12 +88,12 @@ class ProductStore {
                                 """
                                 INSERT INTO products
                                     (company_id, request_id, name, image_url, extra_image_urls, price,
-                                     description, material, care, size_guide, details, kind_id, colors,
-                                     tags, photos_hash, created_at)
+                                     description, material, care, size_guide, details, kind_id, color,
+                                     colors, tags, photos_hash, created_at)
                                 VALUES
                                     (:company, :request, :name, :imageUrl, :extraImageUrls, :price,
                                      :description, :material, :care, :sizeGuide, :details::jsonb, :kind,
-                                     :colors, :tags, :photosHash, now())
+                                     (:colors::text[])[1], :colors, :tags, :photosHash, now())
                                 ON CONFLICT (company_id, request_id) WHERE request_id IS NOT NULL
                                 DO NOTHING
                                 RETURNING id
