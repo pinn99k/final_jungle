@@ -21,6 +21,8 @@ import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -32,6 +34,7 @@ class SearchTest {
     @LocalServerPort private int port;
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
+    @Autowired private SearchVocabulary vocabulary;
 
     private Browser visitor;
 
@@ -185,6 +188,42 @@ class SearchTest {
         assertThat(search("배").path("match").asText()).isEqualTo("SIMILAR");
         Product pear = named(fixtures.searchable("과일", null, 1_000, 1), "나주 배 5kg");
         assertThat(ids(search("배"))).containsExactly(pear.id());
+    }
+
+    @ParameterizedTest(name = "{0}은 {1}")
+    @DisplayName("T-281-1 기업이 적은 색 이름을 손님이 찾는 색으로 읽는다")
+    @CsvSource({
+        "차콜, 회색",
+        "크림, 베이지색",
+        "네이비/화이트, 남색 흰색",
+        "스카이 블루, 파란색",
+        "다크네이비, 남색",
+        "딥그린, 초록색",
+        "오트밀, 베이지색",
+        "진청, 파란색",
+        "민트, 초록색",
+        "오로라, ''",
+        "밝은색, ''",
+        "붉은, ''"
+    })
+    void readsColorNames(String written, String colors) {
+        assertThat(String.join(" ", vocabulary.colorsIn(List.of(written)))).isEqualTo(colors);
+    }
+
+    @Test
+    @DisplayName("T-281-3 여러 색으로 파는 상품은 그 가운데 어느 색으로 찾아도 나오고, 한 색을 빼 달라고 해도 남는다")
+    void findsAnyColorOfProduct() {
+        Product both = fixtures.searchable("캣타워", null, 1_000, 1);
+        jdbc.sql("UPDATE products SET colors = ARRAY['검은색', '빨간색'] WHERE id = :id")
+                .param("id", both.id())
+                .update();
+        Product red = fixtures.searchable("캣타워", "빨간색", 1_000, 1);
+        Product unknown = fixtures.searchable("캣타워", null, 1_000, 1);
+
+        assertThat(ids(search("검은색 캣타워"))).containsExactly(both.id());
+        assertThat(ids(search("빨간색 캣타워"))).containsExactly(red.id(), both.id());
+        assertThat(ids(search("빨간색 말고 캣타워"))).containsExactly(unknown.id(), both.id());
+        assertThat(search("검은색 캣타워").at("/products/0/reason").asText()).isEqualTo("검은색 캣타워예요.");
     }
 
     @Test

@@ -28,6 +28,7 @@ import java.util.concurrent.Future;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -43,6 +44,7 @@ class ProductUploadTest {
     @LocalServerPort private int port;
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
+    @Autowired private Flyway flyway;
 
     private long companyId;
     private Browser company;
@@ -92,13 +94,21 @@ class ProductUploadTest {
     @Test
     @DisplayName("T-38 이름, 사진, 가격, 재고가 없거나 잘못되면 올라가지 않는다")
     void rejectsWrongValues() {
-        for (String missing : List.of("name", "price", "stock")) {
+        for (String missing : List.of("name", "price", "options")) {
             Map<String, Object> product = product();
             product.remove(missing);
             assertRejected(upload(company, product, PHOTO), missing + " 없음");
         }
         Map<String, Object> wrong =
-                Map.of("name", " ", "price", 0, "stock", -1, "description", "가".repeat(5001));
+                Map.of(
+                        "name",
+                        " ",
+                        "price",
+                        0,
+                        "options",
+                        List.of(),
+                        "description",
+                        "가".repeat(5001));
         wrong.forEach((name, value) -> {
             Map<String, Object> product = product();
             product.put(name, value);
@@ -145,13 +155,14 @@ class ProductUploadTest {
         Map<String, Object> product = product();
         product.put("kindId", padding);
         product.put("details", padding());
+        product.put("options", List.of(option("블랙", null, 5)));
         product.put("tags", List.of("오피스 룩", "출근용", "Goose Down", " "));
         assertThat(upload(company, product, PHOTO).status()).isEqualTo(201);
 
         assertThat(
                         jdbc.sql(
                                         """
-                                        SELECT kind_id || '|' || color || '|' || array_to_string(tags, ',')
+                                        SELECT kind_id || '|' || array_to_string(colors, ',') || '|' || array_to_string(tags, ',')
                                         FROM products WHERE company_id = :company
                                         """)
                                 .param("company", companyId)
@@ -161,7 +172,7 @@ class ProductUploadTest {
 
         Map.of(
                         "kindId", 999_999,
-                        "details", with(details(), "color", "블랙"),
+                        "details", with(details(), "color", "검은색"),
                         "tags", Collections.nCopies(11, "태그"))
                 .forEach((name, value) -> {
                     Map<String, Object> wrong = product();
@@ -222,7 +233,13 @@ class ProductUploadTest {
     void asksByKind() {
         assertThat(asked(kind("패딩"))).contains("filling", "madeOn").doesNotContain("origin");
         assertThat(asked(kind("과일"))).contains("origin", "weight").doesNotContain("color");
-        assertThat(asked(kind("립스틱"))).contains("color");
+        assertThat(
+                        company.get("/api/products/form?kindId=" + kind("립스틱"))
+                                .data()
+                                .path("color")
+                                .path("required")
+                                .asText())
+                .isEqualTo("false");
         assertThat(asked(null)).contains("certification").doesNotContain("filling");
         assertThat(Browser.visit(port).get("/api/products/form").status()).isEqualTo(401);
     }
@@ -237,6 +254,7 @@ class ProductUploadTest {
         Map<String, Object> product = product();
         product.put("kindId", kind("패딩"));
         product.put("details", details);
+        product.put("options", List.of(option("검은색", null, 1)));
         product.put("description", " 등판이 얇아요.\n코트 안에도 입어요. ");
 
         Answer answer =
@@ -249,7 +267,7 @@ class ProductUploadTest {
         Map<String, Object> saved =
                 jdbc.sql(
                                 """
-                                SELECT material, care, size_guide, color, description,
+                                SELECT material, care, size_guide, description,
                                        image_url = :first AS first_photo,
                                        cardinality(extra_image_urls) AS extra_photos,
                                        details ->> 'thickness' AS thickness,
@@ -268,7 +286,6 @@ class ProductUploadTest {
                 .containsEntry("material", "겉감 나일론 100%")
                 .containsEntry("care", "찬물에 손세탁")
                 .containsEntry("size_guide", "M 가슴둘레 101cm")
-                .containsEntry("color", "검은색")
                 .containsEntry("description", "등판이 얇아요.\n코트 안에도 입어요.")
                 .containsEntry("first_photo", true)
                 .containsEntry("extra_photos", 9)
@@ -333,13 +350,10 @@ class ProductUploadTest {
     void requiresCertificationForChildren() {
         Map<String, Object> product = product();
         product.put("kindId", kind("카시트"));
+        product.put("options", List.of(option("검은색", null, 1)));
         JsonNode form = company.get("/api/products/form?kindId=" + kind("카시트")).data();
         Map<String, Object> details = new HashMap<>();
-        form.path("notices")
-                .forEach(question ->
-                        details.put(
-                                question.path("key").asText(),
-                                question.path("type").asText().equals("COLOR") ? "검은색" : "가나다"));
+        form.path("notices").forEach(question -> details.put(question.path("key").asText(), "가나다"));
         product.put("details", details);
         assertThat(upload(company, product, PHOTO).status()).isEqualTo(201);
         details.put("certification", "해당 없음");
@@ -367,6 +381,7 @@ class ProductUploadTest {
         product.put("kindId", kind("패딩"));
         product.put("details", with(padding(), "weight", Map.of("value", 0.72, "unit", "kg")));
         product.put("tags", List.of("출근용"));
+        product.put("options", List.of(option("차콜", "M", 3), option("차콜", "L", 1)));
         Answer first = upload(company, requestId, product, photos);
 
         Answer again = upload(company, requestId, product, photos);
@@ -397,8 +412,8 @@ class ProductUploadTest {
                 Map.of(
                         "name",
                         "다른 이름",
-                        "stock",
-                        50,
+                        "options",
+                        List.of(option("차콜", "M", 50), option("차콜", "L", 1)),
                         "description",
                         "다른 설명",
                         "kindId",
@@ -409,7 +424,7 @@ class ProductUploadTest {
             Map<String, Object> other = with(new HashMap<>(product), name, value);
             assertThat(upload(company, requestId, other, photos).status()).as(name).isEqualTo(409);
         });
-        for (String name : List.of("color", "material", "care", "sizeGuide")) {
+        for (String name : List.of("material", "care", "sizeGuide")) {
             Map<String, Object> details =
                     with(padding(), "weight", Map.of("value", 0.72, "unit", "kg"));
             details.put(name, "흰색");
@@ -417,6 +432,12 @@ class ProductUploadTest {
             assertThat(upload(company, requestId, other, photos).status()).as(name).isEqualTo(409);
         }
         assertThat(company.get("/api/products/mine").data()).hasSize(1);
+
+        product.put("details", with(padding(), "weight", Map.of("value", 0.72, "unit", "kg")));
+        product.put("options", List.of(option("차콜", "M", 3), option("차콜", "XL", 1)));
+        assertThat(upload(company, requestId, product, photos).status()).isEqualTo(409);
+        product.put("options", List.of(option("차콜 / M", null, 3), option("차콜 / L", null, 1)));
+        assertThat(upload(company, requestId, product, photos).status()).isEqualTo(409);
 
         Browser another = Browser.as(port, fixtures.member(Role.COMPANY));
         assertThat(upload(another, requestId, product, photos).status()).isEqualTo(201);
@@ -441,7 +462,145 @@ class ProductUploadTest {
         Map<String, Object> product = product();
         product.put("kindId", kind("패딩"));
         product.put("details", details);
+        product.put("options", List.of(option("검은색", null, 1)));
         return upload(company, product, PHOTO);
+    }
+
+    private Answer uploadPadding(List<Map<String, Object>> options) {
+        Map<String, Object> product = product();
+        product.put("kindId", kind("패딩"));
+        product.put("details", padding());
+        product.put("options", options);
+        return upload(company, product, PHOTO);
+    }
+
+    private static Map<String, Object> option(String color, String size, int stock) {
+        Map<String, Object> option = new HashMap<>();
+        option.put("color", color);
+        option.put("size", size);
+        option.put("stock", stock);
+        return option;
+    }
+
+    @Test
+    @DisplayName("T-281-1 색과 크기의 조합마다 재고를 따로 저장하고, 손님이 찾는 색을 옵션에서 모은다")
+    void savesOptions() {
+        Answer answer =
+                uploadPadding(
+                        List.of(
+                                option("차콜", "M", 3),
+                                option("차콜", "L", 0),
+                                option(" 크림 ", "M", 7),
+                                option("오로라", "95", 1),
+                                option("네이비/화이트", "M", 2)));
+
+        assertThat(answer.status()).isEqualTo(201);
+        assertThat(answer.data().path("stock").asInt()).isEqualTo(13);
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        SELECT color || ' ' || size || ' ' || stock FROM product_options
+                                        WHERE product_id = :id ORDER BY id
+                                        """)
+                                .param("id", answer.data().path("id").asLong())
+                                .query(String.class)
+                                .list())
+                .containsExactly("차콜 M 3", "차콜 L 0", "크림 M 7", "오로라 95 1", "네이비/화이트 M 2");
+        assertThat(
+                        jdbc.sql("SELECT array_to_string(colors, ',') FROM products WHERE id = :id")
+                                .param("id", answer.data().path("id").asLong())
+                                .query(String.class)
+                                .single())
+                .isEqualTo("남색,베이지색,회색,흰색");
+    }
+
+    @Test
+    @DisplayName("T-281-8 배포를 되돌린 사이에 앞의 서버가 올린 상품도 서버를 켤 때 색을 옮긴다")
+    void copiesColorOfPreviousServer() {
+        long colored = addAsPreviousServer("남색");
+        long plain = addAsPreviousServer(null);
+
+        flyway.migrate();
+
+        assertThat(colorsAndOptions(colored)).containsExactly("{남색} 남색 3");
+        assertThat(colorsAndOptions(plain)).containsExactly("{} - 3");
+    }
+
+    @Test
+    @DisplayName("T-281-8 지금 서버가 올린 상품은 앞의 서버가 읽는 칸에도 색이 있다")
+    void writesColorForPreviousServer() {
+        long id =
+                uploadPadding(List.of(option("검은색", "M", 1), option("흰색", "M", 1)))
+                        .data()
+                        .path("id")
+                        .asLong();
+
+        assertThat(
+                        jdbc.sql("SELECT color FROM products WHERE id = :id")
+                                .param("id", id)
+                                .query(String.class)
+                                .single())
+                .isEqualTo("검은색");
+    }
+
+    private long addAsPreviousServer(String color) {
+        long id =
+                jdbc.sql(
+                                """
+                                INSERT INTO products (company_id, name, image_url, price, color, created_at)
+                                VALUES (:company, '니트', '/knit.jpg', 1000, :color, now()) RETURNING id
+                                """)
+                        .param("company", fixtures.member(Role.COMPANY))
+                        .param("color", color)
+                        .query(Long.class)
+                        .single();
+        jdbc.sql("INSERT INTO product_options (product_id, stock) VALUES (:id, 3)")
+                .param("id", id)
+                .update();
+        return id;
+    }
+
+    private List<String> colorsAndOptions(long productId) {
+        return jdbc.sql(
+                        """
+                        SELECT concat_ws(' ', p.colors::text, coalesce(o.color, '-'), o.stock)
+                        FROM products p JOIN product_options o ON o.product_id = p.id WHERE p.id = :id
+                        """)
+                .param("id", productId)
+                .query(String.class)
+                .list();
+    }
+
+    @Test
+    @DisplayName("T-281-2 고를 수 없는 조합이 생기는 옵션은 받지 않는다")
+    void rejectsWrongOptions() {
+        assertRejected(uploadPadding(List.of(option(null, "M", 1))), "색을 꼭 고르는 종류");
+        assertRejected(
+                uploadPadding(List.of(option("검은색", "M", 1), option("흰색", null, 1))),
+                "크기가 없는 조합이 섞임");
+        assertRejected(
+                uploadPadding(List.of(option("검은색", "M", 1), option("검은색", " M ", 1))), "같은 조합");
+        assertRejected(uploadPadding(List.of(option("검은색", "M", 0))), "모두 품절");
+        assertRejected(uploadPadding(List.of(option("검은색", "M", -1))), "0보다 작은 재고");
+        assertRejected(uploadPadding(List.of(option("검은색", "M", 100_001))), "너무 많은 재고");
+        assertRejected(uploadPadding(List.of(option("가".repeat(31), "M", 1))), "긴 색");
+        assertRejected(uploadPadding(List.of(option("검은\0색", "M", 1))), "저장할 수 없는 글자");
+        assertRejected(
+                uploadPadding(
+                        IntStream.range(0, 101)
+                                .mapToObj(size -> option("검은색", "" + size, 1))
+                                .toList()),
+                "조합 101개");
+
+        Map<String, Object> rice = product();
+        rice.put("kindId", kind("쌀"));
+        rice.put("details", Map.of());
+        for (Map<String, Object> option : List.of(option(null, "M", 1), option("흰색", null, 1))) {
+            rice.put("options", List.of(option));
+            assertThat(upload(company, rice, PHOTO).body().at("/error/message").asText())
+                    .contains("색과 크기");
+        }
+        assertThat(company.get("/api/products/mine").data()).isEmpty();
     }
 
     /** 이 종류에 묻는 것들의 이름. */
@@ -471,7 +630,7 @@ class ProductUploadTest {
         Map<String, Object> product = new HashMap<>();
         product.put("name", " 숏 패딩 ");
         product.put("price", 90_000);
-        product.put("stock", 5);
+        product.put("options", List.of(option(null, null, 5)));
         product.put("details", details());
         return product;
     }
@@ -495,7 +654,6 @@ class ProductUploadTest {
         details.put("material", "겉감 나일론 100%");
         details.put("filling", "오리 솜털 80%, 깃털 20%");
         details.put("functionProof", "해당 없음");
-        details.put("color", "검은색");
         details.put("sizeGuide", "M 가슴둘레 101cm");
         details.put("care", "찬물에 손세탁");
         details.put("maker", "포근공장");

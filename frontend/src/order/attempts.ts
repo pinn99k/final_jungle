@@ -4,7 +4,8 @@ export type Attempt = {
   requestId: string;
   broadcastId: number;
   productId: number;
-  optionId: number;
+  /** 색과 크기를 아직 고르지 않았으면 null. */
+  optionId: number | null;
   /** 사기로 한 가격. */
   price: number;
   /** 보냈는데 주문됐는지 답을 듣지 못했으면 보낸 사람. 아직 보내지 않았거나 안 된 것을 알면 null. */
@@ -46,13 +47,13 @@ function write(next: Attempt[]) {
 }
 
 /** 이것과, 같은 상품을 고르다 만 것을 뺀다. 답을 못 들은 다른 주문은 같은 상품이어도 남긴다. */
-function without({ requestId, broadcastId, optionId }: Attempt) {
+function without({ requestId, broadcastId, productId }: Attempt) {
   return read().filter(
     (kept) =>
       kept.requestId !== requestId &&
       (kept.buyerId !== null ||
         kept.broadcastId !== broadcastId ||
-        kept.optionId !== optionId),
+        kept.productId !== productId),
   );
 }
 

@@ -8,6 +8,7 @@ import java.io.UncheckedIOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.yaml.snakeyaml.Yaml;
@@ -65,11 +66,27 @@ class ProductForms {
             WrittenForm other) {
 
         ProductForm make(WrittenForm form, ObjectMapper json) {
+            List<ProductQuestion> features = make(form.features(), false, json);
+            List<ProductQuestion> notices = make(form.notices(), true, json);
             return new ProductForm(
                     form.name(),
                     form.basis(),
-                    form.features().stream().map(asked -> make(asked, false, json)).toList(),
-                    form.notices().stream().map(asked -> make(asked, true, json)).toList());
+                    Stream.concat(notices.stream(), features.stream())
+                            .filter(Written::isColor)
+                            .findFirst()
+                            .orElse(null),
+                    form.sizes(),
+                    features.stream().filter(question -> !isColor(question)).toList(),
+                    notices.stream().filter(question -> !isColor(question)).toList());
+        }
+
+        private static boolean isColor(ProductQuestion question) {
+            return question.type() == ProductQuestion.Type.COLOR;
+        }
+
+        private List<ProductQuestion> make(
+                List<Object> asked, boolean required, ObjectMapper json) {
+            return asked.stream().map(each -> make(each, required, json)).toList();
         }
 
         /**
@@ -92,6 +109,7 @@ class ProductForms {
             String name,
             String basis,
             List<String> kinds,
+            List<String> sizes,
             List<Object> features,
             List<Object> notices) {}
 }

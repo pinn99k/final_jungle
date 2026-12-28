@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -76,27 +77,48 @@ public class SearchVocabulary {
                         .list());
     }
 
-    /** 목록에 없는 종류나 색이면 막는다. 고르지 않은 것({@code null})은 괜찮다. */
-    public void requireChoice(Long kindId, String color) {
+    /** 목록에 없는 종류면 막는다. 고르지 않은 것({@code null})은 괜찮다. */
+    public void requireKind(Long kindId) {
         boolean kindExists =
                 kindId == null
                         || jdbc.sql("SELECT EXISTS (SELECT 1 FROM product_kinds WHERE id = :id)")
                                 .param("id", kindId)
                                 .query(Boolean.class)
                                 .single();
-        boolean colorExists =
-                color == null
-                        || jdbc.sql(
-                                        """
-                                        SELECT EXISTS (SELECT 1 FROM search_words
-                                                       WHERE meaning = 'COLOR' AND value = :color AND enabled)
-                                        """)
-                                .param("color", color)
-                                .query(Boolean.class)
-                                .single();
-        if (!kindExists || !colorExists) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "종류와 색은 목록에서 골라 주세요.");
+        if (!kindExists) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "종류는 목록에서 골라 주세요.");
         }
+    }
+
+    /**
+     * 기업이 적은 색 이름을 손님이 찾는 색으로 바꾼다. "차콜"은 회색, "블랙/화이트"는 검은색과 흰색이다.
+     *
+     * <p>사전에 없는 이름은 끝에 있는 색으로 읽는다. "다크네이비"는 남색이다. 그래도 색이 없으면 빠진다.
+     */
+    public List<String> colorsIn(Collection<String> names) {
+        String[] written =
+                names.stream()
+                        .flatMap(name -> Stream.of(SentenceParser.tidy(name).split(" ")))
+                        .distinct()
+                        .toArray(String[]::new);
+        // 사전에는 "크림색"처럼 색을 붙여야 색이 되는 말이 있다. "밝은색"은 은색이 아니다.
+        return jdbc.sql(
+                        """
+                        SELECT DISTINCT color.value
+                        FROM unnest(:written::text[]) AS written (name)
+                        CROSS JOIN LATERAL (
+                            SELECT value FROM search_words
+                            WHERE meaning = 'COLOR' AND enabled
+                              AND (word IN (name, name || '색')
+                                   OR length(word) > 1 AND word <> '은색' AND name LIKE '%' || word
+                                   OR length(word) > 2 AND name || '색' LIKE '%' || word)
+                            ORDER BY length(word) DESC, value
+                            LIMIT 1) AS color
+                        ORDER BY color.value
+                        """)
+                .param("written", written)
+                .query(String.class)
+                .list();
     }
 
     /**

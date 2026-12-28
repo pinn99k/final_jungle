@@ -36,6 +36,7 @@ class MyOrderQuery {
             long orderId,
             long productId,
             String name,
+            String optionName,
             String imageUrl,
             int unitPrice,
             int quantity) {}
@@ -77,7 +78,7 @@ class MyOrderQuery {
                         .sql(
                                 """
                                 SELECT i.order_id, p.id AS product_id, i.product_name AS name,
-                                       p.image_url, i.unit_price, i.quantity
+                                       i.option_name, p.image_url, i.unit_price, i.quantity
                                 FROM order_items i
                                 JOIN product_options o ON o.id = i.option_id
                                 JOIN products p ON p.id = o.product_id
@@ -97,6 +98,7 @@ class MyOrderQuery {
                                                         new Item(
                                                                 row.productId(),
                                                                 row.name(),
+                                                                row.optionName(),
                                                                 row.imageUrl(),
                                                                 row.unitPrice(),
                                                                 row.quantity()),

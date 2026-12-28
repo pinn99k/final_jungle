@@ -1,4 +1,5 @@
 import { get, post } from "./client";
+import type { OptionOnSale } from "./products";
 
 export type BroadcastStatus = "SCHEDULED" | "LIVE" | "ENDED";
 
@@ -53,12 +54,7 @@ export type BroadcastProduct = {
   sizeGuide: string | null;
   /** 한 번이라도 소개했는지. */
   introduced: boolean;
-  options: {
-    id: number;
-    color: string | null;
-    size: string | null;
-    stock: number;
-  }[];
+  options: OptionOnSale[];
 };
 
 /**

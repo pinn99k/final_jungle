@@ -5,26 +5,33 @@ import java.util.List;
 /**
  * 확인을 마쳐 저장하기만 하면 되는 상품.
  *
+ * @param colors 옵션에 적은 색을 손님이 찾는 말로 바꾼 것
  * @param photosHash 사진의 내용과 순서로 만든 값. 같은 번호로 다시 보낼 때 사진이 바뀌었는지 본다
  */
 record ProductToAdd(
         String name,
         int price,
-        int stock,
+        List<ProductOption> options,
         String description,
         Long kindId,
+        List<String> colors,
         List<String> tags,
         ProductDetails details,
         String photosHash) {
 
     static ProductToAdd of(
-            ProductRequest written, ProductDetails details, List<String> tags, String photosHash) {
+            ProductRequest written,
+            ProductDetails details,
+            List<String> colors,
+            List<String> tags,
+            String photosHash) {
         return new ProductToAdd(
                 written.name().strip(),
                 written.price(),
-                written.stock(),
+                written.options(),
                 blankToNull(written.description()),
                 written.kindId(),
+                colors,
                 tags,
                 details,
                 photosHash);

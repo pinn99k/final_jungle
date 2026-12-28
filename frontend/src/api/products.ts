@@ -67,7 +67,8 @@ export const fetchMyProducts = () => get<MyProduct[]>("/products/mine");
 export type NewProduct = {
   name: string;
   price: number;
-  stock: number;
+  /** 나누지 않고 팔면 하나고, 그때 color와 size는 null이다. */
+  options: ProductOption[];
   description: string;
   /** 목록에 없으면 null. */
   kindId: number | null;
@@ -76,11 +77,21 @@ export type NewProduct = {
   details: Record<string, string | { value: number; unit: string }>;
 };
 
+/** 재고를 따로 두고 파는 조합 하나. */
+export type ProductOption = {
+  color: string | null;
+  size: string | null;
+  stock: number;
+};
+
+/** 손님이 고르는 조합 하나. */
+export type OptionOnSale = ProductOption & { id: number };
+
 /** 상품을 올릴 때 묻는 것 하나. */
 export type ProductQuestion = {
   key: string;
   label: string;
-  type: "TEXT" | "LONG_TEXT" | "NUMBER" | "CHOICE" | "COLOR";
+  type: "TEXT" | "LONG_TEXT" | "NUMBER" | "CHOICE";
   required: boolean;
   /** CHOICE에서 고를 것. 아니면 비어 있다. */
   options: string[];
@@ -97,6 +108,10 @@ export type ProductForm = {
   name: string;
   /** 알려야 한다고 정한 법의 이름. */
   basis: string;
+  /** 색으로 나눠 팔 수 있는 종류에만 있다. */
+  color: { label: string; required: boolean } | null;
+  /** 크기로 나눠 팔 수 있는 종류에서 눌러 고를 크기. 여기에 없는 크기도 적을 수 있다. */
+  sizes: string[] | null;
   /** 비워도 되는 것. */
   features: ProductQuestion[];
   /** 법으로 알려야 하는 것. 하나라도 비면 서버가 받지 않는다. */
