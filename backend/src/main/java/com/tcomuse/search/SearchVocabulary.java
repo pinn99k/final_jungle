@@ -99,7 +99,9 @@ public class SearchVocabulary {
         }
     }
 
-    /** 상품에 저장할 태그. 띄어쓰기와 기호를 없애고 영문을 소문자로 바꿀 뿐 다른 말로 고치지 않는다. 같은 뜻의 말은 찾을 때 함께 본다(docs/adr.md #276). */
+    /**
+     * 상품에 저장할 태그. 띄어쓰기와 기호를 없애고 영문을 소문자로 바꿀 뿐 다른 말로 고치지 않는다. 같은 뜻의 말은 찾을 때 함께 본다(docs/adr.md #276).
+     */
     public List<String> tidyTags(Collection<String> written) {
         List<String> tidied =
                 written.stream()
