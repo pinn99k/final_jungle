@@ -188,6 +188,10 @@ class BroadcastReportTest {
         assertThat(data.path("products")).hasSize(2);
         assertThat(data.at("/products/0/introducedMs").asLong()).isEqualTo(19000);
         assertThat(data.at("/products/1/introducedMs").isNull()).isTrue();
+        assertThat(data.at("/products/0/newVisitorCount").asInt()).isOne();
+        assertThat(data.at("/products/1/newVisitorCount").isNull()).isTrue();
+        assertThat(data.at("/products/0/buyerCount").asInt()).isOne();
+        assertThat(data.at("/products/1/buyerCount").asInt()).isOne();
         assertThat(data.at("/products/0/orderCount").asInt()).isOne();
         assertThat(data.at("/products/1/orderCount").asInt()).isOne();
         assertThat(data.at("/products/0/salesAmount").asLong()).isEqualTo(1000);
@@ -348,7 +352,78 @@ class BroadcastReportTest {
         assertThat(data.path("chatCount").asInt()).isOne();
         assertThat(data.at("/products/0/introducedMs").asLong()).isEqualTo(5000);
         assertThat(data.at("/products/1/introducedMs").asLong()).isEqualTo(3000);
+        assertThat(data.at("/products/0/newVisitorCount").isNull()).isTrue();
+        assertThat(data.at("/products/0/buyerCount").asInt(-1)).isZero();
         assertThat(data.at("/products/0/orderCount").asInt()).isZero();
+    }
+
+    @Test
+    @DisplayName("T-127-1 첫 입장은 소개 시작을 포함하고 끝을 제외해 반복 소개까지 합친다")
+    void countsFirstEntriesDuringIntroductions() {
+        var a = fixtures.product(companyId, 1000, 1);
+        var b = fixtures.product(companyId, 2000, 1);
+        var c = fixtures.product(companyId, 3000, 1);
+        Instant start = Instant.ofEpochMilli(System.currentTimeMillis() - 60_000);
+        Broadcast live = fixtures.liveBroadcast(start, a, b, c);
+        events.productChanged(live, a.id(), start.plusSeconds(1));
+        events.productCleared(live, start.plusSeconds(3));
+        events.productChanged(live, b.id(), start.plusSeconds(4));
+        events.productChanged(live, a.id(), start.plusSeconds(6));
+        events.productChanged(live, c.id(), start.plusSeconds(8));
+
+        UUID visitor = UUID.randomUUID();
+        events.entered(live, UUID.randomUUID(), null, start);
+        events.entered(live, visitor, null, start.plusSeconds(1));
+        events.entered(live, UUID.randomUUID(), null, start.plusSeconds(3));
+        events.entered(live, UUID.randomUUID(), null, start.plusSeconds(4));
+        events.entered(live, UUID.randomUUID(), null, start.plusSeconds(6));
+        events.entered(live, visitor, null, start.plusSeconds(9));
+        events.entered(live, UUID.randomUUID(), null, start.plusSeconds(10));
+        events.entered(
+                fixtures.liveBroadcast(start), UUID.randomUUID(), null, start.plusSeconds(2));
+        live.end(EndReason.HOST, start.plusSeconds(10));
+        broadcasts.save(live);
+
+        JsonNode data =
+                Browser.as(port, companyId)
+                        .get("/api/broadcasts/" + live.getId() + "/report")
+                        .data();
+        assertThat(data.at("/products/0/introducedMs").asLong()).isEqualTo(4000);
+        assertThat(data.at("/products/0/newVisitorCount").asInt()).isEqualTo(2);
+        assertThat(data.at("/products/1/newVisitorCount").asInt()).isOne();
+        assertThat(data.at("/products/2/newVisitorCount").asInt(-1)).isZero();
+        assertThat(data.path("visitorCount").asInt()).isEqualTo(6);
+        assertThat(data.toString()).doesNotContain(visitor.toString());
+    }
+
+    @Test
+    @DisplayName("T-127-1 같은 상품의 주문이 여러 건이어도 방송별로 구매 계정을 한 번만 센다")
+    void countsDistinctBuyersPerProduct() {
+        var product = fixtures.product(companyId, 1000, 10);
+        Instant start = Instant.now().minusSeconds(60);
+        Broadcast live = fixtures.liveBroadcast(start, product);
+        Broadcast other = fixtures.liveBroadcast(start, product);
+        Browser first = Browser.as(port, fixtures.member(Role.BUYER));
+        Browser second = Browser.as(port, fixtures.member(Role.BUYER));
+        Browser third = Browser.as(port, fixtures.member(Role.BUYER));
+        var items =
+                List.of(Map.of("optionId", product.optionId(), "quantity", 2, "unitPrice", 1000));
+        for (Browser buyer : List.of(first, first, second, third)) {
+            long broadcastId = buyer == third ? other.getId() : live.getId();
+            var body = Map.of("broadcastId", broadcastId, "items", items);
+            assertThat(buyer.order(UUID.randomUUID(), body).status()).isEqualTo(201);
+        }
+        live.end(EndReason.HOST, Instant.now());
+        broadcasts.save(live);
+
+        JsonNode data =
+                Browser.as(port, companyId)
+                        .get("/api/broadcasts/" + live.getId() + "/report")
+                        .data();
+        assertThat(data.at("/products/0/buyerCount").asInt()).isEqualTo(2);
+        assertThat(data.at("/products/0/orderCount").asInt()).isEqualTo(3);
+        assertThat(data.at("/products/0/salesAmount").asLong()).isEqualTo(6000);
+        assertThat(data.toString()).doesNotContain("buyerId", "visitorId");
     }
 
     @Test

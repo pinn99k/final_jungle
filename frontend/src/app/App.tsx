@@ -8,6 +8,7 @@ import {
 import { RouterProvider } from "react-router/dom";
 import { AdminPage } from "../pages/AdminPage";
 import { BookingPage, GoLivePage } from "../pages/BookingPage";
+import { BroadcastComparisonPage } from "../pages/BroadcastComparisonPage";
 import { BroadcastPage } from "../pages/BroadcastPage";
 import { CartPage } from "../pages/CartPage";
 import { CategoryPage } from "../pages/CategoryPage";
@@ -35,6 +36,7 @@ const router = createBrowserRouter([
       { path: "/categories/:name?", element: <CategoryPage /> },
       { path: "/login", element: <LoginPage /> },
       { path: "/signup", element: <SignupPage /> },
+      { path: "/broadcasts/comparison", element: <BroadcastComparisonPage /> },
       { path: "/broadcasts/:id/report", element: <ById page={ReportPage} /> },
       { path: "/cart", element: <CartPage /> },
       { path: "/orders", element: <OrdersPage /> },

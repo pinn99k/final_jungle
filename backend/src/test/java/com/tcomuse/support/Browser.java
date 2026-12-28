@@ -47,15 +47,23 @@ public final class Browser {
     private final int port;
     private final Map<String, String> cookies = new ConcurrentHashMap<>();
 
-    private Browser(int port) {
+    private final String forwardedFor;
+
+    private Browser(int port, String forwardedFor) {
         this.port = port;
+        this.forwardedFor = forwardedFor;
         // CSRF 토큰은 첫 답의 쿠키로 온다.
         assertThat(get("/api/health").status()).isEqualTo(200);
     }
 
     /** 로그인하지 않고 들어온 사람. */
     public static Browser visit(int port) {
-        return new Browser(port);
+        return new Browser(port, null);
+    }
+
+    /** 다른 곳에서 들어온 사람. 배포한 서버에서 로드밸런서가 붙이는 {@code X-Forwarded-For}를 그대로 적는다. */
+    public static Browser visitFrom(int port, String forwardedFor) {
+        return new Browser(port, forwardedFor);
     }
 
     /** 이 회원으로 로그인한 사람. 회원은 {@link Fixtures#member}로 만든다. */
@@ -65,18 +73,21 @@ public final class Browser {
 
     public static Browser login(int port, String email, String password) {
         Browser browser = visit(port);
-        Answer answer =
-                browser.send(
-                        browser.request("/api/auth/login")
-                                .header("Content-Type", "application/x-www-form-urlencoded")
-                                .POST(
-                                        HttpRequest.BodyPublishers.ofString(
-                                                "email="
-                                                        + encode(email)
-                                                        + "&password="
-                                                        + encode(password))));
-        assertThat(answer.status()).as("로그인 %s", email).isEqualTo(200);
+        assertThat(browser.tryLogin(email, password).status()).as("로그인 %s", email).isEqualTo(200);
         return browser;
+    }
+
+    /** 실패할 수도 있는 로그인. */
+    public Answer tryLogin(String email, String password) {
+        return send(
+                request("/api/auth/login")
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(
+                                HttpRequest.BodyPublishers.ofString(
+                                        "email="
+                                                + encode(email)
+                                                + "&password="
+                                                + encode(password))));
     }
 
     public static Browser withCookie(int port, String name, String value) {
@@ -217,6 +228,9 @@ public final class Browser {
                 HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
         if (!cookies.isEmpty()) {
             request.header("Cookie", cookieHeader());
+        }
+        if (forwardedFor != null) {
+            request.header("X-Forwarded-For", forwardedFor);
         }
         if (csrf() != null) {
             request.header("X-XSRF-TOKEN", csrf());

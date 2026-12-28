@@ -2,6 +2,7 @@ package com.tcomuse.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tcomuse.search.Amount.Edge;
 import com.tcomuse.search.Amount.Found;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.DisplayName;
@@ -20,21 +21,27 @@ class AmountTest {
                 "딸기 500 그램, g, 500, 500, 딸기",
                 "0.5kg 딸기, g, 500, 500, 딸기",
                 "1키로 이하 텐트, g, -, 1000, 텐트",
+                "1kg 미만 텐트, g, -, 1000 빼고, 텐트",
+                "1kg 안 되는 텐트, g, -, 1000 빼고, 텐트",
                 "1kg 안 넘는 텐트, g, -, 1000, 텐트",
-                "1kg 이상 말고 텐트, g, -, 1000, 텐트",
+                "1kg 넘는 거 말고 텐트, g, -, 1000, 텐트",
+                "1kg 이상 말고 텐트, g, -, 1000 빼고, 텐트",
                 "2킬로그램 이상 아령, g, 2000, -, 아령",
                 "500ml 텀블러, ml, 500, 500, 텀블러",
                 "1.5l 이하 텀블러, ml, -, 1500, 텀블러",
-                "1리터 넘는 텀블러, ml, 1000, -, 텀블러",
+                "1리터 넘는 텀블러, ml, 1000 빼고, -, 텀블러",
+                "1리터 초과 텀블러, ml, 1000 빼고, -, 텀블러",
+                "1리터 미만 말고 텀블러, ml, 1000, -, 텀블러",
+                "500g 초과 1kg 미만 딸기, g, 500 빼고, 1000 빼고, 딸기",
                 "500g 이상 1kg 이하 딸기, g, 500, 1000, 딸기",
                 "3g 이하 반지, g, -, 3, 반지"
             })
-    void understands(String sentence, String unit, BigDecimal min, BigDecimal max, String rest) {
+    void understands(String sentence, String unit, String min, String max, String rest) {
         Found found = Amount.takeFrom(sentence);
 
         assertThat(found.amount().unit()).isEqualTo(unit);
-        assertThat(found.amount().min()).isEqualTo(min);
-        assertThat(found.amount().max()).isEqualTo(max);
+        assertThat(found.amount().min()).isEqualTo(edge(min));
+        assertThat(found.amount().max()).isEqualTo(edge(max));
         assertThat(found.rest().strip()).isEqualTo(rest);
     }
 
@@ -56,5 +63,12 @@ class AmountTest {
 
         assertThat(found.amount()).isNull();
         assertThat(found.rest()).isEqualTo(sentence);
+    }
+
+    private static Edge edge(String written) {
+        if (written == null) {
+            return null;
+        }
+        return new Edge(new BigDecimal(written.replace(" 빼고", "")), !written.endsWith("빼고"));
     }
 }

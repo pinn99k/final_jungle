@@ -1,6 +1,7 @@
 package com.tcomuse.auth;
 
 import com.tcomuse.global.response.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,8 +20,8 @@ class SignupController {
 
     @PostMapping("/api/auth/signup")
     @ResponseStatus(HttpStatus.CREATED)
-    ApiResponse<Void> signup(@Valid @RequestBody SignupRequest request) {
-        service.signup(request);
+    ApiResponse<Void> signup(@Valid @RequestBody SignupRequest request, HttpServletRequest http) {
+        service.signup(request, http.getRemoteAddr());
         return ApiResponse.ok();
     }
 }

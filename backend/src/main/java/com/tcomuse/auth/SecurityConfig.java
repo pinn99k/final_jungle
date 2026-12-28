@@ -54,7 +54,10 @@ public class SecurityConfig {
                         // 아래의 {id}가 mine, hosts, choices도 받으므로 먼저 적는다.
                         .requestMatchers(HttpMethod.GET, "/api/broadcasts/mine")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
-                        .requestMatchers(HttpMethod.GET, "/api/broadcasts/{id}/report")
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/broadcasts/{id}/report",
+                                "/api/broadcasts/comparison")
                         .hasAnyRole(Role.COMPANY.name(), Role.SHOWHOST.name(), Role.ADMIN.name())
                         .requestMatchers(
                                 HttpMethod.GET,
@@ -178,6 +181,10 @@ public class SecurityConfig {
         // DB 장애를 비밀번호 오류로 안내하지 않는다. 원인 로그는 Spring Security가 남긴다.
         if (e instanceof AuthenticationServiceException) {
             writeError(response, ErrorCode.INTERNAL_ERROR);
+            return;
+        }
+        if (e instanceof LimitedLoginProvider.TooManyLogins) {
+            writeError(response, ErrorCode.TOO_MANY_ATTEMPTS, e.getMessage());
             return;
         }
         writeError(response, ErrorCode.UNAUTHORIZED, "이메일 또는 비밀번호가 맞지 않습니다.");
