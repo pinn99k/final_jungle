@@ -5,7 +5,7 @@
 #   sh test.sh postgresql://사용자:비밀번호@localhost:5432/tcomuse
 set -eu
 cd "$(dirname "$0")"
-from=$1
+from=${1:?"DB 주소를 적어 주세요. 예: sh test.sh postgresql://사용자:비밀번호@localhost:5432/tcomuse"}
 name="seed_test_$$"
 to="${from%/*}/$name"
 psql "$from" -qc "CREATE DATABASE $name"
