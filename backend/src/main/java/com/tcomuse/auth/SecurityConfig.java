@@ -55,12 +55,10 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/broadcasts/mine",
+                                "/api/broadcasts/comparison",
                                 "/api/broadcasts/{id}/live-metrics")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
-                        .requestMatchers(
-                                HttpMethod.GET,
-                                "/api/broadcasts/{id}/report",
-                                "/api/broadcasts/comparison")
+                        .requestMatchers(HttpMethod.GET, "/api/broadcasts/{id}/report")
                         .hasAnyRole(Role.COMPANY.name(), Role.SHOWHOST.name(), Role.ADMIN.name())
                         .requestMatchers(
                                 HttpMethod.GET,

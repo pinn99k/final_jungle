@@ -1,7 +1,6 @@
 package com.tcomuse.broadcast;
 
 import com.tcomuse.auth.CurrentMember;
-import com.tcomuse.auth.Role;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import java.math.BigDecimal;
@@ -37,8 +36,7 @@ class BroadcastComparisonService {
             WITH visible AS (
                 SELECT id, host_id FROM broadcasts
                 WHERE status = 'ENDED' AND (
-                    :role = 'ADMIN'
-                    OR (:role = 'COMPANY' AND company_id = :member)
+                    (:role = 'COMPANY' AND company_id = :member)
                     OR (:role = 'SHOWHOST' AND host_id = :member)
                 )
             )
@@ -53,8 +51,11 @@ class BroadcastComparisonService {
     // 종료 직후 주문이 추가돼도 두 표를 같은 시점에서 읽는다.
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     Comparison get(CurrentMember me) {
-        if (me.role() == Role.BUYER) throw new BusinessException(ErrorCode.FORBIDDEN);
-        return new Comparison(hosts(me), products(me));
+        return switch (me.role()) {
+            case COMPANY -> new Comparison(hosts(me), products(me));
+            case SHOWHOST -> new Comparison(List.of(), products(me));
+            default -> throw new BusinessException(ErrorCode.FORBIDDEN);
+        };
     }
 
     private JdbcClient.StatementSpec scoped(CurrentMember me, String query) {
@@ -90,7 +91,7 @@ class BroadcastComparisonService {
     }
 
     private List<Product> products(CurrentMember me) {
-        // 옵션을 방송과 상품별로 먼저 합친 뒤 등록된 방송 하나에 같은 가중치를 준다.
+        // 소개를 반복해도 한 방송이다. 소개 여부만 확인하고 주문은 해당 방송 전체에서 센다.
         return scoped(
                         me,
                         """
@@ -109,6 +110,11 @@ class BroadcastComparisonService {
                         FROM visible b JOIN broadcast_products bp ON bp.broadcast_id = b.id
                         JOIN products p ON p.id = bp.product_id
                         LEFT JOIN sales s ON s.broadcast_id = b.id AND s.product_id = bp.product_id
+                        WHERE :role = 'COMPANY' OR EXISTS (
+                            SELECT 1 FROM broadcast_events e
+                            WHERE e.broadcast_id = b.id AND e.product_id = bp.product_id
+                              AND e.type = 'PRODUCT_CHANGED'
+                        )
                         GROUP BY p.id ORDER BY broadcast_count DESC, p.name, p.id
                         """)
                 .query(Product.class)
