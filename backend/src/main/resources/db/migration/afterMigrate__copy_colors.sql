@@ -7,6 +7,11 @@ DECLARE
     batch BIGINT[];
     last BIGINT := 0;
 BEGIN
+    -- 시험처럼 앞의 번호까지만 옮기면 새 칸이 아직 없다.
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_schema = current_schema() AND table_name = 'products' AND column_name = 'colors') THEN
+        RETURN;
+    END IF;
     LOOP
         SELECT array_agg(id), max(id) INTO batch, last
         FROM (SELECT id FROM products
