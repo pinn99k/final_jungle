@@ -174,6 +174,10 @@ public class SecurityConfig {
             writeError(response, ErrorCode.INTERNAL_ERROR);
             return;
         }
+        if (e instanceof LimitedLoginProvider.TooManyLogins) {
+            writeError(response, ErrorCode.TOO_MANY_ATTEMPTS, e.getMessage());
+            return;
+        }
         writeError(response, ErrorCode.UNAUTHORIZED, "이메일 또는 비밀번호가 맞지 않습니다.");
     }
 
