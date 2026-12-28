@@ -46,8 +46,9 @@ export function combosOf(form: ProductForm | undefined, draft: OptionDraft) {
 }
 
 /**
- * 색이나 크기를 바꿔 고른다. 앞뒤로 조합이 하나뿐이면 적은 재고를 옮긴다. 재고를 적은 뒤에 색을 골라도 남는다.
- * 새로 고른 색이나 크기에 전에 적은 수가 있으면 그 수를 쓴다. 옮기면 다른 색의 재고가 된다.
+ * 색이나 크기를 바꿔 고른다. 재고를 먼저 적고 처음으로 색이나 크기를 고르면 적은 재고를 그 조합에 옮긴다.
+ *
+ * 뺄 때는 옮기지 않는다. 뺀 색의 재고가 남아 있다가 다음에 고른 색의 것이 된다.
  */
 export function choose(
   form: ProductForm | undefined,
@@ -58,9 +59,17 @@ export function choose(
   const [before, ...others] = combosOf(form, draft);
   const [after, ...more] = combosOf(form, next);
   if (others.length || more.length) return next;
-  const added = divisionsOf(after) > divisionsOf(before);
-  const stock = (added && after.stock) || before.stock;
-  return { ...next, stocks: { ...next.stocks, [after.key]: stock } };
+  const stocks = { ...next.stocks };
+  if (divisionsOf(after) > divisionsOf(before)) {
+    // 적었다가 비운 것은 팔지 않겠다는 뜻이라 채우지 않는다.
+    if (before.stock && !(after.key in stocks)) {
+      stocks[after.key] = before.stock;
+    }
+  } else if (before.stock === after.stock) {
+    // 옮겨 온 그대로면 지운다. 남겨 두면 재고를 고쳐 적고 다시 골랐을 때 고치기 전의 수가 나온다.
+    delete stocks[before.key];
+  }
+  return { ...next, stocks };
 }
 
 const divisionsOf = (combo: { color: string | null; size: string | null }) =>

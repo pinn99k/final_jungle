@@ -1,5 +1,6 @@
 package com.tcomuse.search;
 
+import java.util.List;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
@@ -19,6 +20,15 @@ record Price(Integer min, Integer max) {
     private static final String IN_THE_RANGE_OF =
             "(?:(?<!\\s)대(?!형|용량|게|야|걸레|자리|접(?!시))|(?<=\\s)대(?=\\s|$|로|의))";
 
+    static final String LIMIT =
+            "이하|아래|미만|초과|까지|밑(?!반찬|창|단)|안쪽|이내|안에서|이상|부터|에서"
+                    + "|(?:[도이은을를]\\s*)?(?:안\\s*(?:넘(?:는|게|고|으면)?|[되돼](?:는|게|고))"
+                    + "|넘지\\s*않(?:는|게|고|으면)?|넘(?!버)(?:는|게|고|으면)?)";
+
+    /** "10만원 이상은 안 되는"은 10만원보다 싼 것이다. "3만원 이하 은 말고"의 띄어 쓴 "은"은 조사가 아니다. */
+    static final String NOT =
+            "(?<not>(?:인|이면|면|짜리)?(?:\\s*[거것건걸])?[은는도]?\\s*(?:안\\s*[되돼](?:는|게|고)|말고|빼고|제외(?:하고|한)?))?";
+
     /** 숫자 뒤에 '만'이나 '원'이 있어야 가격이다. "2인용", "15인치"는 가격이 아니다. */
     private static final Pattern AMOUNT =
             Pattern.compile(
@@ -33,11 +43,11 @@ record Price(Integer min, Integer max) {
                             + ")"
                             + "\\s*(?:(?<range>"
                             + IN_THE_RANGE_OF
-                            + "|이하|아래|미만|까지|밑(?!반찬|창|단)|안쪽|이내|안에서"
-                            + "|(?:[도이은]\\s*)?안\\s*(?:넘(?:는|게|고)?|[되돼](?:는|게|고))"
-                            + "|넘지\\s*않(?:는|게|고)?|이상|넘(?:는|게|고|으면)?|부터|에서)"
-                            // "10만원 이상은 안 되는"은 10만원까지다. "3만원 이하 은 말고"의 띄어 쓴 "은"은 조사가 아니다.
-                            + "(?<not>(?:인|이면|면|짜리)?(?:\\s*[거것건걸])?[은는도]?\\s*(?:안\\s*[되돼](?:는|게|고)|말고|빼고|제외(?:하고|한)?))?)?");
+                            + "|"
+                            + LIMIT
+                            + ")"
+                            + NOT
+                            + ")?");
 
     /** 물결표로 이은 두 수. "K200-50000원"의 모델 이름과 전화번호의 가운데는 앞의 수로 보지 않는다. */
     private static final Pattern RANGE =
@@ -91,7 +101,7 @@ record Price(Integer min, Integer max) {
                             if (bare[0] != null
                                     && bare[0] < won
                                     && range[1] != null
-                                    && range[1] >= won) {
+                                    && range[1] >= won - 1) {
                                 range[0] = bare[0];
                             }
                             bare[0] = found.group("range") == null ? won : null;
@@ -161,19 +171,43 @@ record Price(Integer min, Integer max) {
             }
             return;
         }
-        boolean above =
-                kind.equals("이상")
-                        || kind.equals("부터")
-                        || kind.equals("에서")
-                        || (kind.startsWith("넘") && !kind.startsWith("넘지"));
         if (!kind.isEmpty()) {
-            range[above != not ? 0 : 1] = won;
+            Limit limit = Limit.read(kind, not);
+            int nearest = limit.itself() ? won : limit.above() ? won + 1 : won - 1;
+            range[limit.above() ? 0 : 1] = nearest;
         } else if (range[0] != null) {
             range[1] = won;
         } else {
             // "5만 원 가방"은 5만 원 근처를 찾는 말로 본다.
             range[0] = (int) (won * 0.8);
             range[1] = (int) Math.min(won * 1.2, LARGEST);
+        }
+    }
+
+    /**
+     * 적은 수에서 어느 쪽을 찾는지.
+     *
+     * @param above 위쪽인지. 아니면 아래쪽이다
+     * @param itself 적은 수도 드는지. "10만원 이하"에는 10만원이 들고 "10만원 미만"과 "10만원 아래"에는 들지 않는다
+     */
+    record Limit(boolean above, boolean itself) {
+
+        /**
+         * @param written {@link #LIMIT}에 걸린 말
+         * @param not {@link #NOT}이 뒤에 붙었는지. "10만원 이상 말고"는 10만원 미만이다
+         */
+        static Limit read(String written, boolean not) {
+            String word = written.replaceAll("\\s", "");
+            boolean over =
+                    word.equals("초과")
+                            || (word.contains("넘") && !word.contains("안넘") && !word.contains("넘지"));
+            boolean under =
+                    List.of("미만", "아래", "밑").contains(word)
+                            || word.contains("안되")
+                            || word.contains("안돼");
+            boolean above = over || word.equals("이상") || word.equals("부터") || word.equals("에서");
+            boolean itself = !over && !under;
+            return new Limit(above != not, itself != not);
         }
     }
 }

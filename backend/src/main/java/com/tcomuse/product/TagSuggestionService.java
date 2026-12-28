@@ -30,7 +30,7 @@ class TagSuggestionService {
      *
      * <p>'저칼로리'는 100g에 40kcal(마실 것은 100ml에 20kcal)보다 적어야 한다(식품등의 표시기준의 영양강조표시).
      */
-    private static final Set<String> REGULATED = Set.of("유기농", "저칼로리");
+    private static final Set<String> REGULATED = Set.of("유기농", "무농약", "친환경", "저칼로리");
 
     private final Map<String, List<String>> startersByKind = readStarters();
     private final SearchVocabulary vocabulary;
