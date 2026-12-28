@@ -31,7 +31,7 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
   const label =
     (cursor === null ? "최고 " : "") + comma(count) + "명 · " + elapsed(at);
   return (
-    <div className="mt-12 mr-4 mb-8 ml-10">
+    <div className="mt-12 mr-6 mb-8 ml-12">
       <div className="relative h-36 text-caption-12 tabular-nums sm:h-44">
         {Array.from({ length: rows + 1 }, (_, i) => (
           <div
@@ -46,17 +46,10 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
         ))}
         <svg
           aria-hidden="true"
-          className="absolute inset-0 h-full w-full overflow-visible text-report"
+          className="absolute inset-0 h-full w-full overflow-visible text-gray-900"
           viewBox="0 0 100 100"
           preserveAspectRatio="none"
         >
-          <defs>
-            <linearGradient id="viewer-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop stopColor="currentColor" stopOpacity=".19" />
-              <stop offset="1" stopColor="currentColor" stopOpacity=".015" />
-            </linearGradient>
-          </defs>
-          <path d={line + "V100H0Z"} fill="url(#viewer-fill)" />
           <path
             d={line}
             fill="none"
@@ -75,13 +68,13 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
           </span>
         ))}
         <div
-          className="absolute bottom-0 border-l border-report"
+          className="absolute bottom-0 border-l border-gray-200"
           style={{ left: left + "%", top: y(count) + "%" }}
         >
-          <span className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-report" />
+          <span className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-gray-900" />
         </div>
         <span
-          className="absolute -top-10 w-max rounded-lg border border-gray-200 bg-white px-2 py-1 font-bold text-report shadow-sm"
+          className="absolute -top-10 w-max py-1 font-bold text-gray-900"
           style={{
             left: left + "%",
             transform: `translateX(-${left}%)`,
@@ -97,7 +90,7 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
           max={durationMs}
           step={1}
           value={at}
-          className="absolute inset-0 h-full w-full cursor-crosshair appearance-none bg-transparent opacity-0 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-report [&::-webkit-slider-thumb]:appearance-none"
+          className="absolute inset-0 h-full w-full cursor-crosshair appearance-none bg-transparent opacity-0 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 [&::-webkit-slider-thumb]:appearance-none"
           onChange={(e) => setCursor(e.currentTarget.valueAsNumber)}
           onPointerMove={(e) => {
             if (e.pointerType === "mouse") {

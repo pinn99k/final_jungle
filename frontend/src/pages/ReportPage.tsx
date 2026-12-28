@@ -18,9 +18,10 @@ const END_REASON: Record<EndReason, string> = {
 
 const MISSING_METRICS = ["상품 누름", "장면 보기", "AI 답변", "위험 발언"];
 
-const panel =
-  "min-w-0 rounded-xl border border-gray-200 bg-white p-4 shadow-xs sm:p-6";
-const heading = "text-heading-20 font-bold";
+const heading = "text-heading-20 font-bold md:text-heading-24";
+const numberGrid =
+  "grid gap-px overflow-hidden rounded-xl border border-gray-200 bg-gray-200 md:grid-cols-4";
+const numberCell = "min-w-0 bg-white px-2 py-4 sm:px-4 md:px-2 lg:px-4";
 const events = {
   STARTED: "방송 시작",
   ENTERED: "시청자 입장",
@@ -39,7 +40,7 @@ function Timeline({ report }: { report: BroadcastReport }) {
   }
   return (
     <section
-      className={panel + " flex min-h-0 flex-col lg:absolute lg:inset-0"}
+      className="flex min-h-0 flex-col lg:absolute lg:inset-0"
       aria-labelledby="timeline-heading"
     >
       <h2 id="timeline-heading" className={heading + " mb-4"}>
@@ -81,11 +82,9 @@ function Timeline({ report }: { report: BroadcastReport }) {
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 break-keep wrap-anywhere">
                     <strong
                       className={
-                        entry.type === "PURCHASED"
-                          ? "text-report"
-                          : entry.type === "CHAT_BLOCKED"
-                            ? "text-danger"
-                            : undefined
+                        entry.type === "CHAT_BLOCKED"
+                          ? "text-danger"
+                          : undefined
                       }
                     >
                       {title}
@@ -117,7 +116,7 @@ function Timeline({ report }: { report: BroadcastReport }) {
 
 function Products({ products }: { products: BroadcastReport["products"] }) {
   return (
-    <section className={panel}>
+    <section className="min-w-0">
       <h2 className={heading}>상품별 성과</h2>
       {products.length === 0 ? (
         <p className="mt-4 text-body-14 text-gray-500">상품 기록 없음</p>
@@ -125,7 +124,7 @@ function Products({ products }: { products: BroadcastReport["products"] }) {
         <>
           <table className="mt-4 w-full table-fixed text-right text-body-14 tabular-nums max-sm:block">
             <thead className="bg-gray-50 max-sm:sr-only">
-              <tr className="h-11">
+              <tr className="h-13">
                 <th scope="col" className="w-[40%] pl-2 text-left">
                   상품명
                 </th>
@@ -150,7 +149,7 @@ function Products({ products }: { products: BroadcastReport["products"] }) {
                   >
                     {p.name}
                   </th>
-                  <td className="max-sm:text-left">
+                  <td>
                     <span
                       aria-hidden="true"
                       className="block text-caption-12 text-gray-500 sm:hidden"
@@ -192,25 +191,11 @@ function Products({ products }: { products: BroadcastReport["products"] }) {
   );
 }
 
-function SalesAmount({
-  amount,
-  summary = false,
-}: {
-  amount: number;
-  summary?: boolean;
-}) {
+function SalesAmount({ amount }: { amount: number }) {
   const value = won(amount);
-  if (amount < 100_000) return value;
-
   // 긴 금액은 쉼표 뒤에서만 줄을 바꿔 마지막 세 자리와 '원'을 함께 둔다.
   return (
-    <span
-      className={
-        summary
-          ? "block text-title-16 text-balance @min-[8rem]:text-heading-20 @min-[10rem]:text-heading-24"
-          : undefined
-      }
-    >
+    <span className="text-balance">
       {value.split(/(?<=,)/).map((group, index) => (
         <span key={index} className="inline-block">
           {group}
@@ -269,17 +254,13 @@ export function ReportPage({ id }: { id: number }) {
     ["총 구매 건수", comma(report.orderCount) + "건", "주문 기준"],
     [
       "총 판매 금액",
-      <SalesAmount key="sales" amount={report.salesAmount} summary />,
+      <SalesAmount key="sales" amount={report.salesAmount} />,
       null,
-    ],
-    [
-      "가린 채팅",
-      blocked ? comma(blocked) + "건" : "기록 없음",
-      "욕설 자동 차단",
     ],
   ] as const;
   const metrics = [
     ["총 채팅 수", comma(report.chatCount) + "건"],
+    ["가린 채팅", blocked ? comma(blocked) + "건" : "기록 없음"],
     [
       "평균 시청 시간",
       report.averageWatchMs === null
@@ -316,16 +297,15 @@ export function ReportPage({ id }: { id: number }) {
           <span>{END_REASON[report.endReason]}</span>
         </p>
       </header>
-      <dl className="mb-6 grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-5">
+      <dl
+        className={
+          numberGrid + " mb-10 grid-cols-[2fr_3fr] sm:grid-cols-2 md:mb-14"
+        }
+      >
         {summary.map(([label, value, note]) => (
-          <div
-            key={label}
-            className="rounded-xl border border-gray-200 bg-white p-4 shadow-xs last:col-span-2 lg:last:col-span-1"
-          >
-            <dt className="text-caption-13 font-semibold text-gray-500">
-              {label}
-            </dt>
-            <dd className="@container mt-1 text-heading-24 font-bold wrap-anywhere tabular-nums">
+          <div key={label} className={numberCell}>
+            <dt className="text-caption-13 text-gray-500">{label}</dt>
+            <dd className="mt-1 text-heading-24 font-bold wrap-anywhere tabular-nums">
               {value}
             </dd>
             {note && (
@@ -334,24 +314,24 @@ export function ReportPage({ id }: { id: number }) {
           </div>
         ))}
       </dl>
-      <div className="grid gap-3 md:gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]">
-        <div className="grid min-w-0 gap-3 md:gap-4">
-          <section className={panel}>
+      <div className="grid gap-10 md:gap-14 lg:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]">
+        <div className="grid min-w-0 gap-10 md:gap-14">
+          <section className="min-w-0">
             <h2 className={heading}>동시 시청자 수 추이</h2>
             <ViewerTrend report={report} />
           </section>
           <Products products={report.products} />
-          <section className={panel}>
+          <section className="min-w-0">
             <h2 className={heading}>시청자 반응</h2>
-            <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
+            <dl className={numberGrid + " mt-4 grid-cols-2 after:bg-white"}>
               {metrics.map(([label, value]) => (
-                <div key={label}>
+                <div key={label} className={numberCell}>
                   <dt className="text-caption-13 text-gray-500">{label}</dt>
                   <dd
                     className={
                       value === "기록 없음"
                         ? "mt-1 text-body-14 text-gray-500"
-                        : "mt-1 text-title-16 font-bold tabular-nums"
+                        : "mt-1 text-heading-24 font-bold tabular-nums"
                     }
                   >
                     {value}
