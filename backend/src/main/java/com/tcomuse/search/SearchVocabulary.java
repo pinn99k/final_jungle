@@ -2,8 +2,10 @@ package com.tcomuse.search;
 
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import com.tcomuse.search.Understood.ColorWords;
 import com.tcomuse.search.Understood.TagWords;
 import com.tcomuse.search.Word.Meaning;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -366,24 +368,35 @@ public class SearchVocabulary {
     }
 
     /**
-     * 이 색들을 뜻하는 말로 끝나는지 보는 LIKE 식. "회색"의 "%차콜"이다. 옵션에 적힌 색은 기업이 쓴 그대로("다크차콜")라 이것으로 견준다. 끝을 읽는 규칙은
-     * {@link #colorsIn}과 같다.
+     * 기업이 옵션에 적은 색("다크차콜")이 이 색들인지 보는 말. 읽는 규칙은 {@link #colorsIn}과 같다.
+     *
+     * <p>"네이비블루"는 "블루"로 끝나도 남색이다. 파란색을 찾으면 "%네이비블루"가 {@link ColorWords#others}에 든다.
      */
-    List<String> colorWords(Collection<String> colors) {
+    ColorWords colorWords(Collection<String> colors) {
         if (colors.isEmpty()) {
-            return List.of();
+            return ColorWords.NONE;
         }
-        return jdbc.sql(
+        List<String> words = new ArrayList<>();
+        List<String> others = new ArrayList<>();
+        jdbc.sql(
                         """
-                        SELECT CASE WHEN length(each) = 1 OR each = '은색' THEN each ELSE '%' || each END
-                        FROM search_words
-                        -- 기업은 "크림색"을 "크림", "금색"을 "금"이라고도 적는다.
-                        CROSS JOIN LATERAL (VALUES (word), (regexp_replace(word, '색$', ''))) AS name (each)
-                        WHERE meaning = 'COLOR' AND value IN (:colors) AND enabled
+                        WITH names AS (
+                            SELECT name, value IN (:colors) AS wanted, length(name) = 1 OR name = '은색' AS whole
+                            FROM search_words
+                            -- 기업은 "크림색"을 "크림", "금색"을 "금"이라고도 적는다.
+                            CROSS JOIN LATERAL (VALUES (word), (regexp_replace(word, '색$', ''))) AS written (name)
+                            WHERE meaning = 'COLOR' AND enabled)
+                        SELECT DISTINCT wanted, CASE WHEN whole THEN name ELSE '%' || name END AS pattern
+                        FROM names
+                        WHERE wanted OR EXISTS (
+                            SELECT 1 FROM names AS mine
+                            WHERE mine.wanted AND NOT mine.whole AND names.name LIKE '%_' || mine.name)
                         """)
                 .param("colors", colors)
-                .query(String.class)
-                .list();
+                .query(row -> {
+                    (row.getBoolean("wanted") ? words : others).add(row.getString("pattern"));
+                });
+        return new ColorWords(words, others);
     }
 
     List<String> kindNames(Collection<Long> kinds) {

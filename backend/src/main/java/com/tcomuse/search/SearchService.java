@@ -69,6 +69,10 @@ class SearchService {
         Found found = byTags(wanted, after);
         if (found == null && wanted.kinds().isEmpty() && !wanted.unknown().isEmpty()) {
             similar = similarKinds.find(wanted.phrase());
+            if (similar.isEmpty() && !after.equals(Place.START)) {
+                // 앞 묶음은 뜻 비교로 찾았다. 이번에 답을 못 받았다고 빈 목록을 주면 남은 상품이 없는 것처럼 보인다.
+                throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+            }
             found = similar.map(each -> bySimilarKinds(wanted, each, after)).orElse(null);
         }
         if (found == null) {

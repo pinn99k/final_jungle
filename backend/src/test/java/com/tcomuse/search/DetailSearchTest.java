@@ -152,6 +152,16 @@ class DetailSearchTest {
     }
 
     @Test
+    @DisplayName("T-277-2 '네이비블루'가 남았다고 다 팔린 파란색을 살 수 있다고 하지 않는다")
+    void readsOptionColorAsWhole() {
+        Product shirt = options(product("셔츠"), "블루:M:0", "네이비블루:M:3");
+
+        assertThat(search("파란색 M 셔츠").at("/products/0/id").asLong()).isEqualTo(shirt.id());
+        assertThat(search("파란색 M 셔츠").at("/products/0/soldOut").asBoolean()).isTrue();
+        assertThat(search("남색 M 셔츠").at("/products/0/soldOut").asBoolean()).isFalse();
+    }
+
+    @Test
     @DisplayName("T-277-1 '무농약'이나 '친환경'을 단 상품을 유기농이라고 하지 않는다")
     void neverCallsOthersOrganic() {
         Product organic = fixtures.searchable("채소", null, 1_000, 1, "유기농");
