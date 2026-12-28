@@ -92,6 +92,8 @@ final class SentenceParser {
 
     private static final String FOOD = "식품";
 
+    private static final String ATTACHED = "달린";
+
     /** 분야를 가리지 않는다. 침대나 샴푸도 강아지에게 쓴다. */
     private static final Set<String> FOR_PETS = words("강아지용 고양이용");
 
@@ -460,10 +462,11 @@ final class SentenceParser {
                                         || (word.length() > 1 && known.containsKey(word)));
     }
 
-    // "기타 입문"은 태그 '기타입문'이 아니라 기타를 찾는 말이다. 띄어 쓴 낱말이 종류이면 태그로 이어 읽지 않는다.
+    // "기타 입문"은 태그 '기타입문'이 아니라 기타를 찾는 말이다. 띄어 쓴 낱말이 종류이면 태그로 이어 읽지 않는다. "빨대 달린"은 뒤에 오는 것을 꾸미니 잇는다.
     private static boolean hidesKind(
             String text, int start, int end, Set<Integer> edges, Map<String, List<Word>> known) {
-        if (known.get(text.substring(start, end)).stream().anyMatch(SentenceParser::isKind)) {
+        String part = text.substring(start, end);
+        if (part.endsWith(ATTACHED) || known.get(part).stream().anyMatch(SentenceParser::isKind)) {
             return false;
         }
         int[] cuts =

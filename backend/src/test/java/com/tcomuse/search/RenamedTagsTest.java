@@ -111,6 +111,13 @@ class RenamedTagsTest {
     }
 
     @Test
+    @DisplayName("T-296-2 뜻이 둘인 말을 태그로 달면 두 뜻을 다 단 것으로 본다")
+    void readsEveryMeaningOfTag() {
+        assertThat(vocabulary.canonicalTags(List.of("졸업선물")))
+                .containsExactlyInAnyOrder("졸업", "선물용");
+    }
+
+    @Test
     @DisplayName("T-133 부모님 선물을 찾으면 선물용만 단 상품도 맞고, 뒤에 말이 붙어도 읽는다")
     void parentsGiftIsAlsoGift() {
         for (String sentence : List.of("부모님 선물", "부모님선물", "부모님 선물로 홍삼")) {
@@ -119,8 +126,7 @@ class RenamedTagsTest {
                     .containsExactlyInAnyOrder("부모님선물", "선물용");
         }
         Understood giftSet = SentenceParser.parse("부모님 선물세트 홍삼", vocabulary::find);
-        // '선물세트'는 식품에서만 한 낱말이라, 홍삼(건강)에서는 '선물'과 '세트'로 읽는다.
-        assertThat(giftSet.tags()).containsExactlyInAnyOrder("부모님선물", "선물용", "세트");
+        assertThat(giftSet.tags()).containsExactlyInAnyOrder("부모님선물", "선물세트");
     }
 
     @Test

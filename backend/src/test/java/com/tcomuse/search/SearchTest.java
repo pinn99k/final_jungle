@@ -688,6 +688,33 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-296-2 뜻이 둘인 말을 태그로 단 상품은 두 뜻으로 다 나온다")
+    void findsByEveryMeaningOfTag() {
+        Product calendar = fixtures.searchable("달력", null, 1_000, 1, "졸업선물");
+
+        for (String sentence : List.of("졸업 달력", "선물용 달력")) {
+            JsonNode found = search(sentence);
+            assertThat(found.path("match").asText()).as(sentence).isEqualTo("EXACT");
+            assertThat(ids(found)).as(sentence).contains(calendar.id());
+        }
+    }
+
+    @Test
+    @DisplayName("T-296-2 화장품과 먹거리의 말이라도 다른 분야에서 따지는 말이면 알아듣는다")
+    void knowsWordsAcrossDomains() {
+        Product diaper = fixtures.searchable("기저귀", null, 1_000, 1);
+        fixtures.liveBroadcast(Instant.now(), diaper);
+
+        for (String sentence : List.of("유기농 기저귀", "저자극 기저귀", "친환경 기저귀", "향 없는 기저귀")) {
+            JsonNode found = search(sentence);
+            assertThat(found.path("match").asText()).as(sentence).isEqualTo("SIMILAR");
+            assertThat(found.path("live").isNull()).as(sentence).isTrue();
+        }
+        Product organic = fixtures.searchable("기저귀", null, 1_000, 1, "유기농");
+        assertThat(ids(search("유기농 기저귀"))).startsWith(organic.id());
+    }
+
+    @Test
     @DisplayName("T-296-2 종류를 말하지 않으면 분야가 있는 말은 적은 그대로 먼저 찾는다")
     void readsWordAsWrittenWithoutKind() {
         Product mat = named(fixtures.searchable("욕실매트", null, 1_000, 1), "물결무늬 현관 매트");

@@ -350,6 +350,7 @@ class SentenceParserTest {
         assertThat(SentenceParser.parse("피아노연습", vocabulary::find, true).tags())
                 .containsExactly("피아노연습");
         assertThat(read("커피 내리는 주전자").tags()).as("커피는 주전자를 꾸민다").isEmpty();
+        assertThat(read("빨대 달린 텀블러").tags()).containsExactly("빨대달린");
     }
 
     @Test
