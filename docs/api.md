@@ -272,7 +272,9 @@
 - 누가: 끝난 방송의 기업과 담당 쇼호스트, 운영자. 운영자는 모든 방송의 리포트를 읽는다
 - 성공: 200 `{"visitorCount": 3, "peak": {"count": 2, "offsetMs": 45000}, "durationMs": 1200000, "trend": [...], "averageWatchMs": 320000, "chatCount": 24, "products": [...], "orderCount": 1, "salesAmount": 90000, "endReason": "HOST", "timeline": [...]}`
 - 추이: `durationMs`는 전체 방송 길이, `trend`는 인원이 바뀐 시점의 `{count, offsetMs}` 배열이다. 그 시점부터 다음 변경 전까지 같은 인원이다. `averageWatchMs`는 겹치는 탭을 합친 총 시청 시간(밀리초)을 누적 방문자 수로 나눈 몫이다. 최고점이 없으면 추이는 빈 배열, 평균은 null이다
-- 상품: `products`는 방송 상품 순서의 `{name, introducedMs, orderCount, salesAmount}` 배열이다. 소개부터 다음 변경·설명 종료·방송 종료까지 합치며 소개 기록이 없으면 null이다. 상품마다 주문 하나를 한 번 세고 주문 당시 단가와 수량을 곱해 합산한다. 여러 상품을 함께 산 주문 때문에 상품별 건수 합은 전체보다 클 수 있다
+- 상품: `products`는 방송 상품 순서의 `{name, introducedMs, newVisitorCount, buyerCount, orderCount, salesAmount}` 배열이다. `introducedMs`는 소개부터 다음 변경·설명 종료·방송 종료까지 합친 시간이며 소개 기록이 없으면 null이다
+- 소개 중 신규 입장: `newVisitorCount`는 이 상품을 소개하는 동안 방송에 처음 들어온 브라우저 수다. 소개 시작 시각은 포함하고 끝 시각은 뺀다. 반복 소개는 합치고 재입장은 빼며, 소개 기록이 없거나 방송 전체에 입장 기록이 없으면 null이다. 기록은 있지만 해당 구간에 첫 입장이 없으면 0이다
+- 상품별 구매: `buyerCount`는 이 방송에서 해당 상품을 산 계정 수다. 소개 시간 밖의 구매도 포함하고 같은 계정의 여러 주문과 옵션은 한 명으로 센다. `orderCount`는 상품마다 주문 하나를 한 번 세고 `salesAmount`는 주문 당시 단가와 수량을 곱해 합산한다. 주문이 없으면 셋 다 0이다. 여러 상품을 함께 산 주문 때문에 상품별 건수 합은 전체보다 클 수 있다
 - 채팅: `chatCount`는 해당 방송에 저장된 채팅 수다. 차단한 채팅은 별도로 센다
 - 최고점: 동시에 본 최대 인원과 처음 그 인원에 도달한 방송 시각이다. 같은 시각의 퇴장과 입장은 함께 반영한다. 구간 기록이 없거나 첫 입장만 있는 사람이 섞이면 `peak`는 null이다. 브라우저와 재생 번호는 보내지 않는다
 - 입장: [방송 기록](erd.md)의 `ENTERED`를 센다. 익명도 포함한다. 입장 기록이 한 줄도 없으면 `visitorCount`는 `null`이고 화면은 '기록 없음'을 보여 준다

@@ -156,6 +156,8 @@ export type BroadcastReport = {
   products: {
     name: string;
     introducedMs: number | null;
+    newVisitorCount: number | null;
+    buyerCount: number;
     orderCount: number;
     salesAmount: number;
   }[];
