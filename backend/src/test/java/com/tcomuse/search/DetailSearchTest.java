@@ -88,7 +88,7 @@ class DetailSearchTest {
     }
 
     @Test
-    @DisplayName("T-277-5 롱패딩이 없으면 없다고 알리고, 길이를 안 적은 패딩 다음에 숏패딩을 둔다. 방송은 틀지 않는다")
+    @DisplayName("T-277-5 롱코트가 없으면 없다고 알리고, 길이를 안 적은 코트 다음에 숏코트를 둔다. 방송은 틀지 않는다")
     void putsOppositeLast() {
         // 코트는 다른 시험도 만들어, 여기서 만든 것끼리의 순서만 본다.
         Product shorter = named(product("코트"), "하프 코트");
@@ -118,6 +118,13 @@ class DetailSearchTest {
             assertThat(found.at("/products/0/reason").asText()).isEqualTo("롱코트예요.");
         }
         assertThat(ids(search("방수 롱코트"))).as("방수가 아니어도 롱코트가 먼저다").containsExactly(longer.id());
+
+        Product apart = named(product("코트"), "싱글 롱 울 코트");
+        Product shortApart = named(product("코트"), "숏 울 코트");
+        assertThat(ids(search("롱코트")))
+                .as("'롱'과 '코트'가 떨어진 이름")
+                .containsExactly(apart.id(), longer.id());
+        assertThat(ids(search("롱코트 말고 코트"))).contains(shortApart.id()).doesNotContain(apart.id());
     }
 
     @Test
