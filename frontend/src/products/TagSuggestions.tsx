@@ -66,7 +66,7 @@ export function TagSuggestions({
         )}
         {ask.data?.tags.length === 0 && (
           <p className="text-body-14 text-gray-500">
-            권할 태그를 찾지 못했어요. 소재를 적으면 더 잘 찾아요.
+            권할 태그를 찾지 못했어요. 이름을 자세히 적으면 더 잘 찾아요.
           </p>
         )}
         {ask.data && ask.data.tags.length > 0 && (

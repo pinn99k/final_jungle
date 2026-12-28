@@ -104,3 +104,9 @@
 html {
   scroll-padding-top: 5rem;
 }
+
+/* 스크롤바가 있는 화면과 없는 화면을 오갈 때 옆으로 밀리지 않게 그 자리를 늘 비워 둔다.
+   방송 틀은 안에서만 스크롤해, 비워 두면 오른쪽에 흰 줄이 남는다. */
+html:not(:has(.dark)) {
+  scrollbar-gutter: stable;
+}

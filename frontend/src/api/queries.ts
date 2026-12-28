@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-query";
 import {
   fetchBroadcast,
+  fetchBroadcastComparison,
   fetchBroadcastReport,
   fetchHosts,
   fetchLiveBroadcasts,
@@ -15,6 +16,7 @@ import {
   fetchMyProducts,
   fetchProduct,
   fetchProductChoices,
+  fetchProductForm,
   fetchProductKinds,
   fetchProducts,
   type ProductFilter,
@@ -60,6 +62,12 @@ export const likesQuery = (broadcastId: number) =>
     },
   });
 
+export const broadcastComparisonQuery = queryOptions({
+  queryKey: ["broadcastComparison"],
+  queryFn: fetchBroadcastComparison,
+  gcTime: 0,
+});
+
 export const broadcastReportQuery = (id: number) =>
   queryOptions({
     queryKey: ["broadcastReport", id],
@@ -92,6 +100,12 @@ export const productChoicesQuery = queryOptions({
   queryKey: ["productChoices"],
   queryFn: fetchProductChoices,
 });
+
+export const productFormQuery = (kindId: number | null) =>
+  queryOptions({
+    queryKey: ["productForm", kindId],
+    queryFn: () => fetchProductForm(kindId),
+  });
 
 export const searchQuery = (sentence: string) =>
   queryOptions({

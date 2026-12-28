@@ -29,6 +29,7 @@
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면, 방송 진행 화면, 방송 리포트 |
 | `GET /api/broadcasts/{id}/scenes/{productId}`, 뒤에 `/playlist.m3u8`을 붙인 주소 | 백엔드 | 4장 | 방송 화면의 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/report` | 백엔드 | 4장 | 방송 리포트 |
+| `GET /api/broadcasts/comparison` | 백엔드 | 4장 | 방송 성과 비교 |
 | `POST /api/broadcasts/{id}/entries` | 백엔드 | 4장 | 시청 시작·유지·퇴장 |
 | `POST /api/broadcasts/{id}/clicks` (초안) | 백엔드 | 4장 | 방송 화면의 상품 누름과 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면과 방송 진행 화면의 채팅 |
@@ -40,7 +41,7 @@
 | `GET /api/products/kinds` | 백엔드 | 5장 | 상단 바의 카테고리 판, 첫 화면의 인기 상품, 카테고리 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
-| `GET /api/products/choices`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
+| `GET /api/products/choices`, `GET /api/products/form`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
 | `GET /api/search`, `POST /api/search/{id}/choice` | 백엔드 | 5장 | 첫 화면의 찾기 |
 | `POST /api/orders` | 백엔드 | 5장 | 방송 화면의 구매 창 |
 | `GET /api/orders`, `GET /api/orders/{id}` | 백엔드 | 5장 | 아직 없음. 내 주문 화면이 쓴다 |
@@ -84,7 +85,7 @@
 
 **시각과 돈.** 시각은 UTC로 적은 글자다(`2026-12-26T11:05:02Z`). 화면이 한국 시각으로 바꿔 보여 준다. 방송을 시작한 뒤 지난 시간은 `offsetMs`에 밀리초로 적는다(3분 20초는 `200000`). 돈은 원 단위 정수다.
 
-**같은 요청이 두 번 왔을 때.** 주문은 `Idempotency-Key` 헤더, 채팅은 `clientId`에 화면이 만든 번호(UUID)를 넣는다. 답을 못 받아 다시 보낼 때는 같은 번호를 쓴다. 그러면 서버는 새로 만들지 않고 처음의 답을 준다. 다른 내용을 보낼 때는 새 번호를 만든다. 같은 번호로 다른 내용이 오면 409 `IDEMPOTENCY_KEY_REUSED`다.
+**같은 요청이 두 번 왔을 때.** 주문과 상품 올리기는 `Idempotency-Key` 헤더, 채팅은 `clientId`에 화면이 만든 번호(UUID)를 넣는다. 답을 못 받아 다시 보낼 때는 같은 번호를 쓴다. 그러면 서버는 새로 만들지 않고 처음의 답을 준다. 다른 내용을 보낼 때는 새 번호를 만든다. 같은 번호로 다른 내용이 오면 409 `IDEMPOTENCY_KEY_REUSED`다.
 
 ## 3. 로그인과 회원
 
@@ -156,6 +157,14 @@
 - `hostId`는 켜고 끄는 사람이다. 기업이 직접 하는 방송이면 그 기업의 번호다
 - 켜져 있는 것, 시작 전, 끝난 것 순서다. 시작 전은 최근에 만든 것이, 끝난 것은 최근에 켠 것이 앞에 온다
 - 실패: 401 로그인하지 않았을 때, 403 소비자나 운영자일 때
+
+### GET /api/broadcasts/comparison : 방송 성과 비교 (R-603, R-610, R-612) · 됨
+- 누가: 기업이 만든 방송, 쇼호스트가 진행한 방송, 운영자는 모든 방송. 로그인한 사람의 권한으로 전체 기간의 종료 방송만 센다. 요청 인자는 없다
+- 성공: 200 `{"hosts":[{"name":"진행자 A","selfHosted":false,"broadcastCount":3,"recordedCount":2,"averageVisitors":12.5,"averageOrders":1.3,"averageSales":45000}],"products":[{"productId":7,"name":"니트","broadcastCount":2,"averageQuantity":1.5,"averageOrders":1,"averageSales":30000}]}`
+- 진행자: 기업이 직접 진행하면 `selfHosted`가 true다. `recordedCount`는 첫 입장 기록이 있는 방송 수다. 이 방송들의 누적 시청자 수만 평균 내며 한 번도 기록이 없으면 `averageVisitors`는 null이다
+- 상품: 같은 이름이라도 상품 번호로 구분한다. 소개했는지와 관계없이 등록된 모든 종료 방송을 센다. 한 주문에 같은 상품의 여러 옵션이 있어도 주문은 한 건이고 수량과 금액은 전부 더한다
+- 공통: 주문이 없던 방송도 0으로 포함한다. 한 방송당 평균 인원, 수량, 건수는 소수 첫째 자리까지, 판매 금액은 원까지 반올림한다. 방송 수가 많은 순, 동률은 이름과 번호순이다. 대상이 없는 목록은 빈 배열이다
+- 실패: 401 로그인하지 않았을 때, 403 소비자일 때
 
 ### GET /api/broadcasts/hosts : 맡길 수 있는 쇼호스트 목록 (R-701) · 됨
 - 누가: 기업
@@ -283,7 +292,9 @@
 - 누가: 끝난 방송의 기업과 담당 쇼호스트, 운영자. 운영자는 모든 방송의 리포트를 읽는다
 - 성공: 200 `{"visitorCount": 3, "peak": {"count": 2, "offsetMs": 45000}, "durationMs": 1200000, "trend": [...], "averageWatchMs": 320000, "chatCount": 24, "products": [...], "orderCount": 1, "salesAmount": 90000, "endReason": "HOST", "timeline": [...]}`
 - 추이: `durationMs`는 전체 방송 길이, `trend`는 인원이 바뀐 시점의 `{count, offsetMs}` 배열이다. 그 시점부터 다음 변경 전까지 같은 인원이다. `averageWatchMs`는 겹치는 탭을 합친 총 시청 시간(밀리초)을 누적 방문자 수로 나눈 몫이다. 최고점이 없으면 추이는 빈 배열, 평균은 null이다
-- 상품: `products`는 방송 상품 순서의 `{name, introducedMs, orderCount, salesAmount}` 배열이다. 소개부터 다음 변경·설명 종료·방송 종료까지 합치며 소개 기록이 없으면 null이다. 상품마다 주문 하나를 한 번 세고 주문 당시 단가와 수량을 곱해 합산한다. 여러 상품을 함께 산 주문 때문에 상품별 건수 합은 전체보다 클 수 있다
+- 상품: `products`는 방송 상품 순서의 `{name, introducedMs, newVisitorCount, buyerCount, orderCount, salesAmount}` 배열이다. `introducedMs`는 소개부터 다음 변경·설명 종료·방송 종료까지 합친 시간이며 소개 기록이 없으면 null이다
+- 소개 중 신규 입장: `newVisitorCount`는 이 상품을 소개하는 동안 방송에 처음 들어온 브라우저 수다. 소개 시작 시각은 포함하고 끝 시각은 뺀다. 반복 소개는 합치고 재입장은 빼며, 소개 기록이 없거나 방송 전체에 입장 기록이 없으면 null이다. 기록은 있지만 해당 구간에 첫 입장이 없으면 0이다
+- 상품별 구매: `buyerCount`는 이 방송에서 해당 상품을 산 계정 수다. 소개 시간 밖의 구매도 포함하고 같은 계정의 여러 주문과 옵션은 한 명으로 센다. `orderCount`는 상품마다 주문 하나를 한 번 세고 `salesAmount`는 주문 당시 단가와 수량을 곱해 합산한다. 주문이 없으면 셋 다 0이다. 여러 상품을 함께 산 주문 때문에 상품별 건수 합은 전체보다 클 수 있다
 - 채팅: `chatCount`는 해당 방송에 저장된 채팅 수다. 차단한 채팅은 별도로 센다
 - 최고점: 동시에 본 최대 인원과 처음 그 인원에 도달한 방송 시각이다. 같은 시각의 퇴장과 입장은 함께 반영한다. 구간 기록이 없거나 첫 입장만 있는 사람이 섞이면 `peak`는 null이다. 브라우저와 재생 번호는 보내지 않는다
 - 입장: [방송 기록](erd.md)의 `ENTERED`를 센다. 익명도 포함한다. 입장 기록이 한 줄도 없으면 `visitorCount`는 `null`이고 화면은 '기록 없음'을 보여 준다
@@ -350,7 +361,17 @@
 
 ### GET /api/products/choices : 상품을 올릴 때 고를 종류와 색 (R-801) · 됨
 - 누가: 기업
-- 성공: 200 `{"kinds": [{"id": 1, "domain": "의류", "name": "패딩"}], "colors": ["검은색", "회색"]}`. 종류는 분야와 이름 순서다
+- 성공: 200 `{"kinds": [{"id": 1, "domain": "의류", "name": "패딩", "words": ["다운재킷", "롱패딩", "패딩"]}], "colors": ["검은색", "회색"]}`. 종류는 분야와 이름 순서다. `words`는 손님이 그 종류를 찾을 때 쓰는 말이라, 기업도 그 말로 종류를 찾는다
+- 실패: 401, 403 기업이 아닐 때
+
+### GET /api/products/form?kindId=번호 : 고른 종류에 더 묻는 것 (R-801) · 됨
+- 누가: 기업
+- 보내는 것: 종류의 번호. 목록에 없는 상품이면 보내지 않고, 그때는 어느 상품에나 묻는 것이 온다
+- 성공: 200 `{"name": "겉옷", "basis": "상품정보제공고시(의류)", "features": [{"key": "weight", "label": "무게", "type": "NUMBER", "required": false, "options": [], "units": ["g", "kg"], "none": null, "hint": null}], "notices": [{"key": "madeOn", "label": "제조연월", "type": "TEXT", "required": true, "options": [], "units": [], "none": null, "hint": "예: 2026년 9월"}]}`
+- `notices`는 법으로 알려야 하는 것이라 모두 적어야 올라가고, `features`는 비워도 된다. 화면은 온 순서대로 칸을 그린다
+- `type`은 `TEXT`(500자까지), `LONG_TEXT`(2,000자까지), `NUMBER`(숫자와 `units` 가운데 하나), `CHOICE`(`options` 가운데 하나), `COLOR`(`/choices`의 색 가운데 하나)다
+- `none`이 있으면 적을 것이 없다고 고를 수 있다. 화면에는 그 말을 보이고, 고르면 `"해당 없음"`을 보낸다. `none`이 없는 것에 `"해당 없음"`을 보내면 400이다. 그래서 카시트는 KC 인증번호 없이 올라가지 않는다
+- 묻는 것은 `backend/src/main/resources/product/questions.yml`에 있다. 법이 바뀌거나 종류가 늘면 이 파일만 고친다
 - 실패: 401, 403 기업이 아닐 때
 
 ### POST /api/products/tag-suggestions : 태그 추천받기 (R-827) · 됨
@@ -365,12 +386,13 @@
 
 ### POST /api/products : 상품 올리기 (R-801) · 됨
 - 누가: 기업
-- 보내는 것: `multipart/form-data`로 두 칸. `product`는 JSON `{"name": "패딩", "price": 90000, "stock": 5, "material": "오리털", "care": null, "sizeGuide": null}`, `image`는 1MB까지의 JPEG 사진이다. 화면은 고른 사진을 긴 쪽 1200px의 JPEG로 줄여 보낸다
-- `material`, `care`, `sizeGuide`는 비워도 된다
-- 찾을 때 쓰는 칸은 `"kindId": 1, "color": "검은색", "tags": ["얇은", "출근용"]`이다. 셋 다 비워도 되고, 그러면 이름으로만 찾아진다. 종류와 색은 위의 목록에 있어야 한다. 태그는 10개까지이고, 뜻이 같은 말은 한 가지로 바꿔 저장한다('미니'는 '소형')
+- 헤더: `Idempotency-Key: <UUID>`. 상품 올리기 화면을 열 때 하나 만들고, 그 화면에서는 몇 번을 다시 눌러도 같은 번호를 쓴다
+- 보내는 것: `multipart/form-data`. `product`는 JSON `{"name": "패딩", "price": 90000, "stock": 5, "description": "등판이 얇아요", "kindId": 1, "tags": ["얇은", "출근용"], "details": {"color": "검은색", "weight": {"value": 720, "unit": "g"}, "functionProof": "해당 없음"}}`, `images`는 이름이 같은 JPEG 사진 1~10장이다. 첫 장이 대표 사진이다. 한 장은 1MB까지이고, 화면은 고른 사진을 긴 쪽 1200px의 JPEG로 줄여 보낸다
+- `details`는 위의 `/form`이 물은 것의 답이고, 이름은 `key`다. `NUMBER`만 숫자와 단위를 묶어 보내고 나머지는 글이다
+- `description`과 `tags`는 비워도 된다. `kindId`가 없으면 이름과 태그로만 찾아진다. 태그는 10개까지이고, 뜻이 같은 말은 한 가지로 바꿔 저장한다('미니'는 '소형')
 - 성공: 201 `GET /api/products/mine`의 상품 하나와 같은 답
-- 실패: 400 `VALIDATION_ERROR` 이름, 사진, 가격, 재고가 없거나 잘못됐을 때, JPEG가 아니거나 너무 클 때. 401, 403 기업이 아닐 때, 503 `IMAGE_UNAVAILABLE` 사진을 저장하지 못했을 때
-- 두 번 눌렀을 때: 화면이 버튼을 잠근다. 서버는 막지 않아서 같은 요청이 두 번 오면 상품도 두 개 생긴다
+- 실패: 400 `VALIDATION_ERROR` 이름, 사진, 가격, 재고나 법으로 알려야 하는 것이 없거나 잘못됐을 때, 그 종류에 묻지 않은 것을 보냈을 때, JPEG가 아니거나 너무 크거나 10장이 넘을 때. 401, 403 기업이 아닐 때, 409 `IDEMPOTENCY_KEY_REUSED` 이미 올라간 뒤에 같은 번호로 다른 내용을 보냈을 때, 503 `IMAGE_UNAVAILABLE` 사진을 저장하지 못했을 때
+- 두 번 눌렀을 때: 상품은 하나만 생기고 같은 답이 온다. 사진의 내용이나 순서, 재고를 바꿔 보냈거나 그사이 팔려 재고가 줄었으면 409다. 실패한 것은 남지 않으므로 고쳐서 같은 번호로 다시 보내도 된다
 
 ### GET /api/products/images/{id} : 상품 사진 보기 (R-801) · 됨
 - 누가: 누구나. 상품의 `imageUrl`이 이 주소다

@@ -57,13 +57,17 @@ public class SecurityConfig {
                         // 아래의 {id}가 mine, hosts, choices도 받으므로 먼저 적는다.
                         .requestMatchers(HttpMethod.GET, "/api/broadcasts/mine")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
-                        .requestMatchers(HttpMethod.GET, "/api/broadcasts/{id}/report")
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/broadcasts/{id}/report",
+                                "/api/broadcasts/comparison")
                         .hasAnyRole(Role.COMPANY.name(), Role.SHOWHOST.name(), Role.ADMIN.name())
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/broadcasts/hosts",
                                 "/api/products/mine",
-                                "/api/products/choices")
+                                "/api/products/choices",
+                                "/api/products/form")
                         .hasRole(Role.COMPANY.name())
                         .requestMatchers(
                                 HttpMethod.POST,
