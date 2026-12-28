@@ -9,6 +9,16 @@ record MyOrderResponse(
 
     record Broadcast(long id, String title, String hostNickname) {}
 
-    /** 이름과 가격은 살 때의 것이고, 사진은 지금 상품의 것이다. */
-    record Item(long productId, String name, String imageUrl, int unitPrice, int quantity) {}
+    /**
+     * 이름과 가격은 살 때의 것이고, 사진은 지금 상품의 것이다.
+     *
+     * @param optionName 산 색과 크기. 나누지 않고 파는 상품이면 {@code null}이다
+     */
+    record Item(
+            long productId,
+            String name,
+            String optionName,
+            String imageUrl,
+            int unitPrice,
+            int quantity) {}
 }
