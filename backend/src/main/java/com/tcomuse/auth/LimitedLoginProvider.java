@@ -2,6 +2,7 @@ package com.tcomuse.auth;
 
 import com.tcomuse.auth.AttemptLimiter.Rule;
 import java.time.Duration;
+import java.util.UUID;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.core.Authentication;
@@ -35,7 +36,8 @@ class LimitedLoginProvider extends DaoAuthenticationProvider {
     @Override
     public Authentication authenticate(Authentication login) {
         String who = who(login);
-        limiter.take(RULE, who)
+        UUID attempt = UUID.randomUUID();
+        limiter.take(RULE, who, attempt)
                 .ifPresent(left -> {
                     throw new TooManyLogins(left);
                 });
@@ -44,7 +46,7 @@ class LimitedLoginProvider extends DaoAuthenticationProvider {
             member = super.authenticate(login);
         } catch (AuthenticationServiceException e) {
             // DB가 멈춘 것은 비밀번호를 틀린 것이 아니다.
-            limiter.giveBack(RULE, who);
+            limiter.giveBack(RULE, who, attempt);
             throw e;
         }
         limiter.forget(RULE, who);

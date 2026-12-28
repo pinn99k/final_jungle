@@ -15,11 +15,13 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -27,11 +29,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.authentication.WebAuthenticationDetails;
@@ -46,6 +50,7 @@ class AttemptLimitTest {
     @LocalServerPort private int port;
     @Autowired private AttemptLimiter limiter;
     @Autowired private JdbcClient jdbc;
+    @Autowired private StringRedisTemplate redis;
     @Autowired private PasswordEncoder encoder;
 
     private final String ip = newIp();
@@ -125,13 +130,9 @@ class AttemptLimitTest {
         MemberRepository members = mock(MemberRepository.class);
         when(members.findByEmail(email)).thenThrow(new DataAccessResourceFailureException("db"));
         var provider = new LimitedLoginProvider(new MemberLoginService(members), encoder, limiter);
-        var request = new MockHttpServletRequest();
-        request.setRemoteAddr(ip);
-        var login = UsernamePasswordAuthenticationToken.unauthenticated(email, PASSWORD);
-        login.setDetails(new WebAuthenticationDetails(request));
 
         for (int i = 0; i < 6; i++) {
-            assertThatThrownBy(() -> provider.authenticate(login))
+            assertThatThrownBy(() -> provider.authenticate(login()))
                     .isInstanceOf(AuthenticationServiceException.class);
         }
 
@@ -139,10 +140,10 @@ class AttemptLimitTest {
         MemberRepository recovered = mock(MemberRepository.class);
         var again = new LimitedLoginProvider(new MemberLoginService(recovered), encoder, limiter);
         for (int i = 0; i < 5; i++) {
-            assertThatThrownBy(() -> again.authenticate(login))
+            assertThatThrownBy(() -> again.authenticate(login()))
                     .isInstanceOf(BadCredentialsException.class);
         }
-        assertThatThrownBy(() -> again.authenticate(login))
+        assertThatThrownBy(() -> again.authenticate(login()))
                 .isInstanceOf(LimitedLoginProvider.TooManyLogins.class);
     }
 
@@ -216,45 +217,84 @@ class AttemptLimitTest {
 
     @Test
     @DisplayName("T-273-1 T-273-2 시간이 지나면 풀리고, 막힌 동안 또 해도 늘지 않는다")
-    void opensAgain() throws Exception {
+    void opensAgain() {
         for (boolean renewed : List.of(true, false)) {
-            var rule = new Rule("test-" + renewed, 1, Duration.ofSeconds(1), renewed);
-            assertThat(limiter.take(rule, ip)).isEmpty();
-            Duration first = limiter.take(rule, ip).orElseThrow();
-            Thread.sleep(300);
-            Duration later = limiter.take(rule, ip).orElseThrow();
-            assertThat(later).isLessThanOrEqualTo(first.minusMillis(250));
-            Thread.sleep(later.toMillis() + 50);
-            assertThat(limiter.take(rule, ip)).isEmpty();
+            var rule = new Rule("test-" + renewed, 1, Duration.ofMinutes(10), renewed);
+            assertThat(take(rule)).isEmpty();
+            assertThat(take(rule).orElseThrow()).isBetween(Duration.ofMinutes(9), rule.window());
+
+            pass(rule, ip, Duration.ofMinutes(4));
+
+            assertThat(take(rule).orElseThrow())
+                    .isBetween(Duration.ofMinutes(5), Duration.ofMinutes(6).plusSeconds(10));
+            pass(rule, ip, Duration.ofMinutes(7));
+            assertThat(take(rule)).isEmpty();
         }
     }
 
     @Test
     @DisplayName("T-273-1 T-273-2 로그인은 마지막에 틀린 때부터, 가입은 처음 가입한 때부터 시간을 잰다")
-    void startsWindow() throws Exception {
+    void startsWindow() {
         for (boolean renewed : List.of(true, false)) {
-            var rule = new Rule("window-" + renewed, 2, Duration.ofSeconds(10), renewed);
-            limiter.take(rule, ip);
-            Thread.sleep(1_000);
-            limiter.take(rule, ip);
+            var rule = new Rule("window-" + renewed, 2, Duration.ofMinutes(10), renewed);
+            take(rule);
+            pass(rule, ip, Duration.ofMinutes(4));
+            take(rule);
 
-            Duration left = limiter.take(rule, ip).orElseThrow();
+            Duration left = take(rule).orElseThrow();
 
-            assertThat(left.compareTo(Duration.ofMillis(9_050)) > 0).isEqualTo(renewed);
+            assertThat(left.compareTo(Duration.ofMinutes(8)) > 0).isEqualTo(renewed);
         }
     }
 
     @Test
-    @DisplayName("T-273-2 기억하는 시간이 지난 뒤에 되돌려도 다음부터 제대로 센다")
-    void givesBackAfterWindow() throws Exception {
-        var rule = new Rule("late", 1, Duration.ofMillis(200), false);
-        limiter.take(rule, ip);
-        Thread.sleep(300);
+    @DisplayName("T-273-1 네 번 틀리고 4분 뒤 DB가 멈춰 실패해도, 네 번은 처음처럼 1분 뒤에 잊힌다")
+    void outageKeepsEarlierExpiry() {
+        String who = ip + " " + email;
+        for (int i = 0; i < 4; i++) {
+            limiter.take(LimitedLoginProvider.RULE, who, UUID.randomUUID());
+        }
+        pass(LimitedLoginProvider.RULE, who, Duration.ofMinutes(4));
+        MemberRepository members = mock(MemberRepository.class);
+        when(members.findByEmail(email)).thenThrow(new DataAccessResourceFailureException("db"));
+        var provider = new LimitedLoginProvider(new MemberLoginService(members), encoder, limiter);
 
-        limiter.giveBack(rule, ip);
+        assertThatThrownBy(() -> provider.authenticate(login()))
+                .isInstanceOf(AuthenticationServiceException.class);
 
-        assertThat(limiter.take(rule, ip)).isEmpty();
-        assertThat(limiter.take(rule, ip)).isPresent();
+        String key = AttemptLimiter.key(LimitedLoginProvider.RULE, who);
+        assertThat(redis.opsForZSet().size(key)).isEqualTo(4);
+        assertThat(redis.getExpire(key, TimeUnit.SECONDS)).isBetween(40L, 70L);
+    }
+
+    @Test
+    @DisplayName("T-273-2 시간이 지나 새로 세기 시작한 뒤에 앞의 것을 되돌려도 새로 센 것은 줄지 않는다")
+    void givesBackOnlyItsOwn() {
+        var rule = new Rule("late", 2, Duration.ofMinutes(10), false);
+        UUID old = UUID.randomUUID();
+        limiter.take(rule, ip, old);
+        pass(rule, ip, Duration.ofMinutes(11));
+
+        // 비어 있을 때 되돌려도 다음부터 제대로 센다.
+        limiter.giveBack(rule, ip, old);
+        assertThat(take(rule)).isEmpty();
+        limiter.giveBack(rule, ip, old);
+        assertThat(take(rule)).isEmpty();
+        assertThat(take(rule)).isPresent();
+    }
+
+    @Test
+    @DisplayName("T-273-2 먼저 시작한 가입이 실패하면 처음 성공한 가입부터 시간을 잰다")
+    void failedFirstSignupDoesNotStartWindow() {
+        var rule = new Rule("first", 2, Duration.ofMinutes(10), false);
+        UUID failed = UUID.randomUUID();
+        limiter.take(rule, ip, failed);
+        pass(rule, ip, Duration.ofMinutes(4));
+        assertThat(take(rule)).isEmpty();
+        limiter.giveBack(rule, ip, failed);
+        assertThat(take(rule)).isEmpty();
+
+        assertThat(take(rule).orElseThrow()).isGreaterThan(Duration.ofMinutes(8));
     }
 
     @Test
@@ -273,6 +313,35 @@ class AttemptLimitTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new Rule("bad", 1, null, false))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private Authentication login() {
+        var request = new MockHttpServletRequest();
+        request.setRemoteAddr(ip);
+        var login = UsernamePasswordAuthenticationToken.unauthenticated(email, PASSWORD);
+        login.setDetails(new WebAuthenticationDetails(request));
+        return login;
+    }
+
+    /**
+     * 이만큼 시간이 지난 것처럼 Redis에 적힌 때를 앞으로 옮긴다. 실제로 기다리면 오래 걸리고, PC의 Docker는 시계가 1초 넘게 뒤로 튀기도 해서 짧게 기다리는
+     * 시험이 가끔 실패한다.
+     */
+    private void pass(Rule rule, String who, Duration time) {
+        String key = AttemptLimiter.key(rule, who);
+        long left = redis.getExpire(key, TimeUnit.MILLISECONDS) - time.toMillis();
+        for (String attempt : redis.opsForZSet().range(key, 0, -1)) {
+            redis.opsForZSet().incrementScore(key, attempt, -time.toMillis());
+        }
+        if (left > 0) {
+            redis.expire(key, left, TimeUnit.MILLISECONDS);
+        } else {
+            redis.delete(key);
+        }
+    }
+
+    private Optional<Duration> take(Rule rule) {
+        return limiter.take(rule, ip, UUID.randomUUID());
     }
 
     private static <T> List<T> together(List<Callable<T>> all) throws Exception {

@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,11 +26,8 @@ class AttemptLimiter {
     private static final Logger log = LoggerFactory.getLogger(AttemptLimiter.class);
     private static final RedisScript<Long> TAKE =
             RedisScript.of(new ClassPathResource("auth/attempt-limit.lua"), Long.class);
-    // 그사이 시간이 지나 지워졌는데 줄이면, 지워지지 않는 -1이 남는다.
     private static final RedisScript<Long> GIVE_BACK =
-            RedisScript.of(
-                    "if redis.call('EXISTS', KEYS[1]) == 1 then return redis.call('DECR', KEYS[1]) end",
-                    Long.class);
+            RedisScript.of(new ClassPathResource("auth/attempt-give-back.lua"), Long.class);
 
     private final StringRedisTemplate redis;
 
@@ -53,8 +51,12 @@ class AttemptLimiter {
         }
     }
 
-    /** 한 번을 쓴다. 다 썼으면 풀릴 때까지 남은 시간을 돌려준다. 막힌 동안 또 해도 시간은 늘지 않는다. */
-    Optional<Duration> take(Rule rule, String who) {
+    /**
+     * 한 번을 쓴다. 다 썼으면 풀릴 때까지 남은 시간을 돌려준다. 막힌 동안 또 해도 시간은 늘지 않는다.
+     *
+     * @param attempt 이번에 해 보는 번호. 되돌릴 때 이 한 번만 찾아 뺀다
+     */
+    Optional<Duration> take(Rule rule, String who, UUID attempt) {
         Long left =
                 orNull(() ->
                         redis.execute(
@@ -62,13 +64,20 @@ class AttemptLimiter {
                                 List.of(key(rule, who)),
                                 String.valueOf(rule.limit()),
                                 String.valueOf(rule.window().toMillis()),
-                                rule.renewed() ? "1" : "0"));
+                                rule.renewed() ? "1" : "0",
+                                attempt.toString()));
         return Optional.ofNullable(left).map(Duration::ofMillis);
     }
 
-    /** 쓴 한 번을 되돌린다. */
-    void giveBack(Rule rule, String who) {
-        orNull(() -> redis.execute(GIVE_BACK, List.of(key(rule, who))));
+    /** 쓴 한 번을 처음부터 없던 것으로 한다. 횟수뿐 아니라 풀리는 때도 되돌아간다. */
+    void giveBack(Rule rule, String who, UUID attempt) {
+        orNull(() ->
+                redis.execute(
+                        GIVE_BACK,
+                        List.of(key(rule, who)),
+                        String.valueOf(rule.window().toMillis()),
+                        rule.renewed() ? "1" : "0",
+                        attempt.toString()));
     }
 
     /** 처음부터 다시 센다. */
@@ -91,7 +100,7 @@ class AttemptLimiter {
     }
 
     // 이메일과 IP가 Redis에 그대로 남지 않고, 긴 이메일을 보내도 쓰는 메모리가 같다.
-    private static String key(Rule rule, String who) {
+    static String key(Rule rule, String who) {
         return "auth:attempts:"
                 + rule.name()
                 + ":"

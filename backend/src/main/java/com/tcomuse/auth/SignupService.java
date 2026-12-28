@@ -6,6 +6,7 @@ import com.tcomuse.global.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -37,7 +38,8 @@ class SignupService {
 
     /** 한 IP에서 정해진 횟수까지만 가입할 수 있다. 실패한 것은 세지 않아, 이미 쓰는 닉네임을 고쳐 다시 가입하는 사람은 막히지 않는다. */
     void signup(SignupRequest request, String ip) {
-        limiter.take(rule, ip)
+        UUID attempt = UUID.randomUUID();
+        limiter.take(rule, ip, attempt)
                 .ifPresent(left -> {
                     throw new BusinessException(
                             ErrorCode.TOO_MANY_ATTEMPTS,
@@ -47,7 +49,7 @@ class SignupService {
         try {
             save(request);
         } catch (RuntimeException e) {
-            limiter.giveBack(rule, ip);
+            limiter.giveBack(rule, ip, attempt);
             throw e;
         }
     }
