@@ -43,9 +43,7 @@ class TagSuggestionService {
 
     /** 같은 종류의 상품에 많이 단 태그. 그런 상품이 아직 적으면 미리 적어 둔 태그로 채운다. */
     List<String> popular(long kindId) {
-        // 뒤에서 뺄 것이 있어도 열 개를 채우게 넉넉히 센다.
-        Set<String> tags =
-                new LinkedHashSet<>(vocabulary.popularTags(kindId, MAX_POPULAR + REGULATED.size()));
+        Set<String> tags = new LinkedHashSet<>(vocabulary.popularTags(kindId));
         reader.nameOf(kindId)
                 .ifPresent(kind -> tags.addAll(startersByKind.getOrDefault(kind, List.of())));
         tags.retainAll(vocabulary.tagNames());

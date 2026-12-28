@@ -111,7 +111,7 @@ public class SearchVocabulary {
                 .toList();
     }
 
-    /** 상품에 저장할 태그. 띄어쓰기와 기호만 없애고 말은 바꾸지 않는다. 같은 뜻의 말은 찾을 때 함께 본다(docs/adr.md #276). */
+    /** 상품에 저장할 태그. 띄어쓰기와 기호를 없애고 영문을 소문자로 바꿀 뿐 다른 말로 고치지 않는다. 같은 뜻의 말은 찾을 때 함께 본다(docs/adr.md #276). */
     public List<String> tidyTags(Collection<String> written) {
         List<String> tidied =
                 written.stream()
@@ -166,9 +166,9 @@ public class SearchVocabulary {
     /**
      * 이 종류에 요즘 많이 다는 태그. 쓰는 기업이 많은 것부터이고, 같은 뜻의 말은 묶어서 센다.
      *
-     * <p>사전에 있는 태그만 준다. 한 기업이 지어낸 말이나 운영자가 끈 말을 다른 기업에게 권하지 않는다.
+     * <p>사전에 있는 태그만 준다. 한 기업이 지어낸 말이나 운영자가 끈 말을 다른 기업에게 권하지 않는다. 몇 개만 쓸지는 받는 쪽이 뺄 것을 다 뺀 뒤에 정한다.
      */
-    public List<String> popularTags(long kindId, int most) {
+    public List<String> popularTags(long kindId) {
         return jdbc.sql(
                         """
                         SELECT w.value
@@ -181,12 +181,10 @@ public class SearchVocabulary {
                                OR w.domain = (SELECT k.domain FROM product_kinds k WHERE k.id = :kindId))
                         GROUP BY w.value
                         ORDER BY count(DISTINCT p.company_id) DESC, count(DISTINCT p.id) DESC, w.value
-                        LIMIT :most
                         """)
                 .param("kindId", kindId)
                 .param("recent", RECENT_PRODUCTS)
                 .param("split", SPLIT_IN_SENTENCE)
-                .param("most", most)
                 .query(String.class)
                 .list();
     }
