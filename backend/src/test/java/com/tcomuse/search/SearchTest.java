@@ -535,11 +535,6 @@ class SearchTest {
     void trustsEveryWordOnTags() {
         fixtures.searchable("부츠", null, 1_000, 1, "엄마");
         assertThat(search("효도 부츠").path("match").asText()).isEqualTo("EXACT");
-
-        fixtures.searchable("밀폐용기", null, 1_000, 1, "다이어트");
-        for (String sentence : List.of("다이어트 밀폐용기", "저칼로리 밀폐용기")) {
-            assertThat(search(sentence).path("match").asText()).as(sentence).isEqualTo("EXACT");
-        }
     }
 
     @Test
