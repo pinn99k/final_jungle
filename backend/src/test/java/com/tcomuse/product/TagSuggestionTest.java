@@ -210,6 +210,10 @@ class TagSuggestionTest {
             fixtures.searchable("쌀", null, 1_000, 1, "유기농", "친환경", "저칼로리");
         }
         assertThat(popular("쌀")).doesNotContain("유기농", "친환경", "저칼로리").contains("대용량");
+        for (int i = 0; i < 3; i++) {
+            fixtures.searchable("홍삼", null, 1_000, 1, "면역", "하루한번");
+        }
+        assertThat(popular("홍삼")).doesNotContain("면역력").contains("하루한알");
         assertThat(TagSuggestionService.readStarters().values())
                 .allSatisfy(tags -> assertThat(tags).doesNotContain("유기농", "무농약", "친환경", "저칼로리"));
     }

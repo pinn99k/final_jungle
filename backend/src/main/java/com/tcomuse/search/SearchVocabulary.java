@@ -8,7 +8,6 @@ import com.tcomuse.search.Word.Meaning;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -139,18 +138,20 @@ public class SearchVocabulary {
         return tidied;
     }
 
-    /** 태그를 사전의 말로 읽는다. "오피스룩"은 "출근용"이다. 사전에 없는 태그는 적은 그대로다. */
+    /** 태그를 사전의 말로 읽는다. "오피스룩"은 "출근용"이고 "졸업선물"은 "졸업"이면서 "선물용"이다. 사전에 없는 태그는 적은 그대로다. */
     public List<String> canonicalTags(Collection<String> written) {
         List<String> tidied = tidyTags(written);
-        Map<String, String> known =
+        Map<String, List<String>> known =
                 find(Set.copyOf(tidied)).stream()
                         .filter(word -> word.meaning() == Meaning.TAG)
                         .collect(
-                                Collectors.toMap(
-                                        Word::word, Word::value, (first, second) -> first));
-        Set<String> tags = new LinkedHashSet<>();
-        tidied.forEach(tag -> tags.add(known.getOrDefault(tag, tag)));
-        return List.copyOf(tags);
+                                Collectors.groupingBy(
+                                        Word::word,
+                                        Collectors.mapping(Word::value, Collectors.toList())));
+        return tidied.stream()
+                .flatMap(tag -> known.getOrDefault(tag, List.of(tag)).stream())
+                .distinct()
+                .toList();
     }
 
     /** 여러 기업이 쓰는 새 태그를 사전에 올린다. 올리기 전에는 띄어 쓴 그대로 쳤을 때만 찾는다. */
@@ -425,7 +426,7 @@ public class SearchVocabulary {
     }
 
     /**
-     * 사전에는 없지만 어떤 상품의 이름이나 태그에 그대로 있는 말만 남긴다. 사전에서 끈 말은 뺀다.
+     * 어떤 상품의 이름이나 태그에 그대로 있는 말만 남긴다. 사전에서 끈 말은 뺀다. 사전에 있어도 다른 분야에서만 쓰는 뜻이면 여기로 온다.
      *
      * @param kinds 찾는 종류. 비어 있지 않으면 그 종류의 상품만 본다. "생활"이 텐트의 이름에만 있으면 "생활 패딩"의 "생활"은 모르는 말이다
      * @param kindWords 그 종류를 가리킨 말. 종류를 고르지 않은 상품은 이름에 이 말이 있어야 그 종류로 본다
@@ -439,7 +440,7 @@ public class SearchVocabulary {
                         """
                         SELECT asked.word FROM unnest(ARRAY[:words]::text[]) WITH ORDINALITY AS asked (word, place)
                         WHERE CASE
-                            WHEN EXISTS (SELECT 1 FROM search_words w WHERE w.word = asked.word) THEN FALSE
+                            WHEN (SELECT bool_and(NOT w.enabled) FROM search_words w WHERE w.word = asked.word) THEN FALSE
                             ELSE EXISTS (
                                 SELECT 1 FROM products p WHERE p.name_words @> ARRAY[asked.word] AND %1$s
                                 UNION ALL

@@ -18,9 +18,6 @@ record Place(Way way, int word, boolean onlyNarrow, Step step, int rank, long id
     /** 앞의 것으로 찾은 상품이 없을 때 다음 것으로 찾는다. */
     enum Way {
         TAGS,
-        SIMILAR,
-        /** 뜻이 비슷한 종류에서 색이나 가격을 보지 않는다. */
-        SIMILAR_KIND,
         /** 말한 종류에서 색이나 가격을 보지 않는다. */
         KIND,
         NAME
@@ -38,7 +35,7 @@ record Place(Way way, int word, boolean onlyNarrow, Step step, int rank, long id
     static final Place START = startOf(Way.TAGS);
 
     private static final Pattern WRITTEN =
-            Pattern.compile("([0-4])-([0-9]{1,3})-([01])-([0-2])-([0-9]{1,9})-([0-9]{1,18})");
+            Pattern.compile("([0-2])-([0-9]{1,3})-([01])-([0-2])-([0-9]{1,9})-([0-9]{1,18})");
 
     static Place startOf(Way way) {
         return startOf(way, 0);

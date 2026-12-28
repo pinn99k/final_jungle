@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
@@ -26,7 +27,6 @@ import java.util.stream.Stream;
  * @param specs 찾는 크기와 무게
  * @param not 빼 달라고 한 것. 같은 태그가 찾는 태그에도 있을 수 있다
  * @param opposite 찾는 것의 반대. 빼지는 않고 맨 뒤에 둔다
- * @param phrase 뜻을 비교할 글. 가격과 색, 뺄 것을 뗀 문장이다
  */
 record Understood(
         List<Long> kinds,
@@ -44,8 +44,7 @@ record Understood(
         Not not,
         @JsonIgnore Opposite opposite,
         Price price,
-        Specs specs,
-        String phrase) {
+        Specs specs) {
 
     /**
      * 상품 정보에서 숫자나 재고로 견주는 것.
@@ -135,8 +134,7 @@ record Understood(
                 not,
                 opposite,
                 price,
-                specs,
-                phrase);
+                specs);
     }
 
     /** 종류의 일부를 가리키는 말을 뜻이 같은 말들로 늘린다. */
@@ -157,8 +155,7 @@ record Understood(
                 new Not(not.kinds(), notWords, not.colors(), not.tags(), not.unknown()),
                 opposite,
                 price,
-                specs,
-                phrase);
+                specs);
     }
 
     /** 앞말에 뜻이 같은 말과 헷갈리는 말을 채운다. */
@@ -179,8 +176,7 @@ record Understood(
                 not,
                 opposite,
                 price,
-                specs,
-                phrase);
+                specs);
     }
 
     /** 태그마다 같은 뜻의 말을 채운다. */
@@ -201,8 +197,7 @@ record Understood(
                 not,
                 opposite,
                 price,
-                specs,
-                phrase);
+                specs);
     }
 
     /**
@@ -228,8 +223,7 @@ record Understood(
                 new Not(not.kinds(), not.narrow(), not.colors(), notTags, not.unknown()),
                 opposite,
                 price,
-                specs,
-                phrase);
+                specs);
     }
 
     Understood withOpposite(Opposite found) {
@@ -249,8 +243,7 @@ record Understood(
                 not,
                 found,
                 price,
-                specs,
-                phrase);
+                specs);
     }
 
     List<String> allTags() {
@@ -284,14 +277,18 @@ record Understood(
 
     /** 상품 이름에 적힌 말 가운데 그 태그를 뜻하는 것. */
     Optional<String> inName(String tag, Hit product) {
-        return wordsOf(tag).inName().stream().filter(product.nameWords()::contains).findFirst();
+        return wordsOf(tag).inName().stream()
+                .filter(word ->
+                        product.nameWords().contains(word)
+                                || spaced(word).stream().anyMatch(product.nameWords()::containsAll))
+                .findFirst();
     }
 
-    /** 손님이 말한 종류가 아니라 비슷한 종류로 찾는다. */
-    Understood withKinds(List<Long> similar, List<String> words) {
-        return new Understood(
-                similar, List.of(), words, List.of(), colors, tags, tagWords, fronts, hints, names,
-                unknown, ignored, not, opposite, price, specs, phrase);
+    /** '높이조절'을 이름에 "높이 조절"로 띄어 쓸 수 있는 자리마다 나눈 것. "여름 용"처럼 끝의 한 글자는 떼지 않는다. */
+    static List<List<String>> spaced(String word) {
+        return IntStream.rangeClosed(1, word.length() - 2)
+                .mapToObj(at -> List.of(word.substring(0, at), word.substring(at)))
+                .toList();
     }
 
     /** 모르는 말 가운데 크기로 읽은 것을 옮긴다. 크기인데 파는 상품이 없는 말은 없는 셈 치지 않는다. */
@@ -314,8 +311,7 @@ record Understood(
                 not,
                 opposite,
                 price,
-                new Specs(sizes, specs.color(), specs.amount()),
-                phrase);
+                new Specs(sizes, specs.color(), specs.amount()));
     }
 
     Understood withColorWords(ColorWords words) {
@@ -335,8 +331,7 @@ record Understood(
                 not,
                 opposite,
                 price,
-                new Specs(specs.sizes(), words, specs.amount()),
-                phrase);
+                new Specs(specs.sizes(), words, specs.amount()));
     }
 
     /** 색, 가격, 크기, 이름을 풀고 종류만 남긴다. 빼 달라고 한 것은 계속 뺀다. */
@@ -357,8 +352,7 @@ record Understood(
                 not,
                 opposite,
                 Price.ANY,
-                Specs.NONE,
-                phrase);
+                Specs.NONE);
     }
 
     /** 종류 대신 이름이나 태그에 이 말이 있는 상품만 찾는다. 빼 달라고 한 것은 계속 뺀다. */
@@ -379,8 +373,7 @@ record Understood(
                 not,
                 Opposite.NONE,
                 Price.ANY,
-                Specs.NONE,
-                phrase);
+                Specs.NONE);
     }
 
     /** 종류와 태그 말고는 바란 것이 없는지. 태그는 맞지 않아도 거르지 않는다. */

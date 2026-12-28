@@ -8,7 +8,6 @@ import com.tcomuse.search.ProductSearchQuery.Page;
 import com.tcomuse.search.SearchResponse.Live;
 import com.tcomuse.search.SearchResponse.Match;
 import com.tcomuse.search.SearchResponse.Product;
-import com.tcomuse.search.SimilarKinds.Similar;
 import com.tcomuse.search.Understood.Front;
 import com.tcomuse.search.Understood.Opposite;
 import java.util.ArrayList;
@@ -16,7 +15,6 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -26,7 +24,7 @@ import org.springframework.stereotype.Service;
 /**
  * 문장으로 상품과 방송을 찾는다(R-101, R-103, R-104, R-106).
  *
- * <p>태그로 먼저 찾고, 종류를 모르는 말일 때만 뜻이 비슷한 종류로 다시 찾는다. 방송은 맞다고 볼 때만 준다.
+ * <p>찾을 때는 AI를 부르지 않고 사전과 상품의 태그, 이름, 정보만 본다. 방송은 맞다고 볼 때만 준다.
  */
 @Service
 class SearchService {
@@ -36,19 +34,16 @@ class SearchService {
     private final SearchVocabulary vocabulary;
     private final AnswerWords answers;
     private final ProductSearchQuery query;
-    private final SimilarKinds similarKinds;
     private final SearchLogStore logs;
 
     SearchService(
             SearchVocabulary vocabulary,
             AnswerWords answers,
             ProductSearchQuery query,
-            SimilarKinds similarKinds,
             SearchLogStore logs) {
         this.vocabulary = vocabulary;
         this.answers = answers;
         this.query = query;
-        this.similarKinds = similarKinds;
         this.logs = logs;
     }
 
@@ -71,12 +66,7 @@ class SearchService {
             // 이어서 보는 것은 새로 찾은 것이 아니라 기록하지 않는다.
             return answer(null, more(wanted, after), null);
         }
-        Optional<Similar> similar = Optional.empty();
         Found found = byTags(wanted, after);
-        if (found == null && wanted.kinds().isEmpty() && !wanted.unknown().isEmpty()) {
-            similar = similarKinds.find(wanted.phrase());
-            found = similar.map(each -> bySimilarKinds(wanted, each)).orElse(null);
-        }
         if (found == null) {
             found = byKindOnly(wanted, Place.startOf(Way.KIND));
         }
@@ -84,7 +74,7 @@ class SearchService {
             found = byNameOnly(wanted);
         }
         SearchResponse answer = answer(UUID.randomUUID(), found, live(found));
-        logs.add(written, wanted, similar.map(Similar::similarity).orElse(null), answer);
+        logs.add(written, wanted, answer);
         return answer;
     }
 
@@ -92,16 +82,6 @@ class SearchService {
     private Found more(Understood wanted, Place after) {
         return switch (after.way()) {
             case TAGS -> byTags(wanted, after);
-            case SIMILAR, SIMILAR_KIND -> {
-                // 이번에 답을 못 받았다고 빈 목록을 주면 남은 상품이 없는 것처럼 보인다.
-                Similar similar =
-                        similarKinds
-                                .find(wanted.phrase())
-                                .orElseThrow(() -> new BusinessException(ErrorCode.INTERNAL_ERROR));
-                yield after.way() == Way.SIMILAR
-                        ? bySimilarKinds(wanted, similar, after)
-                        : byKindOnly(withKinds(wanted, similar), after);
-            }
             case KIND -> byKindOnly(wanted, after);
             case NAME -> byName(wanted, names(wanted), after);
         };
@@ -251,27 +231,6 @@ class SearchService {
                 && hit.front()
                 && hit.opposite() == null
                 && (wanted.tags().isEmpty() || wanted.hasAnyTag(hit));
-    }
-
-    private Found bySimilarKinds(Understood wanted, Similar similar) {
-        Found found = bySimilarKinds(wanted, similar, Place.startOf(Way.SIMILAR));
-        return found != null
-                ? found
-                : byKindOnly(withKinds(wanted, similar), Place.startOf(Way.SIMILAR_KIND));
-    }
-
-    private Found bySimilarKinds(Understood wanted, Similar similar, Place after) {
-        if (similar.kindIds().isEmpty()) {
-            return null;
-        }
-        Understood kinds = withKinds(wanted, similar);
-        Page page = query.findProducts(kinds, after);
-        return page.products().isEmpty() ? null : new Found(kinds, page, false, similar.sure());
-    }
-
-    private Understood withKinds(Understood wanted, Similar similar) {
-        List<String> narrow = similar.narrow() == null ? List.of() : List.of(similar.narrow());
-        return wanted.withKinds(similar.kindIds(), sameNarrow(narrow));
     }
 
     /** 색이나 가격까지 맞는 것이 없으면 같은 종류를 비슷한 것으로 보여 준다. 방송은 틀지 않는다. */

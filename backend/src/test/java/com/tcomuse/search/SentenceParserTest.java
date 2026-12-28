@@ -97,8 +97,8 @@ class SentenceParserTest {
     @ParameterizedTest(name = "{0}")
     @DisplayName("T-65 띄어 쓴 다음 낱말을 가운데서 끊지 않고, 띄어 쓴 한 낱말은 이어 읽는다")
     @CsvSource({
-        "라운드 티셔츠, 티셔츠, '', '', 라운드",
-        "검은 라운드 티셔츠, 티셔츠, '', '', 라운드",
+        "라운드 티셔츠, 티셔츠, '', '', ''",
+        "검은 라운드 티셔츠, 티셔츠, '', '', ''",
         "롱 패딩, 패딩, 롱패딩, '', ''",
         "롱 패딩을, 패딩, 롱패딩, '', ''",
         "롱 패딩인데요, 패딩, 롱패딩, '', ''",
@@ -338,6 +338,17 @@ class SentenceParserTest {
         assertThat(alone.likelyKinds()).isEmpty();
         assertThat(names(moist.kinds())).containsExactlyInAnyOrder("쿠션", "파운데이션");
         assertThat(names(moist.likelyKinds())).containsExactly("파운데이션");
+    }
+
+    @Test
+    @DisplayName("T-296-3 띄어 쓴 낱말이 종류이면 태그로 이어 읽지 않는다")
+    void keepsKindInsideTag() {
+        Understood spaced = read("피아노 연습");
+        assertThat(names(spaced.kinds())).containsExactly("피아노");
+        assertThat(spaced.tags()).isEmpty();
+
+        assertThat(read("피아노연습").tags()).containsExactly("피아노연습");
+        assertThat(read("커피 내리는 주전자").tags()).as("커피는 주전자를 꾸민다").isEmpty();
     }
 
     @Test

@@ -549,10 +549,24 @@ class ProductSearchQuery {
                 any.add("p.name_words && ARRAY[:%sWords]::text[]".formatted(name));
                 params.put(name + "Words", inName);
             }
+            any.addAll(spaced(name + "Spaced", inName));
             if (!answers.isEmpty()) {
                 any.add(answers(name, List.copyOf(answers)));
             }
             return "(" + String.join(" OR ", any) + ")";
+        }
+
+        /** 이름을 붙여서 견주면 색인을 못 써 5만 개짜리 종류에서 0.2초가 더 걸린다. */
+        private List<String> spaced(String name, Set<String> words) {
+            List<String> any = new ArrayList<>();
+            for (String word : words) {
+                for (List<String> parts : Understood.spaced(word)) {
+                    String param = name + any.size();
+                    any.add("p.name_words @> ARRAY[:%s]::text[]".formatted(param));
+                    params.put(param, parts);
+                }
+            }
+            return any;
         }
 
         /**

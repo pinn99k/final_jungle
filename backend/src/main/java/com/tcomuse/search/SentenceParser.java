@@ -92,6 +92,9 @@ final class SentenceParser {
 
     private static final String FOOD = "식품";
 
+    /** 분야를 가리지 않는다. 침대나 샴푸도 강아지에게 쓴다. */
+    private static final Set<String> FOR_PETS = words("강아지용 고양이용");
+
     /** 잘라 낸 조각. {@code words}가 비어 있고 {@code unknown}이 아니면 찾는 데 쓰지 않는 말이다. */
     private record Piece(
             int start, int end, String text, List<Word> words, boolean unknown, boolean negation) {
@@ -108,6 +111,21 @@ final class SentenceParser {
 
         List<Word> kinds() {
             return words.stream().filter(word -> word.meaning() == Meaning.KIND).toList();
+        }
+
+        /** 이 분야들에서 쓰는 뜻만 남긴다. 남는 뜻이 없으면 모르는 말이다. */
+        Piece within(Set<String> domains) {
+            List<Word> fit =
+                    words.stream()
+                            .filter(word ->
+                                    word.meaning() == Meaning.KIND
+                                            || word.domain() == null
+                                            || domains.contains(word.domain())
+                                            || FOR_PETS.contains(word.value()))
+                            .toList();
+            return fit.size() == words.size()
+                    ? this
+                    : new Piece(start, end, text, fit, fit.isEmpty(), false);
         }
 
         /** 다른 조각이 가리키는 종류가 이 종류 안에 있다. "가방"은 "백팩"을 품는다. */
@@ -195,11 +213,13 @@ final class SentenceParser {
                 dictionary.apply(withLengths(substrings(text), tokens)).stream()
                         .collect(Collectors.groupingBy(Word::word));
         List<Piece> pieces =
-                forgetMaterials(
-                        joinLength(
-                                distrustCutWords(cut(text, edges, commas, known), edges),
-                                commas,
-                                known),
+                forgetOtherDomains(
+                        forgetMaterials(
+                                joinLength(
+                                        distrustCutWords(cut(text, edges, commas, known), edges),
+                                        commas,
+                                        known),
+                                commas),
                         commas);
         return read(
                 pieces,
@@ -286,6 +306,20 @@ final class SentenceParser {
                 .toList();
     }
 
+    /** 분야가 있는 태그는 그 분야의 종류를 찾을 때만 그 뜻이다. "초보"는 자동차용품에서는 '초보운전'이지만 기타를 찾을 때는 아니다. */
+    private static List<Piece> forgetOtherDomains(List<Piece> pieces, Set<Integer> commas) {
+        Set<Integer> negated = negated(pieces).all();
+        int head = target(pieces, commas, negated).head();
+        if (head < 0) {
+            return pieces;
+        }
+        Set<String> domains =
+                pieces.get(head).kinds().stream().map(Word::domain).collect(Collectors.toSet());
+        return IntStream.range(0, pieces.size())
+                .mapToObj(i -> negated.contains(i) ? pieces.get(i) : pieces.get(i).within(domains))
+                .toList();
+    }
+
     /** 앞에서부터, 그 자리까지 가장 적은 값으로 자르는 방법을 적어 나간다. */
     private static List<Piece> cut(
             String text, Set<Integer> edges, Set<Integer> commas, Map<String, List<Word>> known) {
@@ -357,7 +391,8 @@ final class SentenceParser {
         }
         if (!words.isEmpty()
                 && (breaksNextToken(text, start, end, edges, known)
-                        || leavesRest(text, start, end, edges, known))) {
+                        || leavesRest(text, start, end, edges, known)
+                        || hidesKind(text, start, end, edges, known))) {
             words = List.of();
         }
         if (!words.isEmpty()) {
@@ -398,6 +433,24 @@ final class SentenceParser {
                                 PARTICLES.contains(word)
                                         || FILLERS.contains(word)
                                         || (word.length() > 1 && known.containsKey(word)));
+    }
+
+    // "기타 입문"은 태그 '기타입문'이 아니라 기타를 찾는 말이다. 띄어 쓴 낱말이 종류이면 태그로 이어 읽지 않는다.
+    private static boolean hidesKind(
+            String text, int start, int end, Set<Integer> edges, Map<String, List<Word>> known) {
+        if (known.get(text.substring(start, end)).stream().anyMatch(SentenceParser::isKind)) {
+            return false;
+        }
+        int[] cuts =
+                IntStream.rangeClosed(start, end)
+                        .filter(at -> at == start || at == end || edges.contains(at))
+                        .toArray();
+        return cuts.length > 2
+                && IntStream.range(1, cuts.length)
+                        .mapToObj(i -> text.substring(cuts[i - 1], cuts[i]))
+                        .anyMatch(token ->
+                                known.getOrDefault(token, List.of()).stream()
+                                        .anyMatch(SentenceParser::isKind));
     }
 
     private static int tokenEnd(int at, Set<Integer> edges) {
@@ -548,8 +601,7 @@ final class SentenceParser {
                                 .toList()),
                 Understood.Opposite.NONE,
                 price,
-                specs,
-                phrase(pieces, tokens, negated.all()));
+                specs);
     }
 
     /**
@@ -780,32 +832,8 @@ final class SentenceParser {
                 .toList();
     }
 
-    /** 색과 뺄 말만으로 된 낱말을 빼고 손님이 띄어 쓴 대로 잇는다. */
-    private static String phrase(List<Piece> pieces, String[] tokens, Set<Integer> negated) {
-        List<String> left = new ArrayList<>();
-        int start = 0;
-        for (String token : tokens) {
-            int from = start;
-            int to = start + token.length();
-            start = to;
-            boolean dropped = false;
-            boolean useful = false;
-            for (int i = 0; i < pieces.size(); i++) {
-                Piece piece = pieces.get(i);
-                if (piece.start() >= to || piece.end() <= from) {
-                    continue;
-                }
-                if (negated.contains(i) || piece.negation() || piece.has(Meaning.COLOR)) {
-                    dropped = true;
-                } else {
-                    useful |= piece.unknown() || !piece.words().isEmpty();
-                }
-            }
-            if (useful || !dropped) {
-                left.add(token);
-            }
-        }
-        return String.join(" ", left);
+    private static boolean isKind(Word word) {
+        return word.meaning() == Meaning.KIND;
     }
 
     private static boolean isFood(Word kind) {
