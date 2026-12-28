@@ -26,7 +26,7 @@ class TagSuggestionService {
     private static final Set<String> NAME_ONLY = Set.of("아이용", "강아지용", "고양이용");
 
     /** 인증을 받지 않고 쓰면 처벌받는 말. 많이 달았어도 버튼으로 권하지 않는다. 글에 적혀 있으면 근거와 함께 권한다. */
-    private static final Set<String> CERTIFIED = Set.of("유기농");
+    private static final Set<String> CERTIFIED = Set.of("유기농", "무농약", "친환경");
 
     private final Map<String, List<String>> startersByKind = readStarters();
     private final SearchVocabulary vocabulary;

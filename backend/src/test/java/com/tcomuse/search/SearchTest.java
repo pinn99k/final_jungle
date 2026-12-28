@@ -420,8 +420,8 @@ class SearchTest {
         fixtures.searchable("부츠", null, 1_000, 1, "엄마");
         assertThat(search("효도 부츠").path("match").asText()).isEqualTo("EXACT");
 
-        fixtures.searchable("밀폐용기", null, 1_000, 1, "친환경");
-        for (String sentence : List.of("친환경 밀폐용기", "유기농 밀폐용기")) {
+        fixtures.searchable("밀폐용기", null, 1_000, 1, "다이어트");
+        for (String sentence : List.of("다이어트 밀폐용기", "저칼로리 밀폐용기")) {
             assertThat(search(sentence).path("match").asText()).as(sentence).isEqualTo("EXACT");
         }
     }
@@ -499,8 +499,8 @@ class SearchTest {
         assertThat(moist.path("match").asText()).isEqualTo("SIMILAR");
         assertThat(moist.path("live").isNull()).isTrue();
 
-        named(fixtures.searchable("수건", null, 1_000, 1), "친환경 수건");
-        assertThat(search("유기농 수건").path("match").asText()).isEqualTo("SIMILAR");
+        named(fixtures.searchable("수건", null, 1_000, 1), "다이어트 수건");
+        assertThat(search("저칼로리 수건").path("match").asText()).isEqualTo("SIMILAR");
 
         // 태그의 이름을 그대로 적었으면 분야와 상관없이 맞다.
         named(snack, "수분 가득 과자");
