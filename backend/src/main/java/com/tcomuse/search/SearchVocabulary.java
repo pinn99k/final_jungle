@@ -3,7 +3,10 @@ package com.tcomuse.search;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.search.Word.Meaning;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +21,18 @@ public class SearchVocabulary {
 
     /** 이만큼의 기업이 같은 태그를 쓰면 사전에 올린다. 한 기업이 지어낸 말로 남의 검색을 바꾸지 못하게 한다. */
     private static final int COMPANIES_TO_LEARN = 3;
+
+    private static final Set<String> MATERIALS = Set.of("가죽", "면", "울");
+
+    /** 상품 이름에서는 다른 뜻일 때가 많다. "아이 세럼"은 눈가에 바르는 것이고 "할머니 만두"는 상표다(docs/adr.md #235). */
+    private static final Set<String> AMBIGUOUS_IN_NAME =
+            Set.of("아이", "엄마", "아빠", "어머니", "아버지", "할머니", "할아버지");
+
+    /** 손님의 문장에서 나눠 읽으려고 꺼 둔 말. 상품 이름에 있으면 그 태그가 맞다(docs/adr.md #228). */
+    private static final String SPLIT_IN_SENTENCE = "부모님선물";
+
+    /** 침대, 샴푸처럼 다른 분야의 종류에도 이 분야의 상품이 많다. 이름의 "강아지"를 종류와 상관없이 믿는다(docs/adr.md #235). */
+    private static final String PETS = "반려동물";
 
     private static final int LONGEST_TAG = 20;
 
@@ -202,6 +217,44 @@ public class SearchVocabulary {
                 .param("kinds", kinds)
                 .query(String.class)
                 .list();
+    }
+
+    /**
+     * 태그마다, 상품 이름에 있으면 그 태그를 단 것으로 볼 말들. '휴대용'의 "휴대용", "포터블"이다.
+     *
+     * <p>소재는 뺀다. 이름에 "가죽"이 있어도 "인조 가죽"이거나 "가죽 느낌"일 때가 많다. 분야가 있는 태그는 그 분야의 종류를 찾을 때만 뜻이 같은 말까지 믿는다.
+     * "건조한"은 화장품에서는 '수분'이지만 "건조한 딸기"는 아니다. 반려동물만 종류를 가리지 않는다.
+     *
+     * @param kinds 찾는 종류
+     */
+    Map<String, List<String>> tagWords(Collection<String> tags, Collection<Long> kinds) {
+        Set<String> asked = new HashSet<>(tags);
+        asked.removeAll(MATERIALS);
+        if (asked.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, List<String>> words = new HashMap<>();
+        jdbc.sql(
+                        """
+                        SELECT word, meaning, kind_id, value, domain FROM search_words
+                        WHERE meaning = 'TAG' AND value IN (:tags) AND word NOT IN (:ambiguous)
+                          AND (enabled OR word = :split)
+                          AND (word = value OR domain IS NULL OR domain = :pets
+                               OR domain IN (SELECT k.domain FROM product_kinds k
+                                             WHERE k.id = ANY (ARRAY[:kinds]::bigint[])))
+                        ORDER BY word = value DESC, length(word) DESC, word
+                        """)
+                .param("tags", asked)
+                .param("ambiguous", AMBIGUOUS_IN_NAME)
+                .param("split", SPLIT_IN_SENTENCE)
+                .param("pets", PETS)
+                .param("kinds", kinds)
+                .query(Word.class)
+                .list()
+                .forEach(word ->
+                        words.computeIfAbsent(word.value(), tag -> new ArrayList<>())
+                                .add(word.word()));
+        return words;
     }
 
     /** 사전에는 없지만 어떤 상품의 이름이나 태그에 그대로 있는 말만 남긴다. 사전에서 끈 말은 뺀다. */

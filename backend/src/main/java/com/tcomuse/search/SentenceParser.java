@@ -353,7 +353,6 @@ final class SentenceParser {
         }
         negated.absent().forEach(i -> notNarrow.add(pieces.get(i).text()));
         colors.removeAll(notColors);
-        tags.removeAll(notTags);
         List<Word> kinds = head < 0 ? List.of() : pieces.get(head).kinds();
         Set<Long> kindIds =
                 kinds.stream()
@@ -371,6 +370,7 @@ final class SentenceParser {
                 head < 0 ? List.of() : asWritten(pieces.get(head), tokens),
                 List.copyOf(colors),
                 List.copyOf(tags),
+                Map.of(),
                 fronts.stream()
                         .map(front -> new Understood.Front(List.of(front), List.of()))
                         .toList(),

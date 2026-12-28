@@ -29,10 +29,10 @@ final class Reason {
         StringBuilder reason =
                 new StringBuilder(String.join(" ", words))
                         .append(endsWithVowel(kind) ? "예요." : "이에요.");
-        if (product.kind() == null && !wanted.kindWords().isEmpty()) {
-            String word = String.join(" ", wanted.kindWords());
-            reason.append(" 이름에 '").append(word).append(endsWithVowel(word) ? "'가" : "'이");
-            reason.append(" 있어요.");
+        List<String> inName = wordsInName(product, wanted);
+        if (!inName.isEmpty()) {
+            reason.append(" 이름에 '").append(String.join("', '", inName));
+            reason.append(endsWithVowel(inName.getLast()) ? "'가" : "'이").append(" 있어요.");
         }
         List<String> named = new ArrayList<>(wanted.names());
         if (product.front()) {
@@ -45,6 +45,20 @@ final class Reason {
             reason.append(" 가격도 맞아요.");
         }
         return reason.toString();
+    }
+
+    /** 등록하지 않아 이름에서 찾은 것. */
+    private static List<String> wordsInName(Hit product, Understood wanted) {
+        List<String> words = new ArrayList<>();
+        if (product.kind() == null && !wanted.kindWords().isEmpty()) {
+            words.add(String.join(" ", wanted.kindWords()));
+        }
+        wanted.tags().stream()
+                .filter(tag -> !product.tags().contains(tag))
+                .flatMap(tag -> wanted.inName(tag, product).stream())
+                .filter(word -> !words.contains(word))
+                .forEach(words::add);
+        return words;
     }
 
     // 한글은 받침이 없는 글자가 28개마다 하나씩 온다.

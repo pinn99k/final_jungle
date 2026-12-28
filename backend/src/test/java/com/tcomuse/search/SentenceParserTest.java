@@ -95,7 +95,7 @@ class SentenceParserTest {
 
         Understood shoes = read("운동용 말고 평소에 신을 운동화");
         assertThat(shoes.not().tags()).containsExactly("운동용");
-        assertThat(shoes.tags()).containsExactly("평소용");
+        assertThat(shoes.tags()).containsExactly("데일리");
 
         Understood shirt = read("흰색 아니고 검은색 셔츠");
         assertThat(shirt.colors()).containsExactly("검은색");
