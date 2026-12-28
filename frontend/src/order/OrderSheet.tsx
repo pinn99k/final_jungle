@@ -177,7 +177,8 @@ export function OrderSheet({
             )}
             <ProductFacts
               product={product}
-              className="content-start gap-x-3 gap-y-2 text-body-14 max-md:col-span-2"
+              // 고르는 칸이 오른쪽을 채우면 사진 아래의 좁은 자리로 밀린다.
+              className={`content-start gap-x-3 gap-y-2 text-body-14 ${product.options.length > 1 ? "col-span-2" : "max-md:col-span-2"}`}
             />
           </div>
         </section>
