@@ -457,7 +457,7 @@ class ProductUploadTest {
     }
 
     @Test
-    @DisplayName("T-78-1 색과 크기의 조합마다 재고를 따로 저장하고, 손님이 찾는 색을 옵션에서 모은다")
+    @DisplayName("T-281-1 색과 크기의 조합마다 재고를 따로 저장하고, 손님이 찾는 색을 옵션에서 모은다")
     void savesOptions() {
         Answer answer =
                 uploadPadding(
@@ -488,7 +488,7 @@ class ProductUploadTest {
     }
 
     @Test
-    @DisplayName("T-78-2 고를 수 없는 조합이 생기는 옵션은 받지 않는다")
+    @DisplayName("T-281-2 고를 수 없는 조합이 생기는 옵션은 받지 않는다")
     void rejectsWrongOptions() {
         assertRejected(uploadPadding(List.of(option(null, "M", 1))), "색을 꼭 고르는 종류");
         assertRejected(
