@@ -283,7 +283,7 @@ class ProductSearchQuery {
         Conditions(Understood wanted, AnswerWords answerWords) {
             this.answerWords = answerWords;
             anyTag = wanted.tags().isEmpty() ? "TRUE" : tagged("tags", wanted.tags(), wanted);
-            narrow = narrow("narrow", wanted.narrow());
+            narrow = narrow("narrow", wanted.narrow(), wanted);
             List<String> filters = filters(wanted);
             if (wanted.kinds().isEmpty()) {
                 filters.add(anyTag);
@@ -305,7 +305,7 @@ class ProductSearchQuery {
             if (!oppositeNarrow.isEmpty()) {
                 opposites.put(
                         oppositeNarrow.getFirst(),
-                        narrow("oppositeNarrow", oppositeNarrow) + " AND NOT " + narrow);
+                        narrow("oppositeNarrow", oppositeNarrow, wanted) + " AND NOT " + narrow);
             }
             for (int i = 0; i < wanted.tags().size(); i++) {
                 String opposite = wanted.opposite().tags().get(wanted.tags().get(i));
@@ -422,7 +422,7 @@ class ProductSearchQuery {
                 params.put("notKinds", wanted.not().kinds());
             }
             if (!wanted.not().narrow().isEmpty()) {
-                filters.add("NOT " + narrow("notNarrow", wanted.not().narrow()));
+                filters.add(notNarrow(wanted));
             }
             if (wanted.price().min() != null) {
                 filters.add("p.price >= :minPrice");
@@ -545,7 +545,14 @@ class ProductSearchQuery {
          *
          * <p>"롱 코트"처럼 띄운 말은 "롱 울 코트"를 찾으려는 것이다. 코트인지는 종류로 이미 알아 앞의 낱말만 본다.
          */
-        private String narrow(String name, List<String> words) {
+        private String narrow(String name, List<String> words, Understood wanted) {
+            List<String> any = written(name, words);
+            any.addAll(confirmed(name, words, wanted));
+            return any.isEmpty() ? "TRUE" : "(" + String.join(" OR ", any) + ")";
+        }
+
+        /** 이름이나 태그에 그 말이 있다. */
+        private List<String> written(String name, List<String> words) {
             List<String> any = new ArrayList<>();
             for (int i = 0; i < words.size(); i++) {
                 String param = name + i;
@@ -565,11 +572,39 @@ class ProductSearchQuery {
                                 .formatted(param));
                 params.put(param, words.get(i));
             }
+            return any;
+        }
+
+        /** 그 말에 맞는 답을 했거나, 그 말을 대신하는 태그에 맞다. 그 종류의 상품에서만 옳다. */
+        private List<String> confirmed(String name, List<String> words, Understood wanted) {
+            List<String> any = new ArrayList<>();
             List<String> fits = answerWords.answersOf(words);
             if (!fits.isEmpty()) {
                 any.add(answers(name, fits));
             }
-            return any.isEmpty() ? "TRUE" : "(" + String.join(" OR ", any) + ")";
+            List<String> tags = answerWords.tagsOf(words);
+            if (!tags.isEmpty()) {
+                any.add(tagged(name + "Tag", tags, wanted));
+            }
+            return any;
+        }
+
+        /** "롱패딩 말고 코트"에서 기장이 길다고 답한 코트까지 빼지 않게, 답은 그 말의 종류에서만 본다. */
+        private String notNarrow(Understood wanted) {
+            List<String> words = wanted.not().narrow();
+            List<String> any = written("notNarrow", words);
+            List<String> confirmed = confirmed("notNarrow", words, wanted);
+            if (!confirmed.isEmpty()) {
+                params.put("notNarrowWords", words);
+                any.add(
+                        """
+                        (p.kind_id IN (SELECT kind_id FROM search_words
+                                       WHERE meaning = 'KIND' AND word IN (:notNarrowWords))
+                         AND (%s))\
+                        """
+                                .formatted(String.join(" OR ", confirmed)));
+            }
+            return "NOT (" + String.join(" OR ", any) + ")";
         }
 
         /**

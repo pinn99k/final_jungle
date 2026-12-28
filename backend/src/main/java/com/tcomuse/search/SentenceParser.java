@@ -43,6 +43,9 @@ final class SentenceParser {
                     "거 것 인데 이고 찾는데 찾아요 찾아줘 찾아주세요 찾습니다 찾고있어요 추천 추천해 추천해줘 추천해주세요 추천좀 보여줘 보여주세요"
                             + " 알려줘 알려주세요 주세요 해주세요 사고싶어 사고싶어요 구해요 구합니다 원해요 필요해 필요해요 제품 상품 물건");
 
+    /** 앞말과 찾는 종류를 잇는 말. "전자레인지용 그릇", "전자레인지 되는 그릇" */
+    private static final Set<String> LINKS = words("용 되는 가능한");
+
     /** 찾는 데 쓰지 않는 말. 한 글자는 알아들은 말 바로 뒤에서만 버린다. */
     private static final Set<String> FILLERS =
             words(
@@ -52,7 +55,7 @@ final class SentenceParser {
                             + " 좋은 좋을 좋고 괜찮은 예쁜 이쁜 예쁘고 멋진 멋있는 단정한 단정해 깔끔한 세련된 보이는 어울리는"
                             + " 입을 입는 입고 입기 입을만한 신을 신는 신고 신기 들고 들기 멜 메는 덮을 덮는 덮고 바를 바르는 쓸 쓰는"
                             + " 쓰기 앉을 앉는 먹을 먹는 마실 마시는 담을 담아 담는 걸칠 껴입을 끼는 낄 볼때 할만한 만한 갈때 올때"
-                            + " 수있는 수있게 있는 있게 있을까 있을까요 있나요 있어요 있어 있나 없나요 살수있는 가서 가기 갈만한 다닐 다니는"
+                            + " 수있는 수있게 되는 되고 가능한 있는 있게 있을까 있을까요 있나요 있어요 있어 있나 없나요 살수있는 가서 가기 갈만한 다닐 다니는"
                             + " 찾아요 찾아줘 찾아주세요 찾습니다 찾는데 찾고있어요 추천 추천해 추천해줘 추천해주세요 추천좀 보여줘 보여주세요 사이즈"
                             + " 알려줘 알려주세요 주세요 해주세요 사고싶어 사고싶어요 살만한 살래 살까 사려고 사줘 구해요 구합니다 원해요 필요해"
                             + " 필요해요 하나 제품 상품 물건 종류 스타일 느낌 느낌의 같은 같이 정도 정도의 짜리 쯤 안에 위에 밖에 속에 요즘"
@@ -406,7 +409,7 @@ final class SentenceParser {
      */
     private record Target(int head, Set<Integer> wider, Set<Integer> fronts) {}
 
-    /** 우리말은 찾는 것이 맨 뒤에 온다. "니트 원피스"는 원피스다. 앞에 붙은 종류는 색과 태그, "용"만 건너뛰며 찾는다. */
+    /** 우리말은 찾는 것이 맨 뒤에 온다. "니트 원피스"는 원피스다. 앞에 붙은 종류는 색과 태그, 잇는 말만 건너뛰며 찾는다. */
     private static Target target(List<Piece> pieces, Set<Integer> commas, Set<Integer> except) {
         int head = lastKind(pieces, except);
         Set<Integer> wider = new HashSet<>();
@@ -417,7 +420,7 @@ final class SentenceParser {
                 // "니트, 가디건"의 니트는 가디건을 꾸미지 않는다.
                 break;
             }
-            if (piece.isModifier() || piece.text().equals("용")) {
+            if (piece.isModifier() || LINKS.contains(piece.text())) {
                 continue;
             }
             if (!piece.has(Meaning.KIND)) {

@@ -242,6 +242,13 @@ record Understood(
                 .toList();
     }
 
+    /** 종류의 일부를 가리키는 말 모두. 빼 달라는 것과 반대인 것도 든다. */
+    List<String> allNarrow() {
+        return Stream.of(narrow, not.narrow(), opposite.narrow())
+                .flatMap(Collection::stream)
+                .toList();
+    }
+
     TagWords wordsOf(String tag) {
         return tagWords.getOrDefault(tag, TagWords.only(tag));
     }
@@ -332,6 +339,28 @@ record Understood(
                 ignored,
                 not,
                 opposite,
+                Price.ANY,
+                Specs.NONE,
+                phrase);
+    }
+
+    /** 종류 대신 이름이나 태그에 이 말이 있는 상품만 찾는다. 빼 달라고 한 것은 계속 뺀다. */
+    Understood onlyName(String name) {
+        return new Understood(
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                tagWords,
+                List.of(),
+                List.of(),
+                List.of(name),
+                unknown,
+                List.of(),
+                not,
+                Opposite.NONE,
                 Price.ANY,
                 Specs.NONE,
                 phrase);

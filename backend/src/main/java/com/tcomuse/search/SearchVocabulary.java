@@ -374,6 +374,16 @@ public class SearchVocabulary {
                 .list();
     }
 
+    List<String> kindNames(Collection<Long> kinds) {
+        if (kinds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT name FROM product_kinds WHERE id IN (:kinds) ORDER BY id")
+                .param("kinds", kinds)
+                .query(String.class)
+                .list();
+    }
+
     /** 이 종류의 상품이 하나라도 이 크기로 나눠 파는지. */
     boolean hasSize(Collection<Long> kinds, Collection<String> sizes) {
         return jdbc.sql(

@@ -61,6 +61,23 @@ class AnswerWordsTest {
     }
 
     @Test
+    @DisplayName("T-277-1 종류의 일부를 대신하는 태그는 사전의 이름이다")
+    void usesTagsOfVocabulary() {
+        for (AnswerWords.Entry entry : answers.entries()) {
+            if (entry.tag() != null) {
+                assertThat(vocabulary.find(Set.of(entry.word())))
+                        .as(entry.word())
+                        .allMatch(word ->
+                                word.meaning() == Word.Meaning.KIND
+                                        && entry.word().equals(word.value()));
+                assertThat(vocabulary.canonicalTags(List.of(entry.tag())))
+                        .containsExactly(entry.tag());
+                assertThat(vocabulary.tagNames()).contains(entry.tag());
+            }
+        }
+    }
+
+    @Test
     @DisplayName("T-277-5 반대인 말도 사전이나 이 파일에 있다")
     void knowsOpposites() {
         Set<String> said = new HashSet<>();

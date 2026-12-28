@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.core.io.ClassPathResource;
@@ -27,10 +28,15 @@ class AnswerWords {
     /**
      * @param say 손님이 쓰는 말. 사전에 이미 있는 말이면 비어 있다
      * @param answers 질문의 이름마다, 맞는 답
+     * @param tag 종류의 일부를 가리키는 말일 때, 그 종류의 상품이 이 태그에 맞으면 그것이다. 없으면 {@code null}이다
      * @param opposite 이 말과 반대인 말. 없으면 {@code null}이다
      */
     record Entry(
-            String word, List<String> say, Map<String, List<String>> answers, String opposite) {
+            String word,
+            List<String> say,
+            Map<String, List<String>> answers,
+            String tag,
+            String opposite) {
 
         Entry {
             say = say == null ? List.of() : say;
@@ -49,12 +55,16 @@ class AnswerWords {
 
     private final List<Entry> entries;
     private final Map<String, List<String>> answers = new LinkedHashMap<>();
+    private final Map<String, String> tags = new HashMap<>();
     private final Map<String, String> opposites = new HashMap<>();
 
     AnswerWords(ObjectMapper json) {
         entries = List.of(json.convertValue(read(), Entry[].class));
         for (Entry entry : entries) {
             answers.put(entry.word(), entry.asJson(json));
+            if (entry.tag() != null) {
+                tags.put(entry.word(), entry.tag());
+            }
             if (entry.opposite() != null) {
                 opposites.put(entry.word(), entry.opposite());
                 opposites.put(entry.opposite(), entry.word());
@@ -89,6 +99,11 @@ class AnswerWords {
         return words.stream()
                 .flatMap(word -> answers.getOrDefault(word, List.of()).stream())
                 .toList();
+    }
+
+    /** 종류의 일부를 가리키는 이 말들을 대신하는 태그. */
+    List<String> tagsOf(Collection<String> words) {
+        return words.stream().map(tags::get).filter(Objects::nonNull).distinct().toList();
     }
 
     Optional<String> oppositeOf(String word) {

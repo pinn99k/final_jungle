@@ -88,6 +88,63 @@ class DetailSearchTest {
     }
 
     @Test
+    @DisplayName("T-277-1 강아지용이라고 답한 반려동물옷은 이름에 없어도 강아지옷이다")
+    void readsNarrowKindFromTag() {
+        Product dog = answered(product("반려동물옷"), "{\"petKind\": \"강아지\"}");
+        Product cat = answered(product("반려동물옷"), "{\"petKind\": \"고양이\"}");
+        Product tagged = tagged(product("반려동물옷"), "애견");
+        List<Product> mine = List.of(dog, cat, tagged);
+
+        JsonNode found = search("강아지 옷");
+
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(found.path("missing").isNull()).isTrue();
+        assertThat(told(found, mine, "id")).containsExactly("" + tagged.id(), "" + dog.id());
+        assertThat(told(found, mine, "reason")).containsOnly("강아지옷이에요.");
+        assertThat(told(search("고양이 옷"), mine, "id")).containsExactly("" + cat.id());
+
+        Product food = answered(product("사료"), "{\"petKind\": \"강아지\"}");
+        assertThat(ids(search("강아지옷 말고 사료"))).as("옷이 아닌 강아지용은 남긴다").contains(food.id());
+        assertThat(told(search("강아지옷 말고 반려동물옷"), mine, "id")).containsExactly("" + cat.id());
+    }
+
+    @Test
+    @DisplayName("T-277-1 어디에 쓸 수 있는지 답한 그릇과 냄비를 '되는'을 붙여 찾는다")
+    void findsWhereItWorks() {
+        Product works = answered(product("냄비"), "{\"induction\": \"쓸 수 있어요\"}");
+        Product fails = answered(product("냄비"), "{\"induction\": \"쓸 수 없어요\"}");
+        Product bowl = answered(product("그릇"), "{\"microwave\": \"쓸 수 있어요\"}");
+        Product other = answered(product("그릇"), "{\"microwave\": \"쓸 수 없어요\"}");
+
+        JsonNode pots = search("인덕션 되는 냄비");
+        JsonNode bowls = search("전자레인지 되는 그릇");
+
+        assertThat(pots.path("ignored").isNull()).isTrue();
+        assertThat(ids(pots)).containsExactly(works.id(), fails.id());
+        assertThat(similar(pots)).containsExactly(false, true);
+        assertThat(pots.at("/products/0/reason").asText()).isEqualTo("인덕션용 냄비예요.");
+        assertThat(bowls.path("ignored").isNull()).isTrue();
+        assertThat(ids(bowls)).containsExactly(bowl.id(), other.id());
+        assertThat(similar(bowls)).containsExactly(false, true);
+    }
+
+    @Test
+    @DisplayName("T-277-5 그 종류의 상품이 하나도 없으면 이름에 그 말이 있는 다른 종류를 비슷한 것으로 준다")
+    void fallsBackToName() {
+        Product toy = named(product("장난감"), "토스터 모양 장난감");
+        fixtures.liveBroadcast(Instant.now(), toy);
+
+        for (String sentence : List.of("토스터", "뽕짝 토스터", "5천원 이하 빨간 토스터")) {
+            JsonNode found = search(sentence);
+            assertThat(found.path("match").asText()).as(sentence).isEqualTo("SIMILAR");
+            assertThat(ids(found)).as(sentence).containsExactly(toy.id());
+            assertThat(found.path("live").isNull()).as(sentence).isTrue();
+            assertThat(found.at("/products/0/reason").asText())
+                    .isEqualTo("찾는 것과 비슷한 장난감이에요. '토스터'도 맞아요.");
+        }
+    }
+
+    @Test
     @DisplayName("T-277-5 롱코트가 없으면 없다고 알리고, 길이를 안 적은 코트 다음에 숏코트를 둔다. 방송은 틀지 않는다")
     void putsOppositeLast() {
         // 코트는 다른 시험도 만들어, 여기서 만든 것끼리의 순서만 본다.
@@ -125,6 +182,12 @@ class DetailSearchTest {
                 .as("'롱'과 '코트'가 떨어진 이름")
                 .containsExactly(apart.id(), longer.id());
         assertThat(ids(search("롱코트 말고 코트"))).contains(shortApart.id()).doesNotContain(apart.id());
+
+        Product longPadding = answered(product("패딩"), "{\"length\": \"길어요\"}");
+        assertThat(ids(search("롱패딩 말고 코트")))
+                .as("길다고 답한 코트는 롱패딩이 아니다")
+                .contains(longer.id())
+                .doesNotContain(longPadding.id());
 
         Product ankle = named(product("부츠"), "가죽 앵클부츠");
         product("부츠");
