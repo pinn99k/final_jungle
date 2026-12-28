@@ -1,5 +1,6 @@
 package com.tcomuse.order;
 
+import com.tcomuse.product.ProductOption;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
@@ -25,7 +26,8 @@ class OrderStore {
 
     record ShownStock(long broadcastId, long optionId, int stock) {}
 
-    record OptionPrice(long optionId, long productId, String productName, int price) {}
+    record OptionPrice(
+            long optionId, long productId, String productName, String optionName, int price) {}
 
     Optional<SavedOrder> find(long buyerId, UUID requestId) {
         return jdbc.sql(
@@ -49,10 +51,12 @@ class OrderStore {
     List<OptionPrice> prices(Set<Long> optionIds) {
         return jdbc.sql(
                         """
-                        SELECT o.id AS option_id, p.id AS product_id, p.name AS product_name, p.price
+                        SELECT o.id AS option_id, p.id AS product_id, p.name AS product_name,
+                               %s AS option_name, p.price
                         FROM product_options o JOIN products p ON p.id = o.product_id
                         WHERE o.id IN (:optionIds)
-                        """)
+                        """
+                                .formatted(ProductOption.NAME))
                 .param("optionIds", optionIds)
                 .query(OptionPrice.class)
                 .list();
@@ -106,12 +110,13 @@ class OrderStore {
         jdbc.sql(
                         """
                         INSERT INTO order_items
-                            (order_id, option_id, product_name, unit_price, quantity)
-                        VALUES (:orderId, :optionId, :productName, :unitPrice, :quantity)
+                            (order_id, option_id, product_name, option_name, unit_price, quantity)
+                        VALUES (:orderId, :optionId, :productName, :optionName, :unitPrice, :quantity)
                         """)
                 .param("orderId", orderId)
                 .param("optionId", option.optionId())
                 .param("productName", option.productName())
+                .param("optionName", option.optionName(), Types.VARCHAR)
                 .param("unitPrice", option.price())
                 .param("quantity", quantity)
                 .update();

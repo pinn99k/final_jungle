@@ -84,6 +84,9 @@ export type ProductOption = {
   stock: number;
 };
 
+/** 손님이 고르는 조합 하나. */
+export type OptionOnSale = ProductOption & { id: number };
+
 /** 상품을 올릴 때 묻는 것 하나. */
 export type ProductQuestion = {
   key: string;

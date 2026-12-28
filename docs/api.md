@@ -191,7 +191,7 @@
 - `playbackUrl`은 IVS 플레이어로 틀 주소다. 방송 중이 아니거나 영상 없이 켠 방송이면 `null`이다
 - `current`는 마지막으로 소개한 상품이고, 아직 없으면 `null`이다. `endedMs`가 `null`이면 지금 소개하는 중이고, 숫자이면 다음 상품으로 넘기지 않고 설명을 끝낸 방송 시각이다
 - `recorded`는 이 서버가 방송을 녹화하는지, `introduced`는 한 번이라도 소개한 상품인지다. 둘 다 참일 때 '설명 장면 보기'를 보인다
-- 색과 크기로 나누지 않은 상품은 `options`가 하나이고 `color`와 `size`가 `null`이다. 화면은 하나뿐이면 고르는 칸을 보이지 않는다
+- 색과 크기로 나누지 않은 상품은 `options`가 하나이고 `color`와 `size`가 `null`이다. 화면은 하나뿐이면 고르는 칸을 보이지 않고, 둘부터는 하나를 골라야 주문을 보낸다. 재고가 0인 조합은 고를 수 없다
 - 실패: 404 `NOT_FOUND`
 
 ### POST /api/broadcasts/{id}/entries : 시청 구간 남기기 (R-001, R-601) · 됨
@@ -433,13 +433,13 @@
   "orders": [
     {"id": 31, "orderedAt": "2026-12-27T11:05:02Z", "totalAmount": 90000,
      "broadcast": {"id": 1, "title": "겨울 방송", "hostNickname": "수아"},
-     "items": [{"productId": 2, "name": "패딩", "imageUrl": "...", "unitPrice": 90000, "quantity": 1}]}
+     "items": [{"productId": 2, "name": "패딩", "optionName": "아이보리 / M", "imageUrl": "...", "unitPrice": 90000, "quantity": 1}]}
   ],
   "nextBefore": null
 }
 ```
 - 최근 주문부터 30개씩 온다. 더 없으면 `nextBefore`가 `null`이고, 산 것이 없으면 `orders`가 빈 목록이다
-- `name`과 `unitPrice`는 살 때의 것이라 상품이 바뀌어도 그대로다. `imageUrl`은 지금 상품의 사진이다
+- `name`, `optionName`, `unitPrice`는 살 때의 것이라 상품이 바뀌어도 그대로다. `optionName`은 산 색과 크기이고, 나누지 않고 파는 상품이거나 이 칸이 생기기 전의 주문이면 `null`이다. `imageUrl`은 지금 상품의 사진이다
 - 방송과 상관없이 산 주문은 `broadcast`가 `null`이다
 - 실패: 400 `before`가 숫자가 아닐 때, 401, 403 소비자가 아닐 때
 
