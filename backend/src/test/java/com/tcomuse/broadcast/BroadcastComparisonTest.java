@@ -95,17 +95,17 @@ class BroadcastComparisonTest {
     }
 
     @Test
-    @DisplayName("T-285-2 기업과 진행자가 겹쳐도 자기 종료 방송만 비교하고 운영자는 모두 본다")
+    @DisplayName("T-285-2 기업은 직접 진행하거나 맡긴 종료 방송만, 쇼호스트는 맡아 소개한 상품만 본다")
     void scopesBothTables() {
         long company = fixtures.member(Role.COMPANY);
         long other = fixtures.member(Role.COMPANY);
         long host = fixtures.member(Role.SHOWHOST);
         Product a = fixtures.product(company, 1000, 1);
         Product b = fixtures.product(other, 1000, 1);
-        end(live(company, host, a));
-        end(live(company, company, a));
-        end(live(other, host, b));
-        live(company, host, a);
+        end(introduce(company, host, a));
+        end(introduce(company, company, a));
+        end(introduce(other, host, b));
+        introduce(company, host, a);
         fixtures.scheduledBroadcast(company, host, Instant.now());
 
         JsonNode mine = compare(company);
@@ -113,29 +113,101 @@ class BroadcastComparisonTest {
                 .hasSize(2)
                 .allMatch(h -> h.path("broadcastCount").asInt() == 1);
         assertThat(mine.path("hosts")).anyMatch(h -> h.path("selfHosted").asBoolean());
+        assertThat(mine.path("hosts"))
+                .anyMatch(h -> h.path("name").asText().equals(Fixtures.nicknameOf(host)));
+        assertThat(mine.path("hosts"))
+                .allMatch(h ->
+                        h.path("averageVisitors").isNull()
+                                && h.path("recordedCount").asInt(-1) == 0);
         assertThat(mine.path("products")).hasSize(1);
         assertThat(mine.at("/products/0/productId").asLong()).isEqualTo(a.id());
         assertThat(mine.at("/products/0/broadcastCount").asInt()).isEqualTo(2);
         assertThat(mine.at("/products/0/averageOrders").asDouble(-1)).isZero();
 
         JsonNode assigned = compare(host);
-        assertThat(assigned.path("hosts")).hasSize(1);
-        assertThat(assigned.at("/hosts/0/name").asText()).isEqualTo(Fixtures.nicknameOf(host));
-        assertThat(assigned.at("/hosts/0/broadcastCount").asInt()).isEqualTo(2);
-        assertThat(assigned.at("/hosts/0/averageVisitors").isNull()).isTrue();
-        assertThat(assigned.at("/hosts/0/recordedCount").asInt(-1)).isZero();
+        assertThat(assigned.path("hosts").isArray()).isTrue();
+        assertThat(assigned.path("hosts")).isEmpty();
         assertThat(assigned.path("products"))
                 .hasSize(2)
-                .allMatch(p -> p.path("broadcastCount").asInt() == 1);
-
-        JsonNode all = compare(fixtures.member(Role.ADMIN));
-        assertThat(all.path("hosts"))
-                .anyMatch(h ->
-                        h.path("name").asText().equals(Fixtures.nicknameOf(host))
-                                && h.path("broadcastCount").asInt() == 2);
-        assertThat(all.path("products"))
+                .allMatch(p -> p.path("broadcastCount").asInt() == 1)
                 .extracting(p -> p.path("productId").asLong())
-                .contains(a.id(), b.id());
+                .containsExactlyInAnyOrder(a.id(), b.id());
+    }
+
+    @Test
+    @DisplayName("T-293-1 운영자는 같은 방송의 개별 리포트만 열고 성과 비교는 열 수 없다")
+    void adminCanOnlyReadIndividualReports() {
+        long company = fixtures.member(Role.COMPANY);
+        Broadcast broadcast = introduce(company, company, fixtures.product(company, 1000, 1));
+        end(broadcast);
+        Browser admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        assertThat(admin.get("/api/broadcasts/" + broadcast.getId() + "/report").status())
+                .isEqualTo(200);
+        assertThat(admin.get(PATH).status()).isEqualTo(403);
+    }
+
+    @Test
+    @DisplayName("T-293-2 쇼호스트는 소개한 방송만 한 번씩 세고 설명이 끝난 뒤의 주문도 합친다")
+    void showhostAveragesOnlyIntroducedProducts() {
+        long company = fixtures.member(Role.COMPANY);
+        long host = fixtures.member(Role.SHOWHOST);
+        Product knit = fixtures.product(company, 1000, 10);
+        Product coat = fixtures.product(company, 2500, 10);
+        Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
+        Broadcast first = live(company, host, knit, coat);
+        Instant start = first.getStartedAt();
+        events.productChanged(first, knit.id(), start);
+        events.productCleared(first, start.plusSeconds(5));
+        events.productChanged(first, knit.id(), start.plusSeconds(10));
+        events.productCleared(first, start.plusSeconds(15));
+        var items = List.of(item(knit.optionId(), 3, 1000), item(coat.optionId(), 1, 2500));
+        assertThat(
+                        buyer.order(
+                                        UUID.randomUUID(),
+                                        Map.of("broadcastId", first.getId(), "items", items))
+                                .status())
+                .isEqualTo(201);
+        end(first);
+        end(introduce(company, host, knit));
+
+        Broadcast registered = live(company, host, knit);
+        var order =
+                Map.of(
+                        "broadcastId",
+                        registered.getId(),
+                        "items",
+                        List.of(item(knit.optionId(), 3, 1000)));
+        assertThat(buyer.order(UUID.randomUUID(), order).status()).isEqualTo(201);
+        end(registered);
+
+        JsonNode products = compare(host).path("products");
+        assertThat(products).hasSize(1);
+        JsonNode row = products.get(0);
+        assertThat(row.path("productId").asLong()).isEqualTo(knit.id());
+        assertThat(row.path("broadcastCount").asInt()).isEqualTo(2);
+        assertThat(row.path("averageQuantity").asDouble()).isEqualTo(1.5);
+        assertThat(row.path("averageOrders").asDouble()).isEqualTo(0.5);
+        assertThat(row.path("averageSales").asLong()).isEqualTo(1500);
+
+        JsonNode all = compare(company).path("products");
+        assertThat(all).hasSize(2);
+        assertThat(all.at("/0/broadcastCount").asInt()).isEqualTo(3);
+        assertThat(all.at("/0/averageSales").asLong()).isEqualTo(2000);
+        assertThat(all.at("/1/averageSales").asLong()).isEqualTo(2500);
+    }
+
+    @Test
+    @DisplayName("T-293-2 등록만 한 상품을 다른 사람이 소개해도 본인에게는 빈 목록이다")
+    void noIntroductionsByThisHost() {
+        long company = fixtures.member(Role.COMPANY);
+        long host = fixtures.member(Role.SHOWHOST);
+        Product knit = fixtures.product(company, 1000, 1);
+        end(live(company, host, knit));
+        end(introduce(company, fixtures.member(Role.SHOWHOST), knit));
+
+        JsonNode data = compare(host);
+        assertThat(data.path("hosts")).isEmpty();
+        assertThat(data.path("products")).isEmpty();
     }
 
     @Test
@@ -148,6 +220,12 @@ class BroadcastComparisonTest {
         assertThat(empty.path("products")).isEmpty();
         assertThat(Browser.visit(port).get(PATH).status()).isEqualTo(401);
         assertThat(Browser.as(port, fixtures.member(Role.BUYER)).get(PATH).status()).isEqualTo(403);
+    }
+
+    private Broadcast introduce(long company, long host, Product product) {
+        Broadcast broadcast = live(company, host, product);
+        events.productChanged(broadcast, product.id(), broadcast.getStartedAt());
+        return broadcast;
     }
 
     private Broadcast live(long company, long host, Product... products) {

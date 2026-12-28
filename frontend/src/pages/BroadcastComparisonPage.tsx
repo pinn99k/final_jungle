@@ -137,51 +137,56 @@ function ComparisonTable({
 
 export function BroadcastComparisonPage() {
   const member = useMember();
-  const { data, error, isFetchedAfterMount, refetch } = useQuery(
-    broadcastComparisonQuery,
-  );
-  if (error?.code === "UNAUTHORIZED") {
+  const company = member?.role === "COMPANY";
+  const canCompare = company || member?.role === "SHOWHOST";
+  const { data, error, isFetchedAfterMount, refetch } = useQuery({
+    ...broadcastComparisonQuery,
+    enabled: canCompare,
+  });
+  if (member === undefined) return <Notice>불러오는 중</Notice>;
+  if (!member || error?.code === "UNAUTHORIZED") {
     return (
       <Notice action={<LoginLink />}>
         로그인해야 방송 성과를 비교할 수 있어요.
       </Notice>
     );
   }
-  if (error?.code === "FORBIDDEN") {
+  if (!canCompare || error?.code === "FORBIDDEN") {
     return <Notice>방송 성과를 비교할 권한이 없어요.</Notice>;
   }
   if (error)
     return <Notice onRetry={refetch}>방송 성과를 불러오지 못했어요.</Notice>;
   if (!isFetchedAfterMount || !data) return <Notice>불러오는 중</Notice>;
 
+  const empty = company ? data.hosts.length === 0 : data.products.length === 0;
   return (
     <>
-      <PageTitle
-        action={
-          member?.role === "ADMIN" ? (
-            <LinkButton to="/admin">운영으로</LinkButton>
-          ) : (
-            <LinkButton to="/studio">내 방송으로</LinkButton>
-          )
-        }
-      >
+      <PageTitle action={<LinkButton to="/studio">내 방송으로</LinkButton>}>
         방송 성과 비교
       </PageTitle>
-      {data.hosts.length === 0 ? (
-        <Notice>아직 비교할 종료 방송이 없어요.</Notice>
+      {empty ? (
+        <Notice>
+          {company
+            ? "아직 비교할 종료 방송이 없어요."
+            : "종료한 방송에 직접 소개한 상품 기록이 없어요."}
+        </Notice>
       ) : (
         <>
           <p className="mb-8 text-body-14 break-keep text-gray-500">
-            전체 기간의 종료 방송을 비교해요. 주문이 없던 방송도 평균에
-            포함해요.
+            {company
+              ? "전체 기간의 종료 방송을 비교해요."
+              : "전체 기간의 종료 방송 중 직접 소개한 기록이 있는 상품만 비교해요."}{" "}
+            주문이 없던 방송도 평균에 포함해요.
           </p>
           <div className="grid min-w-0 grid-cols-1 gap-10 md:gap-14">
-            <ComparisonTable
-              title="진행자별 성과"
-              nameLabel="진행자"
-              metricLabel="회당 누적 시청자"
-              rows={data.hosts}
-            />
+            {company && (
+              <ComparisonTable
+                title="진행자별 성과"
+                nameLabel="진행자"
+                metricLabel="회당 누적 시청자"
+                rows={data.hosts}
+              />
+            )}
             <ComparisonTable
               title="상품별 성과"
               nameLabel="상품명"
@@ -191,7 +196,9 @@ export function BroadcastComparisonPage() {
           </div>
           {data.products.length > 0 && (
             <p className="mt-3 text-caption-13 break-keep text-gray-500">
-              상품을 등록했다면 소개하지 않은 방송도 상품별 평균에 포함해요.
+              {company
+                ? "상품을 등록했다면 소개하지 않은 방송도 상품별 평균에 포함해요."
+                : "한 방송에서 여러 번 소개해도 1회로 세고, 그 방송의 해당 상품 주문을 모두 합산해요."}
             </p>
           )}
         </>
