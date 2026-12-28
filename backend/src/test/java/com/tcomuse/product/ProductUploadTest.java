@@ -376,6 +376,16 @@ class ProductUploadTest {
         assertThat(again.data()).isEqualTo(first.data());
         assertThat(company.get("/api/products/mine").data()).hasSize(1);
 
+        for (List<byte[]> others :
+                List.of(
+                        List.of(photo(5_001)),
+                        List.of(PHOTO, photo(9)),
+                        List.of(photo(9), PHOTO))) {
+            assertThat(upload(company, requestId, product, others).errorCode())
+                    .as("바꾼 사진 %d장", others.size())
+                    .isEqualTo("IDEMPOTENCY_KEY_REUSED");
+        }
+
         product.put("price", 80_000);
         Answer changed = upload(company, requestId, product, photos);
         assertThat(changed.status()).isEqualTo(409);

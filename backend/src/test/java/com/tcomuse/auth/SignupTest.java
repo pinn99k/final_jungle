@@ -133,12 +133,14 @@ class SignupTest {
                 new SignupService(
                         members,
                         new BCryptPasswordEncoder(4),
-                        new TestAccountProperties(List.of(admin)));
+                        new TestAccountProperties(List.of(admin)),
+                        mock(AttemptLimiter.class),
+                        30);
 
-        service.signup(new SignupRequest(email, PASSWORD, nickname));
+        service.signup(new SignupRequest(email, PASSWORD, nickname), "203.0.113.1");
 
         var reserved = new SignupRequest(reservedEmail, PASSWORD, reservedNickname);
-        assertThatThrownBy(() -> service.signup(reserved))
+        assertThatThrownBy(() -> service.signup(reserved, "203.0.113.1"))
                 .isInstanceOfSatisfying(
                         BusinessException.class, e -> assertThat(e.errorCode()).isEqualTo(code));
         // 처음의 한 번만 저장한다.

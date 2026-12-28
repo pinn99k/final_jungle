@@ -28,7 +28,13 @@ class BroadcastReportService {
             EndReason endReason,
             List<Entry> timeline) {}
 
-    record ProductResult(String name, Long introducedMs, long orderCount, long salesAmount) {}
+    record ProductResult(
+            String name,
+            Long introducedMs,
+            Long newVisitorCount,
+            long buyerCount,
+            long orderCount,
+            long salesAmount) {}
 
     record Entry(long offsetMs, String type, String productName, Integer amount) {}
 
@@ -87,15 +93,15 @@ class BroadcastReportService {
                 audience.averageWatchMs(),
                 duration,
                 chats,
-                products(id, duration),
+                products(id, duration, visitors > 0),
                 orders,
                 sales,
                 broadcast.getEndReason(),
                 timeline);
     }
 
-    private List<ProductResult> products(long id, long duration) {
-        // 상품 번호가 빈 설명 종료도 다음 경계다. 소개와 주문을 먼저 따로 합쳐 곱집계를 막는다.
+    private List<ProductResult> products(long id, long duration, boolean hasEntries) {
+        // 상품 번호가 빈 설명 종료도 다음 경계다. 소개 시간, 첫 입장, 주문은 따로 합쳐 곱집계를 막는다.
         return jdbc.sql(
                         """
                         WITH segments AS (
@@ -106,29 +112,45 @@ class BroadcastReportService {
                         ), introductions AS (
                             SELECT product_id, sum(until_ms - offset_ms)::bigint AS introduced_ms
                             FROM segments GROUP BY product_id
+                        ), arrivals AS (
+                            SELECT s.product_id, count(*) AS visitors
+                            FROM segments s
+                            JOIN broadcast_events e ON e.broadcast_id = :id AND e.type = 'ENTERED'
+                                AND e.offset_ms >= s.offset_ms AND e.offset_ms < s.until_ms
+                            WHERE s.product_id IS NOT NULL
+                            GROUP BY s.product_id
                         ), sales AS (
-                            SELECT opt.product_id, count(DISTINCT o.id) AS orders,
+                            SELECT opt.product_id, count(DISTINCT o.buyer_id) AS buyers,
+                                count(DISTINCT o.id) AS orders,
                                 sum(i.unit_price::bigint * i.quantity) AS amount
                             FROM orders o
                             JOIN order_items i ON i.order_id = o.id
                             JOIN product_options opt ON opt.id = i.option_id
                             WHERE o.broadcast_id = :id GROUP BY opt.product_id
                         )
-                        SELECT p.name, t.introduced_ms, coalesce(s.orders, 0), coalesce(s.amount, 0)
+                        SELECT p.name, t.introduced_ms,
+                               CASE WHEN :hasEntries AND t.introduced_ms IS NOT NULL
+                                    THEN coalesce(a.visitors, 0) END AS new_visitors,
+                               coalesce(s.buyers, 0) AS buyers, coalesce(s.orders, 0) AS orders,
+                               coalesce(s.amount, 0) AS amount
                         FROM broadcast_products b
                         JOIN products p ON p.id = b.product_id
                         LEFT JOIN introductions t ON t.product_id = b.product_id
+                        LEFT JOIN arrivals a ON a.product_id = b.product_id
                         LEFT JOIN sales s ON s.product_id = b.product_id
                         WHERE b.broadcast_id = :id ORDER BY b.position
                         """)
                 .param("id", id)
                 .param("duration", duration)
+                .param("hasEntries", hasEntries)
                 .query((rs, row) ->
                         new ProductResult(
-                                rs.getString(1),
-                                rs.getObject(2, Long.class),
-                                rs.getLong(3),
-                                rs.getLong(4)))
+                                rs.getString("name"),
+                                rs.getObject("introduced_ms", Long.class),
+                                rs.getObject("new_visitors", Long.class),
+                                rs.getLong("buyers"),
+                                rs.getLong("orders"),
+                                rs.getLong("amount")))
                 .list();
     }
 

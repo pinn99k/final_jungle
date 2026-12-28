@@ -8,6 +8,7 @@ import com.tcomuse.support.IntegrationTest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,5 +44,12 @@ class RedisOutageTest {
         }
         assertThat(visitor.get("/api/health").status()).isEqualTo(200);
         assertThat(visitor.get(broadcast).status()).isEqualTo(200);
+        // T-273-2 가입한 횟수를 세지 못하면 막지 않고 받는다.
+        var newcomer =
+                Map.of(
+                        "email", "outage@example.com",
+                        "password", "only-for-signup",
+                        "nickname", "정전에가입한손님");
+        assertThat(visitor.post("/api/auth/signup", newcomer).status()).isEqualTo(201);
     }
 }
