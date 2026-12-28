@@ -57,6 +57,26 @@ class ChatStore {
                 .optional();
     }
 
+    /** 한 사람이 {@code since} 뒤에 이 방송에 쓴 글. 오래된 글이 앞에 온다. {@code clientId}가 이미 저장한 글이면 비어 있다. */
+    List<String> writtenSince(long broadcastId, long memberId, UUID clientId, Instant since) {
+        return jdbc.sql(
+                        """
+                        SELECT body FROM chat_messages
+                        WHERE broadcast_id = :broadcastId AND member_id = :memberId
+                          AND sent_at > :since
+                          AND NOT EXISTS (
+                              SELECT 1 FROM chat_messages
+                              WHERE member_id = :memberId AND client_id = :clientId)
+                        ORDER BY sent_at, id
+                        """)
+                .param("broadcastId", broadcastId)
+                .param("memberId", memberId)
+                .param("clientId", clientId)
+                .param("since", Timestamp.from(since))
+                .query(String.class)
+                .list();
+    }
+
     /** 최근 {@code limit}개. 오래된 글이 앞에 온다. 번호는 {@code readerId}가 쓴 글에만 붙는다. */
     List<RecentChatResponse> recent(long broadcastId, Optional<Long> readerId, int limit) {
         return jdbc.sql(

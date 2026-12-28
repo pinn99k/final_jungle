@@ -15,13 +15,16 @@ export type Sending =
 
 const RETRY_MS = 3_000;
 /**
- * 720p. BASIC 채널은 480p보다 크면 3500kbps까지만 받고 넘으면 끊는다. 화질을 여러 개로 나눠 주지 않으므로 휴대폰
- * 데이터로 보는 사람도 끊기지 않게 한도보다 낮춘다.
+ * 테스트하는 동안은 보는 요금이 절반인 480p로 보낸다. MVP나 배포 단계에서 1280x720, 2500으로 올린다(adr.md #251).
+ *
+ * BASIC 채널은 480p까지는 1500kbps, 그보다 크면 3500kbps까지만 받고 넘으면 끊길 수 있다. 여기에 소리가 더해지고, 화질을
+ * 여러 개로 나눠 주지 않아 휴대폰 데이터로 보는 사람도 끊기지 않아야 하므로 한도보다 낮춘다. maxBitrate는 IVS에 알려 주는
+ * 값이고, 브라우저는 IVS가 답으로 돌려준 제한을 지킨다.
  */
 const QUALITY = {
-  maxResolution: { width: 1280, height: 720 },
+  maxResolution: { width: 852, height: 480 },
   maxFramerate: 30,
-  maxBitrate: 2500,
+  maxBitrate: 1200,
 };
 const CANNOT_SEND = "영상을 보내지 못했어요. 인터넷 연결을 확인해 주세요.";
 const NOT_SUPPORTED =

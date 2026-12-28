@@ -55,6 +55,10 @@ class ProductCatalogQuery {
      * 읽어 줄을 세우고, 적은 카테고리는 최근 것부터 50만 개를 훑는다.
      */
     List<ProductCardResponse> findBefore(long before, int limit, String category, Long kindId) {
+        // PostgreSQL의 글자에는 NUL을 담지 못해 묻기만 해도 오류가 난다. 그런 이름의 카테고리는 없다.
+        if (category != null && category.indexOf('\0') >= 0) {
+            return List.of();
+        }
         Map<String, Object> params = new HashMap<>();
         params.put("before", before);
         params.put("limit", limit);

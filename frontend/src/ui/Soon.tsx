@@ -11,7 +11,10 @@ type Props = {
   children: ReactNode;
 };
 
-/** 자리만 잡아 둔 버튼. 아직 만들지 않은 기능이라 눌리지 않는다. */
+/**
+ * 자리만 잡아 둔 버튼. 아직 만들지 않은 기능이라 눌리지 않는다. relative가 없으면 읽어 주기만 하는 '준비 중'이 스크롤 칸을
+ * 벗어나 화면 전체가 길어진다.
+ */
 export function Soon({ feature, className = "", children }: Props) {
   return (
     <button
@@ -19,7 +22,7 @@ export function Soon({ feature, className = "", children }: Props) {
       disabled
       title="준비 중"
       data-feature={feature}
-      className={`inline-flex min-h-11 shrink-0 cursor-not-allowed items-center justify-center gap-1.5 rounded-lg px-4 text-body-15 font-medium ${DASHED} ${className}`}
+      className={`relative inline-flex min-h-11 shrink-0 cursor-not-allowed items-center justify-center gap-1.5 rounded-lg px-4 text-body-15 font-medium ${DASHED} ${className}`}
     >
       {children}
       <span className="sr-only">준비 중</span>
