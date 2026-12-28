@@ -74,6 +74,9 @@ class SearchService {
         if (found == null) {
             found = byKindOnly(wanted, after);
         }
+        if (found == null) {
+            found = byNameOnly(wanted, after);
+        }
         if (!after.equals(Place.START)) {
             // 이어서 보는 것은 새로 찾은 것이 아니라 기록하지 않는다.
             return answer(null, found, null);
@@ -84,18 +87,35 @@ class SearchService {
     }
 
     private Understood read(String sentence) {
-        Understood read = SentenceParser.parse(sentence, this::find).withoutConflicts();
+        Understood read = parse(sentence).withoutConflicts();
         Understood sized = withSizes(read);
         Understood named =
                 sized.withNames(
                                 vocabulary.usedByProducts(
-                                        sized.unknown(), read.kinds(), read.kindWords()))
+                                        sized.unknown().stream()
+                                                .filter(word ->
+                                                        !read.not().unknown().contains(word))
+                                                .toList(),
+                                        read.kinds(),
+                                        read.kindWords()))
                         .withOpposite(opposite(read));
+        // 종류의 일부("강아지옷")를 대신하는 태그('강아지용')도 뜻이 같은 말로 넓혀 둔다.
+        List<String> tags =
+                Stream.concat(named.allTags().stream(), answers.tagsOf(named.allNarrow()).stream())
+                        .toList();
         return named.withNarrow(sameNarrow(read.narrow()), sameNarrow(read.not().narrow()))
-                .withTagWords(answers.with(vocabulary.tagWords(named.allTags(), read.kinds())))
+                .withTagWords(answers.with(vocabulary.tagWords(tags, read.kinds())))
                 .withColorWords(vocabulary.colorWords(read.colors()))
                 .withFronts(
                         read.fronts().stream().map(front -> front(front, read.kinds())).toList());
+    }
+
+    private Understood parse(String sentence) {
+        Understood read =
+                SentenceParser.parse(
+                        sentence, words -> concat(find(words), answers.findWithKind(words)));
+        // "휴대용 인덕션"은 인덕션에 쓰는 것이 아니라 인덕션을 찾는다.
+        return read.kinds().isEmpty() ? SentenceParser.parse(sentence, this::find) : read;
     }
 
     private Opposite opposite(Understood read) {
@@ -111,8 +131,11 @@ class SearchService {
     }
 
     private List<Word> find(Set<String> words) {
-        return Stream.concat(vocabulary.find(words).stream(), answers.find(words).stream())
-                .toList();
+        return concat(vocabulary.find(words), answers.find(words));
+    }
+
+    private static <T> List<T> concat(List<T> some, List<T> others) {
+        return Stream.concat(some.stream(), others.stream()).toList();
     }
 
     /** "M 패딩"의 M처럼 모르는 말이 그 종류를 나눠 파는 크기이면 옮긴다. */
@@ -124,7 +147,9 @@ class SearchService {
         List<String> left = new ArrayList<>();
         for (String word : read.unknown()) {
             Set<String> same = Sizes.of(word);
-            if (!same.isEmpty() && vocabulary.hasSize(read.kinds(), same)) {
+            if (!same.isEmpty()
+                    && !read.not().unknown().contains(word)
+                    && vocabulary.hasSize(read.kinds(), same)) {
                 sizes.addAll(same);
             } else {
                 left.add(word);
@@ -204,6 +229,27 @@ class SearchService {
         Understood kinds = wanted.onlyKinds();
         Page page = query.findProducts(kinds, after);
         return page.products().isEmpty() ? null : new Found(kinds, page, false, false);
+    }
+
+    /** 그 종류의 상품이 하나도 없으면 이름에 그 말이 있는 다른 종류를 비슷한 것으로 보여 준다. "반팔"에 '반팔 셔츠'다. */
+    private Found byNameOnly(Understood wanted, Place after) {
+        List<String> words =
+                Stream.concat(
+                                Stream.of(String.join("", wanted.kindWords())),
+                                Stream.concat(
+                                        wanted.narrow().stream(),
+                                        vocabulary.kindNames(wanted.kinds()).stream()))
+                        .filter(word -> !word.isEmpty() && !word.contains(" "))
+                        .distinct()
+                        .toList();
+        for (String word : words) {
+            Understood named = wanted.onlyName(word);
+            Page page = query.findProducts(named, after);
+            if (!page.products().isEmpty()) {
+                return new Found(named, page, false, false);
+            }
+        }
+        return null;
     }
 
     private static SearchResponse answer(UUID id, Found found, Live live) {

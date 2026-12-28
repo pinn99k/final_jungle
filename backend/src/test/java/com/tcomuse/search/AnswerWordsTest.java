@@ -52,11 +52,32 @@ class AnswerWordsTest {
         for (AnswerWords.Entry entry : answers.entries()) {
             Set<String> known = new HashSet<>();
             vocabulary
-                    .find(Set.copyOf(entry.say().isEmpty() ? List.of(entry.word()) : entry.say()))
+                    .find(
+                            Set.copyOf(
+                                    entry.allSaid().isEmpty()
+                                            ? List.of(entry.word())
+                                            : entry.allSaid()))
                     .forEach(word -> known.add(word.word()));
             assertThat(known)
                     .as(entry.word())
                     .isEqualTo(entry.say().isEmpty() ? Set.of(entry.word()) : Set.of());
+        }
+    }
+
+    @Test
+    @DisplayName("T-277-1 종류의 일부를 대신하는 태그는 사전의 이름이다")
+    void usesTagsOfVocabulary() {
+        for (AnswerWords.Entry entry : answers.entries()) {
+            if (entry.tag() != null) {
+                assertThat(vocabulary.find(Set.of(entry.word())))
+                        .as(entry.word())
+                        .allMatch(word ->
+                                word.meaning() == Word.Meaning.KIND
+                                        && entry.word().equals(word.value()));
+                assertThat(vocabulary.canonicalTags(List.of(entry.tag())))
+                        .containsExactly(entry.tag());
+                assertThat(vocabulary.tagNames()).contains(entry.tag());
+            }
         }
     }
 

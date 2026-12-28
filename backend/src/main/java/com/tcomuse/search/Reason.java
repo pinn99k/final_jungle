@@ -123,9 +123,15 @@ final class Reason {
         return finalConsonant(word) == 0 ? afterVowel : afterConsonant;
     }
 
-    /** 마지막 글자의 받침이 몇 번째인지. 받침이 없으면 0, 한글이 아니면 -1이다. */
+    /** 마지막 글자를 읽을 때 나는 받침이 몇 번째인지. 받침이 없으면 0이다. "s25"는 "오", "wool"은 "엘"로 끝난다. */
     private static int finalConsonant(String word) {
         char last = word.charAt(word.length() - 1);
-        return last >= '가' && last <= '힣' ? (last - '가') % 28 : -1;
+        if (last >= '가' && last <= '힣') {
+            return (last - '가') % 28;
+        }
+        if ("lr178".indexOf(last) >= 0) {
+            return 8;
+        }
+        return "mn036".indexOf(last) >= 0 ? 1 : 0;
     }
 }

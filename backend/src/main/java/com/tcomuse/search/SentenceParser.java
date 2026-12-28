@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -37,11 +38,22 @@ final class SentenceParser {
     // "모자 없는 검은 패딩"처럼 바로 앞의 것만 없다는 말이다. "겨울용 모자 없는"의 "겨울용"은 모자를 꾸미지 않는다.
     private static final Set<String> WITHOUT = words("없는 없이 안되는 안돼는");
 
+    /** "롱 블랙 패딩"처럼 종류와 떨어져 있어도 길이를 말한 것이다. */
+    private static final Set<String> LENGTHS = words("롱 긴 숏 짧은");
+
+    /** "미국산"은 국산이 아니다. 띄어 쓴 낱말의 첫머리에 있을 때만 믿는다. */
+    private static final String HOMEGROWN = "국산";
+
+    private static final Pattern PLACE_OF_ORIGIN = Pattern.compile("[가-힣]{2,}산");
+
     // 여기서 말이 한 번 끊긴다. "검은 거 찾는데 패딩 말고"의 "검은"은 패딩을 꾸미지 않는다.
     private static final Set<String> CLAUSE_ENDS =
             words(
                     "거 것 인데 이고 찾는데 찾아요 찾아줘 찾아주세요 찾습니다 찾고있어요 추천 추천해 추천해줘 추천해주세요 추천좀 보여줘 보여주세요"
                             + " 알려줘 알려주세요 주세요 해주세요 사고싶어 사고싶어요 구해요 구합니다 원해요 필요해 필요해요 제품 상품 물건");
+
+    /** 앞말과 찾는 종류를 잇는 말. "전자레인지용 그릇", "전자레인지 되는 그릇" */
+    private static final Set<String> LINKS = words("용 되는 가능한");
 
     /** 찾는 데 쓰지 않는 말. 한 글자는 알아들은 말 바로 뒤에서만 버린다. */
     private static final Set<String> FILLERS =
@@ -52,7 +64,7 @@ final class SentenceParser {
                             + " 좋은 좋을 좋고 괜찮은 예쁜 이쁜 예쁘고 멋진 멋있는 단정한 단정해 깔끔한 세련된 보이는 어울리는"
                             + " 입을 입는 입고 입기 입을만한 신을 신는 신고 신기 들고 들기 멜 메는 덮을 덮는 덮고 바를 바르는 쓸 쓰는"
                             + " 쓰기 앉을 앉는 먹을 먹는 마실 마시는 담을 담아 담는 걸칠 껴입을 끼는 낄 볼때 할만한 만한 갈때 올때"
-                            + " 수있는 수있게 있는 있게 있을까 있을까요 있나요 있어요 있어 있나 없나요 살수있는 가서 가기 갈만한 다닐 다니는"
+                            + " 수있는 수있게 되는 되고 가능한 있는 있게 있을까 있을까요 있나요 있어요 있어 있나 없나요 살수있는 가서 가기 갈만한 다닐 다니는"
                             + " 찾아요 찾아줘 찾아주세요 찾습니다 찾는데 찾고있어요 추천 추천해 추천해줘 추천해주세요 추천좀 보여줘 보여주세요 사이즈"
                             + " 알려줘 알려주세요 주세요 해주세요 사고싶어 사고싶어요 살만한 살래 살까 사려고 사줘 구해요 구합니다 원해요 필요해"
                             + " 필요해요 하나 제품 상품 물건 종류 스타일 느낌 느낌의 같은 같이 정도 정도의 짜리 쯤 안에 위에 밖에 속에 요즘"
@@ -151,12 +163,14 @@ final class SentenceParser {
         edges.add(at);
 
         Map<String, List<Word>> known =
-                dictionary.apply(substrings(text)).stream()
+                dictionary.apply(withLengths(substrings(text), tokens)).stream()
                         .collect(Collectors.groupingBy(Word::word));
-        List<Piece> pieces = distrustCutWords(cut(text, edges, commas, known), edges);
+        List<Piece> pieces =
+                joinLength(distrustCutWords(cut(text, edges, commas, known), edges), commas, known);
         return read(
                 pieces,
                 tokens,
+                edges,
                 commas,
                 found.price(),
                 new Understood.Specs(List.of(), List.of(), amount.amount()));
@@ -170,6 +184,53 @@ final class SentenceParser {
             }
         }
         return all;
+    }
+
+    private static Set<String> withLengths(Set<String> words, String[] tokens) {
+        Set<String> all = new HashSet<>(words);
+        Stream.of(tokens)
+                .filter(LENGTHS::contains)
+                .forEach(length -> words.forEach(word -> all.add(length + word)));
+        return all;
+    }
+
+    /** "롱 블랙 패딩"의 '패딩'을 '롱패딩'으로 읽는다. */
+    private static List<Piece> joinLength(
+            List<Piece> pieces, Set<Integer> commas, Map<String, List<Word>> known) {
+        int head = target(pieces, commas, negated(pieces).all()).head();
+        for (int i = 0; head >= 0 && i < pieces.size(); i++) {
+            Piece length = pieces.get(i);
+            Piece kind = pieces.get(head);
+            // "롱, 패딩"은 나란히 적은 것이다.
+            boolean apart = commas.stream().anyMatch(at -> at == length.end() || at == kind.end());
+            if (!length.unknown()
+                    || !LENGTHS.contains(length.text())
+                    || apart
+                    || isNegated(pieces, i)) {
+                continue;
+            }
+            List<Word> joined =
+                    known.getOrDefault(length.text() + kind.text(), List.of()).stream()
+                            .filter(word -> word.meaning() == Meaning.KIND)
+                            .toList();
+            if (!joined.isEmpty()) {
+                List<Piece> result = new ArrayList<>(pieces);
+                result.set(
+                        i,
+                        new Piece(
+                                length.start(),
+                                length.end(),
+                                length.text(),
+                                List.of(),
+                                false,
+                                false));
+                result.set(
+                        head,
+                        new Piece(kind.start(), kind.end(), kind.text(), joined, false, false));
+                return result;
+            }
+        }
+        return pieces;
     }
 
     /** 앞에서부터, 그 자리까지 가장 적은 값으로 자르는 방법을 적어 나간다. */
@@ -236,6 +297,9 @@ final class SentenceParser {
         String part = text.substring(start, end);
         List<Word> words = known.getOrDefault(part, List.of());
         if (part.length() == 1 && !words.isEmpty() && !(open && closes(text, end, edges, words))) {
+            words = List.of();
+        }
+        if (part.equals(HOMEGROWN) && !edges.contains(start)) {
             words = List.of();
         }
         if (!words.isEmpty() && breaksNextToken(text, start, end, edges, known)) {
@@ -307,6 +371,7 @@ final class SentenceParser {
     private static Understood read(
             List<Piece> pieces,
             String[] tokens,
+            Set<Integer> edges,
             Set<Integer> commas,
             Price price,
             Understood.Specs specs) {
@@ -387,12 +452,16 @@ final class SentenceParser {
                 List.copyOf(hints),
                 List.of(),
                 pieces.stream().filter(Piece::unknown).map(Piece::text).distinct().toList(),
-                modifiers(pieces, head),
+                modifiers(pieces, head, edges),
                 new Understood.Not(
                         List.copyOf(notKinds),
                         List.copyOf(notNarrow),
                         List.copyOf(notColors),
-                        List.copyOf(notTags)),
+                        List.copyOf(notTags),
+                        IntStream.range(0, pieces.size())
+                                .filter(i -> pieces.get(i).unknown() && isNegated(pieces, i))
+                                .mapToObj(i -> pieces.get(i).text())
+                                .toList()),
                 Understood.Opposite.NONE,
                 price,
                 specs,
@@ -406,7 +475,7 @@ final class SentenceParser {
      */
     private record Target(int head, Set<Integer> wider, Set<Integer> fronts) {}
 
-    /** 우리말은 찾는 것이 맨 뒤에 온다. "니트 원피스"는 원피스다. 앞에 붙은 종류는 색과 태그, "용"만 건너뛰며 찾는다. */
+    /** 우리말은 찾는 것이 맨 뒤에 온다. "니트 원피스"는 원피스다. 앞에 붙은 종류는 색과 태그, 잇는 말만 건너뛰며 찾는다. */
     private static Target target(List<Piece> pieces, Set<Integer> commas, Set<Integer> except) {
         int head = lastKind(pieces, except);
         Set<Integer> wider = new HashSet<>();
@@ -417,7 +486,7 @@ final class SentenceParser {
                 // "니트, 가디건"의 니트는 가디건을 꾸미지 않는다.
                 break;
             }
-            if (piece.isModifier() || piece.text().equals("용")) {
+            if (piece.isModifier() || LINKS.contains(piece.text())) {
                 continue;
             }
             if (!piece.has(Meaning.KIND)) {
@@ -439,18 +508,41 @@ final class SentenceParser {
         return new Target(head, wider, fronts);
     }
 
-    /** 찾는 종류를 앞에서 꾸미는 모르는 말. "패딩 세탁소"의 "세탁소"는 찾는 것 자체이고, "뽀글이 말고 패딩"의 "뽀글이"는 빼 달라는 말이라 넣지 않는다. */
-    private static List<String> modifiers(List<Piece> pieces, int head) {
+    /**
+     * 찾는 종류를 앞에서 꾸미는 모르는 말. "패딩 세탁소"의 "세탁소"는 찾는 것 자체이고, "뽀글이 말고 패딩"의 "뽀글이"는 빼 달라는 말이라 넣지 않는다.
+     * "벽시계"의 "벽"처럼 다른 말을 만든 것과 "미국산", 빼면 반대인 것을 틀 수 있는 "롱"도 넣지 않는다.
+     */
+    private static List<String> modifiers(List<Piece> pieces, int head, Set<Integer> edges) {
         Set<String> found = new LinkedHashSet<>();
         Set<String> others = new HashSet<>();
         for (int i = 0; i < pieces.size(); i++) {
             Piece piece = pieces.get(i);
             if (piece.unknown()) {
-                (i < head && !isNegated(pieces, i) ? found : others).add(piece.text());
+                boolean modifies =
+                        i < head
+                                && !isNegated(pieces, i)
+                                && !changesWord(pieces, i, edges)
+                                && !LENGTHS.contains(piece.text())
+                                && !PLACE_OF_ORIGIN.matcher(piece.text()).matches();
+                (modifies ? found : others).add(piece.text());
             }
         }
         found.removeAll(others);
         return List.copyOf(found);
+    }
+
+    /**
+     * 같은 낱말의 뒤에 붙은 말을 다른 말로 바꾼다. "인조가죽"은 가죽이 아니고 "벽시계"는 손목시계가 아니다. 종류 앞에 붙은 두 글자부터는 띄어 쓰지 않고 꾸민
+     * 것("생활패딩")으로 본다.
+     */
+    private static boolean changesWord(List<Piece> pieces, int at, Set<Integer> edges) {
+        for (int i = at; !edges.contains(pieces.get(i).end()); i++) {
+            Piece next = pieces.get(i + 1);
+            if (!next.words().isEmpty()) {
+                return !next.has(Meaning.KIND) || pieces.get(at).text().length() == 1;
+            }
+        }
+        return false;
     }
 
     private static boolean isNegated(List<Piece> pieces, int at) {

@@ -51,7 +51,7 @@ record Understood(
      * 상품 정보에서 숫자나 재고로 견주는 것.
      *
      * @param sizes 찾는 크기. 여럿이면 하나만 맞아도 된다
-     * @param colorWords 찾는 색을 뜻하는 말들. 옵션의 색은 기업이 적은 그대로("차콜")라 이 말들로 견준다
+     * @param colorWords 찾는 색을 뜻하는 말로 끝나는지 보는 LIKE 식들. 옵션의 색은 기업이 적은 그대로("다크차콜")라 이것으로 견준다
      * @param amount 찾는 무게나 부피. 적지 않았으면 {@code null}이다
      */
     record Specs(List<String> sizes, @JsonIgnore List<String> colorWords, Amount amount) {
@@ -83,8 +83,14 @@ record Understood(
 
     /**
      * @param narrow 이름이나 태그에 있으면 뺄 말. "딸기 말고 과일"의 "딸기", "후드 없는 패딩"의 "후드"
+     * @param unknown 빼 달라고 했지만 알아듣지 못한 말. "270 말고"의 270을 찾는 크기로 읽지 않는다
      */
-    record Not(List<Long> kinds, List<String> narrow, List<String> colors, List<String> tags) {}
+    record Not(
+            List<Long> kinds,
+            List<String> narrow,
+            List<String> colors,
+            List<String> tags,
+            List<String> unknown) {}
 
     /**
      * @param narrow 찾는 종류의 일부와 반대인 말들. "롱패딩"이면 "숏패딩"이다
@@ -137,7 +143,7 @@ record Understood(
                 names,
                 unknown,
                 ignored,
-                new Not(not.kinds(), notWords, not.colors(), not.tags()),
+                new Not(not.kinds(), notWords, not.colors(), not.tags(), not.unknown()),
                 opposite,
                 price,
                 specs,
@@ -208,7 +214,7 @@ record Understood(
                 names,
                 unknown,
                 ignored,
-                new Not(not.kinds(), not.narrow(), not.colors(), notTags),
+                new Not(not.kinds(), not.narrow(), not.colors(), notTags, not.unknown()),
                 opposite,
                 price,
                 specs,
@@ -238,6 +244,13 @@ record Understood(
 
     List<String> allTags() {
         return Stream.of(tags, not.tags(), opposite.tags().values())
+                .flatMap(Collection::stream)
+                .toList();
+    }
+
+    /** 종류의 일부를 가리키는 말 모두. 빼 달라는 것과 반대인 것도 든다. */
+    List<String> allNarrow() {
+        return Stream.of(narrow, not.narrow(), opposite.narrow())
                 .flatMap(Collection::stream)
                 .toList();
     }
@@ -332,6 +345,28 @@ record Understood(
                 ignored,
                 not,
                 opposite,
+                Price.ANY,
+                Specs.NONE,
+                phrase);
+    }
+
+    /** 종류 대신 이름이나 태그에 이 말이 있는 상품만 찾는다. 빼 달라고 한 것은 계속 뺀다. */
+    Understood onlyName(String name) {
+        return new Understood(
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                tagWords,
+                List.of(),
+                List.of(),
+                List.of(name),
+                unknown,
+                List.of(),
+                not,
+                Opposite.NONE,
                 Price.ANY,
                 Specs.NONE,
                 phrase);

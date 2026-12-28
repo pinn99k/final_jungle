@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +32,7 @@ class DetailSearchTest {
     @LocalServerPort private int port;
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
+    @Autowired private SearchVocabulary vocabulary;
 
     private Browser visitor;
 
@@ -74,6 +76,82 @@ class DetailSearchTest {
     }
 
     @Test
+    @DisplayName("T-277-1 '미국산'을 국산이라고 하거나 국산 방송을 틀지 않는다")
+    void neverReadsForeignAsHomegrown() {
+        Product home = answered(product("닭고기"), "{\"originType\": \"국산\"}");
+        fixtures.liveBroadcast(Instant.now(), home);
+
+        JsonNode none = search("미국산 닭고기");
+
+        assertThat(none.path("live").isNull()).isTrue();
+        assertThat(none.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(told(none, List.of(home), "reason")).containsExactly("찾는 것과 비슷한 닭고기예요.");
+
+        Product american = named(product("닭고기"), "미국산 닭고기 1kg");
+        assertThat(ids(search("미국산 닭고기"))).containsExactly(american.id());
+    }
+
+    @Test
+    @DisplayName("T-277-5 '롱'과 '패딩' 사이에 다른 말이 있어도 롱패딩만 준다")
+    void readsLengthApartFromKind() {
+        Product shorter = named(product("패딩"), "숏패딩");
+        Product longer = named(product("패딩"), "롱패딩");
+        fixtures.liveBroadcast(Instant.now(), shorter);
+
+        for (String sentence : List.of("롱 뿡뿡이 패딩", "긴 뿡뿡이 패딩", "패딩 롱", "롱 다운재킷")) {
+            JsonNode found = search(sentence);
+            assertThat(found.path("live").isNull()).as(sentence).isTrue();
+            assertThat(told(found, List.of(shorter, longer), "id"))
+                    .as(sentence)
+                    .containsExactly("" + longer.id());
+        }
+        fixtures.liveBroadcast(Instant.now(), product("양말"));
+        JsonNode socks = search("롱 양말");
+        assertThat(socks.path("match").asText()).as("길이를 모르는 종류").isEqualTo("SIMILAR");
+        assertThat(socks.path("live").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-65 '받침대'처럼 아는 말에 붙어 다른 말이 된 것은 빼고 찾지 않는다")
+    void neverIgnoresPartOfWord() {
+        fixtures.liveBroadcast(Instant.now(), product("침대"));
+
+        for (String sentence : List.of("뿡뿡이 받침대", "돌침대", "인조가죽 침대")) {
+            JsonNode found = search(sentence);
+            assertThat(found.path("match").asText()).as(sentence).isEqualTo("SIMILAR");
+            assertThat(found.path("live").isNull()).as(sentence).isTrue();
+        }
+        assertThat(search("뿡뿡이침대").path("live").isNull()).as("띄어 쓰지 않고 꾸민 말").isFalse();
+    }
+
+    @Test
+    @DisplayName("T-277-2 T-277-3 '말고' 앞의 크기와 무게를 찾는 것으로 읽지 않는다")
+    void neverWantsWhatIsRefused() {
+        Product sandals = options(product("샌들"), "검정:270:3");
+        fixtures.liveBroadcast(Instant.now(), sandals);
+        Product nuts = answered(product("견과류"), weight("500", "g", 500));
+        fixtures.liveBroadcast(Instant.now(), nuts);
+
+        for (String sentence : List.of("270 말고 샌들", "500g 말고 1kg 견과류")) {
+            JsonNode found = search(sentence);
+            assertThat(found.path("match").asText()).as(sentence).isEqualTo("SIMILAR");
+            assertThat(found.path("live").isNull()).as(sentence).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("T-277-2 색을 '금'이나 '블랙、화이트'로 적어도 남은 상품을 품절이라고 하지 않는다")
+    void neverCallsWrittenColorSoldOut() {
+        Product gold = options(product("팔찌"), "금:11호:3");
+        Product both = options(product("팔찌"), "블랙、화이트:11호:3");
+
+        assertThat(search("금색 팔찌").at("/products/0/id").asLong()).isEqualTo(gold.id());
+        assertThat(search("금색 팔찌").at("/products/0/soldOut").asBoolean()).isFalse();
+        assertThat(search("흰색 팔찌").at("/products/0/id").asLong()).isEqualTo(both.id());
+        assertThat(search("흰색 팔찌").at("/products/0/soldOut").asBoolean()).isFalse();
+    }
+
+    @Test
     @DisplayName("T-277-1 '무농약'이나 '친환경'을 단 상품을 유기농이라고 하지 않는다")
     void neverCallsOthersOrganic() {
         Product organic = fixtures.searchable("채소", null, 1_000, 1, "유기농");
@@ -85,6 +163,68 @@ class DetailSearchTest {
         assertThat(similar(found)).containsExactly(false, true);
         assertThat(found.at("/products/1/reason").asText()).isEqualTo("찾는 것과 비슷한 채소예요.");
         assertThat(search("무농약 채소").at("/products/0/reason").asText()).isEqualTo("무농약 채소예요.");
+    }
+
+    @Test
+    @DisplayName("T-277-1 강아지용이라고 답한 반려동물옷은 이름에 없어도 강아지옷이다")
+    void readsNarrowKindFromTag() {
+        Product dog = answered(product("반려동물옷"), "{\"petKind\": \"강아지\"}");
+        Product cat = answered(product("반려동물옷"), "{\"petKind\": \"고양이\"}");
+        Product tagged = tagged(product("반려동물옷"), "애견");
+        List<Product> mine = List.of(dog, cat, tagged);
+
+        JsonNode found = search("강아지 옷");
+
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(found.path("missing").isNull()).isTrue();
+        assertThat(told(found, mine, "id")).containsExactly("" + tagged.id(), "" + dog.id());
+        assertThat(told(found, mine, "reason")).containsOnly("강아지옷이에요.");
+        assertThat(told(search("고양이 옷"), mine, "id")).containsExactly("" + cat.id());
+
+        Product food = answered(product("사료"), "{\"petKind\": \"강아지\"}");
+        assertThat(ids(search("강아지옷 말고 사료"))).as("옷이 아닌 강아지용은 남긴다").contains(food.id());
+        assertThat(told(search("강아지옷 말고 반려동물옷"), mine, "id")).containsExactly("" + cat.id());
+    }
+
+    @Test
+    @DisplayName("T-277-1 어디에 쓸 수 있는지 답한 그릇과 냄비를 '되는'을 붙여 찾는다")
+    void findsWhereItWorks() {
+        Product works = answered(product("냄비"), "{\"induction\": \"쓸 수 있어요\"}");
+        Product fails = answered(product("냄비"), "{\"induction\": \"쓸 수 없어요\"}");
+        Product bowl = answered(product("그릇"), "{\"microwave\": \"쓸 수 있어요\"}");
+        Product other = answered(product("그릇"), "{\"microwave\": \"쓸 수 없어요\"}");
+
+        JsonNode pots = search("인덕션 되는 냄비");
+        JsonNode bowls = search("전자레인지 되는 그릇");
+
+        assertThat(pots.path("ignored").isNull()).isTrue();
+        assertThat(ids(pots)).containsExactly(works.id(), fails.id());
+        assertThat(similar(pots)).containsExactly(false, true);
+        assertThat(pots.at("/products/0/reason").asText()).isEqualTo("인덕션용 냄비예요.");
+        assertThat(bowls.path("ignored").isNull()).isTrue();
+        assertThat(ids(bowls)).containsExactly(bowl.id(), other.id());
+        assertThat(similar(bowls)).containsExactly(false, true);
+        for (String sentence : List.of("인덕션", "휴대용 인덕션", "미니 식기세척기")) {
+            assertThat(search(sentence).path("match").asText())
+                    .as("쓰는 곳이 아니라 그 물건을 찾음: " + sentence)
+                    .isNotEqualTo("EXACT");
+        }
+    }
+
+    @Test
+    @DisplayName("T-277-5 그 종류의 상품이 하나도 없으면 이름에 그 말이 있는 다른 종류를 비슷한 것으로 준다")
+    void fallsBackToName() {
+        Product toy = named(product("장난감"), "토스터 모양 장난감");
+        fixtures.liveBroadcast(Instant.now(), toy);
+
+        for (String sentence : List.of("토스터", "뽕짝 토스터", "5천원 이하 빨간 토스터")) {
+            JsonNode found = search(sentence);
+            assertThat(found.path("match").asText()).as(sentence).isEqualTo("SIMILAR");
+            assertThat(ids(found)).as(sentence).containsExactly(toy.id());
+            assertThat(found.path("live").isNull()).as(sentence).isTrue();
+            assertThat(found.at("/products/0/reason").asText())
+                    .isEqualTo("찾는 것과 비슷한 장난감이에요. '토스터'도 맞아요.");
+        }
     }
 
     @Test
@@ -126,6 +266,12 @@ class DetailSearchTest {
                 .containsExactly(apart.id(), longer.id());
         assertThat(ids(search("롱코트 말고 코트"))).contains(shortApart.id()).doesNotContain(apart.id());
 
+        Product longPadding = answered(product("패딩"), "{\"length\": \"길어요\"}");
+        assertThat(ids(search("롱패딩 말고 코트")))
+                .as("길다고 답한 코트는 롱패딩이 아니다")
+                .contains(longer.id())
+                .doesNotContain(longPadding.id());
+
         Product ankle = named(product("부츠"), "가죽 앵클부츠");
         product("부츠");
         assertThat(ids(search("숏 부츠"))).as("앵클부츠의 다른 말").containsExactly(ankle.id());
@@ -150,12 +296,30 @@ class DetailSearchTest {
     }
 
     @Test
+    @DisplayName("T-277-1 방수인 것이 따로 있으면, 방수가 아닌 상품의 방송은 틀지 않고 비슷한 것은 남은 것부터 준다")
+    void neverPlaysProductWithoutTag() {
+        Product waterproof = tagged(product("수납함"), "방수");
+        Product onAir = product("수납함");
+        Product soldOut = product("수납함");
+        jdbc.sql("UPDATE product_options SET stock = 0 WHERE product_id = :id")
+                .param("id", soldOut.id())
+                .update();
+        fixtures.liveBroadcast(Instant.now(), onAir);
+
+        JsonNode found = search("방수 수납함");
+
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(ids(found)).containsExactly(waterproof.id(), onAir.id(), soldOut.id());
+        assertThat(found.path("live").isNull()).isTrue();
+    }
+
+    @Test
     @DisplayName("T-277-2 색과 크기를 함께 가진 상품만 찾고, 그 색과 크기가 다 팔렸으면 품절로 뒤에 준다")
     void findsColorAndSizeTogether() {
         Product both = options(product("레깅스"), "검정:M:1", "검정:L:0");
         Product soldOut = options(product("레깅스"), "블랙:M사이즈:0", "블랙:L:5");
         Product apart = options(product("레깅스"), "검정:L:5", "흰색:M:5");
-        Product navy = options(product("레깅스"), "네이비:M:5");
+        Product navy = options(product("레깅스"), "다크네이비:M:5");
         Broadcast soldOutLive = fixtures.liveBroadcast(Instant.now(), soldOut);
 
         JsonNode found = search("검정 M 레깅스");
@@ -172,6 +336,10 @@ class DetailSearchTest {
         JsonNode none = search("흰색 L 레깅스");
         assertThat(none.path("match").asText()).as("그 조합은 없음").isEqualTo("SIMILAR");
         assertThat(ids(none)).contains(navy.id());
+
+        JsonNode dark = search("네이비 M 레깅스");
+        assertThat(dark.path("match").asText()).as("색 이름의 끝으로 읽음").isEqualTo("EXACT");
+        assertThat(ids(dark).getFirst()).isEqualTo(navy.id());
     }
 
     @Test
@@ -384,17 +552,13 @@ class DetailSearchTest {
                     .param("size", option[1])
                     .param("stock", Integer.parseInt(option[2]))
                     .update();
-            jdbc.sql(
-                            """
-                            UPDATE products SET colors = ARRAY(
-                                SELECT DISTINCT unnest(colors || ARRAY(
-                                    SELECT value::text FROM search_words WHERE word = :color AND meaning = 'COLOR')))
-                            WHERE id = :id
-                            """)
-                    .param("id", product.id())
-                    .param("color", option[0])
-                    .update();
         }
+        List<String> colors =
+                vocabulary.colorsIn(Stream.of(written).map(each -> each.split(":")[0]).toList());
+        jdbc.sql("UPDATE products SET colors = :colors WHERE id = :id")
+                .param("colors", colors.toArray(String[]::new))
+                .param("id", product.id())
+                .update();
         return product;
     }
 

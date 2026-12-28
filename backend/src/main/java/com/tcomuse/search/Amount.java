@@ -32,16 +32,19 @@ record Amount(String unit, BigDecimal min, BigDecimal max) {
     /** 앞의 단위 하나가 뒤의 단위 천 개다. */
     private static final Map<String, String> THOUSANDS = Map.of("kg", "g", "l", "ml");
 
-    // "k200g"의 200과 "2xl"의 l은 무게나 부피가 아니다.
+    // "k200g"의 200과 "2xl"의 l, "5g 스마트폰"의 5g는 무게나 부피가 아니다.
     private static final Pattern WRITTEN =
             Pattern.compile(
-                    "(?<![a-z0-9.])(?<number>[0-9]{1,6}(?:\\.[0-9]{1,3})?)\\s*"
+                    "(?<![a-z0-9.])(?![345]g(?![a-z]))(?<number>[0-9]{1,6}(?:\\.[0-9]{1,3})?)\\s*"
                             + "(?<unit>킬로그램|밀리리터|킬로|키로|그램|리터|kg|ml|g|l)(?![a-z0-9]|바이트)"
                             + "\\s*(?:(?<range>"
                             + Price.LIMIT
                             + ")"
                             + Price.NOT
                             + ")?");
+
+    /** "500g 말고 1kg 원두"의 500g은 찾는 것이 아니다. 모르는 말로 남겨 비슷한 것으로 준다. */
+    private static final Pattern NOT_THIS = Pattern.compile("\\s*(?:말고|빼고|제외|아닌)");
 
     /**
      * @param amount 적지 않았으면 {@code null}이다
@@ -54,6 +57,10 @@ record Amount(String unit, BigDecimal min, BigDecimal max) {
         Amount amount = null;
         StringBuilder rest = new StringBuilder();
         while (written.find()) {
+            if (written.group("range") == null
+                    && NOT_THIS.matcher(text.substring(written.end())).lookingAt()) {
+                continue;
+            }
             Amount next = read(written);
             if (amount != null && !amount.unit.equals(next.unit)) {
                 continue;

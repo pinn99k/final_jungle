@@ -21,6 +21,8 @@ import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -32,6 +34,7 @@ class SearchTest {
     @LocalServerPort private int port;
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
+    @Autowired private SearchVocabulary vocabulary;
 
     private Browser visitor;
 
@@ -186,6 +189,26 @@ class SearchTest {
         assertThat(search("배").path("match").asText()).isEqualTo("SIMILAR");
         Product pear = named(fixtures.searchable("과일", null, 1_000, 1), "나주 배 5kg");
         assertThat(ids(search("배"))).containsExactly(pear.id());
+    }
+
+    @ParameterizedTest(name = "{0}은 {1}")
+    @DisplayName("T-281-1 기업이 적은 색 이름을 손님이 찾는 색으로 읽는다")
+    @CsvSource({
+        "차콜, 회색",
+        "크림, 베이지색",
+        "네이비/화이트, 남색 흰색",
+        "스카이 블루, 파란색",
+        "다크네이비, 남색",
+        "딥그린, 초록색",
+        "오트밀, 베이지색",
+        "진청, 파란색",
+        "민트, 초록색",
+        "오로라, ''",
+        "밝은색, ''",
+        "붉은, ''"
+    })
+    void readsColorNames(String written, String colors) {
+        assertThat(String.join(" ", vocabulary.colorsIn(List.of(written)))).isEqualTo(colors);
     }
 
     @Test

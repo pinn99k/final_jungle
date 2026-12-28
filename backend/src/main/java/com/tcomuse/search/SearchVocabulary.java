@@ -6,7 +6,6 @@ import com.tcomuse.search.Understood.TagWords;
 import com.tcomuse.search.Word.Meaning;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -91,24 +90,35 @@ public class SearchVocabulary {
         }
     }
 
-    /** 기업이 적은 색 이름을 손님이 찾는 색으로 바꾼다. "차콜"은 회색, "블랙/화이트"는 검은색과 흰색이다. 사전에 없는 이름은 빠진다. */
+    /**
+     * 기업이 적은 색 이름을 손님이 찾는 색으로 바꾼다. "차콜"은 회색, "블랙/화이트"는 검은색과 흰색이다.
+     *
+     * <p>사전에 없는 이름은 끝에 있는 색으로 읽는다. "다크네이비"는 남색이다. 그래도 색이 없으면 빠진다.
+     */
     public List<String> colorsIn(Collection<String> names) {
-        Set<String> words = new HashSet<>();
-        for (String name : names) {
-            String tidied = SentenceParser.tidy(name);
-            words.add(tidied.replace(" ", ""));
-            for (String word : tidied.split(" ")) {
-                words.add(word);
-                // 사전에는 "크림색"처럼 색을 붙여야 색이 되는 말이 있다.
-                words.add(word + "색");
-            }
-        }
-        return find(words).stream()
-                .filter(word -> word.meaning() == Meaning.COLOR)
-                .map(Word::value)
-                .distinct()
-                .sorted()
-                .toList();
+        String[] written =
+                names.stream()
+                        .flatMap(name -> Stream.of(SentenceParser.tidy(name).split(" ")))
+                        .distinct()
+                        .toArray(String[]::new);
+        // 사전에는 "크림색"처럼 색을 붙여야 색이 되는 말이 있다. "밝은색"은 은색이 아니다.
+        return jdbc.sql(
+                        """
+                        SELECT DISTINCT color.value
+                        FROM unnest(:written::text[]) AS written (name)
+                        CROSS JOIN LATERAL (
+                            SELECT value FROM search_words
+                            WHERE meaning = 'COLOR' AND enabled
+                              AND (word IN (name, name || '색')
+                                   OR length(word) > 1 AND word <> '은색' AND name LIKE '%' || word
+                                   OR length(word) > 2 AND name || '색' LIKE '%' || word)
+                            ORDER BY length(word) DESC, value
+                            LIMIT 1) AS color
+                        ORDER BY color.value
+                        """)
+                .param("written", written)
+                .query(String.class)
+                .list();
     }
 
     /**
@@ -355,21 +365,33 @@ public class SearchVocabulary {
         return words;
     }
 
-    /** 이 색들을 뜻하는 말. "회색"의 "차콜"이다. 옵션에 적힌 색은 기업이 쓴 그대로라 이 말들로 견준다. */
+    /**
+     * 이 색들을 뜻하는 말로 끝나는지 보는 LIKE 식. "회색"의 "%차콜"이다. 옵션에 적힌 색은 기업이 쓴 그대로("다크차콜")라 이것으로 견준다. 끝을 읽는 규칙은
+     * {@link #colorsIn}과 같다.
+     */
     List<String> colorWords(Collection<String> colors) {
         if (colors.isEmpty()) {
             return List.of();
         }
         return jdbc.sql(
                         """
-                        SELECT word FROM search_words
+                        SELECT CASE WHEN length(each) = 1 OR each = '은색' THEN each ELSE '%' || each END
+                        FROM search_words
+                        -- 기업은 "크림색"을 "크림", "금색"을 "금"이라고도 적는다.
+                        CROSS JOIN LATERAL (VALUES (word), (regexp_replace(word, '색$', ''))) AS name (each)
                         WHERE meaning = 'COLOR' AND value IN (:colors) AND enabled
-                        UNION
-                        -- 기업은 "크림색"을 "크림"이라고도 적는다.
-                        SELECT regexp_replace(word, '색$', '') FROM search_words
-                        WHERE meaning = 'COLOR' AND value IN (:colors) AND enabled AND length(word) > 2
                         """)
                 .param("colors", colors)
+                .query(String.class)
+                .list();
+    }
+
+    List<String> kindNames(Collection<Long> kinds) {
+        if (kinds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT name FROM product_kinds WHERE id IN (:kinds) ORDER BY id")
+                .param("kinds", kinds)
                 .query(String.class)
                 .list();
     }

@@ -2,7 +2,9 @@
 #
 # word     찾은 까닭에 보이는 말. 사전(search_words)에 태그나 종류로 있는 말이면 이것만 적는다
 # say      사전에 없는 말일 때, 손님이 이 뜻으로 쓰는 말
+# sayWithKind  종류를 함께 말했을 때만 이 뜻인 말. "인덕션 냄비"와 달리 "인덕션"만 적은 손님은 인덕션을 찾는다
 # answers  질문의 이름과 맞는 답. product/questions.yml에 적힌 그대로여야 하고, 시험이 확인한다
+# tag      종류의 일부를 가리키는 말일 때, 그 종류의 상품이 이 태그에 맞으면 그것이다. 강아지용 반려동물옷은 강아지옷이다
 # opposite 반대인 말. 찾는 것이 없을 때 반대인 상품을 맨 뒤에 두고 방송도 틀지 않는다. 한쪽에만 적으면 서로 반대가 된다
 #
 # 사계절 이불은 겨울에도 덮지만 '겨울용'에 넣지 않는다. 기업이 적지 않은 말을 까닭으로 보이게 된다.
@@ -19,13 +21,22 @@
 - { word: 매운, answers: { spicy: [조금 매워요, 매워요] } }
 - { word: 강아지용, answers: { petKind: [강아지, 둘 다] } }
 - { word: 고양이용, answers: { petKind: [고양이, 둘 다] }, opposite: 강아지용 }
-- { word: 국산, say: [국산, 국내산], answers: { originType: [국산] } }
-- { word: 수입산, say: [수입산], answers: { originType: [수입산] }, opposite: 국산 }
+- { word: 국산, say: [국산, 국내산, 한국산], answers: { originType: [국산] } }
+- { word: 수입산, say: [수입산, 수입, 외국산], answers: { originType: [수입산] }, opposite: 국산 }
 - { word: 자연산, say: [자연산], answers: { catchType: [자연산] } }
 - { word: 냉장, say: [냉장], answers: { storage: [냉장] } }
 - { word: 냉동, say: [냉동], answers: { storage: [냉동] }, opposite: 냉장 }
 # "전자레인지 용기"의 전자레인지는 종류의 이름이다. 그릇이 이렇게 답했으면 전자레인지에 쓰는 용기다.
 - { word: 전자레인지, answers: { microwave: [쓸 수 있어요] } }
+- { word: 인덕션용, say: [인덕션용], sayWithKind: [인덕션], answers: { induction: [쓸 수 있어요] } }
+- { word: 식기세척기용, say: [식기세척기용], sayWithKind: [식기세척기, 식세기], answers: { dishwasher: [쓸 수 있어요] } }
+- { word: 강아지옷, tag: 강아지용 }
+- { word: 고양이옷, tag: 고양이용, opposite: 강아지옷 }
+- { word: 강아지간식, tag: 강아지용 }
+- { word: 고양이간식, tag: 고양이용, opposite: 강아지간식 }
+- { word: 사무용의자, tag: 사무용 }
+- { word: 울코트, tag: 울 }
+- { word: 수분크림, tag: 수분 }
 - { word: 롱패딩, answers: { length: [길어요] } }
 - { word: 숏패딩, answers: { length: [짧아요] }, opposite: 롱패딩 }
 - { word: 롱코트, answers: { length: [길어요] } }
