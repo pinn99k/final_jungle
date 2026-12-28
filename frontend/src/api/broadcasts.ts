@@ -137,6 +137,16 @@ export const endBroadcast = (id: number) =>
 export const fetchBroadcast = (id: number) =>
   get<Broadcast>(`/broadcasts/${id}`);
 
+export type LiveMetrics = {
+  viewerCount: number;
+  likeCount: number;
+  orderCount: number;
+  salesAmount: number;
+};
+
+export const fetchLiveMetrics = (id: number) =>
+  get<LiveMetrics>(`/broadcasts/${id}/live-metrics`);
+
 type ComparisonRow = {
   name: string;
   broadcastCount: number;

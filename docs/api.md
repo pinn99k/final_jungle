@@ -29,6 +29,7 @@
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면, 방송 진행 화면, 방송 리포트 |
 | `GET /api/broadcasts/{id}/scenes/{productId}`, 뒤에 `/playlist.m3u8`을 붙인 주소 | 백엔드 | 4장 | 방송 화면의 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/report` | 백엔드 | 4장 | 방송 리포트 |
+| `GET /api/broadcasts/{id}/live-metrics` | 백엔드 | 4장 | 방송 진행 |
 | `GET /api/broadcasts/comparison` | 백엔드 | 4장 | 방송 성과 비교 |
 | `POST /api/broadcasts/{id}/entries` | 백엔드 | 4장 | 시청 시작·유지·퇴장 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면과 방송 진행 화면의 채팅 |
@@ -277,6 +278,13 @@
 - 성공: 200 `null`. 1초쯤 뒤 모두에게 `LIKES_CHANGED`가 간다
 - 실패: 401, 404 없는 방송, 409 `INVALID_STATE` 방송 중이 아닐 때
 - 두 번 보냈을 때: 이미 누른 것을 또 누르거나 누르지 않은 것을 취소해도 200이고 수는 그대로다. 그래서 답을 못 받았으면 그냥 다시 보낸다
+
+### GET /api/broadcasts/{id}/live-metrics : 방송 중 실적 보기 (R-607) · 일부
+- 누가: 방송을 만든 기업과 담당 진행자. 방송 중에만 읽는다. 운영자도 실시간 실적은 볼 수 없다
+- 성공: 200 `{"viewerCount":1284,"likeCount":356,"orderCount":87,"salesAmount":4350000}`
+- 현재 시청자: 퇴장하지 않고 마지막 신호가 10초 이내인 브라우저 수다. 같은 브라우저의 여러 탭은 하나로 센다. 좋아요는 지금 남은 수다. 각각 없으면 0이다
+- 주문과 판매 금액: 해당 방송의 주문 건수와 주문 당시 금액 합계다. 한 주문에 여러 상품이 있어도 한 건이다. 없으면 모두 0이다. 취소분 차감과 여러 방송에 걸친 주문의 방송별 분리는 각 주문 기능이 도입된 뒤 연동한다
+- 실패: 401 비로그인, 403 소비자·운영자, 404 없거나 남의 방송, 409 `INVALID_STATE` 시작 전·종료 후
 
 ### GET /api/broadcasts/{id}/report : 리포트 숫자와 시간순 기록 보기 (R-601, R-602, R-603) · 됨
 - 누가: 끝난 방송의 기업과 담당 쇼호스트, 운영자. 운영자는 모든 방송의 리포트를 읽는다
