@@ -354,6 +354,15 @@ class SentenceParserTest {
     }
 
     @Test
+    @DisplayName("T-296-3 띄어 쓴 앞 낱말의 끝과 뒤 낱말을 이어 다른 말로 읽지 않는다")
+    void doesNotCutAcrossSpace() {
+        Understood carnival = read("카니발 매트");
+        assertThat(carnival.kinds()).as("발매트가 아니다").isEmpty();
+        assertThat(carnival.tags()).containsExactly("카니발");
+        assertThat(names(read("겨울용롱 패딩").kinds())).containsExactly("패딩");
+    }
+
+    @Test
     @DisplayName("T-296-2 다른 분야의 말로 잘려 잊은 조각은 붙어 있는 글자와 다시 이어 본다")
     void joinsForgottenPieces() {
         assertThat(read("무실리콘 샴푸").unknown()).containsExactly("무실리콘");

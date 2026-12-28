@@ -82,7 +82,7 @@ class TagSuggestionTest {
     @Test
     @DisplayName("T-121 다른 분야의 태그는 권하지 않는다")
     void onlyTagsOfTheKind() {
-        Map<String, Object> drink = new HashMap<>(Map.of("name", "제로슈거 탄산수"));
+        Map<String, Object> drink = new HashMap<>(Map.of("name", "저칼로리 탄산수"));
         assertThat(names(suggest(drink))).isEmpty();
 
         drink.put("kindId", kind("음료"));
@@ -90,6 +90,21 @@ class TagSuggestionTest {
 
         drink.put("kindId", kind("패딩"));
         assertThat(names(suggest(drink))).doesNotContain("저칼로리");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-276-1 법으로 기준이 있는 말은 글에 그 말이 그대로 있을 때만 권한다")
+    @CsvSource({
+        "크림, 화이트닝 크림, ''",
+        "크림, 미백 크림, 미백",
+        "음료, 제로슈거 탄산수, ''",
+        "캔들, 벌레퇴치 캔들, ''",
+        "비타민, 면역 비타민, ''",
+        "크림, 주름 개선 크림, 주름개선"
+    })
+    void suggestsRegulatedTagOnlyWhenWritten(String kind, String name, String expected) {
+        assertThat(names(suggest(Map.of("name", name, "kindId", kind(kind)))))
+                .isEqualTo(expected.isEmpty() ? List.of() : List.of(expected));
     }
 
     @Test
@@ -213,7 +228,7 @@ class TagSuggestionTest {
         for (int i = 0; i < 3; i++) {
             fixtures.searchable("홍삼", null, 1_000, 1, "면역", "하루한번");
         }
-        assertThat(popular("홍삼")).doesNotContain("면역력").contains("하루한알");
+        assertThat(popular("홍삼")).doesNotContain("면역력").contains("하루한번");
         assertThat(TagSuggestionService.readStarters().values())
                 .allSatisfy(tags -> assertThat(tags).doesNotContain("유기농", "무농약", "친환경", "저칼로리"));
     }

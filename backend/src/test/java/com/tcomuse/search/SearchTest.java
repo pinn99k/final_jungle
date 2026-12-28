@@ -651,6 +651,33 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-296-1 넓은 말은 좁은 말을 단 상품도 찾고, 좁은 말은 좁은 상품만 맞다")
+    void narrowWordDoesNotFindWider() {
+        Product tartan = fixtures.searchable("식탁보", null, 1_000, 1, "타탄체크");
+        Product gingham = fixtures.searchable("식탁보", null, 1_000, 1, "깅엄체크");
+
+        JsonNode wide = search("체크무늬 식탁보");
+        assertThat(ids(wide)).containsExactlyInAnyOrder(tartan.id(), gingham.id());
+        assertThat(wide.at("/products/1/similar").asBoolean()).isFalse();
+
+        JsonNode narrow = search("깅엄체크 식탁보");
+        assertThat(ids(narrow)).containsExactly(gingham.id(), tartan.id());
+        assertThat(narrow.at("/products/0/reason").asText()).isEqualTo("깅엄체크 식탁보예요.");
+        assertThat(narrow.at("/products/1/similar").asBoolean()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-296-1 종류의 일부로 읽는 말도 그 태그를 단 상품이면 맞다")
+    void findsNarrowKindByTag() {
+        fixtures.searchable("다리미", null, 1_000, 1);
+        Product steam = fixtures.searchable("다리미", null, 1_000, 1, "스팀");
+
+        JsonNode found = search("스팀 다리미");
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(ids(found).getFirst()).isEqualTo(steam.id());
+    }
+
+    @Test
     @DisplayName("T-296-5 사전에 없는 말도 기업이 그 종류의 상품에 달았으면 적은 그대로 찾는다")
     void findsUnknownTagAsWritten() {
         Product tagged = fixtures.searchable("주전자", null, 1_000, 1, "법랑주전자");

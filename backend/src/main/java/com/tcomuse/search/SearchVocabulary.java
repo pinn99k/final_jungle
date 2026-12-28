@@ -40,6 +40,28 @@ public class SearchVocabulary {
     /** 많이 다는 태그를 셀 상품 수. 종류마다 상품이 수만 개여도 빠르고, 철이 지난 태그는 저절로 밀려난다. */
     private static final int RECENT_PRODUCTS = 2_000;
 
+    /**
+     * 켜 둔 말. 뜻이 여럿인 태그의 말은 좁은 쪽만 읽는다. "적축 키보드"는 '적축'만 찾고, "기계식 키보드"는 적축도 맞는다.
+     *
+     * <p>한 태그의 말이 모두 다른 태그에도 들어 있으면 그쪽이 더 좁다. "졸업선물"의 '졸업'과 '선물용'은 서로 품지 않아 둘 다 남는다.
+     */
+    private static final String ENABLED_WORDS =
+            """
+            WITH same AS (
+                SELECT value, array_agg(DISTINCT word) AS words FROM search_words
+                WHERE meaning = 'TAG' GROUP BY value)
+            SELECT word, meaning, kind_id, value, domain FROM search_words said
+            WHERE enabled AND NOT EXISTS (
+                SELECT 1 FROM search_words narrow
+                JOIN same small ON small.value = narrow.value
+                JOIN same big ON big.value = said.value
+                WHERE said.meaning = 'TAG' AND narrow.meaning = 'TAG' AND narrow.enabled
+                  AND narrow.word = said.word AND narrow.value <> said.value
+                  AND (narrow.domain IS NULL OR narrow.domain = said.domain)
+                  AND small.words <@ big.words
+                  AND cardinality(small.words) < cardinality(big.words))
+            """;
+
     private final JdbcClient jdbc;
 
     SearchVocabulary(JdbcClient jdbc) {
@@ -219,13 +241,7 @@ public class SearchVocabulary {
 
     /** 켜 둔 말 모두. 긴 글을 여러 번 나눠 읽을 때 한 번만 가져오려고 쓴다. */
     List<Word> all() {
-        return jdbc.sql(
-                        """
-                        SELECT word, meaning, kind_id, value, domain FROM search_words
-                        WHERE enabled
-                        """)
-                .query(Word.class)
-                .list();
+        return jdbc.sql(ENABLED_WORDS).query(Word.class).list();
     }
 
     /** 사전에 있는 줄. 끈 말은 나오지 않는다. */
@@ -233,11 +249,7 @@ public class SearchVocabulary {
         if (words.isEmpty()) {
             return List.of();
         }
-        return jdbc.sql(
-                        """
-                        SELECT word, meaning, kind_id, value, domain FROM search_words
-                        WHERE word = ANY (ARRAY[:words]::text[]) AND enabled
-                        """)
+        return jdbc.sql(ENABLED_WORDS + "AND word = ANY (ARRAY[:words]::text[])")
                 .param("words", words)
                 .query(Word.class)
                 .list();

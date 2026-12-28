@@ -426,8 +426,10 @@ final class SentenceParser {
         }
         boolean cutLetter = part.length() == 1 && !(open && closes(text, end, edges, words));
         boolean cutHomegrown = part.equals(HOMEGROWN) && !edges.contains(start);
+        // "카니발 매트"는 모르는 '카니'와 '발매트'가 아니다.
         boolean cutsOther =
-                breaksNextToken(text, start, end, edges, known)
+                !open && crosses(start, end, edges)
+                        || breaksNextToken(text, start, end, edges, known)
                         || leavesRest(text, start, end, edges, known)
                         || hidesKind(text, start, end, edges, known);
         return cutLetter || cutHomegrown || cutsOther ? List.of() : words;
@@ -453,7 +455,7 @@ final class SentenceParser {
             String text, int start, int end, Set<Integer> edges, Map<String, List<Word>> known) {
         String rest = text.substring(end, tokenEnd(end, edges));
         return !rest.isEmpty()
-                && IntStream.range(start + 1, end).anyMatch(edges::contains)
+                && crosses(start, end, edges)
                 && IntStream.rangeClosed(1, rest.length())
                         .mapToObj(length -> rest.substring(0, length))
                         .noneMatch(word ->
@@ -479,6 +481,10 @@ final class SentenceParser {
                         .anyMatch(token ->
                                 known.getOrDefault(token, List.of()).stream()
                                         .anyMatch(SentenceParser::isKind));
+    }
+
+    private static boolean crosses(int start, int end, Set<Integer> edges) {
+        return IntStream.range(start + 1, end).anyMatch(edges::contains);
     }
 
     private static int tokenEnd(int at, Set<Integer> edges) {
