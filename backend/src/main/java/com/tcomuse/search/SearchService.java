@@ -9,9 +9,12 @@ import com.tcomuse.search.SearchResponse.Match;
 import com.tcomuse.search.SearchResponse.Product;
 import com.tcomuse.search.SimilarKinds.Similar;
 import com.tcomuse.search.Understood.Front;
+import com.tcomuse.search.Understood.Opposite;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -83,12 +86,26 @@ class SearchService {
     private Understood read(String sentence) {
         Understood read = SentenceParser.parse(sentence, this::find).withoutConflicts();
         Understood sized = withSizes(read);
-        return sized.withNames(vocabulary.usedByProducts(sized.unknown()))
-                .withNarrow(sameNarrow(read.narrow()), sameNarrow(read.not().narrow()))
-                .withTagWords(answers.with(vocabulary.tagWords(read.allTags(), read.kinds())))
+        Understood named =
+                sized.withNames(vocabulary.usedByProducts(sized.unknown(), read.kinds()))
+                        .withOpposite(opposite(read));
+        return named.withNarrow(sameNarrow(read.narrow()), sameNarrow(read.not().narrow()))
+                .withTagWords(answers.with(vocabulary.tagWords(named.allTags(), read.kinds())))
                 .withColorWords(vocabulary.colorWords(read.colors()))
                 .withFronts(
                         read.fronts().stream().map(front -> front(front, read.kinds())).toList());
+    }
+
+    private Opposite opposite(Understood read) {
+        Map<String, String> tags = new HashMap<>();
+        for (String tag : read.tags()) {
+            answers.oppositeOf(tag)
+                    .filter(opposite -> !read.tags().contains(opposite))
+                    .ifPresent(opposite -> tags.put(tag, opposite));
+        }
+        List<String> narrow =
+                read.narrow().stream().flatMap(word -> answers.oppositeOf(word).stream()).toList();
+        return new Opposite(sameNarrow(narrow), tags);
     }
 
     private List<Word> find(Set<String> words) {
@@ -159,7 +176,10 @@ class SearchService {
      * <p>한 상품이 모두 맞아야 한다. "방수 노트북 가방"에 방수 등산 가방과 그냥 노트북 가방이 있으면 맞는 것은 없다.
      */
     private static boolean fits(Hit hit, Understood wanted) {
-        return hit.narrow() && hit.front() && (wanted.tags().isEmpty() || wanted.hasAnyTag(hit));
+        return hit.narrow()
+                && hit.front()
+                && hit.opposite() == null
+                && (wanted.tags().isEmpty() || wanted.hasAnyTag(hit));
     }
 
     private Found bySimilarKinds(Understood wanted, Similar similar, Place after) {
@@ -186,15 +206,18 @@ class SearchService {
 
     private static SearchResponse answer(UUID id, Found found, Live live) {
         if (found == null) {
-            return new SearchResponse(id, Match.NONE, null, List.of(), null);
+            return new SearchResponse(id, Match.NONE, null, null, null, List.of(), null);
         }
         List<Product> products =
                 found.page().products().stream().map(hit -> product(hit, found)).toList();
         boolean allSimilar = products.stream().allMatch(Product::similar);
         Place next = found.page().next();
+        boolean first = id != null;
         return new SearchResponse(
                 id,
                 allSimilar ? Match.SIMILAR : Match.EXACT,
+                first ? Reason.ignored(found.wanted()) : null,
+                first ? Reason.missing(found.wanted(), found.page().products().getFirst()) : null,
                 live,
                 products,
                 next == null ? null : next.toString());
@@ -224,6 +247,7 @@ class SearchService {
                 hit.price(),
                 hit.soldOut(),
                 similar,
+                hit.opposite() != null,
                 Reason.of(hit, found.wanted(), similar),
                 hit.broadcastId());
     }

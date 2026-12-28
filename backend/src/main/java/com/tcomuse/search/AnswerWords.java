@@ -8,9 +8,11 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
@@ -25,11 +27,14 @@ class AnswerWords {
     /**
      * @param say 손님이 쓰는 말. 사전에 이미 있는 말이면 비어 있다
      * @param answers 질문의 이름마다, 맞는 답
+     * @param opposite 이 말과 반대인 말. 없으면 {@code null}이다
      */
-    record Entry(String word, List<String> say, Map<String, List<String>> answers) {
+    record Entry(
+            String word, List<String> say, Map<String, List<String>> answers, String opposite) {
 
         Entry {
             say = say == null ? List.of() : say;
+            answers = answers == null ? Map.of() : answers;
         }
 
         /** {@code products.details}가 이 가운데 하나를 품으면 맞다. */
@@ -44,10 +49,17 @@ class AnswerWords {
 
     private final List<Entry> entries;
     private final Map<String, List<String>> answers = new LinkedHashMap<>();
+    private final Map<String, String> opposites = new HashMap<>();
 
     AnswerWords(ObjectMapper json) {
         entries = List.of(json.convertValue(read(), Entry[].class));
-        entries.forEach(entry -> answers.put(entry.word(), entry.asJson(json)));
+        for (Entry entry : entries) {
+            answers.put(entry.word(), entry.asJson(json));
+            if (entry.opposite() != null) {
+                opposites.put(entry.word(), entry.opposite());
+                opposites.put(entry.opposite(), entry.word());
+            }
+        }
     }
 
     private static Object read() {
@@ -77,6 +89,10 @@ class AnswerWords {
         return words.stream()
                 .flatMap(word -> answers.getOrDefault(word, List.of()).stream())
                 .toList();
+    }
+
+    Optional<String> oppositeOf(String word) {
+        return Optional.ofNullable(opposites.get(word));
     }
 
     /** 사전에서 읽은 뜻이 같은 말에, 답에서 찾는 말을 더한다. */

@@ -353,22 +353,43 @@ class SearchTest {
     }
 
     @Test
-    @DisplayName("T-65 모르는 말이 남으면 비슷한 것이라고 알리고 방송을 틀지 않는다. 상품 이름에 있는 말이면 찾는다")
+    @DisplayName("T-65 종류를 꾸미는 말만 모르면 빼고 찾아 방송을 틀고, 무엇을 뺐는지 알린다. 그 종류의 상품 이름에 있는 말이면 찾는다")
     void unknownWords() {
         Product product = fixtures.searchable("낚싯대", null, 1_000, 1);
         fixtures.liveBroadcast(Instant.now(), product);
+        named(fixtures.searchable("등산화", null, 1_000, 1), "뿡뿡이 등산화");
 
         JsonNode unknown = search("뿡뿡이 낚싯대");
-        assertThat(unknown.path("match").asText()).isEqualTo("SIMILAR");
-        assertThat(unknown.path("live").isNull()).isTrue();
+        assertThat(unknown.path("match").asText()).isEqualTo("EXACT");
+        assertThat(unknown.at("/live/product/id").asLong()).isEqualTo(product.id());
+        assertThat(unknown.path("ignored").asText()).isEqualTo("'뿡뿡이'는 알아듣지 못해서 낚싯대로 찾았어요.");
 
-        jdbc.sql("UPDATE products SET name = '뿡뿡이 릴' WHERE id = :id")
-                .param("id", product.id())
-                .update();
+        named(product, "뿡뿡이 릴");
         JsonNode known = search("뿡뿡이 낚싯대");
         assertThat(known.path("match").asText()).isEqualTo("EXACT");
+        assertThat(known.path("ignored").isNull()).isTrue();
         assertThat(known.at("/live/product/id").asLong()).isEqualTo(product.id());
         assertThat(known.at("/products/0/reason").asText()).contains("'뿡뿡이'도 맞아요.");
+    }
+
+    @Test
+    @DisplayName("T-65 찾는 것 자체나 빼 달라는 말, 없는 크기를 모르면 비슷한 것이라고 하고 방송을 틀지 않는다")
+    void unknownTarget() {
+        fixtures.liveBroadcast(Instant.now(), fixtures.searchable("낚싯대", null, 1_000, 1));
+
+        for (String sentence :
+                List.of(
+                        "낚싯대 뽕짝",
+                        "낚싯대 뽕짝 추천",
+                        "뽕짝 같은 거 말고 낚싯대",
+                        "뽕짝 없는 낚싯대",
+                        "XXL 낚싯대",
+                        "270 낚싯대")) {
+            JsonNode found = search(sentence);
+            assertThat(found.path("match").asText()).as(sentence).isEqualTo("SIMILAR");
+            assertThat(found.path("live").isNull()).as(sentence).isTrue();
+            assertThat(found.path("ignored").isNull()).as(sentence).isTrue();
+        }
     }
 
     @Test

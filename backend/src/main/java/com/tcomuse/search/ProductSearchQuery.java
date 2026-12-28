@@ -7,6 +7,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -27,9 +28,11 @@ class ProductSearchQuery {
     static final int PAGE_SIZE = 20;
 
     private final JdbcClient jdbc;
+    private final AnswerWords answers;
 
-    ProductSearchQuery(JdbcClient jdbc) {
+    ProductSearchQuery(JdbcClient jdbc, AnswerWords answers) {
         this.jdbc = jdbc;
+        this.answers = answers;
     }
 
     /**
@@ -39,6 +42,7 @@ class ProductSearchQuery {
      * @param soldOut 손님이 색이나 크기를 말했으면 그 색과 크기가 품절인지
      * @param narrow 종류의 일부("딸기")를 찾았을 때 그것이 맞는지. 종류만 찾았으면 늘 참이다
      * @param front 앞말("노트북 가방"의 "노트북")이 이름이나 태그에 있는지. 앞말이 없으면 늘 참이다
+     * @param opposite 찾는 것과 반대인 말. "롱패딩"을 찾았는데 "숏패딩"인 상품이다. 반대가 아니면 {@code null}이다
      * @param broadcastId 이 상품을 파는 방송 중인 방송. 없으면 {@code null}이다
      */
     record Hit(
@@ -54,6 +58,7 @@ class ProductSearchQuery {
             boolean soldOut,
             boolean narrow,
             boolean front,
+            String opposite,
             Long broadcastId) {}
 
     /**
@@ -75,14 +80,22 @@ class ProductSearchQuery {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     Page findProducts(Understood wanted, Place after) {
         planEachTime();
-        // 딸기를 찾는데 딸기가 있으면 다른 과일은 빼고, 없으면 다른 과일을 비슷한 것으로 준다.
-        if (!wanted.narrow().isEmpty()) {
-            Page narrowed = findProducts(wanted, true, after);
-            if (!narrowed.products().isEmpty()) {
-                return narrowed;
+        Conditions conditions = new Conditions(wanted, answers);
+        List<Placed> found = new ArrayList<>();
+        for (Step step : Step.values()) {
+            if (step.compareTo(after.step()) >= 0 && found.size() <= PAGE_SIZE) {
+                Place from = step == after.step() ? after : Place.startOf(step);
+                found.addAll(find(wanted, conditions, from));
             }
         }
-        return findProducts(wanted, false, after);
+        // 딸기를 찾는데 딸기가 있으면 다른 과일은 빼고, 없으면 다른 과일을 비슷한 것으로 준다. 딸기가 늘 앞에 오니 맨 앞만 보면 있는지 안다.
+        if (!found.isEmpty() && found.getFirst().product().narrow()) {
+            found.removeIf(placed -> !placed.product().narrow());
+        }
+        List<Placed> page = found.stream().limit(PAGE_SIZE).toList();
+        return new Page(
+                page.stream().map(Placed::product).toList(),
+                found.size() > PAGE_SIZE ? page.getLast().place() : null);
     }
 
     /**
@@ -91,21 +104,6 @@ class ProductSearchQuery {
      */
     private void planEachTime() {
         jdbc.sql("SET LOCAL plan_cache_mode = force_custom_plan").update();
-    }
-
-    private Page findProducts(Understood wanted, boolean onlyNarrow, Place after) {
-        Conditions conditions = new Conditions(wanted, onlyNarrow);
-        List<Placed> found = new ArrayList<>();
-        for (Step step : Step.values()) {
-            if (step.compareTo(after.step()) >= 0 && found.size() <= PAGE_SIZE) {
-                Place from = step == after.step() ? after : Place.startOf(step);
-                found.addAll(find(wanted, conditions, from));
-            }
-        }
-        List<Placed> page = found.stream().limit(PAGE_SIZE).toList();
-        return new Page(
-                page.stream().map(Placed::product).toList(),
-                found.size() > PAGE_SIZE ? page.getLast().place() : null);
     }
 
     private List<Placed> find(Understood wanted, Conditions conditions, Place from) {
@@ -176,13 +174,13 @@ class ProductSearchQuery {
     /**
      * 크게 틀 방송 하나. 원하는 것이 똑같이 맞으면 최근 5분에 채팅이 많은 방송이다.
      *
-     * <p>품절된 상품으로는 부르지 않는다. "두꺼운 이불"에 얇은 이불 방송을 틀지 않게, 태그를 말했으면 하나는 맞아야 한다. 앞말("노트북 가방"의 "노트북")도
-     * 맞아야 한다. 종류의 일부("딸기")를 찾으면 그것이 맞아야 한다.
+     * <p>품절된 상품으로는 부르지 않는다. "두꺼운 이불"에 얇은 이불 방송을 틀지 않게, 태그를 말했으면 하나는 맞고 반대인 것은 없어야 한다. 앞말("노트북 가방"의
+     * "노트북")도 맞아야 한다. 종류의 일부("딸기")를 찾으면 그것이 맞아야 한다.
      */
     @Transactional(readOnly = true)
     Optional<LiveHit> findLive(Understood wanted) {
         planEachTime();
-        Conditions conditions = new Conditions(wanted, true);
+        Conditions conditions = new Conditions(wanted, answers);
         // 방송 중인 상품부터 모으지 않으면, 맞는 것이 드물 때 DB가 상품 50만 개를 처음부터 훑는다.
         return jdbc.sql(
                         """
@@ -196,7 +194,7 @@ class ProductSearchQuery {
                         JOIN products p ON p.id = b.product_id
                         LEFT JOIN product_kinds k ON k.id = p.kind_id
                         LEFT JOIN broadcast_videos v ON v.broadcast_id = b.id
-                        WHERE %s AND %s AND %s AND %s
+                        WHERE %s AND %s AND %s AND %s AND %s AND %s
                         ORDER BY %s DESC,
                             (SELECT count(*) FROM chat_messages c
                              WHERE c.broadcast_id = b.id
@@ -207,8 +205,10 @@ class ProductSearchQuery {
                                 .formatted(
                                         conditions.product,
                                         conditions.where,
+                                        conditions.narrow,
                                         conditions.anyTag,
                                         conditions.front,
+                                        conditions.notOpposite,
                                         conditions.inStock,
                                         conditions.match))
                 .params(conditions.params)
@@ -239,6 +239,7 @@ class ProductSearchQuery {
                 row.getBoolean("sold_out"),
                 row.getBoolean("narrow"),
                 row.getBoolean("front"),
+                row.getString("opposite"),
                 row.getObject("broadcast_id", Long.class));
     }
 
@@ -246,6 +247,7 @@ class ProductSearchQuery {
     private static class Conditions {
 
         final Map<String, Object> params = new HashMap<>();
+        private final AnswerWords answerWords;
 
         /** 하나라도 어기면 보여 주지 않는다. */
         final String where;
@@ -253,8 +255,12 @@ class ProductSearchQuery {
         /** {@link #where}에 더해 원하는 것이 모두 맞다. */
         final String perfect;
 
+        final String narrow;
         final String anyTag;
         final String front;
+
+        /** 찾는 것과 반대인 상품이 아니다. */
+        final String notOpposite;
 
         /** 손님이 말한 색과 크기를 지금 살 수 있다. */
         final String inStock;
@@ -267,20 +273,18 @@ class ProductSearchQuery {
         /** 상품에서 읽는 칸. */
         final String product;
 
-        Conditions(Understood wanted, boolean onlyNarrow) {
+        Conditions(Understood wanted, AnswerWords answerWords) {
+            this.answerWords = answerWords;
             anyTag = wanted.tags().isEmpty() ? "TRUE" : tagged("tags", wanted.tags(), wanted);
-            String narrow = narrow("narrow", wanted.narrow());
+            narrow = narrow("narrow", wanted.narrow());
             List<String> filters = filters(wanted);
             if (wanted.kinds().isEmpty()) {
                 filters.add(anyTag);
             }
-            if (onlyNarrow && !wanted.narrow().isEmpty()) {
-                filters.add(narrow);
-            }
 
             List<String> matched = new ArrayList<>(each("hint", wanted.hints()));
             for (int i = 0; i < wanted.tags().size(); i++) {
-                matched.add(tagged("tag" + i, List.of(wanted.tags().get(i)), wanted));
+                matched.add(matchedTag(i, wanted));
             }
             List<String> fronts = new ArrayList<>();
             for (int i = 0; i < wanted.fronts().size(); i++) {
@@ -288,13 +292,35 @@ class ProductSearchQuery {
             }
             front = fronts.isEmpty() ? "TRUE" : "(" + String.join(" AND ", fronts) + ")";
 
+            // 반대인 말마다, 그 말에 맞으면서 찾는 말에는 맞지 않는 것. 둘 다 적은 상품은 반대가 아니다.
+            Map<String, String> opposites = new LinkedHashMap<>();
+            List<String> oppositeNarrow = wanted.opposite().narrow();
+            if (!oppositeNarrow.isEmpty()) {
+                opposites.put(
+                        oppositeNarrow.getFirst(),
+                        narrow("oppositeNarrow", oppositeNarrow) + " AND NOT " + narrow);
+            }
+            for (int i = 0; i < wanted.tags().size(); i++) {
+                String opposite = wanted.opposite().tags().get(wanted.tags().get(i));
+                if (opposite != null) {
+                    String theirs = tagged("opposite" + i, List.of(opposite), wanted);
+                    opposites.put(opposite, theirs + " AND NOT " + matchedTag(i, wanted));
+                }
+            }
+            notOpposite =
+                    opposites.isEmpty()
+                            ? "TRUE"
+                            : "NOT ((" + String.join(") OR (", opposites.values()) + "))";
+
             List<String> all = new ArrayList<>(filters);
             all.addAll(matched);
             all.add(front);
             all.add(narrow);
-            // 앞에 적은 것이 맞는 상품이 늘 먼저다. 처음 셋이 맞아야 찾은 것이고, 아니면 비슷한 것이라 그 뒤에 온다.
+            // 앞에 적은 것이 맞는 상품이 늘 먼저다. 처음 넷이 맞아야 찾은 것이고, 아니면 비슷한 것이라 그 뒤에 온다.
             List<List<String>> digits = new ArrayList<>();
             digits.add(wanted.narrow().isEmpty() ? List.of() : List.of(narrow));
+            // "롱패딩"에 숏패딩은 길이를 적지 않은 패딩보다도 뒤에 온다.
+            digits.add(opposites.isEmpty() ? List.of() : List.of(notOpposite));
             // "노트북 태블릿 파우치"에 둘 다 맞는 것이 없으면 하나라도 맞는 것이 앞에 온다.
             digits.add(fronts);
             // "니트에 받쳐 입을 얇은 셔츠"에 니트만 맞는 것이 얇은 셔츠보다 앞에 오지 않게 한다.
@@ -329,15 +355,39 @@ class ProductSearchQuery {
             product =
                     """
                     p.id, p.name, p.image_url, p.price, p.colors, p.tags, p.name_words, k.name AS kind,
-                    NOT %s AS sold_out, %s AS narrow, %s AS front, ARRAY[%s]::boolean[] AS answered\
+                    NOT %s AS sold_out, %s AS narrow, %s AS front, %s AS opposite,
+                    ARRAY[%s]::boolean[] AS answered\
                     """
                             .formatted(
                                     inStock,
                                     narrow,
                                     front,
+                                    named(opposites),
                                     IntStream.range(0, wanted.tags().size())
                                             .mapToObj(i -> answered(i, wanted))
                                             .collect(Collectors.joining(", ")));
+        }
+
+        /** 맞는 조건의 이름. 맞는 것이 없으면 NULL이다. */
+        private String named(Map<String, String> conditions) {
+            if (conditions.isEmpty()) {
+                return "NULL::text";
+            }
+            StringBuilder cases = new StringBuilder("CASE");
+            conditions.forEach((name, condition) -> {
+                String param = "named" + params.size();
+                params.put(param, name);
+                cases.append(" WHEN ")
+                        .append(condition)
+                        .append(" THEN :")
+                        .append(param)
+                        .append("::text");
+            });
+            return cases.append(" END").toString();
+        }
+
+        private String matchedTag(int number, Understood wanted) {
+            return tagged("tag" + number, List.of(wanted.tags().get(number)), wanted);
         }
 
         private static String count(List<String> conditions) {
@@ -487,7 +537,9 @@ class ProductSearchQuery {
             return "(" + String.join(" OR ", any) + ")";
         }
 
-        /** 이름은 띄어쓰기가 제각각이라 붙여서 견준다. "배"는 "배송"에도 있어 한 글자는 낱말이 같을 때만 맞다. */
+        /**
+         * 이름이나 태그에 있거나, 상품 정보에 그렇게 답했다. 이름은 띄어쓰기가 제각각이라 붙여서 견준다. "배"는 "배송"에도 있어 한 글자는 낱말이 같을 때만 맞다.
+         */
         private String narrow(String name, List<String> words) {
             List<String> any = new ArrayList<>();
             for (int i = 0; i < words.size(); i++) {
@@ -499,6 +551,10 @@ class ProductSearchQuery {
                                         : "strpos(replace(lower(p.name), ' ', ''), :%s) > 0")
                                 .formatted(param));
                 params.put(param, words.get(i));
+            }
+            List<String> fits = answerWords.answersOf(words);
+            if (!fits.isEmpty()) {
+                any.add(answers(name, fits));
             }
             return any.isEmpty() ? "TRUE" : "(" + String.join(" OR ", any) + ")";
         }

@@ -88,6 +88,57 @@ class DetailSearchTest {
     }
 
     @Test
+    @DisplayName("T-277-5 롱패딩이 없으면 없다고 알리고, 길이를 안 적은 패딩 다음에 숏패딩을 둔다. 방송은 틀지 않는다")
+    void putsOppositeLast() {
+        // 코트는 다른 시험도 만들어, 여기서 만든 것끼리의 순서만 본다.
+        Product shorter = named(product("코트"), "하프 코트");
+        Product answeredShort = answered(product("코트"), "{\"length\": \"짧아요\"}");
+        Product plain = product("코트");
+        fixtures.liveBroadcast(Instant.now(), shorter);
+        List<Product> mine = List.of(shorter, answeredShort, plain);
+
+        JsonNode none = search("롱코트");
+
+        assertThat(none.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(none.path("missing").asText()).isEqualTo("롱코트는 지금 없어요. 다른 코트를 보여드릴게요.");
+        assertThat(none.path("live").isNull()).isTrue();
+        assertThat(told(none, mine, "id"))
+                .containsExactly("" + plain.id(), "" + shorter.id(), "" + answeredShort.id());
+        assertThat(told(none, mine, "opposite")).containsExactly("false", "true", "true");
+        assertThat(told(none, mine, "reason"))
+                .containsExactly("찾는 것과 비슷한 코트예요.", "숏코트예요.", "숏코트예요.");
+        assertThat(search("5천원 이하 롱코트").path("missing").asText()).startsWith("딱 맞는 롱코트는 지금 없어요.");
+
+        Product longer = answered(product("코트"), "{\"length\": \"길어요\"}");
+        for (String sentence : List.of("롱코트", "긴 코트", "롱 코트")) {
+            JsonNode found = search(sentence);
+            assertThat(found.path("match").asText()).as(sentence).isEqualTo("EXACT");
+            assertThat(ids(found)).as(sentence).containsExactly(longer.id());
+            assertThat(found.path("missing").isNull()).as(sentence).isTrue();
+            assertThat(found.at("/products/0/reason").asText()).isEqualTo("롱코트예요.");
+        }
+        assertThat(ids(search("방수 롱코트"))).as("방수가 아니어도 롱코트가 먼저다").containsExactly(longer.id());
+    }
+
+    @Test
+    @DisplayName("T-277-5 두꺼운 것을 찾는데 얇은 것은 다른 말이 맞아도 맨 뒤이고 방송도 틀지 않는다")
+    void neverPlaysOppositeTag() {
+        Product thin = answered(product("이불"), "{\"thickness\": \"얇아요\"}");
+        fixtures.liveBroadcast(Instant.now(), tagged(thin, "방수"));
+        Product plain = product("이불");
+        Product both = tagged(answered(product("이불"), "{\"thickness\": \"얇아요\"}"), "두꺼운", "방수");
+
+        JsonNode found = search("두꺼운 방수 이불");
+
+        assertThat(ids(found)).containsExactly(both.id(), plain.id(), thin.id());
+        assertThat(similar(found)).containsExactly(false, true, true);
+        assertThat(told(found, List.of(both, plain, thin), "opposite"))
+                .containsExactly("false", "false", "true");
+        assertThat(found.path("live").isNull()).isTrue();
+        assertThat(found.at("/products/2/reason").asText()).isEqualTo("얇은 방수 이불이에요.");
+    }
+
+    @Test
     @DisplayName("T-277-2 색과 크기를 함께 가진 상품만 찾고, 그 색과 크기가 다 팔렸으면 품절로 뒤에 준다")
     void findsColorAndSizeTogether() {
         Product both = options(product("레깅스"), "검정:M:1", "검정:L:0");
@@ -282,6 +333,14 @@ class DetailSearchTest {
         return product;
     }
 
+    private Product tagged(Product product, String... tags) {
+        jdbc.sql("UPDATE products SET tags = :tags WHERE id = :id")
+                .param("tags", tags)
+                .param("id", product.id())
+                .update();
+        return product;
+    }
+
     private static String weight(String value, String unit, int grams) {
         return "{\"weight\": {\"value\": %s, \"unit\": \"%s\", \"g\": %d}}"
                 .formatted(value, unit, grams);
@@ -343,6 +402,16 @@ class DetailSearchTest {
     private static List<Boolean> similar(JsonNode found) {
         return StreamSupport.stream(found.path("products").spliterator(), false)
                 .map(product -> product.path("similar").asBoolean())
+                .toList();
+    }
+
+    /** 이 상품들만 나온 순서대로 골라 그 칸을 읽는다. */
+    private static List<String> told(JsonNode found, List<Product> products, String field) {
+        return StreamSupport.stream(found.path("products").spliterator(), false)
+                .filter(product ->
+                        products.stream()
+                                .anyMatch(mine -> mine.id() == product.path("id").asLong()))
+                .map(product -> product.path(field).asText())
                 .toList();
     }
 }

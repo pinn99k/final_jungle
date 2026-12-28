@@ -59,4 +59,21 @@ class AnswerWordsTest {
                     .isEqualTo(entry.say().isEmpty() ? Set.of(entry.word()) : Set.of());
         }
     }
+
+    @Test
+    @DisplayName("T-277-5 반대인 말도 사전이나 이 파일에 있다")
+    void knowsOpposites() {
+        Set<String> said = new HashSet<>();
+        answers.entries().forEach(entry -> said.addAll(entry.say()));
+        for (AnswerWords.Entry entry : answers.entries()) {
+            if (entry.opposite() != null) {
+                assertThat(
+                                said.contains(entry.opposite())
+                                        || !vocabulary.find(Set.of(entry.opposite())).isEmpty())
+                        .as(entry.opposite())
+                        .isTrue();
+                assertThat(answers.oppositeOf(entry.opposite())).hasValue(entry.word());
+            }
+        }
+    }
 }

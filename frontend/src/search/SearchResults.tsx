@@ -56,7 +56,11 @@ export function SearchResults({ sentence }: { sentence: string }) {
     <>
       <h1 className="sr-only">찾은 결과</h1>
       <p role="status" className="mb-4 text-title-16 font-bold">
-        {summary(found, live !== null, isOnAir)}
+        {messages(found, live !== null, isOnAir).map((message) => (
+          <span key={message} className="block">
+            {message}
+          </span>
+        ))}
       </p>
       {live && <LiveNow live={live} onEnter={choose} />}
       {groups(data.pages, isOnAir).map(({ title, products }) => (
@@ -83,7 +87,7 @@ export function SearchResults({ sentence }: { sentence: string }) {
   );
 }
 
-/** 맞는 것과 비슷한 것을 섞지 않는다. 비슷한 것은 방송으로 들어갈 수 있는 것을 먼저 보여 준다. */
+/** 맞는 것과 비슷한 것을 섞지 않는다. 비슷한 것은 방송으로 들어갈 수 있는 것을 먼저 보여 준다. 찾는 것과 반대인 상품은 방송 중이어도 맨 뒤에 둔다. */
 function groups(pages: SearchResult[], isOnAir: (id: number) => boolean) {
   // 보는 사이에 방송이 켜지거나 꺼진 상품은 자리가 바뀌어 다음 묶음에 또 올 수 있다.
   const seen = new Set<number>();
@@ -92,7 +96,8 @@ function groups(pages: SearchResult[], isOnAir: (id: number) => boolean) {
     .filter(({ id }) => !seen.has(id) && seen.add(id));
   // 이어서 본 것까지 올리면 '상품 더 보기'를 누른 자리에서 보이지 않는 위쪽에 끼어든다.
   const onTop = pages[0].products.filter(
-    (product) => product.similar && isLive(product, isOnAir),
+    (product) =>
+      product.similar && !product.opposite && isLive(product, isOnAir),
   );
   return [
     {
@@ -114,6 +119,18 @@ function isLive(
   isOnAir: (id: number) => boolean,
 ) {
   return broadcastId !== null && isOnAir(broadcastId);
+}
+
+function messages(
+  found: SearchResult,
+  playing: boolean,
+  isOnAir: (id: number) => boolean,
+) {
+  const { ignored, missing } = found;
+  // 모르는 말을 빼고 튼 방송을 맞는 방송이라고 하지 않는다.
+  const rest =
+    missing ?? (ignored && playing ? null : summary(found, playing, isOnAir));
+  return [ignored, rest].filter((message) => message !== null);
 }
 
 function summary(
