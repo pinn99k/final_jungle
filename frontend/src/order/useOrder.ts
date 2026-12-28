@@ -35,10 +35,18 @@ export type Step =
   /** 방송이 끝나고 5분이 지났다(#187). */
   | "closed"
   | "unavailable"
+  /** 답을 못 받은 사이에 내 주문에서 취소했다. */
+  | "canceled"
   | "done";
 
-/** 서버가 같은 번호의 주문이 없는 것을 보고 나서 거절한 것. 주문이 남지 않았다. */
-const REFUSED = ["OUT_OF_STOCK", "PRICE_CHANGED", "INVALID_STATE", "NOT_FOUND"];
+/** 서버가 같은 번호의 주문이 없거나 취소된 것을 보고 나서 거절한 것. 산 것이 없다. */
+const REFUSED = [
+  "OUT_OF_STOCK",
+  "PRICE_CHANGED",
+  "INVALID_STATE",
+  "NOT_FOUND",
+  "ORDER_CANCELED",
+];
 /** 주문을 찾아보기 전에 막힌 것. 앞서 보낸 주문이 됐는지는 이 답으로 알 수 없다. */
 const BLOCKED = ["UNAUTHORIZED", "FORBIDDEN", "VALIDATION_ERROR"];
 
@@ -104,8 +112,7 @@ export function useOrder(
     ...ORDER,
     mutationFn: ({ buyerId, requestId, optionId, price }: ToSend) =>
       placeOrder(buyerId, requestId, {
-        broadcastId,
-        items: [{ optionId, quantity: 1, unitPrice: price }],
+        items: [{ optionId, broadcastId, quantity: 1, unitPrice: price }],
       }),
     // 기본값은 인터넷이 끊기면 실패를 알리지 않고 이어질 때까지 기다린다.
     networkMode: "always",
@@ -201,6 +208,7 @@ function stepOf(
 ): Step {
   if (sending) return "sending";
   if (done) return "done";
+  if (code === "ORDER_CANCELED") return "canceled";
   const unknown = attempt.buyerId !== null && !REFUSED.includes(code);
   // 마지막 하나를 산 사람이 답을 못 받으면 재고가 0으로 보인다. 품절이라고 하면 못 산 줄 안다.
   if (!unknown && (code === "OUT_OF_STOCK" || isSoldOut(product))) {

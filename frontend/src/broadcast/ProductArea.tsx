@@ -1,16 +1,19 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import type {
   Broadcast,
   BroadcastProduct,
   CurrentProduct,
   Scene,
 } from "../api/broadcasts";
+import { AddedBar } from "../cart/AddedBar";
+import { useAddToCart } from "../cart/useAddToCart";
 import { BuyButton } from "../order/BuyButton";
 import { isSoldOut, type useOrder } from "../order/useOrder";
 import { ProductFacts } from "../products/ProductFacts";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
-import { FOCUS } from "../ui/parts";
+import { CartIcon } from "../ui/icons";
+import { Button, FOCUS } from "../ui/parts";
 import { SceneButton } from "./SceneButton";
 import { StockLeft } from "./StockLeft";
 
@@ -27,7 +30,7 @@ type Props = {
   canBuy: boolean;
 };
 
-/** 상품 자리. 소개하는 상품이 맨 앞에, 품절된 상품은 뒤에 온다. */
+/** 상품 자리. 소개하는 상품이 맨 앞에, 화면을 열 때 품절이던 상품은 뒤에 온다. */
 export function ProductArea({
   broadcast,
   current,
@@ -42,10 +45,15 @@ export function ProductArea({
     broadcast.status === "LIVE" && current?.endedMs === null
       ? current.productId
       : undefined;
-  const place = (product: BroadcastProduct) => {
-    if (product.id === currentId) return 0;
-    return isSoldOut(product) ? 2 : 1;
+  // 보는 사이에 품절된 것은 뒤로 보내지 않는다. 아래의 상품이 올라와, 누르려던 것과 다른 것을 누르게 된다.
+  const [soldOutAtFirst] = useState(
+    () => new Set(broadcast.products.filter(isSoldOut).map(({ id }) => id)),
+  );
+  const place = ({ id }: BroadcastProduct) => {
+    if (id === currentId) return 0;
+    return soldOutAtFirst.has(id) ? 2 : 1;
   };
+  const cart = useAddToCart();
   const products = broadcast.products.toSorted((a, b) => place(a) - place(b));
 
   return (
@@ -74,19 +82,36 @@ export function ProductArea({
                 )}
                 {/* 답을 못 받은 주문은 살 수 없게 된 뒤에도 물어볼 수 있어야 한다. */}
                 {(canBuy || order.isUnknown(product.id)) && (
-                  <BuyButton
-                    product={product}
-                    order={order}
-                    // 칠한 버튼은 영상 아래의 '구매' 하나다.
-                    tone="plain"
-                    className="mt-2 ml-auto"
-                  />
+                  <div className="mt-2 ml-auto flex shrink-0 gap-2">
+                    <Button
+                      tone="plain"
+                      title="장바구니 담기"
+                      aria-label={`${product.name} 장바구니 담기`}
+                      disabled={isSoldOut(product)}
+                      onClick={() =>
+                        cart.add(
+                          {
+                            // 색과 크기를 만들기 전에는 상품마다 하나뿐이다.
+                            optionId: product.options[0].id,
+                            broadcastId: broadcast.id,
+                          },
+                          product.name,
+                        )
+                      }
+                      className="w-11 px-0!"
+                    >
+                      <CartIcon />
+                    </Button>
+                    {/* 칠한 버튼은 영상 아래의 '구매' 하나다. */}
+                    <BuyButton product={product} order={order} tone="plain" />
+                  </div>
                 )}
               </div>
             </Item>
           ))}
         </ul>
       )}
+      <AddedBar added={cart} newTab />
     </section>
   );
 }
@@ -119,9 +144,13 @@ function Item({ product, seller, isCurrent, children }: ItemProps) {
             <b className="text-title-16 font-extrabold tabular-nums">
               {won(product.price)}
             </b>
-            <StockLeft />
+            {/* 보는 사이에 품절돼도 줄이 늘지 않게 남은 수량의 자리에 둔다. */}
+            {isSoldOut(product) ? (
+              <Badges soldOut />
+            ) : (
+              <StockLeft product={product} />
+            )}
           </span>
-          {isSoldOut(product) && <Badges soldOut />}
         </div>
       </div>
       {children}

@@ -1,10 +1,16 @@
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import type { BroadcastProduct } from "../api/broadcasts";
 import type { Order } from "../api/orders";
 import { useFromHere } from "../auth/useFromHere";
 import { ProductFacts } from "../products/ProductFacts";
 import { koreanTime, won } from "../ui/format";
 import { Button, LinkButton } from "../ui/parts";
+import { useDoublePress } from "../ui/useDoublePress";
 import type { Step } from "./useOrder";
 
 type Props = {
@@ -34,10 +40,9 @@ const TITLE: Record<Step, string> = {
   soldOut: "품절됐어요",
   closed: "이 방송에서는 이제 살 수 없어요",
   unavailable: "지금은 살 수 없어요",
+  canceled: "이미 취소한 주문이에요",
   done: "주문했어요",
 };
-
-const DOUBLE_PRESS_MS = 500;
 
 /**
  * 방송 위에서 상품을 자세히 보고 사는 창(#218). 휴대폰에서는 아래에서 올라오고, 영상이 보이게 화면을 다 덮지 않는다. 길면
@@ -56,7 +61,7 @@ export function OrderSheet({
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
-  const changedAt = useRef(0);
+  const { changed, tooSoon } = useDoublePress();
   const fromHere = useFromHere();
 
   useLayoutEffect(() => {
@@ -66,9 +71,8 @@ export function OrderSheet({
     return () => box?.close();
   }, []);
 
-  // 빠르게 두 번 누른 것의 두 번째가 방금 바뀐 버튼에 닿을 수 있다. 막지 않으면 보지 못한 새 가격에 산다.
   const press = (act: () => void) => () => {
-    if (performance.now() - changedAt.current > DOUBLE_PRESS_MS) act();
+    if (!tooSoon()) act();
   };
   const sending = step === "sending";
   const asked = sending || step === "unknown";
@@ -76,10 +80,10 @@ export function OrderSheet({
 
   // 다 그려진 뒤에 재면 그 사이에 누른 것이 지나간다. 그래서 화면에 나타나기 전에 잰다.
   useLayoutEffect(() => {
-    changedAt.current = performance.now();
+    changed();
     // 바뀐 것을 읽어 주고, 누르던 Enter가 새 버튼에 이어지지 않게 한다.
     title.current?.focus();
-  }, [step, price]);
+  }, [step, price, changed]);
 
   return (
     <dialog
@@ -147,7 +151,7 @@ export function OrderSheet({
             tone="plain"
             disabled={sending}
             onClick={press(onClose)}
-            className="min-h-14 grow basis-0"
+            className={`min-h-14 basis-0 px-3! break-keep ${step === "done" ? "grow-2" : "grow"}`}
           >
             {step === "done" ? "방송 계속 보기" : "닫기"}
           </Button>
@@ -158,6 +162,9 @@ export function OrderSheet({
             onConfirm={press(onConfirm)}
             onReload={press(onReload)}
             onRefresh={press(() => location.reload())}
+            onOrders={(event) => {
+              if (tooSoon()) event.preventDefault();
+            }}
             login={
               <LinkButton
                 to="/login"
@@ -186,6 +193,7 @@ function Main({
   onConfirm,
   onReload,
   onRefresh,
+  onOrders,
   login,
 }: {
   step: Step;
@@ -196,10 +204,28 @@ function Main({
   onReload: () => void;
   /** 화면을 새로 연다. */
   onRefresh: () => void;
+  /** 내 주문을 새 탭으로 연다. 방금 바뀐 버튼이면 막는다. */
+  onOrders: (event: MouseEvent) => void;
   login: ReactNode;
 }) {
-  if (["done", "soldOut", "closed", "unavailable", "notBuyer"].includes(step)) {
+  if (
+    ["soldOut", "closed", "unavailable", "canceled", "notBuyer"].includes(step)
+  ) {
     return null;
+  }
+  if (step === "done") {
+    return (
+      <LinkButton
+        to="/orders"
+        // 보던 방송이 끊기지 않게 새 창으로 연다.
+        target="_blank"
+        tone="primary"
+        onClick={onOrders}
+        className={MAIN}
+      >
+        내 주문 보기
+      </LinkButton>
+    );
   }
   if (step === "login") return login;
   if (step === "memberChanged") {
@@ -241,7 +267,7 @@ function guide(
   switch (step) {
     case "checking":
     case "ask":
-      return "누르면 바로 주문돼요. 지금은 주문한 뒤에 취소할 수 없어요.";
+      return "누르면 바로 주문돼요. 산 뒤에도 내 주문에서 취소할 수 있어요.";
     case "login":
       return "로그인하면 이 방송과 고른 상품으로 돌아와요.";
     case "notBuyer":
@@ -262,7 +288,12 @@ function guide(
       return "주문하지 않았어요. 방송이 끝나고 5분까지만 주문을 받아요.";
     case "unavailable":
       return "주문하지 않았어요. 상품이나 방송이 그사이 바뀌었어요.";
+    case "canceled":
+      return "내 주문에서 취소했어요. 다시 사려면 창을 닫고 '구매'를 눌러 주세요.";
     case "done":
-      return ordered && `${koreanTime(ordered.orderedAt)}에 주문했어요.`;
+      return (
+        ordered &&
+        `${koreanTime(ordered.orderedAt)}에 주문했어요. 내 주문에서 취소할 수 있어요.`
+      );
   }
 }

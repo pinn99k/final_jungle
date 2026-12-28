@@ -262,14 +262,11 @@ class DemoDataInitializer implements ApplicationRunner {
         long orderId =
                 jdbc.sql(
                                 """
-                                INSERT INTO orders
-                                    (buyer_id, broadcast_id, offset_ms, request_id, total_amount, ordered_at)
-                                VALUES (:buyer, :broadcast, :offsetMs, gen_random_uuid(), :total, :at)
+                                INSERT INTO orders (buyer_id, request_id, total_amount, ordered_at)
+                                VALUES (:buyer, gen_random_uuid(), :total, :at)
                                 RETURNING id
                                 """)
                         .param("buyer", buyerId)
-                        .param("broadcast", broadcast.getId())
-                        .param("offsetMs", broadcast.offsetMsAt(at))
                         .param("total", product.price())
                         .param("at", Timestamp.from(at))
                         .query(Long.class)
@@ -277,13 +274,16 @@ class DemoDataInitializer implements ApplicationRunner {
         jdbc.sql(
                         """
                         INSERT INTO order_items
-                            (order_id, option_id, product_name, unit_price, quantity)
-                        VALUES (:order, :option, :name, :price, 1)
+                            (order_id, option_id, product_name, unit_price, quantity,
+                             broadcast_id, offset_ms)
+                        VALUES (:order, :option, :name, :price, 1, :broadcast, :offsetMs)
                         """)
                 .param("order", orderId)
                 .param("option", product.optionId())
                 .param("name", product.name())
                 .param("price", product.price())
+                .param("broadcast", broadcast.getId())
+                .param("offsetMs", broadcast.offsetMsAt(at))
                 .update();
     }
 

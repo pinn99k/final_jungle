@@ -1,4 +1,4 @@
-import { ApiError, get, post, postForm } from "./client";
+import { ApiError, csrfHeader, get, post, postForm } from "./client";
 
 export type Role = "BUYER" | "SHOWHOST" | "COMPANY" | "ADMIN";
 
@@ -34,4 +34,18 @@ export function signup(form: {
 
 export function logout() {
   return post<null>("/auth/logout");
+}
+
+/**
+ * 다른 탭에서 로그인한 사람이 바뀌어도 이 탭은 모르고, 서버는 지금 로그인한 사람의 것으로 받는다. 그래서 보내기 직전에
+ * 누구인지 묻는다. 물은 뒤에 바뀌어도 걸리게, 로그인하면 바뀌는 토큰을 묻기 전에 받아 그것으로 보낸다.
+ */
+export async function tokenOf(memberId: number) {
+  const token = await csrfHeader();
+  const me = await fetchMe();
+  if (me === null) throw new ApiError("UNAUTHORIZED", "로그인이 풀렸어요.");
+  if (me.id !== memberId) {
+    throw new ApiError("FORBIDDEN", "로그인한 계정이 바뀌었어요.");
+  }
+  return token;
 }

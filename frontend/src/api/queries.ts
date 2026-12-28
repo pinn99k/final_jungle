@@ -10,6 +10,7 @@ import {
   fetchLiveBroadcasts,
   fetchMyBroadcasts,
 } from "./broadcasts";
+import { fetchCart } from "./cart";
 import type { ApiError } from "./client";
 import {
   fetchMyProducts,
@@ -22,6 +23,7 @@ import {
 } from "./products";
 import { searchBySentence } from "./search";
 import { fetchLikes } from "./likes";
+import { fetchMyOrders } from "./orders";
 
 declare module "@tanstack/react-query" {
   interface Register {
@@ -48,7 +50,11 @@ export const queryClient = new QueryClient({
 export const broadcastQuery = (id: number) =>
   queryOptions({
     queryKey: ["broadcast", id],
-    queryFn: () => fetchBroadcast(id),
+    queryFn: async () => {
+      // 언제 물은 답인지 함께 둔다. 그 뒤에 온 남은 수량의 소식이 더 새것이다.
+      const askedAt = performance.now();
+      return { ...(await fetchBroadcast(id)), askedAt };
+    },
   });
 
 export const likesQuery = (broadcastId: number) =>
@@ -127,6 +133,18 @@ export const productKindsQuery = queryOptions({
   queryKey: [...PRODUCTS_KEY, "kinds"],
   queryFn: fetchProductKinds,
   staleTime: 60_000,
+});
+
+export const myOrdersQuery = infiniteQueryOptions({
+  queryKey: ["myOrders"],
+  queryFn: ({ pageParam }) => fetchMyOrders(pageParam),
+  initialPageParam: null as number | null,
+  getNextPageParam: ({ nextBefore }) => nextBefore,
+});
+
+export const cartQuery = queryOptions({
+  queryKey: ["cart"],
+  queryFn: fetchCart,
 });
 
 export const productQuery = (id: number) =>

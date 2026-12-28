@@ -51,10 +51,10 @@ export function CurrentProductBar({ status, product, order, onOpen }: Props) {
           </span>
           <span className="block truncate text-body-14">{product.name}</span>
           <span className="flex items-center gap-2">
-            <b className="text-title-16 font-extrabold tabular-nums">
+            <b className="shrink-0 text-title-16 font-extrabold tabular-nums">
               {won(product.price)}
             </b>
-            <StockLeft />
+            <StockLeft product={product} />
           </span>
         </span>
         <span className="shrink-0 text-body-14 underline max-sm:hidden">

@@ -1,6 +1,7 @@
 package com.tcomuse.product;
 
 import com.tcomuse.product.ProductDetailResponse.LiveBroadcast;
+import com.tcomuse.product.ProductDetailResponse.Option;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -142,7 +143,16 @@ class ProductCatalogQuery {
                                 row.material(),
                                 row.care(),
                                 row.sizeGuide(),
+                                findOptions(id),
                                 findLiveBroadcasts(id)));
+    }
+
+    private List<Option> findOptions(long productId) {
+        return jdbc.sql(
+                        "SELECT id, stock FROM product_options WHERE product_id = :product ORDER BY id")
+                .param("product", productId)
+                .query(Option.class)
+                .list();
     }
 
     /** 최근에 켠 방송이 앞에 온다. */

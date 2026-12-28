@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ProductDetail } from "../api/products";
 import { productQuery } from "../api/queries";
+import { AddedBar } from "../cart/AddedBar";
+import { ProductActions } from "../cart/ProductActions";
+import { useAddToCart } from "../cart/useAddToCart";
 import { ProductFacts } from "../products/ProductFacts";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
-import { CartIcon } from "../ui/icons";
 import { LinkButton, Missing, Notice } from "../ui/parts";
-import { Soon } from "../ui/Soon";
 
 const CHECK_MS = 10_000;
 
@@ -25,6 +26,8 @@ export function ProductPage({ id }: { id: number }) {
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   });
+
+  const cart = useAddToCart();
 
   if (!product) {
     if (error?.code === "NOT_FOUND") {
@@ -52,18 +55,10 @@ export function ProductPage({ id }: { id: number }) {
           {won(price)}
         </p>
         <Badges onAir={broadcasts.length > 0} soldOut={soldOut} />
-        {/* 방송을 거치지 않고 사는 자리. 구매 창(OrderSheet)은 방송 안에서만 열린다. */}
-        <div className="mt-5 grid grid-cols-2 gap-2">
-          <Soon feature="R-812" className="min-h-14">
-            <CartIcon />
-            장바구니
-          </Soon>
-          <Soon feature="R-803" className="min-h-14">
-            구매
-          </Soon>
-        </div>
+        <ProductActions product={product} cart={cart} />
         <Broadcasts broadcasts={broadcasts} outdated={error !== null} />
         <Facts product={product} />
+        <AddedBar added={cart} />
       </div>
     </article>
   );
@@ -93,7 +88,7 @@ function Broadcasts({
         <p className="text-body-14">지금은 이 상품이 나오는 방송이 없어요.</p>
       ) : (
         <ul className="grid gap-4">
-          {broadcasts.map(({ id, title, hostNickname }, index) => (
+          {broadcasts.map(({ id, title, hostNickname }) => (
             <li key={id} className="grid gap-3">
               <div className="wrap-anywhere">
                 <b className="block text-body-15">{title}</b>
@@ -102,8 +97,6 @@ function Broadcasts({
               <LinkButton
                 to={`/broadcasts/${id}`}
                 aria-label={`${title} 방송 들어가기`}
-                // 딥 틸 버튼은 한 화면에 하나다. 가장 최근에 켠 방송에만 쓴다.
-                tone={index === 0 ? "primary" : "plain"}
                 className="min-h-14"
               >
                 방송 들어가기
