@@ -117,7 +117,10 @@ export const popularTagsQuery = (kindId: number | null) =>
 export const searchQuery = (sentence: string) =>
   infiniteQueryOptions({
     queryKey: ["search", sentence],
-    queryFn: ({ pageParam }) => searchBySentence(sentence, pageParam),
+    queryFn: async ({ pageParam }) => ({
+      ...(await searchBySentence(sentence, pageParam)),
+      foundAt: Date.now(),
+    }),
     initialPageParam: null as string | null,
     getNextPageParam: ({ next }) => next,
     // 방송을 보고 돌아왔을 때 보던 결과가 바뀌지 않게 한다. 끝난 방송은 화면이 따로 내린다.

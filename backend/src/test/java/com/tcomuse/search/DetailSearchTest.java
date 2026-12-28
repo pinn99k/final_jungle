@@ -300,6 +300,7 @@ class DetailSearchTest {
     void neverPlaysProductWithoutTag() {
         Product waterproof = tagged(product("수납함"), "방수");
         Product onAir = product("수납함");
+        Product inStock = product("수납함");
         Product soldOut = product("수납함");
         jdbc.sql("UPDATE product_options SET stock = 0 WHERE product_id = :id")
                 .param("id", soldOut.id())
@@ -309,7 +310,8 @@ class DetailSearchTest {
         JsonNode found = search("방수 수납함");
 
         assertThat(found.path("match").asText()).isEqualTo("EXACT");
-        assertThat(ids(found)).containsExactly(waterproof.id(), onAir.id(), soldOut.id());
+        assertThat(ids(found))
+                .containsExactly(waterproof.id(), onAir.id(), inStock.id(), soldOut.id());
         assertThat(found.path("live").isNull()).isTrue();
     }
 
