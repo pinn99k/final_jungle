@@ -52,7 +52,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/broadcasts/{id}/entries")
                         .permitAll()
                         // 아래의 {id}가 mine, hosts, choices도 받으므로 먼저 적는다.
-                        .requestMatchers(HttpMethod.GET, "/api/broadcasts/mine")
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/broadcasts/mine",
+                                "/api/broadcasts/{id}/live-metrics")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
                         .requestMatchers(
                                 HttpMethod.GET,
