@@ -2,8 +2,10 @@ package com.tcomuse.search;
 
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import com.tcomuse.search.Understood.ColorWords;
 import com.tcomuse.search.Understood.TagWords;
 import com.tcomuse.search.Word.Meaning;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -240,15 +242,32 @@ public class SearchVocabulary {
                 .list();
     }
 
-    /** 종류의 일부를 가리키는 말과 뜻이 같은 말들. 앞에 대표하는 말이 온다. */
+    /**
+     * 종류의 일부를 가리키는 말과 뜻이 같은 말들. 앞에 대표하는 말이 온다.
+     *
+     * <p>"롱코트"에는 종류의 말을 띄운 "롱 코트"도 준다. 이름이 "롱 울 코트"처럼 떨어져 있을 때 쓴다. "아이 크림"은 "아이 보습 크림"과 다른 것이라 이름에서
+     * 믿지 않는 말은 띄우지 않는다.
+     */
     List<String> sameNarrow(String value) {
         return jdbc.sql(
                         """
-                        SELECT DISTINCT word, word = :value AS first FROM search_words
-                        WHERE meaning = 'KIND' AND value = :value AND enabled
+                        WITH same AS (
+                            SELECT word, kind_id FROM search_words
+                            WHERE meaning = 'KIND' AND value = :value AND enabled)
+                        SELECT word, word = :value AS first FROM same
+                        UNION
+                        SELECT left(same.word, -length(whole.word)) || ' ' || whole.word, FALSE
+                        FROM same JOIN search_words whole
+                            ON whole.kind_id = same.kind_id AND whole.meaning = 'KIND'
+                            AND whole.value IS NULL AND whole.enabled
+                            AND same.word LIKE '_%' || whole.word
+                        WHERE left(same.word, -length(whole.word)) NOT IN (:unsure)
                         ORDER BY first DESC, word
                         """)
                 .param("value", value)
+                .param(
+                        "unsure",
+                        Stream.concat(MATERIALS.stream(), AMBIGUOUS_IN_NAME.stream()).toList())
                 .query((row, number) -> row.getString("word"))
                 .list();
     }
@@ -348,8 +367,70 @@ public class SearchVocabulary {
         return words;
     }
 
-    /** 사전에는 없지만 어떤 상품의 이름이나 태그에 그대로 있는 말만 남긴다. 사전에서 끈 말은 뺀다. */
-    List<String> usedByProducts(List<String> words) {
+    /**
+     * 기업이 옵션에 적은 색("다크차콜")이 이 색들인지 보는 말. 읽는 규칙은 {@link #colorsIn}과 같다.
+     *
+     * <p>"네이비블루"는 "블루"로 끝나도 남색이다. 파란색을 찾으면 "%네이비블루"가 {@link ColorWords#others}에 든다.
+     */
+    ColorWords colorWords(Collection<String> colors) {
+        if (colors.isEmpty()) {
+            return ColorWords.NONE;
+        }
+        List<String> words = new ArrayList<>();
+        List<String> others = new ArrayList<>();
+        jdbc.sql(
+                        """
+                        WITH names AS (
+                            SELECT name, value IN (:colors) AS wanted, length(name) = 1 OR name = '은색' AS whole
+                            FROM search_words
+                            -- 기업은 "크림색"을 "크림", "금색"을 "금"이라고도 적는다.
+                            CROSS JOIN LATERAL (VALUES (word), (regexp_replace(word, '색$', ''))) AS written (name)
+                            WHERE meaning = 'COLOR' AND enabled)
+                        SELECT DISTINCT wanted, CASE WHEN whole THEN name ELSE '%' || name END AS pattern
+                        FROM names
+                        WHERE wanted OR EXISTS (
+                            SELECT 1 FROM names AS mine
+                            WHERE mine.wanted AND NOT mine.whole AND names.name LIKE '%_' || mine.name)
+                        """)
+                .param("colors", colors)
+                .query(row -> {
+                    (row.getBoolean("wanted") ? words : others).add(row.getString("pattern"));
+                });
+        return new ColorWords(words, others);
+    }
+
+    List<String> kindNames(Collection<Long> kinds) {
+        if (kinds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT name FROM product_kinds WHERE id IN (:kinds) ORDER BY id")
+                .param("kinds", kinds)
+                .query(String.class)
+                .list();
+    }
+
+    /** 이 종류의 상품이 하나라도 이 크기로 나눠 파는지. */
+    boolean hasSize(Collection<Long> kinds, Collection<String> sizes) {
+        return jdbc.sql(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1 FROM products p JOIN product_options o ON o.product_id = p.id
+                            WHERE p.kind_id IN (:kinds) AND %s IN (:sizes))
+                        """
+                                .formatted(Sizes.OF_OPTION))
+                .param("kinds", kinds)
+                .param("sizes", sizes)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /**
+     * 사전에는 없지만 어떤 상품의 이름이나 태그에 그대로 있는 말만 남긴다. 사전에서 끈 말은 뺀다.
+     *
+     * @param kinds 찾는 종류. 비어 있지 않으면 그 종류의 상품만 본다. "생활"이 텐트의 이름에만 있으면 "생활 패딩"의 "생활"은 모르는 말이다
+     * @param kindWords 그 종류를 가리킨 말. 종류를 고르지 않은 상품은 이름에 이 말이 있어야 그 종류로 본다
+     */
+    List<String> usedByProducts(List<String> words, List<Long> kinds, List<String> kindWords) {
         if (words.isEmpty()) {
             return List.of();
         }
@@ -360,13 +441,17 @@ public class SearchVocabulary {
                         WHERE CASE
                             WHEN EXISTS (SELECT 1 FROM search_words w WHERE w.word = asked.word) THEN FALSE
                             ELSE EXISTS (
-                                SELECT 1 FROM products p WHERE p.name_words @> ARRAY[asked.word]
+                                SELECT 1 FROM products p WHERE p.name_words @> ARRAY[asked.word] AND %1$s
                                 UNION ALL
-                                SELECT 1 FROM products p WHERE p.tags @> ARRAY[asked.word])
+                                SELECT 1 FROM products p WHERE p.tags @> ARRAY[asked.word] AND %1$s)
                             END
                         ORDER BY asked.place
-                        """)
+                        """
+                                .formatted(kinds.isEmpty() ? "TRUE" : ProductSearchQuery.OF_KINDS))
                 .param("words", words)
+                .param("kinds", kinds)
+                .param("kindWords", kindWords)
+                .param("kindWord", String.join("", kindWords))
                 .query(String.class)
                 .list();
     }

@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { liveBroadcastsQuery, searchQuery } from "../api/queries";
 import {
@@ -13,19 +13,20 @@ import { CategoryRow } from "../products/CategoryRow";
 import { ProductCard } from "../products/ProductCard";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
+import { MoreButton } from "../ui/MoreButton";
 import { CARD_GRID, LinkButton, Notice } from "../ui/parts";
+import { ToTop } from "../ui/ToTop";
 
 const CHECK_MS = 10_000;
 
 /** 찾은 결과. 맞는 방송이 있으면 맨 위에서 크게 틀고, 아래에 상품을 놓는다. */
 export function SearchResults({ sentence }: { sentence: string }) {
-  const {
-    data: found,
-    error,
-    refetch,
-    dataUpdatedAt,
-  } = useQuery(searchQuery(sentence));
-  const isOnAir = useOnAir(dataUpdatedAt);
+  const search = useInfiniteQuery(searchQuery(sentence));
+  const { data, error, refetch } = search;
+  // 방송과 맨 위의 글은 처음 찾은 것을 따른다. 이어서 볼 때 바뀌지 않는다.
+  const found = data?.pages[0];
+  // dataUpdatedAt은 이어서 볼 때도 바뀌어, 내린 방송이 다시 나온다.
+  const isOnAir = useOnAir(found?.foundAt ?? 0);
 
   if (!found) {
     return error ? (
@@ -46,6 +47,7 @@ export function SearchResults({ sentence }: { sentence: string }) {
   const live =
     found.live && isOnAir(found.live.broadcastId) ? found.live : null;
   const choose = (broadcastId: number) =>
+    found.id &&
     chooseFound(found.id, broadcastId).catch((failure: Error) =>
       // 기록이 빠질 뿐이라 방송에 들어가는 것을 막지 않는다.
       console.warn("고른 방송을 남기지 못함:", failure.name),
@@ -54,11 +56,15 @@ export function SearchResults({ sentence }: { sentence: string }) {
   return (
     <>
       <h1 className="sr-only">찾은 결과</h1>
-      <p role="status" className="mb-4 text-title-16 font-bold">
-        {summary(found, live !== null, isOnAir)}
+      <p role="status" className="mb-4 text-title-16 font-bold wrap-anywhere">
+        {messages(found, live !== null, isOnAir).map((message) => (
+          <span key={message} className="block">
+            {message}
+          </span>
+        ))}
       </p>
       {live && <LiveNow live={live} onEnter={choose} />}
-      {groups(found, isOnAir).map(({ title, products }) => (
+      {groups(data.pages, isOnAir).map(({ title, products }) => (
         <section key={title} aria-label={title} className="mb-12">
           <h2 className="mb-4 text-heading-20 font-bold md:text-heading-24">
             {title}
@@ -76,25 +82,35 @@ export function SearchResults({ sentence }: { sentence: string }) {
           </ul>
         </section>
       ))}
+      <MoreButton {...search} />
+      <ToTop />
     </>
   );
 }
 
-/** 맞는 것과 비슷한 것을 섞지 않는다. 비슷한 것은 방송으로 들어갈 수 있는 것을 먼저 보여 준다. */
-function groups({ products }: SearchResult, isOnAir: (id: number) => boolean) {
-  const similar = products.filter((product) => product.similar);
+/** 맞는 것과 비슷한 것을 섞지 않는다. 비슷한 것은 방송으로 들어갈 수 있는 것을 먼저 보여 준다. 찾는 것과 반대인 상품은 방송 중이어도 맨 뒤에 둔다. */
+function groups(pages: SearchResult[], isOnAir: (id: number) => boolean) {
+  // 보는 사이에 방송이 켜지거나 꺼진 상품은 자리가 바뀌어 다음 묶음에 또 올 수 있다.
+  const seen = new Set<number>();
+  const products = pages
+    .flatMap((page) => page.products)
+    .filter(({ id }) => !seen.has(id) && seen.add(id));
+  // 이어서 본 것까지 올리면 '상품 더 보기'를 누른 자리에서 보이지 않는 위쪽에 끼어든다.
+  const onTop = pages[0].products.filter(
+    (product) =>
+      product.similar && !product.opposite && isLive(product, isOnAir),
+  );
   return [
     {
       title: "찾은 상품",
       products: products.filter((product) => !product.similar),
     },
-    {
-      title: "비슷한 방송",
-      products: similar.filter((product) => isLive(product, isOnAir)),
-    },
+    { title: "비슷한 방송", products: onTop },
     {
       title: "비슷한 상품",
-      products: similar.filter((product) => !isLive(product, isOnAir)),
+      products: products.filter(
+        (product) => product.similar && !onTop.includes(product),
+      ),
     },
   ].filter((group) => group.products.length > 0);
 }
@@ -104,6 +120,18 @@ function isLive(
   isOnAir: (id: number) => boolean,
 ) {
   return broadcastId !== null && isOnAir(broadcastId);
+}
+
+function messages(
+  found: SearchResult,
+  playing: boolean,
+  isOnAir: (id: number) => boolean,
+) {
+  const { ignored, missing } = found;
+  // 모르는 말을 빼고 튼 방송을 맞는 방송이라고 하지 않는다.
+  const rest =
+    missing ?? (ignored && playing ? null : summary(found, playing, isOnAir));
+  return [ignored, rest].filter((message) => message !== null);
 }
 
 function summary(
