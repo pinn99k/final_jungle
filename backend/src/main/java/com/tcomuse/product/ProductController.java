@@ -99,6 +99,12 @@ class ProductController {
         return ApiResponse.ok(forms.of(kindId));
     }
 
+    /** 고른 종류에 많이 다는 태그. */
+    @GetMapping("/popular-tags")
+    ApiResponse<List<String>> popularTags(@RequestParam long kindId) {
+        return ApiResponse.ok(suggestions.popular(kindId));
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     ApiResponse<MyProductResponse> add(
@@ -112,7 +118,7 @@ class ProductController {
     /** 저장하는 것이 없다. 올리기 전에 몇 번이든 물을 수 있다. */
     @PostMapping("/tag-suggestions")
     ApiResponse<TagSuggestionResponse> suggestTags(@Valid @RequestBody ProductText product) {
-        return ApiResponse.ok(suggestions.help(product));
+        return ApiResponse.ok(suggestions.readFrom(product));
     }
 
     /** 봉투에 담지 않고 사진 그대로 준다. 번호마다 사진이 바뀌지 않아 브라우저가 1년 동안 다시 묻지 않게 한다. */

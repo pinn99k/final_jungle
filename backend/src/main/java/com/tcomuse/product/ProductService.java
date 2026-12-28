@@ -76,7 +76,7 @@ class ProductService {
         ProductDetails details =
                 ProductDetails.of(forms.of(written.kindId()).tidy(written.details()));
         vocabulary.requireChoice(written.kindId(), details.color());
-        return ProductToAdd.of(written, details, vocabulary.canonicalTags(written.tags()));
+        return ProductToAdd.of(written, details, vocabulary.tidyTags(written.tags()));
     }
 
     private static MyProductResponse sameAnswer(AddedBefore earlier) {
