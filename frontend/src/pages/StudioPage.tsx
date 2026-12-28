@@ -15,12 +15,17 @@ export function StudioPage() {
     <>
       <PageTitle
         action={
-          member?.role === "COMPANY" && (
+          (member?.role === "COMPANY" || member?.role === "SHOWHOST") && (
             <div className="flex flex-wrap gap-2">
-              <LinkButton to="/studio/new">쇼호스트에게 맡기기</LinkButton>
-              <LinkButton to="/studio/live" tone="primary">
-                지금 방송하기
-              </LinkButton>
+              <LinkButton to="/broadcasts/comparison">성과 비교</LinkButton>
+              {member.role === "COMPANY" && (
+                <>
+                  <LinkButton to="/studio/new">쇼호스트에게 맡기기</LinkButton>
+                  <LinkButton to="/studio/live" tone="primary">
+                    지금 방송하기
+                  </LinkButton>
+                </>
+              )}
             </div>
           )
         }

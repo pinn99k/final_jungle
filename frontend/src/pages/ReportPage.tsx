@@ -125,14 +125,14 @@ function Products({ products }: { products: BroadcastReport["products"] }) {
           <table className="mt-4 w-full table-fixed text-right text-body-14 tabular-nums max-sm:block">
             <thead className="bg-gray-50 max-sm:sr-only">
               <tr className="h-13">
-                <th scope="col" className="w-[40%] pl-2 text-left">
+                <th scope="col" className="w-[26%] pl-2 text-left">
                   상품명
                 </th>
                 <th scope="col">소개 시간</th>
-                <th scope="col" className="w-[16%]">
-                  구매
-                </th>
-                <th scope="col" className="w-[24%] pr-2">
+                <th scope="col">신규 입장</th>
+                <th scope="col">구매자</th>
+                <th scope="col">주문</th>
+                <th scope="col" className="w-[22%] pr-2">
                   판매 금액
                 </th>
               </tr>
@@ -141,7 +141,7 @@ function Products({ products }: { products: BroadcastReport["products"] }) {
               {products.map((p, i) => (
                 <tr
                   key={i}
-                  className="border-b border-gray-200 break-keep wrap-anywhere max-sm:grid max-sm:grid-cols-[1fr_0.7fr_1.5fr] max-sm:gap-2 max-sm:py-4 sm:h-13"
+                  className="border-b border-gray-200 break-keep wrap-anywhere max-sm:grid max-sm:grid-cols-3 max-sm:gap-x-2 max-sm:gap-y-3 max-sm:py-4 sm:h-13"
                 >
                   <th
                     scope="row"
@@ -165,11 +165,31 @@ function Products({ products }: { products: BroadcastReport["products"] }) {
                       aria-hidden="true"
                       className="block text-caption-12 text-gray-500 sm:hidden"
                     >
-                      구매
+                      신규 입장
+                    </span>
+                    {p.newVisitorCount === null
+                      ? "기록 없음"
+                      : comma(p.newVisitorCount) + "명"}
+                  </td>
+                  <td>
+                    <span
+                      aria-hidden="true"
+                      className="block text-caption-12 text-gray-500 sm:hidden"
+                    >
+                      구매자
+                    </span>
+                    {comma(p.buyerCount)}명
+                  </td>
+                  <td>
+                    <span
+                      aria-hidden="true"
+                      className="block text-caption-12 text-gray-500 sm:hidden"
+                    >
+                      주문
                     </span>
                     {comma(p.orderCount)}건
                   </td>
-                  <td className="sm:pr-2">
+                  <td className="max-sm:col-span-2 sm:pr-2">
                     <span
                       aria-hidden="true"
                       className="block text-caption-12 text-gray-500 sm:hidden"
@@ -182,9 +202,11 @@ function Products({ products }: { products: BroadcastReport["products"] }) {
               ))}
             </tbody>
           </table>
-          <p className="mt-3 text-caption-12 text-gray-500">
-            묶음 주문은 상품별로 1건씩, 전체는 1건으로 세요.
-          </p>
+          <div className="mt-3 grid gap-1 text-caption-12 break-keep text-gray-500">
+            <p>신규 입장은 소개 중 방송에 처음 들어온 브라우저 수예요.</p>
+            <p>같은 계정이 같은 상품을 여러 번 사도 구매자는 한 명이에요.</p>
+            <p>묶음 주문은 상품별로 1건씩, 전체는 1건으로 세요.</p>
+          </div>
         </>
       )}
     </section>

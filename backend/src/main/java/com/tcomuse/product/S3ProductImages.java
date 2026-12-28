@@ -3,6 +3,7 @@ package com.tcomuse.product;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -12,8 +13,10 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.ObjectIdentifier;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
@@ -55,6 +58,28 @@ class S3ProductImages implements ProductImages, AutoCloseable {
             s3.putObject(request, RequestBody.fromBytes(jpeg));
         } catch (SdkException e) {
             throw unavailable("저장", id, e);
+        }
+    }
+
+    @Override
+    public void delete(List<UUID> ids) {
+        try {
+            DeleteObjectsResponse answer =
+                    s3.deleteObjects(request ->
+                            request.bucket(bucket)
+                                    .delete(photos ->
+                                            photos.objects(
+                                                    ids.stream()
+                                                            .map(id ->
+                                                                    ObjectIdentifier.builder()
+                                                                            .key(key(id))
+                                                                            .build())
+                                                            .toList())));
+            if (answer.hasErrors()) {
+                log.warn("쓰지 않는 상품 사진이 남았다: {}", answer.errors());
+            }
+        } catch (SdkException e) {
+            log.warn("쓰지 않는 상품 사진이 남았다: {}", ids, e);
         }
     }
 
