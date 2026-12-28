@@ -6,6 +6,7 @@ import {
 import { fetchEndedBroadcasts } from "./admin";
 import {
   fetchBroadcast,
+  fetchBroadcastComparison,
   fetchBroadcastReport,
   fetchHosts,
   fetchLiveBroadcasts,
@@ -60,6 +61,12 @@ export const likesQuery = (broadcastId: number) =>
       return { ...(await fetchLikes(broadcastId)), askedAt };
     },
   });
+
+export const broadcastComparisonQuery = queryOptions({
+  queryKey: ["broadcastComparison"],
+  queryFn: fetchBroadcastComparison,
+  gcTime: 0,
+});
 
 export const broadcastReportQuery = (id: number) =>
   queryOptions({

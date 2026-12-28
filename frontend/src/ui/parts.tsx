@@ -57,7 +57,10 @@ export function PageTitle({
 }) {
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-heading-24 font-bold break-keep wrap-anywhere md:text-heading-28">
+      <h1
+        // 버튼이 옆에 있든, 아랫줄로 내려가든, 없든 제목의 높이가 같게 버튼 높이에 맞춘다.
+        className="flex min-h-11 items-center text-heading-24 font-bold break-keep wrap-anywhere md:text-heading-28"
+      >
         {children}
       </h1>
       {action}

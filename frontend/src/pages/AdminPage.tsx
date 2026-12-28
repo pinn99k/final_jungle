@@ -27,7 +27,11 @@ const END_REASON: Record<EndReason, string> = {
 export function AdminPage() {
   return (
     <RoleOnly role="ADMIN" name="운영자">
-      <PageTitle>운영</PageTitle>
+      <PageTitle
+        action={<LinkButton to="/broadcasts/comparison">성과 비교</LinkButton>}
+      >
+        운영
+      </PageTitle>
       <Live />
       <Ended />
     </RoleOnly>
