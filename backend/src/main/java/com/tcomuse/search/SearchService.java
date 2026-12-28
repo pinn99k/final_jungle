@@ -90,8 +90,19 @@ class SearchService {
         };
     }
 
+    /** 종류를 모르면 적은 그대로 먼저 찾고("매트"), 그런 상품이 없을 때만 어느 분야든 그 말의 뜻으로 찾는다("촉촉한"). */
     private Understood read(String sentence) {
-        Understood read = SentenceParser.parse(sentence, this::find).withoutConflicts();
+        Understood read = read(sentence, false);
+        if (!read.kinds().isEmpty() || canFind(read)) {
+            return read;
+        }
+        Understood wide = read(sentence, true);
+        // "아이스팩"을 '아이스'와 마스크팩으로 자른 것은 믿지 않는다.
+        return wide.kinds().isEmpty() ? wide : read;
+    }
+
+    private Understood read(String sentence, boolean anyDomain) {
+        Understood read = SentenceParser.parse(sentence, this::find, anyDomain).withoutConflicts();
         Understood sized = withSizes(read);
         Understood split = withNames(sized, sentence).withOpposite(opposite(read));
         Understood named = canFind(split) ? split : byWritten(split, sentence);

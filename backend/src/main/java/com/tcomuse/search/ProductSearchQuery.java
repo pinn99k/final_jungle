@@ -731,9 +731,13 @@ class ProductSearchQuery {
             for (int i = 0; i < filters.size(); i++) {
                 List<String> any = new ArrayList<>(List.of(filters.get(i)));
                 for (List<String> parts : Understood.spaced(wanted.names().get(i))) {
+                    boolean beforeKind = parts.getLast().equals(kind);
                     String param = "name" + i + "Part" + any.size();
                     any.add("p.name_words @> ARRAY[:%s]::text[]".formatted(param));
-                    params.put(param, parts.getLast().equals(kind) ? parts.subList(0, 1) : parts);
+                    params.put(param, beforeKind ? parts.subList(0, 1) : parts);
+                    if (beforeKind) {
+                        any.add("p.tags @> ARRAY[:%s]::text[]".formatted(param));
+                    }
                 }
                 filters.set(i, "(" + String.join(" OR ", any) + ")");
             }

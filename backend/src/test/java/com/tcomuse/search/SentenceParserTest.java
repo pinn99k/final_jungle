@@ -347,7 +347,8 @@ class SentenceParserTest {
         assertThat(names(spaced.kinds())).containsExactly("피아노");
         assertThat(spaced.tags()).isEmpty();
 
-        assertThat(read("피아노연습").tags()).containsExactly("피아노연습");
+        assertThat(SentenceParser.parse("피아노연습", vocabulary::find, true).tags())
+                .containsExactly("피아노연습");
         assertThat(read("커피 내리는 주전자").tags()).as("커피는 주전자를 꾸민다").isEmpty();
     }
 
@@ -355,6 +356,14 @@ class SentenceParserTest {
     @DisplayName("T-296-2 다른 분야의 말로 잘려 잊은 조각은 붙어 있는 글자와 다시 이어 본다")
     void joinsForgottenPieces() {
         assertThat(read("무실리콘 샴푸").unknown()).containsExactly("무실리콘");
+    }
+
+    @Test
+    @DisplayName("T-296-2 다른 분야의 긴 말이 전부터 읽던 말을 가리지 않는다")
+    void keepsWordsInsideOtherDomain() {
+        assertThat(read("무선마이크 헤드셋").tags()).contains("무선");
+        assertThat(read("유기농 아닌 기저귀").not().tags()).as("빼 달라는 말은 분야를 안 가린다").contains("유기농");
+        assertThat(read("아이스팩").kinds()).as("한 글자 '팩'은 앞말이 아는 말일 때만 믿는다").isEmpty();
     }
 
     @Test

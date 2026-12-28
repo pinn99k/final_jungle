@@ -119,9 +119,8 @@ class RenamedTagsTest {
                     .containsExactlyInAnyOrder("부모님선물", "선물용");
         }
         Understood giftSet = SentenceParser.parse("부모님 선물세트 홍삼", vocabulary::find);
-        assertThat(giftSet.tags()).containsExactly("부모님선물");
-        // 이름에 "선물세트"라고 적은 상품을 찾는 데 쓴다.
-        assertThat(giftSet.unknown()).containsExactly("선물세트");
+        // '선물세트'는 식품에서만 한 낱말이라, 홍삼(건강)에서는 '선물'과 '세트'로 읽는다.
+        assertThat(giftSet.tags()).containsExactlyInAnyOrder("부모님선물", "선물용", "세트");
     }
 
     @Test

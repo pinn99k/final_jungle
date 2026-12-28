@@ -669,6 +669,41 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-296-5 한 기업이 '분청주전자'라고 달아도 '분청'만 단 상품과 그 방송이 그대로 나온다")
+    void keepsTagWrittenWithoutKind() {
+        Product before = fixtures.searchable("주전자", null, 1_000, 1, "분청");
+        fixtures.liveBroadcast(Instant.now(), before);
+        assertThat(ids(search("분청 주전자"))).containsExactly(before.id());
+
+        Product after = fixtures.searchable("주전자", null, 1_000, 1, "분청주전자");
+        Product inName = named(fixtures.searchable("주전자", null, 1_000, 1), "분청 찻주전자");
+
+        for (String sentence : List.of("분청 주전자", "분청주전자")) {
+            JsonNode found = search(sentence);
+            assertThat(ids(found))
+                    .as(sentence)
+                    .containsExactlyInAnyOrder(before.id(), after.id(), inName.id());
+            assertThat(found.at("/live/product/id").asLong()).as(sentence).isEqualTo(before.id());
+        }
+    }
+
+    @Test
+    @DisplayName("T-296-2 종류를 말하지 않으면 분야가 있는 말은 적은 그대로 먼저 찾는다")
+    void readsWordAsWrittenWithoutKind() {
+        Product mat = named(fixtures.searchable("욕실매트", null, 1_000, 1), "물결무늬 현관 매트");
+        Product powder = fixtures.searchable("파운데이션", null, 1_000, 1, "매트립");
+
+        for (String sentence : List.of("매트", "현관 매트")) {
+            assertThat(ids(search(sentence)))
+                    .as(sentence)
+                    .contains(mat.id())
+                    .doesNotContain(powder.id());
+        }
+        // 그런 상품이 없으면 그 분야의 뜻으로 찾는다.
+        assertThat(ids(search("보송보송"))).contains(powder.id());
+    }
+
+    @Test
     @DisplayName("T-296-4 태그의 말을 이름에 띄어 적은 상품도 찾는다")
     void findsTagSpacedInName() {
         Product spaced = named(fixtures.searchable("화장대", null, 1_000, 1), "하늘빛 높이 조절 원목 화장대");

@@ -113,21 +113,6 @@ final class SentenceParser {
             return words.stream().filter(word -> word.meaning() == Meaning.KIND).toList();
         }
 
-        /** 이 분야들에서 쓰는 뜻만 남긴다. 남는 뜻이 없으면 모르는 말이다. */
-        Piece within(Set<String> domains) {
-            List<Word> fit =
-                    words.stream()
-                            .filter(word ->
-                                    word.meaning() == Meaning.KIND
-                                            || word.domain() == null
-                                            || domains.contains(word.domain())
-                                            || FOR_PETS.contains(word.value()))
-                            .toList();
-            return fit.size() == words.size()
-                    ? this
-                    : new Piece(start, end, text, fit, fit.isEmpty(), false);
-        }
-
         /** 다른 조각이 가리키는 종류가 이 종류 안에 있다. "가방"은 "백팩"을 품는다. */
         boolean covers(Piece other) {
             return kinds().stream()
@@ -188,6 +173,14 @@ final class SentenceParser {
      * @param dictionary 말들을 넘기면 사전에 있는 줄을 준다. 한 번만 부른다
      */
     static Understood parse(String sentence, Function<Set<String>, List<Word>> dictionary) {
+        return parse(sentence, dictionary, false);
+    }
+
+    /**
+     * @param anyDomain 분야가 있는 태그를 종류와 상관없이 그 뜻으로 읽는다
+     */
+    static Understood parse(
+            String sentence, Function<Set<String>, List<Word>> dictionary, boolean anyDomain) {
         Price.Found found = Price.takeFrom(tidyKeepingCommas(Price.spellOutRange(sentence)));
         Amount.Found amount = Amount.takeFrom(found.rest());
         String[] written = amount.rest().strip().split("\\s+");
@@ -212,12 +205,12 @@ final class SentenceParser {
         Map<String, List<Word>> known =
                 dictionary.apply(withLengths(substrings(text), tokens)).stream()
                         .collect(Collectors.groupingBy(Word::word));
-        List<Piece> pieces =
-                joinLength(distrustCutWords(cut(text, edges, commas, known), edges), commas, known);
-        // 잊은 말은 모르는 말이라, 붙어 있는 말과 다시 이어 본다. "무실리콘"의 '무'와 '실리콘'
-        pieces =
-                distrustCutWords(
-                        forgetOtherDomains(forgetMaterials(pieces, commas), commas), edges);
+        List<Piece> pieces = pieces(text, edges, commas, known);
+        // 다른 분야의 말을 뺀 사전으로 처음부터 다시 자른다. 자른 뒤에 지우면 "골프용 장갑"의 '골프'와 "아이스팩"의 한 글자 '팩'을 잘못 읽는다.
+        if (!anyDomain) {
+            pieces = pieces(text, edges, commas, within(pieces, commas, known));
+        }
+        pieces = forgetMaterials(pieces, commas);
         return read(
                 pieces,
                 tokens,
@@ -303,18 +296,43 @@ final class SentenceParser {
                 .toList();
     }
 
-    /** 분야가 있는 태그는 그 분야의 종류를 찾을 때만 그 뜻이다. "초보"는 자동차용품에서는 '초보운전'이지만 기타를 찾을 때는 아니다. */
-    private static List<Piece> forgetOtherDomains(List<Piece> pieces, Set<Integer> commas) {
+    private static List<Piece> pieces(
+            String text, Set<Integer> edges, Set<Integer> commas, Map<String, List<Word>> known) {
+        return joinLength(distrustCutWords(cut(text, edges, commas, known), edges), commas, known);
+    }
+
+    /**
+     * 분야가 있는 태그는 그 분야의 종류를 찾을 때만 그 뜻이다. "초보"는 자동차용품에서는 '초보운전'이지만 기타를 찾을 때는 아니다. 종류를 모르면 분야가 있는 뜻은
+     * 모두 뺀다. 빼 달라는 말은 넉넉히 읽는다.
+     */
+    private static Map<String, List<Word>> within(
+            List<Piece> pieces, Set<Integer> commas, Map<String, List<Word>> known) {
         Set<Integer> negated = negated(pieces).all();
         int head = target(pieces, commas, negated).head();
-        if (head < 0) {
-            return pieces;
-        }
         Set<String> domains =
-                pieces.get(head).kinds().stream().map(Word::domain).collect(Collectors.toSet());
-        return IntStream.range(0, pieces.size())
-                .mapToObj(i -> negated.contains(i) ? pieces.get(i) : pieces.get(i).within(domains))
-                .toList();
+                head < 0
+                        ? Set.of()
+                        : pieces.get(head).kinds().stream()
+                                .map(Word::domain)
+                                .collect(Collectors.toSet());
+        Set<String> kept =
+                negated.stream().map(at -> pieces.get(at).text()).collect(Collectors.toSet());
+        Map<String, List<Word>> fit = new HashMap<>();
+        known.forEach((text, words) -> {
+            List<Word> left =
+                    words.stream()
+                            .filter(word ->
+                                    kept.contains(text)
+                                            || isKind(word)
+                                            || word.domain() == null
+                                            || domains.contains(word.domain())
+                                            || FOR_PETS.contains(word.value()))
+                            .toList();
+            if (!left.isEmpty()) {
+                fit.put(text, left);
+            }
+        });
+        return fit;
     }
 
     /** 앞에서부터, 그 자리까지 가장 적은 값으로 자르는 방법을 적어 나간다. */
