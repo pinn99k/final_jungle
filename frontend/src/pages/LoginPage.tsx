@@ -2,13 +2,15 @@ import { type FormEvent, useState } from "react";
 import { useLocation } from "react-router";
 import { login } from "../api/auth";
 import type { ApiError } from "../api/client";
+import { FormBox } from "../auth/FormBox";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
-import { Button, PageTitle } from "../ui/parts";
+import { Button, LinkButton } from "../ui/parts";
 import { Soon } from "../ui/Soon";
 
 export function LoginPage() {
-  const from: unknown = useLocation().state?.from;
+  const { state } = useLocation();
+  const from: unknown = state?.from;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [sending, setSending] = useState(false);
@@ -35,8 +37,12 @@ export function LoginPage() {
   };
 
   return (
-    <div className="mx-auto max-w-110 pt-4 md:mt-8 md:rounded-xl md:border md:border-gray-200 md:p-8">
-      <PageTitle>로그인</PageTitle>
+    <FormBox title="로그인">
+      {state?.joined && (
+        <p role="status" className="mb-5 text-body-14">
+          가입했어요. 적은 이메일과 비밀번호로 로그인해 주세요.
+        </p>
+      )}
       <form onSubmit={submit} className="grid gap-5">
         <Field label="이메일">
           <input
@@ -69,10 +75,10 @@ export function LoginPage() {
         <Soon feature="R-013" className="min-h-12">
           카카오로 로그인
         </Soon>
-        <Soon feature="R-007" className="min-h-12">
+        <LinkButton to="/signup" state={{ from }} className="min-h-12">
           이메일로 가입하기
-        </Soon>
+        </LinkButton>
       </div>
-    </div>
+    </FormBox>
   );
 }

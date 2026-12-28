@@ -32,7 +32,7 @@ public class Fixtures {
         return jdbc.sql(
                         """
                         INSERT INTO members (id, email, password_hash, nickname, role, created_at)
-                        SELECT id, 'member-' || id || '@tcomuse.test', :hash, '시험 회원', :role, now()
+                        SELECT id, 'member-' || id || '@tcomuse.test', :hash, '시험 회원 ' || id, :role, now()
                         FROM nextval(pg_get_serial_sequence('members', 'id')) AS id
                         RETURNING id
                         """)
@@ -40,6 +40,20 @@ public class Fixtures {
                 .param("role", role.name())
                 .query(Long.class)
                 .single();
+    }
+
+    /** {@link #member}로 만든 회원의 닉네임. */
+    public static String nicknameOf(long memberId) {
+        return "시험 회원 " + memberId;
+    }
+
+    /** 이 방송을 진행하는 사람의 닉네임. */
+    public String hostNicknameOf(Broadcast broadcast) {
+        return nicknameOf(
+                jdbc.sql("SELECT host_id FROM broadcasts WHERE id = :id")
+                        .param("id", broadcast.getId())
+                        .query(Long.class)
+                        .single());
     }
 
     static String emailOf(long memberId) {

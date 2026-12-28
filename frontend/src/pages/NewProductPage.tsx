@@ -8,7 +8,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import type { ApiError } from "../api/client";
-import { addProduct, type ProductChoices } from "../api/products";
+import { addProduct } from "../api/products";
 import {
   myProductsQuery,
   productChoicesQuery,
@@ -17,6 +17,7 @@ import {
 } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { type Answer, toDetails } from "../products/answers";
+import { KindField } from "../products/KindField";
 import { OptionFields } from "../products/OptionFields";
 import { NO_OPTIONS, problemIn, toOptions } from "../products/options";
 import { PhotosField } from "../products/PhotosField";
@@ -28,9 +29,6 @@ import { INPUT } from "../ui/input";
 import { Button, Notice, PageTitle } from "../ui/parts";
 
 const MOST_TAGS = 10;
-
-/** 종류를 고르는 칸에서 '목록에 없어요'의 값. */
-const NOT_LISTED = "none";
 
 /** 기업이 상품을 올리는 화면. */
 export function NewProductPage() {
@@ -59,6 +57,8 @@ function NewProductForm() {
   const choices = useQuery(productChoicesQuery);
   const kindId = Number(kind) || null;
   const form = useQuery({ ...productFormQuery(kindId), enabled: kind !== "" });
+  // 분야를 바꿔 종류가 비면, 전에 읽은 '목록에 없어요'의 질문이 남아 있어도 보이지 않게 한다.
+  const questions = kind ? form.data : undefined;
 
   const noticeEdit = (event: FormEvent<HTMLFormElement>) => {
     const { name } = event.target as HTMLInputElement;
@@ -76,12 +76,12 @@ function NewProductForm() {
     const tags = splitTags(tagText);
     const problem = !photos.length
       ? "사진을 골라 주세요."
-      : !form.data
+      : !questions
         ? "종류에 맞는 질문을 불러온 뒤에 올릴 수 있어요."
         : tags.length > MOST_TAGS
           ? `태그는 ${MOST_TAGS}개까지 달 수 있어요.`
-          : problemIn(form.data, options);
-    if (problem || !form.data) {
+          : problemIn(questions, options);
+    if (problem || !questions) {
       setError(problem);
       return;
     }
@@ -93,11 +93,11 @@ function NewProductForm() {
       {
         name: text("name"),
         price: Number(text("price")),
-        options: toOptions(form.data, options),
+        options: toOptions(questions, options),
         description: text("description"),
         kindId,
         tags,
-        details: toDetails(form.data, answers),
+        details: toDetails(questions, answers),
       },
       photos,
     ).then(
@@ -141,7 +141,11 @@ function NewProductForm() {
             className={INPUT}
           />
         </Field>
-        <KindField choices={choices.data} kind={kind} onKind={changeKind} />
+        <KindField
+          kinds={choices.data?.kinds ?? []}
+          kind={kind}
+          onKind={changeKind}
+        />
         {!choices.data && choices.error && (
           <div>
             <FieldError>종류를 불러오지 못했어요.</FieldError>
@@ -156,25 +160,25 @@ function NewProductForm() {
         )}
       </Group>
       <Group
-        title={[form.data?.color && "색", form.data?.sizes && "크기", "재고"]
+        title={[questions?.color && "색", questions?.sizes && "크기", "재고"]
           .filter(Boolean)
           .join(", ")}
       >
         <OptionFields
-          form={form.data}
+          form={questions}
           colors={choices.data?.colors ?? []}
           draft={options}
           onDraft={setOptions}
         />
       </Group>
       <section className="rounded-xl border border-gray-200 p-5 md:p-6">
-        {form.data ? (
+        {questions ? (
           <>
             <h2 className="mb-6 text-heading-20 font-bold">
-              {form.data.name} 정보
+              {questions.name} 정보
             </h2>
             <QuestionFields
-              form={form.data}
+              form={questions}
               answers={answers}
               onAnswer={(slot, answer) =>
                 setAnswers((before) => ({ ...before, [slot]: answer }))
@@ -244,46 +248,6 @@ function keepWriting(event: KeyboardEvent<HTMLFormElement>) {
   const { target, key } = event;
   if (key === "Enter" && (target as Element).matches("input:not([type=file])"))
     event.preventDefault();
-}
-
-/** 고른 종류에 따라 아래에서 묻는 것이 달라진다. */
-function KindField({
-  choices,
-  kind,
-  onKind,
-}: {
-  choices: ProductChoices | undefined;
-  kind: string;
-  onKind: (kind: string) => void;
-}) {
-  const domains = [...new Set(choices?.kinds.map(({ domain }) => domain))];
-  return (
-    <Field label="종류">
-      <select
-        name="kind"
-        required
-        value={kind}
-        onChange={(event) => onKind(event.target.value)}
-        className={INPUT}
-      >
-        <option value="" disabled>
-          골라 주세요
-        </option>
-        {domains.map((domain) => (
-          <optgroup key={domain} label={domain}>
-            {choices?.kinds
-              .filter((choice) => choice.domain === domain)
-              .map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-          </optgroup>
-        ))}
-        <option value={NOT_LISTED}>목록에 없어요</option>
-      </select>
-    </Field>
-  );
 }
 
 /** 쓰임이 같은 칸을 제목 하나로 묶는다. */

@@ -23,6 +23,15 @@ export function login(email: string, password: string) {
   return postForm<Member>("/auth/login", { email, password });
 }
 
+/** 가입만 한다. 로그인은 따로 부른다. */
+export function signup(form: {
+  email: string;
+  password: string;
+  nickname: string;
+}) {
+  return post<null>("/auth/signup", form);
+}
+
 export function logout() {
   return post<null>("/auth/logout");
 }

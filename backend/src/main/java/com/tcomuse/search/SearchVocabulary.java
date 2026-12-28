@@ -45,13 +45,25 @@ public class SearchVocabulary {
     /** 상품을 올릴 때 고르는 목록. */
     public record Choices(List<Kind> kinds, List<String> colors) {
 
-        public record Kind(long id, String domain, String name) {}
+        /** words는 손님이 이 종류를 찾을 때 쓰는 말. 기업도 "딸기"를 적어 '과일'을 찾는다. */
+        public record Kind(long id, String domain, String name, List<String> words) {}
     }
 
     public Choices choices() {
         return new Choices(
-                jdbc.sql("SELECT id, domain, name FROM product_kinds ORDER BY domain, name")
-                        .query(Choices.Kind.class)
+                jdbc.sql(
+                                """
+                                SELECT k.id, k.domain, k.name,
+                                       ARRAY(SELECT w.word FROM search_words w
+                                             WHERE w.kind_id = k.id AND w.enabled ORDER BY w.word) AS words
+                                FROM product_kinds k ORDER BY k.domain, k.name
+                                """)
+                        .query((row, index) ->
+                                new Choices.Kind(
+                                        row.getLong("id"),
+                                        row.getString("domain"),
+                                        row.getString("name"),
+                                        List.of((String[]) row.getArray("words").getArray())))
                         .list(),
                 jdbc.sql(
                                 """

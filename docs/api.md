@@ -22,6 +22,7 @@
 | `GET /health` | 프론트 서버 | `ok` | 로드밸런서, 배포 확인 |
 | `GET /api/health` | 백엔드 | `{"status":"ok","service":"backend"}` | 로드밸런서, 배포 확인 |
 | `GET /stt-health` | AI 엔진 | `{"status":"ok","service":"ai-engine"}` | 로드밸런서, 배포 확인 |
+| `POST /api/auth/signup` | 백엔드 | 3장 | 가입 화면 |
 | `POST /api/auth/login`, `POST /api/auth/logout` | 백엔드 | 3장 | 로그인 화면, 모든 화면 위쪽의 로그아웃 버튼 |
 | `GET /api/auth/me` | 백엔드 | 3장 | 모든 화면 |
 | `GET /api/broadcasts` | 백엔드 | 4장 | 첫 화면 |
@@ -38,7 +39,7 @@
 | `GET /api/products/kinds` | 백엔드 | 5장 | 상단 바의 카테고리 판, 첫 화면의 인기 상품, 카테고리 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
-| `GET /api/products/choices`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
+| `GET /api/products/choices`, `GET /api/products/form`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
 | `GET /api/search`, `POST /api/search/{id}/choice` | 백엔드 | 5장 | 첫 화면의 찾기 |
 | `POST /api/orders` | 백엔드 | 5장 | 방송 화면의 구매 창 |
 | `GET /api/orders`, `GET /api/orders/{id}` | 백엔드 | 5장 | 아직 없음. 내 주문 화면이 쓴다 |
@@ -93,6 +94,14 @@
 - 웹소켓은 이을 때(STOMP `CONNECT`) 같은 헤더를 넣는다. 로그인하지 않은 사람도 넣는다. 이때 온 `FORBIDDEN`은 토큰이 없거나 그사이 바뀐 것이므로 토큰을 새로 읽어 다시 잇는다. 이어진 뒤에 온 `FORBIDDEN`은 막힌 주소를 부른 것이라 다시 잇지 않는다.
 - 봉투가 아닌 답도 올 수 있다. Redis가 멈췄을 때의 500은 HTML이고, 주소 모양이 잘못됐을 때의 400은 Spring의 기본 오류 JSON(`{"timestamp": ..., "error": "Bad Request"}`)이다. 봉투 모양이 아니면 실패로 다룬다.
 
+### POST /api/auth/signup : 이메일로 가입 (R-007) · 됨
+- 누가: 누구나
+- 보내는 것: `{"email": "name@example.com", "password": "...", "nickname": "지민"}`. 이메일은 254자, 닉네임은 30자까지다. 닉네임에는 완성된 한글, 영문, 숫자, `_`, `.`, `-`와 한 칸짜리 빈칸만 쓴다. 비밀번호는 8자 이상, 72바이트 이하(한글은 한 글자가 3바이트)다
+- 성공: 201 `null`. 가입만 되고 로그인은 되지 않는다. 화면은 로그인 화면으로 보낸다
+- 가입한 사람은 모두 소비자다. `role`을 적어 보내도 쓰지 않는다
+- 실패: 400 `VALIDATION_ERROR` 비었거나 맞지 않을 때, 409 `EMAIL_TAKEN` 이미 가입한 이메일일 때. 409 `NICKNAME_TAKEN` 이미 쓰는 닉네임일 때. 둘 다 대소문자만 다른 것도 같은 것으로 본다
+- 409를 보면 그 이메일이 가입돼 있는지 알 수 있다. 로그인은 이것을 숨기지만, 가입은 확인 메일을 보내지 않는 한 알려 줄 수밖에 없다
+
 ### POST /api/auth/login : 로그인 (R-002) · 됨
 - 누가: 누구나
 - 보내는 것: `email`, `password`. 이 요청만 JSON이 아니라 폼 형식이다
@@ -121,6 +130,7 @@
 | `TEST_ADMIN_PASSWORD` | `admin`(운영자) |
 
 - 두 값은 다르게 정한다. 같으면 구매자 비밀번호를 아는 사람이 운영자로 로그인할 수 있다.
+- 네 계정의 이메일과 닉네임으로는 아무도 가입할 수 없다. 계정이 아직 없어도 막는다.
 - 비워 두면 그 계정으로 로그인할 수 없다. 값을 바꾸고 다시 켜면 비밀번호도 바뀐다. 두 경우 모두 그 계정으로 해 둔 로그인이 풀린다.
 
 ## 4. 방송
@@ -326,7 +336,17 @@
 
 ### GET /api/products/choices : 상품을 올릴 때 고를 종류와 색 (R-801) · 됨
 - 누가: 기업
-- 성공: 200 `{"kinds": [{"id": 1, "domain": "의류", "name": "패딩"}], "colors": ["검은색", "회색"]}`. 종류는 분야와 이름 순서다
+- 성공: 200 `{"kinds": [{"id": 1, "domain": "의류", "name": "패딩", "words": ["다운재킷", "롱패딩", "패딩"]}], "colors": ["검은색", "회색"]}`. 종류는 분야와 이름 순서다. `words`는 손님이 그 종류를 찾을 때 쓰는 말이라, 기업도 그 말로 종류를 찾는다
+- 실패: 401, 403 기업이 아닐 때
+
+### GET /api/products/form?kindId=번호 : 고른 종류에 더 묻는 것 (R-801) · 됨
+- 누가: 기업
+- 보내는 것: 종류의 번호. 목록에 없는 상품이면 보내지 않고, 그때는 어느 상품에나 묻는 것이 온다
+- 성공: 200 `{"name": "겉옷", "basis": "상품정보제공고시 의류", "features": [], "notices": [{"key": "weight", "label": "무게", "type": "NUMBER", "required": true, "options": [], "units": ["g", "kg"], "none": null, "hint": null}]}`
+- `notices`는 법으로 알려야 하는 것이라 모두 적어야 올라가고, `features`는 비워도 된다. 화면은 온 순서대로 칸을 그린다
+- `type`은 `TEXT`(500자까지), `LONG_TEXT`(2,000자까지), `NUMBER`(숫자와 `units` 가운데 하나), `CHOICE`(`options` 가운데 하나), `COLOR`(`/choices`의 색 가운데 하나)다
+- `none`이 있으면 적을 것이 없다고 고를 수 있다. 화면에는 그 말을 보이고, 고르면 `"해당 없음"`을 보낸다
+- 묻는 것은 `backend/src/main/resources/product/questions.yml`에 있다. 법이 바뀌거나 종류가 늘면 이 파일만 고친다
 - 실패: 401, 403 기업이 아닐 때
 
 ### POST /api/products/tag-suggestions : 태그 추천받기 (R-827) · 됨
@@ -341,11 +361,11 @@
 
 ### POST /api/products : 상품 올리기 (R-801) · 됨
 - 누가: 기업
-- 보내는 것: `multipart/form-data`로 두 칸. `product`는 JSON `{"name": "패딩", "price": 90000, "stock": 5, "material": "오리털", "care": null, "sizeGuide": null}`, `image`는 1MB까지의 JPEG 사진이다. 화면은 고른 사진을 긴 쪽 1200px의 JPEG로 줄여 보낸다
-- `material`, `care`, `sizeGuide`는 비워도 된다
-- 찾을 때 쓰는 칸은 `"kindId": 1, "color": "검은색", "tags": ["얇은", "출근용"]`이다. 셋 다 비워도 되고, 그러면 이름으로만 찾아진다. 종류와 색은 위의 목록에 있어야 한다. 태그는 10개까지이고, 뜻이 같은 말은 한 가지로 바꿔 저장한다('미니'는 '소형')
+- 보내는 것: `multipart/form-data`. `product`는 JSON `{"name": "패딩", "price": 90000, "stock": 5, "description": "등판이 얇아요", "kindId": 1, "tags": ["얇은", "출근용"], "details": {"color": "검은색", "weight": {"value": 720, "unit": "g"}, "functionProof": "해당 없음"}}`, `images`는 이름이 같은 JPEG 사진 1~10장이다. 첫 장이 대표 사진이다. 한 장은 1MB까지이고, 화면은 고른 사진을 긴 쪽 1200px의 JPEG로 줄여 보낸다
+- `details`는 위의 `/form`이 물은 것의 답이고, 이름은 `key`다. `NUMBER`만 숫자와 단위를 묶어 보내고 나머지는 글이다
+- `description`과 `tags`는 비워도 된다. `kindId`가 없으면 이름과 태그로만 찾아진다. 태그는 10개까지이고, 뜻이 같은 말은 한 가지로 바꿔 저장한다('미니'는 '소형')
 - 성공: 201 `GET /api/products/mine`의 상품 하나와 같은 답
-- 실패: 400 `VALIDATION_ERROR` 이름, 사진, 가격, 재고가 없거나 잘못됐을 때, JPEG가 아니거나 너무 클 때. 401, 403 기업이 아닐 때, 503 `IMAGE_UNAVAILABLE` 사진을 저장하지 못했을 때
+- 실패: 400 `VALIDATION_ERROR` 이름, 사진, 가격, 재고나 법으로 알려야 하는 것이 없거나 잘못됐을 때, 그 종류에 묻지 않은 것을 보냈을 때, JPEG가 아니거나 너무 크거나 10장이 넘을 때. 401, 403 기업이 아닐 때, 503 `IMAGE_UNAVAILABLE` 사진을 저장하지 못했을 때
 - 두 번 눌렀을 때: 화면이 버튼을 잠근다. 서버는 막지 않아서 같은 요청이 두 번 오면 상품도 두 개 생긴다
 
 ### GET /api/products/images/{id} : 상품 사진 보기 (R-801) · 됨
