@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
  * 기업이 적은 답을 상품 화면에 보일 말로 바꾼 것. 상품을 올릴 때 물은 순서대로다.
@@ -27,14 +28,19 @@ record ProductFacts(Origin origin, List<Fact> features, List<Fact> notices) {
     /** 법으로 알려야 하는 것 가운데 손님이 고르기 전에 찾는 것. 색과 크기 곁에 함께 보인다. */
     private static final Set<String> SOUGHT =
             Set.of(
-                    "material",
-                    "filling",
+                    "ageRange",
+                    "bodyLimit",
+                    "coverArea",
                     "dimensions",
-                    "sizeGuide",
-                    "weight",
+                    "filling",
+                    "fitCar",
+                    "material",
+                    "pieceSize",
                     "screen",
+                    "sizeGuide",
                     "skinType",
-                    "spec");
+                    "spec",
+                    "weight");
 
     private static final String COLORS = "색상";
     private static final String SIZES = "파는 크기";
@@ -67,12 +73,15 @@ record ProductFacts(Origin origin, List<Fact> features, List<Fact> notices) {
         List<Fact> notices = take(asked.get(false), left);
         // 올린 뒤에 질문표가 바뀌어 지금은 묻지 않는 것도 기업이 적은 대로 보인다.
         features.addAll(take(everyQuestion, left));
-        return new ProductFacts(originOf(form, answers), features, notices);
+        return new ProductFacts(originOf(form, everyQuestion, answers), features, notices);
     }
 
-    private static Origin originOf(ProductForm form, Map<String, JsonNode> answers) {
-        return form.notices().stream()
-                .filter(question -> question.key().equals(form.originIn()))
+    /** 종류가 바뀌어 지금은 묻지 않아도, 적은 원산지가 있으면 이름 곁에 보인다. */
+    private static Origin originOf(
+            ProductForm form, List<ProductQuestion> everyQuestion, Map<String, JsonNode> answers) {
+        String written = answers.containsKey(ORIGIN) ? ORIGIN : form.originIn();
+        return Stream.concat(form.notices().stream(), everyQuestion.stream())
+                .filter(question -> question.key().equals(written))
                 .filter(question -> answers.containsKey(question.key()))
                 .map(question ->
                         new Origin(

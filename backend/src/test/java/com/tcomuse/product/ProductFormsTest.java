@@ -51,14 +51,11 @@ class ProductFormsTest {
     }
 
     @Test
-    @DisplayName("T-213-8 원산지를 묻는 종류는 모두 상품 화면의 이름 곁에 보일 자리가 정해져 있다")
+    @DisplayName("T-213-8 원산지를 원재료와 함께 적는 종류는 어느 칸에 적었는지 알 수 있다")
     void knowsWhereOriginIs() {
         assertThat(forms.byKind().values())
                 .allSatisfy(form -> {
                     List<String> asked = form.notices().stream().map(ProductQuestion::key).toList();
-                    if (asked.contains("origin")) {
-                        assertThat(form.originIn()).as(form.name()).isEqualTo("origin");
-                    }
                     if (form.originIn() != null) {
                         assertThat(asked).as(form.name()).contains(form.originIn());
                     }

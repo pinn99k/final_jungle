@@ -3,7 +3,7 @@ import { FOCUS } from "../ui/parts";
 
 type Props = { name: string; urls: string[] };
 
-/** 상품 사진. 옆으로 넘겨 보고, 넓은 화면에서는 아래의 작은 사진을 눌러서도 고른다. */
+/** 상품 사진. 옆으로 넘겨 보고, 넓은 화면이거나 마우스를 쓰면 아래의 작은 사진을 눌러서도 고른다. */
 export function ProductPhotos({ name, urls }: Props) {
   const strip = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(0);
@@ -44,10 +44,11 @@ export function ProductPhotos({ name, urls }: Props) {
       </div>
       {many && (
         <>
-          <p className="absolute right-4 bottom-4 rounded-full bg-black/70 px-3 py-1 text-caption-13 text-white tabular-nums md:hidden">
+          <p className="absolute right-4 bottom-4 rounded-full bg-black/70 px-3 py-1 text-caption-13 text-white tabular-nums md:hidden pointer-fine:hidden">
             {shown + 1} / {urls.length}
           </p>
-          <ul className="mt-3 hidden flex-wrap gap-2 md:flex">
+          {/* 마우스로는 옆으로 넘길 수 없어, 창을 좁혀도 작은 사진이 남는다. */}
+          <ul className="mt-3 hidden flex-wrap gap-2 px-4 md:flex md:px-0 pointer-fine:flex">
             {urls.map((url, index) => (
               <li key={url}>
                 <button

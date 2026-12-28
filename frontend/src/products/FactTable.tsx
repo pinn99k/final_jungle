@@ -1,8 +1,9 @@
 import type { Fact } from "../api/products";
+import { FOCUS } from "../ui/parts";
 
 type Props = {
   facts: Fact[];
-  /** 이 이름의 줄로 바로 갈 수 있게 붙이는 id. */
+  /** 이 이름의 줄로 바로 가고 초점도 옮길 수 있게 붙이는 id. */
   anchor?: { label: string; id: string };
 };
 
@@ -13,8 +14,8 @@ export function FactTable({ facts, anchor }: Props) {
       {facts.map(({ label, value }, index) => (
         <div
           key={index}
-          id={label === anchor?.label ? anchor.id : undefined}
-          className="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 border-b border-gray-200 py-3"
+          {...(label === anchor?.label && { id: anchor.id, tabIndex: -1 })}
+          className={`grid grid-cols-[8rem_minmax(0,1fr)] gap-3 border-b border-gray-200 py-3 ${FOCUS}`}
         >
           <dt className="break-keep text-gray-500">{label}</dt>
           {/* 치수처럼 크기마다 줄을 바꿔 적은 것이 있다. */}
