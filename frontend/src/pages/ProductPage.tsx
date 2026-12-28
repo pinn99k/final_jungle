@@ -86,14 +86,14 @@ function Product({ product, outdated }: ProductProps) {
   );
 }
 
-/** ref를 붙인 것이 화면에 보이나. 위에 붙은 상단 바에 가린 것은 안 보이는 것으로 친다. */
+/** ref를 붙인 것이 화면에 거의 다 보이나. 위에 붙은 상단 바에 가린 것은 안 보이는 것으로 친다. */
 function useSeen() {
   const [seen, setSeen] = useState(true);
   const ref = useCallback((node: Element | null) => {
     if (!node) return;
     const observer = new IntersectionObserver(
-      (entries) => setSeen(entries.at(-1)?.isIntersecting ?? true),
-      { rootMargin: "-56px 0px 0px" },
+      (entries) => setSeen((entries.at(-1)?.intersectionRatio ?? 1) >= 0.9),
+      { rootMargin: "-56px 0px 0px", threshold: 0.9 },
     );
     observer.observe(node);
     return () => observer.disconnect();
