@@ -8,6 +8,7 @@ import com.tcomuse.search.SearchVocabulary;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
@@ -38,6 +39,7 @@ class ProductController {
     private final ProductImages images;
     private final SearchVocabulary vocabulary;
     private final TagSuggestionService suggestions;
+    private final ProductForms forms;
 
     ProductController(
             ProductStore products,
@@ -45,13 +47,15 @@ class ProductController {
             ProductService service,
             ProductImages images,
             SearchVocabulary vocabulary,
-            TagSuggestionService suggestions) {
+            TagSuggestionService suggestions,
+            ProductForms forms) {
         this.products = products;
         this.catalog = catalog;
         this.service = service;
         this.images = images;
         this.vocabulary = vocabulary;
         this.suggestions = suggestions;
+        this.forms = forms;
     }
 
     /** {@code before}를 보내지 않으면 가장 최근 것부터다. 카테고리와 종류를 고르지 않으면 종류를 적지 않은 상품도 나온다. */
@@ -90,14 +94,24 @@ class ProductController {
         return ApiResponse.ok(vocabulary.choices());
     }
 
+    /** 고른 종류의 상품을 올릴 때 더 묻는 것. 목록에 없는 상품이면 종류를 보내지 않는다. */
+    @GetMapping("/form")
+    ApiResponse<ProductForm> form(@RequestParam(required = false) Long kindId) {
+        return ApiResponse.ok(forms.of(kindId));
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     ApiResponse<MyProductResponse> add(
             @Valid @RequestPart("product") ProductRequest product,
-            @RequestPart("image") MultipartFile image,
+            @RequestPart("images") List<MultipartFile> images,
             CurrentMember me)
             throws IOException {
-        return ApiResponse.ok(service.add(me.id(), product, image.getBytes()));
+        List<byte[]> photos = new ArrayList<>();
+        for (MultipartFile image : images) {
+            photos.add(image.getBytes());
+        }
+        return ApiResponse.ok(service.add(me.id(), product, photos));
     }
 
     /** 저장하는 것이 없다. 올리기 전에 몇 번이든 물을 수 있다. */

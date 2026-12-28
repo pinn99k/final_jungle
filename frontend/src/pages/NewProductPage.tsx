@@ -1,30 +1,34 @@
 import {
-  type ChangeEvent,
   type FormEvent,
+  type KeyboardEvent,
   type ReactNode,
-  useCallback,
   useId,
-  useRef,
   useState,
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import type { ApiError } from "../api/client";
-import { addProduct } from "../api/products";
+import { addProduct, type ProductChoices } from "../api/products";
 import {
   myProductsQuery,
   productChoicesQuery,
+  productFormQuery,
   PRODUCTS_KEY,
 } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
-import { shrinkPhoto } from "../products/shrinkPhoto";
+import { type Answer, toDetails } from "../products/answers";
+import { PhotosField } from "../products/PhotosField";
+import { QuestionFields } from "../products/QuestionFields";
 import { TagSuggestions } from "../products/TagSuggestions";
 import { READ_FOR_TAGS, splitTags } from "../products/tags";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
-import { Button, PageTitle } from "../ui/parts";
+import { Button, Notice, PageTitle } from "../ui/parts";
 
 const MOST_TAGS = 10;
+
+/** 종류를 고르는 칸에서 '목록에 없어요'의 값. */
+const NOT_LISTED = "none";
 
 /** 기업이 상품을 올리는 화면. */
 export function NewProductPage() {
@@ -32,21 +36,26 @@ export function NewProductPage() {
     <CompanyOnly>
       <div className="mx-auto max-w-160">
         <PageTitle>상품 올리기</PageTitle>
-        <ProductForm />
+        <NewProductForm />
       </div>
     </CompanyOnly>
   );
 }
 
-function ProductForm() {
+function NewProductForm() {
   const navigate = useNavigate();
   const queries = useQueryClient();
-  const [photo, setPhoto] = useState<Blob>();
+  const [photos, setPhotos] = useState<Blob[]>([]);
   const [shrinking, setShrinking] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string>();
+  const [kind, setKind] = useState("");
+  const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [tagText, setTagText] = useState("");
   const [edits, setEdits] = useState(0);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string>();
+  const choices = useQuery(productChoicesQuery);
+  const kindId = Number(kind) || null;
+  const form = useQuery({ ...productFormQuery(kindId), enabled: kind !== "" });
 
   const noticeEdit = (event: FormEvent<HTMLFormElement>) => {
     const { name } = event.target as HTMLInputElement;
@@ -55,17 +64,18 @@ function ProductForm() {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!photo) {
-      setError("사진을 골라 주세요.");
-      return;
-    }
-    const form = new FormData(event.currentTarget);
-    const text = (name: string) => String(form.get(name));
     const tags = splitTags(tagText);
-    if (tags.length > MOST_TAGS) {
-      setError(`태그는 ${MOST_TAGS}개까지 달 수 있어요.`);
+    const problem = !photos.length
+      ? "사진을 골라 주세요."
+      : !form.data
+        ? "종류에 맞는 질문을 불러온 뒤에 올릴 수 있어요."
+        : tags.length > MOST_TAGS && `태그는 ${MOST_TAGS}개까지 달 수 있어요.`;
+    if (problem || !form.data) {
+      setError(problem || undefined);
       return;
     }
+    const written = new FormData(event.currentTarget);
+    const text = (name: string) => String(written.get(name));
     setSending(true);
     setError(undefined);
     addProduct(
@@ -73,14 +83,12 @@ function ProductForm() {
         name: text("name"),
         price: Number(text("price")),
         stock: Number(text("stock")),
-        material: text("material"),
-        care: text("care"),
-        sizeGuide: text("sizeGuide"),
-        kindId: Number(text("kind")) || null,
-        color: text("color") || null,
+        description: text("description"),
+        kindId,
         tags,
+        details: toDetails(form.data, answers),
       },
-      photo,
+      photos,
     ).then(
       () => {
         queries.invalidateQueries({ queryKey: myProductsQuery.queryKey });
@@ -95,11 +103,17 @@ function ProductForm() {
   };
 
   return (
-    <form onSubmit={submit} onChange={noticeEdit} className="grid gap-10">
+    <form
+      onSubmit={submit}
+      onChange={noticeEdit}
+      onKeyDown={keepWriting}
+      className="grid gap-10"
+    >
       <Group title="기본 정보">
-        <PhotoField
-          photo={photo}
-          onChange={setPhoto}
+        <PhotosField
+          photos={photos}
+          onChange={setPhotos}
+          shrinking={shrinking}
           onShrinking={setShrinking}
         />
         <Field label="이름">
@@ -129,31 +143,76 @@ function ProductForm() {
             />
           </Field>
         </div>
+        <KindField choices={choices.data} kind={kind} onKind={setKind} />
+        {!choices.data && choices.error && (
+          <div>
+            <FieldError>종류를 불러오지 못했어요.</FieldError>
+            <Button
+              tone="plain"
+              className="mt-2"
+              onClick={() => choices.refetch()}
+            >
+              다시 불러오기
+            </Button>
+          </div>
+        )}
       </Group>
-      <SearchFields tagText={tagText} onTagText={setTagText} />
-      <Group
-        title="AI가 답할 때 쓰는 정보"
-        about="비워도 돼요. 적어 두면 AI가 손님의 질문에 답할 때 써요."
-      >
-        <Field label="소재" optional>
-          <input name="material" maxLength={500} className={INPUT} />
-        </Field>
-        <Field label="관리 방법" optional>
-          <input name="care" maxLength={500} className={INPUT} />
-        </Field>
-        <Field label="사이즈표" optional>
+      <section className="rounded-xl border border-gray-200 p-5 md:p-6">
+        {form.data ? (
+          <>
+            <h2 className="mb-6 text-heading-20 font-bold">
+              {form.data.name} 정보
+            </h2>
+            <QuestionFields
+              form={form.data}
+              colors={choices.data?.colors ?? []}
+              answers={answers}
+              onAnswer={(slot, answer) =>
+                setAnswers((before) => ({ ...before, [slot]: answer }))
+              }
+            />
+          </>
+        ) : (
+          <Notice onRetry={form.error ? () => form.refetch() : undefined}>
+            {form.error
+              ? "종류에 맞는 질문을 불러오지 못했어요."
+              : kind
+                ? "불러오는 중"
+                : "종류를 고르면 여기에 그 종류에 맞는 질문이 나와요."}
+          </Notice>
+        )}
+      </section>
+      <Group title="상품 설명">
+        <Field
+          label="설명 글"
+          optional
+          hint="사진과 위에 적은 정보만으로 알기 어려운 것을 적어 주세요."
+        >
           <textarea
-            name="sizeGuide"
-            rows={4}
-            maxLength={2000}
+            name="description"
+            rows={8}
+            maxLength={5000}
             className={`${INPUT} py-3`}
           />
         </Field>
       </Group>
       <Group
-        title="태그 추천"
-        about="위에 적은 글을 보고 손님이 찾을 만한 태그를 골라요. 넣은 것만 태그 칸에 들어가요."
+        title="태그"
+        about="손님이 “출근할 때 입을 검은 패딩”처럼 찾으면 종류, 색과 함께 태그로 찾아요."
       >
+        <Field
+          label="태그"
+          optional
+          hint="쉼표로 나눠서 10개까지 적을 수 있어요."
+        >
+          <input
+            value={tagText}
+            onChange={(event) => setTagText(event.target.value)}
+            maxLength={220}
+            placeholder="얇은, 출근용"
+            className={INPUT}
+          />
+        </Field>
         {/* 글을 고치면 새로 시작해 옛 추천을 지운다. */}
         <TagSuggestions key={edits} tagText={tagText} onTagText={setTagText} />
       </Group>
@@ -171,73 +230,50 @@ function ProductForm() {
   );
 }
 
-/** 손님이 문장으로 찾을 때 쓰는 칸. */
-function SearchFields({
-  tagText,
-  onTagText,
-}: {
-  tagText: string;
-  onTagText: (tagText: string) => void;
-}) {
-  const { data: choices, error, refetch } = useQuery(productChoicesQuery);
-  const domains = [...new Set(choices?.kinds.map(({ domain }) => domain))];
+/** 올린 뒤에는 고칠 수 없다. 칸에서 Enter를 눌러 덜 적은 채로 올라가지 않게 한다. */
+function keepWriting(event: KeyboardEvent<HTMLFormElement>) {
+  const { target, key } = event;
+  if (key === "Enter" && (target as Element).matches("input:not([type=file])"))
+    event.preventDefault();
+}
 
+/** 고른 종류에 따라 아래에서 묻는 것이 달라진다. */
+function KindField({
+  choices,
+  kind,
+  onKind,
+}: {
+  choices: ProductChoices | undefined;
+  kind: string;
+  onKind: (kind: string) => void;
+}) {
+  const domains = [...new Set(choices?.kinds.map(({ domain }) => domain))];
   return (
-    <Group
-      title="손님이 찾을 때 쓰는 정보"
-      about="손님이 “출근할 때 입을 검은 패딩”처럼 찾으면 이 정보로 찾아요."
-    >
-      <div className="grid gap-5 md:grid-cols-2">
-        <Field label="종류">
-          <select name="kind" required defaultValue="" className={INPUT}>
-            <option value="" disabled>
-              골라 주세요
-            </option>
-            {domains.map((domain) => (
-              <optgroup key={domain} label={domain}>
-                {choices?.kinds
-                  .filter((kind) => kind.domain === domain)
-                  .map(({ id, name }) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-              </optgroup>
-            ))}
-            <option value="none">목록에 없어요</option>
-          </select>
-        </Field>
-        <Field label="색" optional>
-          <select name="color" defaultValue="" className={INPUT}>
-            <option value="">고르지 않을게요</option>
-            {choices?.colors.map((color) => (
-              <option key={color}>{color}</option>
-            ))}
-          </select>
-        </Field>
-      </div>
-      <Field
-        label="태그"
-        optional
-        hint="쉼표로 나눠서 10개까지 적을 수 있어요."
+    <Field label="종류">
+      <select
+        name="kind"
+        required
+        value={kind}
+        onChange={(event) => onKind(event.target.value)}
+        className={INPUT}
       >
-        <input
-          value={tagText}
-          onChange={(event) => onTagText(event.target.value)}
-          maxLength={220}
-          placeholder="얇은, 출근용"
-          className={INPUT}
-        />
-      </Field>
-      {!choices && error && (
-        <div>
-          <FieldError>종류와 색을 불러오지 못했어요.</FieldError>
-          <Button tone="plain" className="mt-2" onClick={() => refetch()}>
-            다시 불러오기
-          </Button>
-        </div>
-      )}
-    </Group>
+        <option value="" disabled>
+          골라 주세요
+        </option>
+        {domains.map((domain) => (
+          <optgroup key={domain} label={domain}>
+            {choices?.kinds
+              .filter((choice) => choice.domain === domain)
+              .map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+          </optgroup>
+        ))}
+        <option value={NOT_LISTED}>목록에 없어요</option>
+      </select>
+    </Field>
   );
 }
 
@@ -265,79 +301,5 @@ function Group({
       </div>
       {children}
     </section>
-  );
-}
-
-/** 고른 사진을 줄여서 보여 준다. 올라갈 사진 그대로다. */
-function PhotoField({
-  photo,
-  onChange,
-  onShrinking,
-}: {
-  photo: Blob | undefined;
-  onChange: (photo: Blob | undefined) => void;
-  onShrinking: (shrinking: boolean) => void;
-}) {
-  const [failed, setFailed] = useState(false);
-  const picks = useRef(0);
-
-  const pick = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    // 줄이는 동안 다른 사진을 고르면 나중에 고른 것만 쓴다.
-    const turn = ++picks.current;
-    setFailed(false);
-    onChange(undefined);
-    onShrinking(file !== undefined);
-    if (!file) return;
-    shrinkPhoto(file).then(
-      (small) => {
-        if (turn !== picks.current) return;
-        onChange(small);
-        onShrinking(false);
-      },
-      () => {
-        if (turn !== picks.current) return;
-        setFailed(true);
-        onShrinking(false);
-      },
-    );
-  };
-
-  return (
-    <div>
-      <Field label="사진">
-        <input
-          type="file"
-          name="image"
-          accept="image/*"
-          required
-          onChange={pick}
-          className={`${INPUT} py-1.5 file:mr-4 file:min-h-9 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:text-body-14 file:font-bold`}
-        />
-      </Field>
-      {failed && (
-        <FieldError>열 수 없는 사진이에요. 다른 사진을 골라 주세요.</FieldError>
-      )}
-      {photo && <Preview photo={photo} />}
-    </div>
-  );
-}
-
-function Preview({ photo }: { photo: Blob }) {
-  const show = useCallback(
-    (image: HTMLImageElement) => {
-      const url = URL.createObjectURL(photo);
-      image.src = url;
-      return () => URL.revokeObjectURL(url);
-    },
-    [photo],
-  );
-
-  return (
-    <img
-      ref={show}
-      alt="고른 사진"
-      className="mt-3 size-40 rounded-lg bg-gray-100 object-cover"
-    />
   );
 }

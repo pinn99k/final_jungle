@@ -1,13 +1,19 @@
 package com.tcomuse.product;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import java.util.Map;
 
-/** 상품을 올릴 때 적는 것. 이름, 가격, 재고가 아닌 것은 비워도 된다. 종류가 없으면 이름과 태그로만 찾을 수 있다. */
+/**
+ * 상품을 올릴 때 적는 것. 종류가 없으면 이름과 태그로만 찾을 수 있다.
+ *
+ * @param details 종류마다 달리 묻는 것의 답. 무엇을 꼭 적어야 하는지는 {@link ProductForm}이 정한다
+ */
 record ProductRequest(
         @NotBlank(message = "이름을 적어 주세요.") @Size(max = 100, message = "이름은 100자까지 쓸 수 있습니다.")
                 String name,
@@ -19,14 +25,13 @@ record ProductRequest(
                 @Min(value = 1, message = "재고는 1개부터 적을 수 있습니다.")
                 @Max(value = 100_000, message = "재고는 10만 개까지 적을 수 있습니다.")
                 Integer stock,
-        @Size(max = 500, message = "소재는 500자까지 쓸 수 있습니다.") String material,
-        @Size(max = 500, message = "관리 방법은 500자까지 쓸 수 있습니다.") String care,
-        @Size(max = 2000, message = "사이즈표는 2,000자까지 쓸 수 있습니다.") String sizeGuide,
+        @Size(max = 5000, message = "설명은 5,000자까지 쓸 수 있습니다.") String description,
         Long kindId,
-        String color,
-        @Size(max = 10, message = "태그는 10개까지 달 수 있습니다.") List<@NotNull String> tags) {
+        @Size(max = 10, message = "태그는 10개까지 달 수 있습니다.") List<@NotNull String> tags,
+        Map<String, JsonNode> details) {
 
     ProductRequest {
         tags = tags == null ? List.of() : tags;
+        details = details == null ? Map.of() : details;
     }
 }

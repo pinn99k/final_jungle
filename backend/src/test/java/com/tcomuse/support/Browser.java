@@ -16,6 +16,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -127,17 +128,15 @@ public final class Browser {
         }
     }
 
-    /** 상품 올리기처럼 JSON 한 칸과 파일 한 칸을 함께 보낸다. 빈 값은 그 칸을 보내지 않는다. */
-    public Answer postWithFile(
-            String path, String jsonName, Object json, String fileName, byte[] file) {
+    /** 상품 올리기처럼 JSON 한 칸과 이름이 같은 파일 여럿을 함께 보낸다. */
+    public Answer postWithFiles(
+            String path, String jsonName, Object json, String fileName, List<byte[]> files) {
         String boundary = "----tcomuse-test";
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         try {
-            if (json != null) {
-                part(body, boundary, jsonName, "", "application/json");
-                body.write(JSON.writeValueAsBytes(json));
-            }
-            if (file != null) {
+            part(body, boundary, jsonName, "", "application/json");
+            body.write(JSON.writeValueAsBytes(json));
+            for (byte[] file : files) {
                 part(body, boundary, fileName, "; filename=\"photo\"", "image/jpeg");
                 body.write(file);
             }

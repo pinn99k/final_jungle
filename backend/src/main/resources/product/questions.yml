@@ -1,0 +1,729 @@
+# 상품을 올릴 때 종류마다 더 묻는 것. 화면이 이 파일대로 칸을 그리고, 서버가 이 파일대로 확인한다.
+# 법이 바뀌거나 종류가 늘면 화면 코드가 아니라 이 파일을 고친다.
+#
+# questions: 질문 하나하나. 이름(영문)은 DB의 products.details에 그대로 남으니 쓰기 시작한 뒤에는 바꾸지 않는다.
+#   type    TEXT 한 줄, LONG_TEXT 여러 줄, NUMBER 숫자와 단위, CHOICE 고르기, COLOR 색 목록에서 고르기
+#   units   NUMBER의 단위. 여럿이면 고른다
+#   options CHOICE에서 고를 것
+#   none    적을 것이 없을 때 고르는 말. 고르면 '해당 없음'으로 저장한다
+#   hint    칸 이름 아래의 도움말
+# forms: 종류마다의 묶음. 종류는 product_kinds의 이름이고 한 종류는 한 곳에만 적는다. 시험이 확인한다.
+#   features 손님이 자주 묻는 것. 비워도 된다
+#   notices  법으로 알려야 하는 것. 비우면 올라가지 않는다
+#   한 종류에서만 말을 바꾸려면 이름 대신 {key: care, label: 보관 방법}처럼 적는다.
+# other: 위에 없는 종류와 '목록에 없어요'에 묻는 것.
+#
+# 근거: 공정거래위원회고시 제2022-15호 「전자상거래 등에서의 상품 등의 정보제공에 관한 고시」(2023-01-01 시행)
+#   https://www.law.go.kr/행정규칙/전자상거래등에서의상품등의정보제공에관한고시
+#   forms의 notices 옆 괄호 번호는 고시의 항목 번호다. 품명은 상품 이름이 대신하므로 묻지 않는다.
+#   features는 고시에 없는 것으로, 우리가 골랐다.
+
+questions:
+  # 이 넷은 표에 칸이 따로 있다. 검색, 태그 추천, 방송 화면이 읽는다.
+  color: { type: COLOR, label: 색상 }
+  material: { type: TEXT, label: 소재 }
+  care: { type: TEXT, label: 관리 방법 }
+  sizeGuide: { type: LONG_TEXT, label: 사이즈표 }
+
+  # 법으로 알려야 하는 것
+  ageRange: { type: TEXT, label: 사용 연령, hint: '예: 36개월 이상' }
+  bodyLimit: { type: TEXT, label: 몸무게나 키 제한, none: 제한이 없어요, hint: '예: 몸무게 9~18kg' }
+  bookIntro: { type: LONG_TEXT, label: 목차나 책 소개, hint: 아동용 학습 교재면 사용 연령도 적어 주세요. }
+  cautions: { type: LONG_TEXT, label: 쓸 때 주의할 점 }
+  certification:
+    type: TEXT
+    label: KC 인증번호
+    none: 인증 대상이 아니에요
+    hint: '제품이나 포장의 번호를 그대로 적어 주세요. 번호가 없는 품목은 "KC 인증을 받음", 면제면 "KC 인증 면제"라고 적어 주세요.'
+  chemicalNo: { type: TEXT, label: 안전기준 확인 신고번호나 승인번호, hint: 제품에 적힌 번호를 그대로 적어 주세요. }
+  chemicals: { type: LONG_TEXT, label: 들어간 화학물질, hint: '제품 뒷면의 주요 물질, 보존제, 알레르기 반응 가능 물질을 적어 주세요.' }
+  childPack: { type: CHOICE, label: 어린이보호포장, options: [대상이에요, 대상이 아니에요] }
+  contents: { type: TEXT, label: 구성품, hint: 상자 안에 들어 있는 것을 모두 적어 주세요. }
+  country: { type: TEXT, label: 제조국, hint: '예: 대한민국, 베트남' }
+  coverArea: { type: TEXT, label: 냉난방 면적, none: 면적을 재는 제품이 아니에요, hint: '예: 냉방 56.9㎡' }
+  deliveryCost: { type: TEXT, label: 배송·설치 비용, hint: '지역이나 층마다 다르면 함께 적어 주세요. 예: 무료, 제주 50,000원' }
+  dimensions: { type: TEXT, label: 크기, hint: '예: 가로 200 × 세로 88 × 높이 82cm' }
+  effect: { type: TEXT, label: 효과와 효능, none: 승인 대상 제품이 아니에요 }
+  energyGrade: { type: CHOICE, label: 에너지소비효율등급, options: [1등급, 2등급, 3등급, 4등급, 5등급], none: 표시 대상이 아니에요 }
+  filling: { type: TEXT, label: 충전재, none: 충전재가 없어요, hint: '예: 오리 솜털 80%, 깃털 20%' }
+  fitCar: { type: TEXT, label: 맞는 차종, hint: '예: 모든 차종, 2023년 뒤에 나온 아반떼' }
+  foodType: { type: TEXT, label: 식품 유형, hint: '예: 유탕면, 과자, 혼합음료' }
+  functionalCosmetic: { type: CHOICE, label: 기능성 화장품, options: [화장품법에 따른 기능성 화장품 심사(또는 보고)를 필함], none: 기능성 화장품이 아니에요 }
+  functionInfo: { type: LONG_TEXT, label: 기능 정보, hint: 식약처가 인정한 기능성 내용을 그대로 적어 주세요. }
+  functionProof: { type: TEXT, label: 기능성 시험 성적서, none: 기능성 상품이 아니에요, hint: '방수, 발열, 자외선 차단 같은 기능을 내세우면 성적서나 허가서를 적어 주세요.' }
+  gmo: { type: TEXT, label: 유전자변형식품 표시, none: 해당하지 않아요 }
+  importNotice: { type: CHOICE, label: 수입 신고, options: [수입식품안전관리 특별법에 따른 수입신고를 필함], none: 수입품이 아니에요 }
+  ingredients: { type: LONG_TEXT, label: 원재료명과 함량, hint: '원산지도 함께 적어 주세요. 예: 밀가루(밀: 미국산), 돼지고기 12%(국산)' }
+  intake: { type: LONG_TEXT, label: '먹는 양과 방법, 주의할 점' }
+  legalMarks:
+    type: TEXT
+    label: 법에 따른 표시
+    none: 해당하는 것이 없어요
+    hint: 유전자변형농산물이거나 지리적 표시가 있으면 적어 주세요.
+  madeOn: { type: TEXT, label: 제조연월, hint: '예: 2026년 9월' }
+  maker: { type: TEXT, label: 제조자, hint: '수입품이면 수입한 곳도 함께 적어 주세요. 병행수입이면 병행수입이라고 적어 주세요.' }
+  meatGrade: { type: TEXT, label: 축산물 등급, none: 등급 표시 대상이 아니에요, hint: '예: 1++(근내지방도 9). 국내산 소고기 1++는 근내지방도를 꼭 함께 적어 주세요.' }
+  modelName: { type: TEXT, label: 모델명, none: 모델명이 없어요 }
+  notMedicine: { type: CHOICE, label: 의약품이 아니라는 안내, options: [질병의 예방 및 치료를 위한 의약품이 아닙니다] }
+  nutrition: { type: LONG_TEXT, label: 영양성분, hint: '예: 1봉지(120g)당 500kcal, 나트륨 1,790mg' }
+  origin: { type: TEXT, label: 원산지, hint: '예: 국산(충남 논산). 거짓으로 적으면 처벌받을 수 있어요.' }
+  pages: { type: NUMBER, label: 쪽수, units: [쪽] }
+  permit: { type: TEXT, label: 허가·인증·신고 번호, none: 해당하지 않아요 }
+  pieceSize: { type: TEXT, label: 수량과 크기, hint: '예: 20~25알, 한 알 25~30g' }
+  power: { type: TEXT, label: 정격전압과 소비전력, hint: '예: 220V, 1,200W' }
+  publishedOn: { type: TEXT, label: 발행일, hint: '예: 2026년 9월 1일' }
+  publisher: { type: TEXT, label: 저자와 출판사 }
+  refurbReason: { type: TEXT, label: 리퍼브 사유와 흠집 부위, none: 새 상품이에요 }
+  releasedOn: { type: TEXT, label: 출시 연월, hint: '같은 모델이 처음 나온 때를 적어 주세요. 예: 2026년 3월' }
+  safety: { type: TEXT, label: 먹을 때 주의할 점, none: 해당하는 것이 없어요, hint: '예: 복숭아 알레르기' }
+  screen: { type: TEXT, label: 화면 사양, hint: '예: 65인치, 3840×2160, 16:9' }
+  service: { type: TEXT, label: A/S 책임자와 전화번호, hint: '예: 포근상점 고객센터 02-000-0000' }
+  skinType: { type: TEXT, label: 주요 사양, hint: '예: 모든 피부용, 21호' }
+  spec: { type: LONG_TEXT, label: 주요 사양 }
+  telecom: { type: LONG_TEXT, label: 통신사 가입 조건, none: 자급제라 가입 조건이 없어요, hint: '통신사, 가입 절차, 추가로 내는 돈을 적어 주세요.' }
+  traceNo: { type: TEXT, label: 축산물 이력번호, none: 이력관리 대상이 아니에요 }
+  usage: { type: LONG_TEXT, label: 사용 방법 }
+  useForm: { type: TEXT, label: 용도와 제형, hint: '예: 의류 세탁용, 액체형' }
+  warranty: { type: TEXT, label: 품질보증 기준, hint: '예: 소비자분쟁해결기준에 따라 보상' }
+  warrantyCard: { type: CHOICE, label: 보증서, options: [함께 보내요, 없어요] }
+  weight: { type: NUMBER, label: 무게, units: [g, kg] }
+
+  # 손님이 자주 묻는 것
+  assembly: { type: CHOICE, label: 조립, options: [조립되어 와요, 다리만 끼워요, 직접 조립해요] }
+  battery: { type: TEXT, label: 배터리 사용 시간, hint: '예: 한 번 충전하면 24시간' }
+  capacity: { type: NUMBER, label: 용량, units: [ml, L] }
+  catchType: { type: CHOICE, label: 자연산이나 양식, options: [자연산, 양식] }
+  compatible: { type: TEXT, label: 맞는 기기, hint: '예: 아이폰 16, 갤럭시 S25' }
+  connection: { type: TEXT, label: 연결 방식, hint: '예: 블루투스 5.3, USB-C' }
+  cut: { type: TEXT, label: 부위와 용도, hint: '예: 등심, 구이용' }
+  dishwasher: { type: CHOICE, label: 식기세척기, options: [쓸 수 있어요, 쓸 수 없어요] }
+  fit: { type: CHOICE, label: 핏, options: [슬림, 기본, 오버핏] }
+  grade: { type: CHOICE, label: 등급, options: [특, 상, 보통] }
+  harvestYear: { type: TEXT, label: 생산연도, hint: '예: 2026년산' }
+  henCode: { type: CHOICE, label: 사육환경번호, options: [1번 방사, 2번 평사, 3번 개선된 케이지, 4번 기존 케이지] }
+  induction: { type: CHOICE, label: 인덕션, options: [쓸 수 있어요, 쓸 수 없어요] }
+  length: { type: CHOICE, label: 기장, options: [짧아요, 보통, 길어요] }
+  microwave: { type: CHOICE, label: 전자레인지, options: [쓸 수 있어요, 쓸 수 없어요] }
+  milledOn: { type: TEXT, label: 도정한 날, hint: '예: 주문한 날 도정' }
+  noise: { type: NUMBER, label: 소음, units: [dB] }
+  people: { type: TEXT, label: 쓸 수 있는 인원, hint: '예: 3~4명' }
+  petAge: { type: CHOICE, label: 먹는 나이, options: [모든 나이, 어린 동물, 다 자란 동물, 나이 든 동물] }
+  petKind: { type: CHOICE, label: 대상 동물, options: [강아지, 고양이, 둘 다] }
+  scent: { type: TEXT, label: 향, hint: '예: 무향, 라벤더' }
+  season: { type: CHOICE, label: 계절, options: [봄·가을, 여름, 겨울, 사계절] }
+  sheer: { type: CHOICE, label: 비침, options: [없어요, 조금 있어요, 있어요] }
+  spicy: { type: CHOICE, label: 매운 정도, options: [안 매워요, 조금 매워요, 매워요] }
+  storage: { type: CHOICE, label: 보관 온도, options: [실온, 냉장, 냉동] }
+  stretch: { type: CHOICE, label: 신축성, options: [없어요, 조금 있어요, 좋아요] }
+  sunBlock: { type: TEXT, label: 자외선 차단 지수, hint: '예: SPF50+ PA++++' }
+  sweetness: { type: NUMBER, label: 당도, units: [Brix] }
+  thickness: { type: CHOICE, label: 두께, options: [얇아요, 보통, 두꺼워요] }
+  variety: { type: TEXT, label: 품종, hint: '예: 설향' }
+  waterproof: { type: CHOICE, label: 방수, options: [안 돼요, 생활 방수, 완전 방수] }
+
+forms:
+  # 고시 (1) 의류
+  - name: 겉옷
+    basis: 상품정보제공고시 의류
+    kinds: [패딩, 코트, 재킷]
+    features: [fit, length, thickness, weight, waterproof]
+    notices:
+      - { key: material, hint: '겉감과 안감을 나눠 %까지 적어 주세요. 예: 겉감 나일론 100%, 안감 폴리에스터 100%' } # (1)
+      - filling # (1) 의류 안전기준이 겉감, 안감, 충전재를 나눠 적게 한다 https://www.law.go.kr/LSW/flDownload.do?flSeq=155688045
+      - functionProof # (1) 기능성인 경우 성적서 또는 허가서
+      - color # (2)
+      - { key: sizeGuide, label: 치수, hint: '크기마다 한 줄씩 적어 주세요. 예: M 가슴둘레 101cm, 어깨 41cm' } # (3)
+      - maker # (4)
+      - country # (5)
+      - { key: care, label: 세탁 방법과 주의할 점 } # (6)
+      - madeOn # (7)
+      - warranty # (8)
+      - service # (9)
+
+  - name: 옷
+    basis: 상품정보제공고시 의류
+    kinds: [니트, 가디건, 셔츠, 티셔츠, 맨투맨, 후드티, 조끼, 청바지, 슬랙스, 트레이닝복, 반바지, 치마, 원피스, 정장, 한복, 수영복, 잠옷, 속옷, 내복, 레깅스]
+    features: [fit, thickness, stretch, sheer, season]
+    notices:
+      - { key: material, hint: '%까지 적어 주세요. 안감이 있으면 나눠 적어 주세요. 예: 면 95%, 폴리우레탄 5%' }
+      - functionProof
+      - color
+      - { key: sizeGuide, label: 치수, hint: '크기마다 한 줄씩 적어 주세요. 예: M 가슴둘레 101cm, 어깨 41cm' }
+      - maker
+      - country
+      - { key: care, label: 세탁 방법과 주의할 점 }
+      - madeOn
+      - warranty
+      - service
+
+  # 고시 (2) 구두/신발
+  - name: 신발
+    basis: 상품정보제공고시 구두·신발
+    kinds: [운동화, 구두, 부츠, 슬리퍼, 샌들, 장화, 등산화]
+    features: [waterproof, weight, season]
+    notices:
+      - { key: material, label: 주소재, hint: '운동화는 겉감과 안감을 나눠 적어 주세요.' } # (1)
+      - color # (2)
+      - { key: sizeGuide, label: 발 길이와 굽 높이, hint: '발 길이는 mm로 적어 주세요. 굽이 있는 여성화는 굽 높이(cm)도 적어 주세요.' } # (3)
+      - maker # (4)
+      - country # (5)
+      - { key: care, label: 관리할 때 주의할 점 } # (6)
+      - warranty # (7)
+      - service # (8)
+
+  # 고시 (3) 가방. 지갑과 파우치는 고시에 이름이 없어 가장 비슷한 가방에 넣었다(일반원칙 2)
+  - name: 가방
+    basis: 상품정보제공고시 가방
+    kinds: [가방, 지갑, 캐리어, 파우치]
+    features: [weight, waterproof, { key: capacity, units: [L] }]
+    notices:
+      - material # (2)
+      - color # (3)
+      - dimensions # (4)
+      - maker # (5)
+      - country # (6)
+      - { key: care, label: 관리할 때 주의할 점 } # (7)
+      - warranty # (8)
+      - service # (9)
+
+  # 고시 (4) 패션잡화
+  - name: 패션 소품
+    basis: 상품정보제공고시 패션잡화
+    kinds: [모자, 목도리, 장갑, 양말, 벨트, 넥타이, 우산, 머리끈]
+    features: [color, season]
+    notices:
+      - { key: material, hint: '천이면 %까지 적어 주세요. 예: 면 80%, 폴리에스터 20%' } # (2)
+      - { key: sizeGuide, label: 치수 } # (3)
+      - maker # (4)
+      - country # (5)
+      - { key: care, label: 관리할 때 주의할 점 } # (6)
+      - warranty # (7)
+      - service # (8)
+
+  # 도수 있는 안경과 콘택트렌즈는 온라인으로 팔 수 없다(의료기사법 제12조 제5항). 테와 선글라스, 돋보기 일부만 된다.
+  - name: 안경
+    basis: 상품정보제공고시 패션잡화
+    kinds: [안경, 선글라스]
+    features: [color, weight]
+    notices:
+      - material
+      - { key: sizeGuide, label: 치수, hint: '예: 렌즈 폭 52mm, 다리 145mm' }
+      - maker
+      - country
+      - { key: care, label: 관리할 때 주의할 점 }
+      - warranty
+      - service
+
+  # 고시 (19) 귀금속/보석/시계류
+  - name: 시계·장신구
+    basis: 상품정보제공고시 귀금속·보석·시계류
+    kinds: [시계, 목걸이, 귀걸이, 반지, 팔찌]
+    features: [color, waterproof]
+    notices:
+      - { key: material, label: 소재와 순도, hint: '시계는 밴드 재질을 적어 주세요. 예: 14K 금(585)' } # (1)
+      - { key: weight, units: [g] } # (2)
+      - maker # (3)
+      - { key: country, hint: 원산지와 가공한 곳이 다르면 함께 적어 주세요. } # (4)
+      - { key: sizeGuide, label: 치수 } # (5)
+      - { key: care, label: 착용할 때 주의할 점 } # (6)
+      - { key: spec, label: 등급이나 기능, hint: '보석은 등급, 시계는 기능과 방수를 적어 주세요.' } # (7)
+      - warrantyCard # (8)
+      - warranty # (9)
+      - service # (10)
+
+  # 고시 (18) 화장품. 인체 세정용 물휴지와 화장비누도 화장품이다 https://www.easylaw.go.kr/CSA/template/hwp/csm/1301/1-1-1-8/parsed/content.view.html
+  - name: 화장품
+    basis: 상품정보제공고시 화장품
+    kinds: [스킨, 로션, 크림, 세럼, 선크림, 마스크팩, 클렌징폼, 립스틱, 립밤, 파운데이션, 아이섀도, 향수, 바디로션, 바디워시, 샴푸, 매니큐어, 비누, 물티슈]
+    features: [scent, sunBlock]
+    notices:
+      - { key: weight, label: 용량이나 중량, units: [ml, g] } # (1)
+      - { key: skinType, label: 피부 타입과 색상 } # (2)
+      - { key: madeOn, label: 사용기한, hint: '개봉한 뒤 쓸 수 있는 기간으로 적으면 제조연월일도 함께 적어 주세요.' } # (3)
+      - usage # (4)
+      - { key: maker, label: 제조업자와 책임판매업자, hint: '예: 제조 (주)가나, 책임판매 (주)다라' } # (5)
+      - country # (6)
+      - { key: ingredients, label: 모든 성분, hint: 포장의 전성분을 빠짐없이 적어 주세요. } # (7)
+      - functionalCosmetic # (8) 미백, 주름 개선, 자외선 차단 등
+      - { key: cautions, label: 사용할 때 주의할 점 } # (9)
+      - warranty # (10)
+      - { key: service, label: 상담 전화번호 } # (11)
+
+  # 고시 (20) 농수축산물. 원산지는 상세 화면에서도 상품 이름이나 가격 옆에 같은 크기 이상, 같은 색으로 보여야 한다(원산지표시법 시행규칙 별표 3)
+  - name: 과일·채소
+    basis: 상품정보제공고시 농수축산물
+    kinds: [과일, 채소]
+    features: [variety, sweetness, grade]
+    notices:
+      - { key: weight, label: 담긴 양 } # (2)
+      - { key: pieceSize, label: 수량과 크기, hint: '예: 20~25알, 한 알 25~30g' } # (2)
+      - { key: maker, label: 생산자, hint: 수입품이면 수입한 곳도 함께 적어 주세요. } # (3)
+      - origin # (4)
+      - { key: madeOn, label: 수확일과 먹을 수 있는 기간, hint: '예: 주문한 날 아침에 수확, 받은 뒤 3일' } # (5)
+      - { key: legalMarks, hint: '유전자변형농산물이나 지리적 표시면 적어 주세요.' } # (6-1)
+      - importNotice # (6-3)
+      - { key: contents, label: 상품 구성, hint: '예: 500g 2팩' } # (7)
+      - { key: care, label: 보관 방법, hint: '예: 씻지 말고 냉장 보관' } # (8)
+      - safety # (9)
+      - { key: service, label: 상담 전화번호 } # (10)
+
+  # 개정안이 시행되면 쌀은 variety, grade, harvestYear를 notices로 옮긴다
+  - name: 쌀
+    basis: 상품정보제공고시 농수축산물
+    kinds: [쌀]
+    features: [variety, harvestYear, milledOn, { key: grade, options: [특, 상, 보통, 등외, 미검사] }]
+    notices:
+      - { key: weight, label: 담긴 양, units: [kg, g] }
+      - { key: maker, label: 생산자, hint: 수입품이면 수입한 곳도 함께 적어 주세요. }
+      - origin
+      - { key: madeOn, label: 도정한 날과 먹을 수 있는 기간 }
+      - { key: legalMarks, hint: '유전자변형농산물이나 지리적 표시면 적어 주세요.' }
+      - importNotice
+      - { key: contents, label: 수량과 구성, hint: '예: 10kg 1포' }
+      - { key: care, label: 보관 방법 }
+      - safety
+      - { key: service, label: 상담 전화번호 }
+
+  - name: 고기
+    basis: 상품정보제공고시 농수축산물
+    kinds: [소고기, 돼지고기, 닭고기]
+    features: [cut, storage]
+    notices:
+      - { key: weight, label: 담긴 양 }
+      - { key: maker, label: 생산자, hint: 수입품이면 수입한 곳도 함께 적어 주세요. }
+      - { key: origin, hint: '예: 국내산(한우). 거짓으로 적으면 처벌받을 수 있어요.' }
+      - { key: madeOn, label: 포장한 날과 소비기한 }
+      - meatGrade # (6-2)
+      - traceNo # (6-2)
+      - importNotice
+      - { key: contents, label: 수량과 구성, hint: '예: 300g 3팩' }
+      - { key: care, label: 보관 방법, hint: '예: 0~4도 냉장 보관' }
+      - safety
+      - { key: service, label: 상담 전화번호 }
+
+  - name: 해산물
+    basis: 상품정보제공고시 농수축산물
+    kinds: [해산물]
+    features: [catchType, storage]
+    notices:
+      - { key: weight, label: 담긴 양 }
+      - { key: pieceSize, label: 수량과 크기, hint: '예: 10마리, 한 마리 20cm' }
+      - { key: maker, label: 생산자, hint: 수입품이면 수입한 곳도 함께 적어 주세요. }
+      - { key: origin, hint: '예: 국산(통영), 원양산(태평양). 거짓으로 적으면 처벌받을 수 있어요.' }
+      - { key: madeOn, label: 잡은 날이나 가공한 날과 소비기한 }
+      - { key: legalMarks, hint: '유전자변형수산물이나 지리적 표시면 적어 주세요.' }
+      - importNotice
+      - { key: contents, label: 상품 구성, hint: '예: 1kg 1상자' }
+      - { key: care, label: 보관 방법 }
+      - { key: safety, hint: '예: 새우 알레르기' }
+      - { key: service, label: 상담 전화번호 }
+
+  # 개정안이 시행되면 henCode를 notices로 옮긴다
+  - name: 달걀
+    basis: 상품정보제공고시 농수축산물
+    kinds: [달걀]
+    features: [henCode]
+    notices:
+      - { key: weight, label: 담긴 양 }
+      - { key: pieceSize, label: 수량과 크기, hint: '예: 30알, 특란' }
+      - { key: maker, label: 생산자 }
+      - origin
+      - { key: madeOn, label: 산란일과 소비기한 }
+      - meatGrade
+      - traceNo
+      - importNotice
+      - { key: contents, label: 상품 구성, hint: '예: 30알 1판' }
+      - { key: care, label: 보관 방법 }
+      - { key: safety, hint: '예: 달걀 알레르기' }
+      - { key: service, label: 상담 전화번호 }
+
+  # 고시 (21) 가공식품. 볶은 견과류, 우유, 치즈, 분유도 여기다. 생견과류는 농수축산물이라 한 종류에 둘이 걸린다
+  - name: 가공식품
+    basis: 상품정보제공고시 가공식품
+    kinds: [김치, 반찬, 라면, 국수, 즉석밥, 밀키트, 만두, 떡, 빵, 케이크, 과자, 초콜릿, 사탕, 아이스크림, 커피, 차, 생수, 음료, 우유, 치즈, 견과류, 식용유, 양념, 분유, 단백질보충제]
+    features: [storage, spicy]
+    notices:
+      - foodType # (1-2)
+      - { key: maker, label: 만든 곳과 소재지, hint: '수입품이면 만든 곳, 수입한 곳, 제조국을 모두 적어 주세요.' } # (1-3)
+      - { key: madeOn, label: 제조일과 소비기한, hint: '예: 받은 날부터 30일 넘게 남은 것만 보내요' } # (1-4)
+      - { key: weight, label: 한 개의 용량이나 중량, units: [g, kg, ml, L] } # (1-5)
+      - { key: contents, label: 수량, hint: '예: 5봉지' } # (1-5)
+      - ingredients # (1-6)
+      - { key: nutrition, none: 영양성분 표시 대상이 아니에요 } # (1-7)
+      - gmo # (1-8)
+      - { key: safety, label: 알레르기와 주의할 점, hint: '예: 밀, 대두, 우유 함유. 땅콩을 쓴 제품과 같은 시설에서 만들어요.' } # (1-9)
+      - importNotice # (2)
+      - { key: service, label: 상담 전화번호 } # (3)
+
+  # 고시 (22) 건강기능식품. 비타민이나 홍삼이라도 '건강기능식품'으로 인정받지 않은 일반 식품이면 가공식품 항목으로 적어야 한다
+  - name: 건강기능식품
+    basis: 상품정보제공고시 건강기능식품
+    kinds: [비타민, 유산균, 홍삼, 오메가3]
+    features: []
+    notices:
+      - { key: maker, label: 만든 곳과 소재지, hint: '수입품이면 수입한 곳, 만든 곳, 수출국을 모두 적어 주세요.' } # (1-2)
+      - { key: madeOn, label: 소비기한 } # (1-3)
+      - { key: care, label: 보관 방법 } # (1-3)
+      - { key: weight, label: 담긴 양, units: [g, ml, 정, 포] } # (1-4)
+      - { key: contents, label: 수량, hint: '예: 60정 2통' } # (1-4)
+      - { key: ingredients, label: 원료명과 함량 } # (1-5)
+      - { key: nutrition, label: 영양정보 } # (1-6)
+      - functionInfo # (1-7)
+      - intake # (1-8)
+      - notMedicine # (1-9)
+      - safety # (1-10)
+      - { key: gmo, label: 유전자변형건강기능식품 표시 } # (2)
+      - importNotice # (3)
+      - { key: service, label: 상담 전화번호 } # (4)
+
+  # 고시 (16) 의료기기. 안마기, 찜질기는 의료기기 허가를 받은 것과 일반 전기용품이 섞여 있고, 보건용 마스크는 의약외품이다
+  - name: 건강용품
+    basis: 상품정보제공고시 의료기기
+    kinds: [마스크, 안마기, 찜질기, 체중계]
+    features: [weight, battery]
+    notices:
+      - modelName # (1)
+      - { key: permit, label: 의료기기나 의약외품 허가번호, none: 의료기기나 의약외품이 아니에요 } # (2)
+      - certification # 허가 대상이 아닌 전기용품이면 KC. 안전인증 대상: 전기마사지기, 전기찜질기. 패션·방한용 마스크는 공급자적합성확인
+      - { key: power, none: 전기를 쓰지 않아요 } # (3)
+      - releasedOn # (4)
+      - maker # (5)
+      - country # (6)
+      - { key: usage, label: 사용 목적과 방법 } # (7)
+      - cautions # (8)
+      - warranty # (9)
+      - service # (10)
+
+  # 고시 (17) 주방용품. 압력솥은 KC 안전인증 대상이라 certification도 묻는다
+  - name: 주방용품
+    basis: 상품정보제공고시 주방용품
+    kinds: [텀블러, 컵, 그릇, 수저, 냄비, 프라이팬, 칼, 도마, 밀폐용기, 도시락통, 앞치마, 고무장갑]
+    features: [capacity, microwave, dishwasher, induction]
+    notices:
+      - modelName # (1)
+      - { key: material, label: 재질 } # (2)
+      - contents # (3)
+      - dimensions # (4)
+      - releasedOn # (5)
+      - maker # (6)
+      - country # (7)
+      - importNotice # (8)
+      - certification
+      - warranty # (9)
+      - service # (10)
+
+  # 고시 (37) 생활화학제품. 구두약은 광택코팅제로 봤다(확인하지 못함)
+  - name: 세제·향
+    basis: 상품정보제공고시 생활화학제품
+    kinds: [세탁세제, 방향제, 캔들, 구두약]
+    features: [scent]
+    notices:
+      - useForm # (1-2) 표백제면 계열도
+      - { key: madeOn, label: 제조연월과 유통기한, hint: 유통기한이 없는 제품이면 제조연월만 적어 주세요. } # (1-3)
+      - { key: weight, label: 용량이나 중량, units: [ml, L, g, kg] } # (1-4)
+      - effect # (1-5)
+      - { key: maker, label: 제조사 } # (1-6)
+      - country # (1-6)
+      - childPack # (1-7)
+      - chemicals # (1-8)
+      - { key: cautions, label: 사용할 때 주의할 점 } # (1-9)
+      - chemicalNo # (1-10)
+      - { key: service, label: 상담 전화번호 } # (2)
+
+  # 고시 (40) 기타 재화. 주방세제와 휴지는 위생용품, 생리대와 치약은 의약외품이라 번호를 묻는다
+  - name: 생활용품
+    basis: 상품정보제공고시 기타 재화
+    kinds: [휴지, 주방세제, 칫솔, 생리대, 면도기, 빨래건조대, 청소도구, 쓰레기통, 수납함, 옷걸이, 액자, 화분, 공구]
+    features: [material, dimensions, color, contents]
+    notices:
+      - modelName # (1)
+      - { key: permit, label: 인증이나 허가 번호, none: 인증이나 허가 대상이 아니에요, hint: '의약외품 신고번호, KC 인증번호처럼 제품에 적힌 번호를 적어 주세요.' } # (2)
+      - { key: country, label: 제조국이나 원산지 } # (3)
+      - maker # (4)
+      - service # (5)
+
+  # 고시 (5) 침구류/커튼
+  - name: 침구·커튼
+    basis: 상품정보제공고시 침구류·커튼
+    kinds: [이불, 베개, 담요, 커튼, 러그, 쿠션, 수건]
+    features: [thickness, season]
+    notices:
+      - { key: material, hint: '%까지 적어 주세요. 예: 겉감 면 100%' } # (1)
+      - { key: filling, hint: '예: 폴리에스터 100%' } # (1) 충전재를 사용한 제품은 함께 표기
+      - color # (2)
+      - { key: sizeGuide, label: 치수, hint: '예: 200 × 230cm' } # (3)
+      - { key: contents, label: 제품 구성, hint: '예: 이불 1개, 베개 커버 2개' } # (4)
+      - maker # (5)
+      - country # (6)
+      - { key: care, label: 세탁 방법과 주의할 점 } # (7)
+      - warranty # (8)
+      - service # (9)
+
+  # 고시 (6) 가구. KC 대상은 높이 762mm 이상 서랍장과 파일링 캐비닛뿐이다. 나머지 가구와 매트리스는 KC 마크 없이 안전기준만 지킨다
+  - name: 가구
+    basis: 상품정보제공고시 가구
+    kinds: [매트리스, 침대, 소파, 의자, 책상, 식탁, 책장, 옷장, 화장대, 거울]
+    features: [assembly, { key: weight, units: [kg] }]
+    notices:
+      - { key: certification, hint: '높이 762mm 이상인 서랍장은 KC 대상이에요. 다른 가구는 대부분 대상이 아니에요.' } # (2)
+      - color # (3)
+      - contents # (4)
+      - { key: material, label: 주요 소재 } # (5)
+      - { key: maker, hint: '수입품이면 수입한 곳도 함께 적어 주세요. 구성품마다 만든 곳이 다르면 나눠 적어 주세요.' } # (6)
+      - { key: country, hint: 구성품마다 다르면 나눠 적어 주세요. } # (7)
+      - dimensions # (8)
+      - refurbReason # (9)
+      - deliveryCost # (10)
+      - warranty # (11)
+      - service # (12)
+
+  # 고시 (7) 영상가전
+  - name: 텔레비전
+    basis: 상품정보제공고시 영상가전
+    kinds: [텔레비전]
+    features: [connection]
+    notices:
+      - modelName # (1)
+      - certification # (2)
+      - power # (3)
+      - energyGrade # (4)
+      - releasedOn # (5)
+      - maker # (6)
+      - country # (7)
+      - { key: dimensions, label: 크기와 형태 } # (8)
+      - screen # (9)
+      - { key: deliveryCost, label: 추가 설치 비용 } # (10)
+      - warranty # (11)
+      - service # (12)
+
+  # 고시 (8) 가정용 전기제품. 대부분 KC 안전인증 대상이다(시행규칙 별표 3, 2021-11-22판으로 확인)
+  - name: 가전
+    basis: 상품정보제공고시 가정용 전기제품
+    kinds: [냉장고, 세탁기, 건조기, 공기청정기, 청소기, 밥솥, 전자레인지, 에어프라이어, 커피머신, 믹서기, 토스터, 전기포트, 다리미, 드라이기, 조명]
+    features: [noise, weight, color]
+    notices:
+      - modelName # (1)
+      - certification # (2)
+      - power # (3)
+      - energyGrade # (4)
+      - releasedOn # (5)
+      - maker # (6)
+      - country # (7)
+      - { key: dimensions, label: '크기, 용량, 형태' } # (8)
+      - { key: deliveryCost, label: 추가 설치 비용, hint: '없으면 "없음"이라고 적어 주세요.' } # (9)
+      - warranty # (10)
+      - service # (11)
+
+  # 고시 (9) 계절가전
+  - name: 계절 가전
+    basis: 상품정보제공고시 계절가전
+    kinds: [에어컨, 선풍기, 난로, 가습기, 전기장판]
+    features: [noise, weight]
+    notices:
+      - modelName
+      - certification
+      - power
+      - energyGrade
+      - releasedOn
+      - maker
+      - country
+      - { key: dimensions, label: 크기와 형태, hint: 실외기가 있으면 실외기 크기도 적어 주세요. } # (8)
+      - coverArea # (9)
+      - { key: deliveryCost, label: 추가 설치 비용, hint: '없으면 "없음"이라고 적어 주세요.' } # (10)
+      - warranty
+      - service
+
+  # 고시 (10) 사무용기기. 노트북은 보증이 소비자분쟁해결기준보다 나쁘면 그 사실을 적어야 한다(일반원칙 5)
+  - name: 컴퓨터
+    basis: 상품정보제공고시 사무용기기
+    kinds: [노트북, 컴퓨터, 모니터, 프린터, 키보드, 마우스]
+    features: [connection, color]
+    notices:
+      - modelName # (1)
+      - certification # (2)
+      - power # (3)
+      - energyGrade # (4)
+      - releasedOn # (5)
+      - maker # (6)
+      - country # (7)
+      - { key: dimensions, label: 크기와 무게 } # (8)
+      - { key: spec, hint: '컴퓨터는 성능, 용량, 운영체제가 들어 있는지를, 프린터는 인쇄 속도를 적어 주세요.' } # (9)
+      - { key: warranty, hint: '노트북은 보증이 소비자분쟁해결기준보다 나쁘면 그 내용도 적어 주세요.' } # (10)
+      - service # (11)
+
+  # 고시 (13) 휴대형 통신기기
+  - name: 휴대폰·태블릿
+    basis: 상품정보제공고시 휴대형 통신기기
+    kinds: [휴대폰, 태블릿]
+    features: [battery, color]
+    notices:
+      - modelName # (1)
+      - certification # (2)
+      - releasedOn # (3)
+      - maker # (4)
+      - country # (5)
+      - { key: dimensions, label: 크기와 무게 } # (6)
+      - telecom # (7)
+      - spec # (8)
+      - { key: warranty, hint: '소비자분쟁해결기준보다 나쁘면 그 내용도 적어 주세요.' } # (9)
+      - service # (10)
+
+  # 고시 (11) 광학기기
+  - name: 카메라
+    basis: 상품정보제공고시 광학기기
+    kinds: [카메라]
+    features: [battery, connection]
+    notices:
+      - modelName
+      - certification
+      - releasedOn
+      - maker
+      - country
+      - { key: dimensions, label: 크기와 무게 }
+      - spec
+      - { key: warranty, hint: '소비자분쟁해결기준보다 나쁘면 그 내용도 적어 주세요.' }
+      - service
+
+  # 고시 (12) 소형전자
+  - name: 소형 전자
+    basis: 상품정보제공고시 소형전자
+    kinds: [이어폰, 헤드폰, 스피커, 스마트워치, 게임기, 충전기, 보조배터리]
+    features: [battery, connection, compatible, color]
+    notices:
+      - modelName # (1)
+      - certification # (2)
+      - power # (3)
+      - releasedOn # (4)
+      - maker # (5)
+      - country # (6)
+      - { key: dimensions, label: 크기와 무게 } # (7)
+      - spec # (8)
+      - { key: warranty, hint: '소비자분쟁해결기준보다 나쁘면 그 내용도 적어 주세요.' } # (9)
+      - service # (10)
+
+  # 고시 (40) 기타 재화
+  - name: 디지털 소품
+    basis: 상품정보제공고시 기타 재화
+    kinds: [폰케이스, 노트북거치대]
+    features: [compatible, material, color, dimensions]
+    notices:
+      - modelName
+      - certification
+      - { key: country, label: 제조국이나 원산지 }
+      - maker
+      - service
+
+  # 고시 (23) 어린이제품. 만 13세 이하가 쓰는 제품. 카시트는 안전인증, 유모차·완구·유아복은 안전확인, 아동복은 공급자적합성확인
+  - name: 아기용품·장난감
+    basis: 상품정보제공고시 어린이제품
+    kinds: [아기옷, 기저귀, 젖병, 유모차, 카시트, 블록, 인형, 장난감, 보드게임]
+    features: [contents]
+    notices:
+      - modelName # (1)
+      # 인증 표시가 없는 어린이제품은 중개도 할 수 없다(어린이제품 안전 특별법 제30조). 그래서 '대상이 아니에요'를 고를 수 없다.
+      - { key: certification, none: null, hint: '제품이나 포장의 번호를 그대로 적어 주세요. 번호가 없는 제품이면 "KC 인증을 받음"이라고 적어 주세요.' } # (2)
+      - { key: dimensions, label: 크기와 무게, hint: '옷은 치수를 적어 주세요.' } # (3)
+      - color # (4)
+      - { key: material, label: 재질, hint: '옷은 %까지 적어 주세요.' } # (5)
+      - ageRange # (6)
+      - bodyLimit # (7)
+      - releasedOn # (8)
+      - maker # (9)
+      - country # (10)
+      - { key: cautions, label: '취급 방법, 주의와 경고' } # (11)
+      - warranty # (12)
+      - service # (13)
+
+  # 고시 (40) 기타 재화 + 사료관리법 표시
+  - name: 반려동물 먹거리
+    basis: 상품정보제공고시 기타 재화
+    kinds: [사료, 반려동물간식]
+    features: [petKind, petAge, { key: weight, label: 담긴 양 }, { key: ingredients, label: 원료 }, { key: nutrition, label: 등록 성분량 }, { key: madeOn, label: 제조일과 유통기한 }]
+    notices:
+      - { key: permit, label: 사료 성분등록번호, none: 등록 대상이 아니에요 } # (2)
+      - { key: country, label: 제조국이나 원산지 } # (3)
+      - maker # (4)
+      - service # (5)
+
+  - name: 반려동물 용품
+    basis: 상품정보제공고시 기타 재화
+    kinds: [고양이모래, 배변패드, 목줄, 캣타워, 반려동물옷]
+    features: [petKind, material, dimensions, weight, color]
+    notices:
+      - modelName
+      - certification
+      - { key: country, label: 제조국이나 원산지 }
+      - maker
+      - service
+
+  # 고시 (25) 스포츠용품
+  - name: 스포츠·캠핑
+    basis: 상품정보제공고시 스포츠용품
+    kinds: [텐트, 침낭, 캠핑의자, 아이스박스, 랜턴, 요가매트, 아령, 자전거, 골프채, 공, 라켓, 낚싯대]
+    features: [people, waterproof]
+    notices:
+      - modelName # (1)
+      - certification # (2)
+      - { key: dimensions, label: 크기와 무게 } # (3)
+      - color # (4)
+      - { key: material, label: 재질 } # (5)
+      - { key: contents, label: 제품 구성 } # (6)
+      - releasedOn # (7)
+      - maker # (8)
+      - country # (9)
+      - { key: spec, label: 세부 사양 } # (10)
+      - warranty # (11)
+      - service # (12)
+
+  # 고시 (26) 서적
+  - name: 책
+    basis: 상품정보제공고시 서적
+    kinds: [책]
+    features: []
+    notices:
+      - publisher # (2)
+      - { key: dimensions, hint: '예: 152 × 225mm' } # (3)
+      - pages # (4)
+      - { key: contents, label: 구성, none: 한 권이에요, hint: '전집이나 세트면 낱권 구성과 CD 같은 것을 적어 주세요.' } # (5)
+      - publishedOn # (6)
+      - bookIntro # (7)
+
+  # 고시 (40) 기타 재화. 만 13세 이하용 학용품은 KC 안전확인 대상이고, 그때는 어린이제품 항목으로 적어야 한다
+  - name: 문구
+    basis: 상품정보제공고시 기타 재화
+    kinds: [노트, 다이어리, 볼펜, 연필, 필통]
+    features: [color, dimensions, contents, material]
+    notices:
+      - modelName
+      - { key: certification, hint: '만 13세 이하가 쓰는 학용품은 KC 대상이에요.' }
+      - { key: country, label: 제조국이나 원산지 }
+      - maker
+      - service
+
+  # 고시 (15) 자동차용품. 왁스, 광택제, 워셔액은 생활화학제품이라 번호를 함께 묻는다
+  - name: 자동차용품
+    basis: 상품정보제공고시 자동차용품
+    kinds: [블랙박스, 차량용거치대, 세차용품, 타이어]
+    features: [color, contents]
+    notices:
+      - modelName # (1)
+      - releasedOn # (2)
+      - certification # (3)
+      - { key: chemicalNo, none: 화학제품이 아니에요 }
+      - maker # (4)
+      - country # (5)
+      - dimensions # (6)
+      - fitCar # (7)
+      - warranty # (9)
+      - service # (11)
+
+other:
+  name: 그 밖의 상품
+  basis: 상품정보제공고시 기타 재화
+  features: [material, care, sizeGuide, color]
+  notices:
+    - modelName # (1)
+    - { key: certification, label: 인증이나 허가 번호 } # (2)
+    - { key: country, label: 제조국이나 원산지 } # (3)
+    - maker # (4)
+    - service # (5)

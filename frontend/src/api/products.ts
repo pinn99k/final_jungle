@@ -68,14 +68,44 @@ export type NewProduct = {
   name: string;
   price: number;
   stock: number;
-  material: string;
-  care: string;
-  sizeGuide: string;
+  description: string;
   /** 목록에 없으면 null. */
   kindId: number | null;
-  color: string | null;
   tags: string[];
+  /** 종류마다 묻는 것(ProductForm)에 적은 답. 이름은 질문의 key다. */
+  details: Record<string, string | { value: number; unit: string }>;
 };
+
+/** 상품을 올릴 때 묻는 것 하나. */
+export type ProductQuestion = {
+  key: string;
+  label: string;
+  type: "TEXT" | "LONG_TEXT" | "NUMBER" | "CHOICE" | "COLOR";
+  required: boolean;
+  /** CHOICE에서 고를 것. 아니면 비어 있다. */
+  options: string[];
+  /** NUMBER의 단위. 아니면 비어 있다. */
+  units: string[];
+  /** 적을 것이 없을 때 고르는 말. 고를 수 없으면 null. */
+  none: string | null;
+  hint: string | null;
+};
+
+/** 고른 종류에 더 묻는 것. */
+export type ProductForm = {
+  /** 묻는 것이 같은 종류를 묶은 이름. '겉옷' */
+  name: string;
+  /** 알려야 한다고 정한 법의 이름. */
+  basis: string;
+  /** 비워도 되는 것. */
+  features: ProductQuestion[];
+  /** 법으로 알려야 하는 것. 하나라도 비면 서버가 받지 않는다. */
+  notices: ProductQuestion[];
+};
+
+/** kindId가 null이면 어느 상품에나 묻는 것이 온다. */
+export const fetchProductForm = (kindId: number | null) =>
+  get<ProductForm>(`/products/form${kindId ? `?kindId=${kindId}` : ""}`);
 
 /** 상품을 올릴 때 고르는 목록. */
 export type ProductChoices = {
@@ -87,10 +117,10 @@ export const fetchProductChoices = () =>
   get<ProductChoices>("/products/choices");
 
 /** 태그를 추천받으려고 보내는, 지금까지 적은 것. */
-export type ProductText = Pick<
-  NewProduct,
-  "name" | "material" | "sizeGuide" | "kindId" | "tags"
->;
+export type ProductText = Pick<NewProduct, "name" | "kindId" | "tags"> & {
+  material: string;
+  sizeGuide: string;
+};
 
 /** evidence는 상품 글에서 근거가 된 부분. 근거 없이 짐작한 것이면 null이다. */
 export type TagSuggestion = { tag: string; evidence: string | null };
@@ -105,13 +135,13 @@ export type TagSuggestions = {
 export const suggestTags = (product: ProductText) =>
   post<TagSuggestions>("/products/tag-suggestions", product);
 
-/** image는 1MB가 넘지 않는 JPEG이다. */
-export function addProduct(product: NewProduct, image: Blob) {
+/** images는 한 장이 1MB를 넘지 않는 JPEG이고, 첫 장이 대표 사진이다. */
+export function addProduct(product: NewProduct, images: Blob[]) {
   const parts = new FormData();
   parts.append(
     "product",
     new Blob([JSON.stringify(product)], { type: "application/json" }),
   );
-  parts.append("image", image, "photo.jpg");
+  images.forEach((image) => parts.append("images", image, "photo.jpg"));
   return postFiles<MyProduct>("/products", parts);
 }

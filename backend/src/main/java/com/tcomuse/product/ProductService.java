@@ -19,35 +19,60 @@ class ProductService {
     /** 화면이 사진을 줄여서 보내므로 넉넉하다. 더 큰 요청은 application.yml의 한도에서 먼저 막힌다. */
     static final int MAX_IMAGE_BYTES = 1024 * 1024;
 
+    /** 대표 사진 한 장과 더 보여 줄 사진 아홉 장. 스마트스토어와 쿠팡도 같다. */
+    static final int MAX_IMAGES = 10;
+
     private final ProductStore products;
     private final ProductImages images;
     private final SearchVocabulary vocabulary;
+    private final ProductForms forms;
 
-    ProductService(ProductStore products, ProductImages images, SearchVocabulary vocabulary) {
+    ProductService(
+            ProductStore products,
+            ProductImages images,
+            SearchVocabulary vocabulary,
+            ProductForms forms) {
         this.products = products;
         this.images = images;
         this.vocabulary = vocabulary;
+        this.forms = forms;
     }
 
     /**
      * 사진을 먼저 저장한다. 거꾸로 하면 사진 없는 상품이 생길 수 있다. 상품을 저장하지 못하면 쓰지 않는 사진이 남지만 보이는 곳은 없다. S3를 기다리는 동안 DB
      * 커넥션을 잡지 않게 트랜잭션은 저장할 때만 연다.
+     *
+     * @param photos 첫 장이 목록에 보이는 대표 사진이다
      */
-    MyProductResponse add(long companyId, ProductRequest product, byte[] image) {
-        if (image.length > MAX_IMAGE_BYTES) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "사진이 너무 큽니다.");
-        }
-        if (!isJpeg(image)) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "JPEG 사진만 올릴 수 있습니다.");
-        }
-        vocabulary.requireChoice(product.kindId(), product.color());
+    MyProductResponse add(long companyId, ProductRequest product, List<byte[]> photos) {
+        requirePhotos(photos);
+        ProductDetails details =
+                ProductDetails.of(forms.of(product.kindId()).tidy(product.details()));
+        vocabulary.requireChoice(product.kindId(), details.color());
         List<String> tags = vocabulary.canonicalTags(product.tags());
-        UUID imageId = UUID.randomUUID();
-        images.save(imageId, image);
-        MyProductResponse added =
-                products.add(companyId, product, tags, "/api/products/images/" + imageId);
+        List<String> imageUrls = photos.stream().map(this::save).toList();
+        MyProductResponse added = products.add(companyId, product, details, tags, imageUrls);
         learn(tags);
         return added;
+    }
+
+    private static void requirePhotos(List<byte[]> photos) {
+        if (photos.size() > MAX_IMAGES) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR, "사진은 %d장까지 올릴 수 있습니다.".formatted(MAX_IMAGES));
+        }
+        if (photos.stream().anyMatch(photo -> photo.length > MAX_IMAGE_BYTES)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "사진이 너무 큽니다.");
+        }
+        if (photos.isEmpty() || !photos.stream().allMatch(ProductService::isJpeg)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "JPEG 사진만 올릴 수 있습니다.");
+        }
+    }
+
+    private String save(byte[] photo) {
+        UUID id = UUID.randomUUID();
+        images.save(id, photo);
+        return "/api/products/images/" + id;
     }
 
     // 상품은 이미 저장됐다. 여기서 오류로 답하면 기업이 다시 눌러 같은 상품이 두 개가 된다.

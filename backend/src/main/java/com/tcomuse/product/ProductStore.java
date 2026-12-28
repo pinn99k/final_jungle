@@ -1,5 +1,6 @@
 package com.tcomuse.product;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Types;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -11,9 +12,11 @@ import org.springframework.transaction.annotation.Transactional;
 class ProductStore {
 
     private final JdbcClient jdbc;
+    private final ObjectMapper json;
 
-    ProductStore(JdbcClient jdbc) {
+    ProductStore(JdbcClient jdbc, ObjectMapper json) {
         this.jdbc = jdbc;
+        this.json = json;
     }
 
     /** 최근에 올린 상품이 앞에 온다. */
@@ -35,28 +38,36 @@ class ProductStore {
     /** 상품과, 재고를 담는 '기본' 옵션(docs/adr.md #142)을 함께 넣는다. */
     @Transactional
     MyProductResponse add(
-            long companyId, ProductRequest product, List<String> tags, String imageUrl) {
+            long companyId,
+            ProductRequest product,
+            ProductDetails details,
+            List<String> tags,
+            List<String> imageUrls) {
         String name = product.name().strip();
+        String imageUrl = imageUrls.getFirst();
         long id =
                 jdbc.sql(
                                 """
                                 INSERT INTO products
-                                    (company_id, name, image_url, price, material, care, size_guide,
-                                     kind_id, color, tags, created_at)
+                                    (company_id, name, image_url, extra_image_urls, price, description,
+                                     material, care, size_guide, details, kind_id, color, tags, created_at)
                                 VALUES
-                                    (:company, :name, :imageUrl, :price, :material, :care, :sizeGuide,
-                                     :kind, :color, :tags, now())
+                                    (:company, :name, :imageUrl, :extraImageUrls, :price, :description,
+                                     :material, :care, :sizeGuide, :details::jsonb, :kind, :color, :tags, now())
                                 RETURNING id
                                 """)
                         .param("company", companyId)
                         .param("name", name)
                         .param("imageUrl", imageUrl)
+                        .param("extraImageUrls", imageUrls.stream().skip(1).toArray(String[]::new))
                         .param("price", product.price())
-                        .param("material", blankToNull(product.material()))
-                        .param("care", blankToNull(product.care()))
-                        .param("sizeGuide", blankToNull(product.sizeGuide()))
+                        .param("description", blankToNull(product.description()))
+                        .param("material", details.material())
+                        .param("care", details.care())
+                        .param("sizeGuide", details.sizeGuide())
+                        .param("details", json.valueToTree(details.others()).toString())
                         .param("kind", product.kindId(), Types.BIGINT)
-                        .param("color", product.color())
+                        .param("color", details.color())
                         .param("tags", tags.toArray(String[]::new))
                         .query(Long.class)
                         .single();

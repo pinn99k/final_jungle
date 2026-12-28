@@ -1,0 +1,43 @@
+package com.tcomuse.product;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.tcomuse.product.ProductQuestion.Type;
+import com.tcomuse.support.IntegrationTest;
+import java.util.List;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+@IntegrationTest
+class ProductFormsTest {
+
+    @Autowired private ProductForms forms;
+    @Autowired private JdbcClient jdbc;
+
+    @Test
+    @DisplayName("T-213-4 질문표의 종류는 모두 실제로 있고, 질문마다 답하는 데 필요한 것이 적혀 있다")
+    void questionsAreComplete() {
+        assertThat(jdbc.sql("SELECT name FROM product_kinds").query(String.class).list())
+                .containsAll(forms.byKind().keySet());
+
+        assertThat(Stream.concat(forms.byKind().values().stream(), Stream.of(forms.of(null))))
+                .allSatisfy(form -> {
+                    List<ProductQuestion> questions = form.questions().toList();
+                    assertThat(form.name()).isNotBlank();
+                    assertThat(form.basis()).isNotBlank();
+                    assertThat(form.notices()).isNotEmpty();
+                    assertThat(questions).extracting(ProductQuestion::key).doesNotHaveDuplicates();
+                    assertThat(questions).allSatisfy(ProductFormsTest::assertAnswerable);
+                });
+    }
+
+    private static void assertAnswerable(ProductQuestion question) {
+        assertThat(question.label()).isNotBlank();
+        assertThat(question.type()).isNotNull();
+        assertThat(question.options().isEmpty()).isEqualTo(question.type() != Type.CHOICE);
+        assertThat(question.units().isEmpty()).isEqualTo(question.type() != Type.NUMBER);
+    }
+}
