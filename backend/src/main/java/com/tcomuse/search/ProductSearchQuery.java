@@ -24,6 +24,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 class ProductSearchQuery {
 
+    /** 그 종류의 상품. 기업이 종류를 고르지 않은 상품은 이름에 그 말이 있으면 맞다. "롱 패딩"은 이름에 붙여 썼을 수도 있다. */
+    static final String OF_KINDS =
+            """
+            (p.kind_id IN (:kinds) OR (p.kind_id IS NULL AND (
+                p.name_words @> ARRAY[:kindWords]::text[] OR p.name_words @> ARRAY[:kindWord]::text[])))
+            """;
+
     /** 한 번에 주는 상품 수. */
     static final int PAGE_SIZE = 20;
 
@@ -500,17 +507,13 @@ class ProductSearchQuery {
             return answers("tag" + tag, wanted.wordsOf(wanted.tags().get(tag)).answers());
         }
 
-        /** 기업이 종류를 고르지 않은 상품은 이름에 그 말이 있으면 맞다. "롱 패딩"은 이름에 붙여 썼을 수도 있다. */
         private String kinds(List<String> words) {
             if (words.isEmpty()) {
                 return "p.kind_id IN (:kinds)";
             }
             params.put("kindWords", words);
             params.put("kindWord", String.join("", words));
-            return """
-            (p.kind_id IN (:kinds) OR (p.kind_id IS NULL AND (
-                p.name_words @> ARRAY[:kindWords]::text[] OR p.name_words @> ARRAY[:kindWord]::text[])))
-            """;
+            return OF_KINDS;
         }
 
         /** 태그를 하나라도 달았거나, 이름에 그 태그를 뜻하는 말이 낱말로 있거나, 상품 정보에 그렇게 답했다. */
