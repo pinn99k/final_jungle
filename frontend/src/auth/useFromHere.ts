@@ -6,7 +6,7 @@ import { useLocation } from "react-router";
  */
 export function useFromHere() {
   const { pathname, search, state } = useLocation();
-  // 로그인 화면에서 또 누르면 돌아갈 곳이 로그인 화면이 되므로 앞에서 받은 것을 그대로 넘긴다.
-  if (pathname === "/login") return state;
+  // 로그인이나 가입 화면에서 누르면 돌아갈 곳이 그 화면이 되므로 앞에서 받은 것을 그대로 넘긴다.
+  if (pathname === "/login" || pathname === "/signup") return state;
   return { from: pathname + search };
 }

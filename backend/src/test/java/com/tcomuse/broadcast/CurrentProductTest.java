@@ -58,7 +58,8 @@ class CurrentProductTest {
 
         JsonNode seen = read();
 
-        assertThat(seen.path("companyNickname").asText()).isEqualTo("시험 회원");
+        assertThat(seen.path("companyNickname").asText())
+                .isEqualTo(Fixtures.nicknameOf(padding.companyId()));
         assertThat(seen.path("current").isNull()).isTrue();
         assertThat(seen.path("products").findValuesAsText("name")).hasSize(2);
         assertThat(seen.at("/products/0/id").asLong()).isEqualTo(knit.id());

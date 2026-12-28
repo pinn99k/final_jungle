@@ -23,6 +23,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 사고, 산 것을 다시 보고, 취소한다(R-803, R-804, R-805, R-807, R-808, R-819). */
@@ -50,12 +51,15 @@ class OrderService {
         this.events = events;
     }
 
+    /** 주문과 상품을 따로 읽는 사이에 취소돼도 금액과 취소한 때가 어긋나지 않게, 같은 시점의 것을 읽는다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     MyOrderPageResponse findMine(long buyerId, long before) {
         return MyOrderPageResponse.of(
                 myOrders.findBefore(buyerId, before, PAGE_SIZE + 1), PAGE_SIZE);
     }
 
     /** 남의 주문도 없는 주문과 똑같이 답한다. 다르게 답하면 그 번호의 주문이 있다는 것을 알려 주게 된다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     MyOrderResponse findMyOrder(long buyerId, long orderId) {
         return myOrders.find(buyerId, orderId).orElseThrow(OrderService::noSuchOrder);
     }

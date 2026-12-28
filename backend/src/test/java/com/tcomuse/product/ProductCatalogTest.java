@@ -53,7 +53,7 @@ class ProductCatalogTest {
         assertThat(first.path("name").asText()).isEqualTo("시험 상품");
         assertThat(first.path("imageUrl").asText()).isEqualTo("/x.svg");
         assertThat(first.path("price").asInt()).isEqualTo(90_000);
-        assertThat(first.path("companyNickname").asText()).isEqualTo("시험 회원");
+        assertThat(first.path("companyNickname").asText()).isEqualTo(Fixtures.nicknameOf(company));
         assertThat(first.path("soldOut").asBoolean()).isFalse();
         assertThat(first.path("broadcastId").isNull()).isTrue();
         // 번호를 보내지 않으면 맨 앞부터다.
@@ -210,7 +210,7 @@ class ProductCatalogTest {
                 .param("id", product.id())
                 .update();
         long older = fixtures.liveBroadcast(EIGHT, product).getId();
-        long newer = fixtures.liveBroadcast(EIGHT.plusSeconds(60), product).getId();
+        Broadcast newer = fixtures.liveBroadcast(EIGHT.plusSeconds(60), product);
         fixtures.liveBroadcast(EIGHT, fixtures.product(1_000, 1));
 
         Answer answer = detail(product);
@@ -219,7 +219,8 @@ class ProductCatalogTest {
         JsonNode data = answer.data();
         assertThat(data.path("name").asText()).isEqualTo("시험 상품");
         assertThat(data.path("price").asInt()).isEqualTo(90_000);
-        assertThat(data.path("companyNickname").asText()).isEqualTo("시험 회원");
+        assertThat(data.path("companyNickname").asText())
+                .isEqualTo(Fixtures.nicknameOf(product.companyId()));
         assertThat(data.path("soldOut").asBoolean()).isFalse();
         assertThat(data.path("material").asText()).isEqualTo("오리털");
         assertThat(data.path("care").isNull()).isTrue();
@@ -227,9 +228,10 @@ class ProductCatalogTest {
         assertThat(data.path("options")).hasSize(1);
         assertThat(data.at("/options/0/id").asLong()).isEqualTo(product.optionId());
         assertThat(data.at("/options/0/stock").asInt()).isEqualTo(fixtures.stock(product));
-        assertThat(broadcastIds(data)).containsExactly(newer, older);
+        assertThat(broadcastIds(data)).containsExactly(newer.getId(), older);
         assertThat(data.at("/broadcasts/0/title").asText()).isEqualTo("시험 방송");
-        assertThat(data.at("/broadcasts/0/hostNickname").asText()).isEqualTo("시험 회원");
+        assertThat(data.at("/broadcasts/0/hostNickname").asText())
+                .isEqualTo(fixtures.hostNicknameOf(newer));
     }
 
     @Test
