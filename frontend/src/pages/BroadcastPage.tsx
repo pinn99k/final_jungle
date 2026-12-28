@@ -11,6 +11,7 @@ import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { useNotice } from "../broadcast/useNotice";
 import { useStocks } from "../broadcast/useStocks";
 import { VideoArea } from "../broadcast/VideoArea";
+import { useAddToCart } from "../cart/useAddToCart";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
 import { OrderSheet } from "../order/OrderSheet";
@@ -73,6 +74,7 @@ export function BroadcastPage({ id }: { id: number }) {
   };
   const broadcast = loaded && latest(loaded, started, ended);
   const order = useOrder(id, loaded?.products, error !== null);
+  const cart = useAddToCart();
 
   if (!broadcast) {
     if (error?.code === "NOT_FOUND") {
@@ -164,6 +166,7 @@ export function BroadcastPage({ id }: { id: number }) {
                   scene={scene}
                   onOpenScene={openScene}
                   order={order}
+                  cart={cart}
                   canBuy={canBuy}
                 />
               ),
@@ -175,6 +178,13 @@ export function BroadcastPage({ id }: { id: number }) {
         <OrderSheet
           {...order.sheet}
           seller={broadcast.companyNickname}
+          onChoose={order.choose}
+          onAddToCart={(optionId) => {
+            cart.add({ optionId, broadcastId: id }, order.sheet!.product.name);
+            order.close();
+            // 담은 결과는 상품 칸 아래에 나온다.
+            setChosenTab("products");
+          }}
           onConfirm={order.confirm}
           onLeave={order.keep}
           onReload={order.reload}

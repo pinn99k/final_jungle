@@ -149,7 +149,10 @@ class ProductCatalogQuery {
 
     private List<Option> findOptions(long productId) {
         return jdbc.sql(
-                        "SELECT id, stock FROM product_options WHERE product_id = :product ORDER BY id")
+                        """
+                        SELECT id, color, size, stock FROM product_options
+                        WHERE product_id = :product ORDER BY id
+                        """)
                 .param("product", productId)
                 .query(Option.class)
                 .list();

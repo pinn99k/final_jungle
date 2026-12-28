@@ -27,7 +27,8 @@ export function useCartEdit() {
       }),
     );
   const putBack = (item: CartItem) => {
-    const { optionId, broadcast, quantity, name } = item;
+    const { optionId, broadcast, quantity } = item;
+    const name = nameOf(item);
     void mutateAsync({
       send: (token) =>
         addToCart(
@@ -65,7 +66,7 @@ export function useCartEdit() {
       }),
     remove: (item: CartItem) => {
       setNews({
-        text: `'${item.name}' 상품을 뺐어요`,
+        text: `'${nameOf(item)}' 상품을 뺐어요`,
         action: undo(item),
       });
       send({

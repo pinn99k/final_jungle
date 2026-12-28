@@ -40,7 +40,8 @@ export function CancelChoice({ items, chosen, locked, onChange }: Props) {
       )}
       <ul className="grid gap-4">
         {items.map((item) => {
-          const { id, name, imageUrl, unitPrice } = item;
+          const { id, imageUrl, unitPrice } = item;
+          const name = [item.name, item.optionName].filter(Boolean).join(" ");
           const left = leftOf(item);
           const quantity = chosen[id] ?? 0;
           return (

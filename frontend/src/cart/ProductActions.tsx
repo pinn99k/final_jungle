@@ -1,5 +1,14 @@
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import type { ProductDetail } from "../api/products";
+import { OptionPicker } from "../products/OptionPicker";
+import {
+  findOption,
+  optionName,
+  pickedAtFirst,
+  unpicked,
+} from "../products/optionChoice";
+import { FieldError } from "../ui/Field";
 import { comma } from "../ui/format";
 import { CartIcon } from "../ui/icons";
 import { Button } from "../ui/parts";
@@ -10,40 +19,70 @@ type Props = {
   cart: ReturnType<typeof useAddToCart>;
 };
 
-/** 상품 화면에서 담고 산다(R-803, R-812). 구매도 장바구니를 거친다. 사기 전에 수량과 낼 돈을 거기서 본다. */
+/** 상품 화면에서 고르고, 담고, 산다(R-803, R-809, R-812). 구매도 장바구니를 거친다. 사기 전에 수량과 낼 돈을 거기서 본다. */
 export function ProductActions({ product, cart }: Props) {
   const navigate = useNavigate();
-  // 색과 크기를 만들기 전에는 상품마다 하나뿐이다.
-  const [option] = product.options;
-  const put = (onAdded?: () => void) =>
-    cart.add({ optionId: option.id, broadcastId: null }, product.name, onAdded);
+  const { name, options, soldOut } = product;
+  const [picked, setPicked] = useState(() => pickedAtFirst(options));
+  const [problem, setProblem] = useState("");
+  const option = findOption(options, picked);
+  const left =
+    option?.stock ?? options.reduce((sum, { stock }) => sum + stock, 0);
+
+  const put = (onAdded?: (optionId: number) => void) => {
+    if (!option?.stock) {
+      setProblem(
+        option
+          ? "방금 품절됐어요. 다른 것을 골라 주세요."
+          : `${unpicked(options, picked)} 골라 주세요.`,
+      );
+      return;
+    }
+    const { id } = option;
+    cart.add(
+      { optionId: id, broadcastId: null },
+      [name, optionName(option)].filter(Boolean).join(" "),
+      () => onAdded?.(id),
+    );
+  };
 
   return (
     <>
-      {!product.soldOut && (
+      {!soldOut && (
         <p className="mt-1 text-body-14 text-gray-500 tabular-nums">
-          {comma(option.stock)}개 남음
+          {option?.stock === 0 ? "품절" : `${comma(left)}개 남음`}
         </p>
       )}
-      <div className="mt-5 grid grid-cols-2 gap-2">
-        <Button
-          tone="plain"
-          disabled={product.soldOut}
-          onClick={() => put()}
-          className="min-h-14 gap-1.5 px-2!"
-        >
-          <CartIcon />
-          장바구니 담기
-        </Button>
-        <Button
-          disabled={product.soldOut}
-          onClick={() =>
-            put(() => navigate("/cart", { state: { only: option.id } }))
-          }
-          className="min-h-14"
-        >
-          {product.soldOut ? "품절" : "구매"}
-        </Button>
+      <div className="mt-5 grid gap-4">
+        <OptionPicker
+          options={options}
+          picked={picked}
+          onPick={(next) => {
+            setPicked(next);
+            setProblem("");
+          }}
+        />
+        {problem && <FieldError>{problem}</FieldError>}
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            tone="plain"
+            disabled={soldOut}
+            onClick={() => put()}
+            className="min-h-14 gap-1.5 px-2!"
+          >
+            <CartIcon />
+            장바구니 담기
+          </Button>
+          <Button
+            disabled={soldOut}
+            onClick={() =>
+              put((only) => navigate("/cart", { state: { only } }))
+            }
+            className="min-h-14"
+          >
+            {soldOut ? "품절" : "구매"}
+          </Button>
+        </div>
       </div>
     </>
   );

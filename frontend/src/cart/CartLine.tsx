@@ -26,7 +26,9 @@ export function CartLine({
   onChange,
   onRemove,
 }: Props) {
-  const { name, price, stock, quantity } = item;
+  const { optionName, price, stock, quantity } = item;
+  /** 같은 상품을 색만 달리 담았을 때 화면을 듣는 사람도 가려낸다. */
+  const name = [item.name, optionName].filter(Boolean).join(" ");
   return (
     <div className="flex">
       <label className="-ml-3 flex w-11 shrink-0 items-center justify-center">
@@ -49,8 +51,13 @@ export function CartLine({
           to={`/products/${item.productId}`}
           className={`line-clamp-2 text-body-15 wrap-anywhere hover:underline ${FOCUS}`}
         >
-          {name}
+          {item.name}
         </Link>
+        {optionName && (
+          <p className="text-body-14 wrap-anywhere text-gray-500">
+            {optionName}
+          </p>
+        )}
         <div className="flex min-h-6 flex-wrap items-center gap-x-2">
           <b className="text-title-16 font-extrabold tabular-nums">
             {won(price)}
