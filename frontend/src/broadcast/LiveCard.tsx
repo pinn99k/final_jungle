@@ -46,11 +46,10 @@ export function LiveCard({ broadcast, tall, isBig, onClick }: Props) {
       <span className="mt-0.5 block truncate text-caption-13 text-gray-600">
         {hostNickname}
       </span>
-      {product && (
-        <b className="block text-title-16 font-extrabold tabular-nums">
-          {won(product.price)}
-        </b>
-      )}
+      {/* 상품이 없는 방송만 있다가 있는 방송이 켜져도 아래가 밀리지 않게 한 줄을 비워 둔다. */}
+      <b className="block min-h-[1lh] text-title-16 font-extrabold tabular-nums">
+        {product && won(product.price)}
+      </b>
     </Link>
   );
 }

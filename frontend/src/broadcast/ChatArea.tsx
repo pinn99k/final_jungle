@@ -43,7 +43,10 @@ const OVER_CAMERA =
 
 /** 쓰는 칸 위에 겹치는 안내. 자리를 차지하지 않아 둘레가 움직이지 않는다. */
 const ABOVE_INPUT =
-  "absolute inset-x-0 bottom-full z-10 bg-dark-panel px-4 py-2 text-body-14";
+  "absolute inset-x-0 z-10 bg-dark-panel px-4 py-2 text-body-14";
+
+/** 휴대폰에서는 쓰는 칸 위에 지금 소개하는 상품이 있다. '구매'를 가리지 않게 그 높이(h-20)와 선 1px만큼 더 올린다. */
+const ABOVE_PRODUCT = "bottom-[calc(100%+5rem+1px)] lg:bottom-full";
 
 const MAX_LENGTH = 200;
 const NEAR_BOTTOM_PX = 48;
@@ -155,6 +158,7 @@ export const ChatArea: FC<Props> = ({
         status={broadcast.status}
         draft={draft}
         banned={banned}
+        noteAt={aboveForm ? ABOVE_PRODUCT : "bottom-full"}
         onWrite={write}
         onSubmit={() => {
           following.current = true;
@@ -188,10 +192,18 @@ function warn({ count, limit, nextRestSeconds }: Warning) {
 }
 
 /** 올리지 못한 까닭. 도배라서 쉬는 중이면 경고와 남은 시간도 알린다. */
-function Failure({ draft, text }: { draft: Draft; text: string }) {
+function Failure({
+  draft,
+  text,
+  noteAt,
+}: {
+  draft: Draft;
+  text: string;
+  noteAt: string;
+}) {
   const { rest, code } = draft;
   return (
-    <p className={`${ABOVE_INPUT} text-dark-danger`}>
+    <p className={`${ABOVE_INPUT} ${noteAt} text-dark-danger`}>
       {/* 남은 시간까지 알림에 넣으면 화면을 읽어 주는 도구가 1초마다 다시 읽는다. */}
       <span role="alert">
         {text}
@@ -216,6 +228,7 @@ function ChatForm({
   status,
   draft,
   banned,
+  noteAt,
   onWrite,
   onSubmit,
 }: {
@@ -223,6 +236,8 @@ function ChatForm({
   draft: Draft;
   /** 도배가 이어져 이 방송에서는 더 쓸 수 없다. */
   banned: boolean;
+  /** 안내를 놓을 높이. */
+  noteAt: string;
   onWrite: (body: string) => void;
   onSubmit: () => void;
 }) {
@@ -278,11 +293,11 @@ function ChatForm({
       className="relative flex gap-2 border-t border-dark-line p-3"
     >
       {rules && (
-        <p id={rulesId} className={`${ABOVE_INPUT} text-dark-muted`}>
+        <p id={rulesId} className={`${ABOVE_INPUT} ${noteAt} text-dark-muted`}>
           {RULES}
         </p>
       )}
-      {failure && <Failure draft={draft} text={failure} />}
+      {failure && <Failure draft={draft} text={failure} noteAt={noteAt} />}
       <input
         aria-label="채팅 쓰기"
         aria-describedby={rules ? rulesId : undefined}
