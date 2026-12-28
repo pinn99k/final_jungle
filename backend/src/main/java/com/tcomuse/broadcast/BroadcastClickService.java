@@ -4,6 +4,7 @@ import com.tcomuse.broadcast.BroadcastClickController.Click;
 import com.tcomuse.broadcast.BroadcastClickStore.Row;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Set;
@@ -12,6 +13,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
@@ -34,20 +36,32 @@ class BroadcastClickService {
     private final BroadcastRepository broadcasts;
     private final BroadcastProductStore products;
     private final BroadcastClickBuffer buffer;
+    private final Clock clock;
     private final ConcurrentHashMap<Long, Known> known = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Long, FutureTask<Known>> reading = new ConcurrentHashMap<>();
 
+    @Autowired
     BroadcastClickService(
             BroadcastRepository broadcasts,
             BroadcastProductStore products,
             BroadcastClickBuffer buffer) {
+        this(broadcasts, products, buffer, Clock.systemUTC());
+    }
+
+    /** 시험이 몇 분을 기다리지 않고 시각을 정하게 한다. */
+    BroadcastClickService(
+            BroadcastRepository broadcasts,
+            BroadcastProductStore products,
+            BroadcastClickBuffer buffer,
+            Clock clock) {
         this.broadcasts = broadcasts;
         this.products = products;
         this.buffer = buffer;
+        this.clock = clock;
     }
 
     void add(long broadcastId, Click click) {
-        add(broadcastId, click, Instant.now());
+        add(broadcastId, click, clock.instant());
     }
 
     void add(long broadcastId, Click click, Instant now) {
@@ -79,21 +93,36 @@ class BroadcastClickService {
         if (kept != null && now.isBefore(kept.until())) {
             return kept;
         }
+        // 앞에 읽은 것을 쓸 수 있는지는 누른 사람마다 자기 시각으로 본다. 오래 기다린 사람의 판단을 함께 쓰면 끝난 방송도 받는다.
+        boolean usable = kept != null && now.isBefore(kept.last());
         FutureTask<Known> mine = new FutureTask<>(() -> refresh(broadcastId, now));
         FutureTask<Known> running = reading.putIfAbsent(broadcastId, mine);
-        if (running == null) {
-            try {
-                mine.run();
-            } finally {
-                reading.remove(broadcastId);
+        if (running != null) {
+            if (usable) {
+                return kept;
             }
-            return resultOf(mine);
+            // 쓸 것이 없으면 먼저 읽는 사람의 답을 함께 쓴다. 실패도 함께 받아야 한 명씩 차례로 다시 기다리지 않는다.
+            Known found = resultOf(running);
+            if (!now.isBefore(found.last())) {
+                // 읽는 데 몇 분이 걸려 답이 이미 오래됐다.
+                throw new BusinessException(ErrorCode.CLICK_UNAVAILABLE);
+            }
+            return found;
         }
-        if (kept != null && now.isBefore(kept.last())) {
+        try {
+            mine.run();
+        } finally {
+            reading.remove(broadcastId);
+        }
+        try {
+            return resultOf(mine);
+        } catch (DataAccessException | TransactionException e) {
+            if (!usable) {
+                throw e;
+            }
+            log.warn("방송 {}을 다시 읽지 못해 앞에 읽은 것으로 누름을 받는다", broadcastId, e);
             return kept;
         }
-        // 쓸 것이 없으면 먼저 읽는 사람의 답을 함께 쓴다. 실패도 함께 받아야 한 명씩 차례로 다시 기다리지 않는다.
-        return resultOf(running);
     }
 
     Known refresh(long broadcastId, Instant now) {
@@ -102,26 +131,26 @@ class BroadcastClickService {
             // 이 사람이 차례를 얻기 직전에 앞사람이 다 읽었다.
             return kept;
         }
-        Known next;
+        Known fresh;
         try {
-            next = read(broadcastId);
+            fresh = read(broadcastId);
         } catch (DataAccessException | TransactionException e) {
-            if (kept == null || !now.isBefore(kept.last())) {
-                throw e;
+            if (kept != null) {
+                // 1초 뒤에 다시 읽는다. 누를 때마다 다시 읽으면 멈춘 DB를 기다리는 사람이 는다.
+                known.put(broadcastId, keep(kept.broadcast(), kept.productIds(), kept.last()));
             }
-            // 1초 뒤에 다시 읽는다. 누를 때마다 다시 읽으면 멈춘 DB를 기다리는 사람이 는다.
-            log.warn("방송 {}을 다시 읽지 못해 앞에 읽은 것으로 누름을 받는다", broadcastId, e);
-            next =
-                    new Known(
-                            kept.broadcast(),
-                            kept.productIds(),
-                            Instant.now().plus(KEEP),
-                            kept.last());
+            throw e;
         }
-        known.put(broadcastId, next);
+        known.put(broadcastId, fresh);
         // 1초가 지났어도 다른 요청이 다시 읽는 중이면 아직 쓴다. 더는 쓰지 않는 것만 지운다.
         known.values().removeIf(each -> !now.isBefore(each.last()));
-        return next;
+        return fresh;
+    }
+
+    /** 지금부터 1초 동안 다시 읽지 않는다. 다만 last를 넘기지 않는다. */
+    private Known keep(Broadcast broadcast, Set<Long> productIds, Instant last) {
+        Instant until = clock.instant().plus(KEEP);
+        return new Known(broadcast, productIds, until.isBefore(last) ? until : last, last);
     }
 
     private static Known resultOf(FutureTask<Known> task) {
@@ -139,6 +168,8 @@ class BroadcastClickService {
     }
 
     private Known read(long broadcastId) {
+        // 답이 늦게 와도 그 안의 방송 상태는 물은 때의 것일 수 있어, 묻기 전부터 센다.
+        Instant last = clock.instant().plus(KEEP).plus(STALE);
         Broadcast broadcast =
                 broadcasts
                         .findById(broadcastId)
@@ -149,7 +180,6 @@ class BroadcastClickService {
             throw new BusinessException(ErrorCode.INVALID_STATE, "아직 시작하지 않은 방송입니다.");
         }
         Set<Long> productIds = products.findIds(broadcastId);
-        Instant until = Instant.now().plus(KEEP);
-        return new Known(broadcast, productIds, until, until.plus(STALE));
+        return keep(broadcast, productIds, last);
     }
 }
