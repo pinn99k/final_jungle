@@ -118,6 +118,8 @@ public class SecurityConfig {
                         // 시연 자료를 읽는 주소. 배포 서버에는 컨트롤러가 없어 404다.
                         .requestMatchers(HttpMethod.GET, "/api/dev/demo")
                         .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/signup")
+                        .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me")
                         .authenticated()
                         // 운영자 API는 이 주소 아래에 만든다.
@@ -178,6 +180,10 @@ public class SecurityConfig {
         // DB 장애를 비밀번호 오류로 안내하지 않는다. 원인 로그는 Spring Security가 남긴다.
         if (e instanceof AuthenticationServiceException) {
             writeError(response, ErrorCode.INTERNAL_ERROR);
+            return;
+        }
+        if (e instanceof LimitedLoginProvider.TooManyLogins) {
+            writeError(response, ErrorCode.TOO_MANY_ATTEMPTS, e.getMessage());
             return;
         }
         writeError(response, ErrorCode.UNAUTHORIZED, "이메일 또는 비밀번호가 맞지 않습니다.");
