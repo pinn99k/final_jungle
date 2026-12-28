@@ -153,6 +153,7 @@ class SpeechProfanityTest {
                 "지민 씨 발이 편하대요",
                 "지민 씨 발에 딱 맞아요",
                 "포도 씨 발아율이 높아요",
+                "텃밭에 심은 고추, 씨 발아 잘 돼요",
                 "반지 세 개 새끼손가락용이에요",
                 "키링 네 개 새끼토끼예요",
                 "양말 다섯 쌍 놓치지 마세요",
@@ -212,14 +213,16 @@ class SpeechProfanityTest {
         assertThat(profanity.find("", year)).as("같은 줄이 다시 왔다").isEmpty();
     }
 
-    @ParameterizedTest(name = "T-176 한글로 적은 번호와 동물의 새끼다: {0}")
-    @ValueSource(strings = {"삼", "사", "육", "칠", "팔", "구", "십", "십이", "이십오", "백오"})
+    @ParameterizedTest(name = "T-176 번호와 동물의 새끼다: {0}")
+    @ValueSource(strings = {"삼", "사", "육", "칠", "팔", "구", "십", "십이", "이십오", "백오", "3", "12", "25"})
     void ignoresBabyAnimalAfterNumber(String number) {
         for (String said :
                 List.of(
                         "이 옷 " + number + " 호로새끼 고양이 입혀요",
                         "이 옷 " + number + "호로새끼 강아지도 돼요",
                         number + " 호로새끼는 커요",
+                        number + ", 호로새끼는 커요",
+                        "이 옷 " + number + ". 호로새끼 고양이 입혀요",
                         number + " 호로새끼들. 아 귀여워요")) {
             assertThat(profanity.find("", said)).as(said).isEmpty();
             for (int i = said.indexOf(' '); i >= 0; i = said.indexOf(' ', i + 1)) {
@@ -290,11 +293,16 @@ class SpeechProfanityTest {
                 "네 쌍년",
                 "네 쌍년아",
                 "이 호로새끼",
+                "이, 호로새끼",
+                "아.. 호로새끼",
                 "사이 호로새끼",
                 "구이 호로새끼네",
                 "삼 호로새끼야",
                 "십이 호로새끼들아",
-                "삼 호로새끼 놈아"
+                "삼 호로새끼 놈아",
+                "3 호로새끼야",
+                "사이즈 55, 호로새끼들아",
+                "3만 호로새끼"
             })
     void findsWordsNextToOthers(String said) {
         assertThat(profanity.find("", said)).isPresent();
