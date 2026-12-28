@@ -14,9 +14,10 @@ import { useNotice } from "../broadcast/useNotice";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
 import { koreanTime } from "../ui/format";
-import { Button, LinkButton, Todo } from "../ui/parts";
+import { Button, LinkButton } from "../ui/parts";
 import { HostProducts } from "./HostProducts";
 import { EndButton } from "./EndButton";
+import { GestureControls } from "./GestureControls";
 import { LeaveGuard } from "./LeaveGuard";
 import { MicCheck } from "./MicCheck";
 import { NextProduct } from "./NextProduct";
@@ -103,10 +104,9 @@ export function HostControls({ id, title, initialStatus }: Props) {
       )}
       <div className="narrow:row-start-5 min-h-0 overflow-y-auto pb-[env(safe-area-inset-bottom)] wide:col-start-1 wide:row-start-4">
         <NoticeForm id={id} status={now} notice={notice} />
+        {/* 휴대폰은 제목 줄에 자리가 없어 여기에 둔다. */}
+        <GestureControls className="px-4 pt-2 wide:hidden" />
         <HostProducts products={products} live={now === "LIVE"} />
-        <Todo flow="플로우 7. 손동작으로 방송 진행하기">
-          손동작으로 상품 넘기기와 채팅 접기
-        </Todo>
       </div>
     </div>
   );
@@ -355,9 +355,9 @@ function OnAir({
       <div className="absolute top-2 left-2 flex flex-wrap items-center gap-2 text-caption-12">
         {live ? (
           <>
-            <b className="rounded-xs bg-signal px-2 py-1 text-white">방송 중</b>
+            <b className="rounded-sm bg-signal px-2 py-1 text-white">방송 중</b>
             {camera.state === "on" && !serverLate && (
-              <span role="status" className="bg-black/80 px-2 py-1">
+              <span role="status" className="rounded-sm bg-black/80 px-2 py-1">
                 {SENDING[sending.state]}
               </span>
             )}

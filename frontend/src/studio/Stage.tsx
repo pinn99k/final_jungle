@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { GestureControls } from "./GestureControls";
 
 type Props = {
   title: string;
@@ -41,6 +42,7 @@ export function Stage({
           <h1 className="truncate text-title-16 font-bold">{title}</h1>
           <p className="truncate text-caption-13 text-dark-muted">{status}</p>
         </div>
+        <GestureControls className="narrow:hidden" />
         {power}
       </div>
       <div className="relative col-start-1 row-start-2 h-(--camera) bg-black">

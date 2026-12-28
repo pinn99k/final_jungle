@@ -20,7 +20,7 @@ record ProductRequest(
                 @Max(value = 100_000, message = "재고는 10만 개까지 적을 수 있습니다.")
                 Integer stock,
         @Size(max = 500, message = "소재는 500자까지 쓸 수 있습니다.") String material,
-        @Size(max = 500, message = "세탁 방법은 500자까지 쓸 수 있습니다.") String care,
+        @Size(max = 500, message = "관리 방법은 500자까지 쓸 수 있습니다.") String care,
         @Size(max = 2000, message = "사이즈표는 2,000자까지 쓸 수 있습니다.") String sizeGuide,
         Long kindId,
         String color,

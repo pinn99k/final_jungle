@@ -1,10 +1,19 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { liveBroadcastsQuery, productsQuery } from "../api/queries";
-import { Button, Notice } from "../ui/parts";
+import type { ProductFilter } from "../api/products";
+import { Button, CARD_GRID, Notice } from "../ui/parts";
+import { ToTop } from "../ui/ToTop";
 import { ProductCard } from "./ProductCard";
 
-/** 방송과 상관없이 둘러보는 상품. 최근에 올린 것이 앞에 온다. */
-export function ProductList() {
+type Props = {
+  /** 없으면 전체 상품이다. */
+  filter?: ProductFilter;
+  /** 상품이 하나도 없을 때의 글. */
+  empty: string;
+};
+
+/** 이어서 더 볼 수 있는 상품 목록. 최근에 올린 것이 앞에 온다. */
+export function ProductList({ filter, empty }: Props) {
   const {
     data,
     error,
@@ -13,28 +22,25 @@ export function ProductList() {
     fetchNextPage,
     isFetchingNextPage,
     isFetchNextPageError,
-  } = useInfiniteQuery(productsQuery);
+  } = useInfiniteQuery(productsQuery(filter));
   const products = data?.pages.flatMap((page) => page.products);
-  // 상품 목록은 잠시 묵혀 두므로 그사이 끝난 방송이 남아 있다. 바로 위의 '방송 중'이 새로 읽는 목록에 맞춘다.
+  // 상품 목록은 잠시 묵혀 두므로 그사이 끝난 방송이 남아 있다. 화면이 다시 읽는 방송 목록에 맞춘다.
   const { data: live } = useQuery(liveBroadcastsQuery);
   const isOnAir = (broadcastId: number | null) =>
     broadcastId !== null &&
     (!live || live.some((broadcast) => broadcast.id === broadcastId));
 
   return (
-    <section aria-labelledby="all-products" className="mt-10 md:mt-16">
-      <h2 id="all-products" className="mb-6 text-heading-24 font-bold">
-        상품
-      </h2>
+    <>
       {!products &&
         (error ? (
           <Notice onRetry={refetch}>{error.message}</Notice>
         ) : (
           <Notice>불러오는 중</Notice>
         ))}
-      {products?.length === 0 && <Notice>아직 올라온 상품이 없어요.</Notice>}
+      {products?.length === 0 && <Notice>{empty}</Notice>}
       {products && products.length > 0 && (
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 md:gap-x-5 lg:grid-cols-5">
+        <ul className={CARD_GRID}>
           {products.map((product) => (
             <li key={product.id}>
               <ProductCard
@@ -64,6 +70,7 @@ export function ProductList() {
           )}
         </div>
       )}
-    </section>
+      <ToTop />
+    </>
   );
 }

@@ -34,7 +34,7 @@ body:
     attributes:
       label: 완료 조건 (AC)
       placeholder: |
-        - [ ] 테스트 시나리오 T-00 통과
+        - [ ] 테스트 시나리오 T-<이슈 번호>-1 통과
         - [ ] 바뀐 표, API, 흐름을 docs/의 해당 문서에 반영
     validations:
       required: true

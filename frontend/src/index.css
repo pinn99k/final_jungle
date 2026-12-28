@@ -33,7 +33,9 @@
   --color-brand-50: #e4f2f0;
   --color-brand-400: #85ced1;
   --color-brand-600: #1b6a6d;
+  --color-report: #2854cf;
   --color-signal: #6768ab;
+  --color-apricot: #ff9478;
 
   /* Tailwind의 기본 회색은 푸른빛이 돌아 섞이지 않게 지운다. */
   --color-gray-*: initial;
@@ -97,4 +99,9 @@
     -1px 1px #000, 1px -1px #000, -1px -1px #000, 0 0 4px #000;
 
   --shadow-float: 0 8px 24px rgb(0 0 0 / 0.12);
+}
+
+/* 위에 붙은 상단 바가 키보드로 고른 것과 틀린 칸을 가리지 않게 한다. */
+html {
+  scroll-padding-top: 5rem;
 }

@@ -3,6 +3,7 @@ package com.tcomuse.product;
 import com.tcomuse.search.ProductTextReader;
 import com.tcomuse.search.SearchVocabulary;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,16 +40,16 @@ class TagSuggestionService {
         Set<String> already = Set.copyOf(vocabulary.canonicalTags(product.tags()));
         Map<String, TagSuggestion> chosen = new LinkedHashMap<>();
         for (TagSuggester suggester : suggesters) {
-            // 기업이 쓰임새를 적었거나 달았으면 그것을 믿는다. '등산용 배낭'에 '출근용'을 짐작하지 않는다.
-            boolean useKnown =
-                    already.stream().anyMatch(TagEvidence::mayGuess)
-                            || chosen.values().stream()
-                                    .anyMatch(tag ->
-                                            !tag.isGuess() && TagEvidence.mayGuess(tag.tag()));
+            // 기업이 적었거나 단 것을 믿는다. 앞에서 짐작한 것은 믿을 것이 아니라 세지 않는다.
+            Set<String> known = new HashSet<>(already);
+            chosen.values().stream()
+                    .filter(suggestion -> !suggestion.isGuess())
+                    .forEach(suggestion -> known.add(suggestion.tag()));
             suggester.suggest(product).stream()
                     .filter(suggestion -> !already.contains(suggestion.tag()))
                     .filter(suggestion -> TagEvidence.allows(suggestion, product))
-                    .filter(suggestion -> !(useKnown && suggestion.isGuess()))
+                    .filter(suggestion ->
+                            !suggestion.isGuess() || TagEvidence.fits(suggestion.tag(), known))
                     .forEach(suggestion -> chosen.putIfAbsent(suggestion.tag(), suggestion));
         }
         return chosen.values().stream()

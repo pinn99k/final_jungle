@@ -35,7 +35,8 @@
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면. `/end`는 로그아웃 버튼도 쓴다 |
 | `GET /api/admin/broadcasts/ended`, `POST /api/admin/broadcasts/{id}/end` | 백엔드 | 4장 | 운영 화면 |
-| `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면의 상품 목록, 상품 상세 화면 |
+| `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면과 카테고리 화면의 상품 목록, 상품 상세 화면 |
+| `GET /api/products/kinds` | 백엔드 | 5장 | 상단 바의 카테고리 판, 첫 화면의 인기 상품, 카테고리 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
 | `GET /api/products/choices`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
@@ -129,12 +130,13 @@
 
 ### GET /api/broadcasts : 방송 중인 방송 목록 (R-105, R-110) · 됨
 - 누가: 누구나
-- 성공: 200 `[{"id": 1, "title": "겨울 방송", "hostNickname": "수아", "startedAt": "2026-12-26T11:00:00Z", "product": {"name": "패딩", "imageUrl": "...", "price": 90000}, "categories": ["패션"]}]`
+- 성공: 200 `[{"id": 1, "title": "겨울 방송", "hostNickname": "수아", "startedAt": "2026-12-26T11:00:00Z", "product": {"name": "패딩", "imageUrl": "...", "price": 90000}, "categories": ["패션"], "kindIds": [1]}]`
 - 시작 전이거나 끝난 방송은 나오지 않는다. 최근에 켠 방송이 앞에 온다
 - `product`는 지금 소개하는 상품이다. 아직 없으면 목록의 첫 상품이고, 담은 상품이 없으면 `null`이다
 - `categories`는 담은 상품 모두의 카테고리다. 지금 소개하는 상품만의 것이 아니다. 상품 종류의 분야(`product_kinds.domain`)를 그대로 쓰되 의류, 신발, 가방·잡화는 '패션' 하나로 묶는다. 종류를 적은 상품이 없으면 빈 목록이다
-- 카테고리로 거르는 것은 화면이 한다. 방송 중인 방송을 이미 모두 받았으므로 다시 묻지 않는다
-- 첫 화면은 열려 있는 동안 10초마다 다시 읽는다
+- `kindIds`는 담은 상품 모두의 종류 번호다. `GET /api/products/kinds`의 `id`와 같다
+- 카테고리와 종류로 거르는 것은 화면이 한다. 방송 중인 방송을 이미 모두 받았으므로 다시 묻지 않는다
+- 첫 화면과 카테고리 화면은 열려 있는 동안 10초마다 다시 읽는다
 
 ### GET /api/broadcasts/mine : 내가 맡은 방송 목록 (R-503, R-601, R-702) · 됨
 - 누가: 쇼호스트와 기업. 쇼호스트는 자기가 진행하는 방송, 기업은 자기가 만든 방송이 나온다
@@ -282,7 +284,10 @@
 
 ### GET /api/broadcasts/{id}/report : 리포트 숫자와 시간순 기록 보기 (R-601, R-602, R-603) · 됨
 - 누가: 끝난 방송의 기업과 담당 쇼호스트, 운영자. 운영자는 모든 방송의 리포트를 읽는다
-- 성공: 200 `{"visitorCount": 3, "peak": {"count": 2, "offsetMs": 45000}, "orderCount": 1, "salesAmount": 90000, "endReason": "HOST", "timeline": [...]}`
+- 성공: 200 `{"visitorCount": 3, "peak": {"count": 2, "offsetMs": 45000}, "durationMs": 1200000, "trend": [...], "averageWatchMs": 320000, "chatCount": 24, "products": [...], "orderCount": 1, "salesAmount": 90000, "endReason": "HOST", "timeline": [...]}`
+- 추이: `durationMs`는 전체 방송 길이, `trend`는 인원이 바뀐 시점의 `{count, offsetMs}` 배열이다. 그 시점부터 다음 변경 전까지 같은 인원이다. `averageWatchMs`는 겹치는 탭을 합친 총 시청 시간(밀리초)을 누적 방문자 수로 나눈 몫이다. 최고점이 없으면 추이는 빈 배열, 평균은 null이다
+- 상품: `products`는 방송 상품 순서의 `{name, introducedMs, orderCount, salesAmount}` 배열이다. 소개부터 다음 변경·설명 종료·방송 종료까지 합치며 소개 기록이 없으면 null이다. 상품마다 주문 하나를 한 번 세고 주문 당시 단가와 수량을 곱해 합산한다. 여러 상품을 함께 산 주문 때문에 상품별 건수 합은 전체보다 클 수 있다
+- 채팅: `chatCount`는 해당 방송에 저장된 채팅 수다. 차단한 채팅은 별도로 센다
 - 최고점: 동시에 본 최대 인원과 처음 그 인원에 도달한 방송 시각이다. 같은 시각의 퇴장과 입장은 함께 반영한다. 구간 기록이 없거나 첫 입장만 있는 사람이 섞이면 `peak`는 null이다. 브라우저와 재생 번호는 보내지 않는다
 - 입장: [방송 기록](erd.md)의 `ENTERED`를 센다. 익명도 포함한다. 입장 기록이 한 줄도 없으면 `visitorCount`는 `null`이고 화면은 '기록 없음'을 보여 준다
 - 구매: 이 방송의 주문 수와 주문 금액 합계다. 주문이 없으면 둘 다 0이다. 리포트를 열 때마다 다시 센다
@@ -300,13 +305,13 @@
 | `CHAT_BLOCKED` | 욕설 채팅 차단 | null | null |
 | `ENDED` | 방송 종료. 이유는 위의 `endReason`을 쓴다 | null | null |
 
-- 이번에 제공하는 값은 위 요약 네 가지와 동시 시청자 최고점(`peak`), 시간순 기록(`timeline`)이다. 화면은 `timeline`의 `CHAT_BLOCKED` 건수를 세어 '가린 채팅'에 표시하고(없으면 '기록 없음'), 상품 누름, 장면 보기, AI 답변, 위험 발언은 기록을 연결할 때까지 '기록 없음'으로 표시한다
+- 화면은 `timeline`의 `CHAT_BLOCKED` 건수를 세어 '가린 채팅'에 표시하고(없으면 '기록 없음'), 상품 누름, 장면 보기, AI 답변, 위험 발언은 기록을 연결할 때까지 '기록 없음'으로 표시한다
 
 ## 5. 상품, 찾기, 주문
 
-### GET /api/products?before=번호 : 둘러볼 상품 목록 (R-105) · 됨
+### GET /api/products?before=번호&category=패션&kindId=번호 : 둘러볼 상품 목록 (R-105, R-110) · 됨
 - 누가: 누구나
-- 보내는 것: `before`는 이어서 읽을 때만 보낸다. 앞 답의 `nextBefore`를 그대로 넣는다
+- 보내는 것: `before`는 이어서 읽을 때만 보낸다. 앞 답의 `nextBefore`를 그대로 넣는다. `category`는 카테고리 이름, `kindId`는 종류 번호이고, 보내지 않으면 거르지 않는다. 이어서 읽을 때도 같은 값을 함께 보낸다
 - 성공: 200
 ```json
 {
@@ -318,7 +323,14 @@
 - 최근에 올린 상품부터 30개씩 온다. 더 없으면 `nextBefore`가 `null`이다
 - `soldOut`은 모든 옵션의 재고가 없다는 뜻이다. 품절이어도 목록에 나온다
 - `broadcastId`는 그 상품이 나오는 방송 중인 방송이다. 여럿이면 가장 최근에 켠 것이고, 없으면 `null`이다
-- 실패: 400 `before`가 숫자가 아닐 때
+- 종류를 적지 않은 상품은 거르지 않을 때만 나온다. 없는 카테고리이거나 `category`에 들지 않는 `kindId`이면 빈 목록이다
+- 실패: 400 `before`나 `kindId`가 숫자가 아닐 때
+
+### GET /api/products/kinds : 상품이 있는 종류 (R-110) · 됨
+- 누가: 누구나
+- 성공: 200 `[{"id": 1, "category": "패션", "domain": "의류", "name": "패딩"}]`. 분야와 이름 순서다
+- `category`는 손님에게 보이는 카테고리다. 의류, 신발, 가방·잡화를 '패션' 하나로 묶고 나머지는 `domain`과 같다
+- 상품이 하나도 없는 종류는 오지 않는다. 품절된 상품도 있는 것으로 센다
 
 ### GET /api/products/{id} : 상품 상세 (R-106, R-204) · 됨
 - 누가: 누구나
@@ -346,13 +358,13 @@
 
 ### POST /api/products/tag-suggestions : 태그 추천받기 (R-827) · 됨
 - 누가: 기업. 상품을 올리기 전에 부른다. 저장하는 것이 없어 몇 번 불러도 된다
-- 보내는 것: `{"name": "클래식 토트백", "material": "겉감 소가죽", "sizeGuide": null, "kindId": 1, "tags": ["검정"]}`. 지금까지 적은 것만 보내면 되고 모두 비워도 된다. 세탁 방법은 상품의 성질이 아니라서 받지 않는다
+- 보내는 것: `{"name": "클래식 토트백", "material": "겉감 소가죽", "sizeGuide": null, "kindId": 1, "tags": ["검정"]}`. 지금까지 적은 것만 보내면 되고 모두 비워도 된다. 관리 방법은 상품의 성질이 아니라서 받지 않는다
 - 성공: 200 `{"tags": [{"tag": "가죽", "evidence": "겉감 소가죽"}, {"tag": "출근용", "evidence": null}], "kindInName": null}`. 세 개까지 오고, 권할 것이 없으면 빈 목록이다
 - `evidence`는 상품 글에서 근거가 된 부분이다. `null`이면 근거 없이 짐작한 것이라 화면이 '추천'이라고 구분해 보인다. 짐작은 '출근용', '여행용' 같은 쓰임새만 하고, '방수', '가죽' 같은 사실은 근거가 있을 때만 온다
 - 이미 `tags`에 단 것은 오지 않는다. 고른 종류의 분야에 맞지 않는 태그('저칼로리' 신발)도 오지 않는다
 - `kindInName`은 이름이 고른 종류와 다르게 읽힐 때 그 종류의 이름이다("롱 패딩"에 가방을 골랐으면 `"패딩"`). 잘못 읽을 수 있어서 화면은 알려 주기만 하고 막지 않는다
-- 짐작은 `backend/src/main/resources/product/uses-by-kind.yml`에 종류마다 적어 둔 것에서 온다. 글이나 `tags`에 쓰임새가 이미 있거나 아니라고 적었으면 짐작하지 않는다
-- 실패: 400 `VALIDATION_ERROR` 글이 너무 길거나 태그가 11개 이상일 때. 401, 403 기업이 아닐 때
+- 짐작은 `backend/src/main/resources/product/uses-by-kind.yml`에 종류마다 적어 둔 것에서 온다. 글이나 `tags`에 쓰임새가 이미 있거나 아니라고 적었으면 짐작하지 않는다. 어디서 쓰는지만 말하는 태그('가정용', '업소용', '휴대용', '차량용')가 있으면 다른 곳만 빼고 더 짐작하고, '아이용', '강아지용', '고양이용'이 있으면 어른의 쓰임새('출근용', '하객룩')만 뺀다
+- 실패: 400 `VALIDATION_ERROR` 글이 너무 길 때, 태그가 11개 이상이거나 하나가 20자를 넘을 때. 401, 403 기업이 아닐 때
 
 ### POST /api/products : 상품 올리기 (R-801) · 됨
 - 누가: 기업
@@ -387,7 +399,7 @@
 - `match`는 `EXACT`(맞는 것이 있음), `SIMILAR`(똑같은 것은 없어 비슷한 것), `NONE`(없음) 가운데 하나다. `SIMILAR`이면 화면이 비슷한 것이라고 먼저 알린다
 - `live`는 크게 틀 방송이다. 방송 중이고, 종류가 맞고, 품절이 아니고, 태그를 말했으면 그중 하나는 맞을 때만 온다. '딸기'처럼 종류의 일부를 찾으면 상품의 이름이나 태그에 그 말이 있어야 한다. "노트북 가방"의 노트북처럼 찾는 것 바로 앞에 붙은 다른 종류의 말도 그렇다. 아니면 `null`이다. 영상 없이 켠 방송이면 `playbackUrl`이 `null`이다
 - `products`는 20개까지다. `similar`가 `true`이면 찾는 것과 똑같지는 않은 상품이다. `match`가 `SIMILAR`이면 모두 `true`이고, `EXACT`여도 "노트북 가방"에 노트북용이 아닌 가방은 `true`로 뒤에 온다. 화면은 맞는 것과 나눠 보여 준다. 상품의 `broadcastId`는 그 상품을 파는 방송 중인 방송이고, 없으면 `null`이다
-- `reason`은 기업이 등록한 것 가운데 손님이 찾은 것만 적는다
+- `reason`은 기업이 등록한 것 가운데 손님이 찾은 것만 적는다. 태그를 달지 않고 이름에만 적었으면 "이름에 '휴대용'이 있어요"라고 구분한다
 - 실패: 400 `VALIDATION_ERROR` 문장이 비었거나 100자가 넘을 때
 - AI 엔진이 꺼져 있거나 0.7초 안에 답하지 않으면 사전에 있는 말로만 찾는다. 오류가 나지 않는다
 
@@ -469,7 +481,7 @@
 - 보내는 것: `{"clientId": "<UUID>", "body": "세탁기 돌려도 돼요?"}`. 200자까지
 - 성공: 모두에게 `CHAT_MESSAGES`가, 쓴 사람에게 `CHAT_ACCEPTED`가 간다. 쓴 사람이 창을 여러 개 열었으면 모든 창에 가므로, 화면은 `clientId`가 자기가 보낸 것일 때만 입력칸을 비운다
 - 전화번호와 주소는 거절하지 않고 `***-****-****`처럼 가려서 올린다. 쓴 사람에게도 가린 글이 간다. 무엇을 가리는지는 결정 [#207](adr.md#4-3-데이터와-주문)에 있다
-- 실패: 쓴 사람에게 `CHAT_REJECTED`가 간다. 빈 글이거나 200자를 넘으면 `VALIDATION_ERROR`, 방송 중이 아니면 `INVALID_STATE`, 목록에 있는 욕이 들었으면 `PROFANITY`, 다른 방송에 쓴 글의 번호를 다시 쓰면 `IDEMPOTENCY_KEY_REUSED`
+- 실패: 쓴 사람에게 `CHAT_REJECTED`가 간다. 빈 글이거나 200자를 넘으면 `VALIDATION_ERROR`, 방송 중이 아니면 `INVALID_STATE`, 목록에 있는 욕이 들었으면 `PROFANITY`(이 방송에 10초 안에 쓴 글과 이어서 욕이 될 때도. 결정 [#245](adr.md#4-3-데이터와-주문)), 다른 방송에 쓴 글의 번호를 다시 쓰면 `IDEMPOTENCY_KEY_REUSED`
 - 도배: 3초에 5개를 넘으면 `CHAT_TOO_FAST`, 30초 안에 같은 말을 세 번째 쓰면 `CHAT_REPEATED`다. 둘 다면 `CHAT_REPEATED`가 간다. 그때부터 10초 동안 어느 방송에 무엇을 써도 같은 까닭과 남은 시간이 온다. 그동안 또 보내도 시간은 늘지 않는다 (결정 [#232](adr.md#4-3-데이터와-주문))
 - 두 번 보냈을 때: 글은 하나만 남고, 쓴 사람에게 `CHAT_ACCEPTED`만 한 번 더 간다. 모두에게는 다시 보내지 않는다. 화면은 답에 담긴 글을 목록에 넣는다. 첫 답을 놓친 사이에 글이 50개 넘게 올라왔으면 최근 글을 다시 읽어도 내 글이 없기 때문이다
 

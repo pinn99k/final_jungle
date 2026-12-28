@@ -1,4 +1,4 @@
-# TCOMUSE
+# SALGU
 
 라이브커머스 서비스입니다. 무엇을 만드는지는 [요구사항 명세서](docs/requirements.md)에 있습니다.
 

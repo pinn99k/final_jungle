@@ -92,7 +92,7 @@ class DemoDataInitializer implements ApplicationRunner {
                         120_000,
                         1,
                         "울 80%, 폴리에스터 20%",
-                        new Found("코트", "회색", "두꺼운", "하객용"));
+                        new Found("코트", "회색", "두꺼운", "하객룩"));
         List<Product> products = List.of(knit, padding, coat);
 
         // DB는 마이크로초까지만 저장한다. 넣은 값과 다시 읽은 값이 달라지지 않게 자른다.

@@ -1,7 +1,9 @@
 package com.tcomuse.product;
 
 import com.tcomuse.product.ProductDetailResponse.LiveBroadcast;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -35,6 +37,67 @@ class ProductCatalogQuery {
      * 읽는다.
      */
     List<ProductCardResponse> findBefore(long before, int limit) {
+        return cards(
+                """
+                SELECT id, name, image_url, price, company_id
+                FROM products
+                WHERE id < :before
+                ORDER BY id DESC
+                LIMIT :limit
+                """,
+                Map.of("before", before, "limit", limit));
+    }
+
+    /**
+     * {@link #findBefore}와 같은데 카테고리나 종류를 고른 것. 둘 다 고르면 둘 다 맞아야 한다.
+     *
+     * <p>종류마다 최근 것 {@code limit}개만 색인({@code ix_products_kind})으로 읽어 합친다. 한꺼번에 거르면 상품이 많은 카테고리는 모두
+     * 읽어 줄을 세우고, 적은 카테고리는 최근 것부터 50만 개를 훑는다.
+     */
+    List<ProductCardResponse> findBefore(long before, int limit, String category, Long kindId) {
+        // PostgreSQL의 글자에는 NUL을 담지 못해 묻기만 해도 오류가 난다. 그런 이름의 카테고리는 없다.
+        if (category != null && category.indexOf('\0') >= 0) {
+            return List.of();
+        }
+        Map<String, Object> params = new HashMap<>();
+        params.put("before", before);
+        params.put("limit", limit);
+        params.put("category", category);
+        params.put("kind", kindId);
+        return cards(
+                """
+                SELECT each.*
+                FROM product_kinds k CROSS JOIN LATERAL (
+                    SELECT id, name, image_url, price, company_id
+                    FROM products
+                    WHERE kind_id = k.id AND id < :before
+                    ORDER BY id DESC
+                    LIMIT :limit) each
+                WHERE (:category::text IS NULL OR %s = :category)
+                  AND (:kind::bigint IS NULL OR k.id = :kind)
+                ORDER BY each.id DESC
+                LIMIT :limit
+                """
+                        .formatted(ProductCategory.OF_KIND),
+                params);
+    }
+
+    /** 상품이 하나라도 있는 종류. 비어 있는 종류를 고르게 하지 않는다. */
+    List<ProductKindResponse> findKinds() {
+        return jdbc.sql(
+                        """
+                        SELECT k.id, %s AS category, k.domain, k.name
+                        FROM product_kinds k
+                        WHERE EXISTS (SELECT 1 FROM products p WHERE p.kind_id = k.id)
+                        ORDER BY k.domain, k.name
+                        """
+                                .formatted(ProductCategory.OF_KIND))
+                .query(ProductKindResponse.class)
+                .list();
+    }
+
+    /** {@code page}가 고른 상품에 파는 기업, 품절, 방송을 붙인다. */
+    private List<ProductCardResponse> cards(String page, Map<String, ?> params) {
         return jdbc.sql(
                         """
                         SELECT p.id, p.name, p.image_url, p.price, c.nickname AS company_nickname,
@@ -45,16 +108,12 @@ class ProductCatalogQuery {
                                 WHERE b.status = 'LIVE' AND bp.product_id = p.id
                                 ORDER BY b.started_at DESC, b.id DESC
                                 LIMIT 1) AS broadcast_id
-                        FROM (SELECT id, name, image_url, price, company_id
-                              FROM products
-                              WHERE id < :before
-                              ORDER BY id DESC
-                              LIMIT :limit) p
+                        FROM (%s) p
                         JOIN members c ON c.id = p.company_id
                         ORDER BY p.id DESC
-                        """)
-                .param("before", before)
-                .param("limit", limit)
+                        """
+                                .formatted(page))
+                .params(params)
                 .query(ProductCardResponse.class)
                 .list();
     }

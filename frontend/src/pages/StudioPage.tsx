@@ -69,7 +69,7 @@ function MyBroadcasts() {
     );
   }
   return (
-    <ul className="divide-y divide-gray-200 border border-gray-200 bg-white">
+    <ul className="divide-y divide-gray-200 border-y border-gray-200">
       {broadcasts.map((broadcast) => (
         <li key={broadcast.id}>
           <Row broadcast={broadcast} hosting={member.id === broadcast.hostId} />
@@ -100,7 +100,7 @@ function Row({
   return (
     <Link
       to={to}
-      className={`flex flex-col gap-x-4 gap-y-2 p-4 sm:flex-row sm:items-center hover:bg-gray-100 ${FOCUS}`}
+      className={`flex flex-col gap-x-4 gap-y-2 py-4 sm:px-2 sm:flex-row sm:items-center hover:bg-gray-100 ${FOCUS}`}
     >
       <span className="min-w-0 flex-1 break-keep wrap-anywhere">
         <span className="flex items-center gap-2">

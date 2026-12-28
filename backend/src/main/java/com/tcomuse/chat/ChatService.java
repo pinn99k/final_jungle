@@ -5,6 +5,7 @@ import com.tcomuse.broadcast.BroadcastEventStore;
 import com.tcomuse.broadcast.BroadcastRepository;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -18,6 +19,8 @@ class ChatService {
 
     private static final int MAX_LENGTH = 200;
     private static final int RECENT = 50;
+    // 여러 줄로 나눠 쓴 욕을 찾으려고 이어 보는 시간
+    private static final Duration JOINED = Duration.ofSeconds(10);
 
     private final BroadcastRepository broadcasts;
     private final BroadcastEventStore events;
@@ -57,7 +60,10 @@ class ChatService {
         Broadcast broadcast = find(broadcastId);
         broadcast.requireLive();
         Instant now = Instant.now();
-        if (profanity.matches(text)) {
+        if (profanity.matches(text)
+                || profanity.matches(
+                        chats.writtenSince(broadcastId, memberId, clientId, now.minus(JOINED)),
+                        text)) {
             events.chatBlocked(broadcast, memberId, now);
             throw new BusinessException(ErrorCode.PROFANITY);
         }

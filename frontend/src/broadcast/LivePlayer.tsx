@@ -2,7 +2,13 @@ import type { MediaPlayer } from "amazon-ivs-player";
 import { useViewing } from "./useViewing";
 import wasmBinary from "amazon-ivs-player/dist/assets/amazon-ivs-wasmworker.min.wasm?url";
 import wasmWorker from "amazon-ivs-player/dist/assets/amazon-ivs-wasmworker.min.js?url";
-import { useEffect, useRef, useState } from "react";
+import {
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "../ui/parts";
 
 type State =
@@ -24,17 +30,30 @@ const MESSAGE: Record<Exclude<State, "playing" | "blocked">, string> = {
 const RETRY_MS = 5_000;
 
 type Props = {
+  /** 시청자로 셀 방송. 없으면 세지 않는다. */
   broadcastId?: number;
   url: string;
   muted: boolean;
   onMute: (muted: boolean) => void;
   /** 끝이 있는 영상(지난 장면)이 끝났을 때. 없으면 끝나도 이어질 때까지 다시 튼다. */
   onEnd?: () => void;
+  /** 누르는 카드의 배경으로 잠깐 튼다. 버튼과 안내 없이, 나오는 동안에만 보인다. */
+  preview?: boolean;
+  ref?: Ref<HTMLVideoElement>;
 };
 
 /** 방송 중인 영상이나 지난 장면을 튼다. 끊기면 이어질 때까지 다시 틀어 본다. */
-export function LivePlayer({ broadcastId, url, muted, onMute, onEnd }: Props) {
+export function LivePlayer({
+  broadcastId,
+  url,
+  muted,
+  onMute,
+  onEnd,
+  preview,
+  ref,
+}: Props) {
   const video = useRef<HTMLVideoElement>(null);
+  useImperativeHandle(ref, () => video.current!, []);
   const player = useRef<MediaPlayer>(null);
   const [state, setState] = useState<State>("loading");
   useViewing(video, state === "playing" ? broadcastId : undefined);
@@ -50,7 +69,7 @@ export function LivePlayer({ broadcastId, url, muted, onMute, onEnd }: Props) {
     let mine: MediaPlayer | undefined;
 
     const open = async () => {
-      // 방송을 보는 사람만 쓰는 큰 파일이라 이때 받는다.
+      // 큰 파일이라 영상을 틀 때 받는다.
       const ivs = await import("./ivsPlayer");
       if (left || !video.current) return;
       if (!ivs.isPlayerSupported) return setState("unsupported");
@@ -119,6 +138,19 @@ export function LivePlayer({ broadcastId, url, muted, onMute, onEnd }: Props) {
       mine?.delete();
     };
   }, [url]);
+
+  if (preview) {
+    return (
+      <video
+        ref={video}
+        aria-hidden
+        tabIndex={-1}
+        playsInline
+        data-state={state}
+        className="absolute inset-0 size-full object-cover sm:max-lg:object-contain opacity-0 transition-opacity duration-300 data-[state=playing]:opacity-100"
+      />
+    );
+  }
 
   const changeSound = (next: boolean) => {
     player.current?.setMuted(next);

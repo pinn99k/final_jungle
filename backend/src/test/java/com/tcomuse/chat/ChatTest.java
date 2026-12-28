@@ -258,6 +258,73 @@ class ChatTest {
         assertThat(chats(everyone, 1).getFirst().path("body").asText()).isEqualTo("혹시 발송 언제 돼요?");
     }
 
+    @Test
+    @DisplayName("T-200 줄을 나눠 쓴 욕은 마지막 줄이 올라가지 않는다. 다른 사람과 다른 방송의 글과는 잇지 않는다")
+    void profanityAcrossLines() throws Exception {
+        LiveSocket writer = buyer.connect();
+        var notices = writer.listen("/user/queue/notices");
+        LiveSocket other = Browser.as(port, fixtures.member(Role.BUYER)).connect();
+        var others = other.listen("/user/queue/notices");
+        UUID first = UUID.randomUUID();
+
+        writer.send(chat(broadcast), message(first, "끼들"));
+        assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
+        writer.send(chat(broadcast), message(UUID.randomUUID(), "개새"));
+        assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
+
+        // 답을 놓쳐 다시 보낸 글을 뒤에 쓴 글과 이으면, 이미 올라간 글을 거절했다고 알리게 된다.
+        writer.send(chat(broadcast), message(first, "끼들"));
+        assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
+
+        writer.send(chat(broadcast), message(UUID.randomUUID(), "끼야 ㅋㅋ"));
+        assertThat(code(LiveSocket.next(notices))).isEqualTo("PROFANITY");
+
+        other.send(chat(broadcast), message(UUID.randomUUID(), "끼야 ㅋㅋ"));
+        assertThat(LiveSocket.next(others).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
+        writer.send(chat(live()), message(UUID.randomUUID(), "끼네"));
+        assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
+        assertThat(bodies(broadcast)).containsExactly("끼들", "개새", "끼야 ㅋㅋ");
+    }
+
+    @Test
+    @DisplayName("T-200 쓴 순서대로만 잇는다")
+    void joinsLinesInOrder() throws Exception {
+        LiveSocket writer = buyer.connect();
+        var notices = writer.listen("/user/queue/notices");
+        for (String line : List.of("끼들", "개새", "네")) {
+            writer.send(chat(broadcast), message(UUID.randomUUID(), line));
+            assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
+        }
+    }
+
+    @Test
+    @DisplayName("T-200 10초가 지난 글과는 잇지 않는다")
+    void forgetsOldLines() throws Exception {
+        LiveSocket writer = buyer.connect();
+        var notices = writer.listen("/user/queue/notices");
+        writer.send(chat(broadcast), message(UUID.randomUUID(), "개새"));
+        assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
+
+        makeOlder(broadcast, 8);
+        writer.send(chat(broadcast), message(UUID.randomUUID(), "끼들"));
+        assertThat(code(LiveSocket.next(notices))).isEqualTo("PROFANITY");
+
+        makeOlder(broadcast, 2);
+        writer.send(chat(broadcast), message(UUID.randomUUID(), "끼들"));
+        assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
+    }
+
+    private void makeOlder(Broadcast target, int seconds) {
+        jdbc.sql(
+                        """
+                        UPDATE chat_messages SET sent_at = sent_at - make_interval(secs => :seconds)
+                        WHERE broadcast_id = :id
+                        """)
+                .param("seconds", seconds)
+                .param("id", target.getId())
+                .update();
+    }
+
     /** 글이 {@code count}개 올 때까지 소식을 받는다. 몇 개씩 묶여 오는지는 때에 따라 다르다. */
     private static List<JsonNode> chats(BlockingQueue<JsonNode> inbox, int count) {
         List<JsonNode> chats = new ArrayList<>();

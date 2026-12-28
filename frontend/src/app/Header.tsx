@@ -1,30 +1,36 @@
+import { Link, NavLink, useLocation } from "react-router";
 import type { Role } from "../api/auth";
-import { useFromHere } from "../auth/useFromHere";
 import { useMember } from "../auth/member";
+import { useFromHere } from "../auth/useFromHere";
+import { SearchBox } from "../search/SearchBox";
+import { CartIcon, ProductsIcon, StudioIcon, UserIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
-import { Link, NavLink } from "react-router";
-import { LogoutButton } from "./LogoutButton";
+import { Soon } from "../ui/Soon";
+import { CategoryMenu } from "./CategoryMenu";
+import { UserMenu } from "./UserMenu";
 
-/** 역할마다 보이는 메뉴. 숨기는 것은 안내일 뿐이고 막는 것은 서버가 한다. */
-const MENU: Record<Role, [string, string][]> = {
-  BUYER: [["/orders", "내 주문"]],
-  SHOWHOST: [["/studio", "내 방송"]],
+/** 늘 보이는 일터. 숨기는 것은 안내일 뿐이고 막는 것은 서버가 한다. */
+const MENU: Record<Role, [string, string, typeof UserIcon?][]> = {
+  BUYER: [],
+  SHOWHOST: [["/studio", "내 방송", StudioIcon]],
   COMPANY: [
-    ["/studio", "내 방송"],
-    ["/products", "상품"],
+    ["/studio", "내 방송", StudioIcon],
+    ["/products", "상품", ProductsIcon],
   ],
   ADMIN: [["/admin", "운영"]],
 };
 
-const ITEM = `inline-flex min-h-11 items-center px-2 text-body-15 hover:underline sm:px-3 ${FOCUS}`;
-
 function MenuLink({
   to,
   state,
+  icon: Icon,
+  className = "",
   children,
 }: {
   to: string;
   state?: unknown;
+  icon?: typeof UserIcon;
+  className?: string;
   children: string;
 }) {
   return (
@@ -32,50 +38,78 @@ function MenuLink({
       to={to}
       state={state}
       className={({ isActive }) =>
-        `${ITEM} ${isActive ? "font-bold" : "font-medium"}`
+        `inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2 text-body-15 hover:underline sm:px-3 ${FOCUS} ${isActive ? "font-bold" : "font-medium"} ${className}`
       }
     >
+      {Icon && <Icon />}
       {children}
     </NavLink>
   );
 }
 
-export function Header() {
+/** browsing은 상품과 방송을 둘러보는 밝은 화면이다. 방송을 보는 동안에는 다른 곳으로 이끄는 찾는 칸과 장바구니를 뺀다. */
+export function Header({ browsing = false }: { browsing?: boolean }) {
   const member = useMember();
   const fromHere = useFromHere();
+  const isHome = useLocation().pathname === "/" && browsing;
+  const isShopper = !member || member.role === "BUYER";
 
   return (
-    <header className="border-b border-gray-200 bg-white dark:border-dark-line dark:bg-dark-bg">
-      <div className="mx-auto flex min-h-14 max-w-300 flex-wrap items-center gap-x-1 px-4 md:min-h-16 md:px-8 dark:max-w-none dark:md:px-4">
-        <Link
-          to="/"
-          className={`mr-auto inline-flex min-h-11 items-center text-heading-20 font-bold ${FOCUS}`}
-        >
-          TCOMUSE
-        </Link>
-        {member &&
-          MENU[member.role].map(([to, name]) => (
-            <MenuLink key={to} to={to}>
-              {name}
-            </MenuLink>
-          ))}
-        {member === null && (
-          <MenuLink to="/login" state={fromHere}>
-            로그인
-          </MenuLink>
-        )}
-        {member && (
-          <>
-            <span className="px-2 text-body-14 text-gray-500 max-sm:hidden sm:px-3 dark:text-dark-muted">
-              {member.nickname}
+    <header
+      // 휴대폰의 첫 화면에서는 이름 줄만 올라가고 찾는 칸은 위에 남는다.
+      className={`sticky z-20 border-b border-gray-200 bg-white dark:border-dark-line dark:bg-dark-bg ${isHome ? "-top-14 md:top-0" : "top-0"}`}
+    >
+      <div
+        // 찾는 칸의 폭을 정하고 양옆을 똑같이 나눠, 로그인하거나 역할이 달라져도 칸이 가운데에서 움직이지 않는다.
+        className={`mx-auto flex min-h-14 max-w-300 flex-wrap items-center px-4 md:min-h-16 md:px-8 dark:max-w-none dark:md:px-4 ${browsing ? "gap-x-1 md:grid md:gap-x-3 md:grid-cols-[minmax(0,1fr)_19rem_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_28rem_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_37.5rem_minmax(0,1fr)]" : ""}`}
+      >
+        <div className="mr-auto flex min-h-14 items-center gap-x-1">
+          {browsing && <CategoryMenu className="-ml-2.5" />}
+          <Link
+            to="/"
+            className={`inline-flex min-h-11 items-center text-heading-24 font-extrabold text-brand-600 dark:text-dark-text ${FOCUS}`}
+          >
+            <span>
+              SALGU
+              <span className="ml-0.75 inline-block size-2 rounded-full bg-apricot" />
             </span>
-            {/* 휴대폰의 방송 화면은 좁아서 뺀다. 다른 화면에서 로그아웃한다. */}
-            <LogoutButton
-              member={member}
-              className={`${ITEM} font-medium disabled:text-gray-400 dark:max-sm:hidden`}
-            />
-          </>
+          </Link>
+        </div>
+        {browsing && (
+          <SearchBox
+            className={
+              isHome
+                ? "max-md:order-last max-md:mb-2 max-md:w-full"
+                : "max-md:hidden"
+            }
+          />
         )}
+        <div className="flex items-center justify-end">
+          {browsing && isShopper && (
+            <Soon feature="R-812" className="mr-1 px-2.5!">
+              <CartIcon />
+              <span className="sr-only">장바구니</span>
+            </Soon>
+          )}
+          {member &&
+            MENU[member.role].map(([to, name, icon], _, { length }) => (
+              <MenuLink
+                key={to}
+                to={to}
+                icon={icon}
+                // 메뉴가 둘이면 좁은 화면에서 그림까지 넣을 자리가 없다.
+                className={length > 1 ? "max-lg:[&>svg]:hidden" : ""}
+              >
+                {name}
+              </MenuLink>
+            ))}
+          {member === null && (
+            <MenuLink to="/login" state={fromHere} icon={UserIcon}>
+              로그인
+            </MenuLink>
+          )}
+          {member && <UserMenu key={member.id} member={member} />}
+        </div>
       </div>
     </header>
   );

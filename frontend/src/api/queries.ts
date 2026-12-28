@@ -16,7 +16,9 @@ import {
   fetchMyProducts,
   fetchProduct,
   fetchProductChoices,
+  fetchProductKinds,
   fetchProducts,
+  type ProductFilter,
 } from "./products";
 import { searchBySentence } from "./search";
 import { fetchLikes } from "./likes";
@@ -105,12 +107,24 @@ export const searchQuery = (sentence: string) =>
     staleTime: 60_000,
   });
 
-export const productsQuery = infiniteQueryOptions({
-  queryKey: ["products"],
-  queryFn: ({ pageParam }) => fetchProducts(pageParam),
-  initialPageParam: null as number | null,
-  getNextPageParam: ({ nextBefore }) => nextBefore,
-  // 상세를 보고 돌아왔을 때 펼쳐 둔 묶음을 모두 다시 읽지 않게 한다.
+/** 상품이 새로 올라오면 아래 둘을 함께 다시 읽는다. */
+export const PRODUCTS_KEY = ["products"];
+
+export const productsQuery = (
+  filter: ProductFilter = { category: null, kindId: null },
+) =>
+  infiniteQueryOptions({
+    queryKey: [...PRODUCTS_KEY, filter],
+    queryFn: ({ pageParam }) => fetchProducts(filter, pageParam),
+    initialPageParam: null as number | null,
+    getNextPageParam: ({ nextBefore }) => nextBefore,
+    // 상세를 보고 돌아왔을 때 펼쳐 둔 묶음을 모두 다시 읽지 않게 한다.
+    staleTime: 60_000,
+  });
+
+export const productKindsQuery = queryOptions({
+  queryKey: [...PRODUCTS_KEY, "kinds"],
+  queryFn: fetchProductKinds,
   staleTime: 60_000,
 });
 

@@ -355,6 +355,128 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-129 태그를 달지 않았어도 이름에 적혀 있으면 단 것처럼 맞고 방송을 튼다")
+    void findsTagInName() {
+        Product other = fixtures.searchable("선풍기", null, 1_000, 1);
+        Product named = named(fixtures.searchable("선풍기", null, 1_000, 1), "포터블 선풍기 5단");
+        Product tagged = fixtures.searchable("선풍기", null, 1_000, 1, "휴대용");
+        Product latest = fixtures.searchable("선풍기", null, 1_000, 1);
+        Broadcast live = fixtures.liveBroadcast(Instant.now(), named);
+
+        JsonNode found = search("휴대용 선풍기");
+
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(found.at("/live/broadcastId").asLong()).isEqualTo(live.getId());
+        assertThat(found.at("/live/product/id").asLong()).isEqualTo(named.id());
+        assertThat(ids(found)).containsExactly(named.id(), tagged.id(), latest.id(), other.id());
+        assertThat(found.at("/products/0/reason").asText()).isEqualTo("선풍기예요. 이름에 '포터블'이 있어요.");
+        assertThat(found.at("/products/1/reason").asText()).isEqualTo("휴대용 선풍기예요.");
+        named(named, "휴대 포터블 선풍기");
+        assertThat(search("휴대용 선풍기").at("/products/0/reason").asText())
+                .isEqualTo("선풍기예요. 이름에 '포터블'이 있어요.");
+        named(tagged, "휴대용 선풍기");
+        assertThat(search("휴대용 선풍기").at("/products/1/reason").asText()).isEqualTo("휴대용 선풍기예요.");
+        assertThat(ids(search("휴대용 말고 선풍기"))).containsExactly(latest.id(), other.id());
+    }
+
+    @Test
+    @DisplayName("T-129 이름에 있어도 낱말이 다르거나 소재이면 맞다고 하지 않는다")
+    void doesNotTrustEveryNameWord() {
+        Product stand = named(fixtures.searchable("스피커", null, 1_000, 1), "휴대용품 스피커");
+        fixtures.liveBroadcast(Instant.now(), stand);
+        assertThat(search("휴대용 스피커").path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(search("휴대용 스피커").path("live").isNull()).isTrue();
+
+        Product fake = named(fixtures.searchable("벨트", null, 1_000, 1), "인조 가죽 벨트");
+        fixtures.liveBroadcast(Instant.now(), fake);
+        JsonNode leather = search("가죽 벨트");
+        assertThat(leather.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(leather.path("live").isNull()).isTrue();
+
+        Product eye = named(fixtures.searchable("세럼", null, 1_000, 1), "레티놀 아이 세럼");
+        fixtures.liveBroadcast(Instant.now(), eye);
+        JsonNode baby = search("아기 세럼");
+        assertThat(baby.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(baby.path("live").isNull()).isTrue();
+
+        named(fixtures.searchable("만두", null, 1_000, 1), "할머니 손맛 만두");
+        assertThat(search("효도 만두").path("match").asText()).isEqualTo("SIMILAR");
+
+        Product real = fixtures.searchable("벨트", null, 1_000, 1, "가죽");
+        assertThat(search("가죽 벨트").path("match").asText()).isEqualTo("EXACT");
+        assertThat(ids(search("가죽 벨트")).getFirst()).isEqualTo(real.id());
+        Product kids = named(fixtures.searchable("세럼", null, 1_000, 1), "유아 세럼");
+        assertThat(search("아기 세럼").path("match").asText()).isEqualTo("EXACT");
+        assertThat(ids(search("아기 세럼")).getFirst()).isEqualTo(kids.id());
+    }
+
+    @Test
+    @DisplayName("T-129 분야가 있는 태그는 그 분야의 종류를 찾을 때만 뜻이 같은 말까지 믿는다")
+    void trustsOtherWordsOnlyInTheirDomain() {
+        named(fixtures.searchable("바디로션", null, 1_000, 1), "건조한 피부 로션");
+        assertThat(search("촉촉한 바디로션").at("/products/0/reason").asText())
+                .isEqualTo("바디로션이에요. 이름에 '건조한'이 있어요.");
+
+        Product snack = named(fixtures.searchable("과자", null, 1_000, 1), "건조한 딸기 과자");
+        fixtures.liveBroadcast(Instant.now(), snack);
+        JsonNode moist = search("촉촉한 과자");
+        assertThat(moist.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(moist.path("live").isNull()).isTrue();
+
+        named(fixtures.searchable("수건", null, 1_000, 1), "친환경 수건");
+        assertThat(search("유기농 수건").path("match").asText()).isEqualTo("SIMILAR");
+
+        // 태그의 이름을 그대로 적었으면 분야와 상관없이 맞다.
+        named(snack, "수분 가득 과자");
+        assertThat(search("촉촉한 과자").path("match").asText()).isEqualTo("EXACT");
+
+        // 샴푸는 뷰티의 종류지만 반려동물의 말은 종류를 가리지 않는다.
+        named(fixtures.searchable("샴푸", null, 1_000, 1), "강아지 샴푸");
+        assertThat(search("반려견 샴푸").at("/products/0/reason").asText())
+                .isEqualTo("샴푸예요. 이름에 '강아지'가 있어요.");
+    }
+
+    @Test
+    @DisplayName("T-129 사전에서 끈 말은 이름에 있어도 태그로 보지 않는다")
+    void doesNotTrustDisabledWordInName() {
+        Product bag = fixtures.searchable("침낭", null, 1_000, 1);
+        // 태그의 이름을 꺼도, 뜻이 같은 말을 꺼도 그 말만 믿지 않는다.
+        for (String off : List.of("캠핑용", "아웃도어")) {
+            named(bag, off + " 침낭");
+            assertThat(search("캠핑 침낭").path("match").asText()).as(off).isEqualTo("EXACT");
+            enable(off, false);
+            try {
+                assertThat(search("캠핑 침낭").path("match").asText()).as(off).isEqualTo("SIMILAR");
+            } finally {
+                enable(off, true);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("T-129 찾는 말과 빼는 말이 같은 태그이면 그 태그로는 찾지도 빼지도 않는다")
+    void forgetsConflictingTags() {
+        Product fall = named(fixtures.searchable("목도리", null, 1_000, 1), "가을 목도리");
+        Product tagged = fixtures.searchable("목도리", null, 1_000, 1, "간절기");
+        Product winter = fixtures.searchable("목도리", null, 1_000, 1, "겨울용");
+
+        // 앞에 세우지도 않으므로 최근에 올린 것부터 나온다.
+        assertThat(ids(search("봄 말고 가을 목도리"))).containsExactly(winter.id(), tagged.id(), fall.id());
+        assertThat(ids(search("봄 말고 겨울 목도리"))).containsExactly(winter.id());
+    }
+
+    @Test
+    @DisplayName("T-129 사전에서 꺼 둔 태그의 이름도 상품 이름에 있으면 맞는다")
+    void findsDisabledTagNameInName() {
+        Product gift = named(fixtures.searchable("체중계", null, 1_000, 1), "부모님선물 체중계");
+
+        JsonNode found = search("부모님 선물 체중계");
+
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(ids(found).getFirst()).isEqualTo(gift.id());
+    }
+
+    @Test
     @DisplayName("T-65 사전에서 끈 말은 상품에 달려 있어도 찾지 못한다")
     void disabledWord() {
         fixtures.searchable("라켓", null, 1_000, 1, "쓰레기태그");
@@ -427,6 +549,13 @@ class SearchTest {
     private Answer choose(String searchId, long broadcastId) {
         return visitor.post(
                 "/api/search/" + searchId + "/choice", Map.of("broadcastId", broadcastId));
+    }
+
+    private void enable(String word, boolean enabled) {
+        jdbc.sql("UPDATE search_words SET enabled = :enabled WHERE word = :word")
+                .param("enabled", enabled)
+                .param("word", word)
+                .update();
     }
 
     private Product named(Product product, String name) {

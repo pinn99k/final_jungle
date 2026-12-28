@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Link } from "react-router";
 import { liveBroadcastsQuery, searchQuery } from "../api/queries";
 import {
   chooseFound,
@@ -8,11 +8,12 @@ import {
   type SearchResult,
 } from "../api/search";
 import { LiveBroadcasts } from "../broadcast/LiveBroadcasts";
-import { LivePlayer } from "../broadcast/LivePlayer";
+import { PlayMark, Preview } from "../broadcast/Preview";
+import { CategoryRow } from "../products/CategoryRow";
 import { ProductCard } from "../products/ProductCard";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
-import { LinkButton, Notice } from "../ui/parts";
+import { CARD_GRID, LinkButton, Notice } from "../ui/parts";
 
 const CHECK_MS = 10_000;
 
@@ -38,6 +39,7 @@ export function SearchResults({ sentence }: { sentence: string }) {
       <>
         <Notice>맞는 방송과 상품이 없어요. 말을 바꿔서 다시 찾아보세요.</Notice>
         <LiveBroadcasts />
+        <CategoryRow />
       </>
     );
   }
@@ -51,14 +53,17 @@ export function SearchResults({ sentence }: { sentence: string }) {
 
   return (
     <>
-      <p role="status" className="mb-6 text-body-15">
+      <h1 className="sr-only">찾은 결과</h1>
+      <p role="status" className="mb-4 text-title-16 font-bold">
         {summary(found, live !== null, isOnAir)}
       </p>
       {live && <LiveNow live={live} onEnter={choose} />}
       {groups(found, isOnAir).map(({ title, products }) => (
         <section key={title} aria-label={title} className="mb-12">
-          <h2 className="mb-4 text-heading-20 font-bold">{title}</h2>
-          <ul className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 md:gap-x-5 lg:grid-cols-5">
+          <h2 className="mb-4 text-heading-20 font-bold md:text-heading-24">
+            {title}
+          </h2>
+          <ul className={CARD_GRID}>
             {products.map((product) => (
               <li key={product.id}>
                 <FoundCard
@@ -148,9 +153,11 @@ function LiveNow({
   live: FoundLive;
   onEnter: (broadcastId: number) => void;
 }) {
-  // 누르지 않았는데 소리가 나면 놀란다. 소리 없이 시작한다.
-  const [muted, setMuted] = useState(true);
   const { broadcastId, title, hostNickname, playbackUrl, product } = live;
+  const enter = {
+    to: `/broadcasts/${broadcastId}`,
+    onClick: () => onEnter(broadcastId),
+  };
 
   return (
     <section
@@ -158,39 +165,44 @@ function LiveNow({
       className="mb-12 grid gap-4 lg:grid-cols-3 lg:gap-6"
     >
       <div className="lg:col-span-2">
-        {playbackUrl ? (
-          <LivePlayer
-            key={playbackUrl}
-            url={playbackUrl}
-            muted={muted}
-            onMute={setMuted}
-          />
-        ) : (
+        <div className="relative aspect-video overflow-hidden rounded-xl bg-gray-100">
           <img
             src={product.imageUrl}
             alt=""
-            className="aspect-video w-full bg-gray-100 object-contain"
+            className="absolute inset-0 size-full object-cover"
           />
-        )}
+          {playbackUrl && (
+            <Preview key={playbackUrl} url={playbackUrl} sound>
+              {/* 옆의 '방송 들어가기'와 같은 곳이라 키보드로는 한 번만 멈춘다. */}
+              <Link
+                {...enter}
+                tabIndex={-1}
+                aria-hidden
+                className="absolute inset-0"
+              >
+                <PlayMark />
+              </Link>
+            </Preview>
+          )}
+        </div>
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <div className="wrap-anywhere">
           <Badges onAir />
-          <h2 id="found-live" className="mt-2 text-heading-20 font-bold">
+          <h2
+            id="found-live"
+            className="mt-2 text-heading-20 font-bold break-keep md:text-heading-24"
+          >
             {title}
           </h2>
           <p className="text-body-14 text-gray-500">{hostNickname}</p>
-          <p className="mt-2 text-body-15">
-            {product.name} <b>{won(product.price)}</b>
-          </p>
-          <p className="text-body-14">{product.reason}</p>
+          <p className="mt-4 text-body-14">{product.name}</p>
+          <b className="block text-title-16 font-extrabold tabular-nums">
+            {won(product.price)}
+          </b>
+          <p className="mt-1 text-body-14 text-brand-600">{product.reason}</p>
         </div>
-        <LinkButton
-          to={`/broadcasts/${broadcastId}`}
-          tone="primary"
-          className="min-h-14"
-          onClick={() => onEnter(broadcastId)}
-        >
+        <LinkButton {...enter} tone="primary" className="min-h-14">
           방송 들어가기
         </LinkButton>
       </div>
