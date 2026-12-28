@@ -352,6 +352,12 @@ class SentenceParserTest {
     }
 
     @Test
+    @DisplayName("T-296-2 다른 분야의 말로 잘려 잊은 조각은 붙어 있는 글자와 다시 이어 본다")
+    void joinsForgottenPieces() {
+        assertThat(read("무실리콘 샴푸").unknown()).containsExactly("무실리콘");
+    }
+
+    @Test
     @DisplayName("T-65 뜻을 알 수 없는 글도 오류 없이 모르는 말로 남긴다")
     void survivesNonsense() {
         assertThat(read("asdf").unknown()).containsExactly("asdf");

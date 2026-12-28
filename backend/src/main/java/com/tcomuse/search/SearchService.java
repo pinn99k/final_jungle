@@ -10,8 +10,11 @@ import com.tcomuse.search.SearchResponse.Match;
 import com.tcomuse.search.SearchResponse.Product;
 import com.tcomuse.search.Understood.Front;
 import com.tcomuse.search.Understood.Opposite;
+import com.tcomuse.search.Word.Meaning;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -90,16 +93,7 @@ class SearchService {
     private Understood read(String sentence) {
         Understood read = SentenceParser.parse(sentence, this::find).withoutConflicts();
         Understood sized = withSizes(read);
-        Understood split =
-                sized.withNames(
-                                vocabulary.usedByProducts(
-                                        sized.unknown().stream()
-                                                .filter(word ->
-                                                        !read.not().unknown().contains(word))
-                                                .toList(),
-                                        read.kinds(),
-                                        read.kindWords()))
-                        .withOpposite(opposite(read));
+        Understood split = withNames(sized, sentence).withOpposite(opposite(read));
         Understood named = canFind(split) ? split : byWritten(split, sentence);
         // 종류의 일부("강아지옷")를 대신하는 태그('강아지용')도 뜻이 같은 말로 넓혀 둔다.
         List<String> tags =
@@ -107,9 +101,58 @@ class SearchService {
                         .toList();
         return named.withNarrow(sameNarrow(read.narrow()), sameNarrow(read.not().narrow()))
                 .withTagWords(answers.with(vocabulary.tagWords(tags, read.kinds())))
-                .withColorWords(vocabulary.colorWords(read.colors()))
+                .withColorWords(vocabulary.colorWords(named.colors()))
                 .withFronts(
                         read.fronts().stream().map(front -> front(front, read.kinds())).toList());
+    }
+
+    /**
+     * 모르는 말 가운데 그 종류의 상품에 적혀 있는 것을 찾는 말로 옮긴다. "법랑냄비"는 모르는 '법랑'과 '냄비'로 읽지만, 기업이 "법랑냄비"를 태그로 달았으면 그
+     * 상품을 찾는다.
+     */
+    private Understood withNames(Understood read, String sentence) {
+        List<String> asked =
+                read.unknown().stream()
+                        .filter(word -> !read.not().unknown().contains(word))
+                        .toList();
+        // 종류를 모를 때 적은 그대로 찾는 것은 byWritten이 한다.
+        Map<String, String> whole = read.kinds().isEmpty() ? Map.of() : whole(asked, sentence);
+        List<String> used =
+                vocabulary.usedByProducts(
+                        Stream.concat(asked.stream(), whole.values().stream()).toList(),
+                        read.kinds(),
+                        read.kindWords());
+        Map<String, String> found = new LinkedHashMap<>();
+        Set<String> rests = new HashSet<>();
+        for (String word : asked) {
+            if (used.contains(whole.get(word))) {
+                found.put(word, whole.get(word));
+                rests.add(whole.get(word).substring(word.length()));
+            } else if (used.contains(word)) {
+                found.put(word, word);
+            }
+        }
+        // "반투명"을 찾았으면 '투명'은 찾는 색이 아니다.
+        Set<String> cut =
+                find(rests).stream()
+                        .filter(word -> word.meaning() != Meaning.KIND)
+                        .map(Word::value)
+                        .collect(Collectors.toSet());
+        return read.withNames(found, cut);
+    }
+
+    /** 모르는 말로 시작하는 낱말 전체. 띄어 썼으면 다음 낱말과 이은 것이다. "법랑 냄비"의 "법랑"도 "법랑냄비"다. */
+    private static Map<String, String> whole(List<String> words, String sentence) {
+        String[] tokens = SentenceParser.tidy(sentence).split(" ");
+        Map<String, String> whole = new HashMap<>();
+        for (int i = 0; i < tokens.length; i++) {
+            String token = tokens[i];
+            String joined = i + 1 < tokens.length ? token + tokens[i + 1] : token;
+            words.stream()
+                    .filter(token::startsWith)
+                    .forEach(word -> whole.put(word, token.equals(word) ? joined : token));
+        }
+        return whole;
     }
 
     /** 종류를 모르고 모르는 말도 남았으면 찾지 않는다. "커피 담아 다닐 컵"에서 컵을 모르면 태그만으로는 엉뚱한 상품이 나온다. */

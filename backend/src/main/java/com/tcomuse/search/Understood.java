@@ -111,24 +111,29 @@ record Understood(
         static final Opposite NONE = new Opposite(List.of(), Map.of());
     }
 
-    /** 모르는 말 가운데 이름에서 찾은 것을 알아들은 것으로 옮기고, 꾸미기만 하는 말은 알리기만 할 것으로 남긴다. */
-    Understood withNames(List<String> found) {
-        List<String> skipped = ignored.stream().filter(word -> !found.contains(word)).toList();
+    /**
+     * 모르는 말 가운데 상품에서 찾은 것을 알아들은 것으로 옮기고, 꾸미기만 하는 말은 알리기만 할 것으로 남긴다.
+     *
+     * @param found 모르는 말마다, 상품의 이름이나 태그에 적혀 있는 말
+     * @param cut 그 말을 잘못 잘라 읽은 색과 태그
+     */
+    Understood withNames(Map<String, String> found, Set<String> cut) {
+        List<String> skipped = ignored.stream().filter(word -> !found.containsKey(word)).toList();
         List<String> left =
                 unknown.stream()
-                        .filter(word -> !found.contains(word) && !skipped.contains(word))
+                        .filter(word -> !found.containsKey(word) && !skipped.contains(word))
                         .toList();
         return new Understood(
                 kinds,
                 likelyKinds,
                 narrow,
                 kindWords,
-                colors,
-                tags,
+                colors.stream().filter(color -> !cut.contains(color)).toList(),
+                tags.stream().filter(tag -> !cut.contains(tag)).toList(),
                 tagWords,
                 fronts,
                 hints,
-                found,
+                found.values().stream().distinct().toList(),
                 left,
                 skipped,
                 not,

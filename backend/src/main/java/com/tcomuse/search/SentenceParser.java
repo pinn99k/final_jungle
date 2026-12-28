@@ -213,14 +213,11 @@ final class SentenceParser {
                 dictionary.apply(withLengths(substrings(text), tokens)).stream()
                         .collect(Collectors.groupingBy(Word::word));
         List<Piece> pieces =
-                forgetOtherDomains(
-                        forgetMaterials(
-                                joinLength(
-                                        distrustCutWords(cut(text, edges, commas, known), edges),
-                                        commas,
-                                        known),
-                                commas),
-                        commas);
+                joinLength(distrustCutWords(cut(text, edges, commas, known), edges), commas, known);
+        // 잊은 말은 모르는 말이라, 붙어 있는 말과 다시 이어 본다. "무실리콘"의 '무'와 '실리콘'
+        pieces =
+                distrustCutWords(
+                        forgetOtherDomains(forgetMaterials(pieces, commas), commas), edges);
         return read(
                 pieces,
                 tokens,

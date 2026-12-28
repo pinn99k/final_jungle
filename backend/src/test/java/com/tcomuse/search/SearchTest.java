@@ -521,6 +521,7 @@ class SearchTest {
         assertThat(ids(search("베란다 추천해줘"))).containsExactly(porch.id());
         assertThat(ids(search("반투명"))).containsExactly(clear.id());
         assertThat(search("반투명").path("match").asText()).isEqualTo("EXACT");
+        assertThat(ids(search("반투명 돗자리"))).as("투명한 돗자리가 아니다").containsExactly(clear.id());
 
         assertThat(search("베란다 말고").path("match").asText()).isEqualTo("NONE");
         assertThat(search("반투명 보온통").path("match").asText()).isEqualTo("NONE");
@@ -647,6 +648,24 @@ class SearchTest {
             assertThat(found.at("/live/broadcastId").asLong()).isEqualTo(live.getId());
         }
         assertThat(search("입문용 망원경").at("/products/0/reason").asText()).isEqualTo("초보자용 망원경이에요.");
+    }
+
+    @Test
+    @DisplayName("T-296-5 사전에 없는 말도 기업이 그 종류의 상품에 달았으면 적은 그대로 찾는다")
+    void findsUnknownTagAsWritten() {
+        Product tagged = fixtures.searchable("주전자", null, 1_000, 1, "법랑주전자");
+        Product named = named(fixtures.searchable("주전자", null, 1_000, 1), "법랑 꽃무늬 주전자");
+        Product other = fixtures.searchable("주전자", null, 1_000, 1);
+        fixtures.liveBroadcast(Instant.now(), other);
+
+        for (String sentence : List.of("법랑주전자", "법랑 주전자", "법랑주전자 추천해줘")) {
+            JsonNode found = search(sentence);
+            assertThat(ids(found)).as(sentence).containsExactly(named.id(), tagged.id());
+            assertThat(found.path("ignored").isNull()).as(sentence).isTrue();
+            assertThat(found.path("live").isNull()).as(sentence).isTrue();
+        }
+        // 다른 종류에만 달린 말이면 모르는 말이다.
+        assertThat(search("법랑주전자 의자").path("ignored").asText()).contains("'법랑'");
     }
 
     @Test
