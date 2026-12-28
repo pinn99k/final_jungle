@@ -18,12 +18,13 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 /** 기업이 상품을 올린다(R-801). */
@@ -48,16 +49,19 @@ class ProductService {
     private final ProductImages images;
     private final SearchVocabulary vocabulary;
     private final ProductForms forms;
+    private final TransactionTemplate transaction;
 
     ProductService(
             ProductStore products,
             ProductImages images,
             SearchVocabulary vocabulary,
-            ProductForms forms) {
+            ProductForms forms,
+            TransactionTemplate transaction) {
         this.products = products;
         this.images = images;
         this.vocabulary = vocabulary;
         this.forms = forms;
+        this.transaction = transaction;
     }
 
     /**
@@ -76,18 +80,7 @@ class ProductService {
             return sameAnswer(earlier.get());
         }
         List<UUID> saved = saveAll(photos);
-        Optional<MyProductResponse> added;
-        try {
-            added =
-                    products.add(
-                            companyId,
-                            requestId,
-                            product,
-                            saved.stream().map(id -> "/api/products/images/" + id).toList());
-        } catch (DataAccessException | TransactionException e) {
-            deleteUnlessAdded(companyId, requestId, product, saved);
-            throw e;
-        }
+        Optional<MyProductResponse> added = addOrDelete(companyId, requestId, product, saved);
         if (added.isEmpty()) {
             images.delete(saved);
             return sameAnswer(products.findAdded(companyId, requestId, product).orElseThrow());
@@ -98,15 +91,16 @@ class ProductService {
 
     private List<UUID> saveAll(List<MultipartFile> photos) {
         List<UUID> ids = photos.stream().map(photo -> UUID.randomUUID()).toList();
+        AtomicBoolean failed = new AtomicBoolean();
         try (ExecutorService workers = Executors.newFixedThreadPool(SAVES_AT_ONCE)) {
             CompletableFuture<?>[] saves =
                     IntStream.range(0, ids.size())
                             .mapToObj(i ->
                                     CompletableFuture.runAsync(
-                                            () -> images.save(ids.get(i), read(photos.get(i))),
+                                            () -> saveUnless(failed, ids.get(i), photos.get(i)),
                                             workers))
                             .toArray(CompletableFuture[]::new);
-            // 하나가 실패해도 나머지가 끝나기를 기다린다. 먼저 치우면 그 뒤에 저장된 사진이 남는다.
+            // 하나가 실패해도 이미 저장하고 있는 것은 끝나기를 기다린다. 먼저 치우면 그 뒤에 저장된 사진이 남는다.
             CompletableFuture.allOf(saves).join();
         } catch (CompletionException e) {
             images.delete(ids);
@@ -115,15 +109,41 @@ class ProductService {
         return ids;
     }
 
-    /** 저장을 마친 뒤에 DB와 연결만 끊겨도 실패로 온다. 상품이 없는 것을 확인했을 때만 치워야 상품의 사진이 사라지지 않는다. */
-    private void deleteUnlessAdded(
-            long companyId, UUID requestId, ProductToAdd product, List<UUID> saved) {
+    /** 앞의 사진이 실패했으면 저장하지 않는다. S3가 멈췄을 때 남은 사진까지 기다리면 기업이 실패를 24초 뒤에 안다. */
+    private void saveUnless(AtomicBoolean failed, UUID id, MultipartFile photo) {
+        if (failed.get()) {
+            return;
+        }
         try {
-            if (products.findAdded(companyId, requestId, product).isEmpty()) {
+            images.save(id, read(photo));
+        } catch (RuntimeException e) {
+            failed.set(true);
+            throw e;
+        }
+    }
+
+    /**
+     * 저장하지 못하면 사진을 치운다. COMMIT을 보낸 뒤에 실패했으면 저장됐을 수도 있어 사진을 남긴다. 그때 상품이 있는지 다시 묻는 것으로는 모자란다. COMMIT이
+     * 아직 끝나지 않았으면 없다고 나오고, 그 뒤에 저장되면 사진 없는 상품이 보인다.
+     */
+    private Optional<MyProductResponse> addOrDelete(
+            long companyId, UUID requestId, ProductToAdd product, List<UUID> saved) {
+        List<String> urls = saved.stream().map(id -> "/api/products/images/" + id).toList();
+        AtomicBoolean committing = new AtomicBoolean();
+        try {
+            return transaction.execute(status -> {
+                Optional<MyProductResponse> added =
+                        products.add(companyId, requestId, product, urls);
+                committing.set(true);
+                return added;
+            });
+        } catch (RuntimeException e) {
+            if (committing.get()) {
+                log.warn("상품이 저장됐는지 몰라 사진을 남긴다: {}", saved, e);
+            } else {
                 images.delete(saved);
             }
-        } catch (DataAccessException | TransactionException e) {
-            log.warn("상품이 저장됐는지 몰라 사진을 남긴다: {}", saved, e);
+            throw e;
         }
     }
 
