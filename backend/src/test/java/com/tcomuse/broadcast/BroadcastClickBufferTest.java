@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import com.tcomuse.broadcast.BroadcastClickStore.Row;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import com.tcomuse.global.error.GlobalExceptionHandler;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,9 +17,13 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 
+@ExtendWith(OutputCaptureExtension.class)
 class BroadcastClickBufferTest {
 
     /** 이 방송에 없는 상품. 실제 DB는 외래 키로 거부한다. */
@@ -97,6 +102,28 @@ class BroadcastClickBufferTest {
         buffer.save();
         assertThat(saved).containsExactlyElementsOf(rows);
         buffer.add(row(1));
+    }
+
+    @Test
+    @DisplayName("T-278-8 거절할 때마다 로그를 남기지 않고 수를 모아 한 줄만 남긴다")
+    void logsRefusedOnce(CapturedOutput output) {
+        add(BroadcastClickBuffer.LIMIT);
+        GlobalExceptionHandler handler = new GlobalExceptionHandler();
+        for (int i = 0; i < 3; i++) {
+            assertThatThrownBy(() -> buffer.add(row(1)))
+                    .isInstanceOfSatisfying(
+                            BusinessException.class, handler::handleBusinessException);
+            assertThatThrownBy(buffer::requireRoom)
+                    .isInstanceOfSatisfying(
+                            BusinessException.class, handler::handleBusinessException);
+        }
+
+        buffer.save();
+        buffer.save();
+
+        assertThat(output).doesNotContain("CLICK_UNAVAILABLE");
+        assertThat(output).containsOnlyOnce("거절한 누름 6개");
+        assertThat(output).containsOnlyOnce("거절한 누름");
     }
 
     @Test

@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.atomic.LongAdder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -35,6 +36,9 @@ class BroadcastClickBuffer {
     /** 꺼냈지만 아직 저장하지 못한 것. waiting에 되돌리면 그사이 자리가 차서 버려질 수 있다. */
     private List<Row> pending = List.of();
 
+    /** 거절한 수. 거절할 때마다 로그를 남기면 정작 DB가 왜 늦은지 적은 로그가 밀려난다. */
+    private final LongAdder refused = new LongAdder();
+
     BroadcastClickBuffer(BroadcastClickStore store) {
         this.store = store;
     }
@@ -42,6 +46,7 @@ class BroadcastClickBuffer {
     /** 방송을 확인하려고 DB를 읽기 전에 부른다. 이미 다 찼으면 그 읽기도 주문이 쓸 DB 연결을 차지한다. */
     void requireRoom() {
         if (waiting.remainingCapacity() == 0) {
+            refused.increment();
             throw new BusinessException(ErrorCode.CLICK_UNAVAILABLE);
         }
     }
@@ -49,6 +54,7 @@ class BroadcastClickBuffer {
     /** 한도까지 찼으면 DB가 이미 늦은 것이다. 여기서 바로 저장하면 주문이 쓸 DB 연결까지 차지하므로 거절한다. */
     void add(Row row) {
         if (!waiting.offer(row)) {
+            refused.increment();
             throw new BusinessException(ErrorCode.CLICK_UNAVAILABLE);
         }
     }
@@ -56,6 +62,10 @@ class BroadcastClickBuffer {
     // 서버를 끌 때 부른 것이, 이미 저장하던 것이 끝난 뒤에 돌게 한 번에 하나만 돈다.
     @Scheduled(fixedDelay = 1_000, scheduler = "clickScheduler")
     synchronized void save() {
+        long count = refused.sumThenReset();
+        if (count > 0) {
+            log.warn("자리가 다 차서 거절한 누름 {}개", count);
+        }
         // 시작할 때 있던 만큼만 한다. 빌 때까지 돌면 저장하는 동안 온 몇 개를 쉬지 않고 따로 저장하게 된다.
         int left = pending.size() + waiting.size();
         while (left > 0) {

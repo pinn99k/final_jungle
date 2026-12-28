@@ -26,7 +26,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiResponse<Void>> handleBusinessException(BusinessException ex) {
         ErrorCode errorCode = ex.errorCode();
-        log.warn("Business exception: code={}, message={}", errorCode.name(), ex.getMessage());
+        // 누름은 한 번에 수천 개가 거절될 수 있어 BroadcastClickBuffer가 수를 모아 남긴다.
+        if (errorCode != ErrorCode.CLICK_UNAVAILABLE) {
+            log.warn("Business exception: code={}, message={}", errorCode.name(), ex.getMessage());
+        }
         return ResponseEntity.status(errorCode.status())
                 .body(ApiResponse.error(errorCode.name(), ex.getMessage()));
     }
