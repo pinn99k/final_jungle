@@ -29,6 +29,7 @@
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면, 방송 진행 화면, 방송 리포트 |
 | `GET /api/broadcasts/{id}/scenes/{productId}`, 뒤에 `/playlist.m3u8`을 붙인 주소 | 백엔드 | 4장 | 방송 화면의 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/report` | 백엔드 | 4장 | 방송 리포트 |
+| `GET /api/broadcasts/comparison` | 백엔드 | 4장 | 방송 성과 비교 |
 | `POST /api/broadcasts/{id}/entries` | 백엔드 | 4장 | 시청 시작·유지·퇴장 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면과 방송 진행 화면의 채팅 |
 | `GET`, `PUT`, `DELETE /api/broadcasts/{id}/like` | 백엔드 | 4장 | 방송 화면의 좋아요 |
@@ -154,6 +155,14 @@
 - `hostId`는 켜고 끄는 사람이다. 기업이 직접 하는 방송이면 그 기업의 번호다
 - 켜져 있는 것, 시작 전, 끝난 것 순서다. 시작 전은 최근에 만든 것이, 끝난 것은 최근에 켠 것이 앞에 온다
 - 실패: 401 로그인하지 않았을 때, 403 소비자나 운영자일 때
+
+### GET /api/broadcasts/comparison : 방송 성과 비교 (R-603, R-610, R-612) · 됨
+- 누가: 기업이 만든 방송, 쇼호스트가 진행한 방송, 운영자는 모든 방송. 로그인한 사람의 권한으로 전체 기간의 종료 방송만 센다. 요청 인자는 없다
+- 성공: 200 `{"hosts":[{"name":"진행자 A","selfHosted":false,"broadcastCount":3,"recordedCount":2,"averageVisitors":12.5,"averageOrders":1.3,"averageSales":45000}],"products":[{"productId":7,"name":"니트","broadcastCount":2,"averageQuantity":1.5,"averageOrders":1,"averageSales":30000}]}`
+- 진행자: 기업이 직접 진행하면 `selfHosted`가 true다. `recordedCount`는 첫 입장 기록이 있는 방송 수다. 이 방송들의 누적 시청자 수만 평균 내며 한 번도 기록이 없으면 `averageVisitors`는 null이다
+- 상품: 같은 이름이라도 상품 번호로 구분한다. 소개했는지와 관계없이 등록된 모든 종료 방송을 센다. 한 주문에 같은 상품의 여러 옵션이 있어도 주문은 한 건이고 수량과 금액은 전부 더한다
+- 공통: 주문이 없던 방송도 0으로 포함한다. 한 방송당 평균 인원, 수량, 건수는 소수 첫째 자리까지, 판매 금액은 원까지 반올림한다. 방송 수가 많은 순, 동률은 이름과 번호순이다. 대상이 없는 목록은 빈 배열이다
+- 실패: 401 로그인하지 않았을 때, 403 소비자일 때
 
 ### GET /api/broadcasts/hosts : 맡길 수 있는 쇼호스트 목록 (R-701) · 됨
 - 누가: 기업

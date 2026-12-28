@@ -141,6 +141,29 @@ export const endBroadcast = (id: number) =>
 export const fetchBroadcast = (id: number) =>
   get<Broadcast>(`/broadcasts/${id}`);
 
+type ComparisonRow = {
+  name: string;
+  broadcastCount: number;
+  averageOrders: number;
+  averageSales: number;
+};
+
+export type HostComparison = ComparisonRow & {
+  selfHosted: boolean;
+  recordedCount: number;
+  averageVisitors: number | null;
+};
+
+export type ProductComparison = ComparisonRow & {
+  productId: number;
+  averageQuantity: number;
+};
+
+export const fetchBroadcastComparison = () =>
+  get<{ hosts: HostComparison[]; products: ProductComparison[] }>(
+    "/broadcasts/comparison",
+  );
+
 export type ReportEntry = { offsetMs: number } & (
   | { type: "STARTED" | "ENTERED" | "CHAT_BLOCKED" | "ENDED" }
   | { type: "PRODUCT_CHANGED"; productName: string | null }
