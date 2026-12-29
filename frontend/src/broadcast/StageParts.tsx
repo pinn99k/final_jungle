@@ -148,8 +148,7 @@ export function StagePanel({
   title: string;
   count?: string;
   note?: string;
-  /** 방송을 늘어놓을 때 화면 읽기 프로그램에 알릴 이름. 없으면 목록이 아니다. */
-  label?: string;
+  label: string;
   children?: ReactNode;
 }) {
   return (
@@ -170,16 +169,12 @@ export function StagePanel({
             지난 방송
           </Soon>
         </div>
-        {label ? (
-          <ul
-            aria-label={label}
-            className="stage-list -mx-4 flex snap-x snap-proximity scroll-px-4 gap-2 overflow-x-auto overscroll-x-contain px-4 lg:mx-0 lg:min-h-0 lg:flex-1 lg:snap-y lg:flex-col lg:gap-1 lg:overflow-x-hidden lg:overflow-y-auto lg:px-0"
-          >
-            {children}
-          </ul>
-        ) : (
-          children
-        )}
+        <ul
+          aria-label={label}
+          className="stage-list -mx-4 flex snap-x snap-proximity scroll-px-4 gap-2 overflow-x-auto overscroll-x-contain px-4 lg:mx-0 lg:min-h-0 lg:flex-1 lg:snap-y lg:flex-col lg:gap-1 lg:overflow-x-hidden lg:overflow-y-auto lg:px-0"
+        >
+          {children}
+        </ul>
       </div>
     </div>
   );

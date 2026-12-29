@@ -4,12 +4,16 @@
 }
 /* 완전히 불투명하면 크롬이 뒤를 그리지 않아, 방송으로 들어가는 전환 중에 영상이 먼저 치워지면 하얗게 빈다. */
 .stage-screen video[data-state="playing"],
-.stage-demos video {
+.stage-tall {
   opacity: 0.999;
   transition: none;
 }
 .stage-screen :is(video, canvas) {
   object-fit: cover;
+}
+/* 녹화본의 양옆 끝에 있는 검은 줄을 자리 밖으로 민다. */
+.stage-tall {
+  scale: 1.02;
 }
 /* 사진이라는 안내는 방송 순번 아래에 둔다. */
 .stage-screen .salgu-poster > span {
@@ -29,8 +33,7 @@
 .stage-arrows {
   top: calc((100% - 5rem) * 0.38);
 }
-.stage-list,
-.stage-demos {
+.stage-list {
   scrollbar-width: none;
 }
 /* 넓은 화면에서는 왼쪽 판에 제목, 오른쪽 정사각형에 사진을 둔다. */
@@ -55,6 +58,18 @@
   .stage-screen :is(video, canvas) {
     object-fit: contain;
     object-position: 82%;
+  }
+  /* 녹화본은 세로로 길고 작다. 제목 판을 좁혀 영상을 키우고, 사람과 상품이 있는 가운데를 보인다. */
+  .stage-screen .stage-tall {
+    object-fit: cover;
+    object-position: 50% 55%;
+  }
+  .stage-side:has(.stage-tall) {
+    left: 37.5%;
+  }
+  .stage-media:has(.stage-tall) ~ .stage-caption {
+    max-width: 37.5%;
+    padding-right: 0.75rem;
   }
   .stage-screen .salgu-poster > span {
     top: auto;
