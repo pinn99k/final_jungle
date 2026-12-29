@@ -1,5 +1,5 @@
 import { type ComponentProps, type ReactNode, useId, useRef } from "react";
-import { Button } from "../ui/parts";
+import { Button } from "./parts";
 
 type Tone = ComponentProps<typeof Button>["tone"];
 

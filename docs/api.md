@@ -29,6 +29,7 @@
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면, 방송 진행 화면, 방송 리포트 |
 | `GET /api/broadcasts/{id}/scenes/{productId}`, 뒤에 `/playlist.m3u8`을 붙인 주소 | 백엔드 | 4장 | 방송 화면의 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/report` | 백엔드 | 4장 | 방송 리포트 |
+| `GET`, `POST /api/broadcasts/{id}/review` | 백엔드 | 4장 | 방송 리포트의 평가 |
 | `GET /api/broadcasts/{id}/live-metrics` | 백엔드 | 4장 | 방송 진행 |
 | `GET /api/broadcasts/comparison` | 백엔드 | 4장 | 방송 성과 비교 |
 | `POST /api/broadcasts/{id}/entries` | 백엔드 | 4장 | 시청 시작·유지·퇴장 |
@@ -161,10 +162,24 @@
 
 ### GET /api/broadcasts/mine : 내가 맡은 방송 목록 (R-601, R-702) · 됨
 - 누가: 쇼호스트와 기업. 쇼호스트는 자기가 진행하는 방송, 기업은 자기가 만든 방송이 나온다
-- 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null}]`. 시작 전과 끝난 방송도 나온다
+- 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null, "stars": null}]`. 시작 전과 끝난 방송도 나온다
+- `stars`는 기업이 남긴 별점(R-907)이다. 평가가 없으면 `null`이다
 - `hostId`는 켜고 끄는 사람이다. 기업이 직접 하는 방송이면 그 기업의 번호다
 - 켜져 있는 것, 시작 전, 끝난 것 순서다. 시작 전은 최근에 만든 것이, 끝난 것은 최근에 켠 것이 앞에 온다
 - 실패: 401 로그인하지 않았을 때, 403 소비자나 운영자일 때
+
+### GET /api/broadcasts/{id}/review : 방송 뒤 평가 보기 (R-907) · 됨
+- 누가: 그 방송을 만든 기업과 진행한 쇼호스트. 운영자와 다른 기업은 보지 못한다(결정 #331)
+- 성공: 200 `{"canReview": false, "review": {"stars": 4, "message": "차분해서 좋았어요", "reviewedAt": "..."}}`. 평가가 없으면 `review`가 `null`이고, 한마디를 적지 않았으면 `message`가 `null`이다
+- `canReview`는 읽는 사람이 지금 평가를 남길 수 있는지다. 기업이 직접 진행한 방송이거나 이미 남겼거나 쇼호스트가 읽으면 `false`다
+- 실패: 401, 403 소비자나 운영자일 때, 404 없는 방송이나 남의 방송일 때, 409 `INVALID_STATE` 아직 끝나지 않은 방송일 때
+
+### POST /api/broadcasts/{id}/review : 방송 뒤 평가 남기기 (R-907) · 됨
+- 누가: 쇼호스트에게 맡긴 기업
+- 보내는 것: `{"stars": 4, "message": "차분해서 좋았어요"}`. `stars`는 1~5의 정수이고 꼭 있어야 한다. 한마디는 500자까지이고 비우거나 보내지 않아도 된다
+- 성공: 201 위 `GET`과 같은 답. 고치거나 지울 수 없다
+- 실패: 400 `VALIDATION_ERROR` 별점이 없거나 1~5의 정수가 아닐 때, 한마디가 너무 길 때, 401, 403 기업이 아닐 때, 404 없는 방송이나 남의 방송일 때, 409 `INVALID_STATE` 아직 끝나지 않았거나 직접 진행한 방송일 때, 409 `ALREADY_REVIEWED` 이미 남긴 것과 다른 평가를 보냈을 때
+- 두 번 눌렀을 때: 평가는 하나만 생기고 같은 답이 온다
 
 ### GET /api/broadcasts/comparison : 방송 성과 비교 (R-603, R-610, R-612) · 됨
 - 누가: 기업은 직접 진행하거나 맡긴 자사 방송, 쇼호스트는 본인이 진행한 방송. 전체 기간의 종료 방송만 센다. 요청 인자는 없다
