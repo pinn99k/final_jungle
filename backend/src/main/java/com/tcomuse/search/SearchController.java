@@ -23,8 +23,9 @@ class SearchController {
     }
 
     @GetMapping
-    ApiResponse<SearchResponse> search(@RequestParam("q") String sentence) {
-        return ApiResponse.ok(service.search(sentence));
+    ApiResponse<SearchResponse> search(
+            @RequestParam("q") String sentence, @RequestParam(required = false) String after) {
+        return ApiResponse.ok(service.search(sentence, Place.read(after)));
     }
 
     record Choice(@NotNull Long broadcastId) {}

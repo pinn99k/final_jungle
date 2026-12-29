@@ -56,8 +56,8 @@ export function Header({ browsing = false }: { browsing?: boolean }) {
 
   return (
     <header
-      // 휴대폰의 첫 화면에서는 이름 줄만 올라가고 찾는 칸은 위에 남는다.
-      className={`sticky z-20 border-b border-gray-200 bg-white dark:border-dark-line dark:bg-dark-bg ${isHome ? "-top-14 md:top-0" : "top-0"}`}
+      // 휴대폰의 첫 화면에서는 이름 줄만 올라가고 찾는 칸은 위에 남는다. 키보드로 이름 줄에 오면 다시 내려와 고른 것이 보인다.
+      className={`sticky z-20 border-b border-gray-200 bg-white dark:border-dark-line dark:bg-dark-bg ${isHome ? "-top-14 has-[:focus-visible:not(search_*)]:top-0 md:top-0" : "top-0"}`}
     >
       <div
         // 찾는 칸의 폭을 정하고 양옆을 똑같이 나눠, 로그인하거나 역할이 달라져도 칸이 가운데에서 움직이지 않는다.

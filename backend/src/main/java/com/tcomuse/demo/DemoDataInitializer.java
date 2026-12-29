@@ -174,10 +174,10 @@ class DemoDataInitializer implements ApplicationRunner {
                                 """
                                 INSERT INTO products
                                     (company_id, name, image_url, price, material, care,
-                                     kind_id, color, tags, created_at)
+                                     kind_id, colors, tags, created_at)
                                 VALUES (:company, :name, :imageUrl, :price, :material, '드라이클리닝',
                                         (SELECT id FROM product_kinds WHERE domain = '의류' AND name = :kind),
-                                        :color, :tags, now())
+                                        array_remove(ARRAY[:color]::text[], NULL), :tags, now())
                                 RETURNING id
                                 """)
                         .param("company", company)
@@ -193,10 +193,11 @@ class DemoDataInitializer implements ApplicationRunner {
         long optionId =
                 jdbc.sql(
                                 """
-                                INSERT INTO product_options (product_id, stock)
-                                VALUES (:product, :stock) RETURNING id
+                                INSERT INTO product_options (product_id, color, stock)
+                                VALUES (:product, :color, :stock) RETURNING id
                                 """)
                         .param("product", id)
+                        .param("color", found.color())
                         .param("stock", stock)
                         .query(Long.class)
                         .single();

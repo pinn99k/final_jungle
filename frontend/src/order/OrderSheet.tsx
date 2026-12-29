@@ -1,7 +1,14 @@
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { BroadcastProduct } from "../api/broadcasts";
 import type { Order } from "../api/orders";
 import { useFromHere } from "../auth/useFromHere";
+import { OptionPicker } from "../products/OptionPicker";
+import {
+  findOption,
+  optionName,
+  pickedAtFirst,
+  unpicked,
+} from "../products/optionChoice";
 import { ProductFacts } from "../products/ProductFacts";
 import { koreanTime, won } from "../ui/format";
 import { Button, LinkButton } from "../ui/parts";
@@ -10,11 +17,16 @@ import type { Step } from "./useOrder";
 type Props = {
   step: Step;
   product: BroadcastProduct;
+  /** 고른 조합. 아직 고르지 않았으면 null. */
+  optionId: number | null;
+  /** 이미 보냈고, 주문됐는지 아직 모른다. */
+  asked: boolean;
   /** 파는 기업. */
   seller: string;
   /** '구매'를 누를 때 본 가격. 보낸 뒤에는 보낸 가격이다. */
   seenPrice: number;
   ordered: Order | undefined;
+  onChoose: (optionId: number | null) => void;
   onConfirm: () => void;
   /** 로그인하러 떠난다. */
   onLeave: () => void;
@@ -24,6 +36,7 @@ type Props = {
 
 const TITLE: Record<Step, string> = {
   checking: "이 상품을 주문할까요?",
+  choose: "어떤 것으로 주문할까요?",
   ask: "이 상품을 주문할까요?",
   login: "로그인하면 주문할 수 있어요",
   notBuyer: "소비자 계정으로만 살 수 있어요",
@@ -32,10 +45,21 @@ const TITLE: Record<Step, string> = {
   sending: "주문하는 중이에요",
   unknown: "주문됐는지 확인하지 못했어요",
   soldOut: "품절됐어요",
+  optionSoldOut: "고른 것이 품절됐어요",
   closed: "이 방송에서는 이제 살 수 없어요",
   unavailable: "지금은 살 수 없어요",
   done: "주문했어요",
 };
+
+/** 보내기 전이면 색과 크기를 바꿀 수 있는 단계. */
+const CHOOSING: Step[] = [
+  "checking",
+  "login",
+  "choose",
+  "ask",
+  "priceChanged",
+  "optionSoldOut",
+];
 
 const DOUBLE_PRESS_MS = 500;
 
@@ -46,9 +70,12 @@ const DOUBLE_PRESS_MS = 500;
 export function OrderSheet({
   step,
   product,
+  optionId,
+  asked,
   seller,
   seenPrice,
   ordered,
+  onChoose,
   onConfirm,
   onLeave,
   onReload,
@@ -57,6 +84,15 @@ export function OrderSheet({
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const changedAt = useRef(0);
+  const before = useRef({ step, price: 0 });
+  const option = product.options.find(({ id }) => id === optionId);
+  // 다 고른 뒤에는 살 것을 그대로 보인다. 따로 기억하면 화면에 고른 것과 다른 것을 살 수 있다.
+  const [halfPicked, setHalfPicked] = useState(() =>
+    pickedAtFirst(product.options),
+  );
+  const picked = option ?? halfPicked;
+  const choosing =
+    CHOOSING.includes(step) && !asked && product.options.length > 1;
   const fromHere = useFromHere();
 
   useLayoutEffect(() => {
@@ -71,14 +107,21 @@ export function OrderSheet({
     if (performance.now() - changedAt.current > DOUBLE_PRESS_MS) act();
   };
   const sending = step === "sending";
-  const asked = sending || step === "unknown";
   const price = ordered?.totalAmount ?? (asked ? seenPrice : product.price);
 
   // 다 그려진 뒤에 재면 그 사이에 누른 것이 지나간다. 그래서 화면에 나타나기 전에 잰다.
   useLayoutEffect(() => {
-    changedAt.current = performance.now();
-    // 바뀐 것을 읽어 주고, 누르던 Enter가 새 버튼에 이어지지 않게 한다.
-    title.current?.focus();
+    // 색과 크기를 다 골라서 켜진 버튼은 바로 눌리게 둔다. 손님이 보고 고른 것이라 잘못 이어 누른 것이 아니다.
+    const last = before.current;
+    const justPicked =
+      ["choose", "optionSoldOut"].includes(last.step) && last.price === price;
+    if (!justPicked) changedAt.current = performance.now();
+    before.current = { step, price };
+    // 바뀐 것을 읽어 주고, 누르던 Enter가 새 버튼에 이어지지 않게 한다. 색과 크기를 고르는 중이면 이어서 고르게 둔다.
+    // 고른 것이 그사이 팔려 막힌 칸에서는 키보드로 옮겨 갈 수 없다.
+    const at = document.activeElement;
+    if (!(at instanceof HTMLInputElement) || at.disabled)
+      title.current?.focus();
   }, [step, price]);
 
   return (
@@ -124,13 +167,31 @@ export function OrderSheet({
             <div className="min-w-0">
               <p className="text-body-14 text-dark-muted">{seller}</p>
               <p className="mt-1 text-title-16 wrap-anywhere">{product.name}</p>
+              {!choosing && option && (
+                <p className="text-body-14 text-dark-muted">
+                  {optionName(option)}
+                </p>
+              )}
               <b className="mt-1 block text-heading-20 font-extrabold tabular-nums">
                 {won(price)}
               </b>
             </div>
+            {choosing && (
+              <div className="grid gap-4 max-md:col-span-2">
+                <OptionPicker
+                  options={product.options}
+                  picked={picked}
+                  onPick={(next) => {
+                    setHalfPicked(next);
+                    onChoose(findOption(product.options, next)?.id ?? null);
+                  }}
+                />
+              </div>
+            )}
             <ProductFacts
               product={product}
-              className="content-start gap-x-3 gap-y-2 text-body-14 max-md:col-span-2"
+              // 고르는 칸이 오른쪽을 채우면 사진 아래의 좁은 자리로 밀린다.
+              className={`content-start gap-x-3 gap-y-2 text-body-14 ${product.options.length > 1 ? "col-span-2" : "max-md:col-span-2"}`}
             />
           </div>
         </section>
@@ -140,7 +201,9 @@ export function OrderSheet({
           aria-live="polite"
           className="min-h-14 border-t border-dark-line px-6 pt-3 text-body-14 break-keep text-dark-muted"
         >
-          {guide(step, product, seenPrice, ordered)}
+          {step === "choose"
+            ? `${unpicked(product.options, picked)} 고르면 주문할 수 있어요.`
+            : guide(step, product, seenPrice, ordered)}
         </p>
         <div className="mt-3 flex gap-2 px-6">
           <Button
@@ -223,7 +286,9 @@ function Main({
   }[step as string];
   return (
     <Button
-      disabled={step === "sending" || step === "checking"}
+      disabled={["sending", "checking", "choose", "optionSoldOut"].includes(
+        step,
+      )}
       onClick={onConfirm}
       className={MAIN}
     >
@@ -258,6 +323,8 @@ function guide(
       return "인터넷이 끊겼거나 답이 늦어요. 다시 눌러도 주문은 한 번만 돼요.";
     case "soldOut":
       return "주문하지 않았어요. 이 방송의 다른 상품을 둘러보세요.";
+    case "optionSoldOut":
+      return "주문하지 않았어요. 다른 것을 골라 주세요.";
     case "closed":
       return "주문하지 않았어요. 방송이 끝나고 5분까지만 주문을 받아요.";
     case "unavailable":

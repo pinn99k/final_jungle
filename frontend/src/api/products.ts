@@ -41,11 +41,24 @@ export type ProductKind = {
 
 export const fetchProductKinds = () => get<ProductKind[]>("/products/kinds");
 
-/** 상품 상세. 소재, 관리 방법, 사이즈표는 기업이 적지 않았으면 null. */
+/** 기업이 적은 정보 하나. label은 '무게', value는 '1,200g'처럼 그대로 보일 말이다. */
+export type Fact = { label: string; value: string };
+
+/** 상품 상세. */
 export type ProductDetail = Omit<ProductSummary, "broadcastId"> & {
-  material: string | null;
-  care: string | null;
-  sizeGuide: string | null;
+  /** 대표 사진(imageUrl) 다음에 보일 순서대로다. */
+  extraImageUrls: string[];
+  /**
+   * 이름 곁에 보일 원산지. 원산지를 알려야 하는 먹거리가 아니면 null이다. label은 원산지를 적은 칸의 이름이고,
+   * 원재료마다 달라 그 칸이 어디인지만 알리면 value가 null이다.
+   */
+  origin: { label: string; value: string | null } | null;
+  /** 기업이 적은 설명. 적지 않았으면 null. */
+  description: string | null;
+  /** 파는 색과 크기, 소재처럼 손님이 고르기 전에 찾는 것. 적지 않은 것은 빠진다. */
+  features: Fact[];
+  /** 그 밖에 법으로 알려야 하는 것. */
+  notices: Fact[];
   /** 이 상품이 나오는 방송 중인 방송. */
   broadcasts: { id: number; title: string; hostNickname: string }[];
 };
@@ -67,33 +80,83 @@ export const fetchMyProducts = () => get<MyProduct[]>("/products/mine");
 export type NewProduct = {
   name: string;
   price: number;
-  stock: number;
-  material: string;
-  care: string;
-  sizeGuide: string;
+  /** 나누지 않고 팔면 하나고, 그때 color와 size는 null이다. */
+  options: ProductOption[];
+  description: string;
   /** 목록에 없으면 null. */
   kindId: number | null;
-  color: string | null;
   tags: string[];
+  /** 종류마다 묻는 것(ProductForm)에 적은 답. 이름은 질문의 key다. */
+  details: Record<string, string | { value: number; unit: string }>;
 };
+
+/** 재고를 따로 두고 파는 조합 하나. */
+export type ProductOption = {
+  color: string | null;
+  size: string | null;
+  stock: number;
+};
+
+/** 손님이 고르는 조합 하나. */
+export type OptionOnSale = ProductOption & { id: number };
+
+/** 상품을 올릴 때 묻는 것 하나. */
+export type ProductQuestion = {
+  key: string;
+  label: string;
+  type: "TEXT" | "LONG_TEXT" | "NUMBER" | "CHOICE";
+  required: boolean;
+  /** CHOICE에서 고를 것. 아니면 비어 있다. */
+  options: string[];
+  /** NUMBER의 단위. 아니면 비어 있다. */
+  units: string[];
+  /** 적을 것이 없을 때 고르는 말. 고를 수 없으면 null. */
+  none: string | null;
+  hint: string | null;
+};
+
+/** 고른 종류에 더 묻는 것. */
+export type ProductForm = {
+  /** 묻는 것이 같은 종류를 묶은 이름. '겉옷' */
+  name: string;
+  /** 알려야 한다고 정한 법의 이름. */
+  basis: string;
+  /** 색으로 나눠 팔 수 있는 종류에만 있다. */
+  color: { label: string; required: boolean } | null;
+  /** 크기로 나눠 팔 수 있는 종류에서 눌러 고를 크기. 여기에 없는 크기도 적을 수 있다. */
+  sizes: string[] | null;
+  /** 비워도 되는 것. */
+  features: ProductQuestion[];
+  /** 법으로 알려야 하는 것. 하나라도 비면 서버가 받지 않는다. */
+  notices: ProductQuestion[];
+};
+
+/** kindId가 null이면 어느 상품에나 묻는 것이 온다. */
+export const fetchProductForm = (kindId: number | null) =>
+  get<ProductForm>(`/products/form${kindId ? `?kindId=${kindId}` : ""}`);
 
 /** 상품을 올릴 때 고르는 목록. */
 export type ProductChoices = {
-  kinds: { id: number; domain: string; name: string }[];
+  /** words는 그 종류를 부르는 다른 말. '과일'에 "딸기"가 있다. */
+  kinds: { id: number; domain: string; name: string; words: string[] }[];
   colors: string[];
 };
 
 export const fetchProductChoices = () =>
   get<ProductChoices>("/products/choices");
 
-/** 태그를 추천받으려고 보내는, 지금까지 적은 것. */
-export type ProductText = Pick<
-  NewProduct,
-  "name" | "material" | "sizeGuide" | "kindId" | "tags"
->;
+/** 고른 종류의 상품에 많이 다는 태그. 많이 다는 것부터 열 개까지다. */
+export const fetchPopularTags = (kindId: number) =>
+  get<string[]>(`/products/popular-tags?kindId=${kindId}`);
 
-/** evidence는 상품 글에서 근거가 된 부분. 근거 없이 짐작한 것이면 null이다. */
-export type TagSuggestion = { tag: string; evidence: string | null };
+/** 글에서 태그를 찾으려고 보내는, 지금까지 적은 것. */
+export type ProductText = Pick<NewProduct, "name" | "kindId" | "tags"> & {
+  material: string;
+  sizeGuide: string;
+};
+
+/** evidence는 상품 글에서 근거가 된 부분. */
+export type TagSuggestion = { tag: string; evidence: string };
 
 export type TagSuggestions = {
   tags: TagSuggestion[];
@@ -105,13 +168,19 @@ export type TagSuggestions = {
 export const suggestTags = (product: ProductText) =>
   post<TagSuggestions>("/products/tag-suggestions", product);
 
-/** image는 1MB가 넘지 않는 JPEG이다. */
-export function addProduct(product: NewProduct, image: Blob) {
+/** images는 한 장이 1MB를 넘지 않는 JPEG이고, 첫 장이 대표 사진이다. 같은 requestId로 다시 보내면 새로 만들지 않고 처음의 답이 온다. */
+export function addProduct(
+  requestId: string,
+  product: NewProduct,
+  images: Blob[],
+) {
   const parts = new FormData();
   parts.append(
     "product",
     new Blob([JSON.stringify(product)], { type: "application/json" }),
   );
-  parts.append("image", image, "photo.jpg");
-  return postFiles<MyProduct>("/products", parts);
+  images.forEach((image) => parts.append("images", image, "photo.jpg"));
+  return postFiles<MyProduct>("/products", parts, {
+    "Idempotency-Key": requestId,
+  });
 }

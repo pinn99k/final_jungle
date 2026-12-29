@@ -2,19 +2,24 @@ import {
   infiniteQueryOptions,
   QueryClient,
   queryOptions,
+  skipToken,
 } from "@tanstack/react-query";
 import {
   fetchBroadcast,
+  fetchBroadcastComparison,
   fetchBroadcastReport,
   fetchHosts,
   fetchLiveBroadcasts,
+  fetchLiveMetrics,
   fetchMyBroadcasts,
 } from "./broadcasts";
 import type { ApiError } from "./client";
 import {
   fetchMyProducts,
+  fetchPopularTags,
   fetchProduct,
   fetchProductChoices,
+  fetchProductForm,
   fetchProductKinds,
   fetchProducts,
   type ProductFilter,
@@ -50,6 +55,29 @@ export const broadcastQuery = (id: number) =>
     queryFn: () => fetchBroadcast(id),
   });
 
+/** 권한을 잃거나 방송이 끝나면 이전 실적을 숨기고 조회도 멈춘다. */
+export const metricsUnavailable = (error: ApiError | null) =>
+  error !== null &&
+  ["UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "INVALID_STATE"].includes(
+    error.code,
+  );
+
+export const liveMetricsQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["liveMetrics", id],
+    queryFn: () => fetchLiveMetrics(id),
+    gcTime: 0,
+    // 요청 자체가 늦어져도 5초가 지난 수치는 이전 값이라고 알린다.
+    staleTime: 5000,
+    retry: false,
+    refetchInterval: ({ state }) =>
+      metricsUnavailable(state.error) ? false : 3000,
+    refetchOnWindowFocus: ({ state }) =>
+      metricsUnavailable(state.error) ? false : "always",
+    refetchOnReconnect: ({ state }) =>
+      metricsUnavailable(state.error) ? false : "always",
+  });
+
 export const likesQuery = (broadcastId: number) =>
   queryOptions({
     queryKey: ["likes", broadcastId],
@@ -59,6 +87,12 @@ export const likesQuery = (broadcastId: number) =>
       return { ...(await fetchLikes(broadcastId)), askedAt };
     },
   });
+
+export const broadcastComparisonQuery = queryOptions({
+  queryKey: ["broadcastComparison"],
+  queryFn: fetchBroadcastComparison,
+  gcTime: 0,
+});
 
 export const broadcastReportQuery = (id: number) =>
   queryOptions({
@@ -93,10 +127,27 @@ export const productChoicesQuery = queryOptions({
   queryFn: fetchProductChoices,
 });
 
-export const searchQuery = (sentence: string) =>
+export const productFormQuery = (kindId: number | null) =>
   queryOptions({
+    queryKey: ["productForm", kindId],
+    queryFn: () => fetchProductForm(kindId),
+  });
+
+export const popularTagsQuery = (kindId: number | null) =>
+  queryOptions({
+    queryKey: ["popularTags", kindId],
+    queryFn: kindId === null ? skipToken : () => fetchPopularTags(kindId),
+  });
+
+export const searchQuery = (sentence: string) =>
+  infiniteQueryOptions({
     queryKey: ["search", sentence],
-    queryFn: () => searchBySentence(sentence),
+    queryFn: async ({ pageParam }) => ({
+      ...(await searchBySentence(sentence, pageParam)),
+      foundAt: Date.now(),
+    }),
+    initialPageParam: null as string | null,
+    getNextPageParam: ({ next }) => next,
     // 방송을 보고 돌아왔을 때 보던 결과가 바뀌지 않게 한다. 끝난 방송은 화면이 따로 내린다.
     staleTime: 60_000,
   });

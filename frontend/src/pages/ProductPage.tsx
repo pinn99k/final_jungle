@@ -1,11 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
+import { type ReactNode, useId } from "react";
+import { Link } from "react-router";
 import type { ProductDetail } from "../api/products";
 import { productQuery } from "../api/queries";
-import { ProductFacts } from "../products/ProductFacts";
+import { FactTable } from "../products/FactTable";
+import { ProductPhotos } from "../products/ProductPhotos";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
 import { CartIcon } from "../ui/icons";
-import { LinkButton, Missing, Notice } from "../ui/parts";
+import { FOCUS, LinkButton, Missing, Notice } from "../ui/parts";
 import { Soon } from "../ui/Soon";
 
 const CHECK_MS = 10_000;
@@ -33,25 +36,19 @@ export function ProductPage({ id }: { id: number }) {
     if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
     return <Notice>불러오는 중</Notice>;
   }
-  const { name, imageUrl, price, companyNickname, soldOut, broadcasts } =
-    product;
+  const { name, imageUrl, extraImageUrls, price, origin, broadcasts } = product;
   return (
-    <article className="grid gap-6 md:grid-cols-2 md:gap-10">
-      <img
-        src={imageUrl}
-        alt={name}
-        // 휴대폰에서는 사진이 화면 폭을 다 쓴다. 상품을 끝까지 볼 수 있는 곳은 여기뿐이라 자르지 않는다.
-        className="-mx-4 -mt-4 aspect-square w-[calc(100%+2rem)] max-w-none bg-gray-100 object-contain md:m-0 md:w-full md:rounded-xl"
-      />
-      <div className="min-w-0">
-        <p className="text-body-14 text-gray-500">{companyNickname}</p>
-        <h1 className="mt-1 text-heading-20 font-bold break-keep wrap-anywhere md:text-heading-24">
-          {name}
-        </h1>
+    // 넓은 화면에서는 왼쪽의 사진과 정보를 내려 읽는 동안 오른쪽의 가격과 구매가 남는다.
+    <article className="grid grid-cols-1 gap-y-6 md:grid-cols-2 md:grid-rows-[auto_1fr] md:gap-x-10">
+      <ProductPhotos name={name} urls={[imageUrl, ...extraImageUrls]} />
+      <div className="min-w-0 md:sticky md:top-22 md:col-start-2 md:row-span-2 md:row-start-1 md:self-start">
+        <p className="text-body-14 text-gray-500">{product.companyNickname}</p>
+        <h1 className={`mt-1 font-bold ${NAME}`}>{name}</h1>
+        {origin && <Origin {...origin} />}
         <p className="my-3 text-heading-28 font-extrabold tabular-nums">
           {won(price)}
         </p>
-        <Badges onAir={broadcasts.length > 0} soldOut={soldOut} />
+        <Badges onAir={broadcasts.length > 0} soldOut={product.soldOut} />
         {/* 방송을 거치지 않고 사는 자리. 구매 창(OrderSheet)은 방송 안에서만 열린다. */}
         <div className="mt-5 grid grid-cols-2 gap-2">
           <Soon feature="R-812" className="min-h-14">
@@ -63,9 +60,70 @@ export function ProductPage({ id }: { id: number }) {
           </Soon>
         </div>
         <Broadcasts broadcasts={broadcasts} outdated={error !== null} />
-        <Facts product={product} />
       </div>
+      <Details product={product} />
     </article>
+  );
+}
+
+/** 이름과 원산지의 글자. 원산지는 이름보다 작거나 색이 다르면 안 된다(원산지표시법 시행규칙 별표 3). */
+const NAME = "text-heading-20 break-keep wrap-anywhere md:text-heading-24";
+const ORIGIN_ID = "origin";
+
+function Origin({ label, value }: NonNullable<ProductDetail["origin"]>) {
+  if (value) return <p className={`mt-1 ${NAME}`}>원산지 {value}</p>;
+  return (
+    <Link
+      to={`#${ORIGIN_ID}`}
+      // Link는 화면만 옮긴다. 초점도 옮겨야 화면 낭독기가 그 줄을 읽고, 탭이 거기서 이어진다.
+      onClick={() =>
+        document.getElementById(ORIGIN_ID)?.focus({ preventScroll: true })
+      }
+      className={`inline-flex min-h-11 items-center text-body-15 underline underline-offset-4 ${FOCUS}`}
+    >
+      원산지는 ‘{label}’에 있어요
+    </Link>
+  );
+}
+
+/** 기업이 적은 정보와 설명. 비어 있는 구역은 제목까지 뺀다. */
+function Details({ product }: { product: ProductDetail }) {
+  const { features, description, notices, origin } = product;
+  return (
+    <div className="mt-4 grid min-w-0 content-start gap-10 empty:hidden">
+      {features.length > 0 && (
+        <Section title="상품 정보">
+          <FactTable facts={features} />
+        </Section>
+      )}
+      {description && (
+        <Section title="상품 설명">
+          <p className="text-body-15 leading-relaxed break-keep wrap-anywhere whitespace-pre-line">
+            {description}
+          </p>
+        </Section>
+      )}
+      {notices.length > 0 && (
+        <Section title="필수 표기 정보">
+          <FactTable
+            facts={notices}
+            anchor={origin ? { label: origin.label, id: ORIGIN_ID } : undefined}
+          />
+        </Section>
+      )}
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id}>
+      <h2 id={id} className="mb-3 text-heading-20 font-bold">
+        {title}
+      </h2>
+      {children}
+    </section>
   );
 }
 
@@ -112,25 +170,6 @@ function Broadcasts({
           ))}
         </ul>
       )}
-    </section>
-  );
-}
-
-function Facts({ product }: { product: ProductDetail }) {
-  if (!product.material && !product.care && !product.sizeGuide) return null;
-
-  return (
-    <section
-      aria-labelledby="product-facts"
-      className="mt-8 border-t border-gray-200 pt-6"
-    >
-      <h2 id="product-facts" className="mb-3 text-title-16 font-bold">
-        상품 정보
-      </h2>
-      <ProductFacts
-        product={product}
-        className="gap-x-4 gap-y-3 text-body-15 leading-relaxed"
-      />
     </section>
   );
 }

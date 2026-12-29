@@ -188,6 +188,7 @@ export function BroadcastPage({ id }: { id: number }) {
         <OrderSheet
           {...order.sheet}
           seller={broadcast.companyNickname}
+          onChoose={order.choose}
           onConfirm={order.confirm}
           onLeave={order.keep}
           onReload={order.reload}

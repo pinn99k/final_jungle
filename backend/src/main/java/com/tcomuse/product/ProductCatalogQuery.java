@@ -1,6 +1,13 @@
 package com.tcomuse.product;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tcomuse.product.ProductDetailResponse.LiveBroadcast;
+import java.io.UncheckedIOException;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,17 +23,24 @@ class ProductCatalogQuery {
             long id,
             String name,
             String imageUrl,
+            List<String> extraImageUrls,
             int price,
             String companyNickname,
             boolean soldOut,
-            String material,
-            String care,
-            String sizeGuide) {}
+            Long kindId,
+            String description,
+            ProductDetails details) {}
+
+    private static final TypeReference<Map<String, JsonNode>> ANSWERS = new TypeReference<>() {};
 
     private final JdbcClient jdbc;
+    private final ObjectMapper json;
+    private final ProductForms forms;
 
-    ProductCatalogQuery(JdbcClient jdbc) {
+    ProductCatalogQuery(JdbcClient jdbc, ObjectMapper json, ProductForms forms) {
         this.jdbc = jdbc;
+        this.json = json;
+        this.forms = forms;
     }
 
     /**
@@ -121,28 +135,75 @@ class ProductCatalogQuery {
     Optional<ProductDetailResponse> find(long id) {
         return jdbc.sql(
                         """
-                        SELECT p.id, p.name, p.image_url, p.price, c.nickname AS company_nickname,
+                        SELECT p.id, p.name, p.image_url, p.extra_image_urls, p.price,
+                               c.nickname AS company_nickname,
                                NOT EXISTS (SELECT 1 FROM product_options o
                                            WHERE o.product_id = p.id AND o.stock > 0) AS sold_out,
-                               p.material, p.care, p.size_guide
+                               p.kind_id, p.description, p.material, p.care, p.size_guide,
+                               p.details
                         FROM products p JOIN members c ON c.id = p.company_id
                         WHERE p.id = :id
                         """)
                 .param("id", id)
-                .query(ProductRow.class)
+                .query(this::readRow)
                 .optional()
-                .map(row ->
-                        new ProductDetailResponse(
-                                row.id(),
-                                row.name(),
-                                row.imageUrl(),
-                                row.price(),
-                                row.companyNickname(),
-                                row.soldOut(),
-                                row.material(),
-                                row.care(),
-                                row.sizeGuide(),
-                                findLiveBroadcasts(id)));
+                .map(this::describe);
+    }
+
+    private ProductRow readRow(ResultSet row, int number) throws SQLException {
+        return new ProductRow(
+                row.getLong("id"),
+                row.getString("name"),
+                row.getString("image_url"),
+                List.of((String[]) row.getArray("extra_image_urls").getArray()),
+                row.getInt("price"),
+                row.getString("company_nickname"),
+                row.getBoolean("sold_out"),
+                row.getObject("kind_id", Long.class),
+                row.getString("description"),
+                new ProductDetails(
+                        row.getString("material"),
+                        row.getString("care"),
+                        row.getString("size_guide"),
+                        readAnswers(row.getString("details"))));
+    }
+
+    private Map<String, JsonNode> readAnswers(String details) {
+        try {
+            return json.readValue(details, ANSWERS);
+        } catch (JsonProcessingException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private ProductDetailResponse describe(ProductRow row) {
+        ProductFacts facts =
+                forms.read(row.kindId(), row.details().answers(), findOptions(row.id()));
+        return new ProductDetailResponse(
+                row.id(),
+                row.name(),
+                row.imageUrl(),
+                row.extraImageUrls(),
+                row.price(),
+                row.companyNickname(),
+                row.soldOut(),
+                facts.origin(),
+                row.description(),
+                facts.features(),
+                facts.notices(),
+                findLiveBroadcasts(row.id()));
+    }
+
+    /** 기업이 적은 순서대로. */
+    private List<ProductOption> findOptions(long productId) {
+        return jdbc.sql(
+                        """
+                        SELECT color, size, stock FROM product_options
+                        WHERE product_id = :product ORDER BY id
+                        """)
+                .param("product", productId)
+                .query(ProductOption.class)
+                .list();
     }
 
     /** 최근에 켠 방송이 앞에 온다. */

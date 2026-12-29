@@ -7,22 +7,17 @@ import {
   type TagSuggestion,
   type TagSuggestions as Suggestions,
 } from "../api/products";
-import { GuessBadge } from "../ui/Badges";
 import { FieldError } from "../ui/Field";
 import { Button } from "../ui/parts";
-import { splitTags } from "./tags";
 
-/**
- * 상품을 올리는 폼 안에 두면, 지금까지 적은 글로 태그를 권한다. 누른 것만 태그 칸에 들어간다. 추천이 늦거나 실패해도
- * 올리기를 막지 않는다.
- */
+/** 상품을 올리는 폼 안에 두면, 지금까지 적은 글에서 태그를 찾아 준다. 누른 것만 달린다. 늦거나 실패해도 올리기를 막지 않는다. */
 export function TagSuggestions({
-  tagText,
-  onTagText,
+  tags,
+  onTags,
 }: {
-  /** 태그 칸에 적힌 글 */
-  tagText: string;
-  onTagText: (tagText: string) => void;
+  /** 이미 단 태그 */
+  tags: string[];
+  onTags: (tags: string[]) => void;
 }) {
   const [noName, setNoName] = useState(false);
   const ask = useMutation<Suggestions, ApiError, ProductText>({
@@ -30,7 +25,6 @@ export function TagSuggestions({
     // 기본값은 인터넷이 끊기면 실패를 알리지 않고 이어질 때까지 기다린다.
     networkMode: "always",
   });
-  const tags = splitTags(tagText);
 
   const press = (event: MouseEvent<HTMLButtonElement>) => {
     const product = { ...read(event.currentTarget.form!), tags };
@@ -46,7 +40,7 @@ export function TagSuggestions({
         disabled={ask.isPending}
         onClick={press}
       >
-        {ask.isPending ? "태그 고르는 중" : "태그 추천받기"}
+        {ask.isPending ? "태그 찾는 중" : "적은 글에서 태그 찾기"}
       </Button>
       {noName && <FieldError>상품 이름을 먼저 적어 주세요.</FieldError>}
       {ask.isError && !noName && (
@@ -54,7 +48,7 @@ export function TagSuggestions({
           {/* 적은 글이 잘못됐으면 다시 눌러도, 그대로 올려도 안 된다. */}
           {ask.error.code === "VALIDATION_ERROR"
             ? ask.error.message
-            : "태그를 추천받지 못했어요. 다시 누르거나 그대로 올려도 돼요."}
+            : "태그를 찾지 못했어요. 다시 누르거나 그대로 올려도 돼요."}
         </FieldError>
       )}
       <div role="status" className="grid gap-4 empty:hidden">
@@ -66,7 +60,7 @@ export function TagSuggestions({
         )}
         {ask.data?.tags.length === 0 && (
           <p className="text-body-14 text-gray-500">
-            권할 태그를 찾지 못했어요. 소재를 적으면 더 잘 찾아요.
+            적은 글에는 태그로 쓸 말이 더 없어요.
           </p>
         )}
         {ask.data && ask.data.tags.length > 0 && (
@@ -80,9 +74,7 @@ export function TagSuggestions({
                   key={tag}
                   {...suggestion}
                   added={added}
-                  onPress={() =>
-                    onTagText((added ? others : [...tags, tag]).join(", "))
-                  }
+                  onPress={() => onTags(added ? others : [...tags, tag])}
                 />
               );
             })}
@@ -102,14 +94,9 @@ function Suggested({
   return (
     <li className="flex items-center justify-between gap-3 p-4">
       <div>
-        <p className="flex flex-wrap items-center gap-2 text-body-15 font-bold">
-          {tag}
-          {evidence === null && <GuessBadge />}
-        </p>
+        <p className="text-body-15 font-bold">{tag}</p>
         <p className="mt-1 line-clamp-2 text-body-14 wrap-anywhere text-gray-500">
-          {evidence === null
-            ? "글에는 없지만 이렇게 찾는 손님이 있을 것 같아요."
-            : `적은 글: “${evidence}”`}
+          적은 글: “{evidence}”
         </p>
       </div>
       <Button

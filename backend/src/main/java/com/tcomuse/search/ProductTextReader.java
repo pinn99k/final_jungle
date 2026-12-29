@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -29,17 +30,13 @@ public class ProductTextReader {
     }
 
     /**
-     * @param written 태그와, 그 태그가 적혀 있던 부분. 글에 나온 순서다
-     * @param denied "겨울용 아님"처럼 아니라고 적은 태그
-     */
-    public record Tags(Map<String, String> written, Set<String> denied) {}
-
-    /**
+     * 글에 적힌 태그와, 그 태그가 적혀 있던 부분. 글에 나온 순서다. "겨울용 아님"처럼 아니라고 적은 태그는 뺀다.
+     *
      * @param texts 이름, 소재처럼 칸마다 적은 글. 앞에 있는 글의 태그가 먼저 나온다
      */
-    public Tags tagsIn(Collection<String> texts, Long kindId) {
-        List<Word> all = vocabulary.all();
-        Map<String, List<Word>> words = all.stream().collect(Collectors.groupingBy(Word::word));
+    public Map<String, String> tagsIn(Collection<String> texts, Long kindId) {
+        Map<String, List<Word>> words =
+                wordsFor(domainOf(kindId)).collect(Collectors.groupingBy(Word::word));
         Function<Set<String>, List<Word>> dictionary =
                 asked ->
                         asked.stream()
@@ -56,8 +53,7 @@ public class ProductTextReader {
             }
         }
         found.keySet().removeAll(denied);
-        found.keySet().retainAll(tagsFor(domainOf(kindId), all));
-        return new Tags(found, denied);
+        return found;
     }
 
     /** "방수되지 않아요"의 '방수되지'처럼 모르는 글자가 붙은 말도 읽는다. 추천하지 않을 것이라 넉넉히 잡아도 된다. */
@@ -79,13 +75,21 @@ public class ProductTextReader {
         return tags;
     }
 
-    /** '저칼로리'는 식품에만 단다. 종류를 아직 고르지 않았으면 분야를 가리는 태그는 권하지 않는다. */
-    private static Set<String> tagsFor(String domain, List<Word> words) {
-        return words.stream()
-                .filter(word -> word.meaning() == Meaning.TAG)
-                .filter(word -> word.domain() == null || word.domain().equals(domain))
-                .map(Word::value)
-                .collect(Collectors.toSet());
+    /**
+     * 이 분야의 상품 글을 읽을 사전. '저칼로리'는 식품에만 단다. 종류를 아직 고르지 않았으면 분야를 가리는 태그는 권하지 않는다.
+     *
+     * <p>고른 태그에서는 분야를 지운다. "세탁기에 돌려도 되는 이불"의 세탁기를 찾는 종류로 보고 이불의 태그를 버리지 않게 한다.
+     */
+    private Stream<Word> wordsFor(String domain) {
+        return vocabulary.all().stream()
+                .filter(word ->
+                        word.meaning() == Meaning.KIND
+                                || word.domain() == null
+                                || word.domain().equals(domain))
+                .map(word ->
+                        word.meaning() == Meaning.KIND
+                                ? word
+                                : new Word(word.word(), word.meaning(), null, word.value(), null));
     }
 
     /** 이름을 읽었더니 고른 종류가 아닌 다른 종류이면 그 종류의 이름. 뜻이 여럿이라 하나로 좁히지 못하면 비운다. */

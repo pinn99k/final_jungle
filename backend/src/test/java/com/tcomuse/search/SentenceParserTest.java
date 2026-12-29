@@ -46,6 +46,44 @@ class SentenceParserTest {
     }
 
     @ParameterizedTest(name = "{0}")
+    @DisplayName("T-213-7 쓰임새로 풀어 쓴 말을 그 종류로 알아듣는다")
+    @CsvSource({
+        "잠잘 때 입는 옷, 잠옷",
+        "수영할 때 입는 옷, 수영복",
+        "운동할 때 입는 바지, 트레이닝복",
+        "신생아가 입는 옷, 아기옷",
+        "강아지가 입는 옷, 반려동물옷",
+        "등산할 때 신는 신발, 등산화",
+        "운동할 때 신는 신발, 운동화",
+        "비 올 때 신는 신발, 장화",
+        "집에서 신는 신발, 슬리퍼",
+        "비 올 때 쓰는 거, 우산",
+        "목에 두르는 거, 목도리",
+        "햇빛 막아주는 크림, 선크림",
+        "설거지할 때 쓰는 세제, 주방세제",
+        "빨래할 때 쓰는 세제, 세탁세제",
+        "반찬 담는 통, 밀폐용기",
+        "커피 내리는 기계, 커피머신",
+        "빵 굽는 기계, 토스터",
+        "밥 짓는 기계, 밥솥",
+        "빨래 말리는 기계, 건조기",
+        "머리 말리는 기계, 드라이기",
+        "수염 깎는 기계, 면도기",
+        "몸무게 재는 거, 체중계",
+        "혈압 재는 기계, 혈압계",
+        "열 재는 거, 체온계",
+        "캠핑할 때 앉는 의자, 캠핑의자",
+        "벽에 거는 시계, 인테리어시계",
+        "모기 잡는 기계, 모기퇴치기"
+    })
+    void understandsDescription(String sentence, String kind) {
+        Understood read = read(sentence);
+
+        assertThat(names(read.kinds())).containsExactly(kind);
+        assertThat(read.unknown()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
     @DisplayName("T-65 다른 말의 일부를 그 상품으로 알아듣지 않는다")
     @CsvSource({"니트릴장갑, 고무장갑", "구두약, 구두약", "블랙박스, 블랙박스", "휴지, 휴지", "만두, 만두", "가방끈, ''", "컵홀더, ''"})
     void doesNotCutWords(String sentence, String kind) {
@@ -59,14 +97,16 @@ class SentenceParserTest {
     @ParameterizedTest(name = "{0}")
     @DisplayName("T-65 띄어 쓴 다음 낱말을 가운데서 끊지 않고, 띄어 쓴 한 낱말은 이어 읽는다")
     @CsvSource({
-        "라운드 티셔츠, 티셔츠, '', '', 라운드",
-        "검은 라운드 티셔츠, 티셔츠, '', '', 라운드",
+        "라운드 티셔츠, 티셔츠, '', '', ''",
+        "검은 라운드 티셔츠, 티셔츠, '', '', ''",
         "롱 패딩, 패딩, 롱패딩, '', ''",
         "롱 패딩을, 패딩, 롱패딩, '', ''",
         "롱 패딩인데요, 패딩, 롱패딩, '', ''",
         "'롱, 패딩', 패딩, '', '', 롱",
         "노트 북 가방, 가방, '', 노트북, ''",
-        "노트 북가방, 가방, '', 노트북, ''"
+        "노트 북가방, 가방, '', 노트북, ''",
+        "신발 장식, 구두|등산화|부츠|샌들|슬리퍼|운동화|장화|골프화, '', '', 장식",
+        "신발 장에, 수납장, 신발장, '', ''"
     })
     void keepsNextToken(String sentence, String kind, String narrow, String front, String unknown) {
         Understood read = read(sentence);
@@ -75,6 +115,45 @@ class SentenceParserTest {
         assertThat(read.narrow()).isEqualTo(split(narrow));
         assertThat(fronts(read)).isEqualTo(split(front));
         assertThat(read.unknown()).isEqualTo(split(unknown));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-65 다른 종류 앞의 재료와 모양은 찾는 것을 좁히지 않는다")
+    @CsvSource({
+        "좋은 원단 커튼, 커튼, 원단",
+        "거즈 이불, 이불, 거즈",
+        "튜브 크림, 크림, 튜브",
+        "유튜브 조명, 조명, ''",
+        "린넨 원단, 원단, 린넨",
+        "거즈, 구급용품, ''"
+    })
+    void readsMaterialAsModifier(String sentence, String kind, String unknown) {
+        Understood read = read(sentence);
+
+        assertThat(names(read.kinds())).containsExactly(kind);
+        assertThat(read.fronts()).isEmpty();
+        assertThat(read.hints()).isEmpty();
+        assertThat(read.unknown()).isEqualTo(split(unknown));
+    }
+
+    @Test
+    @DisplayName("T-63 넓은 말은 새 종류까지 함께 가리킨다")
+    void readsWideWords() {
+        assertThat(names(read("신발").kinds())).contains("골프화");
+        assertThat(names(read("세제").kinds())).containsExactlyInAnyOrder("세탁세제", "주방세제", "청소세제");
+        assertThat(names(read("사무용품").kinds())).contains("노트", "볼펜", "사무용품");
+        assertThat(names(read("기타").kinds())).containsExactlyInAnyOrder("통기타", "일렉기타");
+        assertThat(names(read("영양제").kinds())).contains("비타민", "콜라겐");
+        assertThat(names(read("킥보드 보호장구").kinds())).containsExactly("보호대");
+        assertThat(read("수영모자").narrow()).containsExactly("수영모");
+    }
+
+    @Test
+    @DisplayName("T-64 없어야 하는 음식은 이름에 없다고 맞는 것으로 보지 않는다")
+    void doesNotPromiseAbsentFood() {
+        assertThat(read("밀가루 없는 빵").unknown()).containsExactly("밀가루");
+        assertThat(read("밀가루 없는 빵").ignored()).isEmpty();
+        assertThat(read("후드 없는 패딩").unknown()).isEmpty();
     }
 
     @Test
@@ -259,6 +338,42 @@ class SentenceParserTest {
         assertThat(alone.likelyKinds()).isEmpty();
         assertThat(names(moist.kinds())).containsExactlyInAnyOrder("쿠션", "파운데이션");
         assertThat(names(moist.likelyKinds())).containsExactly("파운데이션");
+    }
+
+    @Test
+    @DisplayName("T-296-3 띄어 쓴 낱말이 종류이면 태그로 이어 읽지 않는다")
+    void keepsKindInsideTag() {
+        Understood spaced = read("피아노 연습");
+        assertThat(names(spaced.kinds())).containsExactly("피아노");
+        assertThat(spaced.tags()).isEmpty();
+
+        assertThat(SentenceParser.parse("피아노연습", vocabulary::find, true).tags())
+                .containsExactly("피아노연습");
+        assertThat(read("커피 내리는 주전자").tags()).as("커피는 주전자를 꾸민다").isEmpty();
+        assertThat(read("빨대 달린 텀블러").tags()).containsExactly("빨대달린");
+    }
+
+    @Test
+    @DisplayName("T-296-3 띄어 쓴 앞 낱말의 끝과 뒤 낱말을 이어 다른 말로 읽지 않는다")
+    void doesNotCutAcrossSpace() {
+        Understood carnival = read("카니발 매트");
+        assertThat(carnival.kinds()).as("발매트가 아니다").isEmpty();
+        assertThat(carnival.tags()).containsExactly("카니발");
+        assertThat(names(read("겨울용롱 패딩").kinds())).containsExactly("패딩");
+    }
+
+    @Test
+    @DisplayName("T-296-2 다른 분야의 말로 잘려 잊은 조각은 붙어 있는 글자와 다시 이어 본다")
+    void joinsForgottenPieces() {
+        assertThat(read("무실리콘 샴푸").unknown()).containsExactly("무실리콘");
+    }
+
+    @Test
+    @DisplayName("T-296-2 다른 분야의 긴 말이 전부터 읽던 말을 가리지 않는다")
+    void keepsWordsInsideOtherDomain() {
+        assertThat(read("무선마이크 헤드셋").tags()).contains("무선");
+        assertThat(read("유기농 아닌 기저귀").not().tags()).as("빼 달라는 말은 분야를 안 가린다").contains("유기농");
+        assertThat(read("아이스팩").kinds()).as("한 글자 '팩'은 앞말이 아는 말일 때만 믿는다").isEmpty();
     }
 
     @Test
