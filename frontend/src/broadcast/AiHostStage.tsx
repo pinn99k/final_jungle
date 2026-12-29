@@ -97,7 +97,7 @@ export function AiHostStage({
   const silent = muted || blocked;
 
   return (
-    <div className="show-cover relative isolate flex w-full overflow-hidden bg-cream">
+    <div className="show-cover relative isolate flex w-full overflow-hidden bg-brand-50">
       <div className="relative min-w-0 flex-1">
         <Suspense
           fallback={
@@ -166,14 +166,14 @@ export function AiHostStage({
         >
           {line?.replyTo && (
             <p className="w-fit max-w-full truncate rounded-lg bg-white/95 px-3 py-1.5 text-caption-13 text-gray-900 @min-[40rem]:text-body-15">
-              <b className="mr-1.5 text-fruit-ink">{line.replyTo.nickname}</b>
+              <b className="mr-1.5 text-brand-600">{line.replyTo.nickname}</b>
               {line.replyTo.text}
             </p>
           )}
           {line && <Caption key={line.id} line={line} />}
           {noticed && (
             <p className="flex w-fit max-w-full items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-caption-13 text-gray-900 @min-[40rem]:text-body-15">
-              <b className="shrink-0 text-fruit-ink">{noticed.nickname}</b>
+              <b className="shrink-0 text-brand-600">{noticed.nickname}</b>
               <span className="truncate">{noticed.text}</span>
               <span className="shrink-0 font-bold">곧 답할게요</span>
             </p>

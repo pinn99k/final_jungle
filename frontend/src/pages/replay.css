@@ -1,36 +1,8 @@
 /* 세로 녹화본은 위아래를 자르지 않고 방송 제목 옆에 둔다. */
 .replay-stage {
   container-type: size;
-  background-color: var(--tint);
-  background-image:
-    radial-gradient(
-      ellipse at 88% 3%,
-      color-mix(in srgb, var(--bloom) 42%, transparent),
-      transparent 67%
-    ),
-    radial-gradient(
-      ellipse at 45% 124%,
-      color-mix(in srgb, var(--spark) 52%, transparent),
-      transparent 56%
-    ),
-    linear-gradient(115deg, var(--paper), transparent 75%);
-}
-.replay-stage::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background-image: radial-gradient(
-    circle,
-    var(--color-white) 13%,
-    transparent 17%
-  );
-  background-size: clamp(6px, 1.3cqw, 14px) clamp(6px, 1.3cqw, 14px);
-  mask-image: radial-gradient(
-    ellipse 35% 53% at 50% 0%,
-    var(--color-gray-900),
-    transparent
-  );
+  color: var(--color-gray-900);
+  background: var(--bloom);
 }
 .replay-error {
   max-width: 27rem;
@@ -49,8 +21,7 @@
   aspect-ratio: 17/30;
   flex: none;
   overflow: hidden;
-  background-color: var(--color-white);
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-white) 55%, transparent);
+  background-color: var(--color-gray-900);
 }
 .replay-copy {
   grid-template-rows: auto minmax(0, 1fr) auto auto;
@@ -81,18 +52,18 @@
   border: 0;
   border-radius: 4px;
   overflow: hidden;
-  background: var(--color-white);
-  accent-color: var(--label);
+  background: color-mix(in srgb, var(--color-gray-900) 20%, transparent);
+  accent-color: var(--color-gray-900);
 }
 .replay-counter progress::-webkit-progress-bar {
-  background: var(--color-white);
+  background: transparent;
 }
 .replay-counter progress::-webkit-progress-value {
-  background: var(--label);
+  background: var(--color-gray-900);
   border-radius: 4px;
 }
 .replay-counter progress::-moz-progress-bar {
-  background: var(--label);
+  background: var(--color-gray-900);
   border-radius: 4px;
 }
 .replay-host {

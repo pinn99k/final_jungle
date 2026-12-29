@@ -17,12 +17,12 @@ export function LiveCard({ broadcast }: { broadcast: LiveBroadcast }) {
       <span className="relative block aspect-video overflow-hidden rounded-xl bg-gray-100">
         <BroadcastThumbnail
           image={product?.imageUrl}
-          className="absolute inset-0 size-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-105 motion-safe:group-focus-visible:scale-105"
+          className="absolute inset-0 size-full"
         />
         <span className="absolute top-2 left-2">
           <Badges onAir />
         </span>
-        <span className="absolute right-2 bottom-2 grid size-6 place-items-center rounded-full bg-white/95 text-brand-600 group-hover:bg-brand-600 group-hover:text-white motion-safe:transition-colors">
+        <span className="absolute right-2 bottom-2 grid size-6 place-items-center rounded-full bg-white/95 text-brand-600 group-hover:bg-brand-500 group-hover:text-gray-900 motion-safe:transition-colors">
           <PlayIcon className="size-4" />
         </span>
       </span>

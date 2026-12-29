@@ -13,7 +13,7 @@ const BUTTON = `inline-flex min-h-11 items-center justify-center rounded-xl px-5
 const TONE = {
   /** 한 화면에 하나만 쓴다. */
   primary:
-    "salgu-action bg-action text-white hover:not-disabled:bg-action-strong",
+    "salgu-action bg-action text-gray-900 hover:not-disabled:bg-action-strong",
   danger: "bg-danger text-white hover:bg-danger/90",
   plain: "border border-gray-300 bg-white text-gray-900 hover:bg-gray-100",
   /** 영상 위에 얹는 버튼. */

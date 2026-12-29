@@ -1,0 +1,38 @@
+.demo-bars {
+  display: inline-flex;
+  height: 1em;
+  align-items: center;
+  gap: 0.1em;
+}
+.demo-bars i {
+  width: 0.15em;
+  border-radius: 1em;
+  height: 50%;
+  background: currentColor;
+}
+.demo-bars i:nth-child(2) {
+  height: 100%;
+  animation-delay: -0.35s;
+}
+.demo-bars i:nth-child(3) {
+  height: 80%;
+  animation-delay: -0.2s;
+}
+.demo-bars i:nth-child(4) {
+  height: 38%;
+  animation-delay: -0.6s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .demo-bars[data-moving="true"] i {
+    animation-name: demo-pulse;
+    animation-duration: 0.72s;
+    animation-direction: alternate;
+    animation-iteration-count: 3;
+    animation-timing-function: ease-in-out;
+  }
+  @keyframes demo-pulse {
+    to {
+      transform: scaleY(0.38);
+    }
+  }
+}
