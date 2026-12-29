@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { BroadcastReport } from "../api/broadcasts";
-import { comma, elapsed } from "../ui/format";
+import { comma, elapsed, elapsedRange } from "../ui/format";
 import { FOCUS } from "../ui/parts";
-import { reportTrend, viewersAt } from "./reportTrend";
+import { reportTrend, trendAxis, viewersAt } from "./reportTrend";
 
 // 두 단위의 0과 가로 눈금은 맞추고, 눈금 하나당 인원과 주문 수는 따로 정한다.
 function scale(max: number) {
@@ -14,6 +14,11 @@ function scale(max: number) {
 }
 
 const rows = [0, 1, 2, 3, 4];
+
+function tickVisibility(tick: number) {
+  if (tick === 0 || tick === 100) return "";
+  return tick === 50 ? "hidden @min-[6rem]:block" : "hidden @min-[18rem]:block";
+}
 
 function Axis({ step, unit }: { step: number | null; unit: "명" | "건" }) {
   return (
@@ -45,10 +50,17 @@ function Marker() {
 }
 
 // 커서가 움직여도 눈금과 구간 최고선, 소개 위치는 바뀌지 않는다.
-function plotData(report: BroadcastReport, minutes: 1 | 5) {
-  const result = reportTrend(report, minutes);
-  const { intervals } = result;
-  const x = (ms: number) => (100 * ms) / report.durationMs;
+function plotData(
+  report: BroadcastReport,
+  intervals: ReturnType<typeof reportTrend>["intervals"],
+  plotWidth: number,
+) {
+  const { x, timeAt } = trendAxis(intervals, plotWidth);
+  // 좁은 화면에서 계단 양쪽의 테두리가 가운데 주문 막대를 덮지 않게 한다.
+  const slotWidth = intervals.length
+    ? (plotWidth * x(intervals[0].endMs)) / 100
+    : 0;
+  const outline = Math.min(6, Math.max(1.25, slotWidth / 2));
   const orders = scale(Math.max(0, ...intervals.map((i) => i.orderCount)));
   const audience = scale(report.peak?.count ?? 0);
   const line = intervals
@@ -63,7 +75,7 @@ function plotData(report: BroadcastReport, minutes: 1 | 5) {
   const markers = intervals.flatMap((i) =>
     i.introductions.map((intro) => x(intro.offsetMs)),
   );
-  return { ...result, x, orders, audience, line, markers };
+  return { x, timeAt, orders, audience, line, markers, outline };
 }
 
 export function ViewerTrend({ report }: { report: BroadcastReport }) {
@@ -71,16 +83,22 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
   const [minutes, setMinutes] = useState<1 | 5>(1);
   const [cursor, setCursor] = useState<number | null>(null);
   const [preview, setPreview] = useState<number | null>(null);
-  const {
-    intervals,
-    intervalAt,
-    afterEndOrders,
-    x,
-    orders,
-    audience,
-    line,
-    markers,
-  } = useMemo(() => plotData(report, minutes), [report, minutes]);
+  const [plotWidth, setPlotWidth] = useState(0);
+  const measure = useCallback((node: HTMLDivElement) => {
+    const observer = new ResizeObserver(([entry]) =>
+      setPlotWidth(entry.contentRect.width),
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const { intervals, intervalAt, afterEndOrders } = useMemo(
+    () => reportTrend(report, minutes),
+    [report, minutes],
+  );
+  const { x, timeAt, orders, audience, line, markers, outline } = useMemo(
+    () => plotData(report, intervals, plotWidth),
+    [report, intervals, plotWidth],
+  );
   const at = preview ?? cursor ?? peak?.offsetMs ?? 0;
   const active = intervalAt(at);
   const title = (
@@ -106,7 +124,7 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
     );
   }
 
-  const range = elapsed(active.startMs) + " ~ " + elapsed(active.endMs);
+  const range = elapsedRange(active.startMs, active.endMs);
   const exact = active.peakCount === null ? null : viewersAt(trend, at);
   const instant =
     (at === peak?.offsetMs ? "첫 최고점 " : "") +
@@ -175,7 +193,7 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
         </div>
         <dl className="grid grid-cols-2 gap-px border-t border-gray-200 bg-gray-200">
           <div className="flex min-w-0 flex-col justify-between bg-white p-3 sm:px-4">
-            <dt className="flex items-center gap-2 text-caption-13 break-keep text-gray-900">
+            <dt className="flex items-center gap-2 text-caption-13 break-keep wrap-anywhere text-gray-900 @max-[12rem]:flex-wrap">
               <svg
                 aria-hidden="true"
                 className="size-4 shrink-0"
@@ -201,7 +219,7 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
             </dd>
           </div>
           <div className="flex min-w-0 flex-col justify-between bg-white p-3 sm:px-4">
-            <dt className="flex items-center gap-2 text-caption-13 break-keep text-gray-900">
+            <dt className="flex items-center gap-2 text-caption-13 break-keep wrap-anywhere text-gray-900 @max-[12rem]:flex-wrap">
               <span
                 aria-hidden="true"
                 className="mx-0.5 h-4 w-3 shrink-0 bg-report-orders"
@@ -217,14 +235,14 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
       <div className="mt-4 mb-4 pt-4 pb-7 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-gray-900">
         <div className="flex h-48 sm:h-60">
           <Axis step={exact === null ? null : audience.step} unit="명" />
-          <div className="relative @container min-w-0 flex-1">
+          <div ref={measure} className="relative @container min-w-0 flex-1">
             <div aria-hidden="true" className="absolute inset-0">
               {intervals.length > 1 && (
                 <div
                   className="absolute inset-y-0 bg-brand-50"
                   style={{
                     left: x(active.startMs) + "%",
-                    width: x(active.endMs - active.startMs) + "%",
+                    width: x(active.endMs) - x(active.startMs) + "%",
                   }}
                 />
               )}
@@ -248,7 +266,7 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
                       className="absolute bottom-0 min-h-px max-w-16 min-w-px -translate-x-1/2 bg-report-orders"
                       style={{
                         left: x((i.startMs + i.endMs) / 2) + "%",
-                        width: x(i.endMs - i.startMs) * 0.65 + "%",
+                        width: (x(i.endMs) - x(i.startMs)) * 0.65 + "%",
                         top: orders.y(i.orderCount) + "%",
                       }}
                     />
@@ -270,13 +288,13 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
                     <path
                       d={line}
                       className="stroke-white"
-                      strokeWidth="6"
+                      strokeWidth={outline}
                       vectorEffect="non-scaling-stroke"
                     />
                     <path
                       d={line}
                       className="stroke-report-viewers"
-                      strokeWidth="3"
+                      strokeWidth={Math.min(3, Math.max(1, outline * 0.75))}
                       vectorEffect="non-scaling-stroke"
                     />
                   </svg>
@@ -298,8 +316,8 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
               {ticks.map((tick) => (
                 <span
                   key={tick}
-                  className={`absolute top-full mt-2 -translate-x-1/2 text-caption-12 whitespace-nowrap text-gray-500 ${tick % 50 ? "hidden @min-[18rem]:block" : ""}`}
-                  style={{ left: tick + "%" }}
+                  className={`absolute top-full mt-2 -translate-x-1/2 text-caption-12 whitespace-nowrap text-gray-500 ${tickVisibility(tick)}`}
+                  style={{ left: x((durationMs * tick) / 100) + "%" }}
                 >
                   {elapsed((durationMs * tick) / 100)}
                 </span>
@@ -314,7 +332,9 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
               step={1}
               value={at}
               className="absolute inset-x-0 -top-4 h-[calc(100%+1rem)] w-full cursor-crosshair appearance-none opacity-0 [&::-webkit-slider-thumb]:w-0 [&::-webkit-slider-thumb]:appearance-none"
-              onChange={(e) => select(e.currentTarget.valueAsNumber)}
+              onChange={(e) =>
+                select(timeAt(e.currentTarget.valueAsNumber / durationMs))
+              }
               onPointerDown={() => select(at)}
               onPointerMove={(e) => {
                 if (e.pointerType !== "mouse" || e.buttons) return;
@@ -324,9 +344,7 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
                     0,
                     Math.min(
                       durationMs,
-                      Math.round(
-                        ((e.clientX - rect.left) / rect.width) * durationMs,
-                      ),
+                      timeAt((e.clientX - rect.left) / rect.width),
                     ),
                   ),
                 );

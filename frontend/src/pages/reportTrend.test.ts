@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ReportEntry } from "../api/broadcasts.ts";
-import { reportTrend, viewersAt } from "./reportTrend.ts";
+import { elapsedRange } from "../ui/format.ts";
+import { reportTrend, trendAxis, viewersAt } from "./reportTrend.ts";
 
 const peak = { offsetMs: 50_000, count: 40 };
 const source = {
@@ -151,4 +152,58 @@ test("T-300-2 한 구간보다 짧은 방송도 종료 시각까지만 그린다
   );
   assert.deepEqual(empty.intervals, []);
   assert.equal(empty.afterEndOrders, 1);
+});
+
+test("T-300-4 같은 초에 시작하고 끝나는 구간만 밀리초까지 표시한다", () => {
+  assert.equal(elapsedRange(0, 221), "0:00.000 ~ 0:00.221");
+  assert.equal(elapsedRange(60_000, 60_001), "1:00.000 ~ 1:00.001");
+  assert.equal(elapsedRange(300_000, 300_999), "5:00.000 ~ 5:00.999");
+  assert.equal(elapsedRange(3_600_000, 3_600_015), "1:00:00.000 ~ 1:00:00.015");
+  assert.equal(elapsedRange(0, 60_000), "0:00 ~ 1:00");
+  assert.equal(elapsedRange(60_000, 61_000), "1:00 ~ 1:01");
+  assert.equal(elapsedRange(3_600_000, 3_602_500), "1:00:00 ~ 1:00:02");
+});
+
+test("T-300-4 짧은 마지막 구간의 막대를 고르면 그 구간의 주문이 나온다", () => {
+  const boundary = 3_600_000;
+  for (const minutes of [1, 5] as const) {
+    for (const durationMs of [boundary + 1, boundary + 2500]) {
+      const { intervals, intervalAt } = reportTrend(
+        {
+          ...source,
+          durationMs,
+          timeline: [order(boundary - 1), order(boundary)],
+        },
+        minutes,
+      );
+      for (const width of [200, 640]) {
+        const { x, timeAt } = trendAxis(intervals, width);
+        const start = x(boundary);
+        assert.ok(((100 - start) * width) / 100 >= 8 - 1e-9);
+        assert.equal(x(0), 0);
+        assert.equal(x(durationMs), 100);
+        assert.equal(intervalAt(timeAt((start + 100) / 200)), intervals.at(-1));
+        for (const ms of [0, 59_999, boundary - 1, boundary, durationMs]) {
+          assert.equal(timeAt(x(ms) / 100), ms);
+        }
+      }
+    }
+  }
+});
+
+test("T-300-4 폭이 충분하거나 마지막 구간에 주문이 없으면 원래 시간축을 쓴다", () => {
+  for (const [durationMs, timeline, width] of [
+    [60_001, [order(0), order(60_002)], 200],
+    [120_000, [order(120_000)], 200],
+    [70_000, [order(70_000)], 640],
+    [60_001, [order(60_000)], 0],
+  ] as const) {
+    const { intervals } = reportTrend(
+      { ...source, durationMs, timeline: [...timeline] },
+      1,
+    );
+    const { x, timeAt } = trendAxis(intervals, width);
+    assert.equal(x(durationMs / 2), 50);
+    assert.equal(timeAt(0.5), Math.round(durationMs / 2));
+  }
 });

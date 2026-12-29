@@ -24,5 +24,14 @@ export function elapsed(offsetMs: number) {
     : `${minutes}:${two(seconds % 60)}`;
 }
 
+export function elapsedRange(startMs: number, endMs: number) {
+  const start = elapsed(startMs);
+  const end = elapsed(endMs);
+  if (start !== end || startMs === endMs) return start + " ~ " + end;
+
+  const fraction = (ms: number) => String(ms % 1000).padStart(3, "0");
+  return `${start}.${fraction(startMs)} ~ ${end}.${fraction(endMs)}`;
+}
+
 /** 1234 → "1,234" */
 export const comma = (value: number) => WON.format(value);

@@ -60,6 +60,41 @@ export function reportTrend(
   return { intervals, intervalAt, afterEndOrders };
 }
 
+// 마지막 주문 막대와 계단선의 흰 테두리가 함께 보일 공간이다.
+const MIN_TAIL_PX = 8;
+
+// 마지막 구간을 넓힐 때 선, 막대, 커서와 입력이 같은 시각을 가리켜야 한다.
+export function trendAxis(intervals: Interval[], plotWidth: number) {
+  const last = intervals.at(-1);
+  const duration = last?.endMs ?? 0;
+  const lastMs = duration - (last?.startMs ?? 0);
+  if (
+    !last?.orderCount ||
+    lastMs === intervals[0].endMs ||
+    plotWidth < 2 * MIN_TAIL_PX ||
+    (lastMs / duration) * plotWidth >= MIN_TAIL_PX
+  ) {
+    return {
+      x: (ms: number) => (duration ? (ms / duration) * 100 : 0),
+      timeAt: (ratio: number) => Math.round(ratio * duration),
+    };
+  }
+  const endWidth = MIN_TAIL_PX / plotWidth;
+  const split = 1 - endWidth;
+  return {
+    x: (ms: number) =>
+      ms < last.startMs
+        ? 100 * split * (ms / last.startMs)
+        : 100 * (1 - endWidth * ((duration - ms) / lastMs)),
+    timeAt: (ratio: number) =>
+      Math.round(
+        ratio < split
+          ? last.startMs * (ratio / split)
+          : duration - lastMs * ((1 - ratio) / endWidth),
+      ),
+  };
+}
+
 // 커서를 옮길 때마다 긴 방송의 변화 기록을 처음부터 읽지 않는다.
 export function viewersAt(trend: Source["trend"], at: number) {
   if (!trend.length) return null;
