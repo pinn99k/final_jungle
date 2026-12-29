@@ -44,6 +44,9 @@ class AiHost {
     /** 임시. 채팅이 몰려도 상품 소개가 멈추지 않게, 잇달아 이만큼 답하면 대본을 한마디 한다. */
     private static final int ANSWERS_IN_A_ROW = 2;
 
+    /** 임시. 밀린 글이 없으면 이만큼까지 주고받는다. */
+    private static final int CALM_ANSWERS_IN_A_ROW = 4;
+
     /** 임시. 진행자가 대본 없이 하는 짧은 말. 오래전에 말한 것부터 말한다. */
     static final List<String> UNKNOWN =
             List.of(
@@ -63,11 +66,14 @@ class AiHost {
                     "읽었어요. 이렇게 한마디씩 남겨 주시면 저도 신이 나요.",
                     "오, 그렇군요. 그 이야기 조금만 더 들려주세요.");
 
+    private static final Pattern NO_SOUND =
+            Pattern.compile("(소리|음성|목소리).{0,6}(안|없|꺼)|안 ?들려|안 ?들립|음소거|무음");
+
     private static final Map<Pattern, List<String>> CHATTER = new LinkedHashMap<>();
 
     static {
         CHATTER.put(
-                Pattern.compile("(소리|음성|목소리).{0,6}(안|없|꺼)|안 ?들려|안 ?들립|음소거|무음"),
+                NO_SOUND,
                 List.of(
                         "소리가 안 들리시면 화면 오른쪽 위에 있는 소리 켜기를 눌러 주세요.",
                         "소리가 아직 안 나오면 이 탭과 컴퓨터 소리도 한번 봐 주세요."));
@@ -160,9 +166,7 @@ class AiHost {
         Chat noticed = null;
         for (Chat chat : chats) {
             lastHeard = now;
-            if (AiAnswerFinder.isQuestion(chat.body())
-                    || BARGAIN.matcher(chat.body()).find()
-                    || STOCK.matcher(chat.body()).find()) {
+            if (!NO_SOUND.matcher(chat.body()).find() && isQuestion(chat.body())) {
                 noticed = waiting.size() < ANSWERS_IN_A_ROW ? chat : noticed;
                 waiting.add(new Asked(chat, now));
             } else if (reply(chat).isPresent()) {
@@ -174,19 +178,24 @@ class AiHost {
         return Optional.ofNullable(noticed);
     }
 
+    private static boolean isQuestion(String text) {
+        return AiAnswerFinder.isQuestion(text)
+                || BARGAIN.matcher(text).find()
+                || STOCK.matcher(text).find();
+    }
+
     /** 다음 한마디. 대본에 할 말이 하나도 없으면 비어 있다. */
     Optional<Say> next(List<BroadcastProduct> products, Predicate<String> voiced, Instant now) {
         this.now = now;
         if (!greeted) {
             greeted = true;
-            Optional<Story> hello =
-                    stories.stream().filter(s -> s.must().contains(AiScript.SAYS_AI)).findFirst();
+            Optional<Story> hello = stories.stream().filter(AiHost::saysAi).findFirst();
             if (hello.isPresent()) {
                 return Optional.of(
                         tell(hello.get(), products, voiced, Emotion.HAPPY, Gesture.GREET));
             }
         }
-        while (!waiting.isEmpty() && answered < ANSWERS_IN_A_ROW) {
+        while (!waiting.isEmpty() && canAnswerMore()) {
             Asked asked = waiting.poll();
             if (asked.at().plus(STALE).isAfter(now)) {
                 Optional<Say> answer = answer(asked.chat(), products, voiced);
@@ -196,7 +205,7 @@ class AiHost {
                 }
             }
         }
-        if (chatter != null && answered < ANSWERS_IN_A_ROW) {
+        if (chatter != null && canAnswerMore()) {
             Chat chat = chatter;
             chatter = null;
             Optional<String> reply = reply(chat);
@@ -215,6 +224,10 @@ class AiHost {
             }
         }
         return goOn(products, voiced);
+    }
+
+    private boolean canAnswerMore() {
+        return answered < (waiting.size() > 1 ? ANSWERS_IN_A_ROW : CALM_ANSWERS_IN_A_ROW);
     }
 
     /** 방송을 끝낼 때의 인사. */
@@ -246,24 +259,8 @@ class AiHost {
                                     null));
         }
         return Optional.of(
-                AiAnswerFinder.find(text, stories, mentioned, currentId())
-                        .map(found -> {
-                            Say say =
-                                    say(
-                                            found.story(),
-                                            pick(found.story(), found.words(), products, voiced),
-                                            products,
-                                            Emotion.RELAXED,
-                                            Gesture.NOD);
-                            return new Say(
-                                    about(found.story(), mentioned, products) + say.text(),
-                                    say.emotion(),
-                                    say.gesture(),
-                                    say.productId(),
-                                    to,
-                                    null);
-                        })
-                        .or(() -> readDescription(text, products, to))
+                fromDescription(text, mentioned, to)
+                        .or(() -> fromScript(text, mentioned, to, products, voiced))
                         .orElseGet(() ->
                                 new Say(
                                         longestAgo(UNKNOWN, voiced),
@@ -274,11 +271,46 @@ class AiHost {
                                         null)));
     }
 
-    /** 대본에는 없지만 상품 설명에 적힌 것이면 그 줄을 그대로 읽는다. */
-    private Optional<Say> readDescription(
-            String text, List<BroadcastProduct> products, ReplyTo to) {
-        List<String> nouns = AiAnswerFinder.nouns(text);
-        Long about = Optional.ofNullable(mentioned(text, products)).orElse(currentId());
+    private Optional<Say> fromScript(
+            String text,
+            Long mentioned,
+            ReplyTo to,
+            List<BroadcastProduct> products,
+            Predicate<String> voiced) {
+        List<Story> answers =
+                stories.stream()
+                        .filter(story ->
+                                story.productId() != null || isCommon(story) || saysAi(story))
+                        .toList();
+        return AiAnswerFinder.find(text, answers, mentioned, currentId())
+                .map(found -> {
+                    Say say =
+                            say(
+                                    found.story(),
+                                    pick(found.story(), found.words(), products, voiced),
+                                    products,
+                                    Emotion.RELAXED,
+                                    Gesture.NOD);
+                    return new Say(
+                            about(found.story(), mentioned, products) + say.text(),
+                            say.emotion(),
+                            say.gesture(),
+                            say.productId(),
+                            to,
+                            null);
+                });
+    }
+
+    /** 대본에는 한 번도 나오지 않지만 상품 설명에 적힌 것을 물으면 그 줄을 그대로 읽는다. */
+    private Optional<Say> fromDescription(String text, Long mentioned, ReplyTo to) {
+        List<String> nouns =
+                AiAnswerFinder.nouns(text).stream()
+                        .filter(noun ->
+                                stories.stream()
+                                        .flatMap(story -> story.examples().stream())
+                                        .noneMatch(example -> example.contains(noun)))
+                        .toList();
+        Long about = mentioned != null ? mentioned : currentId();
         return Optional.ofNullable(about).map(descriptions::get).stream()
                 .flatMap(String::lines)
                 .filter(line -> !line.startsWith("■"))
@@ -354,7 +386,7 @@ class AiHost {
     /** 대본을 상품마다 차례로 말한다. 한 바퀴를 돌면 아직 안 한 예시로 다시 돈다. */
     private Optional<Say> goOn(List<BroadcastProduct> products, Predicate<String> voiced) {
         if (position >= 0) {
-            Optional<Story> left = left(order.get(position));
+            Optional<Story> left = left(order.get(position), products, voiced);
             if (left.isPresent()) {
                 return Optional.of(
                         tell(
@@ -381,7 +413,7 @@ class AiHost {
         told.clear();
         for (int i = 1; i <= order.size(); i++) {
             int next = (position + i) % order.size();
-            if (left(order.get(next)).isPresent()) {
+            if (left(order.get(next), products, voiced).isPresent()) {
                 position = next;
                 return Optional.of(introduce(order.get(next), products, voiced));
             }
@@ -410,7 +442,7 @@ class AiHost {
         Say say =
                 moving.orElseGet(() ->
                         tell(
-                                left(next).orElseThrow(),
+                                left(next, products, voiced).orElseThrow(),
                                 products,
                                 voiced,
                                 Emotion.HAPPY,
@@ -418,12 +450,18 @@ class AiHost {
         return new Say(say.text(), say.emotion(), say.gesture(), next, null, next);
     }
 
-    /** 이 상품에서 아직 말하지 않은 첫 이야기. */
-    private Optional<Story> left(Long productId) {
+    /** 이 상품에서 아직 말하지 않은 첫 이야기. 소리를 만들어 둔 말이 있는 이야기가 앞선다. */
+    private Optional<Story> left(
+            Long productId, List<BroadcastProduct> products, Predicate<String> voiced) {
         return stories.stream()
                 .filter(story -> productId.equals(story.productId()))
                 .filter(this::isLeft)
-                .findFirst();
+                .min(
+                        Comparator.comparing(story ->
+                                story.examples().stream()
+                                        .filter(example -> isLongAgo(example, AGAIN))
+                                        .map(example -> priced(example, productId, products))
+                                        .noneMatch(voiced)));
     }
 
     private boolean isLeft(Story story) {
@@ -438,9 +476,13 @@ class AiHost {
                 .orElseThrow();
     }
 
+    private static boolean saysAi(Story story) {
+        return story.must().contains(AiScript.SAYS_AI);
+    }
+
     private boolean isCommon(Story story) {
         return story.productId() == null
-                && !story.must().contains(AiScript.SAYS_AI)
+                && !saysAi(story)
                 && Stream.of(CLOSING, SILENCE, MOVING, ONLY_WHEN_TRUE)
                         .noneMatch(topic -> topic.matcher(story.topic()).find());
     }

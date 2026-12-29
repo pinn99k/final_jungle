@@ -253,6 +253,8 @@ class AiHostTest {
         assertThat(host.hear(List.of(new Chat(1, "지민", "소리가 안 들려요")), START))
                 .hasValueSatisfying(chat -> assertThat(chat.body()).isEqualTo("소리가 안 들려요"));
         assertThat(next(START).text()).contains("소리 켜기");
+        hear("소리가 안 나요?", START);
+        assertThat(next(START).text()).as("물음표가 있어도").contains("컴퓨터 소리");
 
         Instant later = START.plusSeconds(20);
         hear("오늘 야근했다", later);
