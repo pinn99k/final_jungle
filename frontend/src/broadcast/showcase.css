@@ -53,6 +53,32 @@
   > .salgu-poster {
   display: none;
 }
+/* 고정된 방송 자리와 영상 비율이 달라도 송출한 장면의 위아래가 잘리지 않아야 한다. */
+[data-streaming] .salgu-preview {
+  background: var(--color-gray-900);
+}
+[data-streaming] .salgu-preview > :is(video, canvas) {
+  object-fit: contain;
+}
+[data-streaming] .salgu-poster img {
+  object-fit: contain;
+  background: var(--paper);
+}
+.salgu-preview:has(video[data-state="waiting"]) > .preview-retry {
+  display: block;
+}
+@media (width < 48rem) {
+  /* 옆으로 넘기는 목록이 있으면 영상에 한 줄 높이를 더 준다. */
+  [data-streaming]:has(.preview-position) .live-words {
+    height: 7.5rem;
+    padding-block: 0.5rem;
+  }
+  [data-streaming]:has(.preview-position) .live-name {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
 
 /* 햇빛을 받는 살구 TV. 글자가 놓이는 곳에는 크림색 여백을 남긴다. */
 .showcase {
@@ -270,7 +296,7 @@
     background: var(--color-white);
     border: 5px solid var(--color-white);
   }
-  .spotlight + .spotlight-controls {
+  .spotlight ~ .spotlight-controls {
     display: flex;
   }
   .spotlight .salgu-poster > span {
@@ -278,11 +304,18 @@
     bottom: 0.5rem;
   }
   .spotlight-host {
-    right: 2%;
+    width: clamp(3.75rem, 17vw, 5.25rem);
+    bottom: 8.5rem;
+    right: 4%;
   }
   .spotlight::before {
     width: 110%;
     bottom: 26%;
     right: -5%;
+  }
+}
+@media (30rem <= width < 48rem) {
+  .spotlight-host {
+    bottom: 9.5rem;
   }
 }

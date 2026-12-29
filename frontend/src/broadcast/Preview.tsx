@@ -54,6 +54,7 @@ export function Preview({
     <>
       <canvas
         ref={still}
+        hidden={state !== "stopped"}
         data-state={state === "stopped" ? "stopped" : undefined}
         className="absolute inset-0 size-full object-cover sm:max-lg:object-contain"
       />

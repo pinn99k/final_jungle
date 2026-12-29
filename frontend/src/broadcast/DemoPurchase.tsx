@@ -14,25 +14,33 @@ export function DemoLiveOffer({
   product,
   topic,
   hint,
+  paused,
 }: {
   product: DemoProduct;
   topic?: string;
   hint: string;
+  paused: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <>
-      <div className="photo-facts flex h-20 items-center gap-3 px-3 md:px-4">
+      <div className="photo-facts flex h-20 items-center gap-2 px-3 min-[370px]:gap-3 md:px-4">
         {topic ? (
           <>
             <img
               src={product.image}
               alt=""
-              className="size-14 rounded-xl object-cover max-[360px]:hidden max-md:landscape:hidden"
+              className="size-12 shrink-0 rounded-lg object-cover min-[370px]:size-14 max-[340px]:size-10 max-md:landscape:hidden"
             />
             <div role="status" className="min-w-0">
-              <p className="truncate text-caption-12 font-bold photo-label">
-                지금 소개 중 · {topic}
+              <p className="flex items-center gap-1.5 text-caption-12 font-extrabold photo-label">
+                <span
+                  aria-hidden
+                  className="size-1.5 shrink-0 rounded-full bg-current"
+                />
+                <span className="truncate">
+                  {paused ? "일시정지" : "지금 소개 중"} · {topic}
+                </span>
               </p>
               <p className="truncate text-body-14 font-bold md:text-title-16">
                 {product.name}
@@ -42,7 +50,7 @@ export function DemoLiveOffer({
               </b>
             </div>
             <Button
-              className="ml-auto min-h-12 shrink-0 max-sm:px-3 md:min-h-14"
+              className="ml-auto min-h-12 shrink-0 whitespace-nowrap max-sm:px-3! md:min-h-14"
               aria-haspopup="dialog"
               aria-label={`${product.name} 모의 구매`}
               onClick={() => dialog.current?.showModal()}

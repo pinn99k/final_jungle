@@ -115,7 +115,7 @@ export function DemoChat({
 
   return (
     <>
-      <div className="flex shrink-0 items-center gap-2 px-3 py-2 wide:px-4 wide:py-3">
+      <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-2 wide:px-5 wide:py-4">
         <h2 className="text-title-16 font-extrabold">모의 채팅</h2>
         <p className="text-caption-12 font-medium text-gray-500">
           이 화면에서만 보여요
@@ -127,7 +127,7 @@ export function DemoChat({
         aria-relevant="additions"
         aria-label="모의 채팅 내역"
         tabIndex={0}
-        className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 py-1.5 focus-visible:outline-brand-600 wide:space-y-4 wide:px-4"
+        className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 py-1.5 focus-visible:outline-brand-600 wide:space-y-4 wide:px-5"
         onScroll={({ currentTarget: el }) => {
           follow.current =
             el.scrollHeight - el.scrollTop - el.clientHeight < 40;
@@ -139,15 +139,19 @@ export function DemoChat({
             "bg-brand-600 text-white",
           ];
           return (
-            <li key={time} className="flex gap-2 text-body-14">
+            <li
+              key={time}
+              data-own={viewer === -1 || undefined}
+              className="flex gap-2 text-body-14 wide:gap-3"
+            >
               <span
                 aria-hidden
-                className={`grid size-7 shrink-0 place-items-center rounded-full text-caption-13 font-extrabold ${color}`}
+                className={`grid size-7 shrink-0 place-items-center wide:size-8 rounded-full text-caption-13 font-extrabold ${color}`}
               >
                 {name[0]}
               </span>
               <div className="min-w-0 flex-1">
-                <strong className="mr-2 text-caption-13 font-bold text-gray-500 wide:block">
+                <strong className="mr-2 text-caption-13 font-extrabold text-gray-900 wide:block">
                   {name}
                 </strong>
                 <span className="wrap-anywhere wide:block wide:text-body-15">
@@ -159,7 +163,7 @@ export function DemoChat({
         })}
       </ul>
       <form
-        className="flex shrink-0 items-center gap-1.5 border-t border-gray-200 p-2 sm:p-3"
+        className="flex shrink-0 items-center gap-2 border-t border-gray-200 p-2 sm:p-3 wide:p-4"
         onSubmit={(event) => {
           event.preventDefault();
           const text = draft.trim();
@@ -177,7 +181,7 @@ export function DemoChat({
         <div className="flex flex-1 min-w-0 rounded-xl bg-gray-100 focus-within:ring-2 focus-within:ring-brand-600">
           <input
             aria-label="모의 채팅 입력"
-            placeholder="이 화면에만 보이는 채팅"
+            placeholder="혼자 보는 채팅"
             value={draft}
             maxLength={200}
             className="min-w-0 flex-1 pl-3 text-title-16 placeholder:text-gray-500 focus:outline-none"

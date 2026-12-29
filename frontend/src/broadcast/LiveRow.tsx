@@ -1,5 +1,7 @@
 import { useState } from "react";
 import type { LiveBroadcast } from "../api/broadcasts";
+import { comma } from "../ui/format";
+import { NextIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 import { LiveCard } from "./LiveCard";
 
@@ -12,28 +14,35 @@ export function LiveRow({ broadcasts }: { broadcasts: LiveBroadcast[] }) {
   return (
     <section aria-labelledby="live-row" className="mt-4 md:mt-6">
       <div className="flex min-h-11 items-center justify-between">
-        <h2 id="live-row" className="flex gap-2 text-heading-20 font-bold">
+        <h2 id="live-row" className="flex gap-2 text-heading-20 font-extrabold">
           방송 중
-          <span className="text-brand-600 tabular-nums">
-            {broadcasts.length}
+          <span className="text-signal tabular-nums">
+            {comma(broadcasts.length)}
           </span>
         </h2>
         {broadcasts.length > FIRST && (
           <button
             type="button"
             aria-expanded={open}
+            aria-controls="category-broadcasts"
             onClick={() => setOpen(!open)}
-            className={`min-h-11 rounded-lg px-3 text-body-14 font-bold text-brand-600 max-lg:hidden ${FOCUS}`}
+            className={`flex min-h-11 items-center gap-1 rounded-lg px-3 text-body-14 font-bold text-brand-600 hover:bg-brand-50 motion-safe:transition-colors max-lg:hidden ${FOCUS}`}
           >
             {open ? "접기" : "더 보기"}
+            <NextIcon
+              className={`size-4 ${open ? "-rotate-90" : "rotate-90"}`}
+            />
           </button>
         )}
       </div>
-      <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:max-lg:-mx-8 md:max-lg:px-8 lg:mx-0 lg:grid lg:grid-cols-6 lg:gap-x-4 lg:gap-y-6 lg:overflow-visible lg:px-0">
+      <ul
+        id="category-broadcasts"
+        className="-mx-4 flex snap-x snap-proximity scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 py-1 [scrollbar-width:none] md:max-lg:-mx-8 md:max-lg:scroll-px-8 md:max-lg:px-8 lg:mx-0 lg:grid lg:grid-cols-6 lg:gap-x-4 lg:gap-y-6 lg:overflow-visible lg:px-0"
+      >
         {broadcasts.map((broadcast, index) => (
           <li
             key={broadcast.id}
-            className={`shrink-0 max-lg:w-40 ${open || index < FIRST ? "" : "lg:hidden"}`}
+            className={`shrink-0 snap-start max-lg:w-40 ${open || index < FIRST ? "" : "lg:hidden"}`}
           >
             <LiveCard broadcast={broadcast} />
           </li>

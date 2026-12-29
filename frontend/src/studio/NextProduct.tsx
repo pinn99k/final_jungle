@@ -1,37 +1,89 @@
+import type { BroadcastProduct } from "../api/broadcasts";
+import { won } from "../ui/format";
+import { NextIcon } from "../ui/icons";
 import { Button } from "../ui/parts";
 import type { Introduce } from "./useIntroduce";
 
-/** 방송 중에 늘 같은 자리에 있는, 다음 상품으로 넘기는 버튼과 지금 소개하는 상품. */
-export function NextProduct({ products }: { products: Introduce }) {
-  const { introducing, next, busy, error, introduce } = products;
+/** 상품 이름은 화면에서 떨어져 있어도 읽히게, 긴 이름은 목록에서 다시 볼 수 있게 한다. */
+export function CurrentItem({
+  product,
+  error,
+  empty = "소개 중인 상품이 없어요",
+  label = "지금 소개 중",
+}: {
+  product?: BroadcastProduct;
+  error?: string;
+  empty?: string;
+  label?: string;
+}) {
   return (
-    <div className="flex h-full flex-col gap-2 wide:grid wide:grid-cols-2 wide:items-start wide:gap-3">
-      <Button
-        className="w-full"
-        disabled={busy || !next}
-        onClick={() => next && introduce(next.id)}
-      >
-        <span className="truncate">
-          {next ? `다음 상품: ${next.name}` : "마지막 상품이에요"}
-        </span>
-      </Button>
-      <div className="min-w-0 narrow:flex narrow:items-baseline narrow:gap-2">
-        {/* 못 넘겼다는 말도 같은 줄에 적어 아래가 밀리지 않게 한다. */}
+    <div className="flex min-w-0 items-center gap-3">
+      {product && (
+        <img
+          src={product.imageUrl}
+          alt=""
+          className="size-12 shrink-0 rounded-lg bg-gray-100 object-cover lg:size-16"
+        />
+      )}
+      <div className="min-w-0">
         {error ? (
-          <p role="alert" className="truncate text-body-14 text-danger">
+          <p
+            role="alert"
+            title={error}
+            className="truncate text-caption-13 font-semibold text-danger"
+          >
             {error}
           </p>
         ) : (
-          <p className="shrink-0 text-body-14 text-brand-600">지금 소개 중</p>
+          product && (
+            <p className="truncate text-caption-13 font-bold text-brand-600">
+              {label}
+              <span className="ml-2 text-gray-500 tabular-nums">
+                {won(product.price)}
+              </span>
+            </p>
+          )
         )}
-        {/* 쇼호스트는 상품을 들고 떨어져 서 있어서, 지금 무엇을 소개하는지는 멀리서도 읽혀야 한다. */}
         <p
           role="status"
-          className="line-clamp-1 text-heading-28 font-bold break-keep wrap-anywhere wide:line-clamp-2"
+          title={product?.name}
+          className={
+            product
+              ? "line-clamp-1 text-heading-28 font-extrabold break-keep wrap-anywhere lg:line-clamp-2"
+              : "truncate text-title-16 font-bold"
+          }
         >
-          {introducing ? introducing.name : "없음"}
+          {product?.name ?? empty}
         </p>
       </div>
+    </div>
+  );
+}
+
+/** 다음 상품 버튼의 자리는 이름이 길어지거나 실적이 바뀌어도 움직이지 않는다. */
+export function NextProduct({ products }: { products: Introduce }) {
+  const { introducing, next, busy, error, introduce } = products;
+  let empty = "소개 중인 상품이 없어요";
+  if (products.loading) empty = "상품을 불러오는 중";
+  else if (products.unread) empty = "상품을 불러오지 못했어요";
+  else if (!products.products.length) empty = "담은 상품이 없어요";
+
+  let action = "다음 상품";
+  if (busy) action = "상품 변경 중";
+  else if (next) action = `다음 상품: ${next.name}`;
+  else if (products.products.length) action = "마지막 상품이에요";
+  return (
+    <div className="grid h-full w-full min-w-0 grid-cols-1 items-center gap-1 max-lg:grid-rows-[2.75rem_1fr] lg:grid-cols-[minmax(0,1fr)_minmax(0,40%)] lg:gap-6">
+      <Button
+        className="w-full min-w-0 gap-2 px-3! lg:col-start-2 lg:row-start-1 lg:min-h-14"
+        title={next?.name}
+        disabled={busy || !next}
+        onClick={() => next && introduce(next.id)}
+      >
+        <span className="truncate">{action}</span>
+        {next && <NextIcon className="size-5" />}
+      </Button>
+      <CurrentItem product={introducing} empty={empty} error={error} />
     </div>
   );
 }

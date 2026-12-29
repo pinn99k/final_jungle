@@ -6,7 +6,7 @@ import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
 import { StatusBadge } from "../ui/Badges";
 import { koreanTime } from "../ui/format";
-import { StarFilledIcon } from "../ui/icons";
+import { NextIcon, StarFilledIcon, StudioIcon } from "../ui/icons";
 import { FOCUS, LinkButton, Notice, PageTitle } from "../ui/parts";
 
 /** 쇼호스트와 기업이 자기 방송을 고르는 화면. */
@@ -17,17 +17,33 @@ export function StudioPage() {
       <PageTitle
         action={
           (member?.role === "COMPANY" || member?.role === "SHOWHOST") && (
-            <div className="flex flex-wrap gap-2">
-              <LinkButton to="/broadcasts/comparison">성과 비교</LinkButton>
+            <>
+              <Link
+                to="/broadcasts/comparison"
+                className={`ml-auto inline-flex min-h-11 items-center gap-1 px-1 text-body-14 font-bold text-brand-600 hover:underline ${FOCUS}`}
+              >
+                성과 비교
+                <NextIcon className="size-4" />
+              </Link>
               {member.role === "COMPANY" && (
-                <>
-                  <LinkButton to="/studio/new">쇼호스트에게 맡기기</LinkButton>
-                  <LinkButton to="/studio/live" tone="primary">
+                <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+                  <LinkButton
+                    to="/studio/new"
+                    className="max-sm:px-1! max-[360px]:text-body-14!"
+                  >
+                    쇼호스트에게 맡기기
+                  </LinkButton>
+                  <LinkButton
+                    to="/studio/live"
+                    tone="primary"
+                    className="gap-2 max-sm:px-2!"
+                  >
+                    <StudioIcon className="size-5" />
                     지금 방송하기
                   </LinkButton>
-                </>
+                </div>
               )}
-            </div>
+            </>
           )
         }
       >
@@ -75,10 +91,17 @@ function MyBroadcasts() {
     );
   }
   return (
-    <ul className="divide-y divide-gray-200 border-y border-gray-200">
+    <ul
+      aria-label="내 방송 목록"
+      className="divide-y divide-gray-200 border-y border-gray-200"
+    >
       {broadcasts.map((broadcast) => (
         <li key={broadcast.id}>
-          <Row broadcast={broadcast} hosting={member.id === broadcast.hostId} />
+          <Row
+            broadcast={broadcast}
+            hosting={member.id === broadcast.hostId}
+            company={member.role === "COMPANY"}
+          />
         </li>
       ))}
     </ul>
@@ -88,10 +111,12 @@ function MyBroadcasts() {
 function Row({
   broadcast: { id, title, status, startedAt, stars },
   hosting,
+  company,
 }: {
   broadcast: MyBroadcast;
   /** 내가 진행한다. */
   hosting: boolean;
+  company: boolean;
 }) {
   const to = status === "ENDED" ? `/broadcasts/${id}/report` : `/studio/${id}`;
   const name =
@@ -105,26 +130,46 @@ function Row({
   return (
     <Link
       to={to}
-      className={`flex flex-col gap-x-4 gap-y-2 py-4 sm:px-2 sm:flex-row sm:items-center hover:bg-gray-100 ${FOCUS}`}
+      className={`group grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 py-4 hover:bg-gray-50 motion-safe:transition-colors md:grid-cols-[5rem_minmax(0,1fr)_auto_8rem] md:gap-x-4 md:px-3 md:py-5 ${FOCUS}`}
     >
-      <span className="min-w-0 flex-1 break-keep wrap-anywhere">
-        <span className="flex items-center gap-2">
-          <StatusBadge status={status} />
-          {startedAt && (
-            <span className="text-caption-13 text-gray-500 tabular-nums">
-              {koreanTime(startedAt)}
-            </span>
-          )}
-          {stars !== null && (
-            <span className="flex items-center gap-1 text-caption-13 font-bold tabular-nums">
-              <StarFilledIcon className="size-4 text-brand-600" />
-              평가 {stars}점
-            </span>
-          )}
-        </span>
-        <b className="mt-1 line-clamp-2 text-title-16">{title}</b>
+      <span className="flex justify-self-start">
+        <StatusBadge status={status} />
       </span>
-      <span className="text-body-14 underline">{name}</span>
+      <b
+        title={title}
+        className="col-span-2 line-clamp-2 min-w-0 text-title-16 font-extrabold break-keep wrap-anywhere md:col-span-1"
+      >
+        {title}
+      </b>
+      <span
+        className={`col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption-13 text-gray-500 max-md:empty:hidden md:col-span-1 md:w-42 md:flex-col md:items-start md:text-body-14 lg:flex-row lg:gap-x-5 ${company ? "lg:w-68" : ""}`}
+      >
+        {company && (
+          <span className="lg:w-21">
+            {hosting ? "직접 진행" : "쇼호스트 진행"}
+          </span>
+        )}
+        {startedAt && (
+          <time
+            dateTime={startedAt}
+            className="whitespace-nowrap tabular-nums md:w-42"
+          >
+            {koreanTime(startedAt)} 시작
+          </time>
+        )}
+        {stars !== null && (
+          <span className="flex items-center gap-1 font-bold whitespace-nowrap text-gray-900 tabular-nums">
+            <StarFilledIcon className="size-4 text-brand-600" />
+            평가 {stars}점
+          </span>
+        )}
+      </span>
+      <span
+        className={`col-start-2 row-start-1 inline-flex items-center justify-end gap-1 text-body-14 font-bold group-hover:underline group-focus-visible:underline md:col-start-4 ${status === "ENDED" ? "text-gray-500" : "text-brand-600"}`}
+      >
+        {name}
+        <NextIcon className="size-4" />
+      </span>
     </Link>
   );
 }
