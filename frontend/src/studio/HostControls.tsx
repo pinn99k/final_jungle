@@ -31,7 +31,12 @@ import { CurrentItem, NextProduct } from "./NextProduct";
 import { NoticeForm } from "./NoticeForm";
 import { RecordingNotice } from "./RecordingNotice";
 import { Stage, STAGE_GRID } from "./Stage";
-import { type LocalStatus, studioState } from "./studioState";
+import {
+  type LocalStatus,
+  localAfterStartFailure,
+  resolveUnknownStart,
+  studioState,
+} from "./studioState";
 import { type Camera, useCamera } from "./useCamera";
 import { type Introduce, useIntroduce } from "./useIntroduce";
 import { usePast } from "./usePast";
@@ -77,7 +82,24 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
   // 시간이 지나면 서버가 끝낸다. 연결이 끊긴 사이에 끝난 것도 다시 이어질 때 안다.
   useReadAgain(live, query.queryKey);
   const [ended, setEnded] = useState<{ endReason: EndReason }>();
-  useNews(live, "BROADCAST_ENDED", setEnded);
+  const [started, setStarted] = useState<{ playbackUrl: string | null }>();
+  const sync = useRef({
+    seen: seen?.status,
+    started: false,
+    ended: false,
+  });
+  useEffect(() => {
+    sync.current = {
+      seen: seen?.status,
+      started: !!started,
+      ended: !!ended,
+    };
+  }, [seen?.status, started, ended]);
+
+  useNews(live, "BROADCAST_ENDED", (news: { endReason: EndReason }) => {
+    sync.current.ended = true;
+    setEnded(news);
+  });
   const notice = useNotice(seen, live);
   const { current } = useCurrentProduct(seen, live);
 
@@ -92,12 +114,39 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
     [queries, id],
   );
 
-  const [started, setStarted] = useState<{ playbackUrl: string | null }>();
+  const failStart = useCallback(
+    (code: string) => {
+      const next = localAfterStartFailure(
+        code,
+        sync.current.seen,
+        sync.current.started,
+        sync.current.ended,
+      );
+      change(next);
+      return next;
+    },
+    [change],
+  );
+
+  const resolveStart = useCallback(
+    (actual: BroadcastStatus) => {
+      setStatus((before) => resolveUnknownStart(before, actual));
+      if (actual === "LIVE" || actual === "ENDED") {
+        void queries.invalidateQueries(broadcastQuery(id));
+      }
+    },
+    [queries, id],
+  );
+
   useNews(live, "BROADCAST_STARTED", (news: { playbackUrl: string | null }) => {
+    sync.current.started = true;
     setStarted(news);
-    // 시작 소식에는 자동 종료 시각이 없어 대기하던 진행자 탭도 한 번 읽는다.
-    if (!monitoring && status === "SCHEDULED" && !ended)
-      void queries.invalidateQueries(broadcastQuery(id));
+    if (!monitoring && !ended) {
+      setStatus((before) => resolveUnknownStart(before, "LIVE"));
+      // 시작 소식에는 자동 종료 시각이 없어 대기하던 진행자 탭이나 응답을 잃은 탭도 한 번 읽는다.
+      if (status === "SCHEDULED" || status === "START_UNKNOWN")
+        void queries.invalidateQueries(broadcastQuery(id));
+    }
   });
   const products = useIntroduce(id, current);
   const { now, otherTab } = studioState(
@@ -133,6 +182,8 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
           otherTab={otherTab}
           endsAt={seen?.endsAt ?? null}
           onChange={change}
+          onStartFailure={failStart}
+          onResolveStart={resolveStart}
           products={products}
           disconnected={live.connection === "lost"}
         />
@@ -181,6 +232,8 @@ type OnAirProps = {
   otherTab: boolean;
   endsAt: string | null;
   onChange: (status: LocalStatus) => void;
+  onStartFailure: (code: string) => LocalStatus;
+  onResolveStart: (actual: BroadcastStatus) => void;
   products: Introduce;
   disconnected: boolean;
 };
@@ -246,6 +299,8 @@ function OnAir({
   otherTab,
   endsAt,
   onChange,
+  onStartFailure,
+  onResolveStart,
   products,
   disconnected,
 }: OnAirProps) {
@@ -262,14 +317,22 @@ function OnAir({
     live,
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{
+    phase: "start" | "end";
+    message: string;
+  }>();
+  const shownError =
+    live && error?.phase === "start" ? undefined : error?.message;
 
-  // 켜지 못했거나 보내다 멈췄으면, 소식이 끊긴 사이에 방송이 끝났을 수 있다. 다시 읽어 끝난 화면으로 바꾼다.
+  // 켜지 못했거나 보내다 멈췄으면, 소식이 끊긴 사이에 방송이 끝났을 수 있다. 다시 읽어 실제 상태를 맞춘다.
   const reread = products.refetch;
-  const stopped = sending.state === "failed" || error !== undefined;
+  const stopped = sending.state === "failed" || shownError !== undefined;
   useEffect(() => {
-    if (stopped) void reread();
-  }, [stopped, reread]);
+    if (!stopped) return;
+    void reread().then((result) => {
+      if (result.status === "success") onResolveStart(result.data.status);
+    });
+  }, [stopped, reread, onResolveStart]);
 
   const ready = sending.state === "on" || sending.state === "none";
   useEffect(() => {
@@ -278,12 +341,14 @@ function OnAir({
     startBroadcast(id).then(
       (answer) => onChange(answer.status),
       (failure: ApiError) => {
-        setError(failure.message);
+        const next = onStartFailure(failure.code);
         setPressed(false);
-        onChange("SCHEDULED");
+        // 이미 시작 소식이나 조회로 방송 중이거나 끝났음을 확인했다면 실패 문구를 띄우지 않는다.
+        if (next === "LIVE" || next === "ENDED") return;
+        setError({ phase: "start", message: failure.message });
       },
     );
-  }, [pressed, live, ready, id, onChange]);
+  }, [pressed, live, ready, id, onChange, onStartFailure]);
 
   const end = () => {
     setBusy(true);
@@ -291,7 +356,8 @@ function OnAir({
     endBroadcast(id)
       .then(
         (answer) => onChange(answer.status),
-        (failure: ApiError) => setError(failure.message),
+        (failure: ApiError) =>
+          setError({ phase: "end", message: failure.message }),
       )
       .finally(() => setBusy(false));
   };
@@ -384,9 +450,9 @@ function OnAir({
               {sending.message}
             </p>
           )}
-          {error && (
+          {shownError && (
             <p role="alert" className="text-danger">
-              {error}
+              {shownError}
             </p>
           )}
         </>
