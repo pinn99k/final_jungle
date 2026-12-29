@@ -62,6 +62,7 @@ public class SecurityConfig {
                                 "/api/broadcasts/mine",
                                 "/api/broadcasts/comparison",
                                 "/api/broadcasts/{id}/live-metrics",
+                                "/api/broadcasts/{id}/review",
                                 "/api/broadcasts/{id}/speech-listening",
                                 "/api/broadcasts/{id}/speech-warnings")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
@@ -78,6 +79,7 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/broadcasts",
+                                "/api/broadcasts/{id}/review",
                                 "/api/products",
                                 "/api/products/tag-suggestions")
                         .hasRole(Role.COMPANY.name())

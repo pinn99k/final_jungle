@@ -13,6 +13,7 @@ import {
   fetchLiveBroadcasts,
   fetchLiveMetrics,
   fetchMyBroadcasts,
+  fetchReview,
   fetchSpeechListening,
   fetchSpeechWarnings,
 } from "./broadcasts";
@@ -142,6 +143,12 @@ export const speechWarningsQuery = (id: number) =>
   queryOptions({
     queryKey: ["speechWarnings", id],
     queryFn: () => fetchSpeechWarnings(id),
+  });
+
+export const reviewQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["review", id],
+    queryFn: () => fetchReview(id),
   });
 
 export const hostsQuery = queryOptions({

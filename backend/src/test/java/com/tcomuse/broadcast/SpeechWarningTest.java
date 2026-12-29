@@ -241,13 +241,15 @@ class SpeechWarningTest {
             assertHidden(anyone.get("/api/broadcasts"), anyone.get("/api/broadcasts/" + id));
             assertHidden(anyone.get("/api/broadcasts/" + id + "/chats"));
             assertHidden(host.get("/api/broadcasts/mine"));
+            assertHidden(Browser.as(port, companyId).get("/api/broadcasts/mine"));
         }
         String path = "/api/broadcasts/" + id + "/speech-warnings";
         assertThat(anyone.get(path).status()).isEqualTo(401);
         assertThat(Browser.as(port, fixtures.member(Role.BUYER)).get(path).status()).isEqualTo(403);
-        assertThat(Browser.as(port, companyId).get(path).status()).isEqualTo(404);
-        assertThat(Browser.as(port, fixtures.member(Role.SHOWHOST)).get(path).status())
-                .isEqualTo(404);
+        for (long other :
+                List.of(companyId, fixtures.member(Role.COMPANY), fixtures.member(Role.SHOWHOST))) {
+            assertThat(Browser.as(port, other).get(path).status()).isEqualTo(404);
+        }
         assertThat(host.get(path).status()).isEqualTo(200);
 
         String records = "/api/admin/broadcasts/speech-warnings";
@@ -332,7 +334,10 @@ class SpeechWarningTest {
         String path = "/api/broadcasts/" + id + "/speech-warnings/release";
         Map<String, Object> request = Map.of("ids", shown, "lost", false);
         assertThat(anyone.post(path, request).status()).isEqualTo(401);
-        for (long other : List.of(companyId, fixtures.member(Role.SHOWHOST))) {
+        assertThat(Browser.as(port, fixtures.member(Role.BUYER)).post(path, request).status())
+                .isEqualTo(403);
+        for (long other :
+                List.of(companyId, fixtures.member(Role.COMPANY), fixtures.member(Role.SHOWHOST))) {
             assertThat(Browser.as(port, other).post(path, request).status()).isEqualTo(404);
         }
         assertThat(host.post(path, Map.of("ids", List.of())).status()).isEqualTo(400);

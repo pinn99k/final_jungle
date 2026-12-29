@@ -10,6 +10,7 @@ import type {
 import { broadcastQuery, broadcastReportQuery } from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { comma, elapsed, koreanTime, won } from "../ui/format";
+import { ReviewSection } from "../reviews/ReviewSection";
 import { StatusBadge } from "../ui/Badges";
 import { Button, LinkButton, Missing, Notice, PageTitle } from "../ui/parts";
 
@@ -361,6 +362,9 @@ export function ReportPage({ id }: { id: number }) {
           </div>
         ))}
       </dl>
+      {(member?.role === "COMPANY" || member?.role === "SHOWHOST") && (
+        <ReviewSection key={`review-${id}`} id={id} role={member.role} />
+      )}
       <div className="grid gap-10 md:gap-14 lg:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]">
         <div className="grid min-w-0 gap-10 md:gap-14">
           <section className="min-w-0">

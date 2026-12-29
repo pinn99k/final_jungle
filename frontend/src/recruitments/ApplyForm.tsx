@@ -3,9 +3,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ApiError } from "../api/client";
 import { RECRUITMENTS_KEY, recruitmentQuery } from "../api/queries";
 import { applyTo, type Recruitment } from "../api/recruitments";
+import { ConfirmButton } from "../ui/ConfirmButton";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
-import { ConfirmButton } from "./ConfirmButton";
 
 /** 서버의 말이 그대로는 이 화면에 맞지 않는 것. */
 const FAILURES: Record<string, string> = {

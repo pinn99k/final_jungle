@@ -225,11 +225,16 @@ class AdminBroadcastTest {
         long stopped = live();
         String endedAt = end(operator, stopped, NOTE).data().path("endedAt").asText();
         long finished = ended(now, "HOST");
+        Answer reviewed =
+                Browser.as(port, companyId)
+                        .post("/api/broadcasts/" + stopped + "/review", Map.of("stars", 4));
+        assertThat(reviewed.status()).isEqualTo(201);
 
         for (long member : List.of(hostId, companyId)) {
             Answer mine = Browser.as(port, member).get("/api/broadcasts/mine");
             JsonNode seen = find(mine, stopped);
             assertThat(seen.path("endNote").asText()).isEqualTo(NOTE);
+            assertThat(seen.path("stars").asInt()).as("평가와 함께 나온다").isEqualTo(4);
             assertThat(seen.path("endReason").asText()).isEqualTo("OPERATOR");
             assertThat(seen.path("endedAt").asText()).isEqualTo(endedAt);
             assertThat(find(mine, finished).path("endNote").isNull()).isTrue();
