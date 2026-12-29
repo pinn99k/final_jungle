@@ -7,7 +7,13 @@ import {
 } from "react";
 import { NavLink } from "react-router";
 import type { Member } from "../api/auth";
-import { BellIcon, NextIcon, OrdersIcon, UserIcon } from "../ui/icons";
+import {
+  BellIcon,
+  NextIcon,
+  NoticeIcon,
+  OrdersIcon,
+  UserIcon,
+} from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 import { Soon } from "../ui/Soon";
 import { LogoutButton } from "./LogoutButton";
@@ -80,6 +86,12 @@ export function UserMenu({ member }: { member: Member }) {
                 알림
               </Soon>
             </>
+          )}
+          {(member.role === "COMPANY" || member.role === "SHOWHOST") && (
+            <NavLink to="/recruitments" onClick={close} className={ROW}>
+              <NoticeIcon />
+              모집 글
+            </NavLink>
           )}
           <LogoutButton
             member={member}
