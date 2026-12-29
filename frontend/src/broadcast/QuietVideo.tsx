@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 /** 소리 없는 예고편. 화면에 보이는 동안에만 틀고, 틀지 못하면 뒤에 깔린 사진이 보인다. */
 export function QuietVideo({
@@ -46,9 +46,10 @@ export function QuietVideo({
     };
   }, [paused, setPaused]);
 
+  const reportFailure = useEffectEvent(() => onFailed?.());
   useEffect(() => {
-    if (failed) onFailed?.();
-  }, [failed, onFailed]);
+    if (failed) reportFailure();
+  }, [failed]);
 
   if (failed) return null;
   return (

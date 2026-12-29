@@ -218,26 +218,34 @@ function List({
           </li>
         );
       })}
+      {/* 실제 방송과 섞이지 않게 목록을 따로 두고 줄마다 적는다. 자리는 위 목록에 이어진다 (docs/adr.md #305) */}
       {demos.length > 0 && (
-        <li className="flex shrink-0 snap-start items-center text-caption-13 font-bold text-gray-500 max-lg:w-9 lg:mt-3 lg:px-2 lg:pb-1">
-          모의 방송
+        <li className="contents">
+          <p
+            id="stage-demos"
+            className="flex shrink-0 snap-start items-center text-caption-13 font-bold text-gray-500 max-lg:w-9 lg:mt-3 lg:px-2 lg:pb-1"
+          >
+            모의 방송
+          </p>
+          <ul aria-labelledby="stage-demos" className="contents">
+            {demos.map(({ id, headline, product }) => (
+              <li
+                key={id}
+                className="shrink-0 snap-start max-lg:w-70 max-lg:max-w-[85%]"
+              >
+                <Link to={`/demo/live/${id}`} className={STAGE_ROW}>
+                  <StageRow
+                    image={product.image}
+                    title={headline}
+                    byline="모의 방송"
+                    price={product.price}
+                  />
+                </Link>
+              </li>
+            ))}
+          </ul>
         </li>
       )}
-      {demos.map(({ id, headline, product }) => (
-        <li
-          key={id}
-          className="shrink-0 snap-start max-lg:w-70 max-lg:max-w-[85%]"
-        >
-          <Link to={`/demo/live/${id}`} className={STAGE_ROW}>
-            <StageRow
-              image={product.image}
-              title={headline}
-              byline={product.name}
-              price={product.price}
-            />
-          </Link>
-        </li>
-      ))}
     </StagePanel>
   );
 }
