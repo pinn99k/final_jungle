@@ -34,6 +34,7 @@ import {
 } from "./recruitments";
 import { searchBySentence } from "./search";
 import { fetchLikes } from "./likes";
+import { fetchMyOrders } from "./orders";
 
 declare module "@tanstack/react-query" {
   interface Register {
@@ -60,7 +61,11 @@ export const queryClient = new QueryClient({
 export const broadcastQuery = (id: number) =>
   queryOptions({
     queryKey: ["broadcast", id],
-    queryFn: () => fetchBroadcast(id),
+    queryFn: async () => {
+      // 요청을 보낸 뒤에 도착한 재고 소식이 뒤늦게 온 답에 덮이지 않도록 한다.
+      const askedAt = performance.now();
+      return { ...(await fetchBroadcast(id)), askedAt };
+    },
   });
 
 /** 권한을 잃거나 방송이 끝나면 이전 실적을 숨기고 조회도 멈춘다. */
@@ -221,6 +226,17 @@ export const productKindsQuery = queryOptions({
   queryFn: fetchProductKinds,
   staleTime: 60_000,
 });
+
+export const myOrdersQuery = (buyerId: number) =>
+  infiniteQueryOptions({
+    queryKey: ["myOrders", buyerId],
+    queryFn: ({ pageParam }) => fetchMyOrders(buyerId, pageParam),
+    initialPageParam: null as number | null,
+    getNextPageParam: ({ nextBefore }) => nextBefore,
+    // 방송을 보는 탭에서 사고 돌아오면 새 주문도 보인다.
+    refetchOnWindowFocus: true,
+    gcTime: 0,
+  });
 
 export const productQuery = (id: number) =>
   queryOptions({

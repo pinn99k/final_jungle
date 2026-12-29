@@ -163,7 +163,11 @@ function Item({
               <b className="text-title-16 font-extrabold tabular-nums">
                 {won(product.price)}
               </b>
-              {isSoldOut(product) ? <Badges soldOut /> : <StockLeft />}
+              {isSoldOut(product) ? (
+                <Badges soldOut />
+              ) : (
+                <StockLeft product={product} />
+              )}
             </span>
           </span>
           <NextIcon className="size-4 text-gray-500 @max-[360px]/rail:hidden group-hover:text-brand-600" />

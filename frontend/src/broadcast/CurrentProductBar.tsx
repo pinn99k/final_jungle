@@ -78,7 +78,7 @@ export function CurrentProductBar({
               {won(product.price)}
             </b>
             <span className="hidden @min-[11rem]:inline">
-              <StockLeft />
+              <StockLeft product={product} />
             </span>
           </span>
         </span>

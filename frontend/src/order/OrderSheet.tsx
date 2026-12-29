@@ -224,6 +224,21 @@ export function OrderSheet({
           >
             {step === "done" ? "방송 계속 보기" : "닫기"}
           </Button>
+          {step === "done" && (
+            <LinkButton
+              to="/orders"
+              target="_blank"
+              rel="noopener"
+              tone="primary"
+              className={MAIN}
+              onClick={(event) => {
+                if (performance.now() - changedAt.current <= DOUBLE_PRESS_MS)
+                  event.preventDefault();
+              }}
+            >
+              내 주문 보기
+            </LinkButton>
+          )}
           <Main
             step={step}
             price={price}
