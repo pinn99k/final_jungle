@@ -23,6 +23,9 @@
     overflow: hidden;
     padding-block: 0.25rem 0;
   }
+  section:has(.viewer-tip) .viewer-ai {
+    display: none;
+  }
 }
 @container rail (height < 13.25rem) {
   .viewer-notice + .viewer-ai {
