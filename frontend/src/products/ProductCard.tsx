@@ -17,9 +17,9 @@ type Props = {
 };
 
 const RANKS = [
-  "bg-brand-500 text-gray-900",
+  "bg-honey text-gray-900",
   "bg-brand-400 text-gray-900",
-  "bg-brand-100 text-gray-900",
+  "bg-peach text-fruit-ink",
 ];
 
 /** 여러 상품을 늘어놓을 때의 상품 하나. 카드 전체를 누른다. */
@@ -46,7 +46,7 @@ export function ProductCard({
           src={imageUrl}
           alt=""
           loading="lazy"
-          className={`aspect-square w-full object-cover ${soldOut ? "opacity-45" : ""}`}
+          className={`aspect-square w-full object-cover motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-105 motion-safe:group-focus-visible:scale-105 ${soldOut ? "opacity-45" : ""}`}
         />
         <span className="absolute top-2 right-2">
           <Badges onAir={onAir} soldOut={soldOut} />

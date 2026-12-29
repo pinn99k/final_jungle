@@ -59,7 +59,7 @@ export function Tabs<Name extends string>({
             {label}
             {count !== undefined && (
               <span
-                className={`min-w-5 rounded-md px-1.5 text-caption-12 leading-5 font-extrabold tabular-nums ${name === selected ? "bg-brand-500" : "bg-gray-100"}`}
+                className={`min-w-5 rounded-md px-1.5 text-caption-12 leading-5 font-extrabold tabular-nums ${name === selected ? "bg-brand-600 text-white" : "bg-gray-100"}`}
               >
                 {comma(count)}
               </span>

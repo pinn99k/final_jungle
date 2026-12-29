@@ -31,8 +31,8 @@ function Loading() {
   return (
     <div className={SCREEN} role="status">
       <div className={STAGE}>
-        <div className="big-screen flex aspect-video max-h-(--viewer-height) w-full items-center justify-center gap-3 bg-brand-900 text-body-15 font-semibold text-white lg:rounded-xl">
-          <span className="size-5 rounded-full border-2 border-white/30 border-t-white motion-safe:animate-spin" />
+        <div className="flex aspect-video max-h-(--viewer-height) w-full items-center justify-center gap-3 bg-brand-50 text-body-15 font-semibold text-brand-600 lg:rounded-xl">
+          <span className="size-5 rounded-full border-2 border-brand-400 border-t-brand-600 motion-safe:animate-spin" />
           방송을 불러오고 있어요
         </div>
         <div className="flex h-20 items-center gap-3 px-4" aria-hidden>
@@ -150,7 +150,7 @@ export function BroadcastPage({ id }: { id: number }) {
   return (
     <div className={SCREEN}>
       <div className={STAGE}>
-        <div className="big-screen overflow-hidden bg-brand-900 lg:rounded-xl">
+        <div className="overflow-hidden bg-brand-50 lg:rounded-xl">
           <VideoArea
             broadcast={broadcast}
             presenter={showOthers ? presenter : undefined}

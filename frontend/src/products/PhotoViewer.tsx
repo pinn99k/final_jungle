@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { CloseIcon, NextIcon, PrevIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
-import "./photoViewer.css";
 
 /** 같은 사진을 크게 보거나 앞뒤로 넘긴다. 닫으면 마지막으로 본 사진으로 돌아간다. */
 export function PhotoViewer({
@@ -67,11 +66,11 @@ export function PhotoViewer({
         }
       }}
     >
-      <div className="flex items-center gap-3 px-3 pl-4 py-1.5">
+      <div className="flex items-center gap-3 px-3 pl-4 py-1.5 sheet-header">
         <h2 className="flex-1 truncate text-title-16 font-extrabold">{name}</h2>
         <button
           type="button"
-          className={`grid size-11 shrink-0 place-items-center rounded-full hover:bg-gray-100 ${FOCUS}`}
+          className={`grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/80 ${FOCUS}`}
           onClick={() => dialog.current?.close()}
           aria-label="큰 사진 닫기"
         >

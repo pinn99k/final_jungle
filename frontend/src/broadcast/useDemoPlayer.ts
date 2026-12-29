@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { type DemoChannel, introducing, onAirAt } from "./demoChannels";
-import { demoDuration, demoVideo } from "./demoTimeline";
+import { type DemoChannel, onAirAt } from "./demoChannels";
+import { demoDuration, demoVideo, sceneAt } from "./demoTimeline";
 
 type Status =
   "loading" | "delayed" | "playing" | "paused" | "blocked" | "failed";
@@ -8,14 +8,13 @@ type Status =
 /** 잠깐 멈췄다가 돌아와도 현재 방송에 합류한다. */
 export function useDemoPlayer(channel: DemoChannel) {
   const video = useRef<HTMLVideoElement>(null);
+  const backdrop = useRef<HTMLCanvasElement>(null);
   const held = useRef(false);
-  const file = channel.own?.src ?? demoVideo;
-  const length = channel.own?.duration ?? demoDuration;
-  const [source, setSource] = useState(file);
+  const [source, setSource] = useState(demoVideo);
   const [status, setStatus] = useState<Status>("loading");
   const [muted, setMuted] = useState(true);
   const [seconds, setSeconds] = useState(0);
-  const [offer, setOffer] = useState(() => introducing(channel, 0));
+  const [topic, setTopic] = useState(channel.name);
 
   function sync(el: HTMLVideoElement, join = false) {
     const { time, elapsed, from, to } = onAirAt(channel, Date.now());
@@ -29,7 +28,7 @@ export function useDemoPlayer(channel: DemoChannel) {
       el.currentTime = time;
     }
     setSeconds(Math.floor(elapsed));
-    setOffer(introducing(channel, el.currentTime));
+    setTopic(sceneAt(el.currentTime)?.topic ?? channel.name);
   }
 
   function joinNow(el: HTMLVideoElement) {
@@ -39,7 +38,7 @@ export function useDemoPlayer(channel: DemoChannel) {
     if (el.readyState >= HTMLMediaElement.HAVE_METADATA) {
       if (
         !Number.isFinite(el.duration) ||
-        Math.abs(el.duration - length) >= 1
+        Math.abs(el.duration - demoDuration) >= 1
       ) {
         setStatus("failed");
         return;
@@ -102,8 +101,9 @@ export function useDemoPlayer(channel: DemoChannel) {
   return {
     status,
     seconds,
-    offer,
+    topic,
     muted,
+    backdrop,
     toggleSound() {
       if (video.current) {
         video.current.muted = !video.current.muted;
@@ -122,7 +122,7 @@ export function useDemoPlayer(channel: DemoChannel) {
     },
     retry() {
       held.current = false;
-      setSource(`${file}?retry=${Date.now()}`);
+      setSource(`${demoVideo}?retry=${Date.now()}`);
       setMuted(true);
       setStatus("loading");
     },
@@ -149,6 +149,12 @@ export function useDemoPlayer(channel: DemoChannel) {
         )
           return;
         sync(el);
+        // 두 번째 영상을 내려받지 않고 같은 프레임을 작게 복사해 가로 화면의 빈 곳만 채운다.
+        const canvas = backdrop.current;
+        if (canvas?.offsetWidth)
+          canvas
+            .getContext("2d")
+            ?.drawImage(el, 0, 0, canvas.width, canvas.height);
       },
       onEnded() {
         if (video.current && !held.current) joinNow(video.current);

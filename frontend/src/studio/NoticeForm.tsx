@@ -103,7 +103,7 @@ export function NoticeForm({ id, status, notice }: Props) {
         >
           {live && notice ? (
             <>
-              <b className="mr-2 text-brand-600">지금 공지</b>
+              <b className="mr-2 text-fruit-ink">지금 공지</b>
               {notice.body}
             </>
           ) : status === "ENDED" ? (

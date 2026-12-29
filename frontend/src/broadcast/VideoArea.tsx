@@ -99,10 +99,10 @@ export function VideoArea({
           onInspect={onInspect}
         />
       ) : (
-        <div className="show-cover flex bg-brand-900 w-full items-center justify-center overflow-hidden">
+        <div className="show-cover salgu-welcome flex w-full items-center justify-center overflow-hidden">
           <p
             role={broadcast.status === "ENDED" ? "alert" : "status"}
-            className="cover-title w-1/2 pl-[6cqw] font-extrabold text-balance break-keep text-white"
+            className="cover-title w-1/2 pl-[6cqw] font-extrabold text-balance break-keep text-gray-900"
           >
             {message(broadcast)}
           </p>

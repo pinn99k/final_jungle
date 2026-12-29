@@ -16,11 +16,11 @@ import {
 import {
   SheetHeader,
   SHEET,
-  SHEET_BESIDE_VIDEO,
   SHEET_BODY,
   SHEET_SCROLL,
 } from "../products/SheetHeader";
 import { Badges } from "../ui/Badges";
+import { usePhotoTone } from "../products/usePhotoTone";
 import { won } from "../ui/format";
 import { ProductsIcon } from "../ui/icons";
 import { Button } from "../ui/parts";
@@ -45,6 +45,7 @@ export function ProductSheet({
   onClose,
   onList,
 }: Props) {
+  const { tone, samplePhoto } = usePhotoTone(product.imageUrl);
   const dialog = useRef<HTMLDialogElement>(null);
   const info = useQuery({ ...productQuery(product.id), staleTime: 30_000 });
   const detail = info.data;
@@ -64,6 +65,7 @@ export function ProductSheet({
 
   return (
     <dialog
+      data-palette={tone}
       ref={dialog}
       aria-labelledby="product-sheet"
       onClose={({ currentTarget }) => {
@@ -72,23 +74,28 @@ export function ProductSheet({
       onClick={({ target, currentTarget }) => {
         if (target === currentTarget) onClose();
       }}
-      className={`${SHEET} md:max-w-180 ${SHEET_BESIDE_VIDEO}`}
+      className={`${SHEET} md:max-w-180`}
     >
-      <div className={`${SHEET_BODY} xl:h-full xl:max-h-none`}>
+      <div className={SHEET_BODY}>
         <SheetHeader id="product-sheet" title="상품 정보" onClose={onClose} />
         <section className={SHEET_SCROLL} aria-label="상품 상세" tabIndex={0}>
-          <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-4 md:gap-6 xl:grid-cols-1 xl:gap-4">
-            <ProductPhotos compact name={product.name} urls={pictures} />
+          <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-4 md:gap-6">
+            <ProductPhotos
+              onPhoto={samplePhoto}
+              compact
+              name={product.name}
+              urls={pictures}
+            />
             <div>
               <div className="flex flex-wrap items-center gap-1 text-caption-13 font-bold wrap-anywhere photo-label md:text-body-15">
                 {seller}
                 <Badges soldOut={isSoldOut(product)} />
               </div>
-              <h3 className="mt-1 text-title-16 font-extrabold break-keep wrap-anywhere md:text-heading-24 xl:text-heading-20">
+              <h3 className="mt-1 text-title-16 font-extrabold break-keep wrap-anywhere md:text-heading-24">
                 {productName(product.name, seller)}
               </h3>
               {detail?.origin?.value && (
-                <p className="mt-1 text-title-16 break-keep wrap-anywhere md:text-heading-24 xl:text-heading-20">
+                <p className="mt-1 text-title-16 break-keep wrap-anywhere md:text-heading-24">
                   원산지 {detail.origin.value}
                 </p>
               )}

@@ -411,7 +411,7 @@ function OnAir({
             {camera.state !== "off" && !serverLate && (
               <span
                 role="status"
-                className={`rounded-md bg-white/95 px-2 font-bold leading-6 ${sending.state === "failed" || sending.state === "none" ? "text-danger" : sending.state === "on" ? "text-success" : "text-gray-900"}`}
+                className={`rounded-md bg-white/95 px-2 font-bold leading-6 ${sending.state === "failed" || sending.state === "none" ? "text-danger" : "text-brand-600"}`}
               >
                 {camera.state === "asking"
                   ? "카메라와 마이크를 켜는 중"

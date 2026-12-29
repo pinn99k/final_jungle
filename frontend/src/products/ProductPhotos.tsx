@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { type SyntheticEvent, useRef, useState } from "react";
 import { PhotoViewer } from "./PhotoViewer";
 import { NextIcon, PrevIcon, SearchIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
@@ -7,10 +7,11 @@ type Props = {
   name: string;
   urls: string[];
   compact?: boolean;
+  onPhoto?: (event: SyntheticEvent<HTMLImageElement>) => void;
 };
 
 /** 상품 상세와 방송 안의 사진첩. 화면을 쓸어 넘기거나 작은 사진을 골라서 본다. */
-export function ProductPhotos({ name, urls, compact = false }: Props) {
+export function ProductPhotos({ name, urls, compact = false, onPhoto }: Props) {
   const strip = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(0);
   const [large, setLarge] = useState<number>();
@@ -72,6 +73,7 @@ export function ProductPhotos({ name, urls, compact = false }: Props) {
               <img
                 draggable="false"
                 src={url}
+                onLoad={index === 0 ? onPhoto : undefined}
                 alt={index ? `${name} 사진 ${index + 1}` : name}
                 loading={index ? "lazy" : "eager"}
                 className="size-full object-contain"

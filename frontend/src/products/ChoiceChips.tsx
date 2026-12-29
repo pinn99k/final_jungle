@@ -58,7 +58,7 @@ export function ChoiceChips({
             replace={inPlace}
             preventScrollReset={inPlace}
             aria-current={isCurrent ? "true" : undefined}
-            className={`flex min-h-11 items-center rounded-full bg-gray-100 px-4 text-body-14 font-semibold whitespace-nowrap hover:text-brand-600 hover:bg-brand-50 aria-[current]:bg-brand-500 aria-[current]:font-extrabold aria-[current]:text-gray-900 motion-safe:transition-colors ${FOCUS}`}
+            className={`flex min-h-11 items-center rounded-full bg-gray-100 px-4 text-body-14 font-semibold whitespace-nowrap hover:text-brand-600 hover:bg-brand-50 aria-[current]:bg-brand-600 aria-[current]:font-extrabold aria-[current]:text-white motion-safe:transition-colors ${FOCUS}`}
           >
             {name}
           </Link>

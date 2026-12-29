@@ -4,23 +4,14 @@ import { FOCUS } from "../ui/parts";
 import type { DemoChannel } from "./demoChannels";
 
 const viewers = [
-  ["여름밤", "bg-leaf"],
-  ["산책중", "bg-moss"],
-  ["모모", "bg-plum"],
-  ["보름달", "bg-gray-500"],
-  ["살구씨", "bg-clay"],
+  ["여름밤", "bg-brand-50 text-brand-600"],
+  ["산책중", "bg-mint text-leaf"],
+  ["모모", "bg-blush text-berry"],
+  ["보름달", "bg-sky text-ocean"],
+  ["살구씨", "bg-peach text-fruit-ink"],
 ];
 
 const questions: Record<DemoChannel["id"], string[]> = {
-  desk: [
-    "사무실에서 써도 괜찮을까요?",
-    "키보드랑 마우스 색이 잘 어울려요",
-    "손목받침 길이가 어느 정도예요?",
-    "노트북에도 연결할 수 있나요?",
-    "손이 작은 편인데 괜찮을까요?",
-    "세 개 같이 놓은 모습도 보고 싶어요",
-    "책상 새로 꾸미는 중이라 보고 있어요",
-  ],
   set: [
     "한 상자에 몇 개씩 들어 있나요?",
     "선물 포장도 궁금해요",
@@ -61,17 +52,13 @@ const reactions = [
   "오늘 처음 왔어요",
 ];
 
-// 혼자 진행하는 방송에는 두 사람에게 하는 말을 넣지 않는다.
-const reactionsTo = ({ own }: DemoChannel) =>
-  own ? reactions.filter((text) => !text.startsWith("두 분")) : reactions;
-
 type Message = { time: number; viewer: number; text: string };
 
 // 동시에 채널을 열어도 질문과 답이 같은 박자로 나오지 않게 한다.
-const interval = { desk: 7500, set: 8200, soap: 6700, toothpaste: 9400 };
+const interval = { set: 8200, soap: 6700, toothpaste: 9400 };
 
 function example(channel: DemoChannel, step: number): Message {
-  const list = step % 2 ? questions[channel.id] : reactionsTo(channel);
+  const list = step % 2 ? questions[channel.id] : reactions;
   return {
     time: step * interval[channel.id],
     viewer: step % viewers.length,
@@ -147,7 +134,10 @@ export function DemoChat({
         }}
       >
         {messages.map(({ text, time, viewer }) => {
-          const [name, color] = viewers[viewer] ?? ["나", "bg-leaf"];
+          const [name, color] = viewers[viewer] ?? [
+            "나",
+            "bg-brand-600 text-white",
+          ];
           return (
             <li
               key={time}
@@ -156,7 +146,7 @@ export function DemoChat({
             >
               <span
                 aria-hidden
-                className={`grid size-7 shrink-0 place-items-center wide:size-8 rounded-full text-caption-13 font-extrabold text-white ${color}`}
+                className={`grid size-7 shrink-0 place-items-center wide:size-8 rounded-full text-caption-13 font-extrabold ${color}`}
               >
                 {name[0]}
               </span>
@@ -210,7 +200,7 @@ export function DemoChat({
           aria-label="모의 좋아요"
           aria-pressed={liked}
           onClick={() => setLiked(!liked)}
-          className={`demo-like grid size-11 place-items-center rounded-full bg-gray-100 text-signal motion-safe:transition-transform active:scale-90 ${FOCUS}`}
+          className={`demo-like grid size-11 place-items-center rounded-full bg-blush text-signal motion-safe:transition-transform active:scale-90 ${FOCUS}`}
         >
           {liked ? <HeartFilledIcon /> : <HeartIcon />}
         </button>

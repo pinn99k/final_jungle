@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router";
 import { DemoLiveOffer } from "../broadcast/DemoPurchase";
 import { type DemoChannel, demoChannels } from "../broadcast/demoChannels";
 import { DemoChat } from "../broadcast/DemoChat";
-import { OnAirBars } from "../broadcast/OnAirBars";
+import { OnAirBars } from "../broadcast/DemoLineup";
 import { demoPalette } from "../broadcast/demoPalette";
 import { useDemoPlayer } from "../broadcast/useDemoPlayer";
 import { elapsed, won } from "../ui/format";
@@ -47,7 +47,7 @@ export function DemoLivePage() {
       />
       <nav
         aria-label="모의 방송 전환"
-        className="demo-channels grid grid-cols-4 gap-2"
+        className="demo-channels grid grid-cols-3 gap-2"
       >
         {demoChannels.map((other) => (
           <Link
@@ -90,9 +90,8 @@ function Stream({
   solo: boolean;
   toggleSolo: () => void;
 }) {
+  const { product } = channel;
   const player = useDemoPlayer(channel);
-  const { product, topic } = player.offer;
-  const wide = !!channel.own;
   const playing = player.status === "playing";
   const paused = player.status === "paused";
   const ready = playing || paused;
@@ -102,21 +101,25 @@ function Stream({
   const playLabel = playing ? "일시정지" : "지금 방송 보기";
   return (
     <>
-      <div
-        data-wide={wide}
-        className="demo-camera big-screen relative bg-(--paper) isolate overflow-hidden"
-      >
+      <div className="demo-camera photo-panel relative isolate overflow-hidden">
         {!failed && (
           <>
+            <canvas
+              aria-hidden
+              ref={player.backdrop}
+              width={34}
+              height={60}
+              className="absolute inset-0 size-full object-cover"
+            />
             <video
               {...player.media}
               playsInline
               disablePictureInPicture
               disableRemotePlayback
               preload="metadata"
-              aria-label={`${channel.name} 모의 방송 영상`}
+              aria-label={`${product.name} 모의 방송 영상`}
               className="absolute inset-0 size-full object-contain"
-              poster={wide ? undefined : product.image}
+              poster={product.image}
             />
             {!playing && <div className="absolute inset-0 bg-gray-900/25" />}
           </>
@@ -157,7 +160,7 @@ function Stream({
       <div className="demo-toolbar flex items-start justify-between gap-1 text-white">
         <div className="demo-identity min-w-0">
           <div className="inline-flex h-7 items-center overflow-hidden whitespace-nowrap rounded-md bg-white text-caption-12 font-extrabold">
-            <span className="flex h-full items-center gap-1 bg-brand-500 px-2 text-gray-900">
+            <span className="flex h-full items-center gap-1 bg-brand-600 px-2">
               <OnAirBars moving={playing} />
               모의 방송
             </span>
@@ -173,7 +176,7 @@ function Stream({
           </div>
           <h1 className="demo-title text-body-14 font-extrabold">
             <span className="demo-headline">{channel.headline}</span>
-            <span className="demo-seller">{product.seller}</span>
+            <span className="demo-seller">원주허브이야기</span>
             <span className="sr-only"> · {product.name}</span>
           </h1>
         </div>
@@ -238,7 +241,7 @@ function Stream({
       <div className="demo-purchase">
         <DemoLiveOffer
           product={product}
-          topic={ready ? topic : undefined}
+          topic={ready ? player.topic : undefined}
           paused={paused}
           hint={
             failed
