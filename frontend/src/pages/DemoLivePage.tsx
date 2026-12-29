@@ -47,7 +47,7 @@ export function DemoLivePage() {
       />
       <nav
         aria-label="모의 방송 전환"
-        className="demo-channels grid grid-cols-3 gap-2"
+        className="demo-channels grid grid-cols-4 gap-2"
       >
         {demoChannels.map((other) => (
           <Link
@@ -90,8 +90,9 @@ function Stream({
   solo: boolean;
   toggleSolo: () => void;
 }) {
-  const { product } = channel;
   const player = useDemoPlayer(channel);
+  const { product, topic } = player.offer;
+  const wide = !!channel.own;
   const playing = player.status === "playing";
   const paused = player.status === "paused";
   const ready = playing || paused;
@@ -101,7 +102,10 @@ function Stream({
   const playLabel = playing ? "일시정지" : "지금 방송 보기";
   return (
     <>
-      <div className="demo-camera big-screen relative bg-(--paper) isolate overflow-hidden">
+      <div
+        data-wide={wide}
+        className="demo-camera big-screen relative bg-(--paper) isolate overflow-hidden"
+      >
         {!failed && (
           <>
             <video
@@ -110,9 +114,9 @@ function Stream({
               disablePictureInPicture
               disableRemotePlayback
               preload="metadata"
-              aria-label={`${product.name} 모의 방송 영상`}
+              aria-label={`${channel.name} 모의 방송 영상`}
               className="absolute inset-0 size-full object-contain"
-              poster={product.image}
+              poster={wide ? undefined : product.image}
             />
             {!playing && <div className="absolute inset-0 bg-gray-900/25" />}
           </>
@@ -169,7 +173,7 @@ function Stream({
           </div>
           <h1 className="demo-title text-body-14 font-extrabold">
             <span className="demo-headline">{channel.headline}</span>
-            <span className="demo-seller">원주허브이야기</span>
+            <span className="demo-seller">{product.seller}</span>
             <span className="sr-only"> · {product.name}</span>
           </h1>
         </div>
@@ -234,7 +238,7 @@ function Stream({
       <div className="demo-purchase">
         <DemoLiveOffer
           product={product}
-          topic={ready ? player.topic : undefined}
+          topic={ready ? topic : undefined}
           paused={paused}
           hint={
             failed

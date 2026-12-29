@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { type DemoChannel, onAirAt } from "./demoChannels";
-import { demoDuration, demoVideo, sceneAt } from "./demoTimeline";
+import { type DemoChannel, introducing, onAirAt } from "./demoChannels";
+import { demoDuration, demoVideo } from "./demoTimeline";
 
 type Status =
   "loading" | "delayed" | "playing" | "paused" | "blocked" | "failed";
@@ -9,11 +9,13 @@ type Status =
 export function useDemoPlayer(channel: DemoChannel) {
   const video = useRef<HTMLVideoElement>(null);
   const held = useRef(false);
-  const [source, setSource] = useState(demoVideo);
+  const file = channel.own?.src ?? demoVideo;
+  const length = channel.own?.duration ?? demoDuration;
+  const [source, setSource] = useState(file);
   const [status, setStatus] = useState<Status>("loading");
   const [muted, setMuted] = useState(true);
   const [seconds, setSeconds] = useState(0);
-  const [topic, setTopic] = useState(channel.name);
+  const [offer, setOffer] = useState(() => introducing(channel, 0));
 
   function sync(el: HTMLVideoElement, join = false) {
     const { time, elapsed, from, to } = onAirAt(channel, Date.now());
@@ -27,7 +29,7 @@ export function useDemoPlayer(channel: DemoChannel) {
       el.currentTime = time;
     }
     setSeconds(Math.floor(elapsed));
-    setTopic(sceneAt(el.currentTime)?.topic ?? channel.name);
+    setOffer(introducing(channel, el.currentTime));
   }
 
   function joinNow(el: HTMLVideoElement) {
@@ -37,7 +39,7 @@ export function useDemoPlayer(channel: DemoChannel) {
     if (el.readyState >= HTMLMediaElement.HAVE_METADATA) {
       if (
         !Number.isFinite(el.duration) ||
-        Math.abs(el.duration - demoDuration) >= 1
+        Math.abs(el.duration - length) >= 1
       ) {
         setStatus("failed");
         return;
@@ -100,7 +102,7 @@ export function useDemoPlayer(channel: DemoChannel) {
   return {
     status,
     seconds,
-    topic,
+    offer,
     muted,
     toggleSound() {
       if (video.current) {
@@ -120,7 +122,7 @@ export function useDemoPlayer(channel: DemoChannel) {
     },
     retry() {
       held.current = false;
-      setSource(`${demoVideo}?retry=${Date.now()}`);
+      setSource(`${file}?retry=${Date.now()}`);
       setMuted(true);
       setStatus("loading");
     },

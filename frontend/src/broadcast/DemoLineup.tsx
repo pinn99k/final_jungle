@@ -10,13 +10,16 @@ import { PreviewToggle } from "./PreviewToggle";
 import { QuietVideo } from "./QuietVideo";
 import { usePreviewPaused } from "./usePreviewPaused";
 
+/** 한 상품만 다루는 세 편. 따로 찍은 방송은 첫 화면의 큰 자리와 방송 목록에 둔다. */
+const channels = demoChannels.filter(({ own }) => !own);
+
 /** 홈에는 짧은 무음 예고편을 하나씩 돌아가며 튼다. 실험실에서는 정지 사진만 받아 시연 본편을 미리 내려받지 않는다. */
 export function DemoLineup({ preview = false }: { preview?: boolean }) {
   const [paused, setPaused] = usePreviewPaused();
-  const [turn, setTurn] = useState(demoChannels[0]);
-  const [broken, setBroken] = useState<typeof demoChannels>([]);
+  const [turn, setTurn] = useState(channels[0]);
+  const [broken, setBroken] = useState<typeof channels>([]);
   // 못 튼 예고편은 차례에서 뺀다.
-  const playable = demoChannels.filter((channel) => !broken.includes(channel));
+  const playable = channels.filter((channel) => !broken.includes(channel));
   const now = playable.includes(turn) ? turn : playable[0];
 
   return (
@@ -28,7 +31,7 @@ export function DemoLineup({ preview = false }: { preview?: boolean }) {
         >
           모의 방송{" "}
           <span className="text-brand-600 tabular-nums">
-            {comma(demoChannels.length)}
+            {comma(channels.length)}
           </span>
         </h2>
         <span className="hidden text-body-14 font-medium text-gray-500 sm:inline">
@@ -43,7 +46,7 @@ export function DemoLineup({ preview = false }: { preview?: boolean }) {
         )}
       </div>
       <ul className="grid grid-cols-3 gap-2 sm:gap-3 lg:gap-4">
-        {demoChannels.map((channel) => {
+        {channels.map((channel) => {
           const { id, product, headline, name } = channel;
           const playing = preview && !paused && channel === now;
           return (

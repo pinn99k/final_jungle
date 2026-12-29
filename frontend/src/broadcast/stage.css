@@ -67,6 +67,9 @@
     max-width: 37.5%;
     padding-right: 0.75rem;
   }
+  .stage-media:has(.stage-wide) ~ .stage-caption {
+    max-width: 50%;
+  }
   .stage-screen .salgu-poster > span {
     top: auto;
     bottom: 1rem;

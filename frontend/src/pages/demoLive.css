@@ -23,6 +23,12 @@
     scale: 1.015;
   }
 }
+/* 가로로 찍은 방송은 자르지 않고 남는 위아래를 비운다. */
+.demo-camera[data-wide="true"] video {
+  object-fit: contain;
+  clip-path: none;
+  scale: none;
+}
 .demo-prompt {
   grid-area: prompt;
 }
@@ -203,6 +209,15 @@
     border-radius: 999px;
   }
 }
+@media (width < 24rem) {
+  .demo-switch {
+    min-width: 0;
+    padding-inline: 0.25rem;
+  }
+  .demo-selected {
+    display: none;
+  }
+}
 @media (width < 22rem) {
   .demo-toolbar {
     padding-inline: 0.5rem;
@@ -323,6 +338,9 @@
   .demo-channels {
     padding-inline: 0.5rem;
     gap: 0.25rem;
+  }
+  .demo-switch {
+    font-size: var(--text-caption-12);
   }
 }
 @media (height < 40rem) and (orientation: landscape) {

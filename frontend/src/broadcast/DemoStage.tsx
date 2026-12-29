@@ -33,6 +33,7 @@ export function DemoStage() {
     setBig(channel);
     setBroken(false);
   };
+  const shape = big.own ? "stage-wide" : "stage-tall";
   const step = (by: number) => {
     const next = demoChannels.indexOf(big) + by + demoChannels.length;
     pick(demoChannels[next % demoChannels.length]);
@@ -57,11 +58,12 @@ export function DemoStage() {
                 </span>
               }
             >
-              <span className="stage-side">
+              {/* 가로로 찍은 방송은 실제 방송처럼 자리를 다 채운다. */}
+              <span className={big.own ? undefined : "stage-side"}>
                 <img
-                  src={big.product.image}
+                  src={big.own?.still ?? big.product.image}
                   alt=""
-                  className="stage-tall absolute inset-0 size-full object-cover"
+                  className={`${shape} absolute inset-0 size-full object-cover`}
                 />
                 <QuietVideo
                   key={big.id}
@@ -69,7 +71,7 @@ export function DemoStage() {
                   paused={paused}
                   setPaused={setPaused}
                   onFailed={() => setBroken(true)}
-                  className="stage-tall"
+                  className={shape}
                 />
               </span>
             </StageScreen>
@@ -155,10 +157,10 @@ function Row({
   );
 }
 
-/** 실제 방송이 없다는 것을 알리고 상품으로 가는 길을 준다. 휴대폰에서는 목록의 끝에 놓아 높이를 늘리지 않는다. */
+/** 실제 방송이 없다는 것을 알리고 상품으로 가는 길을 준다. 휴대폰에서는 목록의 끝에 놓아 높이를 늘리지 않고, 목록이 꽉 차는 폭(lg)에서는 뺀다. */
 function Resting() {
   return (
-    <li className="flex shrink-0 snap-start items-center gap-3 max-lg:h-20 max-lg:rounded-xl max-lg:bg-white max-lg:px-3 lg:mt-auto lg:flex-wrap lg:px-2 lg:pt-2">
+    <li className="flex shrink-0 snap-start items-center gap-3 max-lg:h-20 max-lg:rounded-xl max-lg:bg-white max-lg:px-3 lg:mt-auto lg:flex-wrap lg:px-2 lg:max-xl:hidden">
       <img
         src={storefront}
         width="1440"
