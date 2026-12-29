@@ -11,6 +11,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -151,11 +152,19 @@ class ProductService {
             // PostgreSQL의 글자에는 NUL을 담지 못한다.
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "이름이나 설명에 저장할 수 없는 글자가 있습니다.");
         }
-        ProductDetails details =
-                ProductDetails.of(forms.of(written.kindId()).tidy(written.details()));
-        vocabulary.requireChoice(written.kindId(), details.color());
+        vocabulary.requireKind(written.kindId());
+        ProductForm form = forms.of(written.kindId());
+        form.requireOptions(written.options());
+        ProductDetails details = ProductDetails.of(form.tidy(written.details()));
+        List<String> colors =
+                vocabulary.colorsIn(
+                        written.options().stream()
+                                .map(ProductOption::color)
+                                .filter(Objects::nonNull)
+                                .distinct()
+                                .toList());
         return ProductToAdd.of(
-                written, details, vocabulary.tidyTags(written.tags()), hashOf(photos));
+                written, details, colors, vocabulary.tidyTags(written.tags()), hashOf(photos));
     }
 
     private static MyProductResponse sameAnswer(AddedBefore earlier) {

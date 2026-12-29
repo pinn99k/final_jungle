@@ -32,6 +32,13 @@ const router = createBrowserRouter([
     errorElement: <Broken />,
     children: [
       { path: "/", element: <HomePage /> },
+      {
+        path: "/labs",
+        hydrateFallbackElement: <Notice>불러오는 중</Notice>,
+        lazy: async () => ({
+          Component: (await import("../pages/LabsPage")).LabsPage,
+        }),
+      },
       { path: "/categories/:name?", element: <CategoryPage /> },
       { path: "/login", element: <LoginPage /> },
       { path: "/signup", element: <SignupPage /> },
@@ -52,6 +59,14 @@ const router = createBrowserRouter([
     element: <BroadcastLayout />,
     errorElement: <Broken />,
     children: [
+      {
+        path: "/demo/ai-timeline",
+        hydrateFallbackElement: <Notice>불러오는 중</Notice>,
+        lazy: async () => ({
+          Component: (await import("../pages/TimelineDemoPage"))
+            .TimelineDemoPage,
+        }),
+      },
       { path: "/broadcasts/:id", element: <ById page={BroadcastPage} /> },
       { path: "/studio/:id", element: <ById page={StudioBroadcastPage} /> },
     ],
@@ -69,10 +84,10 @@ function Broken() {
   );
 }
 
-/** 방송을 보거나 진행하는 어두운 틀. 영상이 늘 보이게 화면 높이에 맞추고 채팅과 상품만 안에서 넘긴다. */
+/** 방송을 보거나 진행하는 틀. 영상이 늘 보이게 화면 높이에 맞추고 채팅과 상품만 안에서 넘긴다. */
 function BroadcastLayout() {
   return (
-    <div className="dark flex h-dvh flex-col bg-dark-bg text-dark-text">
+    <div className="broadcast-layout flex h-dvh flex-col bg-white text-gray-900">
       <Header />
       <main className="min-h-0 flex-1 overflow-y-auto">
         <Outlet />

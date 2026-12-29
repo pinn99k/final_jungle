@@ -41,11 +41,24 @@ export type ProductKind = {
 
 export const fetchProductKinds = () => get<ProductKind[]>("/products/kinds");
 
-/** 상품 상세. 소재, 관리 방법, 사이즈표는 기업이 적지 않았으면 null. */
+/** 기업이 적은 정보 하나. label은 '무게', value는 '1,200g'처럼 그대로 보일 말이다. */
+export type Fact = { label: string; value: string };
+
+/** 상품 상세. */
 export type ProductDetail = Omit<ProductSummary, "broadcastId"> & {
-  material: string | null;
-  care: string | null;
-  sizeGuide: string | null;
+  /** 대표 사진(imageUrl) 다음에 보일 순서대로다. */
+  extraImageUrls: string[];
+  /**
+   * 이름 곁에 보일 원산지. 원산지를 알려야 하는 먹거리가 아니면 null이다. label은 원산지를 적은 칸의 이름이고,
+   * 원재료마다 달라 그 칸이 어디인지만 알리면 value가 null이다.
+   */
+  origin: { label: string; value: string | null } | null;
+  /** 기업이 적은 설명. 적지 않았으면 null. */
+  description: string | null;
+  /** 파는 색과 크기, 소재처럼 손님이 고르기 전에 찾는 것. 적지 않은 것은 빠진다. */
+  features: Fact[];
+  /** 그 밖에 법으로 알려야 하는 것. */
+  notices: Fact[];
   /** 이 상품이 나오는 방송 중인 방송. */
   broadcasts: { id: number; title: string; hostNickname: string }[];
 };
@@ -67,7 +80,8 @@ export const fetchMyProducts = () => get<MyProduct[]>("/products/mine");
 export type NewProduct = {
   name: string;
   price: number;
-  stock: number;
+  /** 나누지 않고 팔면 하나고, 그때 color와 size는 null이다. */
+  options: ProductOption[];
   description: string;
   /** 목록에 없으면 null. */
   kindId: number | null;
@@ -76,11 +90,21 @@ export type NewProduct = {
   details: Record<string, string | { value: number; unit: string }>;
 };
 
+/** 재고를 따로 두고 파는 조합 하나. */
+export type ProductOption = {
+  color: string | null;
+  size: string | null;
+  stock: number;
+};
+
+/** 손님이 고르는 조합 하나. */
+export type OptionOnSale = ProductOption & { id: number };
+
 /** 상품을 올릴 때 묻는 것 하나. */
 export type ProductQuestion = {
   key: string;
   label: string;
-  type: "TEXT" | "LONG_TEXT" | "NUMBER" | "CHOICE" | "COLOR";
+  type: "TEXT" | "LONG_TEXT" | "NUMBER" | "CHOICE";
   required: boolean;
   /** CHOICE에서 고를 것. 아니면 비어 있다. */
   options: string[];
@@ -97,6 +121,10 @@ export type ProductForm = {
   name: string;
   /** 알려야 한다고 정한 법의 이름. */
   basis: string;
+  /** 색으로 나눠 팔 수 있는 종류에만 있다. */
+  color: { label: string; required: boolean } | null;
+  /** 크기로 나눠 팔 수 있는 종류에서 눌러 고를 크기. 여기에 없는 크기도 적을 수 있다. */
+  sizes: string[] | null;
   /** 비워도 되는 것. */
   features: ProductQuestion[];
   /** 법으로 알려야 하는 것. 하나라도 비면 서버가 받지 않는다. */

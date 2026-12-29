@@ -18,11 +18,11 @@ export function NextProduct({ products }: { products: Introduce }) {
       <div className="min-w-0 narrow:flex narrow:items-baseline narrow:gap-2">
         {/* 못 넘겼다는 말도 같은 줄에 적어 아래가 밀리지 않게 한다. */}
         {error ? (
-          <p role="alert" className="truncate text-body-14 text-dark-danger">
+          <p role="alert" className="truncate text-body-14 text-danger">
             {error}
           </p>
         ) : (
-          <p className="shrink-0 text-body-14 text-brand-400">지금 소개 중</p>
+          <p className="shrink-0 text-body-14 text-brand-600">지금 소개 중</p>
         )}
         {/* 쇼호스트는 상품을 들고 떨어져 서 있어서, 지금 무엇을 소개하는지는 멀리서도 읽혀야 한다. */}
         <p

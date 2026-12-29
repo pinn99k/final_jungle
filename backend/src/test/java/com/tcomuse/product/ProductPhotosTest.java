@@ -182,7 +182,14 @@ class ProductPhotosTest {
                 .add(
                         companyId,
                         requestId,
-                        new ProductRequest("숏 패딩", 90_000, 5, null, null, null, details),
+                        new ProductRequest(
+                                "숏 패딩",
+                                90_000,
+                                List.of(new ProductOption(null, null, 5)),
+                                null,
+                                null,
+                                null,
+                                details),
                         files);
     }
 

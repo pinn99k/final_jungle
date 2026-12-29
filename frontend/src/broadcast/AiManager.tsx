@@ -7,7 +7,7 @@ import { SoonNote } from "../ui/Soon";
  */
 export function AiManager({ host = false }: { host?: boolean }) {
   return (
-    <div className="flex min-h-11 items-center gap-2 border-b border-dark-line px-4 text-body-14 text-dark-muted">
+    <div className="flex min-h-11 items-center gap-2 border-b border-gray-200 px-4 text-body-14 text-gray-500">
       <AiIcon className="size-5" />
       {host ? (
         <SoonNote feature="R-402">답할 질문</SoonNote>

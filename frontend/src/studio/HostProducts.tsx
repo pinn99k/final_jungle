@@ -2,10 +2,10 @@ import { elapsed } from "../ui/format";
 import { Button, FOCUS, Notice } from "../ui/parts";
 import type { Introduce } from "./useIntroduce";
 
-type Props = { products: Introduce; live: boolean };
+type Props = { products: Introduce; live: boolean; monitoring: boolean };
 
 /** 소개할 순서. 순서대로 넘기는 버튼은 NextProduct에 있고, 여기서는 아무 상품이나 골라 소개한다. */
-export function HostProducts({ products: state, live }: Props) {
+export function HostProducts({ products: state, live, monitoring }: Props) {
   const { products, current, busy, introduce, finish } = state;
   if (state.loading) return <Notice>상품을 불러오는 중</Notice>;
   if (state.unread) {
@@ -13,7 +13,7 @@ export function HostProducts({ products: state, live }: Props) {
   }
   if (products.length === 0) {
     return (
-      <p className="p-4 text-body-14 text-dark-muted">
+      <p className="p-4 text-body-14 text-gray-500">
         이 방송에 담은 상품이 없어요.
       </p>
     );
@@ -37,30 +37,30 @@ export function HostProducts({ products: state, live }: Props) {
             <li
               key={product.id}
               aria-current={isCurrent || undefined}
-              className={`flex items-center gap-2 rounded-xl border bg-dark-panel p-2 ${isCurrent ? "border-dark-text" : "border-dark-line"}`}
+              className={`flex items-center gap-2 rounded-xl border bg-white p-2 ${isCurrent ? "border-brand-600" : "border-gray-200"}`}
             >
               <b className="w-6 text-center tabular-nums">{index + 1}</b>
               <img
                 src={product.imageUrl}
                 alt=""
-                className="size-12 rounded-lg bg-dark-placeholder object-cover"
+                className="size-12 rounded-lg bg-gray-100 object-cover"
               />
               <span className="min-w-0 flex-1 text-body-15 wrap-anywhere">
                 {product.name}
                 {isCurrent && (
-                  <b className="block text-body-14 text-brand-400">
+                  <b className="block text-body-14 text-brand-600">
                     {live ? "소개 중" : "마지막에 소개"} ·{" "}
                     {elapsed(shown.offsetMs)}부터
                   </b>
                 )}
                 {shown && shown.endedMs !== null && (
-                  <span className="block text-body-14 text-dark-muted">
+                  <span className="block text-body-14 text-gray-500">
                     설명 끝 · {elapsed(shown.offsetMs)}부터{" "}
                     {elapsed(shown.endedMs)}까지
                   </span>
                 )}
               </span>
-              {live && isCurrent && (
+              {live && !monitoring && isCurrent && (
                 <Button
                   tone="plain"
                   className="shrink-0"
@@ -70,7 +70,7 @@ export function HostProducts({ products: state, live }: Props) {
                   설명 끝내기
                 </Button>
               )}
-              {live && !isCurrent && (
+              {live && !monitoring && !isCurrent && (
                 <Button
                   tone="plain"
                   className="shrink-0"

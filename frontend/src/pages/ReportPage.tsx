@@ -2,7 +2,11 @@ import { useState } from "react";
 import { useMember } from "../auth/member";
 import { ViewerTrend } from "./ViewerTrend";
 import { useQuery } from "@tanstack/react-query";
-import type { BroadcastReport, EndReason } from "../api/broadcasts";
+import type {
+  BroadcastReport,
+  EndReason,
+  ReportReaction,
+} from "../api/broadcasts";
 import { broadcastQuery, broadcastReportQuery } from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { comma, elapsed, koreanTime, won } from "../ui/format";
@@ -15,8 +19,6 @@ const END_REASON: Record<EndReason, string> = {
   PROFANITY: "위험 발언으로 종료",
   TIME_LIMIT: "최대 방송 시간 초과",
 };
-
-const MISSING_METRICS = ["상품 누름", "장면 보기", "AI 답변", "위험 발언"];
 
 const heading = "text-heading-20 font-bold md:text-heading-24";
 const numberGrid =
@@ -114,46 +116,66 @@ function Timeline({ report }: { report: BroadcastReport }) {
   );
 }
 
+function people(count: number | null) {
+  return count == null ? "기록 없음" : comma(count) + "명";
+}
+
+function reactionMetric(name: string, reaction: ReportReaction | null) {
+  return reaction
+    ? [
+        name,
+        people(reaction.visitorCount),
+        "총 " + comma(reaction.totalCount) + "회",
+      ]
+    : [name, "기록 없음"];
+}
+
+const productLabel = "block text-caption-12 text-gray-500 @min-[40rem]:hidden";
+
 function Products({ products }: { products: BroadcastReport["products"] }) {
   return (
-    <section className="min-w-0">
+    <section className="@container min-w-0">
       <h2 className={heading}>상품별 성과</h2>
       {products.length === 0 ? (
         <p className="mt-4 text-body-14 text-gray-500">상품 기록 없음</p>
       ) : (
         <>
-          <table className="mt-4 w-full table-fixed text-right text-body-14 tabular-nums max-sm:block">
-            <thead className="bg-gray-50 max-sm:sr-only">
+          <table
+            aria-label="상품별 성과"
+            className="mt-4 w-full table-fixed text-right text-body-14 tabular-nums @max-[40rem]:block"
+          >
+            <thead className="bg-gray-50 @max-[40rem]:sr-only">
               <tr className="h-13">
-                <th scope="col" className="w-[26%] pl-2 text-left">
+                <th scope="col" className="w-[19%] pl-2 text-left">
                   상품명
                 </th>
                 <th scope="col">소개 시간</th>
                 <th scope="col">신규 입장</th>
+                <th scope="col">누른 사람</th>
+                <th scope="col" className="w-[12%]">
+                  다시 본 사람
+                </th>
                 <th scope="col">구매자</th>
                 <th scope="col">주문</th>
-                <th scope="col" className="w-[22%] pr-2">
+                <th scope="col" className="w-[19%] pr-2">
                   판매 금액
                 </th>
               </tr>
             </thead>
-            <tbody className="max-sm:block">
+            <tbody className="@max-[40rem]:block">
               {products.map((p, i) => (
                 <tr
                   key={i}
-                  className="border-b border-gray-200 break-keep wrap-anywhere max-sm:grid max-sm:grid-cols-3 max-sm:gap-x-2 max-sm:gap-y-3 max-sm:py-4 sm:h-13"
+                  className="border-b border-gray-200 break-keep wrap-anywhere @max-[40rem]:grid @max-[40rem]:grid-cols-4 @max-[40rem]:gap-x-2 @max-[40rem]:gap-y-3 @max-[40rem]:py-4 @min-[40rem]:h-13"
                 >
                   <th
                     scope="row"
-                    className="col-span-3 text-left font-medium sm:p-2"
+                    className="col-span-full text-left font-medium @min-[40rem]:p-2"
                   >
                     {p.name}
                   </th>
                   <td>
-                    <span
-                      aria-hidden="true"
-                      className="block text-caption-12 text-gray-500 sm:hidden"
-                    >
+                    <span aria-hidden="true" className={productLabel}>
                       소개 시간
                     </span>
                     {p.introducedMs === null
@@ -161,39 +183,37 @@ function Products({ products }: { products: BroadcastReport["products"] }) {
                       : elapsed(p.introducedMs)}
                   </td>
                   <td>
-                    <span
-                      aria-hidden="true"
-                      className="block text-caption-12 text-gray-500 sm:hidden"
-                    >
+                    <span aria-hidden="true" className={productLabel}>
                       신규 입장
                     </span>
-                    {p.newVisitorCount === null
-                      ? "기록 없음"
-                      : comma(p.newVisitorCount) + "명"}
+                    {people(p.newVisitorCount)}
                   </td>
                   <td>
-                    <span
-                      aria-hidden="true"
-                      className="block text-caption-12 text-gray-500 sm:hidden"
-                    >
+                    <span aria-hidden="true" className={productLabel}>
+                      누른 사람
+                    </span>
+                    {people(p.clickerCount)}
+                  </td>
+                  <td>
+                    <span aria-hidden="true" className={productLabel}>
+                      다시 본 사람
+                    </span>
+                    {people(p.sceneViewerCount)}
+                  </td>
+                  <td>
+                    <span aria-hidden="true" className={productLabel}>
                       구매자
                     </span>
-                    {comma(p.buyerCount)}명
+                    {people(p.buyerCount)}
                   </td>
                   <td>
-                    <span
-                      aria-hidden="true"
-                      className="block text-caption-12 text-gray-500 sm:hidden"
-                    >
+                    <span aria-hidden="true" className={productLabel}>
                       주문
                     </span>
                     {comma(p.orderCount)}건
                   </td>
-                  <td className="max-sm:col-span-2 sm:pr-2">
-                    <span
-                      aria-hidden="true"
-                      className="block text-caption-12 text-gray-500 sm:hidden"
-                    >
+                  <td className="@max-[40rem]:col-span-2 @min-[40rem]:pr-2">
+                    <span aria-hidden="true" className={productLabel}>
                       판매 금액
                     </span>
                     <SalesAmount amount={p.salesAmount} />
@@ -204,6 +224,9 @@ function Products({ products }: { products: BroadcastReport["products"] }) {
           </table>
           <div className="mt-3 grid gap-1 text-caption-12 break-keep text-gray-500">
             <p>신규 입장은 소개 중 방송에 처음 들어온 브라우저 수예요.</p>
+            <p>
+              상품 누름과 지난 장면 보기는 상품별로 브라우저당 한 명으로 세요.
+            </p>
             <p>같은 계정이 같은 상품을 여러 번 사도 구매자는 한 명이에요.</p>
             <p>묶음 주문은 상품별로 1건씩, 전체는 1건으로 세요.</p>
           </div>
@@ -281,6 +304,8 @@ export function ReportPage({ id }: { id: number }) {
     ],
   ] as const;
   const metrics = [
+    reactionMetric("상품 누름", report.productClicks),
+    reactionMetric("장면 보기", report.sceneViews),
     ["총 채팅 수", comma(report.chatCount) + "건"],
     ["가린 채팅", blocked ? comma(blocked) + "건" : "기록 없음"],
     [
@@ -289,7 +314,8 @@ export function ReportPage({ id }: { id: number }) {
         ? "기록 없음"
         : elapsed(report.averageWatchMs),
     ],
-    ...MISSING_METRICS.map((name) => [name, "기록 없음"]),
+    ["AI 답변", "기록 없음"],
+    ["위험 발언", "기록 없음"],
   ];
   return (
     <>
@@ -346,21 +372,31 @@ export function ReportPage({ id }: { id: number }) {
           <section className="min-w-0">
             <h2 className={heading}>시청자 반응</h2>
             <dl className={numberGrid + " mt-4 grid-cols-2 after:bg-white"}>
-              {metrics.map(([label, value]) => (
+              {metrics.map(([label, value, note]) => (
                 <div key={label} className={numberCell}>
                   <dt className="text-caption-13 text-gray-500">{label}</dt>
                   <dd
                     className={
                       value === "기록 없음"
                         ? "mt-1 text-body-14 text-gray-500"
-                        : "mt-1 text-heading-24 font-bold tabular-nums"
+                        : "mt-1 text-heading-24 font-bold wrap-anywhere tabular-nums"
                     }
                   >
                     {value}
                   </dd>
+                  {note && (
+                    <dd className="mt-1 text-caption-12 text-gray-500 tabular-nums">
+                      {note}
+                    </dd>
+                  )}
                 </div>
               ))}
             </dl>
+            <p className="mt-3 text-caption-12 break-keep text-gray-500">
+              같은 브라우저에서 여러 상품을 눌러도 누른 사람은 한 명이에요. 장면
+              보기도 같은 기준이에요. 방송 종료 후 5분까지 받은 반응은 리포트를
+              다시 열면 반영돼요.
+            </p>
           </section>
         </div>
         <div className="relative min-w-0">

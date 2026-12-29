@@ -1,5 +1,6 @@
 package com.tcomuse.product;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tcomuse.search.ProductTextReader;
 import java.io.IOException;
@@ -8,6 +9,7 @@ import java.io.UncheckedIOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.yaml.snakeyaml.Yaml;
@@ -20,6 +22,7 @@ class ProductForms {
 
     private final Map<String, ProductForm> formsByKind = new HashMap<>();
     private final ProductForm other;
+    private final List<ProductQuestion> questions;
     private final ProductTextReader reader;
 
     ProductForms(ProductTextReader reader, ObjectMapper json) {
@@ -37,6 +40,7 @@ class ProductForms {
                             });
                 });
         this.other = written.make(written.other(), json);
+        this.questions = written.make(List.copyOf(written.questions().keySet()), false, json);
     }
 
     /** 종류가 없거나 따로 정한 것이 없으면 어느 상품에나 묻는 것을 준다. */
@@ -44,6 +48,11 @@ class ProductForms {
         return reader.nameOf(kindId)
                 .map(kind -> formsByKind.getOrDefault(kind, other))
                 .orElse(other);
+    }
+
+    /** 기업이 적은 것을 상품 화면에 보일 말로 바꾼다. */
+    ProductFacts read(Long kindId, Map<String, JsonNode> answers, List<ProductOption> options) {
+        return ProductFacts.of(of(kindId), questions, answers, options);
     }
 
     Map<String, ProductForm> byKind() {
@@ -65,11 +74,29 @@ class ProductForms {
             WrittenForm other) {
 
         ProductForm make(WrittenForm form, ObjectMapper json) {
+            List<ProductQuestion> features = make(form.features(), false, json);
+            List<ProductQuestion> notices = make(form.notices(), true, json);
             return new ProductForm(
                     form.name(),
                     form.basis(),
-                    form.features().stream().map(asked -> make(asked, false, json)).toList(),
-                    form.notices().stream().map(asked -> make(asked, true, json)).toList());
+                    Stream.concat(notices.stream(), features.stream())
+                            .filter(Written::isColor)
+                            .findFirst()
+                            .orElse(null),
+                    form.sizes(),
+                    features.stream().filter(question -> !isColor(question)).toList(),
+                    notices.stream().filter(question -> !isColor(question)).toList(),
+                    form.originIn(),
+                    form.notBothNone() == null ? List.of() : form.notBothNone());
+        }
+
+        private static boolean isColor(ProductQuestion question) {
+            return question.type() == ProductQuestion.Type.COLOR;
+        }
+
+        private List<ProductQuestion> make(
+                List<Object> asked, boolean required, ObjectMapper json) {
+            return asked.stream().map(each -> make(each, required, json)).toList();
         }
 
         /**
@@ -92,6 +119,9 @@ class ProductForms {
             String name,
             String basis,
             List<String> kinds,
+            List<String> sizes,
             List<Object> features,
-            List<Object> notices) {}
+            List<Object> notices,
+            String originIn,
+            List<List<String>> notBothNone) {}
 }

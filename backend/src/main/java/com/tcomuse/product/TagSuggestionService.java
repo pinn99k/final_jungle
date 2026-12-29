@@ -26,11 +26,18 @@ class TagSuggestionService {
     private static final Set<String> NAME_ONLY = Set.of("아이용", "강아지용", "고양이용");
 
     /**
-     * 법으로 정한 인증이나 기준을 맞춰야 쓸 수 있는 말. 많이 달았어도 버튼으로 권하지 않는다. 글에 적혀 있으면 근거와 함께 권한다.
+     * 법으로 정한 인증이나 기준을 맞춰야 쓸 수 있는 말. 많이 달았어도 버튼으로 권하지 않는다. 글에 그 말이 그대로 적혀 있을 때만 근거와 함께 권한다.
      *
-     * <p>'저칼로리'는 100g에 40kcal(마실 것은 100ml에 20kcal)보다 적어야 한다(식품등의 표시기준의 영양강조표시).
+     * <p>'저칼로리'는 100g에 40kcal(마실 것은 100ml에 20kcal)보다 적어야 한다(식품등의 표시기준의 영양강조표시). '미백', '주름개선'은 심사받은
+     * 기능성화장품만, '면역력', '눈건강'은 기능을 인정받은 건강기능식품만 쓸 수 있다. '안전화'는 안전인증을 받은 신발이고, '방충', '모기'는 승인받은 살생물제품이
+     * 말할 수 있는 효과다. '국내제작'은 원산지를 말하는 것이다.
      */
-    private static final Set<String> REGULATED = Set.of("유기농", "저칼로리");
+    private static final Set<String> REGULATED =
+            Set.of(
+                    "유기농", "무농약", "친환경", "저칼로리", "무염", "저염", "무가당", "무첨가", "무방부제", "글루텐프리", "락토프리",
+                    "무카페인", "디카페인", "비건식품", "고단백", "저지방", "식이섬유", "미백", "주름개선", "탈모케어", "트러블케어",
+                    "비건", "무알콜", "무파라벤", "면역력", "피로회복", "장건강", "눈건강", "관절건강", "혈행개선", "체지방감소", "수면",
+                    "근육통", "자세교정", "항균", "국내제작", "안전화", "혈액순환", "방충", "모기");
 
     private final Map<String, List<String>> startersByKind = readStarters();
     private final SearchVocabulary vocabulary;
@@ -60,6 +67,7 @@ class TagSuggestionService {
                         .filter(found -> !already.contains(found.tag()))
                         .filter(found ->
                                 !NAME_ONLY.contains(found.tag()) || isInName(found, product))
+                        .filter(found -> !REGULATED.contains(found.tag()) || isWritten(found))
                         .limit(MAX_FROM_TEXT)
                         .toList();
         return new TagSuggestionResponse(
@@ -68,6 +76,11 @@ class TagSuggestionService {
 
     private static boolean isInName(TagSuggestion found, ProductText product) {
         return product.name() != null && product.name().contains(found.evidence());
+    }
+
+    /** "톤업 크림"에 '미백'을 권하지 않는다. 뜻이 비슷한 말이 아니라 그 말이 적혀 있어야 한다. */
+    private static boolean isWritten(TagSuggestion found) {
+        return found.evidence().replace(" ", "").contains(found.tag());
     }
 
     static Map<String, List<String>> readStarters() {

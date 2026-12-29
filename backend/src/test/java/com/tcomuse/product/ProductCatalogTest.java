@@ -222,9 +222,11 @@ class ProductCatalogTest {
         assertThat(data.path("companyNickname").asText())
                 .isEqualTo(Fixtures.nicknameOf(product.companyId()));
         assertThat(data.path("soldOut").asBoolean()).isFalse();
-        assertThat(data.path("material").asText()).isEqualTo("오리털");
-        assertThat(data.path("care").isNull()).isTrue();
-        assertThat(data.path("sizeGuide").isNull()).isTrue();
+        assertThat(data.path("extraImageUrls")).isEmpty();
+        assertThat(data.path("description").isNull()).isTrue();
+        assertThat(data.path("features")).hasSize(1);
+        assertThat(data.at("/features/0/value").asText()).isEqualTo("오리털");
+        assertThat(data.path("notices")).isEmpty();
         assertThat(broadcastIds(data)).containsExactly(newer.getId(), older);
         assertThat(data.at("/broadcasts/0/title").asText()).isEqualTo("시험 방송");
         assertThat(data.at("/broadcasts/0/hostNickname").asText())

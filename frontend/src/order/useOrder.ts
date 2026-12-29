@@ -26,12 +26,16 @@ export type Step =
   | "notBuyer"
   /** 화면을 연 뒤에 다른 탭에서 로그인한 사람이 바뀌었다. */
   | "memberChanged"
+  /** 색과 크기를 아직 고르지 않았다. */
+  | "choose"
   | "ask"
   | "priceChanged"
   | "sending"
   /** 답을 못 받아 주문됐는지 모른다. */
   | "unknown"
   | "soldOut"
+  /** 고른 색과 크기만 품절이다. 다른 것을 고를 수 있다. */
+  | "optionSoldOut"
   /** 방송이 끝나고 5분이 지났다(#187). */
   | "closed"
   | "unavailable"
@@ -43,7 +47,7 @@ const REFUSED = ["OUT_OF_STOCK", "PRICE_CHANGED", "INVALID_STATE", "NOT_FOUND"];
 const BLOCKED = ["UNAUTHORIZED", "FORBIDDEN", "VALIDATION_ERROR"];
 
 const ORDER = { mutationKey: ["order"] };
-type ToSend = Attempt & { buyerId: number };
+type ToSend = Attempt & { buyerId: number; optionId: number };
 type Sent = MutationState<Order, ApiError, ToSend>;
 
 /** 방송을 보면서 산다. 방송 화면이 한 번만 부른다. 그리는 일은 BuyButton과 OrderSheet가 한다. */
@@ -64,6 +68,14 @@ export function useOrder(
   const resultOf = ({ requestId }: Attempt) =>
     sent.findLast(({ variables }) => variables?.requestId === requestId);
 
+  /** 화면을 다시 그리기 전에도 안다. */
+  const isSending = ({ requestId }: Attempt) =>
+    client.isMutating({
+      ...ORDER,
+      predicate: ({ state }: Mutation) =>
+        (state as Sent).variables?.requestId === requestId,
+    }) > 0;
+
   const kept = keptAttempts(broadcastId, member?.id ?? null);
   /** 보냈는데 됐는지 답을 듣지 못한 이 사람의 주문. */
   const unanswered = (productId: number) =>
@@ -83,6 +95,8 @@ export function useOrder(
     (opened?.buyerId === null && unanswered(opened.productId)) || opened;
 
   const result = attempt ? resultOf(attempt) : undefined;
+  /** 이미 보냈고, 주문됐는지 아직 모른다. 살 것을 바꾸면 안 된다. */
+  const asked = !!attempt && attempt.buyerId !== null && !isAnswered(result);
   const product = products?.find(({ id }) => id === attempt?.productId);
   const step =
     attempt &&
@@ -127,35 +141,59 @@ export function useOrder(
     /** 구매 창에 보일 것. 닫혀 있으면 undefined. */
     sheet:
       attempt && product && step
-        ? { step, product, seenPrice: attempt.price, ordered: result?.data }
+        ? {
+            step,
+            product,
+            optionId: attempt.optionId,
+            asked,
+            seenPrice: attempt.price,
+            ordered: result?.data,
+          }
         : undefined,
     /** 답을 못 받은 주문이 있는가. 품절이어도 다시 물어볼 수 있어야 한다. */
     isUnknown: (productId: number) => unanswered(productId) !== undefined,
-    open: ({ id, price, options: [option] }: BroadcastProduct) => {
+    open: ({ id, price, options }: BroadcastProduct) => {
       setOpened({
         requestId: crypto.randomUUID(),
         broadcastId,
         productId: id,
-        // 색과 크기를 만들기 전에는 상품마다 하나뿐이다.
-        optionId: option.id,
+        optionId: options.length === 1 ? options[0].id : null,
         price,
         buyerId: null,
       });
       // 남은 수량과 가격은 화면을 연 때의 것이다. 묻는 동안 지금 것으로 맞춘다.
       void client.invalidateQueries(query);
     },
+    /**
+     * 색과 크기를 고른다. 거절된 답이 새로 고른 것에 이어지지 않게 번호도 새로 만든다. 로그인이 풀렸다는 답은 무엇을 골라도
+     * 같으니 번호를 그대로 둔다.
+     */
+    choose: (optionId: number | null) => {
+      // 방금 보낸 것의 답을 창에서 보지 못하면 안 된 줄 알고 또 산다.
+      if (!attempt || asked || isSending(attempt)) return;
+      setOpened({
+        ...attempt,
+        requestId:
+          result?.error?.code === "UNAUTHORIZED"
+            ? attempt.requestId
+            : crypto.randomUUID(),
+        optionId,
+        buyerId: null,
+      });
+    },
     /** 창에 보이는 가격으로 산다. */
     confirm: () => {
       if (!attempt || !product || !member) return;
+      const { optionId } = attempt;
+      if (optionId === null) return;
       // step은 다시 그려야 바뀐다. 그 전에 한 번 더 누른 것도 막는다.
-      const isSame = ({ state }: Mutation) =>
-        (state as Sent).variables?.requestId === attempt.requestId;
-      if (client.isMutating({ ...ORDER, predicate: isSame })) return;
+      if (isSending(attempt)) return;
       mutate(
         {
           ...attempt,
           // 됐는지 모르는 주문은 처음 보낸 그대로 다시 보낸다.
           price: step === "unknown" ? attempt.price : product.price,
+          optionId,
           buyerId: member.id,
         },
         {
@@ -201,16 +239,21 @@ function stepOf(
 ): Step {
   if (sending) return "sending";
   if (done) return "done";
+  const chosen = product.options.find(({ id }) => id === attempt.optionId);
   const unknown = attempt.buyerId !== null && !REFUSED.includes(code);
   // 마지막 하나를 산 사람이 답을 못 받으면 재고가 0으로 보인다. 품절이라고 하면 못 산 줄 안다.
-  if (!unknown && (code === "OUT_OF_STOCK" || isSoldOut(product))) {
-    return "soldOut";
+  const isGone = code === "OUT_OF_STOCK" || chosen?.stock === 0;
+  if (!unknown && (isGone || isSoldOut(product))) {
+    return isSoldOut(product) || product.options.length === 1
+      ? "soldOut"
+      : "optionSoldOut";
   }
   if (member === undefined) return "checking";
   if (member === null || code === "UNAUTHORIZED") return "login";
   if (member.role !== "BUYER") return "notBuyer";
   if (code === "FORBIDDEN") return "memberChanged";
   if (unknown) return "unknown";
+  if (!chosen) return "choose";
   // 바뀌었다는 답을 받고 다시 읽지 못했으면 화면의 가격은 옛것이다.
   if (
     product.price !== attempt.price ||

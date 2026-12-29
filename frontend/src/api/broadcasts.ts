@@ -1,4 +1,5 @@
 import { get, post } from "./client";
+import type { OptionOnSale } from "./products";
 
 export type BroadcastStatus = "SCHEDULED" | "LIVE" | "ENDED";
 
@@ -55,12 +56,7 @@ export type BroadcastProduct = {
   sizeGuide: string | null;
   /** 한 번이라도 소개했는지. */
   introduced: boolean;
-  options: {
-    id: number;
-    color: string | null;
-    size: string | null;
-    stock: number;
-  }[];
+  options: OptionOnSale[];
 };
 
 /**
@@ -154,6 +150,16 @@ export const endBroadcast = (id: number) =>
 export const fetchBroadcast = (id: number) =>
   get<Broadcast>(`/broadcasts/${id}`);
 
+export type LiveMetrics = {
+  viewerCount: number;
+  likeCount: number;
+  orderCount: number;
+  salesAmount: number;
+};
+
+export const fetchLiveMetrics = (id: number) =>
+  get<LiveMetrics>(`/broadcasts/${id}/live-metrics`);
+
 type ComparisonRow = {
   name: string;
   broadcastCount: number;
@@ -183,16 +189,22 @@ export type ReportEntry = { offsetMs: number } & (
   | { type: "PURCHASED"; productName: string | null; amount: number }
 );
 
+export type ReportReaction = { visitorCount: number; totalCount: number };
+
 export type BroadcastReport = {
   visitorCount: number | null;
   trend: { count: number; offsetMs: number }[];
   averageWatchMs: number | null;
   durationMs: number;
   chatCount: number;
+  productClicks: ReportReaction | null;
+  sceneViews: ReportReaction | null;
   products: {
     name: string;
     introducedMs: number | null;
     newVisitorCount: number | null;
+    clickerCount: number | null;
+    sceneViewerCount: number | null;
     buyerCount: number;
     orderCount: number;
     salesAmount: number;

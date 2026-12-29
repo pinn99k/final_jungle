@@ -92,16 +92,15 @@ function Row({
   /** 내가 진행한다. */
   hosting: boolean;
 }) {
-  // 켜고 끄는 것은 진행자만 하므로 맡긴 기업은 시청자 화면으로 간다.
-  const [to, name] =
+  const to = status === "ENDED" ? `/broadcasts/${id}/report` : `/studio/${id}`;
+  const name =
     status === "ENDED"
-      ? [`/broadcasts/${id}/report`, "리포트 보기"]
-      : hosting
-        ? [
-            `/studio/${id}`,
-            status === "LIVE" ? "이어서 진행하기" : "방송 준비하기",
-          ]
-        : [`/broadcasts/${id}`, "시청자 화면 보기"];
+      ? "리포트 보기"
+      : !hosting
+        ? "진행 화면 보기"
+        : status === "LIVE"
+          ? "이어서 진행하기"
+          : "방송 준비하기";
   return (
     <Link
       to={to}

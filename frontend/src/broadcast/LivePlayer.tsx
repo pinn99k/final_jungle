@@ -39,6 +39,8 @@ type Props = {
   onEnd?: () => void;
   /** 누르는 카드의 배경으로 잠깐 튼다. 버튼과 안내 없이, 나오는 동안에만 보인다. */
   preview?: boolean;
+  /** 진행 화면에서는 휴대폰 영상 하단을 채팅이 덮는다. */
+  overChat?: boolean;
   ref?: Ref<HTMLVideoElement>;
 };
 
@@ -50,6 +52,7 @@ export function LivePlayer({
   onMute,
   onEnd,
   preview,
+  overChat,
   ref,
 }: Props) {
   const video = useRef<HTMLVideoElement>(null);
@@ -158,16 +161,23 @@ export function LivePlayer({
   };
 
   return (
-    <div className="relative aspect-video overflow-hidden bg-black">
+    <div className="relative aspect-video overflow-hidden bg-brand-50">
       <video
         ref={video}
         aria-label="방송 영상"
+        data-state={state}
         playsInline
         className="size-full object-contain"
       />
       {state === "blocked" ? (
         <div className="absolute inset-0 flex items-center justify-center">
-          <Button tone="plain" onClick={() => player.current?.play()}>
+          <Button
+            tone="plain"
+            className={
+              overChat ? "narrow:absolute narrow:top-2 narrow:z-20" : undefined
+            }
+            onClick={() => player.current?.play()}
+          >
             영상 보기
           </Button>
         </div>
@@ -175,7 +185,7 @@ export function LivePlayer({
         state !== "playing" && (
           <p
             role="status"
-            className="absolute inset-0 flex items-center justify-center bg-black p-4 text-center text-white"
+            className="absolute inset-0 flex items-center justify-center bg-brand-50 p-4 text-center text-body-15 font-semibold break-keep text-brand-600"
           >
             {MESSAGE[state]}
           </p>
@@ -184,7 +194,9 @@ export function LivePlayer({
       {state === "playing" && (
         <Button
           tone="overlay"
-          className="absolute bottom-2 left-2"
+          className={
+            overChat ? "absolute top-2 left-2 z-20" : "absolute bottom-2 left-2"
+          }
           onClick={() => changeSound(!muted)}
         >
           {muted ? "소리 켜기" : "소리 끄기"}

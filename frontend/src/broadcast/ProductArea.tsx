@@ -7,9 +7,12 @@ import type {
 } from "../api/broadcasts";
 import { BuyButton } from "../order/BuyButton";
 import { isSoldOut, type useOrder } from "../order/useOrder";
+import bag from "../products/pictures/fashion.webp";
 import { ProductFacts } from "../products/ProductFacts";
+import { productName } from "../products/productCopy";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
+import { NextIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 import { SceneButton } from "./SceneButton";
 import { StockLeft } from "./StockLeft";
@@ -21,6 +24,7 @@ type Props = {
   introduced: Set<number>;
   /** 지금 보고 있는 지난 장면. */
   scene: Scene | undefined;
+  onInspect: (id: number) => void;
   onOpenScene: (productId: number) => Promise<void>;
   order: ReturnType<typeof useOrder>;
   /** 이 방송에서 살 수 있는 때인가. 시작 전이거나 이미 끝난 방송이면 아니다. */
@@ -34,6 +38,7 @@ export function ProductArea({
   introduced,
   scene,
   onOpenScene,
+  onInspect,
   order,
   canBuy,
 }: Props) {
@@ -49,21 +54,28 @@ export function ProductArea({
   const products = broadcast.products.toSorted((a, b) => place(a) - place(b));
 
   return (
-    <section aria-label="상품" className="p-4">
+    <section aria-label="상품" className="h-full px-4 py-1">
       {products.length === 0 ? (
-        <p className="mb-3 text-body-14 text-dark-muted">
+        <p className="flex h-full flex-col items-center justify-center gap-3 text-body-14 text-gray-500">
+          <img
+            src={bag}
+            alt=""
+            className="min-h-0 w-16 max-h-1/2 object-contain"
+          />
           이 방송에는 상품이 없어요.
         </p>
       ) : (
-        <ul className="mb-3 grid gap-2">
+        <ul className="mb-3 grid divide-y divide-gray-200">
           {products.map((product) => (
             <Item
               key={product.id}
+              onInspect={onInspect}
               product={product}
               seller={broadcast.companyNickname}
+              recorded={broadcast.status === "LIVE" && broadcast.recorded}
               isCurrent={product.id === currentId}
             >
-              <div className="flex items-start gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 empty:hidden">
                 {broadcast.status === "LIVE" && broadcast.recorded && (
                   <SceneButton
                     product={product}
@@ -79,7 +91,7 @@ export function ProductArea({
                     order={order}
                     // 칠한 버튼은 영상 아래의 '구매' 하나다.
                     tone="plain"
-                    className="mt-2 ml-auto"
+                    className="ml-auto min-w-14 px-2.5! text-action! border-action/45! hover:bg-peach disabled:text-gray-400!"
                   />
                 )}
               </div>
@@ -94,48 +106,73 @@ export function ProductArea({
 type ItemProps = {
   product: BroadcastProduct;
   seller: string;
+  recorded: boolean;
   isCurrent: boolean;
   children: ReactNode;
+  onInspect: (id: number) => void;
 };
 
-function Item({ product, seller, isCurrent, children }: ItemProps) {
+function Item({
+  product,
+  seller,
+  recorded,
+  isCurrent,
+  children,
+  onInspect,
+}: ItemProps) {
+  const open = () => onInspect(product.id);
   return (
-    <li
-      aria-current={isCurrent || undefined}
-      className={`rounded-xl border bg-dark-panel px-3 pt-3 pb-1 ${isCurrent ? "border-dark-text" : "border-dark-line"}`}
-    >
-      <div className="flex gap-3">
-        <img
-          src={product.imageUrl}
-          alt=""
-          className="size-20 shrink-0 rounded-lg bg-dark-placeholder object-cover"
-        />
-        <div className="min-w-0 text-body-15 wrap-anywhere">
-          {isCurrent && (
-            <b className="block text-caption-13 text-brand-400">지금 소개 중</b>
-          )}
-          <span className="block">{product.name}</span>
-          <span className="flex flex-wrap items-center gap-2">
-            <b className="text-title-16 font-extrabold tabular-nums">
-              {won(product.price)}
-            </b>
-            <StockLeft />
+    <li aria-current={isCurrent || undefined} className="pt-3 pb-1">
+      <div
+        className={`${recorded ? "grid gap-y-1" : "flex items-center gap-3"}`}
+      >
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={`${isCurrent ? "지금 소개 중 " : ""}${product.name} ${won(product.price)}${isSoldOut(product) ? " 품절" : ""} 상세 보기`}
+          onClick={open}
+          className={`group flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left ${FOCUS}`}
+        >
+          <span className="size-18 shrink-0 min-[365px]:size-20 overflow-hidden rounded-lg bg-gray-100">
+            <img
+              src={product.imageUrl}
+              alt=""
+              className="size-full object-cover motion-safe:transition-transform motion-safe:group-hover:scale-105"
+            />
           </span>
-          {isSoldOut(product) && <Badges soldOut />}
-        </div>
+          <span className="min-w-0 flex-1 text-body-14 wrap-anywhere min-[365px]:text-body-15">
+            {isCurrent && (
+              <span className="mb-1 inline-flex items-center gap-1.5 rounded-md bg-blush px-2 py-1 text-caption-12 font-extrabold text-berry">
+                <span className="size-1.5 rounded-full bg-signal" /> 지금 소개
+                중
+              </span>
+            )}
+            <span className="line-clamp-3 font-bold break-keep group-hover:underline underline-offset-4">
+              {productName(product.name, seller)}
+            </span>
+            <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+              <b className="text-title-16 font-extrabold tabular-nums">
+                {won(product.price)}
+              </b>
+              {isSoldOut(product) ? <Badges soldOut /> : <StockLeft />}
+            </span>
+          </span>
+          <NextIcon className="size-4 text-brand-600 max-[360px]:hidden" />
+        </button>
+        {children}
       </div>
-      {children}
-      {/* 소개가 시작되면 펴지고, 다음 상품으로 넘어가거나 설명을 끝내면 접힌다. */}
-      <details open={isCurrent}>
+      {/* 상품을 바꿀 때만 정보가 저절로 펴지고, 따로 연 상세 창에는 영향을 주지 않는다. */}
+      <details open={isCurrent} className="group/facts">
         <summary
-          className={`flex min-h-11 cursor-pointer items-center text-body-14 underline ${FOCUS}`}
+          className={`flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-caption-13 font-bold text-brand-600 hover:underline underline-offset-4 [&::-webkit-details-marker]:hidden ${FOCUS}`}
         >
           상품 정보
+          <NextIcon className="size-3.5 rotate-90 group-open/facts:-rotate-90" />
         </summary>
         <ProductFacts
           product={product}
           seller={seller}
-          className="mb-2 gap-x-3 gap-y-1 text-body-14"
+          className="mb-2 gap-x-3 gap-y-1.5 rounded-lg bg-gray-50 p-3 text-body-14"
         />
       </details>
     </li>

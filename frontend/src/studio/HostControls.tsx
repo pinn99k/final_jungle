@@ -10,15 +10,19 @@ import {
 import { broadcastQuery, myBroadcastsQuery } from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { ChatArea } from "../broadcast/ChatArea";
+import { NoticeBar } from "../broadcast/NoticeBar";
+import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { useNotice } from "../broadcast/useNotice";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
 import { koreanTime } from "../ui/format";
 import { Button, LinkButton } from "../ui/parts";
+import { CompanyStage } from "./CompanyStage";
 import { HostProducts } from "./HostProducts";
 import { EndButton } from "./EndButton";
 import { GestureControls } from "./GestureControls";
 import { LeaveGuard } from "./LeaveGuard";
+import { LiveMetricsRow } from "./LiveMetricsRow";
 import { MicCheck } from "./MicCheck";
 import { NextProduct } from "./NextProduct";
 import { NoticeForm } from "./NoticeForm";
@@ -46,10 +50,15 @@ const SENDING: Record<Sending["state"], string> = {
   none: "이 서버는 영상을 보내지 않아요",
 };
 
-type Props = { id: number; title: string; initialStatus: BroadcastStatus };
+type Props = {
+  id: number;
+  title: string;
+  initialStatus: BroadcastStatus;
+  monitoring: boolean;
+};
 
-/** 진행하는 사람이 방송을 켜고, 상품을 넘기고, 채팅을 보고, 끝내는 자리. */
-export function HostControls({ id, title, initialStatus }: Props) {
+/** 송출과 방송 조작은 진행자만, 진행 상황과 실적은 맡긴 기업도 본다. */
+export function HostControls({ id, title, initialStatus, monitoring }: Props) {
   const [status, setStatus] = useState(initialStatus);
   const queries = useQueryClient();
   const live = useLive(id);
@@ -60,6 +69,7 @@ export function HostControls({ id, title, initialStatus }: Props) {
   const [ended, setEnded] = useState<{ endReason: EndReason }>();
   useNews(live, "BROADCAST_ENDED", setEnded);
   const notice = useNotice(seen, live);
+  const { current } = useCurrentProduct(seen, live);
 
   const change = useCallback(
     (next: BroadcastStatus) => {
@@ -70,18 +80,37 @@ export function HostControls({ id, title, initialStatus }: Props) {
     [queries, id],
   );
 
+  // 기업이 시작 전 화면을 열어 두면 방송 상세보다 시작 소식이 먼저 올 수 있다.
+  const [started, setStarted] = useState<{ playbackUrl: string | null }>();
+  useNews(live, "BROADCAST_STARTED", setStarted);
   const products = useIntroduce(id);
 
   // 끝난 방송은 다시 켜지지 않으므로 하나라도 끝났다고 하면 끝난 것이다.
   const over = status === "ENDED" || !!ended || seen?.status === "ENDED";
-  const now = over ? "ENDED" : status;
+  const now = over
+    ? "ENDED"
+    : monitoring && (started || seen?.status === "LIVE")
+      ? "LIVE"
+      : status;
   return (
     <div className={STAGE_GRID}>
       {over ? (
         <Ended
+          monitoring={monitoring}
           id={id}
           title={title}
           reason={ended?.endReason ?? seen?.endReason ?? null}
+        />
+      ) : monitoring ? (
+        <CompanyStage
+          title={title}
+          live={now === "LIVE"}
+          playbackUrl={seen?.playbackUrl ?? (started ?? seen)?.playbackUrl}
+          product={
+            current?.endedMs === null
+              ? seen?.products.find((p) => p.id === current.productId)?.name
+              : undefined
+          }
         />
       ) : (
         <OnAir
@@ -103,10 +132,22 @@ export function HostControls({ id, title, initialStatus }: Props) {
         />
       )}
       <div className="narrow:row-start-5 min-h-0 overflow-y-auto pb-[env(safe-area-inset-bottom)] wide:col-start-1 wide:row-start-4">
-        <NoticeForm id={id} status={now} notice={notice} />
-        {/* 휴대폰은 제목 줄에 자리가 없어 여기에 둔다. */}
-        <GestureControls className="px-4 pt-2 wide:hidden" />
-        <HostProducts products={products} live={now === "LIVE"} />
+        <LiveMetricsRow id={id} status={now} />
+        {monitoring ? (
+          <div className="wide:hidden">
+            <NoticeBar notice={now === "LIVE" ? notice : null} />
+          </div>
+        ) : (
+          <>
+            <NoticeForm id={id} status={now} notice={notice} />
+            <GestureControls className="px-4 pt-2 wide:hidden" />
+          </>
+        )}
+        <HostProducts
+          products={monitoring ? { ...products, current } : products}
+          live={now === "LIVE"}
+          monitoring={monitoring}
+        />
       </div>
     </div>
   );
@@ -125,21 +166,24 @@ type OnAirProps = {
 
 /** 끝난 뒤. 틀은 방송 중과 같고 영상 자리에서 알린다. */
 function Ended({
+  monitoring,
   id,
   title,
   reason,
 }: {
+  monitoring: boolean;
   id: number;
   title: string;
   reason: EndReason | null;
 }) {
   return (
     <Stage
+      monitoring={monitoring}
       title={title}
       status="끝난 방송"
       power={<LinkButton to="/studio">내 방송으로</LinkButton>}
       controls={
-        <p className="text-body-14 text-dark-muted">
+        <p className="text-body-14 text-gray-500">
           끝난 방송은 다시 켤 수 없어요.
         </p>
       }
@@ -261,7 +305,7 @@ function OnAir({
           `${koreanTime(endsAt)}에 저절로 끝나요`
         ) : endsAt && !serverLate ? (
           // 끝날 때까지 떠 있으므로 버튼을 가리지 않게 이 줄에 적는다.
-          <span role="alert" className="font-bold text-dark-danger">
+          <span role="alert" className="font-bold text-danger">
             곧 끝나요 · {koreanTime(endsAt)}
           </span>
         ) : (
@@ -290,7 +334,7 @@ function OnAir({
       alerts={
         <>
           {live && endsAt && serverLate && (
-            <p role="alert" className="text-dark-danger">
+            <p role="alert" className="text-danger">
               최대 방송 시간이 지나 영상을 멈췄어요. 서버와 다시 이어지면 방송이
               끝나요.
             </p>
@@ -325,12 +369,12 @@ function OnAir({
             </p>
           )}
           {sending.state === "failed" && (
-            <p role="alert" className="text-dark-danger">
+            <p role="alert" className="text-danger">
               {sending.message}
             </p>
           )}
           {error && (
-            <p role="alert" className="text-dark-danger">
+            <p role="alert" className="text-danger">
               {error}
             </p>
           )}
@@ -357,7 +401,10 @@ function OnAir({
           <>
             <b className="rounded-sm bg-signal px-2 py-1 text-white">방송 중</b>
             {camera.state === "on" && !serverLate && (
-              <span role="status" className="rounded-sm bg-black/80 px-2 py-1">
+              <span
+                role="status"
+                className="rounded-sm bg-white/95 px-2 py-1 font-bold text-brand-600"
+              >
                 {SENDING[sending.state]}
               </span>
             )}
@@ -393,6 +440,7 @@ function Preview({ camera }: { camera: Camera }) {
       <video
         ref={video}
         aria-label="내 카메라"
+        data-state={stream ? "playing" : undefined}
         autoPlay
         muted
         playsInline

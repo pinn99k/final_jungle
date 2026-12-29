@@ -6,6 +6,7 @@ import fashion from "./pictures/fashion.webp";
 import food from "./pictures/food.webp";
 import furniture from "./pictures/furniture.webp";
 import health from "./pictures/health.webp";
+import hobby from "./pictures/hobby.webp";
 import kids from "./pictures/kids.webp";
 import kitchen from "./pictures/kitchen.webp";
 import living from "./pictures/living.webp";
@@ -30,6 +31,7 @@ export const CATEGORIES = [
   ["반려동물", pet],
   ["유아·장난감", kids],
   ["문구·도서", stationery],
+  ["취미·악기", hobby],
   ["건강", health],
   ["자동차용품", car],
 ];

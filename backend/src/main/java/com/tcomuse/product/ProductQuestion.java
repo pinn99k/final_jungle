@@ -6,6 +6,7 @@ import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -29,6 +30,7 @@ record ProductQuestion(
         LONG_TEXT,
         NUMBER,
         CHOICE,
+        /** 답을 조합마다 {@link ProductOption}에 적는다. */
         COLOR
     }
 
@@ -84,6 +86,20 @@ record ProductQuestion(
                         smaller == null ? written : written.movePointRight(3));
     }
 
+    /** {@link #tidy}가 다듬은 답을 손님에게 보일 글로 바꾼다. 숫자는 적은 단위 그대로 "1,200g"이다. */
+    String show(JsonNode answer) {
+        if (answer.isObject()) {
+            BigDecimal value = answer.path("value").decimalValue().stripTrailingZeros();
+            return String.format(
+                    Locale.KOREA,
+                    "%%,.%df%%s".formatted(Math.max(value.scale(), 0)),
+                    value,
+                    answer.path("unit").asText());
+        }
+        String text = answer.asText();
+        return text.equals(NOTHING) && none != null ? none : text;
+    }
+
     private JsonNode text(JsonNode answer) {
         String text = answer.asText().strip();
         if (text.isEmpty() && !answer.isContainerNode()) {
@@ -97,9 +113,7 @@ record ProductQuestion(
                             case TEXT -> text.length() <= LONGEST_TEXT;
                             case LONG_TEXT -> text.length() <= LONGEST_LONG_TEXT;
                             case CHOICE -> options.contains(text);
-                            // 색이 목록에 있는지는 SearchVocabulary가 본다.
-                            case COLOR -> true;
-                            case NUMBER -> false;
+                            case NUMBER, COLOR -> false;
                         };
         // PostgreSQL의 글자에는 NUL을 담지 못한다.
         if (!answer.isTextual() || !allowed || text.indexOf('\0') >= 0) {
