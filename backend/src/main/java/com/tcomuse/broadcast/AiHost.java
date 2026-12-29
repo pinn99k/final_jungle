@@ -35,8 +35,10 @@ class AiHost {
     /** 임시. 인사에 답한 뒤 이만큼은 다른 인사에 답하지 않는다. */
     private static final Duration GREETED = Duration.ofSeconds(60);
 
-    static final String UNKNOWN = "그건 상품 정보에 없어서 저도 몰라요. 아는 척은 안 할게요.";
+    static final String UNKNOWN = "그건 저도 잘 모르겠어요. 아는 척은 안 할게요.";
     static final String WELCOME = "어서 오세요, 반가워요. 편하게 보시다가 궁금한 건 채팅으로 물어봐 주세요.";
+
+    private static final String OTHER = "%s 이야기예요. ";
 
     private static final Pattern HELLO = Pattern.compile("안녕|하이|반가|ㅎㅇ|왔어요|왔습니다");
     private static final Pattern STOCK = Pattern.compile("재고|남았|남아|품절|매진");
@@ -170,7 +172,7 @@ class AiHost {
                                             Emotion.RELAXED,
                                             Gesture.NOD);
                             return new Say(
-                                    say.text(),
+                                    about(found.story(), mentioned, products) + say.text(),
                                     say.emotion(),
                                     say.gesture(),
                                     say.productId(),
@@ -179,6 +181,19 @@ class AiHost {
                         })
                         .orElseGet(() ->
                                 new Say(UNKNOWN, Emotion.SAD, Gesture.THINK, null, to, null)));
+    }
+
+    /** 지금 소개하는 상품에는 답이 없어 다른 상품의 이야기로 답할 때, 어느 상품인지 먼저 말한다. */
+    private String about(Story story, Long mentioned, List<BroadcastProduct> products) {
+        Long id = story.productId();
+        if (id == null || id.equals(currentId()) || id.equals(mentioned)) {
+            return "";
+        }
+        return products.stream()
+                .filter(product -> product.id() == id)
+                .findFirst()
+                .map(product -> OTHER.formatted(product.name()))
+                .orElse("");
     }
 
     /** 대본을 상품마다 차례로 말한다. 한 바퀴를 돌면 다른 예시로 다시 돈다. */
@@ -307,7 +322,7 @@ class AiHost {
                 null);
     }
 
-    /** 덜 말한 예시부터. 물은 낱말이 든 예시와, 소리를 미리 만들어 둔 예시가 앞선다. */
+    /** 물은 낱말이 든 예시부터, 그다음은 덜 말한 예시부터. 같으면 소리를 미리 만들어 둔 것이 앞선다. */
     private String pick(
             Story story,
             List<String> words,
@@ -315,9 +330,9 @@ class AiHost {
             Predicate<String> voiced) {
         return story.examples().stream()
                 .min(
-                        Comparator.comparing((String example) -> saidTexts.getOrDefault(example, 0))
-                                .thenComparing(
-                                        example -> words.stream().noneMatch(example::contains))
+                        Comparator.comparing((String example) ->
+                                        words.stream().noneMatch(example::contains))
+                                .thenComparing(example -> saidTexts.getOrDefault(example, 0))
                                 .thenComparing(example ->
                                         !voiced.test(priced(example, story.productId(), products))))
                 .orElseThrow();

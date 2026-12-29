@@ -18,7 +18,7 @@ final class AiAnswerFinder {
 
     static {
         ask("얼마|가격|비싸|비싼|값이|할인", "가격");
-        ask("사이즈|치수|라지|스몰|몸무게|키가|키는|몇 ?호|\\d{3} ?(cm|센치)", "사이즈", "치수", "크기");
+        ask("사이즈|치수|라지|스몰|몸무게|키가|키는|키 ?\\d|몇 ?호|\\d{3} ?(cm|센치)", "사이즈", "치수", "크기");
         ask("배송|언제 ?와|언제 ?오|도착|며칠|발송|언제 ?보내", "배송", "보내");
         ask("교환|반품|환불", "교환", "반품");
         ask("세탁|빨래|빨아|빨 수|드라이|건조기|씻", "세탁", "빨래", "씻");
@@ -66,45 +66,45 @@ final class AiAnswerFinder {
      * @param current 지금 소개하는 상품
      */
     static Optional<Found> find(String text, List<Story> stories, Long mentioned, Long current) {
-        List<String> asked = new ArrayList<>();
+        // 한 가지를 뜻하는 말들을 한 묶음으로 본다. 비슷한말을 많이 적어 둔 이야기가 앞서지 않는다.
+        List<List<String>> asked = new ArrayList<>();
         ASKING.forEach((said, written) -> {
             if (said.matcher(text).find()) {
-                asked.addAll(written);
+                asked.add(written);
             }
         });
-        List<String> words = asked.isEmpty() ? nouns(text) : asked;
+        if (asked.isEmpty()) {
+            nouns(text).forEach(noun -> asked.add(List.of(noun)));
+        }
+        Long about = mentioned != null ? mentioned : current;
         return stories.stream()
                 .filter(story ->
                         mentioned == null
                                 || story.productId() == null
                                 || mentioned.equals(story.productId()))
-                .filter(story -> score(story, words) >= 2)
+                .filter(story -> score(story, asked) >= 2)
                 .max(
                         Comparator.comparingDouble(story ->
-                                score(story, words)
-                                        + (current != null && current.equals(story.productId())
+                                score(story, asked)
+                                        + (about != null && about.equals(story.productId())
                                                 ? 2
                                                 : 0)))
-                .map(story -> new Found(story, words));
+                .map(story -> new Found(story, asked.stream().flatMap(List::stream).toList()));
     }
 
-    private static double score(Story story, List<String> words) {
+    private static double score(Story story, List<List<String>> asked) {
         double score = 0;
-        for (String word : words) {
-            if (story.topic().contains(word)) {
-                score += 3;
-            }
-            if (String.join(" ", story.when()).contains(word)) {
-                score += 2;
-            }
-            if (story.facts().stream().anyMatch(fact -> fact.contains(word))) {
-                score += 1;
-            }
-            if (word.length() > 1 && String.join(" ", story.examples()).contains(word)) {
-                score += 1;
-            }
+        for (List<String> words : asked) {
+            score += has(story.topic(), words) ? 3 : 0;
+            score += has(String.join(" ", story.when()), words) ? 2 : 0;
+            score += has(String.join(" ", story.facts()), words) ? 1 : 0;
+            score += has(String.join(" ", story.examples()), words) ? 1 : 0;
         }
         return score;
+    }
+
+    private static boolean has(String text, List<String> words) {
+        return words.stream().anyMatch(text::contains);
     }
 
     private static List<String> nouns(String text) {
