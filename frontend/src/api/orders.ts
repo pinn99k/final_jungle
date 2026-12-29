@@ -1,5 +1,9 @@
 import { fetchMe } from "./auth";
-import { ApiError, csrfHeader, get, post } from "./client";
+import { ApiError, csrfHeader, get, post, readCsrfCookie } from "./client";
+import {
+  readMyOrdersWithGuard,
+  type ReadMyOrdersOptions,
+} from "../order/myOrdersGuard";
 
 /** 낼 돈은 서버가 계산한 값이다. */
 export type Order = {
@@ -54,11 +58,25 @@ export type MyOrder = {
   }[];
 };
 
-export async function fetchMyOrders(buyerId: number, before: number | null) {
-  const page = await get<{ orders: MyOrder[]; nextBefore: number | null }>(
-    before === null ? "/orders" : `/orders?before=${before}`,
+export function fetchMyOrders(
+  buyerId: number,
+  before: number | null,
+  options: ReadMyOrdersOptions = {},
+) {
+  return readMyOrdersWithGuard(
+    buyerId,
+    {
+      readToken: readCsrfCookie,
+      ensureToken: async () =>
+        (await csrfHeader())["X-XSRF-TOKEN"] || undefined,
+      fetchMe,
+      fetchPage: (signal) =>
+        get<{ orders: MyOrder[]; nextBefore: number | null }>(
+          before === null ? "/orders" : `/orders?before=${before}`,
+          signal,
+        ),
+      createError: (code, message) => new ApiError(code, message),
+    },
+    options,
   );
-  // 다른 탭에서 계정을 바꾼 뒤 이어 읽어도 두 사람의 주문을 한 목록에 섞지 않는다.
-  await checkBuyer(buyerId);
-  return page;
 }

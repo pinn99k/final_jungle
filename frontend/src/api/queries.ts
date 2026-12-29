@@ -227,10 +227,14 @@ export const productKindsQuery = queryOptions({
   staleTime: 60_000,
 });
 
-export const myOrdersQuery = (buyerId: number) =>
+export const myOrdersQuery = (buyerId: number, sessionToken?: string) =>
   infiniteQueryOptions({
     queryKey: ["myOrders", buyerId],
-    queryFn: ({ pageParam }) => fetchMyOrders(buyerId, pageParam),
+    queryFn: ({ pageParam, signal }) =>
+      fetchMyOrders(buyerId, pageParam, {
+        expectedToken: sessionToken,
+        signal,
+      }),
     initialPageParam: null as number | null,
     getNextPageParam: ({ nextBefore }) => nextBefore,
     // 방송을 보는 탭에서 사고 돌아오면 새 주문도 보인다.

@@ -1,7 +1,10 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { readCsrfCookie } from "../api/client";
 import { myOrdersQuery } from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
+import { watchSessionChange } from "../auth/sessionSync";
 import { OrderCard } from "../order/OrderCard";
 import { Button, LinkButton, Notice, PageTitle } from "../ui/parts";
 
@@ -25,6 +28,22 @@ function Orders() {
 }
 
 function MyOrders({ buyerId }: { buyerId: number }) {
+  const queries = useQueryClient();
+  // 화면을 연 시점의 세션 토큰을 고정해 다른 탭에서 A -> B -> A로 바뀌어도 이전 조회를 거부한다.
+  const [sessionToken] = useState(() => readCsrfCookie());
+  const [sessionChanged, setSessionChanged] = useState(false);
+
+  useEffect(
+    () =>
+      watchSessionChange(() => {
+        setSessionChanged(true);
+        const queryKey = ["myOrders", buyerId];
+        void queries.cancelQueries({ queryKey });
+        queries.removeQueries({ queryKey });
+      }),
+    [buyerId, queries],
+  );
+
   const {
     data,
     error,
@@ -34,8 +53,21 @@ function MyOrders({ buyerId }: { buyerId: number }) {
     isFetching,
     isFetchingNextPage,
     isFetchNextPageError,
-  } = useInfiniteQuery(myOrdersQuery(buyerId));
+  } = useInfiniteQuery({
+    ...myOrdersQuery(buyerId, sessionToken),
+    enabled: !sessionChanged,
+  });
 
+  // 다른 탭에서 로그인이나 로그아웃이 일어나면 진행 중인 조회와 이전 목록을 즉시 숨긴다.
+  if (sessionChanged) {
+    return (
+      <Notice
+        action={<Button onClick={() => location.reload()}>새로 고치기</Button>}
+      >
+        로그인한 계정이 바뀌었어요.
+      </Notice>
+    );
+  }
   // 이어 읽는 사이에 권한을 잃었다면 앞서 받은 주문도 숨긴다.
   if (error?.code === "UNAUTHORIZED") {
     return <Notice action={<LoginLink />}>다시 로그인해 주세요.</Notice>;
