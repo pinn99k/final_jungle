@@ -4,6 +4,8 @@ import com.tcomuse.auth.TestAccountProperties.Account;
 import java.time.Instant;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
@@ -12,10 +14,12 @@ import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 시연 자료(DemoDataInitializer)가 같은 이메일로 회원을 먼저 만든다. 그 뒤에 비밀번호만 채우도록 나중에 돈다. */
+/** 시연 자료(DemoDataInitializer)가 먼저 만든 회원은 비밀번호만 채우고 나머지 시연 계정은 여기서 만든다. */
 @Component
 @Order(2)
 class TestAccountInitializer implements ApplicationRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(TestAccountInitializer.class);
 
     private final TestAccountProperties properties;
     private final MemberRepository members;
@@ -37,7 +41,9 @@ class TestAccountInitializer implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments args) {
         rejectSharedAdminPassword();
-        properties.members().forEach(this::sync);
+        for (int i = 0; i < properties.members().size(); i++) {
+            sync(properties.members().get(i), i + 1);
+        }
     }
 
     private void rejectSharedAdminPassword() {
@@ -58,46 +64,50 @@ class TestAccountInitializer implements ApplicationRunner {
         }
     }
 
-    private void sync(Account account) {
-        if (account.password().isBlank()) {
-            lockIfPresent(account);
+    private void sync(Account account, int number) {
+        String email = Member.normalizeEmail(account.email());
+        String password = account.password();
+        var existing = members.findByEmail(email);
+        if (existing.isEmpty()) {
+            if (!password.isBlank()) {
+                create(account, email, number);
+            }
             return;
         }
-        createOrUpdate(account);
+
+        Member member = existing.get();
+        // 시연 목록에 추가하기 전에 같은 이메일로 가입한 회원의 비밀번호는 바꾸거나 잠그지 않는다.
+        if (!member.hasProfile(account.nickname(), account.role())) {
+            log.warn("시연 계정 {}번을 건너뜁니다. 기존 회원의 닉네임이나 역할이 다릅니다.", number);
+            return;
+        }
+
+        if (password.isBlank()) {
+            if (member.isPasswordLocked()) {
+                return;
+            }
+            member.lockPassword();
+        } else {
+            if (!member.isPasswordLocked() && encoder.matches(password, member.getPasswordHash())) {
+                return;
+            }
+            member.changePasswordHash(encoder.encode(password));
+        }
+        members.save(member);
+        revokeSessions(member);
     }
 
-    private void lockIfPresent(Account account) {
-        members.findByEmail(Member.normalizeEmail(account.email()))
-                .ifPresent(member -> {
-                    if (!member.isPasswordLocked()) {
-                        member.lockPassword();
-                        members.save(member);
-                        revokeSessions(member);
-                    }
-                });
-    }
-
-    private void createOrUpdate(Account account) {
-        String password = account.password();
-        members.findByEmail(Member.normalizeEmail(account.email()))
-                .ifPresentOrElse(
-                        member -> {
-                            if (member.isPasswordLocked()
-                                    || !encoder.matches(password, member.getPasswordHash())) {
-                                member.changePasswordHash(encoder.encode(password));
-                                members.save(member);
-                                // 예전 비밀번호를 아는 사람이 이미 해 둔 로그인도 푼다.
-                                revokeSessions(member);
-                            }
-                        },
-                        () ->
-                                members.save(
-                                        new Member(
-                                                account.email(),
-                                                encoder.encode(password),
-                                                account.nickname(),
-                                                account.role(),
-                                                Instant.now())));
+    private void create(Account account, String email, int number) {
+        int saved =
+                members.insertIfNew(
+                        email,
+                        encoder.encode(account.password()),
+                        account.nickname(),
+                        account.role().name(),
+                        Instant.now());
+        if (saved == 0) {
+            log.warn("시연 계정 {}번 생성을 건너뜁니다. 이미 쓰는 이메일이나 닉네임입니다.", number);
+        }
     }
 
     private void revokeSessions(Member member) {
