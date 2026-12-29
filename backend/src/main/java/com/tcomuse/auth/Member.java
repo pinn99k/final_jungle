@@ -50,6 +50,10 @@ class Member {
         return id;
     }
 
+    boolean hasProfile(String nickname, Role role) {
+        return this.role == role && this.nickname.equals(nickname);
+    }
+
     boolean isPasswordLocked() {
         return LOCKED_PASSWORD.equals(passwordHash);
     }

@@ -1,5 +1,5 @@
 # ERD
-상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`)
+상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`)
 
 DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서다. ERD(Entity Relationship Diagram)는 표와 표 사이의 관계를 그린 그림을 말한다. 표를 바꾸는 PR은 이 문서도 함께 고친다.
 
@@ -10,7 +10,7 @@ DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서
 
 ## 1. 전체 그림
 
-첫 화면에서 리포트까지 얇게 한 줄로 잇는 데 필요한 표 9개와, 영상을 보내는 데 필요한 표 하나, 운영자가 방송을 끝낸 이유를 적는 표 하나, 걸린 말을 적는 표 하나, 문장으로 찾는 데 필요한 표 세 개, 좋아요를 적는 표 하나, 시청 구간을 적는 표 하나, 상품 누름과 장면 보기를 적는 표 하나, 쇼호스트를 모집하는 데 필요한 표 두 개다. 선 끝의 갈라진 쪽이 '여러 개'다.
+첫 화면에서 리포트까지 얇게 한 줄로 잇는 데 필요한 표 9개와, 영상을 보내는 데 필요한 표 하나, 운영자가 방송을 끝낸 이유를 적는 표 하나, 걸린 말을 적는 표 하나, 문장으로 찾는 데 필요한 표 세 개, 좋아요를 적는 표 하나, 시청 구간을 적는 표 하나, 상품 누름과 장면 보기를 적는 표 하나, 쇼호스트를 모집하는 데 필요한 표 세 개다. 선 끝의 갈라진 쪽이 '여러 개'다.
 
 ```mermaid
 erDiagram
@@ -41,6 +41,8 @@ erDiagram
     broadcasts |o--o{ search_logs : "찾아졌다"
     members ||--o{ recruitments : "기업이 모집한다"
     recruitments ||--|{ recruitment_products : "순서대로 소개할 것이다"
+    recruitments ||--o{ recruitment_applications : "받는다"
+    members ||--o{ recruitment_applications : "쇼호스트가 지원한다"
     products ||--o{ recruitment_products : "여러 모집 글에 나온다"
 ```
 
@@ -152,6 +154,14 @@ erDiagram
 - 왜: 쇼호스트가 무엇을 팔지 보고 지원한다. 방송 하나에서 상품을 여럿 소개한다 (R-902).
 - 이름과 가격은 옮겨 적지 않는다. 지원할 때 보는 것은 지금의 상품이다.
 - DB가 막는 것: 한 글에 같은 상품이 두 번, 같은 순서가 두 번 들어가는 것.
+
+### 지원 `recruitment_applications` (초안, 결정 [#309](adr.md#4-3-데이터와-주문))
+- 왜: 기업이 누가 지원했는지 보고, 함께 하기로 정할 때(R-905) 이 가운데서 고른다 (R-903).
+- 쓰고 읽기: 쇼호스트가 지원하고 자기 지원만 본다. 글을 올린 기업은 그 글의 지원을 모두 본다. 다른 쇼호스트에게는 지원자도, 몇 명인지도 보이지 않는다.
+- `message`는 쇼호스트가 적은 한마디다. 적지 않았으면 비어 있다.
+- DB가 막는 것: 한 쇼호스트가 같은 글에 두 번 지원하는 것.
+- 서버 코드가 막는 것: 마감된 글에 지원하는 것. 모집 글을 잠그고 확인해, 마감과 겹쳐도 마감된 뒤에는 늘지 않는다.
+- 지원은 고치거나 지우지 않는다. 뽑혔는지는 여기에 없다. 함께 하기로 정하기에서 정한다.
 
 ### 시청 구간 `viewing_intervals` (제안, 결정 #201)
 - 방송 번호, 방송별 브라우저 번호와 재생 번호, 서버 기준 시작·마지막 신호·퇴장 시각을 둔다. 회원 번호와 원문은 담지 않는다

@@ -29,13 +29,18 @@ class RecruitmentController {
     /** {@code before}를 보내지 않으면 가장 최근 것부터다. */
     @GetMapping
     ApiResponse<RecruitmentPageResponse> open(
-            @RequestParam(defaultValue = "" + Long.MAX_VALUE) long before) {
-        return ApiResponse.ok(service.findOpen(before));
+            @RequestParam(defaultValue = "" + Long.MAX_VALUE) long before, CurrentMember me) {
+        return ApiResponse.ok(service.findOpen(me.id(), before));
     }
 
     @GetMapping("/mine")
     ApiResponse<List<RecruitmentResponse>> mine(CurrentMember me) {
         return ApiResponse.ok(service.findMine(me.id()));
+    }
+
+    @GetMapping("/applied")
+    ApiResponse<List<RecruitmentResponse>> applied(CurrentMember me) {
+        return ApiResponse.ok(service.findApplied(me.id()));
     }
 
     @GetMapping("/{id}")
@@ -50,6 +55,20 @@ class RecruitmentController {
             @Valid @RequestBody RecruitmentRequest request,
             CurrentMember me) {
         return ApiResponse.ok(service.post(me.id(), requestId, request));
+    }
+
+    @GetMapping("/{id}/applications")
+    ApiResponse<List<ApplicantResponse>> applicants(@PathVariable long id, CurrentMember me) {
+        return ApiResponse.ok(service.findApplicants(me.id(), id));
+    }
+
+    @PostMapping("/{id}/applications")
+    @ResponseStatus(HttpStatus.CREATED)
+    ApiResponse<RecruitmentResponse> apply(
+            @PathVariable long id,
+            @Valid @RequestBody ApplicationRequest request,
+            CurrentMember me) {
+        return ApiResponse.ok(service.apply(me.id(), id, request));
     }
 
     @PostMapping("/{id}/close")

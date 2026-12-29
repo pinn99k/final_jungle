@@ -66,6 +66,13 @@ const router = createBrowserRouter([
     errorElement: <Broken />,
     children: [
       {
+        path: "/demo/live/:channelId",
+        hydrateFallbackElement: <Notice>불러오는 중</Notice>,
+        lazy: async () => ({
+          Component: (await import("../pages/DemoLivePage")).DemoLivePage,
+        }),
+      },
+      {
         path: "/demo/ai-timeline",
         hydrateFallbackElement: <Notice>불러오는 중</Notice>,
         lazy: async () => ({

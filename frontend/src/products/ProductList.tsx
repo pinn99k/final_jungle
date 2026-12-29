@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { liveBroadcastsQuery, productsQuery } from "../api/queries";
 import type { ProductFilter } from "../api/products";
-import { MoreButton } from "../ui/MoreButton";
+import { NextProducts } from "../ui/NextProducts";
 import { CARD_GRID, Notice } from "../ui/parts";
 import { ToTop } from "../ui/ToTop";
 import { ProductCard } from "./ProductCard";
@@ -47,7 +47,7 @@ export function ProductList({ filter, empty }: Props) {
           ))}
         </ul>
       )}
-      <MoreButton {...list} />
+      <NextProducts {...list} />
       <ToTop />
     </>
   );

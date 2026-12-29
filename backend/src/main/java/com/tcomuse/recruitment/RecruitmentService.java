@@ -10,12 +10,13 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 기업이 쇼호스트를 모집한다(R-902). */
+/** 기업이 쇼호스트를 모집하고(R-902), 쇼호스트가 지원한다(R-903). */
 @Service
 @Transactional(readOnly = true)
 class RecruitmentService {
@@ -31,18 +32,23 @@ class RecruitmentService {
         this.store = store;
     }
 
-    RecruitmentPageResponse findOpen(long before) {
-        return RecruitmentPageResponse.of(store.findOpenBefore(before, PAGE_SIZE + 1), PAGE_SIZE);
+    RecruitmentPageResponse findOpen(long showhostId, long before) {
+        return RecruitmentPageResponse.of(
+                store.findOpenBefore(showhostId, before, PAGE_SIZE + 1), PAGE_SIZE);
     }
 
     List<RecruitmentResponse> findMine(long companyId) {
         return store.findAll(companyId);
     }
 
+    List<RecruitmentResponse> findApplied(long showhostId) {
+        return store.findApplied(showhostId);
+    }
+
     /** 기업은 자기 글만 본다. 다른 기업의 글도 없는 글과 똑같이 답한다. 보수를 다른 기업에 알리지 않으려는 것이다. */
     RecruitmentResponse find(CurrentMember me, long id) {
         Optional<RecruitmentResponse> found =
-                me.role() == Role.SHOWHOST ? store.find(id) : store.findOwn(me.id(), id);
+                me.role() == Role.SHOWHOST ? store.find(me.id(), id) : store.findOwn(me.id(), id);
         return found.orElseThrow(RecruitmentService::missing);
     }
 
@@ -69,14 +75,50 @@ class RecruitmentService {
         return store.findOwn(companyId, id).orElseThrow(RecruitmentService::missing);
     }
 
+    List<ApplicantResponse> findApplicants(long companyId, long id) {
+        store.findOwn(companyId, id).orElseThrow(RecruitmentService::missing);
+        return store.findApplicants(id);
+    }
+
+    @Transactional
+    RecruitmentResponse apply(long showhostId, long id, ApplicationRequest request) {
+        String message = tidy(request.message());
+        if (store.holdOpen(id)) {
+            store.apply(showhostId, id, message);
+        }
+        RecruitmentResponse recruitment =
+                store.find(showhostId, id).orElseThrow(RecruitmentService::missing);
+        // 답을 못 받아 다시 온 요청이면, 그사이 마감됐어도 처음의 답을 준다.
+        if (recruitment.application() == null) {
+            throw new BusinessException(ErrorCode.RECRUITMENT_CLOSED);
+        }
+        if (!Objects.equals(recruitment.application().message(), message)) {
+            throw new BusinessException(ErrorCode.ALREADY_APPLIED);
+        }
+        return recruitment;
+    }
+
+    /** 적지 않은 한마디는 {@code null}이다. */
+    private static String tidy(String message) {
+        if (message == null || message.isBlank()) {
+            return null;
+        }
+        rejectNul(message, "한마디에 저장할 수 없는 글자가 있습니다.");
+        return message.strip();
+    }
+
+    private static void rejectNul(String text, String problem) {
+        // PostgreSQL의 글자에는 NUL을 담지 못한다.
+        if (text.indexOf('\0') >= 0) {
+            throw invalid(problem);
+        }
+    }
+
     private static RecruitmentRequest tidy(RecruitmentRequest request) {
         if (new HashSet<>(request.productIds()).size() != request.productIds().size()) {
             throw invalid("같은 상품을 두 번 담을 수 없습니다.");
         }
-        if (request.description().indexOf('\0') >= 0) {
-            // PostgreSQL의 글자에는 NUL을 담지 못한다.
-            throw invalid("원하는 방송 모습에 저장할 수 없는 글자가 있습니다.");
-        }
+        rejectNul(request.description(), "원하는 방송 모습에 저장할 수 없는 글자가 있습니다.");
         return new RecruitmentRequest(
                 request.productIds(),
                 request.broadcastOn(),
