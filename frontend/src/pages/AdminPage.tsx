@@ -1,13 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { EndForm } from "../admin/EndForm";
-import type { EndedBroadcast, EndedBroadcasts } from "../api/admin";
-import type { EndReason, LiveBroadcast } from "../api/broadcasts";
-import { endedBroadcastsQuery, liveBroadcastsQuery } from "../api/queries";
+import type {
+  EndedBroadcast,
+  EndedBroadcasts,
+  WarningRecord,
+} from "../api/admin";
+import type { EndReason, LiveBroadcast, ReleasedBy } from "../api/broadcasts";
+import {
+  endedBroadcastsQuery,
+  liveBroadcastsQuery,
+  warningRecordsQuery,
+} from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { RoleOnly } from "../auth/RoleOnly";
 import { koreanTime } from "../ui/format";
-import { Button, LinkButton, Notice, PageTitle } from "../ui/parts";
+import { Button, FOCUS, LinkButton, Notice, PageTitle } from "../ui/parts";
 
 /** 가려 둔 동안에는 묻지 않고, 다시 보는 순간 바로 읽는다. */
 const KEEP_FRESH = {
@@ -19,11 +27,19 @@ const KEEP_FRESH = {
 const END_REASON: Record<EndReason, string> = {
   HOST: "진행한 사람이 끝냄",
   OPERATOR: "운영자가 끝냄",
-  PROFANITY: "욕설이 나와 끝남",
   TIME_LIMIT: "시간이 지나 저절로 끝남",
 };
 
-/** 운영자가 방송을 끝내고, 끝난 방송과 이유를 보는 화면. */
+const KIND: Record<WarningRecord["kind"], string> = { PROFANITY: "비속어" };
+
+const RELEASED: Record<ReleasedBy, string> = {
+  CORRECTED: "바로잡아서 풀림",
+  HOST: "쇼호스트가 직접 풂",
+  LOST: "말을 들을 수 없어 저절로 풀림",
+  ENDED: "방송이 끝남",
+};
+
+/** 운영자가 방송을 끝내고, 끝난 방송과 이유, 걸린 말을 보는 화면. */
 export function AdminPage() {
   return (
     <RoleOnly role="ADMIN" name="운영자">
@@ -73,6 +89,7 @@ function Live() {
                 {broadcast.hostNickname} · {koreanTime(broadcast.startedAt)}에
                 켬
               </span>
+              <Warnings broadcastId={broadcast.id} />
             </div>
             <LinkButton to={`/broadcasts/${broadcast.id}`}>
               방송 보기
@@ -131,8 +148,7 @@ function EndedList({ ended }: { ended: EndedBroadcasts }) {
 }
 
 function EndedItem({ broadcast }: { broadcast: EndedBroadcast }) {
-  const { title, endedAt, endReason, endNote, matchedWord, spokenAt } =
-    broadcast;
+  const { id, title, endedAt, endReason, endNote } = broadcast;
   return (
     <li className="border border-gray-200 bg-white p-4 wrap-anywhere">
       <b className="block text-title-16">{title}</b>
@@ -140,12 +156,44 @@ function EndedItem({ broadcast }: { broadcast: EndedBroadcast }) {
         {koreanTime(endedAt)} · {END_REASON[endReason]}
       </span>
       {endNote && <p className="mt-1 text-body-14">이유: {endNote}</p>}
-      {matchedWord && spokenAt && (
-        <p className="mt-1 text-body-14">
-          걸린 말: {matchedWord} ({koreanTime(spokenAt)})
-        </p>
-      )}
+      <Warnings broadcastId={id} />
     </li>
+  );
+}
+
+/** 이 방송에서 소리를 끄게 한 말. 쇼호스트가 직접 푼 것이 잦으면 운영자가 방송을 끝낼지 정한다. */
+function Warnings({ broadcastId }: { broadcastId: number }) {
+  const { data, error } = useQuery({ ...warningRecordsQuery, ...KEEP_FRESH });
+  if (!data && error) {
+    return (
+      <p role="status" className="mt-1 text-body-14 text-warning">
+        걸린 말을 불러오지 못했어요. 잠시 뒤 다시 해 볼게요
+      </p>
+    );
+  }
+  const mine = Array.isArray(data)
+    ? data.filter((each) => each.broadcastId === broadcastId)
+    : [];
+  if (mine.length === 0) return null;
+  return (
+    <details className="mt-1 text-body-14">
+      <summary className={`min-h-11 cursor-pointer py-2.5 ${FOCUS}`}>
+        걸린 말 {mine.length}번
+        {mine.some((each) => !each.releasedAt) && (
+          <b className="ml-2 text-danger">지금 소리가 꺼져 있어요</b>
+        )}
+      </summary>
+      <ul className="grid gap-1">
+        {mine.map((each, index) => (
+          <li key={index}>
+            {koreanTime(each.spokenAt)} · {KIND[each.kind]} “{each.word}” ·{" "}
+            {each.releasedAt && each.releasedBy
+              ? `${koreanTime(each.releasedAt)}에 ${RELEASED[each.releasedBy]}`
+              : "아직 풀리지 않음"}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

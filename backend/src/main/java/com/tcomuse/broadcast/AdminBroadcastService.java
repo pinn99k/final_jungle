@@ -20,19 +20,27 @@ class AdminBroadcastService {
     private final BroadcastRepository broadcasts;
     private final BroadcastEnder ender;
     private final BroadcastIncidentStore incidents;
+    private final SpeechWarningStore warnings;
 
     AdminBroadcastService(
             BroadcastRepository broadcasts,
             BroadcastEnder ender,
-            BroadcastIncidentStore incidents) {
+            BroadcastIncidentStore incidents,
+            SpeechWarningStore warnings) {
         this.broadcasts = broadcasts;
         this.ender = ender;
         this.incidents = incidents;
+        this.warnings = warnings;
     }
 
     @Transactional(readOnly = true)
     List<EndedBroadcastResponse> recentlyEnded() {
         return incidents.findRecentlyEnded(RECENT);
+    }
+
+    @Transactional(readOnly = true)
+    List<SpeechWarningRecord> speechWarnings() {
+        return warnings.findRecords(RECENT);
     }
 
     Ended end(long id, long operatorId, String note) {

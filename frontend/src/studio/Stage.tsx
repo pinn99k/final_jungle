@@ -53,7 +53,7 @@ export function Stage({
       <div className="relative col-start-1 row-start-2 h-(--camera) bg-brand-50">
         <div className="relative size-full overflow-hidden">{children}</div>
         {/* 좁은 화면에서는 아래쪽에 채팅이 뜨므로 위에서 알린다. */}
-        <div className="absolute inset-x-0 z-20 flex max-h-full flex-col gap-2 overflow-y-auto bg-white/95 text-gray-900 px-4 py-2 text-body-14 empty:hidden narrow:top-10 wide:bottom-0">
+        <div className="absolute inset-x-0 z-20 flex max-h-full flex-col gap-2 overflow-y-auto bg-white/95 text-gray-900 px-4 py-2 text-body-14 empty:hidden narrow:top-10 narrow:max-h-[calc(100%-2.5rem)] wide:bottom-0">
           {alerts}
         </div>
       </div>

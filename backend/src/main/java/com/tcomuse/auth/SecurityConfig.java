@@ -61,7 +61,8 @@ public class SecurityConfig {
                                 HttpMethod.GET,
                                 "/api/broadcasts/mine",
                                 "/api/broadcasts/comparison",
-                                "/api/broadcasts/{id}/live-metrics")
+                                "/api/broadcasts/{id}/live-metrics",
+                                "/api/broadcasts/{id}/speech-warnings")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
                         .requestMatchers(HttpMethod.GET, "/api/broadcasts/{id}/report")
                         .hasAnyRole(Role.COMPANY.name(), Role.SHOWHOST.name(), Role.ADMIN.name())
@@ -108,6 +109,7 @@ public class SecurityConfig {
                                 "/api/broadcasts/{id}/ingest",
                                 "/api/broadcasts/{id}/start",
                                 "/api/broadcasts/{id}/speech-ticket",
+                                "/api/broadcasts/{id}/speech-warnings/release",
                                 "/api/broadcasts/{id}/end")
                         // 직접 켜는 기업도 있다. 그 방송의 진행자인지는 서비스가 확인한다.
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())

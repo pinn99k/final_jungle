@@ -4,7 +4,7 @@ import type { OptionOnSale } from "./products";
 export type BroadcastStatus = "SCHEDULED" | "LIVE" | "ENDED";
 
 /** TIME_LIMIT은 최대 방송 시간이 지나 서버가 끝낸 것이다. */
-export type EndReason = "HOST" | "OPERATOR" | "PROFANITY" | "TIME_LIMIT";
+export type EndReason = "HOST" | "OPERATOR" | "TIME_LIMIT";
 
 export type Broadcast = {
   id: number;
@@ -23,12 +23,36 @@ export type Broadcast = {
   recorded: boolean;
   /** 쇼호스트의 말을 글자로 바꾸는 서버인가. */
   speechToText: boolean;
+  sound: Sound;
   /** 올린 공지가 없으면 null. */
   notice: BroadcastNotice | null;
   /** 아직 소개한 상품이 없으면 null. */
   current: CurrentProduct | null;
   /** 소개할 순서대로 온다. */
   products: BroadcastProduct[];
+};
+
+/** 위험한 말이 나와 소리가 꺼져 있는지. version은 클수록 새것이고, note는 바로잡아 켜졌다는 소식에만 있다. */
+export type Sound = { off: boolean; version: number; note: string | null };
+
+/** 풀리지 않은 위험한 말 하나. 쇼호스트에게만 온다. */
+export type SpeechWarning = {
+  id: number;
+  kind: "PROFANITY";
+  word: string;
+  reason: string;
+  advice: string;
+  spokenAt: string;
+};
+
+/** ENDED는 방송이 끝나며 풀린 것이다. */
+export type ReleasedBy = "CORRECTED" | "HOST" | "LOST" | "ENDED";
+
+/** version은 클수록 새것이다. released는 모두 풀려 소리가 켜졌다는 소식에만 있다. */
+export type SpeechWarnings = {
+  version: number;
+  open: SpeechWarning[];
+  released: ReleasedBy | null;
 };
 
 /** 채팅 맨 위에 붙는 공지. postedAt은 나중에 올린 것일수록 늦다. */
@@ -118,6 +142,15 @@ export const openIngest = (id: number) =>
  */
 export const openSpeech = (id: number) =>
   post<{ ticket: string } | null>(`/broadcasts/${id}/speech-ticket`);
+
+export const fetchSpeechWarnings = (id: number) =>
+  get<SpeechWarnings>(`/broadcasts/${id}/speech-warnings`);
+
+/** 소리를 다시 켠다. lost는 말을 들을 수 없어 화면이 저절로 푸는 것이다. 이미 풀린 것이면 지금 상태만 온다. */
+export const releaseSpeechWarnings = (
+  id: number,
+  release: { ids: number[]; lost: boolean },
+) => post<SpeechWarnings>(`/broadcasts/${id}/speech-warnings/release`, release);
 
 export const startBroadcast = (id: number) =>
   post<{ status: BroadcastStatus; startedAt: string }>(

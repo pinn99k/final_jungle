@@ -85,7 +85,7 @@ function MyBroadcasts() {
 }
 
 function Row({
-  broadcast: { id, title, status, startedAt, endReason, endNote },
+  broadcast: { id, title, status, startedAt, endNote },
   hosting,
 }: {
   broadcast: MyBroadcast;
@@ -119,11 +119,6 @@ function Row({
         {endNote && (
           <span className="mt-1 block text-body-14">
             운영자가 방송을 끝냈어요. 이유: {endNote}
-          </span>
-        )}
-        {endReason === "PROFANITY" && (
-          <span className="mt-1 block text-body-14">
-            심한 욕설이 나와 방송이 끝났어요.
           </span>
         )}
       </span>

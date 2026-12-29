@@ -112,12 +112,12 @@ class SpeechTest {
         assertThat(received(output)).isEqualTo(2);
         assertThat(output).contains("broadcastId=" + live.getId() + ", 1줄, 7자");
         assertThat(output).doesNotContain("비밀스러운").doesNotContain(ticket);
-        assertThat(status()).isEqualTo("LIVE");
+        assertThat(soundOff()).isFalse();
     }
 
-    /** 진짜 목록으로 방송이 어떻게 되는지까지 본다. 시험 방송에서 잘못 끝난 문장은 남기지 않아서 같은 꼴로 지었다. */
+    /** 진짜 목록으로 소리가 꺼지는지까지 본다. 시험 방송에서 잘못 걸린 문장은 남기지 않아서 같은 꼴로 지었다. */
     @Test
-    @DisplayName("T-176 헷갈리는 판매 말에는 방송이 이어지고, 붙어 적힌 욕설이면 끝난다")
+    @DisplayName("T-176 헷갈리는 판매 말에는 소리가 이어지고, 붙어 적힌 욕설이면 꺼진다")
     void joinedSalesWordsKeepBroadcast() throws Exception {
         String ticket = ticket();
         for (String said :
@@ -147,21 +147,21 @@ class SpeechTest {
                     "다음 상품이에요"
                 }) {
             assertThat(say(ticket, UUID.randomUUID(), said)).isEqualTo(200);
-            assertThat(status()).as(said).isEqualTo("LIVE");
+            assertThat(soundOff()).as(said).isFalse();
         }
 
         UUID line = UUID.randomUUID();
         for (int i = 0; i < 2; i++) {
             assertThat(say(ticket, line, "쌍년도 각인 돼요")).isEqualTo(200);
-            assertThat(status()).as("같은 줄이 다시 와도").isEqualTo("LIVE");
+            assertThat(soundOff()).as("같은 줄이 다시 와도").isFalse();
         }
 
         assertThat(say(ticket, UUID.randomUUID(), "이런병신아")).isEqualTo(200);
-        assertThat(status()).isEqualTo("ENDED");
+        assertThat(soundOff()).isTrue();
     }
 
     @Test
-    @DisplayName("T-176 앞줄을 보고 넘긴 말은 같은 줄이 다시 오거나 다음 줄이 와도 방송이 이어진다")
+    @DisplayName("T-176 앞줄을 보고 넘긴 말은 같은 줄이 다시 오거나 다음 줄이 와도 소리가 이어진다")
     void passedLineKeepsBroadcast() throws Exception {
         String ticket = ticket();
         for (String[] said :
@@ -186,16 +186,16 @@ class SpeechTest {
         // 새로 이은 연결에서는 앞 연결의 줄을 앞말로 보지 않는다.
         assertKeeps(ticket, UUID.randomUUID(), "이 옷 삼");
         assertThat(say(ticket(), UUID.randomUUID(), "호로새끼")).isEqualTo(200);
-        assertThat(status()).isEqualTo("ENDED");
+        assertThat(soundOff()).isTrue();
     }
 
     private void assertKeeps(String ticket, UUID lineId, String said) throws Exception {
         assertThat(say(ticket, lineId, said)).as(said).isEqualTo(200);
-        assertThat(status()).as(said).isEqualTo("LIVE");
+        assertThat(soundOff()).as(said).isFalse();
     }
 
-    private String status() {
-        return host.get("/api/broadcasts/" + live.getId()).data().path("status").asText();
+    private boolean soundOff() {
+        return host.get("/api/broadcasts/" + live.getId()).data().at("/sound/off").asBoolean();
     }
 
     private String ticket() {

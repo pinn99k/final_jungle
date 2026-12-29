@@ -7,6 +7,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.CharsetEncoder;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -20,7 +21,8 @@ import org.springframework.stereotype.Component;
 import org.yaml.snakeyaml.Yaml;
 
 /**
- * 글에 목록의 말이 있는지 본다. 채팅은 {@code chat/profanity.yml}로, 쇼호스트의 말은 따로 둔 짧은 목록으로 본다.
+ * 글에 목록의 말이 있는지 본다. 채팅은 {@code chat/profanity.yml}로, 쇼호스트의 말은 여기에 {@code speech/profanity.yml}을 더해
+ * 본다.
  *
  * <p>글자가 들어 있는지만 보면 "혹시발송되나요"도 걸린다. 그래서 띄어쓰기로 나눈 말의 앞에서부터 견준다. 대신 "진짜시발"처럼 앞말에 붙여 쓴 욕은 놓칠 수 있다.
  *
@@ -76,8 +78,20 @@ public class ProfanityFilter {
         this("chat/profanity.yml");
     }
 
-    public ProfanityFilter(String list) {
-        Map<String, List<String>> lists = read(list);
+    /** 여러 목록을 주면 칸마다 이어 붙인다. */
+    public ProfanityFilter(String... files) {
+        Map<String, List<String>> lists = new HashMap<>();
+        for (String file : files) {
+            read(file)
+                    .forEach((name, words) ->
+                            lists.merge(
+                                    name,
+                                    words,
+                                    (a, b) ->
+                                            Stream.concat(a.stream(), b.stream())
+                                                    .distinct()
+                                                    .toList()));
+        }
         starts = lists.get("starts");
         anywhere = lists.get("anywhere");
         allowed = lists.get("allowed");
@@ -131,7 +145,7 @@ public class ProfanityFilter {
     }
 
     /**
-     * 받아쓴 말에서 처음 걸린 말. 글에 적힌 모양이 아니라 목록에 적힌 모양이다.
+     * 받아쓴 말에서 걸린 말들. 같은 말은 한 번만 넣는다. 글에 적힌 모양이 아니라 목록에 적힌 모양이다.
      *
      * <p>채팅과 달리 한 글자씩 띄어 적힌 말은 잇지 않는다. 받아쓰기는 맞춤법대로 띄어 적어서 "아, 씨 팔 때는"도 걸린다. 대신 앞말에 붙여 적은 "아", "야",
      * "이"는 떼고도 본다. "꽃병 신상품"을 붙여 적기도 해서, 걸린 말 뒤에 목록의 {@code endings}에 없는 말이 붙어 있으면 넘어간다.
@@ -139,7 +153,7 @@ public class ProfanityFilter {
      * <p>{@code before}(바로 앞줄, 없으면 빈 글)는 앞말을 볼 때만 쓴다. 그 줄의 앞말은 여기에 없어서, 다시 견주면 멀쩡하다고 넘긴 말도 걸린다.
      * 받아쓰기가 줄 끝에 붙인 문장부호는 떼고 본다. 이번 줄의 것은 떼지 않는다. "새끼들. 아 귀여워요"가 욕하며 부르는 말과 똑같아진다.
      */
-    public Optional<String> findSpoken(String before, String text) {
+    public List<String> findSpoken(String before, String text) {
         String lead = LAST_MARKS.matcher(before).replaceFirst("");
         int start = lead.length() + 1;
         // 앞줄에는 빈칸을 넣지 않으므로 이번 줄이 시작하는 자리가 그대로다.
@@ -149,7 +163,8 @@ public class ProfanityFilter {
         return words(spaced.substring(start)).stream()
                 .flatMap(word -> Stream.of(word, ATTACHED.matcher(word).replaceFirst("")))
                 .flatMap(word -> findIn(word).stream())
-                .findFirst();
+                .distinct()
+                .toList();
     }
 
     private Optional<String> findIn(String word) {

@@ -1,11 +1,13 @@
 package com.tcomuse.speech;
 
 import com.tcomuse.broadcast.BroadcastRepository;
-import com.tcomuse.broadcast.ProfanityEnder;
+import com.tcomuse.broadcast.SpeechWarnings;
+import com.tcomuse.broadcast.WarningKind;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,7 +21,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
-/** 쇼호스트가 한 말을 AI 엔진에서 글자로 받아, 심한 욕설이 있으면 방송을 끝낸다. 걸린 말만 저장한다 (docs/adr.md #206, #225). */
+/** 쇼호스트가 한 말을 AI 엔진에서 글자로 받아, 위험한 말이면 소리를 끄고 바로잡는 말이면 켠다. 걸린 말만 저장한다 (docs/adr.md #206, #225). */
 @Service
 class SpeechService {
 
@@ -49,19 +51,19 @@ class SpeechService {
     private final Map<Long, Tail> tails = new ConcurrentHashMap<>();
 
     private final BroadcastRepository broadcasts;
-    private final ProfanityEnder ender;
+    private final SpeechWarnings warnings;
     private final SpeechProfanity profanity;
     private final StringRedisTemplate redis;
     private final boolean enabled;
 
     SpeechService(
             BroadcastRepository broadcasts,
-            ProfanityEnder ender,
+            SpeechWarnings warnings,
             SpeechProfanity profanity,
             StringRedisTemplate redis,
             @Value("${app.speech.enabled}") boolean enabled) {
         this.broadcasts = broadcasts;
-        this.ender = ender;
+        this.warnings = warnings;
         this.profanity = profanity;
         this.redis = redis;
         this.enabled = enabled;
@@ -92,25 +94,27 @@ class SpeechService {
         return broadcastId;
     }
 
-    /** 답을 못 받은 줄은 AI 엔진이 다시 보낸다. 받았다고 먼저 표시하면 끝내다 실패한 욕설을 버리게 되므로 끝낸 다음에 표시한다. */
+    /** 답을 못 받은 줄은 AI 엔진이 다시 보낸다. 받았다고 먼저 표시하면 소리를 끄다 실패한 말을 버리게 되므로 마지막에 표시한다. */
     void hear(String ticket, UUID lineId, Instant spokenAt, String text) {
         long broadcastId = check(ticket);
-        String before = before(broadcastId, ticket, lineId);
-        Optional<String> word = profanity.find(before, text);
-        if (word.isPresent()) {
-            if (ender.end(broadcastId, word.get(), spokenAt)) {
-                log.info("욕설이 나와 방송을 끝냄: broadcastId={}", broadcastId);
-            }
-            tails.remove(broadcastId);
+        String heard = "speech:line:" + lineId;
+        // 처리한 줄을 다시 보면, 그사이 쇼호스트가 푼 말이 또 걸린다.
+        if (Boolean.TRUE.equals(redis.hasKey(heard))) {
             return;
+        }
+        String before = before(broadcastId, ticket, lineId);
+        List<String> words = profanity.find(before, text);
+        if (words.isEmpty()) {
+            if (profanity.apologizes(text)) {
+                warnings.corrected(broadcastId, WarningKind.PROFANITY);
+            }
+        } else if (!profanity.apologizesAfterwards(text)) {
+            warnings.caught(broadcastId, WarningKind.PROFANITY, words, spokenAt);
         }
         Tail tail = new Tail(ticket, lineId, before, text);
         tails.put(broadcastId, tail);
         LATER.execute(() -> tails.remove(broadcastId, tail));
-        if (!Boolean.TRUE.equals(
-                redis.opsForValue().setIfAbsent("speech:line:" + lineId, "", LINE_LIFE))) {
-            return;
-        }
+        redis.opsForValue().set(heard, "", LINE_LIFE);
         log.info("말을 글자로 받음: broadcastId={}, 1줄, {}자", broadcastId, text.length());
     }
 

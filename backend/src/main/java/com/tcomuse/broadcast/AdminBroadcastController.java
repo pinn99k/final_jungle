@@ -27,6 +27,11 @@ class AdminBroadcastController {
         return ApiResponse.ok(service.recentlyEnded());
     }
 
+    @GetMapping("/speech-warnings")
+    ApiResponse<List<SpeechWarningRecord>> speechWarnings() {
+        return ApiResponse.ok(service.speechWarnings());
+    }
+
     @PostMapping("/{id}/end")
     ApiResponse<AdminBroadcastService.Ended> end(
             @PathVariable long id,

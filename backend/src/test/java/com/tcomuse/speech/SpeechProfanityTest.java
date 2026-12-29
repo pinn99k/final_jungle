@@ -13,10 +13,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 import org.yaml.snakeyaml.Yaml;
 
-/** 방송을 끝내는 진짜 목록으로 본다. 목록의 말은 파일에서 읽으므로 목록을 바꿔도 고치지 않는다. */
+/** 소리를 끄는 진짜 목록으로 본다. 목록의 말은 파일에서 읽으므로 목록을 바꿔도 고치지 않는다. */
 class SpeechProfanityTest {
 
-    /** 판매 말 두 개가 붙어 적히면 똑같은 글자가 생기는 말. 뒤에 조사나 말끝이 붙으면 가릴 수 없어서 끝내지 않는다. */
+    /** 판매 말 두 개가 붙어 적히면 똑같은 글자가 생기는 말. 뒤에 조사나 말끝이 붙으면 가릴 수 없어서 걸지 않는다. */
     private static final Set<String> MADE_BY_SALES_WORDS =
             Set.of("시발", "씨발", "씨팔", "엠창", "병신", "개새끼");
 
@@ -150,6 +150,7 @@ class SpeechProfanityTest {
                 "열 시 발샴푸 방송해요",
                 "아 이 시 발표 언제예요",
                 "지민 씨 발볼이 넓으시죠",
+                "지민 씨 바로 보내 드릴게요",
                 "지민 씨 발이 편하대요",
                 "지민 씨 발에 딱 맞아요",
                 "포도 씨 발아율이 높아요",
@@ -238,10 +239,18 @@ class SpeechProfanityTest {
         }
     }
 
-    @ParameterizedTest(name = "T-176 채팅에서만 막는 말이다: {0}")
+    @ParameterizedTest(name = "T-177 채팅 목록에서 온 말이다: {0}")
     @ValueSource(strings = {"존나 비싸네", "지랄 말고", "이 또라이야", "뒤져라 진짜", "등신 같네", "짱깨 물건", "미친놈인가"})
-    void ignoresWordsBlockedOnlyInChat(String said) {
-        assertThat(profanity.find("", said)).isEmpty();
+    void findsWordsFromChatList(String said) {
+        assertThat(profanity.find("", said)).isNotEmpty();
+    }
+
+    @ParameterizedTest(name = "T-177 채팅 목록의 말이다: {0}")
+    @MethodSource("chatWords")
+    void findsEveryChatWord(String word) {
+        assertThat(profanity.find("", word)).isNotEmpty();
+        assertThat(profanity.find("", "이거 " + word + ". 다음 상품이에요")).isNotEmpty();
+        assertThat(profanity.find(word, "다음 상품이에요")).isEmpty();
     }
 
     @ParameterizedTest(name = "T-177 목록의 말이다: {0}")
@@ -260,12 +269,12 @@ class SpeechProfanityTest {
                         "네 " + word + "들아",
                         "두 " + word + " 별로네",
                         "이 사과 " + word + " 별로네")) {
-            assertThat(profanity.find("", said)).as(said).isPresent();
+            assertThat(profanity.find("", said)).as(said).isNotEmpty();
         }
         for (String said : List.of(word + "진짜", word + "이에요", "꽃병 " + word + "같은")) {
-            assertThat(profanity.find("", said).isPresent())
+            assertThat(profanity.find("", said).isEmpty())
                     .as(said)
-                    .isNotEqualTo(MADE_BY_SALES_WORDS.contains(word));
+                    .isEqualTo(MADE_BY_SALES_WORDS.contains(word));
         }
     }
 
@@ -305,20 +314,20 @@ class SpeechProfanityTest {
                 "3만 호로새끼"
             })
     void findsWordsNextToOthers(String said) {
-        assertThat(profanity.find("", said)).isPresent();
+        assertThat(profanity.find("", said)).isNotEmpty();
     }
 
     @ParameterizedTest(name = "T-177 앞줄이 아니라 이번 줄에 있을 때 걸린다: {0}")
     @MethodSource("words")
     void findsOnlyInThisLine(String word) {
         assertThat(profanity.find(word, "다음 상품이에요")).isEmpty();
-        assertThat(profanity.find("다음 상품이에요", word)).isPresent();
-        assertThat(profanity.find(word, word)).as("앞줄과 같은 말").isPresent();
-        assertThat(profanity.find("포도 3.", word + "아")).as("숫자는 떼지 않는다").isPresent();
+        assertThat(profanity.find("다음 상품이에요", word)).isNotEmpty();
+        assertThat(profanity.find(word, word)).as("앞줄과 같은 말").isNotEmpty();
+        assertThat(profanity.find("포도 3.", word + "아")).as("숫자는 떼지 않는다").isNotEmpty();
     }
 
     @ParameterizedTest(name = "T-171 한 글자씩 띄어 적힌 말이다: {0}")
-    @MethodSource("words")
+    @MethodSource("spelledOutWords")
     void ignoresSpelledOutWord(String word) {
         String letters = String.join(" ", word.split(""));
         for (String lead : List.of("", "아 ", "야 ", "아, ", "이거 진짜 ")) {
@@ -334,7 +343,23 @@ class SpeechProfanityTest {
     }
 
     static Stream<String> words() throws IOException {
-        try (var file = new ClassPathResource("speech/profanity.yml").getInputStream()) {
+        return words("speech/profanity.yml");
+    }
+
+    static Stream<String> chatWords() throws IOException {
+        // 이 말은 판매 말에도 나와서 뒤에 글자가 붙었을 때만 건다.
+        return words("chat/profanity.yml").filter(word -> !word.equals("느금"));
+    }
+
+    /** 한 글자만으로 욕인 말이 들어 있으면 띄어 적혀도 그 글자가 걸린다. */
+    static Stream<String> spelledOutWords() throws IOException {
+        return Stream.concat(words(), chatWords())
+                .distinct()
+                .filter(word -> word.chars().noneMatch(letter -> "좆썅ㅄ".indexOf(letter) >= 0));
+    }
+
+    private static Stream<String> words(String list) throws IOException {
+        try (var file = new ClassPathResource(list).getInputStream()) {
             Map<String, List<String>> lists = new Yaml().load(file);
             return Stream.concat(lists.get("starts").stream(), lists.get("anywhere").stream());
         }

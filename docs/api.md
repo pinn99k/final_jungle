@@ -162,7 +162,6 @@
 - 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null, "endedAt": null, "endReason": null, "endNote": null}]`. 시작 전과 끝난 방송도 나온다
 - `hostId`는 켜고 끄는 사람이다. 기업이 직접 하는 방송이면 그 기업의 번호다
 - `endNote`는 운영자가 방송을 끝내며 적은 이유다. 운영자가 끝낸 방송이 아니면 `null`이다. 시청자가 읽는 다른 답과 소식에는 넣지 않는다
-- 욕설로 끝난 방송은 `endReason`이 `PROFANITY`다. 걸린 말은 여기에 넣지 않는다. 운영자만 `GET /api/admin/broadcasts/ended`에서 본다
 - 켜져 있는 것, 시작 전, 끝난 것 순서다. 시작 전은 최근에 만든 것이, 끝난 것은 최근에 켠 것이 앞에 온다
 - 실패: 401 로그인하지 않았을 때, 403 소비자나 운영자일 때
 
@@ -198,6 +197,7 @@
   "id": 1, "title": "겨울 방송", "status": "LIVE", "hostNickname": "수아", "companyNickname": "포근상점",
   "startedAt": "2026-12-26T11:00:00Z", "endsAt": "2026-12-26T13:00:00Z", "endReason": null,
   "playbackUrl": "https://....m3u8", "recorded": true, "speechToText": false,
+  "sound": {"off": false, "version": 0, "note": null},
   "notice": {"body": "오늘만 20% 할인", "postedAt": "2026-12-26T11:05:00Z"},
   "current": {"productId": 2, "eventId": 57, "offsetMs": 200000, "endedMs": null},
   "products": [
@@ -209,7 +209,7 @@
 ```
 - `hostNickname`(플로우 1)은 아직 오지 않는다. 나머지는 온다
 - `endsAt`은 최대 방송 시간(2시간)이 지나 저절로 끝날 때다. 방송 중이 아니거나 영상을 보내지 않는 서버이면 `null`이다
-- `endReason`은 `HOST`, `OPERATOR`, `PROFANITY`, `TIME_LIMIT` 가운데 하나다. `TIME_LIMIT`은 최대 방송 시간이 지나 서버가 끝낸 것이다. 끝나지 않았으면 `null`이다
+- `endReason`은 `HOST`, `OPERATOR`, `TIME_LIMIT` 가운데 하나다. `TIME_LIMIT`은 최대 방송 시간이 지나 서버가 끝낸 것이다. 끝나지 않았으면 `null`이다
 - `products`는 소개할 순서대로 온다. 소개하는 상품을 맨 앞에, 품절된 상품을 뒤에 놓는 일은 화면이 한다. `material`, `care`, `sizeGuide`는 기업이 적지 않았으면 `null`이다
 - `companyNickname`은 상품을 파는 기업이다
 - 끝난 때와 운영자가 적은 이유는 시청자 화면이 쓰지 않아 넣지 않는다. 진행한 사람과 맡긴 기업은 `GET /api/broadcasts/mine`에서 본다
@@ -217,6 +217,7 @@
 - `current`는 마지막으로 소개한 상품이고, 아직 없으면 `null`이다. `endedMs`가 `null`이면 지금 소개하는 중이고, 숫자이면 다음 상품으로 넘기지 않고 설명을 끝낸 방송 시각이다
 - `recorded`는 이 서버가 방송을 녹화하는지, `introduced`는 한 번이라도 소개한 상품인지다. 둘 다 참일 때 '설명 장면 보기'를 보인다
 - `speechToText`는 이 서버가 쇼호스트의 말을 글자로 바꾸는지다. 진행 화면이 켜기 전에 알리고, 소리를 보낼지 정하는 데 쓴다
+- `sound`는 위험한 말이 나와 소리가 꺼져 있는지다(결정 [#225](adr.md#4-2-영상과-소리)). 소식 `SOUND_CHANGED`와 같은 모양이고, `version`이 큰 쪽이 새것이다. `note`는 소식에만 있고 여기서는 늘 `null`이다
 - 색과 크기로 나누지 않은 상품은 `options`가 하나이고 `color`와 `size`가 `null`이다. 화면은 하나뿐이면 고르는 칸을 보이지 않고, 둘부터는 하나를 골라야 주문을 보낸다. 재고가 0인 조합은 고를 수 없다
 - 실패: 404 `NOT_FOUND`
 
@@ -295,10 +296,28 @@
 
 ### GET /api/admin/broadcasts/ended : 최근에 끝난 방송과 이유 (R-503) · 됨
 - 누가: 운영자
-- 성공: 200 `[{"id": 1, "title": "겨울 방송", "endedAt": "2026-12-26T12:00:00Z", "endReason": "OPERATOR", "endNote": "위험한 말을 되풀이함", "matchedWord": null, "spokenAt": null}]`. 최근에 끝난 것부터 20개다
+- 성공: 200 `[{"id": 1, "title": "겨울 방송", "endedAt": "2026-12-26T12:00:00Z", "endReason": "OPERATOR", "endNote": "위험한 말을 되풀이함"}]`. 최근에 끝난 것부터 20개다
 - `endNote`는 운영자가 끝낸 방송이 아니면 `null`이다
-- `matchedWord`는 방송을 끝나게 한 욕설이고, `spokenAt`은 그 말이 든 줄을 말하기 시작한 때다. 욕설로 끝난 방송이 아니면 둘 다 `null`이다
 - 실패: 401, 403 운영자가 아닐 때
+
+### GET /api/admin/broadcasts/speech-warnings : 방송마다 걸린 말 (R-503) · 됨
+- 누가: 운영자
+- 성공: 200 `[{"broadcastId": 1, "kind": "PROFANITY", "word": "...", "spokenAt": "...", "releasedAt": "...", "releasedBy": "CORRECTED"}]`. 방송 중인 방송과 최근에 끝난 방송 20개의 것이 걸린 순서로 온다
+- `releasedBy`는 바로잡음(`CORRECTED`), 쇼호스트가 직접 풂(`HOST`), 말을 들을 수 없어 저절로 풀림(`LOST`), 방송이 끝남(`ENDED`)이다. 아직 풀리지 않았으면 `releasedAt`과 함께 `null`이다
+- 실패: 401, 403 운영자가 아닐 때
+
+### GET /api/broadcasts/{id}/speech-warnings : 풀리지 않은 위험한 말 (R-502) · 됨
+- 누가: 그 방송의 진행자
+- 성공: 200 `{"version": 1, "open": [{"id": 5, "kind": "PROFANITY", "word": "...", "reason": "욕설이나 비하하는 말이에요.", "advice": "...", "spokenAt": "..."}], "released": null}`. `open`이 비어 있지 않으면 화면이 소리를 끈다
+- `reason`은 까닭, `advice`는 고쳐 말할 글이다. `released`는 소식에만 있고 여기서는 늘 `null`이다
+- 실패: 401, 403 쇼호스트나 기업이 아닐 때, 404 남의 방송이거나 없는 방송
+
+### POST /api/broadcasts/{id}/speech-warnings/release : 소리 다시 켜기 (R-502) · 됨
+- 누가: 그 방송의 진행자
+- 보내는 것: `{"ids": [5], "lost": false}`. `ids`는 화면에 보이던 것이다. 그사이 새로 걸린 말은 풀리지 않는다. `lost`는 말을 들을 수 없어 화면이 저절로 푸는 것이고, 쇼호스트가 '잘못 걸렸어요'를 눌렀으면 `false`다
+- 성공: 200 `GET`과 같은 모양
+- 실패: 400 `ids`가 비었거나 200개를 넘을 때, 401, 403, 404 남의 방송이거나 없는 방송, 409 `INVALID_STATE` 방송 중이 아닐 때
+- 두 번 눌렀을 때: 처음 푼 때와 방법이 그대로 남고, 지금 상태가 온다
 
 ### GET /api/broadcasts/{id}/chats : 채팅 읽기 (R-704) · 됨
 - 누가: 누구나. 끝난 방송의 채팅도 읽는다
@@ -554,6 +573,8 @@
 |---|---|---|---|---|
 | `BROADCAST_STARTED` | 방송이 켜졌다. 영상 없이 켠 방송에 영상이 붙었을 때도 간다 | 모두 | `{"startedAt": "...", "playbackUrl": "..."}`. 영상이 없으면 `playbackUrl`이 `null`이다 | 1 |
 | `BROADCAST_ENDED` | 방송이 끝났다. 최대 방송 시간이 지나 서버가 끝냈을 때도 간다 | 모두 | `{"endedAt": "...", "endReason": "HOST"}` | 1 |
+| `SOUND_CHANGED` | 위험한 말이 나와 소리가 꺼졌거나 다시 켜졌다 | 모두 | `{"off": false, "version": 2, "note": "방금 한 말을 사과했어요"}`. `version`이 큰 쪽이 새것이다. `note`는 바로잡아서 켜졌을 때만 있다. 걸린 말, 까닭, 푼 방법은 넣지 않는다 | 9 |
+| `SPEECH_WARNINGS_CHANGED` | 위험한 말이 걸렸거나 풀렸다 | 진행자 | `GET /api/broadcasts/{id}/speech-warnings`와 같다. 모두 풀렸으면 `released`에 푼 방법이 있다 | 9 |
 | `CHAT_MESSAGES` | 새 글이 올라왔다. 조용한 방송의 글은 바로, 이어서 올라온 글은 0.2초마다 묶어서 간다 | 모두 | `{"chats": [{"id": 121, "nickname": "지민", "body": "세탁기 돌려도 돼요?", "offsetMs": 240000}]}`. 화면은 `id` 순서로 놓는다 | 5 |
 | `CHAT_ACCEPTED` | 내 글이 올라갔다. `CHAT_MESSAGES`보다 먼저 올 수도, 늦게 올 수도 있다 | 본인 | `{"clientId": "<UUID>", "chat": {"id": 121, …}}`. `chat`은 `CHAT_MESSAGES`의 글과 같다 | 5 |
 | `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "CHAT_REPEATED", "retryAfterSeconds": 10, "warning": {"count": 2, "limit": 3, "nextRestSeconds": 60}}`. `retryAfterSeconds`와 `warning`은 도배해서 쉬는 동안에만 있고 나머지는 `null`이다. 다른 방송에서 도배해 쉬는 중이고 이 방송에서는 경고가 없으면 `warning`만 `null`이다. 이 방송에서 받은 경고가 `count`번이고, `limit`번을 넘으면 `nextRestSeconds`초씩 쉰다. `nextRestSeconds`가 `null`이면 방송이 끝날 때까지다 | 5 |
@@ -616,9 +637,9 @@ AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔
 - 누가: AI 엔진만
 - 보내는 것: `{"ticket": "...", "lineId": "<UUID>", "spokenAt": "2026-12-26T11:05:02.300Z", "text": "..."}`. 더 바뀌지 않는 글자만 한 줄씩 온다. `spokenAt`은 그 줄을 말하기 시작한 때다
 - 성공: 200 `null`. 백엔드는 줄 수와 글자 수만 로그에 남기고 글자는 저장하지 않는다
-- 심한 욕설 목록(`speech/profanity.yml`)의 말이 있으면 방송을 끝낸다. 보던 모두에게 `BROADCAST_ENDED`가 한 번 가고, 걸린 말과 `spokenAt`만 저장한다
+- 목록(`chat/profanity.yml`과 `speech/profanity.yml`)의 말이 있으면 소리를 끄게 하고, 사과하는 말이 있으면 켜게 한다. 바뀌면 보던 모두에게 `SOUND_CHANGED`가, 진행자에게 `SPEECH_WARNINGS_CHANGED`가 간다. 걸린 말과 시각만 저장한다. 말한 글자는 답에도 소식에도 넣지 않는다
 - 실패: `check`와 같다
-- 답이 없거나 5xx이면 0.5초, 1초, 2초 뒤에 같은 `lineId`로 다시 보낸다. 백엔드는 같은 번호를 한 번만 센다. 방송을 끝내다 실패하면 5xx로 답하므로, 다시 온 줄로 다시 끝낸다. 그래도 안 되면 AI 엔진이 `/stt-ws`를 1011로 닫아 화면이 알리게 하고, 보내지 못한 줄은 버린다
+- 답이 없거나 5xx이면 0.5초, 1초, 2초 뒤에 같은 `lineId`로 다시 보낸다. 백엔드는 처리한 번호가 다시 오면 넘어간다. 소리를 끄다 실패하면 5xx로 답하므로, 다시 온 줄로 다시 끈다. 그래도 안 되면 AI 엔진이 `/stt-ws`를 1011로 닫아 화면이 알리게 하고, 보내지 못한 줄은 버린다
 
 ## 8. 적는 법
 

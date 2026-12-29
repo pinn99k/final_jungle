@@ -17,6 +17,7 @@ class BroadcastService {
     private final BroadcastTimeLimit timeLimit;
     private final BroadcastProductStore products;
     private final RecordingSettings recording;
+    private final SpeechWarnings warnings;
     private final boolean speechToText;
 
     BroadcastService(
@@ -26,6 +27,7 @@ class BroadcastService {
             BroadcastTimeLimit timeLimit,
             BroadcastProductStore products,
             RecordingSettings recording,
+            SpeechWarnings warnings,
             @Value("${app.speech.enabled}") boolean speechToText) {
         this.broadcasts = broadcasts;
         this.liveBroadcasts = liveBroadcasts;
@@ -33,6 +35,7 @@ class BroadcastService {
         this.timeLimit = timeLimit;
         this.products = products;
         this.recording = recording;
+        this.warnings = warnings;
         this.speechToText = speechToText;
     }
 
@@ -51,6 +54,7 @@ class BroadcastService {
                                 playbackUrl(broadcast),
                                 recording.enabled(),
                                 speechToText,
+                                warnings.sound(id),
                                 products.findCurrent(id).orElse(null),
                                 products.findAll(id)))
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."));

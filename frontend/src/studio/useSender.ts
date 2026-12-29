@@ -33,6 +33,8 @@ const NOT_SUPPORTED =
 /**
  * 카메라 영상을 시청자에게 보낸다. wanted가 참이고 영상이 있는 동안 보내고, 화면을 떠나면 멈춘다.
  *
+ * silent이면 시청자에게 나가는 소리만 끈다. 마이크는 끄지 않는다. 같은 마이크로 바로잡는 말을 듣는다.
+ *
  * 방송 중(live)에는 끊겨도 다시 잇는다. 켜기 전에 실패하면 멈추고 알린다.
  */
 export function useSender(
@@ -40,6 +42,7 @@ export function useSender(
   stream: MediaStream | null,
   wanted: boolean,
   live: boolean,
+  silent: boolean,
 ): [Sending, () => void] {
   const [sending, setSending] = useState<Sending>({ state: "off" });
   const [round, setRound] = useState(0);
@@ -48,6 +51,13 @@ export function useSender(
   useEffect(() => {
     isLive.current = live;
   }, [live]);
+  const sender = useRef<AmazonIVSBroadcastClient>(null);
+  const isSilent = useRef(silent);
+  useEffect(() => {
+    isSilent.current = silent;
+    if (silent) sender.current?.disableAudio();
+    else sender.current?.enableAudio();
+  }, [silent]);
 
   useEffect(() => {
     if (!wanted || !stream) return;
@@ -57,6 +67,7 @@ export function useSender(
 
     const close = () => {
       audio.current = null;
+      sender.current = null;
       const old = client;
       // 지울 때도 '끊김' 소식이 오므로 먼저 비워 다시 잇지 않게 한다.
       client = undefined;
@@ -131,6 +142,9 @@ export function useSender(
         await mine.addVideoInputDevice(stream, "camera", { index: 0 });
         await mine.addAudioInputDevice(stream, "mic");
         if (client !== mine) return;
+        // 넣은 소리마다 끄는 것이라, 새로 이을 때마다 소리를 넣은 뒤 내보내기 전에 끈다.
+        if (isSilent.current) mine.disableAudio();
+        sender.current = mine;
         void context.resume();
         await mine.startBroadcast(ingest.streamKey);
       } catch (error) {

@@ -4,7 +4,7 @@ import {
   queryOptions,
   skipToken,
 } from "@tanstack/react-query";
-import { fetchEndedBroadcasts } from "./admin";
+import { fetchEndedBroadcasts, fetchWarningRecords } from "./admin";
 import {
   fetchBroadcast,
   fetchBroadcastComparison,
@@ -13,6 +13,7 @@ import {
   fetchLiveBroadcasts,
   fetchLiveMetrics,
   fetchMyBroadcasts,
+  fetchSpeechWarnings,
 } from "./broadcasts";
 import type { ApiError } from "./client";
 import {
@@ -35,7 +36,7 @@ declare module "@tanstack/react-query" {
 }
 
 /** 다시 물으면 될 수 있는 오류. 없는 방송이나 로그인 문제는 다시 물어도 같다. */
-const TEMPORARY = ["NETWORK", "BAD_RESPONSE", "INTERNAL_ERROR"];
+export const TEMPORARY = ["NETWORK", "BAD_RESPONSE", "INTERNAL_ERROR"];
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -117,6 +118,17 @@ export const endedBroadcastsQuery = queryOptions({
   queryKey: ["endedBroadcasts"],
   queryFn: fetchEndedBroadcasts,
 });
+
+export const warningRecordsQuery = queryOptions({
+  queryKey: ["warningRecords"],
+  queryFn: fetchWarningRecords,
+});
+
+export const speechWarningsQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["speechWarnings", id],
+    queryFn: () => fetchSpeechWarnings(id),
+  });
 
 export const hostsQuery = queryOptions({
   queryKey: ["hosts"],

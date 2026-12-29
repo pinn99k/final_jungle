@@ -13,7 +13,7 @@ import { ChatArea } from "../broadcast/ChatArea";
 import { NoticeBar } from "../broadcast/NoticeBar";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { useNotice } from "../broadcast/useNotice";
-import { useLive, useNews } from "../live/useLive";
+import { type Live, useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
 import { koreanTime } from "../ui/format";
 import { Button, LinkButton } from "../ui/parts";
@@ -27,12 +27,14 @@ import { MicCheck } from "./MicCheck";
 import { NextProduct } from "./NextProduct";
 import { NoticeForm } from "./NoticeForm";
 import { RecordingNotice } from "./RecordingNotice";
+import { SpeechWarningBox } from "./SpeechWarningBox";
 import { Stage, STAGE_GRID } from "./Stage";
 import { type Camera, useCamera } from "./useCamera";
 import { type Introduce, useIntroduce } from "./useIntroduce";
 import { usePast } from "./usePast";
 import { type Sending, useSender } from "./useSender";
 import { useSpeech } from "./useSpeech";
+import { useSpeechWarnings } from "./useSpeechWarnings";
 
 /** 저절로 끝나기 전에 마무리하라고 알리는 때. */
 const WARN_MS = 10 * 60_000;
@@ -120,6 +122,7 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
           endsAt={seen?.endsAt ?? null}
           speechToText={seen?.speechToText}
           onChange={change}
+          connection={live}
           products={products}
         />
       )}
@@ -161,6 +164,7 @@ type OnAirProps = {
   /** 말을 듣는 서버인가. 방송을 아직 읽지 못했으면 undefined. */
   speechToText: boolean | undefined;
   onChange: (status: BroadcastStatus) => void;
+  connection: Live;
   products: Introduce;
 };
 
@@ -197,9 +201,7 @@ function Ended({
             ? "최대 방송 시간이 지나 방송이 저절로 끝났어요."
             : reason === "OPERATOR"
               ? "운영자가 방송을 끝냈어요."
-              : reason === "PROFANITY"
-                ? "심한 욕설이 나와 방송이 끝났어요."
-                : "방송이 끝났어요."}
+              : "방송이 끝났어요."}
         </p>
         {reason === "OPERATOR" && <OperatorNote id={id} />}
         <LinkButton to={`/broadcasts/${id}/report`} tone="primary">
@@ -238,6 +240,7 @@ function OnAir({
   endsAt,
   speechToText,
   onChange,
+  connection,
   products,
 }: OnAirProps) {
   const [camera, retry, pickMic] = useCamera();
@@ -247,17 +250,24 @@ function OnAir({
   const endsAtMs = endsAt === null ? null : Date.parse(endsAt);
   const endsSoon = usePast(endsAtMs && endsAtMs - WARN_MS);
   const serverLate = usePast(endsAtMs && endsAtMs + SERVER_LATE_MS);
-  const [sending, unblockSound] = useSender(
-    id,
-    camera.state === "on" ? camera.stream : null,
-    (pressed || live) && !serverLate,
-    live,
-  );
   const notListening = useSpeech(
     id,
     camera.state === "on" ? camera.stream : null,
     live && !serverLate,
     speechToText,
+  );
+  // 다른 창이 듣고 있으면 그 창이 바로잡는 말을 듣는다.
+  const warnings = useSpeechWarnings(
+    id,
+    connection,
+    notListening !== undefined && !notListening.resume,
+  );
+  const [sending, unblockSound] = useSender(
+    id,
+    camera.state === "on" ? camera.stream : null,
+    (pressed || live) && !serverLate,
+    live,
+    live && warnings.soundOff,
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -333,6 +343,7 @@ function OnAir({
       }
       alerts={
         <>
+          {live && <SpeechWarningBox {...warnings} />}
           {live && endsAt && serverLate && (
             <p role="alert" className="text-danger">
               최대 방송 시간이 지나 영상을 멈췄어요. 서버와 다시 이어지면 방송이
@@ -413,10 +424,10 @@ function OnAir({
           <>
             <RecordingNotice id={id} />
             {speechToText && (
-              <p className="bg-black/80 px-2 py-1">
-                심한 욕설이 나오면 방송이 저절로 끝나요. 그래서 말소리를 글자로
-                바꿔 확인해요. 소리와 글자는 저장하지 않고, 방송을 끝나게 한
-                말과 그 시각만 남겨요.
+              <p className="rounded-sm bg-white/95 px-2 py-1 break-keep">
+                위험한 말이 나오면 소리가 잠시 꺼져요. 바로잡으면 다시 나가요.
+                그래서 말소리를 글자로 바꿔 확인해요. 소리와 글자는 저장하지
+                않고, 걸린 말과 그 시각, 풀린 시각과 방법만 남겨요.
               </p>
             )}
           </>

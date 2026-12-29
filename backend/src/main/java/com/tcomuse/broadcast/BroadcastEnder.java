@@ -16,10 +16,13 @@ class BroadcastEnder {
     record EndedNews(Instant endedAt, EndReason endReason) {}
 
     private final BroadcastEventStore events;
+    private final SpeechWarningStore warnings;
     private final RealtimePublisher publisher;
 
-    BroadcastEnder(BroadcastEventStore events, RealtimePublisher publisher) {
+    BroadcastEnder(
+            BroadcastEventStore events, SpeechWarningStore warnings, RealtimePublisher publisher) {
         this.events = events;
+        this.warnings = warnings;
         this.publisher = publisher;
     }
 
@@ -31,6 +34,11 @@ class BroadcastEnder {
             return false;
         }
         events.ended(broadcast, broadcast.getEndedAt());
+        warnings.release(
+                broadcast.getId(),
+                warnings.findOpen(broadcast.getId()).stream().map(SpeechWarnings.Open::id).toList(),
+                ReleasedBy.ENDED,
+                broadcast.getEndedAt());
         publisher.toBroadcast(
                 new RealtimeMessage(
                         "BROADCAST_ENDED",
