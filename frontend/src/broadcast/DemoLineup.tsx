@@ -73,7 +73,7 @@ export function DemoLineup({
 
   function nextPreview() {
     const el = row.current;
-    if (!el) return;
+    if (!el || el.children.length < 2) return;
     const step =
       el.children[1].getBoundingClientRect().left -
       el.children[0].getBoundingClientRect().left;
@@ -121,7 +121,7 @@ export function DemoLineup({
         )}
       </div>
       <div className="relative">
-        {featured && (
+        {featured && demoChannels.length > 1 && (
           <button
             type="button"
             aria-label="다음 모의 방송 미리보기"

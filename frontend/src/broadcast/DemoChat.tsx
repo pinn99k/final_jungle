@@ -139,7 +139,7 @@ export function DemoChat({
             "bg-brand-600 text-white",
           ];
           return (
-            <li key={`${time}-${viewer}`} className="flex gap-2 text-body-14">
+            <li key={time} className="flex gap-2 text-body-14">
               <span
                 aria-hidden
                 className={`grid size-7 shrink-0 place-items-center rounded-full text-caption-13 font-extrabold ${color}`}
@@ -168,7 +168,8 @@ export function DemoChat({
           follow.current = true;
           setMessages((items) => [
             ...items.slice(-49),
-            { time, viewer: -1, text },
+            // 브라우저가 시각을 반올림해도 연달아 보낸 두 글의 키가 겹치지 않게 한다.
+            { time: Math.max(time, items.at(-1)!.time + 1), viewer: -1, text },
           ]);
           setDraft("");
         }}
