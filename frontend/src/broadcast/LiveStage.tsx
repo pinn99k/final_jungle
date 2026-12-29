@@ -29,6 +29,9 @@ type Big = {
   picked: boolean;
 };
 
+/** 직접 고른 방송. 들어갔다 뒤로 와도 그대로 크게 있게 한다. */
+let lastPick: number | undefined;
+
 /** 하나를 크게 보인다. 컴퓨터에서는 옆의 목록에서, 휴대폰에서는 화살표로 큰 방송을 바꾼다. */
 export function LiveStage({
   broadcasts,
@@ -38,15 +41,19 @@ export function LiveStage({
   /** 새로 읽지 못해 이미 끝난 방송이 있을 수 있다. */
   outdated: boolean;
 }) {
-  const [big, setBig] = useState<Big>({
-    broadcast: broadcasts[0],
-    picked: false,
+  const [big, setBig] = useState<Big>(() => {
+    const back = broadcasts.find(({ id }) => id === lastPick);
+    // 보고 나온 방송이 그사이 끝났으면 끝났다는 안내 대신 첫 방송을 띄운다.
+    return { broadcast: back ?? broadcasts[0], picked: false };
   });
+  const pick = (broadcast: LiveBroadcast) => {
+    lastPick = broadcast.id;
+    setBig({ broadcast, picked: true });
+  };
   const at = broadcasts.findIndex(({ id }) => id === big.broadcast.id);
   const live = broadcasts[at];
   const step = (by: number) => {
-    const next = (at + by + broadcasts.length) % broadcasts.length;
-    setBig({ broadcast: broadcasts[next], picked: true });
+    pick(broadcasts[(at + by + broadcasts.length) % broadcasts.length]);
   };
   // 보는 사이에 새 방송이 켜져도 큰 방송은 끝날 때까지 바꾸지 않는다. 직접 고른 것은 끝나도 두고 끝났다고 알린다.
   if (!live && !big.picked) {
@@ -86,11 +93,7 @@ export function LiveStage({
           </p>
         )}
       </div>
-      <List
-        broadcasts={broadcasts}
-        bigId={live?.id}
-        onPick={(broadcast) => setBig({ broadcast, picked: true })}
-      />
+      <List broadcasts={broadcasts} bigId={live?.id} onPick={pick} />
     </StageFrame>
   );
 }

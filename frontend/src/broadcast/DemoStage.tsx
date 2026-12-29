@@ -20,13 +20,22 @@ import {
 } from "./StageParts";
 import { usePreviewPaused } from "./usePreviewPaused";
 
+/** 들어갔다 뒤로 오거나 방송이 켜졌다 꺼져도 고른 것이 그대로 크게 있게 한다. */
+let lastBig = demoChannels[0];
+
 /** 켜진 방송이 없을 때의 큰 자리. 실제 방송과 같은 틀에서 모의 방송을 고른다. */
 export function DemoStage() {
-  const [big, setBig] = useState(demoChannels[0]);
+  const [big, setBig] = useState(lastBig);
   const [paused, setPaused] = usePreviewPaused();
+  const [broken, setBroken] = useState(false);
+  const pick = (channel: DemoChannel) => {
+    lastBig = channel;
+    setBig(channel);
+    setBroken(false);
+  };
   const step = (by: number) => {
     const next = demoChannels.indexOf(big) + by + demoChannels.length;
-    setBig(demoChannels[next % demoChannels.length]);
+    pick(demoChannels[next % demoChannels.length]);
   };
   return (
     <section aria-labelledby="demo-stage">
@@ -59,6 +68,7 @@ export function DemoStage() {
                   src={previewVideo(big)}
                   paused={paused}
                   setPaused={setPaused}
+                  onFailed={() => setBroken(true)}
                   className="stage-tall"
                 />
               </span>
@@ -75,11 +85,13 @@ export function DemoStage() {
             labels={["이전 모의 방송 미리보기", "다음 모의 방송 미리보기"]}
             onStep={step}
           />
-          <PreviewToggle
-            paused={paused}
-            setPaused={setPaused}
-            className="absolute top-2 right-2 bg-white/95 hover:bg-white min-[30rem]:top-auto min-[30rem]:bottom-24 md:right-4"
-          />
+          {!broken && (
+            <PreviewToggle
+              paused={paused}
+              setPaused={setPaused}
+              className="absolute top-2 right-2 bg-white/95 hover:bg-white min-[30rem]:top-auto min-[30rem]:bottom-24 md:right-4"
+            />
+          )}
         </div>
         <StagePanel
           title="살구 라이브"
@@ -95,7 +107,7 @@ export function DemoStage() {
               <Row
                 channel={channel}
                 isBig={channel === big}
-                onPick={() => setBig(channel)}
+                onPick={() => pick(channel)}
               />
             </li>
           ))}
@@ -146,7 +158,7 @@ function Row({
 /** 실제 방송이 없다는 것을 알리고 상품으로 가는 길을 준다. 휴대폰에서는 목록의 끝에 놓아 높이를 늘리지 않는다. */
 function Resting() {
   return (
-    <li className="flex shrink-0 snap-start items-center gap-3 max-lg:h-20 max-lg:rounded-xl max-lg:bg-white max-lg:px-3 lg:mt-auto lg:flex-wrap lg:px-2 lg:pt-3">
+    <li className="flex shrink-0 snap-start items-center gap-3 max-lg:h-20 max-lg:rounded-xl max-lg:bg-white max-lg:px-3 lg:mt-auto lg:flex-wrap lg:px-2 lg:pt-2">
       <img
         src={storefront}
         width="1440"
