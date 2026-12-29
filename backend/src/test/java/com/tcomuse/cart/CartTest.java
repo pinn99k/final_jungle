@@ -65,6 +65,39 @@ class CartTest {
     }
 
     @Test
+    @DisplayName("T-205-26 같은 상품도 색과 크기가 다르면 따로 담기고, 고른 것만 재고가 줄어 주문에 그 이름으로 남는다")
+    void eachOptionIsItsOwnLine() {
+        Product small = fixtures.product(90_000, 5);
+        long large =
+                jdbc.sql(
+                                """
+                                INSERT INTO product_options (product_id, color, size, stock)
+                                VALUES (:id, '아이보리', 'L', 2) RETURNING id
+                                """)
+                        .param("id", small.id())
+                        .query(Long.class)
+                        .single();
+        Product largeOne = new Product(small.id(), large, small.price(), small.companyId());
+        add(buyer, small, null, 1);
+
+        JsonNode items = items(add(buyer, largeOne, null, 2));
+
+        assertThat(items).hasSize(2);
+        assertThat(items.get(0).path("optionName").asText()).isEqualTo("아이보리 / L");
+        assertThat(items.get(0).path("stock").asInt()).isEqualTo(2);
+        assertThat(items.get(1).path("optionName").isNull()).isTrue();
+
+        Answer ordered = buyer.order(UUID.randomUUID(), order(null, item(largeOne, 2)));
+        assertThat(ordered.status()).isEqualTo(201);
+        assertThat(fixtures.stock(largeOne)).isZero();
+        assertThat(fixtures.stock(small)).isEqualTo(5);
+        long id = ordered.data().path("orderId").asLong();
+        assertThat(buyer.get("/api/orders/" + id).data().at("/items/0/optionName").asText())
+                .isEqualTo("아이보리 / L");
+        assertThat(items(buyer.get("/api/cart"))).hasSize(1);
+    }
+
+    @Test
     @DisplayName("T-205-11 이미 담은 것을 또 담아도 수량이 늘지 않고, 방송에서 담은 것은 그 방송이 남는다")
     void addingTwice() {
         Product product = fixtures.product(90_000, 5);

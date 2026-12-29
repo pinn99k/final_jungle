@@ -7,12 +7,18 @@ import {
 } from "react";
 import { NavLink } from "react-router";
 import type { Member } from "../api/auth";
-import { BellIcon, NextIcon, OrdersIcon, UserIcon } from "../ui/icons";
+import {
+  BellIcon,
+  NextIcon,
+  NoticeIcon,
+  OrdersIcon,
+  UserIcon,
+} from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 import { Soon } from "../ui/Soon";
 import { LogoutButton } from "./LogoutButton";
 
-const ROW = `flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-body-15 font-medium hover:bg-gray-100 dark:hover:bg-dark-line ${FOCUS}`;
+const ROW = `flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-body-15 font-medium hover:bg-gray-100 ${FOCUS}`;
 
 /** 상단 바의 내 정보. 자주 누르지 않는 것은 펼쳐야 보인다. */
 export function UserMenu({ member }: { member: Member }) {
@@ -58,7 +64,7 @@ export function UserMenu({ member }: { member: Member }) {
         aria-label="내 정보"
         title="내 정보"
         onClick={() => (open ? close() : setOpen(true))}
-        className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-body-15 font-medium hover:bg-gray-100 dark:hover:bg-dark-line ${FOCUS}`}
+        className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-body-15 font-medium hover:bg-gray-100 ${FOCUS}`}
       >
         <UserIcon />
         <NextIcon
@@ -66,8 +72,8 @@ export function UserMenu({ member }: { member: Member }) {
         />
       </button>
       {open && (
-        <div className="absolute top-full right-0 mt-2 grid w-56 gap-1 rounded-xl border border-gray-200 bg-white p-2 shadow-float dark:border-dark-line dark:bg-dark-panel">
-          <p className="truncate px-3 py-2 text-body-14 text-gray-500 dark:text-dark-muted">
+        <div className="absolute top-full right-0 mt-2 grid w-56 gap-1 rounded-xl border border-gray-200 bg-white p-2 shadow-float">
+          <p className="truncate px-3 py-2 text-body-14 text-gray-500">
             {member.nickname}
           </p>
           {member.role === "BUYER" && (
@@ -80,6 +86,12 @@ export function UserMenu({ member }: { member: Member }) {
                 알림
               </Soon>
             </>
+          )}
+          {(member.role === "COMPANY" || member.role === "SHOWHOST") && (
+            <NavLink to="/recruitments" onClick={close} className={ROW}>
+              <NoticeIcon />
+              모집 글
+            </NavLink>
           )}
           <LogoutButton
             member={member}

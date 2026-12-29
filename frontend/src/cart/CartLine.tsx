@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { type CartItem, canOrder } from "../api/cart";
+import { withOption } from "../products/optionChoice";
 import { Badges } from "../ui/Badges";
 import { comma, won } from "../ui/format";
 import { FOCUS } from "../ui/parts";
@@ -26,13 +27,14 @@ export function CartLine({
   onChange,
   onRemove,
 }: Props) {
-  const { name, price, stock, quantity } = item;
+  const { name, optionName, price, stock, quantity } = item;
+  const label = withOption(name, optionName);
   return (
     <div className="flex">
       <label className="-ml-3 flex w-11 shrink-0 items-center justify-center">
         <input
           type="checkbox"
-          aria-label={`${name} 고르기`}
+          aria-label={`${label} 고르기`}
           checked={chosen}
           disabled={locked || !canOrder(item)}
           onChange={(event) => onChoose(event.target.checked)}
@@ -51,6 +53,11 @@ export function CartLine({
         >
           {name}
         </Link>
+        {optionName && (
+          <p className="text-body-14 wrap-anywhere text-gray-500">
+            {optionName}
+          </p>
+        )}
         <div className="flex min-h-6 flex-wrap items-center gap-x-2">
           <b className="text-title-16 font-extrabold tabular-nums">
             {won(price)}
@@ -59,7 +66,7 @@ export function CartLine({
         </div>
         <div className="mt-2 flex items-center justify-between">
           <QuantityStepper
-            label={`${name} 수량`}
+            label={`${label} 수량`}
             quantity={quantity}
             max={Math.min(stock, MAX_QUANTITY)}
             disabled={locked}
@@ -67,7 +74,7 @@ export function CartLine({
           />
           <button
             type="button"
-            aria-label={`${name} 빼기`}
+            aria-label={`${label} 빼기`}
             disabled={locked}
             onClick={onRemove}
             className={`min-h-11 min-w-11 rounded-lg text-body-14 text-gray-500 underline hover:text-gray-900 disabled:text-gray-400 ${FOCUS}`}

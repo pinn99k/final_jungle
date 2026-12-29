@@ -269,7 +269,7 @@ class CancelOrderTest {
     private static Answer cancel(
             Browser browser, long orderId, UUID requestId, List<Map<String, Object>> items) {
         return browser.post(
-                "/api/orders/" + orderId + "/cancel", requestId, Map.of("items", items));
+                requestId, "/api/orders/" + orderId + "/cancel", Map.of("items", items));
     }
 
     /** 주문의 {@code index}번째 상품을 {@code quantity}개. */

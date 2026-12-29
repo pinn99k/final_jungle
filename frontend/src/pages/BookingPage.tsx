@@ -10,7 +10,7 @@ import { useMember } from "../auth/member";
 import { ProductPicker } from "../studio/ProductPicker";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
-import { Button, Notice, PageTitle } from "../ui/parts";
+import { Button, LinkButton, Notice, PageTitle } from "../ui/parts";
 
 /** 기업이 자기 상품으로 직접 방송하는 화면. 고르고 나면 카메라를 확인하고 켜는 화면으로 간다. */
 export function GoLivePage() {
@@ -39,7 +39,13 @@ export function BookingPage() {
   return (
     <CompanyOnly>
       <div className="mx-auto max-w-160">
-        <PageTitle>쇼호스트에게 맡기기</PageTitle>
+        <PageTitle
+          action={
+            <LinkButton to="/recruitments/new">모집 글 올리기</LinkButton>
+          }
+        >
+          쇼호스트에게 맡기기
+        </PageTitle>
         <Booking />
       </div>
     </CompanyOnly>
@@ -77,6 +83,7 @@ function BookingForm({ me, hosts, products }: FormProps) {
   const [picked, setPicked] = useState<number[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<ApiError>();
+  const noHosts = hosts?.length === 0;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -101,19 +108,30 @@ function BookingForm({ me, hosts, products }: FormProps) {
   };
 
   return (
-    <form onSubmit={submit} className="grid gap-6">
-      <Field label="방송 제목">
+    <form onSubmit={submit} className="grid grid-cols-1 gap-6">
+      <Field
+        label="방송 제목"
+        hint={
+          me
+            ? "다음 화면에서 카메라와 마이크를 확인한 뒤 방송을 켜요."
+            : undefined
+        }
+      >
         <input
           name="title"
           required
           maxLength={100}
+          placeholder="시청자에게 보일 방송 제목"
           value={title}
           onChange={(event) => setTitle(event.target.value)}
           className={INPUT}
         />
       </Field>
       {hosts && (
-        <Field label="쇼호스트">
+        <Field
+          label="쇼호스트"
+          hint={noHosts ? undefined : "쇼호스트가 준비를 마치면 방송을 켜요."}
+        >
           <select
             name="hostId"
             required
@@ -121,7 +139,11 @@ function BookingForm({ me, hosts, products }: FormProps) {
             onChange={(event) => setHostId(event.target.value)}
             className={INPUT}
           >
-            <option value="">고르세요</option>
+            <option value="">
+              {noHosts
+                ? "아직 쇼호스트가 없어요"
+                : "방송을 맡길 쇼호스트를 고르세요"}
+            </option>
             {hosts.map(({ id, nickname }) => (
               <option key={id} value={id}>
                 {nickname}
@@ -130,23 +152,37 @@ function BookingForm({ me, hosts, products }: FormProps) {
           </select>
         </Field>
       )}
-      <fieldset>
-        <legend className="text-caption-13 font-bold">
-          소개할 상품 <span className="font-normal text-gray-500">(선택)</span>
+      <fieldset className="min-w-0 [&_button]:scroll-mb-32">
+        <legend className="text-title-16 font-extrabold">
+          소개할 상품{" "}
+          <span className="text-caption-13 font-normal text-gray-500">
+            (선택)
+          </span>
         </legend>
-        <p className="mb-3 text-caption-13 text-gray-500">
-          위에 있는 것부터 소개해요.
-        </p>
+        {products.length > 0 && (
+          <p className="mt-1 mb-3 text-body-14 text-gray-500">
+            담은 순서대로 소개해요. 위아래로 순서를 바꿀 수 있어요.
+          </p>
+        )}
         <ProductPicker
           products={products}
           picked={picked}
           onChange={setPicked}
         />
       </fieldset>
-      <div className="grid gap-3">
-        <Button type="submit" disabled={sending} className="min-h-14">
+      <div className="bottom-0 grid gap-3 border-t border-gray-200 bg-white pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] [@media(min-height:30rem)]:sticky">
+        <Button
+          type="submit"
+          disabled={sending || noHosts}
+          className="min-h-14"
+        >
           {sending ? "준비하는 중" : me ? "다음: 카메라 확인" : "맡기기"}
         </Button>
+        {noHosts && (
+          <p className="text-body-14 text-gray-500">
+            지금은 맡길 쇼호스트가 없어요. 모집 글을 올려 보세요.
+          </p>
+        )}
         {error && <FieldError>{error.message}</FieldError>}
       </div>
     </form>

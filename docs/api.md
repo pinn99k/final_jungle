@@ -29,17 +29,22 @@
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면, 방송 진행 화면, 방송 리포트 |
 | `GET /api/broadcasts/{id}/scenes/{productId}`, 뒤에 `/playlist.m3u8`을 붙인 주소 | 백엔드 | 4장 | 방송 화면의 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/report` | 백엔드 | 4장 | 방송 리포트 |
+| `GET /api/broadcasts/{id}/live-metrics` | 백엔드 | 4장 | 방송 진행 |
+| `GET /api/broadcasts/comparison` | 백엔드 | 4장 | 방송 성과 비교 |
 | `POST /api/broadcasts/{id}/entries` | 백엔드 | 4장 | 시청 시작·유지·퇴장 |
+| `POST /api/broadcasts/{id}/clicks` (초안) | 백엔드 | 4장 | 방송 화면의 상품 누름과 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면과 방송 진행 화면의 채팅 |
 | `GET`, `PUT`, `DELETE /api/broadcasts/{id}/like` | 백엔드 | 4장 | 방송 화면의 좋아요 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면, 로그아웃 버튼 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면. `/end`는 로그아웃 버튼도 쓴다 |
+| `GET`, `POST /api/recruitments`, `GET /api/recruitments/mine`, `GET /api/recruitments/{id}`, `POST /api/recruitments/{id}/close` | 백엔드 | 4장 | 모집 글 화면 |
+| `GET`, `POST /api/recruitments/{id}/applications`, `GET /api/recruitments/applied` | 백엔드 | 4장 | 모집 글 화면의 지원 |
 | `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면과 카테고리 화면의 상품 목록, 상품 상세 화면 |
 | `GET /api/products/kinds` | 백엔드 | 5장 | 상단 바의 카테고리 판, 첫 화면의 인기 상품, 카테고리 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
-| `GET /api/products/choices`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
+| `GET /api/products/choices`, `GET /api/products/form`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
 | `GET /api/search`, `POST /api/search/{id}/choice` | 백엔드 | 5장 | 첫 화면의 찾기 |
 | `GET /api/cart`, `POST /api/cart`, `PUT /api/cart/{optionId}`, `DELETE /api/cart/{optionId}` | 백엔드 | 5장 | 장바구니 화면, 상단 바, 상품 상세 화면, 방송 화면의 상품 자리 |
 | `POST /api/orders` | 백엔드 | 5장 | 방송 화면의 구매 창, 장바구니 화면 |
@@ -69,6 +74,7 @@
 | 404 | `NOT_FOUND` | 없는 화면이라고 알린다. 남의 것을 열어도 이 답이 온다 |
 | 400 | `PROFANITY` | 입력칸을 비우고 부적절한 단어가 있어 올리지 않았다고 알린다. 채팅에서만 난다 |
 | 429 | `CHAT_TOO_FAST`, `CHAT_REPEATED` | 너무 빨리 썼는지, 같은 말을 되풀이했는지와 남은 시간을 보여 주고 그동안 보내지 못하게 한다. 채팅에서만 난다 |
+| 429 | `TOO_MANY_ATTEMPTS` | `message`에 적힌 남은 시간을 보여 준다. 로그인과 가입에서만 난다 |
 | 403 | `CHAT_BANNED` | 쓰는 칸을 닫고, 도배가 이어져 이 방송에서는 쓸 수 없다고 알린다. 채팅에서만 난다 |
 | 409 | `INVALID_STATE` | 그사이 바뀐 것을 다시 읽어 보여 준다 |
 | 409 | `NOT_INTRODUCED` | '아직 소개 전'이라고 알린다 |
@@ -76,6 +82,7 @@
 | 409 | `IDEMPOTENCY_KEY_REUSED` | 새 번호로 다시 보낸다 |
 | 503 | `VIDEO_UNAVAILABLE` | 영상을 준비하지 못했다고 알리고 다시 누르게 한다 |
 | 503 | `IMAGE_UNAVAILABLE` | 사진을 저장하지 못했다고 알리고 다시 누르게 한다 |
+| 503 | `CLICK_UNAVAILABLE` | 아무것도 하지 않는다. 손님에게 알리지 않는다 |
 | 500 | `INTERNAL_ERROR` | 잠시 뒤 다시 하라고 알린다 |
 
 한 기능에서만 나는 실패(품절 같은 것)는 그 주소의 '실패'에 적고, 만들 때 `ErrorCode`에 더한다.
@@ -84,7 +91,7 @@
 
 **시각과 돈.** 시각은 UTC로 적은 글자다(`2026-12-26T11:05:02Z`). 화면이 한국 시각으로 바꿔 보여 준다. 방송을 시작한 뒤 지난 시간은 `offsetMs`에 밀리초로 적는다(3분 20초는 `200000`). 돈은 원 단위 정수다.
 
-**같은 요청이 두 번 왔을 때.** 주문은 `Idempotency-Key` 헤더, 채팅은 `clientId`에 화면이 만든 번호(UUID)를 넣는다. 답을 못 받아 다시 보낼 때는 같은 번호를 쓴다. 그러면 서버는 새로 만들지 않고 처음의 답을 준다. 다른 내용을 보낼 때는 새 번호를 만든다. 같은 번호로 다른 내용이 오면 409 `IDEMPOTENCY_KEY_REUSED`다.
+**같은 요청이 두 번 왔을 때.** 주문, 상품 올리기, 모집 글 올리기는 `Idempotency-Key` 헤더, 채팅은 `clientId`에 화면이 만든 번호(UUID)를 넣는다. 답을 못 받아 다시 보낼 때는 같은 번호를 쓴다. 그러면 서버는 새로 만들지 않고 처음의 답을 준다. 다른 내용을 보낼 때는 새 번호를 만든다. 같은 번호로 다른 내용이 오면 409 `IDEMPOTENCY_KEY_REUSED`다.
 
 ## 3. 로그인과 회원
 
@@ -103,13 +110,15 @@
 - 성공: 201 `null`. 가입만 되고 로그인은 되지 않는다. 화면은 로그인 화면으로 보낸다
 - 가입한 사람은 모두 소비자다. `role`을 적어 보내도 쓰지 않는다
 - 실패: 400 `VALIDATION_ERROR` 비었거나 맞지 않을 때, 409 `EMAIL_TAKEN` 이미 가입한 이메일일 때. 409 `NICKNAME_TAKEN` 이미 쓰는 닉네임일 때. 둘 다 대소문자만 다른 것도 같은 것으로 본다
+- 한 IP에서 10분에 30번까지만 가입한다. 넘으면 429 `TOO_MANY_ATTEMPTS`이고, 처음 가입한 때부터 10분이 지나면 풀린다. 실패한 가입은 세지 않는다. 횟수는 서버 설정 `SIGNUP_LIMIT_PER_IP`로 바꾼다
 - 409를 보면 그 이메일이 가입돼 있는지 알 수 있다. 로그인은 이것을 숨기지만, 가입은 확인 메일을 보내지 않는 한 알려 줄 수밖에 없다
 
 ### POST /api/auth/login : 로그인 (R-002) · 됨
 - 누가: 누구나
 - 보내는 것: `email`, `password`. 이 요청만 JSON이 아니라 폼 형식이다
 - 성공: 200 `GET /api/auth/me`와 같은 답
-- 실패: 401 `UNAUTHORIZED`. 이메일과 비밀번호 가운데 무엇이 틀렸는지는 알려 주지 않는다
+- 실패: 401 `UNAUTHORIZED`. 이메일과 비밀번호 가운데 무엇이 틀렸는지는 알려 주지 않는다. 같은 IP에서 같은 이메일로 다섯 번 틀리면 429 `TOO_MANY_ATTEMPTS`
+- 막히면 맞는 비밀번호도 5분 동안 받지 않는다. 없는 이메일도 똑같이 막는다. 로그인에 성공하면 처음부터 센다
 
 ### POST /api/auth/logout : 로그아웃 (R-002) · 됨
 - 성공: 200 `null`
@@ -129,12 +138,14 @@
 
 | 환경변수 | 계정 |
 |---|---|
-| `TEST_ACCOUNT_PASSWORD` | `showhost`(수아), `buyer`(지민), `company`(포근상점) |
+| `TEST_ACCOUNT_PASSWORD` | `showhost`(수아), `buyer`(지민), `company`(포근상점), `company01`부터 `company10`까지(살구상점01~10) |
 | `TEST_ADMIN_PASSWORD` | `admin`(운영자) |
 
 - 두 값은 다르게 정한다. 같으면 구매자 비밀번호를 아는 사람이 운영자로 로그인할 수 있다.
-- 네 계정의 이메일과 닉네임으로는 아무도 가입할 수 없다. 계정이 아직 없어도 막는다.
+- 위 계정의 이메일과 닉네임으로는 아무도 가입할 수 없다. 계정이 아직 없어도 막는다.
+- 명단에 추가하기 전에 가입한 회원과 겹치면 [해당 계정만 건너뛴다](adr.md#시연-계정을-더할-때-기존-회원과-겹치면-그-계정만-건너뛴다).
 - 비워 두면 그 계정으로 로그인할 수 없다. 값을 바꾸고 다시 켜면 비밀번호도 바뀐다. 두 경우 모두 그 계정으로 해 둔 로그인이 풀린다.
+- 더미 기업 2,000곳(`seed-0002`부터)은 백엔드가 넣지 않고 `scripts/seed/companies.sql`을 돌려야 생긴다. 비밀번호는 `company`와 같고, 값을 바꾼 뒤에는 이 파일도 다시 돌린다.
 
 ## 4. 방송
 
@@ -153,6 +164,16 @@
 - 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null}]`. 시작 전과 끝난 방송도 나온다
 - `hostId`는 켜고 끄는 사람이다. 기업이 직접 하는 방송이면 그 기업의 번호다
 - 켜져 있는 것, 시작 전, 끝난 것 순서다. 시작 전은 최근에 만든 것이, 끝난 것은 최근에 켠 것이 앞에 온다
+- 실패: 401 로그인하지 않았을 때, 403 소비자나 운영자일 때
+
+### GET /api/broadcasts/comparison : 방송 성과 비교 (R-603, R-610, R-612) · 됨
+- 누가: 기업은 직접 진행하거나 맡긴 자사 방송, 쇼호스트는 본인이 진행한 방송. 전체 기간의 종료 방송만 센다. 요청 인자는 없다
+- 성공: 200 `{"hosts":[{"name":"진행자 A","selfHosted":false,"broadcastCount":3,"recordedCount":2,"averageVisitors":12.5,"averageOrders":1.3,"averageSales":45000}],"products":[{"productId":7,"name":"니트","broadcastCount":2,"averageQuantity":1.5,"averageOrders":1,"averageSales":30000}]}`
+- 진행자: 기업이 직접 진행하면 `selfHosted`가 true다. `recordedCount`는 첫 입장 기록이 있는 방송 수다. 이 방송들의 누적 시청자 수만 평균 내며 한 번도 기록이 없으면 `averageVisitors`는 null이다
+- 기업: 두 목록을 모두 보낸다. 상품별로 소개 여부와 관계없이 상품을 등록한 모든 종료 방송을 센다
+- 쇼호스트: `hosts`는 항상 빈 배열이다. `products`는 해당 상품 번호의 소개 시작 기록(`PRODUCT_CHANGED`)이 있는 방송만 센다. 한 방송에서 같은 상품을 여러 번 소개해도 한 회다
+- 상품: 같은 이름이라도 상품 번호로 구분한다. 집계 대상 방송에 연결된 해당 상품의 주문 전체를 센다. 한 주문에 같은 상품의 여러 옵션이 있어도 주문은 한 건이고 수량과 금액은 전부 더한다
+- 공통: 주문이 없던 방송도 0으로 포함한다. 한 방송당 평균 인원, 수량, 건수는 소수 첫째 자리까지, 판매 금액은 원까지 반올림한다. 방송 수가 많은 순, 동률은 이름과 번호순이다. 대상이 없는 목록은 빈 배열이다
 - 실패: 401 로그인하지 않았을 때, 403 소비자나 운영자일 때
 
 ### GET /api/broadcasts/hosts : 맡길 수 있는 쇼호스트 목록 (R-701) · 됨
@@ -194,7 +215,7 @@
 - `playbackUrl`은 IVS 플레이어로 틀 주소다. 방송 중이 아니거나 영상 없이 켠 방송이면 `null`이다
 - `current`는 마지막으로 소개한 상품이고, 아직 없으면 `null`이다. `endedMs`가 `null`이면 지금 소개하는 중이고, 숫자이면 다음 상품으로 넘기지 않고 설명을 끝낸 방송 시각이다
 - `recorded`는 이 서버가 방송을 녹화하는지, `introduced`는 한 번이라도 소개한 상품인지다. 둘 다 참일 때 '설명 장면 보기'를 보인다
-- 색과 크기를 만들기 전에는 `options`가 늘 하나이고 `color`와 `size`가 `null`이다. 화면은 하나뿐이면 고르는 칸을 보이지 않는다
+- 색과 크기로 나누지 않은 상품은 `options`가 하나이고 `color`와 `size`가 `null`이다. 화면은 하나뿐이면 고르는 칸을 보이지 않고, 둘부터는 하나를 골라야 주문을 보낸다. 재고가 0인 조합은 고를 수 없다
 - 실패: 404 `NOT_FOUND`
 
 ### POST /api/broadcasts/{id}/entries : 시청 구간 남기기 (R-001, R-601) · 됨
@@ -203,6 +224,15 @@
 - 재생 시작과 유지에는 true, 퇴장에는 false를 보낸다. [결정 #201](adr.md)의 간격을 따른다. 실패해도 재생은 계속하고 다음 신호로 다시 시도한다
 - 성공: 200 `null`. 첫 입장은 같은 브라우저에서 한 번만 남는다
 - 실패: 400 필수 값이 없거나 잘못된 경우, 404 없는 방송, 409 `INVALID_STATE` 방송 중이 아닐 때
+
+### POST /api/broadcasts/{id}/clicks : 상품 누름과 장면 보기 남기기 (R-001) · 초안
+- 누가: 누구나
+- 보내는 것: `{"clickId":"<UUID>","visitorId":"<UUID>","type":"PRODUCT_CLICKED","productId":3}`. `clickId`는 누를 때마다 화면이 새로 만들고, `visitorId`는 시청 구간에 보내는 것과 같은 번호다. `type`은 `PRODUCT_CLICKED`나 `SCENE_VIEWED`다. 누른 시각은 보내지 않고 서버가 정한다
+- 언제: 무엇을 누름과 장면 보기로 세는지는 [결정 #278](adr.md#4-3-데이터와-주문)을 따른다. '주문 확인'과 '상품 정보'를 접는 것은 보내지 않는다. 화면은 답을 기다리지 않고, 실패해도 손님에게 알리지 않는다
+- 성공: 200 `null`. 받았다는 뜻이고, [`broadcast_clicks`](erd.md)에는 모아서 1초쯤 뒤에 한 줄이 는다
+- 두 번 보냈을 때: 같은 `clickId`면 200이고 줄은 늘지 않는다. 그래서 답을 못 받았으면 같은 번호로 다시 보낸다. 끝난 지 5분이 지난 뒤에 다시 보내면 409지만 처음 남은 줄은 그대로다
+- 실패: 400 필수 값이 없거나 모르는 `type`, 404 없는 방송이나 이 방송에 없는 상품, 409 `INVALID_STATE` 켜지 않았거나 끝난 지 5분이 지난 방송, 503 `CLICK_UNAVAILABLE` 저장을 기다리는 것이 5만 개까지 찼을 때
+- 리포트의 `timeline`에는 넣지 않는다. 리포트에 숫자로 넣는 모양은 그 화면을 만들 때 정한다
 
 ### POST /api/broadcasts/{id}/ingest : 영상 보낼 곳 받기 (R-702) · 됨
 - 누가: 이 방송을 진행하는 쇼호스트나 기업. 켜기 전과 방송 중에 부른다
@@ -268,11 +298,22 @@
 - 실패: 401, 404 없는 방송, 409 `INVALID_STATE` 방송 중이 아닐 때
 - 두 번 보냈을 때: 이미 누른 것을 또 누르거나 누르지 않은 것을 취소해도 200이고 수는 그대로다. 그래서 답을 못 받았으면 그냥 다시 보낸다
 
-### GET /api/broadcasts/{id}/report : 리포트 숫자와 시간순 기록 보기 (R-601, R-602, R-603) · 됨
+### GET /api/broadcasts/{id}/live-metrics : 방송 중 실적 보기 (R-607) · 일부
+- 누가: 방송을 만든 기업과 담당 진행자. 방송 중에만 읽는다. 운영자도 실시간 실적은 볼 수 없다
+- 성공: 200 `{"viewerCount":1284,"likeCount":356,"orderCount":87,"salesAmount":4350000}`
+- 현재 시청자: 퇴장하지 않고 마지막 신호가 10초 이내인 브라우저 수다. 같은 브라우저의 여러 탭은 하나로 센다. 좋아요는 지금 남은 수다. 각각 없으면 0이다
+- 주문과 판매 금액: 해당 방송의 주문 건수와 주문 당시 금액 합계다. 한 주문에 여러 상품이 있어도 한 건이다. 없으면 모두 0이다. 취소분 차감과 여러 방송에 걸친 주문의 방송별 분리는 각 주문 기능이 도입된 뒤 연동한다
+- 실패: 401 비로그인, 403 소비자·운영자, 404 없거나 남의 방송, 409 `INVALID_STATE` 시작 전·종료 후
+
+### GET /api/broadcasts/{id}/report : 리포트 숫자와 시간순 기록 보기 (R-601, R-602, R-603, R-606, R-610) · 됨
 - 누가: 끝난 방송의 기업과 담당 쇼호스트, 운영자. 운영자는 모든 방송의 리포트를 읽는다
-- 성공: 200 `{"visitorCount": 3, "peak": {"count": 2, "offsetMs": 45000}, "durationMs": 1200000, "trend": [...], "averageWatchMs": 320000, "chatCount": 24, "products": [...], "orderCount": 1, "salesAmount": 90000, "endReason": "HOST", "timeline": [...]}`
+- 성공: 200 `{"visitorCount": 3, "peak": {"count": 2, "offsetMs": 45000}, "durationMs": 1200000, "trend": [...], "averageWatchMs": 320000, "chatCount": 24, "productClicks": {"visitorCount": 2, "totalCount": 4}, "sceneViews": {"visitorCount": 1, "totalCount": 2}, "products": [...], "orderCount": 1, "salesAmount": 90000, "endReason": "HOST", "timeline": [...]}`
 - 추이: `durationMs`는 전체 방송 길이, `trend`는 인원이 바뀐 시점의 `{count, offsetMs}` 배열이다. 그 시점부터 다음 변경 전까지 같은 인원이다. `averageWatchMs`는 겹치는 탭을 합친 총 시청 시간(밀리초)을 누적 방문자 수로 나눈 몫이다. 최고점이 없으면 추이는 빈 배열, 평균은 null이다
-- 상품: `products`는 방송 상품 순서의 `{name, introducedMs, orderCount, salesAmount}` 배열이다. 소개부터 다음 변경·설명 종료·방송 종료까지 합치며 소개 기록이 없으면 null이다. 상품마다 주문 하나를 한 번 세고 주문 당시 단가와 수량을 곱해 합산한다. 여러 상품을 함께 산 주문 때문에 상품별 건수 합은 전체보다 클 수 있다
+- 시청자 반응: `productClicks`는 상품 누름, `sceneViews`는 지난 설명 장면 재생이다. 각각 `visitorCount`는 방송 전체에서 중복을 뺀 브라우저 수, `totalCount`는 저장된 횟수다. 같은 브라우저가 여러 상품에 반응해도 종류별로 한 명이다. 소개 시간 밖과 종료 후 5분까지 받은 기록도 저장된 뒤 다시 열면 반영된다
+- 상품: `products`는 방송 상품 순서의 `{name, introducedMs, newVisitorCount, clickerCount, sceneViewerCount, buyerCount, orderCount, salesAmount}` 배열이다. `introducedMs`는 소개부터 다음 변경·설명 종료·방송 종료까지 합친 시간이며 소개 기록이 없으면 null이다
+- 상품별 반응: `clickerCount`는 상품을 누른 브라우저 수, `sceneViewerCount`는 그 상품의 지난 설명을 다시 본 브라우저 수다. 각각 방송에 해당 종류의 기록이 없으면 전체 객체와 모든 상품의 해당 값이 null이다. 다른 상품에만 같은 종류의 기록이 있으면 0이다. 브라우저 번호와 개별 반응은 응답에 넣지 않는다
+- 소개 중 신규 입장: `newVisitorCount`는 이 상품을 소개하는 동안 방송에 처음 들어온 브라우저 수다. 소개 시작 시각은 포함하고 끝 시각은 뺀다. 반복 소개는 합치고 재입장은 빼며, 소개 기록이 없거나 방송 전체에 입장 기록이 없으면 null이다. 기록은 있지만 해당 구간에 첫 입장이 없으면 0이다
+- 상품별 구매: `buyerCount`는 이 방송에서 해당 상품을 산 계정 수다. 소개 시간 밖의 구매도 포함하고 같은 계정의 여러 주문과 옵션은 한 명으로 센다. `orderCount`는 상품마다 주문 하나를 한 번 세고 `salesAmount`는 주문 당시 단가와 수량을 곱해 합산한다. 주문이 없으면 셋 다 0이다. 여러 상품을 함께 산 주문 때문에 상품별 건수 합은 전체보다 클 수 있다
 - 채팅: `chatCount`는 해당 방송에 저장된 채팅 수다. 차단한 채팅은 별도로 센다
 - 최고점: 동시에 본 최대 인원과 처음 그 인원에 도달한 방송 시각이다. 같은 시각의 퇴장과 입장은 함께 반영한다. 구간 기록이 없거나 첫 입장만 있는 사람이 섞이면 `peak`는 null이다. 브라우저와 재생 번호는 보내지 않는다
 - 입장: [방송 기록](erd.md)의 `ENTERED`를 센다. 익명도 포함한다. 입장 기록이 한 줄도 없으면 `visitorCount`는 `null`이고 화면은 '기록 없음'을 보여 준다
@@ -291,7 +332,68 @@
 | `CHAT_BLOCKED` | 욕설 채팅 차단 | null | null |
 | `ENDED` | 방송 종료. 이유는 위의 `endReason`을 쓴다 | null | null |
 
-- 화면은 `timeline`의 `CHAT_BLOCKED` 건수를 세어 '가린 채팅'에 표시하고(없으면 '기록 없음'), 상품 누름, 장면 보기, AI 답변, 위험 발언은 기록을 연결할 때까지 '기록 없음'으로 표시한다
+- 화면은 `timeline`의 `CHAT_BLOCKED` 건수를 세어 '가린 채팅'에 표시하고(없으면 '기록 없음'), AI 답변과 위험 발언은 기록을 연결할 때까지 '기록 없음'으로 표시한다
+
+### POST /api/recruitments : 모집 글 올리기 (R-902) · 됨
+- 누가: 기업
+- 헤더: `Idempotency-Key: <UUID>`. 모집 글을 적는 화면을 열 때 하나 만들고, 그 화면에서는 몇 번을 다시 눌러도 같은 번호를 쓴다
+- 보내는 것: `{"productIds": [2, 1], "broadcastOn": "2027-01-15", "pay": 300000, "description": "직접 입어 보며 차분하게", "applyUntil": "2027-01-10T14:59:00Z"}`
+- `productIds`의 순서가 소개할 순서이고 1~50개다. `broadcastOn`은 방송할 한국 날짜이고 오늘부터 1년 안이다. `pay`는 방송 한 번의 보수이고 1원~1억 원이다. `description`은 원하는 방송 모습이고 1,000자까지다. `applyUntil`은 지원을 받는 마지막 시각이고, 지금보다 뒤이면서 방송하는 날이 끝나기 전이다
+- 성공: 201 `GET /api/recruitments`의 글 하나와 같은 답
+- 실패: 400 `VALIDATION_ERROR` 빈 칸이거나 위의 범위를 벗어날 때, 같은 상품 두 번. 401, 403 기업이 아닐 때, 404 자기 상품이 아닐 때, 409 `IDEMPOTENCY_KEY_REUSED` 이미 올라간 뒤에 같은 번호로 다른 내용을 보냈을 때
+- 두 번 눌렀을 때: 글은 하나만 생기고 같은 답이 온다. 그사이 마감됐으면 `open`만 다르다
+
+### GET /api/recruitments?before=번호 : 모집 중인 글 목록 (R-902, R-903) · 됨
+- 누가: 쇼호스트
+- 보내는 것: `before`는 이어서 읽을 때만 보낸다. 앞 답의 `nextBefore`를 그대로 넣는다
+- 성공: 200
+```json
+{
+  "recruitments": [
+    {"id": 3, "companyNickname": "포근상점", "broadcastOn": "2027-01-15", "pay": 300000,
+     "description": "직접 입어 보며 차분하게", "applyUntil": "2027-01-10T14:59:00Z", "open": true, "application": null,
+     "products": [{"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000}]}
+  ],
+  "nextBefore": null
+}
+```
+- 최근에 올린 글부터 30개씩 온다. 마감된 글은 나오지 않는다. 더 없으면 `nextBefore`가 `null`이다
+- `open`은 모집 중인지다. 기업이 직접 마감했거나 `applyUntil`이 지나면 `false`다
+- `application`은 이 글을 읽는 쇼호스트의 지원이다. 지원했으면 `{"message": "겨울옷 방송을 해 봤어요", "appliedAt": "..."}`, 아니면 `null`이다. 기업에게는 늘 `null`이다
+- 실패: 400 `before`가 숫자가 아닐 때, 401, 403 쇼호스트가 아닐 때
+
+### GET /api/recruitments/mine : 내가 올린 모집 글 (R-902) · 됨
+- 누가: 기업. 자기 글만 온다
+- 성공: 200 위 `recruitments`와 같은 모양의 목록. 마감된 글도 나오고, 최근에 올린 글이 앞에 온다
+- 실패: 401, 403 기업이 아닐 때
+
+### GET /api/recruitments/{id} : 모집 글 하나 (R-902, R-903) · 됨
+- 누가: 쇼호스트와 그 글을 올린 기업. 마감된 글도 열린다
+- 성공: 200 목록의 글 하나와 같은 답
+- 실패: 400 `id`가 숫자가 아닐 때, 401, 403 소비자나 운영자일 때, 404 없는 글이거나 다른 기업의 글일 때. 둘을 똑같이 답한다
+
+### POST /api/recruitments/{id}/close : 모집 마감하기 (R-902) · 됨
+- 누가: 그 글을 올린 기업
+- 성공: 200 글 하나와 같은 답. `open`이 `false`다. 되돌릴 수 없다
+- 실패: 401, 403 기업이 아닐 때, 404 없는 글이거나 다른 기업의 글일 때
+- 두 번 눌렀을 때: 처음 마감한 때가 그대로 남고 같은 답이 온다. 시각이 지나 이미 마감된 글도 같은 답이 온다
+
+### POST /api/recruitments/{id}/applications : 지원하기 (R-903) · 됨
+- 누가: 쇼호스트
+- 보내는 것: `{"message": "겨울옷 방송을 해 봤어요"}`. 500자까지다. 비우거나 보내지 않아도 된다
+- 성공: 201 글 하나와 같은 답. `application`에 방금 한 지원이 있다. 취소할 수 없다
+- 실패: 400 `VALIDATION_ERROR` 한마디가 너무 길 때, 401, 403 쇼호스트가 아닐 때, 404 없는 글일 때, 409 `RECRUITMENT_CLOSED` 마감된 글일 때, 409 `ALREADY_APPLIED` 이미 지원한 글에 다른 한마디를 보냈을 때
+- 두 번 눌렀을 때: 지원은 하나만 생기고 같은 답이 온다. 그사이 마감됐으면 `open`만 다르다
+
+### GET /api/recruitments/{id}/applications : 지원한 쇼호스트 (R-903) · 됨
+- 누가: 그 글을 올린 기업
+- 성공: 200 `[{"showhostId": 1, "nickname": "수아", "message": "겨울옷 방송을 해 봤어요", "appliedAt": "..."}]`. 먼저 지원한 사람이 앞에 온다. 한마디를 적지 않았으면 `message`가 `null`이다. 지난 방송 실적은 오지 않는다(결정 #309)
+- 실패: 400 `id`가 숫자가 아닐 때, 401, 403 기업이 아닐 때, 404 없는 글이거나 다른 기업의 글일 때
+
+### GET /api/recruitments/applied : 내가 지원한 글 (R-903) · 됨
+- 누가: 쇼호스트. 자기가 지원한 글만 온다
+- 성공: 200 위 `recruitments`와 같은 모양의 목록. 마감된 글도 나오고, 최근에 지원한 글이 앞에 온다
+- 실패: 401, 403 쇼호스트가 아닐 때
 
 ## 5. 상품, 찾기, 주문
 
@@ -323,14 +425,21 @@
 - 성공: 200
 ```json
 {
-  "id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "companyNickname": "겨울옷집", "soldOut": false,
-  "material": "겉감 나일론", "care": "찬물 손세탁", "sizeGuide": null,
-  "options": [{"id": 2, "stock": 5}],
-  "broadcasts": [{"id": 1, "title": "겨울 방송", "hostNickname": "수아"}]
+  "id": 2, "name": "설향 딸기 500g", "imageUrl": "...", "extraImageUrls": ["..."], "price": 12900,
+  "companyNickname": "딸기밭", "soldOut": false,
+  "origin": {"label": "원산지", "value": "국산(충남 논산)"},
+  "description": "아침에 따서 그날 보내요.",
+  "features": [{"label": "품종", "value": "설향"}, {"label": "담긴 양", "value": "500g"}],
+  "notices": [{"label": "원산지", "value": "국산(충남 논산)"}, {"label": "수입 신고", "value": "수입품이 아니에요"}],
+  "options": [{"id": 2, "color": null, "size": null, "stock": 5}],
+  "broadcasts": [{"id": 1, "title": "딸기 방송", "hostNickname": "수아"}]
 }
 ```
-- `options`는 담거나 살 때 보내는 번호와 남은 수량이다. 색과 크기를 만들기 전에는 상품마다 하나다
-- `material`, `care`, `sizeGuide`는 기업이 적지 않았으면 `null`이다
+- `extraImageUrls`는 대표 사진(`imageUrl`) 다음에 보일 사진이고 최대 아홉 장이다
+- `features`는 파는 색과 크기, 소재, 치수처럼 손님이 고르기 전에 찾는 것이고, `notices`는 그 밖에 법으로 알려야 하는 것이다. 이름과 값이 그대로 보일 말로 온다. 올릴 때 물은 순서대로이고, 적지 않은 것은 빠진다. 질문표가 바뀌어 지금은 묻지 않는 것도 적은 대로 `features`의 끝에 온다
+- `origin`은 이름 곁에 보일 원산지다. 농수축산물은 `value`에 원산지가 온다. 가공식품과 건강기능식품은 원재료마다 달라 `value`가 `null`이고, 어느 칸에 적었는지만 `label`로 알려 준다. 그 밖의 상품이면 `origin`이 `null`이다
+- `description`은 기업이 적지 않았으면 `null`이다
+- `options`는 담거나 살 때 보내는 번호, 색과 크기, 남은 수량이다. 기업이 적은 순서대로 온다. 나누지 않고 파는 상품이면 하나뿐이고 `color`와 `size`가 `null`이다
 - `broadcasts`는 이 상품이 나오는 방송 중인 방송이고, 최근에 켠 것이 앞에 온다. 없으면 빈 목록이다. 예정된 방송과 끝난 방송은 오지 않는다
 - 실패: 400 `id`가 숫자가 아닐 때, 404 `NOT_FOUND` 없는 상품
 
@@ -341,27 +450,47 @@
 
 ### GET /api/products/choices : 상품을 올릴 때 고를 종류와 색 (R-801) · 됨
 - 누가: 기업
-- 성공: 200 `{"kinds": [{"id": 1, "domain": "의류", "name": "패딩"}], "colors": ["검은색", "회색"]}`. 종류는 분야와 이름 순서다
+- 성공: 200 `{"kinds": [{"id": 1, "domain": "의류", "name": "패딩", "words": ["다운재킷", "롱패딩", "패딩"]}], "colors": ["검은색", "회색"]}`. 종류는 분야와 이름 순서다. `colors`는 눌러 고를 색이고, 없는 색은 직접 적는다. `words`는 손님이 그 종류를 찾을 때 쓰는 말이라, 기업도 그 말로 종류를 찾는다
 - 실패: 401, 403 기업이 아닐 때
 
-### POST /api/products/tag-suggestions : 태그 추천받기 (R-827) · 됨
+### GET /api/products/form?kindId=번호 : 고른 종류에 더 묻는 것 (R-801) · 됨
+- 누가: 기업
+- 보내는 것: 종류의 번호. 목록에 없는 상품이면 보내지 않고, 그때는 어느 상품에나 묻는 것이 온다
+- 성공: 200 `{"name": "겉옷", "basis": "상품정보제공고시(의류)", "color": {"key": "color", "label": "색상", "type": "COLOR", "required": true, "options": [], "units": [], "none": null, "hint": null}, "sizes": ["XS", "S", "M"], "features": [{"key": "weight", "label": "무게", "type": "NUMBER", "required": false, "options": [], "units": ["g", "kg"], "none": null, "hint": null}], "notices": [{"key": "madeOn", "label": "제조연월", "type": "TEXT", "required": true, "options": [], "units": [], "none": null, "hint": "예: 2026년 9월"}]}`
+- `notices`는 법으로 알려야 하는 것이라 모두 적어야 올라가고, `features`는 비워도 된다. 화면은 온 순서대로 칸을 그린다
+- `type`은 `TEXT`(500자까지), `LONG_TEXT`(2,000자까지), `NUMBER`(숫자와 `units` 가운데 하나), `CHOICE`(`options` 가운데 하나)다
+- `color`가 있으면 색으로 나눠 팔 수 있는 종류이고, `required`면 색을 하나는 골라야 한다. `sizes`가 있으면 크기로 나눠 팔 수 있는 종류이고, 눌러 고를 크기가 들어 있다. 여기에 없는 크기도 적을 수 있어 빈 목록일 때도 있다. 나누지 않는 종류면 `null`이다
+- `none`이 있으면 적을 것이 없다고 고를 수 있다. 화면에는 그 말을 보이고, 고르면 `"해당 없음"`을 보낸다. `none`이 없는 것에 `"해당 없음"`을 보내면 400이다. 그래서 카시트는 KC 인증번호 없이 올라가지 않는다
+- 묻는 것은 `backend/src/main/resources/product/questions.yml`에 있다. 법이 바뀌거나 종류가 늘면 이 파일만 고친다
+- 실패: 401, 403 기업이 아닐 때
+
+### GET /api/products/popular-tags?kindId=번호 : 그 종류에 자주 쓰는 태그 (R-827) · 됨
+- 누가: 기업. 종류를 고르면 바로 부른다
+- 성공: 200 `["편한", "대형", "가죽"]`. 열 개까지이고, 권할 것이 없거나 없는 종류이면 빈 목록이다
+- 그 종류에 최근에 올라온 상품 2,000개에 단 태그를 세어, 쓰는 기업이 많은 것부터 온다. 같은 뜻의 말('차박', '캠핑')은 '캠핑용' 하나로 묶어 센다
+- 사전에 있는 태그만 온다. 한 기업이 지어낸 말은 기업 세 곳이 써서 사전에 오른 뒤에 나온다. 분야에 맞지 않는 태그('매운' 신발)와, 인증이나 기준을 맞춰야 쓸 수 있는 '유기농'과 '저칼로리'도 오지 않는다. 사전에서 이름을 끈 태그는 바로 빠진다
+- 열 개가 안 되면 `backend/src/main/resources/product/tags-by-kind.yml`에 종류마다 적어 둔 태그로 채운다
+- 실패: 400 `kindId`가 없거나 숫자가 아닐 때, 401, 403 기업이 아닐 때
+
+### POST /api/products/tag-suggestions : 적은 글에서 태그 찾기 (R-827) · 됨
 - 누가: 기업. 상품을 올리기 전에 부른다. 저장하는 것이 없어 몇 번 불러도 된다
 - 보내는 것: `{"name": "클래식 토트백", "material": "겉감 소가죽", "sizeGuide": null, "kindId": 1, "tags": ["검정"]}`. 지금까지 적은 것만 보내면 되고 모두 비워도 된다. 관리 방법은 상품의 성질이 아니라서 받지 않는다
-- 성공: 200 `{"tags": [{"tag": "가죽", "evidence": "겉감 소가죽"}, {"tag": "출근용", "evidence": null}], "kindInName": null}`. 세 개까지 오고, 권할 것이 없으면 빈 목록이다
-- `evidence`는 상품 글에서 근거가 된 부분이다. `null`이면 근거 없이 짐작한 것이라 화면이 '추천'이라고 구분해 보인다. 짐작은 '출근용', '여행용' 같은 쓰임새만 하고, '방수', '가죽' 같은 사실은 근거가 있을 때만 온다
-- 이미 `tags`에 단 것은 오지 않는다. 고른 종류의 분야에 맞지 않는 태그('저칼로리' 신발)도 오지 않는다
+- 성공: 200 `{"tags": [{"tag": "가죽", "evidence": "겉감 소가죽"}], "kindInName": null}`. 세 개까지 오고, 찾은 것이 없으면 빈 목록이다
+- `evidence`는 상품 글에서 근거가 된 부분이다. 아니라고 적은 것("방수 불가")은 오지 않고, '아이용', '강아지용', '고양이용'은 이름에 적혀 있을 때만 온다
+- 이미 `tags`에 단 것은 뜻이 같은 말로 달았어도 오지 않는다. 고른 종류의 분야에 맞지 않는 태그('저칼로리' 신발)도 오지 않는다
 - `kindInName`은 이름이 고른 종류와 다르게 읽힐 때 그 종류의 이름이다("롱 패딩"에 가방을 골랐으면 `"패딩"`). 잘못 읽을 수 있어서 화면은 알려 주기만 하고 막지 않는다
-- 짐작은 `backend/src/main/resources/product/uses-by-kind.yml`에 종류마다 적어 둔 것에서 온다. 글이나 `tags`에 쓰임새가 이미 있거나 아니라고 적었으면 짐작하지 않는다. 어디서 쓰는지만 말하는 태그('가정용', '업소용', '휴대용', '차량용')가 있으면 다른 곳만 빼고 더 짐작하고, '아이용', '강아지용', '고양이용'이 있으면 어른의 쓰임새('출근용', '하객룩')만 뺀다
 - 실패: 400 `VALIDATION_ERROR` 글이 너무 길 때, 태그가 11개 이상이거나 하나가 20자를 넘을 때. 401, 403 기업이 아닐 때
 
 ### POST /api/products : 상품 올리기 (R-801) · 됨
 - 누가: 기업
-- 보내는 것: `multipart/form-data`로 두 칸. `product`는 JSON `{"name": "패딩", "price": 90000, "stock": 5, "material": "오리털", "care": null, "sizeGuide": null}`, `image`는 1MB까지의 JPEG 사진이다. 화면은 고른 사진을 긴 쪽 1200px의 JPEG로 줄여 보낸다
-- `material`, `care`, `sizeGuide`는 비워도 된다
-- 찾을 때 쓰는 칸은 `"kindId": 1, "color": "검은색", "tags": ["얇은", "출근용"]`이다. 셋 다 비워도 되고, 그러면 이름으로만 찾아진다. 종류와 색은 위의 목록에 있어야 한다. 태그는 10개까지이고, 뜻이 같은 말은 한 가지로 바꿔 저장한다('미니'는 '소형')
+- 헤더: `Idempotency-Key: <UUID>`. 상품 올리기 화면을 열 때 하나 만들고, 그 화면에서는 몇 번을 다시 눌러도 같은 번호를 쓴다
+- 보내는 것: `multipart/form-data`. `product`는 JSON `{"name": "패딩", "price": 90000, "options": [{"color": "차콜", "size": "M", "stock": 5}], "description": "등판이 얇아요", "kindId": 1, "tags": ["얇은", "출근용"], "details": {"weight": {"value": 720, "unit": "g"}, "functionProof": "해당 없음"}}`, `images`는 이름이 같은 JPEG 사진 1~10장이다. 첫 장이 대표 사진이다. 한 장은 1MB까지이고, 화면은 고른 사진을 긴 쪽 1200px의 JPEG로 줄여 보낸다
+- `details`는 위의 `/form`이 물은 것의 답이고, 이름은 `key`다. `NUMBER`만 숫자와 단위를 묶어 보내고 나머지는 글이다. 살충제의 승인번호와 허가번호처럼 하나는 꼭 있어야 하는 둘을 모두 '해당 없음'으로 보내면 400(`VALIDATION_ERROR`)이다
+- `options`는 재고를 따로 두는 색과 크기의 조합이고 1~100개다. 나누지 않고 팔면 `color`와 `size`가 `null`인 하나를 보낸다. 색과 크기는 30자까지 적은 그대로 저장하고, 재고는 0~100,000개다. 0이면 품절로 올라간다
+- `description`과 `tags`는 비워도 된다. `kindId`가 없으면 이름과 태그로만 찾아진다. 태그는 10개까지이고, 띄어쓰기와 기호를 없애고 영문을 소문자로 바꾼 것 말고는 적은 그대로 저장한다('Goose Down'은 'goosedown'). '미니'라고 달아도 "소형 가방"으로 찾아진다
 - 성공: 201 `GET /api/products/mine`의 상품 하나와 같은 답
-- 실패: 400 `VALIDATION_ERROR` 이름, 사진, 가격, 재고가 없거나 잘못됐을 때, JPEG가 아니거나 너무 클 때. 401, 403 기업이 아닐 때, 503 `IMAGE_UNAVAILABLE` 사진을 저장하지 못했을 때
-- 두 번 눌렀을 때: 화면이 버튼을 잠근다. 서버는 막지 않아서 같은 요청이 두 번 오면 상품도 두 개 생긴다
+- 실패: 400 `VALIDATION_ERROR` 이름, 사진, 가격, 재고나 법으로 알려야 하는 것이 없거나 잘못됐을 때, 그 종류에 묻지 않은 것을 보냈을 때, 재고가 모두 0이거나, 같은 조합이 둘이거나, 색이나 크기가 있는 조합과 없는 조합이 섞였을 때, JPEG가 아니거나 너무 크거나 10장이 넘을 때. 401, 403 기업이 아닐 때, 409 `IDEMPOTENCY_KEY_REUSED` 이미 올라간 뒤에 같은 번호로 다른 내용을 보냈을 때, 503 `IMAGE_UNAVAILABLE` 사진을 저장하지 못했을 때
+- 두 번 눌렀을 때: 상품은 하나만 생기고 같은 답이 온다. 사진의 내용이나 순서, 색, 크기, 재고를 바꿔 보냈거나 그사이 팔려 재고가 줄었으면 409다. 실패한 것은 남지 않으므로 고쳐서 같은 번호로 다시 보내도 된다
 
 ### GET /api/products/images/{id} : 상품 사진 보기 (R-801) · 됨
 - 누가: 누구나. 상품의 `imageUrl`이 이 주소다
@@ -370,26 +499,35 @@
 
 ### GET /api/search?q=문장 : 문장으로 찾기 (R-101, R-103, R-104, R-106) · 됨
 - 누가: 누구나
-- 보내는 것: `q`에 찾는 문장. 100자까지
+- 보내는 것: `q`에 찾는 문장. 100자까지. 이어서 볼 때는 같은 문장에 `after`로 앞 답의 `next`를 그대로 보낸다
 - 성공: 200
 ```json
 {
-  "id": "<UUID>", "match": "EXACT",
+  "id": "<UUID>", "match": "EXACT", "ignored": null, "missing": null,
   "live": {
     "broadcastId": 1, "title": "겨울 방송", "hostNickname": "수아", "playbackUrl": "https://....m3u8",
     "product": {"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "soldOut": false,
-                "similar": false, "reason": "얇은 검은색 패딩이에요.", "broadcastId": 1}
+                "similar": false, "opposite": false, "reason": "얇은 검은색 패딩이에요.", "broadcastId": 1}
   },
   "products": [{"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "soldOut": false,
-                "similar": false, "reason": "얇은 검은색 패딩이에요.", "broadcastId": 1}]
+                "similar": false, "opposite": false, "reason": "얇은 검은색 패딩이에요.", "broadcastId": 1}],
+  "next": "0-0-0-1-0-2"
 }
 ```
 - `match`는 `EXACT`(맞는 것이 있음), `SIMILAR`(똑같은 것은 없어 비슷한 것), `NONE`(없음) 가운데 하나다. `SIMILAR`이면 화면이 비슷한 것이라고 먼저 알린다
-- `live`는 크게 틀 방송이다. 방송 중이고, 종류가 맞고, 품절이 아니고, 태그를 말했으면 그중 하나는 맞을 때만 온다. '딸기'처럼 종류의 일부를 찾으면 상품의 이름이나 태그에 그 말이 있어야 한다. "노트북 가방"의 노트북처럼 찾는 것 바로 앞에 붙은 다른 종류의 말도 그렇다. 아니면 `null`이다. 영상 없이 켠 방송이면 `playbackUrl`이 `null`이다
-- `products`는 20개까지다. `similar`가 `true`이면 찾는 것과 똑같지는 않은 상품이다. `match`가 `SIMILAR`이면 모두 `true`이고, `EXACT`여도 "노트북 가방"에 노트북용이 아닌 가방은 `true`로 뒤에 온다. 화면은 맞는 것과 나눠 보여 준다. 상품의 `broadcastId`는 그 상품을 파는 방송 중인 방송이고, 없으면 `null`이다
+- `live`는 크게 틀 방송이다. 방송 중이고, 종류가 맞고, 품절이 아니고, 태그를 말했으면 그중 하나는 맞고, 찾는 것과 반대가 아닐 때만 온다. '딸기'처럼 종류의 일부를 찾으면 상품의 이름이나 태그에 그 말이 있어야 한다. "노트북 가방"의 노트북처럼 찾는 것 바로 앞에 붙은 다른 종류의 말도 그렇다. 아니면 `null`이다. 영상 없이 켠 방송이면 `playbackUrl`이 `null`이다
+- `ignored`는 알아듣지 못해 빼고 찾은 말을 알리는 글이다. "생활 패딩"이면 "'생활'은 알아듣지 못해서 패딩으로 찾았어요."다. 종류 앞에서 꾸미는 말일 때만 빼고, 그 종류의 상품 이름에 있는 말이면 빼지 않고 찾는다. "가방끈"처럼 종류 뒤에 붙은 말, 빼 달라는 말, 그 종류에 없는 크기를 모르면 `match`가 `SIMILAR`이고 방송을 주지 않는다
+- `missing`은 찾는 것이 하나도 없어 같은 종류의 다른 것을 준다고 알리는 글이다. "롱코트는 지금 없어요. 다른 코트를 보여드릴게요." 그 종류의 상품이 하나도 없으면 이름에 그 말이 있는 다른 종류를 `SIMILAR`로 주고, 이때는 `null`이다
+- `products`는 한 번에 20개까지고, 더 있으면 `next`가 온다. `next`는 읽지 않고 그대로 돌려보낸다. 더 없으면 `null`이다. 이어서 볼 때는 `id`와 `live`가 `null`이고 기록도 남기지 않는다. `next`에는 처음에 어떻게 찾았는지도 들어 있어, 남은 상품이 사라져도 앞에서 본 것이 비슷한 상품으로 또 오지 않는다. 보는 사이에 새 상품이 올라와도 밀리지 않지만, 방송이 켜지거나 품절된 상품은 자리가 바뀌어 한 번 더 올 수 있다
+- 순서는 모두 맞고 재고가 있는 상품(방송 중인 것 먼저), 모두 맞지만 품절인 상품, 덜 맞는 상품이다. 같은 자리에서는 최근에 올린 것이 먼저다
+- 기업이 태그를 달지 않았어도 상품 정보에 그렇게 답했으면 맞는 것이다. '방수'에는 "생활 방수"라고 답한 패딩이 맞는다. 어떤 말이 어떤 답과 맞는지는 `backend/src/main/resources/search/answers-by-word.yml`에 있다
+- 크기는 옵션의 크기에서 찾는다. 색도 함께 말하면 그 색과 크기를 함께 가진 옵션이 있어야 맞는다. 그 옵션이 다 팔렸으면 다른 옵션이 남아 있어도 `soldOut`이 `true`다
+- 무게와 부피는 g와 ml로 바꿔 견준다. "500g 딸기"에는 0.5kg이라고 적은 딸기도 맞고, "1kg 이하 텐트"처럼 범위로도 찾는다. 상품 정보에 없으면 이름에 적힌 것을 본다
+- `opposite`는 비슷한 것 가운데 찾는 것과 반대인 상품이다. "롱패딩"에 숏패딩, "두꺼운 패딩"에 얇은 패딩이다. 늘 맨 뒤에 온다
+- `similar`가 `true`이면 찾는 것과 똑같지는 않은 상품이다. `match`가 `SIMILAR`이면 모두 `true`이고, `EXACT`여도 "노트북 가방"에 노트북용이 아닌 가방은 `true`로 뒤에 온다. 화면은 맞는 것과 나눠 보여 준다. 상품의 `broadcastId`는 그 상품을 파는 방송 중인 방송이고, 없으면 `null`이다
 - `reason`은 기업이 등록한 것 가운데 손님이 찾은 것만 적는다. 태그를 달지 않고 이름에만 적었으면 "이름에 '휴대용'이 있어요"라고 구분한다
-- 실패: 400 `VALIDATION_ERROR` 문장이 비었거나 100자가 넘을 때
-- AI 엔진이 꺼져 있거나 0.7초 안에 답하지 않으면 사전에 있는 말로만 찾는다. 오류가 나지 않는다
+- 실패: 400 `VALIDATION_ERROR` 문장이 비었거나 100자가 넘을 때, `after`가 받은 `next`의 모양이 아닐 때
+- AI 엔진이 꺼져 있거나 0.7초 안에 답하지 않으면 사전에 있는 말로만 찾는다. 오류가 나지 않는다. 다만 뜻이 비슷한 것으로 찾은 결과를 이어서 볼 때는 500 `INTERNAL_ERROR`다. 빈 목록을 주면 남은 상품이 없는 것처럼 보여서다. 화면은 다시 누르게 한다
 
 ### POST /api/search/{id}/choice : 찾은 결과에서 고른 방송 남기기 (R-001) · 됨
 - 누가: 누구나
@@ -453,15 +591,15 @@
   "orders": [
     {"id": 31, "orderedAt": "2026-12-27T11:05:02Z", "canceledAt": "2026-12-28T01:20:00Z",
      "totalAmount": 270000, "canceledAmount": 90000,
-     "items": [{"id": 77, "productId": 2, "name": "패딩", "imageUrl": "...", "unitPrice": 90000,
-                "quantity": 3, "canceledQuantity": 1,
+     "items": [{"id": 77, "productId": 2, "name": "패딩", "optionName": "아이보리 / M",
+                "imageUrl": "...", "unitPrice": 90000, "quantity": 3, "canceledQuantity": 1,
                 "broadcast": {"id": 1, "title": "겨울 방송", "hostNickname": "수아"}}]}
   ],
   "nextBefore": null
 }
 ```
 - 최근 주문부터 30개씩 온다. 더 없으면 `nextBefore`가 `null`이고, 산 것이 없으면 `orders`가 빈 목록이다
-- `name`과 `unitPrice`는 살 때의 것이라 상품이 바뀌어도 그대로다. `imageUrl`은 지금 상품의 사진이다
+- `name`, `optionName`, `unitPrice`는 살 때의 것이라 상품이 바뀌어도 그대로다. `optionName`은 산 색과 크기이고, 나누지 않고 파는 상품이거나 이 칸이 생기기 전의 주문이면 `null`이다. `imageUrl`은 지금 상품의 사진이다
 - 방송과 상관없이 산 상품은 `broadcast`가 `null`이다
 - 취소해도 `quantity`와 `totalAmount`는 산 그대로다. 취소한 만큼은 `canceledQuantity`와 `canceledAmount`에 따로 온다. 두 금액이 같으면 모두 취소한 주문이다
 - `canceledAt`은 마지막으로 취소한 때다. 취소한 것이 없으면 `null`이다
@@ -531,14 +669,14 @@
 
 ## 7. AI 엔진
 
-백엔드와 AI 엔진이 주고받는 것을 적는다. 봉투에 담지 않는다. 밖에서는 부를 수 없고 백엔드만 부른다. 주소는 `AI_ENGINE_URL`에 적고, 비우면 부르지 않는다.
+백엔드와 AI 엔진이 주고받는 것을 적는다. 봉투에 담지 않는다. 밖에서는 부를 수 없고 백엔드만 부른다.
 
 ### POST /embeddings : 말을 뜻을 비교할 숫자로 바꾸기 (R-101) · 됨
 - 보내는 것: `{"texts": ["누비이불"]}`. 말은 64개까지, 하나에 1~100자다
 - 성공: 200 `{"model": "bge-m3-int8", "vectors": [[0.01, -0.03]]}`. 말마다 숫자 1,024개가 온다. 두 줄을 곱해 더한 값이 유사도다. 1에 가까울수록 뜻이 비슷하다
-- `texts`가 비어 있으면 모델 이름만 준다. 백엔드가 1분마다 불러, 이름이 바뀌었으면 저장한 숫자를 다시 만든다
+- `texts`가 비어 있으면 모델 이름만 준다
 - 실패: 422 말이 너무 많거나 길 때, 503 모델 파일이 없거나 열지 못할 때
-- 기다리는 시간: 찾을 때는 0.7초, 사전을 채울 때는 20초
+- 지금은 부르는 곳이 없다. 찾을 때 AI를 부르지 않는다 (결정 [#296](adr.md#4-5-ai))
 
 ## 8. 적는 법
 

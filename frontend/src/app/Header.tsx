@@ -6,6 +6,7 @@ import { CartLink } from "../cart/CartLink";
 import { SearchBox } from "../search/SearchBox";
 import { ProductsIcon, StudioIcon, UserIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
+import { Wordmark } from "../ui/Wordmark";
 import { CategoryMenu } from "./CategoryMenu";
 import { UserMenu } from "./UserMenu";
 
@@ -38,7 +39,7 @@ function MenuLink({
       to={to}
       state={state}
       className={({ isActive }) =>
-        `inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2 text-body-15 hover:underline sm:px-3 ${FOCUS} ${isActive ? "font-bold" : "font-medium"} ${className}`
+        `inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-body-15 max-[360px]:px-1 max-[360px]:text-body-14 hover:bg-gray-100 ${FOCUS} ${isActive ? "font-extrabold underline underline-offset-4" : "font-semibold"} ${className}`
       }
     >
       {Icon && <Icon />}
@@ -56,23 +57,20 @@ export function Header({ browsing = false }: { browsing?: boolean }) {
 
   return (
     <header
-      // 휴대폰의 첫 화면에서는 이름 줄만 올라가고 찾는 칸은 위에 남는다.
-      className={`sticky z-20 border-b border-gray-200 bg-white dark:border-dark-line dark:bg-dark-bg ${isHome ? "-top-14 md:top-0" : "top-0"}`}
+      // 휴대폰의 첫 화면에서는 이름 줄만 올라가고 찾는 칸은 위에 남는다. 키보드로 이름 줄에 오면 다시 내려와 고른 것이 보인다.
+      className={`sticky z-20 border-b border-gray-200 bg-white ${isHome ? "-top-14 has-[:focus-visible:not(search_*)]:top-0 md:top-0" : "top-0"}`}
     >
       <div
         // 찾는 칸의 폭을 정하고 양옆을 똑같이 나눠, 로그인하거나 역할이 달라져도 칸이 가운데에서 움직이지 않는다.
-        className={`mx-auto flex min-h-14 max-w-300 flex-wrap items-center px-4 md:min-h-16 md:px-8 dark:max-w-none dark:md:px-4 ${browsing ? "gap-x-1 md:grid md:gap-x-3 md:grid-cols-[minmax(0,1fr)_19rem_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_28rem_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_37.5rem_minmax(0,1fr)]" : ""}`}
+        className={`mx-auto flex min-h-14 flex-wrap items-center px-4 md:min-h-16 ${browsing ? "max-w-300 md:px-8 gap-x-1 md:grid md:gap-x-3 md:grid-cols-[minmax(0,1fr)_19rem_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_28rem_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_37.5rem_minmax(0,1fr)]" : ""}`}
       >
-        <div className="mr-auto flex min-h-14 items-center gap-x-1">
+        <div className="mr-auto flex min-h-14 items-center gap-x-2 max-[360px]:gap-x-1">
           {browsing && <CategoryMenu className="-ml-2.5" />}
           <Link
             to="/"
-            className={`inline-flex min-h-11 items-center text-heading-24 font-extrabold text-brand-600 dark:text-dark-text ${FOCUS}`}
+            className={`inline-flex min-h-11 items-center rounded-lg ${FOCUS}`}
           >
-            <span>
-              SALGU
-              <span className="ml-0.75 inline-block size-2 rounded-full bg-apricot" />
-            </span>
+            <Wordmark />
           </Link>
         </div>
         {browsing && (
@@ -84,7 +82,7 @@ export function Header({ browsing = false }: { browsing?: boolean }) {
             }
           />
         )}
-        <div className="flex items-center justify-end">
+        <div className="flex items-center justify-end sm:gap-2">
           {browsing && isShopper && <CartLink />}
           {member &&
             MENU[member.role].map(([to, name, icon], _, { length }) => (

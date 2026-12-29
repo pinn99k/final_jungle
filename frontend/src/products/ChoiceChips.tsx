@@ -7,6 +7,25 @@ const FIRST = 10;
 
 type Choice = { name: string; to: string; isCurrent: boolean };
 
+/** 메뉴나 저장한 주소에서 들어와도 고른 항목이 보이게 한다. 화면 전체를 옮기면 보던 상품을 놓친다. */
+function revealChoice(link: HTMLAnchorElement | null) {
+  const row = link?.closest("ul");
+  if (!link || !row) return;
+  const reveal = () => {
+    if (row.scrollWidth <= row.clientWidth) return;
+    const bounds = row.getBoundingClientRect();
+    const choice = link.getBoundingClientRect();
+    if (choice.left < bounds.left + 4 || choice.right > bounds.right - 4) {
+      row.scrollLeft +=
+        choice.left - bounds.left - (bounds.width - choice.width) / 2;
+    }
+  };
+  reveal();
+  const resize = new ResizeObserver(reveal);
+  resize.observe(row);
+  return () => resize.disconnect();
+}
+
 /** 제목 아래의 둥근 버튼 한 줄. 카테고리나 그 안의 종류를 바꾼다. */
 export function ChoiceChips({
   label,
@@ -34,11 +53,12 @@ export function ChoiceChips({
           }
         >
           <Link
+            ref={isCurrent ? revealChoice : undefined}
             to={to}
             replace={inPlace}
             preventScrollReset={inPlace}
             aria-current={isCurrent ? "true" : undefined}
-            className={`flex min-h-11 items-center rounded-full border border-gray-300 px-4 text-body-14 whitespace-nowrap hover:bg-gray-100 aria-[current]:border-gray-900 aria-[current]:bg-gray-900 aria-[current]:font-bold aria-[current]:text-white ${FOCUS}`}
+            className={`flex min-h-11 items-center rounded-full bg-gray-100 px-4 text-body-14 font-semibold whitespace-nowrap hover:text-brand-600 hover:bg-brand-50 aria-[current]:bg-brand-600 aria-[current]:font-extrabold aria-[current]:text-white motion-safe:transition-colors ${FOCUS}`}
           >
             {name}
           </Link>

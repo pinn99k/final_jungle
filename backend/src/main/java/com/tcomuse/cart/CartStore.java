@@ -2,6 +2,7 @@ package com.tcomuse.cart;
 
 import com.tcomuse.cart.CartResponse.CartBroadcast;
 import com.tcomuse.cart.CartResponse.Item;
+import com.tcomuse.product.ProductOption;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
@@ -16,6 +17,7 @@ class CartStore {
             long optionId,
             long productId,
             String name,
+            String optionName,
             String imageUrl,
             int price,
             int stock,
@@ -39,8 +41,8 @@ class CartStore {
         return jdbc
                 .sql(
                         """
-                        SELECT c.option_id, p.id AS product_id, p.name, p.image_url, p.price, o.stock,
-                               c.quantity, b.id AS broadcast_id, b.title AS broadcast_title,
+                        SELECT c.option_id, p.id AS product_id, p.name, %s AS option_name,
+                               p.image_url, p.price, o.stock, c.quantity, b.id AS broadcast_id, b.title AS broadcast_title,
                                COALESCE(b.status = 'LIVE', false) AS on_air
                         FROM cart_items c
                         JOIN product_options o ON o.id = c.option_id
@@ -49,7 +51,8 @@ class CartStore {
                             AND (b.status = 'LIVE' OR b.ended_at >= :endedSince)
                         WHERE c.buyer_id = :buyerId
                         ORDER BY b.id DESC NULLS LAST, c.option_id DESC
-                        """)
+                        """
+                                .formatted(ProductOption.NAME))
                 .param("buyerId", buyerId)
                 .param("endedSince", Timestamp.from(endedSince))
                 .query(Row.class)
@@ -60,6 +63,7 @@ class CartStore {
                                 row.optionId(),
                                 row.productId(),
                                 row.name(),
+                                row.optionName(),
                                 row.imageUrl(),
                                 row.price(),
                                 row.stock(),

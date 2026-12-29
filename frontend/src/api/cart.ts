@@ -5,6 +5,8 @@ export type CartItem = {
   optionId: number;
   productId: number;
   name: string;
+  /** 고른 색과 크기. 나누지 않고 파는 상품이면 null. */
+  optionName: string | null;
   imageUrl: string;
   price: number;
   stock: number;

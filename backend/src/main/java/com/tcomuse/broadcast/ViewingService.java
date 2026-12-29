@@ -16,7 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class ViewingService {
-    private static final Duration GRACE = Duration.ofSeconds(10);
+    static final Duration GRACE = Duration.ofSeconds(10);
     private final BroadcastRepository broadcasts;
     private final BroadcastEventStore events;
     private final JdbcClient jdbc;

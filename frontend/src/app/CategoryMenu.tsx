@@ -3,10 +3,11 @@ import { useRef, useState } from "react";
 import { Link, useMatch } from "react-router";
 import { productKindsQuery } from "../api/queries";
 import { CATEGORIES, categoryPath } from "../products/categories";
-import { CloseIcon, MenuIcon } from "../ui/icons";
+import { fashionGroups } from "../products/fashionGroups";
+import { CloseIcon, MenuIcon, NextIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 
-const LINK = `flex min-h-11 items-center rounded-lg px-3 text-body-15 hover:bg-gray-100 ${FOCUS}`;
+const LINK = `flex min-h-11 items-center rounded-lg hover:bg-brand-50 motion-safe:transition-colors ${FOCUS}`;
 
 /** 상단 바의 카테고리 버튼. 누르면 왼쪽에서 판이 열리고, 분야를 고르면 옆에 그 종류가 보인다. */
 export function CategoryMenu({ className }: { className: string }) {
@@ -15,6 +16,11 @@ export function CategoryMenu({ className }: { className: string }) {
   const [chosen, setChosen] = useState(CATEGORIES[0][0]);
   const { data: kinds } = useQuery(productKindsQuery);
   const inside = kinds?.filter(({ category }) => category === chosen);
+
+  const groups =
+    chosen === "패션"
+      ? fashionGroups(inside ?? [])
+      : [{ title: "", items: inside ?? [] }];
 
   const open = () => {
     // 보고 있는 카테고리에서 이어서 고르게 한다.
@@ -65,44 +71,63 @@ export function CategoryMenu({ className }: { className: string }) {
                     type="button"
                     aria-pressed={name === chosen}
                     onClick={() => setChosen(name)}
-                    className={`flex min-h-12 w-full items-center gap-2 px-3 text-left text-body-14 hover:bg-gray-100 focus-visible:-outline-offset-2! aria-pressed:bg-white aria-pressed:font-bold aria-pressed:text-brand-600 md:gap-3 md:px-6 md:text-body-15 ${FOCUS}`}
+                    className={`flex min-h-12 w-full items-center gap-2 px-3 text-left text-body-14 hover:bg-brand-50 focus-visible:-outline-offset-2! aria-pressed:bg-white aria-pressed:font-bold aria-pressed:text-brand-600 md:gap-3 md:px-6 md:text-body-15 ${FOCUS}`}
                   >
-                    <img
-                      src={picture}
-                      alt=""
-                      className="size-8 mix-blend-multiply md:size-9"
-                    />
+                    <img src={picture} alt="" className="size-8 md:size-9" />
                     {name}
                   </button>
                 </li>
               ))}
             </ul>
-            <div className="min-w-0 flex-1 overflow-y-auto p-2 md:p-4">
+            <div
+              key={chosen}
+              className="@container min-w-0 flex-1 overflow-y-auto p-2 md:p-4"
+            >
               <Link
                 to={categoryPath(chosen)}
                 onClick={close}
-                className={`${LINK} font-bold`}
+                className={`${LINK} justify-between px-1 text-body-15 font-bold md:px-2`}
               >
                 {chosen} 전체
+                <NextIcon className="size-4" />
               </Link>
               {inside?.length === 0 && (
                 <p className="px-3 py-2 text-body-14 text-gray-500">
                   아직 올라온 상품이 없어요.
                 </p>
               )}
-              <ul className="grid md:grid-cols-2">
-                {inside?.map(({ id, name }) => (
-                  <li key={id}>
-                    <Link
-                      to={categoryPath(chosen, id)}
-                      onClick={close}
-                      className={LINK}
-                    >
-                      {name}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+              {groups.map(({ title, items }) => (
+                <div key={title} className={title ? "mt-4" : undefined}>
+                  {title && (
+                    <h3 className="mb-1 px-1 text-body-15 font-bold text-brand-600 md:px-2">
+                      {title}
+                    </h3>
+                  )}
+                  <ul
+                    className={
+                      title
+                        ? "grid @min-[9rem]:grid-cols-2 @min-[17rem]:grid-cols-3"
+                        : "grid md:grid-cols-2"
+                    }
+                  >
+                    {items.map(({ id, name }) => (
+                      <li key={id}>
+                        <Link
+                          to={categoryPath(chosen, id)}
+                          onClick={close}
+                          className={
+                            title
+                              ? `${LINK} px-1 text-body-14 md:px-2 md:text-body-15`
+                              : `${LINK} px-3 text-body-15`
+                          }
+                        >
+                          {name}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </div>
           </div>
         </div>

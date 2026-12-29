@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { fetchScene, type Broadcast, type Scene } from "../api/broadcasts";
-import { broadcastQuery } from "../api/queries";
+import { broadcastQuery, liveBroadcastsQuery } from "../api/queries";
 import { ChatArea } from "../broadcast/ChatArea";
 import { CurrentProductBar } from "../broadcast/CurrentProductBar";
 import { LikeButton } from "../broadcast/LikeButton";
+import { MoreProducts } from "../broadcast/MoreProducts";
+import { ProductSheet } from "../broadcast/ProductSheet";
 import { ProductArea } from "../broadcast/ProductArea";
 import { Tabs } from "../broadcast/Tabs";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
@@ -16,6 +18,39 @@ import { useReadAgain } from "../live/useReadAgain";
 import { OrderSheet } from "../order/OrderSheet";
 import { useOrder } from "../order/useOrder";
 import { Missing, Notice } from "../ui/parts";
+
+const SCREEN =
+  "broadcast-viewer grid h-full [--rail:min(44%,22rem)] lg:[--rail:360px] xl:[--rail:384px] lg:gap-4 lg:p-4";
+const STAGE =
+  "@container/stage grid min-h-0 min-w-0 auto-rows-max grid-cols-1 content-start overflow-y-auto lg:gap-3";
+const PANEL =
+  "viewer-panel min-w-0 overflow-hidden border-gray-200 bg-white pb-[env(safe-area-inset-bottom)] lg:rounded-xl lg:border";
+
+type ViewerTab = "chat" | "products";
+
+function Loading() {
+  return (
+    <div className={SCREEN} role="status">
+      <div className={STAGE}>
+        <div className="flex aspect-video max-h-(--viewer-height) w-full items-center justify-center gap-3 bg-brand-50 text-body-15 font-semibold text-brand-600 lg:rounded-xl">
+          <span className="size-5 rounded-full border-2 border-brand-400 border-t-brand-600 motion-safe:animate-spin" />
+          방송을 불러오고 있어요
+        </div>
+        <div className="flex h-20 items-center gap-3 px-4" aria-hidden>
+          <div className="size-14 rounded-lg bg-gray-100" />
+          <div className="grid flex-1 gap-2">
+            <div className="h-4 w-1/2 max-w-72 rounded bg-gray-100" />
+            <div className="h-4 w-1/3 max-w-32 rounded bg-gray-100" />
+          </div>
+        </div>
+        <div className="h-14 lg:h-16" />
+      </div>
+      <div className={PANEL} aria-hidden>
+        <div className="h-12 border-b border-gray-200 bg-gray-50" />
+      </div>
+    </div>
+  );
+}
 
 /** 읽은 뒤에 온 소식을 읽은 것 위에 덮는다. 소식보다 늦게 읽었으면 읽은 것이 맞다. */
 function latest(
@@ -43,6 +78,12 @@ export function BroadcastPage({ id }: { id: number }) {
   const { data, error, refetch } = useQuery(query);
   useReadAgain(live, query.queryKey);
   const loaded = useStocks(data, live);
+  // 상세에는 판매자만 온다. 목록을 거쳤다면 그때 받은 진행자도 함께 보인다.
+  const { data: host } = useQuery({
+    ...liveBroadcastsQuery,
+    enabled: false,
+    select: (rows) => rows.find((row) => row.id === id)?.hostNickname,
+  });
 
   // 기다리던 모두가 한꺼번에 다시 읽지 않게 소식에 담긴 것만 바꾼다.
   const [started, setStarted] =
@@ -53,9 +94,12 @@ export function BroadcastPage({ id }: { id: number }) {
   useNews(live, "BROADCAST_ENDED", setEnded);
   const { current, introduced } = useCurrentProduct(loaded, live);
   const notice = useNotice(loaded, live);
+  // 방송에서 다른 상품을 소개해도 손님이 열어 둔 상품은 바꾸지 않는다.
+  const [inspectedId, inspect] = useState<number>();
   const [scene, setScene] = useState<Scene>();
-  // 고르기 전에는 방송 상태에 맞는 칸을 보여 준다. 끝나면 이 방송의 상품이 먼저다.
-  const [chosenTab, setChosenTab] = useState<"chat" | "products">();
+  // 채팅을 보고 있어도 끝나는 순간에는 상품을 먼저 연다. 그 뒤에는 다시 고를 수 있다.
+  const activeTab = useState<ViewerTab>("chat");
+  const endedTab = useState<ViewerTab>("products");
   // 장면을 여는 요청이 늦게 돌아와도 마지막에 누른 버튼이 우선한다.
   const sceneRequest = useRef(0);
   const openScene = async (productId: number) => {
@@ -75,73 +119,106 @@ export function BroadcastPage({ id }: { id: number }) {
   const order = useOrder(id, loaded?.products, error !== null);
 
   if (!broadcast) {
-    if (error?.code === "NOT_FOUND") {
-      return <Missing>없는 방송이에요.</Missing>;
-    }
-    if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
-    return <Notice>불러오는 중</Notice>;
+    if (!error) return <Loading />;
+    return (
+      <div className="grid min-h-full place-items-center">
+        {error.code === "NOT_FOUND" ? (
+          <Missing>없는 방송이에요.</Missing>
+        ) : (
+          <Notice onRetry={refetch}>{error.message}</Notice>
+        )}
+      </div>
+    );
   }
   const isLive = broadcast.status === "LIVE";
+  // 실시간으로 소개가 바뀌면 영상 자리에 놓는 사진도 구매 줄과 함께 바뀐다.
+  const activeProduct =
+    isLive && current?.endedMs === null
+      ? broadcast.products.find(({ id }) => id === current.productId)
+      : undefined;
   // 보는 중에 끝나면 고르던 사람이 마저 산다(R-504). 언제까지 받을지는 서버가 정한다.
   const canBuy = isLive || ended !== undefined;
-  const tab = chosenTab ?? (broadcast.status === "ENDED" ? "products" : "chat");
+  const cover = isLive && !broadcast.playbackUrl && !scene;
+  const presenter = host !== broadcast.companyNickname ? host : undefined;
+  const showOthers =
+    cover && broadcast.products.length > (activeProduct ? 1 : 0);
+  const inspected = broadcast.products.find(({ id }) => id === inspectedId);
+  const [tab, setChosenTab] =
+    broadcast.status === "ENDED" ? endedTab : activeTab;
+  const list = () => {
+    inspect(undefined);
+    setChosenTab("products");
+  };
   return (
-    <div className="flex h-full flex-col lg:grid lg:grid-cols-[1fr_360px] lg:gap-4 lg:p-4">
-      <div className="shrink-0 lg:-mb-4 lg:grid lg:min-h-0 lg:auto-rows-max lg:grid-cols-1 lg:content-start lg:gap-3 lg:overflow-y-auto lg:pb-4">
-        {/* 낮은 노트북이나 눕힌 휴대폰에서 영상이 화면을 다 차지해 상품이 밀려나지 않게, 남는 높이만큼만 넓힌다. */}
-        <div className="overflow-hidden bg-black lg:rounded-xl">
-          <div className="mx-auto max-w-[calc((100dvh-4.25rem)*16/9)] lg:max-w-[calc((100dvh-16rem)*16/9)]">
-            <VideoArea
-              broadcast={broadcast}
-              // 끝난 방송에서는 끝났다는 안내가 먼저다.
-              scene={isLive ? scene : undefined}
-              onBackToLive={backToLive}
-              onSceneEnd={(finished) =>
-                setScene((current) =>
-                  current === finished ? undefined : current,
-                )
-              }
-            />
-          </div>
+    <div className={SCREEN}>
+      <div className={STAGE}>
+        <div className="overflow-hidden bg-brand-50 lg:rounded-xl">
+          <VideoArea
+            broadcast={broadcast}
+            presenter={showOthers ? presenter : undefined}
+            reconnecting={
+              live.connection === "lost" && broadcast.status !== "ENDED"
+            }
+            product={activeProduct}
+            onInspect={inspect}
+            // 끝난 방송에서는 끝났다는 안내가 먼저다.
+            scene={isLive ? scene : undefined}
+            onBackToLive={backToLive}
+            onSceneEnd={(finished) =>
+              setScene((current) =>
+                current === finished ? undefined : current,
+              )
+            }
+          />
         </div>
         <CurrentProductBar
+          seller={broadcast.companyNickname}
           status={broadcast.status}
-          // 설명을 끝냈으면 지금 소개하는 상품이 아니다.
-          product={
-            isLive && current?.endedMs === null
-              ? broadcast.products.find(({ id }) => id === current.productId)
-              : undefined
-          }
+          hasProducts={broadcast.products.length > 0}
+          product={activeProduct}
           order={order}
-          onOpen={() => setChosenTab("products")}
+          onOpen={() => activeProduct && inspect(activeProduct.id)}
         />
-        <div className="px-4 py-2 lg:px-1 lg:py-0">
-          <div className="flex min-h-11 flex-wrap items-center gap-x-3">
-            <div className="min-w-0 flex-1">
-              <h1 className="truncate text-title-16 font-bold lg:text-heading-24 lg:whitespace-normal lg:wrap-anywhere">
+        <div className="flex min-h-14 flex-wrap items-center gap-x-2 px-3 min-[400px]:px-4 lg:min-h-16 lg:gap-x-3 lg:px-1">
+          <div className="min-w-0 flex-1">
+            {!cover && (
+              <h1
+                className="truncate text-title-16 font-extrabold lg:text-heading-24"
+                title={broadcast.title}
+              >
                 {broadcast.title}
               </h1>
-              {/* 끊겼다는 말도 같은 줄에 적어 아래의 채팅이 밀리지 않게 한다. */}
-              {live.connection === "lost" ? (
-                <p
-                  role="status"
-                  className="truncate text-caption-13 text-dark-warning"
-                >
-                  다시 연결하는 중이에요
-                </p>
-              ) : (
-                <p className="truncate text-caption-13 text-dark-muted">
+            )}
+            {showOthers ? (
+              <MoreProducts
+                seller={broadcast.companyNickname}
+                products={broadcast.products}
+                currentId={activeProduct?.id}
+                onInspect={inspect}
+                onList={list}
+              />
+            ) : (
+              <p className="flex min-w-0 items-center gap-2 text-caption-13 font-medium text-gray-500 lg:text-body-14">
+                <span className="truncate" title={broadcast.companyNickname}>
                   {broadcast.companyNickname}
-                </p>
-              )}
-            </div>
-            {broadcast.status !== "SCHEDULED" && (
-              <LikeButton broadcastId={id} open={isLive} live={live} />
+                </span>
+                {presenter && (
+                  <span
+                    className="max-w-[55%] shrink-0 truncate border-l border-gray-300 pl-2"
+                    title={presenter}
+                  >
+                    진행 {presenter}
+                  </span>
+                )}
+              </p>
             )}
           </div>
+          {broadcast.status !== "SCHEDULED" && (
+            <LikeButton broadcastId={id} open={isLive} live={live} />
+          )}
         </div>
       </div>
-      <div className="min-h-64 flex-1 pb-[env(safe-area-inset-bottom)] lg:min-h-0 lg:overflow-hidden lg:rounded-xl lg:border lg:border-dark-line">
+      <div className={PANEL}>
         <Tabs
           selected={tab}
           onSelect={setChosenTab}
@@ -155,11 +232,13 @@ export function BroadcastPage({ id }: { id: number }) {
             },
             {
               name: "products",
-              label: `상품 ${broadcast.products.length}`,
+              label: "상품",
+              count: broadcast.products.length,
               children: (
                 <ProductArea
                   broadcast={broadcast}
                   current={current}
+                  onInspect={inspect}
                   introduced={introduced}
                   scene={scene}
                   onOpenScene={openScene}
@@ -171,10 +250,23 @@ export function BroadcastPage({ id }: { id: number }) {
           ]}
         />
       </div>
+      {inspected && !order.sheet && (
+        <ProductSheet
+          key={inspected.id}
+          product={inspected}
+          seller={broadcast.companyNickname}
+          order={order}
+          canBuy={canBuy}
+          count={broadcast.products.length}
+          onList={list}
+          onClose={() => inspect(undefined)}
+        />
+      )}
       {order.sheet && (
         <OrderSheet
           {...order.sheet}
           seller={broadcast.companyNickname}
+          onChoose={order.choose}
           onConfirm={order.confirm}
           onLeave={order.keep}
           onReload={order.reload}

@@ -29,6 +29,7 @@ class BroadcastReportTest {
     @LocalServerPort private int port;
     @Autowired private Fixtures fixtures;
     @Autowired private BroadcastEventStore events;
+    @Autowired private BroadcastClickBuffer clicks;
     @Autowired private BroadcastRepository broadcasts;
     @Autowired private JdbcClient jdbc;
 
@@ -79,6 +80,8 @@ class BroadcastReportTest {
                         "averageWatchMs",
                         "durationMs",
                         "chatCount",
+                        "productClicks",
+                        "sceneViews",
                         "products",
                         "orderCount",
                         "salesAmount",
@@ -188,6 +191,10 @@ class BroadcastReportTest {
         assertThat(data.path("products")).hasSize(2);
         assertThat(data.at("/products/0/introducedMs").asLong()).isEqualTo(19000);
         assertThat(data.at("/products/1/introducedMs").isNull()).isTrue();
+        assertThat(data.at("/products/0/newVisitorCount").asInt()).isOne();
+        assertThat(data.at("/products/1/newVisitorCount").isNull()).isTrue();
+        assertThat(data.at("/products/0/buyerCount").asInt()).isOne();
+        assertThat(data.at("/products/1/buyerCount").asInt()).isOne();
         assertThat(data.at("/products/0/orderCount").asInt()).isOne();
         assertThat(data.at("/products/1/orderCount").asInt()).isOne();
         assertThat(data.at("/products/0/salesAmount").asLong()).isEqualTo(1000);
@@ -277,7 +284,7 @@ class BroadcastReportTest {
                                 Map.of("orderItemId", items.at("/0/id").asLong(), "quantity", 1),
                                 Map.of("orderItemId", items.at("/1/id").asLong(), "quantity", 1)));
         assertThat(
-                        buyer.post("/api/orders/" + partly + "/cancel", UUID.randomUUID(), canceled)
+                        buyer.post(UUID.randomUUID(), "/api/orders/" + partly + "/cancel", canceled)
                                 .status())
                 .isEqualTo(200);
         assertThat(buyer.cancelAll(wholly).status()).isEqualTo(200);
@@ -288,8 +295,10 @@ class BroadcastReportTest {
                         .data();
         assertThat(data.path("orderCount").asLong()).isOne();
         assertThat(data.path("salesAmount").asLong()).isEqualTo(2000);
+        assertThat(data.at("/products/0/buyerCount").asLong()).isOne();
         assertThat(data.at("/products/0/orderCount").asLong()).isOne();
         assertThat(data.at("/products/0/salesAmount").asLong()).isEqualTo(2000);
+        assertThat(data.at("/products/1/buyerCount").asLong(-1)).isZero();
         assertThat(data.at("/products/1/orderCount").asLong()).isZero();
         assertThat(data.at("/products/1/salesAmount").asLong()).isZero();
         assertThat(data.path("timeline"))
@@ -348,7 +357,204 @@ class BroadcastReportTest {
         assertThat(data.path("chatCount").asInt()).isOne();
         assertThat(data.at("/products/0/introducedMs").asLong()).isEqualTo(5000);
         assertThat(data.at("/products/1/introducedMs").asLong()).isEqualTo(3000);
+        assertThat(data.at("/products/0/newVisitorCount").isNull()).isTrue();
+        assertThat(data.at("/products/0/buyerCount").asInt(-1)).isZero();
         assertThat(data.at("/products/0/orderCount").asInt()).isZero();
+    }
+
+    @Test
+    @DisplayName("T-127-1 첫 입장은 소개 시작을 포함하고 끝을 제외해 반복 소개까지 합친다")
+    void countsFirstEntriesDuringIntroductions() {
+        var a = fixtures.product(companyId, 1000, 1);
+        var b = fixtures.product(companyId, 2000, 1);
+        var c = fixtures.product(companyId, 3000, 1);
+        Instant start = Instant.ofEpochMilli(System.currentTimeMillis() - 60_000);
+        Broadcast live = fixtures.liveBroadcast(start, a, b, c);
+        events.productChanged(live, a.id(), start.plusSeconds(1));
+        events.productCleared(live, start.plusSeconds(3));
+        events.productChanged(live, b.id(), start.plusSeconds(4));
+        events.productChanged(live, a.id(), start.plusSeconds(6));
+        events.productChanged(live, c.id(), start.plusSeconds(8));
+
+        UUID visitor = UUID.randomUUID();
+        events.entered(live, UUID.randomUUID(), null, start);
+        events.entered(live, visitor, null, start.plusSeconds(1));
+        events.entered(live, UUID.randomUUID(), null, start.plusSeconds(3));
+        events.entered(live, UUID.randomUUID(), null, start.plusSeconds(4));
+        events.entered(live, UUID.randomUUID(), null, start.plusSeconds(6));
+        events.entered(live, visitor, null, start.plusSeconds(9));
+        events.entered(live, UUID.randomUUID(), null, start.plusSeconds(10));
+        events.entered(
+                fixtures.liveBroadcast(start), UUID.randomUUID(), null, start.plusSeconds(2));
+        live.end(EndReason.HOST, start.plusSeconds(10));
+        broadcasts.save(live);
+
+        JsonNode data =
+                Browser.as(port, companyId)
+                        .get("/api/broadcasts/" + live.getId() + "/report")
+                        .data();
+        assertThat(data.at("/products/0/introducedMs").asLong()).isEqualTo(4000);
+        assertThat(data.at("/products/0/newVisitorCount").asInt()).isEqualTo(2);
+        assertThat(data.at("/products/1/newVisitorCount").asInt()).isOne();
+        assertThat(data.at("/products/2/newVisitorCount").asInt(-1)).isZero();
+        assertThat(data.path("visitorCount").asInt()).isEqualTo(6);
+        assertThat(data.toString()).doesNotContain(visitor.toString());
+    }
+
+    @Test
+    @DisplayName("T-127-1 같은 상품의 주문이 여러 건이어도 방송별로 구매 계정을 한 번만 센다")
+    void countsDistinctBuyersPerProduct() {
+        var product = fixtures.product(companyId, 1000, 10);
+        Instant start = Instant.now().minusSeconds(60);
+        Broadcast live = fixtures.liveBroadcast(start, product);
+        Broadcast other = fixtures.liveBroadcast(start, product);
+        Browser first = Browser.as(port, fixtures.member(Role.BUYER));
+        Browser second = Browser.as(port, fixtures.member(Role.BUYER));
+        Browser third = Browser.as(port, fixtures.member(Role.BUYER));
+        for (Browser buyer : List.of(first, first, second, third)) {
+            Broadcast shown = buyer == third ? other : live;
+            var body = Map.of("items", List.of(bought(shown, product, 2, 1000)));
+            assertThat(buyer.order(UUID.randomUUID(), body).status()).isEqualTo(201);
+        }
+        live.end(EndReason.HOST, Instant.now());
+        broadcasts.save(live);
+
+        JsonNode data =
+                Browser.as(port, companyId)
+                        .get("/api/broadcasts/" + live.getId() + "/report")
+                        .data();
+        assertThat(data.at("/products/0/buyerCount").asInt()).isEqualTo(2);
+        assertThat(data.at("/products/0/orderCount").asInt()).isEqualTo(3);
+        assertThat(data.at("/products/0/salesAmount").asLong()).isEqualTo(6000);
+        assertThat(data.toString()).doesNotContain("buyerId", "visitorId");
+    }
+
+    @Test
+    @DisplayName("T-298-1 여러 상품에 걸친 누름과 지난 장면 재생을 방송 전체와 상품별로 따로 센다")
+    void countsReactionsWithoutMultiplyingOrders() {
+        var knit = fixtures.product(companyId, 1000, 5);
+        var coat = fixtures.product(companyId, 2000, 5);
+        var pants = fixtures.product(companyId, 3000, 5);
+        Instant start = Instant.now().minusSeconds(60);
+        Broadcast live = fixtures.liveBroadcast(start, knit, coat, pants);
+        Broadcast other = fixtures.liveBroadcast(start, knit);
+        events.productChanged(live, knit.id(), start);
+        events.productChanged(live, coat.id(), start.plusSeconds(10));
+        Browser viewer = Browser.visit(port);
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+        var click =
+                Map.of(
+                        "clickId",
+                        UUID.randomUUID(),
+                        "visitorId",
+                        a,
+                        "type",
+                        "PRODUCT_CLICKED",
+                        "productId",
+                        knit.id());
+        String path = "/api/broadcasts/" + live.getId();
+        assertThat(viewer.post(path + "/clicks", click).status()).isEqualTo(200);
+        assertThat(viewer.post(path + "/clicks", click).status()).isEqualTo(200);
+        react(viewer, live, a, "PRODUCT_CLICKED", knit.id());
+        react(viewer, live, a, "PRODUCT_CLICKED", coat.id());
+        react(viewer, live, b, "PRODUCT_CLICKED", knit.id());
+        react(viewer, live, a, "SCENE_VIEWED", knit.id());
+        react(viewer, live, a, "SCENE_VIEWED", knit.id());
+        react(viewer, other, b, "SCENE_VIEWED", knit.id());
+        clicks.save();
+
+        var items = List.of(bought(live, knit, 2, 1000));
+        var buyer = Browser.as(port, fixtures.member(Role.BUYER));
+        assertThat(buyer.order(UUID.randomUUID(), Map.of("items", items)).status()).isEqualTo(201);
+        live.end(EndReason.HOST, Instant.now());
+        broadcasts.save(live);
+        JsonNode data = Browser.as(port, companyId).get(path + "/report").data();
+        assertThat(data.at("/productClicks/visitorCount").asInt()).isEqualTo(2);
+        assertThat(data.at("/productClicks/totalCount").asInt()).isEqualTo(4);
+        assertThat(data.at("/sceneViews/visitorCount").asInt()).isOne();
+        assertThat(data.at("/sceneViews/totalCount").asInt()).isEqualTo(2);
+        assertThat(data.at("/products/0/clickerCount").asInt()).isEqualTo(2);
+        assertThat(data.at("/products/1/clickerCount").asInt()).isOne();
+        assertThat(data.at("/products/2/clickerCount").asInt(-1)).isZero();
+        assertThat(data.at("/products/0/sceneViewerCount").asInt()).isOne();
+        assertThat(data.at("/products/1/sceneViewerCount").asInt(-1)).isZero();
+        assertThat(data.at("/products/2/sceneViewerCount").asInt(-1)).isZero();
+        assertThat(data.at("/products/0/buyerCount").asInt()).isOne();
+        assertThat(data.at("/products/0/orderCount").asInt()).isOne();
+        assertThat(data.at("/products/0/salesAmount").asLong()).isEqualTo(2000);
+        assertThat(data.path("salesAmount").asLong()).isEqualTo(2000);
+        assertThat(data.toString())
+                .doesNotContain(
+                        "PRODUCT_CLICKED",
+                        "SCENE_VIEWED",
+                        "visitorId",
+                        "clickId",
+                        a.toString(),
+                        b.toString(),
+                        click.get("clickId").toString());
+
+        other.end(EndReason.HOST, Instant.now());
+        broadcasts.save(other);
+        JsonNode scenesOnly =
+                Browser.as(port, companyId)
+                        .get("/api/broadcasts/" + other.getId() + "/report")
+                        .data();
+        assertThat(scenesOnly.path("productClicks").isNull()).isTrue();
+        assertThat(scenesOnly.at("/products/0/clickerCount").isNull()).isTrue();
+        assertThat(scenesOnly.at("/sceneViews/visitorCount").asInt()).isOne();
+        assertThat(scenesOnly.at("/products/0/sceneViewerCount").asInt()).isOne();
+    }
+
+    @Test
+    @DisplayName("T-298-2 기록이 전혀 없으면 비우고 종료 뒤 받은 누름과 장면 보기를 독립적으로 반영한다")
+    void separatesMissingReactionsFromZeroPerType() {
+        var first = fixtures.product(companyId, 1000, 1);
+        var second = fixtures.product(companyId, 2000, 1);
+        var live = fixtures.liveBroadcast(Instant.now().minusSeconds(30), first, second);
+        live.end(EndReason.HOST, Instant.now().minusSeconds(5));
+        broadcasts.save(live);
+        var company = Browser.as(port, companyId);
+        var viewer = Browser.visit(port);
+        String path = "/api/broadcasts/" + live.getId() + "/report";
+        JsonNode empty = company.get(path).data();
+        assertThat(empty.path("productClicks").isNull()).isTrue();
+        assertThat(empty.path("sceneViews").isNull()).isTrue();
+        assertThat(empty.at("/products/0/clickerCount").isNull()).isTrue();
+        assertThat(empty.at("/products/0/sceneViewerCount").isNull()).isTrue();
+
+        UUID visitor = UUID.randomUUID();
+        react(viewer, live, visitor, "PRODUCT_CLICKED", second.id());
+        clicks.save();
+        JsonNode clicked = company.get(path).data();
+        assertThat(clicked.at("/productClicks/totalCount").asInt()).isOne();
+        assertThat(clicked.at("/products/0/clickerCount").asInt(-1)).isZero();
+        assertThat(clicked.at("/products/1/clickerCount").asInt()).isOne();
+        assertThat(clicked.path("sceneViews").isNull()).isTrue();
+        assertThat(clicked.at("/products/1/sceneViewerCount").isNull()).isTrue();
+
+        react(viewer, live, visitor, "SCENE_VIEWED", first.id());
+        clicks.save();
+        JsonNode both = company.get(path).data();
+        assertThat(both.path("productClicks")).isEqualTo(clicked.path("productClicks"));
+        assertThat(both.at("/sceneViews/totalCount").asInt()).isOne();
+        assertThat(both.at("/products/0/sceneViewerCount").asInt()).isOne();
+        assertThat(both.at("/products/1/sceneViewerCount").asInt(-1)).isZero();
+        assertThat(both.path("timeline")).isEqualTo(empty.path("timeline"));
+    }
+
+    private void react(Browser viewer, Broadcast live, UUID visitor, String type, long product) {
+        var body =
+                Map.of(
+                        "clickId",
+                        UUID.randomUUID(),
+                        "visitorId",
+                        visitor,
+                        "type",
+                        type,
+                        "productId",
+                        product);
+        assertThat(viewer.post("/api/broadcasts/" + live.getId() + "/clicks", body).status())
+                .isEqualTo(200);
     }
 
     @Test

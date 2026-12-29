@@ -33,7 +33,7 @@ export function Bar({ children, action, takeFocus = false }: Props) {
         event.preventDefault();
         event.stopPropagation();
       }}
-      className="sticky bottom-4 z-10 mt-6 flex min-h-14 items-center justify-between gap-4 rounded-xl bg-gray-900 px-4 py-1 text-body-15 text-white shadow-float outline-none dark:bg-dark-line"
+      className="sticky bottom-4 z-10 mt-6 flex min-h-14 items-center justify-between gap-4 rounded-xl bg-gray-900 px-4 py-1 text-body-15 text-white shadow-float outline-none"
     >
       <p className="min-w-0 break-keep wrap-anywhere">{children}</p>
       {action}

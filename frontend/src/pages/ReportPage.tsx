@@ -2,11 +2,16 @@ import { useState } from "react";
 import { useMember } from "../auth/member";
 import { ViewerTrend } from "./ViewerTrend";
 import { useQuery } from "@tanstack/react-query";
-import type { BroadcastReport, EndReason } from "../api/broadcasts";
+import type {
+  BroadcastReport,
+  EndReason,
+  ReportReaction,
+} from "../api/broadcasts";
 import { broadcastQuery, broadcastReportQuery } from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { comma, elapsed, koreanTime, won } from "../ui/format";
-import { LinkButton, Missing, Notice } from "../ui/parts";
+import { StatusBadge } from "../ui/Badges";
+import { Button, LinkButton, Missing, Notice, PageTitle } from "../ui/parts";
 
 const END_REASON: Record<EndReason, string> = {
   HOST: "쇼호스트 종료",
@@ -15,21 +20,19 @@ const END_REASON: Record<EndReason, string> = {
   TIME_LIMIT: "최대 방송 시간 초과",
 };
 
-const MISSING_METRICS = ["상품 누름", "장면 보기", "AI 답변", "위험 발언"];
-
-const panel = "rounded-xl border border-gray-200 bg-white p-4 shadow-xs sm:p-5";
-const heading = "text-title-16 font-bold";
+const heading = "text-heading-20 font-bold md:text-heading-24";
+const numberGrid =
+  "grid gap-px overflow-hidden rounded-xl border border-gray-200 bg-gray-200 md:grid-cols-4";
+const numberCell = "min-w-0 bg-white px-2 py-4 sm:px-4 md:px-2 lg:px-4";
 const events = {
-  STARTED: ["방송 시작", "M7 4 L20 12 L7 20 Z"],
-  ENTERED: [
-    "시청자 입장",
-    "M8 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M4 21a8 6 0 0 1 16 0",
-  ],
-  PURCHASED: ["구매", "M4 8H20L21 21H3ZM9 10V6a3 3 0 0 1 6 0V10"],
-  PRODUCT_CHANGED: ["상품 소개", "M3 4H13L22 13L13 22L3 12ZM8 8h1v1H8Z"],
-  CHAT_BLOCKED: ["가린 채팅", "M5 5H21V17H9L4 21V5ZM3 2L22 21"],
-  ENDED: ["방송 종료", "M5 5H19V19H5Z"],
+  STARTED: "방송 시작",
+  ENTERED: "시청자 입장",
+  PURCHASED: "구매",
+  PRODUCT_CHANGED: "상품 소개",
+  CHAT_BLOCKED: "가린 채팅",
+  ENDED: "방송 종료",
 };
+
 function Timeline({ report }: { report: BroadcastReport }) {
   const [limit, setLimit] = useState(100);
   const entries = report.timeline.slice(0, limit);
@@ -39,19 +42,19 @@ function Timeline({ report }: { report: BroadcastReport }) {
   }
   return (
     <section
-      className={panel + " flex min-h-0 flex-col lg:absolute lg:inset-0"}
+      className="flex min-h-0 flex-col lg:absolute lg:inset-0"
       aria-labelledby="timeline-heading"
     >
-      <h2 id="timeline-heading" className={heading + " mb-3"}>
+      <h2 id="timeline-heading" className={heading + " mb-4"}>
         시간순 기록
       </h2>
       {report.timeline.length === 0 ? (
         <p className="text-body-14 text-gray-500">기록 없음</p>
       ) : (
-        <div className="overflow-y-auto lg:pr-1">
-          <ol>
+        <div className="overflow-y-auto px-1">
+          <ol className="divide-y divide-gray-200">
             {entries.map((entry, index) => {
-              const [name, path] = events[entry.type];
+              const name = events[entry.type];
               const title =
                 entry.type === "PRODUCT_CHANGED" && !entry.productName
                   ? "상품 설명 종료"
@@ -73,34 +76,25 @@ function Timeline({ report }: { report: BroadcastReport }) {
               return (
                 <li
                   key={index}
-                  className="group grid grid-cols-[3.5rem_1.75rem_1fr] gap-2 pb-5 text-body-14 last:pb-0"
+                  className="grid grid-cols-[3.5rem_minmax(0,1fr)] items-baseline gap-3 py-4 text-body-14 first:pt-0"
                 >
-                  <span className="mt-1 text-caption-13 font-medium tabular-nums">
+                  <span className="text-caption-13 text-gray-500 tabular-nums">
                     {elapsed(entry.offsetMs)}
                   </span>
-                  <div className="relative flex justify-center before:absolute before:top-7 before:-bottom-5 before:border-l before:border-gray-200 group-last:before:hidden">
-                    <span
-                      className={`grid size-7 place-items-center rounded-full ${entry.type === "PURCHASED" ? "bg-report/10 text-report" : entry.type === "CHAT_BLOCKED" ? "bg-danger-soft text-danger" : "bg-gray-100"}`}
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 break-keep wrap-anywhere">
+                    <strong
+                      className={
+                        entry.type === "CHAT_BLOCKED"
+                          ? "text-danger"
+                          : undefined
+                      }
                     >
-                      <svg
-                        aria-hidden="true"
-                        viewBox="0 0 24 24"
-                        className="size-4"
-                        stroke="currentColor"
-                        fill="none"
-                        strokeWidth="1.7"
-                        strokeLinejoin="round"
-                      >
-                        <path d={path} />
-                      </svg>
-                    </span>
-                  </div>
-                  <div className="mt-1 wrap-anywhere">
-                    <strong>{title}</strong>
+                      {title}
+                    </strong>
                     {detail && (
-                      <p className="mt-1 text-caption-13 text-gray-500">
+                      <span className="text-caption-13 text-gray-500 tabular-nums">
                         {detail}
-                      </p>
+                      </span>
                     )}
                   </div>
                 </li>
@@ -108,13 +102,13 @@ function Timeline({ report }: { report: BroadcastReport }) {
             })}
           </ol>
           {limit < report.timeline.length && (
-            <button
-              type="button"
-              className="mt-4 min-h-11 w-full rounded-lg border border-gray-200 text-body-14 hover:bg-gray-50"
+            <Button
+              tone="plain"
+              className="my-1 w-full"
               onClick={() => setLimit(limit + 100)}
             >
               기록 더 보기
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -122,57 +116,140 @@ function Timeline({ report }: { report: BroadcastReport }) {
   );
 }
 
+function people(count: number | null) {
+  return count == null ? "기록 없음" : comma(count) + "명";
+}
+
+function reactionMetric(name: string, reaction: ReportReaction | null) {
+  return reaction
+    ? [
+        name,
+        people(reaction.visitorCount),
+        "총 " + comma(reaction.totalCount) + "회",
+      ]
+    : [name, "기록 없음"];
+}
+
+const productLabel = "block text-caption-12 text-gray-500 @min-[40rem]:hidden";
+
 function Products({ products }: { products: BroadcastReport["products"] }) {
   return (
-    <section className={panel}>
+    <section className="@container min-w-0">
       <h2 className={heading}>상품별 성과</h2>
       {products.length === 0 ? (
         <p className="mt-4 text-body-14 text-gray-500">상품 기록 없음</p>
       ) : (
         <>
-          <table className="mt-3 w-full table-fixed text-right text-caption-12 tabular-nums sm:text-body-14">
-            <thead className="bg-gray-50">
-              <tr className="h-11">
-                <th scope="col" className="w-[34%] pl-2 text-left sm:w-[42%]">
+          <table
+            aria-label="상품별 성과"
+            className="mt-4 w-full table-fixed text-right text-body-14 tabular-nums @max-[40rem]:block"
+          >
+            <thead className="bg-gray-50 @max-[40rem]:sr-only">
+              <tr className="h-13">
+                <th scope="col" className="w-[19%] pl-2 text-left">
                   상품명
                 </th>
                 <th scope="col">소개 시간</th>
-                <th scope="col" className="w-[16%]">
-                  구매
+                <th scope="col">신규 입장</th>
+                <th scope="col">누른 사람</th>
+                <th scope="col" className="w-[12%]">
+                  다시 본 사람
                 </th>
-                <th scope="col" className="w-[28%] pr-2 sm:w-[22%]">
+                <th scope="col">구매자</th>
+                <th scope="col">주문</th>
+                <th scope="col" className="w-[19%] pr-2">
                   판매 금액
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="@max-[40rem]:block">
               {products.map((p, i) => (
                 <tr
                   key={i}
-                  className="h-13 border-b border-gray-200 wrap-anywhere"
+                  className="border-b border-gray-200 break-keep wrap-anywhere @max-[40rem]:grid @max-[40rem]:grid-cols-4 @max-[40rem]:gap-x-2 @max-[40rem]:gap-y-3 @max-[40rem]:py-4 @min-[40rem]:h-13"
                 >
-                  <th scope="row" className="px-2 py-2 text-left font-medium">
+                  <th
+                    scope="row"
+                    className="col-span-full text-left font-medium @min-[40rem]:p-2"
+                  >
                     {p.name}
                   </th>
                   <td>
+                    <span aria-hidden="true" className={productLabel}>
+                      소개 시간
+                    </span>
                     {p.introducedMs === null
                       ? "기록 없음"
                       : elapsed(p.introducedMs)}
                   </td>
-                  <td>{comma(p.orderCount)}건</td>
-                  <td className="pr-2">{won(p.salesAmount)}</td>
+                  <td>
+                    <span aria-hidden="true" className={productLabel}>
+                      신규 입장
+                    </span>
+                    {people(p.newVisitorCount)}
+                  </td>
+                  <td>
+                    <span aria-hidden="true" className={productLabel}>
+                      누른 사람
+                    </span>
+                    {people(p.clickerCount)}
+                  </td>
+                  <td>
+                    <span aria-hidden="true" className={productLabel}>
+                      다시 본 사람
+                    </span>
+                    {people(p.sceneViewerCount)}
+                  </td>
+                  <td>
+                    <span aria-hidden="true" className={productLabel}>
+                      구매자
+                    </span>
+                    {people(p.buyerCount)}
+                  </td>
+                  <td>
+                    <span aria-hidden="true" className={productLabel}>
+                      주문
+                    </span>
+                    {comma(p.orderCount)}건
+                  </td>
+                  <td className="@max-[40rem]:col-span-2 @min-[40rem]:pr-2">
+                    <span aria-hidden="true" className={productLabel}>
+                      판매 금액
+                    </span>
+                    <SalesAmount amount={p.salesAmount} />
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="mt-3 text-caption-12 text-gray-500">
-            묶음 주문은 상품별로 1건씩, 전체는 1건으로 세요.
-          </p>
+          <div className="mt-3 grid gap-1 text-caption-12 break-keep text-gray-500">
+            <p>신규 입장은 소개 중 방송에 처음 들어온 브라우저 수예요.</p>
+            <p>
+              상품 누름과 지난 장면 보기는 상품별로 브라우저당 한 명으로 세요.
+            </p>
+            <p>같은 계정이 같은 상품을 여러 번 사도 구매자는 한 명이에요.</p>
+            <p>묶음 주문은 상품별로 1건씩, 전체는 1건으로 세요.</p>
+          </div>
         </>
       )}
     </section>
   );
 }
+
+function SalesAmount({ amount }: { amount: number }) {
+  const value = won(amount);
+  // 긴 금액은 쉼표 뒤에서만 줄을 바꿔 마지막 세 자리와 '원'을 함께 둔다.
+  return (
+    <span className="text-balance">
+      {value.split(/(?<=,)/).map((group, index) => (
+        <span key={index} className="inline-block">
+          {group}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function ReportPage({ id }: { id: number }) {
   const member = useMember();
   const {
@@ -220,59 +297,62 @@ export function ReportPage({ id }: { id: number }) {
       report.peak ? "첫 최고점 " + elapsed(report.peak.offsetMs) : null,
     ],
     ["총 구매 건수", comma(report.orderCount) + "건", "주문 기준"],
-    ["총 판매 금액", won(report.salesAmount), null],
     [
-      "가린 채팅",
-      blocked ? comma(blocked) + "건" : "기록 없음",
-      "욕설 자동 차단",
+      "총 판매 금액",
+      <SalesAmount key="sales" amount={report.salesAmount} />,
+      null,
     ],
-  ];
+  ] as const;
   const metrics = [
+    reactionMetric("상품 누름", report.productClicks),
+    reactionMetric("장면 보기", report.sceneViews),
     ["총 채팅 수", comma(report.chatCount) + "건"],
+    ["가린 채팅", blocked ? comma(blocked) + "건" : "기록 없음"],
     [
       "평균 시청 시간",
       report.averageWatchMs === null
         ? "기록 없음"
         : elapsed(report.averageWatchMs),
     ],
-    ...MISSING_METRICS.map((name) => [name, "기록 없음"]),
+    ["AI 답변", "기록 없음"],
+    ["위험 발언", "기록 없음"],
   ];
   return (
     <>
-      <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-heading-24 font-bold wrap-anywhere">
-              방송 분석 리포트{broadcast && " — " + broadcast.title}
-            </h1>
-            <span className="rounded-full bg-gray-900 px-2 py-1 text-caption-12 font-semibold text-white">
-              방송 종료
-            </span>
-          </div>
-          <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-caption-13 text-gray-500">
-            {broadcast?.startedAt && (
-              <span>{koreanTime(broadcast.startedAt)} 시작</span>
-            )}
-            <span>방송 시간 {elapsed(report.durationMs)}</span>
-            <span>{END_REASON[report.endReason]}</span>
-          </p>
-        </div>
-        <LinkButton
-          to={member?.role === "ADMIN" ? "/admin" : "/studio"}
-          className="rounded-lg text-body-14"
+      <header className="mb-6">
+        <PageTitle
+          action={
+            <LinkButton to={member?.role === "ADMIN" ? "/admin" : "/studio"}>
+              {member?.role === "ADMIN" ? "운영으로" : "목록으로"}
+            </LinkButton>
+          }
         >
-          {member?.role === "ADMIN" ? "운영으로" : "목록으로"}
-        </LinkButton>
+          방송 분석 리포트
+        </PageTitle>
+        <div className="grid grid-cols-[max-content_minmax(0,1fr)] items-start gap-2">
+          <StatusBadge status="ENDED" />
+          {broadcast && (
+            <p className="text-title-16 font-bold break-keep wrap-anywhere">
+              {broadcast.title}
+            </p>
+          )}
+        </div>
+        <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-caption-13 text-gray-500 tabular-nums">
+          {broadcast?.startedAt && (
+            <span>{koreanTime(broadcast.startedAt)} 시작</span>
+          )}
+          <span>방송 시간 {elapsed(report.durationMs)}</span>
+          <span>{END_REASON[report.endReason]}</span>
+        </p>
       </header>
-      <dl className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <dl
+        className={
+          numberGrid + " mb-10 grid-cols-[2fr_3fr] sm:grid-cols-2 md:mb-14"
+        }
+      >
         {summary.map(([label, value, note]) => (
-          <div
-            key={label}
-            className="rounded-xl border border-gray-200 bg-white p-4 shadow-xs last:col-span-2 lg:last:col-span-1"
-          >
-            <dt className="text-caption-13 font-semibold text-gray-500">
-              {label}
-            </dt>
+          <div key={label} className={numberCell}>
+            <dt className="text-caption-13 text-gray-500">{label}</dt>
             <dd className="mt-1 text-heading-24 font-bold wrap-anywhere tabular-nums">
               {value}
             </dd>
@@ -282,31 +362,40 @@ export function ReportPage({ id }: { id: number }) {
           </div>
         ))}
       </dl>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]">
-        <div className="grid min-w-0 gap-4">
-          <section className={panel}>
-            <h2 className={heading}>동시 시청자 수 추이</h2>
-            <ViewerTrend report={report} />
+      <div className="grid gap-10 md:gap-14 lg:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]">
+        <div className="grid min-w-0 gap-10 md:gap-14">
+          <section className="min-w-0">
+            <ViewerTrend key={id} report={report} />
           </section>
           <Products products={report.products} />
-          <section className={panel}>
-            <h2 className={heading}>시청자 반응 및 추가 지표</h2>
-            <dl className="mt-4 grid grid-cols-2 gap-y-4 sm:grid-cols-3">
-              {metrics.map(([label, value]) => (
-                <div key={label} className="border-l-2 border-gray-200 pl-3">
+          <section className="min-w-0">
+            <h2 className={heading}>시청자 반응</h2>
+            <dl className={numberGrid + " mt-4 grid-cols-2 after:bg-white"}>
+              {metrics.map(([label, value, note]) => (
+                <div key={label} className={numberCell}>
                   <dt className="text-caption-13 text-gray-500">{label}</dt>
                   <dd
                     className={
                       value === "기록 없음"
                         ? "mt-1 text-body-14 text-gray-500"
-                        : "mt-1 text-title-16 font-bold tabular-nums"
+                        : "mt-1 text-heading-24 font-bold wrap-anywhere tabular-nums"
                     }
                   >
                     {value}
                   </dd>
+                  {note && (
+                    <dd className="mt-1 text-caption-12 text-gray-500 tabular-nums">
+                      {note}
+                    </dd>
+                  )}
                 </div>
               ))}
             </dl>
+            <p className="mt-3 text-caption-12 break-keep text-gray-500">
+              같은 브라우저에서 여러 상품을 눌러도 누른 사람은 한 명이에요. 장면
+              보기도 같은 기준이에요. 방송 종료 후 5분까지 받은 반응은 리포트를
+              다시 열면 반영돼요.
+            </p>
           </section>
         </div>
         <div className="relative min-w-0">

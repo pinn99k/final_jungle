@@ -31,9 +31,15 @@ function Cart() {
   const [chosen, setChosen] = useState(new Map<number, boolean>());
   const order = useCartOrder(setNews);
   const { changed, tooSoon } = useDoublePress();
-  // 처음 보일 때, 빼거나 사서 아래 것이 올라올 때, 가격이나 묶음이 바뀔 때 버튼이 바뀐다.
+  // 처음 보일 때, 빼거나 사서 아래 것이 올라올 때, 가격이나 묶음이 바뀔 때, 품절이던 것이 다시 생겨 낼 돈에 더해질 때 버튼이
+  // 바뀐다.
   const shown = cart?.items
-    .map(({ optionId, price, broadcast }) => [optionId, price, broadcast?.id])
+    .map((item) => [
+      item.optionId,
+      item.price,
+      item.broadcast?.id,
+      canOrder(item),
+    ])
     .join();
   // 거절되면 재고도 달라진다. 주문의 답이 온 때도 센다.
   const { sending } = order;

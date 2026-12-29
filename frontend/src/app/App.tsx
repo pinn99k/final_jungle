@@ -8,6 +8,7 @@ import {
 import { RouterProvider } from "react-router/dom";
 import { AdminPage } from "../pages/AdminPage";
 import { BookingPage, GoLivePage } from "../pages/BookingPage";
+import { BroadcastComparisonPage } from "../pages/BroadcastComparisonPage";
 import { BroadcastPage } from "../pages/BroadcastPage";
 import { CartPage } from "../pages/CartPage";
 import { CategoryPage } from "../pages/CategoryPage";
@@ -17,6 +18,9 @@ import { NewProductPage } from "../pages/NewProductPage";
 import { OrdersPage } from "../pages/OrdersPage";
 import { ProductPage } from "../pages/ProductPage";
 import { ProductsPage } from "../pages/ProductsPage";
+import { NewRecruitmentPage } from "../pages/NewRecruitmentPage";
+import { RecruitmentPage } from "../pages/RecruitmentPage";
+import { RecruitmentsPage } from "../pages/RecruitmentsPage";
 import { ReportPage } from "../pages/ReportPage";
 import { SignupPage } from "../pages/SignupPage";
 import { StudioBroadcastPage } from "../pages/StudioBroadcastPage";
@@ -32,9 +36,17 @@ const router = createBrowserRouter([
     errorElement: <Broken />,
     children: [
       { path: "/", element: <HomePage /> },
+      {
+        path: "/labs",
+        hydrateFallbackElement: <Notice>불러오는 중</Notice>,
+        lazy: async () => ({
+          Component: (await import("../pages/LabsPage")).LabsPage,
+        }),
+      },
       { path: "/categories/:name?", element: <CategoryPage /> },
       { path: "/login", element: <LoginPage /> },
       { path: "/signup", element: <SignupPage /> },
+      { path: "/broadcasts/comparison", element: <BroadcastComparisonPage /> },
       { path: "/broadcasts/:id/report", element: <ById page={ReportPage} /> },
       { path: "/cart", element: <CartPage /> },
       { path: "/orders", element: <OrdersPage /> },
@@ -44,6 +56,9 @@ const router = createBrowserRouter([
       { path: "/products", element: <ProductsPage /> },
       { path: "/products/new", element: <NewProductPage /> },
       { path: "/products/:id", element: <ById page={ProductPage} /> },
+      { path: "/recruitments", element: <RecruitmentsPage /> },
+      { path: "/recruitments/new", element: <NewRecruitmentPage /> },
+      { path: "/recruitments/:id", element: <ById page={RecruitmentPage} /> },
       { path: "/admin", element: <AdminPage /> },
       { path: "*", element: <NotFound /> },
     ],
@@ -52,6 +67,21 @@ const router = createBrowserRouter([
     element: <BroadcastLayout />,
     errorElement: <Broken />,
     children: [
+      {
+        path: "/demo/live/:channelId",
+        hydrateFallbackElement: <Notice>불러오는 중</Notice>,
+        lazy: async () => ({
+          Component: (await import("../pages/DemoLivePage")).DemoLivePage,
+        }),
+      },
+      {
+        path: "/demo/ai-timeline",
+        hydrateFallbackElement: <Notice>불러오는 중</Notice>,
+        lazy: async () => ({
+          Component: (await import("../pages/TimelineDemoPage"))
+            .TimelineDemoPage,
+        }),
+      },
       { path: "/broadcasts/:id", element: <ById page={BroadcastPage} /> },
       { path: "/studio/:id", element: <ById page={StudioBroadcastPage} /> },
     ],
@@ -69,10 +99,10 @@ function Broken() {
   );
 }
 
-/** 방송을 보거나 진행하는 어두운 틀. 영상이 늘 보이게 화면 높이에 맞추고 채팅과 상품만 안에서 넘긴다. */
+/** 방송을 보거나 진행하는 틀. 영상이 늘 보이게 화면 높이에 맞추고 채팅과 상품만 안에서 넘긴다. */
 function BroadcastLayout() {
   return (
-    <div className="dark flex h-dvh flex-col bg-dark-bg text-dark-text">
+    <div className="broadcast-layout flex h-dvh flex-col bg-white text-gray-900">
       <Header />
       <main className="min-h-0 flex-1 overflow-y-auto">
         <Outlet />

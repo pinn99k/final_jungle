@@ -1,0 +1,321 @@
+.showcase-art {
+  position: absolute;
+  width: min(50%, 17rem);
+  right: -3%;
+  top: 50%;
+  translate: 0 -50%;
+}
+.showcase-signal {
+  width: 126%;
+  left: 50%;
+  top: 68%;
+  translate: -50% -50%;
+}
+@media (width >= 40rem) {
+  .showcase-art {
+    height: 100%;
+    width: auto;
+    aspect-ratio: 5/3;
+    right: 43%;
+    translate: 50% -50%;
+  }
+}
+@media (width >= 56rem) {
+  .showcase-art {
+    right: 50%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .showcase-art img {
+    animation: salgu-arrive 550ms cubic-bezier(0.2, 0.8, 0.25, 1);
+    translate: var(--drift-x, 0) var(--drift-y, 0);
+    transition: translate 450ms ease-out;
+  }
+  .showcase-copy > p {
+    animation: salgu-intro 400ms ease-out;
+  }
+}
+@keyframes salgu-arrive {
+  from {
+    opacity: 0.2;
+    transform: translateY(10px) rotate(1deg) scale(0.95);
+  }
+}
+@keyframes salgu-intro {
+  from {
+    opacity: 0.3;
+    transform: translateY(0.5rem);
+  }
+}
+
+/* 영상의 여백에 상품 사진이나 안내가 비치지 않게 한다. */
+.salgu-preview:has([data-state="playing"], [data-state="stopped"])
+  > .salgu-poster {
+  display: none;
+}
+/* 고정된 방송 자리와 영상 비율이 달라도 송출한 장면의 위아래가 잘리지 않아야 한다. */
+[data-streaming] .salgu-preview {
+  background: var(--color-gray-900);
+}
+[data-streaming] .salgu-preview > :is(video, canvas) {
+  object-fit: contain;
+}
+[data-streaming] .salgu-poster img {
+  object-fit: contain;
+  background: var(--paper);
+}
+.salgu-preview:has(video[data-state="waiting"]) > .preview-retry {
+  display: block;
+}
+@media (width < 48rem) {
+  /* 옆으로 넘기는 목록이 있으면 영상에 한 줄 높이를 더 준다. */
+  [data-streaming]:has(.preview-position) .live-words {
+    height: 7.5rem;
+    padding-block: 0.5rem;
+  }
+  [data-streaming]:has(.preview-position) .live-name {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+/* 햇빛을 받는 살구 TV. 글자가 놓이는 곳에는 크림색 여백을 남긴다. */
+.showcase {
+  background:
+    radial-gradient(
+      ellipse 30% 85% at 100% -4%,
+      var(--color-brand-400),
+      transparent 96%
+    ),
+    radial-gradient(
+      ellipse 57% 140% at 87% 103%,
+      var(--color-honey) 0%,
+      transparent 65%
+    ),
+    linear-gradient(
+      112deg,
+      var(--color-cream) 8%,
+      var(--color-peach) 38%,
+      color-mix(in srgb, var(--color-apricot) 60%, var(--color-peach)) 78%,
+      var(--color-blush)
+    );
+}
+.showcase::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(
+    circle,
+    var(--color-white) 1px,
+    transparent 1.5px
+  );
+  background-size: 12px 12px;
+  mask-image: radial-gradient(
+    ellipse 28% 85% at 60% -2%,
+    var(--color-gray-900),
+    transparent
+  );
+}
+.showcase-art::before {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  width: 77%;
+  aspect-ratio: 1;
+  top: 8%;
+  left: 10%;
+  border-radius: 50%;
+  background: linear-gradient(
+    145deg,
+    var(--color-cream),
+    var(--color-honey) 56%,
+    var(--color-apricot)
+  );
+}
+@media (width < 48rem) {
+  .showcase {
+    background:
+      radial-gradient(
+        ellipse 85% 42% at 97% 100%,
+        var(--color-brand-400),
+        transparent 95%
+      ),
+      radial-gradient(
+        ellipse 64% 54% at 6% 105%,
+        var(--color-honey),
+        transparent 91%
+      ),
+      linear-gradient(
+        166deg,
+        var(--color-cream) 6%,
+        var(--color-peach) 43%,
+        color-mix(in srgb, var(--color-apricot) 66%, var(--color-peach)) 100%
+      );
+  }
+  .showcase::before {
+    mask-image: radial-gradient(
+      ellipse 100% 43% at 0% 80%,
+      var(--color-gray-900),
+      transparent
+    );
+  }
+}
+
+/* 영상이 없는 홈의 대표 방송. 실제 영상은 원래의 16:9 크기를 보존한다. */
+.spotlight {
+  isolation: isolate;
+  --photo-width: 48%;
+  --host-size: 5.25rem;
+}
+.spotlight::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  width: 76%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  bottom: -38%;
+  right: -15%;
+  border: 1px solid var(--color-white);
+  box-shadow:
+    0 0 0 18px transparent,
+    0 0 0 19px var(--color-white);
+  opacity: 0.45;
+}
+.spotlight-host {
+  position: absolute;
+  width: var(--host-size);
+  bottom: 9.25rem;
+  right: 0;
+  rotate: 7deg;
+}
+.spotlight .salgu-preview {
+  background: transparent;
+}
+.spotlight-controls {
+  display: none;
+}
+@media (width >= 48rem) {
+  .spotlight::before {
+    width: 56%;
+    bottom: -70%;
+    right: -6%;
+  }
+  .spotlight {
+    display: grid;
+    grid-template-columns: var(--photo-width) minmax(0, 1fr);
+    --host-size: 7rem;
+  }
+  .spotlight .salgu-preview {
+    aspect-ratio: auto;
+    height: 100%;
+  }
+  .spotlight .salgu-poster {
+    border-radius: 0 15% 15% 0 / 0 52% 52% 0;
+    box-shadow: 8px 0 0 color-mix(in srgb, var(--color-white) 60%, transparent);
+  }
+  .spotlight .live-words {
+    width: 100%;
+    padding: 1.75rem 1.6rem 1.75rem 2.75rem;
+  }
+  .spotlight .live-name {
+    font-size: var(--text-heading-28);
+    line-height: 1.22;
+    letter-spacing: var(--text-display-48--letter-spacing);
+    font-weight: 900;
+    -webkit-line-clamp: 2;
+    text-wrap: balance;
+  }
+  .spotlight .live-entry {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .spotlight .live-price {
+    display: block;
+    white-space: nowrap;
+  }
+  .spotlight-host {
+    left: var(--photo-width);
+    bottom: 0.25rem;
+    translate: -65% 0;
+    rotate: -7deg;
+  }
+}
+@media (width >= 64rem) {
+  .spotlight {
+    --photo-width: 18.5rem;
+    width: calc(18.5rem * 16 / 9 + 13rem);
+  }
+}
+@media (width >= 80rem) {
+  .spotlight {
+    --photo-width: 23rem;
+    width: calc(23rem * 16 / 9 + 14rem);
+    --host-size: 8rem;
+  }
+  .spotlight .live-words {
+    padding: 2.5rem 2rem 2rem 3.25rem;
+  }
+  .spotlight .live-name {
+    font-size: var(--text-display-40);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spotlight-host,
+  .spotlight .live-words {
+    animation: salgu-intro 0.32s ease-out;
+  }
+  .spotlight-host {
+    transition: rotate 0.24s cubic-bezier(0.2, 0.9, 0.29, 1);
+  }
+  .spotlight:hover .spotlight-host {
+    rotate: 0deg;
+  }
+}
+
+/* 가로로 긴 미리보기에서도 패딩과 가방 끝이 잘리지 않도록 사진 한 장을 온전히 놓는다. */
+@media (width < 48rem) {
+  .spotlight .salgu-poster {
+    display: grid;
+    place-items: center;
+    background: transparent;
+    padding: 0.875rem 0 0.25rem;
+  }
+  .spotlight .salgu-poster img {
+    height: 100%;
+    min-height: 0;
+    width: auto;
+    aspect-ratio: 1;
+    object-fit: contain;
+    border-radius: 1.5rem;
+    rotate: -3deg;
+    box-shadow: 0 0.4rem 1rem
+      color-mix(in srgb, var(--color-gray-900) 11%, transparent);
+    background: var(--color-white);
+    border: 5px solid var(--color-white);
+  }
+  .spotlight ~ .spotlight-controls {
+    display: flex;
+  }
+  .spotlight .salgu-poster > span {
+    left: 1rem;
+    bottom: 0.5rem;
+  }
+  .spotlight-host {
+    width: clamp(3.75rem, 17vw, 5.25rem);
+    bottom: 8.5rem;
+    right: 4%;
+  }
+  .spotlight::before {
+    width: 110%;
+    bottom: 26%;
+    right: -5%;
+  }
+}
+@media (30rem <= width < 48rem) {
+  .spotlight-host {
+    bottom: 9.5rem;
+  }
+}

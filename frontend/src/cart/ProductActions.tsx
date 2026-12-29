@@ -1,5 +1,14 @@
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import type { ProductDetail } from "../api/products";
+import { OptionPicker } from "../products/OptionPicker";
+import {
+  findOption,
+  optionName,
+  pickedAtFirst,
+  unpicked,
+  withOption,
+} from "../products/optionChoice";
 import { comma } from "../ui/format";
 import { CartIcon } from "../ui/icons";
 import { Button } from "../ui/parts";
@@ -10,41 +19,61 @@ type Props = {
   cart: ReturnType<typeof useAddToCart>;
 };
 
-/** 상품 화면에서 담고 산다(R-803, R-812). 구매도 장바구니를 거친다. 사기 전에 수량과 낼 돈을 거기서 본다. */
+/** 상품 화면에서 색과 크기를 골라 담고 산다(R-803, R-809, R-812). 구매도 장바구니를 거친다. 사기 전에 수량과 낼 돈을 거기서 본다. */
 export function ProductActions({ product, cart }: Props) {
   const navigate = useNavigate();
-  // 색과 크기를 만들기 전에는 상품마다 하나뿐이다.
-  const [option] = product.options;
+  const { name, options, soldOut } = product;
+  const [picked, setPicked] = useState(() => pickedAtFirst(options));
+  const option = findOption(options, picked);
+  const left = (option ? [option] : options).reduce(
+    (sum, { stock }) => sum + stock,
+    0,
+  );
   const put = (onAdded?: () => void) =>
-    cart.add({ optionId: option.id, broadcastId: null }, product.name, onAdded);
+    option &&
+    cart.add(
+      { optionId: option.id, broadcastId: null },
+      withOption(name, optionName(option)),
+      onAdded,
+    );
 
   return (
-    <>
-      {!product.soldOut && (
-        <p className="mt-1 text-body-14 text-gray-500 tabular-nums">
-          {comma(option.stock)}개 남음
+    <div className="mt-5 grid gap-3">
+      {options.length > 1 && (
+        <OptionPicker options={options} picked={picked} onPick={setPicked} />
+      )}
+      {!soldOut && (
+        <p
+          aria-live="polite"
+          className="text-body-14 text-gray-500 tabular-nums"
+        >
+          {option
+            ? `${comma(left)}개 남음`
+            : `${unpicked(options, picked)} 고르면 담을 수 있어요. 모두 ${comma(left)}개 남음`}
         </p>
       )}
-      <div className="mt-5 grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <Button
           tone="plain"
-          disabled={product.soldOut}
+          disabled={!option?.stock}
           onClick={() => put()}
-          className="min-h-14 gap-1.5 px-2!"
+          className="min-h-12 gap-1.5 px-2! lg:min-h-14"
         >
           <CartIcon />
           장바구니 담기
         </Button>
         <Button
-          disabled={product.soldOut}
+          disabled={!option?.stock}
+          // 칠한 버튼은 하나다. 방송 중이면 '방송 들어가기'가 칠해져 있다.
+          tone={product.broadcasts.length > 0 ? "plain" : "primary"}
           onClick={() =>
-            put(() => navigate("/cart", { state: { only: option.id } }))
+            put(() => navigate("/cart", { state: { only: option?.id } }))
           }
-          className="min-h-14"
+          className="min-h-12 lg:min-h-14"
         >
-          {product.soldOut ? "품절" : "구매"}
+          {soldOut || option?.stock === 0 ? "품절" : "구매"}
         </Button>
       </div>
-    </>
+    </div>
   );
 }

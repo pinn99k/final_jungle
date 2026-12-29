@@ -1,4 +1,5 @@
 import { leftOf, type MyOrderItem } from "../api/orders";
+import { withOption } from "../products/optionChoice";
 import { comma, won } from "../ui/format";
 import { FOCUS } from "../ui/parts";
 import { QuantityStepper } from "../ui/QuantityStepper";
@@ -40,7 +41,7 @@ export function CancelChoice({ items, chosen, locked, onChange }: Props) {
       )}
       <ul className="grid gap-4">
         {items.map((item) => {
-          const { id, name, imageUrl, unitPrice } = item;
+          const { id, name, optionName, imageUrl, unitPrice } = item;
           const left = leftOf(item);
           const quantity = chosen[id] ?? 0;
           return (
@@ -66,6 +67,11 @@ export function CancelChoice({ items, chosen, locked, onChange }: Props) {
                   <span className="line-clamp-2 text-body-15 wrap-anywhere">
                     {name}
                   </span>
+                  {optionName && (
+                    <span className="block text-body-14 wrap-anywhere">
+                      {optionName}
+                    </span>
+                  )}
                   <span className="text-body-14 text-gray-500 tabular-nums">
                     {won(unitPrice)} · {comma(left)}개
                   </span>
@@ -76,7 +82,7 @@ export function CancelChoice({ items, chosen, locked, onChange }: Props) {
                   className={`mt-2 flex items-center gap-3 ${several ? "ml-25" : "ml-17"}`}
                 >
                   <QuantityStepper
-                    label={`${name} 취소할 수량`}
+                    label={`${withOption(name, optionName)} 취소할 수량`}
                     quantity={quantity || left}
                     max={left}
                     disabled={locked || quantity === 0}

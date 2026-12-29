@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { Button } from "../ui/parts";
+import { PlayIcon, SpeakerIcon, SpeakerMutedIcon } from "../ui/icons";
 
 type State =
   | "loading"
@@ -39,6 +40,8 @@ type Props = {
   onEnd?: () => void;
   /** 누르는 카드의 배경으로 잠깐 튼다. 버튼과 안내 없이, 나오는 동안에만 보인다. */
   preview?: boolean;
+  /** 진행 화면에서는 휴대폰 영상 하단을 채팅이 덮는다. */
+  overChat?: boolean;
   ref?: Ref<HTMLVideoElement>;
 };
 
@@ -50,6 +53,7 @@ export function LivePlayer({
   onMute,
   onEnd,
   preview,
+  overChat,
   ref,
 }: Props) {
   const video = useRef<HTMLVideoElement>(null);
@@ -158,35 +162,59 @@ export function LivePlayer({
   };
 
   return (
-    <div className="relative aspect-video overflow-hidden bg-black">
+    <div
+      className={`relative aspect-video max-h-(--viewer-height) w-full overflow-hidden bg-brand-50 ${onEnd ? "[container-type:size]" : ""} ${overChat ? "narrow:overflow-visible" : ""}`}
+    >
       <video
         ref={video}
         aria-label="방송 영상"
+        data-state={state}
         playsInline
-        className="size-full object-contain"
+        className="size-full object-contain data-[state=playing]:bg-gray-900"
       />
-      {state === "blocked" ? (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <Button tone="plain" onClick={() => player.current?.play()}>
-            영상 보기
-          </Button>
+      {state !== "playing" && (
+        <div
+          className={`absolute inset-0 flex items-center justify-center bg-brand-50 ${onEnd ? "viewer-replay-message" : ""}`}
+        >
+          {state === "blocked" ? (
+            <Button
+              tone="overlay"
+              className={`gap-2 ${overChat ? "narrow:absolute narrow:top-2 narrow:z-20" : ""}`}
+              onClick={() => player.current?.play()}
+            >
+              <PlayIcon className="size-5" />
+              영상 보기
+            </Button>
+          ) : (
+            // 기업이 눕힌 휴대폰으로 확인할 때도 영상 폭보다 넓은 카메라 칸의 위 40%가 비어 있다.
+            <p
+              role="status"
+              className={`flex items-center gap-2 px-3 text-center text-body-14 font-semibold break-keep text-brand-600 lg:gap-3 lg:text-title-16 ${overChat ? "narrow:absolute narrow:top-[min(0.5rem,3%)] narrow:left-1/2 narrow:w-screen narrow:-translate-x-1/2 narrow:justify-center narrow:pr-22" : ""}`}
+            >
+              {state !== "unsupported" && (
+                <span className="size-5 shrink-0 rounded-full border-2 border-brand-400 border-t-brand-600 motion-safe:animate-spin" />
+              )}
+              <span className="text-balance">{MESSAGE[state]}</span>
+            </p>
+          )}
         </div>
-      ) : (
-        state !== "playing" && (
-          <p
-            role="status"
-            className="absolute inset-0 flex items-center justify-center bg-black p-4 text-center text-white"
-          >
-            {MESSAGE[state]}
-          </p>
-        )
       )}
       {state === "playing" && (
         <Button
           tone="overlay"
-          className="absolute bottom-2 left-2"
+          className={
+            overChat
+              ? "absolute top-2 left-2 z-20"
+              : "absolute bottom-2 left-2 gap-2 px-3! lg:bottom-4 lg:left-4 lg:px-5!"
+          }
           onClick={() => changeSound(!muted)}
         >
+          {!overChat &&
+            (muted ? (
+              <SpeakerMutedIcon className="size-5" />
+            ) : (
+              <SpeakerIcon className="size-5" />
+            ))}
           {muted ? "소리 켜기" : "소리 끄기"}
         </Button>
       )}

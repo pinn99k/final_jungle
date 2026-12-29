@@ -74,7 +74,7 @@ public class Broadcast {
         }
     }
 
-    /** 이 방송으로 주문을 받기 전에 부른다. */
+    /** 이 방송으로 주문을 받기 전에 부른다. 상품 누름도 같은 때까지 받는다(결정 #278). */
     public void requireOrderable(Instant now) {
         if (status == BroadcastStatus.SCHEDULED) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "아직 시작하지 않은 방송입니다.");

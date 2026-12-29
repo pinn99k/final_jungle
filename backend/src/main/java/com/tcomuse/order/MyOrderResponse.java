@@ -23,6 +23,7 @@ record MyOrderResponse(
     /**
      * 이름과 가격은 살 때의 것이고, 사진은 지금 상품의 것이다.
      *
+     * @param optionName 산 색과 크기. 나누지 않고 파는 상품이면 {@code null}이다
      * @param quantity 산 수. 취소해도 그대로다
      * @param broadcast 이 상품을 산 방송. 방송과 상관없이 샀으면 {@code null}이다
      */
@@ -30,6 +31,7 @@ record MyOrderResponse(
             long id,
             long productId,
             String name,
+            String optionName,
             String imageUrl,
             int unitPrice,
             int quantity,

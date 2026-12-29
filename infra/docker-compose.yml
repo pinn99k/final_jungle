@@ -51,13 +51,14 @@ services:
       SPRING_DATA_REDIS_PORT: 6379
       TEST_ACCOUNT_PASSWORD: ${TEST_ACCOUNT_PASSWORD:-}
       TEST_ADMIN_PASSWORD: ${TEST_ADMIN_PASSWORD:-}
+      SIGNUP_LIMIT_PER_IP: ${SIGNUP_LIMIT_PER_IP:-30}
       # 배포 서버는 IAM 역할을 쓰고, 내 컴퓨터에서만 AWS CLI로 받은 임시 키를 넘긴다
       IVS_ENABLED: ${IVS_ENABLED:-false}
       IVS_RECORDING_ARN: ${IVS_RECORDING_ARN:-}
       RECORDING_BUCKET: ${RECORDING_BUCKET:-}
       RECORDING_CDN_URL: ${RECORDING_CDN_URL:-}
       AWS_REGION: ${AWS_REGION:-ap-northeast-2}
-      # 사전에 없는 말의 뜻을 비교할 때만 부른다. ai-engine이 꺼져 있어도 찾기는 된다
+      # 지금은 부르는 곳이 없다. 찾을 때 AI를 부르지 않는다 (docs/adr.md #296)
       AI_ENGINE_URL: http://ai-engine:8000
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}

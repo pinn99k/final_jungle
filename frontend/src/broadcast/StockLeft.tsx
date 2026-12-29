@@ -6,7 +6,7 @@ export function StockLeft({ product }: { product: BroadcastProduct }) {
   const left = product.options.reduce((sum, { stock }) => sum + stock, 0);
   if (left === 0) return null;
   return (
-    <span className="min-w-0 truncate text-caption-13 text-dark-muted tabular-nums">
+    <span className="min-w-0 truncate text-caption-13 font-normal text-gray-500 tabular-nums">
       {comma(left)}개 남음
     </span>
   );

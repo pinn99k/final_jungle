@@ -35,9 +35,10 @@ export function useCartChange() {
   const { queryKey } = cartQuery;
   return useMutation<Cart, ApiError, Change>({
     ...CART_WORK,
-    // 로그인하지 않았으면 서버가 그렇게 답한다. 로그인한 사람이 다른 탭에서 바뀌었으면 그 사람의 장바구니를 건드리지 않는다.
+    // 다른 탭에서 로그인하거나 계정이 바뀌었으면 그 사람의 장바구니를 건드리지 않는다. 누구인지 아직 모르면 화면도 아무 이름을
+    // 보이지 않았으니 그대로 보낸다.
     mutationFn: async ({ send }) =>
-      send(member ? await tokenOf(member.id) : {}),
+      send(member === undefined ? {} : await tokenOf(member?.id ?? null)),
     onMutate: async ({ preview }) => {
       // 바꾸기 전에 물은 답이 늦게 와서 되돌려 놓지 않게 한다.
       await client.cancelQueries({ queryKey });

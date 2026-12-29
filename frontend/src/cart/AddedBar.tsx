@@ -15,7 +15,9 @@ type Props = {
 export function AddedBar({ added, newTab = false }: Props) {
   const { name, quantity, error } = added;
   const fromHere = useFromHere();
-  const isBuyer = useMember()?.role === "BUYER";
+  const member = useMember();
+  /** 손님이 아닌 줄 이미 아는 계정이면 계정이 바뀐 것이 아니다. */
+  const notBuyer = !!member && member.role !== "BUYER";
   if (!error && quantity === undefined) return null;
 
   if (error?.code === "UNAUTHORIZED") {
@@ -46,18 +48,18 @@ export function AddedBar({ added, newTab = false }: Props) {
       }
     >
       {error
-        ? failure(error, isBuyer)
+        ? failure(error, notBuyer)
         : `장바구니에 담았어요 · ${name} ${quantity}개`}
     </Bar>
   );
 }
 
-function failure({ code }: ApiError, isBuyer: boolean) {
+function failure({ code }: ApiError, notBuyer: boolean) {
   switch (code) {
     case "FORBIDDEN":
-      return isBuyer
-        ? "다른 탭에서 계정이 바뀌어 담지 않았어요. 화면을 새로 고쳐 주세요"
-        : "소비자 계정으로만 담을 수 있어요";
+      return notBuyer
+        ? "소비자 계정으로만 담을 수 있어요"
+        : "다른 탭에서 계정이 바뀌어 담지 않았어요. 화면을 새로 고쳐 주세요";
     case "CART_FULL":
       return "20가지까지 담을 수 있어요. 몇 개 빼고 다시 담아 주세요";
     case "NOT_FOUND":

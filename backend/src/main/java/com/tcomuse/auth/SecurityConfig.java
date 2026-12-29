@@ -49,10 +49,17 @@ public class SecurityConfig {
                         // 로그인하지 않은 시청자도 연결한다. 들을 수 있는 주소는 StompAccessInterceptor가 가린다.
                         .requestMatchers(HttpMethod.GET, "/ws")
                         .permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/broadcasts/{id}/entries")
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/broadcasts/{id}/entries",
+                                "/api/broadcasts/{id}/clicks")
                         .permitAll()
                         // 아래의 {id}가 mine, hosts, choices도 받으므로 먼저 적는다.
-                        .requestMatchers(HttpMethod.GET, "/api/broadcasts/mine")
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/broadcasts/mine",
+                                "/api/broadcasts/comparison",
+                                "/api/broadcasts/{id}/live-metrics")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
                         .requestMatchers(HttpMethod.GET, "/api/broadcasts/{id}/report")
                         .hasAnyRole(Role.COMPANY.name(), Role.SHOWHOST.name(), Role.ADMIN.name())
@@ -60,13 +67,34 @@ public class SecurityConfig {
                                 HttpMethod.GET,
                                 "/api/broadcasts/hosts",
                                 "/api/products/mine",
-                                "/api/products/choices")
+                                "/api/products/choices",
+                                "/api/products/form",
+                                "/api/products/popular-tags")
                         .hasRole(Role.COMPANY.name())
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/broadcasts",
                                 "/api/products",
                                 "/api/products/tag-suggestions")
+                        .hasRole(Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.GET, "/api/recruitments")
+                        .hasRole(Role.SHOWHOST.name())
+                        // 아래의 {id}가 mine과 applied도 받으므로 먼저 적는다.
+                        .requestMatchers(HttpMethod.GET, "/api/recruitments/mine")
+                        .hasRole(Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.GET, "/api/recruitments/applied")
+                        .hasRole(Role.SHOWHOST.name())
+                        .requestMatchers(HttpMethod.GET, "/api/recruitments/{id}/applications")
+                        .hasRole(Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.POST, "/api/recruitments/{id}/applications")
+                        .hasRole(Role.SHOWHOST.name())
+                        // 그 글을 올린 기업인지는 서비스가 확인한다.
+                        .requestMatchers(HttpMethod.GET, "/api/recruitments/{id}")
+                        .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/recruitments",
+                                "/api/recruitments/{id}/close")
                         .hasRole(Role.COMPANY.name())
                         // 기업이 직접 진행하는 방송도 있다. 그 방송을 맡은 사람인지는 서비스가 확인한다.
                         .requestMatchers(
@@ -176,6 +204,10 @@ public class SecurityConfig {
         // DB 장애를 비밀번호 오류로 안내하지 않는다. 원인 로그는 Spring Security가 남긴다.
         if (e instanceof AuthenticationServiceException) {
             writeError(response, ErrorCode.INTERNAL_ERROR);
+            return;
+        }
+        if (e instanceof LimitedLoginProvider.TooManyLogins) {
+            writeError(response, ErrorCode.TOO_MANY_ATTEMPTS, e.getMessage());
             return;
         }
         writeError(response, ErrorCode.UNAUTHORIZED, "이메일 또는 비밀번호가 맞지 않습니다.");

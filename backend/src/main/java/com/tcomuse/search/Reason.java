@@ -4,7 +4,7 @@ import com.tcomuse.search.ProductSearchQuery.Hit;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 왜 나왔는지 한 줄(R-103). 기업이 등록한 것 가운데 손님이 찾은 것만 적어, 없는 이유를 지어내지 않는다. */
+/** 손님에게 보이는 글. 왜 나왔는지(R-103)와, 무엇을 못 찾았는지(R-104)다. 기업이 등록한 것 가운데 손님이 찾은 것만 적어, 없는 이유를 지어내지 않는다. */
 final class Reason {
 
     private Reason() {}
@@ -14,25 +14,33 @@ final class Reason {
         if (product.kind() != null && product.narrow() && !wanted.narrow().isEmpty()) {
             kind = wanted.narrow().getFirst();
         }
-        List<String> matched = wanted.tags().stream().filter(product.tags()::contains).toList();
+        List<String> matched =
+                wanted.tags().stream().filter(tag -> wanted.onTag(tag, product)).toList();
         List<String> words = new ArrayList<>();
-        if (similar) {
+        if (product.opposite() != null) {
+            // "롱패딩"에 숏패딩을 주면서 비슷하다고만 하지 않는다.
+            if (wanted.opposite().narrow().contains(product.opposite())) {
+                kind = product.opposite();
+            } else {
+                words.add(product.opposite());
+            }
+        } else if (similar) {
             words.add("찾는 것과 비슷한");
         }
         if (!matched.isEmpty()) {
             words.add(String.join(", ", matched));
         }
-        if (product.color() != null && wanted.colors().contains(product.color())) {
-            words.add(product.color());
+        List<String> colors = wanted.colors().stream().filter(product.colors()::contains).toList();
+        if (!colors.isEmpty()) {
+            words.add(String.join(", ", colors));
         }
         words.add(kind);
         StringBuilder reason =
-                new StringBuilder(String.join(" ", words))
-                        .append(endsWithVowel(kind) ? "예요." : "이에요.");
+                new StringBuilder(String.join(" ", words)).append(particle(kind, "이에요.", "예요."));
         List<String> inName = wordsInName(product, wanted);
         if (!inName.isEmpty()) {
             reason.append(" 이름에 '").append(String.join("', '", inName));
-            reason.append(endsWithVowel(inName.getLast()) ? "'가" : "'이").append(" 있어요.");
+            reason.append("'").append(particle(inName.getLast(), "이", "가")).append(" 있어요.");
         }
         List<String> named = new ArrayList<>(wanted.names());
         if (product.front()) {
@@ -41,10 +49,60 @@ final class Reason {
         if (!named.isEmpty()) {
             reason.append(" '").append(String.join("', '", named)).append("'도 맞아요.");
         }
+        List<String> measured = new ArrayList<>();
         if (!wanted.price().equals(Price.ANY)) {
-            reason.append(" 가격도 맞아요.");
+            measured.add("가격");
+        }
+        if (!wanted.specs().sizes().isEmpty()) {
+            measured.add("크기");
+        }
+        if (wanted.specs().amount() != null) {
+            measured.add(wanted.specs().amount().unit().equals("g") ? "무게" : "용량");
+        }
+        if (!measured.isEmpty()) {
+            reason.append(" ").append(String.join(", ", measured)).append("도 맞아요.");
         }
         return reason.toString();
+    }
+
+    /** 알아듣지 못해 빼고 찾은 말. 없으면 {@code null}이다. */
+    static String ignored(Understood wanted) {
+        if (wanted.ignored().isEmpty()) {
+            return null;
+        }
+        String kind =
+                wanted.narrow().isEmpty()
+                        ? String.join(" ", wanted.kindWords())
+                        : wanted.narrow().getFirst();
+        // "신발로", "양말로"처럼 ㄹ 받침 뒤에는 '으'가 붙지 않는다.
+        String as = finalConsonant(kind) == 8 ? "로" : particle(kind, "으로", "로");
+        return "'%s'%s 알아듣지 못해서 %s%s 찾았어요."
+                .formatted(
+                        String.join("', '", wanted.ignored()),
+                        particle(wanted.ignored().getLast(), "은", "는"),
+                        kind,
+                        as);
+    }
+
+    /**
+     * 종류의 일부("롱패딩")를 찾았는데 하나도 없을 때. 있으면 {@code null}이다.
+     *
+     * @param first 맨 앞의 상품. 하나라도 있으면 그 상품이 맨 앞에 온다
+     */
+    static String missing(Understood wanted, Hit first) {
+        if (wanted.narrow().isEmpty() || first.narrow() || !wanted.unknown().isEmpty()) {
+            return null;
+        }
+        String asked = wanted.narrow().getFirst();
+        String others = first.kind() == null ? "상품" : first.kind();
+        return "%s%s%s 지금 없어요. 다른 %s%s 보여드릴게요."
+                .formatted(
+                        // 검은색 롱패딩만 없을 때 롱패딩이 없다고 하면 거짓말이 된다.
+                        wanted.onlyKind() ? "" : "딱 맞는 ",
+                        asked,
+                        particle(asked, "은", "는"),
+                        others,
+                        particle(others, "을", "를"));
     }
 
     /** 등록하지 않아 이름에서 찾은 것. */
@@ -54,16 +112,26 @@ final class Reason {
             words.add(String.join(" ", wanted.kindWords()));
         }
         wanted.tags().stream()
-                .filter(tag -> !product.tags().contains(tag))
+                .filter(tag -> !wanted.onTag(tag, product))
                 .flatMap(tag -> wanted.inName(tag, product).stream())
                 .filter(word -> !words.contains(word))
                 .forEach(words::add);
         return words;
     }
 
-    // 한글은 받침이 없는 글자가 28개마다 하나씩 온다.
-    private static boolean endsWithVowel(String word) {
+    private static String particle(String word, String afterConsonant, String afterVowel) {
+        return finalConsonant(word) == 0 ? afterVowel : afterConsonant;
+    }
+
+    /** 마지막 글자를 읽을 때 나는 받침이 몇 번째인지. 받침이 없으면 0이다. "s25"는 "오", "wool"은 "엘"로 끝난다. */
+    private static int finalConsonant(String word) {
         char last = word.charAt(word.length() - 1);
-        return last >= '가' && last <= '힣' && (last - '가') % 28 == 0;
+        if (last >= '가' && last <= '힣') {
+            return (last - '가') % 28;
+        }
+        if ("lr178".indexOf(last) >= 0) {
+            return 8;
+        }
+        return "mn036".indexOf(last) >= 0 ? 1 : 0;
     }
 }

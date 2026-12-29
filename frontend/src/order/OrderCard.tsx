@@ -35,6 +35,11 @@ export function OrderCard({ order }: { order: MyOrder }) {
               />
               <span className="min-w-0 break-keep wrap-anywhere">
                 <span className="line-clamp-2 text-body-15">{item.name}</span>
+                {item.optionName && (
+                  <span className="block text-body-14 text-gray-500">
+                    {item.optionName}
+                  </span>
+                )}
                 <b className="block text-title-16 font-extrabold tabular-nums">
                   {won(item.unitPrice)}
                 </b>

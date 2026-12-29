@@ -47,15 +47,23 @@ public final class Browser {
     private final int port;
     private final Map<String, String> cookies = new ConcurrentHashMap<>();
 
-    private Browser(int port) {
+    private final String forwardedFor;
+
+    private Browser(int port, String forwardedFor) {
         this.port = port;
+        this.forwardedFor = forwardedFor;
         // CSRF 토큰은 첫 답의 쿠키로 온다.
         assertThat(get("/api/health").status()).isEqualTo(200);
     }
 
     /** 로그인하지 않고 들어온 사람. */
     public static Browser visit(int port) {
-        return new Browser(port);
+        return new Browser(port, null);
+    }
+
+    /** 다른 곳에서 들어온 사람. 배포한 서버에서 로드밸런서가 붙이는 {@code X-Forwarded-For}를 그대로 적는다. */
+    public static Browser visitFrom(int port, String forwardedFor) {
+        return new Browser(port, forwardedFor);
     }
 
     /** 이 회원으로 로그인한 사람. 회원은 {@link Fixtures#member}로 만든다. */
@@ -65,18 +73,21 @@ public final class Browser {
 
     public static Browser login(int port, String email, String password) {
         Browser browser = visit(port);
-        Answer answer =
-                browser.send(
-                        browser.request("/api/auth/login")
-                                .header("Content-Type", "application/x-www-form-urlencoded")
-                                .POST(
-                                        HttpRequest.BodyPublishers.ofString(
-                                                "email="
-                                                        + encode(email)
-                                                        + "&password="
-                                                        + encode(password))));
-        assertThat(answer.status()).as("로그인 %s", email).isEqualTo(200);
+        assertThat(browser.tryLogin(email, password).status()).as("로그인 %s", email).isEqualTo(200);
         return browser;
+    }
+
+    /** 실패할 수도 있는 로그인. */
+    public Answer tryLogin(String email, String password) {
+        return send(
+                request("/api/auth/login")
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(
+                                HttpRequest.BodyPublishers.ofString(
+                                        "email="
+                                                + encode(email)
+                                                + "&password="
+                                                + encode(password))));
     }
 
     public static Browser withCookie(int port, String name, String value) {
@@ -129,7 +140,7 @@ public final class Browser {
 
     /** 요청 번호를 붙여 산다. 같은 번호로 다시 부르면 다시 보낸 요청이다. */
     public Answer order(UUID requestId, Object body) {
-        return post("/api/orders", requestId, body);
+        return post(requestId, "/api/orders", body);
     }
 
     /** 산 것을 남은 만큼 모두 취소한다. */
@@ -140,12 +151,13 @@ public final class Browser {
             items.add(Map.of("orderItemId", item.path("id").asLong(), "quantity", left));
         }
         return post(
-                "/api/orders/" + orderId + "/cancel",
                 UUID.randomUUID(),
+                "/api/orders/" + orderId + "/cancel",
                 Map.of("items", items.reversed()));
     }
 
-    public Answer post(String path, UUID requestId, Object body) {
+    /** 요청 번호를 붙여 보낸다. */
+    public Answer post(UUID requestId, String path, Object body) {
         try {
             return send(
                     request(path)
@@ -159,17 +171,20 @@ public final class Browser {
         }
     }
 
-    /** 상품 올리기처럼 JSON 한 칸과 파일 한 칸을 함께 보낸다. 빈 값은 그 칸을 보내지 않는다. */
-    public Answer postWithFile(
-            String path, String jsonName, Object json, String fileName, byte[] file) {
+    /** 상품 올리기처럼 요청 번호를 붙여, JSON 한 칸과 이름이 같은 파일 여럿을 함께 보낸다. */
+    public Answer postWithFiles(
+            UUID requestId,
+            String path,
+            String jsonName,
+            Object json,
+            String fileName,
+            List<byte[]> files) {
         String boundary = "----tcomuse-test";
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         try {
-            if (json != null) {
-                part(body, boundary, jsonName, "", "application/json");
-                body.write(JSON.writeValueAsBytes(json));
-            }
-            if (file != null) {
+            part(body, boundary, jsonName, "", "application/json");
+            body.write(JSON.writeValueAsBytes(json));
+            for (byte[] file : files) {
                 part(body, boundary, fileName, "; filename=\"photo\"", "image/jpeg");
                 body.write(file);
             }
@@ -180,6 +195,7 @@ public final class Browser {
         return send(
                 request(path)
                         .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                        .header("Idempotency-Key", requestId.toString())
                         .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())));
     }
 
@@ -215,6 +231,9 @@ public final class Browser {
                 HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
         if (!cookies.isEmpty()) {
             request.header("Cookie", cookieHeader());
+        }
+        if (forwardedFor != null) {
+            request.header("X-Forwarded-For", forwardedFor);
         }
         if (csrf() != null) {
             request.header("X-XSRF-TOKEN", csrf());

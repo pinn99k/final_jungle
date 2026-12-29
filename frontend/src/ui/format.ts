@@ -13,6 +13,31 @@ export const won = (amount: number) => `${WON.format(amount)}원`;
 /** 보는 사람이 어디에 있든 한국 시각으로. "12월 26일 오후 8:00" */
 export const koreanTime = (iso: string) => KST.format(new Date(iso));
 
+const KOREAN_DAY = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "UTC",
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+  weekday: "long",
+});
+
+/** 시각이 없는 날짜. "2027-01-15" → "2027년 1월 15일 금요일" */
+export const koreanDay = (date: string) => KOREAN_DAY.format(new Date(date));
+
+const KST_INPUT = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Seoul",
+  dateStyle: "short",
+  timeStyle: "short",
+});
+
+/** 날짜와 시각을 고르는 칸에 넣을 한국 시각. "2026-12-29T14:30" */
+export const toKoreanInput = (time: Date) =>
+  KST_INPUT.format(time).replace(" ", "T");
+
+/** 그 칸에서 고른 한국 시각을 서버에 보낼 모양으로. */
+export const fromKoreanInput = (value: string) =>
+  new Date(`${value}+09:00`).toISOString();
+
 /** 방송을 시작한 뒤 지난 시간. 200000 → "3:20" */
 export function elapsed(offsetMs: number) {
   const seconds = Math.floor(offsetMs / 1000);
@@ -22,6 +47,15 @@ export function elapsed(offsetMs: number) {
   return hours > 0
     ? `${hours}:${two(minutes)}:${two(seconds % 60)}`
     : `${minutes}:${two(seconds % 60)}`;
+}
+
+export function elapsedRange(startMs: number, endMs: number) {
+  const start = elapsed(startMs);
+  const end = elapsed(endMs);
+  if (start !== end || startMs === endMs) return start + " ~ " + end;
+
+  const fraction = (ms: number) => String(ms % 1000).padStart(3, "0");
+  return `${start}.${fraction(startMs)} ~ ${end}.${fraction(endMs)}`;
 }
 
 /** 1234 → "1,234" */
