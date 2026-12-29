@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.tcomuse.auth.Role;
+import com.tcomuse.global.realtime.RealtimePublisher;
 import com.tcomuse.support.Browser;
 import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,6 +37,10 @@ class AiBroadcastTest {
     @Autowired private JdbcClient jdbc;
     @Autowired private AiBroadcastStore store;
     @Autowired private BroadcastHostService hosts;
+    @Autowired private BroadcastProductStore onSale;
+    @Autowired private AiHostVoices voices;
+    @Autowired private AiHostStage stage;
+    @Autowired private RealtimePublisher publisher;
 
     private long companyId;
     private Browser company;
@@ -247,6 +253,59 @@ class AiBroadcastTest {
                                 .query(Integer.class)
                                 .single())
                 .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("T-315-8 켜진 방송에서 진행자가 말하고 상품을 넘기며, 40분이 지나면 인사하고 끝낸다")
+    void hostsShow() throws InterruptedException {
+        long id = approvedAt(Duration.ofSeconds(-1));
+        jdbc.sql(
+                        """
+                        UPDATE ai_broadcasts SET script = replace(script::text, '"productId": 1',
+                            '"productId": ' || :product)::jsonb WHERE broadcast_id = :id
+                        """)
+                .param("product", longPadding)
+                .param("id", id)
+                .update();
+        long byPerson = fixtures.liveBroadcast(Instant.now()).getId();
+        new AiBroadcastStarter(store, hosts).startDue();
+        AiHostRunner runner = new AiHostRunner(store, onSale, hosts, voices, stage, publisher);
+
+        runner.run();
+        JsonNode first = watch(id);
+        assertThat(first.path("aiHosted").asBoolean()).isTrue();
+        assertThat(first.at("/hostLine/text").asText()).isEqualTo("129,000원이에요.");
+        assertThat(first.at("/current/productId").asLong()).isEqualTo(longPadding);
+        assertThat(first.at("/hostLine/audioUrl").isNull()).isTrue();
+        assertThat(watch(byPerson).path("aiHosted").asBoolean()).isFalse();
+        assertThat(watch(byPerson).path("hostLine").isNull()).isTrue();
+
+        until(runner, () -> watch(id).at("/hostLine/text").asText().equals("가벼워요."));
+
+        jdbc.sql("UPDATE broadcasts SET started_at = :at WHERE id = :id")
+                .param("at", Timestamp.from(Instant.now().minus(AiHostRunner.SHOW).minusSeconds(1)))
+                .param("id", id)
+                .update();
+        until(runner, () -> status(id).equals("ENDED"));
+        runner.run();
+        assertThat(watch(id).path("endReason").asText()).isEqualTo("HOST");
+        assertThat(watch(id).path("hostLine").isNull()).isTrue();
+        assertThat(watch(byPerson).path("status").asText()).isEqualTo("LIVE");
+    }
+
+    private JsonNode watch(long id) {
+        return Browser.visit(port).get("/api/broadcasts/" + id).data();
+    }
+
+    /** 말하는 시간이 지나야 다음 말을 하므로 될 때까지 돌린다. */
+    private static void until(AiHostRunner runner, BooleanSupplier done)
+            throws InterruptedException {
+        Instant limit = Instant.now().plusSeconds(30);
+        while (!done.getAsBoolean()) {
+            assertThat(Instant.now()).isBefore(limit);
+            Thread.sleep(200);
+            runner.run();
+        }
     }
 
     @Test
