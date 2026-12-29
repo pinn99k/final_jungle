@@ -37,6 +37,17 @@ export function Badges({
   );
 }
 
+/** 모집 글의 상태. */
+export function RecruitmentBadge({ open }: { open: boolean }) {
+  return (
+    <span
+      className={`${BADGE} ${open ? "bg-brand-50 text-brand-600" : "bg-gray-100 text-gray-900"}`}
+    >
+      {open ? "모집 중" : "마감"}
+    </span>
+  );
+}
+
 /** 방송의 상태. */
 export function StatusBadge({ status }: { status: BroadcastStatus }) {
   if (status === "LIVE") return <Badges onAir />;

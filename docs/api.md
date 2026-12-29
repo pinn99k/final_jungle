@@ -38,7 +38,9 @@
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면, 로그아웃 버튼 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면. `/end`는 로그아웃 버튼도 쓴다 |
-| `GET /api/admin/broadcasts/ended`, `POST /api/admin/broadcasts/{id}/end` | 백엔드 | 4장 | 운영 화면 |
+| `GET /api/admin/broadcasts/ended`, `/speech-warnings`, `POST /api/admin/broadcasts/{id}/end` | 백엔드 | 4장 | 운영 화면 |
+| `GET /api/broadcasts/{id}/speech-warnings`, `POST /api/broadcasts/{id}/speech-warnings/release` | 백엔드 | 4장 | 방송 진행 화면 |
+| `GET`, `POST /api/recruitments`, `GET /api/recruitments/mine`, `GET /api/recruitments/{id}`, `POST /api/recruitments/{id}/close` | 백엔드 | 4장 | 모집 글 화면 |
 | `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면과 카테고리 화면의 상품 목록, 상품 상세 화면 |
 | `GET /api/products/kinds` | 백엔드 | 5장 | 상단 바의 카테고리 판, 첫 화면의 인기 상품, 카테고리 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
@@ -90,7 +92,7 @@
 
 **시각과 돈.** 시각은 UTC로 적은 글자다(`2026-12-26T11:05:02Z`). 화면이 한국 시각으로 바꿔 보여 준다. 방송을 시작한 뒤 지난 시간은 `offsetMs`에 밀리초로 적는다(3분 20초는 `200000`). 돈은 원 단위 정수다.
 
-**같은 요청이 두 번 왔을 때.** 주문과 상품 올리기는 `Idempotency-Key` 헤더, 채팅은 `clientId`에 화면이 만든 번호(UUID)를 넣는다. 답을 못 받아 다시 보낼 때는 같은 번호를 쓴다. 그러면 서버는 새로 만들지 않고 처음의 답을 준다. 다른 내용을 보낼 때는 새 번호를 만든다. 같은 번호로 다른 내용이 오면 409 `IDEMPOTENCY_KEY_REUSED`다.
+**같은 요청이 두 번 왔을 때.** 주문, 상품 올리기, 모집 글 올리기는 `Idempotency-Key` 헤더, 채팅은 `clientId`에 화면이 만든 번호(UUID)를 넣는다. 답을 못 받아 다시 보낼 때는 같은 번호를 쓴다. 그러면 서버는 새로 만들지 않고 처음의 답을 준다. 다른 내용을 보낼 때는 새 번호를 만든다. 같은 번호로 다른 내용이 오면 409 `IDEMPOTENCY_KEY_REUSED`다.
 
 ## 3. 로그인과 회원
 
@@ -374,6 +376,49 @@
 | `ENDED` | 방송 종료. 이유는 위의 `endReason`을 쓴다 | null | null |
 
 - 화면은 `timeline`의 `CHAT_BLOCKED` 건수를 세어 '가린 채팅'에 표시하고(없으면 '기록 없음'), AI 답변과 위험 발언은 기록을 연결할 때까지 '기록 없음'으로 표시한다
+
+### POST /api/recruitments : 모집 글 올리기 (R-902) · 됨
+- 누가: 기업
+- 헤더: `Idempotency-Key: <UUID>`. 모집 글을 적는 화면을 열 때 하나 만들고, 그 화면에서는 몇 번을 다시 눌러도 같은 번호를 쓴다
+- 보내는 것: `{"productIds": [2, 1], "broadcastOn": "2027-01-15", "pay": 300000, "description": "직접 입어 보며 차분하게", "applyUntil": "2027-01-10T14:59:00Z"}`
+- `productIds`의 순서가 소개할 순서이고 1~50개다. `broadcastOn`은 방송할 한국 날짜이고 오늘부터 1년 안이다. `pay`는 방송 한 번의 보수이고 1원~1억 원이다. `description`은 원하는 방송 모습이고 1,000자까지다. `applyUntil`은 지원을 받는 마지막 시각이고, 지금보다 뒤이면서 방송하는 날이 끝나기 전이다
+- 성공: 201 `GET /api/recruitments`의 글 하나와 같은 답
+- 실패: 400 `VALIDATION_ERROR` 빈 칸이거나 위의 범위를 벗어날 때, 같은 상품 두 번. 401, 403 기업이 아닐 때, 404 자기 상품이 아닐 때, 409 `IDEMPOTENCY_KEY_REUSED` 이미 올라간 뒤에 같은 번호로 다른 내용을 보냈을 때
+- 두 번 눌렀을 때: 글은 하나만 생기고 같은 답이 온다. 그사이 마감됐으면 `open`만 다르다
+
+### GET /api/recruitments?before=번호 : 모집 중인 글 목록 (R-902, R-903) · 됨
+- 누가: 쇼호스트
+- 보내는 것: `before`는 이어서 읽을 때만 보낸다. 앞 답의 `nextBefore`를 그대로 넣는다
+- 성공: 200
+```json
+{
+  "recruitments": [
+    {"id": 3, "companyNickname": "포근상점", "broadcastOn": "2027-01-15", "pay": 300000,
+     "description": "직접 입어 보며 차분하게", "applyUntil": "2027-01-10T14:59:00Z", "open": true,
+     "products": [{"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000}]}
+  ],
+  "nextBefore": null
+}
+```
+- 최근에 올린 글부터 30개씩 온다. 마감된 글은 나오지 않는다. 더 없으면 `nextBefore`가 `null`이다
+- `open`은 모집 중인지다. 기업이 직접 마감했거나 `applyUntil`이 지나면 `false`다
+- 실패: 400 `before`가 숫자가 아닐 때, 401, 403 쇼호스트가 아닐 때
+
+### GET /api/recruitments/mine : 내가 올린 모집 글 (R-902) · 됨
+- 누가: 기업. 자기 글만 온다
+- 성공: 200 위 `recruitments`와 같은 모양의 목록. 마감된 글도 나오고, 최근에 올린 글이 앞에 온다
+- 실패: 401, 403 기업이 아닐 때
+
+### GET /api/recruitments/{id} : 모집 글 하나 (R-902, R-903) · 됨
+- 누가: 쇼호스트와 그 글을 올린 기업. 마감된 글도 열린다
+- 성공: 200 목록의 글 하나와 같은 답
+- 실패: 400 `id`가 숫자가 아닐 때, 401, 403 소비자나 운영자일 때, 404 없는 글이거나 다른 기업의 글일 때. 둘을 똑같이 답한다
+
+### POST /api/recruitments/{id}/close : 모집 마감하기 (R-902) · 됨
+- 누가: 그 글을 올린 기업
+- 성공: 200 글 하나와 같은 답. `open`이 `false`다. 되돌릴 수 없다
+- 실패: 401, 403 기업이 아닐 때, 404 없는 글이거나 다른 기업의 글일 때
+- 두 번 눌렀을 때: 처음 마감한 때가 그대로 남고 같은 답이 온다. 시각이 지나 이미 마감된 글도 같은 답이 온다
 
 ## 5. 상품, 찾기, 주문
 
