@@ -39,6 +39,19 @@ for file in companies.sql remove.sql; do
   fi
 done
 echo "맞음: 표시가 없으면 다른 컴퓨터의 DB에서 멈춤"
+while read -r address; do
+  # shellcheck disable=SC2086
+  if ! python3 -I seed.py $address </dev/null 2>&1 | grep -q "^멈춤: \(이 묶음은\|배포 서버는\)"; then
+    echo "틀림: seed.py가 $address에서 멈추지 않았다" >&2
+    exit 1
+  fi
+done <<'END'
+--base https://example.invalid
+--base http://example.invalid
+--deployed
+--deployed --base http://example.invalid
+END
+echo "맞음: 상품은 주소와 표시가 맞을 때만 올림"
 for wrong in "" "y0abc"; do
   if run -v deployed=1 -v password_hash="$wrong" -f companies.sql 2>/dev/null; then
     echo "틀림: 배포 서버인데 해시 없이 돌았다" >&2

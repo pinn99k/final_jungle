@@ -11,6 +11,7 @@
 상품마다 요청 번호(Idempotency-Key)가 정해져 있어 몇 번을 돌려도 두 벌이 되지 않는다. 지울 때도 이 번호로 고른다(remove.sql).
 """
 import argparse
+import atexit
 import collections
 import csv
 import getpass
@@ -49,6 +50,15 @@ class Api:
         self.send("GET", "/api/broadcasts")  # XSRF-TOKEN 쿠키를 받는다
         form = urllib.parse.urlencode({"email": email, "password": password}).encode()
         self.send("POST", "/api/auth/login", form, {"Content-Type": "application/x-www-form-urlencoded"})
+
+        # 중간에 멈추거나 끊어도 로그인이 서버에 남지 않게 끝날 때 나온다.
+        atexit.register(self.logout)
+
+    def logout(self):
+        try:
+            self.send("POST", "/api/auth/logout")
+        except Refused as error:
+            print(f"로그아웃하지 못했어요. {error}", file=sys.stderr)
 
     def add(self, number, product, photos):
         mark = uuid.uuid4().hex
