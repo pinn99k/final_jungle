@@ -93,3 +93,15 @@ export function sceneAt(seconds: number, picked?: Scene) {
   const last = scenes.findLast((row) => row.at <= seconds);
   return last && seconds < last.until ? last : undefined;
 }
+
+export function replayAt(seconds: number, picked?: Scene) {
+  const active = sceneAt(seconds, picked);
+  const next = active ? undefined : scenes.find((row) => row.seek > seconds);
+
+  // 같은 상품 설명 사이에는 표지만 유지한다. 구매와 목차 선택은 active만 따른다.
+  const between =
+    next &&
+    scenes.findLast((row) => row.at <= seconds)?.product === next.product;
+  const cover = active?.product ?? (between ? next.product : demoProducts[0]);
+  return { active, next, cover };
+}
