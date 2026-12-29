@@ -47,7 +47,6 @@ export function ShowCover({
       : undefined;
   return (
     <div className="show-cover relative isolate flex w-full overflow-hidden bg-brand-600 text-white">
-      {photo && <img src={photo} alt="" className="stage-backdrop" />}
       <div
         className={`flex min-w-0 flex-col items-start justify-between py-[5cqh] pl-[4.5cqw] ${photo ? "flex-1" : "w-[46%]"}`}
       >

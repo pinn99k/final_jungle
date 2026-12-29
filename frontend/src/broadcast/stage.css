@@ -55,6 +55,10 @@
   .stage-screen :is(video, canvas) {
     object-fit: contain;
   }
+  /* 세로 영상은 제목 판을 비켜 오른쪽에 둔다. 16:9 영상은 자리를 다 채워 그대로다. */
+  .stage-screen :is(video, canvas):not(.stage-tall) {
+    object-position: 82%;
+  }
   .stage-screen .stage-tall {
     right: 0;
     left: 0;
