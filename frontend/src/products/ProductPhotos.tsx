@@ -37,7 +37,7 @@ export function ProductPhotos({ name, urls }: Props) {
             src={url}
             alt={index ? `${name} 사진 ${index + 1}` : name}
             loading={index ? "lazy" : "eager"}
-            // 상품을 끝까지 볼 수 있는 곳은 여기뿐이라 자르지 않는다.
+            // 상품을 끝까지 볼 수 있는 곳은 상품 화면뿐이라 자르지 않는다.
             className="aspect-square w-full shrink-0 snap-center snap-always object-contain"
           />
         ))}
