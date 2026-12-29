@@ -25,6 +25,8 @@ function message({ status, endReason }: Broadcast) {
 
 type Props = {
   broadcast: Broadcast;
+  presenter?: string;
+  reconnecting: boolean;
   product?: BroadcastProduct;
   /** 소리가 꺼졌거나 다시 켜졌다는 한 줄. */
   sound: string | null;
@@ -38,6 +40,8 @@ type Props = {
 /** 영상 자리. */
 export function VideoArea({
   broadcast,
+  presenter,
+  reconnecting,
   product,
   sound,
   onInspect,
@@ -68,16 +72,17 @@ export function VideoArea({
           />
           <p
             role="status"
-            className="absolute top-2 left-2 max-w-[calc(100%-1rem)] truncate rounded-md bg-white/95 px-2 py-1 text-caption-12 text-gray-900"
+            className={`absolute top-2 left-2 truncate rounded-md bg-white/95 px-2 py-1 text-caption-12 text-gray-900 tabular-nums ${reconnecting ? "max-w-[calc(100%-10rem)]" : "max-w-[calc(100%-1rem)]"}`}
           >
             <b>지난 장면 {elapsed(scene.offsetMs)}</b>{" "}
             {broadcast.products.find(({ id }) => id === scene.productId)?.name}
           </p>
           <Button
             tone="overlay"
-            className="absolute right-2 bottom-2"
+            className="absolute right-2 bottom-2 gap-2 px-3! lg:right-4 lg:bottom-4 lg:px-5!"
             onClick={onBackToLive}
           >
+            <span className="size-2 rounded-full bg-signal" />
             지금 방송으로
           </Button>
         </>
@@ -92,21 +97,27 @@ export function VideoArea({
       ) : broadcast.status === "LIVE" ? (
         <ShowCover
           broadcast={broadcast}
+          presenter={presenter}
           product={product}
           onInspect={onInspect}
         />
       ) : (
-        <div className="flex aspect-video flex-col items-center justify-center gap-3 salgu-welcome p-4 text-center text-body-15 font-bold text-fruit-ink">
+        <div className="show-cover salgu-welcome flex w-full items-center justify-center overflow-hidden">
+          <p
+            role={broadcast.status === "ENDED" ? "alert" : "status"}
+            className="cover-title w-1/2 pl-[6cqw] font-extrabold text-balance break-keep text-gray-900"
+          >
+            {message(broadcast)}
+          </p>
           <img
             src={storefront}
             alt=""
-            className="min-h-0 w-48 object-contain md:w-72"
+            className="h-full w-1/2 object-contain"
           />
-          <p role="status">{message(broadcast)}</p>
         </div>
       )}
       {!scene && broadcast.playbackUrl && broadcast.status === "LIVE" && (
-        <div className="absolute top-3 left-3 md:top-4 md:left-4">
+        <div className="absolute top-2 left-2 lg:top-4 lg:left-4">
           <LiveStamp startedAt={broadcast.startedAt} />
         </div>
       )}
@@ -117,6 +128,14 @@ export function VideoArea({
           className="absolute inset-x-3 top-12 z-10 rounded-md bg-white/95 px-3 py-2 text-body-14 font-semibold break-keep text-gray-900 empty:hidden md:inset-x-4 md:top-14"
         >
           {sound}
+        </p>
+      )}
+      {reconnecting && (
+        <p
+          role="status"
+          className="absolute top-2 right-2 rounded-md bg-warning-soft px-2 py-1 text-caption-12 font-bold text-warning lg:top-4 lg:right-4"
+        >
+          다시 연결하는 중이에요
         </p>
       )}
     </section>

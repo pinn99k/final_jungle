@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError } from "../api/client";
 import {
+  type BroadcastProduct,
   type BroadcastStatus,
   type EndReason,
   endBroadcast,
@@ -11,11 +12,14 @@ import { broadcastQuery, myBroadcastsQuery } from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { ChatArea } from "../broadcast/ChatArea";
 import { NoticeBar } from "../broadcast/NoticeBar";
+import presenter from "../broadcast/presenter.webp";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { useNotice } from "../broadcast/useNotice";
 import { type Live, useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
+import { StatusBadge } from "../ui/Badges";
 import { koreanTime } from "../ui/format";
+import { StudioIcon } from "../ui/icons";
 import { Button, LinkButton } from "../ui/parts";
 import { CompanyStage } from "./CompanyStage";
 import { HostProducts } from "./HostProducts";
@@ -24,7 +28,7 @@ import { GestureControls } from "./GestureControls";
 import { LeaveGuard } from "./LeaveGuard";
 import { LiveMetricsRow } from "./LiveMetricsRow";
 import { MicCheck } from "./MicCheck";
-import { NextProduct } from "./NextProduct";
+import { CurrentItem, NextProduct } from "./NextProduct";
 import { NoticeForm } from "./NoticeForm";
 import { RecordingNotice } from "./RecordingNotice";
 import { SpeechWarningBox } from "./SpeechWarningBox";
@@ -46,10 +50,16 @@ const SERVER_LATE_MS = 60_000;
 
 const SENDING: Record<Sending["state"], string> = {
   off: "영상을 준비하는 중",
-  connecting: "영상을 잇는 중",
+  connecting: "영상 연결 중",
   on: "영상이 나가고 있어요",
   failed: "영상이 나가지 않아요",
-  none: "이 서버는 영상을 보내지 않아요",
+  none: "시청자에게 영상이 보이지 않아요",
+};
+
+const END_MESSAGE: Record<EndReason, string> = {
+  HOST: "방송이 끝났어요.",
+  OPERATOR: "운영자가 방송을 끝냈어요.",
+  TIME_LIMIT: "최대 방송 시간이 지나 방송이 저절로 끝났어요.",
 };
 
 type Props = {
@@ -94,6 +104,7 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
     : monitoring && (started || seen?.status === "LIVE")
       ? "LIVE"
       : status;
+  const lastProduct = seen?.products.find((p) => p.id === current?.productId);
   return (
     <div className={STAGE_GRID}>
       {over ? (
@@ -102,17 +113,15 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
           id={id}
           title={title}
           reason={ended?.endReason ?? seen?.endReason ?? null}
+          product={lastProduct}
         />
       ) : monitoring ? (
         <CompanyStage
           title={title}
           live={now === "LIVE"}
           playbackUrl={seen?.playbackUrl ?? (started ?? seen)?.playbackUrl}
-          product={
-            current?.endedMs === null
-              ? seen?.products.find((p) => p.id === current.productId)?.name
-              : undefined
-          }
+          product={current?.endedMs === null ? lastProduct : undefined}
+          disconnected={live.connection === "lost"}
         />
       ) : (
         <OnAir
@@ -124,33 +133,41 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
           onChange={change}
           connection={live}
           products={products}
+          disconnected={live.connection === "lost"}
         />
       )}
-      {seen && (
+      {seen ? (
         <ChatArea
           broadcast={{ ...seen, status: now }}
           notice={notice}
           live={live}
           overCamera
         />
+      ) : (
+        <p
+          role="status"
+          className="col-start-1 row-start-3 flex min-h-[69px] items-center p-4 text-body-14 text-gray-500 wide:col-start-2 wide:row-span-full wide:items-start wide:border-l wide:border-gray-200"
+        >
+          {products.unread
+            ? "방송을 다시 불러오면 채팅도 볼 수 있어요."
+            : "채팅을 불러오는 중"}
+        </p>
       )}
-      <div className="narrow:row-start-5 min-h-0 overflow-y-auto pb-[env(safe-area-inset-bottom)] wide:col-start-1 wide:row-start-4">
+      <div className="col-start-1 min-h-0 min-w-0 overflow-y-auto pb-[env(safe-area-inset-bottom)] narrow:row-start-5 wide:row-start-4">
         <LiveMetricsRow id={id} status={now} />
         {monitoring ? (
           <div className="wide:hidden">
             <NoticeBar notice={now === "LIVE" ? notice : null} />
           </div>
         ) : (
-          <>
-            <NoticeForm id={id} status={now} notice={notice} />
-            <GestureControls className="px-4 pt-2 wide:hidden" />
-          </>
+          <NoticeForm id={id} status={now} notice={notice} />
         )}
         <HostProducts
           products={monitoring ? { ...products, current } : products}
           live={now === "LIVE"}
           monitoring={monitoring}
         />
+        {!monitoring && <GestureControls className="px-4 py-2 lg:hidden" />}
       </div>
     </div>
   );
@@ -166,6 +183,7 @@ type OnAirProps = {
   onChange: (status: BroadcastStatus) => void;
   connection: Live;
   products: Introduce;
+  disconnected: boolean;
 };
 
 /** 끝난 뒤. 틀은 방송 중과 같고 영상 자리에서 알린다. */
@@ -174,34 +192,46 @@ function Ended({
   id,
   title,
   reason,
+  product,
 }: {
   monitoring: boolean;
   id: number;
   title: string;
   reason: EndReason | null;
+  product?: BroadcastProduct;
 }) {
   return (
     <Stage
       monitoring={monitoring}
       title={title}
       status="끝난 방송"
-      power={<LinkButton to="/studio">내 방송으로</LinkButton>}
+      power={
+        <LinkButton to="/studio" className="shrink-0 px-3! lg:min-w-30">
+          내 방송으로
+        </LinkButton>
+      }
       controls={
-        <p className="text-body-14 text-gray-500">
-          끝난 방송은 다시 켤 수 없어요.
-        </p>
+        product ? (
+          <CurrentItem product={product} label="마지막에 소개한 상품" />
+        ) : (
+          <p className="text-body-14 text-gray-500">
+            끝난 방송은 다시 켤 수 없어요.
+          </p>
+        )
       }
     >
-      <div
-        role="status"
-        className="flex size-full flex-col items-center justify-center-safe gap-3 overflow-y-auto p-4 text-center"
-      >
-        <p>
-          {reason === "TIME_LIMIT"
-            ? "최대 방송 시간이 지나 방송이 저절로 끝났어요."
-            : reason === "OPERATOR"
-              ? "운영자가 방송을 끝냈어요."
-              : "방송이 끝났어요."}
+      <div className="flex size-full flex-col items-center justify-center-safe gap-3 overflow-y-auto p-3 text-center">
+        {/* 운영자가 적은 이유까지 놓으면 휴대폰에서는 그림이 설 자리가 없다. */}
+        <img
+          src={presenter}
+          alt=""
+          className={`min-h-0 w-28 object-contain lg:w-40 ${reason === "OPERATOR" ? "narrow:hidden" : ""}`}
+        />
+        <p
+          role="alert"
+          className="shrink-0 text-title-16 font-extrabold break-keep lg:text-heading-20"
+        >
+          {END_MESSAGE[reason ?? "HOST"]}
         </p>
         {reason === "OPERATOR" && <OperatorNote id={id} />}
         <LinkButton to={`/broadcasts/${id}/report`} tone="primary">
@@ -242,6 +272,7 @@ function OnAir({
   onChange,
   connection,
   products,
+  disconnected,
 }: OnAirProps) {
   const [camera, retry, pickMic] = useCamera();
   // 켜기를 누르면 영상부터 잇고, 이어진 뒤에 방송을 켠다. 들어온 시청자가 빈 화면을 보지 않게 하려는 것이다.
@@ -299,15 +330,43 @@ function OnAir({
   const failed = !live && sending.state === "failed";
 
   const usable = camera.state === "on" && camera.micOn;
+  const statusInAlert = live && camera.state === "off";
+  const captureHelp =
+    camera.state === "off" ? (
+      <div
+        role="alert"
+        className="flex w-full items-center justify-between gap-3 text-body-14 break-keep"
+      >
+        <p>{camera.help}</p>
+        <div
+          className={`flex shrink-0 flex-col items-start gap-1 ${statusInAlert ? "narrow:order-first" : ""}`}
+        >
+          {statusInAlert && (
+            <span className="wide:hidden">
+              <StatusBadge status="LIVE" />
+            </span>
+          )}
+          <Button tone="plain" className="px-3!" onClick={retry}>
+            다시 확인하기
+          </Button>
+        </div>
+      </div>
+    ) : camera.state === "on" && !camera.micOn ? (
+      <p role="alert" className="text-body-14 text-danger">
+        마이크가 꺼져 있어요. 컴퓨터나 마이크의 음소거를 풀어 주세요.
+      </p>
+    ) : null;
 
   return (
     <Stage
       title={title}
+      disconnected={disconnected}
+      statusInAlert={statusInAlert}
       status={
         !live ? (
-          "시작 전 · 아직 시청자에게 보이지 않아요"
+          "시작 전 · 시청자에게 보이지 않아요"
         ) : endsAt && !serverLate && !endsSoon ? (
-          `${koreanTime(endsAt)}에 저절로 끝나요`
+          <time dateTime={endsAt}>{koreanTime(endsAt)} 자동 종료</time>
         ) : endsAt && !serverLate ? (
           // 끝날 때까지 떠 있으므로 버튼을 가리지 않게 이 줄에 적는다.
           <span role="alert" className="font-bold text-danger">
@@ -323,7 +382,7 @@ function OnAir({
         ) : (
           usable && (
             <Button
-              className="shrink-0"
+              className="min-w-24 shrink-0 gap-2 px-3! lg:min-w-30"
               disabled={pressed && !failed}
               onClick={() => {
                 setError(undefined);
@@ -331,6 +390,7 @@ function OnAir({
                 if (failed) sending.retry();
               }}
             >
+              <StudioIcon className="hidden size-5 lg:block" />
               {pressed && !failed ? "켜는 중" : "방송 켜기"}
             </Button>
           )
@@ -361,19 +421,7 @@ function OnAir({
               <Button onClick={unblockSound}>소리 보내기</Button>
             </div>
           )}
-          {camera.state === "off" && (
-            <div role="alert" className="flex flex-wrap items-center gap-3">
-              <p>{camera.help}</p>
-              <Button tone="plain" onClick={retry}>
-                다시 확인하기
-              </Button>
-            </div>
-          )}
-          {camera.state === "on" && !camera.micOn && (
-            <p role="alert">
-              마이크가 꺼져 있어요. 컴퓨터나 마이크의 음소거를 풀어 주세요.
-            </p>
-          )}
+          {live && captureHelp}
           {sending.state === "failed" && (
             <p role="alert" className="text-danger">
               {sending.message}
@@ -389,29 +437,37 @@ function OnAir({
       controls={
         live ? (
           <NextProduct products={products} />
+        ) : usable ? (
+          <MicCheck
+            stream={camera.stream}
+            otherMic={camera.otherMic}
+            onPick={pickMic}
+          />
         ) : (
-          usable && (
-            <MicCheck
-              stream={camera.stream}
-              otherMic={camera.otherMic}
-              onPick={pickMic}
-            />
-          )
+          (captureHelp ?? (
+            <p role="status" className="text-body-14 text-gray-500">
+              브라우저에서 카메라와 마이크 사용을 허용해 주세요.
+            </p>
+          ))
         )
       }
     >
       {live && <LeaveGuard />}
-      <Preview camera={camera} />
-      <div className="absolute top-2 left-2 flex flex-wrap items-center gap-2 text-caption-12">
+      <Preview camera={camera} live={live} />
+      <div
+        className={`absolute top-2 left-2 flex flex-wrap items-center gap-2 text-caption-12 lg:top-4 lg:left-4 ${statusInAlert ? "narrow:hidden" : ""}`}
+      >
         {live ? (
           <>
-            <b className="rounded-sm bg-signal px-2 py-1 text-white">방송 중</b>
-            {camera.state === "on" && !serverLate && (
+            <StatusBadge status="LIVE" />
+            {camera.state !== "off" && !serverLate && (
               <span
                 role="status"
-                className="rounded-sm bg-white/95 px-2 py-1 font-bold text-brand-600"
+                className={`rounded-md bg-white/95 px-2 font-bold leading-6 ${sending.state === "failed" || sending.state === "none" ? "text-danger" : "text-brand-600"}`}
               >
-                {SENDING[sending.state]}
+                {camera.state === "asking"
+                  ? "카메라와 마이크를 켜는 중"
+                  : SENDING[sending.state]}
               </span>
             )}
           </>
@@ -419,7 +475,7 @@ function OnAir({
           <>
             <RecordingNotice id={id} />
             {speechToText && (
-              <p className="rounded-sm bg-white/95 px-2 py-1 break-keep">
+              <p className="mr-2 rounded-sm bg-white/95 px-2 py-1 break-keep">
                 위험한 말이 나오면 소리가 잠시 꺼져요. 바로잡으면 다시 나가요.
                 그래서 말소리를 글자로 바꿔 확인해요. 소리와 글자는 저장하지
                 않고, 걸린 말과 그 시각, 풀린 시각과 방법만 남겨요.
@@ -432,7 +488,7 @@ function OnAir({
   );
 }
 
-function Preview({ camera }: { camera: Camera }) {
+function Preview({ camera, live }: { camera: Camera; live: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = camera.state === "on" ? camera.stream : null;
 
@@ -452,11 +508,10 @@ function Preview({ camera }: { camera: Camera }) {
         playsInline
         className="size-full object-contain"
       />
-      {camera.state !== "on" && (
-        // 좁은 화면에서는 꺼졌다는 안내가 이 자리를 덮는다.
-        <p
-          className={`absolute inset-0 flex items-center justify-center p-4 text-center ${camera.state === "off" ? "narrow:hidden" : ""}`}
-        >
+      {/* 방송 중에는 위쪽에서 기기 상태와 해결 방법을 안내한다. 중앙에 두면 휴대폰 채팅과 겹친다. */}
+      {!live && camera.state !== "on" && (
+        <p className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-title-16 font-bold lg:text-heading-20">
+          <StudioIcon className="size-9 text-brand-600 lg:size-12" />
           {camera.state === "asking"
             ? "카메라와 마이크를 켜는 중"
             : "카메라가 꺼져 있어요"}

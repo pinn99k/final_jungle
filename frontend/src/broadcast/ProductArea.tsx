@@ -14,6 +14,7 @@ import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
 import { NextIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
+import { BroadcastThumbnail } from "./Poster";
 import { SceneButton } from "./SceneButton";
 import { StockLeft } from "./StockLeft";
 
@@ -54,7 +55,7 @@ export function ProductArea({
   const products = broadcast.products.toSorted((a, b) => place(a) - place(b));
 
   return (
-    <section aria-label="상품" className="h-full px-4 py-1">
+    <section aria-label="상품" className="h-full">
       {products.length === 0 ? (
         <p className="flex h-full flex-col items-center justify-center gap-3 text-body-14 text-gray-500">
           <img
@@ -65,7 +66,7 @@ export function ProductArea({
           이 방송에는 상품이 없어요.
         </p>
       ) : (
-        <ul className="mb-3 grid divide-y divide-gray-200">
+        <ul className="mb-3 divide-y divide-gray-200">
           {products.map((product) => (
             <Item
               key={product.id}
@@ -75,7 +76,7 @@ export function ProductArea({
               recorded={broadcast.status === "LIVE" && broadcast.recorded}
               isCurrent={product.id === currentId}
             >
-              <div className="flex flex-wrap items-center justify-between gap-x-2 empty:hidden">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 empty:hidden">
                 {broadcast.status === "LIVE" && broadcast.recorded && (
                   <SceneButton
                     product={product}
@@ -91,7 +92,7 @@ export function ProductArea({
                     order={order}
                     // 칠한 버튼은 영상 아래의 '구매' 하나다.
                     tone="plain"
-                    className="ml-auto min-w-14 px-2.5! text-action! border-action/45! hover:bg-peach disabled:text-gray-400!"
+                    className={`ml-auto min-w-14 px-3! enabled:text-action enabled:border-action/45 enabled:hover:bg-peach ${broadcast.recorded ? "mt-2" : ""}`}
                   />
                 )}
               </div>
@@ -122,9 +123,16 @@ function Item({
 }: ItemProps) {
   const open = () => onInspect(product.id);
   return (
-    <li aria-current={isCurrent || undefined} className="pt-3 pb-1">
+    <li
+      aria-current={isCurrent || undefined}
+      className="px-4 pt-4 pb-1 aria-current:bg-blush/30"
+    >
       <div
-        className={`${recorded ? "grid gap-y-1" : "flex items-center gap-3"}`}
+        className={
+          recorded
+            ? "grid grid-cols-1 gap-y-1"
+            : "flex items-center gap-3 @max-[280px]/rail:grid @max-[280px]/rail:grid-cols-1 @max-[280px]/rail:gap-2"
+        }
       >
         <button
           type="button"
@@ -133,14 +141,15 @@ function Item({
           onClick={open}
           className={`group flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left ${FOCUS}`}
         >
-          <span className="size-18 shrink-0 min-[365px]:size-20 overflow-hidden rounded-lg bg-gray-100">
-            <img
-              src={product.imageUrl}
-              alt=""
-              className="size-full object-cover motion-safe:transition-transform motion-safe:group-hover:scale-105"
+          <span
+            className={`size-16 shrink-0 @min-[365px]/rail:size-20 overflow-hidden rounded-lg bg-gray-100 ${isSoldOut(product) ? "opacity-55" : ""}`}
+          >
+            <BroadcastThumbnail
+              image={product.imageUrl}
+              className="size-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-105"
             />
           </span>
-          <span className="min-w-0 flex-1 text-body-14 wrap-anywhere min-[365px]:text-body-15">
+          <span className="min-w-0 flex-1 text-body-14 wrap-anywhere @min-[365px]/rail:text-body-15">
             {isCurrent && (
               <span className="mb-1 inline-flex items-center gap-1.5 rounded-md bg-blush px-2 py-1 text-caption-12 font-extrabold text-berry">
                 <span className="size-1.5 rounded-full bg-signal" /> 지금 소개
@@ -157,22 +166,22 @@ function Item({
               {isSoldOut(product) ? <Badges soldOut /> : <StockLeft />}
             </span>
           </span>
-          <NextIcon className="size-4 text-brand-600 max-[360px]:hidden" />
+          <NextIcon className="size-4 text-gray-500 @max-[360px]/rail:hidden group-hover:text-brand-600" />
         </button>
         {children}
       </div>
       {/* 상품을 바꿀 때만 정보가 저절로 펴지고, 따로 연 상세 창에는 영향을 주지 않는다. */}
       <details open={isCurrent} className="group/facts">
         <summary
-          className={`flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-caption-13 font-bold text-brand-600 hover:underline underline-offset-4 [&::-webkit-details-marker]:hidden ${FOCUS}`}
+          className={`flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg text-caption-13 font-bold text-brand-600 hover:underline underline-offset-4 [&::-webkit-details-marker]:hidden ${FOCUS}`}
         >
           상품 정보
-          <NextIcon className="size-3.5 rotate-90 group-open/facts:-rotate-90" />
+          <NextIcon className="size-3.5 rotate-90 group-open/facts:-rotate-90 motion-safe:transition-transform" />
         </summary>
         <ProductFacts
           product={product}
           seller={seller}
-          className="mb-2 gap-x-3 gap-y-1.5 rounded-lg bg-gray-50 p-3 text-body-14"
+          className={`mb-3 gap-x-3 gap-y-2 rounded-lg p-3 text-body-14 ${isCurrent ? "bg-white" : "bg-gray-50"}`}
         />
       </details>
     </li>

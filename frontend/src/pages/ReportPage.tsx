@@ -364,8 +364,7 @@ export function ReportPage({ id }: { id: number }) {
       <div className="grid gap-10 md:gap-14 lg:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]">
         <div className="grid min-w-0 gap-10 md:gap-14">
           <section className="min-w-0">
-            <h2 className={heading}>동시 시청자 수 추이</h2>
-            <ViewerTrend report={report} />
+            <ViewerTrend key={id} report={report} />
           </section>
           <Products products={report.products} />
           <section className="min-w-0">

@@ -53,7 +53,7 @@ export function EndForm({ broadcast: { id, title }, onClose }: Props) {
     <form
       onSubmit={submit}
       aria-label="방송 끝내기"
-      className="mb-6 border border-danger bg-white p-4 wrap-anywhere"
+      className="mb-6 rounded-xl border border-danger bg-white p-4 wrap-anywhere"
     >
       <b className="block text-title-16">{title}</b>
       <div className="mt-3">
