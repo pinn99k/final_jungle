@@ -12,14 +12,18 @@ type Speech = { lips: Lips; line: HostLine };
  * 한마디가 바뀌면 하던 말을 끊고 새로 말하고, null이면 숨 쉬며 기다린다.
  */
 export function AiHost({ line }: { line: HostLine | null; muted: boolean }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const place = useRef<HTMLDivElement>(null);
   const speech = useRef<Speech | null>(null);
   const [plain, setPlain] = useState(false);
 
   // 그리기. 브라우저가 화면을 새로 그릴 때마다 지금 모습을 계산한다.
   useEffect(() => {
-    const el = canvas.current;
-    if (!el) return;
+    const parent = place.current;
+    if (!parent) return;
+    // 닫은 캔버스는 다시 쓸 수 없다. 개발 모드의 React는 한 번 닫았다 다시 열어서, 열 때마다 새로 만든다.
+    const el = document.createElement("canvas");
+    el.className = "absolute inset-0 size-full";
+    parent.append(el);
     let puppet: Puppet | null = null;
     let next = 0;
     let before = 0;
@@ -61,6 +65,7 @@ export function AiHost({ line }: { line: HostLine | null; muted: boolean }) {
       cancelAnimationFrame(next);
       watch.disconnect();
       puppet?.close();
+      el.remove();
     };
   }, []);
 
@@ -105,11 +110,11 @@ export function AiHost({ line }: { line: HostLine | null; muted: boolean }) {
           className="absolute inset-0 size-full object-contain object-bottom"
         />
       ) : (
-        <canvas
-          ref={canvas}
+        <div
+          ref={place}
           role="img"
           aria-label="AI 진행자"
-          className="absolute inset-0 size-full"
+          className="absolute inset-0"
         />
       )}
     </div>
