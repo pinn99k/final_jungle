@@ -32,12 +32,12 @@ class ProfanityFilter {
     // "시발ㅋㅋ", "ㅋㅋ시발"의 웃음을 떼어 낸다.
     private static final Pattern LAUGHTER = Pattern.compile("[ㅋㅎㅠㅜㅡ]{2,}");
     private static final Pattern SPACES = Pattern.compile("\\s+");
+    private static final Pattern SYMBOLS = Pattern.compile("[^\\p{L}\\p{N}]+");
     // 다음 줄과 잇지 않는 줄. 숫자나, PersonalInfo가 번호를 가린 *가 있거나, 욕을 나눠 썼다기에는 길거나, "감사"를 줄인 "ㄱㅅ"이다.
     private static final Pattern NOT_JOINED = Pattern.compile("[\\d*]|.{21}|^ㄱㅅ\\P{L}*$");
     private static final Pattern NUMBER_FIRST = Pattern.compile("\\P{L}*\\d");
     private static final Pattern ONLY_LEADS = Pattern.compile("[ㄱ-ㅎ]+");
     private static final Pattern NOT_LETTERS = Pattern.compile("[^\\p{L}]+");
-    private static final Pattern SYMBOLS = Pattern.compile("[^\\p{L}\\p{N}]+");
 
     // 한글의 첫소리, 가운뎃소리, 끝소리를 유니코드 순서대로 적었다. 줄마다 낱자, 영문 자판의 글쇠, 소리 나는 대로 쓰는 영문이다.
     private static final String[][] LEADS = {
