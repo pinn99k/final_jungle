@@ -5,12 +5,14 @@ import type { LiveBroadcast } from "../api/broadcasts";
 import { broadcastQuery } from "../api/queries";
 import { comma } from "../ui/format";
 import { FOCUS } from "../ui/parts";
+import { demoChannels } from "./demoChannels";
 import { BroadcastThumbnail, Poster } from "./Poster";
 import { PlayMark, Preview } from "./Preview";
 import { LiveStamp } from "./ShowCover";
 import {
   BESIDE,
   EnterMark,
+  FULL_LIST,
   STAGE_CARD,
   STAGE_ROW,
   StageArrows,
@@ -194,24 +196,45 @@ function List({
   onPick: (broadcast: LiveBroadcast) => void;
 }) {
   // 고른 방송이 끝난 뒤에는 하나만 남아도 보여야 그 방송에 들어갈 수 있다.
+  const demos = broadcasts.length < FULL_LIST ? demoChannels : [];
   const hasOthers = broadcasts.some(({ id }) => id !== bigId);
   return (
     <StagePanel
       title="방송 중"
       count={comma(broadcasts.length)}
-      label="방송 중인 목록"
+      label="방송 목록"
     >
       {broadcasts.map((broadcast) => {
         const isBig = broadcast.id === bigId;
         return (
           <li
             key={broadcast.id}
-            className={`shrink-0 snap-start max-lg:w-70 max-lg:max-w-[85%] ${isBig && hasOthers ? "max-lg:hidden" : ""}`}
+            className={`shrink-0 snap-start max-lg:w-70 max-lg:max-w-[85%] ${isBig && (hasOthers || demos.length) ? "max-lg:hidden" : ""}`}
           >
             <Row broadcast={broadcast} isBig={isBig} onPick={onPick} />
           </li>
         );
       })}
+      {demos.length > 0 && (
+        <li className="flex shrink-0 snap-start items-center text-caption-13 font-bold text-gray-500 max-lg:w-9 lg:mt-3 lg:px-2 lg:pb-1">
+          모의 방송
+        </li>
+      )}
+      {demos.map(({ id, headline, product }) => (
+        <li
+          key={id}
+          className="shrink-0 snap-start max-lg:w-70 max-lg:max-w-[85%]"
+        >
+          <Link to={`/demo/live/${id}`} className={STAGE_ROW}>
+            <StageRow
+              image={product.image}
+              title={headline}
+              byline={product.name}
+              price={product.price}
+            />
+          </Link>
+        </li>
+      ))}
     </StagePanel>
   );
 }

@@ -9,6 +9,9 @@ import "./stage.css";
 /** 목록이 큰 자리의 옆에 놓이는 너비. Tailwind의 lg와 같다. */
 export const BESIDE = "(width >= 64rem)";
 
+/** 실제 방송이 이보다 적으면 목록이 비어 보인다. 남는 자리에 모의 방송을 함께 둔다. */
+export const FULL_LIST = 3;
+
 /** 큰 방송과 목록의 자리. 크기는 화면 폭에서만 정해져, 방송이 몇 개든 불러오는 중이든 아래가 밀리지 않는다. */
 export function StageFrame({ children }: { children: ReactNode }) {
   return (
@@ -140,23 +143,17 @@ export function StagePanel({
   count,
   note,
   label,
-  className = "",
-  foot,
   children,
 }: {
   title: string;
   count?: string;
   note?: string;
-  label: string;
-  className?: string;
-  /** 목록 아래에 늘 보이는 것. */
-  foot?: ReactNode;
+  /** 방송을 늘어놓을 때 화면 읽기 프로그램에 알릴 이름. 없으면 목록이 아니다. */
+  label?: string;
   children?: ReactNode;
 }) {
   return (
-    <div
-      className={`relative min-h-37 rounded-2xl bg-brand-600 text-white max-md:mx-4 ${className}`}
-    >
+    <div className="relative min-h-37 rounded-2xl bg-brand-50 max-md:mx-4">
       <div className="flex flex-col p-4 lg:absolute lg:inset-0 lg:px-3 lg:py-4">
         <div className="mb-2 flex shrink-0 items-center gap-2 lg:min-h-11 lg:px-2">
           <div className="flex min-w-0 flex-1 items-baseline gap-2 lg:block">
@@ -164,32 +161,32 @@ export function StagePanel({
               {title} <span className="tabular-nums">{count}</span>
             </p>
             {note && (
-              <p className="truncate text-caption-13 font-medium text-white/85">
+              <p className="truncate text-caption-13 font-medium text-gray-500">
                 {note}
               </p>
             )}
           </div>
-          <Soon
-            feature="R-207"
-            className="border-white/60! px-3! text-body-14! text-white/85! max-lg:hidden!"
-          >
+          <Soon feature="R-207" className="px-3! text-body-14! max-lg:hidden!">
             지난 방송
           </Soon>
         </div>
-        <ul
-          aria-label={label}
-          className="stage-list -mx-4 flex snap-x snap-proximity scroll-px-4 gap-2 overflow-x-auto overscroll-x-contain px-4 lg:mx-0 lg:min-h-0 lg:flex-1 lg:snap-y lg:flex-col lg:gap-1 lg:overflow-x-hidden lg:overflow-y-auto lg:px-0"
-        >
-          {children}
-        </ul>
-        {foot}
+        {label ? (
+          <ul
+            aria-label={label}
+            className="stage-list -mx-4 flex snap-x snap-proximity scroll-px-4 gap-2 overflow-x-auto overscroll-x-contain px-4 lg:mx-0 lg:min-h-0 lg:flex-1 lg:snap-y lg:flex-col lg:gap-1 lg:overflow-x-hidden lg:overflow-y-auto lg:px-0"
+          >
+            {children}
+          </ul>
+        ) : (
+          children
+        )}
       </div>
     </div>
   );
 }
 
 /** 목록 한 줄. 큰 자리에 떠 있는 것은 흰 바탕으로 뒤집는다. */
-export const STAGE_ROW = `group flex h-20 w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-white/12 aria-current:bg-white aria-current:text-gray-900 motion-safe:transition-colors max-lg:bg-white/12 focus-visible:outline-white! focus-visible:-outline-offset-2! aria-current:focus-visible:outline-gray-900! ${FOCUS}`;
+export const STAGE_ROW = `group flex h-20 w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-white aria-current:bg-white aria-current:ring-2 aria-current:ring-brand-600 aria-current:ring-inset max-lg:bg-white motion-safe:transition-colors focus-visible:-outline-offset-2! ${FOCUS}`;
 
 export function StageRow({
   image,
@@ -216,9 +213,7 @@ export function StageRow({
           {title}
         </b>
         <span className="flex min-w-0 items-center justify-between gap-2 text-caption-13">
-          <span className="truncate text-white/85 group-aria-current:text-gray-500">
-            {byline}
-          </span>
+          <span className="truncate text-gray-500">{byline}</span>
           {price !== undefined && (
             <b className="shrink-0 font-extrabold tabular-nums">{won(price)}</b>
           )}

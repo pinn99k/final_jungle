@@ -3,17 +3,13 @@
   aspect-ratio: 10 / 11;
 }
 /* 완전히 불투명하면 크롬이 뒤를 그리지 않아, 방송으로 들어가는 전환 중에 영상이 먼저 치워지면 하얗게 빈다. */
-.stage-screen video:is([data-state="playing"], .stage-tall) {
+.stage-screen video[data-state="playing"],
+.stage-demos video {
   opacity: 0.999;
   transition: none;
 }
 .stage-screen :is(video, canvas) {
   object-fit: cover;
-}
-/* 세로 녹화본. 양옆의 검은 한 줄은 잘라 낸다. */
-.stage-tall {
-  object-fit: cover;
-  scale: 1.02;
 }
 /* 사진이라는 안내는 방송 순번 아래에 둔다. */
 .stage-screen .salgu-poster > span {
@@ -33,7 +29,8 @@
 .stage-arrows {
   top: calc((100% - 5rem) * 0.38);
 }
-.stage-list {
+.stage-list,
+.stage-demos {
   scrollbar-width: none;
 }
 /* 넓은 화면에서는 왼쪽 판에 제목, 오른쪽 정사각형에 사진을 둔다. */
@@ -51,22 +48,13 @@
   .stage-screen .salgu-poster {
     left: 43.75%;
   }
-  .stage-screen .salgu-poster img,
-  .stage-screen :is(video, canvas) {
+  .stage-screen .salgu-poster img {
     object-fit: contain;
   }
   /* 세로 영상은 제목 판을 비켜 오른쪽에 둔다. 16:9 영상은 자리를 다 채워 그대로다. */
-  .stage-screen :is(video, canvas):not(.stage-tall) {
+  .stage-screen :is(video, canvas) {
+    object-fit: contain;
     object-position: 82%;
-  }
-  .stage-screen .stage-tall {
-    right: 0;
-    left: 0;
-    margin-inline: auto;
-    width: auto;
-    aspect-ratio: 5 / 9;
-    object-fit: cover;
-    scale: none;
   }
   .stage-screen .salgu-poster > span {
     top: auto;

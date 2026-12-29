@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { DemoLineup } from "../broadcast/DemoLineup";
 import { LiveBroadcasts } from "../broadcast/LiveBroadcasts";
+import { FULL_LIST } from "../broadcast/StageParts";
 import { useLiveBroadcasts } from "../broadcast/useLiveBroadcasts";
 import { CategoryRow } from "../products/CategoryRow";
 import { PopularProducts } from "../products/PopularProducts";
@@ -37,10 +38,10 @@ export function HomePage() {
   );
 }
 
-/** 켜진 방송이 없으면 모의 방송이 맨 위의 큰 자리에 있다. 여기서 한 번 더 늘어놓지 않는다. */
+/** 켜진 방송이 적으면 모의 방송이 맨 위에 있다. 여기서 한 번 더 늘어놓지 않는다. */
 function Demos() {
   const { data: broadcasts, error } = useLiveBroadcasts();
-  if (broadcasts?.length === 0 && !error) return null;
+  if (broadcasts && broadcasts.length < FULL_LIST && !error) return null;
   return <DemoLineup preview />;
 }
 
