@@ -42,6 +42,7 @@ class BroadcastHostService {
     private final BroadcastEnder ender;
     private final BroadcastProductStore products;
     private final AiBroadcastStore aiBroadcasts;
+    private final BroadcastReviewStore reviews;
 
     BroadcastHostService(
             BroadcastRepository broadcasts,
@@ -50,7 +51,8 @@ class BroadcastHostService {
             BroadcastVideoStore videos,
             BroadcastEnder ender,
             BroadcastProductStore products,
-            AiBroadcastStore aiBroadcasts) {
+            AiBroadcastStore aiBroadcasts,
+            BroadcastReviewStore reviews) {
         this.broadcasts = broadcasts;
         this.events = events;
         this.publisher = publisher;
@@ -58,6 +60,7 @@ class BroadcastHostService {
         this.ender = ender;
         this.products = products;
         this.aiBroadcasts = aiBroadcasts;
+        this.reviews = reviews;
     }
 
     @Transactional(readOnly = true)
@@ -66,9 +69,11 @@ class BroadcastHostService {
         List<Broadcast> mine =
                 company ? broadcasts.findByCompanyId(me.id()) : broadcasts.findByHostId(me.id());
         Map<Long, AiBroadcast> ai = company ? aiBroadcasts.findAll(me.id()) : Map.of();
+        Map<Long, Integer> stars = reviews.starsOf(me.id());
         return mine.stream()
                 .sorted(BY_NEED)
-                .map(one -> MyBroadcastResponse.from(one, ai.get(one.getId())))
+                .map(one ->
+                        MyBroadcastResponse.from(one, ai.get(one.getId()), stars.get(one.getId())))
                 .toList();
     }
 

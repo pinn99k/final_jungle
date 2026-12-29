@@ -7,7 +7,7 @@ import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
 import { StatusBadge } from "../ui/Badges";
 import { koreanTime } from "../ui/format";
-import { NextIcon, StudioIcon } from "../ui/icons";
+import { NextIcon, StarFilledIcon, StudioIcon } from "../ui/icons";
 import { FOCUS, LinkButton, Notice, PageTitle } from "../ui/parts";
 
 /** 쇼호스트와 기업이 자기 방송을 고르는 화면. */
@@ -122,7 +122,7 @@ const AI_STEPS: Record<AiStep, { state: string; action: string }> = {
 };
 
 function Row({
-  broadcast: { id, title, status, startedAt, ai },
+  broadcast: { id, title, status, startedAt, ai, stars },
   hosting,
   company,
 }: {
@@ -182,6 +182,12 @@ function Row({
           </time>
         ) : (
           ai && <span className="md:w-42">{AI_STEPS[ai.step].state}</span>
+        )}
+        {stars !== null && (
+          <span className="flex items-center gap-1 font-bold whitespace-nowrap text-gray-900 tabular-nums">
+            <StarFilledIcon className="size-4 text-brand-600" />
+            평가 {stars}점
+          </span>
         )}
       </span>
       <span
