@@ -15,6 +15,7 @@ import {
   fetchReview,
 } from "./broadcasts";
 import type { ApiError } from "./client";
+import { fetchNotifications, fetchUnreadCount } from "./notifications";
 import {
   fetchMyProducts,
   fetchPopularTags,
@@ -129,6 +130,25 @@ export const reviewQuery = (id: number) =>
 export const hostsQuery = queryOptions({
   queryKey: ["hosts"],
   queryFn: fetchHosts,
+});
+
+/** 로그인한 화면이 30초마다 묻는다(docs/adr.md #341). 가려진 탭에서는 멈췄다가 돌아오면 바로 묻는다. */
+export const unreadCountQuery = queryOptions({
+  queryKey: ["unreadCount"],
+  queryFn: fetchUnreadCount,
+  // 로그인이 풀렸으면 다시 물어도 같다.
+  refetchInterval: ({ state }) =>
+    state.error?.code === "UNAUTHORIZED" ? false : 30_000,
+  refetchOnWindowFocus: "always",
+});
+
+export const notificationsQuery = infiniteQueryOptions({
+  queryKey: ["notifications"],
+  queryFn: ({ pageParam }) => fetchNotifications(pageParam),
+  initialPageParam: null as number | null,
+  getNextPageParam: ({ nextBefore }) => nextBefore,
+  // 열 때마다 새로 읽는다. 앞에 본 목록이 먼저 뜨면 이미 읽은 것이 새 알림으로 보인다.
+  gcTime: 0,
 });
 
 /** 글을 올리거나 마감하거나 지원하면 아래를 함께 다시 읽는다. */
