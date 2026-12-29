@@ -60,10 +60,7 @@ export function CurrentProductBar({
         className="group flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pl-3 text-left @min-[400px]/stage:gap-3 @min-[400px]/stage:pl-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gray-900"
       >
         <span className="size-14 shrink-0 overflow-hidden rounded-lg bg-gray-100 @min-[360px]/stage:size-15">
-          <BroadcastThumbnail
-            image={product.imageUrl}
-            className="size-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-105"
-          />
+          <BroadcastThumbnail image={product.imageUrl} className="size-full" />
         </span>
         <span className="@container min-w-0 flex-1">
           <span className="flex items-center gap-1.5 text-caption-12 font-extrabold text-brand-600">

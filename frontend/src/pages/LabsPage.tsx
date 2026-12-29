@@ -80,17 +80,16 @@ export function LabsPage() {
           상품별 주제 미리보기
         </h2>
         <ul className="mt-3 grid divide-y divide-gray-200 border-y border-gray-200 md:grid-cols-3 md:divide-x md:divide-y-0 md:py-5">
-          {demoChapters.map(({ product, topics }, i) => (
+          {demoChapters.map(({ product, topics }) => (
             <li
               key={product.name}
               className="flex items-start gap-3 py-4 md:flex-col md:px-5 md:py-0 md:first:pl-0 md:last:pr-0 lg:flex-row lg:gap-4 lg:px-6"
             >
-              <span
-                aria-hidden="true"
-                className={`grid size-10 shrink-0 place-items-center rounded-full text-title-16 font-black text-white tabular-nums ${["bg-clay", "bg-moss", "bg-plum"][i]}`}
-              >
-                {String(i + 1).padStart(2, "0")}
-              </span>
+              <img
+                src={product.image}
+                alt=""
+                className="size-16 shrink-0 rounded-lg bg-gray-100 object-cover object-[center_80%]"
+              />
               <div>
                 <h3 className="text-title-16 font-extrabold">{product.name}</h3>
                 <p className="mt-1.5 text-body-14 leading-relaxed break-keep text-gray-500">

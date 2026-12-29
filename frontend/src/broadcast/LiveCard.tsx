@@ -17,7 +17,7 @@ export function LiveCard({ broadcast }: { broadcast: LiveBroadcast }) {
       <span className="relative block aspect-video overflow-hidden rounded-xl bg-gray-100">
         <BroadcastThumbnail
           image={product?.imageUrl}
-          className="absolute inset-0 size-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-105 motion-safe:group-focus-visible:scale-105"
+          className="absolute inset-0 size-full"
         />
         <span className="absolute top-2 left-2">
           <Badges onAir />

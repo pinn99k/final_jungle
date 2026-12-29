@@ -3,8 +3,6 @@ import { type ReactNode, useId } from "react";
 import { Link } from "react-router";
 import type { ProductDetail } from "../api/products";
 import { productQuery } from "../api/queries";
-import presenter from "../broadcast/presenter.webp";
-import shopper from "../products/shopper.webp";
 import { ProductDescription } from "../products/ProductDescription";
 import { productName, descriptionParts } from "../products/productCopy";
 import { FactTable } from "../products/FactTable";
@@ -156,31 +154,17 @@ function Broadcasts({
       aria-labelledby="product-broadcasts"
       className="mt-6 overflow-hidden rounded-2xl bg-brand-50 px-4 py-4 lg:px-5"
     >
-      <div className="flex items-center gap-3">
-        <img
-          src={broadcasts.length ? presenter : shopper}
-          alt=""
-          className={
-            broadcasts.length
-              ? "size-15 lg:size-20"
-              : "h-16 w-20 shrink-0 object-contain lg:h-22 lg:w-26"
-          }
-        />
-        <div>
-          <h2
-            id="product-broadcasts"
-            className="text-body-14 font-bold photo-label"
-          >
-            이 상품이 나오는 방송
-          </h2>
-          {broadcasts.length === 0 && (
-            <p className="mt-1 text-body-14 font-semibold break-keep">
-              지금은 이 상품을 소개하는 방송이 없어요.
-            </p>
-          )}
-          {broadcasts.length > 0 && <Program broadcast={broadcasts[0]} />}
-        </div>
-      </div>
+      <h2
+        id="product-broadcasts"
+        className="text-body-14 font-bold photo-label"
+      >
+        이 상품이 나오는 방송
+      </h2>
+      {broadcasts.length === 0 && (
+        <p className="mt-1 text-body-14 font-semibold break-keep">
+          지금은 이 상품을 소개하는 방송이 없어요.
+        </p>
+      )}
       {outdated && (
         <p
           role="status"
@@ -194,7 +178,7 @@ function Broadcasts({
           key={broadcast.id}
           className={index ? "mt-5 border-t border-brand-600/15 pt-4" : ""}
         >
-          {index > 0 && <Program broadcast={broadcast} />}
+          <Program broadcast={broadcast} />
           <LinkButton
             to={`/broadcasts/${broadcast.id}`}
             aria-label={`${broadcast.title} 방송 들어가기`}

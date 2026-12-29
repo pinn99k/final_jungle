@@ -146,7 +146,7 @@ function Item({
           >
             <BroadcastThumbnail
               image={product.imageUrl}
-              className="size-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-105"
+              className="size-full"
             />
           </span>
           <span className="min-w-0 flex-1 text-body-14 wrap-anywhere @min-[365px]/rail:text-body-15">

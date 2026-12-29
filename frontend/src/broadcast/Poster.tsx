@@ -33,9 +33,7 @@ export function Poster({ image, label }: { image?: string; label: string }) {
         onError={photo ? () => setFailed(image) : undefined}
         alt=""
         className={
-          photo
-            ? "size-full object-cover motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-103"
-            : "size-full object-contain p-4"
+          photo ? "size-full object-cover" : "size-full object-contain p-4"
         }
       />
       <span className="absolute bottom-3 left-3 rounded-md bg-white/95 px-2 py-1 text-caption-12 font-bold text-gray-900 ring-1 ring-gray-900/5 md:bottom-4 md:left-4">
