@@ -81,9 +81,25 @@ export type MyBroadcast = {
   /** 켜고 끄는 사람. 기업이 직접 켜는 방송이면 그 기업이다. */
   hostId: number;
   startedAt: string | null;
+  /** 기업이 남긴 별점 1~5. 평가가 없으면 null. */
+  stars: number | null;
 };
 
 export const fetchMyBroadcasts = () => get<MyBroadcast[]>("/broadcasts/mine");
+
+/** 끝난 방송의 평가. 맡긴 기업과 진행한 쇼호스트만 읽는다. */
+export type BroadcastReview = {
+  /** 읽는 사람이 지금 평가를 남길 수 있다. */
+  canReview: boolean;
+  review: { stars: number; message: string | null; reviewedAt: string } | null;
+};
+
+export const fetchReview = (id: number) =>
+  get<BroadcastReview>(`/broadcasts/${id}/review`);
+
+/** 평가를 남긴다. 고칠 수 없다. 같은 평가를 다시 보내면 처음의 답이 온다. */
+export const reviewBroadcast = (id: number, stars: number, message: string) =>
+  post<BroadcastReview>(`/broadcasts/${id}/review`, { stars, message });
 
 /** 방송을 맡길 수 있는 쇼호스트. */
 export type Host = { id: number; nickname: string };

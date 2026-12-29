@@ -12,6 +12,7 @@ import {
   fetchLiveBroadcasts,
   fetchLiveMetrics,
   fetchMyBroadcasts,
+  fetchReview,
 } from "./broadcasts";
 import type { ApiError } from "./client";
 import {
@@ -118,6 +119,12 @@ export const myBroadcastsQuery = queryOptions({
   queryKey: ["myBroadcasts"],
   queryFn: fetchMyBroadcasts,
 });
+
+export const reviewQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["review", id],
+    queryFn: () => fetchReview(id),
+  });
 
 export const hostsQuery = queryOptions({
   queryKey: ["hosts"],
