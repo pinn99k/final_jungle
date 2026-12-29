@@ -5,6 +5,7 @@ import body from "./art/body.webp";
 import face from "./art/face.webp";
 import hair from "./art/hair.webp";
 import parts from "./art/parts.webp";
+import wave from "./art/wave.webp";
 import type { Hand } from "./puppet";
 
 type Box = readonly [x: number, y: number, width: number, height: number];
@@ -50,6 +51,14 @@ const layers: Record<string, Layer> = {
     depth: 0.09,
     loose: 1,
   },
+  wave: {
+    src: wave,
+    box: [74, 842, 414, 1061],
+    kind: "hand",
+    hand: "wave",
+    elbow: [350, 2010],
+    away: -0.85,
+  },
 };
 
 export const model = {
@@ -57,7 +66,7 @@ export const model = {
   /** 칸이 어떤 모양이어도 꼭 보여야 하는 곳 */
   frame: [170, 0, 1068, 1664] as const,
   layers,
-  order: ["back", "body", "face", "hair", "eyesAndMouth"],
+  order: ["back", "body", "face", "hair", "eyesAndMouth", "wave"],
   head: {
     centre: [708, 600] as Point,
     radius: [400, 480] as Point,
