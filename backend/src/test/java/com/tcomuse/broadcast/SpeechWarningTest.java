@@ -321,9 +321,10 @@ class SpeechWarningTest {
 
     @Test
     @DisplayName("T-178 화면에 보이던 경고만 풀리고, 두 번 눌러도 같고, 남의 방송은 풀 수 없다")
-    void releasesOnlyShown() {
+    void releasesOnlyShown() throws Exception {
         long id = live();
         String ticket = ticket(id);
+        BlockingQueue<JsonNode> viewer = anyone.connect().listenBroadcast(id);
         say(ticket, SAID);
         List<Long> shown = openIds(id);
         say(ticket, "뿌직뿌");
@@ -349,6 +350,15 @@ class SpeechWarningTest {
             assertThat(warnings(id).at("/open/0/word").asText()).isEqualTo("뿌직뿌");
             assertThat(sound(id).path("off").asBoolean()).isTrue();
         }
+
+        assertThat(host.post(path, Map.of("ids", openIds(id), "lost", false)).status())
+                .isEqualTo(200);
+        assertThat(LiveSocket.next(viewer).at("/data/off").asBoolean()).isTrue();
+        JsonNode on = LiveSocket.next(viewer);
+        assertThat(on.at("/data/off").asBoolean()).isFalse();
+        assertThat(on.at("/data/version").asLong())
+                .as("하나만 풀렸을 때는 켜졌다고 알리지 않는다")
+                .isEqualTo(sound(id).path("version").asLong());
     }
 
     @Test
