@@ -1,5 +1,7 @@
 import { Link } from "react-router";
+import { DemoLineup } from "../broadcast/DemoLineup";
 import { LiveBroadcasts } from "../broadcast/LiveBroadcasts";
+import { useLiveBroadcasts } from "../broadcast/useLiveBroadcasts";
 import { CategoryRow } from "../products/CategoryRow";
 import { PopularProducts } from "../products/PopularProducts";
 import { ProductList } from "../products/ProductList";
@@ -8,7 +10,6 @@ import { useSentence } from "../search/useSentence";
 import { NextIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 import scientist from "./scientist.webp";
-import "./labs.css";
 
 /** 첫 화면. 찾은 문장은 주소에 담아, 방송을 보고 뒤로 와도 결과가 그대로 있다. */
 export function HomePage() {
@@ -19,33 +20,10 @@ export function HomePage() {
     <>
       <h1 className="sr-only">SALGU 첫 화면</h1>
       <LiveBroadcasts />
-      <Link
-        to="/labs"
-        className={`labs-link group relative isolate mt-4 flex min-h-15 items-center gap-2 overflow-hidden rounded-2xl pl-2 pr-3 md:mt-5 md:min-h-18 md:gap-4 md:px-5 ${FOCUS}`}
-      >
-        <img
-          src={scientist}
-          width="520"
-          height="416"
-          alt=""
-          className="w-16 shrink-0 md:w-22 motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:-rotate-6 motion-safe:group-hover:scale-105"
-        />
-        <b className="text-title-16 font-extrabold text-brand-600 md:text-heading-20">
-          실험실
-        </b>
-        <span className="h-4 w-px bg-brand-600/25" aria-hidden="true" />
-        <span className="text-body-14 font-bold break-keep md:text-title-16">
-          AI 타임라인 체험
-        </span>
-        <span className="hidden flex-1 text-body-14 font-medium lg:block">
-          궁금한 상품 설명부터 골라 보세요
-        </span>
-        <span className="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-white/90 text-brand-600 group-hover:bg-brand-600 group-hover:text-white motion-safe:transition-colors md:size-10">
-          <NextIcon className="size-4.5" />
-        </span>
-      </Link>
       <CategoryRow />
       <PopularProducts />
+      <Demos />
+      <LabsBand />
       <section aria-labelledby="new-products" className="mt-10 md:mt-14">
         <h2
           id="new-products"
@@ -56,5 +34,43 @@ export function HomePage() {
         <ProductList empty="아직 올라온 상품이 없어요." />
       </section>
     </>
+  );
+}
+
+/** 켜진 방송이 없으면 모의 방송이 맨 위의 큰 자리에 있다. 여기서 한 번 더 늘어놓지 않는다. */
+function Demos() {
+  const { data: broadcasts, error } = useLiveBroadcasts();
+  if (broadcasts?.length === 0 && !error) return null;
+  return <DemoLineup preview />;
+}
+
+function LabsBand() {
+  return (
+    <Link
+      to="/labs"
+      className={`group mt-10 flex min-h-20 items-center gap-3 rounded-2xl bg-brand-50 py-1 pr-3 pl-2 hover:bg-brand-100 motion-safe:transition-colors md:mt-14 md:min-h-24 md:gap-5 md:px-6 ${FOCUS}`}
+    >
+      <img
+        src={scientist}
+        width="520"
+        height="416"
+        alt=""
+        className="w-20 shrink-0 md:w-28"
+      />
+      <span className="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-0.5 break-keep md:flex-row md:items-center">
+        <b className="text-title-16 font-extrabold text-brand-600 md:text-heading-24">
+          실험실
+        </b>
+        <b className="text-body-15 font-bold md:text-heading-20">
+          AI 타임라인 체험
+        </b>
+        <span className="text-caption-13 font-medium text-gray-500 md:text-body-15">
+          궁금한 상품 설명부터 골라 보세요
+        </span>
+      </span>
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-600 text-white">
+        <NextIcon className="size-5" />
+      </span>
+    </Link>
   );
 }

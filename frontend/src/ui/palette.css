@@ -1,0 +1,25 @@
+/* 방송과 상품 창의 보조 색. 기본은 보라이고, 녹화본에 실린 세 상품만 자기 색을 쓴다. */
+:root {
+  --paper: var(--color-brand-50);
+  --label: var(--color-brand-600);
+  --bloom: var(--color-brand-900);
+}
+[data-palette="clay"] {
+  --label: var(--color-clay);
+}
+[data-palette="moss"] {
+  --label: var(--color-moss);
+}
+[data-palette="plum"] {
+  --label: var(--color-plum);
+}
+[data-palette] {
+  --bloom: var(--label);
+  --paper: color-mix(in srgb, var(--label) 8%, var(--color-white));
+}
+.photo-label {
+  color: var(--label);
+}
+.photo-facts {
+  background: var(--paper);
+}

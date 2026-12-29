@@ -40,20 +40,22 @@ const BESIDE_CAMERA =
 const OVER_CAMERA =
   "narrow:z-10 narrow:col-start-1 narrow:row-start-2 narrow:h-[calc(var(--camera)*0.6)] narrow:self-end narrow:on-camera:bg-linear-to-t narrow:on-camera:from-black/60 narrow:on-camera:to-transparent narrow:mask-t-from-[calc(100%-1.5rem)] narrow:pt-6 narrow:pb-2 narrow:font-semibold narrow:on-camera:text-white narrow:on-camera:text-shadow-outline";
 
-/** 쓰는 칸 위에 겹치는 안내. 자리를 차지하지 않아 둘레가 움직이지 않는다. */
-const ABOVE_INPUT =
-  "absolute inset-x-0 bottom-full z-10 border-t border-gray-200 bg-white px-4 py-2 text-body-14";
+const TIP = "border-t border-gray-200 bg-white px-4 py-2 text-body-14";
+/** 진행 화면에서는 쓰는 칸 위에 겹친다. 카메라가 밀리지 않는다. */
+const ABOVE_INPUT = `absolute inset-x-0 bottom-full z-10 ${TIP}`;
+/** 시청 화면에서는 채팅 목록이 그만큼 줄어, 보던 마지막 글이 안내에 가려지지 않는다. */
+const BELOW_CHAT = `viewer-tip shrink-0 ${TIP}`;
 
 const MAX_LENGTH = 200;
 const NEAR_BOTTOM_PX = 48;
 
 // 같은 이름에는 언제나 같은 바탕을 쓴다. 이름과 글은 흰 배경에 둔다.
 const INITIALS = [
-  "bg-brand-50 text-brand-600",
-  "bg-peach text-fruit-ink",
-  "bg-mint text-leaf",
-  "bg-blush text-berry",
-  "bg-sky text-ocean",
+  "bg-brand-600",
+  "bg-clay",
+  "bg-moss",
+  "bg-plum",
+  "bg-gray-500",
 ];
 
 /** 채팅 자리. 목록과 보내는 일은 useChat이 맡는다. */
@@ -167,9 +169,7 @@ export const ChatArea: FC<Props> = ({
             아직 올라온 채팅이 없어요.
           </p>
         )}
-        <ul
-          className={`flex flex-col ${overCamera ? "gap-2" : "gap-3 lg:gap-5"}`}
-        >
+        <ul className={`flex flex-col ${overCamera ? "gap-2" : "gap-3"}`}>
           {chats.map(({ id, nickname, body, offsetMs }) =>
             overCamera ? (
               <li key={id} className="break-words">
@@ -182,23 +182,18 @@ export const ChatArea: FC<Props> = ({
                 {body}
               </li>
             ) : (
-              <li key={id} className="flex items-start gap-2 lg:gap-3">
+              <li key={id} className="flex items-start gap-2">
                 <span
                   aria-hidden="true"
-                  className={`grid size-6 shrink-0 place-items-center rounded-full text-caption-12 font-extrabold lg:size-9 lg:text-body-14 ${INITIALS[Array.from(nickname).reduce((key, c) => (key * 31 + c.charCodeAt(0)) % INITIALS.length, 0)]}`}
+                  className={`grid size-6 shrink-0 place-items-center rounded-full text-caption-12 font-extrabold text-white ${INITIALS[Array.from(nickname).reduce((key, c) => (key * 31 + c.charCodeAt(0)) % INITIALS.length, 0)]}`}
                 >
                   {Array.from(nickname)[0]}
                 </span>
-                <div className="min-w-0 flex-1 wrap-anywhere leading-6 lg:leading-normal">
-                  <span className="mr-2 inline-flex max-w-full items-baseline gap-2 lg:mr-0 lg:flex lg:justify-between">
-                    <b className="min-w-0">{nickname}</b>
-                    <span className="hidden shrink-0 text-caption-12 text-gray-500 tabular-nums lg:inline">
-                      {elapsed(offsetMs)}
-                    </span>
-                  </span>
-                  <span className="lg:block lg:text-body-15">{body}</span>
-                </div>
-                <span className="shrink-0 text-caption-12 leading-6 text-gray-500 tabular-nums lg:hidden">
+                <p className="min-w-0 flex-1 leading-6 wrap-anywhere lg:text-body-15 lg:leading-6">
+                  <b className="mr-2">{nickname}</b>
+                  {body}
+                </p>
+                <span className="shrink-0 text-caption-12 leading-6 text-gray-500 tabular-nums">
                   {elapsed(offsetMs)}
                 </span>
               </li>
@@ -257,10 +252,18 @@ function warn({ count, limit, nextRestSeconds }: Warning) {
 }
 
 /** 올리지 못한 까닭. 도배라서 쉬는 중이면 경고와 남은 시간도 알린다. */
-function Failure({ draft, text }: { draft: Draft; text: string }) {
+function Failure({
+  draft,
+  text,
+  className,
+}: {
+  draft: Draft;
+  text: string;
+  className: string;
+}) {
   const { rest, code } = draft;
   return (
-    <p className={`${ABOVE_INPUT} text-danger`}>
+    <p className={`${className} text-danger`}>
       {/* 남은 시간까지 알림에 넣으면 화면을 읽어 주는 도구가 1초마다 다시 읽는다. */}
       <span role="alert">
         {text}
@@ -346,39 +349,48 @@ function ChatForm({
     onSubmit();
   };
 
-  return (
-    <form
-      onSubmit={onForm}
-      className={`relative flex shrink-0 gap-2 border-t border-gray-200 px-3 ${spacing}`}
-    >
+  const tip = viewer ? BELOW_CHAT : ABOVE_INPUT;
+  const tips = (
+    <>
       {rules && (
-        <p id={rulesId} className={`${ABOVE_INPUT} text-gray-500`}>
+        <p id={rulesId} className={`${tip} text-gray-500`}>
           {RULES}
         </p>
       )}
-      {failure && <Failure draft={draft} text={failure} />}
-      <input
-        aria-label="채팅 쓰기"
-        aria-describedby={rules ? rulesId : undefined}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        placeholder="채팅을 입력하세요"
-        autoComplete="off"
-        maxLength={MAX_LENGTH}
-        value={draft.body}
-        readOnly={sending}
-        onChange={(event) => onWrite(event.target.value)}
-        className="min-h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-title-16 placeholder:text-gray-500 focus:border-brand-600 focus:outline-2 focus:-outline-offset-2 focus:outline-brand-600 @max-[250px]/rail:px-2"
-      />
-      <Button
-        type="submit"
-        tone="plain"
-        disabled={!ready}
-        className={`gap-1.5 ${viewer ? "px-3! @min-[275px]/rail:min-w-23 enabled:border-brand-400 enabled:bg-brand-50 enabled:text-brand-600 enabled:hover:border-brand-600" : ""}`}
+      {failure && <Failure draft={draft} text={failure} className={tip} />}
+    </>
+  );
+  return (
+    <>
+      {viewer && tips}
+      <form
+        onSubmit={onForm}
+        className={`relative flex shrink-0 gap-2 border-t border-gray-200 px-3 ${spacing}`}
       >
-        <SendIcon className="size-5 @max-[275px]/rail:hidden" />
-        보내기
-      </Button>
-    </form>
+        {!viewer && tips}
+        <input
+          aria-label="채팅 쓰기"
+          aria-describedby={rules ? rulesId : undefined}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          placeholder="채팅을 입력하세요"
+          autoComplete="off"
+          maxLength={MAX_LENGTH}
+          value={draft.body}
+          readOnly={sending}
+          onChange={(event) => onWrite(event.target.value)}
+          className="min-h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-title-16 placeholder:text-gray-500 focus:border-brand-600 focus:outline-2 focus:-outline-offset-2 focus:outline-brand-600 @max-[250px]/rail:px-2"
+        />
+        <Button
+          type="submit"
+          tone="plain"
+          disabled={!ready}
+          className={`gap-1.5 ${viewer ? "px-3! @min-[275px]/rail:min-w-23 enabled:border-brand-400 enabled:bg-brand-50 enabled:text-brand-600 enabled:hover:border-brand-600" : ""}`}
+        >
+          <SendIcon className="size-5 @max-[275px]/rail:hidden" />
+          보내기
+        </Button>
+      </form>
+    </>
   );
 }

@@ -1,0 +1,102 @@
+/* 휴대폰은 세로로 넉넉하게, 그보다 넓으면 방송 영상과 같은 16:9로 둔다. */
+.stage-screen {
+  aspect-ratio: 10 / 11;
+}
+/* 큰 자리를 다 채우지 못하는 영상과 사진의 뒤. 같은 상품 사진을 넓혀 보라에 곱한다. 흰 배경의 사진도 흐려지지 않고 보라로 남는다. */
+.stage-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  scale: 1.2;
+  mix-blend-mode: multiply;
+  filter: blur(28px) saturate(1.6);
+}
+/* 제목이 놓이는 곳만 어둡게 한다. 상품과 사람이 있는 쪽은 원래 색으로 둔다. */
+.stage-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--color-brand-900) 92%, transparent) 6%,
+    color-mix(in srgb, var(--color-brand-900) 66%, transparent) 28%,
+    transparent 54%
+  );
+}
+/* 휴대폰에서는 가로 영상의 양 끝을 조금 자르고 위에 붙인다. 제목은 그 아래에 온다. */
+.stage-screen :is(video, canvas) {
+  height: 66%;
+  object-fit: cover;
+  mask-image: linear-gradient(#000 78%, transparent);
+}
+/* 세로 녹화본. 양옆의 검은 한 줄은 잘라 낸다. */
+.stage-screen .stage-tall {
+  height: 100%;
+  mask-image: none;
+  scale: 1.02;
+}
+/* 상품 사진이 자리를 다 채우지 못하면 뒤에 깔린 색이 보인다. 사진이라는 안내는 제목과 겹치지 않는 곳에 둔다. */
+.stage-screen .salgu-poster {
+  background: none;
+}
+.stage-screen .salgu-poster > span {
+  top: 3rem;
+  right: 1rem;
+  bottom: auto;
+  left: auto;
+}
+.stage-arrows {
+  top: calc((100% - 5rem) * 0.38);
+}
+.stage-list {
+  scrollbar-width: none;
+}
+@media (width >= 30rem) {
+  .stage-screen {
+    aspect-ratio: 16 / 9;
+  }
+  .stage-screen .salgu-poster img,
+  .stage-screen :is(video, canvas) {
+    height: 100%;
+    object-fit: contain;
+    mask-image: none;
+  }
+  .stage-screen .salgu-poster img {
+    object-position: right;
+  }
+  .stage-screen .stage-tall {
+    left: auto;
+    width: auto;
+    aspect-ratio: 5 / 9;
+    scale: none;
+  }
+  .stage-screen .salgu-poster > span {
+    top: auto;
+    bottom: 1rem;
+  }
+  .stage-shade {
+    background: color-mix(in srgb, var(--color-brand-900) 86%, transparent);
+    mask-image:
+      linear-gradient(to right, #000 26%, transparent 54%),
+      linear-gradient(to top, #000 34%, transparent 82%);
+    mask-composite: intersect;
+  }
+}
+@media (width >= 64rem) {
+  .stage-list {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-brand-400) transparent;
+  }
+}
+
+/* 영상이나 멈춘 장면이 나오면 상품 사진과 그 안내를 치운다. */
+.salgu-preview:has([data-state="playing"], [data-state="stopped"])
+  > .salgu-poster {
+  display: none;
+}
+.salgu-preview:has(video[data-state="waiting"]) > .preview-retry {
+  display: block;
+}

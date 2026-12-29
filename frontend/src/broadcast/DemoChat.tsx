@@ -4,11 +4,11 @@ import { FOCUS } from "../ui/parts";
 import type { DemoChannel } from "./demoChannels";
 
 const viewers = [
-  ["여름밤", "bg-brand-50 text-brand-600"],
-  ["산책중", "bg-mint text-leaf"],
-  ["모모", "bg-blush text-berry"],
-  ["보름달", "bg-sky text-ocean"],
-  ["살구씨", "bg-peach text-fruit-ink"],
+  ["여름밤", "bg-brand-600"],
+  ["산책중", "bg-moss"],
+  ["모모", "bg-plum"],
+  ["보름달", "bg-gray-500"],
+  ["살구씨", "bg-clay"],
 ];
 
 const questions: Record<DemoChannel["id"], string[]> = {
@@ -134,10 +134,7 @@ export function DemoChat({
         }}
       >
         {messages.map(({ text, time, viewer }) => {
-          const [name, color] = viewers[viewer] ?? [
-            "나",
-            "bg-brand-600 text-white",
-          ];
+          const [name, color] = viewers[viewer] ?? ["나", "bg-brand-600"];
           return (
             <li
               key={time}
@@ -146,7 +143,7 @@ export function DemoChat({
             >
               <span
                 aria-hidden
-                className={`grid size-7 shrink-0 place-items-center wide:size-8 rounded-full text-caption-13 font-extrabold ${color}`}
+                className={`grid size-7 shrink-0 place-items-center wide:size-8 rounded-full text-caption-13 font-extrabold text-white ${color}`}
               >
                 {name[0]}
               </span>
@@ -200,7 +197,7 @@ export function DemoChat({
           aria-label="모의 좋아요"
           aria-pressed={liked}
           onClick={() => setLiked(!liked)}
-          className={`demo-like grid size-11 place-items-center rounded-full bg-blush text-signal motion-safe:transition-transform active:scale-90 ${FOCUS}`}
+          className={`demo-like grid size-11 place-items-center rounded-full bg-gray-100 text-signal motion-safe:transition-transform active:scale-90 ${FOCUS}`}
         >
           {liked ? <HeartFilledIcon /> : <HeartIcon />}
         </button>

@@ -10,7 +10,6 @@ import { productName, descriptionParts } from "../products/productCopy";
 import { FactTable } from "../products/FactTable";
 import { ProductPhotos } from "../products/ProductPhotos";
 import { Badges } from "../ui/Badges";
-import { usePhotoTone } from "../products/usePhotoTone";
 import { won } from "../ui/format";
 import { CartIcon, PlayIcon, ProductsIcon, UserIcon } from "../ui/icons";
 import { FOCUS, LinkButton, Missing, Notice } from "../ui/parts";
@@ -34,7 +33,6 @@ export function ProductPage({ id }: { id: number }) {
     refetchOnReconnect: true,
   });
 
-  const { tone, samplePhoto } = usePhotoTone(product?.imageUrl);
   if (!product) {
     if (error?.code === "NOT_FOUND") {
       return <Missing>없는 상품이에요.</Missing>;
@@ -46,15 +44,8 @@ export function ProductPage({ id }: { id: number }) {
   const { intro, body } = descriptionParts(product.description);
   return (
     // 넓은 화면에서는 왼쪽의 사진과 정보를 내려 읽는 동안 오른쪽의 가격과 구매가 남는다.
-    <article
-      data-palette={tone}
-      className="grid grid-cols-1 gap-y-6 md:grid-cols-2 md:grid-rows-[auto_1fr] md:gap-x-8 lg:gap-x-14"
-    >
-      <ProductPhotos
-        onPhoto={samplePhoto}
-        name={name}
-        urls={[imageUrl, ...extraImageUrls]}
-      />
+    <article className="grid grid-cols-1 gap-y-6 md:grid-cols-2 md:grid-rows-[auto_1fr] md:gap-x-8 lg:gap-x-14">
+      <ProductPhotos name={name} urls={[imageUrl, ...extraImageUrls]} />
       <div className="min-w-0 md:sticky md:top-22 md:col-start-2 md:row-span-2 md:row-start-1 md:self-start lg:pt-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <p className="flex items-center gap-1.5 text-body-14 font-extrabold wrap-anywhere photo-label md:text-body-15">
@@ -163,9 +154,7 @@ function Broadcasts({
   return (
     <section
       aria-labelledby="product-broadcasts"
-      className={
-        "mt-6 overflow-hidden rounded-2xl px-4 py-4 lg:px-5 photo-panel"
-      }
+      className="mt-6 overflow-hidden rounded-2xl bg-brand-50 px-4 py-4 lg:px-5"
     >
       <div className="flex items-center gap-3">
         <img

@@ -20,7 +20,7 @@ export function LabsPage() {
       </h1>
       <section
         aria-labelledby="timeline-lab"
-        className="lab-feature relative isolate grid overflow-hidden rounded-2xl md:grid-cols-2 md:items-center"
+        className="relative isolate grid overflow-hidden rounded-2xl bg-brand-600 text-white md:grid-cols-2 md:items-center"
       >
         <div
           className="lab-photos relative mx-auto w-full max-w-128"
@@ -49,9 +49,9 @@ export function LabsPage() {
             id="timeline-lab"
             className="text-display-40 font-black lg:text-display-48"
           >
-            AI <span className="text-brand-600">타임라인</span>
+            AI 타임라인
           </h2>
-          <p className="mt-2 text-caption-13 font-bold text-brand-600 tabular-nums lg:text-body-15">
+          <p className="mt-2 text-caption-13 font-bold text-white/85 tabular-nums lg:text-body-15">
             녹화 방송 {elapsed(demoDuration * 1000)} · 상품{" "}
             {demoProducts.length}개 · 장면 {scenes.length}개
           </p>
@@ -63,7 +63,6 @@ export function LabsPage() {
           </p>
           <LinkButton
             to="/demo/ai-timeline"
-            tone="primary"
             className="mt-5 min-h-14 w-full gap-2 md:w-auto md:min-w-58 lg:mt-7"
           >
             <PlayIcon className="size-5" /> AI 타임라인 체험하기
@@ -88,7 +87,7 @@ export function LabsPage() {
             >
               <span
                 aria-hidden="true"
-                className={`grid size-10 shrink-0 place-items-center rounded-full text-title-16 font-black tabular-nums ${["bg-peach text-fruit-ink", "bg-brand-50 text-brand-600", "bg-mint text-leaf"][i]}`}
+                className={`grid size-10 shrink-0 place-items-center rounded-full text-title-16 font-black text-white tabular-nums ${["bg-clay", "bg-moss", "bg-plum"][i]}`}
               >
                 {String(i + 1).padStart(2, "0")}
               </span>

@@ -1,7 +1,6 @@
 import { memo, useCallback, useRef, useState } from "react";
 import { TimelineChapters } from "../broadcast/TimelineChapters";
 import { demoPalette } from "../broadcast/demoPalette";
-import { SignalRings } from "../broadcast/SignalRings";
 import presenter from "../broadcast/presenter.webp";
 import {
   demoDuration,
@@ -59,7 +58,6 @@ export function TimelineDemoPage() {
         aria-label="녹화 방송"
       >
         <div className="replay-stage relative isolate flex min-h-0 flex-1 items-center overflow-clip wide:rounded-2xl">
-          <SignalRings className="pointer-events-none absolute -bottom-[80%] -left-[28%] -z-10 h-[170%] text-white" />
           <div className="replay-copy grid h-full min-w-0 flex-1">
             <div className="replay-mode flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold">
               <span className="replay-badge inline-flex items-center gap-1 rounded-lg bg-white/95 px-2 py-1 font-extrabold photo-label">
@@ -70,7 +68,7 @@ export function TimelineDemoPage() {
             </div>
             <div className="replay-title">
               <h1 className="font-black break-keep">{cover.name}</h1>
-              <p className="mt-2 font-bold photo-label">원주허브이야기</p>
+              <p className="mt-2 font-bold text-white/85">원주허브이야기</p>
             </div>
             <img
               src={presenter}
@@ -85,9 +83,7 @@ export function TimelineDemoPage() {
                 role="timer"
                 aria-label="현재 재생 시간과 전체 길이"
               >
-                <b className="font-extrabold photo-label">
-                  {elapsed(time * 1000)}
-                </b>
+                <b className="font-extrabold">{elapsed(time * 1000)}</b>
                 <span aria-hidden="true">/</span>
                 {elapsed(demoDuration * 1000)}
               </span>
@@ -100,7 +96,7 @@ export function TimelineDemoPage() {
             </div>
           </div>
           {status === "failed" ? (
-            <div className="replay-error flex h-full w-1/2 items-center justify-center bg-white/90">
+            <div className="replay-error flex h-full w-1/2 items-center justify-center bg-white/95 text-gray-900">
               <Notice
                 onRetry={() => {
                   setTime(0);
@@ -138,7 +134,7 @@ export function TimelineDemoPage() {
               {blocked && (
                 <span
                   role="status"
-                  className="pointer-events-none absolute inset-x-2 top-1/2 -translate-y-1/2 rounded-lg bg-white/95 px-3 py-2 text-center text-body-14 font-bold break-keep"
+                  className="pointer-events-none absolute inset-x-2 top-1/2 -translate-y-1/2 rounded-lg bg-white/95 px-3 py-2 text-center text-body-14 font-bold break-keep text-gray-900"
                 >
                   영상의 재생 버튼을 눌러 주세요.
                 </span>

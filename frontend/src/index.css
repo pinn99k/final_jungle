@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "./products/photoPalette.css";
+@import "./ui/palette.css";
 
 /* SUIT 2.0.5를 받은 그대로 둔다. 이름을 지킨 채 잘라 내거나 바꾸면 라이선스에 어긋난다(fonts/LICENSE).
    글꼴을 받는 동안에는 기기의 글꼴로 먼저 보인다. */
@@ -31,24 +31,24 @@
     "SUIT Variable", system-ui, -apple-system, "Apple SD Gothic Neo",
     "Noto Sans KR", sans-serif;
 
-  /* 선택과 탐색, 다음 행동, 방송 상태는 서로 다른 색으로 구분한다. */
+  /* 고르는 것과 다음 행동은 보라 하나로, 방송 중이라는 표시만 진분홍으로 한다. */
   --color-brand-50: #f2edff;
+  --color-brand-100: #e5dbff;
   --color-brand-400: #c4afff;
   --color-brand-600: #5b36ad;
-  --color-action: #d9351e;
-  --color-action-strong: #b92c16;
+  --color-brand-900: #24124f;
+  --color-action: #5b36ad;
+  --color-action-strong: #472793;
   --color-signal: #d51952;
-  --color-berry: #a51945;
-  --color-blush: #ffe6ed;
+  /* 로고의 열매와 잎. */
   --color-apricot: #ff682f;
-  --color-peach: #ffe7d6;
-  --color-fruit-ink: #a83714;
-  --color-cream: #fff7e7;
   --color-honey: #ffcc44;
   --color-leaf: #087454;
-  --color-mint: #dcf7ea;
-  --color-ocean: #24539b;
-  --color-sky: #e2f1ff;
+
+  /* 모의 방송의 세 상품과 채팅 프로필. */
+  --color-clay: #a9492b;
+  --color-moss: #4d6440;
+  --color-plum: #7a3454;
 
   /* 종료 리포트의 시청자·주문 그래프에서만 쓴다. 작은 눈금 글자는 막대보다 진하게 둔다. */
   --color-report-viewers: #205abe;
@@ -132,21 +132,11 @@ select:enabled {
   color: var(--color-gray-900);
 }
 
-/* 구매와 방송 입장. 잠긴 버튼은 광택도 같이 걷어 낸다. */
-.salgu-action:not(:disabled) {
-  box-shadow:
-    inset 0 -2px 0 rgb(39 26 50 / 0.13),
-    inset 0 1px 0 rgb(255 255 255 / 0.18);
-}
-.salgu-action:active:not(:disabled) {
-  box-shadow: inset 0 2px 3px rgb(39 26 50 / 0.16);
-}
 @media (prefers-reduced-motion: no-preference) {
   .salgu-action {
     transition:
       background-color 160ms,
-      transform 160ms,
-      box-shadow 160ms;
+      transform 160ms;
   }
   .salgu-action:active:not(:disabled) {
     transform: scale(0.98);
@@ -158,5 +148,27 @@ select:enabled {
   a:hover .salgu-leaf,
   a:focus-visible .salgu-leaf {
     transform: rotate(-19deg);
+  }
+}
+
+/* 첫 화면의 큰 방송을 누르면 그 자리에서 커지며 방송 화면이 된다. 뒤로 가면 거꾸로 돌아온다. */
+.big-screen {
+  view-transition-name: big-screen;
+}
+::view-transition-group(big-screen) {
+  overflow: clip;
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(big-screen),
+::view-transition-new(big-screen) {
+  height: 100%;
+  object-fit: cover;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
   }
 }

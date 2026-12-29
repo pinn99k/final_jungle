@@ -17,11 +17,7 @@ export function CategoryRow() {
           className={`group flex min-w-0 snap-start flex-col items-center gap-1 rounded-xl py-1 text-caption-13 font-semibold whitespace-nowrap lg:max-[72rem]:text-caption-12 hover:text-brand-600 focus-visible:-outline-offset-2! ${FOCUS}`}
         >
           <span className="grid size-14 place-items-center rounded-xl group-hover:bg-brand-50 motion-safe:transition-colors lg:max-[72rem]:size-12 xl:size-16">
-            <img
-              src={picture ?? all}
-              alt=""
-              className="size-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-110 motion-safe:group-hover:-rotate-6 motion-safe:group-focus-visible:scale-110"
-            />
+            <img src={picture ?? all} alt="" className="size-full" />
           </span>
           {name}
         </Link>

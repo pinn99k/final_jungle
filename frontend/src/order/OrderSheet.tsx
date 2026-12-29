@@ -13,11 +13,11 @@ import { productName } from "../products/productCopy";
 import {
   SheetHeader,
   SHEET,
+  SHEET_BESIDE_VIDEO,
   SHEET_BODY,
   SHEET_SCROLL,
 } from "../products/SheetHeader";
 import { ProductFacts } from "../products/ProductFacts";
-import { usePhotoTone } from "../products/usePhotoTone";
 import { koreanTime, won } from "../ui/format";
 import { Button, LinkButton } from "../ui/parts";
 import type { Step } from "./useOrder";
@@ -89,7 +89,6 @@ export function OrderSheet({
   onReload,
   onClose,
 }: Props) {
-  const { tone, samplePhoto } = usePhotoTone(product.imageUrl);
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const changedAt = useRef(0);
@@ -135,7 +134,6 @@ export function OrderSheet({
 
   return (
     <dialog
-      data-palette={tone}
       ref={dialog}
       aria-labelledby="order-title"
       aria-describedby="order-guide"
@@ -151,9 +149,9 @@ export function OrderSheet({
       onClick={({ target, currentTarget }) => {
         if (target === currentTarget && !sending) press(onClose)();
       }}
-      className={`${SHEET} md:max-w-144`}
+      className={`${SHEET} md:max-w-144 ${SHEET_BESIDE_VIDEO}`}
     >
-      <div className={SHEET_BODY}>
+      <div className={`${SHEET_BODY} xl:h-full xl:max-h-none`}>
         <SheetHeader
           id="order-title"
           title={TITLE[step]}
@@ -166,7 +164,6 @@ export function OrderSheet({
             <div className="flex items-center gap-4 md:gap-5">
               <img
                 src={product.imageUrl}
-                onLoad={samplePhoto}
                 alt={product.name}
                 className="size-22 shrink-0 rounded-xl bg-gray-50 object-contain min-[370px]:size-26 md:size-36"
               />

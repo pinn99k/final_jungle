@@ -1,4 +1,4 @@
-import { useState, type SyntheticEvent } from "react";
+import { useState } from "react";
 import storefront from "./salgu.webp";
 
 /** 사진이 없거나 주소가 만료돼도 목록 안에서 방송을 알아볼 수 있게 한다. */
@@ -23,22 +23,13 @@ export function BroadcastThumbnail({
 }
 
 /** 홈에서 영상이 나오기 전에는 상품 사진임을 밝혀 멈춘 방송처럼 보이지 않게 한다. */
-export function Poster({
-  image,
-  label,
-  onPhoto,
-}: {
-  image?: string;
-  label: string;
-  onPhoto?: (event: SyntheticEvent<HTMLImageElement>) => void;
-}) {
+export function Poster({ image, label }: { image?: string; label: string }) {
   const [failed, setFailed] = useState<string>();
   const photo = image && image !== failed;
   return (
     <span className="salgu-poster absolute inset-0 block overflow-hidden bg-brand-50">
       <img
         src={photo ? image : storefront}
-        onLoad={photo ? onPhoto : undefined}
         onError={photo ? () => setFailed(image) : undefined}
         alt=""
         className={

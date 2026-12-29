@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router";
 import { DemoLiveOffer } from "../broadcast/DemoPurchase";
 import { type DemoChannel, demoChannels } from "../broadcast/demoChannels";
 import { DemoChat } from "../broadcast/DemoChat";
-import { OnAirBars } from "../broadcast/DemoLineup";
+import { OnAirBars } from "../broadcast/OnAirBars";
 import { demoPalette } from "../broadcast/demoPalette";
 import { useDemoPlayer } from "../broadcast/useDemoPlayer";
 import { elapsed, won } from "../ui/format";
@@ -101,7 +101,7 @@ function Stream({
   const playLabel = playing ? "일시정지" : "지금 방송 보기";
   return (
     <>
-      <div className="demo-camera photo-panel relative isolate overflow-hidden">
+      <div className="demo-camera big-screen relative bg-(--bloom) isolate overflow-hidden">
         {!failed && (
           <>
             <canvas

@@ -17,9 +17,9 @@ type Props = {
 };
 
 const RANKS = [
-  "bg-honey text-gray-900",
+  "bg-brand-600 text-white",
   "bg-brand-400 text-gray-900",
-  "bg-peach text-fruit-ink",
+  "bg-brand-100 text-gray-900",
 ];
 
 /** 여러 상품을 늘어놓을 때의 상품 하나. 카드 전체를 누른다. */
