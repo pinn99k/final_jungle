@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useViewTransitionState } from "react-router";
 import { comma, won } from "../ui/format";
 import { PlayIcon } from "../ui/icons";
@@ -16,8 +16,28 @@ export function DemoStage() {
   const [paused, setPaused] = usePreviewPaused();
   const [turn, setTurn] = useState(demoChannels[0]);
   const [broken, setBroken] = useState<DemoChannel[]>([]);
-  // 못 튼 예고편은 차례에서 뺀다.
-  const playable = demoChannels.filter((channel) => !broken.includes(channel));
+  const row = useRef<HTMLUListElement>(null);
+  const [inView, setInView] = useState(demoChannels);
+  // 휴대폰은 옆으로 넘겨야 보이는 카드가 있다. 가려진 예고편은 끝나지 않아 차례가 거기서 멈춘다.
+  useEffect(() => {
+    if (!row.current) return;
+    const cards = [...row.current.children];
+    const shown = new Set<Element>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const { target, intersectionRatio } of entries) {
+          if (intersectionRatio >= 0.5) shown.add(target);
+          else shown.delete(target);
+        }
+        setInView(demoChannels.filter((_, at) => shown.has(cards[at])));
+      },
+      { root: row.current, threshold: 0.5 },
+    );
+    for (const card of cards) observer.observe(card);
+    return () => observer.disconnect();
+  }, []);
+  // 옆에 가려진 예고편과 못 튼 예고편은 차례에서 뺀다.
+  const playable = inView.filter((channel) => !broken.includes(channel));
   const now = playable.includes(turn) ? turn : playable[0];
   const next = playable[(playable.indexOf(now) + 1) % playable.length];
 
@@ -31,7 +51,10 @@ export function DemoStage() {
           {/* 큰 방송 하나를 보일 때와 높이를 맞춘다. */}
           <span aria-hidden="true" className="stage-screen block" />
           <span aria-hidden="true" className="block h-20" />
-          <ul className="stage-demos absolute inset-0 flex snap-x scroll-px-4 gap-2 overflow-x-auto overscroll-x-contain max-md:px-4 max-md:pt-4 md:gap-4">
+          <ul
+            ref={row}
+            className="stage-demos absolute inset-0 flex snap-x scroll-px-4 gap-2 overflow-x-auto overscroll-x-contain max-md:px-4 max-md:pt-4 md:gap-4"
+          >
             {demoChannels.map((channel) => (
               <li
                 key={channel.id}

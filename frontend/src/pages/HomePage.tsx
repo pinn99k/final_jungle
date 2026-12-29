@@ -41,7 +41,9 @@ export function HomePage() {
 /** 켜진 방송이 적으면 모의 방송이 맨 위에 있다. 여기서 한 번 더 늘어놓지 않는다. */
 function Demos() {
   const { data: broadcasts, error } = useLiveBroadcasts();
-  if (broadcasts && broadcasts.length < FULL_LIST && !error) return null;
+  // 한 번도 못 읽었거나, 0개인데 다시 읽기에 실패하면 맨 위가 실패 안내라 여기에 둔다.
+  const onTop = broadcasts?.length ? broadcasts.length < FULL_LIST : !error;
+  if (onTop) return null;
   return <DemoLineup preview />;
 }
 
