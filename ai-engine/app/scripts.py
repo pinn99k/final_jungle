@@ -1,0 +1,179 @@
+"""AI가 진행할 방송의 대본을 쓴다 (#322).
+
+상품 정보는 백엔드가 모아 보낸다. 여기서는 답의 모양을, 우리 상품과 맞는지는 백엔드가 확인한다.
+"""
+
+import logging
+import os
+from functools import lru_cache
+from typing import Annotated, Literal, Protocol
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field, StringConstraints
+
+log = logging.getLogger("uvicorn.error")
+
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=400)]
+Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+
+
+class Option(BaseModel):
+    color: str | None
+    size: str | None
+    stock: int
+
+
+class Fact(BaseModel):
+    label: str
+    value: str
+
+
+class Blank(BaseModel):
+    """기업이 적지 않은 칸. 고르는 칸이면 고를 수 있는 답이 함께 온다."""
+
+    label: str
+    choices: list[str]
+
+
+class Product(BaseModel):
+    id: int
+    name: str
+    kind: str | None
+    price: int
+    description: str | None
+    options: list[Option]
+    features: list[Fact]
+    notices: list[Fact]
+    blanks: list[Blank]
+
+
+class Answered(BaseModel):
+    """기업에게 물은 것. 기업이 비워 두었으면 answer가 없고, 방송에서 말하지 않는다."""
+
+    id: str
+    product_id: int | None = Field(alias="productId")
+    question: str
+    answer: str | None
+
+
+class Material(BaseModel):
+    title: str
+    company: str
+    products: list[Product] = Field(min_length=1, max_length=50)
+    answers: list[Answered]
+
+
+class Question(BaseModel):
+    product_id: int | None = Field(serialization_alias="productId")
+    question: Label
+
+
+class Questions(BaseModel):
+    questions: list[Question] = Field(max_length=10)
+
+
+class Story(BaseModel):
+    """이야기 하나. 할 말을 다 적지 않고, 언제 무엇을 말해도 되는지와 말투 예시만 적는다."""
+
+    product_id: int | None = Field(serialization_alias="productId")
+    topic: Label
+    # 기업이 뺄 수 없는 말. ai는 AI라고 밝히기다.
+    must: list[Literal["ai", "price", "size"]]
+    # 말의 근거. p1001.무게는 1001번 상품의 무게, q1은 기업의 답이다.
+    facts: list[str]
+    when: list[Text] = Field(min_length=1, max_length=5)
+    # 가격은 숫자가 아니라 {가격}이라고 적는다. 방송할 때의 가격이 들어간다.
+    examples: list[Text] = Field(min_length=1, max_length=4)
+
+
+class Script(BaseModel):
+    plan: Text
+    worries: list[Label] = Field(max_length=10)
+    stories: list[Story] = Field(min_length=1, max_length=300)
+
+
+class Writer(Protocol):
+    def ask(self, material: Material) -> Questions:
+        """손님이 물을 텐데 상품 정보에 없는 것."""
+
+    def write(self, material: Material) -> Script:
+        """기업의 답까지 보고 쓴 대본."""
+
+
+class FakeWriter:
+    """돈을 쓰지 않고 화면과 백엔드를 이어 보는 가짜. 받은 정보로 모양만 맞춘다."""
+
+    def ask(self, material: Material) -> Questions:
+        first = [(product.id, product.blanks[0]) for product in material.products if product.blanks]
+        return Questions(
+            questions=[
+                Question(product_id=product, question=f"(가짜 질문) {blank.label}?")
+                for product, blank in first[:3]
+            ]
+        )
+
+    def write(self, material: Material) -> Script:
+        stories = [
+            Story(
+                product_id=None,
+                topic="인사",
+                must=["ai"],
+                facts=[],
+                when=["방송을 켰을 때"],
+                examples=["(가짜 대본) 저는 AI예요."],
+            )
+        ]
+        for product in material.products:
+            stories.append(
+                Story(
+                    product_id=product.id,
+                    topic="가격",
+                    must=["price"],
+                    facts=[f"p{product.id}.price"],
+                    when=["이 상품을 처음 꺼낼 때"],
+                    examples=["(가짜 대본) 이건 {가격}이에요."],
+                )
+            )
+        for answered in material.answers:
+            if answered.answer:
+                stories.append(
+                    Story(
+                        product_id=answered.product_id,
+                        topic="사장님의 답",
+                        must=[],
+                        facts=[answered.id],
+                        when=["채팅으로 물었을 때"],
+                        examples=["(가짜 대본) 사장님께 여쭤봤어요."],
+                    )
+                )
+        return Script(plan="(가짜 대본) 담은 순서대로 소개해요.", worries=[], stories=stories)
+
+
+@lru_cache(maxsize=1)
+def load_writer() -> Writer:
+    """SCRIPT_WRITER로 고른다. 진짜 모델은 아직 정하지 않았다 (docs/adr.md #322)."""
+    name = os.environ.get("SCRIPT_WRITER")
+    if name == "fake":
+        return FakeWriter()
+    raise LookupError(f"SCRIPT_WRITER={name}")
+
+
+def writer() -> Writer:
+    try:
+        return load_writer()
+    except LookupError as error:
+        log.warning("대본을 쓸 모델이 없음: %s", error)
+        raise HTTPException(status_code=503, detail="대본을 쓸 모델이 없습니다.") from error
+
+
+router = APIRouter(prefix="/scripts")
+
+
+@router.post("/questions")
+def ask(material: Material) -> Questions:
+    return writer().ask(material)
+
+
+@router.post("")
+def write(material: Material) -> Script:
+    return writer().write(material)

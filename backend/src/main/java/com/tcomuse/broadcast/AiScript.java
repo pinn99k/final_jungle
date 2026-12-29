@@ -1,12 +1,54 @@
 package com.tcomuse.broadcast;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * AI가 상품과 트렌드를 분석해 쓴 대본. 할 말을 다 적지 않는다. 문장은 방송 중에 AI가 앞에서 한 말과 그때 상황을 보고 만들고, 여기에는 언제 무엇을 말해도 되는지와
  * 말투만 있다.
+ *
+ * @param basic AI가 답하지 않아 백엔드가 상품 정보로 채운 대본({@link BasicScript})이다
  */
-record AiScript(Analysis analysis, List<Story> stories) {
+record AiScript(Analysis analysis, List<Story> stories, boolean basic) {
+
+    /** 가격은 상품에만 적는다(R-405). 말하거나 보여 줄 때 이 자리에 상품의 가격을 넣는다. */
+    static final String PRICE = "{가격}";
+
+    /** 이야기의 {@code must}에 적는 말. AI라고 밝히기와 상품의 가격은 기업도 AI도 뺄 수 없다. */
+    static final String SAYS_AI = "ai";
+
+    static final String SAYS_PRICE = "price";
+
+    /** 임시. 이야기 하나의 예시를 모두 더한 길이다. */
+    private static final int MAX_EXAMPLES = 400;
+
+    /** "239,000원", "23만 9천 원". */
+    private static final Pattern MONEY = Pattern.compile("\\d[\\d,만천백십 ]*원");
+
+    AiScript withStories(List<Story> changed) {
+        return new AiScript(analysis, changed, basic);
+    }
+
+    /** 이 말투 예시를 쓸 수 없는 까닭. 쓸 수 있으면 비어 있다. */
+    static Optional<String> problemWith(Long productId, List<String> examples) {
+        String all = String.join("\n", examples);
+        if (examples.isEmpty() || all.length() > MAX_EXAMPLES) {
+            return Optional.of("말투 예시는 1자부터 400자까지 쓸 수 있습니다.");
+        }
+        // 대본에 적은 숫자는 상품의 가격이 바뀌어도 그대로라 틀린 값을 말하게 된다.
+        if (hasMoney(all)) {
+            return Optional.of("가격은 숫자 대신 {가격}이라고 적어 주세요. 방송할 때의 가격이 들어갑니다.");
+        }
+        if (productId == null && all.contains(PRICE)) {
+            return Optional.of("상품이 없는 이야기에는 {가격}을 쓸 수 없습니다.");
+        }
+        return Optional.empty();
+    }
+
+    static boolean hasMoney(String text) {
+        return MONEY.matcher(text).find();
+    }
 
     /** {@code plan}은 소개할 순서와 까닭, {@code worries}는 손님이 사기 전에 망설일 것이다. */
     record Analysis(List<Finding> now, String plan, List<String> worries) {}

@@ -6,6 +6,7 @@ import {
   answerAi,
   approveScript,
   changeStory,
+  retryScript,
 } from "../api/aiBroadcasts";
 import { endBroadcast } from "../api/broadcasts";
 import type { ApiError } from "../api/client";
@@ -50,7 +51,7 @@ function Entrusted({ id }: { id: number }) {
   switch (data.step) {
     case "READING":
       return (
-        <Working title={data.title}>
+        <Working broadcast={data}>
           AI가 상품을 읽고 요즘 무엇이 팔리는지 보고 있어요.
         </Working>
       );
@@ -70,19 +71,28 @@ function Entrusted({ id }: { id: number }) {
         </>
       );
     case "WRITING":
-      return <Working title={data.title}>AI가 대본을 쓰고 있어요.</Working>;
+      return <Working broadcast={data}>AI가 대본을 쓰고 있어요.</Working>;
     default:
       return <Review broadcast={data} onSave={save} />;
   }
 }
 
 /** AI가 일하는 동안. 기다리지 않고 나가도 된다. */
-function Working({ title, children }: { title: string; children: ReactNode }) {
+function Working({
+  broadcast: { title, late },
+  children,
+}: {
+  broadcast: AiBroadcast;
+  children: ReactNode;
+}) {
   return (
     <>
       <PageTitle>{title}</PageTitle>
       <Notice action={<LinkButton to="/studio">내 방송으로</LinkButton>}>
-        {children} 이 화면을 나가도 계속해요.
+        {late
+          ? "대본이 늦어지고 있어요. AI에게 다시 맡겼고, 계속 안 되면 상품 정보로 만든 기본 대본을 드려요."
+          : children}{" "}
+        이 화면을 나가도 계속해요.
       </Notice>
     </>
   );
@@ -106,6 +116,7 @@ function Review({
           ? `승인했어요. ${koreanTime(startsAt)}에 AI가 방송을 시작해요.`
           : "언제 무슨 이야기를 할지예요. 문장은 방송 중에 AI가 상황을 보고 만들어요."}
       </p>
+      {script.basic && !approved && <Basic id={id} onSave={onSave} />}
       <Reasons analysis={script.analysis} />
       <ScriptReview
         stories={script.stories}
@@ -117,6 +128,40 @@ function Review({
       />
       <Approval broadcast={broadcast} onSave={onSave} />
     </>
+  );
+}
+
+/** AI가 답하지 않아 기본 대본을 받았을 때. */
+function Basic({
+  id,
+  onSave,
+}: {
+  id: number;
+  onSave: (next: AiBroadcast) => void;
+}) {
+  const retry = useMutation<AiBroadcast, ApiError>({
+    mutationFn: () => retryScript(id),
+    networkMode: "always",
+    onSuccess: onSave,
+  });
+  return (
+    <section className="mb-5 rounded-xl border border-gray-200 p-4 break-keep">
+      <h2 className="text-body-15 font-bold">
+        AI가 답하지 않아 기본 대본을 준비했어요
+      </h2>
+      <p className="mt-1 mb-3 text-body-15 text-gray-500">
+        상품 정보와 채워 주신 답만 넣었어요. 이대로 승인해도 되고, AI에게 다시
+        쓰게 해도 돼요. 다시 쓰면 고친 말은 사라져요.
+      </p>
+      <Button
+        tone="plain"
+        disabled={retry.isPending}
+        onClick={() => retry.mutate()}
+      >
+        {retry.isPending ? "보내는 중" : "AI에게 다시 쓰게 하기"}
+      </Button>
+      {retry.error && <FieldError>{retry.error.message}</FieldError>}
+    </section>
   );
 }
 

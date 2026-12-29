@@ -85,6 +85,7 @@ public class SecurityConfig {
                                 "/api/ai-broadcasts",
                                 "/api/ai-broadcasts/{id}/answers",
                                 "/api/ai-broadcasts/{id}/stories/{storyId}",
+                                "/api/ai-broadcasts/{id}/retry",
                                 "/api/ai-broadcasts/{id}/approval")
                         .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.GET, "/api/recruitments")

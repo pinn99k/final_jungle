@@ -4,14 +4,19 @@ import com.tcomuse.broadcast.AiScript.Question;
 import java.time.Instant;
 import java.util.List;
 
-/** AI에게 맡긴 방송 한 줄. 아직 없는 것은 {@code null}이다. */
+/**
+ * AI에게 맡긴 방송 한 줄. 아직 없는 것은 {@code null}이다.
+ *
+ * @param failedTries 지금 단계에서 AI가 잇따라 실패한 횟수
+ */
 record AiBroadcast(
         long broadcastId,
         Instant startsAt,
         List<Question> questions,
         Instant answeredAt,
         AiScript script,
-        Instant approvedAt) {
+        Instant approvedAt,
+        int failedTries) {
 
     /** 맡긴 뒤 켜지기 전까지의 단계. 표에 적지 않고 채워진 칸으로 안다. */
     enum Step {

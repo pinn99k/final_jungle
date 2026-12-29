@@ -17,7 +17,7 @@ import org.springframework.stereotype.Repository;
 
 /** 누구나 둘러보는 상품을 읽는다. 기업이 자기 상품을 다루는 것은 {@link ProductStore}다. */
 @Repository
-class ProductCatalogQuery {
+public class ProductCatalogQuery {
 
     private record ProductRow(
             long id,
@@ -133,6 +133,35 @@ class ProductCatalogQuery {
     }
 
     Optional<ProductDetailResponse> find(long id) {
+        return findRow(id).map(this::describe);
+    }
+
+    /** 방송에 담은 상품은 지울 수 없어 늘 있다. */
+    public ProductSheet findSheet(long id) {
+        ProductRow row = findRow(id).orElseThrow();
+        Map<String, JsonNode> answers = row.details().answers();
+        List<ProductOption> options = findOptions(id);
+        ProductFacts facts = forms.read(row.kindId(), answers, options);
+        List<ProductSheet.Blank> blanks =
+                forms.of(row.kindId())
+                        .questions()
+                        .filter(question -> !answers.containsKey(question.key()))
+                        .map(question ->
+                                new ProductSheet.Blank(question.label(), question.options()))
+                        .toList();
+        return new ProductSheet(
+                id,
+                row.name(),
+                forms.nameOf(row.kindId()).orElse(null),
+                row.price(),
+                row.description(),
+                options,
+                facts.features(),
+                facts.notices(),
+                blanks);
+    }
+
+    private Optional<ProductRow> findRow(long id) {
         return jdbc.sql(
                         """
                         SELECT p.id, p.name, p.image_url, p.extra_image_urls, p.price,
@@ -146,8 +175,7 @@ class ProductCatalogQuery {
                         """)
                 .param("id", id)
                 .query(this::readRow)
-                .optional()
-                .map(this::describe);
+                .optional();
     }
 
     private ProductRow readRow(ResultSet row, int number) throws SQLException {

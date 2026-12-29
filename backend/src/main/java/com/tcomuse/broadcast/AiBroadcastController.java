@@ -58,6 +58,11 @@ class AiBroadcastController {
         return ApiResponse.ok(service.change(me.id(), id, storyId, request));
     }
 
+    @PostMapping("/{id}/retry")
+    ApiResponse<AiBroadcastResponse> retry(@PathVariable long id, CurrentMember me) {
+        return ApiResponse.ok(service.retry(me.id(), id));
+    }
+
     record Approval(@NotNull(message = "시작 시각을 골라 주세요.") Instant startsAt) {}
 
     @PostMapping("/{id}/approval")

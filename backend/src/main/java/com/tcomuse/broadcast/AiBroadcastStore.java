@@ -7,6 +7,7 @@ import com.tcomuse.broadcast.AiScript.Question;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -40,8 +41,8 @@ class AiBroadcastStore {
         jdbc.sql(
                         """
                         INSERT INTO ai_broadcasts
-                            (broadcast_id, company_id, request_id, starts_at, created_at)
-                        VALUES (:broadcast, :company, :request, :startsAt, :now)
+                            (broadcast_id, company_id, request_id, starts_at, next_try_at, created_at)
+                        VALUES (:broadcast, :company, :request, :startsAt, :now, :now)
                         """)
                 .param("broadcast", broadcastId)
                 .param("company", companyId)
@@ -74,6 +75,8 @@ class AiBroadcastStore {
                 .sql("SELECT * FROM ai_broadcasts WHERE company_id = :company")
                 .param("company", companyId)
                 .query(this::read)
+                // 바로 stream()을 부르면 닫을 때까지 DB 연결을 돌려주지 않는다.
+                .list()
                 .stream()
                 .collect(Collectors.toMap(AiBroadcast::broadcastId, Function.identity()));
     }
@@ -81,11 +84,85 @@ class AiBroadcastStore {
     void answer(long broadcastId, List<Question> questions, Instant now) {
         jdbc.sql(
                         """
-                        UPDATE ai_broadcasts SET questions = :questions::jsonb, answered_at = :now
+                        UPDATE ai_broadcasts
+                        SET questions = :questions::jsonb, answered_at = :now, next_try_at = :now
                         WHERE broadcast_id = :broadcast
                         """)
                 .param("broadcast", broadcastId)
                 .param("questions", write(questions))
+                .param("now", Timestamp.from(now))
+                .update();
+    }
+
+    /** AI가 할 일이 있는 방송 하나를 집는다. {@code until}까지는 다른 서버가 집지 못한다. */
+    Optional<AiBroadcast> claim(Instant now, Instant until) {
+        return jdbc.sql(
+                        """
+                        UPDATE ai_broadcasts SET next_try_at = :until
+                        WHERE broadcast_id = (
+                            SELECT broadcast_id FROM ai_broadcasts
+                            WHERE next_try_at <= :now AND script IS NULL
+                              AND (questions IS NULL OR answered_at IS NOT NULL)
+                            ORDER BY next_try_at LIMIT 1
+                            FOR UPDATE SKIP LOCKED)
+                        RETURNING *
+                        """)
+                .param("now", Timestamp.from(now))
+                .param("until", Timestamp.from(until))
+                .query(this::read)
+                .optional();
+    }
+
+    /** 물을 것이 없으면 답을 기다리지 않고 대본을 쓰는 단계로 간다. */
+    void ask(long broadcastId, List<Question> questions, Instant now) {
+        jdbc.sql(
+                        """
+                        UPDATE ai_broadcasts
+                        SET questions = :questions::jsonb, answered_at = :answered,
+                            failed_tries = 0, next_try_at = :now
+                        WHERE broadcast_id = :broadcast AND questions IS NULL
+                        """)
+                .param("broadcast", broadcastId)
+                .param("questions", write(questions))
+                .param(
+                        "answered",
+                        questions.isEmpty() ? Timestamp.from(now) : null,
+                        Types.TIMESTAMP)
+                .param("now", Timestamp.from(now))
+                .update();
+    }
+
+    void write(long broadcastId, AiScript script) {
+        jdbc.sql(
+                        """
+                        UPDATE ai_broadcasts SET script = :script::jsonb, failed_tries = 0
+                        WHERE broadcast_id = :broadcast AND script IS NULL
+                        """)
+                .param("broadcast", broadcastId)
+                .param("script", write(script))
+                .update();
+    }
+
+    void retryAt(long broadcastId, int failedTries, Instant at) {
+        jdbc.sql(
+                        """
+                        UPDATE ai_broadcasts SET failed_tries = :failed, next_try_at = :at
+                        WHERE broadcast_id = :broadcast
+                        """)
+                .param("broadcast", broadcastId)
+                .param("failed", failedTries)
+                .param("at", Timestamp.from(at))
+                .update();
+    }
+
+    /** 대본을 버리고 AI가 다시 쓰게 한다. */
+    void discardScript(long broadcastId, Instant now) {
+        jdbc.sql(
+                        """
+                        UPDATE ai_broadcasts SET script = NULL, next_try_at = :now
+                        WHERE broadcast_id = :broadcast
+                        """)
+                .param("broadcast", broadcastId)
                 .param("now", Timestamp.from(now))
                 .update();
     }
@@ -134,7 +211,8 @@ class AiBroadcastStore {
                 questions == null ? null : parse(questions, QUESTIONS),
                 instant(row, "answered_at"),
                 script == null ? null : parse(script, SCRIPT),
-                instant(row, "approved_at"));
+                instant(row, "approved_at"),
+                row.getInt("failed_tries"));
     }
 
     private static Instant instant(ResultSet row, String column) throws SQLException {

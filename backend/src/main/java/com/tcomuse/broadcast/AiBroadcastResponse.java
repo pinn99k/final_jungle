@@ -7,6 +7,7 @@ import java.util.List;
 /**
  * 맡긴 방송 하나.
  *
+ * @param late AI가 답하지 않아 다시 시키고 있다
  * @param questions AI가 아직 상품을 읽는 중이면 {@code null}이다
  * @param script AI가 아직 쓰는 중이면 {@code null}이다
  * @param products 소개할 순서대로 온다. 예시 말의 {@code {가격}} 자리에는 여기의 가격이 들어간다
@@ -17,6 +18,7 @@ record AiBroadcastResponse(
         BroadcastStatus status,
         AiBroadcast.Step step,
         Instant startsAt,
+        boolean late,
         List<Question> questions,
         AiScript script,
         List<Product> products) {
@@ -30,6 +32,7 @@ record AiBroadcastResponse(
                 broadcast.getStatus(),
                 ai.step(),
                 ai.startsAt(),
+                ai.failedTries() > 0,
                 ai.questions(),
                 ai.script(),
                 products);

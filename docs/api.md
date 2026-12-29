@@ -37,7 +37,7 @@
 | `GET`, `PUT`, `DELETE /api/broadcasts/{id}/like` | 백엔드 | 4장 | 방송 화면의 좋아요 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면, 로그아웃 버튼 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
-| `POST /api/ai-broadcasts`, `GET /api/ai-broadcasts/{id}`, 뒤에 `/answers`, `/stories/{storyId}`, `/approval`을 붙인 `POST` (초안) | 백엔드 | 4장 | AI에게 맡기기, 물어볼 것, 대본 확인 화면 |
+| `POST /api/ai-broadcasts`, `GET /api/ai-broadcasts/{id}`, 뒤에 `/answers`, `/stories/{storyId}`, `/retry`, `/approval`을 붙인 `POST` (초안) | 백엔드 | 4장 | AI에게 맡기기, 물어볼 것, 대본 확인 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면. `/end`는 로그아웃 버튼도 쓴다 |
 | `GET`, `POST /api/recruitments`, `GET /api/recruitments/mine`, `GET /api/recruitments/{id}`, `POST /api/recruitments/{id}/close` | 백엔드 | 4장 | 모집 글 화면 |
 | `GET`, `POST /api/recruitments/{id}/applications`, `GET /api/recruitments/applied` | 백엔드 | 4장 | 모집 글 화면의 지원 |
@@ -50,6 +50,7 @@
 | `POST /api/orders` | 백엔드 | 5장 | 방송 화면의 구매 창 |
 | `GET /api/orders`, `GET /api/orders/{id}` | 백엔드 | 5장 | 아직 없음. 내 주문 화면이 쓴다 |
 | `POST /embeddings` | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
+| `POST /scripts/questions`, `POST /scripts` (초안) | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
 | `/ws` | 백엔드 | 6장 | 방송 화면, 방송 진행 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다. 지웠으면 404 `NOT_FOUND` |
 
@@ -343,10 +344,12 @@
 
 ### GET /api/ai-broadcasts/{id} : 맡긴 방송과 대본 보기 (R-1003, R-1004) · 초안
 - 누가: 맡긴 기업
-- 성공: 200 `{"id": 7, "title": "겨울 패딩 모음", "status": "SCHEDULED", "step": "REVIEWING", "startsAt": "...", "questions": [...], "script": {...}, "products": [{"id": 2, "name": "덕다운 롱패딩", "imageUrl": "...", "price": 129000}]}`
+- 성공: 200 `{"id": 7, "title": "겨울 패딩 모음", "status": "SCHEDULED", "step": "REVIEWING", "startsAt": "...", "late": false, "questions": [...], "script": {...}, "products": [{"id": 2, "name": "덕다운 롱패딩", "imageUrl": "...", "price": 129000}]}`
 - `step`: `READING` AI가 상품을 읽는 중, `ASKING` 기업의 답을 기다림, `WRITING` 대본을 쓰는 중, `REVIEWING` 승인을 기다림, `APPROVED` 시작 시각을 기다림. 화면은 `READING`과 `WRITING`일 때 3초마다 다시 읽는다
+- `late`: AI가 답하지 않아 다시 시키고 있으면 `true`. 세 번 실패하면 상품 정보로 채운 기본 질문과 기본 대본이 온다. 다시 시키는 간격은 30초와 2분이다(임시)
 - `questions`: `[{"id": "q1", "productId": 2, "question": "세탁기로 빨 수 있나요?", "answer": null}]`. `productId`가 `null`이면 모든 상품에 대한 것이다. AI가 아직 읽는 중이면 `questions`가 `null`이다
 - `script.analysis`: `{"now": [{"say": "...", "source": "...", "url": "..."}], "plan": "...", "worries": ["무겁지 않나"]}`. 요즘 트렌드와 출처, 소개할 순서와 까닭, 손님이 망설일 것이다. 열어 볼 곳이 없는 출처는 `url`이 `null`이다
+- `script.basic`: 기본 대본이면 `true`
 - `script.stories`: `[{"id": "s03", "productId": 2, "topic": "가격", "must": ["price"], "facts": ["p2.price"], "when": ["비싸요 채팅이 왔을 때"], "examples": ["무릎을 덮는 롱패딩인데 {가격}이에요."], "edited": false, "removed": false}]`. `when`은 꺼내는 때, `examples`는 말투 예시, `facts`는 근거다. `must`가 있으면 뺄 수 없다. `{가격}`에는 보여 줄 때나 말할 때 그 상품의 가격을 넣는다
 - 실패: 401, 403 기업이 아닐 때, 404 다른 기업이 맡긴 방송이거나 사람이 하는 방송일 때
 
@@ -361,6 +364,11 @@
 - 보내는 것: `{"examples": ["..."]}`나 `{"removed": true}`. 예시는 모두 합해 400자까지다
 - 성공: 200 위의 답
 - 실패: 400 `VALIDATION_ERROR` 예시가 비었거나 너무 길 때, 가격을 숫자로 적었을 때, 꼭 할 말을 빼려고 할 때. 401, 403, 404 없는 이야기, 409 `INVALID_STATE` 승인을 기다리는 때가 아닐 때
+
+### POST /api/ai-broadcasts/{id}/retry : 기본 대본을 버리고 AI에게 다시 쓰게 하기 (R-1003) · 초안
+- 누가: 맡긴 기업. 기본 대본을 받았고 아직 승인하지 않았을 때만 된다. 고친 말도 함께 사라진다
+- 성공: 200 위의 답. `step`이 `WRITING`이다. 이미 쓰는 중이면 같은 답이 온다
+- 실패: 401, 403, 404, 409 `INVALID_STATE` AI가 쓴 대본이거나 이미 승인했을 때
 
 ### POST /api/ai-broadcasts/{id}/approval : 대본 승인하기 (R-1004) · 초안
 - 누가: 맡긴 기업
@@ -661,6 +669,20 @@
 - `texts`가 비어 있으면 모델 이름만 준다
 - 실패: 422 말이 너무 많거나 길 때, 503 모델 파일이 없거나 열지 못할 때
 - 지금은 부르는 곳이 없다. 찾을 때 AI를 부르지 않는다 (결정 [#296](adr.md#4-5-ai))
+
+### POST /scripts/questions : 상품을 읽고 기업에게 물어볼 것 찾기 (R-1003) · 초안
+- 보내는 것: `{"title": "겨울 패딩 모음", "company": "포근상점", "products": [...], "answers": []}`
+- `products`: 소개할 순서대로 `{"id": 2, "name": "덕다운 롱패딩", "kind": "패딩", "price": 129000, "description": null, "options": [{"color": "블랙", "size": "M", "stock": 3}], "features": [{"label": "무게", "value": "960g"}], "notices": [], "blanks": [{"label": "방수", "choices": ["안 돼요", "생활 방수", "완전 방수"]}]}`. `features`는 손님이 고르기 전에 찾는 것, `notices`는 그 밖에 법으로 알리는 것, `blanks`는 기업이 적지 않은 칸이다
+- 성공: 200 `{"questions": [{"productId": 2, "question": "모자를 뗄 수 있나요?"}]}`. 10개까지다. 물을 것이 없으면 비어 있고, 백엔드는 바로 대본을 쓰게 한다
+- 실패: 422 보낸 모양이 다를 때, 503 대본을 쓸 모델을 고르지 않은 서버일 때
+- 백엔드는 1분까지 기다린다(임시)
+
+### POST /scripts : 방송 대본 쓰기 (R-1003) · 초안
+- 보내는 것: 위와 같다. `answers`에 `[{"id": "q1", "productId": 2, "question": "모자를 뗄 수 있나요?", "answer": "네"}]`이 들어 있다. 기업이 비워 둔 답은 `null`이다
+- 성공: 200 `{"plan": "...", "worries": ["무겁지 않나"], "stories": [{"productId": 2, "topic": "가격", "must": ["price"], "facts": ["p2.price"], "when": ["처음 꺼낼 때"], "examples": ["{가격}이에요."]}]}`. 이야기의 칸은 4장의 `script.stories`와 같다. `must`는 `ai`(AI라고 밝히기), `price`, `size` 가운데서 고른다
+- 답의 모양은 AI 엔진이, 상품과 맞는지는 백엔드가 확인한다. 방송에 없는 상품, 상품 정보에 없는 근거, 숫자로 적은 가격이 있거나, AI라고 밝히는 이야기나 어느 상품의 가격 이야기가 빠졌으면 백엔드가 버리고 다시 시킨다
+- 실패: 위와 같다. 백엔드는 5분까지 기다린다(임시)
+- 서버 설정 `SCRIPT_WRITER=fake`이면 돈을 쓰지 않고 '(가짜 대본)'이라고 적힌 답이 온다. 진짜 모델은 아직 정하지 않았다
 
 ## 8. 적는 법
 

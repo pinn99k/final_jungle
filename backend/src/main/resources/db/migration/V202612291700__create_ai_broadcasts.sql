@@ -13,6 +13,10 @@ CREATE TABLE ai_broadcasts (
     -- 분석과 이야기들. AI가 아직 쓰는 중이면 비어 있다.
     script JSONB,
     approved_at TIMESTAMPTZ,
+    -- 지금 단계에서 AI가 잇따라 실패한 횟수. 다음 단계로 가면 0이다.
+    failed_tries INT NOT NULL DEFAULT 0,
+    -- AI가 할 일이 있으면 이때부터 한다. 하는 동안에는 뒤로 미뤄 두어 다른 서버가 같은 일을 하지 않고, 하다가 서버가 꺼지면 이때 다시 한다.
+    next_try_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL,
     CONSTRAINT uq_ai_broadcasts_request UNIQUE (company_id, request_id),
     CONSTRAINT ck_ai_broadcasts_answered CHECK (answered_at IS NULL OR questions IS NOT NULL),

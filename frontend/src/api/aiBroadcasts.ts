@@ -57,10 +57,12 @@ export type AiBroadcast = {
   status: BroadcastStatus;
   step: AiStep;
   startsAt: string;
+  /** AI가 답하지 않아 다시 시키고 있다. */
+  late: boolean;
   /** AI가 아직 상품을 읽는 중이면 null. */
   questions: Question[] | null;
-  /** AI가 아직 쓰는 중이면 null. */
-  script: { analysis: Analysis; stories: Story[] } | null;
+  /** AI가 아직 쓰는 중이면 null. basic은 AI가 답하지 않아 상품 정보로만 채운 기본 대본이다. */
+  script: { analysis: Analysis; stories: Story[]; basic: boolean } | null;
   products: { id: number; name: string; imageUrl: string; price: number }[];
 };
 
@@ -87,6 +89,10 @@ export const changeStory = (
   storyId: string,
   change: Partial<Pick<Story, "examples" | "removed">>,
 ) => post<AiBroadcast>(`/ai-broadcasts/${id}/stories/${storyId}`, change);
+
+/** 기본 대본을 버리고 AI에게 다시 쓰게 한다. */
+export const retryScript = (id: number) =>
+  post<AiBroadcast>(`/ai-broadcasts/${id}/retry`);
 
 export const approveScript = (id: number, startsAt: string) =>
   post<AiBroadcast>(`/ai-broadcasts/${id}/approval`, { startsAt });

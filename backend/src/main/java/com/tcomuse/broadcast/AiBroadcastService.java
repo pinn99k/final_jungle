@@ -15,7 +15,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,15 +33,7 @@ class AiBroadcastService {
     /** 임시. 화면의 적는 칸도 같은 길이다. */
     private static final int MAX_ANSWER = 200;
 
-    /** 임시. 이야기 하나의 예시를 모두 더한 길이다. */
-    private static final int MAX_EXAMPLES = 400;
-
     private static final Duration FARTHEST = Duration.ofDays(365);
-
-    private static final String PRICE = "{가격}";
-
-    /** "239,000원", "23만 9천 원". */
-    private static final Pattern MONEY = Pattern.compile("\\d[\\d,만천백십 ]*원");
 
     private final BroadcastRepository broadcasts;
     private final BookingStore booking;
@@ -129,7 +120,21 @@ class AiBroadcastService {
                 stories.stream()
                         .map(story -> story.id().equals(storyId) ? apply(story, change) : story)
                         .toList();
-        store.rewrite(id, new AiScript(ai.script().analysis(), changed));
+        store.rewrite(id, ai.script().withStories(changed));
+        return respond(broadcast);
+    }
+
+    /** 백엔드가 채운 기본 대본을 버리고 AI에게 다시 쓰게 한다. 고친 말도 함께 사라진다. */
+    AiBroadcastResponse retry(long companyId, long id) {
+        Broadcast broadcast = lockWaiting(companyId, id);
+        AiBroadcast ai = store.find(id).orElseThrow(AiBroadcastService::missing);
+        // 두 번 눌렀으면 이미 다시 쓰고 있다.
+        if (ai.step() != AiBroadcast.Step.WRITING) {
+            if (ai.step() != AiBroadcast.Step.REVIEWING || !ai.script().basic()) {
+                throw new BusinessException(ErrorCode.INVALID_STATE, "지금은 대본을 다시 쓸 수 없습니다.");
+            }
+            store.discardScript(id, Instant.now());
+        }
         return respond(broadcast);
     }
 
@@ -230,17 +235,10 @@ class AiBroadcastService {
                         .map(AiBroadcastService::tidy)
                         .filter(example -> !example.isEmpty())
                         .toList();
-        String all = String.join("\n", written);
-        if (written.isEmpty() || all.length() > MAX_EXAMPLES) {
-            throw invalid("말투 예시는 1자부터 400자까지 쓸 수 있습니다.");
-        }
-        // 가격은 상품에만 적는다(R-405). 대본에 적은 숫자는 상품의 가격이 바뀌어도 그대로라 틀린 값을 말하게 된다.
-        if (MONEY.matcher(all).find()) {
-            throw invalid("가격은 숫자 대신 {가격}이라고 적어 주세요. 방송할 때의 가격이 들어갑니다.");
-        }
-        if (story.productId() == null && all.contains(PRICE)) {
-            throw invalid("상품이 없는 이야기에는 {가격}을 쓸 수 없습니다.");
-        }
+        AiScript.problemWith(story.productId(), written)
+                .ifPresent(problem -> {
+                    throw invalid(problem);
+                });
         return written;
     }
 

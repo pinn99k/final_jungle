@@ -24,7 +24,11 @@ import org.testcontainers.junit.jupiter.EnabledIfDockerAvailable;
 @EnabledIfDockerAvailable
 @SpringBootTest(
         webEnvironment = WebEnvironment.RANDOM_PORT,
-        properties = "management.server.port=0")
+        properties = {
+            "management.server.port=0",
+            // 맡긴 방송의 단계가 시험 도중에 저절로 바뀌지 않게, 대본 쓰기는 시험이 직접 부른다.
+            "app.ai-broadcast.write-scripts=false"
+        })
 @Import({IntegrationTest.Containers.class, Fixtures.class})
 public @interface IntegrationTest {
 

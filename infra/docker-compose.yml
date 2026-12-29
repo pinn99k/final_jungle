@@ -58,7 +58,7 @@ services:
       RECORDING_BUCKET: ${RECORDING_BUCKET:-}
       RECORDING_CDN_URL: ${RECORDING_CDN_URL:-}
       AWS_REGION: ${AWS_REGION:-ap-northeast-2}
-      # 지금은 부르는 곳이 없다. 찾을 때 AI를 부르지 않는다 (docs/adr.md #296)
+      # AI에게 맡긴 방송의 대본을 쓴다 (docs/adr.md #322)
       AI_ENGINE_URL: http://ai-engine:8000
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
@@ -96,6 +96,7 @@ services:
       AI_ENGINE_PORT: 8000
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      SCRIPT_WRITER: ${SCRIPT_WRITER:-}
     ports:
       - "127.0.0.1:${AI_ENGINE_PORT:-8000}:8000"
     depends_on:
