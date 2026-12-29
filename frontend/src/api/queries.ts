@@ -25,6 +25,8 @@ import {
   type ProductFilter,
 } from "./products";
 import {
+  fetchApplicants,
+  fetchAppliedRecruitments,
   fetchMyRecruitments,
   fetchOpenRecruitments,
   fetchRecruitment,
@@ -122,7 +124,7 @@ export const hostsQuery = queryOptions({
   queryFn: fetchHosts,
 });
 
-/** 글을 올리거나 마감하면 아래 셋을 함께 다시 읽는다. */
+/** 글을 올리거나 마감하거나 지원하면 아래를 함께 다시 읽는다. */
 export const RECRUITMENTS_KEY = ["recruitments"];
 
 export const openRecruitmentsQuery = infiniteQueryOptions({
@@ -136,6 +138,17 @@ export const myRecruitmentsQuery = queryOptions({
   queryKey: [...RECRUITMENTS_KEY, "mine"],
   queryFn: fetchMyRecruitments,
 });
+
+export const appliedRecruitmentsQuery = queryOptions({
+  queryKey: [...RECRUITMENTS_KEY, "applied"],
+  queryFn: fetchAppliedRecruitments,
+});
+
+export const applicantsQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...RECRUITMENTS_KEY, id, "applicants"],
+    queryFn: () => fetchApplicants(id),
+  });
 
 export const recruitmentQuery = (id: number) =>
   queryOptions({

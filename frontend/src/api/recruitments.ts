@@ -13,6 +13,8 @@ export type Recruitment = {
   applyUntil: string;
   /** 모집 중인가. 기업이 직접 마감했거나 applyUntil이 지나면 false. */
   open: boolean;
+  /** 읽는 쇼호스트의 지원. 지원하지 않았거나 기업이 읽으면 null. */
+  application: { message: string | null; appliedAt: string } | null;
   /** 소개할 순서대로 온다. */
   products: { id: number; name: string; imageUrl: string; price: number }[];
 };
@@ -29,6 +31,10 @@ export const fetchOpenRecruitments = (before: number | null) =>
     `/recruitments${before === null ? "" : `?before=${before}`}`,
   );
 
+/** 쇼호스트가 지원한 글을 최근에 지원한 것부터. 마감된 글도 온다. */
+export const fetchAppliedRecruitments = () =>
+  get<Recruitment[]>("/recruitments/applied");
+
 /** 기업이 올린 자기 글. 마감된 글도 온다. */
 export const fetchMyRecruitments = () =>
   get<Recruitment[]>("/recruitments/mine");
@@ -44,6 +50,22 @@ export type NewRecruitment = Pick<
 /** 같은 requestId로 다시 보내면 새로 올리지 않고 처음의 답이 온다. */
 export const postRecruitment = (requestId: string, written: NewRecruitment) =>
   post<Recruitment>("/recruitments", written, { "Idempotency-Key": requestId });
+
+/** 지원한다. 취소할 수 없다. 같은 한마디로 다시 보내면 처음의 답이 온다. */
+export const applyTo = (id: number, message: string) =>
+  post<Recruitment>(`/recruitments/${id}/applications`, { message });
+
+/** 모집 글에 지원한 쇼호스트. */
+export type Applicant = {
+  showhostId: number;
+  nickname: string;
+  message: string | null;
+  appliedAt: string;
+};
+
+/** 먼저 지원한 사람부터. 글을 올린 기업만 읽는다. */
+export const fetchApplicants = (id: number) =>
+  get<Applicant[]>(`/recruitments/${id}/applications`);
 
 /** 모집을 마감한다. 되돌릴 수 없다. */
 export const closeRecruitment = (id: number) =>

@@ -79,9 +79,15 @@ public class SecurityConfig {
                         .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.GET, "/api/recruitments")
                         .hasRole(Role.SHOWHOST.name())
-                        // 아래의 {id}가 mine도 받으므로 먼저 적는다.
+                        // 아래의 {id}가 mine과 applied도 받으므로 먼저 적는다.
                         .requestMatchers(HttpMethod.GET, "/api/recruitments/mine")
                         .hasRole(Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.GET, "/api/recruitments/applied")
+                        .hasRole(Role.SHOWHOST.name())
+                        .requestMatchers(HttpMethod.GET, "/api/recruitments/{id}/applications")
+                        .hasRole(Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.POST, "/api/recruitments/{id}/applications")
+                        .hasRole(Role.SHOWHOST.name())
                         // 그 글을 올린 기업인지는 서비스가 확인한다.
                         .requestMatchers(HttpMethod.GET, "/api/recruitments/{id}")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())

@@ -48,6 +48,11 @@ export function RecruitmentBadge({ open }: { open: boolean }) {
   );
 }
 
+/** 이미 지원한 모집 글. */
+export function AppliedBadge() {
+  return <span className={`${BADGE} bg-brand-50 text-brand-600`}>지원함</span>;
+}
+
 /** 방송의 상태. */
 export function StatusBadge({ status }: { status: BroadcastStatus }) {
   if (status === "LIVE") return <Badges onAir />;

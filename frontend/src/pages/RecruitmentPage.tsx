@@ -1,4 +1,3 @@
-import { useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import type { ApiError } from "../api/client";
@@ -6,13 +5,15 @@ import { RECRUITMENTS_KEY, recruitmentQuery } from "../api/queries";
 import { closeRecruitment, type Recruitment } from "../api/recruitments";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
+import { Applicants } from "../recruitments/Applicants";
+import { ApplyForm } from "../recruitments/ApplyForm";
+import { ConfirmButton } from "../recruitments/ConfirmButton";
 import { RecruitmentBadge } from "../ui/Badges";
 import { FieldError } from "../ui/Field";
 import { koreanDay, koreanTime, won } from "../ui/format";
-import { Button, FOCUS, Missing, Notice, PageTitle } from "../ui/parts";
-import { Soon } from "../ui/Soon";
+import { FOCUS, Missing, Notice, PageTitle } from "../ui/parts";
 
-/** 모집 글 하나. 쇼호스트는 조건을 보고, 올린 기업은 마감한다. */
+/** 모집 글 하나. 쇼호스트는 조건을 보고 지원하고, 올린 기업은 지원자를 보고 마감한다. */
 export function RecruitmentPage({ id }: { id: number }) {
   const { data, error, refetch } = useQuery(recruitmentQuery(id));
 
@@ -36,8 +37,15 @@ export function RecruitmentPage({ id }: { id: number }) {
 
 function Detail({ recruitment }: { recruitment: Recruitment }) {
   const member = useMember();
-  const { companyNickname, broadcastOn, pay, description, applyUntil, open } =
-    recruitment;
+  const {
+    companyNickname,
+    broadcastOn,
+    pay,
+    description,
+    applyUntil,
+    open,
+    application,
+  } = recruitment;
   return (
     <div className="mx-auto max-w-160">
       <PageTitle>{koreanDay(broadcastOn)} 방송</PageTitle>
@@ -57,14 +65,14 @@ function Detail({ recruitment }: { recruitment: Recruitment }) {
       </p>
       <h2 className="mt-8 mb-2 text-heading-20 font-bold">소개할 상품</h2>
       <Products products={recruitment.products} />
+      {member?.role === "COMPANY" && <Applicants id={recruitment.id} />}
+      {application && <MyApplication {...application} />}
       <div className="mt-8 grid gap-3">
         {member?.role === "COMPANY" && open && (
           <CloseButton id={recruitment.id} />
         )}
-        {member?.role === "SHOWHOST" && open && (
-          <Soon feature="R-903" className="min-h-14">
-            지원하기
-          </Soon>
+        {member?.role === "SHOWHOST" && !application && (
+          <ApplyForm id={recruitment.id} open={open} />
         )}
         {!open && (
           <p className="text-center text-body-15 text-gray-500">
@@ -73,6 +81,26 @@ function Detail({ recruitment }: { recruitment: Recruitment }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** 지원한 뒤에 쇼호스트에게 남는 것. */
+function MyApplication({
+  message,
+  appliedAt,
+}: NonNullable<Recruitment["application"]>) {
+  return (
+    <section className="mt-8 rounded-xl bg-brand-50 p-5">
+      <h2 className="text-title-16 font-bold text-brand-600">지원했어요</h2>
+      <p className="mt-1 text-body-14 text-gray-500 tabular-nums">
+        {koreanTime(appliedAt)}
+      </p>
+      {message && (
+        <p className="mt-3 text-body-15 break-keep wrap-anywhere whitespace-pre-line">
+          {message}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -103,10 +131,8 @@ function Products({ products }: Pick<Recruitment, "products">) {
   );
 }
 
-/** 되돌릴 수 없어 한 번 더 묻는다. */
 function CloseButton({ id }: { id: number }) {
   const queries = useQueryClient();
-  const dialog = useRef<HTMLDialogElement>(null);
   const close = useMutation<Recruitment, ApiError>({
     mutationFn: () => closeRecruitment(id),
     // 기본값은 인터넷이 끊기면 실패를 알리지 않고 이어질 때까지 기다린다.
@@ -118,46 +144,20 @@ function CloseButton({ id }: { id: number }) {
   });
   return (
     <>
-      <Button
+      <ConfirmButton
         tone="plain"
-        disabled={close.isPending}
-        onClick={() => dialog.current?.showModal()}
-        className="min-h-14"
+        isBusy={close.isPending}
+        busyLabel="마감하는 중"
+        title="모집을 마감할까요?"
+        about="쇼호스트의 목록에서 사라지고 더는 지원을 받지 않아요. 마감한 글은 다시 열 수 없어요."
+        cancel="계속 모집하기"
+        confirm="마감하기"
+        confirmTone="danger"
+        onConfirm={() => close.mutate()}
       >
-        {close.isPending ? "마감하는 중" : "모집 마감하기"}
-      </Button>
+        모집 마감하기
+      </ConfirmButton>
       {close.error && <FieldError>{close.error.message}</FieldError>}
-      <dialog
-        ref={dialog}
-        aria-labelledby="close-title"
-        onClick={({ target, currentTarget }) =>
-          target === currentTarget && currentTarget.close()
-        }
-        className="m-auto w-[calc(100%-2rem)] max-w-120 rounded-xl bg-white text-gray-900 shadow-float backdrop:bg-black/45"
-      >
-        <div className="p-6">
-          <h2 id="close-title" className="mb-2 text-heading-20 font-bold">
-            모집을 마감할까요?
-          </h2>
-          <p className="mb-6 text-body-14">
-            쇼호스트의 목록에서 사라져요. 마감한 글은 다시 열 수 없어요.
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button tone="plain" onClick={() => dialog.current?.close()}>
-              계속 모집하기
-            </Button>
-            <Button
-              tone="danger"
-              onClick={() => {
-                dialog.current?.close();
-                close.mutate();
-              }}
-            >
-              마감하기
-            </Button>
-          </div>
-        </div>
-      </dialog>
     </>
   );
 }

@@ -1,7 +1,9 @@
 package com.tcomuse.recruitment;
 
+import com.tcomuse.recruitment.RecruitmentResponse.Application;
 import com.tcomuse.recruitment.RecruitmentResponse.Product;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -18,12 +20,15 @@ class RecruitmentStore {
 
     private static final String IS_OPEN = "(r.closed_at IS NULL AND r.apply_until > now())";
 
+    /** :viewer는 글을 읽는 회원이다. 그 사람의 지원만 붙고, 다른 사람의 지원은 섞이지 않는다. */
     private static final String SELECT =
             """
             SELECT r.id, c.nickname AS company_nickname, r.broadcast_on, r.pay, r.description,
-                   r.apply_until, %s AS open
+                   r.apply_until, %s AS open, a.message, a.created_at AS applied_at
             FROM recruitments r
             JOIN members c ON c.id = r.company_id
+            LEFT JOIN recruitment_applications a
+                ON a.recruitment_id = r.id AND a.showhost_id = :viewer
             """
                     .formatted(IS_OPEN);
 
@@ -34,7 +39,9 @@ class RecruitmentStore {
             int pay,
             String description,
             Instant applyUntil,
-            boolean open) {}
+            boolean open,
+            String message,
+            Instant appliedAt) {}
 
     private record ProductRow(
             long recruitmentId, long id, String name, String imageUrl, int price) {}
@@ -46,13 +53,14 @@ class RecruitmentStore {
     }
 
     /** {@code before}보다 먼저 올린 모집 중인 글을 최근 것부터. */
-    List<RecruitmentResponse> findOpenBefore(long before, int limit) {
+    List<RecruitmentResponse> findOpenBefore(long showhostId, long before, int limit) {
         return withProducts(
                 jdbc.sql(
                                 SELECT
                                         + "WHERE r.id < :before AND "
                                         + IS_OPEN
                                         + " ORDER BY r.id DESC LIMIT :limit")
+                        .param("viewer", showhostId)
                         .param("before", before)
                         .param("limit", limit)
                         .query(Row.class)
@@ -63,18 +71,34 @@ class RecruitmentStore {
     List<RecruitmentResponse> findAll(long companyId) {
         return withProducts(
                 jdbc.sql(SELECT + "WHERE r.company_id = :company ORDER BY r.id DESC")
+                        .param("viewer", companyId)
                         .param("company", companyId)
                         .query(Row.class)
                         .list());
     }
 
-    Optional<RecruitmentResponse> find(long id) {
-        return only(jdbc.sql(SELECT + "WHERE r.id = :id").param("id", id));
+    /** 이 쇼호스트가 지원한 글을 최근에 지원한 것부터. 마감된 글도 나온다. */
+    List<RecruitmentResponse> findApplied(long showhostId) {
+        return withProducts(
+                jdbc.sql(
+                                SELECT
+                                        + "WHERE a.showhost_id IS NOT NULL"
+                                        + " ORDER BY a.created_at DESC, r.id DESC")
+                        .param("viewer", showhostId)
+                        .query(Row.class)
+                        .list());
+    }
+
+    /** 쇼호스트가 보는 글. */
+    Optional<RecruitmentResponse> find(long showhostId, long id) {
+        return only(
+                jdbc.sql(SELECT + "WHERE r.id = :id").param("viewer", showhostId).param("id", id));
     }
 
     Optional<RecruitmentResponse> findOwn(long companyId, long id) {
         return only(
                 jdbc.sql(SELECT + "WHERE r.id = :id AND r.company_id = :company")
+                        .param("viewer", companyId)
                         .param("id", id)
                         .param("company", companyId));
     }
@@ -83,6 +107,7 @@ class RecruitmentStore {
     Optional<RecruitmentResponse> findPosted(long companyId, UUID requestId) {
         return only(
                 jdbc.sql(SELECT + "WHERE r.company_id = :company AND r.request_id = :request")
+                        .param("viewer", companyId)
                         .param("company", companyId)
                         .param("request", requestId));
     }
@@ -157,6 +182,53 @@ class RecruitmentStore {
                 .update();
     }
 
+    /**
+     * 모집 중이면 글을 잠근다. 부르는 쪽의 트랜잭션이 끝날 때까지 아무도 마감하지 못한다. 마감이 먼저 시작됐으면 끝나기를 기다렸다가 다시 본다. 지원끼리는 서로 기다리지
+     * 않는다.
+     *
+     * @return 마감됐거나 없는 글이면 {@code false}
+     */
+    boolean holdOpen(long id) {
+        return jdbc.sql(
+                        "SELECT r.id FROM recruitments r WHERE r.id = :id AND "
+                                + IS_OPEN
+                                + " FOR SHARE")
+                .param("id", id)
+                .query(Long.class)
+                .optional()
+                .isPresent();
+    }
+
+    /** 이미 지원했으면 처음 것을 그대로 둔다. */
+    void apply(long showhostId, long id, String message) {
+        jdbc.sql(
+                        """
+                        INSERT INTO recruitment_applications
+                            (recruitment_id, showhost_id, message, created_at)
+                        VALUES (:recruitment, :showhost, :message, now())
+                        ON CONFLICT (recruitment_id, showhost_id) DO NOTHING
+                        """)
+                .param("recruitment", id)
+                .param("showhost", showhostId)
+                .param("message", message, Types.VARCHAR)
+                .update();
+    }
+
+    /** 이 글에 지원한 쇼호스트를 먼저 지원한 순서로. */
+    List<ApplicantResponse> findApplicants(long id) {
+        return jdbc.sql(
+                        """
+                        SELECT a.showhost_id, m.nickname, a.message, a.created_at AS applied_at
+                        FROM recruitment_applications a
+                        JOIN members m ON m.id = a.showhost_id
+                        WHERE a.recruitment_id = :recruitment
+                        ORDER BY a.created_at, a.showhost_id
+                        """)
+                .param("recruitment", id)
+                .query(ApplicantResponse.class)
+                .list();
+    }
+
     private Optional<RecruitmentResponse> only(JdbcClient.StatementSpec one) {
         return withProducts(one.query(Row.class).list()).stream().findFirst();
     }
@@ -201,6 +273,9 @@ class RecruitmentStore {
                                 row.description(),
                                 row.applyUntil(),
                                 row.open(),
+                                row.appliedAt() == null
+                                        ? null
+                                        : new Application(row.message(), row.appliedAt()),
                                 products.get(row.id())))
                 .toList();
     }

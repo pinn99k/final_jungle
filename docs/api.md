@@ -39,6 +39,7 @@
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면. `/end`는 로그아웃 버튼도 쓴다 |
 | `GET`, `POST /api/recruitments`, `GET /api/recruitments/mine`, `GET /api/recruitments/{id}`, `POST /api/recruitments/{id}/close` | 백엔드 | 4장 | 모집 글 화면 |
+| `GET`, `POST /api/recruitments/{id}/applications`, `GET /api/recruitments/applied` | 백엔드 | 4장 | 모집 글 화면의 지원 |
 | `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면과 카테고리 화면의 상품 목록, 상품 상세 화면 |
 | `GET /api/products/kinds` | 백엔드 | 5장 | 상단 바의 카테고리 판, 첫 화면의 인기 상품, 카테고리 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
@@ -346,7 +347,7 @@
 {
   "recruitments": [
     {"id": 3, "companyNickname": "포근상점", "broadcastOn": "2027-01-15", "pay": 300000,
-     "description": "직접 입어 보며 차분하게", "applyUntil": "2027-01-10T14:59:00Z", "open": true,
+     "description": "직접 입어 보며 차분하게", "applyUntil": "2027-01-10T14:59:00Z", "open": true, "application": null,
      "products": [{"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000}]}
   ],
   "nextBefore": null
@@ -354,6 +355,7 @@
 ```
 - 최근에 올린 글부터 30개씩 온다. 마감된 글은 나오지 않는다. 더 없으면 `nextBefore`가 `null`이다
 - `open`은 모집 중인지다. 기업이 직접 마감했거나 `applyUntil`이 지나면 `false`다
+- `application`은 이 글을 읽는 쇼호스트의 지원이다. 지원했으면 `{"message": "겨울옷 방송을 해 봤어요", "appliedAt": "..."}`, 아니면 `null`이다. 기업에게는 늘 `null`이다
 - 실패: 400 `before`가 숫자가 아닐 때, 401, 403 쇼호스트가 아닐 때
 
 ### GET /api/recruitments/mine : 내가 올린 모집 글 (R-902) · 됨
@@ -371,6 +373,23 @@
 - 성공: 200 글 하나와 같은 답. `open`이 `false`다. 되돌릴 수 없다
 - 실패: 401, 403 기업이 아닐 때, 404 없는 글이거나 다른 기업의 글일 때
 - 두 번 눌렀을 때: 처음 마감한 때가 그대로 남고 같은 답이 온다. 시각이 지나 이미 마감된 글도 같은 답이 온다
+
+### POST /api/recruitments/{id}/applications : 지원하기 (R-903) · 됨
+- 누가: 쇼호스트
+- 보내는 것: `{"message": "겨울옷 방송을 해 봤어요"}`. 500자까지다. 비우거나 보내지 않아도 된다
+- 성공: 201 글 하나와 같은 답. `application`에 방금 한 지원이 있다. 취소할 수 없다
+- 실패: 400 `VALIDATION_ERROR` 한마디가 너무 길 때, 401, 403 쇼호스트가 아닐 때, 404 없는 글일 때, 409 `RECRUITMENT_CLOSED` 마감된 글일 때, 409 `ALREADY_APPLIED` 이미 지원한 글에 다른 한마디를 보냈을 때
+- 두 번 눌렀을 때: 지원은 하나만 생기고 같은 답이 온다. 그사이 마감됐으면 `open`만 다르다
+
+### GET /api/recruitments/{id}/applications : 지원한 쇼호스트 (R-903) · 됨
+- 누가: 그 글을 올린 기업
+- 성공: 200 `[{"showhostId": 1, "nickname": "수아", "message": "겨울옷 방송을 해 봤어요", "appliedAt": "..."}]`. 먼저 지원한 사람이 앞에 온다. 한마디를 적지 않았으면 `message`가 `null`이다. 지난 방송 실적은 오지 않는다(결정 #309)
+- 실패: 400 `id`가 숫자가 아닐 때, 401, 403 기업이 아닐 때, 404 없는 글이거나 다른 기업의 글일 때
+
+### GET /api/recruitments/applied : 내가 지원한 글 (R-903) · 됨
+- 누가: 쇼호스트. 자기가 지원한 글만 온다
+- 성공: 200 위 `recruitments`와 같은 모양의 목록. 마감된 글도 나오고, 최근에 지원한 글이 앞에 온다
+- 실패: 401, 403 쇼호스트가 아닐 때
 
 ## 5. 상품, 찾기, 주문
 
