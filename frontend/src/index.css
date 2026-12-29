@@ -36,6 +36,11 @@
   --color-signal: #6768ab;
   --color-apricot: #ff9478;
 
+  /* 종료 리포트의 시청자·주문 그래프에서만 쓴다. 작은 눈금 글자는 막대보다 진하게 둔다. */
+  --color-report-viewers: #205abe;
+  --color-report-orders: #d46710;
+  --color-report-orders-axis: #a94a09;
+
   /* Tailwind의 기본 회색은 푸른빛이 돌아 섞이지 않게 지운다. */
   --color-gray-*: initial;
   --color-gray-50: #fafafa;
