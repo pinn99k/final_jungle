@@ -3,21 +3,22 @@ import { Link, type LinkProps } from "react-router";
 
 /** 키보드로 고른 곳에 두르는 테두리. 누르는 것에는 모두 붙인다. */
 export const FOCUS =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900 dark:focus-visible:outline-dark-text";
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900";
 
 /** 상품이나 방송 카드를 늘어놓는 격자. */
 export const CARD_GRID =
   "grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-3 md:gap-x-4 md:gap-y-10 lg:grid-cols-4";
 
-const BUTTON = `inline-flex min-h-11 items-center justify-center rounded-lg px-5 text-body-15 font-bold transition-colors disabled:border-transparent disabled:bg-gray-100 disabled:text-gray-400 dark:disabled:border-transparent dark:disabled:bg-dark-line dark:disabled:text-dark-muted ${FOCUS}`;
+const BUTTON = `inline-flex min-h-11 items-center justify-center rounded-xl px-5 text-body-15 font-bold transition-colors disabled:border-transparent disabled:bg-gray-100 disabled:text-gray-400 ${FOCUS}`;
 const TONE = {
   /** 한 화면에 하나만 쓴다. */
-  primary: "bg-brand-600 text-white hover:bg-brand-600/90",
+  primary:
+    "salgu-action bg-action text-white hover:not-disabled:bg-action-strong",
   danger: "bg-danger text-white hover:bg-danger/90",
-  plain:
-    "border border-gray-300 bg-white text-gray-900 hover:bg-gray-100 dark:border-dark-muted dark:bg-transparent dark:text-dark-text dark:hover:bg-dark-line",
+  plain: "border border-gray-300 bg-white text-gray-900 hover:bg-gray-100",
   /** 영상 위에 얹는 버튼. */
-  overlay: "border border-dark-muted bg-black/70 text-white",
+  overlay:
+    "border border-white/80 bg-white/95 text-brand-600 hover:bg-brand-50",
 };
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -80,7 +81,7 @@ export function Notice({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center gap-3 px-4 py-12 text-center text-body-15 text-gray-500 dark:text-dark-text">
+    <div className="flex flex-col items-center gap-3 px-4 py-12 text-center text-body-15 text-gray-500">
       <p>{children}</p>
       {onRetry && (
         <Button tone="plain" onClick={onRetry}>
@@ -114,7 +115,7 @@ export function Todo({
 }) {
   if (import.meta.env.PROD) return null;
   return (
-    <p className="mb-3 border border-dashed border-gray-400 p-4 text-body-14 text-gray-500 dark:border-dark-line dark:text-dark-muted">
+    <p className="mb-3 border border-dashed border-gray-400 p-4 text-body-14 text-gray-500">
       <b className="block">{flow}</b>
       {children}
     </p>

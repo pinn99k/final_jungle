@@ -10,7 +10,7 @@ import { useMember } from "../auth/member";
 import { ProductPicker } from "../studio/ProductPicker";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
-import { Button, Notice, PageTitle } from "../ui/parts";
+import { Button, LinkButton, Notice, PageTitle } from "../ui/parts";
 
 /** 기업이 자기 상품으로 직접 방송하는 화면. 고르고 나면 카메라를 확인하고 켜는 화면으로 간다. */
 export function GoLivePage() {
@@ -39,7 +39,13 @@ export function BookingPage() {
   return (
     <CompanyOnly>
       <div className="mx-auto max-w-160">
-        <PageTitle>쇼호스트에게 맡기기</PageTitle>
+        <PageTitle
+          action={
+            <LinkButton to="/recruitments/new">모집 글 올리기</LinkButton>
+          }
+        >
+          쇼호스트에게 맡기기
+        </PageTitle>
         <Booking />
       </div>
     </CompanyOnly>

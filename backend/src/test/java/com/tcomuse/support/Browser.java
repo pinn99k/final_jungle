@@ -126,9 +126,14 @@ public final class Browser {
 
     /** 요청 번호를 붙여 산다. 같은 번호로 다시 부르면 다시 보낸 요청이다. */
     public Answer order(UUID requestId, Object body) {
+        return post(requestId, "/api/orders", body);
+    }
+
+    /** 요청 번호를 붙여 보낸다. */
+    public Answer post(UUID requestId, String path, Object body) {
         try {
             return send(
-                    request("/api/orders")
+                    request(path)
                             .header("Content-Type", "application/json")
                             .header("Idempotency-Key", requestId.toString())
                             .POST(

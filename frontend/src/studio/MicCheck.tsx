@@ -73,11 +73,11 @@ export function MicCheck({ stream, otherMic, onPick }: Props) {
         <b className="text-body-14">마이크</b>
         <div
           aria-hidden="true"
-          className="h-2 min-w-20 flex-1 overflow-hidden rounded-full bg-dark-line"
+          className="h-2 min-w-20 flex-1 overflow-hidden rounded-full bg-gray-200"
         >
           <div
             ref={bar}
-            className="size-full origin-left scale-x-0 bg-brand-400 transition-transform duration-100"
+            className="size-full origin-left scale-x-0 bg-brand-600 transition-transform duration-100"
           />
         </div>
         {/* 정해진 칸을 넘치지 않게, 소리 확인이 막히면 고르는 칸의 자리에 푸는 버튼을 둔다. */}
@@ -89,7 +89,7 @@ export function MicCheck({ stream, otherMic, onPick }: Props) {
         {heard !== "blocked" && mics.length > 1 && (
           <select
             aria-label="쓸 마이크"
-            className="min-h-11 w-full rounded-lg border border-dark-line bg-dark-panel px-3 text-base sm:w-72"
+            className="min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-base sm:w-72"
             value={stream.getAudioTracks()[0].getSettings().deviceId}
             onChange={({ target }) => onPick(target.value)}
           >
@@ -103,7 +103,7 @@ export function MicCheck({ stream, otherMic, onPick }: Props) {
       </div>
       <p
         role="status"
-        className={`text-body-14 ${heard === "silent" ? "text-dark-warning" : ""}`}
+        className={`text-body-14 ${heard === "silent" ? "text-warning" : ""}`}
       >
         {otherMic && heard === "heard"
           ? "고른 마이크를 켜지 못해 기본 마이크로 바꿨어요."

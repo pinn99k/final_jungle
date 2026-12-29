@@ -29,19 +29,19 @@ export function PopularProducts() {
   if (chosen === null && data && products.length < COUNT) return null;
 
   return (
-    <section aria-labelledby="popular-products" className="mt-10 md:mt-14">
+    <section aria-labelledby="popular-products" className="mt-8 md:mt-10">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h2
           id="popular-products"
-          className="text-heading-20 font-bold md:text-heading-24"
+          className="text-heading-24 font-extrabold md:text-heading-28"
         >
           인기 상품
         </h2>
-        <SoonNote feature="R-105">
-          예시 · 주문이 쌓이면 많이 팔린 순서로 바뀌어요
+        <SoonNote feature="R-105" className="border-0! p-0!">
+          예시 순위 · 주문이 쌓이면 판매량순으로 바뀌어요
         </SoonNote>
       </div>
-      <div className="mt-2 mb-3">
+      <div className="mt-2 mb-4">
         <ChoiceChips
           label="인기 상품의 카테고리"
           inPlace
@@ -52,11 +52,25 @@ export function PopularProducts() {
           }))}
         />
       </div>
-      <div className="min-h-64 md:min-h-72">
+      <div className="min-h-64 md:min-h-72 xl:min-h-75">
         {error && !data && <Notice onRetry={refetch}>{error.message}</Notice>}
-        <ol className="-mx-4 flex gap-3 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-6 md:gap-4 md:px-0">
+        {!data && !error && (
+          <p
+            role="status"
+            className="py-12 text-center text-body-15 text-gray-500"
+          >
+            인기 상품을 불러오는 중이에요
+          </p>
+        )}
+        {data && !products.length && (
+          <Notice>이 카테고리에는 아직 상품이 없어요.</Notice>
+        )}
+        <ol className="-mx-4 flex snap-x snap-proximity scroll-px-4 gap-3 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-6 md:gap-4 md:px-0">
           {products.map((product, index) => (
-            <li key={product.id} className="w-36 shrink-0 md:w-auto">
+            <li
+              key={product.id}
+              className="w-36 shrink-0 snap-start md:w-auto md:min-w-0"
+            >
               <ProductCard
                 product={product}
                 to={`/products/${product.id}`}

@@ -9,7 +9,15 @@ import {
   pickedAtFirst,
   unpicked,
 } from "../products/optionChoice";
+import { productName } from "../products/productCopy";
+import {
+  SheetHeader,
+  SHEET,
+  SHEET_BODY,
+  SHEET_SCROLL,
+} from "../products/SheetHeader";
 import { ProductFacts } from "../products/ProductFacts";
+import { usePhotoTone } from "../products/usePhotoTone";
 import { koreanTime, won } from "../ui/format";
 import { Button, LinkButton } from "../ui/parts";
 import type { Step } from "./useOrder";
@@ -81,6 +89,7 @@ export function OrderSheet({
   onReload,
   onClose,
 }: Props) {
+  const { tone, samplePhoto } = usePhotoTone(product.imageUrl);
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const changedAt = useRef(0);
@@ -126,6 +135,7 @@ export function OrderSheet({
 
   return (
     <dialog
+      data-palette={tone}
       ref={dialog}
       aria-labelledby="order-title"
       aria-describedby="order-guide"
@@ -141,43 +151,44 @@ export function OrderSheet({
       onClick={({ target, currentTarget }) => {
         if (target === currentTarget && !sending) press(onClose)();
       }}
-      className="mt-auto max-h-none w-full max-w-none rounded-t-xl bg-dark-panel text-dark-text shadow-float transition-transform duration-200 backdrop:bg-black/60 motion-reduce:transition-none md:m-auto md:max-w-120 md:rounded-xl starting:translate-y-6"
+      className={`${SHEET} md:max-w-144`}
     >
-      <div className="flex max-h-[max(66dvh,min(100dvh,24rem))] flex-col md:max-h-[max(85dvh,min(100dvh,24rem))] pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        <h2
-          ref={title}
+      <div className={SHEET_BODY}>
+        <SheetHeader
           id="order-title"
-          tabIndex={-1}
-          className="px-6 text-heading-20 font-bold break-keep outline-none"
-        >
-          {TITLE[step]}
-        </h2>
-        <section
-          aria-label="상품 상세"
-          // 마우스 없이도 스크롤할 수 있어야 한다.
-          tabIndex={0}
-          className="mt-4 min-h-0 overflow-y-auto overscroll-contain px-6 pb-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dark-text"
-        >
-          <div className="grid grid-cols-[2fr_3fr] gap-x-4 gap-y-4">
-            <img
-              src={product.imageUrl}
-              alt={product.name}
-              className="aspect-square w-full rounded-lg bg-dark-placeholder object-cover md:row-span-2"
-            />
-            <div className="min-w-0">
-              <p className="text-body-14 text-dark-muted">{seller}</p>
-              <p className="mt-1 text-title-16 wrap-anywhere">{product.name}</p>
-              {!choosing && option && (
-                <p className="text-body-14 text-dark-muted">
-                  {optionName(option)}
+          title={TITLE[step]}
+          heading={title}
+          onClose={press(onClose)}
+          busy={sending}
+        />
+        <section aria-label="상품 상세" tabIndex={0} className={SHEET_SCROLL}>
+          <div className="grid gap-4 md:gap-5">
+            <div className="flex items-center gap-4 md:gap-5">
+              <img
+                src={product.imageUrl}
+                onLoad={samplePhoto}
+                alt={product.name}
+                className="size-22 shrink-0 rounded-xl bg-gray-50 object-contain min-[370px]:size-26 md:size-36"
+              />
+              <div className="min-w-0">
+                <p className="text-caption-13 font-bold wrap-anywhere photo-label md:text-body-14">
+                  {seller}
                 </p>
-              )}
-              <b className="mt-1 block text-heading-20 font-extrabold tabular-nums">
-                {won(price)}
-              </b>
+                <p className="mt-1 text-title-16 font-extrabold break-keep wrap-anywhere md:text-heading-20">
+                  {productName(product.name, seller)}
+                </p>
+                {!choosing && option && optionName(option) && (
+                  <p className="mt-1 text-body-14 font-bold wrap-anywhere photo-label">
+                    {optionName(option)}
+                  </p>
+                )}
+                <b className="mt-1 block text-heading-24 font-extrabold tabular-nums md:text-heading-28">
+                  {won(price)}
+                </b>
+              </div>
             </div>
             {choosing && (
-              <div className="grid gap-4 max-md:col-span-2">
+              <div className="grid gap-3 border-t border-gray-200 pt-4">
                 <OptionPicker
                   options={product.options}
                   picked={picked}
@@ -190,8 +201,7 @@ export function OrderSheet({
             )}
             <ProductFacts
               product={product}
-              // 고르는 칸이 오른쪽을 채우면 사진 아래의 좁은 자리로 밀린다.
-              className={`content-start gap-x-3 gap-y-2 text-body-14 ${product.options.length > 1 ? "col-span-2" : "max-md:col-span-2"}`}
+              className="gap-x-3 gap-y-2 rounded-xl bg-gray-50 p-4 text-body-14"
             />
           </div>
         </section>
@@ -199,18 +209,18 @@ export function OrderSheet({
         <p
           id="order-guide"
           aria-live="polite"
-          className="min-h-14 border-t border-dark-line px-6 pt-3 text-body-14 break-keep text-dark-muted"
+          className={`min-h-13 shrink-0 border-t border-gray-200 px-4 pt-3 text-body-14 font-medium break-keep md:px-6 ${["unknown", "priceChanged", "soldOut", "optionSoldOut", "memberChanged", "closed", "unavailable"].includes(step) ? "text-danger" : "text-brand-600"}`}
         >
           {step === "choose"
             ? `${unpicked(product.options, picked)} 고르면 주문할 수 있어요.`
             : guide(step, product, seenPrice, ordered)}
         </p>
-        <div className="mt-3 flex gap-2 px-6">
+        <div className="mt-2 flex shrink-0 gap-2 px-4 md:px-6">
           <Button
             tone="plain"
             disabled={sending}
             onClick={press(onClose)}
-            className="min-h-14 grow basis-0"
+            className="min-h-12 grow basis-0 px-3! md:min-h-14"
           >
             {step === "done" ? "방송 계속 보기" : "닫기"}
           </Button>
@@ -239,7 +249,8 @@ export function OrderSheet({
   );
 }
 
-const MAIN = "min-h-14 grow-2 basis-0 break-keep tabular-nums";
+const MAIN =
+  "min-h-12 grow-2 basis-0 px-3! md:min-h-14 break-keep tabular-nums";
 
 /** 이 단계에서 할 일 하나. 할 일이 없으면 닫기만 남는다. */
 function Main({

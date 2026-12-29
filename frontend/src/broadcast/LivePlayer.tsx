@@ -161,10 +161,11 @@ export function LivePlayer({
   };
 
   return (
-    <div className="relative aspect-video overflow-hidden bg-black">
+    <div className="relative aspect-video overflow-hidden bg-brand-50">
       <video
         ref={video}
         aria-label="방송 영상"
+        data-state={state}
         playsInline
         className="size-full object-contain"
       />
@@ -184,7 +185,7 @@ export function LivePlayer({
         state !== "playing" && (
           <p
             role="status"
-            className="absolute inset-0 flex items-center justify-center bg-black p-4 text-center text-white"
+            className="absolute inset-0 flex items-center justify-center bg-brand-50 p-4 text-center text-body-15 font-semibold break-keep text-brand-600"
           >
             {MESSAGE[state]}
           </p>

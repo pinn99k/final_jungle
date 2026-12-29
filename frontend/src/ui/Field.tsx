@@ -6,7 +6,7 @@ import {
   useId,
   useState,
 } from "react";
-import { comma } from "./format";
+import { comma, fromKoreanInput, koreanDay, koreanTime } from "./format";
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -85,7 +85,9 @@ function howToFix(control: Control) {
   if (validity.valid) return "";
   if (validity.badInput) return "숫자로 적어 주세요.";
   if (validity.valueMissing) {
-    return control.matches("select, [type=file]")
+    return control.matches(
+      "select, [type=file], [type=date], [type=datetime-local]",
+    )
       ? "골라 주세요."
       : "꼭 적어 주세요.";
   }
@@ -100,15 +102,23 @@ function howToFix(control: Control) {
     }
     const { min, max } = control;
     if (validity.rangeUnderflow) {
-      return `${comma(Number(min))}부터 적을 수 있어요.`;
+      return control.type === "number"
+        ? `${comma(Number(min))}부터 적을 수 있어요.`
+        : `${dayText(min)}부터 고를 수 있어요.`;
     }
     if (validity.rangeOverflow) {
-      return `${comma(Number(max))}까지 적을 수 있어요.`;
+      return control.type === "number"
+        ? `${comma(Number(max))}까지 적을 수 있어요.`
+        : `${dayText(max)}까지 고를 수 있어요.`;
     }
     if (validity.stepMismatch) return "소수점 없이 적어 주세요.";
   }
   return validationMessage;
 }
+
+/** 날짜 칸의 한계. 시각까지 고르는 칸이면 시각도 적는다. */
+const dayText = (limit: string) =>
+  limit.includes("T") ? koreanTime(fromKoreanInput(limit)) : koreanDay(limit);
 
 /** 보내지 못했거나 고칠 것이 있을 때 그 자리에 적는다. */
 export function FieldError({ children }: { children: ReactNode }) {

@@ -178,7 +178,7 @@ function Ended({
       status="끝난 방송"
       power={<LinkButton to="/studio">내 방송으로</LinkButton>}
       controls={
-        <p className="text-body-14 text-dark-muted">
+        <p className="text-body-14 text-gray-500">
           끝난 방송은 다시 켤 수 없어요.
         </p>
       }
@@ -260,7 +260,7 @@ function OnAir({ id, title, status, endsAt, onChange, products }: OnAirProps) {
           `${koreanTime(endsAt)}에 저절로 끝나요`
         ) : endsAt && !serverLate ? (
           // 끝날 때까지 떠 있으므로 버튼을 가리지 않게 이 줄에 적는다.
-          <span role="alert" className="font-bold text-dark-danger">
+          <span role="alert" className="font-bold text-danger">
             곧 끝나요 · {koreanTime(endsAt)}
           </span>
         ) : (
@@ -289,7 +289,7 @@ function OnAir({ id, title, status, endsAt, onChange, products }: OnAirProps) {
       alerts={
         <>
           {live && endsAt && serverLate && (
-            <p role="alert" className="text-dark-danger">
+            <p role="alert" className="text-danger">
               최대 방송 시간이 지나 영상을 멈췄어요. 서버와 다시 이어지면 방송이
               끝나요.
             </p>
@@ -314,12 +314,12 @@ function OnAir({ id, title, status, endsAt, onChange, products }: OnAirProps) {
             </p>
           )}
           {sending.state === "failed" && (
-            <p role="alert" className="text-dark-danger">
+            <p role="alert" className="text-danger">
               {sending.message}
             </p>
           )}
           {error && (
-            <p role="alert" className="text-dark-danger">
+            <p role="alert" className="text-danger">
               {error}
             </p>
           )}
@@ -346,7 +346,10 @@ function OnAir({ id, title, status, endsAt, onChange, products }: OnAirProps) {
           <>
             <b className="rounded-sm bg-signal px-2 py-1 text-white">방송 중</b>
             {camera.state === "on" && !serverLate && (
-              <span role="status" className="rounded-sm bg-black/80 px-2 py-1">
+              <span
+                role="status"
+                className="rounded-sm bg-white/95 px-2 py-1 font-bold text-brand-600"
+              >
                 {SENDING[sending.state]}
               </span>
             )}
@@ -373,6 +376,7 @@ function Preview({ camera }: { camera: Camera }) {
       <video
         ref={video}
         aria-label="내 카메라"
+        data-state={stream ? "playing" : undefined}
         autoPlay
         muted
         playsInline

@@ -67,7 +67,7 @@ function Names({
   if (names.length === 0) return null;
   return (
     <div role="radiogroup" aria-labelledby={id}>
-      <p id={id} className="text-caption-13 font-bold">
+      <p id={id} className="text-body-14 font-extrabold">
         {label}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
@@ -76,7 +76,7 @@ function Names({
           return (
             <label
               key={name}
-              className="relative flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-gray-300 px-3 text-body-14 wrap-anywhere hover:bg-gray-100 has-checked:border-gray-900 has-checked:bg-gray-900 has-checked:font-bold has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-gray-900 has-disabled:cursor-not-allowed has-disabled:bg-gray-100 has-disabled:text-gray-400 dark:border-dark-muted dark:hover:bg-dark-line dark:has-checked:border-dark-text dark:has-checked:bg-dark-text dark:has-checked:text-dark-bg dark:has-focus-visible:outline-dark-text dark:has-disabled:border-dark-line dark:has-disabled:bg-transparent dark:has-disabled:text-dark-muted"
+              className="relative flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-gray-300 px-3 text-body-14 wrap-anywhere hover:bg-gray-100 has-checked:border-brand-600 has-checked:bg-brand-50 has-checked:font-extrabold has-checked:inset-ring-1 has-checked:inset-ring-brand-600 motion-safe:transition-colors has-checked:text-brand-600 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-gray-900 has-disabled:cursor-not-allowed has-disabled:bg-gray-100 has-disabled:text-gray-400"
             >
               <input
                 type="radio"
