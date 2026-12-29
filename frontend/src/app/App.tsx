@@ -52,6 +52,14 @@ const router = createBrowserRouter([
     element: <BroadcastLayout />,
     errorElement: <Broken />,
     children: [
+      {
+        path: "/demo/ai-timeline",
+        hydrateFallbackElement: <Notice>불러오는 중</Notice>,
+        lazy: async () => ({
+          Component: (await import("../pages/TimelineDemoPage"))
+            .TimelineDemoPage,
+        }),
+      },
       { path: "/broadcasts/:id", element: <ById page={BroadcastPage} /> },
       { path: "/studio/:id", element: <ById page={StudioBroadcastPage} /> },
     ],
