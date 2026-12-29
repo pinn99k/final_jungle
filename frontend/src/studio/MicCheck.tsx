@@ -68,42 +68,49 @@ export function MicCheck({ stream, otherMic, onPick }: Props) {
   }, [stream]);
 
   return (
-    <section aria-label="마이크 확인" className="grid w-full gap-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <b className="text-body-14">마이크</b>
+    <section
+      aria-label="마이크 확인"
+      className="grid w-full min-w-0 grid-cols-1 items-center gap-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,40%)] lg:gap-x-6 lg:gap-y-2"
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <b className="shrink-0 text-body-14">마이크</b>
         <div
           aria-hidden="true"
           className="h-2 min-w-20 flex-1 overflow-hidden rounded-full bg-gray-200"
         >
           <div
             ref={bar}
-            className="size-full origin-left scale-x-0 bg-brand-600 transition-transform duration-100"
+            className="size-full origin-left bg-brand-600 [transform:scaleX(0)] motion-safe:transition-transform motion-safe:duration-100"
           />
         </div>
-        {/* 정해진 칸을 넘치지 않게, 소리 확인이 막히면 고르는 칸의 자리에 푸는 버튼을 둔다. */}
-        {heard === "blocked" && (
-          <Button tone="plain" onClick={() => void context.current?.resume()}>
-            소리 확인하기
-          </Button>
-        )}
-        {heard !== "blocked" && mics.length > 1 && (
-          <select
-            aria-label="쓸 마이크"
-            className="min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-base sm:w-72"
-            value={stream.getAudioTracks()[0].getSettings().deviceId}
-            onChange={({ target }) => onPick(target.value)}
-          >
-            {mics.map(({ deviceId, label }) => (
-              <option key={deviceId} value={deviceId}>
-                {label}
-              </option>
-            ))}
-          </select>
-        )}
       </div>
+      {/* 정해진 칸을 넘치지 않게, 소리 확인이 막히면 고르는 칸의 자리에 푸는 버튼을 둔다. */}
+      {heard === "blocked" && (
+        <Button
+          className="lg:col-start-2 lg:row-span-2"
+          tone="plain"
+          onClick={() => void context.current?.resume()}
+        >
+          소리 확인하기
+        </Button>
+      )}
+      {heard !== "blocked" && mics.length > 1 && (
+        <select
+          aria-label="쓸 마이크"
+          className="min-h-11 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3 text-base focus:border-gray-900 focus:outline-2 focus:-outline-offset-2 focus:outline-gray-900 lg:col-start-2 lg:row-span-2"
+          value={stream.getAudioTracks()[0].getSettings().deviceId}
+          onChange={({ target }) => onPick(target.value)}
+        >
+          {mics.map(({ deviceId, label }) => (
+            <option key={deviceId} value={deviceId}>
+              {label}
+            </option>
+          ))}
+        </select>
+      )}
       <p
         role="status"
-        className={`text-body-14 ${heard === "silent" ? "text-warning" : ""}`}
+        className={`text-body-14 font-medium lg:col-start-1 ${heard === "silent" ? "text-warning" : heard === "heard" ? "text-leaf" : "text-gray-500"}`}
       >
         {otherMic && heard === "heard"
           ? "고른 마이크를 켜지 못해 기본 마이크로 바꿨어요."

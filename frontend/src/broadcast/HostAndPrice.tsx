@@ -10,12 +10,16 @@ export function HostAndPrice({
   selected?: boolean;
 }) {
   return (
-    <span
-      className={`flex min-w-0 items-center gap-1 text-caption-13 lg:max-xl:text-caption-12 ${selected ? "font-semibold text-brand-600" : "text-gray-500"}`}
-    >
-      <span className="truncate">{hostNickname}</span>
+    <span className="flex min-w-0 items-center justify-between gap-1 text-caption-13 lg:max-xl:text-caption-12">
+      <span title={hostNickname} className="truncate font-medium text-gray-500">
+        {hostNickname}
+      </span>
       {product && (
-        <span className="shrink-0 tabular-nums">· {won(product.price)}</span>
+        <b
+          className={`shrink-0 font-extrabold tabular-nums ${selected ? "text-brand-600" : "text-gray-900"}`}
+        >
+          {won(product.price)}
+        </b>
       )}
     </span>
   );

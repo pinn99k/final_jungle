@@ -71,6 +71,8 @@ export const ChatArea: FC<Props> = ({
   // 지난 글을 올려 보는 중이면 새 글이 와도 끌어내리지 않는다.
   const following = useRef(true);
   const height = useRef(0);
+  const [lastRead, setLastRead] = useState<number>();
+  const latest = chats.at(-1)?.id;
 
   useLayoutEffect(() => {
     const box = list.current;
@@ -93,8 +95,20 @@ export const ChatArea: FC<Props> = ({
     const box = list.current;
     // 새 글과 공지가 한꺼번에 오면 목록이 준 것을 위의 observer보다 먼저 안다. 사람이 올려 본 것이 아니다.
     if (!box || box.clientHeight !== height.current) return;
-    following.current =
+    const nearBottom =
       box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_BOTTOM_PX;
+    if (following.current === nearBottom) return;
+    following.current = nearBottom;
+    if (!overCamera) setLastRead(nearBottom ? undefined : latest);
+  };
+
+  const showLatest = () => {
+    const box = list.current;
+    if (!box) return;
+    following.current = true;
+    setLastRead(undefined);
+    box.scrollTop = box.scrollHeight;
+    box.focus({ preventScroll: true });
   };
 
   return (
@@ -106,7 +120,10 @@ export const ChatArea: FC<Props> = ({
     >
       {/* 진행하는 휴대폰에서는 채팅이 카메라 위에 떠 있어 붙일 자리가 없다. 공지 쓰는 칸 아래에 적는다. */}
       <div className={`shrink-0 ${overCamera ? "narrow:hidden" : ""}`}>
-        <NoticeBar notice={broadcast.status === "LIVE" ? notice : null} />
+        <NoticeBar
+          notice={broadcast.status === "LIVE" ? notice : null}
+          viewer={!overCamera}
+        />
         <AiManager host={overCamera} />
       </div>
       <div
@@ -116,7 +133,7 @@ export const ChatArea: FC<Props> = ({
         aria-label="채팅 목록"
         // 키보드로도 지난 글을 올려 볼 수 있게 한다.
         tabIndex={0}
-        className={`min-h-0 flex-1 overflow-y-auto px-4 py-3 text-body-14 ${overCamera ? OVER_CAMERA : ""} ${overCamera && broadcast.status !== "LIVE" ? "narrow:hidden" : ""}`}
+        className={`min-h-0 flex-1 overflow-y-auto px-4 text-body-14 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 ${overCamera ? `py-3 ${OVER_CAMERA}` : "viewer-log py-2 lg:py-4"} ${overCamera && broadcast.status !== "LIVE" ? "narrow:hidden" : ""}`}
       >
         {error && (
           <p
@@ -126,7 +143,7 @@ export const ChatArea: FC<Props> = ({
             <button
               type="button"
               onClick={reload}
-              className="min-h-11 underline"
+              className={`min-h-11 font-bold underline underline-offset-4 ${FOCUS}`}
             >
               다시 불러오기
             </button>
@@ -137,21 +154,21 @@ export const ChatArea: FC<Props> = ({
             className={
               overCamera
                 ? "wide:text-gray-500"
-                : "flex h-full flex-col items-center justify-center gap-1 text-gray-500"
+                : "flex h-full flex-col items-center justify-center gap-1 text-center font-medium text-gray-500"
             }
           >
             {!overCamera && (
               <img
                 src={mascot}
                 alt=""
-                className="min-h-0 w-20 max-h-1/2 object-contain"
+                className="min-h-0 w-20 max-h-1/2 object-contain lg:w-28"
               />
             )}
             아직 올라온 채팅이 없어요.
           </p>
         )}
         <ul
-          className={`flex flex-col ${overCamera ? "gap-2" : "gap-3 lg:gap-4"}`}
+          className={`flex flex-col ${overCamera ? "gap-2" : "gap-3 lg:gap-5"}`}
         >
           {chats.map(({ id, nickname, body, offsetMs }) =>
             overCamera ? (
@@ -165,7 +182,7 @@ export const ChatArea: FC<Props> = ({
                 {body}
               </li>
             ) : (
-              <li key={id} className="flex items-start gap-2.5 lg:gap-3">
+              <li key={id} className="flex items-start gap-2 lg:gap-3">
                 <span
                   aria-hidden="true"
                   className={`grid size-6 shrink-0 place-items-center rounded-full text-caption-12 font-extrabold lg:size-9 lg:text-body-14 ${INITIALS[Array.from(nickname).reduce((key, c) => (key * 31 + c.charCodeAt(0)) % INITIALS.length, 0)]}`}
@@ -173,15 +190,15 @@ export const ChatArea: FC<Props> = ({
                   {Array.from(nickname)[0]}
                 </span>
                 <div className="min-w-0 flex-1 wrap-anywhere leading-6 lg:leading-normal">
-                  <span className="mr-2 inline-flex items-baseline gap-2 lg:mr-0 lg:flex">
-                    <b>{nickname}</b>
-                    <span className="hidden text-caption-12 text-gray-500 tabular-nums lg:inline">
+                  <span className="mr-2 inline-flex max-w-full items-baseline gap-2 lg:mr-0 lg:flex lg:justify-between">
+                    <b className="min-w-0">{nickname}</b>
+                    <span className="hidden shrink-0 text-caption-12 text-gray-500 tabular-nums lg:inline">
                       {elapsed(offsetMs)}
                     </span>
                   </span>
                   <span className="lg:block lg:text-body-15">{body}</span>
                 </div>
-                <span className="text-caption-12 leading-6 text-gray-500 tabular-nums lg:hidden">
+                <span className="shrink-0 text-caption-12 leading-6 text-gray-500 tabular-nums lg:hidden">
                   {elapsed(offsetMs)}
                 </span>
               </li>
@@ -189,13 +206,27 @@ export const ChatArea: FC<Props> = ({
           )}
         </ul>
       </div>
+      {lastRead !== undefined && latest !== undefined && latest > lastRead && (
+        <div className="relative flex shrink-0 justify-center">
+          <Button
+            tone="plain"
+            onClick={showLatest}
+            className="absolute bottom-2 gap-2 rounded-full! border-brand-400! text-brand-600! shadow-float"
+          >
+            새 채팅 보기
+            <NextIcon className="size-4 rotate-90" />
+          </Button>
+        </div>
+      )}
       <ChatForm
         status={broadcast.status}
+        viewer={!overCamera}
         draft={draft}
         banned={banned}
         onWrite={write}
         onSubmit={() => {
           following.current = true;
+          setLastRead(undefined);
           submit();
         }}
       />
@@ -252,12 +283,14 @@ const RULES =
 
 function ChatForm({
   status,
+  viewer,
   draft,
   banned,
   onWrite,
   onSubmit,
 }: {
   status: Broadcast["status"];
+  viewer: boolean;
   draft: Draft;
   /** 도배가 이어져 이 방송에서는 더 쓸 수 없다. */
   banned: boolean;
@@ -274,11 +307,16 @@ function ChatForm({
   const [wrote, setWrote] = useState(false);
   const rulesId = useId();
   const rules = focused && !wrote && !failure;
+  const spacing = viewer
+    ? "viewer-input min-h-15 py-2 lg:min-h-[69px] lg:py-3"
+    : "min-h-[69px] py-3";
 
   // 쓰는 칸과 안내는 높이가 같다. 방송이 시작되고 끝날 때, 올리지 못했을 때도 둘레가 움직이지 않는다.
   if (status !== "LIVE" || !member || banned) {
     return (
-      <p className="flex min-h-[69px] items-center border-t border-gray-200 px-4 py-3 text-body-14 text-gray-500">
+      <p
+        className={`flex shrink-0 items-center border-t border-gray-200 px-4 text-body-14 text-gray-500 ${spacing}`}
+      >
         {status === "SCHEDULED" && "방송이 시작되면 채팅할 수 있어요."}
         {status === "ENDED" && "방송이 끝나서 채팅을 쓸 수 없어요."}
         {status === "LIVE" && member === null && (
@@ -311,7 +349,7 @@ function ChatForm({
   return (
     <form
       onSubmit={onForm}
-      className="relative flex gap-2 border-t border-gray-200 p-3"
+      className={`relative flex shrink-0 gap-2 border-t border-gray-200 px-3 ${spacing}`}
     >
       {rules && (
         <p id={rulesId} className={`${ABOVE_INPUT} text-gray-500`}>
@@ -330,10 +368,15 @@ function ChatForm({
         value={draft.body}
         readOnly={sending}
         onChange={(event) => onWrite(event.target.value)}
-        className="min-h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-base placeholder:text-gray-500 focus:border-brand-600 focus:outline-2 focus:-outline-offset-2 focus:outline-brand-600"
+        className="min-h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-title-16 placeholder:text-gray-500 focus:border-brand-600 focus:outline-2 focus:-outline-offset-2 focus:outline-brand-600 @max-[250px]/rail:px-2"
       />
-      <Button type="submit" tone="plain" disabled={!ready} className="gap-1.5">
-        <SendIcon className="size-5" />
+      <Button
+        type="submit"
+        tone="plain"
+        disabled={!ready}
+        className={`gap-1.5 ${viewer ? "px-3! @min-[275px]/rail:min-w-23 enabled:border-brand-400 enabled:bg-brand-50 enabled:text-brand-600 enabled:hover:border-brand-600" : ""}`}
+      >
+        <SendIcon className="size-5 @max-[275px]/rail:hidden" />
         보내기
       </Button>
     </form>
