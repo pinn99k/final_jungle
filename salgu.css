@@ -22,23 +22,23 @@ button:disabled{cursor:not-allowed}
 .ic{width:24px;height:24px;flex:none;fill:currentColor}
 :is(a,button,input,label,summary,[tabindex]):focus-visible,label:has(>input:focus-visible){outline:2px solid currentColor;outline-offset:2px}
 
-/* 배경지. 카테고리마다 한 장. 넓은 바닥은 옅은 --paper, 작은 조각은 --tint. 위의 글자는 늘 먹색이다 */
+/* 배경지. 카테고리마다 한 장. 작은 칸은 물감 같은 중간 톤 --tint(글자 --ont), 넓은 바닥은 같은 색을 풀어 옅게 만든 --paper(글자는 먹색) */
 .paper,[data-paper]{--on:#18181b;--on2:#3f3f46}
-[data-paper=fashion],.home:has(#b2:checked)>.paper{--paper:#f7ead3;--tint:#f1d9ae}
-[data-paper=furniture],[data-paper=salgu],.home:has(#b1:checked)>.paper{--paper:#d7f3ef;--tint:#b4e9e3}
-[data-paper=appliance]{--paper:#deeefe;--tint:#c2e0fd}
-[data-paper=kitchen],.home:has(#b3:checked)>.paper{--paper:#dff2e0;--tint:#c4e7c8}
-[data-paper=living],.home:has(#b4:checked)>.paper{--paper:#d8f1fa;--tint:#b6e5f6}
-[data-paper=digital]{--paper:#e8eaff;--tint:#d5d9ff}
-[data-paper=beauty]{--paper:#ffe4e9;--tint:#ffcdd7}
-[data-paper=food]{--paper:#e9f0d4;--tint:#d8e3b0}
-[data-paper=sports]{--paper:#e5f0df;--tint:#d0e4c6}
-[data-paper=pet],.home:has(#b5:checked)>.paper{--paper:#ffe5e0;--tint:#ffcfc8}
-[data-paper=kids]{--paper:#f4ecce;--tint:#ebdda5}
-[data-paper=stationery]{--paper:#fee7d8;--tint:#fdd3b7}
-[data-paper=hobby]{--paper:#f4e6f9;--tint:#ecd2f4}
-[data-paper=health]{--paper:#dbf3e7;--tint:#bce8d4}
-[data-paper=car]{--paper:#eaecef;--tint:#d9dde2}
+[data-paper=fashion],.home:has(#b2:checked)>.paper{--paper:#ead6b9;--tint:#d3a04b;--ont:#18181b}
+[data-paper=furniture],[data-paper=salgu],.home:has(#b1:checked)>.paper{--paper:#c5dfde;--tint:#2f6b69;--ont:#fff}
+[data-paper=appliance]{--paper:#d0dbe3;--tint:#8fa6b8;--ont:#18181b}
+[data-paper=kitchen],.home:has(#b3:checked)>.paper{--paper:#d5ddc6;--tint:#8b9a68;--ont:#18181b}
+[data-paper=living],.home:has(#b4:checked)>.paper{--paper:#d3dbdd;--tint:#b9cbd0;--ont:#18181b}
+[data-paper=digital]{--paper:#d2d9e9;--tint:#3d4a66;--ont:#fff}
+[data-paper=beauty]{--paper:#ecd2d0;--tint:#c99591;--ont:#18181b}
+[data-paper=food]{--paper:#f6cfc9;--tint:#a8433a;--ont:#fff}
+[data-paper=sports]{--paper:#d2dcd2;--tint:#4c5f4b;--ont:#fff}
+[data-paper=pet],.home:has(#b5:checked)>.paper{--paper:#e7d6c5;--tint:#d9b48f;--ont:#18181b}
+[data-paper=kids]{--paper:#e5d8b8;--tint:#e4c56f;--ont:#18181b}
+[data-paper=stationery]{--paper:#f4d0c3;--tint:#b25c3b;--ont:#fff}
+[data-paper=hobby]{--paper:#e7d3dc;--tint:#6a4659;--ont:#fff}
+[data-paper=health]{--paper:#d2dcd2;--tint:#a9bfa9;--ont:#18181b}
+[data-paper=car]{--paper:#d8d9da;--tint:#85888a;--ont:#18181b}
 /* 방송 진행만 어둡다 */
 [data-paper=studio]{--paper:#0f1011;--tint:#2a2b30;--panel:#1a1b1e;--on:#ededef;--on2:#8a8f98;--ink-2:#8a8f98;--edge:#2a2b30;--wash:#2a2b30;--barbg:#0f1011;--name:#ededef}
 
@@ -69,7 +69,7 @@ details.cat>summary::-webkit-details-marker{display:none}
 .cat-panel{position:absolute;left:0;right:0;top:calc(var(--bar) + 8px);background:#fff;color:var(--ink);border-radius:12px;padding:24px;box-shadow:0 8px 24px rgb(0 0 0/.12);display:grid;grid-template-columns:repeat(5,1fr);gap:4px;z-index:20;max-height:calc(100dvh - var(--bar) - 16px);overflow:auto}
 .cat-panel a{height:56px;padding:0 12px;display:flex;align-items:center;gap:12px;border-radius:8px;font-weight:600;font-size:15px}
 .cat-panel a:hover{background:var(--wash)}
-.cat-panel b{width:24px;height:32px;border-radius:4px;background:var(--tint);flex:none}
+.cat-panel b{width:24px;height:24px;border-radius:4px;background:var(--tint);flex:none}
 
 /* 무대: 영상, 상품 줄, 옆 판. 이 세 자리는 어느 화면에서도 같다 */
 .stage{display:grid;grid-template-columns:minmax(0,1fr) var(--side);grid-template-rows:auto var(--foot);gap:var(--gap);padding-block:var(--top) 32px;position:relative;z-index:1}
@@ -181,12 +181,12 @@ details.cat>summary::-webkit-details-marker{display:none}
 .sec-h a{font-weight:600;font-size:15px;display:inline-flex;align-items:center;height:44px}
 .sec-h a:hover{text-decoration:underline;text-underline-offset:4px}
 
-/* 카테고리: 걸어 둔 배경지 열다섯 장 */
-.rolls{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));clip-path:inset(0 0 -24px 0)}
-.rolls a{height:232px;margin-top:-16px;padding:32px 0 16px;background:var(--tint);color:var(--on);display:flex;flex-direction:column;align-items:center;justify-content:space-between;font-size:14px;font-weight:600;line-height:20px;text-align:center;transition:transform .5s var(--ease)}
-.rolls a:hover,.rolls a:focus-visible{transform:translateY(8px)}
+/* 카테고리: 색지 열다섯 장 */
+.rolls{display:grid;grid-template-columns:repeat(15,minmax(0,1fr));border-radius:12px;overflow:hidden}
+.rolls a{height:120px;padding:12px 0 8px;background:var(--tint);color:var(--ont);display:flex;flex-direction:column;align-items:center;justify-content:space-between;font-size:13px;font-weight:700;line-height:20px;text-align:center}
 .rolls a:focus-visible{outline-offset:-6px}
-.rolls img{width:88%;height:112px;object-fit:contain;object-position:50% 100%}
+.rolls img{width:84%;height:72px;object-fit:contain;object-position:50% 100%;transition:transform .2s var(--ease)}
+.rolls a:hover img{transform:scale(1.08)}
 
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:40px 16px}
 .card{display:block;position:relative}
@@ -304,9 +304,9 @@ details.cat>summary::-webkit-details-marker{display:none}
   .body{padding-block:40px 40px;gap:40px}
   .body h2{font-size:20px}
   .sec-h{margin-bottom:16px}
-  .rolls{grid-template-columns:repeat(5,minmax(0,1fr));row-gap:24px}
-  .rolls a{height:152px;padding:32px 0 12px;font-size:12px;line-height:16px}
-  .rolls img{height:76px}
+  .rolls{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .rolls a{height:104px;padding:12px 0 8px;font-size:12px;line-height:16px}
+  .rolls img{height:60px}
   .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 12px}
   .best .card:first-child{grid-area:auto/span 2}
   .best .card:first-child .ph{aspect-ratio:4/3}
