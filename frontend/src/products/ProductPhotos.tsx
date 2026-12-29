@@ -1,74 +1,159 @@
-import { useRef, useState } from "react";
+import { type SyntheticEvent, useRef, useState } from "react";
+import { PhotoViewer } from "./PhotoViewer";
+import { NextIcon, PrevIcon, SearchIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 
-type Props = { name: string; urls: string[] };
+type Props = {
+  name: string;
+  urls: string[];
+  compact?: boolean;
+  onPhoto?: (event: SyntheticEvent<HTMLImageElement>) => void;
+};
 
-/** 상품 사진. 옆으로 넘겨 보고, 넓은 화면이거나 마우스를 쓰면 아래의 작은 사진을 눌러서도 고른다. */
-export function ProductPhotos({ name, urls }: Props) {
+/** 상품 상세와 방송 안의 사진첩. 화면을 쓸어 넘기거나 작은 사진을 골라서 본다. */
+export function ProductPhotos({ name, urls, compact = false, onPhoto }: Props) {
   const strip = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(0);
+  const [large, setLarge] = useState<number>();
   const many = urls.length > 1;
 
-  const show = (index: number) => {
+  const show = (index: number, instant = false) => {
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     strip.current?.scrollTo({
-      left: strip.current.clientWidth * index,
-      behavior: still ? "auto" : "smooth",
+      left: strip.current.clientWidth * ((index + urls.length) % urls.length),
+      behavior: still || instant ? "auto" : "smooth",
     });
   };
 
   return (
-    // 휴대폰에서는 사진이 화면 폭을 다 쓴다.
-    <div className="relative -mx-4 -mt-4 md:m-0">
-      <div
-        ref={strip}
-        onScroll={({ currentTarget: { scrollLeft, clientWidth } }) =>
-          setShown(Math.round(scrollLeft / clientWidth))
-        }
-        role={many ? "group" : undefined}
-        aria-label={many ? `상품 사진 ${urls.length}장` : undefined}
-        // 작은 사진이 없는 휴대폰 폭에서도 키보드로 넘길 수 있다.
-        tabIndex={many ? 0 : undefined}
-        className={`flex snap-x snap-mandatory [scrollbar-width:none] overflow-x-auto overscroll-x-contain bg-gray-100 md:rounded-xl ${FOCUS}`}
-      >
-        {urls.map((url, index) => (
-          <img
-            key={url}
-            src={url}
-            alt={index ? `${name} 사진 ${index + 1}` : name}
-            loading={index ? "lazy" : "eager"}
-            // 상품을 끝까지 볼 수 있는 곳은 여기뿐이라 자르지 않는다.
-            className="aspect-square w-full shrink-0 snap-center snap-always object-contain"
-          />
-        ))}
+    <div
+      className={
+        compact ? "min-w-0 max-md:contents" : "-mx-4 -mt-4 min-w-0 md:m-0"
+      }
+    >
+      <div className="relative min-w-0">
+        <div
+          ref={strip}
+          onScroll={({ currentTarget: { scrollLeft, clientWidth } }) => {
+            if (clientWidth)
+              setShown(
+                Math.min(
+                  urls.length - 1,
+                  Math.max(0, Math.round(scrollLeft / clientWidth)),
+                ),
+              );
+          }}
+          role={many ? "group" : undefined}
+          aria-label={many ? `상품 사진 ${urls.length}장` : undefined}
+          onKeyDown={(event) => {
+            if (!many || event.altKey || event.ctrlKey || event.metaKey) return;
+            if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+              event.preventDefault();
+              const next =
+                (shown + (event.key === "ArrowLeft" ? -1 : 1) + urls.length) %
+                urls.length;
+              show(next);
+              strip.current
+                ?.querySelectorAll("button")
+                [next]?.focus({ preventScroll: true });
+            }
+          }}
+          className={`flex snap-x snap-mandatory [scrollbar-width:none] overflow-x-auto overscroll-x-contain bg-gray-50 ${compact ? "rounded-xl" : "md:rounded-xl"} ${FOCUS}`}
+        >
+          {urls.map((url, index) => (
+            <button
+              key={url}
+              type="button"
+              onClick={() => setLarge(index)}
+              aria-label={`상품 사진 ${index + 1} 크게 보기`}
+              aria-haspopup="dialog"
+              tabIndex={index === shown ? 0 : -1}
+              className="aspect-square w-full shrink-0 snap-center snap-always cursor-zoom-in! focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brand-600"
+            >
+              <img
+                draggable="false"
+                src={url}
+                onLoad={index === 0 ? onPhoto : undefined}
+                alt={index ? `${name} 사진 ${index + 1}` : name}
+                loading={index ? "lazy" : "eager"}
+                className="size-full object-contain"
+              />
+            </button>
+          ))}
+        </div>
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 inset-ring-1 inset-ring-gray-900/5 ${compact ? "rounded-xl" : "md:rounded-xl"}`}
+        />
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute grid place-items-center rounded-full bg-white/95 text-gray-900 ring-1 ring-gray-900/10 ${compact ? "bottom-2 left-2 size-6 md:size-8" : "bottom-4 left-4 size-9"}`}
+        >
+          <SearchIcon className={compact ? "size-4 md:size-5" : "size-5"} />
+        </span>
+        {many && (
+          <>
+            {!compact &&
+              ([-1, 1] as const).map((by) => (
+                <button
+                  key={by}
+                  type="button"
+                  onClick={() => show(shown + by)}
+                  aria-label={by === 1 ? "다음 사진" : "이전 사진"}
+                  className={`absolute top-1/2 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-white/95 text-brand-600 ring-1 ring-gray-900/10 hover:bg-brand-50 md:grid pointer-fine:grid ${by === 1 ? "right-3" : "left-3"} ${FOCUS}`}
+                >
+                  {by === 1 ? (
+                    <NextIcon className="size-5" />
+                  ) : (
+                    <PrevIcon className="size-5" />
+                  )}
+                </button>
+              ))}
+            <span
+              className={`pointer-events-none absolute rounded-full bg-white/95 font-bold text-brand-600 tabular-nums ring-1 ring-gray-900/5 ${compact ? "right-2 bottom-2 px-2 py-0.5 text-caption-12" : "right-4 bottom-4 px-3 py-1 text-caption-13"}`}
+            >
+              {shown + 1} / {urls.length}
+            </span>
+          </>
+        )}
       </div>
       {many && (
-        <>
-          <p className="absolute right-4 bottom-4 rounded-full bg-black/70 px-3 py-1 text-caption-13 text-white tabular-nums md:hidden pointer-fine:hidden">
-            {shown + 1} / {urls.length}
-          </p>
-          {/* 마우스로는 옆으로 넘길 수 없어, 창을 좁혀도 작은 사진이 남는다. */}
-          <ul className="mt-3 hidden flex-wrap gap-2 px-4 md:flex md:px-0 pointer-fine:flex">
-            {urls.map((url, index) => (
-              <li key={url}>
-                <button
-                  type="button"
-                  aria-label={`사진 ${index + 1} 보기`}
-                  aria-current={index === shown}
-                  onClick={() => show(index)}
-                  className={`block size-18 overflow-hidden rounded-lg border border-gray-200 bg-gray-100 aria-current:border-2 aria-current:border-gray-900 ${FOCUS}`}
-                >
-                  <img
-                    src={url}
-                    alt=""
-                    loading="lazy"
-                    className="size-full object-cover"
-                  />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
+        <ul
+          className={`mt-2 flex gap-2 py-1 ${compact ? "flex-wrap max-md:order-last max-md:col-span-full max-md:mt-0 max-md:py-0" : "flex-wrap px-4 md:px-0"}`}
+        >
+          {urls.map((url, index) => (
+            <li key={url}>
+              <button
+                type="button"
+                aria-label={`사진 ${index + 1} 보기`}
+                aria-current={index === shown}
+                onClick={() => show(index)}
+                className={`block overflow-hidden rounded-lg border border-gray-200 bg-gray-100 motion-safe:transition-colors hover:border-brand-600 aria-current:border-2 aria-current:border-brand-600 aria-current:p-0.5 aria-current:bg-white ${compact ? "size-11 md:size-13" : "size-13 md:size-16 lg:size-18"} ${FOCUS}`}
+              >
+                <img
+                  src={url}
+                  alt=""
+                  loading="lazy"
+                  className="size-full rounded-sm object-cover"
+                />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {large !== undefined && (
+        <PhotoViewer
+          name={name}
+          urls={urls}
+          initial={large}
+          onFinish={(index) => {
+            setLarge(undefined);
+            show(index, true);
+            strip.current
+              ?.querySelectorAll("button")
+              [index]?.focus({ preventScroll: true });
+          }}
+        />
       )}
     </div>
   );

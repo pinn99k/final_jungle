@@ -54,6 +54,7 @@ export function Preview({
     <>
       <canvas
         ref={still}
+        data-state={state === "stopped" ? "stopped" : undefined}
         className="absolute inset-0 size-full object-cover sm:max-lg:object-contain"
       />
       {state === "playing" && (
@@ -73,7 +74,7 @@ export function Preview({
 /** 멈춘 장면이라는 표시. 없으면 방송이 끊긴 것처럼 보인다. */
 export function PlayMark() {
   return (
-    <span className="absolute inset-0 m-auto flex size-14 items-center justify-center rounded-full bg-black/50 text-white">
+    <span className="absolute inset-0 m-auto flex size-14 items-center justify-center rounded-full bg-brand-600/90 text-white">
       <PlayIcon />
     </span>
   );

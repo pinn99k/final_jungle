@@ -6,7 +6,7 @@ export function RecordingNotice({ id }: { id: number }) {
   const { data } = useQuery(broadcastQuery(id));
   if (!data?.recorded) return null;
   return (
-    <p className="rounded-sm bg-black/80 px-2 py-1">
+    <p className="rounded-sm bg-white/95 px-2 py-1 font-bold text-brand-600">
       녹화되고 7일 뒤 지워져요.
     </p>
   );

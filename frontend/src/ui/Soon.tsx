@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 
 /** 점선은 어디서나 '아직 안 됨'이라는 뜻으로만 쓴다. */
-const DASHED =
-  "border border-dashed border-gray-400 text-gray-500 dark:border-dark-muted dark:text-dark-muted";
+const DASHED = "border border-dashed border-gray-400 text-gray-500";
 
 type Props = {
   /** 요구사항 번호. 이 번호로 찾아 진짜 버튼으로 바꾼다. */

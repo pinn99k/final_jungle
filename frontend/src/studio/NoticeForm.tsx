@@ -62,7 +62,7 @@ export function NoticeForm({ id, status, notice }: Props) {
     <form
       onSubmit={onSubmit}
       aria-label="공지"
-      className="grid gap-1 border-b border-dark-line px-4 py-2 wide:grid-cols-[2fr_1fr] wide:items-center wide:gap-3"
+      className="grid gap-1 border-b border-gray-200 px-4 py-2 wide:grid-cols-[2fr_1fr] wide:items-center wide:gap-3"
     >
       <div className="flex min-w-0 gap-2">
         <input
@@ -74,23 +74,20 @@ export function NoticeForm({ id, status, notice }: Props) {
           disabled={!live}
           readOnly={busy}
           onChange={(event) => setBody(event.target.value)}
-          className="min-h-11 min-w-0 flex-1 rounded-lg border border-dark-line bg-dark-panel px-3 text-base placeholder:text-dark-muted"
+          className="min-h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-base placeholder:text-gray-500"
         />
         <Button type="submit" tone="plain" disabled={!ready}>
           공지 올리기
         </Button>
       </div>
       {error ? (
-        <p
-          role="alert"
-          className="min-w-0 truncate text-body-14 text-dark-danger"
-        >
+        <p role="alert" className="min-w-0 truncate text-body-14 text-danger">
           {error}
         </p>
       ) : (
         <p
           role="status"
-          className="min-w-0 truncate text-body-14 text-dark-muted"
+          className="min-w-0 truncate text-body-14 text-gray-500"
         >
           {live && notice
             ? `지금 공지: ${notice.body}`

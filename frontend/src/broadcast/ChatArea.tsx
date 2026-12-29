@@ -14,8 +14,9 @@ import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
 import { NoticeBar } from "./NoticeBar";
 import { elapsed } from "../ui/format";
-import { SendIcon } from "../ui/icons";
+import { NextIcon, SendIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
+import mascot from "./presenter.webp";
 import { AiManager } from "./AiManager";
 import { type Draft, type Warning, useChat } from "./useChat";
 
@@ -33,18 +34,27 @@ type Props = {
 
 /** 눕힌 휴대폰에서는 화면이 넘친다. 상품까지 내려도 채팅과 쓰는 칸은 그대로 보이게 붙여 둔다. 65px은 상단 바의 높이다. */
 const BESIDE_CAMERA =
-  "wide:col-start-2 wide:sticky wide:top-0 wide:row-span-full wide:h-[min(100%,100dvh-65px)] wide:flex wide:min-h-0 wide:flex-col wide:border-l wide:border-dark-line";
+  "wide:col-start-2 wide:sticky wide:top-0 wide:row-span-full wide:h-[min(100%,100dvh-65px)] wide:flex wide:min-h-0 wide:flex-col wide:border-l wide:border-gray-200";
 
 /** 뒤에 어떤 영상이 와도 읽히게, 밝은 글자에 검은 테두리를 두르고 아래로 갈수록 어두운 막을 깐다. */
 const OVER_CAMERA =
-  "narrow:z-10 narrow:col-start-1 narrow:row-start-2 narrow:h-[calc(var(--camera)*0.6)] narrow:self-end narrow:bg-linear-to-t narrow:from-black/60 narrow:to-transparent narrow:mask-t-from-[calc(100%-1.5rem)] narrow:pt-6 narrow:pb-2 narrow:font-semibold narrow:text-white narrow:text-shadow-outline";
+  "narrow:z-10 narrow:col-start-1 narrow:row-start-2 narrow:h-[calc(var(--camera)*0.6)] narrow:self-end narrow:on-camera:bg-linear-to-t narrow:on-camera:from-black/60 narrow:on-camera:to-transparent narrow:mask-t-from-[calc(100%-1.5rem)] narrow:pt-6 narrow:pb-2 narrow:font-semibold narrow:on-camera:text-white narrow:on-camera:text-shadow-outline";
 
 /** 쓰는 칸 위에 겹치는 안내. 자리를 차지하지 않아 둘레가 움직이지 않는다. */
 const ABOVE_INPUT =
-  "absolute inset-x-0 bottom-full z-10 bg-dark-panel px-4 py-2 text-body-14";
+  "absolute inset-x-0 bottom-full z-10 border-t border-gray-200 bg-white px-4 py-2 text-body-14";
 
 const MAX_LENGTH = 200;
 const NEAR_BOTTOM_PX = 48;
+
+// 같은 이름에는 언제나 같은 바탕을 쓴다. 이름과 글은 흰 배경에 둔다.
+const INITIALS = [
+  "bg-brand-50 text-brand-600",
+  "bg-peach text-fruit-ink",
+  "bg-mint text-leaf",
+  "bg-blush text-berry",
+  "bg-sky text-ocean",
+];
 
 /** 채팅 자리. 목록과 보내는 일은 useChat이 맡는다. */
 export const ChatArea: FC<Props> = ({
@@ -109,7 +119,9 @@ export const ChatArea: FC<Props> = ({
         className={`min-h-0 flex-1 overflow-y-auto px-4 py-3 text-body-14 ${overCamera ? OVER_CAMERA : ""} ${overCamera && broadcast.status !== "LIVE" ? "narrow:hidden" : ""}`}
       >
         {error && (
-          <p className="mb-2 text-dark-danger">
+          <p
+            className={`mb-2 text-danger ${overCamera ? "narrow:on-camera:text-white" : ""}`}
+          >
             채팅을 불러오지 못했어요.{" "}
             <button
               type="button"
@@ -122,27 +134,59 @@ export const ChatArea: FC<Props> = ({
         )}
         {!error && chats.length === 0 && (
           <p
-            className={overCamera ? "wide:text-dark-muted" : "text-dark-muted"}
+            className={
+              overCamera
+                ? "wide:text-gray-500"
+                : "flex h-full flex-col items-center justify-center gap-1 text-gray-500"
+            }
           >
+            {!overCamera && (
+              <img
+                src={mascot}
+                alt=""
+                className="min-h-0 w-20 max-h-1/2 object-contain"
+              />
+            )}
             아직 올라온 채팅이 없어요.
           </p>
         )}
-        <ul className="flex flex-col gap-2">
-          {chats.map(({ id, nickname, body, offsetMs }) => (
-            <li key={id} className="break-words">
-              <span
-                className={`mr-1 text-caption-12 text-dark-muted tabular-nums ${overCamera ? "narrow:hidden" : ""}`}
-              >
-                {elapsed(offsetMs)}
-              </span>
-              <b
-                className={`mr-1 ${overCamera ? "narrow:text-brand-400" : ""}`}
-              >
-                {nickname}
-              </b>
-              {body}
-            </li>
-          ))}
+        <ul
+          className={`flex flex-col ${overCamera ? "gap-2" : "gap-3 lg:gap-4"}`}
+        >
+          {chats.map(({ id, nickname, body, offsetMs }) =>
+            overCamera ? (
+              <li key={id} className="break-words">
+                <span className="mr-2 text-caption-12 text-gray-500 tabular-nums narrow:hidden">
+                  {elapsed(offsetMs)}
+                </span>
+                <b className="mr-1.5 text-brand-600 narrow:on-camera:text-brand-400">
+                  {nickname}
+                </b>
+                {body}
+              </li>
+            ) : (
+              <li key={id} className="flex items-start gap-2.5 lg:gap-3">
+                <span
+                  aria-hidden="true"
+                  className={`grid size-6 shrink-0 place-items-center rounded-full text-caption-12 font-extrabold lg:size-9 lg:text-body-14 ${INITIALS[Array.from(nickname).reduce((key, c) => (key * 31 + c.charCodeAt(0)) % INITIALS.length, 0)]}`}
+                >
+                  {Array.from(nickname)[0]}
+                </span>
+                <div className="min-w-0 flex-1 wrap-anywhere leading-6 lg:leading-normal">
+                  <span className="mr-2 inline-flex items-baseline gap-2 lg:mr-0 lg:flex">
+                    <b>{nickname}</b>
+                    <span className="hidden text-caption-12 text-gray-500 tabular-nums lg:inline">
+                      {elapsed(offsetMs)}
+                    </span>
+                  </span>
+                  <span className="lg:block lg:text-body-15">{body}</span>
+                </div>
+                <span className="text-caption-12 leading-6 text-gray-500 tabular-nums lg:hidden">
+                  {elapsed(offsetMs)}
+                </span>
+              </li>
+            ),
+          )}
         </ul>
       </div>
       <ChatForm
@@ -185,7 +229,7 @@ function warn({ count, limit, nextRestSeconds }: Warning) {
 function Failure({ draft, text }: { draft: Draft; text: string }) {
   const { rest, code } = draft;
   return (
-    <p className={`${ABOVE_INPUT} text-dark-danger`}>
+    <p className={`${ABOVE_INPUT} text-danger`}>
       {/* 남은 시간까지 알림에 넣으면 화면을 읽어 주는 도구가 1초마다 다시 읽는다. */}
       <span role="alert">
         {text}
@@ -234,21 +278,19 @@ function ChatForm({
   // 쓰는 칸과 안내는 높이가 같다. 방송이 시작되고 끝날 때, 올리지 못했을 때도 둘레가 움직이지 않는다.
   if (status !== "LIVE" || !member || banned) {
     return (
-      <p className="flex min-h-[69px] items-center border-t border-dark-line px-4 py-3 text-body-14 text-dark-muted">
+      <p className="flex min-h-[69px] items-center border-t border-gray-200 px-4 py-3 text-body-14 text-gray-500">
         {status === "SCHEDULED" && "방송이 시작되면 채팅할 수 있어요."}
         {status === "ENDED" && "방송이 끝나서 채팅을 쓸 수 없어요."}
         {status === "LIVE" && member === null && (
-          <span>
-            채팅을 쓰려면{" "}
-            <Link
-              to="/login"
-              state={fromHere}
-              className={`-my-3 inline-flex min-h-11 items-center underline ${FOCUS}`}
-            >
-              로그인
-            </Link>
-            해 주세요.
-          </span>
+          <Link
+            to="/login"
+            state={fromHere}
+            className={`group flex w-full min-h-11 items-center gap-2 rounded-xl bg-gray-50 px-3 text-gray-900 hover:bg-brand-50 motion-safe:transition-colors ${FOCUS}`}
+          >
+            <SendIcon className="size-5 text-brand-600" />
+            <span>로그인하고 채팅하기</span>
+            <NextIcon className="ml-auto size-4 text-brand-600 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
+          </Link>
         )}
         {status === "LIVE" && member && (
           <span role="alert">
@@ -269,10 +311,10 @@ function ChatForm({
   return (
     <form
       onSubmit={onForm}
-      className="relative flex gap-2 border-t border-dark-line p-3"
+      className="relative flex gap-2 border-t border-gray-200 p-3"
     >
       {rules && (
-        <p id={rulesId} className={`${ABOVE_INPUT} text-dark-muted`}>
+        <p id={rulesId} className={`${ABOVE_INPUT} text-gray-500`}>
           {RULES}
         </p>
       )}
@@ -288,7 +330,7 @@ function ChatForm({
         value={draft.body}
         readOnly={sending}
         onChange={(event) => onWrite(event.target.value)}
-        className="min-h-11 min-w-0 flex-1 rounded-lg border border-dark-line bg-dark-panel px-3 text-base placeholder:text-dark-muted"
+        className="min-h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-base placeholder:text-gray-500 focus:border-brand-600 focus:outline-2 focus:-outline-offset-2 focus:outline-brand-600"
       />
       <Button type="submit" tone="plain" disabled={!ready} className="gap-1.5">
         <SendIcon className="size-5" />

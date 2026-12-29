@@ -8,6 +8,7 @@ import {
   type SearchResult,
 } from "../api/search";
 import { LiveBroadcasts } from "../broadcast/LiveBroadcasts";
+import { Poster } from "../broadcast/Poster";
 import { PlayMark, Preview } from "../broadcast/Preview";
 import { CategoryRow } from "../products/CategoryRow";
 import { ProductCard } from "../products/ProductCard";
@@ -38,6 +39,7 @@ export function SearchResults({ sentence }: { sentence: string }) {
   if (found.match === "NONE") {
     return (
       <>
+        <h1 className="sr-only">찾은 결과</h1>
         <Notice>맞는 방송과 상품이 없어요. 말을 바꿔서 다시 찾아보세요.</Notice>
         <LiveBroadcasts />
         <CategoryRow />
@@ -66,7 +68,7 @@ export function SearchResults({ sentence }: { sentence: string }) {
       {live && <LiveNow live={live} onEnter={choose} />}
       {groups(data.pages, isOnAir).map(({ title, products }) => (
         <section key={title} aria-label={title} className="mb-12">
-          <h2 className="mb-4 text-heading-20 font-bold md:text-heading-24">
+          <h2 className="mb-4 text-heading-24 font-extrabold md:text-heading-28">
             {title}
           </h2>
           <ul className={CARD_GRID}>
@@ -190,15 +192,11 @@ function LiveNow({
   return (
     <section
       aria-labelledby="found-live"
-      className="mb-12 grid gap-4 lg:grid-cols-3 lg:gap-6"
+      className="mb-10 grid overflow-hidden rounded-xl bg-brand-50 lg:grid-cols-3"
     >
       <div className="lg:col-span-2">
-        <div className="relative aspect-video overflow-hidden rounded-xl bg-gray-100">
-          <img
-            src={product.imageUrl}
-            alt=""
-            className="absolute inset-0 size-full object-cover"
-          />
+        <div className="salgu-preview relative aspect-video overflow-hidden bg-brand-50">
+          <Poster image={product.imageUrl} label="상품 사진" />
           {playbackUrl && (
             <Preview key={playbackUrl} url={playbackUrl} sound>
               {/* 옆의 '방송 들어가기'와 같은 곳이라 키보드로는 한 번만 멈춘다. */}
@@ -214,18 +212,18 @@ function LiveNow({
           )}
         </div>
       </div>
-      <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex min-w-0 flex-col justify-between gap-5 p-5 lg:p-6 xl:p-8">
         <div className="wrap-anywhere">
           <Badges onAir />
           <h2
             id="found-live"
-            className="mt-2 text-heading-20 font-bold break-keep md:text-heading-24"
+            className="mt-3 text-heading-20 font-extrabold break-keep md:text-heading-24"
           >
             {title}
           </h2>
-          <p className="text-body-14 text-gray-500">{hostNickname}</p>
+          <p className="mt-1 text-body-14 font-semibold">{hostNickname}</p>
           <p className="mt-4 text-body-14">{product.name}</p>
-          <b className="block text-title-16 font-extrabold tabular-nums">
+          <b className="mt-1 block text-heading-20 font-extrabold tabular-nums">
             {won(product.price)}
           </b>
           <p className="mt-1 text-body-14 text-brand-600">{product.reason}</p>

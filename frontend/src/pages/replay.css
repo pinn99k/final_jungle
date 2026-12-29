@@ -1,0 +1,175 @@
+/* 세로 녹화본은 위아래를 자르지 않고 방송 제목 옆에 둔다. */
+.replay-stage {
+  container-type: size;
+  background-color: var(--tint);
+  background-image:
+    radial-gradient(
+      ellipse at 88% 3%,
+      color-mix(in srgb, var(--bloom) 42%, transparent),
+      transparent 67%
+    ),
+    radial-gradient(
+      ellipse at 45% 124%,
+      color-mix(in srgb, var(--spark) 52%, transparent),
+      transparent 56%
+    ),
+    linear-gradient(115deg, var(--paper), transparent 75%);
+}
+.replay-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(
+    circle,
+    var(--color-white) 13%,
+    transparent 17%
+  );
+  background-size: clamp(6px, 1.3cqw, 14px) clamp(6px, 1.3cqw, 14px);
+  mask-image: radial-gradient(
+    ellipse 35% 53% at 50% 0%,
+    var(--color-gray-900),
+    transparent
+  );
+}
+.replay-error {
+  max-width: 27rem;
+}
+@container (width < 26rem) or (height < 11rem) {
+  .replay-error {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    background: var(--paper);
+  }
+}
+.replay-portrait {
+  height: min(100cqh, 103cqw);
+  aspect-ratio: 17/30;
+  flex: none;
+  overflow: hidden;
+  background-color: var(--color-white);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-white) 55%, transparent);
+}
+.replay-copy {
+  position: relative;
+  padding: clamp(0.75rem, 5cqh, 2.75rem) 0.5rem clamp(0.75rem, 5cqh, 2.75rem)
+    4cqw;
+  font-size: var(--text-caption-12);
+}
+.replay-title h1 {
+  max-width: 4.5em;
+  font-size: clamp(var(--text-heading-24), 6.9cqw, var(--text-display-48));
+  line-height: 1.12;
+  letter-spacing: var(--text-display-48--letter-spacing);
+}
+.replay-counter {
+  white-space: nowrap;
+  min-width: max-content;
+  width: min(24cqw, 10rem);
+}
+.replay-counter progress {
+  height: 4px;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--color-white);
+  accent-color: var(--label);
+}
+.replay-counter progress::-webkit-progress-bar {
+  background: var(--color-white);
+}
+.replay-counter progress::-webkit-progress-value {
+  background: var(--label);
+  border-radius: 4px;
+}
+.replay-counter progress::-moz-progress-bar {
+  background: var(--label);
+  border-radius: 4px;
+}
+.replay-host {
+  width: min(24cqw, 27cqh);
+  bottom: 17%;
+  right: 1%;
+  rotate: -8deg;
+}
+@container (width >= 33rem) and (height >= 21rem) {
+  .replay-copy {
+    font-size: var(--text-body-15);
+    padding-left: 5.5cqw;
+  }
+  .replay-title h1 {
+    margin-block: 0.65rem;
+  }
+  .replay-badge {
+    font-size: var(--text-body-14);
+    padding: 0.4rem 0.75rem;
+  }
+  .replay-portrait {
+    height: min(95cqh, 94cqw);
+    margin-right: 2cqw;
+    border-radius: 1rem;
+  }
+  .replay-host {
+    right: 2%;
+    bottom: 9%;
+  }
+  .replay-counter {
+    width: min(18cqw, 10rem);
+  }
+}
+@container (width < 33rem) {
+  .replay-host {
+    width: min(16cqw, 18cqh);
+    right: 0;
+    bottom: 13%;
+  }
+  .replay-counter {
+    width: min(8rem, 27cqw);
+  }
+  .replay-portrait {
+    border-radius: 0.875rem 0 0 0.875rem;
+  }
+}
+@container (height < 16rem) or (width < 21rem) {
+  .replay-host {
+    display: none;
+  }
+  .replay-copy {
+    padding-block: 0.625rem;
+  }
+  .replay-title h1 {
+    font-size: var(--text-heading-24);
+  }
+  .replay-title p {
+    margin-top: 0;
+  }
+  .replay-badge {
+    padding-inline: 0.25rem;
+  }
+}
+@container (height < 11rem) {
+  .replay-title h1 {
+    font-size: var(--text-heading-20);
+    max-width: none;
+  }
+  .replay-title p:first-child,
+  .replay-counter progress {
+    display: none;
+  }
+}
+@media (width >=64rem) {
+  .replay-layout:has([aria-controls="demo-chapters"][aria-expanded="false"]) {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .replay-stage {
+    transition: background-color 0.32s ease;
+  }
+  .replay-host {
+    animation: salgu-intro 0.45s ease-out;
+  }
+}

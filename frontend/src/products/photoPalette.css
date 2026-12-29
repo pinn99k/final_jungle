@@ -1,0 +1,142 @@
+/* 대표 사진과 함께 바뀌는 면. 가격과 주요 동작은 바뀌지 않는다. */
+[data-palette] {
+  --paper: var(--color-cream);
+  --tint: var(--color-peach);
+  --bloom: var(--color-apricot);
+  --spark: var(--color-honey);
+  --label: var(--color-fruit-ink);
+}
+[data-palette="berry"] {
+  --paper: var(--color-cream);
+  --tint: var(--color-blush);
+  --bloom: var(--color-signal);
+  --spark: var(--color-apricot);
+  --label: var(--color-berry);
+}
+[data-palette="iris"] {
+  --paper: var(--color-sky);
+  --tint: var(--color-brand-50);
+  --bloom: var(--color-brand-600);
+  --spark: var(--color-brand-400);
+  --label: var(--color-brand-600);
+}
+[data-palette="sky"] {
+  --paper: var(--color-mint);
+  --tint: var(--color-sky);
+  --bloom: var(--color-ocean);
+  --spark: var(--color-brand-400);
+  --label: var(--color-ocean);
+}
+[data-palette="mint"] {
+  --paper: var(--color-cream);
+  --tint: var(--color-mint);
+  --bloom: var(--color-leaf);
+  --spark: var(--color-honey);
+  --label: var(--color-leaf);
+}
+[data-palette="honey"] {
+  --paper: var(--color-cream);
+  --tint: var(--color-cream);
+  --bloom: var(--color-honey);
+  --spark: var(--color-apricot);
+  --label: var(--color-fruit-ink);
+}
+.photo-label {
+  color: var(--label);
+}
+.photo-panel {
+  background-color: var(--tint);
+  background-image:
+    radial-gradient(
+      ellipse at 108% -10%,
+      color-mix(in srgb, var(--bloom) 27%, transparent),
+      transparent 67%
+    ),
+    linear-gradient(120deg, var(--paper), transparent 80%);
+}
+.photo-facts {
+  background: color-mix(in srgb, var(--tint) 54%, var(--color-white));
+}
+.salgu-welcome {
+  background: linear-gradient(
+    110deg,
+    var(--color-cream),
+    var(--color-peach) 55%,
+    var(--color-blush)
+  );
+}
+
+/* 가방과 가는 리본이 이어지는 상품 창 머리띠. */
+.sheet-header {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      circle at 100% 120%,
+      color-mix(in srgb, var(--spark) 58%, transparent),
+      transparent 36%
+    ),
+    linear-gradient(
+      115deg,
+      var(--paper) 2%,
+      var(--tint) 50%,
+      color-mix(in srgb, var(--bloom) 38%, var(--tint))
+    );
+}
+.sheet-header::before,
+.sheet-header::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 49%;
+  height: 180%;
+  border-radius: 50%;
+  right: -7%;
+  bottom: -58%;
+  transform: rotate(-14deg);
+  border: 2px solid color-mix(in srgb, var(--color-white) 65%, transparent);
+}
+.sheet-header::after {
+  right: -12%;
+  bottom: -75%;
+  background: color-mix(in srgb, var(--color-white) 24%, transparent);
+  border-width: 1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-header img {
+    animation: salgu-bag 440ms cubic-bezier(0.26, 0.84, 0.4, 1);
+  }
+  .photo-facts,
+  .photo-panel {
+    transition: background-color 260ms ease;
+  }
+}
+@keyframes salgu-bag {
+  from {
+    transform: translateY(0.6rem) rotate(-14deg) scale(0.8);
+  }
+}
+
+html:has(.photo-viewer[open]) {
+  overflow: hidden;
+}
+.photo-viewer {
+  width: min(94vw, max(19rem, 100dvh - 10rem), 58rem);
+  max-width: 96vw;
+  max-height: 96dvh;
+}
+.photo-viewport {
+  height: min(94vw, 96dvh - 7.5rem, 58rem);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .photo-viewer[open] {
+    animation: salgu-enlarge 220ms cubic-bezier(0.2, 0.9, 0.28, 1);
+  }
+}
+@keyframes salgu-enlarge {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(12px);
+  }
+}

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./products/photoPalette.css";
 
 /* SUIT 2.0.5를 받은 그대로 둔다. 이름을 지킨 채 잘라 내거나 바꾸면 라이선스에 어긋난다(fonts/LICENSE).
    글꼴을 받는 동안에는 기기의 글꼴로 먼저 보인다. */
@@ -8,9 +9,6 @@
   font-display: swap;
   src: url("./fonts/SUIT-Variable.woff2") format("woff2");
 }
-
-/* 방송 틀 안에서만 어둡게 한다. 기기의 어두운 모드와는 상관없다. */
-@custom-variant dark (&:where(.dark, .dark *));
 
 /* 방송 진행 화면의 배치. 눕힌 휴대폰은 낮아서 세로로 다 쌓이지 않으므로 컴퓨터처럼 채팅을 옆에 둔다. */
 @custom-variant wide {
@@ -24,27 +22,43 @@
   }
 }
 
+/* 실제 영상 위의 채팅만 대비를 높인다. 대기 화면에서는 흰 바탕과 같은 글자색을 쓴다. */
+@custom-variant on-camera (&:where(.studio-stage:has(video[data-state="playing"]) *));
+
 /* 화면에서 쓰는 색, 글자, 그림자의 원본. 언제 무엇을 쓰는지는 docs/design.md에 있다. */
 @theme {
   --font-sans:
     "SUIT Variable", system-ui, -apple-system, "Apple SD Gothic Neo",
     "Noto Sans KR", sans-serif;
 
-  --color-brand-50: #e4f2f0;
-  --color-brand-400: #85ced1;
-  --color-brand-600: #1b6a6d;
-  --color-signal: #6768ab;
-  --color-apricot: #ff9478;
+  /* 선택과 탐색, 다음 행동, 방송 상태는 서로 다른 색으로 구분한다. */
+  --color-brand-50: #f2edff;
+  --color-brand-400: #c4afff;
+  --color-brand-600: #5b36ad;
+  --color-action: #d9351e;
+  --color-action-strong: #b92c16;
+  --color-signal: #d51952;
+  --color-berry: #a51945;
+  --color-blush: #ffe6ed;
+  --color-apricot: #ff682f;
+  --color-peach: #ffe7d6;
+  --color-fruit-ink: #a83714;
+  --color-cream: #fff7e7;
+  --color-honey: #ffcc44;
+  --color-leaf: #087454;
+  --color-mint: #dcf7ea;
+  --color-ocean: #24539b;
+  --color-sky: #e2f1ff;
 
-  /* Tailwind의 기본 회색은 푸른빛이 돌아 섞이지 않게 지운다. */
+  /* 흰 바탕에서 자주색이 조금 도는 먹색까지. */
   --color-gray-*: initial;
-  --color-gray-50: #fafafa;
-  --color-gray-100: #f4f4f5;
-  --color-gray-200: #e4e4e7;
-  --color-gray-300: #d4d4d8;
-  --color-gray-400: #a1a1aa;
-  --color-gray-500: #71717a;
-  --color-gray-900: #18181b;
+  --color-gray-50: #fbf9fb;
+  --color-gray-100: #f5f2f6;
+  --color-gray-200: #e9e4ec;
+  --color-gray-300: #d7d0dc;
+  --color-gray-400: #a59bab;
+  --color-gray-500: #6c6074;
+  --color-gray-900: #271a32;
 
   --color-danger: #b91c1c;
   --color-danger-soft: #fef2f2;
@@ -53,19 +67,9 @@
   --color-success: #15803d;
   --color-success-soft: #f0fdf4;
 
-  --color-dark-bg: #0f1011;
-  --color-dark-panel: #1a1b1e;
-  --color-dark-line: #2a2b30;
-  --color-dark-placeholder: #2e3036;
-  --color-dark-text: #ededef;
-  --color-dark-muted: #8a8f98;
-  --color-dark-danger: #f87171;
-  --color-dark-danger-soft: #3a1d1f;
-  --color-dark-warning: #fbbf24;
-  --color-dark-warning-soft: #3a2e12;
-  --color-dark-success: #4ade80;
-  --color-dark-success-soft: #16301f;
-
+  --text-display-48: 3rem;
+  --text-display-48--line-height: 1.2;
+  --text-display-48--letter-spacing: -0.035em;
   --text-display-40: 2.5rem;
   --text-display-40--line-height: 1.25;
   --text-display-40--letter-spacing: -0.03em;
@@ -97,7 +101,8 @@
     1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 1px 1px #000,
     -1px 1px #000, 1px -1px #000, -1px -1px #000, 0 0 4px #000;
 
-  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.12);
+  --shadow-float:
+    0 14px 42px rgb(39 26 50 / 0.14), 0 3px 10px rgb(39 26 50 / 0.06);
 }
 
 /* 위에 붙은 상단 바가 키보드로 고른 것과 틀린 칸을 가리지 않게 한다.
@@ -108,6 +113,45 @@ html:not(:has(header.sticky:focus-within)) {
 
 /* 스크롤바가 있는 화면과 없는 화면을 오갈 때 옆으로 밀리지 않게 그 자리를 늘 비워 둔다.
    방송 틀은 안에서만 스크롤해, 비워 두면 오른쪽에 흰 줄이 남는다. */
-html:not(:has(.dark)) {
+html:not(:has(.broadcast-layout)) {
   scrollbar-gutter: stable;
+}
+
+/* 동작을 지원하는 컨트롤만 손 모양으로 표시한다. */
+button:enabled,
+select:enabled {
+  cursor: pointer;
+}
+::selection {
+  background: var(--color-brand-400);
+  color: var(--color-gray-900);
+}
+
+/* 구매와 방송 입장. 잠긴 버튼은 광택도 같이 걷어 낸다. */
+.salgu-action:not(:disabled) {
+  box-shadow:
+    inset 0 -2px 0 rgb(39 26 50 / 0.13),
+    inset 0 1px 0 rgb(255 255 255 / 0.18);
+}
+.salgu-action:active:not(:disabled) {
+  box-shadow: inset 0 2px 3px rgb(39 26 50 / 0.16);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .salgu-action {
+    transition:
+      background-color 160ms,
+      transform 160ms,
+      box-shadow 160ms;
+  }
+  .salgu-action:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+  .salgu-leaf {
+    transform-origin: 158px 12px;
+    transition: transform 250ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  a:hover .salgu-leaf,
+  a:focus-visible .salgu-leaf {
+    transform: rotate(-19deg);
+  }
 }

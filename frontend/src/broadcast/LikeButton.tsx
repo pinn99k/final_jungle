@@ -31,7 +31,7 @@ export function LikeButton({ broadcastId, open, live }: Props) {
   }
   if (!open) {
     return (
-      <p className="text-body-14 text-dark-muted tabular-nums">
+      <p className="text-body-14 text-gray-500 tabular-nums">
         좋아요 {likes && comma(likes.count)}
       </p>
     );
@@ -44,7 +44,7 @@ export function LikeButton({ broadcastId, open, live }: Props) {
         aria-pressed={likes?.mine ?? false}
         disabled={!likes || member === undefined}
         onClick={() => (member ? toggle() : setAskedLogin(true))}
-        className="relative gap-2 tabular-nums max-sm:px-3 aria-pressed:font-bold dark:aria-pressed:border-brand-400 dark:aria-pressed:text-brand-400"
+        className="relative gap-2 rounded-full! tabular-nums max-sm:px-3 [&>svg]:text-signal aria-pressed:border-signal aria-pressed:bg-blush aria-pressed:font-bold aria-pressed:text-berry"
       >
         {likes?.mine ? <HeartFilledIcon /> : <HeartIcon />}
         {/* 휴대폰에서는 방송 제목이 잘리지 않게 하트와 수만 보인다. */}
@@ -59,14 +59,14 @@ export function LikeButton({ broadcastId, open, live }: Props) {
               <Link
                 to="/login"
                 state={fromHere}
-                className={`-my-3 inline-flex min-h-11 items-center underline ${FOCUS}`}
+                className={`-my-3 inline-flex min-h-11 items-center font-bold text-brand-600 underline underline-offset-4 ${FOCUS}`}
               >
                 로그인
               </Link>
               해 주세요.
             </>
           ) : (
-            <span className="text-dark-danger">
+            <span className="text-danger">
               반영되지 않았어요. 다시 눌러 주세요.
             </span>
           )}
