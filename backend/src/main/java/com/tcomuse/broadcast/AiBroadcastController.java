@@ -1,0 +1,68 @@
+package com.tcomuse.broadcast;
+
+import com.tcomuse.auth.CurrentMember;
+import com.tcomuse.global.response.ApiResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/ai-broadcasts")
+class AiBroadcastController {
+
+    private final AiBroadcastService service;
+
+    AiBroadcastController(AiBroadcastService service) {
+        this.service = service;
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    ApiResponse<AiBroadcastResponse> entrust(
+            @RequestHeader("Idempotency-Key") UUID requestId,
+            @Valid @RequestBody AiBroadcastRequest request,
+            CurrentMember me) {
+        return ApiResponse.ok(service.entrust(me.id(), requestId, request));
+    }
+
+    @GetMapping("/{id}")
+    ApiResponse<AiBroadcastResponse> get(@PathVariable long id, CurrentMember me) {
+        return ApiResponse.ok(service.get(me.id(), id));
+    }
+
+    record Answers(@NotNull List<AiBroadcastService.@NotNull Answer> answers) {}
+
+    @PostMapping("/{id}/answers")
+    ApiResponse<AiBroadcastResponse> answer(
+            @PathVariable long id, @Valid @RequestBody Answers request, CurrentMember me) {
+        return ApiResponse.ok(service.answer(me.id(), id, request.answers()));
+    }
+
+    @PostMapping("/{id}/stories/{storyId}")
+    ApiResponse<AiBroadcastResponse> change(
+            @PathVariable long id,
+            @PathVariable String storyId,
+            @RequestBody AiBroadcastService.StoryChange request,
+            CurrentMember me) {
+        return ApiResponse.ok(service.change(me.id(), id, storyId, request));
+    }
+
+    record Approval(@NotNull(message = "시작 시각을 골라 주세요.") Instant startsAt) {}
+
+    @PostMapping("/{id}/approval")
+    ApiResponse<AiBroadcastResponse> approve(
+            @PathVariable long id, @Valid @RequestBody Approval request, CurrentMember me) {
+        return ApiResponse.ok(service.approve(me.id(), id, request.startsAt()));
+    }
+}

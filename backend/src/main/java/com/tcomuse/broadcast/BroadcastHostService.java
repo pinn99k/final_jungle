@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +41,7 @@ class BroadcastHostService {
     private final BroadcastVideoStore videos;
     private final BroadcastEnder ender;
     private final BroadcastProductStore products;
+    private final AiBroadcastStore aiBroadcasts;
 
     BroadcastHostService(
             BroadcastRepository broadcasts,
@@ -47,26 +49,34 @@ class BroadcastHostService {
             RealtimePublisher publisher,
             BroadcastVideoStore videos,
             BroadcastEnder ender,
-            BroadcastProductStore products) {
+            BroadcastProductStore products,
+            AiBroadcastStore aiBroadcasts) {
         this.broadcasts = broadcasts;
         this.events = events;
         this.publisher = publisher;
         this.videos = videos;
         this.ender = ender;
         this.products = products;
+        this.aiBroadcasts = aiBroadcasts;
     }
 
     @Transactional(readOnly = true)
     List<MyBroadcastResponse> mine(CurrentMember me) {
+        boolean company = me.role() == Role.COMPANY;
         List<Broadcast> mine =
-                me.role() == Role.COMPANY
-                        ? broadcasts.findByCompanyId(me.id())
-                        : broadcasts.findByHostId(me.id());
-        return mine.stream().sorted(BY_NEED).map(MyBroadcastResponse::from).toList();
+                company ? broadcasts.findByCompanyId(me.id()) : broadcasts.findByHostId(me.id());
+        Map<Long, AiBroadcast> ai = company ? aiBroadcasts.findAll(me.id()) : Map.of();
+        return mine.stream()
+                .sorted(BY_NEED)
+                .map(one -> MyBroadcastResponse.from(one, ai.get(one.getId())))
+                .toList();
     }
 
     Started start(long id, long hostId) {
         Broadcast broadcast = lockMine(id, hostId);
+        if (aiBroadcasts.find(id).filter(ai -> ai.approvedAt() == null).isPresent()) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "대본을 승인해야 켤 수 있습니다.");
+        }
         if (broadcast.start(now())) {
             events.started(broadcast, broadcast.getStartedAt());
             // 시작 전부터 기다리던 사람의 화면이 저절로 영상으로 바뀐다.

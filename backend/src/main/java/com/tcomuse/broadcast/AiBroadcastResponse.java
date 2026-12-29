@@ -1,0 +1,37 @@
+package com.tcomuse.broadcast;
+
+import com.tcomuse.broadcast.AiScript.Question;
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * 맡긴 방송 하나.
+ *
+ * @param questions AI가 아직 상품을 읽는 중이면 {@code null}이다
+ * @param script AI가 아직 쓰는 중이면 {@code null}이다
+ * @param products 소개할 순서대로 온다. 예시 말의 {@code {가격}} 자리에는 여기의 가격이 들어간다
+ */
+record AiBroadcastResponse(
+        long id,
+        String title,
+        BroadcastStatus status,
+        AiBroadcast.Step step,
+        Instant startsAt,
+        List<Question> questions,
+        AiScript script,
+        List<Product> products) {
+
+    record Product(long id, String name, String imageUrl, int price) {}
+
+    static AiBroadcastResponse of(Broadcast broadcast, AiBroadcast ai, List<Product> products) {
+        return new AiBroadcastResponse(
+                broadcast.getId(),
+                broadcast.getTitle(),
+                broadcast.getStatus(),
+                ai.step(),
+                ai.startsAt(),
+                ai.questions(),
+                ai.script(),
+                products);
+    }
+}

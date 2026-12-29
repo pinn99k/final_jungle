@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answersOf, linesOf, sourceOf } from "./script.ts";
+import { answersOf, linesOf, sourceOf, withPrice } from "./script.ts";
 
 const from = (...facts: string[]) => sourceOf({ facts, edited: false });
 
@@ -25,7 +25,7 @@ test("기업의 답과 고친 말은 상품 정보라고 적지 않는다", () =
   assert.equal(from(), "");
 });
 
-test("고친 글은 한 줄이 한 문장이고 빈 줄은 버린다", () => {
+test("고친 글은 한 줄이 예시 하나이고 빈 줄은 버린다", () => {
   assert.deepEqual(linesOf(" 첫 문장이에요. \r\n\n  둘째예요.\n"), [
     "첫 문장이에요.",
     "둘째예요.",
@@ -44,4 +44,12 @@ test("비운 답은 빈 글자가 아니라 null로 보낸다", () => {
     { id: "q2", answer: null },
     { id: "q3", answer: null },
   ]);
+});
+
+test("예시 말의 가격은 지금 가격으로 보인다", () => {
+  assert.equal(
+    withPrice("{가격}이에요. 네, {가격}.", 129_000),
+    "129,000원이에요. 네, 129,000원.",
+  );
+  assert.equal(withPrice("인사예요."), "인사예요.");
 });

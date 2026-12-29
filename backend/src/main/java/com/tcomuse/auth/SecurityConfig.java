@@ -77,6 +77,16 @@ public class SecurityConfig {
                                 "/api/products",
                                 "/api/products/tag-suggestions")
                         .hasRole(Role.COMPANY.name())
+                        // 그 방송을 맡긴 기업인지는 서비스가 확인한다.
+                        .requestMatchers(HttpMethod.GET, "/api/ai-broadcasts/{id}")
+                        .hasRole(Role.COMPANY.name())
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/ai-broadcasts",
+                                "/api/ai-broadcasts/{id}/answers",
+                                "/api/ai-broadcasts/{id}/stories/{storyId}",
+                                "/api/ai-broadcasts/{id}/approval")
+                        .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.GET, "/api/recruitments")
                         .hasRole(Role.SHOWHOST.name())
                         // 아래의 {id}가 mine과 applied도 받으므로 먼저 적는다.

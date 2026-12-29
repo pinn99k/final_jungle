@@ -2,14 +2,14 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { Button, FOCUS } from "../ui/parts";
-import { linesOf, sourceOf, type Story } from "./script";
+import { linesOf, sourceOf, type Story, withPrice } from "./script";
 import { type ScriptProduct, ScriptProductMark } from "./ScriptProduct";
 
-/** 임시. 말로 1분쯤이다. */
+/** 임시. */
 const MAX_WORDS = 400;
 
 /** 고치거나 뺀 것. */
-export type StoryChange = Partial<Pick<Story, "lines" | "removed">>;
+export type StoryChange = Partial<Pick<Story, "examples" | "removed">>;
 
 type Props = {
   stories: Story[];
@@ -20,37 +20,41 @@ type Props = {
   readOnly?: boolean;
 };
 
-/** AI가 쓴 대본을 이야기마다 읽고, 고치고, 빼는 목록(R-1004). */
+/** AI가 쓴 이야기마다 꺼내는 때와 말투를 읽고, 고치고, 빼는 목록(R-1004). */
 export function ScriptReview({ stories, products, onChange, readOnly }: Props) {
   return (
     <ol className="divide-y divide-gray-200 border-y border-gray-200">
-      {stories.map((story, index) => (
-        <li key={story.id} className="flex gap-3 py-3">
-          <ScriptProductMark
-            product={products.find(({ id }) => id === story.productId)}
-          >
-            {index === 0 ? "시작" : "모두"}
-          </ScriptProductMark>
-          <StoryRow
-            story={story}
-            onChange={
-              readOnly ? undefined : (change) => onChange(story.id, change)
-            }
-          />
-        </li>
-      ))}
+      {stories.map((story, index) => {
+        const product = products.find(({ id }) => id === story.productId);
+        return (
+          <li key={story.id} className="flex gap-3 py-3">
+            <ScriptProductMark product={product}>
+              {index === 0 ? "시작" : "모두"}
+            </ScriptProductMark>
+            <StoryRow
+              story={story}
+              price={product?.price}
+              onChange={
+                readOnly ? undefined : (change) => onChange(story.id, change)
+              }
+            />
+          </li>
+        );
+      })}
     </ol>
   );
 }
 
 function StoryRow({
   story,
+  price,
   onChange,
 }: {
   story: Story;
+  price?: number;
   onChange?: (change: StoryChange) => Promise<unknown>;
 }) {
-  const { topic, lines, removed } = story;
+  const { topic, when, examples, removed } = story;
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -104,7 +108,7 @@ function StoryRow({
         <StoryEditor
           story={story}
           saving={saving}
-          onSave={(next) => change({ lines: next })}
+          onSave={(next) => change({ examples: next })}
           onRemove={() => change({ removed: true })}
           onCancel={() => {
             moved.current = true;
@@ -118,7 +122,12 @@ function StoryRow({
         </p>
       ) : (
         <>
-          <p className="text-body-15">{lines.join(" ")}</p>
+          <p className="text-body-14 text-gray-500">{when.join(", ")}</p>
+          {examples.map((example) => (
+            <p key={example} className="mt-1 text-body-15">
+              “{withPrice(example, price)}”
+            </p>
+          ))}
           {source && (
             <p className="mt-1 text-caption-13 text-brand-600">
               근거: {source}
@@ -131,9 +140,9 @@ function StoryRow({
   );
 }
 
-/** 한 줄에 한 문장씩 고친다. */
+/** 말투 예시를 한 줄에 하나씩 고친다. */
 function StoryEditor({
-  story: { topic, lines, must },
+  story: { topic, examples, must },
   saving,
   onSave,
   onRemove,
@@ -141,17 +150,17 @@ function StoryEditor({
 }: {
   story: Story;
   saving: boolean;
-  onSave: (lines: string[]) => void;
+  onSave: (examples: string[]) => void;
   onRemove: () => void;
   onCancel: () => void;
 }) {
   const hint = useId();
-  const [text, setText] = useState(lines.join("\n"));
+  const [text, setText] = useState(examples.join("\n"));
   const next = linesOf(text);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (next.join("\n") === lines.join("\n")) onCancel();
+    if (next.join("\n") === examples.join("\n")) onCancel();
     else onSave(next);
   };
 
@@ -160,16 +169,16 @@ function StoryEditor({
       <textarea
         autoFocus
         required
-        rows={Math.max(3, lines.length + 1)}
+        rows={Math.max(3, examples.length + 1)}
         maxLength={MAX_WORDS}
         value={text}
-        aria-label={`${topic}에서 할 말`}
+        aria-label={`${topic} 말투 예시`}
         aria-describedby={hint}
         onChange={(event) => setText(event.target.value)}
         className={`${INPUT} py-3`}
       />
       <p id={hint} className="mt-1 text-caption-13 text-gray-500">
-        한 줄에 한 문장씩 적어요.
+        한 줄에 하나씩 적어요. {"{가격}"} 자리에는 그때 가격이 들어가요.
         {must.length > 0 && " 꼭 할 말이라 뺄 수는 없어요."}
       </p>
       <div className="mt-2 flex flex-wrap justify-end gap-2">

@@ -1,3 +1,5 @@
+import { won } from "../ui/format.ts";
+
 /** AI가 상품 정보에서 못 찾아 기업에게 묻는 것. productId가 null이면 방송의 모든 상품에 대한 것이다. */
 export type Question = {
   id: string;
@@ -8,7 +10,10 @@ export type Question = {
 /** 비워 둔 답은 null이다. AI는 그것을 말하지 않는다. */
 export type Answer = { id: string; answer: string | null };
 
-/** 대본의 이야기 하나. */
+/**
+ * 대본의 이야기 하나. 할 말을 다 적지 않고, 언제 무엇을 말해도 되는지와 말투를 적는다.
+ * 문장은 방송 중에 AI가 앞에서 한 말과 그때 상황을 보고 만든다.
+ */
 export type Story = {
   id: string;
   /** 보여 줄 상품. 인사처럼 상품이 없으면 null. */
@@ -19,8 +24,10 @@ export type Story = {
   must: string[];
   /** 말의 근거. 'p1001.무게'는 1001번 상품의 '무게' 칸, 'q1'은 기업의 답이다. */
   facts: string[];
-  /** 할 말. 한 칸에 한 문장. */
-  lines: string[];
+  /** 이 이야기를 꺼내는 때. */
+  when: string[];
+  /** 말투 예시. 가격은 바뀔 수 있어 숫자 대신 {가격}이라고 적는다. AI가 멈추면 이대로 말한다. */
+  examples: string[];
   /** 기업이 고쳤다. */
   edited: boolean;
   /** 기업이 뺐다. 되돌릴 수 있게 지우지 않는다. */
@@ -61,3 +68,7 @@ export const answersOf = (
   written: Record<string, string>,
 ): Answer[] =>
   questions.map(({ id }) => ({ id, answer: written[id]?.trim() || null }));
+
+/** 예시 말의 {가격}을 지금 가격으로 바꿔 보여 준다. */
+export const withPrice = (example: string, price?: number) =>
+  price === undefined ? example : example.replaceAll("{가격}", won(price));
