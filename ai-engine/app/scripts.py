@@ -1,10 +1,12 @@
 """AI가 진행할 방송의 대본을 쓴다 (#322).
 
-상품 정보는 백엔드가 모아 보낸다. 여기서는 답의 모양을, 우리 상품과 맞는지는 백엔드가 확인한다.
+상품 정보는 백엔드가 모아 보낸다. 여기서는 답의 모양과 말에 든 숫자를 확인한다.
+우리 상품과 맞는지는 백엔드가 확인한다.
 """
 
 import logging
 import os
+from collections.abc import Callable
 from functools import lru_cache
 from typing import Annotated, Literal, Protocol
 
@@ -100,6 +102,10 @@ class Script(BaseModel):
     stories: list[Story] = Field(min_length=1, max_length=300)
 
 
+class WriterFailure(Exception):
+    """쓰지 못했다. 까닭은 기록에 남으므로 사람이 한 말을 적지 않는다."""
+
+
 class Writer(Protocol):
     def ask(self, material: Material) -> Questions:
         """손님이 물을 텐데 상품 정보에 없는 것."""
@@ -151,7 +157,7 @@ class FakeWriter:
                         must=[],
                         facts=[answered.id],
                         when=["채팅으로 물었을 때"],
-                        examples=["(가짜 대본) 사장님께 여쭤봤어요."],
+                        examples=["(가짜 대본) 사장님이 알려 주셨어요."],
                     )
                 )
         return Script(plan="(가짜 대본) 담은 순서대로 소개해요.", worries=[], stories=stories)
@@ -159,10 +165,15 @@ class FakeWriter:
 
 @lru_cache(maxsize=1)
 def load_writer() -> Writer:
-    """SCRIPT_WRITER로 고른다. 진짜 모델은 아직 정하지 않았다 (docs/adr.md #322)."""
+    """SCRIPT_WRITER로 고른다. sonnet은 돈이 나간다 (docs/adr.md #322)."""
     name = os.environ.get("SCRIPT_WRITER")
     if name == "fake":
         return FakeWriter()
+    if name == "sonnet":
+        # 부르지 않는 서버가 AWS 패키지까지 메모리에 올리지 않게 여기서 읽는다.
+        from app import sonnet
+
+        return sonnet.load()
     raise LookupError(f"SCRIPT_WRITER={name}")
 
 
@@ -179,9 +190,18 @@ router = APIRouter(prefix="/scripts")
 
 @router.post("/questions")
 def ask(material: Material) -> Questions:
-    return writer().ask(material)
+    return answer(writer().ask, material)
 
 
 @router.post("")
 def write(material: Material) -> Script:
-    return writer().write(material)
+    return answer(writer().write, material)
+
+
+def answer[T](work: Callable[[Material], T], material: Material) -> T:
+    """실패하면 502다. 백엔드가 쉬었다가 다시 시키고, 그래도 안 되면 기본 대본을 준다."""
+    try:
+        return work(material)
+    except WriterFailure as error:
+        log.warning("대본을 쓰지 못함: %s", error)
+        raise HTTPException(status_code=502, detail="AI가 대본을 쓰지 못했습니다.") from error

@@ -18,6 +18,7 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       REDIS_SSL_ENABLED: ${REDIS_SSL_ENABLED:-false}
       AWS_REGION: ${AWS_REGION:-ap-northeast-2}
+      SCRIPT_WRITER: ${SCRIPT_WRITER:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       STT_API_KEY: ${STT_API_KEY:-}
     mem_limit: 2560m

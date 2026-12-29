@@ -1,6 +1,6 @@
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from pydantic import ValidationError
 
@@ -57,6 +57,15 @@ class ScriptsTest(unittest.TestCase):
                 with self.assertRaises(scripts.HTTPException) as failure:
                     call(MATERIAL)
                 self.assertEqual(failure.exception.status_code, 503)
+
+    def test_failure_is_502(self) -> None:
+        """T-322-20 모델이 쓰지 못하면 502이고, 백엔드가 다시 시킨다."""
+        broken = Mock()
+        broken.write.side_effect = scripts.WriterFailure("하루 상한에 닿음")
+        with patch.object(scripts, "load_writer", return_value=broken):
+            with self.assertRaises(scripts.HTTPException) as failure:
+                scripts.write(MATERIAL)
+        self.assertEqual(failure.exception.status_code, 502)
 
     def test_rejects_wrong_shape(self) -> None:
         """T-322-17 빈 말, 모르는 꼭 할 말, 이야기 없는 대본은 약속한 모양이 아니다."""
