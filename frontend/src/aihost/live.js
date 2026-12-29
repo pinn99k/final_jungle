@@ -36,9 +36,12 @@ export class Live {
     this.id = 0;
     this.over = false;
     this.fails = 0;
+    this.hold = 0;
   }
   play(voice) {
     this.voice = voice;
+    this.fails = 0;
+    this.hold = 0;
     this.last = performance.now();
     this.timer ??= setInterval(() => this.tick(), 120);
     this.tick();
@@ -112,7 +115,7 @@ export class Live {
         return this.next();
       if (
         this.show.s.lines.length &&
-        this.t - this.quietFrom > 5 &&
+        this.t - this.quietFrom > (this.fails ? 1.5 : 5) &&
         !this.show.s.closed &&
         this.show.filler(this.t)
       )
@@ -154,7 +157,13 @@ export class Live {
   async sort() {
     const show = this.show,
       s = show.s;
-    if (this.busy.bot || !show.fresh().length || !this.running) return;
+    if (
+      this.busy.bot ||
+      !show.fresh().length ||
+      !this.running ||
+      performance.now() < this.hold
+    )
+      return;
     const oldest = show.fresh()[0];
     if (this.t - oldest.t < 0.6 && show.fresh().length < 4) return; // 잇달아 오는 글을 한 번에 묶는다
     this.busy.bot = true;
@@ -183,7 +192,8 @@ export class Live {
   /** 솔이: 하던 말이 끝나기 전에 다음 말을 받아 둔다. */
   async think() {
     const show = this.show;
-    if (this.busy.host || !this.running) return;
+    if (this.busy.host || !this.running || performance.now() < this.hold)
+      return;
     const lead = Math.min(20, Math.max(3.5, this.took.host * 1.2 + 0.5)),
       left =
         this.rest() +
@@ -207,6 +217,7 @@ export class Live {
       try {
         a = json(await this.ai("host", prompt));
         this.count.host++;
+        if (this.fails) this.on.calm?.();
         this.fails = 0;
         this.took.host = mean(
           this.took.host,
@@ -226,10 +237,14 @@ export class Live {
     this.busy.host = false;
     this.on.change();
   }
+  /** 못 부르면 잠깐 쉬었다가 다시 부른다. 허락이 없거나 잇달아 세 번 안 되면 멈추고 알린다. */
   fail(e) {
+    const code = e?.code ?? "unknown";
     this.fails++;
-    this.on.error(e?.code ?? "unknown", e);
-    if (this.fails >= 3) this.pause();
+    this.hold = performance.now() + (code === "rate_limited" ? 8000 : 1500);
+    if (this.fails >= 3 || ["not_granted", "sampling_disabled"].includes(code))
+      this.pause();
+    this.on.error(code, this.running);
   }
 
   /** 방송이 끝났다. 끝인사를 하는 동안 온 글까지 정리한 다음 브리핑을 낸다. */
