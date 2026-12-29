@@ -59,10 +59,12 @@ function Cart() {
     if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
     return <Notice>불러오는 중</Notice>;
   }
+  // 떠났다 돌아오면 무엇을 골랐는지 잊는다. 답을 모르는 동안에는 보낸 것을 고른 것으로 보인다.
   const isChosen = (item: CartItem) =>
-    canOrder(item) &&
-    (chosen.get(item.optionId) ??
-      (typeof only !== "number" || only === item.optionId));
+    order.isAsked(item.optionId) ??
+    (canOrder(item) &&
+      (chosen.get(item.optionId) ??
+        (typeof only !== "number" || only === item.optionId)));
 
   const buying = cart.items.filter(isChosen);
   // 주문됐는지 모를 때 다른 것을 바꾸면 '다시 시도하기'가 사라져, 샀는지 모른 채 지나간다.

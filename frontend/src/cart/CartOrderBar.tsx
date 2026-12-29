@@ -34,14 +34,21 @@ export function CartOrderBar({
         onClick={onOrder}
         className="mt-3 min-h-14 w-full tabular-nums"
       >
-        {label(items, buying, sending)}
+        {label(items, buying, sending, locked)}
       </Button>
     </div>
   );
 }
 
-function label(items: CartItem[], buying: CartItem[], sending: boolean) {
+function label(
+  items: CartItem[],
+  buying: CartItem[],
+  sending: boolean,
+  locked: boolean,
+) {
   if (sending) return "주문하는 중";
+  // 산 것이 이미 장바구니에서 빠졌다. 지금은 다른 것을 고를 수 없다.
+  if (locked && buying.length === 0) return "앞의 주문을 먼저 확인해 주세요";
   if (!items.some(canOrder)) {
     return items.some(({ stock }) => stock > 0)
       ? "수량을 줄이면 살 수 있어요"
