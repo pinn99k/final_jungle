@@ -70,14 +70,46 @@ class FloodGuardTest {
     }
 
     @Test
-    @DisplayName("T-162 1초에 하나쯤 다른 말을 쓰는 사람은 막지 않는다")
+    @DisplayName("T-348-1 3초에 하나쯤 다른 말을 쓰는 사람은 막지 않는다")
     void steady() {
-        // 사람이 쓰는 간격은 고르지 않다. 0.8초와 1.2초를 번갈아 둔다.
+        // 사람이 쓰는 간격은 고르지 않다. 2.8초와 3.2초를 번갈아 둔다.
         for (int i = 0; i < 60; i++) {
-            assertThat(says(jimin, "글 " + i, i + i % 2 * 0.2)).isNull();
+            assertThat(says(jimin, "글 " + i, i * 3 + i % 2 * 0.2)).isNull();
         }
         // 쉬지 않고 오래 써도 30초가 지난 글은 기억에 쌓이지 않는다.
-        assertThat(redis.opsForList().size(FloodGuard.key(jimin, "said"))).isLessThanOrEqualTo(31);
+        assertThat(redis.opsForList().size(FloodGuard.key(jimin, "said"))).isEqualTo(10);
+    }
+
+    @Test
+    @DisplayName("T-348-1 다른 말이어도 30초에 10개까지 쓰고, 열한 번째부터 10초 동안 쉰다")
+    void tooMany() {
+        for (int i = 0; i < 10; i++) {
+            assertThat(says(jimin, "글 " + i, i * 2)).isNull();
+        }
+        assertThat(says(other, "글 10", 20)).isNull();
+        assertThat(says(jimin, "글 10", 20)).isEqualTo("CHAT_TOO_FAST 10");
+        assertThat(warnings(jimin, BROADCAST)).isEqualTo("1");
+
+        // 쉬고 나면 처음부터 센다. 쉬기 전에 쓴 글이 아직 30초 안에 있어도 10개를 다시 쓴다.
+        for (int i = 0; i < 10; i++) {
+            assertThat(says(jimin, "쉰 뒤 " + i, 30 + i)).isNull();
+        }
+        assertThat(says(jimin, "쉰 뒤 10", 40)).isEqualTo("CHAT_TOO_FAST 10");
+        assertThat(warnings(jimin, BROADCAST)).isEqualTo("2");
+    }
+
+    @Test
+    @DisplayName("T-348-1 30초가 지난 글은 많이 쓴 글로 세지 않는다")
+    void manyForgetsAfterWindow() {
+        for (int i = 0; i < 10; i++) {
+            assertThat(says(jimin, "글 " + i, i * 2)).isNull();
+        }
+        assertThat(says(jimin, "글 10", 29.9)).isEqualTo("CHAT_TOO_FAST 10");
+
+        for (int i = 0; i < 10; i++) {
+            assertThat(says(other, "글 " + i, i * 2)).isNull();
+        }
+        assertThat(says(other, "글 10", 30)).isNull();
     }
 
     @Test

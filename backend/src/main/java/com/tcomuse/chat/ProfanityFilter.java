@@ -61,7 +61,8 @@ class ProfanityFilter {
     private final List<String> starts;
     private final List<String> anywhere;
     private final List<String> allowed;
-    private final List<String> whole;
+    private final Pattern whole;
+    private final Pattern alone;
     private final List<Pattern> respelled;
     // "ㅅㅂ"처럼 첫소리만 적은 말
     private final List<String> onlyLeads;
@@ -71,7 +72,15 @@ class ProfanityFilter {
         starts = lists.get("starts");
         anywhere = lists.get("anywhere");
         allowed = lists.get("allowed");
-        whole = lists.getOrDefault("whole", List.of());
+        // 앞뒤에 붙은 웃음과 표정은 떼고 본다. "감사합니다ㅎㅎㅗ"는 ㅎ을 치다 빗나간 것일 수 있어 앞의 ㅎ은 떼지 않는다.
+        whole =
+                Pattern.compile(
+                        " [ㅋㅡ^_.~!-]*(?:%s)[ㅋㅎㅠㅜㅡ[^\\p{L} ]]* "
+                                .formatted(String.join("|", lists.get("whole"))));
+        alone =
+                Pattern.compile(
+                        "[ㅋㅎㅠㅜㅡ]*(?:(?:%s)[ㅋㅎㅠㅜㅡ]*)+"
+                                .formatted(String.join("|", lists.get("alone"))));
         respelled =
                 lists.getOrDefault("respelled", List.of()).stream()
                         .map(word -> respell(word, lists.get("starts").contains(word)))
@@ -85,6 +94,7 @@ class ProfanityFilter {
     boolean matches(String text) {
         return hasProfaneWord(text)
                 || hasWhole(text)
+                || isAlone(text)
                 || chunks(text).stream()
                         .filter(chunk -> !Character.isDigit(chunk.charAt(0)))
                         .anyMatch(chunk -> isSplit(List.of(NOT_LETTERS.split(chunk))));
@@ -129,8 +139,13 @@ class ProfanityFilter {
 
     /** "개새"처럼 멀쩡한 말("개새우")의 앞부분이기도 한 욕은 말 하나가 통째로 같을 때만 막는다. "미친 놈"처럼 띄어 쓴 말도 본다. */
     private boolean hasWhole(String text) {
-        String spaced = " " + String.join(" ", words(text)) + " ";
-        return whole.stream().anyMatch(word -> spaced.contains(" " + word + " "));
+        String spaced = " " + String.join(" ", SPACES.split(clean(text).strip())) + " ";
+        return whole.matcher(spaced).find();
+    }
+
+    /** "꺼져"처럼 욕은 아니어도 쏘아붙이는 말은 글 전체가 그 말뿐일 때만 막는다. "화면이 꺼져요"는 올린다. */
+    private boolean isAlone(String text) {
+        return alone.matcher(NOT_LETTERS.matcher(clean(text)).replaceAll("")).matches();
     }
 
     private boolean isProfane(String word) {
@@ -220,14 +235,16 @@ class ProfanityFilter {
         return words;
     }
 
+    private static String clean(String text) {
+        return INVISIBLE
+                .matcher(Normalizer.normalize(text, Normalizer.Form.NFC))
+                .replaceAll("")
+                .toLowerCase(Locale.ROOT);
+    }
+
     /** 띄어쓰기로 나눈다. */
     private static List<String> chunks(String text) {
-        String cleaned =
-                INVISIBLE
-                        .matcher(Normalizer.normalize(text, Normalizer.Form.NFC))
-                        .replaceAll("")
-                        .toLowerCase(Locale.ROOT);
-        String spaced = LAUGHTER.matcher(cleaned).replaceAll(" ").strip();
+        String spaced = LAUGHTER.matcher(clean(text)).replaceAll(" ").strip();
         return spaced.isEmpty() ? List.of() : List.of(SPACES.split(spaced));
     }
 
