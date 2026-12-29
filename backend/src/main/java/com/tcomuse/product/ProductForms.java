@@ -86,7 +86,8 @@ class ProductForms {
                     form.sizes(),
                     features.stream().filter(question -> !isColor(question)).toList(),
                     notices.stream().filter(question -> !isColor(question)).toList(),
-                    form.originIn());
+                    form.originIn(),
+                    form.notBothNone() == null ? List.of() : form.notBothNone());
         }
 
         private static boolean isColor(ProductQuestion question) {
@@ -121,5 +122,6 @@ class ProductForms {
             List<String> sizes,
             List<Object> features,
             List<Object> notices,
-            String originIn) {}
+            String originIn,
+            List<List<String>> notBothNone) {}
 }

@@ -2,7 +2,6 @@
 #
 # word     찾은 까닭에 보이는 말. 사전(search_words)에 태그나 종류로 있는 말이면 이것만 적는다
 # say      사전에 없는 말일 때, 손님이 이 뜻으로 쓰는 말
-# sayWithKind  종류를 함께 말했을 때만 이 뜻인 말. "인덕션 냄비"와 달리 "인덕션"만 적은 손님은 인덕션을 찾는다
 # answers  질문의 이름과 맞는 답. product/questions.yml에 적힌 그대로여야 하고, 시험이 확인한다
 # tag      종류의 일부를 가리키는 말일 때, 그 종류의 상품이 이 태그에 맞으면 그것이다. 강아지용 반려동물옷은 강아지옷이다
 # opposite 반대인 말. 찾는 것이 없을 때 반대인 상품을 맨 뒤에 두고 방송도 틀지 않는다. 한쪽에만 적으면 서로 반대가 된다
@@ -28,8 +27,8 @@
 - { word: 냉동, say: [냉동], answers: { storage: [냉동] }, opposite: 냉장 }
 # "전자레인지 용기"의 전자레인지는 종류의 이름이다. 그릇이 이렇게 답했으면 전자레인지에 쓰는 용기다.
 - { word: 전자레인지, answers: { microwave: [쓸 수 있어요] } }
-- { word: 인덕션용, say: [인덕션용], sayWithKind: [인덕션], answers: { induction: [쓸 수 있어요] } }
-- { word: 식기세척기용, say: [식기세척기용], sayWithKind: [식기세척기, 식세기], answers: { dishwasher: [쓸 수 있어요] } }
+- { word: 인덕션, answers: { induction: [쓸 수 있어요] } }
+- { word: 식기세척기, answers: { dishwasher: [쓸 수 있어요] } }
 - { word: 강아지옷, tag: 강아지용 }
 - { word: 고양이옷, tag: 고양이용, opposite: 강아지옷 }
 - { word: 강아지간식, tag: 강아지용 }
@@ -49,3 +48,33 @@
 - { word: 대형, opposite: 소형 }
 - { word: 여성용, opposite: 남성용 }
 - { word: 유선, say: [유선], opposite: 무선 }
+- { word: 완전방수, answers: { waterproof: [완전 방수] } }
+- { word: 추석, opposite: 설날 }
+- { word: 여름쿨톤, opposite: 겨울쿨톤 }
+- { word: 봄웜톤, opposite: 가을웜톤 }
+- { word: 바다낚시, opposite: 민물낚시 }
+# "암막 커튼"은 종류의 일부로 읽어서, 태그로만 '암막'을 단 커튼도 맞다고 여기에 적는다.
+- { word: 암막커튼, tag: 암막 }
+- { word: 구스이불, tag: 거위털 }
+- { word: 극세사이불, tag: 극세사 }
+- { word: 차렵이불, tag: 차렵 }
+- { word: 사무용의자, tag: 사무용 }
+- { word: 게이밍의자, tag: 게이밍 }
+- { word: 게이밍마우스, tag: 게이밍 }
+- { word: 게이밍모니터, tag: 게이밍 }
+- { word: 기계식키보드, tag: 기계식 }
+- { word: 스팀다리미, tag: 스팀 }
+- { word: 수분크림, tag: 수분 }
+- { word: 울코트, tag: 울 }
+- { word: 핸드메이드코트, tag: 수제 }
+- { word: 린넨셔츠, tag: 린넨 }
+- { word: 플랫슈즈, tag: 굽없는 }
+- { word: 골프장갑, tag: 골프용 }
+- { word: 야구공, tag: 야구 }
+- { word: 배드민턴라켓, tag: 배드민턴용 }
+- { word: 탁구라켓, tag: 탁구용 }
+- { word: 테니스라켓, tag: 테니스용 }
+- { word: 수채화물감, tag: 수채화 }
+- { word: 유화물감, tag: 유화 }
+- { word: 벽걸이달력, tag: 벽걸이 }
+- { word: 다꾸스티커, tag: 다이어리꾸미기 }

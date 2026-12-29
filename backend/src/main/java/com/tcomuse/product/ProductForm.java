@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -22,6 +23,7 @@ import java.util.stream.Stream;
  * @param notices 법으로 알려야 하는 것
  * @param originIn 원산지를 다른 것과 함께 적는 {@code notices}의 질문({@link ProductQuestion#key}). 원산지를 따로 묻거나 알릴
  *     것이 없으면 {@code null}이다
+ * @param notBothNone 함께 {@link ProductQuestion#NOTHING}일 수 없는 질문의 짝
  */
 record ProductForm(
         String name,
@@ -30,7 +32,8 @@ record ProductForm(
         List<String> sizes,
         List<ProductQuestion> features,
         List<ProductQuestion> notices,
-        @JsonIgnore String originIn) {
+        @JsonIgnore String originIn,
+        @JsonIgnore List<List<String>> notBothNone) {
 
     Stream<ProductQuestion> questions() {
         return Stream.concat(features.stream(), notices.stream());
@@ -81,6 +84,21 @@ record ProductForm(
         if (!unknown.isEmpty()) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "이 종류에서 묻지 않는 정보가 들어 있습니다.");
         }
+        notBothNone.forEach(pair -> requireOne(pair, tidied));
         return tidied;
+    }
+
+    /** 살충제에 "의약외품이에요"와 "의약외품이 아니에요"를 함께 고르면 허가번호도 승인번호도 남지 않는다. */
+    private void requireOne(List<String> pair, Map<String, JsonNode> answers) {
+        if (pair.stream()
+                .allMatch(key -> answers.get(key).asText().equals(ProductQuestion.NOTHING))) {
+            String labels =
+                    questions()
+                            .filter(question -> pair.contains(question.key()))
+                            .map(question -> "'%s'".formatted(question.label()))
+                            .collect(Collectors.joining(", "));
+            // 임시 안내 글
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, labels + " 가운데 하나는 꼭 적어 주세요.");
+        }
     }
 }

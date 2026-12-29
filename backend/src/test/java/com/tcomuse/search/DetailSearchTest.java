@@ -168,6 +168,19 @@ class DetailSearchTest {
     }
 
     @Test
+    @DisplayName("T-277-2 '반투명'을 찾는데 투명한 것이 다 팔렸다고 품절이라고 하지 않는다")
+    void ignoresColorInsideTag() {
+        Product umbrella =
+                options(fixtures.searchable("우산", null, 1_000, 1, "반투명"), "투명:M:0", "검정:M:3");
+
+        JsonNode found = search("반투명 우산").at("/products/0");
+        assertThat(found.path("id").asLong()).isEqualTo(umbrella.id());
+        assertThat(found.path("soldOut").asBoolean()).isFalse();
+        assertThat(search("투명 우산").at("/products/0/soldOut").asBoolean()).isTrue();
+        remove(umbrella);
+    }
+
+    @Test
     @DisplayName("T-277-1 '무농약'이나 '친환경'을 단 상품을 유기농이라고 하지 않는다")
     void neverCallsOthersOrganic() {
         Product organic = fixtures.searchable("채소", null, 1_000, 1, "유기농");
@@ -216,7 +229,10 @@ class DetailSearchTest {
         assertThat(pots.path("ignored").isNull()).isTrue();
         assertThat(ids(pots)).containsExactly(works.id(), fails.id());
         assertThat(similar(pots)).containsExactly(false, true);
-        assertThat(pots.at("/products/0/reason").asText()).isEqualTo("인덕션용 냄비예요.");
+        assertThat(pots.at("/products/0/reason").asText()).isEqualTo("냄비예요. '인덕션'도 맞아요.");
+        for (String sentence : List.of("인덕션 냄비", "인덕션용 냄비")) {
+            assertThat(similar(search(sentence))).as(sentence).containsExactly(false, true);
+        }
         assertThat(bowls.path("ignored").isNull()).isTrue();
         assertThat(ids(bowls)).containsExactly(bowl.id(), other.id());
         assertThat(similar(bowls)).containsExactly(false, true);

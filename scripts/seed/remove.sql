@@ -11,7 +11,7 @@ BEGIN;
 \ir cards.sql
 CREATE TEMP TABLE dummies ON COMMIT DROP AS
 SELECT p.id
-FROM products p JOIN members m ON m.id = p.company_id JOIN cards c ON c.email = m.email
+FROM products p JOIN members m ON m.id = p.company_id JOIN cards c ON c.email = m.email AND c.name = m.nickname
 WHERE m.role = 'COMPANY' AND p.request_id::text ~ '^5eed[0-9a-f]{4}-0000-4000-8000-[0-9a-f]{12}$';
 CREATE TEMP TABLE gone ON COMMIT DROP AS SELECT id FROM dummies;
 CREATE INDEX ON gone (id);

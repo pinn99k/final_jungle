@@ -8,7 +8,6 @@ import com.tcomuse.search.Word.Meaning;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,6 +39,28 @@ public class SearchVocabulary {
 
     /** 많이 다는 태그를 셀 상품 수. 종류마다 상품이 수만 개여도 빠르고, 철이 지난 태그는 저절로 밀려난다. */
     private static final int RECENT_PRODUCTS = 2_000;
+
+    /**
+     * 켜 둔 말. 뜻이 여럿인 태그의 말은 좁은 쪽만 읽는다. "적축 키보드"는 '적축'만 찾고, "기계식 키보드"는 적축도 맞는다.
+     *
+     * <p>한 태그의 말이 모두 다른 태그에도 들어 있으면 그쪽이 더 좁다. "졸업선물"의 '졸업'과 '선물용'은 서로 품지 않아 둘 다 남는다.
+     */
+    private static final String ENABLED_WORDS =
+            """
+            WITH same AS (
+                SELECT value, array_agg(DISTINCT word) AS words FROM search_words
+                WHERE meaning = 'TAG' GROUP BY value)
+            SELECT word, meaning, kind_id, value, domain FROM search_words said
+            WHERE enabled AND NOT EXISTS (
+                SELECT 1 FROM search_words narrow
+                JOIN same small ON small.value = narrow.value
+                JOIN same big ON big.value = said.value
+                WHERE said.meaning = 'TAG' AND narrow.meaning = 'TAG' AND narrow.enabled
+                  AND narrow.word = said.word AND narrow.value <> said.value
+                  AND (narrow.domain IS NULL OR narrow.domain = said.domain)
+                  AND small.words <@ big.words
+                  AND cardinality(small.words) < cardinality(big.words))
+            """;
 
     private final JdbcClient jdbc;
 
@@ -139,18 +160,20 @@ public class SearchVocabulary {
         return tidied;
     }
 
-    /** 태그를 사전의 말로 읽는다. "오피스룩"은 "출근용"이다. 사전에 없는 태그는 적은 그대로다. */
+    /** 태그를 사전의 말로 읽는다. "오피스룩"은 "출근용"이고 "졸업선물"은 "졸업"이면서 "선물용"이다. 사전에 없는 태그는 적은 그대로다. */
     public List<String> canonicalTags(Collection<String> written) {
         List<String> tidied = tidyTags(written);
-        Map<String, String> known =
+        Map<String, List<String>> known =
                 find(Set.copyOf(tidied)).stream()
                         .filter(word -> word.meaning() == Meaning.TAG)
                         .collect(
-                                Collectors.toMap(
-                                        Word::word, Word::value, (first, second) -> first));
-        Set<String> tags = new LinkedHashSet<>();
-        tidied.forEach(tag -> tags.add(known.getOrDefault(tag, tag)));
-        return List.copyOf(tags);
+                                Collectors.groupingBy(
+                                        Word::word,
+                                        Collectors.mapping(Word::value, Collectors.toList())));
+        return tidied.stream()
+                .flatMap(tag -> known.getOrDefault(tag, List.of(tag)).stream())
+                .distinct()
+                .toList();
     }
 
     /** 여러 기업이 쓰는 새 태그를 사전에 올린다. 올리기 전에는 띄어 쓴 그대로 쳤을 때만 찾는다. */
@@ -218,13 +241,7 @@ public class SearchVocabulary {
 
     /** 켜 둔 말 모두. 긴 글을 여러 번 나눠 읽을 때 한 번만 가져오려고 쓴다. */
     List<Word> all() {
-        return jdbc.sql(
-                        """
-                        SELECT word, meaning, kind_id, value, domain FROM search_words
-                        WHERE enabled
-                        """)
-                .query(Word.class)
-                .list();
+        return jdbc.sql(ENABLED_WORDS).query(Word.class).list();
     }
 
     /** 사전에 있는 줄. 끈 말은 나오지 않는다. */
@@ -232,11 +249,7 @@ public class SearchVocabulary {
         if (words.isEmpty()) {
             return List.of();
         }
-        return jdbc.sql(
-                        """
-                        SELECT word, meaning, kind_id, value, domain FROM search_words
-                        WHERE word = ANY (ARRAY[:words]::text[]) AND enabled
-                        """)
+        return jdbc.sql(ENABLED_WORDS + "AND word = ANY (ARRAY[:words]::text[])")
                 .param("words", words)
                 .query(Word.class)
                 .list();
@@ -328,7 +341,7 @@ public class SearchVocabulary {
      * 분야가 있는 태그는 그 분야의 종류를 찾을 때만 뜻이 같은 말까지 믿는다. "건조한"은 화장품에서는 '수분'이지만 "건조한 딸기"는 아니다. 반려동물만 종류를 가리지
      * 않는다.
      *
-     * @param kinds 찾는 종류
+     * @param kinds 찾는 종류. 모르면 비어 있고, 어느 분야든 태그로 단 말은 믿는다
      */
     Map<String, TagWords> tagWords(Collection<String> tags, Collection<Long> kinds) {
         if (tags.isEmpty()) {
@@ -338,13 +351,15 @@ public class SearchVocabulary {
         tags.forEach(tag -> words.put(tag, TagWords.only(tag)));
         jdbc.sql(
                         """
-                        SELECT word, value, enabled,
+                        SELECT word, value,
+                               enabled AND (same_domain OR :anyKind) AS on_tag,
                                value NOT IN (:materials) AND word NOT IN (:ambiguous)
-                               AND (enabled OR word = :split)
-                               AND (word = value OR domain IS NULL OR domain = :pets
-                                    OR domain IN (SELECT k.domain FROM product_kinds k
-                                                  WHERE k.id = ANY (ARRAY[:kinds]::bigint[]))) AS in_name
+                               AND (enabled OR word = :split) AND same_domain AS in_name
                         FROM search_words
+                        CROSS JOIN LATERAL (VALUES (
+                            word = value OR domain IS NULL OR domain = :pets
+                            OR domain IN (SELECT k.domain FROM product_kinds k
+                                          WHERE k.id = ANY (ARRAY[:kinds]::bigint[])))) AS near (same_domain)
                         WHERE meaning = 'TAG' AND value IN (:tags)
                         ORDER BY word = value DESC, length(word) DESC, word
                         """)
@@ -353,11 +368,12 @@ public class SearchVocabulary {
                 .param("split", SPLIT_IN_SENTENCE)
                 .param("pets", PETS)
                 .param("kinds", kinds)
+                .param("anyKind", kinds.isEmpty())
                 .param("tags", tags)
                 .query(row -> {
                     String word = row.getString("word");
                     TagWords same = words.get(row.getString("value"));
-                    if (row.getBoolean("enabled")) {
+                    if (row.getBoolean("on_tag")) {
                         same.onTag().add(word);
                     }
                     if (row.getBoolean("in_name")) {
@@ -425,7 +441,7 @@ public class SearchVocabulary {
     }
 
     /**
-     * 사전에는 없지만 어떤 상품의 이름이나 태그에 그대로 있는 말만 남긴다. 사전에서 끈 말은 뺀다.
+     * 어떤 상품의 이름이나 태그에 그대로 있는 말만 남긴다. 사전에서 끈 말은 뺀다. 사전에 있어도 다른 분야에서만 쓰는 뜻이면 여기로 온다.
      *
      * @param kinds 찾는 종류. 비어 있지 않으면 그 종류의 상품만 본다. "생활"이 텐트의 이름에만 있으면 "생활 패딩"의 "생활"은 모르는 말이다
      * @param kindWords 그 종류를 가리킨 말. 종류를 고르지 않은 상품은 이름에 이 말이 있어야 그 종류로 본다
@@ -439,7 +455,7 @@ public class SearchVocabulary {
                         """
                         SELECT asked.word FROM unnest(ARRAY[:words]::text[]) WITH ORDINALITY AS asked (word, place)
                         WHERE CASE
-                            WHEN EXISTS (SELECT 1 FROM search_words w WHERE w.word = asked.word) THEN FALSE
+                            WHEN (SELECT bool_and(NOT w.enabled) FROM search_words w WHERE w.word = asked.word) THEN FALSE
                             ELSE EXISTS (
                                 SELECT 1 FROM products p WHERE p.name_words @> ARRAY[asked.word] AND %1$s
                                 UNION ALL
@@ -454,5 +470,20 @@ public class SearchVocabulary {
                 .param("kindWord", String.join("", kindWords))
                 .query(String.class)
                 .list();
+    }
+
+    /** 기업이 태그로 단 말만 남긴다. */
+    List<String> usedAsTags(List<String> words) {
+        return words.isEmpty()
+                ? List.of()
+                : jdbc.sql(
+                                """
+                                SELECT asked.word FROM unnest(ARRAY[:words]::text[]) WITH ORDINALITY AS asked (word, place)
+                                WHERE EXISTS (SELECT 1 FROM products p WHERE p.tags @> ARRAY[asked.word])
+                                ORDER BY asked.place
+                                """)
+                        .param("words", words)
+                        .query(String.class)
+                        .list();
     }
 }

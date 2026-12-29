@@ -28,7 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/** DB를 다른 시험과 함께 쓰므로 시험마다 다른 종류의 상품을 만든다. ai-engine은 꺼져 있다. */
+/** DB를 다른 시험과 함께 쓰므로 시험마다 다른 종류의 상품을 만든다. */
 @IntegrationTest
 class SearchTest {
 
@@ -511,15 +511,30 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-276-2 버리는 말이거나 잘라 읽히는 말도 기업이 단 태그이면 그 말만으로 찾는다")
+    void findsByWrittenTag() {
+        Product porch = fixtures.searchable("돗자리", null, 1_000, 1, "베란다");
+        Product clear = fixtures.searchable("돗자리", null, 1_000, 1, "반투명");
+
+        // '베란다'는 찾는 데 쓰지 않는 말이고, '반투명'은 모르는 '반'과 색 '투명'으로 잘린다.
+        assertThat(ids(search("베란다"))).containsExactly(porch.id());
+        assertThat(ids(search("베란다 추천해줘"))).containsExactly(porch.id());
+        assertThat(ids(search("반투명"))).containsExactly(clear.id());
+        assertThat(search("반투명").path("match").asText()).isEqualTo("EXACT");
+        assertThat(ids(search("반투명 돗자리"))).as("투명한 돗자리가 아니다").containsExactly(clear.id());
+
+        assertThat(search("베란다 말고").path("match").asText()).isEqualTo("NONE");
+        assertThat(search("반투명 보온통").path("match").asText()).isEqualTo("NONE");
+        // 이름에 흔한 말이라 태그로 단 것만 본다.
+        named(clear, "오늘 저녁 돗자리");
+        assertThat(search("오늘").path("match").asText()).isEqualTo("NONE");
+    }
+
+    @Test
     @DisplayName("T-276-2 이름에서는 믿지 않는 말도 기업이 태그로 달았으면 믿는다")
     void trustsEveryWordOnTags() {
         fixtures.searchable("부츠", null, 1_000, 1, "엄마");
         assertThat(search("효도 부츠").path("match").asText()).isEqualTo("EXACT");
-
-        fixtures.searchable("밀폐용기", null, 1_000, 1, "다이어트");
-        for (String sentence : List.of("다이어트 밀폐용기", "저칼로리 밀폐용기")) {
-            assertThat(search(sentence).path("match").asText()).as(sentence).isEqualTo("EXACT");
-        }
     }
 
     @Test
@@ -602,23 +617,259 @@ class SearchTest {
         assertThat(search("촉촉한 바디로션").at("/products/0/reason").asText())
                 .isEqualTo("바디로션이에요. 이름에 '건조한'이 있어요.");
 
-        Product snack = named(fixtures.searchable("과자", null, 1_000, 1), "건조한 딸기 과자");
-        fixtures.liveBroadcast(Instant.now(), snack);
+        Product dried = named(fixtures.searchable("과자", null, 1_000, 1), "건조한 딸기 과자");
+        fixtures.liveBroadcast(Instant.now(), dried);
         JsonNode moist = search("촉촉한 과자");
-        assertThat(moist.path("match").asText()).isEqualTo("SIMILAR");
-        assertThat(moist.path("live").isNull()).isTrue();
+        assertThat(moist.path("ignored").asText()).as("과자에서는 모르는 말").contains("'촉촉한'");
+        assertThat(moist.at("/products/0/reason").asText()).isEqualTo("과자예요.");
 
-        named(fixtures.searchable("수건", null, 1_000, 1), "다이어트 수건");
-        assertThat(search("저칼로리 수건").path("match").asText()).isEqualTo("SIMILAR");
+        // 비누는 뷰티의 종류지만 반려동물의 말은 종류를 가리지 않는다.
+        named(fixtures.searchable("비누", null, 1_000, 1), "강아지 비누");
+        assertThat(search("반려견 비누").at("/products/0/reason").asText())
+                .isEqualTo("비누예요. 이름에 '강아지'가 있어요.");
+    }
 
-        // 태그의 이름을 그대로 적었으면 분야와 상관없이 맞다.
-        named(snack, "수분 가득 과자");
-        assertThat(search("촉촉한 과자").path("match").asText()).isEqualTo("EXACT");
+    @Test
+    @DisplayName("T-296-1 기업과 손님이 다른 말을 써도 사전에서 이어 두었으면 맞다")
+    void findsByLinkedTag() {
+        fixtures.searchable("망원경", null, 1_000, 1);
+        Product easy = fixtures.searchable("망원경", null, 1_000, 1, "처음하는", "졸업선물");
+        Broadcast live = fixtures.liveBroadcast(Instant.now(), easy);
 
-        // 샴푸는 뷰티의 종류지만 반려동물의 말은 종류를 가리지 않는다.
-        named(fixtures.searchable("샴푸", null, 1_000, 1), "강아지 샴푸");
-        assertThat(search("반려견 샴푸").at("/products/0/reason").asText())
-                .isEqualTo("샴푸예요. 이름에 '강아지'가 있어요.");
+        for (String sentence : List.of("입문용 망원경", "졸업 망원경", "선물하기 좋은 망원경")) {
+            JsonNode found = search(sentence);
+            assertThat(found.path("match").asText()).as(sentence).isEqualTo("EXACT");
+            assertThat(ids(found).getFirst()).as(sentence).isEqualTo(easy.id());
+            assertThat(found.at("/live/broadcastId").asLong()).isEqualTo(live.getId());
+        }
+        assertThat(search("입문용 망원경").at("/products/0/reason").asText()).isEqualTo("초보자용 망원경이에요.");
+    }
+
+    @Test
+    @DisplayName("T-296-1 넓은 말은 좁은 말을 단 상품도 찾고, 좁은 말은 좁은 상품만 맞다")
+    void narrowWordDoesNotFindWider() {
+        Product tartan = fixtures.searchable("식탁보", null, 1_000, 1, "타탄체크");
+        Product gingham = fixtures.searchable("식탁보", null, 1_000, 1, "깅엄체크");
+
+        JsonNode wide = search("체크무늬 식탁보");
+        assertThat(ids(wide)).containsExactlyInAnyOrder(tartan.id(), gingham.id());
+        assertThat(wide.at("/products/1/similar").asBoolean()).isFalse();
+
+        JsonNode narrow = search("깅엄체크 식탁보");
+        assertThat(ids(narrow)).containsExactly(gingham.id(), tartan.id());
+        assertThat(narrow.at("/products/0/reason").asText()).isEqualTo("깅엄체크 식탁보예요.");
+        assertThat(narrow.at("/products/1/similar").asBoolean()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-296-1 종류의 일부로 읽는 말도 그 태그를 단 상품이면 맞다")
+    void findsNarrowKindByTag() {
+        fixtures.searchable("다리미", null, 1_000, 1);
+        Product steam = fixtures.searchable("다리미", null, 1_000, 1, "스팀");
+
+        JsonNode found = search("스팀 다리미");
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(ids(found).getFirst()).isEqualTo(steam.id());
+    }
+
+    @Test
+    @DisplayName("T-296-5 사전에 없는 말도 기업이 그 종류의 상품에 달았으면 적은 그대로 찾는다")
+    void findsUnknownTagAsWritten() {
+        Product tagged = fixtures.searchable("주전자", null, 1_000, 1, "법랑주전자");
+        Product named = named(fixtures.searchable("주전자", null, 1_000, 1), "법랑 꽃무늬 주전자");
+        Product other = fixtures.searchable("주전자", null, 1_000, 1);
+        fixtures.liveBroadcast(Instant.now(), other);
+
+        for (String sentence : List.of("법랑주전자", "법랑 주전자", "법랑주전자 추천해줘")) {
+            JsonNode found = search(sentence);
+            assertThat(ids(found)).as(sentence).containsExactly(named.id(), tagged.id());
+            assertThat(found.path("ignored").isNull()).as(sentence).isTrue();
+            assertThat(found.path("live").isNull()).as(sentence).isTrue();
+        }
+        // 다른 종류에만 달린 말이면 모르는 말이다.
+        assertThat(search("법랑주전자 의자").path("ignored").asText()).contains("'법랑'");
+    }
+
+    @Test
+    @DisplayName("T-296-5 한 기업이 '분청주전자'라고 달아도 '분청'만 단 상품과 그 방송이 그대로 나온다")
+    void keepsTagWrittenWithoutKind() {
+        Product before = fixtures.searchable("주전자", null, 1_000, 1, "분청");
+        fixtures.liveBroadcast(Instant.now(), before);
+        assertThat(ids(search("분청 주전자"))).containsExactly(before.id());
+
+        Product after = fixtures.searchable("주전자", null, 1_000, 1, "분청주전자");
+        Product inName = named(fixtures.searchable("주전자", null, 1_000, 1), "분청 찻주전자");
+
+        for (String sentence : List.of("분청 주전자", "분청주전자")) {
+            JsonNode found = search(sentence);
+            assertThat(ids(found))
+                    .as(sentence)
+                    .containsExactlyInAnyOrder(before.id(), after.id(), inName.id());
+            assertThat(found.at("/live/product/id").asLong()).as(sentence).isEqualTo(before.id());
+        }
+    }
+
+    @Test
+    @DisplayName("T-296-2 뜻이 둘인 말을 태그로 단 상품은 두 뜻으로 다 나온다")
+    void findsByEveryMeaningOfTag() {
+        Product calendar = fixtures.searchable("달력", null, 1_000, 1, "졸업선물");
+
+        for (String sentence : List.of("졸업 달력", "선물용 달력")) {
+            JsonNode found = search(sentence);
+            assertThat(found.path("match").asText()).as(sentence).isEqualTo("EXACT");
+            assertThat(ids(found)).as(sentence).contains(calendar.id());
+        }
+    }
+
+    @Test
+    @DisplayName("T-296-2 화장품과 먹거리의 말이라도 다른 분야에서 따지는 말이면 알아듣는다")
+    void knowsWordsAcrossDomains() {
+        Product diaper = fixtures.searchable("기저귀", null, 1_000, 1);
+        fixtures.liveBroadcast(Instant.now(), diaper);
+
+        for (String sentence : List.of("유기농 기저귀", "저자극 기저귀", "친환경 기저귀", "향 없는 기저귀")) {
+            JsonNode found = search(sentence);
+            assertThat(found.path("match").asText()).as(sentence).isEqualTo("SIMILAR");
+            assertThat(found.path("live").isNull()).as(sentence).isTrue();
+        }
+        Product organic = fixtures.searchable("기저귀", null, 1_000, 1, "유기농");
+        assertThat(ids(search("유기농 기저귀"))).startsWith(organic.id());
+    }
+
+    @Test
+    @DisplayName("T-296-2 종류를 말하지 않으면 분야가 있는 말은 적은 그대로 먼저 찾는다")
+    void readsWordAsWrittenWithoutKind() {
+        Product mat = named(fixtures.searchable("욕실매트", null, 1_000, 1), "물결무늬 현관 매트");
+        Product powder = fixtures.searchable("파운데이션", null, 1_000, 1, "매트립");
+
+        for (String sentence : List.of("매트", "현관 매트")) {
+            assertThat(ids(search(sentence)))
+                    .as(sentence)
+                    .contains(mat.id())
+                    .doesNotContain(powder.id());
+        }
+        // 그런 상품이 없으면 그 분야의 뜻으로 찾는다.
+        assertThat(ids(search("보송보송"))).contains(powder.id());
+    }
+
+    @Test
+    @DisplayName("T-296-4 '마이크 달린'은 이름에 '마이크'만 적은 상품도 맞다")
+    void findsAttachedPartInName() {
+        Product mic = named(fixtures.searchable("웹캠", null, 1_000, 1), "풀HD 웹캠 마이크 내장");
+        fixtures.liveBroadcast(Instant.now(), mic);
+        fixtures.searchable("웹캠", null, 1_000, 1);
+
+        JsonNode found = search("마이크 달린 웹캠");
+
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(ids(found).getFirst()).isEqualTo(mic.id());
+        assertThat(found.at("/products/0/reason").asText()).isEqualTo("웹캠이에요. 이름에 '마이크'가 있어요.");
+        assertThat(found.at("/live/product/id").asLong()).isEqualTo(mic.id());
+    }
+
+    @Test
+    @DisplayName("T-296-4 태그의 말을 이름에 띄어 적은 상품도 찾는다")
+    void findsTagSpacedInName() {
+        Product spaced = named(fixtures.searchable("화장대", null, 1_000, 1), "하늘빛 높이 조절 원목 화장대");
+        fixtures.searchable("화장대", null, 1_000, 1);
+
+        JsonNode found = search("높낮이조절 화장대");
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+        assertThat(ids(found).getFirst()).isEqualTo(spaced.id());
+    }
+
+    @Test
+    @DisplayName("T-296-2 같은 말도 찾는 종류의 분야에 맞는 뜻으로만 읽는다")
+    void readsTagInDomainOfKind() {
+        fixtures.searchable("하이패스", null, 1_000, 1, "입문용");
+        Product driver = fixtures.searchable("하이패스", null, 1_000, 1, "초보운전자");
+        fixtures.liveBroadcast(Instant.now(), driver);
+
+        JsonNode found = search("초보 하이패스");
+        assertThat(ids(found).getFirst()).isEqualTo(driver.id());
+        assertThat(found.at("/products/0/reason").asText()).isEqualTo("초보운전 하이패스예요.");
+        assertThat(found.at("/products/1/similar").asBoolean()).as("악기에서만 같은 뜻").isTrue();
+
+        JsonNode unknown = search("숙면 하이패스");
+        assertThat(unknown.path("ignored").asText()).as("건강에서만 쓰는 말").contains("'숙면'");
+        assertThat(unknown.path("live").isNull()).isFalse();
+
+        // 다른 분야의 말이어도 기업이 이 종류의 상품에 달았으면 그것을 찾는다. 운영자가 한 분야의 뜻만 껐어도 같다.
+        jdbc.sql(
+                        """
+                        INSERT INTO search_words (word, meaning, value, domain, enabled)
+                        VALUES ('숙면', 'TAG', '숙면', '뷰티', FALSE)
+                        """)
+                .update();
+        Product sleepy = fixtures.searchable("하이패스", null, 1_000, 1, "숙면");
+        assertThat(ids(search("숙면 하이패스"))).containsExactly(sleepy.id());
+    }
+
+    @Test
+    @DisplayName("T-296-2 다른 분야에서만 같은 뜻인 말을 태그로 단 상품은 맞는 것이 아니다")
+    void readsProductTagsInDomainOfKind() {
+        Product button = fixtures.searchable("캠핑테이블", null, 1_000, 1, "버튼식");
+        fixtures.liveBroadcast(Instant.now(), button);
+
+        JsonNode found = search("원터치 캠핑테이블");
+        assertThat(found.path("match").asText()).as("가전에서만 같은 뜻").isEqualTo("SIMILAR");
+        assertThat(found.path("live").isNull()).isTrue();
+
+        assertThat(search("버튼식 캠핑테이블").at("/live/product/id").asLong()).isEqualTo(button.id());
+    }
+
+    @Test
+    @DisplayName("T-213-7 이름이 비슷한 다른 물건은 다른 종류로 찾는다")
+    void separatesAlikeKinds() {
+        Product watch = fixtures.searchable("시계", null, 1_000, 1);
+        Product clock = named(fixtures.searchable("인테리어시계", null, 1_000, 1), "무소음 탁상시계");
+        Product washing = fixtures.searchable("세탁세제", null, 1_000, 1);
+        Product dogShampoo = named(fixtures.searchable("반려동물샴푸", null, 1_000, 1), "강아지 샴푸");
+
+        assertThat(ids(search("탁상시계"))).contains(clock.id()).doesNotContain(watch.id());
+        assertThat(ids(search("손목시계"))).contains(watch.id()).doesNotContain(clock.id());
+        assertThat(ids(search("욕실 세제"))).doesNotContain(washing.id());
+        assertThat(search("반려견 샴푸").at("/products/0/id").asLong()).isEqualTo(dogShampoo.id());
+
+        // DetailSearchTest가 시계를 모두 세므로, 시험이 도는 순서가 바뀌어도 섞이지 않게 치운다.
+        jdbc.sql("DELETE FROM product_options WHERE product_id = :id")
+                .param("id", watch.id())
+                .update();
+        jdbc.sql("DELETE FROM products WHERE id = :id").param("id", watch.id()).update();
+    }
+
+    @Test
+    @DisplayName("T-213-7 새 종류의 이름을 띄어 쓴 상품이 다른 종류에 있어도 비슷한 것으로 보여 준다")
+    void findsSpacedNameInOtherKind() {
+        Product litterBox = named(fixtures.searchable("고양이모래", null, 1_000, 1), "후드형 고양이 화장실");
+
+        JsonNode found = search("고양이 화장실");
+
+        assertThat(ids(found)).containsExactly(litterBox.id());
+        assertThat(found.path("match").asText()).isEqualTo("SIMILAR");
+    }
+
+    @Test
+    @DisplayName("T-213-7 쓰임새로 풀어 쓰면 '옷'만 알아듣고 다른 옷 방송을 틀지 않는다")
+    void findsDescribedKind() {
+        Product pajamas = fixtures.searchable("잠옷", null, 1_000, 1);
+        fixtures.liveBroadcast(Instant.now(), pajamas);
+        // 나중에 시작한 방송이 앞에 오니, '옷'만 알아들으면 후드티가 나온다.
+        fixtures.liveBroadcast(Instant.now(), fixtures.searchable("후드티", null, 1_000, 1));
+
+        JsonNode found = search("잠잘 때 입는 옷");
+
+        assertThat(found.at("/live/product/id").asLong()).isEqualTo(pajamas.id());
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+    }
+
+    @Test
+    @DisplayName("T-213-7 '왁스'라고만 적은 세차용품도 자동차 왁스다")
+    void findsCarWax() {
+        Product wax = named(fixtures.searchable("세차용품", null, 1_000, 1), "고광택 왁스");
+
+        assertThat(search("자동차 왁스").at("/products/0/id").asLong()).isEqualTo(wax.id());
+        assertThat(search("자동차 왁스").path("match").asText()).isEqualTo("EXACT");
     }
 
     @Test

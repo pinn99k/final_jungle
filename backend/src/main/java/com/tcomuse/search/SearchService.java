@@ -8,24 +8,26 @@ import com.tcomuse.search.ProductSearchQuery.Page;
 import com.tcomuse.search.SearchResponse.Live;
 import com.tcomuse.search.SearchResponse.Match;
 import com.tcomuse.search.SearchResponse.Product;
-import com.tcomuse.search.SimilarKinds.Similar;
 import com.tcomuse.search.Understood.Front;
 import com.tcomuse.search.Understood.Opposite;
+import com.tcomuse.search.Word.Meaning;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 
 /**
  * 문장으로 상품과 방송을 찾는다(R-101, R-103, R-104, R-106).
  *
- * <p>태그로 먼저 찾고, 종류를 모르는 말일 때만 뜻이 비슷한 종류로 다시 찾는다. 방송은 맞다고 볼 때만 준다.
+ * <p>찾을 때는 AI를 부르지 않고 사전과 상품의 태그, 이름, 정보만 본다. 방송은 맞다고 볼 때만 준다.
  */
 @Service
 class SearchService {
@@ -35,19 +37,16 @@ class SearchService {
     private final SearchVocabulary vocabulary;
     private final AnswerWords answers;
     private final ProductSearchQuery query;
-    private final SimilarKinds similarKinds;
     private final SearchLogStore logs;
 
     SearchService(
             SearchVocabulary vocabulary,
             AnswerWords answers,
             ProductSearchQuery query,
-            SimilarKinds similarKinds,
             SearchLogStore logs) {
         this.vocabulary = vocabulary;
         this.answers = answers;
         this.query = query;
-        this.similarKinds = similarKinds;
         this.logs = logs;
     }
 
@@ -70,12 +69,7 @@ class SearchService {
             // 이어서 보는 것은 새로 찾은 것이 아니라 기록하지 않는다.
             return answer(null, more(wanted, after), null);
         }
-        Optional<Similar> similar = Optional.empty();
         Found found = byTags(wanted, after);
-        if (found == null && wanted.kinds().isEmpty() && !wanted.unknown().isEmpty()) {
-            similar = similarKinds.find(wanted.phrase());
-            found = similar.map(each -> bySimilarKinds(wanted, each)).orElse(null);
-        }
         if (found == null) {
             found = byKindOnly(wanted, Place.startOf(Way.KIND));
         }
@@ -83,7 +77,7 @@ class SearchService {
             found = byNameOnly(wanted);
         }
         SearchResponse answer = answer(UUID.randomUUID(), found, live(found));
-        logs.add(written, wanted, similar.map(Similar::similarity).orElse(null), answer);
+        logs.add(written, wanted, answer);
         return answer;
     }
 
@@ -91,51 +85,117 @@ class SearchService {
     private Found more(Understood wanted, Place after) {
         return switch (after.way()) {
             case TAGS -> byTags(wanted, after);
-            case SIMILAR, SIMILAR_KIND -> {
-                // 이번에 답을 못 받았다고 빈 목록을 주면 남은 상품이 없는 것처럼 보인다.
-                Similar similar =
-                        similarKinds
-                                .find(wanted.phrase())
-                                .orElseThrow(() -> new BusinessException(ErrorCode.INTERNAL_ERROR));
-                yield after.way() == Way.SIMILAR
-                        ? bySimilarKinds(wanted, similar, after)
-                        : byKindOnly(withKinds(wanted, similar), after);
-            }
             case KIND -> byKindOnly(wanted, after);
             case NAME -> byName(wanted, names(wanted), after);
         };
     }
 
+    /** 종류를 모르면 적은 그대로 먼저 찾고("매트"), 그런 상품이 없을 때만 어느 분야든 그 말의 뜻으로 찾는다("촉촉한"). */
     private Understood read(String sentence) {
-        Understood read = parse(sentence).withoutConflicts();
+        Understood read = read(sentence, false);
+        if (!read.kinds().isEmpty() || canFind(read)) {
+            return read;
+        }
+        Understood wide = read(sentence, true);
+        // "아이스팩"을 '아이스'와 마스크팩으로 자른 것은 믿지 않는다.
+        return wide.kinds().isEmpty() ? wide : read;
+    }
+
+    private Understood read(String sentence, boolean anyDomain) {
+        Understood read = SentenceParser.parse(sentence, this::find, anyDomain).withoutConflicts();
         Understood sized = withSizes(read);
-        Understood named =
-                sized.withNames(
-                                vocabulary.usedByProducts(
-                                        sized.unknown().stream()
-                                                .filter(word ->
-                                                        !read.not().unknown().contains(word))
-                                                .toList(),
-                                        read.kinds(),
-                                        read.kindWords()))
-                        .withOpposite(opposite(read));
+        Understood split = withNames(sized, sentence).withOpposite(opposite(read));
+        Understood named = canFind(split) ? split : byWritten(split, sentence);
         // 종류의 일부("강아지옷")를 대신하는 태그('강아지용')도 뜻이 같은 말로 넓혀 둔다.
         List<String> tags =
                 Stream.concat(named.allTags().stream(), answers.tagsOf(named.allNarrow()).stream())
                         .toList();
         return named.withNarrow(sameNarrow(read.narrow()), sameNarrow(read.not().narrow()))
                 .withTagWords(answers.with(vocabulary.tagWords(tags, read.kinds())))
-                .withColorWords(vocabulary.colorWords(read.colors()))
+                .withColorWords(vocabulary.colorWords(named.colors()))
                 .withFronts(
                         read.fronts().stream().map(front -> front(front, read.kinds())).toList());
     }
 
-    private Understood parse(String sentence) {
-        Understood read =
-                SentenceParser.parse(
-                        sentence, words -> concat(find(words), answers.findWithKind(words)));
-        // "휴대용 인덕션"은 인덕션에 쓰는 것이 아니라 인덕션을 찾는다.
-        return read.kinds().isEmpty() ? SentenceParser.parse(sentence, this::find) : read;
+    /**
+     * 모르는 말 가운데 그 종류의 상품에 적혀 있는 것을 찾는 말로 옮긴다. "법랑냄비"는 모르는 '법랑'과 '냄비'로 읽지만, 기업이 "법랑냄비"를 태그로 달았으면 그
+     * 상품을 찾는다.
+     */
+    private Understood withNames(Understood read, String sentence) {
+        List<String> asked =
+                read.unknown().stream()
+                        .filter(word -> !read.not().unknown().contains(word))
+                        .toList();
+        // 종류를 모를 때 적은 그대로 찾는 것은 byWritten이 한다.
+        Map<String, String> whole = read.kinds().isEmpty() ? Map.of() : whole(asked, sentence);
+        List<String> used =
+                vocabulary.usedByProducts(
+                        Stream.concat(asked.stream(), whole.values().stream()).toList(),
+                        read.kinds(),
+                        read.kindWords());
+        Map<String, String> found = new LinkedHashMap<>();
+        Set<String> rests = new HashSet<>();
+        for (String word : asked) {
+            if (used.contains(whole.get(word))) {
+                found.put(word, whole.get(word));
+                rests.add(whole.get(word).substring(word.length()));
+            } else if (used.contains(word)) {
+                found.put(word, word);
+            }
+        }
+        // "반투명"을 찾았으면 '투명'은 찾는 색이 아니다.
+        Set<String> cut =
+                find(rests).stream()
+                        .filter(word -> word.meaning() != Meaning.KIND)
+                        .map(Word::value)
+                        .collect(Collectors.toSet());
+        return read.withNames(found, cut);
+    }
+
+    /** 모르는 말로 시작하는 낱말 전체. 띄어 썼으면 다음 낱말과 이은 것이다. "법랑 냄비"의 "법랑"도 "법랑냄비"다. */
+    private static Map<String, String> whole(List<String> words, String sentence) {
+        String[] tokens = SentenceParser.tidy(sentence).split(" ");
+        Map<String, String> whole = new HashMap<>();
+        for (int i = 0; i < tokens.length; i++) {
+            String token = tokens[i];
+            String joined = i + 1 < tokens.length ? token + tokens[i + 1] : token;
+            words.stream()
+                    .filter(token::startsWith)
+                    .forEach(word -> whole.put(word, token.equals(word) ? joined : token));
+        }
+        return whole;
+    }
+
+    /** 종류를 모르고 모르는 말도 남았으면 찾지 않는다. "커피 담아 다닐 컵"에서 컵을 모르면 태그만으로는 엉뚱한 상품이 나온다. */
+    private static boolean canFind(Understood wanted) {
+        return !wanted.isEmpty()
+                && !(wanted.kinds().isEmpty()
+                        && wanted.names().isEmpty()
+                        && !wanted.unknown().isEmpty());
+    }
+
+    /**
+     * 잘라 읽어서는 찾을 것이 없지만, 적은 낱말이 그대로 상품의 이름이나 태그에 있으면 그 낱말로 찾는다. "반투명"은 모르는 '반'과 '투명'이고 "거실"은 찾는 데
+     * 쓰지 않는 말이지만, 기업은 태그로 단다.
+     */
+    private Understood byWritten(Understood read, String sentence) {
+        Map<Boolean, List<String>> words =
+                Stream.of(SentenceParser.tidy(sentence).split(" "))
+                        .distinct()
+                        .collect(Collectors.partitioningBy(SentenceParser::isFiller));
+        List<String> asked = words.get(false);
+        if (asked.stream().anyMatch(SentenceParser::isNegation)) {
+            return read;
+        }
+        List<String> used =
+                asked.isEmpty()
+                        // "인기", "추천"은 이름에 흔해서 태그로 단 것만 본다.
+                        ? vocabulary.usedAsTags(words.get(true))
+                        : vocabulary.usedByProducts(asked, List.of(), List.of());
+        if (used.isEmpty() || used.size() < asked.size()) {
+            return read;
+        }
+        return read.onlyNames(used).withSizes(List.of(), List.of());
     }
 
     private Opposite opposite(Understood read) {
@@ -201,11 +261,9 @@ class SearchService {
         }
     }
 
-    /** 종류를 모르고 모르는 말도 남았으면 넘긴다. "커피 담아 다닐 컵"에서 컵을 모르면 태그만으로는 엉뚱한 상품이 나온다. */
     private Found byTags(Understood wanted, Place after) {
         boolean allRead = wanted.unknown().isEmpty();
-        if (wanted.isEmpty()
-                || (wanted.kinds().isEmpty() && wanted.names().isEmpty() && !allRead)) {
+        if (!canFind(wanted)) {
             return null;
         }
         Page page = query.findProducts(wanted, after);
@@ -229,27 +287,6 @@ class SearchService {
                 && (wanted.tags().isEmpty() || wanted.hasAnyTag(hit));
     }
 
-    private Found bySimilarKinds(Understood wanted, Similar similar) {
-        Found found = bySimilarKinds(wanted, similar, Place.startOf(Way.SIMILAR));
-        return found != null
-                ? found
-                : byKindOnly(withKinds(wanted, similar), Place.startOf(Way.SIMILAR_KIND));
-    }
-
-    private Found bySimilarKinds(Understood wanted, Similar similar, Place after) {
-        if (similar.kindIds().isEmpty()) {
-            return null;
-        }
-        Understood kinds = withKinds(wanted, similar);
-        Page page = query.findProducts(kinds, after);
-        return page.products().isEmpty() ? null : new Found(kinds, page, false, similar.sure());
-    }
-
-    private Understood withKinds(Understood wanted, Similar similar) {
-        List<String> narrow = similar.narrow() == null ? List.of() : List.of(similar.narrow());
-        return wanted.withKinds(similar.kindIds(), sameNarrow(narrow));
-    }
-
     /** 색이나 가격까지 맞는 것이 없으면 같은 종류를 비슷한 것으로 보여 준다. 방송은 틀지 않는다. */
     private Found byKindOnly(Understood wanted, Place after) {
         if (wanted.kinds().isEmpty()) {
@@ -262,7 +299,7 @@ class SearchService {
 
     /** 그 종류의 상품이 하나도 없으면 이름에 그 말이 있는 다른 종류를 비슷한 것으로 보여 준다. "반팔"에 '반팔 셔츠'다. */
     private Found byNameOnly(Understood wanted) {
-        List<String> names = names(wanted);
+        List<List<String>> names = names(wanted);
         for (int word = 0; word < names.size(); word++) {
             Found found = byName(wanted, names, Place.startOf(Way.NAME, word));
             if (found != null) {
@@ -272,25 +309,32 @@ class SearchService {
         return null;
     }
 
-    private Found byName(Understood wanted, List<String> names, Place after) {
+    private Found byName(Understood wanted, List<List<String>> names, Place after) {
         if (after.word() >= names.size()) {
             // 그사이 종류의 이름을 고쳤다.
             return null;
         }
-        Understood named = wanted.onlyName(names.get(after.word()));
+        Understood named = wanted.onlyNames(names.get(after.word()));
         Page page = query.findProducts(named, after);
         return page.products().isEmpty() ? null : new Found(named, page, false, false);
     }
 
-    private List<String> names(Understood wanted) {
+    /** 띄어 쓴 이름도 찾는다. "고양이 화장실"을 붙여서만 찾으면 '후드형 고양이 화장실'이 안 나온다. */
+    private List<List<String>> names(Understood wanted) {
         return Stream.concat(
-                        Stream.of(String.join("", wanted.kindWords())),
+                        Stream.of(List.of(String.join("", wanted.kindWords())), wanted.kindWords()),
                         Stream.concat(
-                                wanted.narrow().stream(),
-                                vocabulary.kindNames(wanted.kinds()).stream()))
-                .filter(word -> !word.isEmpty() && !word.contains(" "))
+                                        wanted.narrow().stream(),
+                                        vocabulary.kindNames(wanted.kinds()).stream())
+                                .map(List::of))
+                .filter(words ->
+                        !words.isEmpty() && words.stream().noneMatch(SearchService::isBroken))
                 .distinct()
                 .toList();
+    }
+
+    private static boolean isBroken(String word) {
+        return word.isEmpty() || word.contains(" ");
     }
 
     private static SearchResponse answer(UUID id, Found found, Live live) {

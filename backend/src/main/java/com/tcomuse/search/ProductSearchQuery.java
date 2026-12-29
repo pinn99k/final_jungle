@@ -457,7 +457,7 @@ class ProductSearchQuery {
             if (wanted.specs().amount() != null) {
                 filters.add(amount(wanted.specs().amount()));
             }
-            filters.addAll(each("name", wanted.names()));
+            filters.addAll(named(wanted));
             return filters;
         }
 
@@ -549,10 +549,33 @@ class ProductSearchQuery {
                 any.add("p.name_words && ARRAY[:%sWords]::text[]".formatted(name));
                 params.put(name + "Words", inName);
             }
+            any.addAll(spaced(name + "Spaced", inName));
             if (!answers.isEmpty()) {
                 any.add(answers(name, List.copyOf(answers)));
             }
             return "(" + String.join(" OR ", any) + ")";
+        }
+
+        /** 이름을 붙여서 견주면 색인을 못 써 5만 개짜리 종류에서 0.2초가 더 걸린다. */
+        private List<String> spaced(String name, Set<String> words) {
+            List<String> any = new ArrayList<>();
+            Set<String> firsts = new LinkedHashSet<>();
+            for (String word : words) {
+                for (List<String> parts : Understood.spaced(word)) {
+                    String param = name + any.size();
+                    any.add("p.name_words @> ARRAY[:%s]::text[]".formatted(param));
+                    params.put(param, parts);
+                    firsts.add(parts.getFirst());
+                }
+            }
+            if (any.isEmpty()) {
+                return any;
+            }
+            // 뜻이 같은 말이 많으면 자리가 백 개를 넘는다. 앞 조각이 하나라도 있는 이름만 자리마다 본다.
+            params.put(name + "Firsts", firsts);
+            return List.of(
+                    "(p.name_words && ARRAY[:%sFirsts]::text[] AND (%s))"
+                            .formatted(name, String.join(" OR ", any)));
         }
 
         /**
@@ -699,6 +722,26 @@ class ProductSearchQuery {
                             .collect(Collectors.joining("\\s*"));
             // "설탕 쿠키"에 '무설탕' 쿠키는 맞지 않고, "식탁 의자"에 '나무식탁의자'는 맞다.
             return "(?<!(^|[^가-힣])무)" + plain + "|(?<!\\S)" + spaced;
+        }
+
+        /** 이름이나 태그에 그대로 있어야 하는 말. 이름에는 "법랑 냄비"나 "법랑 전골냄비"로도 적는다. 냄비인지는 종류로 이미 안다. */
+        private List<String> named(Understood wanted) {
+            List<String> filters = each("name", wanted.names());
+            String kind = String.join("", wanted.kindWords());
+            for (int i = 0; i < filters.size(); i++) {
+                List<String> any = new ArrayList<>(List.of(filters.get(i)));
+                for (List<String> parts : Understood.spaced(wanted.names().get(i))) {
+                    boolean beforeKind = parts.getLast().equals(kind);
+                    String param = "name" + i + "Part" + any.size();
+                    any.add("p.name_words @> ARRAY[:%s]::text[]".formatted(param));
+                    params.put(param, beforeKind ? parts.subList(0, 1) : parts);
+                    if (beforeKind) {
+                        any.add("p.tags @> ARRAY[:%s]::text[]".formatted(param));
+                    }
+                }
+                filters.set(i, "(" + String.join(" OR ", any) + ")");
+            }
+            return filters;
         }
 
         private List<String> each(String name, List<String> words) {

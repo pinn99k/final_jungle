@@ -6,7 +6,7 @@ import java.sql.Types;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** 찾은 문장과 고른 결과를 남긴다. 사전에 없는 말을 찾아 더하고, 유사도의 기준을 맞추는 데 쓴다. */
+/** 찾은 문장과 고른 결과를 남긴다. 사전에 없는 말을 찾아 더하는 데 쓴다. */
 @Repository
 class SearchLogStore {
 
@@ -18,7 +18,7 @@ class SearchLogStore {
         this.json = json;
     }
 
-    void add(String sentence, Understood understood, Double similarity, SearchResponse answer) {
+    void add(String sentence, Understood understood, SearchResponse answer) {
         jdbc.sql(
                         """
                         INSERT INTO search_logs
@@ -27,7 +27,7 @@ class SearchLogStore {
                         """)
                 .param("id", answer.id())
                 .param("sentence", sentence)
-                .param("understood", write(new Record(understood, similarity)))
+                .param("understood", write(new Record(understood)))
                 .param("match", answer.match().name())
                 .param("count", answer.products().size())
                 .param(
@@ -37,7 +37,7 @@ class SearchLogStore {
                 .update();
     }
 
-    private record Record(Understood understood, Double similarity) {}
+    private record Record(Understood understood) {}
 
     /** 처음 고른 것만 남긴다. 없는 검색이나 없는 방송이면 {@code false}다. */
     boolean choose(java.util.UUID id, long broadcastId) {
