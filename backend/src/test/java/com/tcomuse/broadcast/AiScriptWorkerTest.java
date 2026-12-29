@@ -113,7 +113,8 @@ class AiScriptWorkerTest {
         worker.workOnce();
         assertThat(asked).as("기업이 답하기 전에는 부르지 않는다").hasSize(1);
         reply("네, 뗄 수 있어요.");
-        answer = script("{가격}이에요.", "p%d.두께".formatted(padding));
+        // q2는 기업이 비워 둔 질문이다.
+        answer = script("{가격}이에요.", "p%d.두께\", \"q1\", \"q2".formatted(padding));
         worker.workOnce();
 
         assertThat(asked.getLast().at("/answers/0/answer").asText()).isEqualTo("네, 뗄 수 있어요.");
@@ -122,6 +123,9 @@ class AiScriptWorkerTest {
         assertThat(written.at("/script/basic").asBoolean()).isFalse();
         assertThat(written.at("/script/stories").findValuesAsText("id"))
                 .containsExactly("s1", "s2", "s3");
+        assertThat(json.convertValue(written.at("/script/stories/1/facts"), String[].class))
+                .as("비워 둔 질문은 근거로 남기지 않는다")
+                .containsExactly("p%d.두께".formatted(padding), "q1");
         assertThat(retry().errorCode()).as("AI가 쓴 대본").isEqualTo("INVALID_STATE");
     }
 

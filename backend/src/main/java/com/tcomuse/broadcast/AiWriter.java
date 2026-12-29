@@ -84,14 +84,18 @@ class AiWriter {
         Set<String> sources = material.sources();
         List<Story> stories = new ArrayList<>();
         for (WrittenStory each : written.stories()) {
-            check(each, products, sources);
+            check(each, products);
+            // 비워 둔 질문을 적고 모른다고 말하는 이야기는 맞지만, 화면에 기업의 답이 근거라고 보이면 안 된다.
+            List<String> facts = new ArrayList<>(each.facts());
+            facts.removeAll(material.unanswered());
+            require(sources.containsAll(facts), "근거가 상품 정보에 없다");
             stories.add(
                     new Story(
                             "s" + (stories.size() + 1),
                             each.productId(),
                             each.topic(),
                             each.must(),
-                            each.facts(),
+                            facts,
                             each.when(),
                             each.examples(),
                             false,
@@ -106,7 +110,7 @@ class AiWriter {
                 new Analysis(material.trends(), written.plan(), written.worries()), stories, false);
     }
 
-    private static void check(WrittenStory story, Set<Long> products, Set<String> sources) {
+    private static void check(WrittenStory story, Set<Long> products) {
         require(
                 story.topic() != null
                         && story.must() != null
@@ -115,7 +119,6 @@ class AiWriter {
                         && story.examples() != null,
                 "이야기에 빠진 칸이 있다");
         require(isKnown(story.productId(), products), "방송에 없는 상품의 이야기가 있다");
-        require(sources.containsAll(story.facts()), "근거가 상품 정보에 없다");
         AiScript.problemWith(story.productId(), story.examples())
                 .ifPresent(problem -> {
                     throw new IllegalStateException(problem);

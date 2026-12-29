@@ -41,6 +41,14 @@ record AiMaterial(
         return sources;
     }
 
+    /** 기업이 비워 둔 질문의 번호. */
+    List<String> unanswered() {
+        return answers.stream()
+                .filter(question -> question.answer() == null)
+                .map(Question::id)
+                .toList();
+    }
+
     static String source(ProductSheet product, String field) {
         return "p%d.%s".formatted(product.id(), field);
     }
