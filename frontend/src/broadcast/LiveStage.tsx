@@ -58,7 +58,7 @@ export function LiveStage({
         <EndedCard broadcast={big.broadcast} />
       )}
       {live && broadcasts.length > 1 && (
-        <div className="spotlight-controls pointer-events-none absolute inset-x-2 top-22 items-center justify-between">
+        <div className="spotlight-controls pointer-events-none absolute inset-x-2 top-15 min-[480px]:top-22 items-center justify-between">
           <span className="sr-only" aria-live="polite" aria-atomic="true">
             {broadcasts.length}개 중 {at + 1}번째 방송, {live.title}
           </span>
@@ -193,7 +193,7 @@ function Words({
   children: ReactNode;
 }) {
   return (
-    <span className="live-words flex h-40 shrink-0 flex-col p-4 wrap-anywhere md:h-auto md:w-52 xl:w-56 xl:p-5">
+    <span className="live-words flex h-37 shrink-0 flex-col px-4 py-2.5 wrap-anywhere min-[480px]:h-40 min-[480px]:py-4 md:h-auto md:w-52 xl:w-56 xl:p-5">
       <b className="live-name line-clamp-2 text-heading-20 font-extrabold text-pretty break-keep md:line-clamp-3 xl:line-clamp-4 xl:text-heading-24">
         {title}
       </b>

@@ -11,12 +11,7 @@ import {
   type DemoProduct,
   type Scene,
 } from "../broadcast/demoTimeline";
-import {
-  SHEET,
-  SHEET_BODY,
-  SHEET_SCROLL,
-  SheetHeader,
-} from "../products/SheetHeader";
+import { DemoPurchaseDialog } from "../broadcast/DemoPurchase";
 import { elapsed, won } from "../ui/format";
 import { PlayIcon, ProductsIcon } from "../ui/icons";
 import { Button, Notice } from "../ui/parts";
@@ -253,57 +248,7 @@ const DemoBuyBar = memo(function DemoBuyBar({
           </>
         )}
       </div>
-      <dialog
-        ref={dialog}
-        data-palette={demoPalette(selected)}
-        aria-labelledby="demo-purchase-title"
-        aria-describedby="demo-guide"
-        onClick={({ currentTarget, target }) => {
-          if (target === currentTarget) close();
-        }}
-        className={`${SHEET} md:max-w-120`}
-      >
-        <div className={SHEET_BODY}>
-          <SheetHeader
-            id="demo-purchase-title"
-            title="모의 구매"
-            onClose={close}
-          />
-          <div className={SHEET_SCROLL}>
-            {selected && (
-              <div className="flex items-center gap-4 md:gap-6">
-                <img
-                  src={selected.image}
-                  alt=""
-                  className="w-20 shrink-0 rounded-xl md:w-28"
-                />
-                <div>
-                  <p className="text-body-14 font-bold photo-label">
-                    원주허브이야기
-                  </p>
-                  <p className="mt-1 text-title-16 font-bold break-keep md:text-heading-20">
-                    {selected.name}
-                  </p>
-                  <b className="mt-2 block text-heading-24 font-extrabold tabular-nums md:text-heading-28">
-                    {won(selected.price)}
-                  </b>
-                </div>
-              </div>
-            )}
-            <p
-              id="demo-guide"
-              className="photo-facts mt-4 rounded-xl px-4 py-3 text-body-14 font-semibold break-keep"
-            >
-              체험용 가격이에요. 실제 주문이나 결제는 진행되지 않아요.
-            </p>
-          </div>
-          <div className="px-4 pt-1 md:px-6">
-            <Button className="min-h-12 w-full md:min-h-14" onClick={close}>
-              모의 구매 확인 닫기
-            </Button>
-          </div>
-        </div>
-      </dialog>
+      <DemoPurchaseDialog ref={dialog} selected={selected} close={close} />
     </>
   );
 });

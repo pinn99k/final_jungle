@@ -14,7 +14,7 @@ import { CategoryRow } from "../products/CategoryRow";
 import { ProductCard } from "../products/ProductCard";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
-import { MoreButton } from "../ui/MoreButton";
+import { NextProducts } from "../ui/NextProducts";
 import { CARD_GRID, LinkButton, Notice } from "../ui/parts";
 import { ToTop } from "../ui/ToTop";
 
@@ -84,7 +84,7 @@ export function SearchResults({ sentence }: { sentence: string }) {
           </ul>
         </section>
       ))}
-      <MoreButton {...search} />
+      <NextProducts {...search} />
       <ToTop />
     </>
   );
@@ -97,7 +97,7 @@ function groups(pages: SearchResult[], isOnAir: (id: number) => boolean) {
   const products = pages
     .flatMap((page) => page.products)
     .filter(({ id }) => !seen.has(id) && seen.add(id));
-  // 이어서 본 것까지 올리면 '상품 더 보기'를 누른 자리에서 보이지 않는 위쪽에 끼어든다.
+  // 이어서 읽은 것까지 올리면 이미 지나온 상품 사이에 끼어든다.
   const onTop = pages[0].products.filter(
     (product) =>
       product.similar && !product.opposite && isLive(product, isOnAir),

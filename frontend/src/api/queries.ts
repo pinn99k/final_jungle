@@ -186,7 +186,9 @@ export const searchQuery = (sentence: string) =>
       foundAt: Date.now(),
     }),
     initialPageParam: null as string | null,
-    getNextPageParam: ({ next }) => next,
+    // 이미 사용한 위치가 다시 오면 자동으로 같은 묶음을 계속 요청하지 않는다.
+    getNextPageParam: ({ next }, _pages, _cursor, seen) =>
+      seen.includes(next) ? null : next,
     // 방송을 보고 돌아왔을 때 보던 결과가 바뀌지 않게 한다. 끝난 방송은 화면이 따로 내린다.
     staleTime: 60_000,
   });
@@ -201,7 +203,8 @@ export const productsQuery = (
     queryKey: [...PRODUCTS_KEY, filter],
     queryFn: ({ pageParam }) => fetchProducts(filter, pageParam),
     initialPageParam: null as number | null,
-    getNextPageParam: ({ nextBefore }) => nextBefore,
+    getNextPageParam: ({ nextBefore }, _pages, _cursor, seen) =>
+      seen.includes(nextBefore) ? null : nextBefore,
     // 상세를 보고 돌아왔을 때 펼쳐 둔 묶음을 모두 다시 읽지 않게 한다.
     staleTime: 60_000,
   });
