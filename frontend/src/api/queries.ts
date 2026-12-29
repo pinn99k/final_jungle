@@ -13,6 +13,7 @@ import {
   fetchLiveBroadcasts,
   fetchLiveMetrics,
   fetchMyBroadcasts,
+  fetchSpeechListening,
   fetchSpeechWarnings,
 } from "./broadcasts";
 import type { ApiError } from "./client";
@@ -130,6 +131,12 @@ export const warningRecordsQuery = queryOptions({
   queryKey: ["warningRecords"],
   queryFn: fetchWarningRecords,
 });
+
+export const speechListeningQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["speechListening", id],
+    queryFn: () => fetchSpeechListening(id),
+  });
 
 export const speechWarningsQuery = (id: number) =>
   queryOptions({

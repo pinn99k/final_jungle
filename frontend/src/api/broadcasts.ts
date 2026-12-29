@@ -143,6 +143,10 @@ export const openIngest = (id: number) =>
 export const openSpeech = (id: number) =>
   post<{ ticket: string } | null>(`/broadcasts/${id}/speech-ticket`);
 
+/** 어느 창에서든 이 방송의 말을 듣고 있는가. */
+export const fetchSpeechListening = (id: number) =>
+  get<{ listening: boolean }>(`/broadcasts/${id}/speech-listening`);
+
 export const fetchSpeechWarnings = (id: number) =>
   get<SpeechWarnings>(`/broadcasts/${id}/speech-warnings`);
 

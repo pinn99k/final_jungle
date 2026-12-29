@@ -32,6 +32,7 @@ class FakeBackend(http.server.ThreadingHTTPServer):
         self.ticket = TICKET
         self.busy = 0
         self.checks = 0
+        self.listening: list[bool] = []
         self.tries: list[dict] = []
         self.lines: list[dict] = []
         threading.Thread(target=self.serve_forever, args=(0.01,), daemon=True).start()
@@ -49,6 +50,7 @@ class FakeBackend(http.server.ThreadingHTTPServer):
                 status = 409
             if self.path == "/internal/speech/check":
                 here.checks += 1
+                here.listening.append(body["listening"])
             else:
                 here.tries.append(body)
                 if here.busy:
@@ -208,6 +210,29 @@ class SpeechTest(unittest.IsolatedAsyncioTestCase):
             async with self.dial() as socket:
                 self.assertEqual(await self.close_code(socket), speech.WRONG)
         self.assertEqual((CountedStream.opened, self.backend.tries), (0, []))
+
+    async def test_tells_backend_only_while_listening(self) -> None:
+        """T-225-10 받아쓰기를 연 뒤에만 듣고 있다고 알리고, 화면이 떠나면 더 알리지 않는다."""
+        with patch.object(speech, "CHECK_EVERY_S", 0.05):
+            async with self.talking():
+                await self.until(lambda: len(self.backend.listening) >= 4)
+            await self.until(lambda: not speech.listening)
+            told = list(self.backend.listening)
+            await asyncio.sleep(0.2)
+        self.assertEqual(self.backend.listening, told)
+        self.assertEqual(told, [False] + [True] * (len(told) - 1))
+
+    async def test_does_not_tell_listening_when_stream_fails(self) -> None:
+        """T-225-10 받아쓰기를 열지 못했으면 듣고 있다고 알리지 않는다."""
+
+        async def broken() -> MockStream:
+            raise ConnectionError
+
+        with patch.dict(speech.OPEN, {"mock": broken}):
+            async with self.dial() as socket:
+                await socket.send(json.dumps({"ticket": TICKET}))
+                self.assertEqual(await self.close_code(socket), speech.LOST)
+        self.assertEqual(self.backend.listening, [False])
 
     async def test_stops_when_broadcast_ends(self) -> None:
         """T-183 방송이 끝난 것을 알면 소리가 계속 와도 받아쓰기를 닫는다."""

@@ -51,7 +51,7 @@
 | `POST /api/orders` | 백엔드 | 5장 | 방송 화면의 구매 창 |
 | `GET /api/orders`, `GET /api/orders/{id}` | 백엔드 | 5장 | 아직 없음. 내 주문 화면이 쓴다 |
 | `POST /embeddings` | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
-| `POST /api/broadcasts/{id}/speech-ticket` | 백엔드 | 4장 | 방송 진행 화면 |
+| `POST /api/broadcasts/{id}/speech-ticket`, `GET /api/broadcasts/{id}/speech-listening` | 백엔드 | 4장 | 방송 진행 화면 |
 | `/stt-ws` | AI 엔진 | 7장 | 방송 진행 화면 |
 | `POST /internal/speech/check`, `POST /internal/speech/lines` | 백엔드 | 7장 | AI 엔진만 부른다. 로드밸런서에 길이 없다 |
 | `/ws` | 백엔드 | 6장 | 방송 화면, 방송 진행 화면 |
@@ -258,6 +258,12 @@
 - 성공: 200 `{"ticket": "..."}`. 부를 때마다 새 표를 주고, 앞의 표는 쓸 수 없게 된다. 말을 듣지 않는 서버(`SPEECH_ENABLED=false`)이면 `null`이다. 화면은 방송의 `speechToText`가 `false`이면 부르지 않고, 아무 말도 하지 않는다
 - 표를 7장의 `/stt-ws`에 낸다. 표를 아는 사람은 누구나 이 방송인 척 말할 수 있다. 주소, 화면, 로그, DB에 남기지 않는다
 - 실패: 401, 403 쇼호스트도 기업도 아닐 때, 404 진행하지 않는 방송, 409 `INVALID_STATE` 방송 중이 아닐 때
+
+### GET /api/broadcasts/{id}/speech-listening : 어느 창에서든 말을 듣고 있는지 (R-502) · 됨
+- 누가: 그 방송의 진행자. 소리가 꺼졌는데 이 창은 듣지 않고 있을 때 3초마다 묻는다
+- 성공: 200 `{"listening": true}`. AI 엔진이 10초 안에 듣고 있다고 알렸으면 `true`다. 듣던 창이 닫히면 늦어도 10초 뒤, 새 표를 받으면 바로 `false`가 된다
+- `false`이거나 답이 없는 채로 30초가 지나면 화면이 `lost`로 소리를 켠다
+- 실패: 401, 403 쇼호스트나 기업이 아닐 때, 404 남의 방송이거나 없는 방송
 
 ### POST /api/broadcasts/{id}/current-product : 소개하는 상품 바꾸기 (R-304, R-004) · 됨
 - 누가: 이 방송을 진행하는 쇼호스트나 기업
@@ -694,7 +700,7 @@ AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔
 
 ### POST /internal/speech/check : 표가 맞는지 묻기 (R-706) · 됨
 - 누가: AI 엔진만. 백엔드의 주소지만 `/api` 아래가 아니라서 로드밸런서가 보내 주지 않는다
-- 보내는 것: `{"ticket": "..."}`. 받아쓰기를 열기 전에 한 번, 그 뒤로는 30초마다 묻는다
+- 보내는 것: `{"ticket": "...", "listening": false}`. 받아쓰기를 열기 전에 한 번 묻는다. 열고 나면 `listening`을 `true`로 바로 한 번, 그 뒤로 5초마다 보낸다. 백엔드는 이것으로 듣는 창이 있는지 안다
 - 성공: 200 `{"broadcastId": 1}`
 - 실패: 401 `UNAUTHORIZED` 표가 맞지 않거나 옛것일 때, 409 `INVALID_STATE` 방송이 끝났을 때. 둘 다 받아쓰기를 닫는다
 

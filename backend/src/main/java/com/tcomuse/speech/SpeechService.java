@@ -31,6 +31,9 @@ class SpeechService {
     // AI 엔진은 길어도 20초 안에 다시 보내기를 그만둔다.
     private static final Duration LINE_LIFE = Duration.ofMinutes(10);
 
+    // AI 엔진은 듣는 동안 5초마다 알린다. 듣던 창이 닫히면 이만큼 뒤에 안다.
+    private static final Duration LISTENING_LIFE = Duration.ofSeconds(10);
+
     /** AI 엔진에 소리를 보낼 때 내는 표. */
     record Ticket(String ticket) {
 
@@ -75,6 +78,8 @@ class SpeechService {
                 .findByIdAndHostId(broadcastId, hostId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."))
                 .requireLive();
+        // 앞의 표를 못 쓰게 되므로, 새 표로 듣기 시작할 때까지는 아무도 듣지 않는다.
+        redis.delete(listeningKey(broadcastId));
         if (!enabled) {
             return Optional.empty();
         }
@@ -92,6 +97,21 @@ class SpeechService {
         }
         broadcasts.findById(broadcastId).orElseThrow(SpeechService::refused).requireLive();
         return broadcastId;
+    }
+
+    /** 이 표로 지금 듣고 있다. 표가 옛것이면 거절하므로 앞의 창은 듣는 것으로 치지 않는다. */
+    long stillListening(String ticket) {
+        long broadcastId = check(ticket);
+        redis.opsForValue().set(listeningKey(broadcastId), "", LISTENING_LIFE);
+        return broadcastId;
+    }
+
+    /** 어느 창에서든 이 방송의 말을 듣고 있는가. 듣지 않는 창은 이것으로만 안다. */
+    boolean isListening(long broadcastId, long hostId) {
+        broadcasts
+                .findByIdAndHostId(broadcastId, hostId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."));
+        return Boolean.TRUE.equals(redis.hasKey(listeningKey(broadcastId)));
     }
 
     /** 답을 못 받은 줄은 AI 엔진이 다시 보낸다. 받았다고 먼저 표시하면 소리를 끄다 실패한 말을 버리게 되므로 마지막에 표시한다. */
@@ -137,6 +157,10 @@ class SpeechService {
 
     private static BusinessException refused() {
         return new BusinessException(ErrorCode.UNAUTHORIZED, "표가 맞지 않습니다.");
+    }
+
+    private static String listeningKey(long broadcastId) {
+        return "speech:listening:" + broadcastId;
     }
 
     private static String ticketKey(long broadcastId) {

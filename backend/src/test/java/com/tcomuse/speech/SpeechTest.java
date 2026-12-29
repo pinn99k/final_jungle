@@ -24,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestPropertySource;
 
@@ -39,6 +40,7 @@ class SpeechTest {
     @LocalServerPort private int port;
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
+    @Autowired private StringRedisTemplate redis;
 
     private Broadcast live;
     private Browser host;
@@ -96,6 +98,30 @@ class SpeechTest {
         assertThat(check(ticket)).isEqualTo(409);
         assertThat(say(ticket, UUID.randomUUID(), "끝난 뒤에 보낸 말")).isEqualTo(409);
         assertThat(received(output)).isZero();
+    }
+
+    @Test
+    @DisplayName("T-225-10 듣는 창이 있는지는 마지막 표로 듣고 있다고 알린 동안만 참이고, 진행자만 본다")
+    void knowsWhetherAnyoneListens() throws Exception {
+        String path = "/api/broadcasts/" + live.getId() + "/speech-listening";
+        assertThat(Browser.visit(port).get(path).status()).isEqualTo(401);
+        assertThat(Browser.as(port, fixtures.member(Role.BUYER)).get(path).status()).isEqualTo(403);
+        assertThat(Browser.as(port, fixtures.member(Role.SHOWHOST)).get(path).status())
+                .isEqualTo(404);
+
+        String old = ticket();
+        assertThat(check(old)).isEqualTo(200);
+        assertThat(listening(path)).as("표만 확인했다").isFalse();
+        String ticket = ticket();
+        assertThat(stillListening(old)).as("다른 창이 새 표를 받았다").isEqualTo(401);
+        assertThat(listening(path)).isFalse();
+
+        assertThat(stillListening(ticket)).isEqualTo(200);
+        assertThat(listening(path)).isTrue();
+        // 창이 닫히면 더 알리지 않으므로 저절로 거짓이 된다.
+        assertThat(redis.getExpire("speech:listening:" + live.getId())).isBetween(1L, 10L);
+        ticket();
+        assertThat(listening(path)).as("새 표를 받고 아직 듣지 않는다").isFalse();
     }
 
     @Test
@@ -208,6 +234,14 @@ class SpeechTest {
         return post("check", Map.of("ticket", ticket));
     }
 
+    private int stillListening(String ticket) throws Exception {
+        return post("check", Map.of("ticket", ticket, "listening", true));
+    }
+
+    private boolean listening(String path) {
+        return host.get(path).data().path("listening").asBoolean();
+    }
+
     private int say(String ticket, UUID lineId, String text) throws Exception {
         return post(
                 "lines",
@@ -223,7 +257,7 @@ class SpeechTest {
     }
 
     /** AI 엔진은 브라우저가 아니라서 쿠키도 CSRF 토큰도 보내지 않는다. */
-    private int post(String path, Map<String, String> body) throws Exception {
+    private int post(String path, Map<String, ?> body) throws Exception {
         HttpRequest request =
                 HttpRequest.newBuilder(
                                 URI.create("http://localhost:" + port + "/internal/speech/" + path))

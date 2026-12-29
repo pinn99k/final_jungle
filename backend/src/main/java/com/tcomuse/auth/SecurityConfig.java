@@ -62,6 +62,7 @@ public class SecurityConfig {
                                 "/api/broadcasts/mine",
                                 "/api/broadcasts/comparison",
                                 "/api/broadcasts/{id}/live-metrics",
+                                "/api/broadcasts/{id}/speech-listening",
                                 "/api/broadcasts/{id}/speech-warnings")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
                         .requestMatchers(HttpMethod.GET, "/api/broadcasts/{id}/report")

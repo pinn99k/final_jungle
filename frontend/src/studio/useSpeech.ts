@@ -29,14 +29,17 @@ type Trouble = { why: string; resume?: () => void };
  *
  * serverListens는 말을 듣는 서버인가이고, 아직 모르면 undefined다. 듣지 않는 서버이면 아무 일도 하지 않고 아무 말도 하지
  * 않는다. 모를 때는 보내 보되, 듣는 서버인 것을 알기 전에는 실패해도 알리지 않는다.
+ *
+ * 두 번째 값은 지금 이 창이 듣고 있는가다.
  */
 export function useSpeech(
   id: number,
   stream: MediaStream | null,
   wanted: boolean,
   serverListens: boolean | undefined,
-): Trouble | undefined {
+): [Trouble | undefined, boolean] {
   const [trouble, setTrouble] = useState<Trouble>();
+  const [hears, setHears] = useState(false);
   const [gotTicket, setGotTicket] = useState(false);
   const run = wanted && serverListens !== false;
 
@@ -52,6 +55,7 @@ export function useSpeech(
       let socket: WebSocket | undefined;
       stop = () => {
         over = true;
+        setHears(false);
         clearTimeout(timer);
         socket?.close();
         if (context?.state !== "closed") void context?.close();
@@ -96,6 +100,7 @@ export function useSpeech(
           // 들을 준비가 됐다는 답이다. 다른 메시지는 오지 않는다.
           clearTimeout(timer);
           setTrouble(undefined);
+          setHears(true);
           pieces.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
             if (over) return;
             if (mine.bufferedAmount > STUCK_BYTES) return fail();
@@ -138,5 +143,5 @@ export function useSpeech(
     };
   }, [id, stream, run]);
 
-  return serverListens || gotTicket ? trouble : undefined;
+  return [serverListens || gotTicket ? trouble : undefined, hears];
 }

@@ -14,9 +14,18 @@ const DONE: Record<ReleasedBy, string> = {
 export function SpeechWarningBox({
   open,
   unsure,
+  unread,
   done,
   release,
 }: ReturnType<typeof useSpeechWarnings>) {
+  if (open.length === 0 && unread) {
+    return (
+      <p role="status" className="font-bold text-danger">
+        소리를 내보내도 되는지 확인하지 못해 잠시 껐어요. 이어지지 않으면 30초
+        뒤에 소리를 켜요.
+      </p>
+    );
+  }
   if (open.length === 0) {
     return done ? (
       <p role="status" className="font-bold">

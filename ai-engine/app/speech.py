@@ -25,7 +25,8 @@ OPEN = {"mock": MockStream.open, "aws": TranscribeStream.open}
 
 HELLO_S = 5.0
 PIECE = BYTES_PER_S // 10  # 화면은 0.1초씩 보낸다
-CHECK_EVERY_S = 30.0
+# 백엔드는 이 물음이 10초 동안 없으면 아무도 듣지 않는 것으로 본다.
+CHECK_EVERY_S = 5.0
 TAIL_S = 5.0
 RETRY_AFTER_S = (0.5, 1.0, 2.0)
 BACKEND_TIMEOUT_S = 3.0
@@ -43,9 +44,10 @@ class Refused(Exception):
 class Backend:
     """백엔드의 내부 주소를 부른다. 글자와 표는 로그에 남기지 않는다."""
 
-    async def check(self, ticket: str) -> int:
-        """이 표로 말하는 방송의 번호."""
-        return (await self._post("check", {"ticket": ticket}))["broadcastId"]
+    async def check(self, ticket: str, listening: bool = False) -> int:
+        """이 표로 말하는 방송의 번호. listening은 받아쓰기를 열어 지금 듣고 있는가."""
+        body = {"ticket": ticket, "listening": listening}
+        return (await self._post("check", body))["broadcastId"]
 
     async def send(self, ticket: str, spoken_at: dt.datetime, text: str) -> None:
         line = {
@@ -57,7 +59,7 @@ class Backend:
         }
         await self._post("lines", line)
 
-    async def _post(self, path: str, body: dict[str, str]) -> Any:
+    async def _post(self, path: str, body: dict[str, str | bool]) -> Any:
         for wait in (*RETRY_AFTER_S, None):
             try:
                 return await asyncio.to_thread(self._post_once, path, body)
@@ -73,7 +75,7 @@ class Backend:
                 raise ConnectionError("백엔드에 닿지 않는다")
             await asyncio.sleep(wait)
 
-    def _post_once(self, path: str, body: dict[str, str]) -> Any:
+    def _post_once(self, path: str, body: dict[str, str | bool]) -> Any:
         request = urllib.request.Request(
             f"{os.environ.get('BACKEND_URL', '')}/internal/speech/{path}",
             json.dumps(body).encode(),
@@ -214,8 +216,8 @@ class Listening:
 
     async def _check(self) -> int:
         while True:
+            await backend.check(self._ticket, listening=True)
             await asyncio.sleep(CHECK_EVERY_S)
-            await backend.check(self._ticket)
 
     async def _wait_replaced(self) -> int:
         await self.replaced.wait()

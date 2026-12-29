@@ -250,18 +250,13 @@ function OnAir({
   const endsAtMs = endsAt === null ? null : Date.parse(endsAt);
   const endsSoon = usePast(endsAtMs && endsAtMs - WARN_MS);
   const serverLate = usePast(endsAtMs && endsAtMs + SERVER_LATE_MS);
-  const notListening = useSpeech(
+  const [notListening, hears] = useSpeech(
     id,
     camera.state === "on" ? camera.stream : null,
     live && !serverLate,
     speechToText,
   );
-  // 다른 창이 듣고 있으면 그 창이 바로잡는 말을 듣는다.
-  const warnings = useSpeechWarnings(
-    id,
-    connection,
-    notListening !== undefined && !notListening.resume,
-  );
+  const warnings = useSpeechWarnings(id, connection, hears);
   const [sending, unblockSound] = useSender(
     id,
     camera.state === "on" ? camera.stream : null,
