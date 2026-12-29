@@ -23,6 +23,8 @@ export type Frame = {
   gesture: Gesture;
   /** 이 한마디가 시작한 뒤로 흐른 초 */
   since: number;
+  /** 손님의 글을 알아챈 뒤로 흐른 초. 없으면 -1 */
+  noticed: number;
 };
 
 export type Puppet = { draw: (frame: Frame) => void; close: () => void };
@@ -239,6 +241,7 @@ export async function createPuppet(
     emotion,
     gesture,
     since,
+    noticed,
   }: Frame) {
     dt = min(dt, 0.1);
     t += dt;
@@ -256,11 +259,15 @@ export async function createPuppet(
         t + (away ? 0.5 + Math.random() * 0.7 : 1.4 + Math.random() * 2.2);
     }
     const thinking = gesture === "think" && since < 2.2;
-    const eyes = thinking
-      ? [0.6, -0.75]
-      : hand === "point" && since < 1.3
-        ? [0.85, 0.25]
-        : look;
+    // 손님의 글이 오면 하던 말을 이어 가면서 채팅 쪽을 힐끗 보고 고개를 끄덕인다.
+    const glancing = noticed >= 0 && noticed < 0.8;
+    const eyes = glancing
+      ? [0.95, 0.3]
+      : thinking
+        ? [0.6, -0.75]
+        : hand === "point" && since < 1.3
+          ? [0.85, 0.25]
+          : look;
 
     // 눈 깜빡임. 가끔 두 번 잇달아.
     let shut = 0;
@@ -278,12 +285,14 @@ export async function createPuppet(
     const nod =
       gesture === "nod" && since < 1.3
         ? sin(since * 9.6) * 0.13 * (1 - since / 1.3)
-        : 0;
+        : noticed >= 0.35 && noticed < 1.25
+          ? sin((noticed - 0.35) * 7) * 0.16
+          : 0;
     bow.to(gesture === "bow" && since < 1.5 ? 1 : 0, dt);
     yaw.to(
       sin(t * 0.55) * 0.05 +
         sin(t * 1.27 + 1) * (0.03 + energy * 0.09) +
-        eyes[0] * 0.07 +
+        eyes[0] * (glancing ? 0.13 : 0.07) +
         point,
       dt,
     );
@@ -308,7 +317,7 @@ export async function createPuppet(
     hairB.to(hairA.at * 1.15 + sin(t * 1.1 + 1) * 3, dt);
 
     smile.to(m.smile, dt);
-    brow.to(m.brow + energy * 7, dt);
+    brow.to(m.brow + energy * 7 + (glancing ? 9 : 0), dt);
     tilt.to(m.tilt, dt);
     gazeX.to(eyes[0], dt);
     gazeY.to(eyes[1], dt);

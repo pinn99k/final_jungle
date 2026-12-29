@@ -11,9 +11,18 @@ type Speech = { lips: Lips; line: HostLine };
  * AI 진행자. 부모 칸을 가득 채운다. 소리는 AiHostStage가 틀고, 여기서는 움직이기만 한다.
  * 한마디가 바뀌면 하던 말을 끊고 새로 말하고, null이면 숨 쉬며 기다린다.
  */
-export function AiHost({ line }: { line: HostLine | null; muted: boolean }) {
+export function AiHost({
+  line,
+  noticedAt = null,
+}: {
+  line: HostLine | null;
+  muted: boolean;
+  /** 손님의 글을 알아챈 때(ms). 바뀌면 하던 말을 이어 가며 채팅 쪽을 힐끗 본다. */
+  noticedAt?: number | null;
+}) {
   const place = useRef<HTMLDivElement>(null);
   const speech = useRef<Speech | null>(null);
+  const noticed = useRef(noticedAt);
   const [plain, setPlain] = useState(false);
 
   // 그리기. 브라우저가 화면을 새로 그릴 때마다 지금 모습을 계산한다.
@@ -50,6 +59,7 @@ export function AiHost({ line }: { line: HostLine | null; muted: boolean }) {
         ...(speaking ? lipsAt(said.lips, since) : { level: 0, wide: 0 }),
         emotion: said?.line.emotion ?? "relaxed",
         gesture: speaking ? said.line.gesture : "idle",
+        noticed: noticed.current ? (Date.now() - noticed.current) / 1000 : -1,
       });
     };
     createPuppet(el)
@@ -68,6 +78,10 @@ export function AiHost({ line }: { line: HostLine | null; muted: boolean }) {
       el.remove();
     };
   }, []);
+
+  useEffect(() => {
+    noticed.current = noticedAt;
+  }, [noticedAt]);
 
   // 새 한마디를 받으면 입을 언제 얼마나 벌릴지 정한다.
   const id = line?.id;
