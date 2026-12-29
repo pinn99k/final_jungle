@@ -179,6 +179,7 @@ test("답이 늦으면 얌전한 물음만 소리 내어 읽는다", () => {
   assert.equal(aloud(2, "씨 발 이거 왜 비싸요?"), null);
   assert.equal(aloud(3, "010-1234-0000 연락 돼요?"), null);
   assert.equal(aloud(4, "오늘 회사에서 잘렸어요?", "잡담"), null);
+  assert.equal(aloud(5, "엄마 덩치 있는데 L이면 돼요?"), null);
 });
 
 test("받는 말에서 부른 이름은 답에서 조사까지 지운다", () => {

@@ -1194,7 +1194,7 @@ export class Show {
     });
     return true;
   }
-  /** 답이 오래 걸릴 때 소리 내어 읽어 줄 손님 글. 짧고 얌전한 물음만 읽는다. 아니면 null. */
+  /** 답이 오래 걸릴 때 소리 내어 읽어 줄 손님 글. 짧고 얌전한 물음만 읽는다. 몸을 적은 글은 크게 읽으면 민망하니 읽지 않는다. 아니면 null. */
   quote(t) {
     const c = this.s.chats.find(
         (x) => x.id === (t.fresh?.length ? t.fresh : t.chats).at(-1),
@@ -1204,6 +1204,7 @@ export class Show {
       ASK.test(c.text) &&
       /^[가-힣A-Z0-9 ,]{4,26}$/.test(x) &&
       /[가-힣]/.test(x) &&
+      !/덩치|뚱|통통|살 ?(쪘|찐|찌)|몸무게|키로|\d ?kg/.test(x) &&
       c.state !== "가림" &&
       !BAD.test(c.text.replace(/\s/g, "")) &&
       !CONTACT.test(c.text)
