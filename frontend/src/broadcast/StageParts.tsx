@@ -38,13 +38,13 @@ export function StageScreen({
   children?: ReactNode;
 }) {
   return (
-    <span className="stage-screen big-screen relative flex flex-col overflow-hidden bg-brand-600">
+    <span className="stage-screen big-screen relative flex flex-col overflow-hidden bg-brand-500">
       <span className="stage-media salgu-preview relative block min-h-0 flex-1 overflow-hidden">
         {children}
       </span>
       {badge}
       {title && (
-        <span className="stage-caption bg-brand-600 px-4 py-3 text-white md:px-7 md:py-6">
+        <span className="stage-caption bg-brand-500 px-4 py-3 md:px-7 md:py-6">
           <b
             title={title}
             className="line-clamp-3 text-heading-24 font-black text-balance break-keep wrap-anywhere min-[480px]:max-sm:text-heading-20 md:text-heading-28 xl:text-display-40"
@@ -52,7 +52,7 @@ export function StageScreen({
             {title}
           </b>
           {byline && (
-            <span className="mt-1 flex items-center gap-1.5 text-body-14 font-semibold text-white/85 md:mt-2 md:text-title-16">
+            <span className="mt-1 flex items-center gap-1.5 text-body-14 font-semibold md:mt-2 md:text-title-16">
               <UserIcon className="size-4 shrink-0" />
               <span className="truncate">{byline}</span>
             </span>
@@ -102,7 +102,7 @@ export function StageProduct({
 /** 카드 전체가 링크다. 누를 수 있다는 것을 알리는 모양일 뿐이다. */
 export function EnterMark() {
   return (
-    <span className="flex min-h-12 items-center gap-2 rounded-xl bg-action px-4 text-body-15 font-bold whitespace-nowrap text-white group-hover:bg-action-strong motion-safe:transition-colors md:px-8">
+    <span className="flex min-h-12 items-center gap-2 rounded-xl bg-action px-4 text-body-15 font-bold whitespace-nowrap group-hover:bg-action-strong motion-safe:transition-colors md:px-8">
       <PlayIcon className="size-4" /> 방송 들어가기
     </span>
   );

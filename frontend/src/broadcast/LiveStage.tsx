@@ -161,16 +161,16 @@ function EndedCard({ broadcast }: { broadcast: LiveBroadcast }) {
   return (
     <div className={STAGE_CARD}>
       <StageScreen title={title} byline={hostNickname}>
-        <span className="stage-side bg-brand-600!">
+        <span className="stage-side">
           {product && (
             <BroadcastThumbnail
               image={product.imageUrl}
-              className="size-full opacity-40 grayscale"
+              className="size-full opacity-25 grayscale"
             />
           )}
           <p
             role="status"
-            className="absolute inset-x-4 top-1/3 text-center text-heading-24 font-extrabold text-white md:text-heading-28"
+            className="absolute inset-x-4 top-1/3 text-center text-heading-24 font-extrabold md:text-heading-28"
           >
             방송이 끝났어요
           </p>

@@ -20,7 +20,7 @@ export function LabsPage() {
       </h1>
       <section
         aria-labelledby="timeline-lab"
-        className="relative isolate grid overflow-hidden rounded-2xl bg-brand-600 text-white md:grid-cols-2 md:items-center"
+        className="relative isolate grid overflow-hidden rounded-2xl bg-brand-500 md:grid-cols-2 md:items-center"
       >
         <div
           className="lab-photos relative mx-auto w-full max-w-128"
@@ -51,7 +51,7 @@ export function LabsPage() {
           >
             AI 타임라인
           </h2>
-          <p className="mt-2 text-caption-13 font-bold text-white/85 tabular-nums lg:text-body-15">
+          <p className="mt-2 text-caption-13 font-bold tabular-nums lg:text-body-15">
             녹화 방송 {elapsed(demoDuration * 1000)} · 상품{" "}
             {demoProducts.length}개 · 장면 {scenes.length}개
           </p>

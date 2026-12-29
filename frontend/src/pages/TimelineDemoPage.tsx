@@ -68,7 +68,7 @@ export function TimelineDemoPage() {
             </div>
             <div className="replay-title">
               <h1 className="font-black break-keep">{cover.name}</h1>
-              <p className="mt-2 font-bold text-white/85">원주허브이야기</p>
+              <p className="mt-2 font-bold">원주허브이야기</p>
             </div>
             <img
               src={presenter}

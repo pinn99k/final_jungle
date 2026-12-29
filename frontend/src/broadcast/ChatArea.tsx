@@ -50,13 +50,7 @@ const MAX_LENGTH = 200;
 const NEAR_BOTTOM_PX = 48;
 
 // 같은 이름에는 언제나 같은 바탕을 쓴다. 이름과 글은 흰 배경에 둔다.
-const INITIALS = [
-  "bg-brand-600",
-  "bg-clay",
-  "bg-moss",
-  "bg-plum",
-  "bg-gray-500",
-];
+const INITIALS = ["bg-leaf", "bg-clay", "bg-moss", "bg-plum", "bg-gray-500"];
 
 /** 채팅 자리. 목록과 보내는 일은 useChat이 맡는다. */
 export const ChatArea: FC<Props> = ({

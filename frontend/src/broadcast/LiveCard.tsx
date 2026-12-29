@@ -22,7 +22,7 @@ export function LiveCard({ broadcast }: { broadcast: LiveBroadcast }) {
         <span className="absolute top-2 left-2">
           <Badges onAir />
         </span>
-        <span className="absolute right-2 bottom-2 grid size-6 place-items-center rounded-full bg-white/95 text-brand-600 group-hover:bg-brand-600 group-hover:text-white motion-safe:transition-colors">
+        <span className="absolute right-2 bottom-2 grid size-6 place-items-center rounded-full bg-white/95 text-brand-600 group-hover:bg-brand-500 group-hover:text-gray-900 motion-safe:transition-colors">
           <PlayIcon className="size-4" />
         </span>
       </span>

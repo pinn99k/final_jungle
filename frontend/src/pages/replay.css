@@ -1,7 +1,7 @@
 /* 세로 녹화본은 위아래를 자르지 않고 방송 제목 옆에 둔다. */
 .replay-stage {
   container-type: size;
-  color: var(--color-white);
+  color: var(--color-gray-900);
   background: var(--bloom);
 }
 .replay-error {
@@ -52,18 +52,18 @@
   border: 0;
   border-radius: 4px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--color-white) 30%, transparent);
-  accent-color: var(--color-white);
+  background: color-mix(in srgb, var(--color-gray-900) 20%, transparent);
+  accent-color: var(--color-gray-900);
 }
 .replay-counter progress::-webkit-progress-bar {
   background: transparent;
 }
 .replay-counter progress::-webkit-progress-value {
-  background: var(--color-white);
+  background: var(--color-gray-900);
   border-radius: 4px;
 }
 .replay-counter progress::-moz-progress-bar {
-  background: var(--color-white);
+  background: var(--color-gray-900);
   border-radius: 4px;
 }
 .replay-host {

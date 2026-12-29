@@ -1,21 +1,24 @@
-/* 방송과 상품 창의 보조 색. 기본은 보라이고, 녹화본에 실린 세 상품만 자기 색을 쓴다. */
+/* 방송과 상품 창의 보조 색. 기본은 살구색이고, 녹화본에 실린 세 상품만 자기 색을 쓴다.
+   label은 흰 바탕의 글자, bloom은 먹색 글자를 올리는 판이다. */
 :root {
   --paper: var(--color-brand-50);
   --label: var(--color-brand-600);
-  --bloom: var(--color-brand-900);
+  --bloom: var(--color-brand-500);
 }
 [data-palette="clay"] {
   --label: var(--color-clay);
+  --bloom: var(--color-clay-soft);
 }
 [data-palette="moss"] {
   --label: var(--color-moss);
+  --bloom: var(--color-moss-soft);
 }
 [data-palette="plum"] {
   --label: var(--color-plum);
+  --bloom: var(--color-plum-soft);
 }
 [data-palette] {
-  --bloom: var(--label);
-  --paper: color-mix(in srgb, var(--label) 8%, var(--color-white));
+  --paper: color-mix(in srgb, var(--bloom) 22%, var(--color-white));
 }
 .photo-label {
   color: var(--label);

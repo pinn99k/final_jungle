@@ -17,7 +17,7 @@ type Props = {
 };
 
 const RANKS = [
-  "bg-brand-600 text-white",
+  "bg-brand-500 text-gray-900",
   "bg-brand-400 text-gray-900",
   "bg-brand-100 text-gray-900",
 ];

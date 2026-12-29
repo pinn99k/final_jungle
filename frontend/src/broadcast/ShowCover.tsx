@@ -46,13 +46,13 @@ export function ShowCover({
       ? product.imageUrl
       : undefined;
   return (
-    <div className="show-cover relative isolate flex w-full overflow-hidden bg-brand-600 text-white">
+    <div className="show-cover relative isolate flex w-full overflow-hidden bg-brand-500">
       <div
         className={`flex min-w-0 flex-col items-start justify-between py-[5cqh] pl-[4.5cqw] ${photo ? "flex-1" : "w-[46%]"}`}
       >
         <LiveStamp startedAt={broadcast.startedAt} />
         <div className="min-w-0 w-full pr-3">
-          <p className="cover-shop flex min-w-0 gap-2 font-bold text-white/85">
+          <p className="cover-shop flex min-w-0 gap-2 font-bold">
             <span className="truncate" title={broadcast.companyNickname}>
               {broadcast.companyNickname}
             </span>
@@ -69,7 +69,7 @@ export function ShowCover({
             {broadcast.title}
           </h1>
         </div>
-        <p className="cover-label font-semibold text-white/85">
+        <p className="cover-label font-semibold">
           {photo ? "상품 사진 표시 중" : "영상 없이 진행 중"}
         </p>
       </div>

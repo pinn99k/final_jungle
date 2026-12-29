@@ -111,7 +111,7 @@ function Card({
         <span className="absolute top-3 left-3 rounded-md bg-white px-2 text-caption-12 leading-6 font-bold text-brand-600">
           모의 방송
         </span>
-        <span className="absolute right-3 bottom-3 grid size-11 place-items-center rounded-full bg-action text-white group-hover:bg-action-strong motion-safe:transition-colors">
+        <span className="absolute right-3 bottom-3 grid size-11 place-items-center rounded-full bg-action group-hover:bg-action-strong motion-safe:transition-colors">
           {playing ? <OnAirBars /> : <PlayIcon className="size-5" />}
         </span>
       </span>

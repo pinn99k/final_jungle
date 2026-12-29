@@ -53,7 +53,7 @@ export function DemoLineup({ preview = false }: { preview?: boolean }) {
                 aria-label={`${product.name} ${won(product.price)} 모의 방송 보기`}
                 onPointerEnter={() => setTurn(channel)}
                 onFocus={() => setTurn(channel)}
-                className={`group flex h-full overflow-hidden rounded-xl bg-(--bloom) text-white max-sm:flex-col md:rounded-2xl ${FOCUS}`}
+                className={`group flex h-full overflow-hidden rounded-xl bg-(--bloom) text-gray-900 max-sm:flex-col md:rounded-2xl ${FOCUS}`}
               >
                 <span className="relative block aspect-4/5 shrink-0 overflow-hidden sm:w-[38%]">
                   <img
@@ -86,7 +86,7 @@ export function DemoLineup({ preview = false }: { preview?: boolean }) {
                   </span>
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col justify-center p-3 lg:p-5">
-                  <span className="hidden text-caption-13 font-semibold text-white/85 min-[860px]:block lg:text-body-14">
+                  <span className="hidden text-caption-13 font-semibold min-[860px]:block lg:text-body-14">
                     {headline}
                   </span>
                   <b className="flex items-center justify-between text-body-15 font-extrabold underline-offset-4 group-hover:underline sm:text-title-16 lg:mt-1 lg:text-heading-20">

@@ -151,8 +151,9 @@ function Item({
           </span>
           <span className="min-w-0 flex-1 text-body-14 wrap-anywhere @min-[365px]/rail:text-body-15">
             {isCurrent && (
-              <span className="mb-1 inline-flex items-center gap-1.5 rounded-md bg-brand-600 px-2 py-1 text-caption-12 font-extrabold text-white">
-                <span className="size-1.5 rounded-full bg-white" /> 지금 소개 중
+              <span className="mb-1 inline-flex items-center gap-1.5 rounded-md bg-brand-500 px-2 py-1 text-caption-12 font-extrabold">
+                <span className="size-1.5 rounded-full bg-gray-900" /> 지금 소개
+                중
               </span>
             )}
             <span className="line-clamp-3 font-bold break-keep group-hover:underline underline-offset-4">

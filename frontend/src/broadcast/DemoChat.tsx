@@ -4,7 +4,7 @@ import { FOCUS } from "../ui/parts";
 import type { DemoChannel } from "./demoChannels";
 
 const viewers = [
-  ["여름밤", "bg-brand-600"],
+  ["여름밤", "bg-leaf"],
   ["산책중", "bg-moss"],
   ["모모", "bg-plum"],
   ["보름달", "bg-gray-500"],
@@ -134,7 +134,7 @@ export function DemoChat({
         }}
       >
         {messages.map(({ text, time, viewer }) => {
-          const [name, color] = viewers[viewer] ?? ["나", "bg-brand-600"];
+          const [name, color] = viewers[viewer] ?? ["나", "bg-leaf"];
           return (
             <li
               key={time}

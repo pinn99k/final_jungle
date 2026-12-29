@@ -153,7 +153,7 @@ function Stream({
       <div className="demo-toolbar flex items-start justify-between gap-1 text-white">
         <div className="demo-identity min-w-0">
           <div className="inline-flex h-7 items-center overflow-hidden whitespace-nowrap rounded-md bg-white text-caption-12 font-extrabold">
-            <span className="flex h-full items-center gap-1 bg-brand-600 px-2">
+            <span className="flex h-full items-center gap-1 bg-brand-500 px-2 text-gray-900">
               <OnAirBars moving={playing} />
               모의 방송
             </span>

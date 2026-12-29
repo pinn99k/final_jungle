@@ -101,7 +101,7 @@ export const TimelineChapters = memo(function TimelineChapters({
                           onClick={() => onPick(row)}
                           aria-label={`${product.name} ${topic} ${stamp}부터 재생`}
                           aria-current={active === row ? "time" : undefined}
-                          className={`inline-flex min-h-11 scroll-mt-20 items-center justify-center gap-1 rounded-lg text-body-14 font-bold tabular-nums disabled:opacity-50 ${active === row ? "bg-brand-600 text-white" : "photo-facts photo-label enabled:hover:ring-1 enabled:hover:ring-brand-400"} ${FOCUS}`}
+                          className={`inline-flex min-h-11 scroll-mt-20 items-center justify-center gap-1 rounded-lg text-body-14 font-bold tabular-nums disabled:opacity-50 ${active === row ? "bg-brand-500 text-gray-900" : "photo-facts photo-label enabled:hover:ring-1 enabled:hover:ring-brand-400"} ${FOCUS}`}
                         >
                           <PlayIcon className="size-4" />
                           {stamp}
