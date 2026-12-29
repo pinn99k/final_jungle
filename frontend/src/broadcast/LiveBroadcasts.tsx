@@ -33,10 +33,18 @@ export function LiveBroadcasts() {
           <LiveStage broadcasts={broadcasts} outdated={error !== null} />
         ) : (
           <div
-            className={`${LIVE_HEIGHT} flex items-center justify-center rounded-xl bg-white`}
+            className={`${LIVE_HEIGHT} flex items-center justify-center rounded-2xl bg-gray-50`}
           >
             {error ? (
-              <Notice onRetry={refetch}>{error.message}</Notice>
+              <Notice onRetry={refetch}>
+                <b
+                  role="status"
+                  className="mb-1 block text-title-16 text-gray-900"
+                >
+                  방송 목록을 불러오지 못했어요
+                </b>
+                {error.message}
+              </Notice>
             ) : (
               <p
                 role="status"
@@ -85,7 +93,7 @@ function Intermission() {
           <br className="sm:hidden" />{" "}
           <span className="text-action-strong">라이브로</span> 만나요
         </p>
-        <p className="mt-1 text-caption-13 font-medium text-fruit-ink md:text-body-14">
+        <p className="mt-1 text-caption-13 font-medium break-keep text-fruit-ink max-[360px]:max-w-34 md:text-body-14">
           실시간 방송은 잠시 쉬고 있어요.
         </p>
         <div className="mt-3 flex items-center gap-2 sm:absolute sm:top-1/2 sm:right-4 sm:mt-0 sm:-translate-y-1/2 md:right-8 lg:right-10">

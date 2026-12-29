@@ -35,11 +35,12 @@
       transform: scaleY(0.38);
     }
   }
-  .demo-tile {
-    transition: translate 0.2s ease;
+  .demo-still img,
+  .demo-still video {
+    transition: transform 200ms ease;
   }
-  .demo-tile:hover {
-    translate: 0 -3px;
+  .demo-tile:is(:hover, :focus-visible) .demo-still :is(img, video) {
+    transform: scale(1.05);
   }
 }
 .demo-still {
@@ -79,24 +80,17 @@
 }
 .demo-feature .demo-still {
   position: absolute;
-  inset: 0;
+  inset: 0 0 4rem;
   width: 100%;
-  height: 100%;
-  max-height: none;
+  flex: none;
 }
 .demo-feature .demo-still video {
   scale: 1.02;
 }
-.demo-feature .demo-mark {
-  display: none;
-}
 .demo-caption {
-  padding-top: 5rem;
-  background: linear-gradient(
-    transparent,
-    color-mix(in srgb, var(--color-gray-900) 65%, transparent) 45%,
-    color-mix(in srgb, var(--color-gray-900) 94%, transparent)
-  );
+  /* 움직이는 화면의 명도와 관계없이 상품 이름과 금액이 놓이는 부분은 불투명하게 둔다. */
+  padding-top: 4rem;
+  background: linear-gradient(transparent, var(--paper) 37%, var(--tint));
 }
 @media (width<40rem) {
   .demo-feature .demo-list {
@@ -112,6 +106,7 @@
     scroll-snap-align: start;
   }
   .demo-feature .demo-tile:focus-visible {
-    outline-offset: -3px;
+    outline-offset: -4px;
+    outline-color: var(--color-brand-600);
   }
 }

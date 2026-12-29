@@ -1,44 +1,66 @@
 import { useState } from "react";
+import type { BroadcastProduct } from "../api/broadcasts";
 import { LivePlayer } from "../broadcast/LivePlayer";
+import presenter from "../broadcast/presenter.webp";
+import { StatusBadge } from "../ui/Badges";
+import { PlayIcon } from "../ui/icons";
 import { Button, LinkButton } from "../ui/parts";
+import { CurrentItem } from "./NextProduct";
 import { Stage } from "./Stage";
 
 type Props = {
   title: string;
   live: boolean;
   playbackUrl?: string | null;
-  product?: string;
+  product?: BroadcastProduct;
+  disconnected: boolean;
 };
 
 /** 맡긴 기업은 송출을 건드리지 않고 진행자가 보내는 영상만 본다. */
-export function CompanyStage({ title, live, playbackUrl, product }: Props) {
+export function CompanyStage({
+  title,
+  live,
+  playbackUrl,
+  product,
+  disconnected,
+}: Props) {
   const [play, setPlay] = useState(false);
   const [muted, setMuted] = useState(true);
   return (
     <Stage
       monitoring
       title={title}
-      status={
-        live ? "방송 중 · 기업용 진행 화면" : "시작 전 · 기업용 진행 화면"
+      status="쇼호스트에게 맡긴 방송"
+      power={
+        <LinkButton to="/studio" className="shrink-0 px-3! lg:min-w-30">
+          내 방송으로
+        </LinkButton>
       }
-      power={<LinkButton to="/studio">내 방송으로</LinkButton>}
+      disconnected={disconnected}
       controls={
-        <div className="flex h-full flex-col justify-center">
-          <p className="text-body-14 text-brand-600">지금 소개 중</p>
-          <p
-            role="status"
-            className="line-clamp-2 text-heading-28 font-bold break-keep wrap-anywhere"
-          >
-            {live ? (product ?? "없음") : "방송 시작 전이에요"}
-          </p>
-        </div>
+        <CurrentItem
+          product={live ? product : undefined}
+          empty={live ? "소개 중인 상품이 없어요" : "방송 시작 전이에요"}
+        />
       }
     >
-      <div className="flex size-full items-center justify-center">
+      <div className="flex size-full flex-col items-center justify-center gap-3">
+        <span
+          className={`absolute top-2 z-10 lg:top-4 ${play ? "right-2 lg:right-4" : "left-2 lg:left-4"}`}
+        >
+          <StatusBadge status={live ? "LIVE" : "SCHEDULED"} />
+        </span>
+        {(!live || !playbackUrl || !play) && (
+          <img
+            src={presenter}
+            alt=""
+            className={`min-h-0 w-28 object-contain lg:w-40 ${live ? "narrow:hidden" : ""}`}
+          />
+        )}
         {!live || !playbackUrl ? (
           <p
             role="status"
-            className="px-4 text-center narrow:absolute narrow:top-3"
+            className={`px-4 text-center text-body-15 font-bold break-keep lg:text-heading-20 ${live ? "narrow:absolute narrow:top-3 narrow:pl-20" : ""}`}
           >
             {!live
               ? "진행자가 방송을 켜면 볼 수 있어요."
@@ -59,9 +81,10 @@ export function CompanyStage({ title, live, playbackUrl, product }: Props) {
         ) : (
           <Button
             tone="overlay"
-            className="narrow:absolute narrow:top-2 narrow:z-20"
+            className="shrink-0 gap-2 narrow:absolute narrow:top-2 narrow:z-20"
             onClick={() => setPlay(true)}
           >
+            <PlayIcon className="size-5" />
             방송 영상 보기
           </Button>
         )}

@@ -6,8 +6,16 @@ import { DemoChat } from "../broadcast/DemoChat";
 import { OnAirBars } from "../broadcast/DemoLineup";
 import { demoPalette } from "../broadcast/demoPalette";
 import { useDemoPlayer } from "../broadcast/useDemoPlayer";
-import { elapsed } from "../ui/format";
-import { CloseIcon, PlayIcon } from "../ui/icons";
+import { elapsed, won } from "../ui/format";
+import {
+  CloseIcon,
+  CollapseIcon,
+  ExpandIcon,
+  PauseIcon,
+  PlayIcon,
+  SpeakerIcon,
+  SpeakerMutedIcon,
+} from "../ui/icons";
 import { FOCUS, Missing, Notice } from "../ui/parts";
 import "./demoLive.css";
 
@@ -39,7 +47,7 @@ export function DemoLivePage() {
       />
       <nav
         aria-label="모의 방송 전환"
-        className="demo-channels grid grid-cols-3 gap-1"
+        className="demo-channels grid grid-cols-3 gap-2"
       >
         {demoChannels.map((other) => (
           <Link
@@ -49,14 +57,23 @@ export function DemoLivePage() {
             data-palette={demoPalette(other.product)}
             aria-current={other === channel ? "page" : undefined}
             aria-label={`${other.name} 모의 방송`}
-            className={`demo-switch flex min-h-11 items-center justify-center gap-1.5 rounded-xl text-body-14 font-bold ${FOCUS}`}
+            title={other.headline}
+            className={`demo-switch flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl text-body-14 font-bold motion-safe:transition-colors ${FOCUS}`}
           >
             <img
               src={other.product.image}
               alt=""
               className="size-8 rounded-lg object-cover"
             />
-            {other.name}
+            <span className="flex items-center gap-1">
+              {other === channel && (
+                <span className="demo-selected size-1.5 rounded-full bg-current" />
+              )}
+              {other.name}
+            </span>
+            <span className="demo-price text-caption-13 font-semibold tabular-nums">
+              {won(other.product.price)}
+            </span>
           </Link>
         ))}
       </nav>
@@ -80,6 +97,8 @@ function Stream({
   const ready = playing || paused;
   const failed = player.status === "failed";
   const delayed = player.status === "delayed";
+  const soundLabel = player.muted ? "소리 켜기" : "소리 끄기";
+  const playLabel = playing ? "일시정지" : "지금 방송 보기";
   return (
     <>
       <div className="demo-camera photo-panel relative isolate overflow-hidden">
@@ -109,13 +128,21 @@ function Stream({
       {!playing && (
         <div className="demo-prompt place-self-center">
           {failed ? (
-            <Notice onRetry={player.retry}>영상을 재생할 수 없어요.</Notice>
+            <Notice onRetry={player.retry}>
+              <span role="alert" className="font-bold text-gray-900">
+                영상을 재생할 수 없어요.
+              </span>
+            </Notice>
           ) : player.status === "loading" ? (
             <p
               role="status"
-              className="rounded-full bg-gray-900/70 px-4 py-2 text-body-14 font-bold text-white"
+              className="flex items-center gap-2 rounded-full bg-gray-900/75 px-4 py-2 text-body-14 font-bold text-white"
             >
-              방송 연결 중…
+              <span
+                aria-hidden
+                className="size-4 rounded-full border-2 border-white/40 border-t-white motion-safe:animate-spin"
+              />{" "}
+              방송에 연결하고 있어요
             </p>
           ) : (
             <button
@@ -131,9 +158,9 @@ function Stream({
       )}
 
       <div className="demo-toolbar flex items-start justify-between gap-1 text-white">
-        <div className="min-w-0">
-          <div className="inline-flex h-7 items-center overflow-hidden rounded-md bg-white text-caption-12 font-extrabold">
-            <span className="flex h-full items-center gap-1 bg-signal px-2">
+        <div className="demo-identity min-w-0">
+          <div className="inline-flex h-7 items-center overflow-hidden whitespace-nowrap rounded-md bg-white text-caption-12 font-extrabold">
+            <span className="flex h-full items-center gap-1 bg-brand-600 px-2">
               <OnAirBars moving={playing} />
               모의 방송
             </span>
@@ -147,21 +174,24 @@ function Stream({
               </span>
             )}
           </div>
-          <h1 className="demo-title mt-2 font-extrabold">
-            원주허브이야기<span className="sr-only"> · {product.name}</span>
+          <h1 className="demo-title text-body-14 font-extrabold">
+            <span className="demo-headline">{channel.headline}</span>
+            <span className="demo-seller">원주허브이야기</span>
+            <span className="sr-only"> · {product.name}</span>
           </h1>
         </div>
-        <div className="demo-controls flex shrink-0 items-center rounded-full bg-gray-900/65">
+        <div className="demo-controls flex shrink-0 items-center rounded-full bg-gray-900/75">
           {ready && (
             <>
               <button
                 type="button"
                 onClick={player.togglePlay}
-                aria-label={playing ? "일시정지" : "지금 방송 보기"}
+                aria-label={playLabel}
+                title={playLabel}
                 className="grid size-11 place-items-center"
               >
                 {playing ? (
-                  <span aria-hidden className="h-3.5 w-2.5 border-x-[3px]" />
+                  <PauseIcon className="size-5" />
                 ) : (
                   <PlayIcon className="size-5" />
                 )}
@@ -169,9 +199,17 @@ function Stream({
               <button
                 type="button"
                 onClick={player.toggleSound}
-                className="min-h-11 px-1 text-caption-13 font-bold"
+                title={soundLabel}
+                className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2 text-caption-13 font-bold"
               >
-                소리 {player.muted ? "켜기" : "끄기"}
+                {player.muted ? (
+                  <SpeakerMutedIcon className="size-5" />
+                ) : (
+                  <SpeakerIcon className="size-5" />
+                )}
+                <span className="max-[380px]:sr-only max-sm:landscape:sr-only">
+                  {soundLabel}
+                </span>
               </button>
             </>
           )}
@@ -183,12 +221,17 @@ function Stream({
             aria-label={solo ? "상품과 채팅 보기" : "영상만 보기"}
             title={solo ? "상품과 채팅 보기" : "영상만 보기"}
           >
-            <span aria-hidden className="demo-expand" />
+            {solo ? (
+              <CollapseIcon className="size-5" />
+            ) : (
+              <ExpandIcon className="size-5" />
+            )}
           </button>
           <Link
             to="/"
             className="demo-exit grid size-11 place-items-center"
             aria-label="방송 닫고 홈으로"
+            title="방송 닫고 홈으로"
           >
             <CloseIcon className="size-5" />
           </Link>
@@ -199,16 +242,17 @@ function Stream({
         <DemoLiveOffer
           product={product}
           topic={ready ? player.topic : undefined}
+          paused={paused}
           hint={
             failed
-              ? "다시 불러오거나 다른 방송을 선택해 주세요."
+              ? "영상을 다시 불러오면 상품을 볼 수 있어요."
               : delayed
                 ? "연결이 늦어지고 있어요. 다시 재생해 보세요."
                 : "영상이 시작되면 상품을 볼 수 있어요."
           }
         />
       </div>
-      <aside className="demo-chat min-h-0 min-w-0">
+      <aside className="demo-chat min-h-0 min-w-0" aria-label="모의 채팅">
         <DemoChat channel={channel} playing={playing} />
       </aside>
     </>
