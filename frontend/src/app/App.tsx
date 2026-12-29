@@ -32,6 +32,13 @@ const router = createBrowserRouter([
     errorElement: <Broken />,
     children: [
       { path: "/", element: <HomePage /> },
+      {
+        path: "/labs",
+        hydrateFallbackElement: <Notice>불러오는 중</Notice>,
+        lazy: async () => ({
+          Component: (await import("../pages/LabsPage")).LabsPage,
+        }),
+      },
       { path: "/categories/:name?", element: <CategoryPage /> },
       { path: "/login", element: <LoginPage /> },
       { path: "/signup", element: <SignupPage /> },
