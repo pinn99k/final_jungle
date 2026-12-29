@@ -2,7 +2,7 @@
 .demo-room {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
-  grid-template-areas: "tools" "channels" "." "feed" "product" "write";
+  grid-template-areas: "tools" "channels" "prompt" "feed" "product" "write";
   background: var(--paper);
 }
 .demo-camera {
@@ -47,6 +47,12 @@
     transparent 56%,
     color-mix(in srgb, var(--color-gray-900) 64%, transparent)
   );
+}
+.demo-prompt {
+  grid-area: prompt;
+}
+.demo-prompt > div {
+  padding-block: 0;
 }
 .demo-toolbar {
   grid-area: tools;
@@ -247,11 +253,8 @@
   .demo-chat form {
     padding-block: 0.35rem;
   }
-  .demo-room:has(.demo-camera button) .demo-chat ul {
-    visibility: hidden;
-  }
-  .demo-room:has(.demo-camera button) .demo-camera > div {
-    padding-bottom: 4rem;
+  .demo-room:has(.demo-prompt button) .demo-chat ul {
+    display: none;
   }
 }
 
@@ -260,7 +263,7 @@
   .demo-room {
     grid-template-columns: minmax(0, 1fr) clamp(15rem, 31vw, 24rem);
     grid-template-rows: auto minmax(0, 1fr) auto;
-    grid-template-areas: "tools channels" ". chat" "product chat";
+    grid-template-areas: "tools channels" "prompt chat" "product chat";
   }
   .demo-chat {
     display: flex;
@@ -332,7 +335,7 @@
 .demo-room[data-solo="true"] {
   grid-template-columns: 1fr;
   grid-template-rows: auto 1fr;
-  grid-template-areas: "tools" ".";
+  grid-template-areas: "tools" "prompt";
 }
 .demo-room[data-solo="true"] .demo-exit {
   display: grid;

@@ -83,11 +83,7 @@ function Stream({
   return (
     <>
       <div className="demo-camera photo-panel relative isolate overflow-hidden">
-        {failed ? (
-          <div className="absolute inset-0 grid place-items-center">
-            <Notice onRetry={player.retry}>영상을 재생할 수 없어요.</Notice>
-          </div>
-        ) : (
+        {!failed && (
           <>
             <canvas
               aria-hidden
@@ -106,34 +102,33 @@ function Stream({
               className="absolute inset-0 size-full object-contain"
               poster={product.image}
             />
-            {!playing && (
-              <div className="absolute inset-0 grid place-items-center bg-gray-900/25">
-                {player.status === "loading" ? (
-                  <p
-                    role="status"
-                    className="rounded-full bg-gray-900/70 px-4 py-2 text-body-14 font-bold text-white"
-                  >
-                    방송 연결 중…
-                  </p>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={player.togglePlay}
-                    className={`flex min-h-12 items-center gap-2 rounded-full bg-white px-5 text-body-15 font-bold photo-label shadow-sm ${FOCUS}`}
-                  >
-                    <PlayIcon className="size-5" />
-                    {paused
-                      ? "지금 방송으로"
-                      : delayed
-                        ? "다시 재생"
-                        : "재생하기"}
-                  </button>
-                )}
-              </div>
-            )}
+            {!playing && <div className="absolute inset-0 bg-gray-900/25" />}
           </>
         )}
       </div>
+      {!playing && (
+        <div className="demo-prompt place-self-center">
+          {failed ? (
+            <Notice onRetry={player.retry}>영상을 재생할 수 없어요.</Notice>
+          ) : player.status === "loading" ? (
+            <p
+              role="status"
+              className="rounded-full bg-gray-900/70 px-4 py-2 text-body-14 font-bold text-white"
+            >
+              방송 연결 중…
+            </p>
+          ) : (
+            <button
+              type="button"
+              onClick={player.togglePlay}
+              className={`flex min-h-12 items-center gap-2 rounded-full bg-white px-5 text-body-15 font-bold photo-label shadow-sm ${FOCUS}`}
+            >
+              <PlayIcon className="size-5" />
+              {paused ? "지금 방송으로" : delayed ? "다시 재생" : "재생하기"}
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="demo-toolbar flex items-start justify-between gap-1 text-white">
         <div className="min-w-0">
