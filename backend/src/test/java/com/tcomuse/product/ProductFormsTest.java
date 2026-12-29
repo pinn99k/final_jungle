@@ -2,9 +2,14 @@ package com.tcomuse.product;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.product.ProductQuestion.Type;
 import com.tcomuse.support.IntegrationTest;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -80,6 +85,20 @@ class ProductFormsTest {
     }
 
     @Test
+    @DisplayName("T-213-7 서로 어긋나게 답해 꼭 알릴 것을 모두 비울 수 없다")
+    void rejectsContradictingAnswers() {
+        assertThat(answered("살충제", "permit")).isNull();
+        assertThat(answered("살충제", "chemicalNo")).isNull();
+        assertThat(answered("살충제", "chemicalNo", "permit"))
+                .isEqualTo("'살생물제품 승인번호', '의약외품 허가번호' 가운데 하나는 꼭 적어 주세요.");
+
+        assertThat(answered("콜라겐", "foodType")).as("건강기능식품").isNull();
+        assertThat(answered("콜라겐", "functionInfo", "notMedicine")).as("일반 식품").isNull();
+        assertThat(answered("콜라겐", "foodType", "functionInfo")).contains("'식품 유형', '기능 정보'");
+        assertThat(answered("콜라겐", "foodType", "notMedicine")).contains("'의약품이 아니라는 안내'");
+    }
+
+    @Test
     @DisplayName("T-213-8 원산지를 원재료와 함께 적는 종류는 어느 칸에 적었는지 알 수 있다")
     void knowsWhereOriginIs() {
         assertThat(forms.byKind().values())
@@ -92,6 +111,34 @@ class ProductFormsTest {
         assertThat(form("라면").originIn()).isEqualTo("ingredients");
         assertThat(form("홍삼").originIn()).isEqualTo("ingredients");
         assertThat(form("립스틱").originIn()).isNull();
+    }
+
+    /** 이 질문들만 '해당 없음'이고 나머지는 다 적었을 때 막는 까닭. 받으면 {@code null}이다. */
+    private String answered(String kind, String... nothing) {
+        Map<String, JsonNode> answers = new HashMap<>();
+        for (ProductQuestion question : form(kind).notices()) {
+            JsonNode answer =
+                    switch (question.type()) {
+                        case NUMBER ->
+                                JsonNodeFactory.instance
+                                        .objectNode()
+                                        .put("value", 1)
+                                        .put("unit", question.units().getFirst());
+                        case CHOICE ->
+                                JsonNodeFactory.instance.textNode(question.options().getFirst());
+                        default -> JsonNodeFactory.instance.textNode("적음");
+                    };
+            answers.put(question.key(), answer);
+        }
+        for (String key : nothing) {
+            answers.put(key, JsonNodeFactory.instance.textNode(ProductQuestion.NOTHING));
+        }
+        try {
+            form(kind).tidy(answers);
+            return null;
+        } catch (BusinessException e) {
+            return e.getMessage();
+        }
     }
 
     private ProductQuestion notice(String kind, String key) {

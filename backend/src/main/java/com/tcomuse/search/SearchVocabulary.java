@@ -341,7 +341,7 @@ public class SearchVocabulary {
      * 분야가 있는 태그는 그 분야의 종류를 찾을 때만 뜻이 같은 말까지 믿는다. "건조한"은 화장품에서는 '수분'이지만 "건조한 딸기"는 아니다. 반려동물만 종류를 가리지
      * 않는다.
      *
-     * @param kinds 찾는 종류
+     * @param kinds 찾는 종류. 모르면 비어 있고, 어느 분야든 태그로 단 말은 믿는다
      */
     Map<String, TagWords> tagWords(Collection<String> tags, Collection<Long> kinds) {
         if (tags.isEmpty()) {
@@ -351,13 +351,15 @@ public class SearchVocabulary {
         tags.forEach(tag -> words.put(tag, TagWords.only(tag)));
         jdbc.sql(
                         """
-                        SELECT word, value, enabled,
+                        SELECT word, value,
+                               enabled AND (same_domain OR :anyKind) AS on_tag,
                                value NOT IN (:materials) AND word NOT IN (:ambiguous)
-                               AND (enabled OR word = :split)
-                               AND (word = value OR domain IS NULL OR domain = :pets
-                                    OR domain IN (SELECT k.domain FROM product_kinds k
-                                                  WHERE k.id = ANY (ARRAY[:kinds]::bigint[]))) AS in_name
+                               AND (enabled OR word = :split) AND same_domain AS in_name
                         FROM search_words
+                        CROSS JOIN LATERAL (VALUES (
+                            word = value OR domain IS NULL OR domain = :pets
+                            OR domain IN (SELECT k.domain FROM product_kinds k
+                                          WHERE k.id = ANY (ARRAY[:kinds]::bigint[])))) AS near (same_domain)
                         WHERE meaning = 'TAG' AND value IN (:tags)
                         ORDER BY word = value DESC, length(word) DESC, word
                         """)
@@ -366,11 +368,12 @@ public class SearchVocabulary {
                 .param("split", SPLIT_IN_SENTENCE)
                 .param("pets", PETS)
                 .param("kinds", kinds)
+                .param("anyKind", kinds.isEmpty())
                 .param("tags", tags)
                 .query(row -> {
                     String word = row.getString("word");
                     TagWords same = words.get(row.getString("value"));
-                    if (row.getBoolean("enabled")) {
+                    if (row.getBoolean("on_tag")) {
                         same.onTag().add(word);
                     }
                     if (row.getBoolean("in_name")) {

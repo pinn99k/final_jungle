@@ -13,6 +13,7 @@
 #   notices  법으로 알려야 하는 것. 비우면 올라가지 않는다
 #   originIn 원산지를 다른 것과 함께 적는 질문의 이름. 상품 화면이 이름 곁에 어디에 적었는지 알린다. origin을 묻는 묶음은 적은 원산지가 그대로 보이니 적지 않는다
 #   sizes    크기마다 재고를 나눠 파는 종류에서 눌러 고를 크기. 여기에 없는 크기는 기업이 직접 적는다. 안 나누는 종류면 뺀다
+#   notBothNone 함께 '해당 없음'일 수 없는 질문의 짝. 의약외품이면서 의약외품이 아니라고 답해 번호를 하나도 안 적는 것을 막는다
 #   한 종류에서만 말을 바꾸려면 이름 대신 {key: care, label: 보관 방법}처럼 적는다.
 # other: 위에 없는 종류와 '목록에 없어요'에 묻는 것.
 #
@@ -403,6 +404,7 @@ forms:
     basis: 상품정보제공고시(건강기능식품)
     kinds: [비타민, 유산균, 홍삼, 오메가3, 콜라겐, 루테인, 밀크씨슬, 관절영양제, 프로폴리스, 다이어트보조제, 미네랄, 코큐텐]
     originIn: ingredients
+    notBothNone: [[foodType, functionInfo], [foodType, notMedicine]]
     features: []
     notices:
       - { key: foodType, none: 건강기능식품이에요, hint: '건강기능식품 표시가 없는 일반 식품이면 적어 주세요. 예: 고형차, 캔디류' } # (21)의 1-2
@@ -832,6 +834,7 @@ forms:
   - name: 살충제
     basis: 상품정보제공고시(살생물제품)
     kinds: [살충제]
+    notBothNone: [[chemicalNo, permit]]
     features: [scent]
     notices:
       - { key: useForm, label: 제품 유형, hint: '예: 살충제, 뿌리는 형' } # (1-1)

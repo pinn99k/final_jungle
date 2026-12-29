@@ -806,6 +806,19 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-296-2 다른 분야에서만 같은 뜻인 말을 태그로 단 상품은 맞는 것이 아니다")
+    void readsProductTagsInDomainOfKind() {
+        Product button = fixtures.searchable("캠핑테이블", null, 1_000, 1, "버튼식");
+        fixtures.liveBroadcast(Instant.now(), button);
+
+        JsonNode found = search("원터치 캠핑테이블");
+        assertThat(found.path("match").asText()).as("가전에서만 같은 뜻").isEqualTo("SIMILAR");
+        assertThat(found.path("live").isNull()).isTrue();
+
+        assertThat(search("버튼식 캠핑테이블").at("/live/product/id").asLong()).isEqualTo(button.id());
+    }
+
+    @Test
     @DisplayName("T-213-7 이름이 비슷한 다른 물건은 다른 종류로 찾는다")
     void separatesAlikeKinds() {
         Product watch = fixtures.searchable("시계", null, 1_000, 1);
