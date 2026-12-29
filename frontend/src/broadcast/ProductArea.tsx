@@ -92,7 +92,7 @@ export function ProductArea({
                     order={order}
                     // 칠한 버튼은 영상 아래의 '구매' 하나다.
                     tone="plain"
-                    className={`ml-auto min-w-14 px-3! enabled:text-action enabled:border-action/45 enabled:hover:bg-peach ${broadcast.recorded ? "mt-2" : ""}`}
+                    className={`ml-auto min-w-14 px-3! enabled:border-brand-400 enabled:text-brand-600 enabled:hover:bg-brand-50 ${broadcast.recorded ? "mt-2" : ""}`}
                   />
                 )}
               </div>
@@ -125,7 +125,7 @@ function Item({
   return (
     <li
       aria-current={isCurrent || undefined}
-      className="px-4 pt-4 pb-1 aria-current:bg-blush/30"
+      className="px-4 pt-4 pb-1 aria-current:bg-brand-50/60"
     >
       <div
         className={
@@ -146,13 +146,13 @@ function Item({
           >
             <BroadcastThumbnail
               image={product.imageUrl}
-              className="size-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-105"
+              className="size-full"
             />
           </span>
           <span className="min-w-0 flex-1 text-body-14 wrap-anywhere @min-[365px]/rail:text-body-15">
             {isCurrent && (
-              <span className="mb-1 inline-flex items-center gap-1.5 rounded-md bg-blush px-2 py-1 text-caption-12 font-extrabold text-berry">
-                <span className="size-1.5 rounded-full bg-signal" /> 지금 소개
+              <span className="mb-1 inline-flex items-center gap-1.5 rounded-md bg-brand-500 px-2 py-1 text-caption-12 font-extrabold">
+                <span className="size-1.5 rounded-full bg-gray-900" /> 지금 소개
                 중
               </span>
             )}
