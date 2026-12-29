@@ -27,9 +27,9 @@ description: 더미 상품이나 더미 기업을 새로 만들거나, 고치거
 | `companies.csv` | 지어낸 기업 2,000곳. 상품을 만들 때 여기서 고른다 |
 | `companies.sql` | 그 2,000곳의 계정을 DB에 만든다 |
 | `products.json`, `photos/` | 상품 108개와 사진. 새로 만들 때 이 모양을 그대로 따른다 |
-| `more/products.json` | 이어서 만든 상품 892개. 앞의 것과 합쳐 1,000개다 |
+| `more/products.json` | 이어서 만든 상품 892개. 앞의 것과 합쳐 1,000개다. 사진은 레포에 없고 [릴리스](https://github.com/pinn99k/final_jungle/releases/tag/seed-photos-892)에서 받아 `more/photos/`에 푼다(7장) |
 | `check.py` | 만든 상품이 이 규칙에 맞는지 본다 |
-| `seed.py` | 상품 등록 화면과 같은 API로 올린다. 내 컴퓨터의 앱에만 올라간다 |
+| `seed.py` | 상품 등록 화면과 같은 API로 올린다. `--deployed`를 붙이지 않으면 내 컴퓨터의 앱에만 올라간다 |
 | `remove.sql` | 더미만 골라 지운다 |
 | `cards.sql` | 위의 두 SQL이 함께 쓰는 부분. 따로 돌리지 않는다 |
 | `test.sh` | 두 SQL이 더미만 만들고 지우는지 본다. SQL을 고쳤으면 돌린다. 지금의 `main`으로 백엔드를 한 번 켠 DB가 있어야 한다 |
@@ -142,8 +142,60 @@ python -I seed.py                      # 4. 올린다. 다른 묶음이면 파�
 - 기업 계정의 비밀번호는 포근상점과 같다(`TEST_ACCOUNT_PASSWORD`). 이메일은 명단에 있다. 화면에서 그 이메일로 로그인해 손으로 올려도 된다.
 - `TEST_ACCOUNT_PASSWORD`를 바꾸면 백엔드를 다시 켠 뒤 `companies.sql`도 다시 돌린다.
 - 이미 올린 상품의 내용을 고쳤으면 `remove.sql`로 지우고 다시 올린다. 같은 번호에 다른 내용은 서버가 받지 않는다. 방송이나 주문에 쓰여 지워지지 않고 남은 상품은 새 내용의 `id`를 다른 번호로 바꿔 올린다.
-- 지우기: `psql "$DB_URL" -f remove.sql`. 기업까지 지우려면 `-v companies=1`을 더한다. 두 SQL 모두 `scripts/seed`에서 돌리고, 내 컴퓨터의 DB가 아니면 멈춘다. 방송이나 주문에 쓰인 것은 남는다.
-- 배포 서버에는 허락 없이 넣지 않는다.
+- 지우기: `psql "$DB_URL" -f remove.sql`. 기업까지 지우려면 `-v companies=1`을 더한다. SQL은 모두 `scripts/seed`에서 돌리고, 내 컴퓨터의 DB가 아니면 멈춘다. 방송이나 주문에 쓰인 것은 남는다.
+
+### 상품 892개도 올리기
+
+사진 2,066장(210MB)을 먼저 받는다. `more/photos/`는 커밋하지 않는다. 사진이 한 장이라도 없으면 `seed.py`는 로그인하기 전에 멈춘다.
+
+```sh
+curl -fLO https://github.com/pinn99k/final_jungle/releases/download/seed-photos-892/seed-photos-892.zip
+echo "35c8b4d2d34790b958d679729e7bab81798e1cc51d49d2c571f4e9ccb1ae975d  seed-photos-892.zip" | sha256sum -c
+unzip -q seed-photos-892.zip -d more   # more/photos/가 생긴다
+python -I seed.py more/products.json   # 먼저 올린다
+python -I seed.py                      # 108개는 나중에. 첫 화면은 나중에 올린 것부터 보인다
+```
+
+### 배포 서버에 넣기
+
+허락 없이 넣지 않는다. 상품이 있는 기업 51곳만 만들고, 새로 만드는 50곳의 비밀번호는 올리는 사람만 안다. 포근상점은 원래 비밀번호를 그대로 쓴다.
+
+1. 올릴 컴퓨터에 위의 사진을 받아 두고, 이번에만 쓸 비밀번호를 만든다. 끝까지 같은 터미널을 쓴다. 나온 해시(`$2y$…`)만 3번을 할 사람에게 준다. 비밀번호는 어디에도 적지 않는다.
+
+```sh
+export SEED_COMPANY_PASSWORD=$(openssl rand -hex 16)
+docker run --rm httpd:2.4-alpine htpasswd -nbBC 10 x "$SEED_COMPANY_PASSWORD" | cut -d: -f2
+```
+
+2. DB를 백업하고(RDS 스냅샷), 백엔드가 도는 서버에서 사진을 둘 곳이 정해져 있는지 본다. 버킷 이름이 안 나오면 여기서 멈춘다. 배포 서버가 사진이 있는 상품을 받지 않는다.
+
+```sh
+docker exec tcomuse-backend printenv PRODUCT_IMAGE_BUCKET
+```
+
+3. 같은 서버에서 기업을 만든다. DB 주소와 비밀번호는 도는 백엔드에서 읽어 화면에 찍지 않는다. 해시는 작은따옴표로 감싼다. "계정이 있는 기업"이 51이고 "못 만든 기업"이 비어 있어야 한다. `docker`가 권한이 없다고 하면 `sudo -s`로 시작한다.
+
+```sh
+cd "$(mktemp -d)"
+curl -fL https://github.com/pinn99k/final_jungle/archive/refs/heads/main.tar.gz | tar xz
+cd final_jungle-main/scripts/seed
+from_backend() { docker exec tcomuse-backend printenv "$1"; }
+export PGUSER="$(from_backend SPRING_DATASOURCE_USERNAME)" PGPASSWORD="$(from_backend SPRING_DATASOURCE_PASSWORD)"
+db="$(from_backend SPRING_DATASOURCE_URL)"; db="${db#jdbc:}"
+seed_sql() { docker run --rm -e PGUSER -e PGPASSWORD -v "$PWD:/seed" -w /seed postgres:16 psql "${db%%\?*}" -v deployed=1 "$@"; }
+seed_sql -v password_hash='받은 해시' -f companies.sql
+```
+
+4. 1번의 터미널에서 올린다. 먼저 `--dry-run`을 붙여 로그인과 종류가 맞는지 본다. 포근상점의 비밀번호는 물어본다(`TEST_ACCOUNT_PASSWORD`). 멈추면 같은 명령을 다시 돌린다. 이미 올린 것은 두 벌이 되지 않고, 그사이 팔려 재고가 준 상품은 그대로 둔다.
+
+```sh
+python -I seed.py more/products.json --deployed --base https://서비스주소
+python -I seed.py --deployed --base https://서비스주소
+```
+
+5. 터미널을 닫는다. 비밀번호가 사라져 새 기업 50곳으로는 아무도 로그인하지 못한다. 상품은 그대로 보인다. 다시 쓰려면 1번과 3번으로 새 비밀번호를 넣는다.
+
+되돌릴 때는 3번의 끝을 `seed_sql -v companies=1 -f remove.sql`로 바꾼다. 방송, 장바구니, 주문에 쓰인 것, S3의 사진, 더미의 태그에서 배운 검색 단어는 남는다.
 
 ## 8. 많이 늘릴 때
 

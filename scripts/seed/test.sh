@@ -31,6 +31,38 @@ INSERT INTO members (id, email, password_hash, nickname, role, created_at) OVERR
     (4, 'seed-real@tcomuse.test', '진짜 기업', '진짜 기업', 'COMPANY', now());
 ALTER TABLE members ALTER COLUMN id RESTART WITH 100;
 SQL
+# 주소가 내 컴퓨터가 아닌 것처럼 잇는다.
+for file in companies.sql remove.sql; do
+  if psql "$to?host=not-my-computer&hostaddr=127.0.0.1" -q -v ON_ERROR_STOP=1 -o /dev/null -f "$file" 2>/dev/null; then
+    echo "틀림: 배포 서버라는 표시가 없는데 $file이 멈추지 않았다" >&2
+    exit 1
+  fi
+done
+echo "맞음: 표시가 없으면 다른 컴퓨터의 DB에서 멈춤"
+while read -r address; do
+  # shellcheck disable=SC2086
+  if ! python3 -I seed.py $address </dev/null 2>&1 | grep -q "^멈춤: \(이 묶음은\|배포 서버는\)"; then
+    echo "틀림: seed.py가 $address에서 멈추지 않았다" >&2
+    exit 1
+  fi
+done <<'END'
+--base https://example.invalid
+--base http://example.invalid
+--deployed
+--deployed --base http://example.invalid
+END
+echo "맞음: 상품은 주소와 표시가 맞을 때만 올림"
+for wrong in "" "y0abc"; do
+  if run -v deployed=1 -v password_hash="$wrong" -f companies.sql 2>/dev/null; then
+    echo "틀림: 배포 서버인데 해시 없이 돌았다" >&2
+    exit 1
+  fi
+done
+expect "배포 서버에는 해시 없이 만들지 않음" "SELECT count(*) FROM members" 4
+hash='$2y$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ01234'
+run -v deployed=1 -v password_hash="$hash" -f companies.sql
+expect "배포 서버에는 51번까지만, 받은 비밀번호로 만듦" "SELECT count(*) FROM members WHERE id >= 100 AND role = 'COMPANY' AND password_hash = '$hash'" 48
+expect "배포 서버의 포근상점과 원래 있던 회원은 그대로" "SELECT string_agg(password_hash, ',' ORDER BY id) FROM members WHERE id < 100" "처음,손님,다른 기업,진짜 기업"
 run -f companies.sql
 expect "명단에서 새로 만든 기업" "SELECT count(*) FROM members WHERE id >= 100 AND role = 'COMPANY'" 1997
 run -c "UPDATE members SET password_hash = '바꿈' WHERE id = 1"
