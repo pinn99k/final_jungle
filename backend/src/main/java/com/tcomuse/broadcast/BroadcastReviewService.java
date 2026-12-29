@@ -4,10 +4,12 @@ import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.auth.Role;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
@@ -24,13 +26,15 @@ class BroadcastReviewService {
     record Reviewed(boolean canReview, BroadcastReview review) {}
 
     /**
+     * @param stars 정수로 받으면 5.9가 검사 전에 5로 잘려 저장된다. 평가는 고칠 수 없어 소수를 그대로 받아 막는다
      * @param message 적지 않아도 된다
      */
     record Written(
             @NotNull(message = "별점을 골라 주세요.")
                     @Min(value = 1, message = "별점은 1점부터 5점까지입니다.")
                     @Max(value = 5, message = "별점은 1점부터 5점까지입니다.")
-                    Integer stars,
+                    @Digits(integer = 1, fraction = 0, message = "별점은 1점부터 5점까지입니다.")
+                    BigDecimal stars,
             @Size(max = 500, message = "한마디는 500자까지 쓸 수 있습니다.") String message) {}
 
     private final BroadcastRepository broadcasts;
@@ -59,11 +63,12 @@ class BroadcastReviewService {
         if (broadcast.getHostId() == companyId) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "직접 진행한 방송에는 평가를 남길 수 없습니다.");
         }
+        int stars = written.stars().intValueExact();
         String message = tidy(written.message());
-        reviews.add(id, written.stars(), message);
+        reviews.add(id, stars, message);
         BroadcastReview review = reviews.find(id).orElseThrow();
         // 답을 못 받아 다시 온 요청이면 처음의 답을 준다.
-        if (review.stars() != written.stars() || !Objects.equals(review.message(), message)) {
+        if (review.stars() != stars || !Objects.equals(review.message(), message)) {
             throw new BusinessException(ErrorCode.ALREADY_REVIEWED);
         }
         return new Reviewed(false, review);

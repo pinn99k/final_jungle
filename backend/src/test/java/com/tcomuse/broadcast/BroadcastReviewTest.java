@@ -75,13 +75,16 @@ class BroadcastReviewTest {
     }
 
     @Test
-    @DisplayName("T-331-1 별점은 1~5, 한마디는 500자까지 받고 저장할 수 없는 글자는 막는다")
+    @DisplayName("T-331-1 별점은 1~5의 정수, 한마디는 500자까지 받고 저장할 수 없는 글자는 막는다")
     void limitsReview() {
         for (Answer wrong :
                 List.of(
                         review(company, id, 0, ""),
                         review(company, id, 6, ""),
                         company.post(path(id), Map.of("message", "별점 없음")),
+                        company.post(path(id), Map.of("stars", 5.9)),
+                        company.post(path(id), Map.of("stars", 4.5)),
+                        company.post(path(id), Map.of("stars", 0.9)),
                         review(company, id, 5, "가".repeat(501)),
                         review(company, id, 5, "안녕\0하세요"))) {
             assertThat(wrong.status()).isEqualTo(400);
