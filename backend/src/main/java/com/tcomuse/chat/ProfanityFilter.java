@@ -61,6 +61,7 @@ class ProfanityFilter {
     private final List<String> starts;
     private final List<String> anywhere;
     private final List<String> allowed;
+    private final List<String> whole;
     private final List<Pattern> respelled;
     // "ㅅㅂ"처럼 첫소리만 적은 말
     private final List<String> onlyLeads;
@@ -70,6 +71,7 @@ class ProfanityFilter {
         starts = lists.get("starts");
         anywhere = lists.get("anywhere");
         allowed = lists.get("allowed");
+        whole = lists.getOrDefault("whole", List.of());
         respelled =
                 lists.getOrDefault("respelled", List.of()).stream()
                         .map(word -> respell(word, lists.get("starts").contains(word)))
@@ -82,6 +84,7 @@ class ProfanityFilter {
 
     boolean matches(String text) {
         return hasProfaneWord(text)
+                || hasWhole(text)
                 || chunks(text).stream()
                         .filter(chunk -> !Character.isDigit(chunk.charAt(0)))
                         .anyMatch(chunk -> isSplit(List.of(NOT_LETTERS.split(chunk))));
@@ -122,6 +125,12 @@ class ProfanityFilter {
             spelledOut.setLength(0);
         }
         return isProfaneSpelledOut(spelledOut);
+    }
+
+    /** "개새"처럼 멀쩡한 말("개새우")의 앞부분이기도 한 욕은 말 하나가 통째로 같을 때만 막는다. "미친 놈"처럼 띄어 쓴 말도 본다. */
+    private boolean hasWhole(String text) {
+        String spaced = " " + String.join(" ", words(text)) + " ";
+        return whole.stream().anyMatch(word -> spaced.contains(" " + word + " "));
     }
 
     private boolean isProfane(String word) {

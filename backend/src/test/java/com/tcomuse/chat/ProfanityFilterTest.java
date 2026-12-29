@@ -55,7 +55,25 @@ class ProfanityFilterTest {
                 "미친.놈이",
                 "ㅅ1발",
                 "개/머저리노",
-                "아니/개새/끼야"
+                "아니/개새/끼야",
+                "개새",
+                "개새ㅋㅋ",
+                "개새야",
+                "개새들아",
+                "개새연",
+                "개새년",
+                "개 새 년",
+                "개새 같은 년",
+                "붕신",
+                "붕ㅅ 같네",
+                "쉬벗",
+                "나가뒤져라",
+                "나가 뒤져",
+                "안뒈져서 아쉽네",
+                "ㅗ",
+                "쇼호스트 ㅗ",
+                "미친 년",
+                "저 미친 놈들 봐"
             })
     void blocks(String text) {
         assertThat(filter.matches(text)).isTrue();
@@ -117,7 +135,18 @@ class ProfanityFilterTest {
                 "제 인생 코트예요",
                 "장인이 만든 가방인가요",
                 "장애인 할인 되나요?",
-                "저리노 ㅋㅋ"
+                "저리노 ㅋㅋ",
+                "개새우 있어요?",
+                "두 개 새 상품으로 주세요",
+                "몇 개새로 왔어요?",
+                "몇 개 새연필이에요?",
+                "날개새 그림 예뻐요",
+                "스티커가 쉬벗겨져요",
+                "가방 다 뒤져서 찾았어요",
+                "ㅗㅜㅑ 예쁘다",
+                "미친 년말 세일",
+                "미친 놈코어 룩",
+                "작년과 같은 년도인가요"
             })
     void allows(String text) {
         assertThat(filter.matches(text)).isFalse();
@@ -135,7 +164,9 @@ class ProfanityFilterTest {
                 "개 | 새 | 끼",
                 "100 | 개새 | 끼",
                 "미친 | 놈인가 봐요",
-                "병 | sin이네"
+                "병 | sin이네",
+                "개 | 새 | 년",
+                "붕 | 신"
             })
     void blocksAcrossLines(String lines) {
         assertThat(matchesLines(lines)).isTrue();
@@ -167,6 +198,9 @@ class ProfanityFilterTest {
                 "또 | 라이브 하나요?",
                 "또 | 라이언 인형 있어요?",
                 "화병 | 신발장",
+                "이거 몇 개 | 새 | 년도 상품",
+                "개 | 새 나왔어요?",
+                "붕어 | 신나요",
                 "지 인@ | 생마냥",
                 "장 | 애인이네 | ㅋㅋ"
             })
