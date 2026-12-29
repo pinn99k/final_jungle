@@ -44,7 +44,9 @@ class CancelOrderTest {
         Product knit = fixtures.product(39_000, 8);
         long orderId = order(buyer, item(padding, 2), item(knit, 3));
 
-        Answer canceled = cancel(buyer, orderId, UUID.randomUUID(), of(orderId, 1, 2));
+        UUID requestId = UUID.randomUUID();
+        List<Map<String, Object>> two = of(orderId, 1, 2);
+        Answer canceled = cancel(buyer, orderId, requestId, two);
 
         assertThat(canceled.status()).isEqualTo(200);
         assertThat(fixtures.stock(padding)).isEqualTo(3);
@@ -58,10 +60,14 @@ class CancelOrderTest {
         assertThat(Instant.parse(order.path("canceledAt").asText()))
                 .isBetween(Instant.now().minusSeconds(60), Instant.now());
         assertThat(buyer.get("/api/orders").data().at("/orders/0")).isEqualTo(order);
+        // 답을 못 받아 다시 보내도 같은 답이다.
+        assertThat(cancel(buyer, orderId, requestId, two).data()).isEqualTo(order);
 
         JsonNode rest = buyer.cancelAll(orderId).data();
 
         assertThat(rest.path("canceledAmount").asInt()).isEqualTo(297_000);
+        assertThat(Instant.parse(rest.path("canceledAt").asText()))
+                .isAfter(Instant.parse(order.path("canceledAt").asText()));
         assertThat(rest.path("totalAmount").asInt()).isEqualTo(297_000);
         assertThat(fixtures.stock(padding)).isEqualTo(5);
         assertThat(fixtures.stock(knit)).isEqualTo(8);

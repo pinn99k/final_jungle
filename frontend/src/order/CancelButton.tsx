@@ -68,6 +68,8 @@ export function CancelButton({ order }: { order: MyOrder }) {
       <dialog
         ref={dialog}
         aria-labelledby={`cancel-${order.id}`}
+        // 닫은 뒤에 다른 창에서 취소한 것은 초점을 옮기지 않는다.
+        onClose={() => (opened.current = false)}
         onClick={({ target, currentTarget }) =>
           target === currentTarget && press(() => currentTarget.close())
         }

@@ -140,7 +140,9 @@ public final class Browser {
             items.add(Map.of("orderItemId", item.path("id").asLong(), "quantity", left));
         }
         return post(
-                "/api/orders/" + orderId + "/cancel", UUID.randomUUID(), Map.of("items", items));
+                "/api/orders/" + orderId + "/cancel",
+                UUID.randomUUID(),
+                Map.of("items", items.reversed()));
     }
 
     public Answer post(String path, UUID requestId, Object body) {
