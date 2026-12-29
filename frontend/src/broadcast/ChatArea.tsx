@@ -228,7 +228,7 @@ function problem({ state, code }: Draft) {
   if (code === "INVALID_STATE")
     return "방송 중이 아니라서 채팅을 올릴 수 없어요.";
   if (code === "PROFANITY") return "부적절한 단어가 있어 올리지 않았어요.";
-  if (code === "CHAT_TOO_FAST") return "채팅을 너무 빨리 썼어요.";
+  if (code === "CHAT_TOO_FAST") return "채팅을 너무 많이 썼어요.";
   if (code === "CHAT_REPEATED") return "같은 말을 여러 번 썼어요.";
   if (code === undefined || code === "INTERNAL_ERROR")
     return "전송되지 않았어요. 잠시 뒤 다시 눌러 주세요.";
@@ -276,7 +276,7 @@ function Failure({
 
 /** 기준은 서버의 FloodGuard가 정한다. 거기를 고치면 이 글도 고친다. */
 const RULES =
-  "같은 말을 되풀이하거나 너무 빨리 쓰면 경고를 받고 10초 쉬어요. 경고가 3번을 넘으면 1분씩 쉬고, 6번을 넘으면 방송이 끝날 때까지 못 써요.";
+  "같은 말을 되풀이하거나 너무 많이 쓰면 경고를 받고 10초 쉬어요. 경고가 3번을 넘으면 1분씩 쉬고, 6번을 넘으면 방송이 끝날 때까지 못 써요.";
 
 function ChatForm({
   status,

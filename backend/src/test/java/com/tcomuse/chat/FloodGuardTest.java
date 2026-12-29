@@ -113,6 +113,16 @@ class FloodGuardTest {
     }
 
     @Test
+    @DisplayName("T-348-1 같은 번호로 다시 보낸 글도 많이 쓴 글로 센다")
+    void resendIsCounted() {
+        UUID first = UUID.randomUUID();
+        for (int i = 0; i < 10; i++) {
+            assertThat(says(jimin, first, "저요!", i * 2)).isNull();
+        }
+        assertThat(says(jimin, first, "저요!", 20)).isEqualTo("CHAT_TOO_FAST 10");
+    }
+
+    @Test
     @DisplayName("T-162 한 사람이 쉬어도 다른 사람은 쓴다")
     void onlyTheFlooder() {
         for (int i = 0; i < 3; i++) {
