@@ -212,7 +212,7 @@
 {
   "id": 1, "title": "겨울 방송", "status": "LIVE", "hostNickname": "수아", "companyNickname": "포근상점",
   "startedAt": "2026-12-26T11:00:00Z", "endsAt": "2026-12-26T13:00:00Z", "endedAt": null, "endReason": null,
-  "playbackUrl": "https://....m3u8", "recorded": true, "aiHosted": false, "hostLine": null,
+  "playbackUrl": "https://....m3u8", "recorded": true, "aiHosted": false, "hostLine": null, "hostReplies": [],
   "notice": {"body": "오늘만 20% 할인", "postedAt": "2026-12-26T11:05:00Z"},
   "current": {"productId": 2, "eventId": 57, "offsetMs": 200000, "endedMs": null},
   "products": [
@@ -228,7 +228,7 @@
 - `products`는 소개할 순서대로 온다. 소개하는 상품을 맨 앞에, 품절된 상품을 뒤에 놓는 일은 화면이 한다. `material`, `care`, `sizeGuide`는 기업이 적지 않았으면 `null`이다
 - `companyNickname`은 상품을 파는 기업이다
 - `playbackUrl`은 IVS 플레이어로 틀 주소다. 방송 중이 아니거나 영상 없이 켠 방송이면 `null`이다
-- `aiHosted`는 AI에게 맡긴 방송인지다. `hostLine`은 AI 진행자가 지금 하는 말이고 6장의 `HOST_LINE`과 같다. 사람이 진행하거나 아직 말하기 전이면 `null`이다 (둘 다 초안, 임시)
+- `aiHosted`는 AI에게 맡긴 방송인지다. `hostLine`은 AI 진행자가 지금 하는 말이고 6장의 `HOST_LINE`과 같다. 사람이 진행하거나 아직 말하기 전이면 `null`이다. `hostReplies`는 AI 진행자가 채팅에 한 답 가운데 최근 50개다. `{"id": "말의 번호", "after": 340, "nickname": "지민", "body": "모자는 없어요."}`이고, 화면은 `after`번 채팅 바로 뒤에 놓는다. 서버의 메모리에만 있어 방송이 끝나거나 서버를 다시 켜면 없어진다 (셋 다 초안, 임시)
 - `current`는 마지막으로 소개한 상품이고, 아직 없으면 `null`이다. `endedMs`가 `null`이면 지금 소개하는 중이고, 숫자이면 다음 상품으로 넘기지 않고 설명을 끝낸 방송 시각이다
 - `recorded`는 이 서버가 방송을 녹화하는지, `introduced`는 한 번이라도 소개한 상품인지다. 둘 다 참일 때 '설명 장면 보기'를 보인다
 - 색과 크기로 나누지 않은 상품은 `options`가 하나이고 `color`와 `size`가 `null`이다. 화면은 하나뿐이면 고르는 칸을 보이지 않고, 둘부터는 하나를 골라야 주문을 보낸다. 재고가 0인 조합은 고를 수 없다

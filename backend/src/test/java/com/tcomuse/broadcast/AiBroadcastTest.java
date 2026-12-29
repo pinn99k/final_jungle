@@ -283,6 +283,22 @@ class AiBroadcastTest {
         assertThat(watch(byPerson).path("aiHosted").asBoolean()).isFalse();
         assertThat(watch(byPerson).path("hostLine").isNull()).isTrue();
 
+        long asked =
+                jdbc.sql(
+                                """
+                                INSERT INTO chat_messages (broadcast_id, member_id, client_id, body, offset_ms, sent_at)
+                                VALUES (:id, :member, gen_random_uuid(), '얼마예요?', 0, now()) RETURNING id
+                                """)
+                        .param("id", id)
+                        .param("member", companyId)
+                        .query(Long.class)
+                        .single();
+        until(runner, () -> !watch(id).path("hostReplies").isEmpty());
+        JsonNode reply = watch(id).path("hostReplies").get(0);
+        assertThat(reply.path("after").asLong()).isEqualTo(asked);
+        assertThat(reply.path("body").asText()).isEqualTo("129,000원이에요.");
+        assertThat(reply.path("id")).isEqualTo(watch(id).at("/hostLine/id"));
+
         until(runner, () -> watch(id).at("/hostLine/text").asText().equals("가벼워요."));
 
         jdbc.sql("UPDATE broadcasts SET started_at = :at WHERE id = :id")
@@ -293,6 +309,7 @@ class AiBroadcastTest {
         runner.run();
         assertThat(watch(id).path("endReason").asText()).isEqualTo("HOST");
         assertThat(watch(id).path("hostLine").isNull()).isTrue();
+        assertThat(watch(id).path("hostReplies").isEmpty()).isTrue();
         assertThat(watch(byPerson).path("status").asText()).isEqualTo("LIVE");
     }
 

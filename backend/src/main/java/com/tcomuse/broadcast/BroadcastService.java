@@ -55,7 +55,8 @@ class BroadcastService {
                                 products.findCurrent(id).orElse(null),
                                 products.findAll(id),
                                 aiBroadcasts.isAi(id),
-                                stage.find(id).orElse(null)))
+                                stage.find(id).orElse(null),
+                                stage.findReplies(id)))
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."));
     }
 

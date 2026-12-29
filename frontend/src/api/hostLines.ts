@@ -14,6 +14,16 @@ export type HostLine = {
   replyTo: { nickname: string; text: string } | null;
 };
 
+/** AI 진행자가 채팅에 한 답. 채팅 사이에 놓는다. */
+export type HostReply = {
+  /** 답한 말(HostLine)의 번호. */
+  id: string;
+  /** 이 번호의 글 바로 뒤에 놓는다. */
+  after: number;
+  nickname: string;
+  body: string;
+};
+
 /** 진행자가 손님의 글을 알아챘다. 말로 하는 답은 곧 HostLine으로 온다(docs/api.md 6장 HOST_NOTICED). */
 export type HostNotice = {
   nickname: string;

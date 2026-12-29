@@ -199,6 +199,12 @@ class AiHostRunner {
                                 .map(now::plusMillis)
                                 .toList();
         stage.put(broadcast.broadcastId(), line);
+        if (say.replyTo() != null) {
+            stage.addReply(
+                    broadcast.broadcastId(),
+                    new HostReply(
+                            line.id(), show.lastChatId, say.replyTo().nickname(), say.text()));
+        }
         publisher.toBroadcast(new RealtimeMessage("HOST_LINE", broadcast.broadcastId(), line));
     }
 

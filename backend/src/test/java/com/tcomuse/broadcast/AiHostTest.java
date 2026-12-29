@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -60,6 +61,19 @@ class AiHostTest {
                     SHIPPING,
                     QUIET,
                     BYE);
+
+    private static final List<Story> WITH_COMPARING =
+            Stream.concat(
+                            STORIES.stream(),
+                            Stream.of(
+                                    story(
+                                            "compare",
+                                            null,
+                                            "둘 견줘서 고르기",
+                                            List.of(),
+                                            "무엇을 살지 고민할 때",
+                                            "짧은 게 편하면 숏패딩이에요.")))
+                    .toList();
 
     private static final Map<Long, String> DESCRIPTIONS =
             Map.of(LONG, "가벼운 옷이에요.\n\n■ 사양\n- 소재: 겉감과 안감 나일론 100%");
@@ -284,6 +298,51 @@ class AiHostTest {
 
         assertThat(waits).isPositive();
         assertThat(said.get("무릎을 덮는 길이예요.")).isAfter(START.plusSeconds(1200));
+    }
+
+    @Test
+    @DisplayName("T-316-12 이름과 사는 방법을 물으면 답하고, 옷도 함께 물으면 옷 이야기로 답한다")
+    void answersAboutShow() {
+        assertThat(replyTo("이름이 뭐야")).contains("솔이");
+        assertThat(replyTo("사고싶다")).contains("구매 버튼");
+        assertThat(replyTo("어떻게 사요?")).contains("구매 버튼");
+        assertThat(replyTo("사고 싶은데 얼마예요?")).isEqualTo("129,000원이에요.");
+        assertThat(replyTo("노래해봐")).contains("노래는 아직");
+    }
+
+    @Test
+    @DisplayName("T-316-13 보여 달라는 상품으로 넘긴다")
+    void showsWantedProduct() {
+        hearAfterFirst("숏패딩 보여줘");
+        Say shown = next(START);
+        assertThat(shown.introduce()).isEqualTo(SHORT);
+        assertThat(shown.text()).isEqualTo("허리까지 와요.");
+        assertThat(shown.replyTo()).isNotNull();
+
+        hear("숏패딩 보여 주세요", START);
+        Say more = next(START);
+        assertThat(more.introduce()).as("이미 보고 있는 상품").isNull();
+        assertThat(more.text()).isEqualTo("세탁망에 넣어 빨아요.");
+
+        hear("다른 거 보여줘", START);
+        assertThat(next(START).introduce()).isEqualTo(LONG);
+    }
+
+    @Test
+    @DisplayName("T-316-14 상품 이름이 아니라 물은 것을 보고, 둘을 견주면 견준 이야기로 답한다")
+    void looksPastProductName() {
+        assertThat(replyTo("덕다운 모자 있어요?")).isEqualTo("모자는 없어요.");
+        assertThat(replyTo("숏패딩 주머니 있어요?")).as("숏패딩에는 없는 이야기").isIn(AiHost.UNKNOWN);
+        assertThat(replyTo("숏패딩이랑 덕다운 차이가 뭐예요?")).isEqualTo("짧은 게 편하면 숏패딩이에요.");
+        assertThat(replyTo("뭐가 제일 따뜻해?")).isEqualTo("짧은 게 편하면 숏패딩이에요.");
+    }
+
+    /** 새 방송에서 첫 상품을 소개하고 있을 때 물으면 하는 말. */
+    private String replyTo(String body) {
+        AiHost host = new AiHost(script(WITH_COMPARING), DESCRIPTIONS, true, START);
+        host.next(products, text -> false, START);
+        host.hear(List.of(new Chat(1, "지민", body)), START);
+        return host.next(products, text -> false, START).orElseThrow().text();
     }
 
     /** 첫 상품을 소개하고 있을 때 묻는다. */

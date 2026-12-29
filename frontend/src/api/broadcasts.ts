@@ -1,6 +1,6 @@
 import type { AiStep } from "./aiBroadcasts";
 import { get, post } from "./client";
-import type { HostLine } from "./hostLines";
+import type { HostLine, HostReply } from "./hostLines";
 import type { OptionOnSale } from "./products";
 
 export type BroadcastStatus = "SCHEDULED" | "LIVE" | "ENDED";
@@ -27,6 +27,8 @@ export type Broadcast = {
   aiHosted: boolean;
   /** AI 진행자가 지금 하는 말. 쉬는 중이거나 사람이 진행하면 null. */
   hostLine: HostLine | null;
+  /** AI 진행자가 이 방송의 채팅에 한 답. 오래된 것부터 온다. */
+  hostReplies: HostReply[];
   /** 올린 공지가 없으면 null. */
   notice: BroadcastNotice | null;
   /** 아직 소개한 상품이 없으면 null. */

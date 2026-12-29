@@ -19,12 +19,8 @@ import { NextIcon, SendIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
 import mascot from "./presenter.webp";
 import { AiManager } from "./AiManager";
-import {
-  type Draft,
-  type HostReply as Reply,
-  type Warning,
-  useChat,
-} from "./useChat";
+import { type Draft, type Warning, useChat } from "./useChat";
+import type { HostReply as Reply } from "../api/hostLines";
 
 type Props = {
   broadcast: Broadcast;
@@ -66,7 +62,7 @@ export const ChatArea: FC<Props> = ({
   overCamera = false,
 }) => {
   const { chats, replies, draft, banned, error, reload, write, submit } =
-    useChat(broadcast.id, live);
+    useChat(broadcast.id, live, broadcast.hostReplies);
   const list = useRef<HTMLDivElement>(null);
   // 지난 글을 올려 보는 중이면 새 글이 와도 끌어내리지 않는다.
   const following = useRef(true);

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { type Chat, fetchChats } from "../api/chats";
 import type { ApiError } from "../api/client";
-import type { HostLine } from "../api/hostLines";
+import type { HostLine, HostReply } from "../api/hostLines";
 import { type Live, useNews } from "../live/useLive";
 
 /** 입력칸에 있는 글. 올라간 것을 확인할 때까지 입력칸에 남는다. */
@@ -23,15 +23,6 @@ export type Warning = {
   nextRestSeconds: number | null;
 };
 
-/** AI 진행자가 채팅에 한 답. 임시로 이 화면에서만 채팅 사이에 놓는다. 저장하지 않아 새로 열면 없다. */
-export type HostReply = {
-  id: string;
-  /** 이 글 바로 뒤에 놓는다. */
-  after: number;
-  nickname: string;
-  body: string;
-};
-
 type Acceptance = { clientId: string; chat: Chat };
 type Rejection = {
   clientId: string;
@@ -46,8 +37,15 @@ const GIVE_UP_MS = 3_000;
 // 오래 켜 둔 화면이 느려지지 않게 앞의 글은 버린다.
 const KEEP = 200;
 
-/** 채팅의 목록과 보내기. 그리는 일은 ChatArea가 한다. */
-export function useChat(broadcastId: number, live: Live) {
+/**
+ * 채팅의 목록과 보내기. 그리는 일은 ChatArea가 한다.
+ * @param answered 이 화면을 열기 전에 AI 진행자가 한 답
+ */
+export function useChat(
+  broadcastId: number,
+  live: Live,
+  answered: HostReply[],
+) {
   const [chats, setChats] = useState<Chat[]>([]);
   const [replies, setReplies] = useState<HostReply[]>([]);
   const [draft, setDraft] = useState(EMPTY);
@@ -149,9 +147,17 @@ export function useChat(broadcastId: number, live: Live) {
     return () => clearInterval(timer);
   }, [until]);
 
+  const allReplies = useMemo(
+    () => [
+      ...answered,
+      ...replies.filter(({ id }) => answered.every((reply) => reply.id !== id)),
+    ],
+    [answered, replies],
+  );
+
   return {
     chats,
-    replies,
+    replies: allReplies,
     draft,
     banned,
     error,

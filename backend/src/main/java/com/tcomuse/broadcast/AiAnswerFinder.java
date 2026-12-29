@@ -16,6 +16,8 @@ final class AiAnswerFinder {
     /** 손님이 쓰는 말과, 대본의 제목·때·근거에 적히는 말. */
     private static final Map<Pattern, List<String>> ASKING = new LinkedHashMap<>();
 
+    private static final String[] COMPARING = {"고민", "견줄", "견줘"};
+
     static {
         ask("가격|비싸|비싼|값이|값은|할인|몇 ?원|얼마 ?(예요|에요|이에요|인가|죠|지|임)?[?!. ~]*$", "가격");
         ask(
@@ -35,8 +37,14 @@ final class AiAnswerFinder {
         ask("(남자|여자)(?! ?친구)|남성|여성|성별|남녀", "여성용", "남성용", "남녀");
         ask("소재|재질|충전재|거위|오리", "충전재", "소재");
         ask("(?i)\\bai|에이아이|로봇|기계|사람이", "AI");
-        ask("추천|뭐 ?사|골라|어떤 ?게|뭐가 ?(나|더|제일|달)|차이|비교|[둘셋] ?중", "고민", "견줄", "견줘");
+        ask("추천|뭐 ?사|골라|어떤 ?게|뭐가 ?(나|더|제일|달)|차이|비교|[둘셋] ?중", COMPARING);
     }
+
+    /** 옷 여럿을 견주는 말. "뭐가 제일 따뜻해?"는 한 옷의 두께가 아니라 견준 이야기로 답한다. */
+    private static final Pattern COMPARE =
+            Pattern.compile("(뭐가|어떤 ?게|어느 ?게|뭘) ?(나|더|제일|가장|달)|차이|비교|[둘셋] ?중");
+
+    private static final Pattern ONE_THING = Pattern.compile("사이즈|싸이즈|치수|색");
 
     private static final List<String> PRICE = List.of("가격");
     private static final Pattern SAYS_PRICE = Pattern.compile("가격|비싸|비싼|값|할인|원");
@@ -69,8 +77,12 @@ final class AiAnswerFinder {
     static boolean isQuestion(String text) {
         // "ㅋㅋㅋ 추위담당 접수"처럼 웃으며 던진 말에 "추위"가 들었다고 답하지 않는다.
         return QUESTION.matcher(text).find()
-                || !LAUGH.matcher(text).find()
-                        && ASKING.keySet().stream().anyMatch(said -> said.matcher(text).find());
+                || !LAUGH.matcher(text).find() && asksAboutProduct(text);
+    }
+
+    /** 가격, 크기, 배송처럼 옷을 사려는 사람이 묻는 것이 들었는지. */
+    static boolean asksAboutProduct(String text) {
+        return ASKING.keySet().stream().anyMatch(said -> said.matcher(text).find());
     }
 
     /**
@@ -88,6 +100,9 @@ final class AiAnswerFinder {
         // "크기 얼마에요?"의 얼마는 가격이 아니다. 다른 것을 함께 물었으면 그것에 답한다.
         if (asked.size() > 1 && !SAYS_PRICE.matcher(text).find()) {
             asked.remove(PRICE);
+        }
+        if (mentioned == null && COMPARE.matcher(text).find() && !ONE_THING.matcher(text).find()) {
+            asked.removeIf(words -> !words.equals(List.of(COMPARING)));
         }
         if (asked.isEmpty()) {
             nouns(text).forEach(noun -> asked.add(List.of(noun)));

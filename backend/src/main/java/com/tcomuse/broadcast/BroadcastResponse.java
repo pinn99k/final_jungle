@@ -16,6 +16,7 @@ import java.util.List;
  * @param products 소개할 순서대로 온다
  * @param aiHosted AI가 진행하는 방송인가. 영상 자리에 AI 진행자가 나온다
  * @param hostLine AI 진행자가 지금 하는 말. 말하지 않으면 {@code null}이다
+ * @param hostReplies AI 진행자가 이 방송의 채팅에 한 답. 오래된 것부터 온다
  */
 record BroadcastResponse(
         long id,
@@ -31,7 +32,8 @@ record BroadcastResponse(
         CurrentProduct current,
         List<BroadcastProduct> products,
         boolean aiHosted,
-        HostLine hostLine) {
+        HostLine hostLine,
+        List<HostReply> hostReplies) {
 
     static BroadcastResponse from(
             Broadcast broadcast,
@@ -42,7 +44,8 @@ record BroadcastResponse(
             CurrentProduct current,
             List<BroadcastProduct> products,
             boolean aiHosted,
-            HostLine hostLine) {
+            HostLine hostLine,
+            List<HostReply> hostReplies) {
         return new BroadcastResponse(
                 broadcast.getId(),
                 broadcast.getTitle(),
@@ -57,6 +60,7 @@ record BroadcastResponse(
                 current,
                 products,
                 aiHosted,
-                hostLine);
+                hostLine,
+                hostReplies);
     }
 }

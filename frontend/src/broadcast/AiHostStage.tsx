@@ -64,7 +64,7 @@ export function AiHostStage({
   useEffect(() => {
     if (!line || muted || blocked) return;
     speaking.current = speak(line, (trouble) =>
-      trouble === "blocked" ? setBlocked(true) : setMute(true),
+      trouble === "blocked" ? setBlocked(true) : setMute(trouble === "mute"),
     );
     return () => speaking.current?.yield();
     // 같은 말을 다시 읽어 와도 처음부터 다시 말하지 않게 번호로만 가린다.

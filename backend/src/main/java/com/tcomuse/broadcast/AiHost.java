@@ -69,14 +69,27 @@ class AiHost {
     private static final Pattern NO_SOUND =
             Pattern.compile("(소리|음성|목소리).{0,6}(안|없|꺼)|안 ?들려|안 ?들립|음소거|무음");
 
+    /** 옷이 아니라 이 방송을 묻는 말. 대본에는 없으니 여기서 답한다. */
+    private static final Map<Pattern, List<String>> ABOUT_SHOW = new LinkedHashMap<>();
+
     private static final Map<Pattern, List<String>> CHATTER = new LinkedHashMap<>();
 
     static {
-        CHATTER.put(
+        ABOUT_SHOW.put(
                 NO_SOUND,
                 List.of(
                         "소리가 안 들리시면 화면 오른쪽 위에 있는 소리 켜기를 눌러 주세요.",
                         "소리가 아직 안 나오면 이 탭과 컴퓨터 소리도 한번 봐 주세요."));
+        ABOUT_SHOW.put(
+                Pattern.compile(
+                        "사고 ?싶|(어떻게|어디서|어디에서|어케) ?(사|구매|주문|결제)|사려면|(구매|주문|결제) ?(하려|방법|버튼|는 ?어|은 ?어|어떻|어디)"),
+                List.of("지금 보시는 옷은 화면에 있는 구매 버튼을 누르면 주문할 수 있어요."));
+        ABOUT_SHOW.put(
+                Pattern.compile("^(?!.*(이거|저거|상품|제품|패딩|옷|브랜드)).*이름|자기 ?소개|누구(세요|예요|에요|야|니|신)"),
+                List.of("제 이름은 솔이예요. 이 방송을 맡은 AI 진행자예요."));
+        ABOUT_SHOW.put(
+                Pattern.compile("노래.{0,6}(해|불러|부를|하자|할)"),
+                List.of("노래는 아직 못 해요. 대신 패딩 이야기는 밤새 할 수 있어요."));
         CHATTER.put(Pattern.compile("안녕|하이|반가|ㅎㅇ|왔어요|왔습니다"), WELCOME);
         CHATTER.put(
                 Pattern.compile("살게|샀어|샀습|샀다|주문했|구매했|결제했|질렀"),
@@ -103,6 +116,11 @@ class AiHost {
     private static final String WRITTEN = "상품 설명에는 이렇게 적혀 있어요. %s.";
 
     private static final Pattern STOCK = Pattern.compile("재고|남았|남아|품절|매진");
+
+    private static final Pattern SHOW_ME =
+            Pattern.compile("보여 ?(줘|주|달|봐)|보고 ?싶|소개.{0,3}(해|부탁)|넘어가 ?(줘|주|자)");
+
+    private static final Pattern NEXT_ONE = Pattern.compile("(다음|다른) ?(거|것|건|상품|제품|옷|패딩)");
 
     private static final Pattern BARGAIN =
             Pattern.compile("깎아|반값|에누리|(할인|싸게|가격|값).{0,8}(해 ?줘|해 ?주|바꿔|내려|낮춰)");
@@ -166,7 +184,7 @@ class AiHost {
         Chat noticed = null;
         for (Chat chat : chats) {
             lastHeard = now;
-            if (!NO_SOUND.matcher(chat.body()).find() && isQuestion(chat.body())) {
+            if (isQuestion(chat.body())) {
                 noticed = waiting.size() < ANSWERS_IN_A_ROW ? chat : noticed;
                 waiting.add(new Asked(chat, now));
             } else if (reply(chat).isPresent()) {
@@ -180,8 +198,20 @@ class AiHost {
 
     private static boolean isQuestion(String text) {
         return AiAnswerFinder.isQuestion(text)
+                || aboutShow(text).isPresent()
+                || SHOW_ME.matcher(text).find()
                 || BARGAIN.matcher(text).find()
                 || STOCK.matcher(text).find();
+    }
+
+    /** 이 방송을 묻는 말에 할 답. "사고 싶은데 얼마예요?"처럼 옷도 함께 물으면 옷 이야기로 답한다. */
+    private static Optional<List<String>> aboutShow(String text) {
+        return ABOUT_SHOW.entrySet().stream()
+                .filter(about -> about.getKey().matcher(text).find())
+                .findFirst()
+                .filter(about ->
+                        about.getKey() == NO_SOUND || !AiAnswerFinder.asksAboutProduct(text))
+                .map(Map.Entry::getValue);
     }
 
     /** 다음 한마디. 대본에 할 말이 하나도 없으면 비어 있다. */
@@ -258,9 +288,39 @@ class AiHost {
                                     to,
                                     null));
         }
+        Optional<Say> aboutShow =
+                aboutShow(text)
+                        .map(texts ->
+                                new Say(
+                                        longestAgo(texts, voiced),
+                                        Emotion.HAPPY,
+                                        Gesture.NOD,
+                                        null,
+                                        to,
+                                        null));
+        if (aboutShow.isPresent()) {
+            return aboutShow;
+        }
+        Long wanted = mentioned == null && NEXT_ONE.matcher(text).find() ? nextId() : mentioned;
+        if (wanted != null
+                && SHOW_ME.matcher(text).find()
+                && !AiAnswerFinder.asksAboutProduct(text)
+                && left(wanted, products, voiced).isPresent()) {
+            return Optional.of(show(wanted, to, products, voiced));
+        }
+        String asked = withoutNames(text, products);
         return Optional.of(
-                fromDescription(text, mentioned, to)
-                        .or(() -> fromScript(text, mentioned, to, products, voiced))
+                fromDescription(asked, mentioned, to, stories)
+                        .or(() -> fromScript(asked, mentioned, to, products, voiced))
+                        .or(() ->
+                                fromDescription(
+                                        asked,
+                                        mentioned,
+                                        to,
+                                        stories.stream()
+                                                .filter(s ->
+                                                        Objects.equals(s.productId(), mentioned))
+                                                .toList()))
                         .orElseGet(() ->
                                 new Say(
                                         longestAgo(UNKNOWN, voiced),
@@ -269,6 +329,30 @@ class AiHost {
                                         null,
                                         to,
                                         null)));
+    }
+
+    /** 보여 달라는 상품으로 넘긴다. 이미 그 상품이면 다음 이야기를 한다. */
+    private Say show(
+            Long productId, ReplyTo to, List<BroadcastProduct> products, Predicate<String> voiced) {
+        boolean already = position >= 0 && productId.equals(currentId());
+        if (!already) {
+            told.clear();
+            position = order.indexOf(productId);
+        }
+        Say say =
+                tell(
+                        left(productId, products, voiced).orElseThrow(),
+                        products,
+                        voiced,
+                        Emotion.HAPPY,
+                        Gesture.SHOW);
+        return new Say(
+                say.text(),
+                say.emotion(),
+                say.gesture(),
+                productId,
+                to,
+                already ? null : productId);
     }
 
     private Optional<Say> fromScript(
@@ -301,8 +385,9 @@ class AiHost {
                 });
     }
 
-    /** 대본에는 한 번도 나오지 않지만 상품 설명에 적힌 것을 물으면 그 줄을 그대로 읽는다. */
-    private Optional<Say> fromDescription(String text, Long mentioned, ReplyTo to) {
+    /** 이 이야기들에는 한 번도 나오지 않지만 상품 설명에 적힌 것을 물으면 그 줄을 그대로 읽는다. */
+    private Optional<Say> fromDescription(
+            String text, Long mentioned, ReplyTo to, List<Story> stories) {
         List<String> nouns =
                 AiAnswerFinder.nouns(text).stream()
                         .filter(noun ->
@@ -557,8 +642,9 @@ class AiHost {
                 : "%s, 지금 %,d개 남아 있어요.".formatted(product.name(), left);
     }
 
-    /** 글에서 이름을 말한 상품. "구스다운 롱패딩"과 "덕다운 롱패딩"이 함께 있으면 둘을 가르는 말만 본다. */
+    /** 글에서 이름을 말한 상품. "구스다운 롱패딩"과 "덕다운 롱패딩"이 함께 있으면 둘을 가르는 말만 본다. 둘을 함께 말했으면 어느 하나의 이야기가 아니다. */
     private static Long mentioned(String text, List<BroadcastProduct> products) {
+        Set<Long> mentioned = new HashSet<>();
         for (BroadcastProduct product : products) {
             for (String word : product.name().split(" ")) {
                 boolean shared =
@@ -567,11 +653,28 @@ class AiHost {
                                         other.id() != product.id() && other.name().contains(word));
                 String called = word.length() >= 4 ? word.substring(0, 2) : word;
                 if (!shared && word.length() >= 2 && text.contains(called)) {
-                    return product.id();
+                    mentioned.add(product.id());
                 }
             }
         }
-        return null;
+        return mentioned.size() == 1 ? mentioned.iterator().next() : null;
+    }
+
+    /** 상품 이름을 뺀 글. "구스다운 주머니 있어요?"는 주머니를 물은 것이다. 이름만 말했으면 그대로 둔다. */
+    private static String withoutNames(String text, List<BroadcastProduct> products) {
+        String rest = text;
+        for (BroadcastProduct product : products) {
+            for (String word : product.name().split(" ")) {
+                rest = rest.replace(word, " ");
+            }
+        }
+        return AiAnswerFinder.asksAboutProduct(rest) || !AiAnswerFinder.nouns(rest).isEmpty()
+                ? rest
+                : text;
+    }
+
+    private Long nextId() {
+        return order.isEmpty() ? null : order.get((position + 1) % order.size());
     }
 
     /** 지금 소개하는 상품. 첫인사를 하는 동안에는 곧 소개할 첫 상품이다. */
