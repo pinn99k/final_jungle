@@ -40,6 +40,8 @@ final class AiAnswerFinder {
     private static final Pattern QUESTION =
             Pattern.compile("[?？]|나요|까요|가요|은지|는지|인지|얼마|어때|언제|어떻게|몇|무슨|어떤|뭐|되나|알려|궁금|추천");
 
+    private static final Pattern LAUGH = Pattern.compile("ㅋㅋ|ㅎㅎ|ㅠㅠ|ㅜㅜ");
+
     /** 어느 글에나 있어 무엇을 묻는지 알려 주지 않는 말. */
     private static final Set<String> COMMON =
             Set.of(
@@ -57,8 +59,10 @@ final class AiAnswerFinder {
     private AiAnswerFinder() {}
 
     static boolean isQuestion(String text) {
+        // "ㅋㅋㅋ 추위담당 접수"처럼 웃으며 던진 말에 "추위"가 들었다고 답하지 않는다.
         return QUESTION.matcher(text).find()
-                || ASKING.keySet().stream().anyMatch(said -> said.matcher(text).find());
+                || !LAUGH.matcher(text).find()
+                        && ASKING.keySet().stream().anyMatch(said -> said.matcher(text).find());
     }
 
     /**

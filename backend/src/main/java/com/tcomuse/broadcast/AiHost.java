@@ -35,6 +35,9 @@ class AiHost {
     /** 임시. 인사에 답한 뒤 이만큼은 다른 인사에 답하지 않는다. */
     private static final Duration GREETED = Duration.ofSeconds(60);
 
+    /** 임시. 채팅이 몰려도 상품 소개가 멈추지 않게, 잇달아 이만큼 답하면 대본을 한마디 한다. */
+    private static final int ANSWERS_IN_A_ROW = 2;
+
     static final String UNKNOWN = "그건 저도 잘 모르겠어요. 아는 척은 안 할게요.";
     static final String WELCOME = "어서 오세요, 반가워요. 편하게 보시다가 궁금한 건 채팅으로 물어봐 주세요.";
 
@@ -74,6 +77,7 @@ class AiHost {
     private final Deque<Asked> waiting = new ArrayDeque<>();
 
     private boolean greeted;
+    private int answered;
     private int round;
     private int position = -1;
     private boolean saidCommon;
@@ -114,15 +118,17 @@ class AiHost {
                         tell(hello.get(), products, voiced, Emotion.HAPPY, Gesture.GREET));
             }
         }
-        while (!waiting.isEmpty()) {
+        while (!waiting.isEmpty() && answered < ANSWERS_IN_A_ROW) {
             Asked asked = waiting.poll();
             if (asked.at().plus(STALE).isAfter(now)) {
                 Optional<Say> answer = answer(asked.chat(), products, voiced, now);
                 if (answer.isPresent()) {
+                    answered++;
                     return answer;
                 }
             }
         }
+        answered = 0;
         if (lastHeard.plus(QUIET).isBefore(now)) {
             lastHeard = now;
             Optional<Story> silence = situation(SILENCE);

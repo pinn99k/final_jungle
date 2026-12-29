@@ -180,6 +180,32 @@ class AiHostTest {
         assertThat(next(START.plusSeconds(93)).replyTo()).isNull();
     }
 
+    @Test
+    @DisplayName("T-316-7 질문이 몰려도 답을 둘 하면 대본을 하나 말한다")
+    void keepsSellingWhileAnswering() {
+        next(START);
+        for (int i = 0; i < 4; i++) {
+            hear("모자 있어요?", START);
+        }
+
+        List<Boolean> answers = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            answers.add(next(START).replyTo() != null);
+        }
+
+        assertThat(answers).containsExactly(true, true, false, true, true, false);
+    }
+
+    @Test
+    @DisplayName("T-316-8 웃으며 던진 말은 묻는 말이 있을 때만 질문으로 본다")
+    void ignoresJokes() {
+        hearAfterFirst("ㅋㅋㅋㅋ 가격담당 접수");
+        assertThat(next(START).replyTo()).isNull();
+
+        hear("ㅋㅋㅋ 근데 가격 얼마예요?", START);
+        assertThat(next(START).replyTo()).isNotNull();
+    }
+
     /** 첫 상품을 소개하고 있을 때 묻는다. */
     private void hearAfterFirst(String body) {
         next(START);
