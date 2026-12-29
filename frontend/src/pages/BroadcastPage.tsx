@@ -92,7 +92,7 @@ export function BroadcastPage({ id }: { id: number }) {
   const [ended, setEnded] = useState<Pick<Broadcast, "endReason">>();
   useNews(live, "BROADCAST_ENDED", setEnded);
   const { current, introduced } = useCurrentProduct(loaded, live);
-  const hostLine = useHostLine(loaded, live);
+  const aiHost = useHostLine(loaded, live);
   const notice = useNotice(loaded, live);
   // 방송에서 다른 상품을 소개해도 손님이 열어 둔 상품은 바꾸지 않는다.
   const [inspectedId, inspect] = useState<number>();
@@ -156,7 +156,7 @@ export function BroadcastPage({ id }: { id: number }) {
         <div className="overflow-hidden bg-brand-50 lg:rounded-xl">
           <VideoArea
             broadcast={broadcast}
-            hostLine={hostLine}
+            host={aiHost}
             presenter={showOthers ? presenter : undefined}
             reconnecting={
               live.connection === "lost" && broadcast.status !== "ENDED"

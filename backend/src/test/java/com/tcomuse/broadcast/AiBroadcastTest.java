@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.tcomuse.auth.Role;
 import com.tcomuse.global.realtime.RealtimePublisher;
+import com.tcomuse.product.ProductCatalogQuery;
 import com.tcomuse.support.Browser;
 import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
@@ -38,6 +39,7 @@ class AiBroadcastTest {
     @Autowired private AiBroadcastStore store;
     @Autowired private BroadcastHostService hosts;
     @Autowired private BroadcastProductStore onSale;
+    @Autowired private ProductCatalogQuery catalog;
     @Autowired private AiHostVoices voices;
     @Autowired private AiHostStage stage;
     @Autowired private RealtimePublisher publisher;
@@ -269,7 +271,8 @@ class AiBroadcastTest {
                 .update();
         long byPerson = fixtures.liveBroadcast(Instant.now()).getId();
         new AiBroadcastStarter(store, hosts).startDue();
-        AiHostRunner runner = new AiHostRunner(store, onSale, hosts, voices, stage, publisher);
+        AiHostRunner runner =
+                new AiHostRunner(store, onSale, catalog, hosts, voices, stage, publisher);
 
         runner.run();
         JsonNode first = watch(id);

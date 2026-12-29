@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { type Chat, fetchChats } from "../api/chats";
 import type { ApiError } from "../api/client";
+import type { HostLine } from "../api/hostLines";
 import { type Live, useNews } from "../live/useLive";
 
 /** 입력칸에 있는 글. 올라간 것을 확인할 때까지 입력칸에 남는다. */
@@ -22,6 +23,15 @@ export type Warning = {
   nextRestSeconds: number | null;
 };
 
+/** AI 진행자가 채팅에 한 답. 임시로 이 화면에서만 채팅 사이에 놓는다. 저장하지 않아 새로 열면 없다. */
+export type HostReply = {
+  id: string;
+  /** 이 글 바로 뒤에 놓는다. */
+  after: number;
+  nickname: string;
+  body: string;
+};
+
 type Acceptance = { clientId: string; chat: Chat };
 type Rejection = {
   clientId: string;
@@ -39,6 +49,7 @@ const KEEP = 200;
 /** 채팅의 목록과 보내기. 그리는 일은 ChatArea가 한다. */
 export function useChat(broadcastId: number, live: Live) {
   const [chats, setChats] = useState<Chat[]>([]);
+  const [replies, setReplies] = useState<HostReply[]>([]);
   const [draft, setDraft] = useState(EMPTY);
   const [banned, setBanned] = useState(false);
   const [error, setError] = useState<ApiError>();
@@ -58,6 +69,14 @@ export function useChat(broadcastId: number, live: Live) {
   );
 
   useNews<{ chats: Chat[] }>(live, "CHAT_MESSAGES", ({ chats }) => add(chats));
+  const latest = chats.at(-1)?.id ?? 0;
+  useNews<HostLine>(live, "HOST_LINE", ({ id, text, replyTo }) => {
+    if (!replyTo) return;
+    const { nickname } = replyTo;
+    setReplies((before) =>
+      [...before, { id, after: latest, nickname, body: text }].slice(-KEEP),
+    );
+  });
   useNews<Acceptance>(live, "CHAT_ACCEPTED", ({ clientId, chat }) => {
     // 다시 눌러 확인한 글은 모두에게 다시 가지 않는다. 답에 담긴 글을 넣지 않으면 쓴 사람만 못 볼 수 있다.
     add([chat]);
@@ -132,6 +151,7 @@ export function useChat(broadcastId: number, live: Live) {
 
   return {
     chats,
+    replies,
     draft,
     banned,
     error,

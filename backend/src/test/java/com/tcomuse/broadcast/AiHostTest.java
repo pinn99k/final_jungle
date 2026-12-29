@@ -8,7 +8,10 @@ import com.tcomuse.broadcast.AiScript.Analysis;
 import com.tcomuse.broadcast.AiScript.Story;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -58,7 +61,10 @@ class AiHostTest {
                     QUIET,
                     BYE);
 
-    private final AiHost host = new AiHost(script(STORIES), false, START);
+    private static final Map<Long, String> DESCRIPTIONS =
+            Map.of(LONG, "가벼운 옷이에요.\n\n■ 사양\n- 소재: 겉감과 안감 나일론 100%");
+
+    private final AiHost host = new AiHost(script(STORIES), DESCRIPTIONS, false, START);
     private List<BroadcastProduct> products =
             List.of(product(LONG, "덕다운 롱패딩", 129_000, 3), product(SHORT, "하이넥 숏패딩", 89_900, 0));
 
@@ -113,7 +119,7 @@ class AiHostTest {
         assertThat(host.goodbye(products, text -> false).orElseThrow().text())
                 .isEqualTo("오늘 고마웠어요.");
         assertThat(
-                        new AiHost(script(STORIES), true, START)
+                        new AiHost(script(STORIES), DESCRIPTIONS, true, START)
                                 .next(products, text -> false, START)
                                 .orElseThrow()
                                 .text())
@@ -139,7 +145,7 @@ class AiHostTest {
     void admitsNotKnowing() {
         hearAfterFirst("이거 연예인 누가 입었나요?");
 
-        assertThat(next(START).text()).isEqualTo(AiHost.UNKNOWN);
+        assertThat(next(START).text()).isIn(AiHost.UNKNOWN);
     }
 
     @Test
@@ -148,6 +154,37 @@ class AiHostTest {
         hearAfterFirst("세탁기 돌려도 돼요?");
 
         assertThat(next(START).text()).isEqualTo("하이넥 숏패딩 이야기예요. 세탁망에 넣어 빨아요.");
+    }
+
+    @Test
+    @DisplayName("T-316-10 얼마냐고 물어도 무엇이 얼마인지 보고, 같은 뜻의 말은 하나로 본다")
+    void readsWholeQuestion() {
+        List<Story> stories =
+                List.of(
+                        story("price", LONG, "가격", List.of(), "가격을 물을 때", "가격이에요."),
+                        story("size", LONG, "사이즈 고르기", List.of(), "사이즈를 물을 때", "가슴둘레예요."),
+                        story("weight", LONG, "무게", List.of(), "무겁냐고 물을 때", "무게예요."));
+
+        Map.of(
+                        "크기 얼마에요?", "size",
+                        "크기가 어떻게 돼요?", "size",
+                        "무게가 얼마예요?", "weight",
+                        "얼마에요?", "price",
+                        "이거 얼마예요", "price",
+                        "라지 가격 얼마예요?", "price")
+                .forEach((text, id) ->
+                        assertThat(AiAnswerFinder.find(text, stories, null, LONG))
+                                .as(text)
+                                .hasValueSatisfying(
+                                        found -> assertThat(found.story().id()).isEqualTo(id)));
+    }
+
+    @Test
+    @DisplayName("T-316-11 대본에 없어도 상품 설명에 적혀 있으면 그 줄을 읽는다")
+    void readsDescription() {
+        hearAfterFirst("안감은 뭐예요?");
+
+        assertThat(next(START).text()).isEqualTo("상품 설명에는 이렇게 적혀 있어요. 소재: 겉감과 안감 나일론 100%.");
     }
 
     @Test
@@ -169,15 +206,18 @@ class AiHostTest {
     }
 
     @Test
-    @DisplayName("T-316-6 90초가 지난 질문에는 답하지 않고, 인사에는 1분에 한 번만 답한다")
+    @DisplayName("T-316-6 90초가 지난 질문에는 답하지 않고, 잡담에 답할 때 같은 말을 잇달아 하지 않는다")
     void skipsStale() {
         hearAfterFirst("모자 있어요?");
         assertThat(next(START.plusSeconds(91)).replyTo()).isNull();
 
-        hear("안녕하세요", START.plusSeconds(92));
-        hear("안녕하세요!", START.plusSeconds(92));
-        assertThat(next(START.plusSeconds(92)).text()).isEqualTo(AiHost.WELCOME);
-        assertThat(next(START.plusSeconds(93)).replyTo()).isNull();
+        List<String> replies = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            hear("안녕하세요", START.plusSeconds(92));
+            replies.add(next(START.plusSeconds(92)).text());
+        }
+        assertThat(replies.getFirst()).isIn(AiHost.WELCOME);
+        assertThat(replies).doesNotHaveDuplicates();
     }
 
     @Test
@@ -197,13 +237,51 @@ class AiHostTest {
     }
 
     @Test
-    @DisplayName("T-316-8 웃으며 던진 말은 묻는 말이 있을 때만 질문으로 본다")
-    void ignoresJokes() {
+    @DisplayName("T-316-8 웃으며 던진 말에는 잡담으로 답하고, 묻는 말이 있을 때만 질문으로 본다")
+    void tellsJokesFromQuestions() {
         hearAfterFirst("ㅋㅋㅋㅋ 가격담당 접수");
-        assertThat(next(START).replyTo()).isNull();
+        assertThat(next(START).text()).contains("웃어");
 
         hear("ㅋㅋㅋ 근데 가격 얼마예요?", START);
-        assertThat(next(START).replyTo()).isNotNull();
+        assertThat(next(START).text()).isEqualTo("129,000원이에요.");
+    }
+
+    @Test
+    @DisplayName("T-316-9 어떤 글에도 답할 말이 있고, 곧 답할 글을 바로 알려 준다")
+    void noticesChat() {
+        next(START);
+        assertThat(host.hear(List.of(new Chat(1, "지민", "소리가 안 들려요")), START))
+                .hasValueSatisfying(chat -> assertThat(chat.body()).isEqualTo("소리가 안 들려요"));
+        assertThat(next(START).text()).contains("소리 켜기");
+
+        Instant later = START.plusSeconds(20);
+        hear("오늘 야근했다", later);
+        assertThat(next(later).replyTo().text()).isEqualTo("오늘 야근했다");
+
+        // 답이 밀려 있으면 곧 답한다고 하지 않는다.
+        hear("모자 있어요?", later);
+        hear("얼마예요?", later);
+        assertThat(host.hear(List.of(new Chat(4, "지민", "세탁은요?")), later)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-315-9 같은 말은 10분 안에 다시 하지 않고, 할 말이 없으면 기다린다")
+    void doesNotRepeat() {
+        Map<String, Instant> said = new HashMap<>();
+        int waits = 0;
+        for (Instant now = START; now.isBefore(START.plusSeconds(1500)); now = now.plusSeconds(8)) {
+            Optional<Say> say = host.next(products, text -> false, now);
+            waits += say.isEmpty() ? 1 : 0;
+            if (say.isPresent()) {
+                Instant before = said.put(say.get().text(), now);
+                assertThat(before == null || !now.isBefore(before.plusSeconds(600)))
+                        .as(say.get().text())
+                        .isTrue();
+            }
+        }
+
+        assertThat(waits).isPositive();
+        assertThat(said.get("무릎을 덮는 길이예요.")).isAfter(START.plusSeconds(1200));
     }
 
     /** 첫 상품을 소개하고 있을 때 묻는다. */

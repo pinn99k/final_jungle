@@ -5,10 +5,10 @@ import type {
   BroadcastStatus,
   Scene,
 } from "../api/broadcasts";
-import type { HostLine } from "../api/hostLines";
 import { elapsed } from "../ui/format";
 import { Button } from "../ui/parts";
 import { AiHostStage } from "./AiHostStage";
+import type { useHostLine } from "./useHostLine";
 import { LiveStamp, ShowCover } from "./ShowCover";
 import storefront from "./salgu.webp";
 import { LivePlayer } from "./LivePlayer";
@@ -28,7 +28,7 @@ function message({ status, endReason }: Broadcast) {
 type Props = {
   broadcast: Broadcast;
   /** AI 진행자가 지금 하는 말. */
-  hostLine: HostLine | null;
+  host: ReturnType<typeof useHostLine>;
   presenter?: string;
   reconnecting: boolean;
   product?: BroadcastProduct;
@@ -42,7 +42,7 @@ type Props = {
 /** 영상 자리. */
 export function VideoArea({
   broadcast,
-  hostLine,
+  host,
   presenter,
   reconnecting,
   product,
@@ -99,7 +99,8 @@ export function VideoArea({
       ) : broadcast.status === "LIVE" && broadcast.aiHosted ? (
         <AiHostStage
           broadcast={broadcast}
-          line={hostLine}
+          line={host.line}
+          noticed={host.noticed}
           product={product}
           onInspect={onInspect}
           muted={muted}

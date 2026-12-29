@@ -3,7 +3,6 @@ package com.tcomuse.broadcast;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,8 +10,11 @@ import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -27,13 +29,19 @@ import org.springframework.stereotype.Component;
 @Component
 class AiHostVoices {
 
-    record Voice(String url, long durationMs) {}
+    /**
+     * @param pauses 말을 끊어도 되는 곳(ms). 없으면 비어 있다
+     */
+    record Voice(String url, long durationMs, List<Long> pauses) {}
+
+    private static final Logger log = LoggerFactory.getLogger(AiHostVoices.class);
 
     private final Path folder;
     private final ObjectMapper json;
 
     private FileTime readAt;
     private Map<String, Long> durations = Map.of();
+    private Map<String, List<Long>> pauses = Map.of();
 
     AiHostVoices(@Value("${app.ai-broadcast.voice-dir}") String folder, ObjectMapper json) {
         this.folder = folder.isBlank() ? null : Path.of(folder);
@@ -43,7 +51,11 @@ class AiHostVoices {
     Optional<Voice> find(String text) {
         String key = keyOf(text);
         return Optional.ofNullable(durations().get(key))
-                .map(duration -> new Voice("/api/host-voices/" + key + ".mp3", duration));
+                .map(duration ->
+                        new Voice(
+                                "/api/host-voices/" + key + ".mp3",
+                                duration,
+                                pauses.getOrDefault(key, List.of())));
     }
 
     Optional<Resource> file(String key) {
@@ -65,11 +77,18 @@ class AiHostVoices {
             FileTime changedAt = Files.getLastModifiedTime(list);
             if (!changedAt.equals(readAt)) {
                 durations = json.readValue(list.toFile(), new TypeReference<>() {});
+                Path rests = folder.resolve("pauses.json");
+                pauses =
+                        Files.exists(rests)
+                                ? json.readValue(rests.toFile(), new TypeReference<>() {})
+                                : Map.of();
                 readAt = changedAt;
             }
             return durations;
         } catch (IOException e) {
-            throw new UncheckedIOException("소리 목록을 읽지 못했습니다.", e);
+            // 소리를 더하는 중이면 덜 적힌 목록을 읽을 수 있다. 소리 때문에 방송이 멈추지 않게 앞의 목록을 쓴다.
+            log.warn("진행자의 소리 목록을 읽지 못해 앞의 것을 씀: {}", e.getClass().getSimpleName());
+            return durations;
         }
     }
 

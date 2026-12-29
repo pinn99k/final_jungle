@@ -1,6 +1,7 @@
 import {
   type FC,
   type FormEvent,
+  Fragment,
   useEffect,
   useId,
   useLayoutEffect,
@@ -18,7 +19,12 @@ import { NextIcon, SendIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
 import mascot from "./presenter.webp";
 import { AiManager } from "./AiManager";
-import { type Draft, type Warning, useChat } from "./useChat";
+import {
+  type Draft,
+  type HostReply as Reply,
+  type Warning,
+  useChat,
+} from "./useChat";
 
 type Props = {
   broadcast: Broadcast;
@@ -63,10 +69,8 @@ export const ChatArea: FC<Props> = ({
   live,
   overCamera = false,
 }) => {
-  const { chats, draft, banned, error, reload, write, submit } = useChat(
-    broadcast.id,
-    live,
-  );
+  const { chats, replies, draft, banned, error, reload, write, submit } =
+    useChat(broadcast.id, live);
   const list = useRef<HTMLDivElement>(null);
   // 지난 글을 올려 보는 중이면 새 글이 와도 끌어내리지 않는다.
   const following = useRef(true);
@@ -77,7 +81,7 @@ export const ChatArea: FC<Props> = ({
   useLayoutEffect(() => {
     const box = list.current;
     if (box && following.current) box.scrollTop = box.scrollHeight;
-  }, [chats]);
+  }, [chats, replies]);
 
   // 공지가 붙거나 휴대폰을 눕히거나 자판이 올라와 목록이 줄어도 보던 마지막 글이 가려지지 않게 한다.
   useEffect(() => {
@@ -170,40 +174,47 @@ export const ChatArea: FC<Props> = ({
         <ul
           className={`flex flex-col ${overCamera ? "gap-2" : "gap-3 lg:gap-5"}`}
         >
-          {chats.map(({ id, nickname, body, offsetMs }) =>
-            overCamera ? (
-              <li key={id} className="break-words">
-                <span className="mr-2 text-caption-12 text-gray-500 tabular-nums narrow:hidden">
-                  {elapsed(offsetMs)}
-                </span>
-                <b className="mr-1.5 text-brand-600 narrow:on-camera:text-brand-400">
-                  {nickname}
-                </b>
-                {body}
-              </li>
-            ) : (
-              <li key={id} className="flex items-start gap-2 lg:gap-3">
-                <span
-                  aria-hidden="true"
-                  className={`grid size-6 shrink-0 place-items-center rounded-full text-caption-12 font-extrabold lg:size-9 lg:text-body-14 ${INITIALS[Array.from(nickname).reduce((key, c) => (key * 31 + c.charCodeAt(0)) % INITIALS.length, 0)]}`}
-                >
-                  {Array.from(nickname)[0]}
-                </span>
-                <div className="min-w-0 flex-1 wrap-anywhere leading-6 lg:leading-normal">
-                  <span className="mr-2 inline-flex max-w-full items-baseline gap-2 lg:mr-0 lg:flex lg:justify-between">
-                    <b className="min-w-0">{nickname}</b>
-                    <span className="hidden shrink-0 text-caption-12 text-gray-500 tabular-nums lg:inline">
-                      {elapsed(offsetMs)}
-                    </span>
+          {chats.map(({ id, nickname, body, offsetMs }) => (
+            <Fragment key={id}>
+              {overCamera ? (
+                <li className="break-words">
+                  <span className="mr-2 text-caption-12 text-gray-500 tabular-nums narrow:hidden">
+                    {elapsed(offsetMs)}
                   </span>
-                  <span className="lg:block lg:text-body-15">{body}</span>
-                </div>
-                <span className="shrink-0 text-caption-12 leading-6 text-gray-500 tabular-nums lg:hidden">
-                  {elapsed(offsetMs)}
-                </span>
-              </li>
-            ),
-          )}
+                  <b className="mr-1.5 text-brand-600 narrow:on-camera:text-brand-400">
+                    {nickname}
+                  </b>
+                  {body}
+                </li>
+              ) : (
+                <li className="flex items-start gap-2 lg:gap-3">
+                  <span
+                    aria-hidden="true"
+                    className={`grid size-6 shrink-0 place-items-center rounded-full text-caption-12 font-extrabold lg:size-9 lg:text-body-14 ${INITIALS[Array.from(nickname).reduce((key, c) => (key * 31 + c.charCodeAt(0)) % INITIALS.length, 0)]}`}
+                  >
+                    {Array.from(nickname)[0]}
+                  </span>
+                  <div className="min-w-0 flex-1 wrap-anywhere leading-6 lg:leading-normal">
+                    <span className="mr-2 inline-flex max-w-full items-baseline gap-2 lg:mr-0 lg:flex lg:justify-between">
+                      <b className="min-w-0">{nickname}</b>
+                      <span className="hidden shrink-0 text-caption-12 text-gray-500 tabular-nums lg:inline">
+                        {elapsed(offsetMs)}
+                      </span>
+                    </span>
+                    <span className="lg:block lg:text-body-15">{body}</span>
+                  </div>
+                  <span className="shrink-0 text-caption-12 leading-6 text-gray-500 tabular-nums lg:hidden">
+                    {elapsed(offsetMs)}
+                  </span>
+                </li>
+              )}
+              {replies
+                .filter(({ after }) => after === id)
+                .map((reply) => (
+                  <HostReply key={reply.id} reply={reply} />
+                ))}
+            </Fragment>
+          ))}
         </ul>
       </div>
       {lastRead !== undefined && latest !== undefined && latest > lastRead && (
@@ -233,6 +244,26 @@ export const ChatArea: FC<Props> = ({
     </section>
   );
 };
+
+/** AI 진행자가 누구에게 무엇이라고 답했는지. */
+function HostReply({ reply: { nickname, body } }: { reply: Reply }) {
+  return (
+    <li className="flex items-start gap-2 rounded-xl bg-peach px-3 py-2 text-gray-900 lg:gap-3">
+      <img
+        src={mascot}
+        alt=""
+        className="size-6 shrink-0 object-contain lg:size-9"
+      />
+      <div className="min-w-0 flex-1 wrap-anywhere leading-6 lg:leading-normal">
+        <b className="text-fruit-ink">AI 진행자</b>
+        <span className="ml-1.5 text-caption-12 text-gray-500">
+          {nickname}님에게
+        </span>
+        <span className="block lg:text-body-15">{body}</span>
+      </div>
+    </li>
+  );
+}
 
 function problem({ state, code }: Draft) {
   if (state !== "failed") return;

@@ -13,3 +13,13 @@ export type HostLine = {
   productId: number | null;
   replyTo: { nickname: string; text: string } | null;
 };
+
+/** 진행자가 손님의 글을 알아챘다. 말로 하는 답은 곧 HostLine으로 온다(docs/api.md 6장 HOST_NOTICED). */
+export type HostNotice = {
+  nickname: string;
+  text: string;
+  /** 알아챌 때 하고 있던 말. */
+  lineId: string | null;
+  /** 하던 말을 끊을 곳(그 말을 시작한 때부터 ms). 끝까지 말하면 null이다. */
+  stopAfterMs: number | null;
+};
