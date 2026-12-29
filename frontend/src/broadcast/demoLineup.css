@@ -87,6 +87,12 @@
 .demo-feature .demo-still video {
   scale: 1.02;
 }
+/* 첫 방송은 가로로 찍어 넓은 자리에 크게 둔다. */
+@media (width>=40rem) {
+  .demo-feature .demo-list {
+    grid-template-columns: minmax(0, 2.4fr) repeat(3, minmax(0, 1fr));
+  }
+}
 .demo-caption {
   /* 움직이는 화면의 명도와 관계없이 상품 이름과 금액이 놓이는 부분은 불투명하게 둔다. */
   padding-top: 4rem;

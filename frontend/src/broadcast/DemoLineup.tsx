@@ -28,6 +28,10 @@ export function DemoLineup({
   featured?: boolean;
 }) {
   const row = useRef<HTMLUListElement>(null);
+  // 따로 찍은 방송은 큰 자리에서만 튼다. 작은 한 줄에는 네 편이 들어갈 폭이 없다.
+  const channels = featured
+    ? demoChannels
+    : demoChannels.filter(({ own }) => !own);
   const [paused, setPaused] = useState(
     () => !preview || matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
@@ -69,7 +73,8 @@ export function DemoLineup({
       document.removeEventListener("visibilitychange", sync);
       videos.forEach((video) => video.pause());
     };
-  }, [preview, paused]);
+    // 목록을 불러와 큰 자리로 바뀌면 영상이 한 편 늘어 다시 모은다.
+  }, [preview, paused, featured]);
 
   function nextPreview() {
     const el = row.current;
@@ -101,7 +106,7 @@ export function DemoLineup({
           </span>
           {featured ? "살구 라이브" : "모의 방송"}{" "}
           <span className="text-brand-600 tabular-nums">
-            {comma(demoChannels.length)}
+            {comma(channels.length)}
           </span>
         </h2>
         <span className="hidden text-body-14 font-medium text-gray-500 sm:inline">
@@ -124,7 +129,7 @@ export function DemoLineup({
         )}
       </div>
       <div className="relative">
-        {featured && demoChannels.length > 1 && (
+        {featured && channels.length > 1 && (
           <button
             type="button"
             aria-label="다음 모의 방송 미리보기"
@@ -140,8 +145,8 @@ export function DemoLineup({
           id="demo-list"
           className={`demo-list grid grid-cols-3 gap-2 sm:gap-3 lg:gap-4 ${featured ? LIVE_HEIGHT : "demo-row-height"}`}
         >
-          {demoChannels.map((channel) => {
-            const { id, product, headline, name } = channel;
+          {channels.map((channel) => {
+            const { id, product, headline, name, own } = channel;
             return (
               <li
                 key={id}
@@ -193,14 +198,25 @@ export function DemoLineup({
                           <span className="truncate text-caption-13 font-bold photo-label lg:text-body-14">
                             {headline}
                           </span>
-                          <b className="mt-1 truncate text-heading-20 font-extrabold sm:max-md:text-title-16 lg:text-heading-24">
-                            {product.name}
+                          <b
+                            className={`mt-1 truncate text-heading-20 font-extrabold sm:max-md:text-title-16 ${own ? "lg:text-heading-24" : ""}`}
+                          >
+                            <span className={own ? "" : "sm:max-lg:hidden"}>
+                              {product.name}
+                            </span>
+                            {!own && (
+                              <span className="hidden sm:max-lg:inline">
+                                {name}
+                              </span>
+                            )}
                           </b>
                           <b className="mt-1 text-title-16 font-extrabold tabular-nums lg:text-heading-20">
                             {won(product.price)}
                           </b>
                         </span>
-                        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white text-brand-600 group-hover:bg-brand-600 group-hover:text-white group-focus-visible:bg-brand-600 group-focus-visible:text-white motion-safe:transition-colors sm:max-lg:hidden">
+                        <span
+                          className={`grid size-11 shrink-0 place-items-center rounded-full bg-white text-brand-600 group-hover:bg-brand-600 group-hover:text-white group-focus-visible:bg-brand-600 group-focus-visible:text-white motion-safe:transition-colors ${own ? "sm:max-lg:hidden" : "sm:hidden"}`}
+                        >
                           <PlayIcon className="size-6" />
                         </span>
                       </span>

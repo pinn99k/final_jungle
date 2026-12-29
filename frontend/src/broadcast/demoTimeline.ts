@@ -1,13 +1,19 @@
 export const demoDuration = 1050;
 export const demoVideo = "/demo/ai-timeline.mp4";
 
-export const demoProducts = [
-  { name: "아침연한 생활세트", price: 19200, image: "/demo/set.jpg" },
-  { name: "아침연한 비누", price: 6000, image: "/demo/soap.jpg" },
-  { name: "아침연한 치약", price: 4500, image: "/demo/toothpaste.jpg" },
-];
+export type DemoProduct = {
+  name: string;
+  price: number;
+  image: string;
+  seller: string;
+};
 
-export type DemoProduct = (typeof demoProducts)[number];
+const seller = "원주허브이야기";
+export const demoProducts: DemoProduct[] = [
+  { name: "아침연한 생활세트", price: 19200, image: "/demo/set.jpg", seller },
+  { name: "아침연한 비누", price: 6000, image: "/demo/soap.jpg", seller },
+  { name: "아침연한 치약", price: 4500, image: "/demo/toothpaste.jpg", seller },
+];
 export type Scene = {
   product: DemoProduct;
   topic: string;
