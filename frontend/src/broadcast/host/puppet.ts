@@ -174,15 +174,15 @@ export async function createPuppet(
   gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
 
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  const texture = (source: TexImageSource, mip = true) => {
+  const texture = (source: TexImageSource) => {
     const t = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-    if (mip) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(
       gl.TEXTURE_2D,
       gl.TEXTURE_MIN_FILTER,
-      mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
+      gl.LINEAR_MIPMAP_LINEAR,
     );
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -195,7 +195,7 @@ export async function createPuppet(
     model.face.box[3],
   ];
   const paint = faceCanvas.getContext("2d")!;
-  const faceTexture = texture(faceCanvas, false);
+  const faceTexture = texture(faceCanvas);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -354,6 +354,8 @@ export async function createPuppet(
       gl!.UNSIGNED_BYTE,
       faceCanvas,
     );
+    // 화면이 그림보다 작으면 속눈썹과 입 선이 점점이 깨진다. 줄인 그림을 미리 만들어 매끈하게 한다.
+    gl!.generateMipmap(gl!.TEXTURE_2D);
 
     const breath = 3 + sin(t * 1.75) * 3.4 - bow.at * 26;
     const { width, height } = canvas;
