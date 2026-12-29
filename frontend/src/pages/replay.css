@@ -53,10 +53,15 @@
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-white) 55%, transparent);
 }
 .replay-copy {
-  position: relative;
-  padding: clamp(0.75rem, 5cqh, 2.75rem) 0.5rem clamp(0.75rem, 5cqh, 2.75rem)
-    4cqw;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  padding: clamp(0.75rem, 5cqh, 2.75rem) 4cqw;
   font-size: var(--text-caption-12);
+}
+.replay-mode,
+.replay-counter {
+  grid-column: 1 / -1;
 }
 .replay-title h1 {
   max-width: 4.5em;
@@ -66,8 +71,10 @@
 }
 .replay-counter {
   white-space: nowrap;
-  min-width: max-content;
-  width: min(24cqw, 10rem);
+  margin-top: 0.5rem;
+}
+.replay-counter b {
+  font-size: var(--text-body-15);
 }
 .replay-counter progress {
   height: 4px;
@@ -89,53 +96,46 @@
   border-radius: 4px;
 }
 .replay-host {
-  width: min(24cqw, 27cqh);
-  bottom: 17%;
-  right: 1%;
-  rotate: -8deg;
+  justify-self: end;
+  width: min(100%, 28cqh);
+  height: auto;
 }
 @container (width >= 33rem) and (height >= 21rem) {
   .replay-copy {
-    font-size: var(--text-body-15);
-    padding-left: 5.5cqw;
+    font-size: var(--text-body-14);
   }
-  .replay-title h1 {
-    margin-block: 0.65rem;
+  .replay-title p {
+    font-size: var(--text-title-16);
+    margin-top: 0.75rem;
   }
   .replay-badge {
-    font-size: var(--text-body-14);
-    padding: 0.4rem 0.75rem;
+    padding: 0.5rem 0.75rem;
   }
   .replay-portrait {
     height: min(95cqh, 94cqw);
     margin-right: 2cqw;
     border-radius: 1rem;
   }
-  .replay-host {
-    right: 2%;
-    bottom: 9%;
+  .replay-counter b {
+    font-size: var(--text-heading-20);
   }
-  .replay-counter {
-    width: min(18cqw, 10rem);
+}
+/* 낮은 화면에서는 살구를 제목 옆의 남는 칸에 맞춘다. */
+@container (height < 19rem) or ((width >= 33rem) and (aspect-ratio >= 6/5)) {
+  .replay-copy {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .replay-host {
+    width: min(100%, 44cqh, 18rem);
   }
 }
 @container (width < 33rem) {
-  .replay-host {
-    width: min(16cqw, 18cqh);
-    right: 0;
-    bottom: 13%;
-  }
-  .replay-counter {
-    width: min(8rem, 27cqw);
-  }
   .replay-portrait {
     border-radius: 0.875rem 0 0 0.875rem;
   }
 }
-@container (height < 16rem) or (width < 21rem) {
-  .replay-host {
-    display: none;
-  }
+@container (height < 19rem) {
   .replay-copy {
     padding-block: 0.625rem;
   }
@@ -152,24 +152,27 @@
 @container (height < 11rem) {
   .replay-title h1 {
     font-size: var(--text-heading-20);
-    max-width: none;
   }
-  .replay-title p:first-child,
+  .replay-title p,
   .replay-counter progress {
     display: none;
+  }
+}
+.replay-chapters {
+  container-type: size;
+}
+/* 목차가 낮으면 상품명과 키보드 초점이 서로 가리지 않도록 함께 스크롤한다. */
+@container (height < 9rem) {
+  .replay-chapters summary {
+    position: static;
+  }
+  .replay-chapters button {
+    scroll-margin-top: 0.25rem;
   }
 }
 @media (width >=64rem) {
   .replay-layout:has([aria-controls="demo-chapters"][aria-expanded="false"]) {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(0, 1fr) auto;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .replay-stage {
-    transition: background-color 0.32s ease;
-  }
-  .replay-host {
-    animation: salgu-intro 0.45s ease-out;
   }
 }

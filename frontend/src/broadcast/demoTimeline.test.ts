@@ -6,6 +6,7 @@ import {
   demoDuration,
   demoProducts,
   demoVideo,
+  replayAt,
   sceneAt,
   scenes,
 } from "./demoTimeline.ts";
@@ -79,5 +80,31 @@ test("T-304-1 상품 전환과 설명 종료 시각부터 이전 상품을 걷�
   assert.equal(sceneAt(1032.24)?.product, set);
   for (const second of [0, 12.33, 30.2, 60, 697.8, 1040.86, demoDuration]) {
     assert.equal(sceneAt(second), undefined);
+  }
+});
+
+test("T-304-1 같은 상품의 설명 사이에는 표지만 유지하고 구매할 장면은 비운다", () => {
+  const [set, soap, toothpaste] = demoProducts;
+  for (const [index, row] of scenes.entries()) {
+    const next = scenes[index + 1];
+    if (!next || row.until >= next.seek) continue;
+    const gap = replayAt(row.until);
+    assert.equal(gap.active, undefined);
+    assert.equal(gap.next, next);
+    assert.equal(gap.cover, row.product === next.product ? row.product : set);
+  }
+  assert.equal(replayAt(112.5).cover, soap);
+  assert.equal(replayAt(740).cover, toothpaste);
+  assert.equal(replayAt(0).cover, set);
+  assert.equal(replayAt(demoDuration).next, undefined);
+  assert.equal(replayAt(demoDuration).active, undefined);
+});
+
+test("T-304-1 목차에서 앞당겨 재생할 때 고른 장면과 표지가 일치한다", () => {
+  for (const scene of scenes) {
+    const { active, cover, next } = replayAt(scene.seek, scene);
+    assert.equal(active, scene);
+    assert.equal(cover, scene.product);
+    assert.equal(next, undefined);
   }
 });

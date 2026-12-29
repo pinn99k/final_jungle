@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { memo, useCallback, useRef, useState } from "react";
 import { TimelineChapters } from "../broadcast/TimelineChapters";
 import { demoPalette } from "../broadcast/demoPalette";
 import { SignalRings } from "../broadcast/SignalRings";
@@ -7,8 +7,7 @@ import {
   demoDuration,
   demoProducts,
   demoVideo,
-  sceneAt,
-  scenes,
+  replayAt,
   type DemoProduct,
   type Scene,
 } from "../broadcast/demoTimeline";
@@ -32,7 +31,9 @@ export function TimelineDemoPage() {
   const [time, setTime] = useState(0);
   const [picked, setPicked] = useState<Scene>();
   const ready = status === "ready";
-  const active = ready ? sceneAt(time, picked) : undefined;
+  const { active, next, cover } = ready
+    ? replayAt(time, picked)
+    : { active: undefined, next: undefined, cover: demoProducts[0] };
 
   function updateTime(seconds: number) {
     setTime(seconds);
@@ -40,48 +41,59 @@ export function TimelineDemoPage() {
       setPicked(undefined);
   }
 
-  function pick(scene: Scene) {
-    const el = video.current;
-    if (!el || !ready) return;
-    setPicked(scene);
-    setTime(scene.seek);
-    el.currentTime = scene.seek;
-    void el.play().catch((error) => {
-      if (error.name !== "AbortError" && video.current === el && el.paused)
-        setBlocked(true);
-    });
-  }
-  const next =
-    ready && !active ? scenes.find((scene) => scene.seek > time) : undefined;
+  const pick = useCallback(
+    (scene: Scene) => {
+      const el = video.current;
+      if (!el || !ready) return;
+      setPicked(scene);
+      setTime(scene.seek);
+      el.currentTime = scene.seek;
+      void el.play().catch((error) => {
+        if (error.name !== "AbortError" && video.current === el && el.paused)
+          setBlocked(true);
+      });
+    },
+    [ready],
+  );
 
   return (
     <div className="replay-layout mx-auto flex h-full max-w-[1540px] flex-col pb-[env(safe-area-inset-bottom)] max-sm:landscape:grid max-sm:landscape:grid-cols-2 wide:grid wide:grid-cols-[minmax(0,1fr)_min(42vw,416px)] wide:gap-4 wide:p-4">
       <section
-        data-palette={demoPalette(active?.product)}
+        data-palette={demoPalette(cover)}
         className="flex min-h-0 min-w-0 flex-[1.35] flex-col wide:gap-3"
         aria-label="녹화 방송"
       >
         <div className="replay-stage relative isolate flex min-h-0 flex-1 items-center overflow-clip wide:rounded-2xl">
           <SignalRings className="pointer-events-none absolute -bottom-[80%] -left-[28%] -z-10 h-[170%] text-white" />
-          <div className="replay-copy flex h-full min-w-0 flex-1 flex-col items-start justify-between">
-            <span className="replay-badge inline-flex items-center gap-1 rounded-md bg-white/95 px-2 py-1 text-caption-12 font-extrabold photo-label">
-              <PlayIcon className="size-3" />
-              다시보기 · 시연용
-            </span>
-            <div className="replay-title">
-              <p className="font-bold photo-label">원주허브이야기</p>
-              <h1 className="mt-1 font-black break-keep">
-                {(active?.product ?? demoProducts[0]).name}
-              </h1>
-              <p className="mt-2 font-semibold">실제 결제 없음</p>
+          <div className="replay-copy grid h-full min-w-0 flex-1">
+            <div className="replay-mode flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold">
+              <span className="replay-badge inline-flex items-center gap-1 rounded-lg bg-white/95 px-2 py-1 font-extrabold photo-label">
+                <PlayIcon className="size-3" />
+                시연용 다시보기
+              </span>
+              <span>실제 결제 없음</span>
             </div>
+            <div className="replay-title">
+              <h1 className="font-black break-keep">{cover.name}</h1>
+              <p className="mt-2 font-bold photo-label">원주허브이야기</p>
+            </div>
+            <img
+              src={presenter}
+              alt=""
+              className="replay-host pointer-events-none"
+              width="464"
+              height="464"
+            />
             <div className="replay-counter">
               <span
-                className="inline-flex gap-1 font-bold tabular-nums"
+                className="flex items-baseline gap-1 font-bold tabular-nums"
                 role="timer"
                 aria-label="현재 재생 시간과 전체 길이"
               >
-                {elapsed(time * 1000)} <span aria-hidden="true">/</span>{" "}
+                <b className="font-extrabold photo-label">
+                  {elapsed(time * 1000)}
+                </b>
+                <span aria-hidden="true">/</span>
                 {elapsed(demoDuration * 1000)}
               </span>
               <progress
@@ -91,13 +103,6 @@ export function TimelineDemoPage() {
                 max={demoDuration}
               />
             </div>
-            <img
-              src={presenter}
-              alt=""
-              className="replay-host pointer-events-none absolute"
-              width="464"
-              height="464"
-            />
           </div>
           {status === "failed" ? (
             <div className="replay-error flex h-full w-1/2 items-center justify-center bg-white/90">
@@ -154,7 +159,7 @@ export function TimelineDemoPage() {
             status === "failed"
               ? "영상이 열리면 장면을 선택할 수 있어요."
               : ready
-                ? "목차에서 시간을 누르면 해당 상품 설명이 재생돼요."
+                ? "목차에서 시간을 누르면 해당 장면을 다시 볼 수 있어요."
                 : "영상을 불러오는 중이에요."
           }
         />
@@ -164,7 +169,7 @@ export function TimelineDemoPage() {
   );
 }
 
-function DemoBuyBar({
+const DemoBuyBar = memo(function DemoBuyBar({
   active,
   hint,
   next,
@@ -179,16 +184,19 @@ function DemoBuyBar({
   // 다른 설명으로 넘어가도 창을 열 때 고른 상품과 가격을 유지한다.
   const [selected, setSelected] = useState<DemoProduct>();
   const close = () => dialog.current?.close();
+  const preview = active ?? next;
   return (
     <>
       <div className="photo-facts flex h-20 shrink-0 items-center gap-3 border-y border-gray-200 px-3 md:px-4 wide:rounded-xl wide:border">
+        {preview && (
+          <img
+            src={preview.product.image}
+            alt=""
+            className="size-14 rounded-xl object-cover max-[360px]:hidden max-md:landscape:hidden"
+          />
+        )}
         {active ? (
           <>
-            <img
-              src={active.product.image}
-              alt=""
-              className="size-14 rounded-xl object-cover max-[360px]:hidden max-md:landscape:hidden"
-            />
             <div role="status" className="min-w-0">
               <p className="truncate text-caption-12 font-bold photo-label">
                 지금 소개 중 · {active.topic}
@@ -212,6 +220,27 @@ function DemoBuyBar({
               모의 구매
             </Button>
           </>
+        ) : next ? (
+          <>
+            <div role="status" className="min-w-0">
+              <p className="text-caption-13 font-bold text-brand-600 tabular-nums">
+                다음 장면 ·{" "}
+                {elapsed(Math.round(next.at * 1000)).padStart(5, "0")}
+              </p>
+              <p className="text-body-14 font-extrabold break-keep md:text-title-16">
+                {next.product.name} · {next.topic}
+              </p>
+            </div>
+            <Button
+              tone="plain"
+              className="ml-auto shrink-0 gap-1.5 px-3! text-brand-600!"
+              aria-label={`다음 설명 ${next.product.name} ${next.topic} 재생`}
+              onClick={() => onPick(next)}
+            >
+              <PlayIcon className="size-4" />
+              다음 설명
+            </Button>
+          </>
         ) : (
           <>
             <ProductsIcon className="size-6 text-brand-600 max-sm:hidden" />
@@ -221,17 +250,6 @@ function DemoBuyBar({
             >
               {hint}
             </p>
-            {next && (
-              <Button
-                tone="plain"
-                className="ml-auto shrink-0 gap-1.5 px-3! text-brand-600!"
-                aria-label={`다음 설명 ${next.product.name} ${next.topic} 재생`}
-                onClick={() => onPick(next)}
-              >
-                <PlayIcon className="size-4" />
-                다음 설명
-              </Button>
-            )}
           </>
         )}
       </div>
@@ -288,4 +306,4 @@ function DemoBuyBar({
       </dialog>
     </>
   );
-}
+});
