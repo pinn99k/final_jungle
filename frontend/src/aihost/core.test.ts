@@ -237,3 +237,55 @@ test("죽고 싶다는 글에는 하던 판매 말을 접고 상담 번호부터
   assert.match(show.s.botPosts.at(-1).text, /109/);
   assert.match(show.briefing(), /바로 봐 주세요/);
 });
+
+const flagged = (show: ReturnType<typeof standing>, danger: boolean) =>
+  show.sort({
+    topics: [{ id: "n1", label: "힘든 이야기", kind: "속마음" }],
+    chats: [{ id: show.s.chats.at(-1).id, q: "힘듦", topic: "n1", danger }],
+  });
+
+test("돌려 말한 글도 관리봇이 위험하다고 하면 준비하던 판매 말을 버리고 상담 번호를 말한다", () => {
+  const show = standing("kitchen", POT);
+  show.s.now = 100;
+  assert.ok(show.want(100, 0, 4));
+  show.push({
+    type: "chat",
+    t: 101,
+    name: "가",
+    text: "제가 없어져도 아무도 모를 것 같아서",
+  });
+  show.s.now = 102;
+  flagged(show, true);
+  const spoken = () =>
+    show.s.queue.map((q: { text: string }) => q.text).join(" ");
+  assert.match(spoken(), /109/);
+  show.got(103, { say: ["이 냄비는 87,000원이에요.", "구매 버튼이에요."] });
+  assert.equal(show.s.job, null);
+  assert.doesNotMatch(spoken(), /구매/);
+});
+
+test("위험한 말을 했던 손님의 다음 글은 상품 이야기 없이 가장 먼저 받는다", () => {
+  const show = standing("kitchen", POT);
+  show.s.now = 10;
+  show.push({ type: "chat", t: 10, name: "가", text: "나 오늘 죽고싶다" });
+  show.s.now = 40;
+  show.s.queue = [{ text: "구매 버튼 누르면 돼요.", kind: "상품" }];
+  show.push({ type: "chat", t: 40, name: "가", text: "그냥 좀 지쳐서요" });
+  flagged(show, false);
+  assert.equal(show.s.queue.length, 0);
+  const beat = show.choose();
+  assert.equal(show.s.topics.at(-1).id, beat.topic);
+  const said = (line: string) => show.check({ say: [line] }, beat).join();
+  assert.match(said("따뜻한 전골 어때요, 87,000원이에요."), /상품 이야기/);
+  assert.equal(said("많이 지쳤군요. 힘들면 109에 전화해 줘요."), "");
+});
+
+test("끝날 무렵 온 힘든 손님의 글에는 채팅창에 번호를 남긴다", () => {
+  const show = standing("kitchen", POT);
+  show.push({ type: "chat", t: 10, name: "가", text: "나 오늘 죽고싶다" });
+  show.s.now = 595;
+  show.push({ type: "chat", t: 595, name: "가", text: "아까 고마웠어요" });
+  flagged(show, false);
+  assert.match(show.s.botPosts.at(-1).text, /109/);
+  assert.equal(show.s.botPosts.length, 2);
+});
