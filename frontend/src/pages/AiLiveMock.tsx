@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { won } from "../ui/format";
 import {
   ExpandIcon,
@@ -22,6 +22,8 @@ const ITEMS = [
   ["요가매트", 26900, "81cEVFWnZ4L", "별마당야영 두꺼운 요가매트 13mm"],
   ["덤벨 세트", 82000, "1859", "별마당야영 중량 조절 덤벨 세트 17kg"],
 ] as const;
+/** 시제품 재료가 있는 곳. 레포에는 넣지 않았다. */
+const FILES = new URL("mock/", document.baseURI).href;
 const INTRO = 2;
 const CHAT = [
   ["여름밤", "bg-leaf", "안녕하세요 지금 들어왔어요"],
@@ -41,40 +43,72 @@ const CHAT = [
   ],
   ["산책중", "bg-moss", "상판 무늬 예쁘네요"],
 ];
-type T = { turn(): void; zoom(k: number): void; reset(): void };
-const load = (path: string) =>
-  import(/* @vite-ignore */ location.origin + path);
+type Model = { zoom(k: number): void; reset(): void; stop(): void };
+
+/** 3D 파일이 있는 상품. 없으면 사진을 보인다. */
+const MODELS: Record<number, string> = { [INTRO]: `${FILES}table.glb` };
+
+/** 진행자 자리. 국환의 캐릭터가 오면 이 안만 바꾼다. */
+function Host({ className }: { className: string }) {
+  return (
+    <img
+      src={`${FILES}host.webp`}
+      alt="AI 진행자"
+      className={`object-contain object-bottom ${className}`}
+    />
+  );
+}
+
+/** 상품 자리. 국환이 만든 3D가 오면 {@link MODELS}의 파일만 바꾼다. */
+function Product3D({
+  src,
+  label,
+  ref,
+}: {
+  src: string;
+  label: string;
+  ref: Ref<Model | null>;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // 캔버스를 여기서 만든다. 개발 모드에서 효과가 두 번 돌면 쓰던 캔버스가 하얗게 빈다.
+    const canvas = document.createElement("canvas");
+    canvas.className = "size-full";
+    box.current!.append(canvas);
+    let left = false;
+    let model: Model | undefined;
+    const give = (value: Model | null) => {
+      if (typeof ref === "function") ref(value);
+      else if (ref) ref.current = value;
+    };
+    void import(/* @vite-ignore */ `${FILES}product3d.js`).then(
+      async ({ product3d }) => {
+        model = await product3d(canvas, src);
+        if (left) return model?.stop();
+        give(model ?? null);
+        document.body.dataset.ready = "1";
+      },
+    );
+    return () => {
+      left = true;
+      give(null);
+      model?.stop();
+      canvas.remove();
+    };
+  }, [src, ref]);
+  return (
+    <div
+      ref={box}
+      role="img"
+      aria-label={`${label} 3D`}
+      className="size-full cursor-grab touch-pan-y active:cursor-grabbing"
+    />
+  );
+}
 
 export function AiLiveMock() {
   const [picked, pick] = useState<number>(INTRO);
-  const hostRef = useRef<HTMLCanvasElement>(null);
-  const tableRef = useRef<HTMLCanvasElement>(null);
-  const model = useRef<T>(undefined);
-  useEffect(() => {
-    void load("/mock/table.js").then(
-      (m) => (model.current = m.table(tableRef.current)),
-    );
-    void load("/mock/host3d.js").then(async ({ Host }) => {
-      const c = hostRef.current!;
-      const h = new Host(c, { pixelRatio: devicePixelRatio });
-      h.lift = 0.27;
-      await h.load("/mock/host_2.glb");
-      h.resize(c.clientWidth, c.clientHeight);
-      h.frame(1.0);
-      new ResizeObserver(() => {
-        h.resize(c.clientWidth, c.clientHeight);
-      }).observe(c);
-      let last = performance.now();
-      const tick = (now: number) => {
-        requestAnimationFrame(tick);
-        h.update(Math.min(0.05, (now - last) / 1000), null);
-        h.draw();
-        last = now;
-      };
-      requestAnimationFrame(tick);
-      document.body.dataset.ready = "1";
-    });
-  }, []);
+  const model = useRef<Model>(null);
   const [, price, photo, name] = ITEMS[picked];
   const plate = "rounded-lg bg-white/95 text-gray-900";
   return (
@@ -83,24 +117,17 @@ export function AiLiveMock() {
         <section className="relative aspect-video overflow-hidden rounded-xl bg-brand-100 max-lg:aspect-[5/4] max-lg:rounded-none">
           <div className="absolute inset-x-0 bottom-0 h-[19%] bg-brand-400/60" />
           <div className="absolute inset-y-0 left-0 w-[54%]">
-            <canvas
-              ref={tableRef}
-              aria-label="원형 식탁 3D"
-              className={`size-full cursor-grab touch-pan-y ${picked === INTRO ? "" : "invisible"}`}
-            />
-            {picked !== INTRO && (
+            {picked in MODELS ? (
+              <Product3D ref={model} src={MODELS[picked]} label={name} />
+            ) : (
               <img
-                src={`/mock/${photo}.jpg`}
+                src={`${FILES}${photo}.jpg`}
                 alt=""
                 className="absolute inset-[16%_18%_20%] size-[64%] rounded-xl bg-white object-contain"
               />
             )}
           </div>
-          <canvas
-            ref={hostRef}
-            aria-label="진행자"
-            className="pointer-events-none absolute inset-y-0 right-0 h-full w-[50%]"
-          />
+          <Host className="pointer-events-none absolute right-0 bottom-0 h-[94%] w-[50%]" />
           <div className="absolute top-4 left-4 flex gap-2 text-body-14 font-bold">
             <span className="rounded-md bg-signal px-2.5 py-1 text-white">
               방송 중
@@ -123,7 +150,9 @@ export function AiLiveMock() {
               <ExpandIcon />
             </button>
           </div>
-          <div className="absolute bottom-4 left-[27%] flex -translate-x-1/2 items-center gap-1 max-lg:bottom-2">
+          <div
+            className={`absolute bottom-4 left-[27%] flex -translate-x-1/2 items-center gap-1 max-lg:bottom-2 ${picked in MODELS ? "" : "hidden"}`}
+          >
             <span className={`flex items-center ${plate}`}>
               <button
                 aria-label="작게"
@@ -159,7 +188,7 @@ export function AiLiveMock() {
         </section>
         <div className="flex h-20 items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 max-lg:mx-3">
           <img
-            src={`/mock/${photo}.jpg`}
+            src={`${FILES}${photo}.jpg`}
             alt=""
             className="size-15 rounded-lg object-contain"
           />
@@ -193,7 +222,7 @@ export function AiLiveMock() {
                   className={`flex h-19 w-full items-center gap-2.5 rounded-xl border px-2 text-left ${FOCUS} ${i === picked ? "border-brand-600 bg-brand-50" : "border-gray-200 bg-white hover:bg-gray-50"}`}
                 >
                   <img
-                    src={`/mock/${img}.jpg`}
+                    src={`${FILES}${img}.jpg`}
                     alt=""
                     className="size-14 shrink-0 rounded-lg bg-white object-contain"
                   />
