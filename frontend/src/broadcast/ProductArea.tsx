@@ -140,7 +140,7 @@ export function ProductArea({
           ))}
         </ul>
       )}
-      <AddedBar added={cart} newTab />
+      <AddedBar added={cart} newTab className="mx-3" />
       {choosing && (
         <CartSheet
           key={choosing.id}

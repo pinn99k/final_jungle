@@ -11,10 +11,17 @@ type Props = {
   action?: ReactNode;
   /** 누른 버튼이 사라졌을 때 쓴다. 키보드로 누르던 사람이 화면 맨 앞으로 돌아가지 않는다. */
   takeFocus?: boolean;
+  /** 옆을 띄울 여백이 없는 자리에 놓을 때 쓴다. */
+  className?: string;
 };
 
 /** 방금 한 일을 알리는 띠. 보던 것을 밀거나 가리지 않게 아래에 붙어 있다. 저절로 사라지지 않는다. */
-export function Bar({ children, action, takeFocus = false }: Props) {
+export function Bar({
+  children,
+  action,
+  takeFocus = false,
+  className = "",
+}: Props) {
   const box = useRef<HTMLDivElement>(null);
   const { changed, tooSoon } = useDoublePress();
   useLayoutEffect(changed, [changed]);
@@ -33,7 +40,7 @@ export function Bar({ children, action, takeFocus = false }: Props) {
         event.preventDefault();
         event.stopPropagation();
       }}
-      className="sticky bottom-4 z-10 mt-6 flex min-h-14 items-center justify-between gap-4 rounded-xl bg-gray-900 px-4 py-1 text-body-15 text-white shadow-float outline-none"
+      className={`sticky bottom-4 z-10 mt-6 flex min-h-14 items-center justify-between gap-4 rounded-xl bg-gray-900 px-4 py-1 text-body-15 text-white shadow-float outline-none ${className}`}
     >
       <p className="min-w-0 break-keep wrap-anywhere">{children}</p>
       {action}

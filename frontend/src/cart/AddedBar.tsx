@@ -9,10 +9,11 @@ type Props = {
   added: ReturnType<typeof useAddToCart>;
   /** 보던 방송이 끊기지 않게 장바구니를 새 창으로 연다. */
   newTab?: boolean;
+  className?: string;
 };
 
 /** 담은 결과. 담기 전에는 아무것도 없다. */
-export function AddedBar({ added, newTab = false }: Props) {
+export function AddedBar({ added, newTab = false, className }: Props) {
   const { name, quantity, error } = added;
   const fromHere = useFromHere();
   const member = useMember();
@@ -23,6 +24,7 @@ export function AddedBar({ added, newTab = false }: Props) {
   if (error?.code === "UNAUTHORIZED") {
     return (
       <Bar
+        className={className}
         action={
           <Link to="/login" state={fromHere} className={BAR_ACTION}>
             로그인
@@ -35,6 +37,7 @@ export function AddedBar({ added, newTab = false }: Props) {
   }
   return (
     <Bar
+      className={className}
       action={
         (!error || error.code === "CART_FULL") && (
           <Link
