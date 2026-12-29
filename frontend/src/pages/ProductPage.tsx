@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import type { ProductDetail } from "../api/products";
 import { productQuery } from "../api/queries";
 import { FactTable } from "../products/FactTable";
+import { ProductDescription } from "../products/ProductDescription";
 import { ProductPhotos } from "../products/ProductPhotos";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
@@ -98,9 +99,10 @@ function Details({ product }: { product: ProductDetail }) {
       )}
       {description && (
         <Section title="상품 설명">
-          <p className="text-body-15 leading-relaxed break-keep wrap-anywhere whitespace-pre-line">
-            {description}
-          </p>
+          <ProductDescription
+            text={description}
+            photos={product.extraImageUrls}
+          />
         </Section>
       )}
       {notices.length > 0 && (
