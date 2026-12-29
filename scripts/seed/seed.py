@@ -34,6 +34,10 @@ class Refused(Exception):
     """서버가 받지 않았다."""
 
 
+class Changed(Refused):
+    """같은 요청 번호로 이미 올라가 있는데 내용이 다르다. 그사이 팔려 재고가 준 상품도 여기에 든다."""
+
+
 class Api:
     """로그인한 기업 하나. 쿠키는 Secure라서 http인 로컬에서도 보내려고 직접 들고 다닌다."""
 
@@ -86,7 +90,8 @@ class Api:
                 else:
                     self.cookies[name] = morsel.value
         if response.status >= 300:
-            raise Refused(f"{method} {path} 응답 {response.status} {answer.decode('utf-8', 'replace')[:300]}")
+            kind = Changed if response.status == 409 else Refused
+            raise kind(f"{method} {path} 응답 {response.status} {answer.decode('utf-8', 'replace')[:300]}")
         return json.loads(answer).get("data") if answer else None
 
 
@@ -122,6 +127,31 @@ def check_address(where, deployed):
         sys.exit("멈춤: 이 묶음은 내 컴퓨터의 앱에만 올려요. 배포 서버에 올리기로 정했으면 --deployed를 붙여 주세요.")
 
 
+def upload(items, shops, kinds, photos):
+    """올린 상품의 번호, 이미 있지만 내용이 다른 상품, 올리지 못한 상품. 다섯 개를 못 올리면 멈춘다."""
+    added, changed, wrong = [], [], []
+    for item in reversed(items):  # 첫 화면은 나중에 올린 것부터 보이므로 뒤에서부터 올린다.
+        product = {
+            "name": item["name"],
+            "price": item["price"],
+            "kindId": kinds[item["domain"], item["kind"]],
+            "tags": item["tags"],
+            "options": item["options"],
+            "description": item["description"],
+            "details": item["details"],
+        }
+        try:
+            files = [(photos / name).read_bytes() for name in item["photos"]]
+            added.append(shops[item["company"]].add(item["id"], product, files)["id"])
+        except Changed:
+            changed.append(item["name"])
+        except Refused as error:
+            wrong.append(f"{item['name']}: {error}")
+            if len(wrong) == 5:
+                break
+    return added, changed, wrong
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
@@ -143,7 +173,7 @@ def main():
             try:
                 shops[name].login(emails[name], shop_password if name == SHOP else others_password)
             except Refused as error:
-                sys.exit(f"멈춤: {name}(으)로 로그인하지 못했어요. companies.sql을 먼저 돌렸는지 봐 주세요. {error}")
+                sys.exit(f"멈춤: {name}(으)로 로그인하지 못했어요. companies.sql을 먼저 돌렸는지, 비밀번호가 맞는지 봐 주세요. {error}")
         some = next(iter(shops.values()))
         # 이름이 같은 종류가 다른 분야에도 있어 분야와 이름을 함께 본다.
         kinds = {(kind["domain"], kind["name"]): kind["id"] for kind in some.send("GET", "/api/products/choices")["kinds"]}
@@ -159,28 +189,13 @@ def main():
     except Refused as error:
         sys.exit(f"멈춤: {error}")
 
-    added, wrong = [], []
-    for item in reversed(items):  # 첫 화면은 나중에 올린 것부터 보이므로 뒤에서부터 올린다.
-        product = {
-            "name": item["name"],
-            "price": item["price"],
-            "kindId": kinds[item["domain"], item["kind"]],
-            "tags": item["tags"],
-            "options": item["options"],
-            "description": item["description"],
-            "details": item["details"],
-        }
-        try:
-            files = [(photos / name).read_bytes() for name in item["photos"]]
-            added.append(shops[item["company"]].add(item["id"], product, files)["id"])
-        except Refused as error:
-            wrong.append(f"{item['name']}: {error}")
-            if len(wrong) == 5:
-                break
+    added, changed, wrong = upload(items, shops, kinds, photos)
     new = set(added) - before
     print(f"새로 올린 상품 {len(new)}개, 이미 있던 상품 {len(added) - len(new)}개, 올리지 못한 상품 {len(wrong)}개")
     if new:
         print(f"번호 {min(new)}~{max(new)}")
+    if changed:
+        print(f"이미 있지만 내용이나 재고가 달라 그대로 둔 상품 {len(changed)}개: {', '.join(changed[:5])}")
     if wrong:
         sys.exit("\n".join(wrong))
 

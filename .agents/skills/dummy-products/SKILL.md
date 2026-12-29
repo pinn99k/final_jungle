@@ -167,16 +167,26 @@ export SEED_COMPANY_PASSWORD=$(openssl rand -hex 16)
 docker run --rm httpd:2.4-alpine htpasswd -nbBC 10 x "$SEED_COMPANY_PASSWORD" | cut -d: -f2
 ```
 
-2. 서버의 `.env`에 `PRODUCT_IMAGE_BUCKET`이 있는지 보고(없으면 사진이 있는 상품을 받지 않는다), DB를 백업한다(RDS 스냅샷).
-3. DB에 닿는 서버에서 기업을 만든다. `$DB_URL`은 그 서버의 DB 주소다. 해시는 작은따옴표로 감싼다. "못 만든 기업"이 비어 있어야 한다.
+2. DB를 백업하고(RDS 스냅샷), 백엔드가 도는 서버에서 사진을 둘 곳이 정해져 있는지 본다. 버킷 이름이 안 나오면 여기서 멈춘다. 배포 서버가 사진이 있는 상품을 받지 않는다.
 
 ```sh
-curl -fL https://github.com/pinn99k/final_jungle/archive/refs/heads/main.tar.gz | tar xz
-cd final_jungle-main/scripts/seed
-docker run --rm -v "$PWD:/seed" -w /seed postgres:16 psql "$DB_URL" -v deployed=1 -v password_hash='받은 해시' -f companies.sql
+docker exec tcomuse-backend printenv PRODUCT_IMAGE_BUCKET
 ```
 
-4. 1번의 터미널에서 올린다. 먼저 `--dry-run`을 붙여 로그인과 종류가 맞는지 본다. 포근상점의 비밀번호는 물어본다(`TEST_ACCOUNT_PASSWORD`). 멈추면 같은 명령을 다시 돌린다. 이미 올린 것은 두 벌이 되지 않는다.
+3. 같은 서버에서 기업을 만든다. DB 주소와 비밀번호는 도는 백엔드에서 읽어 화면에 찍지 않는다. 해시는 작은따옴표로 감싼다. "계정이 있는 기업"이 51이고 "못 만든 기업"이 비어 있어야 한다. `docker`가 권한이 없다고 하면 `sudo -s`로 시작한다.
+
+```sh
+cd "$(mktemp -d)"
+curl -fL https://github.com/pinn99k/final_jungle/archive/refs/heads/main.tar.gz | tar xz
+cd final_jungle-main/scripts/seed
+from_backend() { docker exec tcomuse-backend printenv "$1"; }
+export PGUSER="$(from_backend SPRING_DATASOURCE_USERNAME)" PGPASSWORD="$(from_backend SPRING_DATASOURCE_PASSWORD)"
+db="$(from_backend SPRING_DATASOURCE_URL)"; db="${db#jdbc:}"
+seed_sql() { docker run --rm -e PGUSER -e PGPASSWORD -v "$PWD:/seed" -w /seed postgres:16 psql "${db%%\?*}" -v deployed=1 "$@"; }
+seed_sql -v password_hash='받은 해시' -f companies.sql
+```
+
+4. 1번의 터미널에서 올린다. 먼저 `--dry-run`을 붙여 로그인과 종류가 맞는지 본다. 포근상점의 비밀번호는 물어본다(`TEST_ACCOUNT_PASSWORD`). 멈추면 같은 명령을 다시 돌린다. 이미 올린 것은 두 벌이 되지 않고, 그사이 팔려 재고가 준 상품은 그대로 둔다.
 
 ```sh
 python -I seed.py more/products.json --deployed --base https://서비스주소
@@ -185,7 +195,7 @@ python -I seed.py --deployed --base https://서비스주소
 
 5. 터미널을 닫는다. 비밀번호가 사라져 새 기업 50곳으로는 아무도 로그인하지 못한다. 상품은 그대로 보인다. 다시 쓰려면 1번과 3번으로 새 비밀번호를 넣는다.
 
-되돌릴 때는 3번의 명령에서 끝을 `-v deployed=1 -v companies=1 -f remove.sql`로 바꾼다. 방송, 장바구니, 주문에 쓰인 것과 S3의 사진은 남는다.
+되돌릴 때는 3번의 끝을 `seed_sql -v companies=1 -f remove.sql`로 바꾼다. 방송, 장바구니, 주문에 쓰인 것, S3의 사진, 더미의 태그에서 배운 검색 단어는 남는다.
 
 ## 8. 많이 늘릴 때
 

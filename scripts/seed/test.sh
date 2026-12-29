@@ -31,6 +31,14 @@ INSERT INTO members (id, email, password_hash, nickname, role, created_at) OVERR
     (4, 'seed-real@tcomuse.test', '진짜 기업', '진짜 기업', 'COMPANY', now());
 ALTER TABLE members ALTER COLUMN id RESTART WITH 100;
 SQL
+# 주소가 내 컴퓨터가 아닌 것처럼 잇는다.
+for file in companies.sql remove.sql; do
+  if psql "$to?host=not-my-computer&hostaddr=127.0.0.1" -q -v ON_ERROR_STOP=1 -o /dev/null -f "$file" 2>/dev/null; then
+    echo "틀림: 배포 서버라는 표시가 없는데 $file이 멈추지 않았다" >&2
+    exit 1
+  fi
+done
+echo "맞음: 표시가 없으면 다른 컴퓨터의 DB에서 멈춤"
 for wrong in "" "y0abc"; do
   if run -v deployed=1 -v password_hash="$wrong" -f companies.sql 2>/dev/null; then
     echo "틀림: 배포 서버인데 해시 없이 돌았다" >&2
