@@ -50,7 +50,14 @@ export function ShowCover({
       <div
         className={`flex min-w-0 flex-col items-start justify-between py-[5cqh] pl-[4.5cqw] ${photo ? "flex-1" : "w-[46%]"}`}
       >
-        <LiveStamp startedAt={broadcast.startedAt} />
+        <div className="flex flex-wrap gap-1.5">
+          <LiveStamp startedAt={broadcast.startedAt} />
+          {broadcast.aiHosted && (
+            <span className="rounded-md bg-white/95 px-2 py-1 text-caption-12 font-bold text-gray-900">
+              AI 진행자
+            </span>
+          )}
+        </div>
         <div className="min-w-0 w-full pr-3">
           <p className="cover-shop flex min-w-0 gap-2 font-bold">
             <span className="truncate" title={broadcast.companyNickname}>
@@ -70,7 +77,12 @@ export function ShowCover({
           </h1>
         </div>
         <p className="cover-label font-semibold">
-          {photo ? "상품 사진 표시 중" : "영상 없이 진행 중"}
+          {/* AI 방송에서는 이 자리에 자막이 온다(HostVoice). */}
+          {broadcast.aiHosted
+            ? "\u00a0"
+            : photo
+              ? "상품 사진 표시 중"
+              : "영상 없이 진행 중"}
         </p>
       </div>
       {product && photo ? (

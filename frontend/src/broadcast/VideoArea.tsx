@@ -7,7 +7,7 @@ import type {
 } from "../api/broadcasts";
 import { elapsed } from "../ui/format";
 import { Button } from "../ui/parts";
-import { AiHostStage } from "./AiHostStage";
+import { HostVoice } from "./HostVoice";
 import type { useHostLine } from "./useHostLine";
 import { LiveStamp, ShowCover } from "./ShowCover";
 import storefront from "./salgu.webp";
@@ -96,16 +96,6 @@ export function VideoArea({
           muted={muted}
           onMute={setMuted}
         />
-      ) : broadcast.status === "LIVE" && broadcast.aiHosted ? (
-        <AiHostStage
-          broadcast={broadcast}
-          line={host.line}
-          noticed={host.noticed}
-          product={product}
-          onInspect={onInspect}
-          muted={muted}
-          onMute={setMuted}
-        />
       ) : broadcast.status === "LIVE" ? (
         <ShowCover
           broadcast={broadcast}
@@ -127,6 +117,9 @@ export function VideoArea({
             className="h-full w-1/2 object-contain"
           />
         </div>
+      )}
+      {!scene && broadcast.status === "LIVE" && broadcast.aiHosted && (
+        <HostVoice {...host} muted={muted} onMute={setMuted} />
       )}
       {!scene && broadcast.playbackUrl && broadcast.status === "LIVE" && (
         <div className="absolute top-2 left-2 lg:top-4 lg:left-4">

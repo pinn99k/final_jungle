@@ -1,5 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import type { Broadcast, BroadcastProduct } from "../api/broadcasts";
+import { useEffect, useRef, useState } from "react";
 import type { HostLine } from "../api/hostLines";
 import { SpeakerIcon, SpeakerMutedIcon } from "../ui/icons";
 import { Button } from "../ui/parts";
@@ -10,14 +9,7 @@ import {
   unlock,
   type Speaking,
 } from "./hostVoice";
-import { LiveStamp } from "./ShowCover";
 import type { Noticed } from "./useHostLine";
-import mascot from "./presenter.webp";
-
-// 진행자를 그리는 코드는 커서, AI 방송을 볼 때만 받는다.
-const AiHost = lazy(() =>
-  import("./host/AiHost").then(({ AiHost }) => ({ default: AiHost })),
-);
 
 /** 지금 말하는 문장 하나만 자막으로 보인다. */
 function Caption({ line }: { line: HostLine }) {
@@ -37,25 +29,17 @@ function Caption({ line }: { line: HostLine }) {
 }
 
 type Props = {
-  broadcast: Broadcast;
   line: HostLine | null;
   noticed: Noticed | null;
-  product?: BroadcastProduct;
-  onInspect: (id: number) => void;
   muted: boolean;
   onMute: (muted: boolean) => void;
 };
 
-/** AI가 진행하는 방송의 영상 자리. 진행자는 host/AiHost가 그리고, 자막과 질문과 상품은 여기서 얹는다. */
-export function AiHostStage({
-  broadcast,
-  line,
-  noticed,
-  product,
-  onInspect,
-  muted,
-  onMute,
-}: Props) {
+/**
+ * AI 진행자의 목소리와 자막. 진행자나 상품을 어떻게 보일지는 모른다. 어떤 화면이든 relative인 칸 안에 놓으면 그 위에
+ * 얹힌다.
+ */
+export function HostVoice({ line, noticed, muted, onMute }: Props) {
   // 손님이 끈 것(muted)과 브라우저가 막은 것(blocked)은 다르다. 막힌 소리는 어디든 한 번 누르면 켠다.
   const [blocked, setBlocked] = useState(false);
   const [mute, setMute] = useState(false);
@@ -97,44 +81,9 @@ export function AiHostStage({
   const silent = muted || blocked;
 
   return (
-    <div className="show-cover relative isolate flex w-full overflow-hidden bg-brand-50">
-      <div className="relative min-w-0 flex-1">
-        <Suspense
-          fallback={
-            <img src={mascot} alt="" className="size-full object-contain" />
-          }
-        >
-          <AiHost
-            line={line}
-            muted={silent}
-            noticedAt={noticed?.noticedAt ?? null}
-          />
-        </Suspense>
-      </div>
-      {product && (
-        <button
-          type="button"
-          aria-label={`${product.name} 상품 정보`}
-          onClick={() => onInspect(product.id)}
-          className="h-full w-[38%] shrink-0 overflow-hidden rounded-l-2xl bg-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gray-900"
-        >
-          <img
-            key={product.imageUrl}
-            src={product.imageUrl}
-            alt=""
-            className="size-full object-cover object-top"
-          />
-        </button>
-      )}
-      <div className="absolute top-2 left-2 flex items-center gap-1.5 lg:top-4 lg:left-4">
-        <LiveStamp startedAt={broadcast.startedAt} />
-        <span className="rounded-md bg-white/95 px-2 py-1 text-caption-12 font-bold text-gray-900">
-          AI 진행자
-        </span>
-      </div>
-      {/* 자막 곁에 두면 자막이 밀려 진행자의 입을 가린다. */}
+    <div className="@container pointer-events-none absolute inset-0">
       {noticed && (
-        <p className="absolute top-11 left-2 flex max-w-[58%] items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-caption-13 text-gray-900 lg:top-14 lg:left-4 @min-[40rem]:text-body-15">
+        <p className="absolute top-11 left-2 flex max-w-[58%] items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-caption-13 text-gray-900 lg:top-18 lg:left-[4.5%] lg:max-w-[38%] @min-[40rem]:text-body-15">
           <b className="shrink-0 text-brand-600">{noticed.nickname}</b>
           <span className="truncate">{noticed.text}</span>
           <span className="shrink-0 font-bold">곧 답할게요</span>
@@ -142,7 +91,7 @@ export function AiHostStage({
       )}
       <Button
         tone="overlay"
-        className="absolute top-2 right-2 gap-2 px-3! lg:top-4 lg:right-4"
+        className="pointer-events-auto absolute top-2 right-2 gap-2 px-3! lg:top-4 lg:right-4"
         aria-label={silent ? "소리 켜기" : "소리 끄기"}
         // 막힌 소리는 이 누름을 받은 문서가 켠다.
         onClick={() => !blocked && onMute(!muted)}
@@ -158,19 +107,10 @@ export function AiHostStage({
           이 브라우저에서는 지금 목소리가 안 나와요. 크롬에서 열면 들려요.
         </p>
       )}
-      {blocked && !muted && (
-        <Button
-          tone="overlay"
-          className="absolute top-1/2 left-[31%] -translate-1/2 gap-2 px-5! py-3! text-body-16 font-bold shadow-lg"
-        >
-          <SpeakerIcon />
-          소리 켜고 보기
-        </Button>
-      )}
       {line && (
         <div
           aria-live="off"
-          className="pointer-events-none absolute right-2 bottom-2 left-2 grid gap-1.5 @min-[40rem]:right-[40%] @min-[40rem]:bottom-4 @min-[40rem]:left-4"
+          className="absolute right-2 bottom-2 left-2 grid gap-1.5 @min-[40rem]:right-[58%] @min-[40rem]:bottom-[5%] @min-[40rem]:left-[4.5%]"
         >
           {line.replyTo && (
             <p className="w-fit max-w-full truncate rounded-lg bg-white/95 px-3 py-1.5 text-caption-13 text-gray-900 @min-[40rem]:text-body-15">
