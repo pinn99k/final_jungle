@@ -348,7 +348,7 @@
 - `step`: `READING` AI가 상품을 읽는 중, `ASKING` 기업의 답을 기다림, `WRITING` 대본을 쓰는 중, `REVIEWING` 승인을 기다림, `APPROVED` 시작 시각을 기다림. 화면은 `READING`과 `WRITING`일 때 3초마다 다시 읽는다
 - `late`: AI가 답하지 않아 다시 시키고 있으면 `true`. 세 번 실패하면 상품 정보로 채운 기본 질문과 기본 대본이 온다. 다시 시키는 간격은 30초와 2분이다(임시)
 - `questions`: `[{"id": "q1", "productId": 2, "question": "세탁기로 빨 수 있나요?", "answer": null}]`. `productId`가 `null`이면 모든 상품에 대한 것이다. AI가 아직 읽는 중이면 `questions`가 `null`이다
-- `script.analysis`: `{"now": [{"say": "...", "source": "...", "url": "..."}], "plan": "...", "worries": ["무겁지 않나"]}`. 요즘 트렌드와 출처, 소개할 순서와 까닭, 손님이 망설일 것이다. 열어 볼 곳이 없는 출처는 `url`이 `null`이다
+- `script.analysis`: `{"now": [{"say": "...", "source": "...", "url": "..."}], "plan": "...", "worries": ["무겁지 않나"]}`. 요즘 트렌드와 출처, 소개할 순서와 까닭, 손님이 망설일 것이다. 열어 볼 곳이 없는 출처는 `url`이 `null`이다. `now`는 AI가 쓴 것이 아니라 백엔드가 세어 AI에게 보낸 `trends`(7장) 그대로이고, 기본 대본에서는 비어 있다
 - `script.basic`: 기본 대본이면 `true`
 - `script.stories`: `[{"id": "s03", "productId": 2, "topic": "가격", "must": ["price"], "facts": ["p2.price"], "when": ["비싸요 채팅이 왔을 때"], "examples": ["무릎을 덮는 롱패딩인데 {가격}이에요."], "edited": false, "removed": false}]`. `when`은 꺼내는 때, `examples`는 말투 예시, `facts`는 근거다. `must`가 있으면 뺄 수 없다. `{가격}`에는 보여 줄 때나 말할 때 그 상품의 가격을 넣는다
 - 실패: 401, 403 기업이 아닐 때, 404 다른 기업이 맡긴 방송이거나 사람이 하는 방송일 때
@@ -671,8 +671,9 @@
 - 지금은 부르는 곳이 없다. 찾을 때 AI를 부르지 않는다 (결정 [#296](adr.md#4-5-ai))
 
 ### POST /scripts/questions : 상품을 읽고 기업에게 물어볼 것 찾기 (R-1003) · 초안
-- 보내는 것: `{"title": "겨울 패딩 모음", "company": "포근상점", "products": [...], "answers": []}`
+- 보내는 것: `{"title": "겨울 패딩 모음", "company": "포근상점", "products": [...], "trends": [...], "answers": []}`
 - `products`: 소개할 순서대로 `{"id": 2, "name": "덕다운 롱패딩", "kind": "패딩", "price": 129000, "description": null, "options": [{"color": "블랙", "size": "M", "stock": 3}], "features": [{"label": "무게", "value": "960g"}], "notices": [], "blanks": [{"label": "방수", "choices": ["안 돼요", "생활 방수", "완전 방수"]}]}`. `features`는 손님이 고르기 전에 찾는 것, `notices`는 그 밖에 법으로 알리는 것, `blanks`는 기업이 적지 않은 칸이다
+- `trends`: `[{"say": "패딩 검색이 7일 동안 84번 있었어요. 그 앞 7일은 40번이에요.", "source": "SALGU 검색, 12월 22일~12월 29일", "url": null}]`. 백엔드가 센 요즘 숫자다. 물어볼 것과 소개할 순서를 정할 때만 본다. 열 번이나 열 명이 되지 않으면(임시) 보내지 않아 비어 있을 때가 많다
 - 성공: 200 `{"questions": [{"productId": 2, "question": "모자를 뗄 수 있나요?"}]}`. 10개까지다. 물을 것이 없으면 비어 있고, 백엔드는 바로 대본을 쓰게 한다
 - 실패: 422 보낸 모양이 다를 때, 503 대본을 쓸 모델을 고르지 않은 서버일 때
 - 백엔드는 1분까지 기다린다(임시)

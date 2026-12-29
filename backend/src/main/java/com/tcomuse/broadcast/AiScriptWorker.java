@@ -1,6 +1,7 @@
 package com.tcomuse.broadcast;
 
 import com.tcomuse.product.ProductCatalogQuery;
+import com.tcomuse.product.ProductSheet;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -29,6 +30,7 @@ class AiScriptWorker {
     private final BroadcastRepository broadcasts;
     private final BroadcastProductStore products;
     private final ProductCatalogQuery catalog;
+    private final AiTrendQuery trends;
     private final AiWriter writer;
 
     AiScriptWorker(
@@ -36,11 +38,13 @@ class AiScriptWorker {
             BroadcastRepository broadcasts,
             BroadcastProductStore products,
             ProductCatalogQuery catalog,
+            AiTrendQuery trends,
             AiWriter writer) {
         this.store = store;
         this.broadcasts = broadcasts;
         this.products = products;
         this.catalog = catalog;
+        this.trends = trends;
         this.writer = writer;
     }
 
@@ -89,12 +93,15 @@ class AiScriptWorker {
 
     private AiMaterial read(AiBroadcast ai) {
         long id = ai.broadcastId();
+        List<ProductSheet> sheets =
+                products.findAll(id).stream()
+                        .map(product -> catalog.findSheet(product.id()))
+                        .toList();
         return new AiMaterial(
                 broadcasts.findById(id).orElseThrow().getTitle(),
                 products.findCompanyNickname(id),
-                products.findAll(id).stream()
-                        .map(product -> catalog.findSheet(product.id()))
-                        .toList(),
+                sheets,
+                trends.find(sheets.stream().map(ProductSheet::id).toList(), Instant.now()),
                 ai.questions() == null ? List.of() : ai.questions());
     }
 }

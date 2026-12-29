@@ -56,10 +56,18 @@ class Answered(BaseModel):
     answer: str | None
 
 
+class Trend(BaseModel):
+    """백엔드가 센 요즘 숫자. 순서와 물어볼 것을 정할 때만 보고 대본에 옮기지 않는다."""
+
+    say: str
+    source: str
+
+
 class Material(BaseModel):
     title: str
     company: str
     products: list[Product] = Field(min_length=1, max_length=50)
+    trends: list[Trend]
     answers: list[Answered]
 
 

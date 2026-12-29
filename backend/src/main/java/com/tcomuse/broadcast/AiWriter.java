@@ -103,7 +103,7 @@ class AiWriter {
                 products.stream().allMatch(id -> says(stories, id, AiScript.SAYS_PRICE)),
                 "가격을 말하지 않는 상품이 있다");
         return new AiScript(
-                new Analysis(List.of(), written.plan(), written.worries()), stories, false);
+                new Analysis(material.trends(), written.plan(), written.worries()), stories, false);
     }
 
     private static void check(WrittenStory story, Set<Long> products, Set<String> sources) {

@@ -25,6 +25,9 @@ MATERIAL = Material.model_validate(
                 "blanks": [{"label": "방수", "choices": ["안 돼요", "생활 방수"]}],
             }
         ],
+        "trends": [
+            {"say": "패딩 검색이 7일 동안 84번 있었어요.", "source": "SALGU 검색", "url": None}
+        ],
         "answers": [
             {"id": "q1", "productId": 7, "question": "모자를 뗄 수 있나요?", "answer": "네"},
             {"id": "q2", "productId": None, "question": "언제 보내 주시나요?", "answer": None},

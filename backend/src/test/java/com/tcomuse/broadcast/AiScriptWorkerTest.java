@@ -13,6 +13,7 @@ import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.IntegrationTest;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -46,6 +47,7 @@ class AiScriptWorkerTest {
     @Autowired private BroadcastRepository broadcasts;
     @Autowired private BroadcastProductStore products;
     @Autowired private ProductCatalogQuery catalog;
+    @Autowired private AiTrendQuery trends;
     @Autowired private ObjectMapper json;
 
     private final List<JsonNode> asked = new CopyOnWriteArrayList<>();
@@ -251,8 +253,74 @@ class AiScriptWorkerTest {
         assertThat(broadcast().path("step").asText()).isEqualTo("REVIEWING");
     }
 
+    @Test
+    @DisplayName("T-322-19 요즘 이 종류를 얼마나 찾고 이 상품을 얼마나 샀는지 세어 AI에게 보내고, 확인 화면에 출처와 함께 보인다")
+    void countsTrends() {
+        jdbc.sql("DELETE FROM search_logs").update();
+        search("따뜻한 패딩", 10, 1);
+        search("김민수 010-1234-5678 패딩", 1, 2);
+        search("패딩", 3, 8);
+        search("패딩", 5, 20);
+        search("운동화", 20, 1);
+        buy(padding, 10, 1);
+        buy(knit, 9, 1);
+        buy(knit, 5, 40);
+
+        answer = "{\"questions\": []}";
+        worker.workOnce();
+        answer = script("{가격}이에요.", "p%d.price".formatted(padding));
+        worker.workOnce();
+
+        JsonNode now = broadcast().at("/script/analysis/now");
+        assertThat(now.findValuesAsText("say"))
+                .containsExactly(
+                        "패딩 검색이 7일 동안 11번 있었어요. 그 앞 7일은 3번이에요. 함께 많이 찾은 말: 따뜻한",
+                        "덕다운 롱패딩, 30일 동안 10명이 샀어요.");
+        assertThat(now.at("/0/source").asText()).startsWith("SALGU 검색, ");
+        assertThat(asked.getFirst().path("trends")).as("물어볼 것을 정할 때부터 본다").isEqualTo(now);
+        assertThat(asked.toString()).doesNotContain("김민수", "1234");
+    }
+
+    /** 진짜 검색으로 남긴 기록을 며칠 전으로 옮긴다. */
+    private void search(String sentence, int times, int daysAgo) {
+        for (int i = 0; i < times; i++) {
+            String log =
+                    company.get(
+                                    "/api/search?q="
+                                            + URLEncoder.encode(sentence, StandardCharsets.UTF_8))
+                            .data()
+                            .path("id")
+                            .asText();
+            jdbc.sql(
+                            "UPDATE search_logs SET searched_at = now() - make_interval(days => :days) WHERE id = :id")
+                    .param("days", daysAgo)
+                    .param("id", UUID.fromString(log))
+                    .update();
+        }
+    }
+
+    /** 서로 다른 손님이 두 개씩 산다. */
+    private void buy(long product, int buyers, int daysAgo) {
+        for (int i = 0; i < buyers; i++) {
+            jdbc.sql(
+                            """
+                            WITH ordered AS (
+                                INSERT INTO orders (buyer_id, request_id, total_amount, ordered_at)
+                                VALUES (:buyer, gen_random_uuid(), 2, now() - make_interval(days => :days))
+                                RETURNING id)
+                            INSERT INTO order_items (order_id, option_id, product_name, unit_price, quantity)
+                            SELECT ordered.id, o.id, '시험 상품', 1, 2
+                            FROM ordered, product_options o WHERE o.product_id = :product
+                            """)
+                    .param("buyer", fixtures.member(Role.BUYER))
+                    .param("days", daysAgo)
+                    .param("product", product)
+                    .update();
+        }
+    }
+
     private AiScriptWorker workerFor(String url) {
-        return new AiScriptWorker(store, broadcasts, products, catalog, new AiWriter(url));
+        return new AiScriptWorker(store, broadcasts, products, catalog, trends, new AiWriter(url));
     }
 
     private long product(String name, int price, String details) {
