@@ -1,0 +1,352 @@
+/* 방송 위의 조작부와 상품 줄은 영상 크기에 영향을 주지 않는다. */
+.demo-room {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "tools" "channels" "." "feed" "product" "write";
+  background: var(--paper);
+}
+.demo-camera {
+  grid-area: 1/1/-1/2;
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
+  z-index: -1;
+}
+.demo-camera video {
+  /* 녹화 파일 가장자리의 한 줄짜리 검은 테두리를 덜어 낸다. */
+  clip-path: inset(0 max(0px, 50cqw - 28cqh));
+}
+.demo-camera canvas {
+  filter: blur(30px) saturate(1.25);
+  scale: 1.2;
+}
+@container (aspect-ratio <= 2/3) {
+  .demo-camera video {
+    object-fit: cover;
+    clip-path: none;
+  }
+  .demo-camera canvas {
+    display: none;
+  }
+}
+.demo-camera::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-gray-900) 65%, transparent),
+    transparent min(25%, 10rem),
+    transparent 56%,
+    color-mix(in srgb, var(--color-gray-900) 64%, transparent)
+  );
+}
+.demo-toolbar {
+  grid-area: tools;
+  align-self: start;
+  padding: max(0.875rem, env(safe-area-inset-top)) 1rem 0.25rem;
+  pointer-events: none;
+}
+.demo-title {
+  font-size: var(--text-title-16);
+  text-shadow: 0 1px 4px var(--color-gray-900);
+}
+.demo-controls {
+  pointer-events: auto;
+  backdrop-filter: blur(12px);
+}
+.demo-controls :is(button, a),
+.demo-switch {
+  cursor: pointer;
+}
+.demo-controls :is(button, a):focus-visible {
+  outline: 2px solid var(--color-white);
+  border-radius: 999px;
+}
+.demo-expand {
+  width: 1.05rem;
+  height: 1.05rem;
+  border: 2px solid currentColor;
+  border-radius: 0.15rem;
+  mask:
+    linear-gradient(
+      to right,
+      currentColor 32%,
+      transparent 32% 68%,
+      currentColor 68%
+    ),
+    linear-gradient(currentColor 32%, transparent 32% 68%, currentColor 68%);
+  mask-composite: intersect;
+}
+.demo-controls [aria-pressed="true"] .demo-expand {
+  mask: none;
+  width: 0.95rem;
+  height: 0.8rem;
+  box-shadow: 3px -3px 0 -2px var(--color-white);
+}
+.demo-channels {
+  grid-area: channels;
+}
+.demo-switch[aria-current] {
+  color: var(--label);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 2px var(--label);
+}
+.demo-purchase {
+  grid-area: product;
+  align-self: end;
+  margin: 0.5rem 0.75rem 0;
+}
+.demo-purchase > .photo-facts {
+  background: color-mix(in srgb, var(--color-white) 94%, var(--tint));
+  border: 0;
+  border-radius: 1rem;
+  box-shadow: 0 4px 16px
+    color-mix(in srgb, var(--color-gray-900) 12%, transparent);
+}
+.demo-chat {
+  grid-area: chat;
+  background: var(--color-white);
+}
+.demo-chat ul {
+  grid-area: feed;
+}
+.demo-chat form {
+  grid-area: write;
+}
+
+/* 세로 화면에서는 채팅과 상품을 영상 아래쪽에 겹친다. */
+@media (width < 33rem), ((width < 56rem) and (orientation: portrait)) {
+  .broadcast-layout:has(.demo-room) > header {
+    display: none;
+  }
+  .demo-channels {
+    justify-self: start;
+    margin-left: 0.75rem;
+    gap: 0.2rem;
+  }
+  .demo-switch {
+    position: relative;
+    color: var(--color-white);
+    min-width: 3.75rem;
+    padding-inline: 0.45rem;
+    text-shadow: 0 1px 5px var(--color-gray-900);
+  }
+  .demo-switch::before {
+    content: "";
+    position: absolute;
+    inset: 0.35rem 0;
+    z-index: -1;
+    background: color-mix(in srgb, var(--color-gray-900) 52%, transparent);
+    border-radius: 999px;
+  }
+  .demo-switch[aria-current] {
+    background: none;
+    box-shadow: none;
+    text-shadow: none;
+  }
+  .demo-switch[aria-current]::before {
+    background: var(--color-white);
+  }
+  .demo-switch img,
+  .demo-chat > div {
+    display: none;
+  }
+  .demo-chat {
+    display: contents;
+  }
+  .demo-chat ul {
+    height: clamp(3rem, 17dvh, 9.5rem);
+    align-self: end;
+    padding: 1rem 0.875rem 0.25rem;
+    color: var(--color-white);
+    mask-image: linear-gradient(transparent, var(--color-gray-900) 1.2rem);
+    scrollbar-width: none;
+  }
+  .demo-chat li {
+    align-items: center;
+    gap: 0.375rem;
+    margin-bottom: 0.375rem;
+  }
+  .demo-chat li > span {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .demo-chat li > div {
+    flex: 0 1 auto;
+    padding: 0.3rem 0.6rem;
+    border-radius: 0.85rem;
+    font-weight: 600;
+    background: color-mix(in srgb, var(--color-gray-900) 66%, transparent);
+  }
+  .demo-chat li strong {
+    color: var(--color-cream);
+  }
+  .demo-chat form {
+    padding: 0.625rem 0.75rem max(0.75rem, env(safe-area-inset-bottom));
+    border: 0;
+  }
+  .demo-chat form > div {
+    background: color-mix(in srgb, var(--color-gray-900) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-white) 50%, transparent);
+    color: var(--color-white);
+    border-radius: 999px;
+    padding-inline: 0.25rem;
+  }
+  .demo-chat input::placeholder,
+  .demo-chat form > div button {
+    color: var(--color-white);
+  }
+  .demo-chat form > div button:disabled {
+    opacity: 0.6;
+  }
+  .demo-purchase > .photo-facts {
+    height: 4.75rem;
+  }
+  .demo-exit {
+    margin-left: -0.25rem;
+  }
+}
+@media (width < 22rem) {
+  .demo-toolbar {
+    padding-inline: 0.5rem;
+  }
+  .demo-controls button {
+    padding-inline: 0;
+    font-size: var(--text-caption-12);
+  }
+  .demo-toolbar [role="timer"] {
+    padding-inline: 0.25rem;
+  }
+}
+@media (height < 38rem) {
+  .demo-title {
+    display: none;
+  }
+  .demo-chat ul {
+    max-height: 4.75rem;
+  }
+}
+@media (height < 30rem) and (width < 33rem) {
+  .demo-room:has(.demo-chat form:focus-within) .demo-channels {
+    visibility: hidden;
+  }
+  .demo-toolbar {
+    padding-top: 0.35rem;
+  }
+  .demo-chat ul {
+    height: 3.25rem;
+  }
+  .demo-chat form {
+    padding-block: 0.35rem;
+  }
+  .demo-room:has(.demo-camera button) .demo-chat ul {
+    visibility: hidden;
+  }
+  .demo-room:has(.demo-camera button) .demo-camera > div {
+    padding-bottom: 4rem;
+  }
+}
+
+/* 가로 화면에서는 채팅만 영상 옆으로 뺀다. */
+@media (width >= 56rem), ((width >= 33rem) and (orientation: landscape)) {
+  .demo-room {
+    grid-template-columns: minmax(0, 1fr) clamp(15rem, 31vw, 24rem);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "tools channels" ". chat" "product chat";
+  }
+  .demo-chat {
+    display: flex;
+    flex-direction: column;
+  }
+  .demo-chat ul {
+    max-height: none;
+  }
+  .demo-channels {
+    align-self: stretch;
+    background: var(--color-white);
+    padding: 0.75rem;
+    border-bottom: 1px solid var(--color-gray-200);
+  }
+  .demo-switch {
+    flex-direction: column;
+    padding: 0.5rem;
+  }
+  .demo-switch img {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  .demo-switch:not([aria-current]):hover {
+    background: var(--color-gray-100);
+  }
+  .demo-exit {
+    display: none;
+  }
+  .demo-toolbar {
+    padding: 1.25rem;
+  }
+  .demo-title {
+    font-size: var(--text-heading-20);
+  }
+  .demo-purchase {
+    width: min(32rem, calc(100% - 2rem));
+    justify-self: center;
+    margin: 0 0 1rem;
+  }
+}
+@media (height < 40rem) and (orientation: landscape) {
+  .demo-toolbar {
+    padding: 0.5rem;
+  }
+  .demo-switch img {
+    display: none;
+  }
+  .demo-channels {
+    padding: 0.25rem;
+  }
+  .demo-chat > div {
+    padding-block: 0.25rem;
+  }
+  .demo-chat form {
+    padding: 0.25rem;
+  }
+  .demo-purchase {
+    width: calc(100% - 0.75rem);
+    margin: 0 auto 0.375rem;
+  }
+  .demo-purchase > .photo-facts {
+    height: 4.5rem;
+  }
+}
+.broadcast-layout:has(.demo-room[data-solo="true"]) > header,
+.demo-room[data-solo="true"] :is(.demo-channels, .demo-purchase, .demo-chat) {
+  display: none;
+}
+.demo-room[data-solo="true"] {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "tools" ".";
+}
+.demo-room[data-solo="true"] .demo-exit {
+  display: grid;
+}
+.demo-room[data-solo="true"] .demo-camera::after {
+  background: linear-gradient(
+    color-mix(in srgb, var(--color-gray-900) 58%, transparent),
+    transparent 22%
+  );
+}
+@media (prefers-reduced-motion: no-preference) {
+  .demo-like[aria-pressed="true"] svg {
+    animation: demo-heart 0.38s ease-out;
+  }
+  @keyframes demo-heart {
+    40% {
+      transform: scale(1.35) rotate(-8deg);
+    }
+    75% {
+      transform: scale(0.9);
+    }
+  }
+}

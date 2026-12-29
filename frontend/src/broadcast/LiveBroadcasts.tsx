@@ -4,6 +4,7 @@ import { NextIcon } from "../ui/icons";
 import { FOCUS, Notice } from "../ui/parts";
 import { Soon } from "../ui/Soon";
 import { SignalRings } from "./SignalRings";
+import { DemoLineup } from "./DemoLineup";
 import { LiveStage } from "./LiveStage";
 import { LIVE_HEIGHT } from "./liveHeight";
 import { useLiveBroadcasts } from "./useLiveBroadcasts";
@@ -13,33 +14,43 @@ import "./showcase.css";
 export function LiveBroadcasts() {
   const { data: broadcasts, error, refetch } = useLiveBroadcasts();
 
-  return (
-    <section aria-labelledby="live-broadcasts">
-      <h2 id="live-broadcasts" className="sr-only">
-        방송 중
-      </h2>
-      {broadcasts?.length ? (
-        <LiveStage broadcasts={broadcasts} outdated={error !== null} />
-      ) : broadcasts && !error ? (
+  if (broadcasts?.length === 0 && !error) {
+    return (
+      <>
+        <DemoLineup preview featured />
         <Intermission />
-      ) : (
-        <div
-          className={`${LIVE_HEIGHT} flex items-center justify-center rounded-xl bg-white`}
-        >
-          {error ? (
-            <Notice onRetry={refetch}>{error.message}</Notice>
-          ) : (
-            <p
-              role="status"
-              className="flex items-center gap-3 text-body-15 font-semibold text-brand-600"
-            >
-              <span className="size-5 rounded-full border-2 border-gray-200 border-t-brand-600 motion-safe:animate-spin" />
-              방송을 불러오고 있어요
-            </p>
-          )}
-        </div>
-      )}
-    </section>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <section aria-labelledby="live-broadcasts">
+        <h2 id="live-broadcasts" className="sr-only">
+          방송 중
+        </h2>
+        {broadcasts?.length ? (
+          <LiveStage broadcasts={broadcasts} outdated={error !== null} />
+        ) : (
+          <div
+            className={`${LIVE_HEIGHT} flex items-center justify-center rounded-xl bg-white`}
+          >
+            {error ? (
+              <Notice onRetry={refetch}>{error.message}</Notice>
+            ) : (
+              <p
+                role="status"
+                className="flex items-center gap-3 text-body-15 font-semibold text-brand-600"
+              >
+                <span className="size-5 rounded-full border-2 border-gray-200 border-t-brand-600 motion-safe:animate-spin" />
+                방송을 불러오고 있어요
+              </p>
+            )}
+          </div>
+        )}
+      </section>
+      <DemoLineup preview />
+    </>
   );
 }
 
@@ -61,7 +72,7 @@ function followPointer(event: PointerEvent<HTMLDivElement>) {
 function Intermission() {
   return (
     <div
-      className={`relative isolate flex flex-col items-center justify-center overflow-hidden showcase rounded-2xl bg-cream px-4 text-center md:flex-row md:justify-start md:pl-10 md:text-left lg:pl-12 xl:pl-16 ${LIVE_HEIGHT}`}
+      className="showcase demo-row-height relative isolate mt-3 flex items-center overflow-hidden rounded-2xl bg-cream px-4 sm:mt-5 md:mt-7 md:px-8 lg:px-10"
       onPointerMove={followPointer}
       onPointerLeave={({ currentTarget }) => {
         currentTarget.style.removeProperty("--drift-x");
@@ -69,39 +80,25 @@ function Intermission() {
       }}
     >
       <div className="showcase-copy z-10">
-        <p className="text-heading-28 font-black text-balance tracking-[-0.04em] md:text-display-40 xl:text-display-48">
+        <p className="text-heading-20 font-black tracking-[-0.04em] sm:text-heading-24 lg:text-heading-28">
           말하듯 찾고,
-          <br />
-          <span className="relative text-action-strong">
-            라이브로
-            <svg
-              aria-hidden="true"
-              className="absolute -bottom-1 left-0 h-2 w-full overflow-visible text-apricot md:-bottom-1.5"
-              viewBox="0 0 160 8"
-              preserveAspectRatio="none"
-            >
-              <path
-                d="M0 7 Q42 -3 130 2 Q150 3 159 7 Q89 2 0 8Z"
-                fill="currentColor"
-              />
-            </svg>
-          </span>{" "}
-          만나요
+          <br className="sm:hidden" />{" "}
+          <span className="text-action-strong">라이브로</span> 만나요
         </p>
-        <p className="mt-4 text-body-14 font-medium break-keep md:mt-5 md:text-body-15">
-          지금은 라이브가 잠시 쉬고 있어요.
+        <p className="mt-1 text-caption-13 font-medium text-fruit-ink md:text-body-14">
+          실시간 방송은 잠시 쉬고 있어요.
         </p>
-        <div className="mt-5 flex items-center justify-center gap-2 min-[360px]:gap-3 md:mt-7 md:justify-start">
+        <div className="mt-3 flex items-center gap-2 sm:absolute sm:top-1/2 sm:right-4 sm:mt-0 sm:-translate-y-1/2 md:right-8 lg:right-10">
           <Link
             to="/categories"
-            className={`group inline-flex min-h-12 items-center justify-center gap-2 whitespace-nowrap rounded-xl salgu-action bg-action px-3 min-[360px]:px-5 min-[360px]:gap-3 text-body-15 font-bold text-white hover:bg-action-strong motion-safe:transition-colors ${FOCUS}`}
+            className={`group inline-flex min-h-11 items-center gap-1 whitespace-nowrap rounded-xl salgu-action bg-action px-3 text-body-14 font-bold text-white hover:bg-action-strong md:min-h-12 md:gap-3 md:px-5 md:text-body-15 ${FOCUS}`}
           >
             전체 상품 보기
             <NextIcon className="size-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-1" />
           </Link>
           <Soon
             feature="R-207"
-            className="text-gray-500! border-gray-500/50! bg-white/45! max-[360px]:px-2!"
+            className="text-gray-500! border-gray-500/50! bg-white/80! max-[900px]:hidden!"
           >
             지난 방송
           </Soon>
