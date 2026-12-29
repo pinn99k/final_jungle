@@ -24,6 +24,11 @@ import {
   fetchProducts,
   type ProductFilter,
 } from "./products";
+import {
+  fetchMyRecruitments,
+  fetchOpenRecruitments,
+  fetchRecruitment,
+} from "./recruitments";
 import { searchBySentence } from "./search";
 import { fetchLikes } from "./likes";
 
@@ -116,6 +121,27 @@ export const hostsQuery = queryOptions({
   queryKey: ["hosts"],
   queryFn: fetchHosts,
 });
+
+/** 글을 올리거나 마감하면 아래 셋을 함께 다시 읽는다. */
+export const RECRUITMENTS_KEY = ["recruitments"];
+
+export const openRecruitmentsQuery = infiniteQueryOptions({
+  queryKey: [...RECRUITMENTS_KEY, "open"],
+  queryFn: ({ pageParam }) => fetchOpenRecruitments(pageParam),
+  initialPageParam: null as number | null,
+  getNextPageParam: ({ nextBefore }) => nextBefore,
+});
+
+export const myRecruitmentsQuery = queryOptions({
+  queryKey: [...RECRUITMENTS_KEY, "mine"],
+  queryFn: fetchMyRecruitments,
+});
+
+export const recruitmentQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...RECRUITMENTS_KEY, id],
+    queryFn: () => fetchRecruitment(id),
+  });
 
 export const myProductsQuery = queryOptions({
   queryKey: ["myProducts"],

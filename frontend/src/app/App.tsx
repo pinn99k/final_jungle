@@ -17,6 +17,9 @@ import { NewProductPage } from "../pages/NewProductPage";
 import { OrdersPage } from "../pages/OrdersPage";
 import { ProductPage } from "../pages/ProductPage";
 import { ProductsPage } from "../pages/ProductsPage";
+import { NewRecruitmentPage } from "../pages/NewRecruitmentPage";
+import { RecruitmentPage } from "../pages/RecruitmentPage";
+import { RecruitmentsPage } from "../pages/RecruitmentsPage";
 import { ReportPage } from "../pages/ReportPage";
 import { SignupPage } from "../pages/SignupPage";
 import { StudioBroadcastPage } from "../pages/StudioBroadcastPage";
@@ -51,6 +54,9 @@ const router = createBrowserRouter([
       { path: "/products", element: <ProductsPage /> },
       { path: "/products/new", element: <NewProductPage /> },
       { path: "/products/:id", element: <ById page={ProductPage} /> },
+      { path: "/recruitments", element: <RecruitmentsPage /> },
+      { path: "/recruitments/new", element: <NewRecruitmentPage /> },
+      { path: "/recruitments/:id", element: <ById page={RecruitmentPage} /> },
       { path: "/admin", element: <AdminPage /> },
       { path: "*", element: <NotFound /> },
     ],
