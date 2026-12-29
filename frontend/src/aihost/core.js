@@ -612,13 +612,13 @@ export class Show {
       const keys = Object.keys(s.stock).filter((k) =>
         k.startsWith(`${e.product}|`),
       );
-      s.stock[
-        e.size
-          ? `${e.product}|${e.size}`
-          : keys.length === 1
-            ? keys[0]
-            : `${e.product}|`
-      ] = e.left;
+      const key = e.size
+        ? `${e.product}|${e.size}`
+        : keys.length === 1
+          ? keys[0]
+          : `${e.product}|`;
+      ((s.was ??= {})[key] ??= []).push(s.stock[key]);
+      s.stock[key] = e.left;
       // 다 나간 것을 사라고 하는 말이 이미 준비돼 있으면 뺀다.
       if (e.left === 0) {
         const p = this.prod(e.product),
@@ -1422,8 +1422,9 @@ export class Show {
     const s = this.s,
       q = s.queue.shift(),
       start = s.now,
-      end = start + len(q.text);
-    q.text = q.text.replace(/손님님/g, "손님");
+      text = this.counted(q),
+      end = start + len(text);
+    q.text = text.replace(/손님님/g, "손님");
     const line = {
       start: +start.toFixed(2),
       end: +end.toFixed(2),
@@ -2114,6 +2115,42 @@ export class Show {
       : n <= N.low
         ? `${topic} 지금 ${n}개 남았어요.`
         : `${topic} 아직 있어요.`;
+  }
+  /** 준비해 둔 말 속의 남은 수가 그사이에 옛 수가 됐으면 말하기 직전에 지금 수로 고친다. */
+  counted(q) {
+    const was = this.s.was;
+    if (!was) return q.text;
+    const m = q.text.match(
+      /(\d+|한|두|세|네|다섯) ?개(?= ?(예요|이에요|남|있어요|뿐|밖에))/,
+    );
+    if (!m) return q.text;
+    const said = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5 }[m[1]] ?? Number(m[1]),
+      P = this.in.product.products,
+      named = P.filter((p) => this.called(p).some((w) => q.text.includes(w)));
+    const p =
+        named.length === 1
+          ? named[0]
+          : named.length
+            ? null
+            : this.prod(q.product),
+      size = q.text.match(/(?<![A-Z])(XXL|XL|L|M|S)(?![A-Z])/g) ?? [];
+    if (!p || size.length > 1) return q.text;
+    const keys = Object.keys(this.s.stock).filter((k) =>
+        k.startsWith(`${p.name}|`),
+      ),
+      key =
+        keys.length === 1
+          ? keys[0]
+          : keys.find((k) => size[0] && k.endsWith(`|${size[0]}`));
+    if (!key || this.s.stock[key] === said || !was[key]?.includes(said))
+      return q.text;
+    const n = this.s.stock[key],
+      what = `${this.short[p.name]}${size[0] ? ` ${size[0]}` : ""}`,
+      topic = what + (closed(what) ? "은" : "는");
+    if (n === 0) return `${topic} 방금 다 나갔어요.`;
+    return /아까|방금|말한|답한/.test(q.text)
+      ? `${topic} 지금 ${n}개 남았어요.`
+      : q.text.replace(m[0], `${n}개`);
   }
   /** 사람마다 답이 다른 물음(평소 사이즈, 키)은 그 손님에게 따로 글을 단다. */
   each(t, ids) {

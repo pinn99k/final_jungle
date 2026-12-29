@@ -324,3 +324,25 @@ test("벌써 받았던 손님이 돌려 말하면 정해 둔 말을 되풀이하
   show.push({ type: "chat", t: 400, name: "가", text: "죽고싶어요" });
   assert.equal(show.s.queue.length, 4);
 });
+
+test("준비해 둔 말 속의 남은 수는 말하기 직전에 지금 수로 고친다", () => {
+  const show = standing("kitchen", POT);
+  const left = (n: number) =>
+    show.push({ type: "stock", t: 1, product: POT, size: null, left: n });
+  left(2);
+  left(1);
+  const spoken = (text: string) => {
+    show.s.queue = [{ text, kind: "상품", product: POT }];
+    return show.speak().text;
+  };
+  assert.equal(
+    spoken("전골냄비는 아까 답한 대로 2개예요."),
+    "전골냄비는 지금 1개 남았어요.",
+  );
+  assert.equal(spoken("냄비 2개 사셨네요."), "냄비 2개 사셨네요.");
+  left(0);
+  assert.equal(
+    spoken("전골냄비는 1개 남았어요."),
+    "전골냄비는 방금 다 나갔어요.",
+  );
+});
