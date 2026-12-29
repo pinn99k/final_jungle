@@ -132,6 +132,14 @@ export function AiHostStage({
           AI 진행자
         </span>
       </div>
+      {/* 자막 곁에 두면 자막이 밀려 진행자의 입을 가린다. */}
+      {noticed && (
+        <p className="absolute top-11 left-2 flex max-w-[58%] items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-caption-13 text-gray-900 lg:top-14 lg:left-4 @min-[40rem]:text-body-15">
+          <b className="shrink-0 text-brand-600">{noticed.nickname}</b>
+          <span className="truncate">{noticed.text}</span>
+          <span className="shrink-0 font-bold">곧 답할게요</span>
+        </p>
+      )}
       <Button
         tone="overlay"
         className="absolute top-2 right-2 gap-2 px-3! lg:top-4 lg:right-4"
@@ -159,25 +167,18 @@ export function AiHostStage({
           소리 켜고 보기
         </Button>
       )}
-      {(line || noticed) && (
+      {line && (
         <div
           aria-live="off"
           className="pointer-events-none absolute right-2 bottom-2 left-2 grid gap-1.5 @min-[40rem]:right-[40%] @min-[40rem]:bottom-4 @min-[40rem]:left-4"
         >
-          {line?.replyTo && (
+          {line.replyTo && (
             <p className="w-fit max-w-full truncate rounded-lg bg-white/95 px-3 py-1.5 text-caption-13 text-gray-900 @min-[40rem]:text-body-15">
               <b className="mr-1.5 text-brand-600">{line.replyTo.nickname}</b>
               {line.replyTo.text}
             </p>
           )}
-          {line && <Caption key={line.id} line={line} />}
-          {noticed && (
-            <p className="flex w-fit max-w-full items-center gap-1.5 rounded-lg bg-white/95 px-3 py-1.5 text-caption-13 text-gray-900 @min-[40rem]:text-body-15">
-              <b className="shrink-0 text-brand-600">{noticed.nickname}</b>
-              <span className="truncate">{noticed.text}</span>
-              <span className="shrink-0 font-bold">곧 답할게요</span>
-            </p>
-          )}
+          <Caption key={line.id} line={line} />
         </div>
       )}
     </div>
