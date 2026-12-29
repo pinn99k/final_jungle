@@ -106,7 +106,9 @@ public class SpeechWarnings {
 
     @Transactional(readOnly = true)
     Sound sound(long broadcastId) {
-        return new Sound(!store.findOpen(broadcastId).isEmpty(), store.version(broadcastId), null);
+        // 번호를 먼저 읽는다. 사이에 바뀌면 옛 상태에 새 번호가 붙어 뒤에 온 소식을 버리게 된다.
+        long version = store.version(broadcastId);
+        return new Sound(!store.findOpen(broadcastId).isEmpty(), version, null);
     }
 
     private void release(Broadcast broadcast, List<Long> ids, ReleasedBy by, String note) {
