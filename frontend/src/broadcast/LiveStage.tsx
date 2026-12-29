@@ -111,9 +111,21 @@ function BigCard({
       className={`group ${STAGE_CARD} max-md:focus-visible:-outline-offset-2! ${FOCUS}`}
     >
       <StageScreen
-        image={product?.imageUrl}
         title={title}
         byline={hostNickname}
+        badge={
+          <span className="absolute inset-x-4 top-4 z-10 flex items-center justify-between md:inset-x-7 md:top-6">
+            <LiveStamp startedAt={startedAt} />
+            {count > 1 && (
+              <span
+                aria-hidden="true"
+                className="rounded-md bg-white/95 px-2 text-caption-12 leading-6 font-bold tabular-nums lg:hidden"
+              >
+                {comma(position)} / {comma(count)}
+              </span>
+            )}
+          </span>
+        }
       >
         <Poster
           image={product?.imageUrl}
@@ -127,23 +139,12 @@ function BigCard({
             </Preview>
             <span
               role="status"
-              className="preview-retry absolute right-4 bottom-4 hidden rounded-md bg-white/95 px-2 text-caption-12 leading-6 font-bold text-brand-600"
+              className="preview-retry absolute right-4 bottom-4 hidden rounded-md bg-white/95 px-2 text-caption-12 leading-6 font-bold text-brand-600 min-[480px]:bottom-12"
             >
               영상 다시 연결 중
             </span>
           </>
         )}
-        <span className="absolute inset-x-4 top-4 z-10 flex items-center justify-between md:inset-x-7 md:top-6">
-          <LiveStamp startedAt={startedAt} />
-          {count > 1 && (
-            <span
-              aria-hidden="true"
-              className="rounded-md bg-white/95 px-2 text-caption-12 leading-6 font-bold tabular-nums lg:hidden"
-            >
-              {comma(position)} / {comma(count)}
-            </span>
-          )}
-        </span>
       </StageScreen>
       <StageProduct product={product} image={product?.imageUrl}>
         <EnterMark />
@@ -158,18 +159,20 @@ function EndedCard({ broadcast }: { broadcast: LiveBroadcast }) {
   return (
     <div className={STAGE_CARD}>
       <StageScreen title={title} byline={hostNickname}>
-        {product && (
-          <BroadcastThumbnail
-            image={product.imageUrl}
-            className="size-full opacity-40 grayscale"
-          />
-        )}
-        <p
-          role="status"
-          className="absolute inset-x-4 top-1/3 text-center text-heading-24 font-extrabold text-white md:text-heading-28"
-        >
-          방송이 끝났어요
-        </p>
+        <span className="stage-side bg-brand-600!">
+          {product && (
+            <BroadcastThumbnail
+              image={product.imageUrl}
+              className="size-full opacity-40 grayscale"
+            />
+          )}
+          <p
+            role="status"
+            className="absolute inset-x-4 top-1/3 text-center text-heading-24 font-extrabold text-white md:text-heading-28"
+          >
+            방송이 끝났어요
+          </p>
+        </span>
       </StageScreen>
       <StageProduct product={product} image={product?.imageUrl}>
         <span className="block text-body-14 font-semibold break-keep text-brand-600 max-md:max-w-28 max-md:text-right">
@@ -197,14 +200,13 @@ function List({
       title="방송 중"
       count={comma(broadcasts.length)}
       label="방송 중인 목록"
-      className={hasOthers ? "" : "max-lg:hidden"}
     >
       {broadcasts.map((broadcast) => {
         const isBig = broadcast.id === bigId;
         return (
           <li
             key={broadcast.id}
-            className={`shrink-0 snap-start max-lg:w-70 max-lg:max-w-[85%] ${isBig ? "max-lg:hidden" : ""}`}
+            className={`shrink-0 snap-start max-lg:w-70 max-lg:max-w-[85%] ${isBig && hasOthers ? "max-lg:hidden" : ""}`}
           >
             <Row broadcast={broadcast} isBig={isBig} onPick={onPick} />
           </li>

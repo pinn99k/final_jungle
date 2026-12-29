@@ -6,6 +6,7 @@ export function QuietVideo({
   paused,
   setPaused,
   onEnded,
+  onFailed,
   className,
 }: {
   src: string;
@@ -14,6 +15,7 @@ export function QuietVideo({
   setPaused: (paused: boolean) => void;
   /** 없으면 처음부터 되풀이한다. */
   onEnded?: () => void;
+  onFailed?: () => void;
   className: string;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -43,6 +45,10 @@ export function QuietVideo({
       video.pause();
     };
   }, [paused, setPaused]);
+
+  useEffect(() => {
+    if (failed) onFailed?.();
+  }, [failed, onFailed]);
 
   if (failed) return null;
   return (

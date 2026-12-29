@@ -40,27 +40,37 @@ export function DemoStage() {
             viewTransition
             className={`group ${STAGE_CARD} max-md:focus-visible:-outline-offset-2! ${FOCUS}`}
           >
-            <StageScreen image={big.product.image} title={big.headline}>
-              <img
-                src={big.product.image}
-                alt=""
-                className="stage-tall absolute inset-0 size-full"
-              />
-              <QuietVideo
-                key={big.id}
-                src={previewVideo(big)}
-                paused={paused}
-                setPaused={setPaused}
-                className="stage-tall"
-              />
-              <span className="absolute top-4 left-4 rounded-md bg-brand-600 px-2 text-caption-12 leading-6 font-bold text-white md:top-6 md:left-7">
-                모의 방송
+            <StageScreen
+              title={big.headline}
+              badge={
+                <span className="absolute top-4 left-4 rounded-md bg-white px-2 text-caption-12 leading-6 font-bold text-brand-600 md:top-6 md:left-7">
+                  모의 방송
+                </span>
+              }
+            >
+              <span className="stage-side">
+                <img
+                  src={big.product.image}
+                  alt=""
+                  className="stage-tall absolute inset-0 size-full"
+                />
+                <QuietVideo
+                  key={big.id}
+                  src={previewVideo(big)}
+                  paused={paused}
+                  setPaused={setPaused}
+                  className="stage-tall"
+                />
               </span>
             </StageScreen>
             <StageProduct product={big.product} image={big.product.image}>
               <EnterMark />
             </StageProduct>
           </Link>
+          <span role="status" className="sr-only">
+            {comma(demoChannels.length)}개 중{" "}
+            {comma(demoChannels.indexOf(big) + 1)}번째 모의 방송, {big.headline}
+          </span>
           <StageArrows
             labels={["이전 모의 방송 미리보기", "다음 모의 방송 미리보기"]}
             onStep={step}

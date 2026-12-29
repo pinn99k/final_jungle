@@ -22,40 +22,39 @@ export function StageFrame({ children }: { children: ReactNode }) {
 export const STAGE_CARD =
   "block overflow-hidden bg-white md:rounded-2xl md:ring-1 md:ring-gray-200";
 
-/** 영상이나 사진이 놓이는 곳. 세로 영상의 양옆은 같은 상품 사진을 흐리게 넓혀 채운다. */
+/** 영상이나 사진과 제목이 놓이는 곳. 제목은 방송 자막처럼 단색 판에 적어, 뒤가 무엇이든 읽히고 영상은 원래 색으로 보인다. */
 export function StageScreen({
-  image,
   title,
   byline,
+  badge,
   children,
 }: {
-  image?: string;
   title?: string;
   byline?: string;
+  badge?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <span className="stage-screen big-screen salgu-preview relative isolate block overflow-hidden bg-brand-600">
-      {image && <img src={image} alt="" className="stage-backdrop" />}
-      {children}
+    <span className="stage-screen big-screen relative flex flex-col overflow-hidden bg-brand-600">
+      <span className="stage-media salgu-preview relative block min-h-0 flex-1 overflow-hidden">
+        {children}
+      </span>
+      {badge}
       {title && (
-        <>
-          <span className="stage-shade" />
-          <span className="absolute inset-x-4 bottom-4 text-white min-[480px]:right-[58%] md:bottom-7 md:left-7">
-            <b
-              title={title}
-              className="line-clamp-3 text-heading-24 font-black text-balance break-keep wrap-anywhere md:text-heading-28 xl:text-display-40"
-            >
-              {title}
-            </b>
-            {byline && (
-              <span className="mt-1.5 flex items-center gap-1.5 text-body-14 font-semibold text-white/85 md:mt-3 md:text-title-16">
-                <UserIcon className="size-4 shrink-0" />
-                <span className="truncate">{byline}</span>
-              </span>
-            )}
-          </span>
-        </>
+        <span className="stage-caption bg-brand-600 px-4 py-3 text-white md:px-7 md:py-6">
+          <b
+            title={title}
+            className="line-clamp-3 text-heading-24 font-black text-balance break-keep wrap-anywhere min-[480px]:max-sm:text-heading-20 md:text-heading-28 xl:text-display-40"
+          >
+            {title}
+          </b>
+          {byline && (
+            <span className="mt-1 flex items-center gap-1.5 text-body-14 font-semibold text-white/85 md:mt-2 md:text-title-16">
+              <UserIcon className="size-4 shrink-0" />
+              <span className="truncate">{byline}</span>
+            </span>
+          )}
+        </span>
       )}
     </span>
   );

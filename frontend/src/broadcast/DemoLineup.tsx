@@ -13,7 +13,11 @@ import { usePreviewPaused } from "./usePreviewPaused";
 /** 홈에는 짧은 무음 예고편을 하나씩 돌아가며 튼다. 실험실에서는 정지 사진만 받아 시연 본편을 미리 내려받지 않는다. */
 export function DemoLineup({ preview = false }: { preview?: boolean }) {
   const [paused, setPaused] = usePreviewPaused();
-  const [turn, setTurn] = useState(0);
+  const [turn, setTurn] = useState(demoChannels[0]);
+  const [broken, setBroken] = useState<typeof demoChannels>([]);
+  // 못 튼 예고편은 차례에서 뺀다.
+  const playable = demoChannels.filter((channel) => !broken.includes(channel));
+  const now = playable.includes(turn) ? turn : playable[0];
 
   return (
     <section aria-labelledby="demo-lineup" className="mt-10 md:mt-14">
@@ -39,16 +43,16 @@ export function DemoLineup({ preview = false }: { preview?: boolean }) {
         )}
       </div>
       <ul className="grid grid-cols-3 gap-2 sm:gap-3 lg:gap-4">
-        {demoChannels.map((channel, index) => {
+        {demoChannels.map((channel) => {
           const { id, product, headline, name } = channel;
-          const playing = preview && !paused && turn === index;
+          const playing = preview && !paused && channel === now;
           return (
             <li key={id} data-palette={demoPalette(product)}>
               <Link
                 to={`/demo/live/${id}`}
                 aria-label={`${product.name} ${won(product.price)} 모의 방송 보기`}
-                onPointerEnter={() => setTurn(index)}
-                onFocus={() => setTurn(index)}
+                onPointerEnter={() => setTurn(channel)}
+                onFocus={() => setTurn(channel)}
                 className={`group flex h-full overflow-hidden rounded-xl bg-(--bloom) text-white max-sm:flex-col md:rounded-2xl ${FOCUS}`}
               >
                 <span className="relative block aspect-4/5 shrink-0 overflow-hidden sm:w-[38%]">
@@ -62,7 +66,18 @@ export function DemoLineup({ preview = false }: { preview?: boolean }) {
                       src={previewVideo(channel)}
                       paused={false}
                       setPaused={setPaused}
-                      onEnded={() => setTurn((index + 1) % demoChannels.length)}
+                      onEnded={
+                        playable.length > 1
+                          ? () =>
+                              setTurn(
+                                playable[
+                                  (playable.indexOf(channel) + 1) %
+                                    playable.length
+                                ],
+                              )
+                          : undefined
+                      }
+                      onFailed={() => setBroken((all) => [...all, channel])}
                       className="object-cover"
                     />
                   )}

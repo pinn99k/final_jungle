@@ -2,55 +2,33 @@
 .stage-screen {
   aspect-ratio: 10 / 11;
 }
-/* 큰 자리를 다 채우지 못하는 영상과 사진의 뒤. 같은 상품 사진을 넓혀 보라에 곱한다. 흰 배경의 사진도 흐려지지 않고 보라로 남는다. */
-.stage-backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  scale: 1.2;
-  mix-blend-mode: multiply;
-  filter: blur(28px) saturate(1.6);
-}
-/* 제목이 놓이는 곳만 어둡게 한다. 상품과 사람이 있는 쪽은 원래 색으로 둔다. */
-.stage-shade {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--color-brand-900) 92%, transparent) 6%,
-    color-mix(in srgb, var(--color-brand-900) 66%, transparent) 28%,
-    transparent 54%
-  );
-}
-/* 휴대폰에서는 가로 영상의 양 끝을 조금 자르고 위에 붙인다. 제목은 그 아래에 온다. */
-.stage-screen :is(video, canvas) {
-  height: 66%;
-  object-fit: cover;
-  mask-image: linear-gradient(#000 78%, transparent);
-}
 /* 완전히 불투명하면 크롬이 뒤를 그리지 않아, 방송으로 들어가는 전환 중에 영상이 먼저 치워지면 하얗게 빈다. */
-.stage-screen video {
+.stage-screen video:is([data-state="playing"], .stage-tall) {
   opacity: 0.999;
+  transition: none;
+}
+.stage-screen :is(video, canvas) {
+  object-fit: cover;
 }
 /* 세로 녹화본. 양옆의 검은 한 줄은 잘라 낸다. */
-.stage-screen .stage-tall {
-  height: 100%;
-  mask-image: none;
+.stage-tall {
+  object-fit: cover;
   scale: 1.02;
 }
-/* 상품 사진이 자리를 다 채우지 못하면 뒤에 깔린 색이 보인다. 사진이라는 안내는 제목과 겹치지 않는 곳에 둔다. */
-.stage-screen .salgu-poster {
-  background: none;
-}
+/* 사진이라는 안내는 방송 순번 아래에 둔다. */
 .stage-screen .salgu-poster > span {
   top: 3rem;
   right: 1rem;
   bottom: auto;
   left: auto;
+}
+/* 사진이 자리를 다 채우지 못할 때의 바탕. 제목 판과 색을 나눈다. */
+.stage-side,
+.stage-screen .salgu-poster {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--color-brand-100);
 }
 .stage-arrows {
   top: calc((100% - 5rem) * 0.38);
@@ -58,42 +36,48 @@
 .stage-list {
   scrollbar-width: none;
 }
+/* 넓은 화면에서는 왼쪽 판에 제목, 오른쪽 정사각형에 사진을 둔다. */
 @media (width >= 30rem) {
   .stage-screen {
     aspect-ratio: 16 / 9;
   }
+  .stage-caption {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    max-width: 43.75%;
+  }
+  .stage-side,
+  .stage-screen .salgu-poster {
+    left: 43.75%;
+  }
   .stage-screen .salgu-poster img,
   .stage-screen :is(video, canvas) {
-    height: 100%;
     object-fit: contain;
-    mask-image: none;
-  }
-  .stage-screen .salgu-poster img {
-    object-position: right;
   }
   .stage-screen .stage-tall {
-    left: auto;
+    right: 0;
+    left: 0;
+    margin-inline: auto;
     width: auto;
     aspect-ratio: 5 / 9;
+    object-fit: cover;
     scale: none;
   }
   .stage-screen .salgu-poster > span {
     top: auto;
     bottom: 1rem;
   }
-  .stage-shade {
-    background: color-mix(in srgb, var(--color-brand-900) 86%, transparent);
-    /* 정사각형 사진은 오른쪽 9/16을 채운다. 사진에는 얹지 않는다. */
-    mask-image:
-      linear-gradient(to right, #000 43.75%, transparent 43.75%),
-      linear-gradient(to top, #000 34%, transparent 82%);
-    mask-composite: intersect;
+  /* 방송 영상이 나오면 자리를 다 쓰고, 제목 판은 글자만큼만 남는다. */
+  .stage-media:has([data-state="playing"], [data-state="stopped"])
+    ~ .stage-caption {
+    border-top-right-radius: 1rem;
   }
-  .stage-screen:has(.stage-tall, [data-state="playing"], [data-state="stopped"])
-    .stage-shade {
-    mask-image:
-      linear-gradient(to right, #000 30%, transparent 62%),
-      linear-gradient(to top, #000 52%, transparent 94%);
+}
+/* 낮은 자리에서 세 줄 제목의 첫 줄이 화살표에 닿지 않게 한다. */
+@media (30rem <= width < 40rem) {
+  .stage-arrows {
+    top: calc((100% - 5rem) * 0.3);
   }
 }
 @media (width >= 64rem) {

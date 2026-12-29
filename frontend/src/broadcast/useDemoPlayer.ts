@@ -8,7 +8,6 @@ type Status =
 /** 잠깐 멈췄다가 돌아와도 현재 방송에 합류한다. */
 export function useDemoPlayer(channel: DemoChannel) {
   const video = useRef<HTMLVideoElement>(null);
-  const backdrop = useRef<HTMLCanvasElement>(null);
   const held = useRef(false);
   const [source, setSource] = useState(demoVideo);
   const [status, setStatus] = useState<Status>("loading");
@@ -103,7 +102,6 @@ export function useDemoPlayer(channel: DemoChannel) {
     seconds,
     topic,
     muted,
-    backdrop,
     toggleSound() {
       if (video.current) {
         video.current.muted = !video.current.muted;
@@ -149,12 +147,6 @@ export function useDemoPlayer(channel: DemoChannel) {
         )
           return;
         sync(el);
-        // 두 번째 영상을 내려받지 않고 같은 프레임을 작게 복사해 가로 화면의 빈 곳만 채운다.
-        const canvas = backdrop.current;
-        if (canvas?.offsetWidth)
-          canvas
-            .getContext("2d")
-            ?.drawImage(el, 0, 0, canvas.width, canvas.height);
       },
       onEnded() {
         if (video.current && !held.current) joinNow(video.current);

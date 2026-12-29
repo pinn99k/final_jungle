@@ -16,7 +16,7 @@
 }
 /* 자판이 올라와 목록이 몇 줄 안 남을 때는 안내를 한 줄만 보인다. 화면 읽기 프로그램은 다 읽는다. */
 @container rail (height < 17rem) {
-  .viewer-tip {
+  .viewer-tip:not(.text-danger) {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 1;

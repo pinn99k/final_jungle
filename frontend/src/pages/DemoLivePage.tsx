@@ -101,16 +101,9 @@ function Stream({
   const playLabel = playing ? "일시정지" : "지금 방송 보기";
   return (
     <>
-      <div className="demo-camera big-screen relative bg-(--bloom) isolate overflow-hidden">
+      <div className="demo-camera big-screen relative bg-(--paper) isolate overflow-hidden">
         {!failed && (
           <>
-            <canvas
-              aria-hidden
-              ref={player.backdrop}
-              width={34}
-              height={60}
-              className="absolute inset-0 size-full object-cover"
-            />
             <video
               {...player.media}
               playsInline

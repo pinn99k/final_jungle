@@ -12,41 +12,16 @@
   container-type: size;
   z-index: -1;
 }
+/* 204×360 녹화본 양옆의 검은 한 줄을 잘라 낸다. */
 .demo-camera video {
-  /* 204×360 녹화본 양옆의 검은 한 줄을 빼고 가장자리만 흐린 배경에 섞는다. */
-  mask-image: linear-gradient(
-    to right,
-    transparent calc(50% - 27.7cqh),
-    var(--color-white) calc(50% - 26.5cqh) calc(50% + 26.5cqh),
-    transparent calc(50% + 27.7cqh)
-  );
-}
-.demo-camera canvas {
-  filter: blur(30px) saturate(1.25);
-  scale: 1.2;
+  clip-path: inset(0 max(0px, 50% - 27.7cqh));
 }
 @container (aspect-ratio <= 2/3) {
   .demo-camera video {
     object-fit: cover;
-    mask-image: none;
+    clip-path: none;
     scale: 1.015;
   }
-  .demo-camera canvas {
-    display: none;
-  }
-}
-.demo-camera::after {
-  content: "";
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--color-gray-900) 72%, transparent),
-    transparent min(40%, 14rem),
-    transparent 56%,
-    color-mix(in srgb, var(--color-gray-900) 64%, transparent)
-  );
 }
 .demo-prompt {
   grid-area: prompt;
@@ -76,7 +51,6 @@
 }
 .demo-controls {
   pointer-events: auto;
-  backdrop-filter: blur(12px);
 }
 .demo-controls :is(button, a),
 .demo-switch {
@@ -147,7 +121,6 @@
     color: var(--color-white);
     min-width: 4.625rem;
     padding-inline: 0.45rem;
-    text-shadow: 0 1px 5px var(--color-gray-900);
   }
   .demo-switch::before {
     content: "";
@@ -160,7 +133,6 @@
   .demo-switch[aria-current] {
     background: none;
     box-shadow: none;
-    text-shadow: none;
   }
   .demo-switch[aria-current]::before {
     background: var(--color-white);
@@ -177,7 +149,6 @@
     align-self: end;
     padding: 1rem 0.875rem 0.25rem;
     color: var(--color-white);
-    mask-image: linear-gradient(transparent, var(--color-gray-900) 1.2rem);
     scrollbar-width: none;
   }
   .demo-chat li {
@@ -290,7 +261,6 @@
   }
   .demo-chat ul {
     max-height: none;
-    mask-image: linear-gradient(transparent, var(--color-gray-900) 0.5rem);
   }
   .demo-chat li[data-own] strong {
     color: var(--color-brand-600);
@@ -390,12 +360,6 @@
 }
 .demo-room[data-solo="true"] .demo-exit {
   display: grid;
-}
-.demo-room[data-solo="true"] .demo-camera::after {
-  background: linear-gradient(
-    color-mix(in srgb, var(--color-gray-900) 72%, transparent),
-    transparent min(40%, 14rem)
-  );
 }
 @media (prefers-reduced-motion: no-preference) {
   .demo-like[aria-pressed="true"] svg {
