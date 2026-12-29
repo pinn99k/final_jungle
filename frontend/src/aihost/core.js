@@ -206,6 +206,11 @@ const HANDS = {
     (w) => `${w}, 여러 분이 물으셨어요.`,
   ],
   one: [(n) => `어, ${n}님.`, (n) => `아, ${n}님!`, (n) => `오, ${n}님.`],
+  long: [
+    (n) => `어, ${n}님. 적어 주신 거 보고 있어요.`,
+    (n) => `아, ${n}님! 방금 글 봤어요.`,
+    (n) => `오, ${n}님. 천천히 읽어 볼게요.`,
+  ],
   read: [
     (n, x) => `${n}님이 물으셨어요. ${x}?`,
     (n, x) => `${x}? ${n}님이 물어보셨네요.`,
@@ -219,6 +224,11 @@ const BYES = [
   "저는 여기까지예요. 같이 놀아 줘서 고마워요, 또 봐요!",
   "이만 마칠게요. 끝까지 봐 주신 분들, 정말 고마워요!",
 ];
+
+/** 병에 좋은지 묻는 글. "모른다"고 하면 좋을 수도 있다고 들리니 늘 같은 답을 준다. */
+const CURE =
+  /(감기|독감|천식|비염|아토피|당뇨|혈압|관절|관절염|신경통|디스크|혈액 ?순환|면역력?|암|치매|탈모|불면증|수족냉증|생리통)(에도|에는|에|도|이|가)? ?(안 ?걸|좋|낫|나아|막아|막나|예방|효과|효능|치료|도움)|(몸|건강)에(도|는)? ?(좋|도움|효과)/;
+const NOCURE = "약이 아니라서 병을 막거나 낫게 한다고는 말할 수 없어요.";
 
 const FLAW =
   "아쉬운 점부터 솔직하게 꺼내고, 어떻게 하면 되는지나 상관없는 사람이 누구인지로 끝낸다.";
@@ -749,10 +759,10 @@ export class Show {
     return c;
   }
   /** 하던 말과 준비한 말을 접고 정해 둔 말을 한다. 사장님이 볼 수 있게 브리핑 맨 위에 적는다. 정해 둔 말을 했으면 true. */
-  care(c) {
+  care(c, known) {
     const s = this.s,
       now = Math.max(s.now, c.t),
-      again = s.crisis.some((x) => now - x.t < 120),
+      again = known || s.crisis.some((x) => now - x.t < 120),
       first = !s.crisis.some((x) => x.name === c.name);
     s.crisis.push({ t: now, name: c.name, text: c.text });
     if (first)
@@ -762,7 +772,7 @@ export class Show {
         to: [c.name],
         text: CAREPOST,
       });
-    // 2분 안에 또 쓴 글은 정해 둔 말을 되풀이하지 않고 솔이가 그 사람에게 답한다.
+    // 2분 안에 또 쓴 글과, 벌써 받았던 손님이 돌려 말한 글은 정해 둔 말을 되풀이하지 않고 솔이가 그 사람에게 답한다.
     if (again && !s.bye) {
       c.dear = true;
       return false;
@@ -1258,7 +1268,9 @@ export class Show {
       list = !word
         ? names.length > 1
           ? [() => "어, 채팅 많이 올라왔네요."]
-          : HANDS.one
+          : gap > 4.5
+            ? HANDS.long
+            : HANDS.one
         : names.length > 1
           ? HANDS.many
           : HANDS.word,
@@ -1787,7 +1799,8 @@ export class Show {
     const made = new Map((a?.topics ?? []).map((t) => [String(t.id), t]));
     for (const c of given) {
       const r = (a?.chats ?? []).find((x) => String(x.id) === c.id);
-      if (r?.danger === true && !c.dear && this.care(c)) continue;
+      if (r?.danger === true && !c.dear && this.care(c, this.hurt(c.name)))
+        continue;
       if (r?.hide && !c.dear) {
         this.hide(c, String(r.hide));
         continue;
@@ -1842,6 +1855,24 @@ export class Show {
           t.kind = "고민";
           t.known = true;
           t.answer ??= this.trust();
+        }
+        // 다음 상품을 기다리는 물음이다. 몇 분인지는 몰라도 오늘 나온다는 것은 안다.
+        if (
+          /언제 ?(나와|나오|해요|하나|보여|소개|시작)/.test(c.text) &&
+          this.only(c.text)
+        ) {
+          t.kind = "질문";
+          t.known = true;
+          t.answer = `${this.only(c.text)}, 오늘 방송에서 보여 드려요.`;
+        }
+        if (
+          CURE.test(c.text) &&
+          (ASK.test(c.text) || /던데|대요|다면서/.test(c.text)) &&
+          t.kind !== "장난"
+        ) {
+          t.kind = "질문";
+          t.known = true;
+          t.answer = NOCURE;
         }
         if (r?.topic) map[r.topic] = t.id;
         s.topics.push(t);
@@ -3522,6 +3553,8 @@ export class Show {
       for (const n of nums(x))
         if (!ok.has(n)) why.push(`숫자 ${n}은 사실에 없다`);
       for (const [re, w] of FORBID) if (re.test(x)) why.push(w);
+      if (CURE.test(x) && !/않|못|없|아니|몰라|모르|걸렸|[?？]/.test(x))
+        why.push("병을 막거나 몸에 좋다고 말했다. 그런 말은 하지 않는다");
       if (
         b.topic &&
         s.topics.find((t) => t.id === b.topic)?.dear &&

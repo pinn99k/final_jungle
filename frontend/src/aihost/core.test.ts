@@ -289,3 +289,38 @@ test("끝날 무렵 온 힘든 손님의 글에는 채팅창에 번호를 남긴
   assert.match(show.s.botPosts.at(-1).text, /109/);
   assert.equal(show.s.botPosts.length, 2);
 });
+
+test("병에 좋냐는 물음에는 모른다고 하지 않고 정해 둔 답을 준다", () => {
+  const show = standing("kitchen", POT);
+  show.s.now = 100;
+  show.push({
+    type: "chat",
+    t: 99,
+    name: "가",
+    text: "이 냄비 당뇨에 좋다던데 맞나요",
+  });
+  show.sort({
+    topics: [{ id: "n1", label: "당뇨에 좋은지", kind: "질문", known: false }],
+    chats: [{ id: show.s.chats[0].id, q: "당뇨에 좋은지", topic: "n1" }],
+  });
+  assert.match(show.s.topics[0].answer, /약이 아니라서/);
+  const beat = { do: "상품 이야기", kind: "상품", product: POT, cap: 90 };
+  const said = (line: string) => show.check({ say: [line] }, beat).join();
+  assert.match(said("이 냄비는 당뇨에 좋아요."), /몸에 좋다고/);
+  assert.equal(said("약이 아니라서 당뇨에 좋다고는 못 해요."), "");
+});
+
+test("벌써 받았던 손님이 돌려 말하면 정해 둔 말을 되풀이하지 않고 솔이가 답한다", () => {
+  const show = standing("kitchen", POT);
+  show.push({ type: "chat", t: 100, name: "가", text: "나 오늘 죽고싶다" });
+  assert.equal(show.s.queue.length, 4);
+  show.s.queue = [];
+  show.s.now = 265;
+  show.push({ type: "chat", t: 265, name: "가", text: "그냥 힘들어서요" });
+  flagged(show, true);
+  assert.equal(show.s.queue.length, 0);
+  assert.equal(show.choose().topic, show.s.topics.at(-1).id);
+  show.s.now = 400;
+  show.push({ type: "chat", t: 400, name: "가", text: "죽고싶어요" });
+  assert.equal(show.s.queue.length, 4);
+});
