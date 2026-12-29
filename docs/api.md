@@ -665,6 +665,7 @@
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었거나 설명이 끝났다 | 모두 | 4장의 `current`와 같다 | 7 |
 | `STOCK_CHANGED` | 이 방송에 나오는 상품이 팔렸다. 다른 방송에서 팔렸을 때도 간다. 끝난 방송에는 그 방송으로 주문이 들어왔을 때만 간다. 몇 명이 사도 1초에 한 번만 간다 | 모두 | `{"stocks": [{"optionId": 2, "stock": 4}]}`. 바뀐 옵션만 오고, `stock`은 줄어든 만큼이 아니라 지금 재고다 | 4 |
 | `HOST_LINE` | AI 진행자가 한마디를 시작했다 (초안, 임시) | 모두 | `{"id": "<UUID>", "text": "모자는 없어요.", "audioUrl": null, "startedAt": 1798543596843, "durationMs": 2500, "emotion": "relaxed", "gesture": "nod", "productId": 2, "replyTo": {"nickname": "지민", "text": "모자 있어요?"}}`. `audioUrl`이 `null`이면 만들어 둔 소리가 없어 브라우저가 읽는다. `emotion`은 `neutral`, `relaxed`, `happy`, `surprised`, `sad`, `gesture`는 `idle`, `greet`, `show`, `nod`, `think`, `bow` 가운데 하나다. 손님의 글에 답하는 말이 아니면 `replyTo`가 `null`이다. 늦게 온 말은 `startedAt`으로 가려 버린다 | AI 방송 |
+| `HOST_NOTICED` | AI 진행자가 손님의 글을 알아챘다. 말로 하는 답은 곧 `HOST_LINE`으로 온다 (초안, 임시) | 모두 | `{"nickname": "지민", "text": "모자 있어요?", "lineId": "<UUID>", "stopAfterMs": 2354}`. `lineId`는 그때 하던 말의 `id`이고, `stopAfterMs`는 그 말을 시작한 때부터 세어 끊을 곳이다. 끝까지 말하면 `null`이다. 글이 몰려 곧 답하지 못하면 보내지 않는다 | AI 방송 |
 
 ### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404, R-415, R-715) · 됨
 - 보내는 것: `{"clientId": "<UUID>", "body": "세탁기 돌려도 돼요?"}`. 200자까지
