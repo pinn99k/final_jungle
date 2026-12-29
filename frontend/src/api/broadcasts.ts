@@ -1,3 +1,4 @@
+import type { AiStep } from "./aiBroadcasts";
 import { get, post } from "./client";
 import type { OptionOnSale } from "./products";
 
@@ -81,6 +82,8 @@ export type MyBroadcast = {
   /** 켜고 끄는 사람. 기업이 직접 켜는 방송이면 그 기업이다. */
   hostId: number;
   startedAt: string | null;
+  /** AI에게 맡긴 방송이 아니면 null. startsAt은 승인하면 저절로 켜지는 때다. */
+  ai: { step: AiStep; startsAt: string } | null;
 };
 
 export const fetchMyBroadcasts = () => get<MyBroadcast[]>("/broadcasts/mine");

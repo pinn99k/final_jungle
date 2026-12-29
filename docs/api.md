@@ -37,6 +37,7 @@
 | `GET`, `PUT`, `DELETE /api/broadcasts/{id}/like` | 백엔드 | 4장 | 방송 화면의 좋아요 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면, 로그아웃 버튼 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
+| `POST /api/ai-broadcasts`, `GET /api/ai-broadcasts/{id}`, 뒤에 `/answers`, `/stories/{storyId}`, `/approval`을 붙인 `POST` (초안) | 백엔드 | 4장 | AI에게 맡기기, 물어볼 것, 대본 확인 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면. `/end`는 로그아웃 버튼도 쓴다 |
 | `GET`, `POST /api/recruitments`, `GET /api/recruitments/mine`, `GET /api/recruitments/{id}`, `POST /api/recruitments/{id}/close` | 백엔드 | 4장 | 모집 글 화면 |
 | `GET`, `POST /api/recruitments/{id}/applications`, `GET /api/recruitments/applied` | 백엔드 | 4장 | 모집 글 화면의 지원 |
@@ -158,7 +159,8 @@
 
 ### GET /api/broadcasts/mine : 내가 맡은 방송 목록 (R-601, R-702) · 됨
 - 누가: 쇼호스트와 기업. 쇼호스트는 자기가 진행하는 방송, 기업은 자기가 만든 방송이 나온다
-- 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null}]`. 시작 전과 끝난 방송도 나온다
+- 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null, "ai": null}]`. 시작 전과 끝난 방송도 나온다
+- `ai`는 AI에게 맡긴 방송에만 있다. `{"step": "REVIEWING", "startsAt": "2027-01-12T11:00:00Z"}`. `step`은 아래 `ai-broadcasts`와 같다
 - `hostId`는 켜고 끄는 사람이다. 기업이 직접 하는 방송이면 그 기업의 번호다
 - 켜져 있는 것, 시작 전, 끝난 것 순서다. 시작 전은 최근에 만든 것이, 끝난 것은 최근에 켠 것이 앞에 온다
 - 실패: 401 로그인하지 않았을 때, 403 소비자나 운영자일 때
@@ -241,7 +243,7 @@
 ### POST /api/broadcasts/{id}/start : 방송 켜기 (R-702) · 됨
 - 누가: 이 방송을 진행하는 쇼호스트나 기업
 - 성공: 200 `{"status": "LIVE", "startedAt": "..."}`. 이미 켜져 있으면 처음 켠 때를 준다. 기다리던 모두에게 `BROADCAST_STARTED`가 한 번 간다
-- 실패: 401, 403 쇼호스트도 기업도 아닐 때, 404 진행하지 않는 방송, 409 `INVALID_STATE` 끝난 방송
+- 실패: 401, 403 쇼호스트도 기업도 아닐 때, 404 진행하지 않는 방송, 409 `INVALID_STATE` 끝난 방송이거나 대본을 승인하지 않은 AI 방송
 
 ### POST /api/broadcasts/{id}/current-product : 소개하는 상품 바꾸기 (R-304, R-004) · 됨
 - 누가: 이 방송을 진행하는 쇼호스트나 기업
@@ -330,6 +332,42 @@
 | `ENDED` | 방송 종료. 이유는 위의 `endReason`을 쓴다 | null | null |
 
 - 화면은 `timeline`의 `CHAT_BLOCKED` 건수를 세어 '가린 채팅'에 표시하고(없으면 '기록 없음'), AI 답변과 위험 발언은 기록을 연결할 때까지 '기록 없음'으로 표시한다
+
+### POST /api/ai-broadcasts : AI에게 방송 맡기기 (R-1001) · 초안
+- 누가: 기업
+- 헤더: `Idempotency-Key: <UUID>`. 맡기는 화면을 열 때 하나 만들고, 그 화면에서는 몇 번을 다시 눌러도 같은 번호를 쓴다
+- 보내는 것: `{"title": "겨울 패딩 모음", "productIds": [2, 1], "startsAt": "2027-01-12T11:00:00Z"}`. 상품은 1~50개, 제목은 100자까지, `startsAt`은 지금부터 1년 안이다
+- 성공: 201 `GET /api/ai-broadcasts/{id}`와 같은 답. 켜고 끄는 사람은 맡긴 기업이다
+- 실패: 400 `VALIDATION_ERROR` 위의 범위를 벗어나거나 같은 상품이 두 번 있을 때, 401, 403 기업이 아닐 때, 404 자기 상품이 아닐 때, 409 `IDEMPOTENCY_KEY_REUSED` 같은 번호로 다른 내용을 보냈을 때, 409 `BROADCAST_EXISTS` 시작 전인 자기 방송 가운데 제목이 같은 것이 있을 때
+- 두 번 눌렀을 때: 방송은 하나만 생기고 같은 답이 온다
+
+### GET /api/ai-broadcasts/{id} : 맡긴 방송과 대본 보기 (R-1003, R-1004) · 초안
+- 누가: 맡긴 기업
+- 성공: 200 `{"id": 7, "title": "겨울 패딩 모음", "status": "SCHEDULED", "step": "REVIEWING", "startsAt": "...", "questions": [...], "script": {...}, "products": [{"id": 2, "name": "덕다운 롱패딩", "imageUrl": "...", "price": 129000}]}`
+- `step`: `READING` AI가 상품을 읽는 중, `ASKING` 기업의 답을 기다림, `WRITING` 대본을 쓰는 중, `REVIEWING` 승인을 기다림, `APPROVED` 시작 시각을 기다림. 화면은 `READING`과 `WRITING`일 때 3초마다 다시 읽는다
+- `questions`: `[{"id": "q1", "productId": 2, "question": "세탁기로 빨 수 있나요?", "answer": null}]`. `productId`가 `null`이면 모든 상품에 대한 것이다. AI가 아직 읽는 중이면 `questions`가 `null`이다
+- `script.analysis`: `{"now": [{"say": "...", "source": "...", "url": "..."}], "plan": "...", "worries": ["무겁지 않나"]}`. 요즘 트렌드와 출처, 소개할 순서와 까닭, 손님이 망설일 것이다. 열어 볼 곳이 없는 출처는 `url`이 `null`이다
+- `script.stories`: `[{"id": "s03", "productId": 2, "topic": "가격", "must": ["price"], "facts": ["p2.price"], "when": ["비싸요 채팅이 왔을 때"], "examples": ["무릎을 덮는 롱패딩인데 {가격}이에요."], "edited": false, "removed": false}]`. `when`은 꺼내는 때, `examples`는 말투 예시, `facts`는 근거다. `must`가 있으면 뺄 수 없다. `{가격}`에는 보여 줄 때나 말할 때 그 상품의 가격을 넣는다
+- 실패: 401, 403 기업이 아닐 때, 404 다른 기업이 맡긴 방송이거나 사람이 하는 방송일 때
+
+### POST /api/ai-broadcasts/{id}/answers : AI가 물은 것에 답하기 (R-1004) · 초안
+- 누가: 맡긴 기업. 한 번 보낸 답은 바꿀 수 없다. 같은 답을 다시 보내면 같은 답이 온다
+- 보내는 것: `{"answers": [{"id": "q1", "answer": "손빨래해 주세요"}, {"id": "q2", "answer": null}]}`. 답은 200자까지다. 비운 것은 AI가 모른다고 말한다
+- 성공: 200 위의 답. `step`이 `WRITING`이다
+- 실패: 400 `VALIDATION_ERROR` 묻지 않은 번호이거나 너무 길 때, 401, 403, 404, 409 `INVALID_STATE` AI가 아직 묻지 않았거나 이미 다른 답을 보냈을 때
+
+### POST /api/ai-broadcasts/{id}/stories/{storyId} : 이야기 고치기, 빼기, 다시 넣기 (R-1004) · 초안
+- 누가: 맡긴 기업. 승인하기 전에만 된다
+- 보내는 것: `{"examples": ["..."]}`나 `{"removed": true}`. 예시는 모두 합해 400자까지다
+- 성공: 200 위의 답
+- 실패: 400 `VALIDATION_ERROR` 예시가 비었거나 너무 길 때, 가격을 숫자로 적었을 때, 꼭 할 말을 빼려고 할 때. 401, 403, 404 없는 이야기, 409 `INVALID_STATE` 승인을 기다리는 때가 아닐 때
+
+### POST /api/ai-broadcasts/{id}/approval : 대본 승인하기 (R-1004) · 초안
+- 누가: 맡긴 기업
+- 보내는 것: `{"startsAt": "2027-01-12T11:00:00Z"}`
+- 성공: 200 위의 답. `step`이 `APPROVED`이고, 정한 시각에 저절로 켜진다. 켜지기 전에 다시 보내면 시작 시각만 바뀐다
+- 서버 설정 `AI_BROADCAST_AUTO_START`가 `false`이면 저절로 켜지지 않는다. 서버가 멈춰 10분 넘게 늦었으면 켜지 않는다
+- 실패: 400 `VALIDATION_ERROR` 지난 시각이거나 1년 뒤보다 멀 때, 401, 403, 404, 409 `INVALID_STATE` 대본이 아직 없거나 이미 켜진 방송일 때
 
 ### POST /api/recruitments : 모집 글 올리기 (R-902) · 됨
 - 누가: 기업

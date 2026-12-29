@@ -11,7 +11,7 @@ record AiScript(Analysis analysis, List<Story> stories) {
     /** {@code plan}은 소개할 순서와 까닭, {@code worries}는 손님이 사기 전에 망설일 것이다. */
     record Analysis(List<Finding> now, String plan, List<String> worries) {}
 
-    /** 바깥에서 찾은 트렌드 하나와 그 출처. */
+    /** 트렌드 하나와 그 출처. 우리 서비스의 기록처럼 열어 볼 곳이 없으면 {@code url}이 {@code null}이다. */
     record Finding(String say, String source, String url) {}
 
     /**

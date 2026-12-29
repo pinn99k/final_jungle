@@ -1,8 +1,9 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import type { Story } from "../api/aiBroadcasts";
 import { FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { Button, FOCUS } from "../ui/parts";
-import { linesOf, sourceOf, type Story, withPrice } from "./script";
+import { linesOf, sourceOf, withPrice } from "./script";
 import { type ScriptProduct, ScriptProductMark } from "./ScriptProduct";
 
 /** 임시. */

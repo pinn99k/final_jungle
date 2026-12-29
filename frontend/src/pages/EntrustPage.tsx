@@ -1,0 +1,128 @@
+import { type FormEvent, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
+import {
+  type AiBroadcast,
+  entrustToAi,
+  type NewAiBroadcast,
+} from "../api/aiBroadcasts";
+import type { ApiError } from "../api/client";
+import type { MyProduct } from "../api/products";
+import { myBroadcastsQuery, myProductsQuery } from "../api/queries";
+import { CompanyOnly } from "../auth/CompanyOnly";
+import { ProductPicker } from "../studio/ProductPicker";
+import { Field, FieldError } from "../ui/Field";
+import { fromKoreanInput, toKoreanInput } from "../ui/format";
+import { INPUT } from "../ui/input";
+import { Button, LinkButton, Notice, PageTitle } from "../ui/parts";
+
+/** 서버의 말이 그대로는 이 화면에 맞지 않는 것. */
+const FAILURES: Record<string, string> = {
+  NETWORK:
+    "답을 받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요. 같은 방송이 두 번 생기지는 않아요.",
+  IDEMPOTENCY_KEY_REUSED:
+    "앞서 누른 방송이 이미 맡겨졌어요. 내 방송에서 확인해 주세요.",
+};
+
+/** 기업이 AI에게 방송을 맡기는 화면(R-1001). */
+export function EntrustPage() {
+  return (
+    <CompanyOnly>
+      <div className="mx-auto max-w-160">
+        <PageTitle>AI에게 맡기기</PageTitle>
+        <Entrust />
+      </div>
+    </CompanyOnly>
+  );
+}
+
+function Entrust() {
+  const { data: products, error, refetch } = useQuery(myProductsQuery);
+  if (!products && error) {
+    return <Notice onRetry={refetch}>{error.message}</Notice>;
+  }
+  if (!products) return <Notice>불러오는 중</Notice>;
+  if (products.length === 0) {
+    return (
+      <Notice action={<LinkButton to="/products/new">상품 올리기</LinkButton>}>
+        AI는 상품 정보를 읽고 방송해요. 상품을 먼저 올려 주세요.
+      </Notice>
+    );
+  }
+  return <EntrustForm products={products} />;
+}
+
+function EntrustForm({ products }: { products: MyProduct[] }) {
+  const navigate = useNavigate();
+  const queries = useQueryClient();
+  const [now] = useState(() => toKoreanInput(new Date()));
+  const [picked, setPicked] = useState<number[]>([]);
+  const [problem, setProblem] = useState<string>();
+  // 이 화면에서 맡기는 방송은 하나다. 답을 못 받아 몇 번을 다시 눌러도 같은 번호로 보내 두 개가 되지 않게 한다.
+  const [requestId] = useState(() => crypto.randomUUID());
+  const entrust = useMutation<AiBroadcast, ApiError, NewAiBroadcast>({
+    mutationFn: (written) => entrustToAi(requestId, written),
+    // 기본값은 인터넷이 끊기면 실패를 알리지 않고 이어질 때까지 기다린다.
+    networkMode: "always",
+    onSuccess: () =>
+      queries.invalidateQueries({ queryKey: myBroadcastsQuery.queryKey }),
+  });
+  const failure =
+    entrust.error && (FAILURES[entrust.error.code] ?? entrust.error.message);
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const written = new FormData(event.currentTarget);
+    const found = picked.length ? undefined : "소개할 상품을 담아 주세요.";
+    setProblem(found);
+    if (found) {
+      entrust.reset();
+      return;
+    }
+    entrust.mutate(
+      {
+        title: String(written.get("title")),
+        productIds: picked,
+        startsAt: fromKoreanInput(String(written.get("startsAt"))),
+      },
+      // 뒤로 가기로 돌아와 같은 방송을 또 맡기지 않게 이 화면을 기록에서 바꾼다.
+      {
+        onSuccess: ({ id }) => navigate(`/studio/ai/${id}`, { replace: true }),
+      },
+    );
+  };
+
+  return (
+    <form onSubmit={submit} className="grid gap-6">
+      <Field label="방송 제목">
+        <input name="title" required maxLength={100} className={INPUT} />
+      </Field>
+      <fieldset>
+        <legend className="mb-3 text-caption-13 font-bold">소개할 상품</legend>
+        <ProductPicker
+          products={products}
+          picked={picked}
+          onChange={(next) => {
+            setPicked(next);
+            setProblem(undefined);
+          }}
+        />
+      </fieldset>
+      <Field label="시작 시각" hint="이 시각에 AI가 방송을 시작해요.">
+        <input
+          type="datetime-local"
+          name="startsAt"
+          required
+          min={now}
+          className={INPUT}
+        />
+      </Field>
+      <div className="grid gap-3">
+        <Button type="submit" disabled={entrust.isPending} className="min-h-14">
+          {entrust.isPending ? "맡기는 중" : "맡기기"}
+        </Button>
+        {(problem ?? failure) && <FieldError>{problem ?? failure}</FieldError>}
+      </div>
+    </form>
+  );
+}

@@ -1,8 +1,9 @@
 import { type FormEvent, useId, useState } from "react";
+import type { Answer, Question } from "../api/aiBroadcasts";
 import { FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { Button } from "../ui/parts";
-import { type Answer, answersOf, type Question } from "./script";
+import { answersOf } from "./script";
 import { type ScriptProduct, ScriptProductMark } from "./ScriptProduct";
 
 /** 임시. 한 문장으로 말할 만큼. */

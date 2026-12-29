@@ -4,6 +4,7 @@ import {
   queryOptions,
   skipToken,
 } from "@tanstack/react-query";
+import { fetchAiBroadcast } from "./aiBroadcasts";
 import {
   fetchBroadcast,
   fetchBroadcastComparison,
@@ -118,6 +119,15 @@ export const myBroadcastsQuery = queryOptions({
   queryKey: ["myBroadcasts"],
   queryFn: fetchMyBroadcasts,
 });
+
+/** AI가 읽거나 쓰는 동안에는 끝났는지 스스로 다시 본다. */
+export const aiBroadcastQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["aiBroadcast", id],
+    queryFn: () => fetchAiBroadcast(id),
+    refetchInterval: ({ state: { data } }) =>
+      data?.step === "READING" || data?.step === "WRITING" ? 3_000 : false,
+  });
 
 export const hostsQuery = queryOptions({
   queryKey: ["hosts"],

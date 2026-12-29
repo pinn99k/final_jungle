@@ -23,6 +23,8 @@ import { RecruitmentsPage } from "../pages/RecruitmentsPage";
 import { ReportPage } from "../pages/ReportPage";
 import { SignupPage } from "../pages/SignupPage";
 import { StudioBroadcastPage } from "../pages/StudioBroadcastPage";
+import { AiBroadcastPage } from "../pages/AiBroadcastPage";
+import { EntrustPage } from "../pages/EntrustPage";
 import { StudioPage } from "../pages/StudioPage";
 import { Missing, Notice } from "../ui/parts";
 import { Footer } from "./Footer";
@@ -51,6 +53,8 @@ const router = createBrowserRouter([
       { path: "/studio", element: <StudioPage /> },
       { path: "/studio/live", element: <GoLivePage /> },
       { path: "/studio/new", element: <BookingPage /> },
+      { path: "/studio/ai/new", element: <EntrustPage /> },
+      { path: "/studio/ai/:id", element: <ById page={AiBroadcastPage} /> },
       { path: "/products", element: <ProductsPage /> },
       { path: "/products/new", element: <NewProductPage /> },
       { path: "/products/:id", element: <ById page={ProductPage} /> },

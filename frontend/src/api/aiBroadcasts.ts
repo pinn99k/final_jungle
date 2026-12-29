@@ -1,0 +1,92 @@
+import type { BroadcastStatus } from "./broadcasts";
+import { get, post } from "./client";
+
+/**
+ * 맡긴 뒤 켜지기 전까지의 단계. AI가 상품을 읽고(READING), 기업에게 묻고(ASKING), 대본을 쓰면(WRITING), 기업이
+ * 확인하고(REVIEWING), 승인하면 정한 시각을 기다린다(APPROVED).
+ */
+export type AiStep =
+  "READING" | "ASKING" | "WRITING" | "REVIEWING" | "APPROVED";
+
+/** AI가 상품 정보에서 못 찾아 기업에게 묻는 것. productId가 null이면 방송의 모든 상품에 대한 것이다. */
+export type Question = {
+  id: string;
+  productId: number | null;
+  question: string;
+};
+
+/** 비워 둔 답은 null이다. AI는 그것을 말하지 않는다. */
+export type Answer = { id: string; answer: string | null };
+
+/**
+ * 대본의 이야기 하나. 할 말을 다 적지 않고, 언제 무엇을 말해도 되는지와 말투를 적는다. 문장은 방송 중에 AI가 앞에서
+ * 한 말과 그때 상황을 보고 만든다.
+ */
+export type Story = {
+  id: string;
+  /** 보여 줄 상품. 인사처럼 상품이 없으면 null. */
+  productId: number | null;
+  /** 훑어볼 때 보는 짧은 이름. */
+  topic: string;
+  /** 이 이야기가 맡은 꼭 할 말. 하나라도 있으면 뺄 수 없다. */
+  must: string[];
+  /** 말의 근거. 'p1001.무게'는 1001번 상품의 '무게' 칸, 'q1'은 기업의 답이다. */
+  facts: string[];
+  /** 이 이야기를 꺼내는 때. */
+  when: string[];
+  /** 말투 예시. 가격은 바뀔 수 있어 숫자 대신 {가격}이라고 적는다. */
+  examples: string[];
+  /** 기업이 고쳤다. */
+  edited: boolean;
+  /** 기업이 뺐다. 되돌릴 수 있게 지우지 않는다. */
+  removed: boolean;
+};
+
+export type Analysis = {
+  /** 요즘 트렌드와 출처. 우리 서비스의 기록처럼 열어 볼 곳이 없으면 url이 null이다. */
+  now: { say: string; source: string; url: string | null }[];
+  /** 소개할 순서와 까닭. */
+  plan: string;
+  /** 손님이 사기 전에 망설일 것. */
+  worries: string[];
+};
+
+export type AiBroadcast = {
+  id: number;
+  title: string;
+  status: BroadcastStatus;
+  step: AiStep;
+  startsAt: string;
+  /** AI가 아직 상품을 읽는 중이면 null. */
+  questions: Question[] | null;
+  /** AI가 아직 쓰는 중이면 null. */
+  script: { analysis: Analysis; stories: Story[] } | null;
+  products: { id: number; name: string; imageUrl: string; price: number }[];
+};
+
+export type NewAiBroadcast = {
+  title: string;
+  productIds: number[];
+  startsAt: string;
+};
+
+/** 같은 requestId로 다시 보내면 새로 맡기지 않고 처음의 답이 온다. */
+export const entrustToAi = (requestId: string, written: NewAiBroadcast) =>
+  post<AiBroadcast>("/ai-broadcasts", written, {
+    "Idempotency-Key": requestId,
+  });
+
+export const fetchAiBroadcast = (id: number) =>
+  get<AiBroadcast>(`/ai-broadcasts/${id}`);
+
+export const answerAi = (id: number, answers: Answer[]) =>
+  post<AiBroadcast>(`/ai-broadcasts/${id}/answers`, { answers });
+
+export const changeStory = (
+  id: number,
+  storyId: string,
+  change: Partial<Pick<Story, "examples" | "removed">>,
+) => post<AiBroadcast>(`/ai-broadcasts/${id}/stories/${storyId}`, change);
+
+export const approveScript = (id: number, startsAt: string) =>
+  post<AiBroadcast>(`/ai-broadcasts/${id}/approval`, { startsAt });
