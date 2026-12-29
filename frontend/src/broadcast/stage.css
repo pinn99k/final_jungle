@@ -4,6 +4,7 @@
 }
 /* 완전히 불투명하면 크롬이 뒤를 그리지 않아, 방송으로 들어가는 전환 중에 영상이 먼저 치워지면 하얗게 빈다. */
 .stage-screen video[data-state="playing"],
+.stage-wide,
 .stage-tall {
   opacity: 0.999;
   transition: none;
