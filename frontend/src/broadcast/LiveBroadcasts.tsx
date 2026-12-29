@@ -17,7 +17,7 @@ export function LiveBroadcasts() {
   if (broadcasts?.length === 0 && !error) {
     return (
       <>
-        <DemoLineup preview featured />
+        <DemoLineup key="demo-lineup" preview featured />
         <Intermission />
       </>
     );
@@ -49,7 +49,7 @@ export function LiveBroadcasts() {
           </div>
         )}
       </section>
-      <DemoLineup preview />
+      <DemoLineup key="demo-lineup" preview />
     </>
   );
 }
