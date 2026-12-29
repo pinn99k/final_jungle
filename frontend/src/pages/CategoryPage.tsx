@@ -5,6 +5,7 @@ import { LiveRow } from "../broadcast/LiveRow";
 import { useLiveBroadcasts } from "../broadcast/useLiveBroadcasts";
 import { CATEGORIES, categoryPath } from "../products/categories";
 import { ChoiceChips } from "../products/ChoiceChips";
+import all from "../products/pictures/all.webp";
 import { ProductList } from "../products/ProductList";
 import { Missing, Notice } from "../ui/parts";
 
@@ -15,7 +16,8 @@ export function CategoryPage() {
   const kindId = Number(params.get("kind")) || null;
   const { data: kinds } = useQuery(productKindsQuery);
 
-  if (category !== null && !CATEGORIES.some(([name]) => name === category)) {
+  const picture = CATEGORIES.find(([name]) => name === category)?.[1];
+  if (category !== null && !picture) {
     return <Missing>없는 카테고리예요.</Missing>;
   }
   const inside = kinds?.filter((kind) => kind.category === category) ?? [];
@@ -23,7 +25,8 @@ export function CategoryPage() {
 
   return (
     <>
-      <h1 className="text-heading-24 font-bold md:text-heading-28">
+      <h1 className="flex items-center gap-3 text-heading-24 font-extrabold md:text-heading-28">
+        <img src={picture ?? all} alt="" className="size-12 md:size-14" />
         {category ?? "전체 상품"}
       </h1>
       <div className="mt-3">

@@ -8,8 +8,8 @@ export function NoticeBar({ notice }: { notice: BroadcastNotice | null }) {
     <div role="status" className="shrink-0">
       {notice && (
         // 낮은 화면에서 긴 공지가 채팅을 다 밀어내지 않게 높이를 묶고 안에서 넘긴다.
-        <p className="max-h-[12dvh] overflow-y-auto border-b border-dark-line bg-dark-panel px-4 py-2 text-body-14 wrap-anywhere">
-          <b className="mr-2 inline-flex items-center gap-1 align-bottom text-brand-400">
+        <p className="max-h-[12dvh] overflow-y-auto border-b border-honey/35 bg-cream px-4 py-2 text-body-14 break-keep wrap-anywhere">
+          <b className="mr-2 inline-flex items-center gap-1 align-bottom text-fruit-ink">
             <NoticeIcon className="size-5" />
             공지
           </b>

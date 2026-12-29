@@ -55,7 +55,7 @@ export function Choices({
         {all.map((name) => (
           <label
             key={name}
-            className="relative flex min-h-11 cursor-pointer items-center rounded-full border border-gray-300 px-4 text-body-14 hover:bg-gray-100 has-checked:border-gray-900 has-checked:bg-gray-900 has-checked:font-bold has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-gray-900"
+            className="relative flex min-h-11 cursor-pointer items-center rounded-full border border-gray-300 px-4 text-body-14 hover:bg-gray-100 has-checked:border-brand-600 has-checked:bg-brand-50 has-checked:font-bold has-checked:text-brand-600 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-gray-900"
           >
             <input
               type="checkbox"

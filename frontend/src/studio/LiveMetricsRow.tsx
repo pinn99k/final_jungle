@@ -44,10 +44,10 @@ export function LiveMetricsRow({ id, status }: Props) {
 
   return (
     <section aria-label="방송 중 실적" className="@container px-4 pt-2">
-      <dl className="grid grid-cols-[2fr_3fr] gap-px overflow-hidden rounded-xl border border-dark-line bg-dark-line @min-[36rem]:grid-cols-[1fr_1fr_1fr_1.6fr]">
+      <dl className="grid grid-cols-[2fr_3fr] gap-px overflow-hidden rounded-xl border border-gray-200 bg-gray-200 @min-[36rem]:grid-cols-[1fr_1fr_1fr_1.6fr]">
         {items.map(([label, value]) => (
-          <div key={label} className="min-w-0 bg-dark-bg px-3 py-2">
-            <dt className="text-caption-13 text-dark-muted">{label}</dt>
+          <div key={label} className="min-w-0 bg-white px-3 py-2">
+            <dt className="text-caption-13 text-gray-500">{label}</dt>
             <dd className="flex min-h-8 items-center font-bold tabular-nums wrap-anywhere">
               <span
                 className={
@@ -62,7 +62,7 @@ export function LiveMetricsRow({ id, status }: Props) {
           </div>
         ))}
       </dl>
-      <p role="status" className="min-h-5 text-caption-13 text-dark-muted">
+      <p role="status" className="min-h-5 text-caption-13 text-gray-500">
         {message}
       </p>
     </section>

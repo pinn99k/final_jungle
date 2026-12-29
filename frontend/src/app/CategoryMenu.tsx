@@ -6,7 +6,7 @@ import { CATEGORIES, categoryPath } from "../products/categories";
 import { CloseIcon, MenuIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 
-const LINK = `flex min-h-11 items-center rounded-lg px-3 text-body-15 hover:bg-gray-100 ${FOCUS}`;
+const LINK = `flex min-h-11 items-center rounded-lg px-3 text-body-15 hover:bg-brand-50 motion-safe:transition-colors ${FOCUS}`;
 
 /** 상단 바의 카테고리 버튼. 누르면 왼쪽에서 판이 열리고, 분야를 고르면 옆에 그 종류가 보인다. */
 export function CategoryMenu({ className }: { className: string }) {
@@ -65,13 +65,9 @@ export function CategoryMenu({ className }: { className: string }) {
                     type="button"
                     aria-pressed={name === chosen}
                     onClick={() => setChosen(name)}
-                    className={`flex min-h-12 w-full items-center gap-2 px-3 text-left text-body-14 hover:bg-gray-100 focus-visible:-outline-offset-2! aria-pressed:bg-white aria-pressed:font-bold aria-pressed:text-brand-600 md:gap-3 md:px-6 md:text-body-15 ${FOCUS}`}
+                    className={`flex min-h-12 w-full items-center gap-2 px-3 text-left text-body-14 hover:bg-brand-50 focus-visible:-outline-offset-2! aria-pressed:bg-white aria-pressed:font-bold aria-pressed:text-brand-600 md:gap-3 md:px-6 md:text-body-15 ${FOCUS}`}
                   >
-                    <img
-                      src={picture}
-                      alt=""
-                      className="size-8 mix-blend-multiply md:size-9"
-                    />
+                    <img src={picture} alt="" className="size-8 md:size-9" />
                     {name}
                   </button>
                 </li>

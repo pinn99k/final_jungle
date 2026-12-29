@@ -109,10 +109,7 @@ export function LogoutButton({
   const sendingHere = live.some(({ id }) => studio?.params.id === `${id}`);
   const { title, body } = words(asked, sendingHere, sending() !== undefined);
   const alert = error && (
-    <p
-      role="alert"
-      className="w-full pb-2 text-right text-body-14 text-danger dark:text-dark-danger"
-    >
+    <p role="alert" className="w-full pb-2 text-right text-body-14 text-danger">
       {error}
     </p>
   );
@@ -145,7 +142,7 @@ export function LogoutButton({
         onClick={({ target, currentTarget }) =>
           !busy && target === currentTarget && currentTarget.close()
         }
-        className="m-auto w-[calc(100%-2rem)] max-w-120 rounded-xl bg-white text-gray-900 shadow-float backdrop:bg-black/45 dark:bg-dark-panel dark:text-dark-text dark:backdrop:bg-black/60"
+        className="m-auto w-[calc(100%-2rem)] max-w-120 rounded-xl bg-white text-gray-900 shadow-float backdrop:bg-black/45"
       >
         <div className="p-6">
           <h2 id="logout-title" className="mb-2 text-heading-20 font-bold">

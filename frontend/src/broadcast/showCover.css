@@ -1,0 +1,160 @@
+/* 채팅을 옆에 둔 좁은 노트북에서도 제목은 화면이 아닌 표지 크기에 맞춘다. */
+.show-cover {
+  container-type: size;
+  aspect-ratio: 16 / 9;
+  max-height: max(11rem, calc(100dvh - 10rem));
+}
+@media (width >= 64rem) {
+  .show-cover {
+    max-height: max(12rem, calc(100dvh - 16.5rem));
+  }
+}
+.cover-photo {
+  width: min(56.25cqw, 100cqh);
+  flex: none;
+  border-radius: 20% 0 0 20% / 55% 0 0 55%;
+  box-shadow: -1cqw 0 0 color-mix(in srgb, var(--color-white) 55%, transparent);
+}
+.cover-title {
+  font-size: var(--text-heading-20);
+  line-height: 1.22;
+  letter-spacing: var(--text-display-48--letter-spacing);
+}
+.cover-presenter {
+  width: min(23cqw, 42cqh);
+  bottom: -3%;
+  right: min(55cqw, 99cqh);
+  translate: 50% 0;
+  rotate: -6deg;
+}
+.cover-shop {
+  font-size: var(--text-caption-13);
+}
+.cover-label {
+  font-size: var(--text-caption-12);
+}
+@container (width >= 23rem) and (height >= 13rem) {
+  .cover-title {
+    font-size: clamp(var(--text-heading-20), 5.5cqw, var(--text-heading-24));
+  }
+}
+@container (width >= 29rem) and (height >= 16rem) {
+  .cover-title {
+    font-size: var(--text-heading-28);
+  }
+  .cover-shop {
+    font-size: var(--text-title-16);
+  }
+  .cover-label {
+    font-size: var(--text-body-14);
+  }
+}
+@container (width >= 40rem) and (height >= 20rem) {
+  .cover-title {
+    font-size: var(--text-display-40);
+  }
+  .cover-shop {
+    font-size: var(--text-heading-20);
+  }
+}
+@container (width >= 52rem) and (height >= 25rem) {
+  .cover-title {
+    font-size: var(--text-display-48);
+  }
+}
+@container (width < 23rem) {
+  .cover-label {
+    white-space: nowrap;
+  }
+  .cover-presenter {
+    width: 19cqw;
+    bottom: -1%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cover-presenter {
+    animation: salgu-host 0.55s cubic-bezier(0.2, 0.9, 0.25, 1);
+  }
+  .cover-photo img {
+    animation: salgu-photo 0.35s ease-out;
+  }
+  .show-cover .bg-signal svg {
+    transform-origin: center;
+    animation: salgu-broadcast 0.75s ease-in-out 3;
+  }
+}
+@keyframes salgu-host {
+  from {
+    transform: translateY(55%) rotate(-8deg);
+    opacity: 0;
+  }
+}
+@keyframes salgu-photo {
+  from {
+    opacity: 0.4;
+  }
+}
+
+@keyframes salgu-broadcast {
+  50% {
+    transform: scaleY(0.55);
+  }
+}
+
+/* 표지만 흐리게 한다. 영상을 보는 동안에는 창 밖에서도 동작을 볼 수 있다. */
+.broadcast-layout:has(.show-cover) .shopping-sheet::backdrop {
+  backdrop-filter: blur(2px);
+}
+
+/* 브랜드 전파 위의 색은 상품 한 장에서 결정된다. */
+.show-cover {
+  background-color: var(--tint);
+  background-image:
+    radial-gradient(
+      ellipse at 45% -20%,
+      color-mix(in srgb, var(--bloom) 44%, transparent),
+      transparent 57%
+    ),
+    radial-gradient(
+      ellipse at 25% 130%,
+      color-mix(in srgb, var(--spark) 65%, transparent),
+      transparent 52%
+    ),
+    linear-gradient(113deg, var(--paper) 2%, transparent 55%);
+}
+.cover-dots {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: 0 50% 46% 15%;
+  background-image: radial-gradient(
+    circle,
+    var(--color-white) 14%,
+    transparent 18%
+  );
+  background-size: clamp(6px, 1.25cqw, 16px) clamp(6px, 1.25cqw, 16px);
+  mask-image: radial-gradient(
+    ellipse at 88% 0%,
+    var(--color-gray-900),
+    transparent 69%
+  );
+}
+.cover-shop {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+}
+.cover-shop::before {
+  content: "";
+  flex: none;
+  width: 0.76em;
+  height: 0.76em;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M10 0Q11 9 20 10Q11 11 10 20Q9 11 0 10Q9 9 10 0Z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .show-cover {
+    transition: background-color 300ms ease;
+  }
+}

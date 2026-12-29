@@ -24,7 +24,7 @@ export function CompanyStage({ title, live, playbackUrl, product }: Props) {
       power={<LinkButton to="/studio">내 방송으로</LinkButton>}
       controls={
         <div className="flex h-full flex-col justify-center">
-          <p className="text-body-14 text-brand-400">지금 소개 중</p>
+          <p className="text-body-14 text-brand-600">지금 소개 중</p>
           <p
             role="status"
             className="line-clamp-2 text-heading-28 font-bold break-keep wrap-anywhere"
