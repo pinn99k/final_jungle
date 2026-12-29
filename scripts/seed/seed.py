@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """더미 상품을 상품 등록 화면과 같은 길(API)로 올린다. 상품마다 적힌 기업으로 로그인해 그 기업의 상품이 된다.
-내 컴퓨터의 앱에만 올린다. 기업 계정은 companies.sql로 먼저 만들어 둔다.
+기업 계정은 companies.sql로 먼저 만들어 둔다. 내 컴퓨터의 앱에만 올린다. 배포 서버에는 --deployed를 붙였을 때만 올린다.
 
     python -I seed.py --dry-run               # 올리지 않고 기업과 종류가 서버에 있는지, 몇 개를 올릴지 본다
     python -I seed.py                         # products.json을 올린다
@@ -65,7 +65,10 @@ class Api:
             headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in self.cookies.items())
         if "XSRF-TOKEN" in self.cookies:
             headers["X-XSRF-TOKEN"] = self.cookies["XSRF-TOKEN"]
-        connection = http.client.HTTPConnection(self.where.hostname, self.where.port or 80, timeout=60)
+        if self.where.scheme == "https":
+            connection = http.client.HTTPSConnection(self.where.hostname, self.where.port, timeout=60)
+        else:
+            connection = http.client.HTTPConnection(self.where.hostname, self.where.port, timeout=60)
         try:
             connection.request(method, path, body, headers)
             response = connection.getresponse()
@@ -101,17 +104,25 @@ def read(products):
     return items, emails, photos
 
 
+def check_address(where, deployed):
+    if deployed:
+        if where.scheme != "https" or not where.hostname:
+            sys.exit("멈춤: 배포 서버는 --base에 https로 시작하는 주소를 적어 주세요.")
+    elif where.scheme != "http" or where.hostname not in LOCAL:
+        sys.exit("멈춤: 이 묶음은 내 컴퓨터의 앱에만 올려요. 배포 서버에 올리기로 정했으면 --deployed를 붙여 주세요.")
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="더미 상품을 올린다")
     parser.add_argument("products", nargs="?", type=pathlib.Path, default=HERE / "products.json", help="상품 묶음")
     parser.add_argument("--base", default="http://localhost:8080", help="백엔드 주소")
+    parser.add_argument("--deployed", action="store_true", help="배포 서버에 올린다. --base에 https 주소를 적는다")
     parser.add_argument("--dry-run", action="store_true", help="올리지 않고 서버와 맞는지만 본다")
     options = parser.parse_args()
     where = urllib.parse.urlsplit(options.base)
-    if where.scheme != "http" or where.hostname not in LOCAL:
-        sys.exit("멈춤: 이 묶음은 내 컴퓨터의 앱에만 올려요.")
+    check_address(where, options.deployed)
 
     items, emails, photos = read(options.products)
     password = os.environ.get("TEST_ACCOUNT_PASSWORD") or getpass.getpass("시험 계정 비밀번호: ")

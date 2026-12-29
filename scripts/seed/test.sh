@@ -1,5 +1,5 @@
 #!/bin/sh
-# companies.sql과 remove.sql이 더미만 만들고 지우는지 본다. 표의 모양만 베낀 새 DB에서 돌리고 끝나면 지운다. 원래 DB는 읽기만 한다.
+# companies.sql, lock.sql, remove.sql이 더미만 만들고 잠그고 지우는지 본다. 표의 모양만 베낀 새 DB에서 돌리고 끝나면 지운다. 원래 DB는 읽기만 한다.
 #
 #   cd scripts/seed
 #   sh test.sh postgresql://사용자:비밀번호@localhost:5432/tcomuse
@@ -31,6 +31,8 @@ INSERT INTO members (id, email, password_hash, nickname, role, created_at) OVERR
     (4, 'seed-real@tcomuse.test', '진짜 기업', '진짜 기업', 'COMPANY', now());
 ALTER TABLE members ALTER COLUMN id RESTART WITH 100;
 SQL
+run -v deployed=1 -f companies.sql
+expect "배포 서버에는 51번까지만 만듦" "SELECT count(*) FROM members WHERE id >= 100 AND role = 'COMPANY'" 48
 run -f companies.sql
 expect "명단에서 새로 만든 기업" "SELECT count(*) FROM members WHERE id >= 100 AND role = 'COMPANY'" 1997
 run -c "UPDATE members SET password_hash = '바꿈' WHERE id = 1"
@@ -38,6 +40,11 @@ run -f companies.sql
 expect "두 번 돌려도 그대로" "SELECT count(*) FROM members" 2001
 expect "만든 기업의 비밀번호는 포근상점을 따라감" "SELECT count(*) FROM members WHERE id >= 100 AND password_hash = '바꿈'" 1997
 expect "원래 있던 회원의 비밀번호는 그대로" "SELECT string_agg(password_hash, ',' ORDER BY id) FROM members WHERE id IN (2, 3, 4)" "손님,다른 기업,진짜 기업"
+run -f lock.sql
+expect "만든 기업만 잠금" "SELECT count(*) FROM members WHERE password_hash = '!' AND id >= 100" 1997
+expect "포근상점과 원래 있던 회원은 안 잠금" "SELECT string_agg(password_hash, ',' ORDER BY id) FROM members WHERE id < 100" "바꿈,손님,다른 기업,진짜 기업"
+run -f companies.sql
+expect "다시 돌리면 열림" "SELECT count(*) FROM members WHERE id >= 100 AND password_hash = '바꿈'" 1997
 
 # 상품 1~3만 더미다. 3은 방송에 나왔다. 4와 5는 요청 번호의 앞 네 글자만 같은 상품, 6은 명단에 없는 기업의 상품, 7은 요청 번호가 없는 옛 상품, 8은 명단의 이메일을 쓰는 다른 기업의 상품이다.
 run <<'SQL'
