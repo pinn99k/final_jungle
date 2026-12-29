@@ -38,10 +38,14 @@ class AiHost {
     static final String UNKNOWN = "그건 저도 잘 모르겠어요. 아는 척은 안 할게요.";
     static final String WELCOME = "어서 오세요, 반가워요. 편하게 보시다가 궁금한 건 채팅으로 물어봐 주세요.";
 
+    private static final String FIXED = "가격은 제가 못 바꿔요. %s, 지금 %,d원이에요.";
     private static final String OTHER = "%s 이야기예요. ";
 
     private static final Pattern HELLO = Pattern.compile("안녕|하이|반가|ㅎㅇ|왔어요|왔습니다");
     private static final Pattern STOCK = Pattern.compile("재고|남았|남아|품절|매진");
+
+    private static final Pattern BARGAIN =
+            Pattern.compile("깎아|반값|에누리|(할인|싸게|가격|값).{0,8}(해 ?줘|해 ?주|바꿔|내려|낮춰)");
 
     /** 상품이 없는 이야기 가운데 정한 때에만 하는 것. */
     private static final Pattern CLOSING = Pattern.compile("끝인사|끝낼|마칠|마무리 인사");
@@ -92,6 +96,7 @@ class AiHost {
             lastHeard = now;
             if (AiAnswerFinder.isQuestion(chat.body())
                     || HELLO.matcher(chat.body()).find()
+                    || BARGAIN.matcher(chat.body()).find()
                     || STOCK.matcher(chat.body()).find()) {
                 waiting.add(new Asked(chat, now));
             }
@@ -140,14 +145,17 @@ class AiHost {
         String text = chat.body();
         ReplyTo to = new ReplyTo(chat.nickname(), text);
         Long mentioned = mentioned(text, products);
-        if (STOCK.matcher(text).find()) {
+        boolean bargain = BARGAIN.matcher(text).find();
+        if (bargain || STOCK.matcher(text).find()) {
             Long about = mentioned != null ? mentioned : currentId();
             return products.stream()
                     .filter(product -> about != null && product.id() == about)
                     .findFirst()
                     .map(product ->
                             new Say(
-                                    stock(product),
+                                    bargain
+                                            ? FIXED.formatted(product.name(), product.price())
+                                            : stock(product),
                                     Emotion.RELAXED,
                                     Gesture.SHOW,
                                     product.id(),

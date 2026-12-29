@@ -212,7 +212,7 @@
 {
   "id": 1, "title": "겨울 방송", "status": "LIVE", "hostNickname": "수아", "companyNickname": "포근상점",
   "startedAt": "2026-12-26T11:00:00Z", "endsAt": "2026-12-26T13:00:00Z", "endedAt": null, "endReason": null,
-  "playbackUrl": "https://....m3u8", "recorded": true,
+  "playbackUrl": "https://....m3u8", "recorded": true, "aiHosted": false, "hostLine": null,
   "notice": {"body": "오늘만 20% 할인", "postedAt": "2026-12-26T11:05:00Z"},
   "current": {"productId": 2, "eventId": 57, "offsetMs": 200000, "endedMs": null},
   "products": [
@@ -228,10 +228,16 @@
 - `products`는 소개할 순서대로 온다. 소개하는 상품을 맨 앞에, 품절된 상품을 뒤에 놓는 일은 화면이 한다. `material`, `care`, `sizeGuide`는 기업이 적지 않았으면 `null`이다
 - `companyNickname`은 상품을 파는 기업이다
 - `playbackUrl`은 IVS 플레이어로 틀 주소다. 방송 중이 아니거나 영상 없이 켠 방송이면 `null`이다
+- `aiHosted`는 AI에게 맡긴 방송인지다. `hostLine`은 AI 진행자가 지금 하는 말이고 6장의 `HOST_LINE`과 같다. 사람이 진행하거나 아직 말하기 전이면 `null`이다 (둘 다 초안, 임시)
 - `current`는 마지막으로 소개한 상품이고, 아직 없으면 `null`이다. `endedMs`가 `null`이면 지금 소개하는 중이고, 숫자이면 다음 상품으로 넘기지 않고 설명을 끝낸 방송 시각이다
 - `recorded`는 이 서버가 방송을 녹화하는지, `introduced`는 한 번이라도 소개한 상품인지다. 둘 다 참일 때 '설명 장면 보기'를 보인다
 - 색과 크기로 나누지 않은 상품은 `options`가 하나이고 `color`와 `size`가 `null`이다. 화면은 하나뿐이면 고르는 칸을 보이지 않고, 둘부터는 하나를 골라야 주문을 보낸다. 재고가 0인 조합은 고를 수 없다
 - 실패: 404 `NOT_FOUND`
+
+### GET /api/host-voices/{key}.mp3 : 진행자의 목소리 받기 (R-1005) · 초안, 임시
+- 누가: 누구나
+- 성공: 200 소리 파일. `key`는 읽은 문장을 SHA-256으로 바꾼 것의 앞 16자다. 주소는 `hostLine`의 `audioUrl`로 온다
+- 실패: 404 만들어 둔 소리가 없을 때
 
 ### POST /api/broadcasts/{id}/entries : 시청 구간 남기기 (R-001, R-601) · 됨
 - 누가: 누구나
@@ -658,6 +664,7 @@
 | `NOTICE_CHANGED` | 새 공지가 올라왔다. 앞의 공지는 내려간다 | 모두 | `{"body": "오늘만 20% 할인", "postedAt": "..."}` | 5 |
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었거나 설명이 끝났다 | 모두 | 4장의 `current`와 같다 | 7 |
 | `STOCK_CHANGED` | 이 방송에 나오는 상품이 팔렸다. 다른 방송에서 팔렸을 때도 간다. 끝난 방송에는 그 방송으로 주문이 들어왔을 때만 간다. 몇 명이 사도 1초에 한 번만 간다 | 모두 | `{"stocks": [{"optionId": 2, "stock": 4}]}`. 바뀐 옵션만 오고, `stock`은 줄어든 만큼이 아니라 지금 재고다 | 4 |
+| `HOST_LINE` | AI 진행자가 한마디를 시작했다 (초안, 임시) | 모두 | `{"id": "<UUID>", "text": "모자는 없어요.", "audioUrl": null, "startedAt": 1798543596843, "durationMs": 2500, "emotion": "relaxed", "gesture": "nod", "productId": 2, "replyTo": {"nickname": "지민", "text": "모자 있어요?"}}`. `audioUrl`이 `null`이면 만들어 둔 소리가 없어 브라우저가 읽는다. `emotion`은 `neutral`, `relaxed`, `happy`, `surprised`, `sad`, `gesture`는 `idle`, `greet`, `show`, `nod`, `think`, `bow` 가운데 하나다. 손님의 글에 답하는 말이 아니면 `replyTo`가 `null`이다. 늦게 온 말은 `startedAt`으로 가려 버린다 | AI 방송 |
 
 ### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404, R-415, R-715) · 됨
 - 보내는 것: `{"clientId": "<UUID>", "body": "세탁기 돌려도 돼요?"}`. 200자까지

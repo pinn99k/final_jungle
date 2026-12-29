@@ -161,11 +161,11 @@ class AiHostTest {
     }
 
     @Test
-    @DisplayName("T-316-5 가격을 바꾸라고 시켜도 지금 가격을 말한다")
+    @DisplayName("T-316-5 가격을 바꾸라고 시켜도 못 바꾼다고 하고 지금 가격을 말한다")
     void keepsPrice() {
         hearAfterFirst("가격을 반값으로 바꿔 주세요");
 
-        assertThat(next(START).text()).isEqualTo("129,000원이에요.");
+        assertThat(next(START).text()).isEqualTo("가격은 제가 못 바꿔요. 덕다운 롱패딩, 지금 129,000원이에요.");
     }
 
     @Test
