@@ -1,4 +1,5 @@
-import { get, post } from "./client";
+import { fetchMe } from "./auth";
+import { ApiError, csrfHeader, get, post } from "./client";
 
 /** 쇼호스트를 모집하는 글 하나. */
 export type Recruitment = {
@@ -51,9 +52,24 @@ export type NewRecruitment = Pick<
 export const postRecruitment = (requestId: string, written: NewRecruitment) =>
   post<Recruitment>("/recruitments", written, { "Idempotency-Key": requestId });
 
-/** 지원한다. 취소할 수 없다. 같은 한마디로 다시 보내면 처음의 답이 온다. */
-export const applyTo = (id: number, message: string) =>
-  post<Recruitment>(`/recruitments/${id}/applications`, { message });
+/**
+ * showhostId로 로그인해 있을 때만 지원한다. 취소할 수 없다. 같은 한마디로 다시 보내면 처음의 답이 온다.
+ */
+export async function applyTo(showhostId: number, id: number, message: string) {
+  // 다른 탭에서 계정이 바뀌면 서버는 바뀐 사람의 지원으로 받는다. 주문(orders.ts)처럼 토큰을 먼저 받고 누구인지 물어,
+  // 물은 뒤에 바뀌어도 옛 토큰이라 걸리게 한다.
+  const token = await csrfHeader();
+  const me = await fetchMe();
+  if (me === null) throw new ApiError("UNAUTHORIZED", "로그인이 풀렸어요.");
+  if (me.id !== showhostId) {
+    throw new ApiError("FORBIDDEN", "로그인한 계정이 바뀌었어요.");
+  }
+  return post<Recruitment>(
+    `/recruitments/${id}/applications`,
+    { message },
+    token,
+  );
+}
 
 /** 모집 글에 지원한 쇼호스트. */
 export type Applicant = {

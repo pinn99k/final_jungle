@@ -72,7 +72,7 @@ function Detail({ recruitment }: { recruitment: Recruitment }) {
           <CloseButton id={recruitment.id} />
         )}
         {member?.role === "SHOWHOST" && !application && (
-          <ApplyForm id={recruitment.id} open={open} />
+          <ApplyForm showhostId={member.id} id={recruitment.id} open={open} />
         )}
         {!open && (
           <p className="text-center text-body-15 text-gray-500">
