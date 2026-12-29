@@ -1,12 +1,28 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   demoChapters,
   demoDuration,
   demoProducts,
+  demoVideo,
   sceneAt,
   scenes,
 } from "./demoTimeline.ts";
+
+test("T-304-1 시연 목차에서 쓰는 녹화본과 상품 사진을 함께 배포한다", () => {
+  // public 경로를 문자열로 참조하므로 파일이 빠져도 빌드는 통과한다.
+  const asset = (path: string) =>
+    readFileSync(new URL(`../../public${path}`, import.meta.url));
+  const video = asset(demoVideo);
+  assert.equal(video.toString("ascii", 4, 8), "ftyp");
+  // 전체 영상을 받기 전에 시각을 탐색할 수 있도록 색인(moov)이 앞에 있어야 한다.
+  const index = video.indexOf("moov");
+  assert.ok(index > 0 && index < video.indexOf("mdat"));
+  for (const { image } of demoProducts) {
+    assert.equal(asset(image).readUInt16BE(0), 0xffd8, image);
+  }
+});
 
 test("T-304-1 상품별 주제에 반복 설명도 빠짐없이 시각순으로 남는다", () => {
   assert.equal(scenes.length, 45);
