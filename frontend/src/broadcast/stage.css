@@ -11,10 +11,6 @@
 .stage-screen :is(video, canvas) {
   object-fit: cover;
 }
-/* 녹화본의 양옆 끝에 있는 검은 줄을 자리 밖으로 민다. */
-.stage-tall {
-  scale: 1.02;
-}
 /* 사진이라는 안내는 방송 순번 아래에 둔다. */
 .stage-screen .salgu-poster > span {
   top: 3rem;
