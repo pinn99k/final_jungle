@@ -65,9 +65,12 @@ export function NewNotificationBadge() {
 /** 방송의 상태. */
 export function StatusBadge({ status }: { status: BroadcastStatus }) {
   if (status === "LIVE") return <Badges onAir />;
+  const ended = status === "ENDED";
   return (
-    <span className={`${BADGE} bg-brand-50 text-brand-600`}>
-      {status === "ENDED" ? "끝남" : "시작 전"}
+    <span
+      className={`${BADGE} ${ended ? "bg-gray-100 text-gray-900" : "bg-brand-50 text-brand-600"}`}
+    >
+      {ended ? "끝남" : "시작 전"}
     </span>
   );
 }

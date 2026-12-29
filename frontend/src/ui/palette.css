@@ -1,0 +1,32 @@
+/* 방송과 상품 창의 보조 색. 기본은 살구색이고, 모의 방송의 상품만 자기 색을 쓴다.
+   label은 흰 바탕의 글자, bloom은 먹색 글자를 올리는 판이다. */
+:root {
+  --paper: var(--color-brand-50);
+  --label: var(--color-brand-600);
+  --bloom: var(--color-brand-500);
+}
+[data-palette="apricot"] {
+  --label: var(--color-brand-600);
+  --bloom: var(--color-brand-500);
+}
+[data-palette="clay"] {
+  --label: var(--color-clay);
+  --bloom: var(--color-clay-soft);
+}
+[data-palette="moss"] {
+  --label: var(--color-moss);
+  --bloom: var(--color-moss-soft);
+}
+[data-palette="plum"] {
+  --label: var(--color-plum);
+  --bloom: var(--color-plum-soft);
+}
+[data-palette] {
+  --paper: color-mix(in srgb, var(--bloom) 22%, var(--color-white));
+}
+.photo-label {
+  color: var(--label);
+}
+.photo-facts {
+  background: var(--paper);
+}
