@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +41,7 @@ class BroadcastHostService {
     private final BroadcastVideoStore videos;
     private final BroadcastEnder ender;
     private final BroadcastProductStore products;
+    private final BroadcastReviewStore reviews;
 
     BroadcastHostService(
             BroadcastRepository broadcasts,
@@ -47,13 +49,15 @@ class BroadcastHostService {
             RealtimePublisher publisher,
             BroadcastVideoStore videos,
             BroadcastEnder ender,
-            BroadcastProductStore products) {
+            BroadcastProductStore products,
+            BroadcastReviewStore reviews) {
         this.broadcasts = broadcasts;
         this.events = events;
         this.publisher = publisher;
         this.videos = videos;
         this.ender = ender;
         this.products = products;
+        this.reviews = reviews;
     }
 
     @Transactional(readOnly = true)
@@ -62,7 +66,11 @@ class BroadcastHostService {
                 me.role() == Role.COMPANY
                         ? broadcasts.findByCompanyId(me.id())
                         : broadcasts.findByHostId(me.id());
-        return mine.stream().sorted(BY_NEED).map(MyBroadcastResponse::from).toList();
+        Map<Long, Integer> stars = reviews.starsOf(me.id());
+        return mine.stream()
+                .sorted(BY_NEED)
+                .map(each -> MyBroadcastResponse.from(each, stars.get(each.getId())))
+                .toList();
     }
 
     Started start(long id, long hostId) {

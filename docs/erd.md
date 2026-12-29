@@ -1,5 +1,5 @@
 # ERD
-상태: 확정 (먼저 만드는 표 9개와 방송 영상 `broadcast_videos`), 초안 (찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`)
+상태: 확정 (먼저 만드는 표 9개와 방송 영상 `broadcast_videos`), 초안 (찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`)
 
 DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서다. ERD(Entity Relationship Diagram)는 표와 표 사이의 관계를 그린 그림을 말한다. 표를 바꾸는 PR은 이 문서도 함께 고친다.
 
@@ -10,7 +10,7 @@ DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서
 
 ## 1. 전체 그림
 
-첫 화면에서 리포트까지 얇게 한 줄로 잇는 데 필요한 표 9개와, 영상을 보내는 데 필요한 표 하나, 문장으로 찾는 데 필요한 표 세 개, 좋아요를 적는 표 하나, 시청 구간을 적는 표 하나, 상품 누름과 장면 보기를 적는 표 하나, 쇼호스트를 모집하는 데 필요한 표 세 개다. 선 끝의 갈라진 쪽이 '여러 개'다.
+첫 화면에서 리포트까지 얇게 한 줄로 잇는 데 필요한 표 9개와, 영상을 보내는 데 필요한 표 하나, 문장으로 찾는 데 필요한 표 세 개, 좋아요를 적는 표 하나, 시청 구간을 적는 표 하나, 상품 누름과 장면 보기를 적는 표 하나, 쇼호스트를 모집하는 데 필요한 표 세 개, 방송 뒤 평가를 적는 표 하나다. 선 끝의 갈라진 쪽이 '여러 개'다.
 
 ```mermaid
 erDiagram
@@ -29,6 +29,7 @@ erDiagram
     members ||--o{ chat_messages : "쓴다"
     broadcasts ||--o{ broadcast_likes : "받는다"
     members ||--o{ broadcast_likes : "누른다"
+    broadcasts ||--o| broadcast_reviews : "맡긴 기업이 평가한다"
     members ||--o{ orders : "산다"
     broadcasts |o--o{ orders : "여기서 팔렸다"
     orders ||--|{ order_items : "담는다"
@@ -180,6 +181,15 @@ erDiagram
 - 누른 때는 실제 시각만 적는다. 설명 장면과 리포트가 좋아요를 쓰지 않아 방송 시각(`offset_ms`)은 두지 않는다.
 - 수를 따로 적어 두지 않고 읽을 때마다 센다. 두 곳에 적으면 어긋날 수 있다.
 - 알고 감수하는 것: 눌렀다가 취소한 일은 남지 않는다. 언제 많이 취소했는지는 리포트에서 볼 수 없다.
+
+### 평가 `broadcast_reviews` (초안, 결정 [#331](adr.md#4-3-데이터와-주문))
+- 왜: 방송을 맡긴 기업이 어땠는지 남기고 쇼호스트가 본다 (R-907). 나중에 신뢰 점수가 이 별점을 쓴다 (R-908).
+- 쓰고 읽기: 방송을 맡긴 기업이 쓰고, 그 기업과 진행한 쇼호스트만 읽는다.
+- 누가 누구를 평가했는지는 적지 않는다. 방송의 `company_id`와 `host_id`가 말해 준다.
+- `message`는 한마디다. 적지 않았으면 비어 있다.
+- DB가 막는 것: 한 방송에 평가 두 개, 1~5가 아닌 별점.
+- 서버 코드가 막는 것: 끝나지 않은 방송이나 기업이 직접 진행한 방송에 남기는 것.
+- 평가는 고치거나 지우지 않는다.
 
 ### 주문 `orders`
 - 왜: 방송 화면에서 사고, 어느 방송에서 샀는지 남긴다 (R-803, R-805, R-808).
