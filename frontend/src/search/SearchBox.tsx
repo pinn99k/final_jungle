@@ -49,7 +49,7 @@ export function SearchBox({ className = "" }: { className?: string }) {
       <form
         onSubmit={submit}
         // 글을 쓰는 칸은 마우스로 눌러도 focus-visible이 된다. 테두리가 이미 있어 키보드로 왔을 때만 한 겹 더 두른다.
-        className={`flex items-center rounded-full border-2 border-apricot bg-white pl-5 outline-offset-2 outline-brand-600 transition-colors duration-150 focus-within:bg-white motion-reduce:transition-none ${pressed ? "" : "has-[input:focus]:outline-2"}`}
+        className={`flex items-center rounded-full border-2 border-brand-600 bg-white pl-5 outline-offset-2 outline-brand-600 transition-colors duration-150 focus-within:bg-white motion-reduce:transition-none ${pressed ? "" : "has-[input:focus]:outline-2"}`}
       >
         {/* 뒤로 가면 앞 문장이 다시 보이게 문장마다 새 칸으로 그린다. */}
         <input
@@ -73,7 +73,7 @@ export function SearchBox({ className = "" }: { className?: string }) {
         <button
           type="submit"
           aria-label="찾기"
-          className={`flex size-11 shrink-0 items-center justify-center rounded-full text-action hover:bg-peach ${FOCUS}`}
+          className={`flex size-11 shrink-0 items-center justify-center rounded-full text-brand-600 hover:bg-brand-50 ${FOCUS}`}
         >
           <SearchIcon />
         </button>

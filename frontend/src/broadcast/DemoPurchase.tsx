@@ -1,4 +1,4 @@
-import { type Ref, useRef } from "react";
+import { type Ref, useRef, useState } from "react";
 import { demoPalette } from "./demoPalette";
 import type { DemoProduct } from "./demoTimeline";
 import {
@@ -22,6 +22,8 @@ export function DemoLiveOffer({
   paused: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  // 창을 연 사이에 다음 상품으로 넘어가도 누른 상품을 그대로 보인다.
+  const [picked, setPicked] = useState(product);
   return (
     <>
       <div className="photo-facts flex h-20 items-center gap-2 px-3 min-[370px]:gap-3 md:px-4">
@@ -53,7 +55,10 @@ export function DemoLiveOffer({
               className="ml-auto min-h-12 shrink-0 whitespace-nowrap max-sm:px-3! md:min-h-14"
               aria-haspopup="dialog"
               aria-label={`${product.name} 모의 구매`}
-              onClick={() => dialog.current?.showModal()}
+              onClick={() => {
+                setPicked(product);
+                dialog.current?.showModal();
+              }}
             >
               모의 구매
             </Button>
@@ -66,7 +71,7 @@ export function DemoLiveOffer({
       </div>
       <DemoPurchaseDialog
         ref={dialog}
-        selected={product}
+        selected={picked}
         close={() => dialog.current?.close()}
       />
     </>
@@ -110,7 +115,7 @@ export function DemoPurchaseDialog({
               />
               <div>
                 <p className="text-body-14 font-bold photo-label">
-                  원주허브이야기
+                  {selected.seller}
                 </p>
                 <p className="mt-1 text-title-16 font-bold break-keep md:text-heading-20">
                   {selected.name}
