@@ -1,3 +1,4 @@
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { BroadcastStatus } from "../api/broadcasts";
 
 /**
@@ -25,6 +26,26 @@ export function localAfterStartFailure(
     return started || seen === "LIVE" ? "LIVE" : "START_UNKNOWN";
   }
   return "SCHEDULED";
+}
+
+/** 실패 전에 요청한 답과 상품 변경으로 갱신한 캐시는 방송 시작 여부를 확인해 주지 못한다. */
+export function watchStartResult(
+  client: QueryClient,
+  queryKey: QueryKey,
+  confirm: (status: BroadcastStatus) => void,
+) {
+  const cache = client.getQueryCache();
+  const broadcast = cache.find<{ status: BroadcastStatus }>({ queryKey });
+  if (!broadcast) return;
+
+  let requested = false;
+  return cache.subscribe((event) => {
+    if (event.type !== "updated" || event.query !== broadcast) return;
+    if (event.action.type === "fetch") requested = true;
+    if (!requested || event.action.type !== "success" || event.action.manual)
+      return;
+    if (broadcast.state.data) confirm(broadcast.state.data.status);
+  });
 }
 
 /** 응답을 잃은 뒤 다시 읽은 서버 상태로 미확정 상태를 정리한다. */

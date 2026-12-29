@@ -1,5 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { ApiError } from "../api/client";
 import {
   type BroadcastProduct,
@@ -36,6 +42,7 @@ import {
   localAfterStartFailure,
   resolveUnknownStart,
   studioState,
+  watchStartResult,
 } from "./studioState";
 import { type Camera, useCamera } from "./useCamera";
 import { type Introduce, useIntroduce } from "./useIntroduce";
@@ -128,15 +135,13 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
     [change],
   );
 
-  const resolveStart = useCallback(
-    (actual: BroadcastStatus) => {
+  // OnAir가 실패 직후 다시 읽기 전에 구독한다. 그 조회도 실패하면 재연결 때의 조회를 기다린다.
+  useLayoutEffect(() => {
+    if (status !== "START_UNKNOWN") return;
+    return watchStartResult(queries, broadcastQuery(id).queryKey, (actual) => {
       setStatus((before) => resolveUnknownStart(before, actual));
-      if (actual === "LIVE" || actual === "ENDED") {
-        void queries.invalidateQueries(broadcastQuery(id));
-      }
-    },
-    [queries, id],
-  );
+    });
+  }, [status, queries, id]);
 
   useNews(live, "BROADCAST_STARTED", (news: { playbackUrl: string | null }) => {
     sync.current.started = true;
@@ -183,7 +188,6 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
           endsAt={seen?.endsAt ?? null}
           onChange={change}
           onStartFailure={failStart}
-          onResolveStart={resolveStart}
           products={products}
           disconnected={live.connection === "lost"}
         />
@@ -233,7 +237,6 @@ type OnAirProps = {
   endsAt: string | null;
   onChange: (status: LocalStatus) => void;
   onStartFailure: (code: string) => LocalStatus;
-  onResolveStart: (actual: BroadcastStatus) => void;
   products: Introduce;
   disconnected: boolean;
 };
@@ -300,7 +303,6 @@ function OnAir({
   endsAt,
   onChange,
   onStartFailure,
-  onResolveStart,
   products,
   disconnected,
 }: OnAirProps) {
@@ -328,11 +330,8 @@ function OnAir({
   const reread = products.refetch;
   const stopped = sending.state === "failed" || shownError !== undefined;
   useEffect(() => {
-    if (!stopped) return;
-    void reread().then((result) => {
-      if (result.status === "success") onResolveStart(result.data.status);
-    });
-  }, [stopped, reread, onResolveStart]);
+    if (stopped) void reread();
+  }, [stopped, reread]);
 
   const ready = sending.state === "on" || sending.state === "none";
   useEffect(() => {

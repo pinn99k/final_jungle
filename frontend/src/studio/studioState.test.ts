@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import {
+  type LocalStatus,
   localAfterStartFailure,
   resolveUnknownStart,
   studioState,
+  watchStartResult,
 } from "./studioState.ts";
 
 test("T-127-3 대기 탭은 시작 소식이나 재연결 뒤 조회로 방송 중임을 알고 송출하지 않는다", () => {
@@ -64,6 +67,80 @@ test("T-127-3 응답 유실 뒤 소식이나 LIVE 재조회로 방송 중을 알
     now: "LIVE",
     otherTab: true,
   });
+});
+
+test("T-127-3 시작과 직후 조회가 실패하고 재연결로 시작 전을 확인한 A는 B가 켜도 대기한다", async (t) => {
+  const client = new QueryClient();
+  const queryKey = ["broadcast", 1];
+  const scheduled = { status: "SCHEDULED" } as const;
+  let offline = true;
+  const observer = new QueryObserver(client, {
+    queryKey,
+    initialData: scheduled,
+    refetchOnMount: false,
+    retry: false,
+    queryFn: async () => {
+      if (offline) throw new Error("NETWORK");
+      return scheduled;
+    },
+  });
+  t.after(observer.subscribe(() => {}));
+  let local: LocalStatus = localAfterStartFailure(
+    "NETWORK",
+    "SCHEDULED",
+    false,
+    false,
+  );
+  const stop = watchStartResult(client, queryKey, (actual) => {
+    local = resolveUnknownStart(local, actual);
+  });
+  assert.ok(stop);
+  t.after(stop);
+
+  assert.equal((await observer.refetch()).status, "error");
+  client.setQueryData(queryKey, scheduled);
+  assert.equal(local, "START_UNKNOWN");
+
+  // useReadAgain은 연결이 복구되면 같은 내용이어도 서버에서 다시 읽는다.
+  offline = false;
+  await client.cancelQueries({ queryKey });
+  await client.refetchQueries({ queryKey, type: "active" });
+  assert.equal(local, "SCHEDULED");
+  const afterNews = resolveUnknownStart(local, "LIVE");
+  assert.deepEqual(studioState(afterNews, "SCHEDULED", true, false), {
+    now: "LIVE",
+    otherTab: true,
+  });
+  assert.equal(
+    studioState("STARTING", "SCHEDULED", true, false).otherTab,
+    false,
+  );
+});
+
+test("T-127-3 시작 실패 전에 보낸 조회의 늦은 답은 무시하고 새 조회로 송출을 확인한다", async (t) => {
+  const client = new QueryClient();
+  const queryKey = ["broadcast", 1];
+  const pending = client.fetchQuery({
+    queryKey,
+    queryFn: async () => ({ status: "SCHEDULED" }),
+  });
+  const results: string[] = [];
+  const stop = watchStartResult(client, queryKey, (status) =>
+    results.push(status),
+  );
+  assert.ok(stop);
+  t.after(stop);
+  await pending;
+  await client.fetchQuery({
+    queryKey: ["broadcast", 2],
+    queryFn: async () => ({ status: "ENDED" }),
+  });
+  assert.deepEqual(results, []);
+  await client.fetchQuery({
+    queryKey,
+    queryFn: async () => ({ status: "LIVE" }),
+  });
+  assert.deepEqual(results, ["LIVE"]);
 });
 
 test("T-127-3 서버가 명시적으로 거절한 실패는 SCHEDULED로 되돌리고 종료는 항상 우선한다", () => {
