@@ -87,6 +87,14 @@ class CartTest {
         assertThat(items.get(0).path("stock").asInt()).isEqualTo(2);
         assertThat(items.get(1).path("optionName").isNull()).isTrue();
 
+        assertThat(buyer.put("/api/cart/" + small.optionId(), Map.of("quantity", 3)).status())
+                .isEqualTo(200);
+        JsonNode left = items(buyer.delete("/api/cart/" + small.optionId()));
+        assertThat(left).hasSize(1);
+        assertThat(left.get(0).path("optionId").asLong()).isEqualTo(large);
+        assertThat(left.get(0).path("quantity").asInt()).isEqualTo(2);
+        add(buyer, small, null, 1);
+
         Answer ordered = buyer.order(UUID.randomUUID(), order(null, item(largeOne, 2)));
         assertThat(ordered.status()).isEqualTo(201);
         assertThat(fixtures.stock(largeOne)).isZero();
