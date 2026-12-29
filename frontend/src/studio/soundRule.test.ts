@@ -11,6 +11,7 @@ const quiet = {
   hears: true,
   heardElsewhere: false,
   lost: false,
+  videoLost: false,
 };
 
 test("T-225-10 걸린 말이 남았는데 어느 창도 듣지 않으면 들을 수 없는 것이다", () => {
@@ -36,8 +37,14 @@ test("T-225-11 걸린 말이 있는지 읽지 못했으면 소리를 내보내�
   assert.equal(soundRule({ ...unread, gaveUpAt: 30_100 }).soundOff, false);
   assert.equal(
     soundRule({ ...unread, gaveUpAt: 30_100, caught: true }).soundOff,
+    false,
+    "다시 잇기 전에 알던 걸린 말",
+  );
+  assert.equal(
+    soundRule({ ...unread, gaveUpAt: 30_100, readAt: 40_000, caught: true })
+      .soundOff,
     true,
-    "뒤늦게 알게 된 걸린 말",
+    "뒤늦게 확인한 걸린 말",
   );
 });
 
@@ -51,6 +58,7 @@ test("T-225-11 다시 이으면 그 전에 읽은 것은 믿지 않고, 이을 �
   // 다른 소식 없이 읽기가 돌아왔다.
   now = { ...now, readAt: 9_000, caught: true };
   assert.deepEqual(soundRule(now), {
+    caught: true,
     unread: false,
     soundOff: true,
     unsure: false,
@@ -61,6 +69,13 @@ test("T-225-11 다시 이으면 그 전에 읽은 것은 믿지 않고, 이을 �
   const gaveUp = { ...quiet, askedAt: 5_000, gaveUpAt: 35_000 };
   assert.equal(soundRule(gaveUp).soundOff, false);
   assert.equal(soundRule({ ...gaveUp, askedAt: 60_000 }).soundOff, true);
+});
+
+test("T-225-11 영상이 끊긴 동안 꺼 두어, 이어지는 순간의 소리가 새지 않는다", () => {
+  const lost = { ...quiet, videoLost: true };
+  assert.equal(soundRule(lost).soundOff, true);
+  assert.equal(soundRule(lost).unread, false, "알아내지 못한 것은 아니다");
+  assert.equal(soundRule({ ...lost, speechOff: true }).soundOff, false);
 });
 
 test("T-225-12 말을 듣지 않는 서버이면 걸린 말을 읽지 못해도 소리를 끄지 않는다", () => {

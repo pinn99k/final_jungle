@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { clock } from "./clock";
 import { type Connection, type News, openRealtime } from "./realtime";
 
 type Handler = (data: unknown) => void;
@@ -10,7 +11,7 @@ export type Live = {
    * Query로 읽는 값은 useReadAgain이 한다.
    */
   listening: number;
-  /** 듣기를 마지막으로 시작한 때. 없으면 0. */
+  /** 듣기를 마지막으로 시작한 때(clock). 없으면 0. */
   listeningAt: number;
   subscribe: (type: string, handler: Handler) => () => void;
   /** 이 방송에 보낸다. path는 docs/api.md 6장의 /pub/broadcasts/{id}/ 뒤에 오는 부분이다. */
@@ -36,7 +37,7 @@ export function useLive(broadcastId: number): Live {
       onListening: () =>
         setListening((before) => ({
           listening: before.listening + 1,
-          listeningAt: Date.now(),
+          listeningAt: clock(),
         })),
     });
     realtime.current = opened;

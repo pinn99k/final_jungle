@@ -11,6 +11,7 @@ import {
   speechWarningsQuery,
   TEMPORARY,
 } from "../api/queries";
+import { clock } from "../live/clock";
 import { type Live, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
 import { mustRead, soundRule } from "./soundRule";
@@ -26,26 +27,26 @@ const RETRY_MS = 3_000;
  * hears는 이 창이 말을 듣고 있는가다. 듣지 않으면 다른 창이 듣는지 서버에 묻는다. 아무도 듣지 않거나 서버와의 연결이
  * 끊기면 바로잡는 말을 알 수 없다.
  *
- * speechToText는 말을 듣는 서버인지이고, 방송을 아직 읽지 못했으면 undefined다. videoLostAt은 영상이 마지막으로
- * 끊긴 때이고, 없으면 0이다.
+ * speechToText는 말을 듣는 서버인지이고, 방송을 아직 읽지 못했으면 undefined다. video는 영상이 지금 끊겨 있는지와
+ * 마지막으로 다시 이은 때(없으면 0)다.
  */
 export function useSpeechWarnings(
   id: number,
   live: Live,
   hears: boolean,
   speechToText: boolean | undefined,
-  videoLostAt: number,
+  video: { lost: boolean; rejoinedAt: number },
 ) {
   const query = speechWarningsQuery(id);
-  const [mountedAt] = useState(Date.now);
+  const [mountedAt] = useState(clock);
   // 이을 때마다 그 전에 읽은 것을 버린다. 끊긴 사이의 소식은 오지 않는다.
-  const rejoinedAt = Math.max(live.listeningAt, videoLostAt);
+  const rejoinedAt = Math.max(live.listeningAt, video.rejoinedAt);
   const askedAt = Math.max(mountedAt, rejoinedAt);
-  const { data, dataUpdatedAt, errorUpdatedAt } = useQuery({
+  const { data } = useQuery({
     ...query,
     // 읽지 못하면 읽을 때까지 다시 묻는다.
     refetchInterval: ({ state }) =>
-      mustRead(askedAt, state.dataUpdatedAt) && RETRY_MS,
+      mustRead(askedAt, state.data?.sentAt ?? 0) && RETRY_MS,
     refetchIntervalInBackground: true,
   });
   useReadAgain({ listening: rejoinedAt }, query.queryKey);
@@ -59,7 +60,7 @@ export function useSpeechWarnings(
   };
   const [newsAt, setNewsAt] = useState(0);
   useNews<SpeechWarnings>(live, "SPEECH_WARNINGS_CHANGED", (arrived) => {
-    setNewsAt(Date.now());
+    setNewsAt(clock());
     arrive(arrived);
   });
 
@@ -107,32 +108,37 @@ export function useSpeechWarnings(
     setDone(lost ? "LOST" : "HOST");
   };
 
-  const off = open.length > 0;
   const elsewhere = useQuery({
     ...speechListeningQuery(id),
-    enabled: off && !hears,
+    enabled: open.length > 0 && !hears,
     refetchInterval: RETRY_MS,
     refetchIntervalInBackground: true,
   });
+  const [slowAt, setSlowAt] = useState(0);
   const [gaveUpAt, setGaveUpAt] = useState(0);
-  const { unread, unsure, soundOff } = soundRule({
-    caught: off,
+  const { caught, unread, unsure, soundOff } = soundRule({
+    caught: open.length > 0,
     speechOff: speechToText === false,
     askedAt,
-    readAt: Math.max(newsAt, dataUpdatedAt),
+    readAt: Math.max(newsAt, data?.sentAt ?? 0),
     gaveUpAt,
     hears,
     // 묻지 못했으면 앞서 받은 답을 믿지 않는다.
     heardElsewhere: elsewhere.isSuccess && elsewhere.data.listening,
     lost: live.connection === "lost",
+    videoLost: video.lost,
   });
   useEffect(() => {
     if (!unread) return;
+    const slow = window.setTimeout(() => setSlowAt(clock()), RETRY_MS);
     const timer = window.setTimeout(() => {
-      setGaveUpAt(Date.now());
+      setGaveUpAt(clock());
       setDone("LOST");
     }, LOST_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(slow);
+      clearTimeout(timer);
+    };
   }, [unread, askedAt]);
   const giveUp = useEffectEvent(() => release(true));
   useEffect(() => {
@@ -142,18 +148,19 @@ export function useSpeechWarnings(
   }, [unsure]);
 
   useEffect(() => {
-    if (!done || off) return;
+    if (!done || caught) return;
     const timer = window.setTimeout(() => setDone(undefined), DONE_MS);
     return () => clearTimeout(timer);
-  }, [done, off]);
+  }, [done, caught]);
 
   return {
-    open,
+    /** 풀리지 않은 말. 다시 이은 뒤로 30초 동안 알아내지 못했으면 비운다. */
+    open: caught ? open : [],
     unsure,
-    /** 걸린 말이 있는지 읽지 못해 소리를 내보내지 않고 있다. */
-    unread: unread && errorUpdatedAt > askedAt,
+    /** 걸린 말이 있는지 3초 넘게 알아내지 못해 소리를 내보내지 않고 있다. */
+    unread: unread && slowAt > askedAt,
     /** 막 켜졌으면 그 까닭. */
-    done: off ? undefined : done,
+    done: caught ? undefined : done,
     soundOff,
     release: () => release(false),
   };

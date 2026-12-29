@@ -58,7 +58,7 @@ export function SpeechWarningBox({
         ))}
       </div>
       <p role="status" className="col-span-2">
-        {unsure
+        {unsure || unread
           ? "말을 확인할 수 없어요. 이어지지 않으면 30초 뒤에 소리를 켜요."
           : "듣고 있어요. 고쳐 말하면 소리가 다시 나가요."}
       </p>

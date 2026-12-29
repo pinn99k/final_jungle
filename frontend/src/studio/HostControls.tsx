@@ -15,6 +15,7 @@ import { NoticeBar } from "../broadcast/NoticeBar";
 import presenter from "../broadcast/presenter.webp";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { useNotice } from "../broadcast/useNotice";
+import { clock } from "../live/clock";
 import { type Live, useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
 import { StatusBadge } from "../ui/Badges";
@@ -287,13 +288,13 @@ function OnAir({
     live && !serverLate,
     speechToText,
   );
-  const [videoLostAt, setVideoLostAt] = useState(0);
+  const [video, setVideo] = useState({ lost: false, rejoinedAt: 0 });
   const warnings = useSpeechWarnings(
     id,
     connection,
     hears,
     speechToText,
-    videoLostAt,
+    video,
   );
   const [sending, unblockSound] = useSender(
     id,
@@ -301,7 +302,14 @@ function OnAir({
     (pressed || live) && !serverLate,
     live,
     live && warnings.soundOff,
-    () => setVideoLostAt(Date.now()),
+    (joined) => {
+      const now = clock();
+      setVideo(({ lost, rejoinedAt }) => ({
+        lost: !joined,
+        // 처음 이어진 것은 다시 이은 것이 아니다.
+        rejoinedAt: joined && lost ? now : rejoinedAt,
+      }));
+    },
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();

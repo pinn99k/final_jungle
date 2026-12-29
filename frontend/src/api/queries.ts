@@ -17,6 +17,7 @@ import {
   fetchSpeechListening,
   fetchSpeechWarnings,
 } from "./broadcasts";
+import { clock } from "../live/clock";
 import type { ApiError } from "./client";
 import {
   fetchMyProducts,
@@ -142,7 +143,11 @@ export const speechListeningQuery = (id: number) =>
 export const speechWarningsQuery = (id: number) =>
   queryOptions({
     queryKey: ["speechWarnings", id],
-    queryFn: () => fetchSpeechWarnings(id),
+    queryFn: async () => {
+      // 늦게 온 옛 답을 가려낼 수 있게, 답을 받은 때가 아니라 물은 때를 남긴다.
+      const sentAt = clock();
+      return { ...(await fetchSpeechWarnings(id)), sentAt };
+    },
   });
 
 export const reviewQuery = (id: number) =>
