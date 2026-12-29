@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { answersOf, linesOf, sourceOf } from "./script.ts";
+
+const from = (...facts: string[]) => sourceOf({ facts, edited: false });
+
+test("말의 근거를 상품 정보의 칸 이름으로 적는다", () => {
+  assert.equal(from("p1001.price"), "상품 정보의 가격");
+  assert.equal(
+    from("p985.name", "p985.파는 크기"),
+    "상품 정보의 이름, 파는 크기",
+  );
+  // 칸 이름에 점이 들어 있어도 뒤가 잘리지 않는다.
+  assert.equal(from("p982.겉감. 안감"), "상품 정보의 겉감. 안감");
+  assert.equal(from("p1.무게", "p2.무게"), "상품 정보의 무게");
+});
+
+test("기업의 답과 고친 말은 상품 정보라고 적지 않는다", () => {
+  assert.equal(from("q1"), "사장님이 채운 답");
+  assert.equal(from("q1", "p1001.무게"), "상품 정보의 무게, 사장님이 채운 답");
+  assert.equal(
+    sourceOf({ facts: ["p1001.price"], edited: true }),
+    "사장님이 고친 말",
+  );
+  assert.equal(from(), "");
+});
+
+test("고친 글은 한 줄이 한 문장이고 빈 줄은 버린다", () => {
+  assert.deepEqual(linesOf(" 첫 문장이에요. \r\n\n  둘째예요.\n"), [
+    "첫 문장이에요.",
+    "둘째예요.",
+  ]);
+  assert.deepEqual(linesOf(" \n "), []);
+});
+
+test("비운 답은 빈 글자가 아니라 null로 보낸다", () => {
+  const questions = ["q1", "q2", "q3"].map((id) => ({
+    id,
+    productId: null,
+    question: "",
+  }));
+  assert.deepEqual(answersOf(questions, { q1: " 네 ", q2: "  " }), [
+    { id: "q1", answer: "네" },
+    { id: "q2", answer: null },
+    { id: "q3", answer: null },
+  ]);
+});
