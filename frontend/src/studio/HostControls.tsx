@@ -287,13 +287,21 @@ function OnAir({
     live && !serverLate,
     speechToText,
   );
-  const warnings = useSpeechWarnings(id, connection, hears);
+  const [videoLostAt, setVideoLostAt] = useState(0);
+  const warnings = useSpeechWarnings(
+    id,
+    connection,
+    hears,
+    speechToText,
+    videoLostAt,
+  );
   const [sending, unblockSound] = useSender(
     id,
     camera.state === "on" ? camera.stream : null,
     (pressed || live) && !serverLate,
     live,
     live && warnings.soundOff,
+    () => setVideoLostAt(Date.now()),
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();

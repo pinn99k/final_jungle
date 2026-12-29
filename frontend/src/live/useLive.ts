@@ -10,6 +10,8 @@ export type Live = {
    * Query로 읽는 값은 useReadAgain이 한다.
    */
   listening: number;
+  /** 듣기를 마지막으로 시작한 때. 없으면 0. */
+  listeningAt: number;
   subscribe: (type: string, handler: Handler) => () => void;
   /** 이 방송에 보낸다. path는 docs/api.md 6장의 /pub/broadcasts/{id}/ 뒤에 오는 부분이다. */
   send: (path: string, body: object) => boolean;
@@ -18,7 +20,10 @@ export type Live = {
 /** 방송 화면 하나에 웹소켓 하나. 방송 화면이 한 번만 부르고, 영상·상품·채팅 자리가 나눠 쓴다. */
 export function useLive(broadcastId: number): Live {
   const [connection, setConnection] = useState<Connection>("connecting");
-  const [listening, setListening] = useState(0);
+  const [{ listening, listeningAt }, setListening] = useState({
+    listening: 0,
+    listeningAt: 0,
+  });
   const handlers = useRef(new Map<string, Set<Handler>>());
 
   const realtime = useRef<ReturnType<typeof openRealtime>>(null);
@@ -28,7 +33,11 @@ export function useLive(broadcastId: number): Live {
       onNews: ({ type, data }: News) =>
         handlers.current.get(type)?.forEach((handler) => handler(data)),
       onChange: setConnection,
-      onListening: () => setListening((count) => count + 1),
+      onListening: () =>
+        setListening((before) => ({
+          listening: before.listening + 1,
+          listeningAt: Date.now(),
+        })),
     });
     realtime.current = opened;
     return opened.close;
@@ -48,7 +57,7 @@ export function useLive(broadcastId: number): Live {
     [],
   );
 
-  return { connection, listening, subscribe, send };
+  return { connection, listening, listeningAt, subscribe, send };
 }
 
 /**

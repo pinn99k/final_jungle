@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import type { AmazonIVSBroadcastClient } from "amazon-ivs-web-broadcast";
 import { ApiError } from "../api/client";
 import { openIngest } from "../api/broadcasts";
@@ -35,7 +41,8 @@ const NOT_SUPPORTED =
  *
  * silent이면 시청자에게 나가는 소리만 끈다. 마이크는 끄지 않는다. 같은 마이크로 바로잡는 말을 듣는다.
  *
- * 방송 중(live)에는 끊겨도 다시 잇는다. 켜기 전에 실패하면 멈추고 알린다.
+ * 방송 중(live)에는 끊겨도 다시 잇는다. 켜기 전에 실패하면 멈추고 알린다. 방송 중에 끊길 때마다 onLost를 부른다. 다시
+ * 이어지기 전에 silent를 새로 정하게 한다.
  */
 export function useSender(
   id: number,
@@ -43,6 +50,7 @@ export function useSender(
   wanted: boolean,
   live: boolean,
   silent: boolean,
+  onLost: () => void,
 ): [Sending, () => void] {
   const [sending, setSending] = useState<Sending>({ state: "off" });
   const [round, setRound] = useState(0);
@@ -51,6 +59,9 @@ export function useSender(
   useEffect(() => {
     isLive.current = live;
   }, [live]);
+  const lostWhileLive = useEffectEvent(() => {
+    if (live) onLost();
+  });
   const sender = useRef<AmazonIVSBroadcastClient>(null);
   const isSilent = useRef(silent);
   useEffect(() => {
@@ -83,6 +94,7 @@ export function useSender(
       close();
       if (left) return;
       if (isLive.current) {
+        lostWhileLive();
         setSending({ state: "connecting" });
         clearTimeout(timer);
         timer = window.setTimeout(open, RETRY_MS);
@@ -123,6 +135,7 @@ export function useSender(
             if (client !== mine) return;
             if (state === "failed" || state === "closed") lost();
             else if (state === "disconnected") {
+              lostWhileLive();
               setSending({ state: "connecting" });
             } else if (state === "connected") showOn();
           },
