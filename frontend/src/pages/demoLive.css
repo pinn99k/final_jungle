@@ -13,8 +13,13 @@
   z-index: -1;
 }
 .demo-camera video {
-  /* 녹화 파일 가장자리의 한 줄짜리 검은 테두리를 덜어 낸다. */
-  clip-path: inset(0 max(0px, 50cqw - 28cqh));
+  /* 204×360 녹화본 양옆의 검은 한 줄을 빼고 가장자리만 흐린 배경에 섞는다. */
+  mask-image: linear-gradient(
+    to right,
+    transparent calc(50% - 27.7cqh),
+    var(--color-white) calc(50% - 26.5cqh) calc(50% + 26.5cqh),
+    transparent calc(50% + 27.7cqh)
+  );
 }
 .demo-camera canvas {
   filter: blur(30px) saturate(1.25);
@@ -23,7 +28,8 @@
 @container (aspect-ratio <= 2/3) {
   .demo-camera video {
     object-fit: cover;
-    clip-path: none;
+    mask-image: none;
+    scale: 1.015;
   }
   .demo-camera canvas {
     display: none;
