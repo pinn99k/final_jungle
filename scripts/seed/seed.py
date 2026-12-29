@@ -7,6 +7,7 @@
     python -I seed.py 새묶음/products.json    # 다른 묶음을 올린다. 사진은 그 파일 옆의 photos/에서 읽는다
 
 비밀번호는 환경변수 TEST_ACCOUNT_PASSWORD에서 읽고, 없으면 물어본다. 화면이나 파일에 적지 않는다.
+배포 서버에서는 포근상점만 그 비밀번호를 쓰고, 나머지 기업은 SEED_COMPANY_PASSWORD를 쓴다.
 상품마다 요청 번호(Idempotency-Key)가 정해져 있어 몇 번을 돌려도 두 벌이 되지 않는다. 지울 때도 이 번호로 고른다(remove.sql).
 """
 import argparse
@@ -25,6 +26,7 @@ import uuid
 
 HERE = pathlib.Path(__file__).resolve().parent
 LOCAL = {"localhost", "127.0.0.1"}
+SHOP = "포근상점"  # 백엔드가 만드는 시험 계정. 나머지 기업은 companies.sql이 만든다
 DUMMY_ID = re.compile(r"5eed[0-9a-f]{4}-0000-4000-8000-[0-9a-f]{12}")
 
 
@@ -104,6 +106,14 @@ def read(products):
     return items, emails, photos
 
 
+def read_passwords(deployed):
+    """포근상점의 비밀번호와 나머지 기업의 비밀번호. 내 컴퓨터에서는 둘이 같다."""
+    shop = os.environ.get("TEST_ACCOUNT_PASSWORD") or getpass.getpass("시험 계정 비밀번호: ")
+    if not deployed:
+        return shop, shop
+    return shop, os.environ.get("SEED_COMPANY_PASSWORD") or getpass.getpass("새로 만든 기업의 비밀번호: ")
+
+
 def check_address(where, deployed):
     if deployed:
         if where.scheme != "https" or not where.hostname:
@@ -125,13 +135,13 @@ def main():
     check_address(where, options.deployed)
 
     items, emails, photos = read(options.products)
-    password = os.environ.get("TEST_ACCOUNT_PASSWORD") or getpass.getpass("시험 계정 비밀번호: ")
+    shop_password, others_password = read_passwords(options.deployed)
     shops = {}
     try:
         for name in dict.fromkeys(item["company"] for item in items):
             shops[name] = Api(options.base)
             try:
-                shops[name].login(emails[name], password)
+                shops[name].login(emails[name], shop_password if name == SHOP else others_password)
             except Refused as error:
                 sys.exit(f"멈춤: {name}(으)로 로그인하지 못했어요. companies.sql을 먼저 돌렸는지 봐 주세요. {error}")
         some = next(iter(shops.values()))

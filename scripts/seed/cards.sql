@@ -1,4 +1,4 @@
--- companies.sql, lock.sql, remove.sql이 함께 쓰는 시작 부분. 따로 돌리지 않는다. 내 컴퓨터의 DB인지 보고 기업 명단을 임시 표 cards에 읽는다.
+-- companies.sql과 remove.sql이 함께 쓰는 시작 부분. 따로 돌리지 않는다. 내 컴퓨터의 DB인지 보고 기업 명단을 임시 표 cards에 읽는다.
 -- 배포 서버의 DB(AWS RDS)는 터널로 이으면 주소가 localhost로 보인다. RDS에 늘 있는 역할 rdsadmin으로 한 번 더 본다.
 -- 배포 서버에 넣기로 정했을 때만 psql에 -v deployed=1을 붙여 이 확인을 건너뛴다.
 \if :{?deployed}
