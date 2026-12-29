@@ -6,6 +6,7 @@ import {
   useParams,
 } from "react-router";
 import { RouterProvider } from "react-router/dom";
+import { AiLiveMock } from "../pages/AiLiveMock";
 import { AdminPage } from "../pages/AdminPage";
 import { BookingPage, GoLivePage } from "../pages/BookingPage";
 import { BroadcastComparisonPage } from "../pages/BroadcastComparisonPage";
@@ -80,6 +81,7 @@ const router = createBrowserRouter([
             .TimelineDemoPage,
         }),
       },
+      { path: "/mock", element: <AiLiveMock /> },
       { path: "/broadcasts/:id", element: <ById page={BroadcastPage} /> },
       { path: "/studio/:id", element: <ById page={StudioBroadcastPage} /> },
     ],
