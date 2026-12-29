@@ -32,6 +32,10 @@
   object-fit: cover;
   mask-image: linear-gradient(#000 78%, transparent);
 }
+/* 완전히 불투명하면 크롬이 뒤를 그리지 않아, 방송으로 들어가는 전환 중에 영상이 먼저 치워지면 하얗게 빈다. */
+.stage-screen video {
+  opacity: 0.999;
+}
 /* 세로 녹화본. 양옆의 검은 한 줄은 잘라 낸다. */
 .stage-screen .stage-tall {
   height: 100%;
@@ -79,10 +83,17 @@
   }
   .stage-shade {
     background: color-mix(in srgb, var(--color-brand-900) 86%, transparent);
+    /* 정사각형 사진은 오른쪽 9/16을 채운다. 사진에는 얹지 않는다. */
     mask-image:
-      linear-gradient(to right, #000 26%, transparent 54%),
+      linear-gradient(to right, #000 43.75%, transparent 43.75%),
       linear-gradient(to top, #000 34%, transparent 82%);
     mask-composite: intersect;
+  }
+  .stage-screen:has(.stage-tall, [data-state="playing"], [data-state="stopped"])
+    .stage-shade {
+    mask-image:
+      linear-gradient(to right, #000 30%, transparent 62%),
+      linear-gradient(to top, #000 52%, transparent 94%);
   }
 }
 @media (width >= 64rem) {

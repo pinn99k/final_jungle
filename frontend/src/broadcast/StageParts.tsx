@@ -41,7 +41,7 @@ export function StageScreen({
       {title && (
         <>
           <span className="stage-shade" />
-          <span className="absolute inset-x-4 bottom-4 text-white min-[480px]:right-[55%] md:bottom-7 md:left-7">
+          <span className="absolute inset-x-4 bottom-4 text-white min-[480px]:right-[58%] md:bottom-7 md:left-7">
             <b
               title={title}
               className="line-clamp-3 text-heading-24 font-black text-balance break-keep wrap-anywhere md:text-heading-28 xl:text-display-40"

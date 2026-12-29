@@ -8,12 +8,11 @@ import { demoPalette } from "./demoPalette";
 import { OnAirBars } from "./OnAirBars";
 import { PreviewToggle } from "./PreviewToggle";
 import { QuietVideo } from "./QuietVideo";
+import { usePreviewPaused } from "./usePreviewPaused";
 
 /** 홈에는 짧은 무음 예고편을 하나씩 돌아가며 튼다. 실험실에서는 정지 사진만 받아 시연 본편을 미리 내려받지 않는다. */
 export function DemoLineup({ preview = false }: { preview?: boolean }) {
-  const [paused, setPaused] = useState(
-    () => !preview || matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
+  const [paused, setPaused] = usePreviewPaused();
   const [turn, setTurn] = useState(0);
 
   return (

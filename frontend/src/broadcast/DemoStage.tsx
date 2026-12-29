@@ -18,13 +18,12 @@ import {
   StageRow,
   StageScreen,
 } from "./StageParts";
+import { usePreviewPaused } from "./usePreviewPaused";
 
 /** 켜진 방송이 없을 때의 큰 자리. 실제 방송과 같은 틀에서 모의 방송을 고른다. */
 export function DemoStage() {
   const [big, setBig] = useState(demoChannels[0]);
-  const [paused, setPaused] = useState(
-    () => matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
+  const [paused, setPaused] = usePreviewPaused();
   const step = (by: number) => {
     const next = demoChannels.indexOf(big) + by + demoChannels.length;
     setBig(demoChannels[next % demoChannels.length]);
