@@ -1,3 +1,4 @@
+import { DemoLineup } from "../broadcast/DemoLineup";
 import {
   demoChapters,
   demoDuration,
@@ -101,6 +102,7 @@ export function LabsPage() {
           ))}
         </ul>
       </section>
+      <DemoLineup />
     </div>
   );
 }

@@ -16,12 +16,15 @@ import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -34,6 +37,7 @@ import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -80,6 +84,16 @@ class AuthIntegrationTest {
     @CsvSource({
         "buyer@tcomuse.test, BUYER",
         "company@tcomuse.test, COMPANY",
+        "company01@tcomuse.test, COMPANY",
+        "company02@tcomuse.test, COMPANY",
+        "company03@tcomuse.test, COMPANY",
+        "company04@tcomuse.test, COMPANY",
+        "company05@tcomuse.test, COMPANY",
+        "company06@tcomuse.test, COMPANY",
+        "company07@tcomuse.test, COMPANY",
+        "company08@tcomuse.test, COMPANY",
+        "company09@tcomuse.test, COMPANY",
+        "company10@tcomuse.test, COMPANY",
         "showhost@tcomuse.test, SHOWHOST",
         "admin@tcomuse.test, ADMIN"
     })
@@ -130,7 +144,45 @@ class AuthIntegrationTest {
         testAccounts.run(null);
 
         login("company@tcomuse.test", PASSWORD).andExpect(status().isOk());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM members", Integer.class)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM members", Integer.class))
+                .isEqualTo(14);
+    }
+
+    @Test
+    @Transactional
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("T-08 기존 회원과 겹치는 시연 계정만 건너뛰고 다음 기업을 만든다")
+    void skipsConflictingAccounts(CapturedOutput output) {
+        var roleConflict =
+                new TestAccountProperties.Account(BUYER, "지민", Role.COMPANY, "different");
+        var nameConflict =
+                new TestAccountProperties.Account(
+                        "company01@tcomuse.test", "다른상점", Role.COMPANY, "");
+        var takenName =
+                new TestAccountProperties.Account(
+                        "taken@tcomuse.test", "살구상점01", Role.COMPANY, PASSWORD);
+        var next =
+                new TestAccountProperties.Account(
+                        "next@tcomuse.test", "다음상점", Role.COMPANY, PASSWORD);
+        String buyerHash = passwordHash(BUYER);
+        String companyHash = passwordHash(nameConflict.email());
+
+        new TestAccountInitializer(
+                        new TestAccountProperties(
+                                List.of(roleConflict, nameConflict, takenName, next)),
+                        members,
+                        encoder,
+                        sessions)
+                .run(null);
+
+        members.flush();
+        assertThat(passwordHash(BUYER)).isEqualTo(buyerHash);
+        assertThat(passwordHash(nameConflict.email())).isEqualTo(companyHash);
+        assertThat(members.findByEmail(takenName.email())).isEmpty();
+        assertThat(members.findByEmail(next.email())).isPresent();
+        assertThat(output.getOut())
+                .contains("시연 계정 1번", "시연 계정 2번", "시연 계정 3번")
+                .doesNotContain(BUYER, nameConflict.email(), takenName.email(), PASSWORD);
     }
 
     @Test

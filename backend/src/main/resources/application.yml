@@ -97,4 +97,14 @@ app:
       - { email: showhost@tcomuse.test, nickname: 수아, role: SHOWHOST, password: "${TEST_ACCOUNT_PASSWORD:}" }
       - { email: buyer@tcomuse.test, nickname: 지민, role: BUYER, password: "${TEST_ACCOUNT_PASSWORD:}" }
       - { email: company@tcomuse.test, nickname: 포근상점, role: COMPANY, password: "${TEST_ACCOUNT_PASSWORD:}" }
+      - { email: company01@tcomuse.test, nickname: 살구상점01, role: COMPANY, password: "${TEST_ACCOUNT_PASSWORD:}" }
+      - { email: company02@tcomuse.test, nickname: 살구상점02, role: COMPANY, password: "${TEST_ACCOUNT_PASSWORD:}" }
+      - { email: company03@tcomuse.test, nickname: 살구상점03, role: COMPANY, password: "${TEST_ACCOUNT_PASSWORD:}" }
+      - { email: company04@tcomuse.test, nickname: 살구상점04, role: COMPANY, password: "${TEST_ACCOUNT_PASSWORD:}" }
+      - { email: company05@tcomuse.test, nickname: 살구상점05, role: COMPANY, password: "${TEST_ACCOUNT_PASSWORD:}" }
+      - { email: company06@tcomuse.test, nickname: 살구상점06, role: COMPANY, password: "${TEST_ACCOUNT_PASSWORD:}" }
+      - { email: company07@tcomuse.test, nickname: 살구상점07, role: COMPANY, password: "${TEST_ACCOUNT_PASSWORD:}" }
+      - { email: company08@tcomuse.test, nickname: 살구상점08, role: COMPANY, password: "${TEST_ACCOUNT_PASSWORD:}" }
+      - { email: company09@tcomuse.test, nickname: 살구상점09, role: COMPANY, password: "${TEST_ACCOUNT_PASSWORD:}" }
+      - { email: company10@tcomuse.test, nickname: 살구상점10, role: COMPANY, password: "${TEST_ACCOUNT_PASSWORD:}" }
       - { email: admin@tcomuse.test, nickname: 운영자, role: ADMIN, password: "${TEST_ADMIN_PASSWORD:}" }

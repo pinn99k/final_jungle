@@ -1,10 +1,9 @@
 .showcase-art {
-  width: min(calc(100% + 1.5rem), 25rem);
-  position: relative;
-  margin-top: 0.5rem;
-}
-.showcase-art img {
-  width: 100%;
+  position: absolute;
+  width: min(50%, 17rem);
+  right: -3%;
+  top: 50%;
+  translate: 0 -50%;
 }
 .showcase-signal {
   width: 126%;
@@ -12,37 +11,18 @@
   top: 68%;
   translate: -50% -50%;
 }
-@media (width < 48rem) {
-  .showcase-signal {
-    width: 106%;
-    top: 85%;
-  }
-}
-@media (width <= 22rem) {
-  .showcase-copy > div {
-    flex-wrap: wrap;
-  }
-}
-@media (width >= 48rem) {
+@media (width >= 40rem) {
   .showcase-art {
-    position: absolute;
-    top: 50%;
-    right: 2%;
-    width: 52%;
-    margin: 0;
-    translate: 0 -50%;
+    height: 100%;
+    width: auto;
+    aspect-ratio: 5/3;
+    right: 43%;
+    translate: 50% -50%;
   }
 }
-@media (width >= 64rem) and (width < 80rem) {
+@media (width >= 56rem) {
   .showcase-art {
-    width: 30.75rem;
-    right: 4%;
-  }
-}
-@media (width >= 80rem) {
-  .showcase-art {
-    width: 38rem;
-    right: 3%;
+    right: 50%;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -51,7 +31,7 @@
     translate: var(--drift-x, 0) var(--drift-y, 0);
     transition: translate 450ms ease-out;
   }
-  .showcase-copy {
+  .showcase-copy > p {
     animation: salgu-intro 400ms ease-out;
   }
 }

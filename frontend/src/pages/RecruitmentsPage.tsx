@@ -1,15 +1,20 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Link } from "react-router";
-import { myRecruitmentsQuery, openRecruitmentsQuery } from "../api/queries";
+import { Link, useSearchParams } from "react-router";
+import {
+  appliedRecruitmentsQuery,
+  myRecruitmentsQuery,
+  openRecruitmentsQuery,
+} from "../api/queries";
 import type { Recruitment } from "../api/recruitments";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
-import { RecruitmentBadge } from "../ui/Badges";
+import { ChoiceChips } from "../products/ChoiceChips";
+import { AppliedBadge, RecruitmentBadge } from "../ui/Badges";
 import { koreanDay, koreanTime, won } from "../ui/format";
 import { MoreButton } from "../ui/MoreButton";
 import { FOCUS, LinkButton, Notice, PageTitle } from "../ui/parts";
 
-/** 기업은 자기가 올린 모집 글을, 쇼호스트는 모집 중인 글을 보는 화면. */
+/** 기업은 자기가 올린 모집 글을, 쇼호스트는 모집 중인 글과 지원한 글을 보는 화면. */
 export function RecruitmentsPage() {
   const member = useMember();
   return (
@@ -35,7 +40,7 @@ export function RecruitmentsPage() {
       ) : member.role === "COMPANY" ? (
         <Mine />
       ) : member.role === "SHOWHOST" ? (
-        <Open />
+        <ForShowhost />
       ) : (
         <Notice>쇼호스트와 기업만 볼 수 있는 화면이에요.</Notice>
       )}
@@ -53,6 +58,47 @@ function Mine() {
     return (
       <Notice>
         올린 모집 글이 없어요. 맡길 쇼호스트가 없으면 조건을 적어 올려 보세요.
+      </Notice>
+    );
+  }
+  return <List recruitments={data} />;
+}
+
+/** 고른 목록을 주소에 담아, 글을 보고 뒤로 와도 그대로 있다. */
+function ForShowhost() {
+  const [params] = useSearchParams();
+  const isApplied = params.get("view") === "applied";
+  return (
+    <>
+      <div className="mb-4">
+        <ChoiceChips
+          inPlace
+          label="볼 모집 글"
+          choices={[
+            { name: "모집 중", to: "/recruitments", isCurrent: !isApplied },
+            {
+              name: "지원한 글",
+              to: "/recruitments?view=applied",
+              isCurrent: isApplied,
+            },
+          ]}
+        />
+      </div>
+      {isApplied ? <Applied /> : <Open />}
+    </>
+  );
+}
+
+function Applied() {
+  const { data, error, refetch } = useQuery(appliedRecruitmentsQuery);
+  if (!data && error) {
+    return <Notice onRetry={refetch}>{error.message}</Notice>;
+  }
+  if (!data) return <Notice>불러오는 중</Notice>;
+  if (data.length === 0) {
+    return (
+      <Notice>
+        아직 지원한 글이 없어요. 모집 중인 글을 보고 지원해 보세요.
       </Notice>
     );
   }
@@ -91,8 +137,16 @@ function List({ recruitments }: { recruitments: Recruitment[] }) {
 }
 
 function Row({ recruitment }: { recruitment: Recruitment }) {
-  const { id, companyNickname, broadcastOn, pay, applyUntil, open, products } =
-    recruitment;
+  const {
+    id,
+    companyNickname,
+    broadcastOn,
+    pay,
+    applyUntil,
+    open,
+    application,
+    products,
+  } = recruitment;
   const [first, ...others] = products;
   return (
     <Link
@@ -107,6 +161,7 @@ function Row({ recruitment }: { recruitment: Recruitment }) {
       <span className="min-w-0 flex-1 break-keep wrap-anywhere">
         <span className="flex flex-wrap items-center gap-2 text-caption-13 text-gray-500">
           <RecruitmentBadge open={open} />
+          {application && <AppliedBadge />}
           {companyNickname}
         </span>
         <b className="mt-1 block text-title-16">
