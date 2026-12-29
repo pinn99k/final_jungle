@@ -206,7 +206,7 @@ export function OrderSheet({
         <p
           id="order-guide"
           aria-live="polite"
-          className={`min-h-13 shrink-0 border-t border-gray-200 px-4 pt-3 text-body-14 font-medium break-keep md:px-6 ${["unknown", "priceChanged", "soldOut", "optionSoldOut", "memberChanged", "closed", "unavailable"].includes(step) ? "text-danger" : "text-brand-600"}`}
+          className={`min-h-13 shrink-0 border-t border-gray-200 px-4 pt-3 text-body-14 font-medium break-keep md:px-6 ${["unknown", "priceChanged", "soldOut", "optionSoldOut", "memberChanged", "closed", "unavailable"].includes(step) ? "text-danger" : step === "done" ? "text-success" : "text-gray-500"}`}
         >
           {step === "choose"
             ? `${unpicked(product.options, picked)} 고르면 주문할 수 있어요.`
