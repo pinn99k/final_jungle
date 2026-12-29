@@ -128,7 +128,8 @@ public class SecurityConfig {
                                 "/api/products/kinds",
                                 "/api/products/{id}",
                                 "/api/products/images/{id}",
-                                "/api/search")
+                                "/api/search",
+                                "/api/host-voices/{file}")
                         .permitAll()
                         // 찾은 결과에서 무엇을 골랐는지 남긴다. 로그인하지 않고 찾은 사람도 보낸다.
                         .requestMatchers(HttpMethod.POST, "/api/search/{id}/choice")

@@ -1,0 +1,122 @@
+package com.tcomuse.broadcast;
+
+import com.tcomuse.broadcast.AiScript.Story;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/** 손님의 글에 답할 이야기를 대본에서 찾는다. AI를 부르지 않고 낱말만 견주는 임시 방법이다(#316). 대본에 없는 것을 지어내지 않지만, 돌려 말한 질문은 놓친다. */
+final class AiAnswerFinder {
+
+    /** 손님이 쓰는 말과, 대본의 제목·때·근거에 적히는 말. */
+    private static final Map<Pattern, List<String>> ASKING = new LinkedHashMap<>();
+
+    static {
+        ask("얼마|가격|비싸|비싼|값이|할인", "가격");
+        ask("사이즈|치수|라지|스몰|몸무게|키가|키는|몇 ?호|\\d{3} ?(cm|센치)", "사이즈", "치수", "크기");
+        ask("배송|언제 ?와|언제 ?오|도착|며칠|발송|언제 ?보내", "배송", "보내");
+        ask("교환|반품|환불", "교환", "반품");
+        ask("세탁|빨래|빨아|빨 수|드라이|건조기|씻", "세탁", "빨래", "씻");
+        ask("방수|비 ?오|비 ?와|비 ?맞|비에|젖|눈 ?오|눈 ?와|눈 ?맞", "방수");
+        ask("무게|무거|무겁|가벼|가볍|몇 ?그램|몇 ?키로", "무게", "무겁");
+        ask("따뜻|따듯|추위|추워|추운|춥|영하|한겨울|두께|두꺼|두껍|보온", "추위", "두께", "따뜻");
+        ask("지하철|실내|더워|더운|덥|더울", "지하철", "덥");
+        ask("깃털|털 ?빠", "깃털");
+        ask("색깔|색상|무슨 ?색|컬러", "색");
+        ask("소재|재질|충전재|거위|오리", "충전재", "소재");
+        ask("(?i)\\bai|에이아이|로봇|기계|사람이", "AI");
+        ask("추천|뭐 ?사|골라|어떤 ?게|뭐가 ?나", "고르기", "고민", "견줄");
+    }
+
+    private static void ask(String said, String... written) {
+        ASKING.put(Pattern.compile(said), List.of(written));
+    }
+
+    private static final Pattern QUESTION =
+            Pattern.compile("[?？]|나요|까요|가요|은지|는지|인지|얼마|어때|언제|어떻게|몇|무슨|어떤|뭐|되나|알려|궁금|추천");
+
+    /** 어느 글에나 있어 무엇을 묻는지 알려 주지 않는 말. */
+    private static final Set<String> COMMON =
+            Set.of(
+                    "있어", "있나", "있는", "이거", "그거", "저거", "이건", "그건", "오늘", "지금", "정말", "진짜", "혹시",
+                    "그럼", "저는", "제가", "나는", "어떻", "어떤", "무슨", "뭐가", "얼마", "언제", "하나", "좋은", "좋아",
+                    "좋을", "입어", "입으", "입을", "입고", "물을", "손님", "방송", "채팅", "많이", "너무", "같이", "그냥",
+                    "이요", "해요", "돼요", "되나", "되는", "할까", "하나요", "이런", "저런", "그런");
+
+    /** 붙은 말을 떼어 이름만 남긴다. "주머니도", "지퍼인가요". */
+    private static final Pattern ENDING =
+            Pattern.compile("(은|는|이|가|을|를|도|로|에|랑|이랑|인가요|있나요|있어요|있음|예요|이에요|인지|이요|요|되나요|돼요)$");
+
+    record Found(Story story, List<String> words) {}
+
+    private AiAnswerFinder() {}
+
+    static boolean isQuestion(String text) {
+        return QUESTION.matcher(text).find()
+                || ASKING.keySet().stream().anyMatch(said -> said.matcher(text).find());
+    }
+
+    /**
+     * @param mentioned 글에서 이름을 말한 상품. 없으면 {@code null}이다
+     * @param current 지금 소개하는 상품
+     */
+    static Optional<Found> find(String text, List<Story> stories, Long mentioned, Long current) {
+        List<String> asked = new ArrayList<>();
+        ASKING.forEach((said, written) -> {
+            if (said.matcher(text).find()) {
+                asked.addAll(written);
+            }
+        });
+        List<String> words = asked.isEmpty() ? nouns(text) : asked;
+        return stories.stream()
+                .filter(story ->
+                        mentioned == null
+                                || story.productId() == null
+                                || mentioned.equals(story.productId()))
+                .filter(story -> score(story, words) >= 2)
+                .max(
+                        Comparator.comparingDouble(story ->
+                                score(story, words)
+                                        + (current != null && current.equals(story.productId())
+                                                ? 2
+                                                : 0)))
+                .map(story -> new Found(story, words));
+    }
+
+    private static double score(Story story, List<String> words) {
+        double score = 0;
+        for (String word : words) {
+            if (story.topic().contains(word)) {
+                score += 3;
+            }
+            if (String.join(" ", story.when()).contains(word)) {
+                score += 2;
+            }
+            if (story.facts().stream().anyMatch(fact -> fact.contains(word))) {
+                score += 1;
+            }
+            if (word.length() > 1 && String.join(" ", story.examples()).contains(word)) {
+                score += 1;
+            }
+        }
+        return score;
+    }
+
+    private static List<String> nouns(String text) {
+        List<String> nouns = new ArrayList<>();
+        for (String word : text.split("[^가-힣A-Za-z0-9]+")) {
+            String noun = ENDING.matcher(word).replaceFirst("");
+            if (noun.length() >= 2
+                    && !COMMON.contains(noun)
+                    && !COMMON.contains(noun.substring(0, 2))) {
+                nouns.add(noun);
+            }
+        }
+        return nouns;
+    }
+}

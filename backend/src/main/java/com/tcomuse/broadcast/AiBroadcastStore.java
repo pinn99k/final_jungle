@@ -29,6 +29,9 @@ class AiBroadcastStore {
     /** 켤 때가 된 방송. */
     record Due(long broadcastId, long companyId) {}
 
+    /** 지금 켜져 있는 AI 방송. */
+    record OnAir(long broadcastId, long companyId, Instant startedAt) {}
+
     private final JdbcClient jdbc;
     private final ObjectMapper json;
 
@@ -200,6 +203,48 @@ class AiBroadcastStore {
                 .param("now", Timestamp.from(now))
                 .query(Due.class)
                 .list();
+    }
+
+    List<OnAir> findOnAir() {
+        return jdbc.sql(
+                        """
+                        SELECT a.broadcast_id, a.company_id, b.started_at
+                        FROM ai_broadcasts a JOIN broadcasts b ON b.id = a.broadcast_id
+                        WHERE b.status = 'LIVE' ORDER BY a.broadcast_id
+                        """)
+                .query(OnAir.class)
+                .list();
+    }
+
+    boolean isAi(long broadcastId) {
+        return jdbc.sql(
+                        "SELECT EXISTS (SELECT 1 FROM ai_broadcasts WHERE broadcast_id = :broadcast)")
+                .param("broadcast", broadcastId)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /** {@code after}번 뒤에 올라온 글. 먼저 온 것이 앞에 온다. */
+    List<AiHost.Chat> findChats(long broadcastId, long after) {
+        return jdbc.sql(
+                        """
+                        SELECT c.id, m.nickname, c.body
+                        FROM chat_messages c JOIN members m ON m.id = c.member_id
+                        WHERE c.broadcast_id = :broadcast AND c.id > :after
+                        ORDER BY c.id
+                        """)
+                .param("broadcast", broadcastId)
+                .param("after", after)
+                .query(AiHost.Chat.class)
+                .list();
+    }
+
+    long findLastChatId(long broadcastId) {
+        return jdbc.sql(
+                        "SELECT COALESCE(max(id), 0) FROM chat_messages WHERE broadcast_id = :broadcast")
+                .param("broadcast", broadcastId)
+                .query(Long.class)
+                .single();
     }
 
     private AiBroadcast read(ResultSet row, int number) throws SQLException {

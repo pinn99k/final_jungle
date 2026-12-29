@@ -10,6 +10,7 @@ import { ProductSheet } from "../broadcast/ProductSheet";
 import { ProductArea } from "../broadcast/ProductArea";
 import { Tabs } from "../broadcast/Tabs";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
+import { useHostLine } from "../broadcast/useHostLine";
 import { useNotice } from "../broadcast/useNotice";
 import { VideoArea } from "../broadcast/VideoArea";
 import { useLive, useNews } from "../live/useLive";
@@ -91,6 +92,7 @@ export function BroadcastPage({ id }: { id: number }) {
   const [ended, setEnded] = useState<Pick<Broadcast, "endReason">>();
   useNews(live, "BROADCAST_ENDED", setEnded);
   const { current, introduced } = useCurrentProduct(loaded, live);
+  const hostLine = useHostLine(loaded, live);
   const notice = useNotice(loaded, live);
   // 방송에서 다른 상품을 소개해도 손님이 열어 둔 상품은 바꾸지 않는다.
   const [inspectedId, inspect] = useState<number>();
@@ -136,7 +138,8 @@ export function BroadcastPage({ id }: { id: number }) {
       : undefined;
   // 보는 중에 끝나면 고르던 사람이 마저 산다(R-504). 언제까지 받을지는 서버가 정한다.
   const canBuy = isLive || ended !== undefined;
-  const cover = isLive && !broadcast.playbackUrl && !scene;
+  const cover =
+    isLive && !broadcast.playbackUrl && !broadcast.aiHosted && !scene;
   const presenter = host !== broadcast.companyNickname ? host : undefined;
   const showOthers =
     cover && broadcast.products.length > (activeProduct ? 1 : 0);
@@ -153,6 +156,7 @@ export function BroadcastPage({ id }: { id: number }) {
         <div className="overflow-hidden bg-brand-50 lg:rounded-xl">
           <VideoArea
             broadcast={broadcast}
+            hostLine={hostLine}
             presenter={showOthers ? presenter : undefined}
             reconnecting={
               live.connection === "lost" && broadcast.status !== "ENDED"
