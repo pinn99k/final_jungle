@@ -6,6 +6,7 @@ import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
 import { StatusBadge } from "../ui/Badges";
 import { koreanTime } from "../ui/format";
+import { StarFilledIcon } from "../ui/icons";
 import { FOCUS, LinkButton, Notice, PageTitle } from "../ui/parts";
 
 /** 쇼호스트와 기업이 자기 방송을 고르는 화면. */
@@ -85,7 +86,7 @@ function MyBroadcasts() {
 }
 
 function Row({
-  broadcast: { id, title, status, startedAt },
+  broadcast: { id, title, status, startedAt, stars },
   hosting,
 }: {
   broadcast: MyBroadcast;
@@ -112,6 +113,12 @@ function Row({
           {startedAt && (
             <span className="text-caption-13 text-gray-500 tabular-nums">
               {koreanTime(startedAt)}
+            </span>
+          )}
+          {stars !== null && (
+            <span className="flex items-center gap-1 text-caption-13 font-bold tabular-nums">
+              <StarFilledIcon className="size-4 text-brand-600" />
+              평가 {stars}점
             </span>
           )}
         </span>

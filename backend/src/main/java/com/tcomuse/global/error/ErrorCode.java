@@ -16,6 +16,7 @@ public enum ErrorCode {
     NOT_INTRODUCED(HttpStatus.CONFLICT, "아직 소개하지 않은 상품입니다."),
     SCENE_NOT_READY(HttpStatus.CONFLICT, "잠시 뒤에 볼 수 있습니다."),
     IDEMPOTENCY_KEY_REUSED(HttpStatus.CONFLICT, "이미 다른 요청에 쓴 번호입니다."),
+    ALREADY_REVIEWED(HttpStatus.CONFLICT, "이미 평가를 남긴 방송입니다."),
     RECRUITMENT_CLOSED(HttpStatus.CONFLICT, "모집이 마감된 글입니다."),
     ALREADY_APPLIED(HttpStatus.CONFLICT, "이미 지원한 글입니다."),
     PROFANITY(HttpStatus.BAD_REQUEST, "부적절한 단어가 있어 올릴 수 없습니다."),
