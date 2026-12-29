@@ -8,14 +8,15 @@ import {
 import type { ApiError } from "../api/client";
 import { broadcastQuery } from "../api/queries";
 import { laterNotice } from "../broadcast/useNotice";
+import { NoticeIcon } from "../ui/icons";
 import { Button } from "../ui/parts";
 
 const MAX_LENGTH = 100;
 
 const PLACEHOLDER: Record<BroadcastStatus, string> = {
-  SCHEDULED: "방송을 켜면 공지를 올릴 수 있어요",
-  LIVE: "모두에게 보일 공지",
-  ENDED: "방송이 끝났어요",
+  SCHEDULED: "방송 중에 작성 가능",
+  LIVE: "시청자에게 공지",
+  ENDED: "공지 작성 종료",
 };
 
 type Props = {
@@ -62,9 +63,10 @@ export function NoticeForm({ id, status, notice }: Props) {
     <form
       onSubmit={onSubmit}
       aria-label="공지"
-      className="grid gap-1 border-b border-gray-200 px-4 py-2 wide:grid-cols-[2fr_1fr] wide:items-center wide:gap-3"
+      className="grid gap-1 border-b border-gray-200 px-4 pb-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-center lg:gap-4 lg:pb-3"
     >
-      <div className="flex min-w-0 gap-2">
+      <div className="relative flex min-w-0 items-center gap-2">
+        <NoticeIcon className="pointer-events-none absolute left-3 size-5 text-gray-500" />
         <input
           aria-label="공지 쓰기"
           placeholder={PLACEHOLDER[status]}
@@ -74,24 +76,41 @@ export function NoticeForm({ id, status, notice }: Props) {
           disabled={!live}
           readOnly={busy}
           onChange={(event) => setBody(event.target.value)}
-          className="min-h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-base placeholder:text-gray-500"
+          className="min-h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white pr-3 pl-10 text-base placeholder:text-gray-500 focus:border-brand-600 focus:outline-2 focus:-outline-offset-2 focus:outline-brand-600 disabled:bg-gray-50"
         />
-        <Button type="submit" tone="plain" disabled={!ready}>
-          공지 올리기
+        <Button
+          type="submit"
+          tone="plain"
+          disabled={!ready}
+          className="w-24 shrink-0 px-2! lg:w-28"
+        >
+          {busy ? "올리는 중" : "공지 올리기"}
         </Button>
       </div>
       {error ? (
-        <p role="alert" className="min-w-0 truncate text-body-14 text-danger">
+        <p
+          role="alert"
+          title={error}
+          className="min-w-0 truncate text-body-14 text-danger"
+        >
           {error}
         </p>
       ) : (
         <p
           role="status"
           className="min-w-0 truncate text-body-14 text-gray-500"
+          title={live && notice ? notice.body : undefined}
         >
-          {live && notice
-            ? `지금 공지: ${notice.body}`
-            : "지금 붙어 있는 공지가 없어요"}
+          {live && notice ? (
+            <>
+              <b className="mr-2 text-fruit-ink">지금 공지</b>
+              {notice.body}
+            </>
+          ) : status === "ENDED" ? (
+            "방송이 끝나면 공지도 내려가요."
+          ) : (
+            "공지는 채팅 맨 위에 표시돼요."
+          )}
         </p>
       )}
     </form>

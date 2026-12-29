@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { won } from "../ui/format";
+import { comma, won } from "../ui/format";
 import { NextIcon, PlayIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 import { demoChannels, previewVideo } from "./demoChannels";
@@ -96,11 +96,13 @@ export function DemoLineup({
           id="demo-lineup"
           className="flex items-center gap-2 text-heading-20 font-extrabold md:text-heading-24"
         >
-          <span className="text-signal">
+          <span className="flex text-brand-600">
             <OnAirBars moving={!paused} />
           </span>
           {featured ? "살구 라이브" : "모의 방송"}{" "}
-          <span className="text-signal">{demoChannels.length}</span>
+          <span className="text-brand-600 tabular-nums">
+            {comma(demoChannels.length)}
+          </span>
         </h2>
         <span className="hidden text-body-14 font-medium text-gray-500 sm:inline">
           녹화 영상으로 진행해요
@@ -109,7 +111,8 @@ export function DemoLineup({
           <button
             type="button"
             onClick={() => setPaused(!paused)}
-            className={`ml-auto flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-caption-13 font-bold text-gray-500 hover:text-brand-600 ${FOCUS}`}
+            aria-controls="demo-list"
+            className={`ml-auto flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-caption-13 font-bold text-brand-600 hover:bg-brand-50 motion-safe:transition-colors md:px-3 md:text-body-14 ${FOCUS}`}
           >
             {paused ? (
               <PlayIcon className="size-4" />
@@ -126,13 +129,15 @@ export function DemoLineup({
             type="button"
             aria-label="다음 모의 방송 미리보기"
             onClick={nextPreview}
-            className={`absolute right-1 top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-white/95 text-gray-900 shadow-sm sm:hidden ${FOCUS}`}
+            aria-controls="demo-list"
+            className={`absolute right-1 top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-white/95 text-brand-600 shadow-sm sm:hidden ${FOCUS}`}
           >
             <NextIcon className="size-5" />
           </button>
         )}
         <ul
           ref={row}
+          id="demo-list"
           className={`demo-list grid grid-cols-3 gap-2 sm:gap-3 lg:gap-4 ${featured ? LIVE_HEIGHT : "demo-row-height"}`}
         >
           {demoChannels.map((channel) => {
@@ -171,19 +176,21 @@ export function DemoLineup({
                         className="pointer-events-none absolute inset-0 size-full object-cover"
                       />
                     )}
-                    <span className="demo-mark absolute bottom-2 left-2 grid size-6 place-items-center rounded-full bg-white/95 photo-label shadow-sm">
-                      <PlayIcon className="size-3.5" />
-                    </span>
+                    {!featured && (
+                      <span className="absolute bottom-2 left-2 grid size-6 place-items-center rounded-full bg-white/95 text-brand-600">
+                        <PlayIcon className="size-4" />
+                      </span>
+                    )}
                   </span>
                   {featured ? (
                     <>
-                      <span className="absolute top-3 left-3 flex items-center gap-1 rounded-md bg-signal px-2 py-1 text-caption-12 font-extrabold text-white md:top-4 md:left-4">
+                      <span className="absolute top-3 left-3 flex items-center gap-1.5 rounded-md bg-brand-600 px-2 text-caption-12 leading-6 font-bold text-white md:top-4 md:left-4">
                         <OnAirBars moving={!paused} />
                         모의 방송
                       </span>
-                      <span className="demo-caption absolute inset-x-0 bottom-0 flex items-end gap-1 p-4 text-white lg:p-5">
+                      <span className="demo-caption absolute inset-x-0 bottom-0 flex items-center gap-1 p-4 lg:p-5">
                         <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate text-caption-13 font-bold lg:text-body-14">
+                          <span className="truncate text-caption-13 font-bold photo-label lg:text-body-14">
                             {headline}
                           </span>
                           <b className="mt-1 truncate text-heading-20 font-extrabold sm:max-md:text-title-16 lg:text-heading-24">
@@ -193,22 +200,20 @@ export function DemoLineup({
                             {won(product.price)}
                           </b>
                         </span>
-                        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white text-action motion-safe:transition-transform motion-safe:group-hover:scale-110 sm:max-md:hidden">
+                        <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white text-brand-600 group-hover:bg-brand-600 group-hover:text-white group-focus-visible:bg-brand-600 group-focus-visible:text-white motion-safe:transition-colors sm:max-lg:hidden">
                           <PlayIcon className="size-6" />
                         </span>
                       </span>
                     </>
                   ) : (
-                    <span className="relative flex min-w-0 flex-1 flex-col justify-center px-2 py-2.5 sm:px-3 lg:px-5 lg:py-4">
-                      <span className="hidden truncate text-caption-13 font-bold photo-label sm:block lg:text-body-14">
+                    <span className="relative flex min-w-0 flex-col justify-center px-2 py-3 sm:flex-1 sm:px-3 lg:px-5 lg:py-4">
+                      <span className="hidden text-caption-13 font-bold photo-label min-[860px]:block lg:text-body-14">
                         {headline}
                       </span>
                       <b className="flex items-center justify-between text-body-15 font-extrabold group-hover:underline underline-offset-4 sm:mt-1 sm:text-title-16 lg:text-heading-20">
-                        <span>
-                          <span className="max-lg:hidden">아침연한 </span>
-                          {name}
-                        </span>
-                        <NextIcon className="size-3.5 photo-label max-[350px]:hidden sm:max-lg:hidden lg:size-4" />
+                        <span className="lg:hidden">{name}</span>
+                        <span className="max-lg:hidden">{product.name}</span>
+                        <NextIcon className="size-4 photo-label max-[350px]:hidden motion-safe:transition-transform motion-safe:group-hover:translate-x-1" />
                       </b>
                       <span className="mt-0.5 text-caption-13 font-bold tabular-nums sm:text-body-14 lg:mt-2 lg:text-title-16">
                         {won(product.price)}

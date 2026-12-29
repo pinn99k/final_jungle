@@ -12,10 +12,17 @@ type Props = {
   /** 담은 상품의 번호. 앞에 있는 것부터 소개한다. */
   picked: number[];
   onChange: (picked: number[]) => void;
+  /** 순서를 AI가 정하면 순서를 보이거나 바꾸지 않는다. */
+  unordered?: boolean;
 };
 
 /** 방송에서 소개할 상품을 담고 순서를 정하는 칸. */
-export function ProductPicker({ products, picked, onChange }: Props) {
+export function ProductPicker({
+  products,
+  picked,
+  onChange,
+  unordered,
+}: Props) {
   const chosen = picked.flatMap(
     (id) => products.find((product) => product.id === id) ?? [],
   );
@@ -68,31 +75,42 @@ export function ProductPicker({ products, picked, onChange }: Props) {
   }
   return (
     <div ref={area}>
-      <ol className={LIST}>
+      <ol
+        aria-label={unordered ? "담은 상품" : "소개할 상품 순서"}
+        className={`${LIST} bg-brand-50/50`}
+      >
         {chosen.map((product, index) => (
-          <Row key={product.id} product={product} order={index + 1}>
-            <Button
-              tone="plain"
-              disabled={index === 0}
-              aria-label={`${product.name} 위로`}
-              data-focus={`up-${product.id}`}
-              onClick={() =>
-                swap(index - 1, `up-${product.id}`, `down-${product.id}`)
-              }
-            >
-              위로
-            </Button>
-            <Button
-              tone="plain"
-              disabled={index === chosen.length - 1}
-              aria-label={`${product.name} 아래로`}
-              data-focus={`down-${product.id}`}
-              onClick={() =>
-                swap(index, `down-${product.id}`, `up-${product.id}`)
-              }
-            >
-              아래로
-            </Button>
+          <Row
+            key={product.id}
+            product={product}
+            order={unordered ? undefined : index + 1}
+          >
+            {!unordered && (
+              <>
+                <Button
+                  tone="plain"
+                  disabled={index === 0}
+                  aria-label={`${product.name} 위로`}
+                  data-focus={`up-${product.id}`}
+                  onClick={() =>
+                    swap(index - 1, `up-${product.id}`, `down-${product.id}`)
+                  }
+                >
+                  위로
+                </Button>
+                <Button
+                  tone="plain"
+                  disabled={index === chosen.length - 1}
+                  aria-label={`${product.name} 아래로`}
+                  data-focus={`down-${product.id}`}
+                  onClick={() =>
+                    swap(index, `down-${product.id}`, `up-${product.id}`)
+                  }
+                >
+                  아래로
+                </Button>
+              </>
+            )}
             <Button
               tone="plain"
               aria-label={`${product.name} 빼기`}
@@ -112,10 +130,12 @@ export function ProductPicker({ products, picked, onChange }: Props) {
       </ol>
       {rest.length > 0 && (
         <>
-          <p className="mt-6 mb-2 text-caption-13 text-gray-500">
+          <p
+            className={`mb-2 text-caption-13 font-bold text-gray-500 ${chosen.length ? "mt-6" : ""}`}
+          >
             담을 수 있는 상품
           </p>
-          <ul className={LIST}>
+          <ul aria-label="담을 수 있는 상품" className={LIST}>
             {rest.map((product, index) => (
               <Row key={product.id} product={product}>
                 <Button
@@ -152,14 +172,18 @@ function Row({
 }) {
   return (
     <li className="flex flex-wrap items-center gap-3 p-3">
-      <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
+      <div
+        className={`flex min-w-0 flex-1 items-center gap-3 ${order ? "basis-48" : ""}`}
+      >
         {order && (
-          <b className="w-6 text-center text-body-15 tabular-nums">{order}</b>
+          <b className="w-6 shrink-0 text-center text-title-16 font-extrabold text-brand-600 tabular-nums">
+            {order}
+          </b>
         )}
         <img
           src={product.imageUrl}
           alt=""
-          className="size-14 rounded-lg bg-gray-100 object-cover"
+          className="size-14 shrink-0 rounded-lg bg-gray-100 object-cover"
         />
         <span className="min-w-0 flex-1 break-keep wrap-anywhere">
           <b className="line-clamp-2 text-body-15">{product.name}</b>
@@ -168,7 +192,9 @@ function Row({
           </span>
         </span>
       </div>
-      <div className="ml-auto flex gap-2">{children}</div>
+      <div className="ml-auto flex shrink-0 gap-2 max-sm:[&>button]:px-3!">
+        {children}
+      </div>
     </li>
   );
 }

@@ -39,7 +39,7 @@ function MenuLink({
       to={to}
       state={state}
       className={({ isActive }) =>
-        `inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-2 text-body-15 max-[360px]:px-1 max-[360px]:text-body-14 hover:bg-gray-100 sm:px-3 ${FOCUS} ${isActive ? "font-extrabold underline underline-offset-4" : "font-semibold"} ${className}`
+        `inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-body-15 max-[360px]:px-1 max-[360px]:text-body-14 hover:bg-gray-100 ${FOCUS} ${isActive ? "font-extrabold underline underline-offset-4" : "font-semibold"} ${className}`
       }
     >
       {Icon && <Icon />}

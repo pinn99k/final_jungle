@@ -1,13 +1,83 @@
-/* 채팅을 옆에 둔 좁은 노트북에서도 제목은 화면이 아닌 표지 크기에 맞춘다. */
+/* 위아래 메뉴와 구매 줄을 뺀 높이 안에서 영상과 표지가 같은 자리를 쓴다. 세운 휴대폰은 채팅 칸도 남긴다. */
+.broadcast-viewer {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(14rem, 1fr);
+  --viewer-height: max(9rem, 100dvh - 28rem - env(safe-area-inset-bottom));
+}
+.viewer-panel {
+  container: rail / size;
+  border-top-width: 1px;
+}
+/* 공지가 있어도 채팅을 한 줄 이상 읽게 한다. 공간이 부족할 때는 준비 중인 자리부터 줄인다. */
+@container rail (height < 15rem) {
+  .viewer-log {
+    padding-block: 0.25rem;
+  }
+}
+@container rail (height < 13.25rem) {
+  .viewer-notice + .viewer-ai {
+    display: none;
+  }
+}
+/* 자판이 올라와도 구매 줄과 입력 칸이 함께 보이게 한다. 제목과 좋아요까지 안 들어가면 영상 쪽을 내려 본다. */
+@media (width < 33rem) and (height < 35rem) {
+  .broadcast-viewer {
+    grid-template-rows: auto minmax(12rem, 1fr);
+    --viewer-height: max(7.25rem, 100dvh - 26rem);
+  }
+}
+@media (width < 33rem) and (height < 31.5rem) {
+  .broadcast-viewer {
+    grid-template-rows: calc(var(--viewer-height) + 5rem) minmax(12rem, 1fr);
+  }
+}
+@media (width < 33rem) and (height < 28rem) {
+  .broadcast-viewer {
+    --viewer-height: clamp(6rem, 100dvh - 19rem, 7.25rem);
+    grid-template-rows: calc(var(--viewer-height) + 5rem) minmax(9.5rem, 1fr);
+  }
+  .viewer-ai {
+    display: none;
+  }
+  .viewer-notice,
+  .viewer-input {
+    min-height: 0;
+    padding-block: 0.25rem;
+  }
+}
+/* 가로로 눕힌 화면은 상품 줄과 탭이 있어 진행 화면보다 일찍 두 칸으로 나눈다. */
+@media (width >= 64rem) or ((width >= 33rem) and (height < 36rem)) {
+  .broadcast-viewer {
+    grid-template-columns: minmax(0, 1fr) var(--rail);
+    grid-template-rows: minmax(0, 1fr);
+    --viewer-height: max(7.25rem, 100dvh - 12.75rem);
+  }
+  .viewer-panel {
+    border-left-width: 1px;
+  }
+}
+@media (width >= 64rem) {
+  .broadcast-viewer {
+    --viewer-height: max(9rem, 100dvh - 16.75rem);
+  }
+}
+/* 작은 영상에서 '지난 장면' 표시와 '지금 방송으로'가 재생 안내를 가리지 않게 한다. */
+@container (height < 10rem) {
+  .viewer-replay-message {
+    padding-top: 2rem;
+    padding-right: 8.5rem;
+  }
+}
+@container (height < 8rem) and (width < 21rem) {
+  .viewer-replay-message p {
+    padding-inline: 0.25rem;
+    font-size: var(--text-caption-13);
+  }
+}
 .show-cover {
   container-type: size;
   aspect-ratio: 16 / 9;
-  max-height: max(11rem, calc(100dvh - 10rem));
-}
-@media (width >= 64rem) {
-  .show-cover {
-    max-height: max(12rem, calc(100dvh - 16.5rem));
-  }
+  max-height: var(--viewer-height);
 }
 .cover-photo {
   width: min(56.25cqw, 100cqh);
@@ -71,6 +141,25 @@
     bottom: -1%;
   }
 }
+@container (height < 12rem) {
+  .cover-title {
+    -webkit-line-clamp: 2;
+  }
+  .cover-presenter {
+    width: min(18cqw, 35cqh);
+    bottom: -2%;
+  }
+}
+@container (height < 10.5rem) {
+  .cover-title {
+    font-size: var(--text-title-16);
+  }
+}
+@container (height < 8.5rem) {
+  .cover-title {
+    -webkit-line-clamp: 1;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .cover-presenter {
     animation: salgu-host 0.55s cubic-bezier(0.2, 0.9, 0.25, 1);
@@ -107,7 +196,7 @@
 }
 
 /* 브랜드 전파 위의 색은 상품 한 장에서 결정된다. */
-.show-cover {
+.show-cover[data-palette] {
   background-color: var(--tint);
   background-image:
     radial-gradient(

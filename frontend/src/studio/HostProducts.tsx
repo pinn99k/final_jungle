@@ -1,4 +1,4 @@
-import { elapsed } from "../ui/format";
+import { elapsed, won } from "../ui/format";
 import { Button, FOCUS, Notice } from "../ui/parts";
 import type { Introduce } from "./useIntroduce";
 
@@ -24,12 +24,15 @@ export function HostProducts({ products: state, live, monitoring }: Props) {
       aria-labelledby="host-products"
       // 누를 버튼이 없는 방송 전과 끝난 뒤에도 키보드로 목록을 넘겨 볼 수 있게 한다.
       tabIndex={0}
-      className={`px-4 py-2 ${FOCUS}`}
+      className={`px-4 py-2 focus-visible:-outline-offset-2! ${FOCUS}`}
     >
-      <h2 id="host-products" className="mb-2 text-title-16 font-bold">
+      <h2
+        id="host-products"
+        className="mb-1 text-title-16 font-extrabold lg:mb-2"
+      >
         소개할 상품
       </h2>
-      <ol className="grid gap-2">
+      <ol className="divide-y divide-gray-200">
         {products.map((product, index) => {
           const shown = product.id === current?.productId ? current : null;
           const isCurrent = shown?.endedMs === null;
@@ -37,48 +40,49 @@ export function HostProducts({ products: state, live, monitoring }: Props) {
             <li
               key={product.id}
               aria-current={isCurrent || undefined}
-              className={`flex items-center gap-2 rounded-xl border bg-white p-2 ${isCurrent ? "border-brand-600" : "border-gray-200"}`}
+              className={`flex min-h-15 items-center gap-2 py-2 max-lg:-mx-2 max-lg:px-2 lg:gap-4 lg:px-3 ${isCurrent ? "rounded-lg bg-brand-50" : ""}`}
             >
-              <b className="w-6 text-center tabular-nums">{index + 1}</b>
+              <b
+                className={`w-4 shrink-0 text-center text-body-14 tabular-nums lg:w-6 ${isCurrent ? "text-brand-600" : "text-gray-500"}`}
+              >
+                {index + 1}
+              </b>
               <img
                 src={product.imageUrl}
                 alt=""
-                className="size-12 rounded-lg bg-gray-100 object-cover"
+                className="size-11 shrink-0 rounded-lg bg-gray-100 object-cover lg:size-12"
               />
-              <span className="min-w-0 flex-1 text-body-15 wrap-anywhere">
-                {product.name}
-                {isCurrent && (
-                  <b className="block text-body-14 text-brand-600">
-                    {live ? "소개 중" : "마지막에 소개"} ·{" "}
-                    {elapsed(shown.offsetMs)}부터
-                  </b>
-                )}
-                {shown && shown.endedMs !== null && (
-                  <span className="block text-body-14 text-gray-500">
-                    설명 끝 · {elapsed(shown.offsetMs)}부터{" "}
-                    {elapsed(shown.endedMs)}까지
+              <span className="min-w-0 flex-1 text-body-15 break-keep wrap-anywhere">
+                <b>{product.name}</b>
+                <span className="flex flex-wrap gap-x-3 text-caption-13 text-gray-500 tabular-nums">
+                  <span className={shown ? "max-lg:hidden" : ""}>
+                    {won(product.price)}
                   </span>
-                )}
+                  {isCurrent && (
+                    <b className="text-brand-600">
+                      {live ? "소개 중" : "마지막에 소개"} ·{" "}
+                      {elapsed(shown.offsetMs)}부터
+                    </b>
+                  )}
+                  {shown && shown.endedMs !== null && (
+                    <span>
+                      설명 끝 · {elapsed(shown.offsetMs)}부터{" "}
+                      {elapsed(shown.endedMs)}까지
+                    </span>
+                  )}
+                </span>
               </span>
-              {live && !monitoring && isCurrent && (
+              {live && !monitoring && (
                 <Button
                   tone="plain"
-                  className="shrink-0"
+                  className="w-24 shrink-0 px-2! lg:w-28"
+                  aria-label={
+                    isCurrent ? undefined : `${product.name} 소개하기`
+                  }
                   disabled={busy}
-                  onClick={() => finish()}
+                  onClick={() => (isCurrent ? finish() : introduce(product.id))}
                 >
-                  설명 끝내기
-                </Button>
-              )}
-              {live && !monitoring && !isCurrent && (
-                <Button
-                  tone="plain"
-                  className="shrink-0"
-                  aria-label={`${product.name} 소개하기`}
-                  disabled={busy}
-                  onClick={() => introduce(product.id)}
-                >
-                  소개하기
+                  {isCurrent ? "설명 끝내기" : "소개하기"}
                 </Button>
               )}
             </li>
