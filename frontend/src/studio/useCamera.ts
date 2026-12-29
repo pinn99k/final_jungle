@@ -29,13 +29,16 @@ const LOST = "카메라나 마이크가 끊겼어요. 다시 연결한 뒤 다�
 const MIC_KEY = "micId";
 
 /**
- * 화면을 여는 동안 카메라와 마이크를 켠다. 떠나면 끈다. 돌려주는 것은 카메라, 다시 켜기, 마이크 바꾸기다.
+ * 진행 화면에서 카메라와 마이크를 켠다. 다른 창에서 방송을 시작하거나 화면을 떠나면 끈다. 돌려주는 것은 카메라, 다시 켜기, 마이크 바꾸기다.
  */
-export function useCamera(): [Camera, () => void, (micId: string) => void] {
+export function useCamera(
+  enabled: boolean,
+): [Camera, () => void, (micId: string) => void] {
   const [camera, setCamera] = useState<Camera>({ state: "asking" });
   const [round, setRound] = useState(0);
 
   useEffect(() => {
+    if (!enabled) return;
     let left = false;
     let stream: MediaStream | undefined;
     let closed = false;
@@ -86,7 +89,7 @@ export function useCamera(): [Camera, () => void, (micId: string) => void] {
       left = true;
       close();
     };
-  }, [round]);
+  }, [enabled, round]);
 
   const retry = useCallback(() => {
     setCamera({ state: "asking" });
