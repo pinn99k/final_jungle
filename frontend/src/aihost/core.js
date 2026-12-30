@@ -47,12 +47,14 @@ export const N = {
   method: 60, // 재는 법을 다시 말하기까지
   prep: 30, // 첫 이야기의 소리를 이만큼 기다려도 안 되면 그냥 켠다
   // 무엇을 말한 뒤인지에 따라 쉬는 시간의 아래와 위
-  pause: { 이야기: [4, 6], 물음: [6, 8], 답: [2, 3.5], 일: [1.2, 2] },
+  pause: { 이야기: [4, 6], 물음: [5, 7], 사이: [0.9, 1.6] },
+  stretch: 35, // 이만큼 이어서 말했으면 답이 기다려도 한 번 길게 쉰다
   restAsk: 2, // 쉬는 사이 답이 준비되면 이만큼만 쉬고 답한다
   breath: 0.6, // 몰려서 쉬지 않을 때 이야기 사이
   read: 4.5, // 물음의 답을 기다리는 중이면 딴 이야기를 꺼내기까지 이만큼 채팅을 본다
   dead: 2.5, // 다 쉬었는데 할 말이 준비되지 않았을 때 승인한 이야기를 꺼내기까지
   finish: 7, // 하던 이야기가 이 안에 끝나면 끝까지 하고 답한다
+  cutWait: 3, // 끊고 할 말의 소리가 다 만들어지기를 이만큼까지 기다린다. 끊어 놓고 조용해지지 않게 한다
   cutLeft: 1.2, // 하던 문장이 이보다 적게 남았으면 끊지 않고 마저 한다
   cutGap: 20, // 말을 한 번 끊었으면 다시 끊기까지
   newsGap: 8, // 일을 알리고 덜 급한 다음 일을 알리기까지
@@ -1847,11 +1849,20 @@ export class Show {
       s.now >= s.job.ready - 0.05 &&
       (s.job.cuts ||
         !s.queue.length ||
-        (this.live &&
-          s.job.topic &&
-          this.cuttable() &&
-          span(s.queue) > N.finish))
+        // 답은 약속한 문장까지 한 뒤에 하던 이야기로 들어온다. 이을 수 없는 답은 이야기가 끝난 뒤에 한다.
+        (s.job.weave?.rest.length &&
+          !s.queue.some((q) => q.text === s.job.till) &&
+          this.cuttable()))
     ) {
+      // 하던 이야기를 이 답이 이어서 맺으니, 남은 말은 접고 같은 이야기로 친다.
+      if (
+        s.job.weave?.rest.length &&
+        s.queue[0]?.unit === s.job.weave.unit &&
+        s.lines.at(-1)?.unit === s.job.weave.unit
+      ) {
+        for (const l of s.job.lines) l.unit = s.job.weave.unit;
+        s.queue = s.queue.filter((q) => q.unit !== s.job.weave.unit);
+      }
       // 값은 이미 답했다고 적었고, 생긴 일은 한 번만 알리니, 끼어드는 말이 있어도 버리지 않는다.
       const stays = (q) => q.about === "값" || q.event;
       this.fold(
@@ -1984,12 +1995,25 @@ export class Show {
       return;
     const { replyTo } = job.lines[0],
       ids = replyTo.length ? replyTo : t.chats,
-      // 다른 물음까지 함께 답해도, 부르는 사람과 읽는 글은 이 답의 물음이어야 한다.
-      from =
-        s.chats.findLast((x) => ids.includes(x.id) && x.topic === t.id) ??
-        s.chats.findLast((x) => t.chats.includes(x.id)),
-      name = from?.name ?? t.names[0],
-      said = from && this.quote(t, from),
+      from = this.asker(t, ids),
+      name = from?.name ?? t.names[0];
+    // 첫 칸에서 누구의 무슨 말인지 들리면 댓글을 따로 읽지 않는다. 안 들리면 읽는다.
+    if (job.weave) {
+      const x = job.lines[0].text;
+      if (
+        x.includes(name) ||
+        (t.word && x.includes(t.word)) ||
+        /다들/.test(x)
+      ) {
+        job.lines[0].looking = [...ids];
+        if (x.includes(name)) {
+          job.lines[0].who = name;
+          s.lastName = t.called = s.now;
+        }
+        return;
+      }
+    }
+    const said = from && this.quote(t, from),
       // 몰렸을 때는 짧은 글만 읽는다.
       quote = said && (!this.rushed(s.now) || said.length <= 14) ? said : null,
       k = s.nHand++ + s.seed0,
@@ -2020,6 +2044,14 @@ export class Show {
     };
     this.once(line, job.lines);
     job.lines.unshift(line);
+  }
+  /** 이 답에서 부를 손님의 글. 다른 물음까지 함께 답해도 이 답의 물음을 쓴 사람이어야 한다. */
+  asker(t, ids) {
+    const { chats } = this.s;
+    return (
+      chats.findLast((x) => ids.includes(x.id) && x.topic === t.id) ??
+      chats.findLast((x) => t.chats.includes(x.id))
+    );
   }
   /** 쉬지 않고 이어 갈 때인지: 물음, 채팅, 주문이 몰리거나 보여 주는 상품이 얼마 안 남았다. */
   rushed(now) {
@@ -2071,10 +2103,65 @@ export class Show {
     }
     return out.filter(Boolean);
   }
+  /**
+   * 하던 이야기 안에서 댓글을 받을지 정한다. 하던 상품 이야기가 있으면 어디까지 하고 받을지 세어 둔다.
+   * till: 답이 올 때까지 나갈 문장 수, rest: 그 뒤에 하려던 문장들.
+   */
+  weaving(b, t) {
+    const s = this.s,
+      last = s.lines.at(-1);
+    if (
+      !this.live ||
+      b.do !== "답" ||
+      !["질문", "고민"].includes(t.kind) ||
+      t.dear ||
+      s.closed ||
+      !last ||
+      s.now - s.lastHeart < 25
+    )
+      return null;
+    const q = s.queue;
+    if (q[0]?.kind !== "상품" || q.some((x) => x.firm || x.closing || x.event))
+      return { till: q.length, rest: [], unit: null };
+    const said = s.lines.filter((l) => l.unit === q[0].unit).length;
+    let till = Math.max(1, 2 - said);
+    while (till < q.length && span(q.slice(0, till)) < N.ai + N.voice) till++;
+    return {
+      till,
+      last: q[till - 1].text,
+      rest: q.slice(till).map((x) => x.text),
+      unit: q[0].unit,
+    };
+  }
+  /** 댓글을 따로 되읽지 않고 하던 말 안에서 받게 하는 글. */
+  weave({ rest }, t, name) {
+    const who =
+      t.names.length > 1
+        ? `여럿이 물었으니 이름 대신 "다들"이라고 하고, 물은 낱말(${t.word ?? t.label})을 넣는다`
+        : `"${name}님"과 물은 낱말을 넣는다`;
+    return [
+      "[이번 말을 잇는 법] 댓글을 따로 읽어 주고 답하는 말이 아니다. 하던 말을 이어 가면서 그 안에서 받는다.",
+      `- 첫 칸: 바로 앞에 한 말에서 이어지게 시작해, 손님이 물은 것과 그 답을 한 문장에 넣는다. ${who}. "물으셨어요", "물어보셨네요"라고 전하지 않고 물음을 되읽지도 않는다.`,
+      ...(rest.length
+        ? [
+            "- 그다음 칸: 그 답이 하던 이야기와 어디서 만나는지 말한다.",
+            `- 마지막 칸들: 다음에 하려던 말이 "${rest.join(" ")}"였다. 손님은 아직 못 들었으니 "아까 말한"이라고 하지 않는다. 이 가운데 하나를 처음 하는 말로 꺼내 이야기를 맺는다. 억지로 이어지면 짧게 답하고 앞에서 하던 이야기로 돌아가서 맺는다.`,
+          ]
+        : [
+            "- 마지막 칸: 이 답에서 떠오르는 장면이나 걱정 하나로 끝낸다. 다음 이야기가 거기서 이어진다. 묻지 않은 사실을 덧붙이지 않는다.",
+          ]),
+    ];
+  }
   /** 앞말과 이어지게 첫 칸을 여는 법. 이야기마다 새로 시작하면 광고를 여러 편 이어 붙인 것처럼 들린다. */
   link(b) {
     const last = this.coming().at(-1) ?? this.s.lines.at(-1);
     if (!last || b.first || this.s.now - this.s.lastHeart < 25) return [];
+    // 하다 만 이야기를 이으라는 부탁과 부딪치지 않게 한다.
+    if (
+      this.s.broke?.product === b.product &&
+      this.s.now - this.s.broke.t < 120
+    )
+      return [];
     return [
       `바로 앞에 한 말은 "${last.text}"이다. 첫 칸은 그 말에 나온 것 하나(낱말, 장면, 걱정)를 받아서 이번 이야기로 건너간다. 듣는 사람이 왜 이 이야기로 넘어왔는지 알 수 있어야 한다. 앞말을 그대로 되풀이하지 않고, "이번에는", "다음은"으로 열지 않는다.${last.kind === "사담" || last.event ? " 받을 것이 없으면 짧은 숨 고르는 말로 연다." : ""}`,
     ];
@@ -2096,7 +2183,11 @@ export class Show {
       s.queue[0]?.again
     )
       return null;
-    const first = s.lines.find((l) => l.unit === last.unit),
+    // 길게 쉬는 곳은 한 줄기가 끝난 곳뿐이다. 답할 물음이나 이을 말이 있으면 숨만 고르고 잇는다.
+    const from = s.lines.find((l) => l.start >= (s.rested ?? 0)) ?? last,
+      talked = last.end - from.start,
+      more = s.job?.topic || s.asking?.who === "host" ? this.asked1() : false,
+      asked = !last.event && /\?$|적어|들려|알려/.test(last.text),
       t = last.topic && s.topics.find((x) => x.id === last.topic),
       short =
         last.unit === s.lines[0].unit ||
@@ -2105,19 +2196,16 @@ export class Show {
         (!last.event && this.next1(now)),
       [low, high] =
         N.pause[
-          last.event
-            ? "일"
-            : last.kind === "답"
-              ? "답"
-              : /\?$|적어|들려|알려/.test(last.text)
-                ? "물음" // 손님이 쓸 시간을 준다
-                : "이야기"
+          talked < N.stretch &&
+          (more || last.event || (last.kind === "답" && !asked))
+            ? "사이"
+            : asked && !more
+              ? "물음" // 손님이 쓸 시간을 준다
+              : "이야기"
         ],
       sec = short
         ? N.breath
-        : low +
-          (high - low) *
-            Math.min(1, (last.end - first.start) / 40 + this.rnd() / 2),
+        : low + (high - low) * Math.min(1, talked / 60 + this.rnd() / 2),
       pose = this.unread().length
         ? "채팅 읽기"
         : t?.kind === "속마음" || last.kind === "답"
@@ -2127,6 +2215,7 @@ export class Show {
             : last.kind === "상품"
               ? "상품 보기"
               : "생각하기";
+    if (sec > 2) s.rested = now;
     s.rests.push({ from: +now.toFixed(2), sec: +sec.toFixed(2), pose });
     return s.rests.at(-1);
   }
@@ -2250,8 +2339,16 @@ export class Show {
     );
     if (!got) return null;
     const same = JSON.stringify(got.told);
-    if (s.words?.same !== same)
-      s.words = { same, texts: this.wording(got.told) };
+    if (s.words?.same !== same) {
+      const texts = this.wording(got.told);
+      // "엇, 잠시만요!" 뒤에 붙는 말이라 또 부르는 소리로 시작하지 않는다.
+      if (got.how === "바로")
+        texts[0] = texts[0]?.replace(
+          /^(어|아|오|앗|엇|잠깐만요|잠시만요|말 끊고 이것부터요|여기서 알려 드릴게요|알려 드릴게요)[,.!] ?/,
+          "",
+        );
+      s.words = { same, texts };
+    }
     return s.words.texts.length ? { ...got, texts: s.words.texts } : null;
   }
   /** 묶은 일을 한두 문장으로 만든다. */
@@ -2282,7 +2379,7 @@ export class Show {
       before = s.lines.at(-2);
     return (
       left > N.cutLeft &&
-      now - (s.broke ?? -999) >= N.cutGap &&
+      now - (s.brokeAt ?? -999) >= N.cutGap &&
       !line.event &&
       line.kind !== "끝인사" &&
       !["받는 말", "돌봄", "돌아오기"].includes(line.about) &&
@@ -2312,7 +2409,7 @@ export class Show {
       });
     line.text = `${text.slice(0, Math.max(2, Math.floor(text.length * part))).trim()}…`;
     line.broken = true;
-    s.broke = s.now = now;
+    s.brokeAt = s.now = now;
     s.oops = true;
   }
   /** 다음에 말을 끊을 때 쓸 말. 끊자마자 나가야 해서 소리를 늘 만들어 둔다. */
@@ -2381,10 +2478,6 @@ export class Show {
     if (mid) this.comeBack(rest, last.unit);
     const texts = [...p.texts];
     if (cut) {
-      texts[0] = texts[0].replace(
-        /^(어|아|오|앗|엇|잠깐만요|잠시만요|말 끊고 이것부터요|여기서 알려 드릴게요|알려 드릴게요)[,.!] ?/,
-        "",
-      );
       texts.unshift(this.oops());
       s.turns.oops = (s.turns.oops ?? 0) + 1;
     }
@@ -2581,6 +2674,7 @@ export class Show {
   /** 답이 나갈 때까지 정말 나갈 말. */
   coming() {
     const s = this.s;
+    if (s.draft?.weave) return s.queue.slice(0, s.draft.weave.till);
     return s.draft?.cuts ||
       (this.live && s.draft?.beat?.topic && this.cuttable())
       ? s.queue.slice(0, 1)
@@ -4136,12 +4230,12 @@ export class Show {
           if (!this.asks(x)) {
             beats[2] = "셋째 칸 18~34자, 덧붙인 손님에게";
             job.push(
-              `마지막 칸은 다른 손님의 이 말을 받는다. 이름(${x.names[0]}님)이나 그 손님이 쓴 낱말로 시작해, 그 사람에게만 할 수 있는 말로: ${(x.fresh ?? []).map((i) => `"${chat(i).text}"`).join(", ")}${s.had[x.names[0]] ? `. 이 손님은 ${s.had[x.names[0]]}을(를) 벌써 샀다. 고르라고 하지 않는다` : ""}`,
+              `셋째 칸은 다른 손님의 이 말을 받는다. 이름(${x.names[0]}님)이나 그 손님이 쓴 낱말로 시작해, 그 사람에게만 할 수 있는 말로: ${(x.fresh ?? []).map((i) => `"${chat(i).text}"`).join(", ")}${s.had[x.names[0]] ? `. 이 손님은 ${s.had[x.names[0]]}을(를) 벌써 샀다. 고르라고 하지 않는다` : ""}`,
             );
             continue;
           }
           job.push(
-            `마지막 칸은 이 물음의 답이다. 무엇에 대한 답인지 그 칸에서 들리게 한다: ${x.label} (${x.names.join(", ")})${x.answer ? ` 찾아 둔 사실: ${x.answer}` : ""}`,
+            `셋째 칸은 이 물음의 답이다. 무엇에 대한 답인지 그 칸에서 들리게 한다: ${x.label} (${x.names.join(", ")})${x.answer ? ` 찾아 둔 사실: ${x.answer}` : ""}`,
           );
         }
       b.size = hems(
@@ -4240,7 +4334,21 @@ export class Show {
       const read =
         s.lines.at(-1)?.about === "받는 말" ||
         s.queue.at(-1)?.about === "받는 말";
+      const woven = this.weaving(b, t),
+        asker = woven && this.asker(t, t.fresh ?? t.chats);
+      if (woven) {
+        if (s.draft) s.draft.weave = woven;
+        job.push(...this.weave(woven, t, asker?.name ?? t.names[0]));
+        beats = [
+          "첫 칸 20~36자",
+          "둘째 칸 24~38자",
+          ...(b.also?.length ? ["셋째 칸 24~36자, 덧붙인 물음의 답"] : []),
+          ...(woven.rest.length ? ["그다음 칸 26~40자"] : []),
+          "마지막 칸 18~34자",
+        ];
+      }
       const mayName =
+        (woven && n === 1) ||
         known ||
         (back && !read) ||
         (n === 1 && (t.lean || t.glad) && s.now - s.lastName > 12 && !read) ||
@@ -5289,6 +5397,8 @@ export class Show {
       to: b.topic ? [...T(b.topic).names] : [],
       kind: b.topic ? T(b.topic).kind : b.kind,
       cuts: d.cuts,
+      weave: d.weave,
+      till: d.weave?.rest.length ? d.weave.last : null,
       firm: firm(b),
       ready:
         b.do === "시작" ? 0 : d.asked + N.ai * calls + (calls ? N.voice : 0),

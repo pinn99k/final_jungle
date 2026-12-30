@@ -980,21 +980,53 @@ test("두 물음을 함께 답해도 이 답을 물은 손님의 이름과 글�
   assert.doesNotMatch(show.s.job.lines[0].text, /서리태|뚜껑/);
 });
 
-test("쉬는 길이는 무엇을 말한 뒤인지에 따라 다르다", () => {
-  const rest = (last: object) => {
+test("답과 알림 뒤에는 숨만 고르고, 한 줄기가 끝났거나 오래 말했으면 길게 쉰다", () => {
+  const rest = (last: object, long = 0) => {
     const show = onAir("kitchen", POT);
     talk(show, 1);
     Object.assign(show.s.lines.at(-1), last);
+    show.s.lines[0].start -= long;
+    show.s.rested = show.s.lines[0].start;
     return show.breathe(show.s.now).sec;
   };
-  const story = rest({ text: "그래서 겨울 저녁에 반가워요." }),
-    ask = rest({ text: "저녁에 뭐 끓이는지 적어 주세요." }),
-    answer = rest({ kind: "답" }),
-    news = rest({ kind: "수량", event: "SALE_ON" });
-  assert.ok(
-    news < answer && answer < story && story < ask,
-    `${[news, answer, story, ask]}`,
-  );
+  const end = rest({ text: "그래서 겨울 저녁에 반가워요." }),
+    ask = rest({ text: "저녁에 뭐 끓이는지 적어 주세요." });
+  for (const x of [{ kind: "답" }, { kind: "수량", event: "SALE_ON" }]) {
+    assert.ok(rest(x) < 2);
+    assert.ok(rest(x, 60) >= 4, "오래 말했으면 답 뒤에도 쉰다");
+  }
+  assert.ok(end >= 4 && end < ask, `${[end, ask]}`);
+});
+
+test("하던 이야기 안에서 댓글을 받고, 남은 말은 그 답이 이어서 맺는다", () => {
+  const show = onAir("kitchen", POT);
+  talk(show, 6);
+  show.push({ t: 21, type: "chat", name: "수달", text: "오븐 넣어도 돼요?" });
+  const prompt = show.want(show.s.now, 0, 12) ?? "",
+    { till, rest } = show.s.draft.weave;
+  assert.ok(till >= 1 && rest.length >= 1, `${till} ${rest.length}`);
+  assert.match(prompt, /하던 말을 이어 가면서 그 안에서 받는다/);
+  assert.ok(prompt.includes(`하려던 말이 "${rest.join(" ")}"`));
+  show.check = () => [];
+  show.got(show.s.now, {
+    say: ["그래서 수달님, 오븐은 저도 몰라요.", "불에서는 이렇게 써요."],
+  });
+  const lines = [];
+  for (let i = 0; i < till + 2; i++) lines.push(show.say(show.s.now));
+  // 약속한 문장까지 하고 바로 이어서 답한다. 댓글을 따로 읽지 않고, 같은 이야기로 친다.
+  assert.match(lines[till].text, /^그래서 수달님/);
+  assert.deepEqual(lines[till].looking, [show.s.chats[0].id]);
+  assert.equal(lines[till].unit, lines[0].unit);
+  assert.deepEqual(said(show), []);
+});
+
+test("답의 첫 칸에서 누구의 무슨 말인지 안 들리면 댓글을 먼저 읽는다", () => {
+  const show = onAir("kitchen", POT);
+  show.push({ t: 21, type: "chat", name: "수달", text: "오븐 넣어도 돼요?" });
+  show.want(22, 0, 12);
+  show.check = () => [];
+  show.got(28, { say: ["그건 저도 몰라요.", "인덕션은 돼요."] });
+  assert.match(show.say(28).text, /오븐 넣어도 돼요/);
 });
 
 test("상품 이야기를 부탁할 때 바로 앞말을 알려 주고, 맺는 법을 바꿔 가며 부탁한다", () => {
@@ -1124,6 +1156,7 @@ test("답하느라 끊은 이야기는 다음 차례에 이어서 하게 한다"
     kind: "답",
     topic: "t9",
     ready: 0,
+    cuts: true, // 사장님 글이나 정말 위험한 글을 받는 답
     lines: [story("답이에요.")],
   };
   show.turnOver();
@@ -1253,11 +1286,27 @@ for (const [name, list, how, told] of [
     }
   });
 
+test("댓글에 답하기 시작했으면 첫 문장까지는 급한 일도 끊지 않는다", () => {
+  const show = onAir("kitchen", POT),
+    line = (about: string) => ({
+      ...story("오븐은 저도 몰라요."),
+      about,
+      unit: 91,
+    });
+  show.s.queue.push(line("받는 말"), line("t1"), line("t1"));
+  show.push({ t: 21, type: "sale", product: POT, price: 69000 });
+  for (const cut of [false, false, true]) {
+    show.s.lines.push(show.s.queue.shift());
+    assert.equal(show.breaking(show.s.lines.at(-1), 22, 3), cut);
+  }
+});
+
 test("급한 일은 말하다가 끊고 알린 뒤, 끊긴 문장을 다시 한다", async (t) => {
   t.after(() => live.pause());
   const spoken: string[] = [];
   let end = () => {},
-    stopped = 0;
+    stopped = 0,
+    slow = false;
   const live = new Live(
     input("padding"),
     { minutes: 10 },
@@ -1280,7 +1329,7 @@ test("급한 일은 말하다가 끊고 알린 뒤, 끊긴 문장을 다시 한�
   const wait = () => new Promise((ok) => setTimeout(ok, 5));
   live.play({
     ready() {},
-    made: () => true,
+    made: (texts: string[]) => !slow || texts.length > 2,
     play: (text: string, start: (sec: number) => void, done: () => void) => {
       spoken.push(text);
       end = done;
@@ -1302,7 +1351,12 @@ test("급한 일은 말하다가 끊고 알린 뒤, 끊긴 문장을 다시 한�
   live.push({ type: "stock", product: other?.[0], size: other?.[1], left: 0 });
   live.tick();
   assert.equal(spoken.length, 1);
+  live.show.s.broke = { t: 0, product, said: [], rest: [] }; // 답하느라 접은 이야기가 있어도 끊을 수 있다
+  slow = true;
   live.push({ type: "stock", product, size, left: 0 });
+  live.tick();
+  assert.equal(stopped, 0, "알릴 말의 소리가 되기 전에는 끊지 않는다");
+  slow = false;
   live.tick();
   assert.equal(stopped, 1);
   assert.match(spoken[1], /^(엇|앗|어), .*요!$/);

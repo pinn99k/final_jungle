@@ -207,6 +207,13 @@ export class Live {
     const l = this.line;
     if (!l?.shown || this.leaving) return;
     if (!this.show.breaking(l, this.t, l.end - this.t)) return;
+    const { lead, texts } = this.show.pending(this.t);
+    if (
+      this.voice?.made &&
+      !this.voice.made([this.show.oops(), texts[0]]) &&
+      this.t - lead.t < N.cutWait
+    )
+      return;
     this.voice?.stop();
     this.show.breakOff(l, this.t, (this.t - l.start) / (l.end - l.start));
     l.end = +this.t.toFixed(2);
@@ -312,7 +319,7 @@ export class Live {
     let prompt = show.want(
       this.t,
       this.rest(),
-      this.aired ? Math.max(6, took * 2.2 - N.pause.답[0]) : Infinity,
+      this.aired ? Math.max(6, took * 2.2 - N.pause.이야기[0]) : Infinity,
     );
     if (!prompt) return;
     this.busy.host = true;
