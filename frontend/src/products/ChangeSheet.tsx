@@ -62,7 +62,9 @@ export function ChangeSheet({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const queries = useQueryClient();
-  const { data: product, error, refetch } = useQuery(myProductQuery(id));
+  const { data, error, refetch, isFetching } = useQuery(myProductQuery(id));
+  // 다시 읽는 사이에 적으면 옛 재고에서 적은 것인지 새 재고에서 적은 것인지 알 수 없다.
+  const product = isFetching ? undefined : data;
   const [draft, setDraft] = useState(NO_CHANGE);
   const [asked, setAsked] = useState<Asked>();
   const [problem, setProblem] = useState<string>();
