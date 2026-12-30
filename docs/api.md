@@ -47,7 +47,7 @@
 | `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면과 카테고리 화면의 상품 목록, 상품 상세 화면 |
 | `GET /api/products/kinds` | 백엔드 | 5장 | 상단 바의 카테고리 판, 첫 화면의 인기 상품, 카테고리 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
-| `GET`, `PATCH /api/products/mine/{id}` | 백엔드 | 5장 | 아직 없음 (#380) |
+| `GET`, `PATCH /api/products/mine/{id}` | 백엔드 | 5장 | 상품 화면의 가격과 재고 창 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
 | `GET /api/products/choices`, `GET /api/products/form`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
 | `GET /api/search`, `POST /api/search/{id}/choice` | 백엔드 | 5장 | 첫 화면의 찾기 |

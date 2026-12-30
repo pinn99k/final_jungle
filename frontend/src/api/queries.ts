@@ -26,6 +26,7 @@ import {
   fetchUnreadCountAgain,
 } from "./notifications";
 import {
+  fetchMyProduct,
   fetchMyProducts,
   fetchPopularTags,
   fetchProduct,
@@ -307,6 +308,12 @@ export const myProductsQuery = queryOptions({
   queryKey: ["myProducts"],
   queryFn: fetchMyProducts,
 });
+
+export const myProductQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...myProductsQuery.queryKey, id],
+    queryFn: () => fetchMyProduct(id),
+  });
 
 export const productChoicesQuery = queryOptions({
   queryKey: ["productChoices"],

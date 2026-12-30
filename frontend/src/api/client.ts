@@ -39,6 +39,18 @@ export function post<T>(
   });
 }
 
+export function patch<T>(
+  path: string,
+  body: object,
+  headers: Record<string, string>,
+) {
+  return request<T>(path, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
 export function put<T>(path: string) {
   return request<T>(path, { method: "PUT" });
 }

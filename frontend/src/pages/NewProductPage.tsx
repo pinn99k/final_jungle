@@ -26,6 +26,7 @@ import { ListingPreview } from "../products/ListingPreview";
 import { PhotosField } from "../products/PhotosField";
 import { QuestionFields } from "../products/QuestionFields";
 import { TagSuggestions } from "../products/TagSuggestions";
+import { UploadCheck } from "../products/UploadCheck";
 import { READ_FOR_TAGS, splitWritten } from "../products/tags";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
@@ -66,6 +67,8 @@ function NewProductForm() {
   const [tags, setTags] = useState<string[]>([]);
   const [edits, setEdits] = useState(0);
   const [problem, setProblem] = useState<string>();
+  /** 다 적어서, 올리기 전에 확인받는 상품. */
+  const [checking, setChecking] = useState<NewProduct>();
   // 이 화면에서 올리는 상품은 하나다. 답을 못 받아 몇 번을 다시 눌러도 같은 번호로 보내 두 개가 되지 않게 한다.
   const [requestId] = useState(() => crypto.randomUUID());
   const upload = useMutation<unknown, ApiError, NewProduct>({
@@ -116,23 +119,17 @@ function NewProductForm() {
               text("newSizes"),
             ]);
     setProblem(found);
-    if (found || !questions) {
-      upload.reset();
-      return;
-    }
-    upload.mutate(
-      {
-        name: text("name"),
-        price: Number(text("price")),
-        options: toOptions(questions, options),
-        description: text("description"),
-        kindId,
-        tags: allTags,
-        details: toDetails(questions, answers),
-      },
-      // 올리는 동안 다른 화면으로 간 사람은 끌고 오지 않는다. 떠나면 불리지 않는다.
-      { onSuccess: () => navigate("/products") },
-    );
+    upload.reset();
+    if (found || !questions) return;
+    setChecking({
+      name: text("name").trim(),
+      price: Number(text("price")),
+      options: toOptions(questions, options),
+      description: text("description"),
+      kindId,
+      tags: allTags,
+      details: toDetails(questions, answers),
+    });
   };
 
   return (
@@ -274,12 +271,31 @@ function NewProductForm() {
               : "상품 올리기"}
         </Button>
         {(problem ?? failure) && <FieldError>{problem ?? failure}</FieldError>}
+        <p className="text-body-14 break-keep text-gray-500">
+          올리기 전에 사진과 이름, 가격, 상품 정보를 한 번씩 확인해요. 올린
+          뒤에는 가격과 재고만 바꿀 수 있어요.
+        </p>
       </div>
+      {checking && questions && (
+        <UploadCheck
+          product={checking}
+          photos={photos}
+          kindName={kindName}
+          questions={questions}
+          uploading={upload.isPending}
+          failure={failure}
+          onUpload={() =>
+            // 올리는 동안 다른 화면으로 간 사람은 끌고 오지 않는다. 떠나면 불리지 않는다.
+            upload.mutate(checking, { onSuccess: () => navigate("/products") })
+          }
+          onClose={() => setChecking(undefined)}
+        />
+      )}
     </form>
   );
 }
 
-/** 올린 뒤에는 고칠 수 없다. 칸에서 Enter를 눌러 덜 적은 채로 올라가지 않게 한다. */
+/** 칸에서 Enter를 눌러 덜 적은 채로 올라가지 않게 한다. */
 function keepWriting(event: KeyboardEvent<HTMLFormElement>) {
   const { target, key } = event;
   if (key === "Enter" && (target as Element).matches("input:not([type=file])"))
