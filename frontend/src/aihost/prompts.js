@@ -146,7 +146,8 @@ export function factsText(input, talk, past = []) {
   const world = [
     input.now && `- 지금: ${input.now}`,
     calendar(input.now),
-    input.deal && `- 혜택: ${input.deal}`,
+    input.deal &&
+      `- 혜택: ${input.deal} 방송 도중에 할인이 생기기도 하니 할인이 없다는 말은 "지금은 없어요"로만 한다.`,
     past.length && `- 지난 방송이 있던 날: ${past.join(", ")}`,
     ...(talk?.items ?? []).map((t) => `- ${t.topic}: ${t.fact}`),
   ].filter(Boolean);

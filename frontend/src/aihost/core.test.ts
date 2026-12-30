@@ -535,6 +535,41 @@ test("반품이 안 된다는 말은 쓰지 말라는 말로 들리지 않게 �
   assert.deepEqual(untrue("불에 올리면 반품이 안 돼요.", show, b), []);
 });
 
+test("방송 도중에 할인이 생길 수 있으니 이 방송에는 없다고 못 박지 않는다", () => {
+  const show = standing("kitchen", POT),
+    b = { kind: "답" };
+  assert.match(
+    untrue("이 방송에서만 해 주는 할인도 없고요.", show, b).join(),
+    /지금은 없다/,
+  );
+  assert.deepEqual(untrue("지금은 할인이 없어요.", show, b), []);
+});
+
+test("다음에 산다는 말을 지금 산다는 말로 받지 않는다", () => {
+  const show = standing("padding", GOOSE);
+  show.push({ type: "chat", t: show.s.now, name: "두유", text: "담에 살게요" });
+  assert.notEqual(show.s.chats.at(-1).quick, true);
+  show.push({ type: "chat", t: show.s.now, name: "세모", text: "구스 살게요" });
+  assert.equal(show.s.chats.at(-1).quick, true);
+});
+
+test("얼마나 팔렸는지는 방송 기록으로 답한다", () => {
+  for (const text of [
+    "오늘 몇벌 팔았어요?",
+    "방금 들어옴 뭐가 제일 잘나가요",
+  ]) {
+    const show = standing("padding", GOOSE);
+    show.push({ type: "chat", t: show.s.now, name: "두유", text });
+    show.sort({
+      topics: [
+        { id: "n1", label: "얼마나 팔렸는지", kind: "질문", known: false },
+      ],
+      chats: [{ id: show.s.chats.at(-1).id, topic: "n1" }],
+    });
+    assert.equal(show.s.topics.at(-1).known, true, text);
+  }
+});
+
 test("받는 말과 똑같이 되묻는 첫 칸은 뺀다", () => {
   const show = standing("padding", GOOSE);
   show.s.now = 100;
@@ -613,6 +648,8 @@ test("키와 몸무게만 적은 손님에게는 사이즈를 하나 찍지 않�
     untrue("산책러님은 M이요!", show, torn).join(),
     /평소 입는 사이즈를 모른다/,
   );
+  const wears = hear("세모", "163에 77 입어요");
+  assert.deepEqual(untrue("77이면 덕다운 L이요!", show, wears), []);
   const always = hear("연근", "구스 M이 맞을까요 평소 M");
   assert.deepEqual(untrue("평소 M이면 구스 M이요!", show, always), []);
   const stock = hear("하마", "구스 XL 있어요?");
@@ -715,4 +752,44 @@ test("끝난 할인값은 지난 일로만 말한다", () => {
   assert.equal(show.stale("구스 할인가는 209,000원이었어요."), null);
   assert.equal(show.priced("209,000"), true);
   assert.match(show.stale("구스는 209,000원이에요."), /끝났다/);
+});
+
+test("할인 전에 산 손님의 아쉬운 말을 축하로 받지 않는다", () => {
+  const show = standing("padding", GOOSE);
+  show.s.now = 250;
+  show.push({ type: "sale", t: 243, product: GOOSE, price: 199000, sec: 100 });
+  show.push({
+    type: "chat",
+    t: 247,
+    name: "세모",
+    text: "어 저 방금 샀는데요!!",
+  });
+  show.sort({
+    topics: [
+      {
+        id: "n1",
+        label: "방금 산 주문이 잘 들어갔는지",
+        kind: "살래요",
+        known: true,
+      },
+    ],
+    chats: [{ id: show.s.chats.at(-1).id, topic: "n1" }],
+  });
+  const t = show.s.topics.at(-1);
+  assert.match(t.label, /차액/);
+  assert.equal(t.known, false);
+  assert.ok(!t.glad);
+});
+
+test("두 개 값은 말해도 되고, 장애를 빗댄 말은 손님이 써도 따라 하지 않는다", () => {
+  const show = standing("padding", GOOSE);
+  const b = { kind: "답" };
+  assert.deepEqual(
+    show.check({ say: ["덕다운 두 벌이면 258,000원이에요."] }, b),
+    [],
+  );
+  assert.ok(
+    show.check({ say: ["덕다운 두 벌이면 250,000원이에요."] }, b).length,
+  );
+  assert.ok(show.check({ say: ["결정장애는 제가 끝내 드릴게요."] }, b).length);
 });

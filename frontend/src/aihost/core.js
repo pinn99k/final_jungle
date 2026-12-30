@@ -121,6 +121,10 @@ const FORBID = [
     /재고가 (많|넉넉|꽤)|물량|부탁받|하라고 하셨|하래요/,
     "사장님이 너에게만 한 부탁을 말함",
   ],
+  [
+    /결정 ?장애|선택 ?장애/,
+    "장애를 빗댄 말. 손님이 썼어도 고민이라고 바꿔 말한다",
+  ],
 ];
 
 /** 사장님이 손님에게 전해 달라고 분명히 적은 글. */
@@ -128,7 +132,7 @@ const TELL =
   /(전해|말해|말씀해|알려|얘기해|안내해) ?(줘|주세|주시|주면|달라|드려)/;
 /** 얼마나 팔렸는지 묻는 말. 상품 자료가 아니라 방송 기록에 답이 있다. */
 const SALES =
-  /팔렸|팔린|나갔|사 ?갔|몇 ?(명|분|개)(이나|이|나|가)? ?(샀|사|주문)|(누가|누구)[^?]{0,8}(샀|산|주문)/;
+  /팔렸|팔린|나갔|잘 ?나가|인기|사 ?갔|몇 ?(명|분|개|벌|장)(이나|이|나|가)? ?(샀|사|주문|팔)|(누가|누구)[^?]{0,8}(샀|산|주문)/;
 /** 평소 입는 사이즈를 알려 주는 말. */
 const USUAL =
   /(?<!\d)(44|55|66|77|88|99|85|90|95|100|105|110)(?!\d)|(평소|보통|원래|늘)[^.?!]{0,10}(?<![a-z])(xxl|xl|l|m|s)(?![a-z])|(?<![a-z])(xxl|xl|l|m|s)(?![a-z])[^.?!]{0,4}입(어|는|고|었)|가슴/i;
@@ -141,7 +145,7 @@ const TRUST =
 /** 사겠다는 말. AI의 말을 기다리는 동안 식지 않게 코드가 다음 숨에 바로 받는다. */
 const WANT =
     /살게[요여]|살래요|사야겠|질러야|주문할게|구매할게|결제할게|담을게|(하나|한 ?벌|두 ?개|이거|이걸로|저걸로|이쪽|세트) ?(으로|로)? ?할게/,
-  NOT = /안 ?살|못 ?살|다음에|나중에|이따|까요|까여|\?/;
+  NOT = /안 ?살|못 ?살|다음에|담에|담번|나중에|이따|고민|까요|까여|\?/;
 const QUICK = [
   "오, 좋아요! 화면에서 구매 버튼 누르면 돼요.",
   "어, 정하셨다! 구매 버튼만 누르면 돼요.",
@@ -688,7 +692,11 @@ export class Show {
       on = e.price > 0 && e.price < p.price;
     if (!on && !s.sales[p.name]) return;
     if (on)
-      s.sales[p.name] = { price: e.price, until: e.sec ? e.t + e.sec : null };
+      s.sales[p.name] = {
+        price: e.price,
+        until: e.sec ? e.t + e.sec : null,
+        t: e.t,
+      };
     else {
       delete s.sales[p.name];
       s.ended[p.name] = { price: was, t: e.t };
@@ -710,6 +718,13 @@ export class Show {
     const right = (q) => !this.stale(q.text);
     s.queue = s.queue.filter(right);
     if (s.job) s.job.lines = s.job.lines.filter(right);
+  }
+  /** 할인이 막 시작됐을 때의 "방금 샀는데요". 축하받을 말이 아니라 아쉽다는 말이다. */
+  sore(c) {
+    return (
+      /(샀|주문했|결제했)(는데|[^가-힣]{0,3}[ㅠㅜ])/.test(c.text) &&
+      Object.values(this.s.sales).some((x) => c.t >= x.t && c.t - x.t < 120)
+    );
   }
   /** 때가 된 할인을 끝낸다. */
   expire() {
@@ -847,7 +862,7 @@ export class Show {
 
   /**
    * 사이즈를 고를 근거가 없는 손님인가. 표는 평소 입는 사이즈로 고르게 되어 있어, 키와 몸무게만으로 하나를 찍으면 짐작이다.
-   * "172에 66"의 66은 몸무게로 본다.
+   * "172에 66"의 66은 몸무게로, "163에 77 입어요"의 77은 평소 사이즈로 본다.
    */
   unsized(t) {
     if (!t || !isClothes(this.in.product)) return false;
@@ -856,7 +871,10 @@ export class Show {
         .filter((c) => names.includes(c.name))
         .map((c) => c.text)
         .join(" ")
-        .replace(/1[4-9]\d ?(cm)?(에|\/|,)? ?\d{2}(kg)?(?!\d)/g, " ");
+        .replace(
+          /1[4-9]\d ?(cm)?(에|\/|,)? ?\d{2}(kg)?(?!\d| ?(을|를|사이즈)? ?입)/g,
+          " ",
+        );
     // "M이랑 L 중에 고민"은 평소 사이즈가 아니다. 스스로 정해서 사겠다는 손님의 사이즈는 되물을 까닭이 없다.
     return !USUAL.test(said) && !WANT.test(said) && !BOUGHT.test(said);
   }
@@ -1215,7 +1233,7 @@ export class Show {
     // 오래 걸리면 하던 상품 이야기를 한 문장 더 하고, 답이 가까워지면 물은 낱말로 받는다. 받아 놓고 딴 이야기를 하지 않는다.
     const gap = s.job && s.lines.length ? s.job.ready - s.now : 0,
       met = s.lines.at(-1)?.about === "받는 말";
-    if (gap > (met ? 7 : 5) && !s.closed && this.filler(s.now, gap - 1))
+    if (gap > 5 && !s.closed && this.filler(s.now, gap - 1))
       return { say: this.speak() };
     if (gap > 1.8 && this.cover(s.now, gap)) return { say: this.speak() };
     if (gap > 3.5 && !met && !s.closed && this.filler(s.now, gap))
@@ -2080,6 +2098,12 @@ export class Show {
         // 관리봇이 "반응"으로 적어도 낱말뿐인 말이 아니면 손님의 이야기다. 버리지 않는다.
         if (t.kind === "반응" && c.text.replace(/[^가-힣]/g, "").length >= 5)
           t.kind = "사담";
+        if (this.sore(c)) {
+          t.kind = "질문";
+          t.label = "할인 전에 산 손님이 차액을 돌려받을 수 있는지";
+          t.known = false;
+          t.answer = null;
+        }
         if (TRUST.test(c.text) && t.kind !== "장난") {
           t.kind = "고민";
           t.known = true;
@@ -2121,7 +2145,11 @@ export class Show {
         if (MISS.test(c.text)) t.miss = true;
         if (["사담", "반응", "이야기"].includes(t.kind)) t.kind = "고민";
       }
-      if (BOUGHT.test(c.text) && !/안 ?샀|못 ?샀|[?？]/.test(c.text)) {
+      if (
+        BOUGHT.test(c.text) &&
+        !/안 ?샀|못 ?샀|[?？]/.test(c.text) &&
+        !this.sore(c)
+      ) {
         t.glad = true;
         if (["사담", "반응"].includes(t.kind)) t.kind = "이야기";
       }
@@ -3171,7 +3199,7 @@ export class Show {
           if (!this.asks(x)) {
             beats[2] = "셋째 칸 18~34자, 덧붙인 손님에게";
             job.push(
-              `마지막 칸은 다른 손님의 이 말을 받는다. 이름(${x.names[0]}님)이나 그 손님이 쓴 낱말로 시작해, 그 사람에게만 할 수 있는 말로: ${(x.fresh ?? []).map((i) => `"${chat(i).text}"`).join(", ")}`,
+              `마지막 칸은 다른 손님의 이 말을 받는다. 이름(${x.names[0]}님)이나 그 손님이 쓴 낱말로 시작해, 그 사람에게만 할 수 있는 말로: ${(x.fresh ?? []).map((i) => `"${chat(i).text}"`).join(", ")}${s.had[x.names[0]] ? `. 이 손님은 ${s.had[x.names[0]]}을(를) 벌써 샀다. 고르라고 하지 않는다` : ""}`,
             );
             continue;
           }
@@ -3856,6 +3884,9 @@ export class Show {
       ).map(Number);
     for (const a of [pr, g])
       for (const x of a) for (const y of a) set.add(String(Math.abs(x - y)));
+    // 두세 개 값은 곱하면 나온다. 할인하는 동안에는 할인한 값으로 센다.
+    for (const p of P)
+      for (const n of [2, 3]) set.add(String(this.price(p) * n));
     return set;
   }
   numbersOf(p) {
