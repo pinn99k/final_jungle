@@ -33,6 +33,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -220,6 +222,22 @@ class AiScriptWorkerTest {
                 .anyMatch(story ->
                         story.path("must").toString().contains("ai")
                                 && story.path("examples").toString().contains("AI예요"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"[마지막 1개] 니트", "[재고 2개] 니트", "니트 9,900원 균일가"})
+    @DisplayName("T-322-37 상품 이름에 금액이나 남은 수량이 있어도 기본 대본은 가격을 말한다 (R-405)")
+    void saysPriceWhateverTheProductIsCalled(String name) {
+        jdbc.sql("UPDATE products SET name = :name WHERE id = :id")
+                .param("name", name)
+                .param("id", knit)
+                .update();
+        noAi();
+        assertThat(stories(broadcast()))
+                .anyMatch(story ->
+                        story.path("productId").asLong() == knit
+                                && story.path("must").toString().contains("price"))
+                .noneMatch(story -> story.path("examples").toString().contains(name));
     }
 
     @Test

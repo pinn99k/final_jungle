@@ -98,14 +98,17 @@ final class BasicScript {
         return new AiScript(analysis, script.stories, true);
     }
 
-    /** 꼭 할 말이라 상점 이름에 금액이 들어 있어도 빠지면 안 된다. */
+    /** 상점과 상품의 이름은 꼭 할 말에 들어간다. "3만원샵", "[마지막 1개] 니트"를 그대로 넣으면 그 말이 통째로 빠진다. */
+    private static boolean canSay(String name) {
+        return AiScript.problemWith(null, List.of(name)).isEmpty();
+    }
+
     private static String whose(String company) {
-        return AiScript.hasMoney(company) ? "이" : company + "의";
+        return canSay(company) ? company + "의" : "이";
     }
 
     private void introduce(ProductSheet product) {
-        // 이름에 금액이 들어 있으면 지금 가격과 다를 수 있어 읽지 않는다.
-        String name = AiScript.hasMoney(product.name()) ? "이 상품" : product.name();
+        String name = canSay(product.name()) ? product.name() : "이 상품";
         add(
                 product.id(),
                 "가격",

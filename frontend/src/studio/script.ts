@@ -49,8 +49,8 @@ export const groupStories = <T extends Pick<Story, "productId" | "event">>(
 export const BLANKS: Record<AiEvent, string> = {
   SOLD_OUT: "{상품}",
   LOW_STOCK: "{상품}, {남은 수량}",
-  ORDER_RUSH: "{상품}, {주문 수}",
-  VIEWERS_UP: "{시청자 수}",
+  ORDER_RUSH: "{상품}, {주문 수}(1분 사이 들어온 주문)",
+  VIEWERS_UP: "{시청자 수}(30초 사이 들어온 사람)",
 };
 
 /** 고치는 칸에는 한 줄에 예시 하나씩 보인다. 빈 줄은 버린다. */

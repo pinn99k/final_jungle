@@ -34,8 +34,8 @@ record AiScript(Analysis analysis, List<Story> stories, boolean basic) {
     private static final String COUNT = "(?:" + COUNTED + "|하나|둘|셋|넷)";
 
     /**
-     * "하나 남았어요", "남은 게 두 벌", "마지막 한 개". "두 개 먹고 남은 것"과 "10분 남았어요"는 재고가 아니다. ai-engine의 sonnet.py가
-     * 같은 말을 먼저 뺀다. 여기서만 막으면 말 하나 때문에 대본을 통째로 다시 쓰게 된다.
+     * "하나 남았어요", "남은 게 두 벌", "마지막 한 개". "두 개 먹고 남은 것", "10분 남았어요", "마지막 한 장까지 바삭해요"는 재고가 아니다.
+     * ai-engine의 sonnet.py가 같은 말을 먼저 뺀다. 여기서만 막으면 말 하나 때문에 대본을 통째로 다시 쓰게 된다.
      */
     private static final Pattern COUNT_LEFT =
             Pattern.compile(
@@ -45,7 +45,7 @@ record AiScript(Analysis analysis, List<Story> stories, boolean basic) {
                             + COUNT
                             + "|마지막 (?:남은 )?(?:하나(?:예요|뿐|입니다)|"
                             + COUNTED
-                            + ")");
+                            + "(?!까지))");
 
     AiScript withStories(List<Story> changed) {
         return new AiScript(analysis, changed, basic);
@@ -58,20 +58,20 @@ record AiScript(Analysis analysis, List<Story> stories, boolean basic) {
             return Optional.of("말투 예시는 1자부터 400자까지 쓸 수 있습니다.");
         }
         // 대본에 적은 숫자는 상품의 가격이 바뀌어도 그대로라 틀린 값을 말하게 된다.
-        if (hasMoney(all)) {
+        if (MONEY.matcher(all).find()) {
             return Optional.of("금액은 숫자로 적을 수 없습니다. 상품의 가격은 {가격}이라고 적어 주세요. 방송할 때의 가격이 들어갑니다.");
         }
         if (productId == null && all.contains(PRICE)) {
             return Optional.of("상품이 없는 이야기에는 {가격}을 쓸 수 없습니다.");
         }
-        if (COUNT_LEFT.matcher(all).find()) {
+        if (countsLeft(all)) {
             return Optional.of("남은 수량은 적을 수 없습니다. 방송 전에 팔리면 틀린 말이 됩니다. 얼마 안 남으면 방송할 때 세어서 알립니다.");
         }
         return Optional.empty();
     }
 
-    static boolean hasMoney(String text) {
-        return MONEY.matcher(text).find();
+    static boolean countsLeft(String text) {
+        return COUNT_LEFT.matcher(text).find();
     }
 
     /**

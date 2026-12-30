@@ -2,7 +2,6 @@ package com.tcomuse.broadcast;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
 /**
@@ -53,7 +52,8 @@ enum AiEvent {
                     "{시청자 수}명이 한꺼번에 오셨어요. 지금 보여 드리는 상품부터 다시 말씀드릴게요.",
                     "어서 오세요. 처음 오신 분들은 천천히 구경하세요."));
 
-    private static final Pattern BLANK = Pattern.compile("\\{[^{}]*}");
+    /** 빈칸을 지우고도 남은 중괄호는 엔진이 채우지 못해, 방송에서 그대로 말하게 된다. */
+    private static final Pattern WRONG = Pattern.compile("[{}\\p{N}]");
 
     private final String topic;
     private final String when;
@@ -80,13 +80,11 @@ enum AiEvent {
 
     /** 이 말을 쓸 수 없는 까닭. 숫자를 적어 두면 방송에서 센 것과 다른 거짓말이 된다. */
     Optional<String> problemWith(String example) {
-        String words = BLANK.matcher(example).replaceAll("");
-        boolean unknown =
-                BLANK.matcher(example)
-                        .results()
-                        .map(MatchResult::group)
-                        .anyMatch(each -> !blanks.contains(each));
-        if (!unknown && words.chars().noneMatch(Character::isDigit)) {
+        String words = example;
+        for (String blank : blanks) {
+            words = words.replace(blank, " ");
+        }
+        if (!WRONG.matcher(words).find() && !AiScript.countsLeft(words)) {
             return Optional.empty();
         }
         return Optional.of(

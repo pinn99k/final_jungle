@@ -205,7 +205,14 @@ class AiBroadcastTest {
     @DisplayName("T-322-35 일이 생겼을 때 하는 말에는 정해 둔 빈칸만 쓰고 숫자를 적을 수 없다 (R-405)")
     void keepsBlanksInEventLines() {
         long id = written();
-        for (String wrong : List.of("3개 남았어요.", "{주문 수}건이 들어왔어요.", "{가격}이에요.", "{상품}이 {재고}개예요.")) {
+        for (String wrong :
+                List.of(
+                        "3개 남았어요.",
+                        "{주문 수}건이 들어왔어요.",
+                        "{가격}이에요.",
+                        "{상품}이 {재고}개예요.",
+                        "{상품이 {남은 수량}개 남았어요.",
+                        "{{상품}}이 {남은 수량}개 남았어요.")) {
             Answer answer = change(id, "s4", Map.of("examples", List.of("거의 다 나갔어요.", wrong)));
             assertThat(answer.errorCode()).as(wrong).isEqualTo("VALIDATION_ERROR");
         }
@@ -249,7 +256,8 @@ class AiBroadcastTest {
                         "두 개 먹고 남은 건 얼려 두세요.",
                         "남은 반찬 한 개씩 담기 좋아요.",
                         "방송이 얼마 안 남았어요.",
-                        "마지막으로 하나만 여쭤볼게요.")) {
+                        "마지막으로 하나만 여쭤볼게요.",
+                        "마지막 한 장까지 바삭해요.")) {
             assertThat(change(id, "s2", Map.of("examples", List.of(right))).status())
                     .as(right)
                     .isEqualTo(200);

@@ -173,6 +173,7 @@ class SonnetTest(unittest.TestCase):
             "남은 반찬 한 개씩 담기 좋아요.",
             "방송이 얼마 안 남았어요.",
             "마지막으로 하나만 여쭤볼게요.",
+            "마지막 한 장까지 바삭해요.",
             "{상품}이 {남은 수량}개 남았어요.",
         ):
             self.assertFalse(sonnet.is_wrong(right), right)
