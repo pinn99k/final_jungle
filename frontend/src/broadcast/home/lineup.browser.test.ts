@@ -160,13 +160,31 @@ test("T-350-6 실제 녹화 장면과 모의 방송 표시, 가운데 검색창�
   }
 
   const still = page.locator(".show-still");
-  for (const name of ["desk-preview", "set", "soap", "toothpaste"]) {
-    assert.equal(await still.getAttribute("src"), `/demo/${name}.jpg`);
-    await still.evaluate((el) => (el as HTMLImageElement).decode());
-    assert.equal(
-      await still.evaluate((el) => getComputedStyle(el).objectFit),
-      "contain",
-    );
-    await page.getByRole("button", { name: "다음 방송 미리보기" }).click();
+  const next = page.getByRole("button", { name: "다음 방송 미리보기" });
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    assert.equal(await page.evaluate(() => innerWidth), width);
+    for (const name of ["desk-preview", "set", "soap", "toothpaste"]) {
+      const label = `${width}px ${name}`;
+      assert.equal(await still.getAttribute("src"), `/demo/${name}.jpg`, label);
+      await still.evaluate((el) => (el as HTMLImageElement).decode());
+      assert.equal(
+        await still.evaluate((el) => getComputedStyle(el).objectFit),
+        "contain",
+        label,
+      );
+      // 원본 비율을 지켜도 사진 자체가 바깥으로 밀리면 표지에서 잘린다.
+      const photo = await page.locator(".show-photo").boundingBox();
+      const image = await still.boundingBox();
+      assert.ok(photo && image && image.width > 0 && image.height > 0, label);
+      assert.ok(
+        image.x >= photo.x - 1 &&
+          image.y >= photo.y - 1 &&
+          image.x + image.width <= photo.x + photo.width + 1 &&
+          image.y + image.height <= photo.y + photo.height + 1,
+        `${label} 표지가 사진 영역을 벗어남`,
+      );
+      await next.click();
+    }
   }
 });
