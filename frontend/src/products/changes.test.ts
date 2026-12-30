@@ -78,6 +78,20 @@ test("T-380-11 거절된 뒤에는 그사이 팔린 만큼 적은 재고도 옮�
   assert.deepEqual(rebase({ stocks: { 12: "99998" } }, sold, PADDING).stocks, {
     12: "100000",
   });
+  // 품절이던 칸에 0을 되돌려 적었으면 그사이 들어온 재고를 없애지 않는다. 있던 것을 0으로 적었으면 그사이 늘었어도 0개다.
+  const soldOut = {
+    ...PADDING,
+    options: [{ ...PADDING.options[0], stock: 0 }, sold.options[1]],
+  };
+  assert.deepEqual(
+    rebase({ stocks: { 12: "0", 13: "0" } }, soldOut, PADDING).stocks,
+    { 13: "0" },
+  );
+  // 가격도 보이던 값으로 되돌려 적었으면 그사이 바뀐 가격을 되돌리지 않는다.
+  assert.equal(
+    rebase({ price: "90000", stocks: {} }, PADDING, sold).price,
+    undefined,
+  );
   // 지우고 아직 적지 않은 칸은 지금 재고로 돌아간다.
   assert.deepEqual(moved({ 13: "" }).stocks, {});
 });

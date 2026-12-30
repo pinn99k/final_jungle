@@ -62,10 +62,16 @@ export function ChangeSheet({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const queries = useQueryClient();
-  const { data, error, refetch, isFetching } = useQuery(myProductQuery(id));
-  // 다시 읽는 사이에 적으면 옛 재고에서 적은 것인지 새 재고에서 적은 것인지 알 수 없다.
-  const product = isFetching ? undefined : data;
+  const { data, error, refetch, fetchStatus } = useQuery(myProductQuery(id));
+  // 다시 읽는 사이나 읽지 못했을 때 적으면 옛 재고에서 적은 것인지 새 재고에서 적은 것인지 알 수 없다.
+  const product = fetchStatus === "idle" && !error ? data : undefined;
   const [draft, setDraft] = useState(NO_CHANGE);
+  // 적은 것이 어느 값을 보고 적은 것인지. 다시 읽기가 몇 번 실패했어도, 새로 읽은 때에 한 번만 옮긴다.
+  const [seen, setSeen] = useState<MyProductDetail>();
+  if (product && product !== seen) {
+    setSeen(product);
+    if (seen && draft !== NO_CHANGE) setDraft(rebase(draft, seen, product));
+  }
   const [asked, setAsked] = useState<Asked>();
   const [problem, setProblem] = useState<string>();
   const save = useMutation<MyProductDetail, ApiError, Asked>({
@@ -116,11 +122,7 @@ export function ChangeSheet({
         if (UNKNOWN.includes(code)) return;
         setProblem(REFUSED[code] ?? message);
         setAsked(undefined);
-        refetch().then(({ data }) => {
-          if (product && data) {
-            setDraft((draft) => rebase(draft, product, data));
-          }
-        });
+        refetch();
       },
     });
 
@@ -284,7 +286,8 @@ function ChangeForm({
                 inputMode="numeric"
                 required
                 min={0}
-                max={MOST_STOCK}
+                // 주문이 취소되면 10만 개를 넘을 수 있다. 그 재고를 손대지 않아도 가격을 바꿀 수 있게 한다.
+                max={Math.max(MOST_STOCK, option.stock)}
                 value={draft.stocks[option.id] ?? String(option.stock)}
                 onChange={({ target }) =>
                   onDraft({
