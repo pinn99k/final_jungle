@@ -1,10 +1,14 @@
-import type { BroadcastProduct, BroadcastStatus } from "../api/broadcasts";
+import type {
+  BroadcastProduct,
+  BroadcastStatus,
+  Timeline,
+} from "../api/broadcasts";
 import { BuyButton } from "../order/BuyButton";
 import type { useOrder } from "../order/useOrder";
 import { won } from "../ui/format";
 import { productName } from "../products/productCopy";
 import { NextIcon, ProductsIcon } from "../ui/icons";
-import { LinkButton } from "../ui/parts";
+import { Button, LinkButton } from "../ui/parts";
 import { BroadcastThumbnail } from "./Poster";
 import { StockLeft } from "./StockLeft";
 
@@ -18,6 +22,9 @@ type Props = {
   seller: string;
   status: BroadcastStatus;
   hasProducts: boolean;
+  replaying?: boolean;
+  archive?: Timeline["availability"] | "LOADING" | "FAILED";
+  onChapters?: () => void;
   product: BroadcastProduct | undefined;
   order: ReturnType<typeof useOrder>;
   onOpen: () => void;
@@ -28,11 +35,29 @@ export function CurrentProductBar({
   seller,
   status,
   hasProducts,
+  replaying,
+  archive,
+  onChapters,
   product,
   order,
   onOpen,
 }: Props) {
+  const ended = status === "ENDED";
+  const label = ended
+    ? "다시보는 상품"
+    : replaying
+      ? "실시간 방송 상품"
+      : "지금 소개 중";
   if (!product) {
+    const hint =
+      archive &&
+      {
+        READY: "상품별 설명을 다시 볼 수 있어요.",
+        PREPARING: "녹화 영상을 준비하고 있어요.",
+        NONE: "다시 볼 수 있는 장면이 없어요.",
+        LOADING: "다시보기를 확인하고 있어요.",
+        FAILED: "다시보기를 확인하지 못했어요.",
+      }[archive];
     // 방송이 시작되고, 첫 상품을 소개하고, 끝나는 순간에 아래의 채팅이 밀리지 않게 같은 높이를 지킨다.
     return (
       <div className="now-selling flex h-20 items-center gap-3 border-b border-gray-200 bg-white px-3 text-body-14 font-semibold break-keep text-gray-500 @min-[400px]/stage:px-4 lg:rounded-xl lg:border lg:text-body-15">
@@ -40,12 +65,19 @@ export function CurrentProductBar({
           <ProductsIcon />
         </span>
         <p className="flex-1">
-          {hasProducts ? EMPTY[status] : "이 방송에는 상품이 없어요."}
+          {hint ?? (hasProducts ? EMPTY[status] : "이 방송에는 상품이 없어요.")}
         </p>
-        {status === "ENDED" && (
-          <LinkButton to="/" className="shrink-0 gap-1 max-sm:px-3!">
-            다른 방송 보기 <NextIcon className="size-4" />
-          </LinkButton>
+        {onChapters && (archive === "READY" || archive === "FAILED") ? (
+          <Button onClick={onChapters} className="shrink-0 gap-1 max-sm:px-3!">
+            {archive === "FAILED" ? "다시 확인" : "장면 고르기"}{" "}
+            <NextIcon className="size-4" />
+          </Button>
+        ) : (
+          status === "ENDED" && (
+            <LinkButton to="/" className="shrink-0 gap-1 max-sm:px-3!">
+              다른 방송 보기 <NextIcon className="size-4" />
+            </LinkButton>
+          )
         )}
       </div>
     );
@@ -55,7 +87,7 @@ export function CurrentProductBar({
       <button
         type="button"
         aria-haspopup="dialog"
-        aria-label={`지금 소개 중 ${product.name} ${won(product.price)} 상품 정보`}
+        aria-label={`${label} ${product.name} ${won(product.price)} 상품 정보`}
         onClick={onOpen}
         className="group flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pl-3 text-left @min-[400px]/stage:gap-3 @min-[400px]/stage:pl-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gray-900"
       >
@@ -65,7 +97,7 @@ export function CurrentProductBar({
         <span className="@container min-w-0 flex-1">
           <span className="flex items-center gap-1.5 text-caption-12 font-extrabold text-brand-600">
             <span className="size-1.5 rounded-full bg-brand-600" />
-            지금 소개 중
+            {label}
           </span>
           <span className="block truncate text-body-14 font-bold md:text-title-16 group-hover:underline underline-offset-4">
             {productName(product.name, seller)}
@@ -75,20 +107,22 @@ export function CurrentProductBar({
               {won(product.price)}
             </b>
             <span className="hidden @min-[11rem]:inline">
-              <StockLeft product={product} />
+              {!ended && <StockLeft product={product} />}
             </span>
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-1 text-body-14 font-bold text-gray-500 group-hover:text-brand-600">
-          <span className="hidden lg:inline">상품 정보</span>
+          <span className={ended ? "" : "hidden lg:inline"}>상품 정보</span>
           <NextIcon className="size-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
         </span>
       </button>
-      <BuyButton
-        product={product}
-        order={order}
-        className="min-h-12 min-w-17 whitespace-nowrap max-sm:px-3! @min-[370px]/stage:min-w-20 lg:min-h-14 @min-[620px]/stage:min-w-36"
-      />
+      {!ended && (
+        <BuyButton
+          product={product}
+          order={order}
+          className="min-h-12 min-w-17 whitespace-nowrap max-sm:px-3! @min-[370px]/stage:min-w-20 lg:min-h-14 @min-[620px]/stage:min-w-36"
+        />
+      )}
     </div>
   );
 }

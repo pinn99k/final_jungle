@@ -67,6 +67,14 @@ public class Broadcast {
         return Math.max(0, Duration.between(startedAt, now).toMillis());
     }
 
+    /** 강제 종료 사유는 시청자에게 구분해 알리지 않는다. */
+    boolean publicReplayAt(Instant now) {
+        return status == BroadcastStatus.LIVE
+                || (status == BroadcastStatus.ENDED
+                        && (endReason == EndReason.HOST || endReason == EndReason.TIME_LIMIT)
+                        && now.isBefore(endedAt.plus(Duration.ofDays(7))));
+    }
+
     /** 방송 중일 때만 되는 일 앞에서 부른다. */
     public void requireLive() {
         if (status != BroadcastStatus.LIVE) {

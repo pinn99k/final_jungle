@@ -24,6 +24,7 @@ type Props = {
    * 화면에서는 늘 오른쪽 칸이다.
    */
   overCamera?: boolean;
+  replaying?: boolean;
   /** 시청자가 PC에서 영상 위에 띄우기로 선택한 채팅의 자리. */
   overlay?: HTMLElement | null;
   overlaySize?: string;
@@ -55,6 +56,7 @@ export const ChatArea: FC<Props> = ({
   notice,
   live,
   overCamera = false,
+  replaying = false,
   overlay,
   overlaySize,
 }) => {
@@ -70,7 +72,7 @@ export const ChatArea: FC<Props> = ({
     size: overlaySize,
     threshold: NEAR_BOTTOM_PX,
     onFollowChange: (following) => {
-      if (!overCamera) setLastRead(following ? undefined : latest);
+      setLastRead(following ? undefined : latest);
     },
   });
 
@@ -99,7 +101,13 @@ export const ChatArea: FC<Props> = ({
             notice={broadcast.status === "LIVE" ? notice : null}
             viewer={!overCamera}
           />
-          <AiManager host={overCamera} />
+          {replaying ? (
+            <p className="bg-brand-50 px-3 py-2 text-caption-13 font-bold text-brand-600">
+              채팅은 지금 방송과 함께 이어져요.
+            </p>
+          ) : (
+            <AiManager host={overCamera} />
+          )}
         </div>
       )}
       <div
@@ -140,7 +148,11 @@ export const ChatArea: FC<Props> = ({
                 className="min-h-0 w-20 max-h-1/2 object-contain lg:w-28"
               />
             )}
-            아직 올라온 채팅이 없어요.
+            {broadcast.status === "LIVE"
+              ? overCamera
+                ? "첫 채팅이 여기에 표시돼요."
+                : "궁금한 점을 채팅으로 물어보세요."
+              : "아직 올라온 채팅이 없어요."}
           </p>
         )}
         <ul className={`flex flex-col ${overCamera ? "gap-2" : "gap-3"}`}>
@@ -184,7 +196,9 @@ export const ChatArea: FC<Props> = ({
         </ul>
       </div>
       {lastRead !== undefined && latest !== undefined && latest > lastRead && (
-        <div className="relative flex shrink-0 justify-center">
+        <div
+          className={`relative flex shrink-0 justify-center ${overCamera ? "narrow:col-start-1 narrow:row-start-2 narrow:self-end narrow:z-10" : ""}`}
+        >
           <Button
             tone="plain"
             onClick={showLatest}
@@ -198,6 +212,7 @@ export const ChatArea: FC<Props> = ({
       <ChatForm
         status={broadcast.status}
         viewer={!overCamera}
+        replaying={replaying}
         draft={draft}
         banned={banned}
         onWrite={write}
@@ -269,6 +284,7 @@ const RULES =
 function ChatForm({
   status,
   viewer,
+  replaying,
   draft,
   banned,
   onWrite,
@@ -276,6 +292,7 @@ function ChatForm({
 }: {
   status: Broadcast["status"];
   viewer: boolean;
+  replaying: boolean;
   draft: Draft;
   /** 도배가 이어져 이 방송에서는 더 쓸 수 없다. */
   banned: boolean;
@@ -355,7 +372,13 @@ function ChatForm({
           aria-describedby={rules ? rulesId : undefined}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          placeholder="채팅을 입력하세요"
+          placeholder={
+            replaying
+              ? "지금 방송에 채팅하기"
+              : viewer
+                ? "채팅을 입력하세요"
+                : "시청자에게 답장하기"
+          }
           autoComplete="off"
           maxLength={MAX_LENGTH}
           value={draft.body}

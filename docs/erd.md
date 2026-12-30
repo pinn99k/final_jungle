@@ -1,5 +1,5 @@
 # ERD
-상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`)
+상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (타임라인 표 6개, 찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`)
 
 DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서다. ERD(Entity Relationship Diagram)는 표와 표 사이의 관계를 그린 그림을 말한다. 표를 바꾸는 PR은 이 문서도 함께 고친다.
 
@@ -10,7 +10,7 @@ DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서
 
 ## 1. 전체 그림
 
-첫 화면에서 리포트까지 얇게 한 줄로 잇는 데 필요한 표 9개와, 영상을 보내는 데 필요한 표 하나, 운영자가 방송을 끝낸 이유를 적는 표 하나, 걸린 말을 적는 표 하나, 문장으로 찾는 데 필요한 표 세 개, 좋아요를 적는 표 하나, 시청 구간을 적는 표 하나, 상품 누름과 장면 보기를 적는 표 하나, 쇼호스트를 모집하는 데 필요한 표 세 개, 방송 뒤 평가를 적는 표 하나다. 선 끝의 갈라진 쪽이 '여러 개'다.
+첫 화면에서 리포트까지 얇게 한 줄로 잇는 데 필요한 표 9개와, 영상을 보내는 데 필요한 표 하나, 운영자가 방송을 끝낸 이유를 적는 표 하나, 걸린 말을 적는 표 하나, 문장으로 찾는 데 필요한 표 세 개, 좋아요를 적는 표 하나, 시청 구간을 적는 표 하나, 상품 누름과 장면 보기를 적는 표 하나, 쇼호스트를 모집하는 데 필요한 표 세 개, 방송 뒤 평가를 적는 표 하나, 타임라인 표 여섯 개다. 선 끝의 갈라진 쪽이 '여러 개'다.
 
 ```mermaid
 erDiagram
@@ -19,6 +19,13 @@ erDiagram
     products ||--|{ product_options : "색과 크기로 나뉜다"
     broadcasts ||--o| broadcast_videos : "영상이 지나간다"
     broadcasts ||--o| broadcast_incidents : "운영자가 끝냈다"
+    broadcasts ||--o| timeline_settings : "분석을 선택한다"
+    broadcasts ||--o{ timeline_lines : "가린 자막이 쌓인다"
+    broadcast_products ||--o{ timeline_marks : "주제 시각이 있다"
+    broadcasts ||--o{ timeline_access : "조회가 남는다"
+    members ||--o{ timeline_access : "운영자가 본다"
+    timeline_keys
+    timeline_daily_cost
     broadcasts ||--o{ speech_warnings : "위험한 말이 걸렸다"
     members ||--o{ broadcast_incidents : "운영자가 이유를 적는다"
     broadcasts ||--o{ broadcast_products : "순서대로 소개한다"
@@ -127,6 +134,19 @@ erDiagram
 - 시청자가 읽는 답과 소식에는 끝난 종류(`end_reason`)만 넣는다. 적은 글과 운영자가 누구인지는 넣지 않는다.
 - DB가 막는 것: 빈 이유, 200자가 넘는 이유, 한 방송에 줄이 둘 생기는 것.
 - 사건을 닫은 사람은 그 기능(R-503)을 만들 때 더한다.
+
+### 실제 방송의 타임라인 (#373, 초안)
+
+| 표 | 한 줄의 뜻과 기본 키 | 적는 값과 제약 |
+|---|---|---|
+| `timeline_settings` | 방송 한 편, `broadcast_id` | 목차와 자동 전환 여부, 설정 버전과 변경 시각, 다음 분석 시각, 누적 추정액, 중단 사유. 목차를 끄면 자동 전환도 꺼진다. 다시 켜도 누적액은 유지한다 |
+| `timeline_lines` | 확정 자막 한 줄, 방송과 `line_id` | 시작 후 밀리초, 가린 글자, 설정 버전, 처리 여부, 만료 시각. 빈 글자는 해당 15초를 제외하라는 표시다 |
+| `timeline_marks` | 방송 상품의 주제 한 곳, 방송·상품·밀리초·주제 | 방송 상품에 연결한다. 만료 시각을 둔다. 판매 상품 변경은 기존 방송 기록에만 쓴다 |
+| `timeline_access` | 운영자가 자막을 조회한 한 번, `id` | 운영자 회원 번호, 방송 번호, 사유, 시각. 자막은 넣지 않는다 |
+| `timeline_keys` | 보관소 참조 번호 하나, `id` | 사용 여부와 삭제 재시도 가능 시각. 사용 중인 행은 최대 하나다. 키 원문은 보관소에만 있다 |
+| `timeline_daily_cost` | 한국 날짜 하루, `day` | 모든 방송의 모델 호출 추정액. 방송별·일별 모두 천분의 일 원으로 적는다 |
+
+백엔드가 한 거래 안에서 처리할 줄을 표시하고 방송 한도와 일별 한도를 확인해 예약한다. 다른 방송과 같은 날의 잔액을 동시에 써도 한도를 넘지 않는다. 자막과 주제의 만료 기준 및 키 제거는 [구조 3-8](architecture.md#3-8-주제별-목차를-만든다)을 따른다.
 
 ### 걸린 말 `speech_warnings`
 - 왜: 위험한 말이 나온 방송의 소리를 끄고, 바로잡으면 켠다. 운영자가 방송마다 무엇이 걸리고 어떻게 풀렸는지 본다 (R-501, R-502, R-503, 결정 [#225](adr.md#4-2-영상과-소리)).

@@ -84,6 +84,7 @@ export function CameraControls({ camera, devices, disabled, send }: Props) {
 
   const value = draft ?? zoom?.value;
   const factor = value?.toFixed(2).replace(/0$/, "");
+  const hasControls = !!(zoom || target || torch !== undefined);
   const progress = zoom
     ? ((value ?? zoom.min) - zoom.min) / (zoom.max - zoom.min)
     : 0;
@@ -104,7 +105,7 @@ export function CameraControls({ camera, devices, disabled, send }: Props) {
       role="group"
       aria-label="카메라 설정"
       aria-busy={!!changing || !!applying}
-      className="@container flex min-w-0 flex-1 items-center gap-2 rounded-2xl bg-gray-100 py-1.5 pr-1.5 pl-3 text-body-14"
+      className={`@container flex min-w-0 flex-1 items-center gap-2 rounded-2xl py-1.5 pr-1.5 text-body-14 ${hasControls ? "bg-gray-100 pl-3" : "text-gray-500"}`}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <div className="shrink-0">
@@ -112,7 +113,11 @@ export function CameraControls({ camera, devices, disabled, send }: Props) {
             role="status"
             className={zoom ? "block text-caption-12 text-gray-500" : ""}
           >
-            {facing && !zoom ? `${lens} 카메라` : lens}
+            {changing === "camera"
+              ? "연결 중"
+              : facing && !zoom
+                ? `${lens} 카메라`
+                : lens}
           </b>
           {zoom && (
             <span className="block min-w-11 text-title-16 font-extrabold text-brand-600 tabular-nums">
@@ -148,7 +153,11 @@ export function CameraControls({ camera, devices, disabled, send }: Props) {
           </div>
         ) : (
           <span className="text-caption-13 break-keep text-gray-500">
-            {torch === undefined ? "줌·조명 미지원" : "줌 미지원"}
+            {hasControls
+              ? torch === undefined
+                ? "줌·조명 미지원"
+                : "줌 미지원"
+              : "이 기기에서는 전환·줌·조명을 쓸 수 없어요."}
           </span>
         )}
       </div>
@@ -179,12 +188,13 @@ export function CameraControls({ camera, devices, disabled, send }: Props) {
         <Button
           tone="plain"
           aria-label={changing === "camera" ? "카메라 전환 중" : switchAction}
-          disabled={disabled || changing === "mic" || !!applying}
-          aria-disabled={changing === "camera" || undefined}
+          disabled={locked || !!applying}
           onClick={() => camera.flip(target, send)}
           className="h-11 w-24 shrink-0 gap-1 px-0!"
         >
-          <CameraRotateIcon className="size-5" />
+          <CameraRotateIcon
+            className={`size-5 ${changing === "camera" ? "motion-safe:animate-spin" : ""}`}
+          />
           <span className="text-body-14">
             {changing === "camera"
               ? "전환 중"

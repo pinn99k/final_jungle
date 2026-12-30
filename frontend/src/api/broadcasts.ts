@@ -192,8 +192,18 @@ export const postNotice = (id: number, body: string) =>
 /** 상품의 지난 설명 장면. url은 재생 목록의 주소이고, offsetMs는 소개를 시작한 방송 시각이다. */
 export type Scene = { productId: number; offsetMs: number; url: string };
 
-export const fetchScene = (id: number, productId: number) =>
-  get<Scene>(`/broadcasts/${id}/scenes/${productId}`);
+export const fetchScene = (id: number, productId: number, atMs?: number) =>
+  get<Scene>(
+    `/broadcasts/${id}/scenes/${productId}${atMs === undefined ? "" : "?atMs=" + atMs}`,
+  );
+
+export type Timeline = {
+  availability: "NONE" | "PREPARING" | "READY";
+  marks: { productId: number; topic: string; offsetMs: number }[];
+};
+
+export const fetchTimeline = (id: number) =>
+  get<Timeline>(`/broadcasts/${id}/timeline`);
 
 export const endBroadcast = (id: number) =>
   post<{ status: BroadcastStatus; endedAt: string; endReason: EndReason }>(

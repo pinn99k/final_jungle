@@ -178,6 +178,60 @@ class SceneTest {
                 .containsExactly("true", "true", "false");
     }
 
+    @Test
+    @DisplayName("T-373-2 정상 종료 뒤에는 채널을 정리해도 비회원이 회차를 골라 본다")
+    void replayAfterClose() throws Exception {
+        String path = "/api/broadcasts/" + broadcast.getId() + "/scenes/" + knit.id();
+        Browser guest = Browser.visit(port);
+        broadcast.end(EndReason.HOST, Instant.now());
+        broadcasts.save(broadcast);
+        videos.markClosed(broadcast.getId());
+        Answer first = guest.get(path + "?atMs=10000");
+        assertThat(first.status()).isEqualTo(200);
+        assertThat(fetch(first.data().path("url").asText()).body())
+                .contains("/5.ts")
+                .doesNotContain("/100.ts");
+        assertThat(guest.get(path + "?atMs=600000").status()).isEqualTo(200);
+        assertThat(guest.get(path + "?atMs=200000").errorCode()).isEqualTo("NOT_INTRODUCED");
+        assertThat(guest.get(path + "?atMs=10001").errorCode()).isEqualTo("NOT_INTRODUCED");
+        assertThat(broadcast.publicReplayAt(broadcast.getEndedAt().plusSeconds(604799))).isTrue();
+        assertThat(broadcast.publicReplayAt(broadcast.getEndedAt().plusSeconds(604800))).isFalse();
+    }
+
+    @Test
+    @DisplayName("T-373-3 강제 종료하면 앞서 받은 재생 목록 주소도 닫는다")
+    void blockedAfterForcedEnd() throws Exception {
+        String path =
+                "/api/broadcasts/" + broadcast.getId() + "/scenes/" + padding.id() + "?atMs=200000";
+        Answer before = Browser.visit(port).get(path);
+        assertThat(before.status()).isEqualTo(200);
+        broadcast.end(EndReason.OPERATOR, Instant.now());
+        broadcasts.save(broadcast);
+        assertThat(Browser.visit(port).get(path).errorCode()).isEqualTo("INVALID_STATE");
+        assertThat(fetch(before.data().path("url").asText()).statusCode()).isEqualTo(409);
+    }
+
+    @Test
+    @DisplayName("T-373-11 시간 만료 후 준비 중과 재생 가능을 구별하고 빈 구간을 열지 않는다")
+    void timeLimit() {
+        broadcast.end(EndReason.TIME_LIMIT, Instant.now());
+        broadcasts.save(broadcast);
+        videos.markClosed(broadcast.getId());
+        String path = "/api/broadcasts/" + broadcast.getId();
+        var guest = Browser.visit(port);
+        recordings.seconds = 0;
+        assertThat(guest.get(path + "/timeline").data().path("availability").asText())
+                .isEqualTo("PREPARING");
+        recordings.seconds = 560;
+        var data = guest.get(path + "/timeline").data();
+        assertThat(data.path("availability").asText()).isEqualTo("READY");
+        assertThat(data.path("marks").size()).isEqualTo(2);
+        assertThat(guest.get(path + "/scenes/" + knit.id() + "?atMs=600000").errorCode())
+                .isEqualTo("SCENE_NOT_READY");
+        assertThat(guest.get(path + "/scenes/" + padding.id() + "?atMs=200000").status())
+                .isEqualTo(200);
+    }
+
     private void show(Product product, int seconds) {
         events.productChanged(broadcast, product.id(), startedAt.plusSeconds(seconds));
     }

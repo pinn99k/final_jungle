@@ -2,6 +2,7 @@ package com.tcomuse.speech;
 
 import com.tcomuse.broadcast.BroadcastRepository;
 import com.tcomuse.broadcast.SpeechWarnings;
+import com.tcomuse.broadcast.TimelineCaptions;
 import com.tcomuse.broadcast.WarningKind;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
@@ -21,7 +22,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
-/** 쇼호스트가 한 말을 AI 엔진에서 글자로 받아, 위험한 말이면 소리를 끄고 바로잡는 말이면 켠다. 걸린 말만 저장한다 (docs/adr.md #206, #225). */
+/**
+ * 쇼호스트가 한 말을 AI 엔진에서 글자로 받아, 위험한 말이면 소리를 끄고 바로잡는 말이면 켠다. 타임라인은 별도로 동의한 방송에만 쓴다 (docs/adr.md #206,
+ * #225, #373).
+ */
 @Service
 class SpeechService {
 
@@ -58,17 +62,20 @@ class SpeechService {
     private final SpeechProfanity profanity;
     private final StringRedisTemplate redis;
     private final boolean enabled;
+    private final TimelineCaptions captions;
 
     SpeechService(
             BroadcastRepository broadcasts,
             SpeechWarnings warnings,
             SpeechProfanity profanity,
             StringRedisTemplate redis,
+            TimelineCaptions captions,
             @Value("${app.speech.enabled}") boolean enabled) {
         this.broadcasts = broadcasts;
         this.warnings = warnings;
         this.profanity = profanity;
         this.redis = redis;
+        this.captions = captions;
         this.enabled = enabled;
     }
 
@@ -135,6 +142,8 @@ class SpeechService {
         tails.put(broadcastId, tail);
         LATER.execute(() -> tails.remove(broadcastId, tail));
         redis.opsForValue().set(heard, "", LINE_LIFE);
+        // 경고에 걸린 발화는 해당 구간의 분석과 자막에서 함께 제외한다.
+        captions.accept(broadcastId, lineId, spokenAt, words.isEmpty() ? text : null);
         log.info("말을 글자로 받음: broadcastId={}, 1줄, {}자", broadcastId, text.length());
     }
 

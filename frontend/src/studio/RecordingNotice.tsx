@@ -7,7 +7,7 @@ export function RecordingNotice({ id }: { id: number }) {
   if (!data?.recorded) return null;
   return (
     <p className="rounded-sm bg-white/95 px-2 py-1 font-bold text-brand-600">
-      녹화되고 7일 뒤 지워져요.
+      이 방송은 녹화돼요 · 종료 후 최대 7일간 누구나 다시 볼 수 있어요.
     </p>
   );
 }

@@ -26,7 +26,8 @@ type Props = {
   /** 지금 보고 있는 지난 장면. */
   scene: Scene | undefined;
   onInspect: (id: number) => void;
-  onOpenScene: (productId: number) => Promise<void>;
+  onOpenScene: (productId: number, atMs?: number) => Promise<void>;
+  replayStarts: Map<number, number>;
   order: ReturnType<typeof useOrder>;
   /** 이 방송에서 살 수 있는 때인가. 시작 전이거나 이미 끝난 방송이면 아니다. */
   canBuy: boolean;
@@ -39,6 +40,7 @@ export function ProductArea({
   introduced,
   scene,
   onOpenScene,
+  replayStarts,
   onInspect,
   order,
   canBuy,
@@ -48,6 +50,7 @@ export function ProductArea({
     broadcast.status === "LIVE" && current?.endedMs === null
       ? current.productId
       : undefined;
+  const liveScenes = broadcast.status === "LIVE" && broadcast.recorded;
   const place = (product: BroadcastProduct) => {
     if (product.id === currentId) return 0;
     return isSoldOut(product) ? 2 : 1;
@@ -73,16 +76,18 @@ export function ProductArea({
               onInspect={onInspect}
               product={product}
               seller={broadcast.companyNickname}
-              recorded={broadcast.status === "LIVE" && broadcast.recorded}
+              recorded={liveScenes || replayStarts.has(product.id)}
               isCurrent={product.id === currentId}
             >
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 empty:hidden">
-                {broadcast.status === "LIVE" && broadcast.recorded && (
+                {(liveScenes || replayStarts.has(product.id)) && (
                   <SceneButton
                     product={product}
-                    introduced={introduced.has(product.id)}
+                    introduced={
+                      replayStarts.has(product.id) || introduced.has(product.id)
+                    }
                     watching={scene?.productId === product.id}
-                    onOpen={onOpenScene}
+                    onOpen={(id) => onOpenScene(id, replayStarts.get(id))}
                   />
                 )}
                 {/* 답을 못 받은 주문은 살 수 없게 된 뒤에도 물어볼 수 있어야 한다. */}

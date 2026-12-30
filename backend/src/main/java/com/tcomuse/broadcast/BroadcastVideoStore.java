@@ -31,6 +31,14 @@ class BroadcastVideoStore {
                 .optional();
     }
 
+    /** 채널을 닫은 뒤에도 녹화 경로를 찾는 데 필요한 번호만 읽는다. */
+    Optional<String> recordingChannel(long broadcastId) {
+        return jdbc.sql("SELECT channel_arn FROM broadcast_videos WHERE broadcast_id = :id")
+                .param("id", broadcastId)
+                .query(String.class)
+                .optional();
+    }
+
     Optional<String> findPlaybackUrl(long broadcastId) {
         return find(broadcastId).map(Channel::playbackUrl);
     }

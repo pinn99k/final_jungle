@@ -82,8 +82,14 @@ export function VideoArea({
             className="absolute right-2 bottom-2 gap-2 px-3! lg:right-4 lg:bottom-4 lg:px-5!"
             onClick={onBackToLive}
           >
-            <span className="size-2 rounded-full bg-signal" />
-            지금 방송으로
+            {broadcast.status === "LIVE" ? (
+              <>
+                <span className="size-2 rounded-full bg-signal" />
+                지금 방송으로
+              </>
+            ) : (
+              "다시보기 닫기"
+            )}
           </Button>
         </>
       ) : broadcast.playbackUrl ? (

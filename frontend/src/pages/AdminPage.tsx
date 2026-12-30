@@ -1,3 +1,4 @@
+import { TimelineAdmin } from "./TimelineAdmin";
 import "./insights.css";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -60,6 +61,7 @@ export function AdminPage() {
   return (
     <div className="desk-page admin-page">
       <LiveMonitor />
+      <TimelineAdmin />
       <div className="mt-5 flex flex-wrap gap-2">
         <SoonNote feature="R-503">사건 확인 준비 중</SoonNote>
       </div>
