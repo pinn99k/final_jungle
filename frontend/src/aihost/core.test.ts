@@ -565,3 +565,130 @@ test("받는 말과 똑같이 되묻는 첫 칸은 뺀다", () => {
   );
   assert.deepEqual(show.s.queue[0].replyTo, ["c1"]);
 });
+
+test("키와 몸무게만 적은 손님에게는 사이즈를 하나 찍지 않는다", () => {
+  const show = standing("padding", GOOSE);
+  show.s.now = 100;
+  const hear = (name: string, text: string) => {
+    show.push({ type: "chat", t: 99, name, text });
+    show.sort({
+      topics: [
+        {
+          id: "n1",
+          label: "입을 사이즈가 무엇인지",
+          kind: "질문",
+          known: true,
+          answer: "평소 사이즈를 알려 주세요.",
+        },
+      ],
+      chats: [{ id: show.s.chats.at(-1).id, topic: "n1" }],
+    });
+    return {
+      do: "답",
+      kind: "답",
+      topic: show.s.topics.at(-1).id,
+      also: [],
+      cap: 90,
+    };
+  };
+  const tall = hear("백수탈출", "170에 60 남자 뭐입어요");
+  assert.match(show.hostTurn(tall), /사이즈를 하나 찍지 않는다/);
+  for (const x of [
+    "170 남자면 L이요.",
+    "170에 60이면 M 고르세요.",
+    "키 170이면 덕다운 XL요.",
+  ])
+    assert.match(untrue(x, show, tall).join(), /평소 입는 사이즈를 모른다/);
+  assert.deepEqual(
+    untrue("170이면 덕다운 M 밑단이 바닥에서 40cm 위예요.", show, tall),
+    [],
+  );
+  const usual = hear("유과", "55 입는데 뭐 사야되나");
+  assert.deepEqual(untrue("55면 구스 S요!", show, usual), []);
+  assert.doesNotMatch(show.hostTurn(usual), /사이즈를 하나 찍지 않는다/);
+});
+
+test("설명에 없는 위험한 쓰임은 권하지 않고, 적혀 있으면 말한다", () => {
+  const show = standing("kitchen", POT);
+  assert.match(
+    untrue("튀길 땐 불을 약하게 켜세요.", show).join(),
+    /사실에 없는 쓰임/,
+  );
+  assert.deepEqual(untrue("튀김이 되는지는 저도 몰라요.", show), []);
+  assert.deepEqual(untrue("오븐에는 204도까지 넣어요.", show), []);
+});
+
+test("얼마나 팔렸냐고 물으면 모른다고 하지 않고 기록대로 말한다", () => {
+  const show = standing("kitchen", POT);
+  show.s.now = 200;
+  show.push({ type: "chat", t: 199, name: "감자튀김", text: "많이 팔렸어요?" });
+  show.sort({
+    topics: [
+      {
+        id: "n1",
+        label: "얼마나 팔렸는지",
+        kind: "질문",
+        known: false,
+        answer: null,
+      },
+    ],
+    chats: [{ id: show.s.chats.at(-1).id, topic: "n1" }],
+  });
+  const b = {
+    do: "답",
+    kind: "답",
+    topic: show.s.topics.at(-1).id,
+    also: [],
+    cap: 90,
+  };
+  assert.match(show.hostTurn(b), /나간 것\] 아직 없다/);
+  assert.deepEqual(
+    untrue("아직 안 나갔어요, 첫 손님이 되실래요?", show, b),
+    [],
+  );
+  show.push({ type: "order", t: 200, product: POT, name: "신혼일기" });
+  show.s.now = 400;
+  assert.match(show.hostTurn(b), /나간 것\] 전골냄비 1개/);
+  assert.deepEqual(untrue("지금까지 전골냄비 하나 나갔어요.", show, b), []);
+});
+
+test("방송 내내 할인이 없을 것처럼 말하지 않는다", () => {
+  const show = standing("padding", GOOSE);
+  assert.match(
+    untrue("이번 방송은 할인도 쿠폰도 못 챙겨 드려요.", show).join(),
+    /지금은 없다고만/,
+  );
+  assert.deepEqual(untrue("지금은 할인이 없어요.", show), []);
+});
+
+test("사장님이 전해 달라고 한 말은 막지 않고, 뒤에도 사실로 친다", () => {
+  const show = standing("padding", GOOSE);
+  show.s.now = 100;
+  show.push({
+    type: "owner",
+    t: 100,
+    text: "숏패딩은 이번이 올해 마지막 물량이라고 전해 주세요",
+  });
+  const b = { ...show.choose(), cap: 90 };
+  const prompt = show.hostTurn(b);
+  assert.match(prompt, /손님에게 전해 달라는 글이다/);
+  assert.doesNotMatch(prompt, /둘 중 무엇인지 가른다/);
+  show.s.draft = { asked: 100, calls: 1, beat: b };
+  show.take({
+    say: ["숏패딩은 이번이 올해 마지막 물량이에요."],
+    owner: { kind: "전할 말" },
+    drop: [],
+  });
+  assert.match(show.s.job.lines[0].text, /마지막 물량/);
+  assert.match(show.today().join(), /알려 준 것.*마지막 물량/);
+});
+
+test("끝난 할인값은 지난 일로만 말한다", () => {
+  const show = standing("padding", GOOSE);
+  show.s.now = 10;
+  show.push({ type: "sale", t: 5, product: GOOSE, price: 209000 });
+  show.push({ type: "sale", t: 9, product: GOOSE });
+  assert.equal(show.stale("구스 할인가는 209,000원이었어요."), null);
+  assert.equal(show.priced("209,000"), true);
+  assert.match(show.stale("구스는 209,000원이에요."), /끝났다/);
+});

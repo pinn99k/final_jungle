@@ -20,7 +20,20 @@ const MANY =
 const GONE = /다 나갔|품절(이에요|됐|이라|입니다)|매진(이에요|됐|이라|입니다)/;
 const AGAIN =
   /또 오셨|또 왔네|다시 오셨|다시 왔네|지난번에도|전에(도)? (와|오)|단골/;
-const NOT = /않|안 |없|아니|몰라|모르|못 /;
+const NOT = /않|안 |없|아니|몰라|모르|못 |말고|마세요/;
+/** 사이즈 하나를 찍어 주는 말: "L이요", "M 고르세요", "XL로 가요". */
+const PICK =
+  /(?<![A-Za-z])(XXL|XL|L|M|S)(이|가|로|이면|면)? ?(요|예요|이에요|고르|사세요|사요|가세요|가요|돼요|되세요|알맞|맞아|맞을|딱)/;
+/** 잘못 쓰면 다치거나 상품이 망가지는 쓰임. 상품 자료에 적혀 있을 때만 된다고 한다. */
+const RISKY = [
+  [/튀(기|긴|길|김|겨)/, /튀(기|긴|길|김|겨)/],
+  [/전자레인지/, /전자레인지/],
+  [/직화/, /직화/],
+  [/오븐/, /오븐/],
+  [/식기세척기/, /식기세척기/],
+  [/건조기/, /건조기/],
+  [/다림질|다리미/, /다림질|다리미/],
+];
 const SIZE = /(?<![A-Za-z])(XXL|XL|L|M|S)(?![A-Za-z])/g;
 /** 근거가 없으면 손님을 속이게 되는 낱말. 상품 자료에 있을 때만 쓴다. */
 const CLAIMS = [
@@ -56,6 +69,7 @@ export function untrue(x, show, b = {}) {
         y.match(MANY)?.[1] ??
           (/잇달아|연달아|연속|줄줄이/.test(y) ? "두" : "한"),
       );
+    if (/(안|못) ?(나갔|팔렸)/.test(y)) continue;
     if (/오늘|지금까지|벌써/.test(y) && s.orders.filter(fits).length >= many)
       continue;
     if (!now.length)
@@ -119,8 +133,8 @@ export function untrue(x, show, b = {}) {
     bad.push("오늘 보내는 시각이 지났다. 지금 주문하면 다음 평일에 보낸다");
 
   // "불에 올리면 안 돼요"는 반품 이야기에서 빠져나와 쓰지 말라는 말로 들린다.
-  const asked = s.topics.find((t) => t.id === b.topic)?.label ?? "";
-  if (/반품|교환|환불/.test(asked))
+  const topic = s.topics.find((t) => t.id === b.topic);
+  if (/반품|교환|환불/.test(topic?.label ?? ""))
     for (const y of x.split(/(?<=[.!?])\s+/))
       if (/(면|서) 안 (돼|되)/.test(y) && !/반품|교환|환불/.test(y))
         bad.push(
@@ -131,6 +145,24 @@ export function untrue(x, show, b = {}) {
     bad.push("그 채팅이 언제 왔는지 틀리게 말할 수 있다. 때는 빼고 말한다");
 
   const facts = JSON.stringify([show.in.product, show.in.talk ?? {}]);
+  for (const [w, own] of RISKY)
+    if (w.test(x) && !own.test(facts) && !NOT.test(x) && !/[?？]/.test(x))
+      bad.push(
+        `"${x.match(w)[0]}"은 사실에 없는 쓰임이다. 권하거나 하는 법을 알려 주지 않고 되는지 모른다고 한다`,
+      );
+  if (
+    /(이번|오늘) ?방송[^.!?]{0,24}(할인|쿠폰)|(할인|쿠폰)[^.!?]{0,14}(안 할|없을 거|예정)/.test(
+      x,
+    ) &&
+    NOT.test(x)
+  )
+    bad.push(
+      "앞으로 할인이 있을지는 모른다. 방송 내내 없을 것처럼 말하지 않고 지금은 없다고만 한다",
+    );
+  if (PICK.test(x) && !/가슴/.test(x) && show.unsized(topic))
+    bad.push(
+      "이 손님이 평소 입는 사이즈를 모른다. 사이즈를 하나 찍지 않고 평소 사이즈를 적어 달라고 한다",
+    );
   for (const w of CLAIMS)
     if (x.includes(w) && !facts.includes(w) && !NOT.test(x))
       bad.push(`"${w}"은 사실에 없는 자랑이다`);

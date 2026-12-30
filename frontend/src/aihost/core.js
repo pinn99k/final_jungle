@@ -5,6 +5,7 @@ import {
   hostPrompt,
   factsText,
   hems,
+  isClothes,
   shortNames,
 } from "./prompts.js";
 import { untrue } from "./truth.js";
@@ -122,6 +123,15 @@ const FORBID = [
   ],
 ];
 
+/** 사장님이 손님에게 전해 달라고 분명히 적은 글. */
+const TELL =
+  /(전해|말해|말씀해|알려|얘기해|안내해) ?(줘|주세|주시|주면|달라|드려)/;
+/** 얼마나 팔렸는지 묻는 말. 상품 자료가 아니라 방송 기록에 답이 있다. */
+const SALES =
+  /팔렸|팔린|나갔|사 ?갔|몇 ?(명|분|개)(이|나|가)? ?(샀|사|주문)|(누가|누구)[^?]{0,8}(샀|산|주문)/;
+/** 평소 입는 사이즈를 알려 주는 말. */
+const USUAL =
+  /(?<!\d)(44|55|66|77|88|99|85|90|95|100|105|110)(?!\d)|(?<![A-Za-z])(XXL|XL|L|M|S|xl|l|m|s)(?![A-Za-z])|가슴/;
 /** 어떻게 사는지 묻는 말. 하던 말을 접고 바로 답한다. */
 const HOWTO =
   /(어떻게|어디서|어케|우째) ?(사|주문|구매|결제)|(사|주문|구매)는 ?(법|방법)/;
@@ -446,6 +456,7 @@ export class Show {
       orders: [],
       events: 0,
       favors: [],
+      heard: [],
       hero: null,
       nmap: {},
       unknown: [],
@@ -731,7 +742,7 @@ export class Show {
         old !== cur &&
         has(old) &&
         !other(p, old) &&
-        !/끝났|까지였|였는데|였어요/.test(text)
+        !/끝났|끝나|까지였|[었였](는데|어요|고|죠|던)/.test(text)
       )
         return `${n} 할인은 끝났다. 지금은 ${won(cur)}이다`;
       const y =
@@ -813,6 +824,11 @@ export class Show {
             "[배송] 오늘 보내는 시각이 지났다. 지금 주문하면 오늘은 못 보내고 다음 평일에 보낸다.",
           ]
         : []),
+      ...(this.s.heard?.length
+        ? [
+            `[사장님이 방송 중에 알려 준 것] 사실과 똑같이 믿고, 물으면 이것으로 답한다. 의심하거나 거두지 않는다: ${this.s.heard.map((x) => `"${x}"`).join(" / ")}`,
+          ]
+        : []),
     ];
   }
   /** 방금 팔린 것. */
@@ -827,6 +843,21 @@ export class Show {
     return Object.entries(n)
       .map(([k, v]) => `${k} ${v}개`)
       .join(", ");
+  }
+
+  /**
+   * 사이즈를 고를 근거가 없는 손님인가. 표는 평소 입는 사이즈로 고르게 되어 있어, 키와 몸무게만으로 하나를 찍으면 짐작이다.
+   * "172에 66"의 66은 몸무게로 본다.
+   */
+  unsized(t) {
+    if (!t || !isClothes(this.in.product)) return false;
+    const names = t.names.concat(t.all ?? []),
+      said = this.s.chats
+        .filter((c) => names.includes(c.name))
+        .map((c) => c.text)
+        .join(" ")
+        .replace(/1[4-9]\d ?(cm)?(에|\/|,)? ?\d{2}(kg)?(?!\d)/g, " ");
+    return !USUAL.test(said);
   }
 
   /** 주문하면 풀리는 말: 살래요, 고민, 남았는지, 값, 사이즈. 반품, 쓰는 법, 배송은 산 뒤에도 남고 오히려 더 급하다. */
@@ -2053,6 +2084,12 @@ export class Show {
           t.known = true;
           t.answer ??= this.trust();
         }
+        // 얼마나 팔렸는지는 방송 기록에 있다. 수는 말하는 때의 것을 hostTurn이 준다.
+        if (SALES.test(c.text) && ASK.test(c.text) && t.kind !== "장난") {
+          t.kind = "질문";
+          t.known = true;
+          t.answer = null;
+        }
         // 다음 상품을 기다리는 물음이다. 몇 분인지는 몰라도 오늘 나온다는 것은 안다.
         if (
           /언제 ?(나와|나오|해요|하나|보여|소개|시작)/.test(c.text) &&
@@ -2487,6 +2524,7 @@ export class Show {
     const owner = s.news.find((n) => n.kind === "사장님");
     if (owner) {
       s.news = s.news.filter((n) => n !== owner);
+      if (TELL.test(owner.text)) this.trustOwner(owner.text);
       return { do: "사장님 말", kind: "사장님", text: owner.text };
     }
     const deal = s.news.find((n) => n.kind === "할인");
@@ -2990,9 +3028,15 @@ export class Show {
       beats = this.beat("two");
       job.push(
         `사장님이 방금 적은 글: "${b.text}"`,
-        `먼저 둘 중 무엇인지 가른다.`,
-        `- 손님에게 전할 말이면: 뜻을 바꾸지 말고 네 말로 바로 전한다. owner의 kind는 "전할 말".`,
-        `- 너에게 하는 부탁이면(무엇을 밀어라, 그만해라, 서둘러라, 재고가 많다): 손님에게 말하지 않는다. 부탁받은 티도 내지 않고, 부탁대로 움직이는 말만 한다. owner의 kind는 "부탁", 밀어 달라는 상품은 push, 그만하라는 상품은 stop에 이름을 적는다.`,
+        ...(TELL.test(b.text)
+          ? [
+              `손님에게 전해 달라는 글이다. 뜻을 바꾸거나 빠뜨리지 말고 네 말로 바로 전한다. owner의 kind는 "전할 말".`,
+            ]
+          : [
+              `먼저 둘 중 무엇인지 가른다.`,
+              `- 손님에게 전할 말이면: 뜻을 바꾸지 말고 네 말로 바로 전한다. owner의 kind는 "전할 말".`,
+              `- 너에게 하는 부탁이면(무엇을 밀어라, 그만해라, 서둘러라, 재고가 많다): 손님에게 말하지 않는다. 부탁받은 티도 내지 않고, 부탁대로 움직이는 말만 한다. owner의 kind는 "부탁", 밀어 달라는 상품은 push, 그만하라는 상품은 stop에 이름을 적는다.`,
+            ]),
         "사장님 말이 [다음에 답할 물음]에 있는 물음의 답이면 그 번호를 did에 적는다.",
       );
     }
@@ -3049,7 +3093,8 @@ export class Show {
         `${b.do === "답" ? `채팅에 답한다. ${n > 1 ? `${n}명이 같은 것을 묻는다` : "한 명이 묻는다"}` : b.do}: ${t.label}`,
         ...quotes.slice(0, 6),
       );
-      const dunno = t.kind === "질문" && t.known === false;
+      const dunno = t.kind === "질문" && t.known === false,
+        sales = this.asks(t) && t.chats.some((id) => SALES.test(chat(id).text));
       if (dunno) {
         beats = this.beat("short");
         job.push(
@@ -3058,6 +3103,10 @@ export class Show {
             : "사실에 없는 물음이다. 무엇을 모르는지 넣어서 모른다고 짧게 말하고, 마지막 칸에서 사실에 있는 것 가운데 그 물음에 가장 가까운 것 하나를 말한다. 모른다는 말로 끝내지 않는다.",
         );
       }
+      if (sales)
+        job.push(
+          `[오늘 방송에서 나간 것] ${this.sold(Infinity) || "아직 없다"}. 이대로 솔직하게 말한다. 모른다고 하지 않는다. "지금까지"를 붙이고, 누가 샀는지는 말하지 않는다.`,
+        );
       if (t.answer) job.push(`찾아 둔 사실: ${t.answer}`);
       if (t.kind === "질문" && !dunno)
         job.push(
@@ -3129,6 +3178,13 @@ export class Show {
         this.in.product,
         (t.fresh ?? t.chats).map((id) => chat(id).text).join(" "),
       );
+      if (
+        this.unsized(t) &&
+        /사이즈|치수|키|몸무게|크기|입을|맞을|맞는/.test(t.label)
+      )
+        job.push(
+          '이 손님이 평소 입는 사이즈를 모른다. 키와 몸무게로는 사이즈를 하나 찍지 않는다("L이요" 같은 말 금지). 아는 것(밑단 높이, 가슴둘레 재는 법)까지만 말하고, 평소 입는 사이즈를 채팅에 적어 달라고 한다.',
+        );
       if (b.size.length)
         job.push(
           `[셈해 둔 길이] 키의 어림으로 셈했다. 밑단을 말할 때는 이 숫자만 쓴다: ${b.size.join(" / ")}`,
@@ -3749,7 +3805,12 @@ export class Show {
   /** 상품 자료에 있는 값이거나, 상품 값 둘의 차이나 합인지. */
   priced(n) {
     const v = +n.replace(/,/g, ""),
-      pr = this.in.product.products.flatMap((p) => [p.price, this.price(p)]),
+      // 끝난 할인값은 "79,900원이었어요"로 답할 수 있다. 지금 값처럼 말하면 stale이 막는다.
+      pr = this.in.product.products.flatMap((p) => [
+        p.price,
+        this.price(p),
+        this.s.ended[p.name]?.price ?? p.price,
+      ]),
       all = (
         JSON.stringify([this.in.product, this.in.stories]).match(
           /[\d,]+(?=\s*원)/g,
@@ -3844,7 +3905,10 @@ export class Show {
       const why = [];
       for (const n of nums(x))
         if (!ok.has(n)) why.push(`숫자 ${n}은 사실에 없다`);
-      for (const [re, w] of FORBID) if (re.test(x)) why.push(w);
+      for (const [re, w] of FORBID) {
+        const m = x.match(re)?.[0];
+        if (m && !s.heard?.some((h) => h.includes(m))) why.push(w);
+      }
       if (CURE.test(x) && !/않|못|없|아니|몰라|모르|걸렸|[?？]/.test(x))
         why.push("병을 막거나 몸에 좋다고 말했다. 그런 말은 하지 않는다");
       if (
@@ -4095,6 +4159,8 @@ export class Show {
       calls = 0;
       b.why = "AI의 말이 검사를 넘지 못해 승인한 말을 읽음";
     }
+    if (b.do === "사장님 말" && a?.owner?.kind === "전할 말")
+      this.trustOwner(b.text);
     if (b.do === "사장님 말" && a?.owner?.kind === "부탁")
       this.favor(b.text, a.owner);
     if (b.topic && T(b.topic)?.unknown) s.unknown.push(s.now);
@@ -4322,6 +4388,12 @@ export class Show {
       } else x = swap(x, full, short);
     }
     return x.replace(/님님/g, "님");
+  }
+
+  /** 사장님이 방송 중에 손님에게 전한 글. 상품 자료에 없어도 사실로 친다. 적어 두지 않으면 다음 차례에 "확인이 안 돼 거둘게요"라고 한다. */
+  trustOwner(text) {
+    const s = this.s;
+    s.heard = [...new Set([...(s.heard ?? []), text])].slice(-6);
   }
 
   /** 사장님이 진행자에게만 한 부탁. 끝까지 물음에 붙여 주고 순서표도 바꾼다. */
