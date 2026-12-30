@@ -18,7 +18,11 @@ type Props = {
 export function ProductList({ filter, empty }: Props) {
   const list = useInfiniteQuery(productsQuery(filter));
   const { data, error, refetch } = list;
-  const products = data?.pages.flatMap((page) => page.products);
+  // 보는 사이에 팔리거나 가격이 바뀐 상품은 자리가 옮겨져 다음 묶음에 또 올 수 있다.
+  const seen = new Set<number>();
+  const products = data?.pages
+    .flatMap((page) => page.products)
+    .filter(({ id }) => !seen.has(id) && seen.add(id));
   const isOnAir = useOnAir();
 
   return (
