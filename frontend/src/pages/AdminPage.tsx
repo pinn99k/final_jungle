@@ -14,6 +14,7 @@ import type { EndReason, LiveBroadcast, ReleasedBy } from "../api/broadcasts";
 import { endedBroadcastsQuery, warningRecordsQuery } from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
+import { ReplayDeletion } from "../broadcast/ReplayDeletion";
 import { BroadcastThumbnail } from "../broadcast/Poster";
 import storefront from "../broadcast/salgu.webp";
 import { useLiveBroadcasts } from "../broadcast/useLiveBroadcasts";
@@ -320,10 +321,17 @@ function EndedItem({ broadcast }: { broadcast: EndedBroadcast }) {
   const { id, title, endedAt, endReason, endNote } = broadcast;
   return (
     <li className="py-3 wrap-anywhere md:px-4">
-      <b className="block text-title-16 font-extrabold break-keep">{title}</b>
-      <span className="text-caption-13 text-gray-500">
-        {koreanTime(endedAt)} · {END_REASON[endReason]}
-      </span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0 grow basis-60">
+          <b className="block text-title-16 font-extrabold break-keep">
+            {title}
+          </b>
+          <span className="text-caption-13 text-gray-500">
+            {koreanTime(endedAt)} · {END_REASON[endReason]}
+          </span>
+        </div>
+        <ReplayDeletion id={id} title={title} replay={broadcast.replay} />
+      </div>
       {endNote && <p className="mt-1 text-body-14">이유: {endNote}</p>}
       <Warnings broadcastId={id} />
     </li>

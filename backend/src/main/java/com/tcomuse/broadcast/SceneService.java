@@ -86,6 +86,11 @@ class SceneService {
         ScenePlaylist playlist =
                 ScenePlaylist.cut(
                         read(id, channelArn), introduced.startedAt(), introduced.endedAt());
+        // 녹화 목록을 기다리는 동안 삭제됐다면 영상 조각 주소를 새로 주지 않는다.
+        if (broadcast.getStatus() == BroadcastStatus.ENDED
+                && broadcasts.existsByIdAndReplayDeletedAtIsNotNull(id)) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "다시보기가 없는 방송입니다.");
+        }
         Duration needed = introduced.endedAt() == null ? SHORTEST : Duration.ofMillis(1);
         if (playlist.length().compareTo(needed) < 0
                 || (atMs != null && !playlist.contains(introduced.startedAt()))) {

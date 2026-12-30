@@ -52,7 +52,7 @@ class BroadcastService {
                                 products.findCompanyNickname(id),
                                 timeLimit.endsAt(broadcast),
                                 playbackUrl(broadcast),
-                                recording.enabled(),
+                                recording.enabled() && !broadcast.replayDeleted(),
                                 speechSettings.current().active(),
                                 warnings.sound(id),
                                 products.findCurrent(id).orElse(null),

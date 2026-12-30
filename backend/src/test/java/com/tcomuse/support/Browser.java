@@ -107,6 +107,13 @@ public final class Browser {
         return send(request(path).PUT(HttpRequest.BodyPublishers.noBody()));
     }
 
+    public Answer deleteWithoutCsrf(String path) {
+        return send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                        .header("Cookie", cookieHeader())
+                        .DELETE());
+    }
+
     public Answer delete(String path) {
         return send(request(path).DELETE());
     }

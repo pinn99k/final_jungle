@@ -71,11 +71,18 @@ class BroadcastHostService {
                         : broadcasts.findByHostId(me.id());
         Map<Long, String> notes = incidents.findNotesFor(me.id());
         Map<Long, Integer> stars = reviews.starsOf(me.id());
+        var recorded = videos.endedWithVideo(me.id());
+        Instant at = now();
         return mine.stream()
                 .sorted(BY_NEED)
                 .map(each ->
                         MyBroadcastResponse.from(
-                                each, notes.get(each.getId()), stars.get(each.getId())))
+                                each,
+                                notes.get(each.getId()),
+                                stars.get(each.getId()),
+                                recorded.contains(each.getId())
+                                        ? each.replayManagement(at)
+                                        : ReplayManagement.NONE))
                 .toList();
     }
 

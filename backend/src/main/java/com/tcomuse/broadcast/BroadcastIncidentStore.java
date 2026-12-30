@@ -50,23 +50,39 @@ class BroadcastIncidentStore {
 
     /** 누가 끝냈든 최근에 끝난 방송이 앞에 온다. */
     List<EndedBroadcastResponse> findRecentlyEnded(int limit) {
+        Instant now = Instant.now();
         return jdbc.sql(
                         """
-                        SELECT b.id, b.title, b.ended_at, b.end_reason, i.note
+                        SELECT b.id, b.title, b.ended_at, b.end_reason, i.note,
+                               b.replay_deleted_at, v.broadcast_id AS video_id
                         FROM broadcasts b
                         LEFT JOIN broadcast_incidents i ON i.broadcast_id = b.id
+                        LEFT JOIN broadcast_videos v ON v.broadcast_id = b.id
                         WHERE b.status = 'ENDED'
                         ORDER BY b.ended_at DESC, b.id DESC
                         LIMIT :limit
                         """)
                 .param("limit", limit)
-                .query((row, number) ->
-                        new EndedBroadcastResponse(
-                                row.getLong("id"),
-                                row.getString("title"),
-                                row.getTimestamp("ended_at").toInstant(),
-                                EndReason.valueOf(row.getString("end_reason")),
-                                row.getString("note")))
+                .query((row, number) -> {
+                    Instant end = row.getTimestamp("ended_at").toInstant();
+                    EndReason reason = EndReason.valueOf(row.getString("end_reason"));
+                    Timestamp deleted = row.getTimestamp("replay_deleted_at");
+                    var replay =
+                            row.getObject("video_id") == null
+                                    ? ReplayManagement.NONE
+                                    : ReplayManagement.of(
+                                            end,
+                                            reason,
+                                            deleted == null ? null : deleted.toInstant(),
+                                            now);
+                    return new EndedBroadcastResponse(
+                            row.getLong("id"),
+                            row.getString("title"),
+                            end,
+                            reason,
+                            row.getString("note"),
+                            replay);
+                })
                 .list();
     }
 }

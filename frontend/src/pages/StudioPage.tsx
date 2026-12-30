@@ -4,6 +4,7 @@ import type { MyBroadcast } from "../api/broadcasts";
 import { myBroadcastsQuery } from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
+import { ReplayDeletion } from "../broadcast/ReplayDeletion";
 import { ListFilter } from "../ui/ListFilter";
 import { StatusBadge } from "../ui/Badges";
 import { koreanTime } from "../ui/format";
@@ -46,7 +47,11 @@ export function StudioPage() {
 
 function MyBroadcasts() {
   const member = useMember();
-  const { data: broadcasts, error, refetch } = useQuery(myBroadcastsQuery);
+  const {
+    data: broadcasts,
+    error,
+    refetch,
+  } = useQuery({ ...myBroadcastsQuery, refetchOnWindowFocus: true });
 
   if (error?.code === "UNAUTHORIZED") {
     return (
@@ -97,12 +102,27 @@ function MyBroadcasts() {
       {(visible) => (
         <ul aria-label="내 방송 목록" className="work-list studio-list">
           {visible.map((broadcast) => (
-            <li key={broadcast.id}>
+            <li
+              key={broadcast.id}
+              className="flex flex-wrap items-center sm:flex-nowrap"
+            >
               <Row
                 broadcast={broadcast}
                 hosting={member.id === broadcast.hostId}
                 company={member.role === "COMPANY"}
               />
+              {broadcast.status === "ENDED" &&
+                broadcast.hostId === member.id &&
+                (broadcast.replay === "DELETABLE" ||
+                  broadcast.replay === "DELETED") && (
+                  <div className="ml-auto px-3 max-sm:pb-3">
+                    <ReplayDeletion
+                      id={broadcast.id}
+                      title={broadcast.title}
+                      replay={broadcast.replay}
+                    />
+                  </div>
+                )}
             </li>
           ))}
         </ul>
@@ -131,7 +151,10 @@ function Row({
           ? "이어서 진행하기"
           : "방송 준비하기";
   return (
-    <Link to={to} className={`studio-row group ${FOCUS}`}>
+    <Link
+      to={to}
+      className={`studio-row group min-w-0 grow max-sm:basis-full ${FOCUS}`}
+    >
       <span className="studio-status">
         <StatusBadge status={status} />
       </span>

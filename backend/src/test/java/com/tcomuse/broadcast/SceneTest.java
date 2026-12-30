@@ -2,6 +2,7 @@ package com.tcomuse.broadcast;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tcomuse.auth.Role;
 import com.tcomuse.broadcast.VideoChannels.Channel;
 import com.tcomuse.support.Browser;
 import com.tcomuse.support.Browser.Answer;
@@ -16,6 +17,8 @@ import java.net.http.HttpResponse.BodyHandlers;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,6 +29,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** S3 대신 가짜 녹화를 쓴다. 진짜 녹화가 나오는지는 T-59에서 손으로 본다. */
 @IntegrationTest
@@ -69,6 +73,7 @@ class SceneTest {
     @Autowired private BroadcastVideoStore videos;
     @Autowired private BroadcastRepository broadcasts;
     @Autowired private FakeRecordings recordings;
+    @Autowired private JdbcClient jdbc;
 
     private Instant startedAt;
     private Broadcast broadcast;
@@ -230,6 +235,152 @@ class SceneTest {
                 .isEqualTo("SCENE_NOT_READY");
         assertThat(guest.get(path + "/scenes/" + padding.id() + "?atMs=200000").status())
                 .isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("T-391-1 진행자만 자기 방송을 지우고, 앞서 받아 둔 재생 목록도 닫는다")
+    void deleteOwnReplay() throws Exception {
+        long id = broadcast.getId();
+        String path = "/api/broadcasts/" + id;
+        String replay = path + "/replay";
+        String scene = path + "/scenes/" + knit.id() + "?atMs=10000";
+        broadcast.end(EndReason.HOST, Instant.now());
+        broadcasts.save(broadcast);
+        videos.markClosed(id);
+        Browser guest = Browser.visit(port);
+        Browser host = Browser.as(port, broadcast.getHostId());
+        Browser company = Browser.as(port, knit.companyId());
+        Browser admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        assertThat(guest.delete(replay).status()).isEqualTo(401);
+        assertThat(Browser.as(port, fixtures.member(Role.BUYER)).delete(replay).status())
+                .isEqualTo(403);
+        assertThat(Browser.as(port, fixtures.member(Role.SHOWHOST)).delete(replay).status())
+                .isEqualTo(404);
+        assertThat(company.delete(replay).status()).isEqualTo(404);
+        assertThat(host.deleteWithoutCsrf(replay).status()).isEqualTo(403);
+        assertThat(host.get("/api/broadcasts/mine").data().at("/0/replay").asText())
+                .isEqualTo("DELETABLE");
+        assertThat(company.get("/api/broadcasts/mine").data().at("/0/replay").asText())
+                .isEqualTo("NONE");
+        assertThat(admin.get("/api/admin/broadcasts/ended").data().at("/0/replay").asText())
+                .isEqualTo("DELETABLE");
+        String playlist = guest.get(scene).data().path("url").asText();
+        assertThat(fetch(playlist).statusCode()).isEqualTo(200);
+        var report = host.get(path + "/report");
+        assertThat(report.status()).isEqualTo(200);
+
+        assertThat(host.delete(replay).status()).isEqualTo(200);
+        assertThat(guest.get(path + "/timeline").data().path("availability").asText())
+                .isEqualTo("NONE");
+        assertThat(guest.get(path + "/timeline").data().path("marks")).isEmpty();
+        assertThat(guest.get(scene).errorCode()).isEqualTo("INVALID_STATE");
+        assertThat(fetch(playlist).statusCode()).isEqualTo(409);
+        assertThat(host.get(path + "/report").data()).isEqualTo(report.data());
+        assertThat(host.get("/api/broadcasts/mine").data().at("/0/replay").asText())
+                .isEqualTo("DELETED");
+        assertThat(admin.get("/api/admin/broadcasts/ended").data().at("/0/replay").asText())
+                .isEqualTo("DELETED");
+        var same = broadcasts.findById(id).orElseThrow();
+        assertThat(same.getEndReason()).isEqualTo(EndReason.HOST);
+        assertThat(same.getEndedAt())
+                .isCloseTo(
+                        broadcast.getEndedAt(),
+                        org.assertj.core.api.Assertions.within(1, ChronoUnit.MILLIS));
+    }
+
+    @Test
+    @DisplayName("T-391-1 기업이 직접 진행한 방송과 운영자가 내린 방송을 따로 처리한다")
+    void companyOrAdmin() {
+        long company = knit.companyId();
+        Broadcast direct = fixtures.scheduledBroadcast(company, company, startedAt);
+        direct.start(startedAt);
+        direct.end(EndReason.HOST, Instant.now());
+        broadcasts.save(direct);
+        videos.add(
+                direct.getId(),
+                new Channel(
+                        "self-" + direct.getId(),
+                        "self-key-" + direct.getId(),
+                        "in",
+                        "https://live.test"));
+        broadcast.end(EndReason.HOST, Instant.now());
+        broadcasts.save(broadcast);
+        String path = "/api/broadcasts/" + broadcast.getId();
+        Browser admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        assertThat(admin.delete(path + "/replay").status()).isEqualTo(200);
+        assertThat(admin.delete("/api/broadcasts/0/replay").status()).isEqualTo(404);
+        assertThat(broadcasts.findById(direct.getId()).orElseThrow().replayDeleted()).isFalse();
+        assertThat(
+                        Browser.as(port, company)
+                                .delete("/api/broadcasts/" + direct.getId() + "/replay")
+                                .status())
+                .isEqualTo(200);
+        assertThat(broadcasts.findById(direct.getId()).orElseThrow().replayDeleted()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-391-2 준비 중인 녹화를 동시에 지워도 삭제 시각이 한 번만 기록된다")
+    void deleteWhilePreparing() throws Exception {
+        long id = broadcast.getId();
+        String path = "/api/broadcasts/" + id;
+        String replay = path + "/replay";
+        Browser admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        Browser host = Browser.as(port, broadcast.getHostId());
+        broadcast.end(EndReason.TIME_LIMIT, Instant.now());
+        broadcasts.save(broadcast);
+        recordings.seconds = 0;
+        assertThat(host.get(path + "/timeline").data().path("availability").asText())
+                .isEqualTo("PREPARING");
+        var first = CompletableFuture.supplyAsync(() -> admin.delete(replay));
+        var second = CompletableFuture.supplyAsync(() -> host.delete(replay));
+        assertThat(first.get(10, TimeUnit.SECONDS).status()).isEqualTo(200);
+        assertThat(second.get(10, TimeUnit.SECONDS).status()).isEqualTo(200);
+        var at = deletedAt(id);
+        assertThat(at).isNotNull();
+        recordings.seconds = 1190;
+        assertThat(admin.delete(replay).status()).isEqualTo(200);
+        assertThat(deletedAt(id)).isEqualTo(at);
+        assertThat(host.get(path + "/timeline").data().path("availability").asText())
+                .isEqualTo("NONE");
+        assertThat(host.get(path + "/scenes/" + knit.id() + "?atMs=10000").status()).isEqualTo(409);
+    }
+
+    private java.sql.Timestamp deletedAt(long id) {
+        return jdbc.sql("SELECT replay_deleted_at FROM broadcasts WHERE id=:id")
+                .param("id", id)
+                .query(java.sql.Timestamp.class)
+                .single();
+    }
+
+    @Test
+    @DisplayName("T-391-2 공개되지 않은 방송과 기한이 지난 방송에서는 삭제를 거절한다")
+    void unavailable() {
+        Browser admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        String path = "/api/broadcasts/" + broadcast.getId() + "/replay";
+        assertThat(admin.delete(path).status()).isEqualTo(409);
+        broadcast.end(EndReason.OPERATOR, Instant.now());
+        broadcasts.save(broadcast);
+        assertThat(admin.delete(path).status()).isEqualTo(409);
+        var scheduled =
+                fixtures.scheduledBroadcast(knit.companyId(), broadcast.getHostId(), startedAt);
+        String waiting = "/api/broadcasts/" + scheduled.getId() + "/replay";
+        assertThat(admin.delete(waiting).status()).isEqualTo(409);
+        scheduled.start(startedAt);
+        scheduled.end(EndReason.HOST, Instant.now());
+        broadcasts.save(scheduled);
+        assertThat(admin.delete(waiting).status()).isEqualTo(409);
+        var expired = fixtures.liveBroadcast(startedAt.minus(8, ChronoUnit.DAYS), knit);
+        videos.add(
+                expired.getId(),
+                new Channel(
+                        "old-" + expired.getId(),
+                        "old-key-" + expired.getId(),
+                        "in",
+                        "https://live.test"));
+        expired.end(EndReason.HOST, Instant.now().minus(7, ChronoUnit.DAYS));
+        broadcasts.save(expired);
+        assertThat(admin.delete("/api/broadcasts/" + expired.getId() + "/replay").status())
+                .isEqualTo(409);
     }
 
     private void show(Product product, int seconds) {
