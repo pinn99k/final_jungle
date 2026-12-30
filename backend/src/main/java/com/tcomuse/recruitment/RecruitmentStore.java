@@ -1,5 +1,6 @@
 package com.tcomuse.recruitment;
 
+import com.tcomuse.notification.NotificationKind;
 import com.tcomuse.recruitment.RecruitmentResponse.Application;
 import com.tcomuse.recruitment.RecruitmentResponse.Product;
 import java.sql.Timestamp;
@@ -17,6 +18,9 @@ import org.springframework.stereotype.Repository;
 /** 모집 글을 저장하고 읽는다. 마감됐는지는 늘 DB의 시계로 견줘, 서버마다 시계가 달라도 같은 답이 나온다. */
 @Repository
 class RecruitmentStore {
+
+    /** 읽는 회원이 따로 없을 때의 번호. 아무의 지원도 붙지 않는다. */
+    private static final long NOBODY = 0;
 
     private static final String IS_OPEN = "(r.closed_at IS NULL AND r.apply_until > now())";
 
@@ -169,17 +173,22 @@ class RecruitmentStore {
                 .update();
     }
 
-    /** 모집 중일 때만 마감한다. 이미 마감된 글에는 처음 마감한 때가 남는다. */
-    void close(long companyId, long id) {
-        jdbc.sql(
-                        """
-                        UPDATE recruitments r SET closed_at = now()
-                        WHERE r.id = :id AND r.company_id = :company AND
-                        """
-                                + IS_OPEN)
-                .param("id", id)
-                .param("company", companyId)
-                .update();
+    /**
+     * 모집 중일 때만 마감한다. 이미 마감된 글에는 처음 마감한 때가 남는다.
+     *
+     * @return 이번에 마감했으면 {@code true}
+     */
+    boolean close(long companyId, long id) {
+        return jdbc.sql(
+                                """
+                                UPDATE recruitments r SET closed_at = now()
+                                WHERE r.id = :id AND r.company_id = :company AND
+                                """
+                                        + IS_OPEN)
+                        .param("id", id)
+                        .param("company", companyId)
+                        .update()
+                == 1;
     }
 
     /**
@@ -227,6 +236,31 @@ class RecruitmentStore {
                 .param("recruitment", id)
                 .query(ApplicantResponse.class)
                 .list();
+    }
+
+    /** 마감됐는데 아직 알리지 못한 지원자가 있는 글. 마감과 겹쳐 늦게 저장된 지원도 다음에 찾는다. */
+    List<RecruitmentResponse> findClosedUnannounced() {
+        return withProducts(
+                jdbc.sql(
+                                SELECT
+                                        + "WHERE NOT "
+                                        + IS_OPEN
+                                        + "\n"
+                                        + """
+                                        AND EXISTS (
+                                            SELECT 1 FROM recruitment_applications applied
+                                            WHERE applied.recruitment_id = r.id
+                                              AND NOT EXISTS (
+                                                SELECT 1 FROM notifications n
+                                                WHERE n.member_id = applied.showhost_id
+                                                  AND n.kind = :kind
+                                                  AND n.target_id = r.id))
+                                        ORDER BY r.id
+                                        """)
+                        .param("viewer", NOBODY)
+                        .param("kind", NotificationKind.RECRUITMENT_CLOSED.name())
+                        .query(Row.class)
+                        .list());
     }
 
     private Optional<RecruitmentResponse> only(JdbcClient.StatementSpec one) {

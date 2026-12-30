@@ -52,6 +52,11 @@ export function AppliedBadge() {
   return <span className={`${BADGE} bg-gray-100 text-gray-900`}>지원함</span>;
 }
 
+/** 이번에 처음 보는 알림. */
+export function NewNotificationBadge() {
+  return <span className={`${BADGE} bg-brand-50 text-brand-600`}>새 알림</span>;
+}
+
 /** 방송의 상태. */
 export function StatusBadge({ status }: { status: BroadcastStatus }) {
   if (status === "LIVE") return <Badges onAir />;
