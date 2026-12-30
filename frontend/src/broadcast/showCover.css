@@ -281,7 +281,7 @@
 }
 
 .viewer-cover {
-  background: #ffdfce;
+  background: var(--color-cover-live);
 }
 .cover-photo img {
   transition: scale 0.32s;
@@ -378,7 +378,7 @@
   top: 1rem;
   right: 1rem;
   border-radius: 1.5rem;
-  background: #17161ac7;
+  background: color-mix(in srgb, var(--color-video) 78%, transparent);
   z-index: 3;
 }
 .viewer-stage .screen-chat-settings {

@@ -591,13 +591,13 @@
   color: white;
   font-size: 0.875rem;
   border-radius: 0.75rem;
-  background: #17161aab;
+  background: color-mix(in srgb, var(--color-video) 67%, transparent);
 }
 .demo-room[data-chat-side] .demo-switch img {
   display: none;
 }
 .demo-room[data-chat-side] .demo-switch:not([aria-current]):hover {
-  background: #17161ae0;
+  background: color-mix(in srgb, var(--color-video) 88%, transparent);
 }
 .demo-room[data-chat-side] .demo-switch[aria-current] {
   color: var(--color-brand-600);

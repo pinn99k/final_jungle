@@ -74,7 +74,7 @@ li:nth-child(-n + 3) .product-rank {
   grid-template-rows: auto 1fr;
 }
 .product-photos:not(.compact) > div:first-child > div {
-  background: #f6f6f7;
+  background: var(--color-gray-100);
 }
 .product-photos:not(.compact) > div:first-child > div > button {
   padding: 5%;

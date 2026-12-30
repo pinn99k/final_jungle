@@ -1,9 +1,9 @@
 /* 녹화본의 상품 색은 첫 화면의 표지와 맞춘다. */
 :root,
 [data-palette="soap"] {
-  --paper: #fff3ed;
+  --paper: var(--color-cover-paper);
   --label: #ae361b;
-  --bloom: #ffc4a6;
+  --bloom: var(--color-cover-peach);
 }
 [data-palette="desk"] {
   --paper: #eff6ff;
@@ -45,7 +45,7 @@
 }
 .chat-avatar.bg-clay {
   color: #a53213;
-  background: #ffe5d8;
+  background: var(--color-brand-100);
 }
 .chat-avatar.bg-gray-500 {
   color: #305581;

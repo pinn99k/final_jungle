@@ -45,6 +45,17 @@
   --color-honey: #ffcc44;
   --color-leaf: #118569;
 
+  /* 방송 표지와 영상 위에 놓는 도구에서 함께 쓰는 색. */
+  --color-cover-paper: #fff3ed;
+  --color-cover-peach: #ffc4a6;
+  --color-cover-title: #282020;
+  --color-cover-live: #ffdfce;
+  --color-cover-icon: #48474c;
+  --color-video: #17161a;
+  --color-chat-accent: #ffccac;
+  --color-focus: #ac3017;
+  --color-coral: #fa512f;
+
   /* 모의 방송의 세 상품과 채팅 프로필. */
   --color-clay: #a9492b;
   --color-moss: #4d6440;
@@ -116,8 +127,8 @@
 :root {
   --header-space: 6.25rem;
   --page-width: min(calc(100% - 9vw), 78rem);
-  --focus: #ac3017;
-  --coral: #fa512f;
+  --focus: var(--color-focus);
+  --coral: var(--color-coral);
 }
 @media (width < 48rem) {
   :root {

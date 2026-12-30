@@ -22,7 +22,7 @@
   background: #18171b;
 }
 .found-visual .salgu-poster {
-  background: #f6f6f7;
+  background: var(--color-gray-100);
 }
 .found-visual .salgu-poster img {
   object-fit: cover;

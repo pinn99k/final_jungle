@@ -2,8 +2,8 @@
 .showcase,
 .market-wait {
   --stage: clamp(24rem, 33.7vw, 29.25rem);
-  --tint: #fff3ed;
-  --wash: #ffc4a6;
+  --tint: var(--color-cover-paper);
+  --wash: var(--color-cover-peach);
   display: grid;
   grid-template-columns: minmax(0, 2.13fr) minmax(19.75rem, 1fr);
   gap: clamp(1.4rem, 2.6vw, 2.7rem);
@@ -30,7 +30,7 @@
   --tint: #ebf9f4;
 }
 .showcase[data-channel="live"] {
-  --wash: #ffe0cf;
+  --wash: var(--color-cover-live);
 }
 .market-cover {
   position: relative;
@@ -43,7 +43,7 @@
   flex-direction: column;
   justify-content: center;
   min-width: 0;
-  color: #282020;
+  color: var(--color-cover-title);
   touch-action: pan-y pinch-zoom;
 }
 .show-photo,
@@ -108,7 +108,7 @@
   text-overflow: ellipsis;
 }
 .show-demo {
-  background: #ea344a;
+  background: var(--color-signal);
   color: white;
   border-radius: 0.47rem;
   padding: 0.3em 0.66em;
@@ -164,13 +164,13 @@
   letter-spacing: -0.025em;
 }
 .show-watch {
-  background: #212023;
+  background: var(--color-action);
   color: white;
   padding-inline: 2.85cqw;
 }
 .show-switch {
   background: #ffffff7d;
-  color: #282020;
+  color: var(--color-cover-title);
   padding-inline: 2.25cqw;
 }
 .show-switch svg {
@@ -300,14 +300,14 @@
   margin-right: -0.4rem;
 }
 .show-controls > span {
-  color: #807f83;
+  color: var(--color-gray-500);
   font-size: 0.94rem;
   font-weight: 580;
   margin-right: 0.5rem;
   font-variant-numeric: tabular-nums;
 }
 .show-controls b {
-  color: #252428;
+  color: var(--color-gray-900);
   font-weight: 800;
 }
 .show-controls button {
@@ -321,14 +321,14 @@
   position: absolute;
   inset: 0.3rem;
   border-radius: 50%;
-  border: 1px solid #e7e6e9;
+  border: 1px solid var(--color-gray-200);
 }
 .show-controls button svg {
   width: 1.12rem;
   z-index: 1;
 }
 .show-controls button:hover::before {
-  background: #f5f4f4;
+  background: var(--color-gray-100);
 }
 .show-guide ul {
   display: flex;
@@ -356,7 +356,7 @@
   outline-offset: -2px !important;
 }
 .show-guide a:hover {
-  background: #f8f8f9;
+  background: var(--color-gray-50);
 }
 .show-guide a[aria-current] {
   background: var(--tint);
@@ -398,7 +398,7 @@
 .show-detail small {
   font-size: clamp(0.78rem, 1vw, 0.88rem);
   font-weight: 560;
-  color: #716f75;
+  color: var(--color-gray-500);
 }
 .show-detail b {
   font-size: clamp(0.97rem, 1.27vw, 1.13rem);
@@ -420,8 +420,8 @@
   border-radius: 50%;
   width: 2.06rem;
   height: 2.06rem;
-  color: #48474c;
-  background: #f5f5f6;
+  color: var(--color-cover-icon);
+  background: var(--color-gray-100);
 }
 .show-mark svg {
   width: 0.94rem;
@@ -826,7 +826,7 @@
   .showcase:not([data-channel="live"]) .show-detail strong {
     font-size: clamp(0.74rem, 3.24vw, 0.94rem);
     font-weight: 690;
-    color: #48474c;
+    color: var(--color-cover-icon);
   }
   .show-guide ul {
     margin-inline: -1rem;
