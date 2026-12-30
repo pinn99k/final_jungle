@@ -176,6 +176,24 @@ class ProductSortTest {
     }
 
     @Test
+    @DisplayName("T-353-3 산 것을 모두 취소한 사람은 세지 않고, 일부만 취소했으면 센다")
+    void skipsCanceled() {
+        Product allCanceled = fixtures.product(9_600_001, 1);
+        Product partlyCanceled = fixtures.product(9_600_002, 1);
+        long unsold = fixtures.product(9_600_003, 1).id();
+        buy(member(), allCanceled, 2, "1 hour");
+        buy(member(), allCanceled, 2, "1 hour");
+        buy(member(), partlyCanceled, 2, "1 hour");
+        cancel(allCanceled, 2);
+        cancel(partlyCanceled, 1);
+
+        for (String sort : List.of("TRENDING", "POPULAR")) {
+            assertThat(ids(get("sort=" + sort + "&minPrice=9600000&maxPrice=9600009")))
+                    .containsExactly(partlyCanceled.id(), unsold, allCanceled.id());
+        }
+    }
+
+    @Test
     @DisplayName("T-353-4 없는 순서나 숫자가 아닌 가격, 받지 않은 자리를 보내면 400이다")
     void wrongInput() {
         for (String wrong :
@@ -223,6 +241,14 @@ class ProductSortTest {
                 .param("order", order)
                 .param("option", product.optionId())
                 .param("quantity", quantity)
+                .update();
+    }
+
+    /** 이 상품을 산 주문마다 {@code quantity}개를 취소한다. */
+    private void cancel(Product product, int quantity) {
+        jdbc.sql("UPDATE order_items SET canceled_quantity = :quantity WHERE option_id = :option")
+                .param("quantity", quantity)
+                .param("option", product.optionId())
                 .update();
     }
 

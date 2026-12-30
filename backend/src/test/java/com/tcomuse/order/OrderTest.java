@@ -1,6 +1,7 @@
 package com.tcomuse.order;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tcomuse.auth.Role;
 import com.tcomuse.broadcast.Broadcast;
@@ -10,6 +11,7 @@ import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.Fixtures.Product;
 import com.tcomuse.support.IntegrationTest;
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,6 +24,8 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -109,6 +113,33 @@ class OrderTest {
         assertThat(fixtures.orders(product)).isEqualTo(1);
     }
 
+    /** 앞의 요청이 재고를 기다리는 사이에 가격을 바꾸고 같은 요청을 또 보낸다. */
+    @Test
+    @DisplayName("T-205-20 처리되는 중인 주문을 다시 보내면, 그사이 가격이 바뀌었어도 '주문하지 않았다'고 답하지 않는다")
+    void retryWhileStillOrdering() throws Exception {
+        Product product = fixtures.product(90_000, 5);
+        UUID requestId = UUID.randomUUID();
+        Map<String, Object> body = buy(null, product, 1);
+
+        try (var threads = Executors.newFixedThreadPool(2);
+                Connection holder = holdStockOf(product)) {
+            Future<Answer> first = threads.submit(() -> buyer.order(requestId, body));
+            waitingToTakeStock();
+            fixtures.changePrice(product, 95_000);
+            Future<Answer> retry = threads.submit(() -> buyer.order(requestId, body));
+            // 기다리지 않는 서버라면 이 안에 거절한다.
+            assertThatThrownBy(() -> retry.get(1, TimeUnit.SECONDS))
+                    .isInstanceOf(TimeoutException.class);
+            holder.rollback();
+
+            assertThat(first.get().status()).isEqualTo(201);
+            assertThat(retry.get().status()).isEqualTo(201);
+            assertThat(retry.get().data()).isEqualTo(first.get().data());
+        }
+        assertThat(ordersOf(buyerId)).isEqualTo(1);
+        assertThat(fixtures.stock(product)).isEqualTo(4);
+    }
+
     @Test
     @DisplayName("T-101 같은 번호로 다른 것을 사면 거절하고, 다른 사람이 같은 번호를 쓰면 따로 산다")
     void sameNumber() {
@@ -180,14 +211,7 @@ class OrderTest {
         Map<String, Object> body = Map.of("items", List.of(item(first, 1), item(second, 1)));
 
         try (var threads = Executors.newSingleThreadExecutor();
-                Connection holder = dataSource.getConnection()) {
-            holder.setAutoCommit(false);
-            try (var lock = holder.createStatement()) {
-                // 주문 상품을 적는 것은 막지 않고, 재고를 줄이는 것만 기다리게 하는 잠금이다.
-                lock.execute(
-                        "SELECT 1 FROM product_options WHERE id = %d FOR NO KEY UPDATE"
-                                .formatted(second.optionId()));
-            }
+                Connection holder = holdStockOf(second)) {
             Future<Answer> answer = threads.submit(() -> buyer.order(requestId, body));
             jdbc.sql("SELECT pg_terminate_backend(:pid)")
                     .param("pid", waitingToTakeStock())
@@ -345,6 +369,19 @@ class OrderTest {
         return taps;
     }
 
+    /** 돌려준 연결을 되돌리거나 닫을 때까지 이 상품을 사는 사람이 기다린다. */
+    private Connection holdStockOf(Product product) throws SQLException {
+        Connection holder = dataSource.getConnection();
+        holder.setAutoCommit(false);
+        try (var lock = holder.createStatement()) {
+            // 주문 상품을 적는 것은 막지 않고, 재고를 줄이는 것만 기다리게 하는 잠금이다.
+            lock.execute(
+                    "SELECT 1 FROM product_options WHERE id = %d FOR NO KEY UPDATE"
+                            .formatted(product.optionId()));
+        }
+        return holder;
+    }
+
     private int waitingToTakeStock() throws InterruptedException {
         for (int i = 0; i < 100; i++) {
             Optional<Integer> pid =
@@ -374,8 +411,8 @@ class OrderTest {
     private Map<String, Object> saved(Answer answer) {
         return jdbc.sql(
                         """
-                        SELECT o.broadcast_id, o.offset_ms, i.product_name, i.unit_price
-                        FROM orders o JOIN order_items i ON i.order_id = o.id WHERE o.id = :id
+                        SELECT broadcast_id, offset_ms, product_name, unit_price
+                        FROM order_items WHERE order_id = :id
                         """)
                 .param("id", answer.data().path("orderId").asLong())
                 .query()
@@ -383,10 +420,9 @@ class OrderTest {
     }
 
     private static Map<String, Object> buy(Long broadcastId, Product product, int quantity) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("broadcastId", broadcastId);
-        body.put("items", List.of(item(product, quantity)));
-        return body;
+        Map<String, Object> item = new HashMap<>(item(product, quantity));
+        item.put("broadcastId", broadcastId);
+        return Map.of("items", List.of(item));
     }
 
     private static Map<String, Object> item(Product product, int quantity) {

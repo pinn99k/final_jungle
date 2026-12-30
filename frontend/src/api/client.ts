@@ -39,12 +39,20 @@ export function post<T>(
   });
 }
 
-export function put<T>(path: string) {
-  return request<T>(path, { method: "PUT" });
+export function put<T>(
+  path: string,
+  body?: object,
+  headers: Record<string, string> = {},
+) {
+  return request<T>(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: body && JSON.stringify(body),
+  });
 }
 
-export function remove<T>(path: string) {
-  return request<T>(path, { method: "DELETE" });
+export function remove<T>(path: string, headers?: Record<string, string>) {
+  return request<T>(path, { method: "DELETE", headers });
 }
 
 /** 로그인만 JSON이 아니라 폼 형식으로 보낸다. */

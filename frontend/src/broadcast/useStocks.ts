@@ -6,7 +6,7 @@ import { latestStock, type StockUpdate } from "./stocks";
 type StockNews = { stocks: { optionId: number; stock: number }[] };
 
 /**
- * 방송의 상품에 지금 남은 수량을 넣는다. 누가 사면 1초쯤 뒤에 소식이 온다(R-806). 끊겼다 이어지면 방송을 다시 읽으므로,
+ * 방송의 상품에 지금 남은 수량을 넣는다. 누가 사거나 취소하면 1초쯤 뒤에 소식이 온다(R-806). 끊겼다 이어지면 방송을 다시 읽으므로,
  * 물어본 뒤에 온 소식만 읽은 값 위에 덮는다.
  */
 export function useStocks(

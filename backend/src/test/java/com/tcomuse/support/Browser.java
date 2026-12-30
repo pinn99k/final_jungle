@@ -16,6 +16,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -107,6 +108,19 @@ public final class Browser {
         return send(request(path).PUT(HttpRequest.BodyPublishers.noBody()));
     }
 
+    public Answer put(String path, Object body) {
+        try {
+            return send(
+                    request(path)
+                            .header("Content-Type", "application/json")
+                            .PUT(
+                                    HttpRequest.BodyPublishers.ofString(
+                                            JSON.writeValueAsString(body))));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     public Answer delete(String path) {
         return send(request(path).DELETE());
     }
@@ -127,6 +141,19 @@ public final class Browser {
     /** 요청 번호를 붙여 산다. 같은 번호로 다시 부르면 다시 보낸 요청이다. */
     public Answer order(UUID requestId, Object body) {
         return post(requestId, "/api/orders", body);
+    }
+
+    /** 산 것을 남은 만큼 모두 취소한다. */
+    public Answer cancelAll(long orderId) {
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (JsonNode item : get("/api/orders/" + orderId).data().path("items")) {
+            int left = item.path("quantity").asInt() - item.path("canceledQuantity").asInt();
+            items.add(Map.of("orderItemId", item.path("id").asLong(), "quantity", left));
+        }
+        return post(
+                UUID.randomUUID(),
+                "/api/orders/" + orderId + "/cancel",
+                Map.of("items", items.reversed()));
     }
 
     /** 요청 번호를 붙여 보낸다. */

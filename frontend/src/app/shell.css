@@ -40,11 +40,6 @@
 .header-link:last-child {
   padding-right: 0;
 }
-.site-header .pending-action[data-feature="R-812"] {
-  color: var(--color-gray-900);
-  border: none;
-  background: transparent;
-}
 .studio-label {
   white-space: nowrap;
   font-size: 1.125rem;

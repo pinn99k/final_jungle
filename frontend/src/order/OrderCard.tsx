@@ -1,29 +1,29 @@
 import { Link } from "react-router";
-import type { MyOrder } from "../api/orders";
+import type { MyOrder, MyOrderItem } from "../api/orders";
+import { OrderBadge } from "../ui/Badges";
 import { comma, koreanTime, won } from "../ui/format";
 import { FOCUS } from "../ui/parts";
+import { CancelButton } from "./CancelButton";
 
-/** 이름과 가격은 상품을 살 때의 값이다. */
+/** 주문 하나. 취소한 것도 지우지 않고 무엇을 언제 취소했는지 남긴다. */
 export function OrderCard({ order }: { order: MyOrder }) {
-  const { orderedAt, items, totalAmount, broadcast } = order;
+  const { orderedAt, items, totalAmount, canceledAmount } = order;
+  const allCanceled = canceledAmount === totalAmount;
+  const [{ broadcast }] = items;
+  /** 모두 한 방송에서 샀으면 상품마다 되풀이하지 않고 위에 한 번 적는다. */
+  const fromOne = items.every((item) => item.broadcast?.id === broadcast?.id);
   return (
     <article className="grid gap-4 py-6">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-body-15 font-bold">{koreanTime(orderedAt)}</h2>
-          {broadcast && (
-            <p className="text-body-14 wrap-anywhere text-gray-500">
-              {broadcast.title} · {broadcast.hostNickname}
-            </p>
-          )}
+          {fromOne && <BoughtIn broadcast={broadcast} />}
         </div>
-        <span className="shrink-0 rounded-md bg-brand-50 px-2 text-caption-12 leading-6 font-bold text-brand-600">
-          주문 완료
-        </span>
+        <OrderBadge canceled={allCanceled} />
       </div>
       <ul className="grid gap-4">
-        {items.map((item, index) => (
-          <li key={index}>
+        {items.map((item) => (
+          <li key={item.id}>
             <Link
               to={`/products/${item.productId}`}
               className={`flex gap-3 rounded-lg ${FOCUS}`}
@@ -41,18 +41,50 @@ export function OrderCard({ order }: { order: MyOrder }) {
                     {item.optionName}
                   </span>
                 )}
-                <b className="text-title-16 font-extrabold tabular-nums">
+                <b className="block text-title-16 font-extrabold tabular-nums">
                   {won(item.unitPrice)}
                 </b>
-                <span className="ml-2 text-body-14 text-gray-500 tabular-nums">
-                  {comma(item.quantity)}개
+                <span className="text-body-14 text-gray-500 tabular-nums">
+                  {comma(item.quantity)}개{!allCanceled && canceledPart(item)}
                 </span>
+                {!fromOne && <BoughtIn broadcast={item.broadcast} />}
               </span>
             </Link>
           </li>
         ))}
       </ul>
-      <b className="text-title-16 tabular-nums">합계 {won(totalAmount)}</b>
+      {/* 취소해서 버튼이 없어지거나 줄이 늘어도 아래의 주문이 움직이지 않게 높이를 지킨다. */}
+      <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div aria-live="polite" className="tabular-nums">
+          <b className="block text-title-16">
+            합계 {won(allCanceled ? totalAmount : totalAmount - canceledAmount)}
+          </b>
+          {canceledAmount > 0 && !allCanceled && (
+            <span className="block text-body-14 text-gray-500">
+              {won(totalAmount)}에서 {won(canceledAmount)} 취소
+            </span>
+          )}
+        </div>
+        <CancelButton order={order} />
+      </div>
     </article>
   );
+}
+
+/** 어느 방송에서 샀는지. 방송과 상관없이 샀으면 아무것도 없다. */
+function BoughtIn({ broadcast }: Pick<MyOrderItem, "broadcast">) {
+  return (
+    broadcast && (
+      <span className="block text-body-14 wrap-anywhere text-gray-500">
+        {broadcast.title} · {broadcast.hostNickname}
+      </span>
+    )
+  );
+}
+
+function canceledPart({ quantity, canceledQuantity }: MyOrderItem) {
+  if (canceledQuantity === 0) return null;
+  return canceledQuantity === quantity
+    ? " · 취소됨"
+    : ` · ${comma(canceledQuantity)}개 취소됨`;
 }
