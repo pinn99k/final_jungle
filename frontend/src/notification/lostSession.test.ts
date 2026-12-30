@@ -3,7 +3,12 @@ import { after, before, test, type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
 import { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router";
+import {
+  createMemoryRouter,
+  type DataRouter,
+  Outlet,
+  RouterProvider,
+} from "react-router";
 import { createServer, type ViteDevServer } from "vite";
 import type { Member } from "../api/auth";
 
@@ -28,7 +33,10 @@ let vite: ViteDevServer;
 let show: (
   t: TestContext,
   answers: Record<string, () => Answer | Promise<Answer>>,
+  path?: string,
 ) => Promise<void>;
+let notifySessionChanged: () => void;
+let router: DataRouter;
 let asked: string[] = [];
 
 before(async () => {
@@ -50,7 +58,11 @@ before(async () => {
   const { NotificationsPage } = await vite.ssrLoadModule(
     "/src/pages/NotificationsPage.tsx",
   );
-  show = async (t, answers) => {
+  ({ notifySessionChanged } = await vite.ssrLoadModule(
+    "/src/auth/sessionSync.ts",
+  ));
+  const bar = h("div", null, h(UserMenu, { member }), h(Outlet));
+  show = async (t, answers, path = "/notifications") => {
     window.document.cookie = "XSRF-TOKEN=a1";
     asked = [];
     t.mock.method(globalThis, "fetch", async (path: string) => {
@@ -62,6 +74,23 @@ before(async () => {
         : { success: true, data, error: null };
       return Response.json(body, { status });
     });
+    // 실제 앱처럼 상단 바는 화면을 옮겨도 남고, 방송 화면으로 가면 새로 뜬다.
+    router = createMemoryRouter(
+      [
+        {
+          element: bar,
+          children: [
+            { path: "/", element: null },
+            { path: "/notifications", element: h(NotificationsPage) },
+          ],
+        },
+        {
+          element: h("section", null, bar),
+          children: [{ path: "/broadcasts/1", element: null }],
+        },
+      ],
+      { initialEntries: [path] },
+    );
     const root = createRoot(main);
     t.after(async () => {
       await act(() => root.unmount());
@@ -72,16 +101,7 @@ before(async () => {
         h(
           QueryClientProvider,
           { client: queryClient },
-          h(
-            MemberProvider,
-            null,
-            h(
-              MemoryRouter,
-              null,
-              h(UserMenu, { member }),
-              h(NotificationsPage),
-            ),
-          ),
+          h(MemberProvider, null, h(RouterProvider, { router })),
         ),
       ),
     );
@@ -100,6 +120,10 @@ const comeBack = async () => {
   await act(async () =>
     window.dispatchEvent(new window.Event("visibilitychange")),
   );
+  await settle();
+};
+const go = async (path: string) => {
+  await act(() => router.navigate(path));
   await settle();
 };
 const badge = () =>
@@ -201,4 +225,47 @@ test("T-341-6 수를 잠깐 못 읽은 것으로는 목록을 숨기지 않는�
   await comeBack();
   assert.equal(rows(), 1);
   assert.equal(badge(), "내 정보, 안 읽은 알림 1개");
+});
+
+for (const heard of [true, false]) {
+  test(`T-341-6 다른 탭에서 같은 계정으로 다시 로그인했으면, ${heard ? "소식을 받은" : "소식을 못 받은"} 탭에서 나중에 연 목록도 숨긴다`, async (t) => {
+    const answers = {
+      [LIST]: () => list,
+      [READ]: () => ok({ count: 1 }),
+      [COUNT]: () => ok({ count: 1 }),
+    };
+    await show(t, answers, "/");
+    assert.equal(badge(), "내 정보, 안 읽은 알림 1개");
+
+    asked = [];
+    window.document.cookie = "XSRF-TOKEN=a2";
+    if (heard) await act(async () => notifySessionChanged());
+    await settle();
+    // 상단 바가 새로 떠도 끝난 세션으로 남는다.
+    await go("/broadcasts/1");
+    await go("/notifications");
+    assertHidden(/로그인한 계정이 바뀌었어요.*새로 고치기/);
+    assert.ok(!asked.includes(LIST) && !asked.includes(READ));
+  });
+}
+
+test("T-341-6 다른 화면을 보다가 목록을 열어도, 그 뒤에 온 알림을 알린다", async (t) => {
+  let count = 1;
+  await show(
+    t,
+    {
+      [LIST]: () => list,
+      [READ]: () => ok({ count: (count = 0) }),
+      [COUNT]: () => ok({ count }),
+    },
+    "/",
+  );
+  await go("/notifications");
+  assert.equal(rows(), 1);
+  assert.equal(badge(), "내 정보");
+
+  count = 1;
+  await comeBack();
+  assert.equal(badge(), "내 정보, 안 읽은 알림 1개");
+  assert.match(main.textContent!, /새 알림 보기/);
 });

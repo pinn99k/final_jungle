@@ -9,11 +9,13 @@ import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.IntegrationTest;
 import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
+import java.util.concurrent.locks.LockSupport;
 import java.util.stream.LongStream;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
@@ -97,7 +99,7 @@ class NotificationTest {
                         send(2, hostId);
                         return null;
                     });
-                    waitBriefly(second);
+                    waitUntilDoneOrBlocked(second);
                     return ids(list(host, ""));
                 });
         second.get(10, TimeUnit.SECONDS);
@@ -172,15 +174,23 @@ class NotificationTest {
         assertThat(targets(list(host, ""))).containsExactly(2L, 1L);
     }
 
-    /** 앞의 저장을 기다리지 않으면 이 안에 끝난다. */
-    private static void waitBriefly(CompletableFuture<Void> work) {
-        try {
-            work.get(2, TimeUnit.SECONDS);
-        } catch (TimeoutException expected) {
-            // 앞의 저장이 끝나기를 기다리는 중이다.
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
+    /** 다른 저장이 끝났거나, 지금 이 트랜잭션이 끝나기를 기다릴 때까지. 시작하지 않은 것을 기다리는 것으로 보지 않는다. */
+    private void waitUntilDoneOrBlocked(CompletableFuture<Void> other) {
+        Instant limit = Instant.now().plus(Duration.ofSeconds(10));
+        while (!other.isDone() && !isBlockingSomeone()) {
+            assertThat(Instant.now()).as("다른 저장이 시작되지 않음").isBefore(limit);
+            LockSupport.parkNanos(Duration.ofMillis(20).toNanos());
         }
+    }
+
+    private boolean isBlockingSomeone() {
+        return jdbc.sql(
+                        """
+                        SELECT EXISTS (SELECT 1 FROM pg_locks
+                        WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))
+                        """)
+                .query(Boolean.class)
+                .single();
     }
 
     private void send(long target, Long... memberIds) {

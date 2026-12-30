@@ -53,7 +53,7 @@ function Received({ member }: { member: Member }) {
   // 실패하면 상단 바의 수가 그대로 남고, 다시 열 때 또 보낸다.
   const { mutate: read, isSuccess: isRead } = useMutation({
     mutationFn: (upTo: number) =>
-      noticeLost(queries, session.token, readNotifications(member.id, upTo)),
+      noticeLost(queries, readNotifications(member.id, upTo)),
     onSuccess: async (left) => {
       // 읽기 전에 물은 수가 늦게 와서 되살아나지 않게 한다.
       await queries.cancelQueries(countQuery);

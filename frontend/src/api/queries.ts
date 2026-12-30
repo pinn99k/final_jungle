@@ -15,7 +15,7 @@ import {
   fetchReview,
   type LiveBroadcast,
 } from "./broadcasts";
-import type { ApiError } from "./client";
+import { type ApiError, readCsrfCookie } from "./client";
 import {
   fetchNotifications,
   fetchUnreadCount,
@@ -163,31 +163,43 @@ export const hostsQuery = queryOptions({
 export const UNREAD_COUNT_KEY = ["unreadCount"];
 export const NOTIFICATIONS_KEY = ["notifications"];
 
-/** 이 세션이 끝난 까닭. 서버에 묻지 않고, 아래 noticeLost가 적는다. */
-export const notificationSessionQuery = (sessionToken?: string) =>
-  queryOptions<"UNAUTHORIZED" | "FORBIDDEN">({
-    queryKey: ["notificationSession", sessionToken],
-    queryFn: skipToken,
-  });
+type NotificationSession = {
+  token: string | undefined;
+  /** 이 세션이 끝난 까닭. */
+  lost?: "UNAUTHORIZED" | "FORBIDDEN";
+};
+
+/**
+ * 이 탭이 알림을 읽는 세션. 서버에 묻지 않는다. 처음 쓸 때의 토큰을 새로 고칠 때까지 함께 쓴다. 화면마다 따로 기억하면, 다른 탭에서
+ * 다시 로그인한 뒤에 연 목록은 읽히는데 상단 바는 끝난 세션으로 남아 새 알림을 묻지 않는다.
+ */
+export const notificationSessionQuery = queryOptions({
+  queryKey: ["notificationSession"],
+  enabled: false,
+  initialData: (): NotificationSession => ({ token: readCsrfCookie() }),
+  gcTime: Infinity,
+});
+
+export const loseSession = (
+  client: QueryClient,
+  lost: NonNullable<NotificationSession["lost"]>,
+) =>
+  client.setQueryData(
+    notificationSessionQuery.queryKey,
+    (session) => session && { ...session, lost },
+  );
 
 /**
  * 알림을 묻거나 읽음을 보내다가 로그인이 풀렸거나 계정이 바뀐 것을 알면 적어 둔다. 셋 중 하나만 알아도 앞서 받은 목록과 수를 함께
  * 숨긴다. 다른 탭의 소식은 못 받을 수 있고, 서버에서 로그인이 풀린 것은 소식이 없다.
  */
-export async function noticeLost<T>(
-  client: QueryClient,
-  sessionToken: string | undefined,
-  work: Promise<T>,
-) {
+export async function noticeLost<T>(client: QueryClient, work: Promise<T>) {
   try {
     return await work;
   } catch (error) {
     const { code } = error as ApiError;
     if (code === "UNAUTHORIZED" || code === "FORBIDDEN") {
-      client.setQueryData(
-        notificationSessionQuery(sessionToken).queryKey,
-        code,
-      );
+      loseSession(client, code);
     }
     throw error;
   }
@@ -200,7 +212,6 @@ export const unreadCountQuery = (memberId: number, sessionToken?: string) =>
     queryFn: ({ client, queryKey, signal }) =>
       noticeLost(
         client,
-        sessionToken,
         // 앞서 받은 수가 있으면 이 세션이 memberId의 것임을 이미 확인했다.
         sessionToken && client.getQueryData(queryKey)
           ? fetchUnreadCountAgain(sessionToken, signal)
@@ -219,7 +230,6 @@ export const notificationsQuery = (memberId: number, sessionToken?: string) =>
     queryFn: ({ client, pageParam, signal }) =>
       noticeLost(
         client,
-        sessionToken,
         fetchNotifications(memberId, pageParam, {
           expectedToken: sessionToken,
           signal,
