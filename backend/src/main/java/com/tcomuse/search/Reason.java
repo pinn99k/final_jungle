@@ -9,10 +9,13 @@ final class Reason {
 
     private Reason() {}
 
-    static String of(Hit product, Understood wanted, boolean similar) {
+    /**
+     * @param asked 손님이 말한 색. 다 맞는 것이 없어 색을 풀었어도 여기에는 있다
+     */
+    static String of(Hit product, Understood wanted, List<String> asked, boolean similar) {
         String kind = product.kind() == null ? "상품" : product.kind();
         if (product.kind() != null && product.narrow() && !wanted.narrow().isEmpty()) {
-            kind = wanted.narrow().getFirst();
+            kind = narrowOf(product, wanted);
         }
         List<String> matched =
                 wanted.tags().stream().filter(tag -> wanted.onTag(tag, product)).toList();
@@ -30,7 +33,7 @@ final class Reason {
         if (!matched.isEmpty()) {
             words.add(String.join(", ", matched));
         }
-        List<String> colors = wanted.colors().stream().filter(product.colors()::contains).toList();
+        List<String> colors = asked.stream().filter(product.colors()::contains).toList();
         if (!colors.isEmpty()) {
             words.add(String.join(", ", colors));
         }
@@ -49,20 +52,24 @@ final class Reason {
         if (!named.isEmpty()) {
             reason.append(" '").append(String.join("', '", named)).append("'도 맞아요.");
         }
-        List<String> measured = new ArrayList<>();
-        if (!wanted.price().equals(Price.ANY)) {
-            measured.add("가격");
-        }
-        if (!wanted.specs().sizes().isEmpty()) {
-            measured.add("크기");
-        }
-        if (wanted.specs().amount() != null) {
-            measured.add(wanted.specs().amount().unit().equals("g") ? "무게" : "용량");
-        }
-        if (!measured.isEmpty()) {
-            reason.append(" ").append(String.join(", ", measured)).append("도 맞아요.");
+        if (!product.measured().isEmpty()) {
+            reason.append(" ").append(String.join(", ", product.measured()));
+            // 비슷하다고 한 뒤에 "도 맞아요"라고 하면 다 맞는 것처럼 들린다.
+            String as = particle(product.measured().getLast(), "은", "는");
+            reason.append(similar ? as : "도").append(" 맞아요.");
         }
         return reason.toString();
+    }
+
+    /** "롱패딩" 뒤에 "코트"를 더 찾으면, 코트에는 코트라고 적는다. */
+    private static String narrowOf(Hit product, Understood wanted) {
+        if (wanted.wholeKinds().isEmpty()) {
+            return wanted.narrow().getFirst();
+        }
+        return wanted.narrow().stream()
+                .filter(word -> product.tags().contains(word) || product.nameWords().contains(word))
+                .findFirst()
+                .orElse(product.kind());
     }
 
     /** 알아듣지 못해 빼고 찾은 말. 없으면 {@code null}이다. */

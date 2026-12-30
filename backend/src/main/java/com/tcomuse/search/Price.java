@@ -12,6 +12,20 @@ record Price(Integer min, Integer max) {
 
     static final Price ANY = new Price(null, null);
 
+    /** 나중에 말한 것을 따른다. "5만원 이상" 뒤에 "10만원 아래"처럼 서로 다른 쪽만 말했으면 그 사이다. */
+    Price and(Price later) {
+        if (later.equals(ANY)) {
+            return this;
+        }
+        if (min != null && max == null && later.min == null && min <= later.max) {
+            return new Price(min, later.max);
+        }
+        if (max != null && min == null && later.max == null && later.min <= max) {
+            return new Price(later.min, max);
+        }
+        return later;
+    }
+
     private static final String KOREAN = "일이삼사오육칠팔구";
     private static final int LARGEST = 1_000_000_000;
 

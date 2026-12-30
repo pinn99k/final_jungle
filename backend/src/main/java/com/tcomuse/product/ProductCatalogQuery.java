@@ -65,13 +65,7 @@ class ProductCatalogQuery {
         String page =
                 switch (sort) {
                     case NEWEST -> newest(filter, "id < :id", params);
-                    case TRENDING ->
-                            mostBought(
-                                    "WHERE r.ordered_at > now() - INTERVAL '7 days'",
-                                    after,
-                                    filter,
-                                    params);
-                    case POPULAR -> mostBought("", after, filter, params);
+                    case TRENDING, POPULAR -> mostBought(sort.buyers(), after, filter, params);
                     // 앞의 조건이 있어야 가격 색인(ix_products_price)을 앞에서부터 건너뛴다.
                     case PRICE_LOW ->
                             byPrice(
@@ -166,22 +160,12 @@ class ProductCatalogQuery {
                 .formatted(where, prices(filter, params), ofKinds(filter, params), order);
     }
 
-    /**
-     * 산 사람이 많은 것부터. 한 사람이 여러 번, 여러 개를 사도 한 번으로 센다. 산 사람이 없는 상품은 그 뒤에 최근 것부터 온다.
-     *
-     * <p>볼 때마다 주문에서 센다. 언제 표로 옮길지는 docs/adr.md #353에 있다.
-     */
+    /** 산 사람이 많은 것부터. 산 사람이 없는 상품은 그 뒤에 최근 것부터 온다. */
     private static String mostBought(
-            String since, ProductPlace after, ProductFilter filter, Map<String, Object> params) {
+            String buyers, ProductPlace after, ProductFilter filter, Map<String, Object> params) {
         params.put("unsoldId", after.key() == 0 ? after.id() : Long.MAX_VALUE);
         return """
-        WITH sold AS MATERIALIZED (
-            SELECT o.product_id, count(DISTINCT r.buyer_id)::int AS buyers
-            FROM orders r
-            JOIN order_items i ON i.order_id = r.id
-            JOIN product_options o ON o.id = i.option_id
-            %s
-            GROUP BY o.product_id)
+        WITH sold AS MATERIALIZED (%s)
         SELECT * FROM (
             (SELECT p.id, p.name, p.image_url, p.price, p.company_id, sold.buyers AS key
              FROM sold JOIN products p ON p.id = sold.product_id
@@ -194,7 +178,7 @@ class ProductCatalogQuery {
         LIMIT :limit
         """
                 .formatted(
-                        since,
+                        buyers,
                         prices(filter, params),
                         ofKinds(filter, params),
                         newest(

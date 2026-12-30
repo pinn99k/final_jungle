@@ -18,7 +18,8 @@ class SearchLogStore {
         this.json = json;
     }
 
-    void add(String sentence, Understood understood, SearchResponse answer) {
+    void add(Said said, Understood understood, SearchResponse answer) {
+        String sentence = said.joined();
         jdbc.sql(
                         """
                         INSERT INTO search_logs
@@ -26,7 +27,8 @@ class SearchLogStore {
                         VALUES (:id, :sentence, CAST(:understood AS jsonb), :match, :count, :live, now())
                         """)
                 .param("id", answer.id())
-                .param("sentence", sentence)
+                // 이어서 한 말까지 모두 읽은 것은 understood에 있다. 칸은 100자다.
+                .param("sentence", sentence.substring(0, Math.min(sentence.length(), Said.LONGEST)))
                 .param("understood", write(new Record(understood)))
                 .param("match", answer.match().name())
                 .param("count", answer.products().size())

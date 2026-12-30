@@ -32,77 +32,102 @@ import org.springframework.stereotype.Service;
 @Service
 class SearchService {
 
-    static final int LONGEST_SENTENCE = 100;
-
     private final SearchVocabulary vocabulary;
     private final AnswerWords answers;
     private final ProductSearchQuery query;
+    private final BroadcastSearchQuery broadcasts;
     private final SearchLogStore logs;
 
     SearchService(
             SearchVocabulary vocabulary,
             AnswerWords answers,
             ProductSearchQuery query,
+            BroadcastSearchQuery broadcasts,
             SearchLogStore logs) {
         this.vocabulary = vocabulary;
         this.answers = answers;
         this.query = query;
+        this.broadcasts = broadcasts;
         this.logs = logs;
     }
 
     /**
+     * @param wished {@code wanted}에서 푼 것까지 든 말. 푼 것이 없으면 {@code wanted}와 같다
      * @param allRead 손님의 말을 모두 알아듣고 풀지 않은 채 찾았다. 아니면 다 맞아 보여도 비슷한 것이다
      */
-    private record Found(Understood wanted, Page page, boolean allRead, boolean withLive) {}
+    private record Found(
+            Understood wanted, Understood wished, Page page, boolean allRead, boolean withLive) {}
 
     /**
      * @param after 이어서 찾을 자리. 처음 찾으면 {@link Place#START}다
      */
-    SearchResponse search(String sentence, Place after) {
-        // 보이지 않는 제어 문자는 DB가 받지 않는다.
-        String written = sentence.replaceAll("\\p{Cntrl}", " ").strip();
-        if (written.isEmpty() || written.length() > LONGEST_SENTENCE) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "찾는 말을 100자까지 적어 주세요.");
-        }
-        Understood wanted = read(written);
+    SearchResponse search(Said said, Chosen chosen, Place after) {
+        Understood wanted = read(said);
         if (!after.equals(Place.START)) {
-            // 이어서 보는 것은 새로 찾은 것이 아니라 기록하지 않는다.
-            return answer(null, more(wanted, after), null);
+            return answer(null, more(wanted, chosen, after), null, false);
         }
-        Found found = byTags(wanted, after);
+        Found found = byTags(wanted, chosen, after);
         if (found == null) {
-            found = byKindOnly(wanted, Place.startOf(Way.KIND));
+            found = byKindOnly(wanted, chosen, Place.startOf(Way.KIND));
         }
         if (found == null) {
-            found = byNameOnly(wanted);
+            found = byNameOnly(wanted, chosen);
         }
-        SearchResponse answer = answer(UUID.randomUUID(), found, live(found));
-        logs.add(written, wanted, answer);
+        // 이어서 보거나 순서와 가격만 바꾼 것은 새로 찾은 것이 아니라 기록하지 않는다.
+        UUID id = chosen.equals(Chosen.NOTHING) ? UUID.randomUUID() : null;
+        SearchResponse answer = answer(id, found, live(found), true);
+        if (id != null) {
+            logs.add(said, wanted, answer);
+        }
         return answer;
     }
 
+    /** 말에 맞는 상품을 팔거나, 제목이나 쇼호스트의 이름이 그 말인 방송(R-109). 가격은 상품에만 거는 조건이라 보지 않는다. */
+    List<FoundBroadcast> broadcasts(Said said) {
+        Understood wanted = read(said).withoutPrice();
+        boolean canTrust = wanted.unknown().isEmpty() && canFind(wanted);
+        return broadcasts.find(canTrust ? wanted : null, said);
+    }
+
     /** 처음에 찾은 방법으로만 이어서 찾는다. 그사이 남은 상품이 품절되거나 사라졌다고 다음 방법으로 넘어가면, 앞에서 본 상품이 비슷한 것으로 또 나온다. */
-    private Found more(Understood wanted, Place after) {
+    private Found more(Understood wanted, Chosen chosen, Place after) {
         return switch (after.way()) {
-            case TAGS -> byTags(wanted, after);
-            case KIND -> byKindOnly(wanted, after);
-            case NAME -> byName(wanted, names(wanted), after);
+            case TAGS -> byTags(wanted, chosen, after);
+            case KIND -> byKindOnly(wanted, chosen, after);
+            case NAME -> byName(wanted, names(wanted), chosen, after);
         };
     }
 
     /** 종류를 모르면 적은 그대로 먼저 찾고("매트"), 그런 상품이 없을 때만 어느 분야든 그 말의 뜻으로 찾는다("촉촉한"). */
-    private Understood read(String sentence) {
-        Understood read = read(sentence, false);
+    private Understood read(Said said) {
+        Understood read = read(said, false);
         if (!read.kinds().isEmpty() || canFind(read)) {
             return read;
         }
-        Understood wide = read(sentence, true);
+        Understood wide = read(said, true);
         // "아이스팩"을 '아이스'와 마스크팩으로 자른 것은 믿지 않는다.
         return wide.kinds().isEmpty() ? wide : read;
     }
 
-    private Understood read(String sentence, boolean anyDomain) {
-        Understood read = SentenceParser.parse(sentence, this::find, anyDomain).withoutConflicts();
+    private Understood parse(Said said, boolean anyDomain) {
+        Understood read =
+                SentenceParser.parse(said.first(), this::find, anyDomain).withoutConflicts();
+        List<Long> kinds = read.kinds();
+        for (String each : said.more()) {
+            Understood more =
+                    SentenceParser.parseMore(each, read.kindWords(), this::find, anyDomain)
+                            .withoutConflicts();
+            read = read.and(more, more.kinds().equals(kinds));
+            if (kinds.isEmpty()) {
+                kinds = more.kinds();
+            }
+        }
+        return read;
+    }
+
+    private Understood read(Said said, boolean anyDomain) {
+        Understood read = parse(said, anyDomain);
+        String sentence = said.joined();
         Understood sized = withSizes(read);
         Understood split = withNames(sized, sentence).withOpposite(opposite(read));
         Understood named = canFind(split) ? split : byWritten(split, sentence);
@@ -261,18 +286,18 @@ class SearchService {
         }
     }
 
-    private Found byTags(Understood wanted, Place after) {
+    private Found byTags(Understood wanted, Chosen chosen, Place after) {
         boolean allRead = wanted.unknown().isEmpty();
         if (!canFind(wanted)) {
             return null;
         }
-        Page page = query.findProducts(wanted, after);
+        Page page = query.findProducts(wanted, wanted, chosen, after);
         if (page.products().isEmpty()) {
             return null;
         }
         // 두꺼운 니트를 찾는데 니트는 있고 두꺼운 것은 없으면, 맞는 것이 아니라 비슷한 것이다.
         boolean exact = allRead && page.products().stream().anyMatch(hit -> fits(hit, wanted));
-        return new Found(wanted, page, allRead, exact && !wanted.kinds().isEmpty());
+        return new Found(wanted, wanted, page, allRead, exact && !wanted.kinds().isEmpty());
     }
 
     /**
@@ -287,21 +312,21 @@ class SearchService {
                 && (wanted.tags().isEmpty() || wanted.hasAnyTag(hit));
     }
 
-    /** 색이나 가격까지 맞는 것이 없으면 같은 종류를 비슷한 것으로 보여 준다. 방송은 틀지 않는다. */
-    private Found byKindOnly(Understood wanted, Place after) {
+    /** 색이나 가격까지 맞는 것이 없으면 같은 종류를 비슷한 것으로 보여 준다. 가격과 크기, 그다음 색이 맞는 것이 앞에 온다. 방송은 틀지 않는다. */
+    private Found byKindOnly(Understood wanted, Chosen chosen, Place after) {
         if (wanted.kinds().isEmpty()) {
             return null;
         }
         Understood kinds = wanted.onlyKinds();
-        Page page = query.findProducts(kinds, after);
-        return page.products().isEmpty() ? null : new Found(kinds, page, false, false);
+        Page page = query.findProducts(kinds, wanted, chosen, after);
+        return page.products().isEmpty() ? null : new Found(kinds, wanted, page, false, false);
     }
 
     /** 그 종류의 상품이 하나도 없으면 이름에 그 말이 있는 다른 종류를 비슷한 것으로 보여 준다. "반팔"에 '반팔 셔츠'다. */
-    private Found byNameOnly(Understood wanted) {
+    private Found byNameOnly(Understood wanted, Chosen chosen) {
         List<List<String>> names = names(wanted);
         for (int word = 0; word < names.size(); word++) {
-            Found found = byName(wanted, names, Place.startOf(Way.NAME, word));
+            Found found = byName(wanted, names, chosen, Place.startOf(Way.NAME, word));
             if (found != null) {
                 return found;
             }
@@ -309,14 +334,14 @@ class SearchService {
         return null;
     }
 
-    private Found byName(Understood wanted, List<List<String>> names, Place after) {
+    private Found byName(Understood wanted, List<List<String>> names, Chosen chosen, Place after) {
         if (after.word() >= names.size()) {
             // 그사이 종류의 이름을 고쳤다.
             return null;
         }
         Understood named = wanted.onlyNames(names.get(after.word()));
-        Page page = query.findProducts(named, after);
-        return page.products().isEmpty() ? null : new Found(named, page, false, false);
+        Page page = query.findProducts(named, named, chosen, after);
+        return page.products().isEmpty() ? null : new Found(named, named, page, false, false);
     }
 
     /** 띄어 쓴 이름도 찾는다. "고양이 화장실"을 붙여서만 찾으면 '후드형 고양이 화장실'이 안 나온다. */
@@ -337,7 +362,7 @@ class SearchService {
         return word.isEmpty() || word.contains(" ");
     }
 
-    private static SearchResponse answer(UUID id, Found found, Live live) {
+    private static SearchResponse answer(UUID id, Found found, Live live, boolean first) {
         if (found == null) {
             return new SearchResponse(id, Match.NONE, null, null, null, List.of(), null);
         }
@@ -345,7 +370,6 @@ class SearchService {
                 found.page().products().stream().map(hit -> product(hit, found)).toList();
         boolean allSimilar = products.stream().allMatch(Product::similar);
         Place next = found.page().next();
-        boolean first = id != null;
         return new SearchResponse(
                 id,
                 allSimilar ? Match.SIMILAR : Match.EXACT,
@@ -381,7 +405,7 @@ class SearchService {
                 hit.soldOut(),
                 similar,
                 hit.opposite() != null,
-                Reason.of(hit, found.wanted(), similar),
+                Reason.of(hit, found.wanted(), found.wished().colors(), similar),
                 hit.broadcastId());
     }
 }

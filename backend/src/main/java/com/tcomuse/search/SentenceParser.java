@@ -143,7 +143,8 @@ final class SentenceParser {
                             + " 거실에 침실에 방에 "
                             + String.join(" ", ROOMS)
                             + " 친구 저는 제가 나는 내가 우리 라이브 방송 유튜브 유튜버 파는 판매 판매하는 인기 인기있는"
-                            + " 아니면 없으면 안되면 돼 돼요 좋아 괜찮아 좋겠어 좋겠다");
+                            + " 아니면 없으면 안되면 돼 돼요 좋아 괜찮아 좋겠어 좋겠다"
+                            + " 그중 그중에 그중에서 이중에 이중에서 여기서 거기서");
 
     /** 따로도 팔지만 다른 종류 앞에서는 재료, 모양, 기능을 꾸미는 말. "거즈 이불"은 거즈에 쓰는 이불이 아니라서, 거기서는 모르는 말로 둔다. */
     private static final Set<String> MATERIALS =
@@ -240,6 +241,39 @@ final class SentenceParser {
      */
     static Understood parse(String sentence, Function<Set<String>, List<Word>> dictionary) {
         return parse(sentence, dictionary, false);
+    }
+
+    /** 종류 뒤에 붙어 다른 종류를 꾸민다. "노트북용", "니트에 어울리는" */
+    private static final Pattern MODIFIES =
+            Pattern.compile("(?:용|에|이?랑|와|과|[을를이가]? ?(?:되는|가능한|들어|넣|담|수납|맞는|어울리)).*");
+
+    /**
+     * 찾은 뒤에 이어서 한 말. "롱", "M", "노트북용"만으로는 뜻을 알 수 없어, 앞에서 찾던 종류를 뒤에 붙여 읽는다.
+     *
+     * @param kindWords 앞에서 찾던 종류를 손님이 쓴 말. 없으면 이 말만 읽는다
+     */
+    static Understood parseMore(
+            String more,
+            List<String> kindWords,
+            Function<Set<String>, List<Word>> dictionary,
+            boolean anyDomain) {
+        Understood alone = parse(more, dictionary, anyDomain);
+        // "한복 말고" 뒤에 한복을 붙이면 빼 달라던 것을 다시 찾는다.
+        if (kindWords.isEmpty() || !alone.not().kinds().isEmpty() || isAnotherKind(more, alone)) {
+            return alone;
+        }
+        return parse(more + " " + String.join(" ", kindWords), dictionary, anyDomain);
+    }
+
+    /** "코트"나 "흰색 코트"는 앞의 종류를 꾸미는 말이 아니라 그것도 찾는 말이다. */
+    private static boolean isAnotherKind(String more, Understood alone) {
+        if (alone.kinds().isEmpty()) {
+            return false;
+        }
+        String written = tidy(more);
+        String kind = String.join(" ", alone.kindWords());
+        int at = written.lastIndexOf(kind);
+        return at >= 0 && !MODIFIES.matcher(written.substring(at + kind.length())).matches();
     }
 
     /**
@@ -804,6 +838,7 @@ final class SentenceParser {
                 List.copyOf(kindIds),
                 likely(kinds, domains),
                 narrow(kinds),
+                List.of(),
                 head < 0 ? List.of() : asWritten(pieces.get(head), tokens),
                 List.copyOf(colors),
                 List.copyOf(tags),
