@@ -12,7 +12,7 @@ export function LiveCard({ broadcast }: { broadcast: LiveBroadcast }) {
   return (
     <Link
       to={`/broadcasts/${id}`}
-      className={`group flex h-full flex-col rounded-xl ${FOCUS}`}
+      className={`live-card group flex h-full flex-col rounded-xl ${FOCUS}`}
     >
       <span className="relative block aspect-video overflow-hidden rounded-xl bg-gray-100">
         <BroadcastThumbnail
@@ -22,13 +22,13 @@ export function LiveCard({ broadcast }: { broadcast: LiveBroadcast }) {
         <span className="absolute top-2 left-2">
           <Badges onAir />
         </span>
-        <span className="absolute right-2 bottom-2 grid size-6 place-items-center rounded-full bg-white/95 text-brand-600 group-hover:bg-brand-500 group-hover:text-gray-900 motion-safe:transition-colors">
+        <span className="absolute right-2 bottom-2 grid size-6 place-items-center rounded-full bg-white/95 text-gray-900 group-hover:bg-gray-900 group-hover:text-white motion-safe:transition-colors">
           <PlayIcon className="size-4" />
         </span>
       </span>
       <b
         title={title}
-        className="mt-2 mb-1 line-clamp-2 text-body-14 font-bold break-keep wrap-anywhere group-hover:text-brand-600"
+        className="mt-3 mb-1 line-clamp-2 text-body-15 font-bold break-keep wrap-anywhere group-hover:text-brand-600"
       >
         {title}
       </b>

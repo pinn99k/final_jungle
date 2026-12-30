@@ -27,17 +27,20 @@ export function EndButton({
         onClick={({ target, currentTarget }) =>
           target === currentTarget && currentTarget.close()
         }
-        className="m-auto w-[calc(100%-2rem)] max-w-120 rounded-xl bg-white text-gray-900 shadow-float backdrop:bg-gray-900/35"
+        className="m-auto w-[calc(100%-2rem)] max-w-120 rounded-2xl bg-white text-gray-900 shadow-float backdrop:bg-gray-900/35"
       >
         <div className="p-6">
-          <h2 id="end-title" className="mb-2 text-heading-20 font-bold">
+          <h2 id="end-title" className="mb-2 text-heading-20 font-extrabold">
             방송을 끝낼까요?
           </h2>
-          <p id="end-description" className="mb-6 text-body-15 break-keep">
+          <p
+            id="end-description"
+            className="mb-6 text-body-15 leading-relaxed break-keep text-gray-500"
+          >
             끝난 방송은 다시 켤 수 없어요. 시청 중인 영상은 멈추고, 주문하던
             사람은 구매를 마칠 수 있어요.
           </p>
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2 max-sm:[&>button]:grow">
             <Button tone="plain" onClick={() => dialog.current?.close()}>
               계속 방송하기
             </Button>

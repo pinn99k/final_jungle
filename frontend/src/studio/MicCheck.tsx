@@ -80,7 +80,7 @@ export function MicCheck({ stream, otherMic, onPick }: Props) {
         >
           <div
             ref={bar}
-            className="size-full origin-left bg-brand-600 [transform:scaleX(0)] motion-safe:transition-transform motion-safe:duration-100"
+            className="size-full origin-left bg-leaf [transform:scaleX(0)] motion-safe:transition-transform motion-safe:duration-100"
           />
         </div>
       </div>
@@ -97,7 +97,7 @@ export function MicCheck({ stream, otherMic, onPick }: Props) {
       {heard !== "blocked" && mics.length > 1 && (
         <select
           aria-label="쓸 마이크"
-          className="min-h-11 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3 text-base focus:border-gray-900 focus:outline-2 focus:-outline-offset-2 focus:outline-gray-900 lg:col-start-2 lg:row-span-2"
+          className="min-h-11 w-full min-w-0 rounded-xl border border-gray-300 bg-white px-3 text-base focus:border-gray-900 focus:outline-2 focus:-outline-offset-2 focus:outline-gray-900 lg:col-start-2 lg:row-span-2"
           value={stream.getAudioTracks()[0].getSettings().deviceId}
           onChange={({ target }) => onPick(target.value)}
         >

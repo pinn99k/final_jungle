@@ -25,6 +25,10 @@ import { won } from "../ui/format";
 import { ProductsIcon } from "../ui/icons";
 import { Button } from "../ui/parts";
 
+// 방송에서 바로 구매할 수 있으므로 원산지는 상품명과 같은 크기와 색으로 표시한다.
+const PRODUCT_LABEL =
+  "mt-1 text-title-16 break-keep wrap-anywhere md:text-heading-24 xl:text-heading-20";
+
 type Props = {
   product: BroadcastProduct;
   seller: string;
@@ -84,13 +88,11 @@ export function ProductSheet({
                 {seller}
                 <Badges soldOut={isSoldOut(product)} />
               </div>
-              <h3 className="mt-1 text-title-16 font-extrabold break-keep wrap-anywhere md:text-heading-24 xl:text-heading-20">
+              <h3 className={`${PRODUCT_LABEL} font-extrabold`}>
                 {productName(product.name, seller)}
               </h3>
               {detail?.origin?.value && (
-                <p className="mt-1 text-title-16 break-keep wrap-anywhere md:text-heading-24 xl:text-heading-20">
-                  원산지 {detail.origin.value}
-                </p>
+                <p className={PRODUCT_LABEL}>원산지 {detail.origin.value}</p>
               )}
               {detail?.origin && !detail.origin.value && (
                 <button
@@ -118,7 +120,7 @@ export function ProductSheet({
           )}
           <ProductFacts
             product={product}
-            className="mt-5 gap-x-4 gap-y-2 rounded-xl photo-facts px-4 py-3 text-body-14"
+            className="mt-5 gap-x-4 gap-y-2 rounded-xl bg-gray-50 px-4 py-3 text-body-14"
           />
           {info.isPending && (
             <p role="status" className="mt-4 text-body-14 text-gray-500">
@@ -168,7 +170,7 @@ export function ProductSheet({
           {count > 1 && (
             <Button
               tone="plain"
-              className="min-h-12 shrink-0 gap-1.5 px-3! md:min-h-14 md:min-w-44"
+              className="min-h-12 shrink-0 gap-1.5 px-3! md:min-h-14 md:min-w-32"
               onClick={onList}
             >
               <ProductsIcon className="size-5 max-[360px]:hidden" /> 상품{" "}

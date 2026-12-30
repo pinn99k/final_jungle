@@ -48,7 +48,7 @@ export function MoreProducts({
               onClick={() => onInspect(p.id)}
               className="group relative flex size-11 items-center gap-2 overflow-hidden rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 lg:h-14 lg:w-[clamp(10.5rem,13vw,12rem)] lg:pr-2 lg:text-left lg:hover:bg-brand-50/50 motion-safe:transition-colors"
             >
-              <span className="relative size-11 shrink-0 overflow-hidden rounded-lg bg-gray-50 lg:size-14">
+              <span className="work-thumbnail relative size-11 shrink-0 lg:size-14">
                 <BroadcastThumbnail image={p.imageUrl} className="size-full" />
                 {isSoldOut(p) && (
                   <span className="absolute inset-0 grid place-items-center bg-white/50">

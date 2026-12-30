@@ -99,10 +99,10 @@ export function VideoArea({
           onInspect={onInspect}
         />
       ) : (
-        <div className="show-cover flex bg-brand-900 w-full items-center justify-center overflow-hidden">
+        <div className="show-cover flex bg-brand-50 w-full items-center justify-center overflow-hidden">
           <p
             role={broadcast.status === "ENDED" ? "alert" : "status"}
-            className="cover-title w-1/2 pl-[6cqw] font-extrabold text-balance break-keep text-white"
+            className="cover-title w-1/2 pl-[6cqw] font-extrabold text-balance break-keep text-gray-900"
           >
             {message(broadcast)}
           </p>
@@ -121,7 +121,7 @@ export function VideoArea({
       {reconnecting && (
         <p
           role="status"
-          className="absolute top-2 right-2 rounded-md bg-warning-soft px-2 py-1 text-caption-12 font-bold text-warning lg:top-4 lg:right-4"
+          className="viewer-reconnecting absolute top-2 right-2 rounded-md bg-warning-soft px-2 py-1 text-caption-12 font-bold text-warning lg:top-4 lg:right-4"
         >
           다시 연결하는 중이에요
         </p>

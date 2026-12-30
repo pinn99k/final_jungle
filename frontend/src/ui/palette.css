@@ -1,32 +1,53 @@
-/* 방송과 상품 창의 보조 색. 기본은 살구색이고, 모의 방송의 상품만 자기 색을 쓴다.
-   label은 흰 바탕의 글자, bloom은 먹색 글자를 올리는 판이다. */
-:root {
-  --paper: var(--color-brand-50);
-  --label: var(--color-brand-600);
-  --bloom: var(--color-brand-500);
+/* 녹화본의 상품 색은 첫 화면의 표지와 맞춘다. */
+:root,
+[data-palette="soap"] {
+  --paper: var(--color-cover-paper);
+  --label: #ae361b;
+  --bloom: var(--color-cover-peach);
 }
-[data-palette="apricot"] {
-  --label: var(--color-brand-600);
-  --bloom: var(--color-brand-500);
+[data-palette="desk"] {
+  --paper: #eff6ff;
+  --label: #28548b;
+  --bloom: #bfddfb;
 }
-[data-palette="clay"] {
-  --label: var(--color-clay);
-  --bloom: var(--color-clay-soft);
+[data-palette="set"] {
+  --paper: #f6f2ff;
+  --label: #634298;
+  --bloom: #e0d3fb;
 }
-[data-palette="moss"] {
-  --label: var(--color-moss);
-  --bloom: var(--color-moss-soft);
-}
-[data-palette="plum"] {
-  --label: var(--color-plum);
-  --bloom: var(--color-plum-soft);
-}
-[data-palette] {
-  --paper: color-mix(in srgb, var(--bloom) 22%, var(--color-white));
+[data-palette="toothpaste"] {
+  --paper: #eaf9f4;
+  --label: #0c6b56;
+  --bloom: #aee6d6;
 }
 .photo-label {
   color: var(--label);
 }
 .photo-facts {
   background: var(--paper);
+}
+
+.chat-avatar {
+  color: var(--color-gray-900);
+  background: var(--color-gray-100);
+}
+.chat-avatar.bg-plum {
+  color: #643786;
+  background: #f0e6fb;
+}
+.chat-avatar.bg-leaf {
+  color: #036454;
+  background: #ddf6ee;
+}
+.chat-avatar.bg-moss {
+  color: #4e622a;
+  background: #eaf2d4;
+}
+.chat-avatar.bg-clay {
+  color: #a53213;
+  background: var(--color-brand-100);
+}
+.chat-avatar.bg-gray-500 {
+  color: #305581;
+  background: #e6f1ff;
 }

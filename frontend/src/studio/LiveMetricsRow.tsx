@@ -44,7 +44,10 @@ export function LiveMetricsRow({ id, status }: Props) {
   else if (!values) message = "실적을 불러오는 중";
 
   return (
-    <section aria-label="방송 중 실적" className="@container px-4">
+    <section
+      aria-label="방송 중 실적"
+      className="studio-metrics @container px-4"
+    >
       <dl className="grid grid-cols-[2fr_3fr] gap-px overflow-hidden rounded-xl border border-gray-200 bg-gray-200 @min-[36rem]:grid-cols-[1fr_1fr_1fr_1.6fr]">
         {items.map(([label, value]) => (
           <div

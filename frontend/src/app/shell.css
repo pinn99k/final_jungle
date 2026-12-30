@@ -1,0 +1,409 @@
+/* 헤더와 상품 목록의 양 끝을 같은 선에 둔다. 시청 화면은 영상의 폭을 따른다. */
+.shop-page,
+.salgu-site .header-inner {
+  width: var(--page-width);
+}
+.shop-page {
+  padding-top: clamp(1.5rem, 3.1vw, 3.25rem);
+}
+.header-inner {
+  gap: clamp(1rem, 2vw, 2.25rem);
+  min-height: 5.25rem;
+}
+.header-brand,
+.header-tools {
+  flex-shrink: 0;
+}
+.header-brand {
+  gap: clamp(1.2rem, 3.45vw, 3.1rem);
+  margin-right: auto;
+}
+.header-brand > a > span {
+  width: clamp(7rem, 9.7vw, 8.45rem);
+}
+.header-tools :is(a, button)[aria-expanded="true"],
+.account-menu [aria-current] {
+  background: var(--color-gray-100);
+}
+.header-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  font-weight: 680;
+  font-size: 0.94rem;
+  white-space: nowrap;
+  padding: 0 0.5rem;
+}
+.header-link:last-child {
+  padding-right: 0;
+}
+.site-header .pending-action[data-feature="R-812"] {
+  color: var(--color-gray-900);
+  border: none;
+  background: transparent;
+}
+.studio-label {
+  white-space: nowrap;
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  padding-left: 0.875rem;
+  border-left: 1px solid var(--color-gray-300);
+  line-height: 1.1;
+}
+.studio-header .header-brand {
+  gap: 0.85rem;
+  margin-right: 1rem;
+}
+.studio-menu {
+  margin-right: auto;
+}
+@media (width>=48rem) {
+  .studio-menu {
+    padding-right: 0.5rem;
+  }
+}
+:is(.shop-menu, .studio-menu) > a,
+.choice-list :is(a, button),
+.list-filter button {
+  min-width: 2.75rem;
+  justify-content: center;
+}
+.shop-menu,
+.studio-menu,
+.shop-menu > :is(a, button),
+.studio-menu > a {
+  display: flex;
+  align-items: center;
+}
+.shop-menu,
+.studio-menu {
+  gap: clamp(1.25rem, 2.15vw, 2.2rem);
+}
+.shop-menu > :is(a, button),
+.studio-menu > a {
+  font-size: clamp(0.98rem, 1.23vw, 1.075rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  gap: 0.45rem;
+  white-space: nowrap;
+  min-height: 2.75rem;
+  width: auto;
+}
+.shop-menu > :is(a, button):hover,
+.studio-menu > a:hover,
+.header-link:hover,
+.header-link[aria-current],
+.shop-menu:has(dialog[open]) .shop-category {
+  color: var(--color-brand-600);
+  background: transparent;
+}
+:is(.shop-menu, .studio-menu) > a:is([aria-current], [data-parent]) {
+  position: relative;
+  font-weight: 810;
+  color: var(--color-brand-600);
+}
+:is(.shop-menu, .studio-menu) > a:is([aria-current], [data-parent])::after {
+  content: "";
+  position: absolute;
+  top: 22%;
+  right: -0.46rem;
+  width: 0.34rem;
+  height: 0.34rem;
+  border-radius: 50%;
+  background: var(--color-signal);
+}
+.site-header search {
+  min-width: 0;
+  width: 100%;
+}
+.site-header search form {
+  background: var(--color-gray-100);
+  padding-left: 1.2rem;
+  border: 1px solid transparent;
+}
+.site-header search form:focus-within {
+  border-color: var(--coral);
+  outline: none;
+  background: white;
+}
+.site-header search button {
+  color: var(--color-gray-900);
+  margin-right: 0.25rem;
+}
+.site-header input::placeholder {
+  color: var(--color-gray-500);
+  font-size: 0.93rem;
+  font-weight: 500;
+}
+.category-panel {
+  border-radius: 0 1.4rem 1.4rem 0;
+}
+.category-panel > div > div:first-child {
+  min-height: 4.5rem;
+}
+.category-panel h2 {
+  font-weight: 820;
+  letter-spacing: -0.04em;
+}
+.category-panel button[aria-pressed="true"] {
+  box-shadow: inset 3px 0 var(--coral);
+}
+.shop-footer {
+  background: var(--color-gray-50);
+}
+.shop-footer svg {
+  width: 6.25rem;
+}
+.shop-footer a {
+  text-underline-offset: 3px;
+}
+.broadcast-layout .header-inner {
+  min-height: 4.25rem;
+  width: min(100% - 2.5rem, 108rem);
+}
+.broadcast-layout .header-brand > a > span {
+  width: 7.5rem;
+}
+.page-heading h1 {
+  font-weight: 825;
+  letter-spacing: -0.045em;
+  font-size: clamp(1.55rem, 2.3vw, 2rem);
+}
+.shop-page > .page-notice:only-child,
+.shop-page > div:only-child > .page-notice:only-child {
+  min-height: 42svh;
+  justify-content: center;
+}
+.page-notice > p {
+  max-width: 38rem;
+  line-height: 1.65;
+}
+.salgu-button {
+  font-weight: 730;
+  letter-spacing: -0.022em;
+}
+.salgu-button:disabled {
+  color: var(--color-gray-500);
+  background: var(--color-gray-100);
+}
+.salgu-button.min-h-14 {
+  font-size: 1rem;
+}
+.pending-action {
+  background: var(--color-gray-100);
+}
+.pending-note {
+  color: var(--color-gray-500);
+}
+.form-field > label {
+  letter-spacing: -0.025em;
+  font-weight: 720;
+}
+.salgu-input:not(:disabled):hover {
+  border-color: var(--color-gray-400);
+}
+.salgu-input:disabled {
+  background: var(--color-gray-100);
+  color: var(--color-gray-500);
+}
+textarea.salgu-input {
+  line-height: 1.6;
+}
+:where(input, select, textarea, fieldset) {
+  min-width: 0;
+}
+.choice-list a[aria-current] {
+  box-shadow: inset 0 -2px var(--color-gray-900);
+}
+.choice-list :is(button, a):focus-visible {
+  outline-offset: -2px;
+}
+/* 검색과 계정 영역을 분리해 로그인 전후에도 검색창의 중심을 고정한다. */
+@media (width >= 48rem) {
+  .site-header[data-market] .header-inner {
+    display: grid;
+    --side: minmax(0, 1fr);
+    grid-template-columns: var(--side) var(--search-width, 19rem) var(--side);
+    grid-template-rows: 4.5rem auto;
+    gap: 0 0.75rem;
+  }
+  .site-header[data-market]:not(.studio-header) .header-brand {
+    display: contents;
+  }
+  .site-header[data-market] .header-brand > a {
+    justify-self: start;
+  }
+  .shop-menu,
+  .studio-menu {
+    grid-area: 2 / 1 / 3 / -1;
+    padding-bottom: 0.35rem;
+  }
+  .site-header search {
+    grid-area: 1 / 2;
+    z-index: 1;
+  }
+  .header-tools {
+    grid-area: 1 / 3;
+  }
+}
+@media (width >= 64rem) {
+  .site-header {
+    --search-width: 28rem;
+  }
+}
+@media (width >= 80rem) {
+  .site-header {
+    --search-width: 37.5rem;
+  }
+}
+@media (width < 64rem) {
+  .studio-header .studio-label {
+    display: none;
+  }
+}
+@media (width < 48rem) {
+  .header-brand {
+    gap: 0.28rem;
+  }
+  .shop-menu {
+    order: -1;
+    margin-left: -0.65rem;
+  }
+  .shop-menu > a,
+  .shop-menu > .shop-category > span {
+    display: none;
+  }
+  .shop-menu > .shop-category {
+    width: 2.75rem;
+  }
+  .site-header .header-inner {
+    gap: 0;
+    flex-wrap: wrap;
+    min-height: 3.5rem;
+    width: var(--page-width);
+  }
+  .site-header .header-brand > a > span {
+    width: 6.35rem;
+  }
+  .header-brand {
+    min-height: 3.5rem;
+  }
+  .header-link {
+    padding-inline: 0.3rem;
+    font-size: 0.9rem;
+  }
+  .listing-header,
+  .studio-header {
+    top: -3.5rem;
+  }
+  .listing-header:has(:focus-visible:not(search *)),
+  .studio-header:has(:focus-visible) {
+    top: 0;
+  }
+  .listing-header .header-brand,
+  .listing-header .shop-menu {
+    display: contents;
+  }
+  .listing-header .header-brand > a {
+    margin-right: auto;
+  }
+  .listing-header .header-tools {
+    min-height: 3.5rem;
+  }
+  .listing-header .shop-category {
+    order: -1;
+    margin-left: -0.65rem;
+    margin-right: 0.25rem;
+  }
+  .listing-header search {
+    order: 1;
+  }
+  .listing-header .shop-menu > a {
+    display: flex;
+    order: 2;
+    flex: 1 0 22%;
+  }
+  .listing-header .shop-menu > a[aria-current]::after {
+    inset: auto 0 -1px;
+    height: 2px;
+    width: auto;
+    border-radius: 0;
+    background: currentColor;
+  }
+  .site-header search {
+    flex: 1 0 100%;
+    max-width: none;
+    margin-bottom: 0.25rem;
+  }
+  .site-header search form {
+    padding-left: 1rem;
+  }
+  .studio-header .studio-label {
+    display: inline;
+    font-size: 1rem;
+  }
+  .studio-header .header-brand {
+    margin-right: auto;
+  }
+  .studio-menu {
+    order: 2;
+    flex-basis: 100%;
+    justify-content: space-between;
+    gap: 0.25rem;
+  }
+  .studio-menu > a {
+    font-size: 0.94rem;
+    min-height: 3rem;
+  }
+  .studio-menu > a:is([aria-current], [data-parent])::after {
+    left: 0;
+    bottom: -1px;
+    top: auto;
+    height: 2px;
+    width: 100%;
+    border-radius: 0;
+    background: currentColor;
+  }
+  .shop-page {
+    padding-top: 1.25rem;
+  }
+  .shop-footer > div {
+    flex-direction: column;
+    align-items: start;
+  }
+  .shop-footer p {
+    font-size: 0.75rem;
+  }
+  .category-panel {
+    width: min(100% - 1.25rem, 32rem);
+  }
+  .category-panel > div > div:first-child {
+    min-height: 3.75rem;
+  }
+}
+@media (width<22rem) {
+  .header-brand {
+    gap: 0;
+  }
+  .site-header .header-brand > a > span {
+    width: 5.8rem;
+  }
+  .listing-header .shop-category {
+    margin-right: 0;
+  }
+  .header-link {
+    padding-inline: 0.18rem;
+    font-size: 0.86rem;
+  }
+  .studio-menu > a {
+    font-size: 0.88rem;
+  }
+}
+
+.missing-page {
+  min-height: min(58svh, 37.5rem);
+}

@@ -8,6 +8,7 @@ import {
   type SearchResult,
 } from "../api/search";
 import { LiveBroadcasts } from "../broadcast/LiveBroadcasts";
+import { SolidPlay } from "../broadcast/StageParts";
 import { Poster } from "../broadcast/Poster";
 import { PlayMark, Preview } from "../broadcast/Preview";
 import { CategoryRow } from "../products/CategoryRow";
@@ -17,6 +18,8 @@ import { won } from "../ui/format";
 import { NextProducts } from "../ui/NextProducts";
 import { CARD_GRID, LinkButton, Notice } from "../ui/parts";
 import { ToTop } from "../ui/ToTop";
+
+import "./search.css";
 
 const CHECK_MS = 10_000;
 
@@ -38,12 +41,14 @@ export function SearchResults({ sentence }: { sentence: string }) {
   }
   if (found.match === "NONE") {
     return (
-      <>
-        <h1 className="sr-only">찾은 결과</h1>
-        <Notice>맞는 방송과 상품이 없어요. 말을 바꿔서 다시 찾아보세요.</Notice>
+      <div className="search-page">
+        <SearchTitle sentence={sentence} />
+        <p className="search-summary" role="status">
+          검색 결과가 없어요. 다른 단어로 검색하거나 아래 방송을 둘러보세요.
+        </p>
         <LiveBroadcasts />
         <CategoryRow />
-      </>
+      </div>
     );
   }
   const live =
@@ -56,9 +61,9 @@ export function SearchResults({ sentence }: { sentence: string }) {
     );
 
   return (
-    <>
-      <h1 className="sr-only">찾은 결과</h1>
-      <p role="status" className="mb-4 text-title-16 font-bold wrap-anywhere">
+    <div className="search-page">
+      <SearchTitle sentence={sentence} />
+      <p role="status" className="search-summary">
         {messages(found, live !== null, isOnAir).map((message) => (
           <span key={message} className="block">
             {message}
@@ -68,7 +73,7 @@ export function SearchResults({ sentence }: { sentence: string }) {
       {live && <LiveNow live={live} onEnter={choose} />}
       {groups(data.pages, isOnAir).map(({ title, products }) => (
         <section key={title} aria-label={title} className="mb-12">
-          <h2 className="mb-4 text-heading-24 font-extrabold md:text-heading-28">
+          <h2 className="mb-5 text-heading-20 font-extrabold md:text-heading-24">
             {title}
           </h2>
           <ul className={CARD_GRID}>
@@ -86,7 +91,17 @@ export function SearchResults({ sentence }: { sentence: string }) {
       ))}
       <NextProducts {...search} />
       <ToTop />
-    </>
+    </div>
+  );
+}
+
+function SearchTitle({ sentence }: { sentence: string }) {
+  return (
+    <div className="page-heading">
+      <h1 className="break-keep wrap-anywhere">
+        <span>{sentence}</span> 검색 결과
+      </h1>
+    </div>
   );
 }
 
@@ -148,19 +163,19 @@ function summary(
   }
   const onAir = products.filter((product) => isLive(product, isOnAir));
   if (match === "SIMILAR") {
-    if (playing) return "똑같은 것은 없어서 비슷한 방송을 보여 드려요.";
+    if (playing) return "검색어와 비슷한 방송을 찾았어요.";
     return onAir.length > 0
       ? "맞는 방송이 없어요. 비슷한 방송을 보여 드려요. 누르면 방송으로 들어가요."
       : "맞는 방송이 없어요. 비슷한 상품을 보여 드려요.";
   }
-  if (playing) return "맞는 방송을 찾았어요.";
+  if (playing) return null;
   // 가격이나 색만 적으면 방송을 고르지 못해 크게 틀지 않지만, 아래에 방송 중인 상품이 있을 수 있다.
   if (onAir.some((product) => !product.similar)) {
     return "맞는 상품을 찾았어요. 방송 중인 상품을 누르면 방송으로 들어가요.";
   }
   return onAir.length > 0
     ? "지금은 맞는 방송이 없어요. 맞는 상품과 비슷한 방송을 보여 드려요."
-    : "지금은 맞는 방송이 없어요. 맞는 상품만 보여 드려요.";
+    : "지금 방송 중인 상품은 없어요.";
 }
 
 /** 결과를 보는 동안 끝난 방송을 내린다. 결과를 받은 뒤에 읽은 목록만 믿는다. */
@@ -192,10 +207,10 @@ function LiveNow({
   return (
     <section
       aria-labelledby="found-live"
-      className="mb-10 grid overflow-hidden rounded-xl bg-brand-50 lg:grid-cols-3"
+      className="found-live mb-10 grid overflow-hidden"
     >
-      <div className="lg:col-span-2">
-        <div className="salgu-preview relative aspect-video overflow-hidden bg-brand-50">
+      <div className="found-visual">
+        <div className="salgu-preview relative h-full overflow-hidden">
           <Poster image={product.imageUrl} label="상품 사진" />
           {playbackUrl && (
             <Preview key={playbackUrl} url={playbackUrl} sound>
@@ -212,7 +227,7 @@ function LiveNow({
           )}
         </div>
       </div>
-      <div className="flex min-w-0 flex-col justify-between gap-5 p-5 lg:p-6 xl:p-8">
+      <div className="found-info flex min-w-0 flex-col justify-center gap-5 p-5 lg:p-8 xl:p-10">
         <div className="wrap-anywhere">
           <Badges onAir />
           <h2
@@ -221,14 +236,17 @@ function LiveNow({
           >
             {title}
           </h2>
-          <p className="mt-1 text-body-14 font-semibold">{hostNickname}</p>
-          <p className="mt-4 text-body-14">{product.name}</p>
+          <p className="mt-2 text-body-14 font-semibold text-gray-500">
+            {hostNickname}
+          </p>
+          <p className="mt-5 text-title-16 font-semibold">{product.name}</p>
           <b className="mt-1 block text-heading-20 font-extrabold tabular-nums">
             {won(product.price)}
           </b>
-          <p className="mt-1 text-body-14 text-brand-600">{product.reason}</p>
+          <p className="mt-1 text-body-14 text-gray-500">{product.reason}</p>
         </div>
-        <LinkButton {...enter} tone="primary" className="min-h-14">
+        <LinkButton {...enter} tone="primary" className="min-h-12 gap-2">
+          <SolidPlay />
           방송 들어가기
         </LinkButton>
       </div>

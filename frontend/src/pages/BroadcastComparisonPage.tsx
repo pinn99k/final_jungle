@@ -1,3 +1,4 @@
+import "./insights.css";
 import { useQuery } from "@tanstack/react-query";
 import type { HostComparison, ProductComparison } from "../api/broadcasts";
 import { broadcastComparisonQuery } from "../api/queries";
@@ -36,6 +37,7 @@ function ComparisonTable({
   metricLabel: string;
   rows: Row[];
 }) {
+  const high = rows.reduce((max, row) => Math.max(max, row.averageSales), 0);
   const names = new Set<string>();
   const duplicates = new Set<string>();
   for (const row of rows) {
@@ -44,14 +46,16 @@ function ComparisonTable({
   }
 
   return (
-    <section>
-      <h2 className="mb-4 text-heading-20 font-bold">{title}</h2>
+    <section className="comparison-section">
+      <h2 className="mb-4 text-heading-20 font-extrabold md:text-heading-24">
+        {title}
+      </h2>
       {rows.length === 0 ? (
         <p className="text-body-14 text-gray-500">비교할 상품이 없어요.</p>
       ) : (
         <table
           aria-label={title}
-          className="w-full table-fixed text-right text-body-14 break-keep wrap-anywhere tabular-nums max-md:block"
+          className="results-table w-full table-fixed text-right text-body-14 break-keep wrap-anywhere tabular-nums max-md:block"
         >
           <thead className="bg-gray-50 max-md:sr-only">
             <tr className="h-13">
@@ -113,10 +117,19 @@ function ComparisonTable({
                     </span>
                     {comma(row.averageOrders)}건
                   </td>
-                  <td className="md:pr-3">
+                  <td className="average-sales md:pr-3">
                     <span aria-hidden="true" className={mobileLabel}>
                       회당 판매 금액
                     </span>
+                    {high > 0 && (
+                      <span aria-hidden className="sales-track">
+                        <span
+                          style={{
+                            width: (row.averageSales / high) * 100 + "%",
+                          }}
+                        />
+                      </span>
+                    )}
                     {won(row.averageSales)
                       .split(/(?<=,)/)
                       .map((part, index) => (
@@ -160,7 +173,7 @@ export function BroadcastComparisonPage() {
 
   const empty = company ? data.hosts.length === 0 : data.products.length === 0;
   return (
-    <>
+    <div className="desk-page comparison-page">
       <PageTitle action={<LinkButton to="/studio">내 방송으로</LinkButton>}>
         방송 성과 비교
       </PageTitle>
@@ -172,7 +185,7 @@ export function BroadcastComparisonPage() {
         </Notice>
       ) : (
         <>
-          <p className="mb-8 text-body-14 break-keep text-gray-500">
+          <p className="mb-10 text-body-15 break-keep text-gray-500">
             {company
               ? "전체 기간의 종료 방송을 비교해요."
               : "전체 기간의 종료 방송 중 직접 소개한 기록이 있는 상품만 비교해요."}{" "}
@@ -203,6 +216,6 @@ export function BroadcastComparisonPage() {
           )}
         </>
       )}
-    </>
+    </div>
   );
 }

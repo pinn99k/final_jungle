@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { useParams, useSearchParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { productKindsQuery } from "../api/queries";
 import { LiveRow } from "../broadcast/LiveRow";
 import { useLiveBroadcasts } from "../broadcast/useLiveBroadcasts";
 import { CATEGORIES, categoryPath } from "../products/categories";
+import { CategoryRow } from "../products/CategoryRow";
+import { NextIcon } from "../ui/icons";
 import { ChoiceChips } from "../products/ChoiceChips";
-import all from "../products/pictures/all.webp";
 import { ProductList } from "../products/ProductList";
-import { Missing, Notice } from "../ui/parts";
+import { FOCUS, Missing, Notice } from "../ui/parts";
 
 /** 카테고리의 방송 한 줄과 상품. 고른 것은 모두 주소에 담아, 상품을 보고 뒤로 와도 그대로 있다. */
 export function CategoryPage() {
@@ -24,23 +25,27 @@ export function CategoryPage() {
   const kind = inside.find(({ id }) => id === kindId);
 
   return (
-    <>
-      <h1 className="flex items-center gap-3 text-heading-24 font-extrabold md:text-heading-28">
-        <img src={picture ?? all} alt="" className="size-12 md:size-14" />
-        {category ?? "전체 상품"}
-      </h1>
-      <div className="mt-3">
+    <div className="category-page">
+      <div className="page-heading flex items-center justify-between gap-2">
+        <h1 className="flex items-center gap-3 font-extrabold">
+          {category && (
+            <img src={picture} alt="" className="size-11 md:size-14" />
+          )}
+          {category ?? "전체 상품"}
+        </h1>
+        {category && (
+          <Link
+            to="/categories"
+            className={`inline-flex min-h-11 items-center gap-1 text-body-14 font-semibold text-gray-500 hover:text-gray-900 ${FOCUS}`}
+          >
+            전체 상품
+            <NextIcon className="size-4" />
+          </Link>
+        )}
+      </div>
+      <div className="catalog-choices">
         {category === null ? (
-          <ChoiceChips
-            label="카테고리"
-            choices={[null, ...CATEGORIES.map(([name]) => name)].map(
-              (name) => ({
-                name: name ?? "전체",
-                to: categoryPath(name),
-                isCurrent: name === null,
-              }),
-            )}
-          />
+          <CategoryRow active />
         ) : (
           <ChoiceChips
             key={category}
@@ -61,7 +66,7 @@ export function CategoryPage() {
         kindId={kindId}
         title={kind?.name ?? category}
       />
-    </>
+    </div>
   );
 }
 
@@ -98,7 +103,7 @@ function LiveAndProducts({
           id="category-products"
           className={
             live && live.length > 0
-              ? "mb-3 text-heading-20 font-bold"
+              ? "mb-4 text-heading-20 font-extrabold md:text-heading-24"
               : "sr-only"
           }
         >

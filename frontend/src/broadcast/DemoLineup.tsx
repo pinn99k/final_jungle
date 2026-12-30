@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { comma, won } from "../ui/format";
-import { NextIcon, PlayIcon } from "../ui/icons";
+import { SolidPlay } from "./StageParts";
 import { FOCUS } from "../ui/parts";
 import { demoChannels, previewVideo } from "./demoChannels";
+import { demoChapters } from "./demoTimeline";
 import { demoPalette } from "./demoPalette";
-import { OnAirBars } from "./OnAirBars";
 import { PreviewToggle } from "./PreviewToggle";
 import { QuietVideo } from "./QuietVideo";
 import { usePreviewPaused } from "./usePreviewPaused";
@@ -23,13 +23,16 @@ export function DemoLineup({ preview = false }: { preview?: boolean }) {
   const now = playable.includes(turn) ? turn : playable[0];
 
   return (
-    <section aria-labelledby="demo-lineup" className="mt-10 md:mt-14">
-      <div className="mb-2 flex min-h-11 items-center gap-2">
+    <section
+      aria-labelledby="demo-lineup"
+      className="demo-lineup mt-10 md:mt-14"
+    >
+      <div className="mb-4 flex min-h-11 items-center gap-2">
         <h2
           id="demo-lineup"
           className="flex items-center gap-2 text-heading-24 font-extrabold md:text-heading-28"
         >
-          모의 방송{" "}
+          {preview ? "모의 방송" : "상품별 모의 방송"}{" "}
           <span className="text-brand-600 tabular-nums">
             {comma(channels.length)}
           </span>
@@ -45,9 +48,13 @@ export function DemoLineup({ preview = false }: { preview?: boolean }) {
           />
         )}
       </div>
-      <ul className="grid grid-cols-3 gap-2 sm:gap-3 lg:gap-4">
+      <ul className="grid grid-cols-1 gap-5 sm:grid-cols-3 sm:gap-4 lg:gap-6">
         {channels.map((channel) => {
-          const { id, product, headline, name } = channel;
+          const { id, product, headline } = channel;
+          const topics = preview
+            ? null
+            : demoChapters.find((chapter) => chapter.product === product)
+                ?.topics;
           const playing = preview && !paused && channel === now;
           return (
             <li key={id} data-palette={demoPalette(product)}>
@@ -56,12 +63,12 @@ export function DemoLineup({ preview = false }: { preview?: boolean }) {
                 aria-label={`${product.name} ${won(product.price)} 모의 방송 보기`}
                 onPointerEnter={() => setTurn(channel)}
                 onFocus={() => setTurn(channel)}
-                className={`group flex h-full overflow-hidden rounded-xl bg-(--bloom) text-gray-900 max-sm:flex-col md:rounded-2xl ${FOCUS}`}
+                className={`lineup-link group ${FOCUS}`}
               >
-                <span className="relative block aspect-4/5 shrink-0 overflow-hidden sm:w-[38%]">
+                <span className="lineup-art relative block shrink-0 overflow-hidden">
                   <img
                     src={product.image}
-                    className="absolute inset-0 size-full object-cover"
+                    className="absolute inset-0 size-full object-contain"
                     alt=""
                   />
                   {playing && (
@@ -81,25 +88,30 @@ export function DemoLineup({ preview = false }: { preview?: boolean }) {
                           : undefined
                       }
                       onFailed={() => setBroken((all) => [...all, channel])}
-                      className="object-cover"
+                      className="object-contain"
                     />
                   )}
-                  <span className="absolute bottom-2 left-2 grid size-7 place-items-center rounded-full bg-white/95 text-brand-600">
-                    {playing ? <OnAirBars /> : <PlayIcon className="size-4" />}
+                  <span className="absolute bottom-2 left-2 grid size-8 place-items-center rounded-full bg-white text-gray-900">
+                    <SolidPlay />
                   </span>
                 </span>
-                <span className="flex min-w-0 flex-1 flex-col justify-center p-3 lg:p-5">
-                  <span className="hidden text-caption-13 font-semibold min-[860px]:block lg:text-body-14">
-                    {headline}
-                  </span>
-                  <b className="flex items-center justify-between text-body-15 font-extrabold underline-offset-4 group-hover:underline sm:text-title-16 lg:mt-1 lg:text-heading-20">
-                    <span className="lg:hidden">{name}</span>
-                    <span className="max-lg:hidden">{product.name}</span>
-                    <NextIcon className="size-4 shrink-0 max-[350px]:hidden" />
+                <span className="min-w-0">
+                  {preview && (
+                    <span className="block truncate text-caption-13 font-semibold text-gray-500 lg:text-body-14">
+                      {headline}
+                    </span>
+                  )}
+                  <b className="mt-1 block truncate text-title-16 font-bold group-hover:text-brand-600 lg:text-heading-20">
+                    {product.name}
                   </b>
-                  <span className="mt-1 text-caption-13 font-bold tabular-nums sm:text-body-14 lg:mt-2 lg:text-title-16">
+                  <span className="block text-title-16 font-extrabold tabular-nums lg:text-heading-20">
                     {won(product.price)}
                   </span>
+                  {topics && (
+                    <span className="mt-2 block text-body-14 leading-relaxed break-keep text-gray-500">
+                      {topics.map(([topic]) => topic).join(" · ")}
+                    </span>
+                  )}
                 </span>
               </Link>
             </li>
