@@ -22,15 +22,14 @@ export const PRICE_RANGES: [string, PriceRange][] = [
 ];
 
 /** 서버가 받는 가장 큰 가격. */
-const MOST = 2_147_483_647;
+export const HIGHEST_PRICE = 2_147_483_647;
 const NAMES = ["sort", "minPrice", "maxPrice"];
 
-/** 손님이 적은 가격. "3만"이나 빈칸처럼 숫자로 읽을 수 없으면 undefined다. */
+/** 적은 가격. 빈칸이거나 가격으로 읽을 수 없으면 undefined다. */
 export function readPrice(written: string | null) {
-  const digits = (written ?? "").replace(/[,\s원]/g, "");
-  if (!/^\d+$/.test(digits)) return undefined;
-  const price = Number(digits);
-  return price > 0 && price <= MOST ? price : undefined;
+  if (!written || !/^\d+$/.test(written)) return undefined;
+  const price = Number(written);
+  return price > 0 && price <= HIGHEST_PRICE ? price : undefined;
 }
 
 /** 주소에 담긴 순서와 가격. 손으로 고친 주소의 모르는 값은 고르지 않은 것으로 본다. */

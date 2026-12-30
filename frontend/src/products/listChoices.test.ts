@@ -35,8 +35,8 @@ test("T-353-5 순서와 가격을 바꿔도 고른 종류가 남고, 종류를 �
   assert.equal(carried(params).toString(), "sort=POPULAR&minPrice=10000");
 });
 
-test("T-353-5 적은 가격은 쉼표와 '원'이 있어도 읽고, 숫자가 아니면 받지 않는다", () => {
-  assert.equal(readPrice("12,000원"), 12_000);
+test("T-353-5 가격으로 읽을 수 없는 것은 적지 않은 것으로 본다", () => {
+  assert.equal(readPrice("12000"), 12_000);
   for (const wrong of ["", "3만", "0", "-5", "1e5", "2147483648", null]) {
     assert.equal(readPrice(wrong), undefined, String(wrong));
   }
