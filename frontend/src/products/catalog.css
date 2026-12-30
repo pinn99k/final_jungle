@@ -135,15 +135,6 @@ li:nth-child(-n + 3) .product-rank {
 .product-airtime a.salgu-button {
   border-radius: 2rem;
 }
-.detail-pending .pending-action {
-  border: 1px solid var(--color-gray-200);
-  background: var(--color-gray-50);
-  color: var(--color-gray-500);
-  border-radius: 0.85rem;
-  white-space: nowrap;
-  font-size: 0.9rem;
-  padding: 0 0.25rem;
-}
 .detail-content h2 {
   font-weight: 790;
   letter-spacing: -0.04em;
@@ -214,10 +205,6 @@ li:nth-child(-n + 3) .product-rank {
   }
   .detail-summary:has(.product-airtime[data-live="true"]) .detail-intro {
     order: 1;
-  }
-  .detail-summary:has(.product-airtime[data-live="true"]) .detail-pending,
-  .detail-summary:has(.product-airtime[data-live="true"]) .detail-pending + p {
-    order: 2;
   }
   .product-airtime[data-live="true"] > div {
     display: flex;

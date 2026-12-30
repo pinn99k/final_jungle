@@ -3,6 +3,9 @@ import { type ReactNode, useId } from "react";
 import { Link } from "react-router";
 import type { ProductDetail } from "../api/products";
 import { productQuery } from "../api/queries";
+import { AddedBar } from "../cart/AddedBar";
+import { ProductActions } from "../cart/ProductActions";
+import { useAddToCart } from "../cart/useAddToCart";
 import { ProductDescription } from "../products/ProductDescription";
 import { productName, descriptionParts } from "../products/productCopy";
 import { FactTable } from "../products/FactTable";
@@ -10,9 +13,8 @@ import { ProductPhotos } from "../products/ProductPhotos";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
 import { SolidPlay } from "../broadcast/StageParts";
-import { CartIcon, NextIcon, UserIcon } from "../ui/icons";
+import { NextIcon, UserIcon } from "../ui/icons";
 import { FOCUS, LinkButton, Missing, Notice } from "../ui/parts";
-import { Soon } from "../ui/Soon";
 
 const CHECK_MS = 10_000;
 
@@ -32,6 +34,7 @@ export function ProductPage({ id }: { id: number }) {
     refetchOnReconnect: true,
   });
 
+  const cart = useAddToCart();
   if (!product) {
     if (error?.code === "NOT_FOUND") {
       return <Missing>없는 상품이에요.</Missing>;
@@ -65,19 +68,8 @@ export function ProductPage({ id }: { id: number }) {
           </p>
         )}
         <Broadcasts broadcasts={broadcasts} outdated={error !== null} />
-        {/* 방송을 거치지 않고 사는 자리. 구매 창(OrderSheet)은 방송 안에서만 열린다. */}
-        <div className="detail-pending mt-5 flex gap-2">
-          <Soon feature="R-812" className="min-h-12 flex-1">
-            <CartIcon />
-            장바구니
-          </Soon>
-          <Soon feature="R-803" className="min-h-12 flex-1">
-            바로 구매
-          </Soon>
-        </div>
-        <p className="mt-2 text-center text-caption-13 text-gray-500">
-          장바구니와 바로 구매는 준비 중이에요.
-        </p>
+        <ProductActions key={id} product={product} cart={cart} />
+        <AddedBar added={cart} />
       </div>
       <Details product={product} body={body} />
     </article>

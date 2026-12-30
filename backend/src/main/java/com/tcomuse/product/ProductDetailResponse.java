@@ -14,6 +14,7 @@ import java.util.List;
  * @param description 기업이 적은 설명. 적지 않았으면 {@code null}이다
  * @param features 파는 색과 크기, 소재처럼 손님이 고르기 전에 찾는 것. 적지 않은 것은 빠진다
  * @param notices 그 밖에 법으로 알려야 하는 것
+ * @param options 살 때 쓰는 번호, 색과 크기, 남은 수량. 기업이 적은 순서대로다
  * @param broadcasts 이 상품이 나오는 방송 중인 방송. 없으면 비어 있다
  */
 record ProductDetailResponse(
@@ -28,7 +29,11 @@ record ProductDetailResponse(
         String description,
         List<Fact> features,
         List<Fact> notices,
+        List<Option> options,
         List<LiveBroadcast> broadcasts) {
+
+    /** 색과 크기가 모두 {@code null}이면 '기본' 옵션이다. */
+    record Option(long id, String color, String size, int stock) {}
 
     record LiveBroadcast(long id, String title, String hostNickname) {}
 }
