@@ -9,6 +9,7 @@ import {
   shortNames,
 } from "./prompts.js";
 import { untrue } from "./truth.js";
+import { EVENTS, RETURN, fill } from "./events.js";
 
 /** 모두 임시로 정한 숫자다. 단위는 초. */
 export const N = {
@@ -44,6 +45,22 @@ export const N = {
   warm: 20, // 산 직후나 고민에 답한 뒤 사담을 먼저 꺼내지 않는 시간
   fill: 75, // 답이 늦을 때 상품 이야기 한 문장을 끼우는 사이
   method: 60, // 재는 법을 다시 말하기까지
+  restMin: 4, // 한 이야기가 끝나고 쉬는 시간의 아래와 위
+  restMax: 8,
+  restAsk: 2, // 쉬는 사이 답이 준비되면 이만큼만 쉬고 답한다
+  breath: 0.6, // 몰려서 쉬지 않을 때 이야기 사이
+  dead: 2.5, // 다 쉬었는데 할 말이 준비되지 않았을 때 승인한 이야기를 꺼내기까지
+  finish: 7, // 하던 이야기가 이 안에 끝나면 끝까지 하고 답한다
+  tail: 5, // 하던 이야기가 이 안에 끝나면 끝까지 하고 일을 알린다
+  rushAsk: 2, // 기다리는 물음이 이만큼이면 쉬지 않는다
+  rushChat: 6, // 15초 사이 채팅이 이만큼이면 쉬지 않는다
+  rushOrder: 3, // 1분 사이 주문이 이만큼이면 몰린 것으로 보고 쉬지 않는다
+  few: 5, // 보여 주는 상품이 이만큼만 남았으면 쉬지 않는다
+  stockTell: 60, // 같은 상품의 남은 수를 다시 알리기까지
+  orderTell: 60, // 주문 이야기 사이
+  many: 100, // 이만큼 팔릴 때마다 알린다
+  group: 15, // 30초 사이 이만큼 들어오면 반긴다
+  eventOld: 45, // 이보다 늦은 일은 "방금"이라고 할 수 없어 넘긴다
   long: 46, // 한 문장이 이보다 길면 다시 쓰게 한다(글자 수)
 };
 
@@ -61,7 +78,7 @@ const HEART = /망쳤|혼나|혼났|떨어졌|힘들|우울|속상|퇴사|합격
   BOUGHT = /샀|질렀|주문 ?(함|했|완)|결제 ?(함|했|완)|구매 ?(함|했|완)/;
 /** 살까 말까 하는 말. 값 물음만큼 급하다. */
 const LEAN =
-    /살까|고민|망설|놓쳤|놓침|놓쳐|하나만|골라 ?(줘|주|달)|뭐 ?(사|살)|둘 ?중|못 ?고르|흔들|갈등/,
+    /살까|고민|망설|(?<!안 )비싸|놓쳤|놓침|놓쳐|하나만|골라 ?(줘|주|달)|뭐 ?(사|살)|둘 ?중|못 ?고르|흔들|갈등/,
   MISS = /놓쳤|놓침|놓쳐/;
 /** 값을 묻는 말. 깎아 달라거나 비싸다는 말, 배송비는 뺀다. */
 const PRICE = /얼마(?!나)|가격|얼만|값(이요|은요|요|좀)/,
@@ -180,6 +197,47 @@ const BEATS = {
       "둘째 칸 8~16자, 짧아도 다 된 문장",
       "셋째 칸 32~42자",
       "넷째 칸 20~30자",
+    ],
+  ],
+  // 한 흐름을 쭉 이어 하는 상품 이야기(30초쯤)와 답(15~20초). 화면에서 돌릴 때 쓴다.
+  flow: [
+    [
+      "첫 칸 16~26자",
+      "둘째 칸 32~42자",
+      "셋째 칸 18~28자",
+      "넷째 칸 34~44자",
+      "다섯째 칸 26~36자",
+    ],
+    [
+      "첫 칸 24~34자",
+      "둘째 칸 34~44자",
+      "셋째 칸 12~20자",
+      "넷째 칸 32~42자",
+      "다섯째 칸 20~30자",
+      "여섯째 칸 28~38자",
+    ],
+    [
+      "첫 칸 10~18자",
+      "둘째 칸 34~44자",
+      "셋째 칸 26~36자",
+      "넷째 칸 20~30자",
+      "다섯째 칸 34~44자",
+      "여섯째 칸 18~28자",
+    ],
+  ],
+  reply: [
+    ["첫 칸 8~18자, 바로 답", "둘째 칸 30~42자", "셋째 칸 26~36자"],
+    [
+      "첫 칸 22~34자, 답을 다 담아서",
+      "둘째 칸 30~42자",
+      "셋째 칸 16~26자",
+      "넷째 칸 28~38자",
+    ],
+    [
+      "첫 칸 8~18자, 바로 답",
+      "둘째 칸 32~42자",
+      "셋째 칸 20~30자",
+      "넷째 칸 26~36자",
     ],
   ],
   two: [
@@ -403,11 +461,21 @@ const parts = (x) => {
   return out;
 };
 const len = (x) => x.length / N.cps;
+/** 이어서 할 말들의 길이(초). */
+const span = (lines) => lines.reduce((n, q) => n + len(q.text), 0);
 
 export class Show {
   /** @param input 넣은 폴더의 파일들 {product, stories, talk, regulars}  @param opt {minutes, host, seed} */
   constructor(input, opt = {}) {
-    this.in = input;
+    const all = input.stories.stories;
+    // 일이 생겼을 때 하는 말은 이야기를 고를 때 섞이지 않게 따로 둔다.
+    this.in = {
+      ...input,
+      stories: { ...input.stories, stories: all.filter((x) => !x.event) },
+    };
+    this.eventLines = {};
+    for (const x of all)
+      if (x.event) (this.eventLines[x.event] ??= []).push(...x.examples);
     this.short = shortNames(input.product);
     this.host = opt.host ?? "솔이";
     this.end = (opt.minutes ?? 10) * 60;
@@ -427,6 +495,12 @@ export class Show {
       lines: [],
       stock: {},
       news: [],
+      flash: [],
+      joins: [],
+      rests: [],
+      blocks: [],
+      units: 0,
+      turns: {},
       hidden: [],
       product: null,
       slot: -1,
@@ -631,11 +705,19 @@ export class Show {
     if (e.type === "chat") return this.hear(e);
     if (e.type === "join") {
       s.joined += e.count ?? 1;
+      s.joins.push({ t: e.t, count: e.count ?? 1 });
       return;
     }
     if (e.type === "order") {
       s.orders.push({ t: e.t, product: e.product, size: e.size, name: e.name });
-      s.news.push({ kind: "주문", t: e.t, product: e.product, size: e.size });
+      if (this.live) s.flash.push({ event: "ORDER", t: e.t, key: "주문" });
+      else
+        s.news.push({
+          kind: "주문",
+          t: e.t,
+          product: e.product,
+          size: e.size,
+        });
       this.settle(e);
       return;
     }
@@ -667,7 +749,8 @@ export class Show {
           );
         this.keep(gone);
       }
-      if (e.left <= N.low)
+      if (this.live) this.scarce(e);
+      else if (e.left <= N.low)
         s.news.push({
           kind: "수량",
           t: e.t,
@@ -710,7 +793,13 @@ export class Show {
       !on &&
       s.news.some((n) => n.kind === "할인" && n.product === p.name && n.on);
     s.news = s.news.filter((n) => n.kind !== "할인" || n.product !== p.name);
-    if (!quiet)
+    if (this.live)
+      this.flash(on ? "SALE_ON" : "SALE_OFF", `할인|${p.name}`, e.t, {
+        상품: this.short[p.name],
+        값: won(this.price(p)),
+        "전 값": won(was),
+      });
+    else if (!quiet)
       s.news.push({
         kind: "할인",
         t: e.t,
@@ -1516,9 +1605,17 @@ export class Show {
       now = won(this.price(p));
     if (!same.length) return;
     s.priced = s.now;
-    // 하던 답이 있으면 그 답까지만 하고, 이야기보다는 먼저 말한다.
-    const at = s.queue.findIndex((q) => q.kind !== "답" && !q.firm);
+    // 하던 답이 있으면 그 답까지만 하고, 이야기보다는 먼저 말한다. 화면에서는 하던 이야기가 곧 끝나면 마저 한다.
+    if (this.live && this.cuttable() && span(s.queue) > N.finish) {
+      const rest = s.queue;
+      s.queue = [];
+      this.fold(rest);
+    }
+    const at = this.live
+      ? -1
+      : s.queue.findIndex((q) => q.kind !== "답" && !q.firm);
     s.queue.splice(at < 0 ? s.queue.length : at, 0, {
+      unit: ++s.units,
       text:
         s.nHand++ % 2 || p.name !== s.product
           ? `값이요? ${n}${closed(n) ? "은" : "는"} ${this.s.sales[p.name] ? "지금 할인해서 " : ""}${now}이에요.`
@@ -1539,25 +1636,6 @@ export class Show {
     for (const x of this.in.stories.stories)
       if (x.productId === p.id && (x.must ?? []).includes("price"))
         (s.told[x.id] ??= []).push(s.now);
-  }
-  /** 누구의 글을 본다고 말해 놓고 답이 늦으면 한 번만 더 말한다. */
-  stall() {
-    const s = this.s,
-      last = s.lines.at(-1);
-    if (last?.about !== "받는 말" || !last.looking || s.closed) return false;
-    s.queue.push({
-      text: HANDS.wait[(s.nHand++ + s.seed0) % 2 ? 0 : 2],
-      kind: "답",
-      replyTo: [],
-      product: s.product,
-      askedAt: +s.now.toFixed(2),
-      aiCalls: 0,
-      why: "답이 늦어서 기다려 달라고 함",
-      face: "편안",
-      about: "받는 말",
-      who: last.who,
-    });
-    return true;
   }
   /** 답이 준비되는 동안 조용해질 것 같으면 누구의 글을 보는지 한마디 한다. */
   cover(now, gap) {
@@ -1738,55 +1816,72 @@ export class Show {
       s.now >= s.job.ready - 0.05 &&
       (s.job.cuts ||
         !s.queue.length ||
-        (this.live && s.job.topic && this.cuttable()))
+        (this.live &&
+          s.job.topic &&
+          this.cuttable() &&
+          span(s.queue) > N.finish))
     ) {
+      // 값은 이미 답했다고 적었고, 생긴 일은 한 번만 알리니, 끼어드는 말이 있어도 버리지 않는다.
+      const stays = (q) => q.about === "값" || q.event;
       this.fold(
-        s.queue.filter((q) => !q.closing && q.about !== "값"),
-        s.job.cuts,
+        s.queue.filter(
+          (q) => !q.closing && !stays(q) && q.about !== "돌아오기",
+        ),
       );
-      // 값은 이미 답했다고 적었으니, 끼어드는 말이 있어도 버리지 않는다.
-      s.queue = [...s.queue.filter((q) => q.about === "값"), ...s.job.lines];
+      s.queue = [...s.queue.filter(stays), ...s.job.lines];
       s.job = null;
       if (s.queue.some((q) => q.closing)) s.after = null;
       // 방금 이름을 부르며 받았으면 답에서 또 부르지 않는다.
-      const got = s.lines.at(-1);
-      if (got?.about === "받는 말" && got.word && s.queue[0]) {
-        // "아, 허리요?" 하고 받았는데 답의 첫 칸이 또 "허리 삐끗이요?"면 그 칸은 뺀다.
-        if (
-          s.queue[1]?.topic === s.queue[0].topic &&
-          s.queue[0].text.length < 14 &&
-          s.queue[0].text.includes(got.word) &&
-          /^[^.?!]+요\?$/.test(s.queue[0].text)
-        ) {
-          const echo = s.queue.shift();
-          s.queue[0].replyTo = echo.replyTo;
-        }
-        const x = s.queue[0].text.replace(
-          new RegExp(`^((음|아|어|오)[, ]+)?${got.word}(이)?요[?!.]\\s+`),
-          "",
-        );
-        if (x.length > 3) s.queue[0].text = x;
-      }
-      const h = s.lines.at(-1);
-      if (h?.about === "받는 말" && h.who && s.queue[0]) {
-        const x = s.queue[0].text.replace(
-          new RegExp(
-            `^(어|아|오)?[, ]*${h.who.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}님(은|는|도|이|께는)?[,!.]?\\s+`,
-          ),
-          "",
-        );
-        if (x.length > 3) s.queue[0].text = x;
-      }
+      this.once(s.lines.at(-1), s.queue);
     }
+  }
+  /** 받는 말에서 부른 이름과 낱말을 바로 뒤의 답에서 뺀다. */
+  once(got, lines) {
+    if (got?.about !== "받는 말" || !lines[0]) return;
+    const drop = (re) => {
+      const x = lines[0].text.replace(re, "");
+      if (x.length > 3) lines[0].text = x;
+    };
+    if (got.word) {
+      // "아, 허리요?" 하고 받았는데 답의 첫 칸이 또 "허리 삐끗이요?"면 그 칸은 뺀다.
+      if (
+        lines[1]?.topic === lines[0].topic &&
+        lines[0].text.length < 14 &&
+        lines[0].text.includes(got.word) &&
+        /^[^.?!]+요\?$/.test(lines[0].text)
+      ) {
+        const echo = lines.shift();
+        lines[0].replyTo = echo.replyTo;
+      }
+      drop(new RegExp(`^((음|아|어|오)[, ]+)?${got.word}(이)?요[?!.]\\s+`));
+    }
+    if (got.who)
+      drop(
+        new RegExp(
+          `^(어|아|오)?[, ]*${got.who.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}님(은|는|도|이|께는)?[,!.]?\\s+`,
+        ),
+      );
   }
 
   /** 하던 이야기를 접는다. 꼭 해야 하는 말(값, 사이즈)은 답 뒤에 마저 한다. */
-  fold(rest, cuts) {
+  fold(rest) {
     const s = this.s;
     if (!rest.length || !s.lines.length) return;
-    if (this.live && !cuts && rest.some((q) => q.must)) {
-      s.after ??= { lines: rest };
-      return;
+    if (this.live) {
+      const said = s.lines.filter((l) => l.unit === rest[0].unit);
+      if (!said.length) {
+        s.after ??= { lines: rest };
+        return;
+      }
+      // 끊은 상품 이야기는 다음 차례에 솔이가 이어서 마저 한다.
+      if (rest[0].kind === "상품")
+        s.broke = {
+          t: s.now,
+          about: rest[0].about,
+          product: rest[0].product,
+          said: said.map((l) => l.text),
+          rest: rest.map((q) => q.text),
+        };
     }
     // 반도 못 말한 이야기는 안 한 것으로 돌린다.
     const about = rest[0].about,
@@ -1797,18 +1892,6 @@ export class Show {
     const left = rest.find((q) => q.closes)?.closes;
     if (left && rest[0].kind !== "답") this.unsay({ closes: left });
   }
-  /** 답이 곧 오는데 하던 이야기가 남았으면, 그 이야기를 접고 누구의 물음인지부터 말한다. */
-  greet(now, gap) {
-    const s = this.s,
-      rest = s.queue;
-    if (s.job || !s.draft?.beat?.topic || !this.cuttable()) return false;
-    s.queue = [];
-    const ok = this.cover(now, gap);
-    if (ok) this.fold(rest);
-    else s.queue = rest;
-    return ok;
-  }
-
   /** 줄에서 한 문장을 꺼내 말한다. */
   speak() {
     const s = this.s,
@@ -1829,6 +1912,9 @@ export class Show {
       why: q.why,
       face: q.face,
       about: q.about,
+      unit: (q.unit ??= ++s.units),
+      ...(q.event ? { event: q.event } : {}),
+      ...(q.block ? { block: q.block } : {}),
       ...(q.id ? { id: q.id } : {}),
       ...(q.topic ? { topic: q.topic } : {}),
       ...(q.who ? { who: q.who } : {}),
@@ -1851,6 +1937,333 @@ export class Show {
     return line;
   }
 
+  // ── 한 이야기, 쉬는 시간, 방송 중에 생기는 일 ───────────
+  // 화면에서 돌릴 때만 쓴다. 한 이야기(unit)를 쭉 하고, 쉬고, 다음 이야기를 한다.
+  /** 답 바로 앞에서 어느 글에 답하는지 읽는다. 답이 준비된 뒤에 붙이니 읽고 나서 딴말이 나오지 않는다. */
+  read(job) {
+    const s = this.s,
+      t = job.topic && s.topics.find((x) => x.id === job.topic);
+    if (
+      !t ||
+      t.dear ||
+      !job.lines[0] ||
+      job.lines[0].closing ||
+      !(this.asks(t) || this.tells(t))
+    )
+      return;
+    const { replyTo } = job.lines[0],
+      ids = replyTo.length ? replyTo : t.chats,
+      from = s.chats.find((x) => x.id === ids.at(-1)),
+      name = from?.name ?? t.names[0],
+      quote = !this.rushed(s.now) && this.quote(t),
+      k = s.nHand++ + s.seed0,
+      of = (list, ...a) => list[k % list.length](...a),
+      text = (
+        t.names.length > 1 && t.word
+          ? of(HANDS.many, t.word)
+          : quote
+            ? of(HANDS.read, name, quote)
+            : of(HANDS.one, name)
+      ).replace(/님님/g, "님"),
+      who = text.includes(name) ? name : null;
+    if (who) {
+      s.lastName = s.now;
+      t.called = s.now;
+    }
+    const line = {
+      ...job.lines[0],
+      text,
+      replyTo: [],
+      why: "답하기 바로 앞에 글을 읽음",
+      about: "받는 말",
+      looking: [...ids],
+      word: t.word,
+      who,
+    };
+    this.once(line, job.lines);
+    job.lines.unshift(line);
+  }
+  /** 쉬지 않고 이어 갈 때인지: 물음, 채팅, 주문이 몰리거나 보여 주는 상품이 얼마 안 남았다. */
+  rushed(now) {
+    const s = this.s,
+      left = Object.entries(s.stock)
+        .filter(([k]) => k.startsWith(`${s.shown?.name ?? s.product}|`))
+        .reduce((n, [, x]) => n + x, 0);
+    return (
+      this.open().filter((t) => this.asks(t)).length +
+        this.fresh().filter((c) => ASK.test(c.text)).length >=
+        N.rushAsk ||
+      s.chats.filter((c) => now - c.t < 15 && c.state !== "가림").length >=
+        N.rushChat ||
+      this.ordered(now) >= N.rushOrder ||
+      (left > 0 && left <= N.few)
+    );
+  }
+  /** 이번 이야기로 풀 망설임을 고르게 한다. 채팅에 나온 것이 먼저고, 없으면 대본에 적힌 흔한 걱정이다. */
+  blocking(b) {
+    const s = this.s,
+      done = s.blocks.slice(-6).map((x) => x.text),
+      chat = s.topics
+        .filter(
+          (t) =>
+            s.now - t.last < 300 &&
+            ["질문", "고민"].includes(t.kind) &&
+            !t.dear &&
+            t.label,
+        )
+        .sort((x, y) => y.names.length - x.names.length || y.last - x.last)
+        .slice(0, 4)
+        .map((t) => `${t.label} (${t.names.length}명)`),
+      worry = (this.in.stories.analysis?.worries ?? []).slice(0, 8),
+      cut = s.broke;
+    s.broke = null;
+    const out = [
+      "이 방송의 목적은 파는 것이다. 쓰기 전에 '지금 손님이 이걸 사는 걸 막는 게 뭐지?'를 하나만 정해 block에 적는다. 첫 칸부터 끝 칸까지 그 하나만 풀어 가는 한 흐름으로 쓴다. 재촉하지 말고 망설임을 푼다.",
+      chat.length && `- 채팅에 나온 것: ${chat.join(" / ")}`,
+      worry.length &&
+        `- 흔한 걱정(지금 상품에 맞는 것만 고른다): ${worry.join(" / ")}`,
+      done.length && `- 이미 푼 것(다시 고르지 않는다): ${done.join(" / ")}`,
+    ];
+    if (cut && s.now - cut.t < 120 && cut.product === b.product) {
+      const same = b.menu.filter((x) => x.id === cut.about);
+      if (same.length && !b.forced) b.menu = same;
+      out.push(
+        `- 하다 만 이야기: "${cut.said.join(" ")}"까지 말하다 손님에게 답하느라 끊겼다. 하려던 말은 "${cut.rest.join(" ")}"였다. 첫 칸에서 "아까 ~ 이야기하다 말았죠?"처럼 받고, 이미 한 말은 되풀이하지 않고 남은 것을 이어서 마저 한다.`,
+      );
+    }
+    return out.filter(Boolean);
+  }
+  /** 1분 사이에 들어온 주문의 수. */
+  ordered(now) {
+    return this.s.orders.filter((o) => now - o.t < 60).length;
+  }
+  /** 한 이야기가 끝났으면 얼마나 어떤 몸짓으로 쉴지 정한다. 이어지는 말이 있으면 null. */
+  breathe(now) {
+    const s = this.s,
+      last = s.lines.at(-1);
+    if (
+      !last ||
+      last.kind === "끝인사" ||
+      s.bye ||
+      s.queue[0]?.unit === last.unit ||
+      s.queue[0]?.about === "돌아오기"
+    )
+      return null;
+    const first = s.lines.find((l) => l.unit === last.unit),
+      t = last.topic && s.topics.find((x) => x.id === last.topic),
+      short =
+        last.unit === s.lines[0].unit ||
+        last.event === "SOLD_OUT" ||
+        this.rushed(now) ||
+        (!last.event && this.next1(now)),
+      sec = short
+        ? N.breath
+        : Math.min(
+            N.restMax,
+            N.restMin + (last.end - first.start) / 12 + this.rnd(),
+          ),
+      pose = this.unread().length
+        ? "채팅 읽기"
+        : t?.kind === "속마음" || last.kind === "답"
+          ? "끄덕임"
+          : ["사담", "주문", "안내"].includes(last.kind)
+            ? "웃음"
+            : last.kind === "상품"
+              ? "상품 보기"
+              : "생각하기";
+    s.rests.push({ from: +now.toFixed(2), sec: +sec.toFixed(2), pose });
+    return s.rests.at(-1);
+  }
+  /** 쉬다가 일찍 말을 시작할 때인지. */
+  wake(now) {
+    const s = this.s,
+      r = s.rests.at(-1);
+    s.now = now;
+    this.expire();
+    const gone = now - r.from,
+      yes =
+        (s.closed && s.job) ||
+        s.flash.some((e) => EVENTS[e.event].now) ||
+        (gone >= N.restAsk && (s.job?.topic || s.queue[0]?.about === "값")) ||
+        (gone >= N.breath && this.rushed(now) && (s.job || s.queue.length));
+    if (yes) r.sec = +gone.toFixed(2);
+    return Boolean(yes);
+  }
+  /** 생긴 일의 말을 고른다. 채울 값이 없는 말은 쓰지 않는다. 승인한 말이 있으면 그 말을 먼저 쓴다. */
+  phrase(event, values) {
+    const s = this.s,
+      own = this.eventLines[event] ?? [],
+      list = own.length ? own : EVENTS[event].say,
+      k = (s.turns[event] = (s.turns[event] ?? s.seed0) + 1);
+    for (let i = 0; i < list.length; i++) {
+      const text = fill(list[(k + i) % list.length], values);
+      if (text) return text;
+    }
+    return null;
+  }
+  /** 바로 알릴 일을 적어 둔다. 같은 일이 또 오면 새것만 남긴다. */
+  flash(event, key, t, values) {
+    const s = this.s;
+    s.flash = s.flash.filter((e) => e.key !== key);
+    const text = this.phrase(event, values);
+    if (text) s.flash.push({ event, key, t, text });
+  }
+  /** 남은 수가 바뀌었을 때. 다 나갔거나 얼마 안 남았으면 알린다. */
+  scarce(e) {
+    const s = this.s,
+      p = this.prod(e.product),
+      key = `남은 수|${e.product}|${e.size ?? ""}`,
+      all = p && this.soldOut(p),
+      name = `${p ? this.short[p.name] : e.product}${e.size && !all ? ` ${e.size}` : ""}`;
+    if (e.left > N.low) return;
+    // 사이즈마다 다 나갔다고 하지 않고 상품이 다 나갔다고 한 번만 말한다.
+    if (all)
+      s.flash = s.flash.filter(
+        (x) => !x.key.startsWith(`남은 수|${e.product}|`),
+      );
+    if (e.left > 0 && e.t - (s.turns[key] ?? -999) < N.stockTell) return;
+    s.turns[key] = e.t;
+    this.flash(e.left ? "LOW_STOCK" : "SOLD_OUT", key, e.t, {
+      상품: name,
+      "남은 수량": e.left,
+    });
+  }
+  /** 한 이야기가 끝나면 알릴 일(주문, 새 손님). 없으면 null. */
+  next1(now) {
+    const s = this.s;
+    if (s.closed || now - s.lastHeart < N.hush) return null;
+    const total = s.orders.length,
+      got = s.orders.at(-1);
+    if (Math.floor(total / N.many) > (s.turns.round ?? 0))
+      return {
+        event: "MANY_SOLD",
+        values: { "주문 수": Math.floor(total / N.many) * N.many },
+      };
+    if (
+      s.flash.some((e) => e.event === "ORDER" && now - e.t < N.eventOld) &&
+      now - s.sold >= N.orderTell
+    ) {
+      const n = this.ordered(now),
+        p = this.prod(got.product);
+      return n >= N.rushOrder
+        ? { event: "ORDER_RUSH", values: { "주문 수": n } }
+        : { event: "ORDER", values: { 상품: this.short[p?.name] } };
+    }
+    const came = s.joins
+        .filter((j) => now - j.t < 30)
+        .reduce((n, j) => n + j.count, 0),
+      since = now - (s.lastRecap || -999),
+      p = this.prod(s.shown?.name ?? s.product);
+    if (p && this.soldOut(p)) return null;
+    if (
+      p &&
+      now > 30 &&
+      this.end - now > 60 &&
+      ((came >= N.group && since > 90) ||
+        (s.joined >= N.group && since > N.recap && now > N.recap))
+    )
+      return {
+        event: "VIEWERS_UP",
+        values: {
+          "시청자 수": came >= N.group ? came : null,
+          상품: this.short[p.name],
+          값: won(this.price(p)),
+        },
+      };
+    return null;
+  }
+  /** 생긴 일을 알린다. 급한 일은 하던 문장 뒤에 끼워 말하고 돌아온다. 나머지는 한 이야기가 끝난 뒤에 말한다. */
+  announce() {
+    const s = this.s,
+      now = s.now,
+      last = s.lines.at(-1);
+    if (!last || s.closed) return;
+    s.flash = s.flash.filter((e) => now - e.t < N.eventOld);
+    const rest = s.queue.filter((q) => q.unit === last.unit),
+      mid = rest.length > 0;
+    if (now - s.lastHeart < N.hush || (s.crisis.at(-1)?.t ?? -999) > now - 45)
+      return;
+    const say = (event, texts, kind) => {
+      const unit = ++s.units;
+      s.queue.unshift(
+        ...texts.map((text) => ({
+          text,
+          unit,
+          event,
+          kind,
+          replyTo: [],
+          product: s.product,
+          askedAt: +now.toFixed(2),
+          aiCalls: 0,
+          why: "방송 중에 생긴 일을 알림",
+          face: kind === "수량" ? "진지" : "신남",
+          about: "일",
+        })),
+      );
+    };
+    const first = s.flash
+      .filter((e) => EVENTS[e.event].now)
+      .sort(
+        (a, b) =>
+          Object.keys(EVENTS).indexOf(a.event) -
+          Object.keys(EVENTS).indexOf(b.event),
+      );
+    if (first.length) {
+      if (mid && (last.event || span(rest) < N.tail)) return;
+      const told = first.slice(0, 3);
+      s.flash = s.flash.filter((e) => !told.includes(e));
+      if (mid) {
+        // 상품 이야기와 답은 돌아와서 마저 하고, 사담은 접는다.
+        const p = this.prod(rest[0].product),
+          on =
+            rest[0].kind === "답" ||
+            (rest[0].kind === "상품" && !(p && this.soldOut(p)));
+        s.queue = s.queue.filter((q) => q.unit !== last.unit);
+        if (on) {
+          const list =
+              rest[0].kind === "상품"
+                ? RETURN.상품
+                : rest[0].who
+                  ? RETURN.손님
+                  : RETURN.답,
+            k = (s.turns.back = (s.turns.back ?? s.seed0) + 1);
+          s.queue.unshift(
+            {
+              ...rest[0],
+              text: fill(list[k % list.length], {
+                상품: this.short[p?.name],
+                손님: rest[0].who,
+              }).replace(/님님/g, "님"),
+              replyTo: [],
+              must: false,
+              about: "돌아오기",
+              why: "하던 이야기로 돌아옴",
+            },
+            ...rest,
+          );
+        }
+      }
+      say(
+        told[0].event,
+        told.map((e) => e.text),
+        "수량",
+      );
+      return;
+    }
+    const x = !mid && !last.event && this.next1(now);
+    if (!x) return;
+    if (x.event === "VIEWERS_UP") {
+      s.joined = 0;
+      s.lastRecap = now;
+    } else {
+      s.flash = s.flash.filter((e) => e.event !== "ORDER");
+      s.sold = now;
+      s.turns.round = Math.floor(s.orders.length / N.many);
+    }
+    const text = this.phrase(x.event, x.values);
+    if (text) say(x.event, [text], x.event === "VIEWERS_UP" ? "안내" : "주문");
+  }
+
   // ── 화면에서 실제 시계로 돌릴 때 ────────────────────────
   // step()은 AI가 답할 때까지 시계를 멈춘다. 화면에서는 말하는 동안 AI를 부르니, 묻기와 말하기를 따로 부른다.
   /** 지금 말할 문장. 없으면 null, 방송이 끝났으면 false. */
@@ -1858,9 +2271,10 @@ export class Show {
     const s = this.s;
     s.now = now;
     this.expire();
+    if (this.live) this.announce();
     this.turnOver();
     // 답을 아직 기다리는 중이면 미뤄 둔 이야기로 잇는다. 누구의 글을 본다고 말한 뒤에는 딴 이야기를 하지 않는다.
-    if (s.lines.at(-1)?.about !== "받는 말") this.resume();
+    if (!(s.asking && s.draft?.beat?.topic)) this.resume();
     if (
       s.closed &&
       !s.queue.length &&
@@ -1961,32 +2375,42 @@ export class Show {
   }
   /** 지금 하는 이야기를 답 때문에 접어도 되는지. 하던 문장은 늘 마저 한다. */
   cuttable() {
-    const q = this.s.queue;
+    const q = this.s.queue,
+      last = this.s.lines.at(-1);
+    // 막 꺼낸 이야기는 두 문장은 해야 무슨 말인지 들린다.
+    if (
+      this.live &&
+      q[0]?.unit !== undefined &&
+      q[0].unit === last?.unit &&
+      (last.about === "돌아오기" ||
+        this.s.lines.filter((l) => l.unit === last.unit).length < 2)
+    )
+      return false;
     return (
       q.length > 0 &&
       ["상품", "사담", "안내"].includes(q[0].kind) &&
       !q.some((x) => x.firm || x.closing)
     );
   }
-  /** 곧 할 말들. 소리를 미리 만들 때 쓴다. 답을 기다리는 중이면 그동안 할 한마디도 넣는다. */
+  /** 곧 할 말들. 소리를 미리 만들 때 쓴다. */
   soon(now) {
     const s = this.s,
-      { queue, nHand, lastHand } = s,
+      { queue } = s,
       answer = s.job?.topic && (!queue.length || this.cuttable());
     s.queue = [];
-    if (!s.job && s.draft?.beat?.topic) this.cover(now, 4);
     // 다음 말이 늦으면 꺼낼 승인한 이야기도 미리 만들어 둔다. 고르기만 하고 말한 것으로 적지는 않는다.
     if (!s.job && !s.after && !s.closed && queue.length < 2) {
-      const { used, told } = s;
+      const { used, told, units } = s;
       s.used = [...(used ?? [])];
       s.told = structuredClone(told);
       this.filler(now);
-      Object.assign(s, { used, told });
+      Object.assign(s, { used, told, units });
     }
     const wait = s.queue;
-    Object.assign(s, { queue, nHand, lastHand });
+    s.queue = queue;
     const job = s.job?.lines ?? [];
     return [
+      ...s.flash.filter((e) => e.text),
       ...(answer ? job : []),
       ...queue.slice(0, 1),
       ...wait,
@@ -2009,16 +2433,22 @@ export class Show {
     s.now = now;
     this.give(answer);
     if (s.asking) return s.asking.prompt;
-    if (s.job) s.job.ready = now;
+    if (s.job) {
+      s.job.ready = now;
+      this.read(s.job);
+    }
     return null;
   }
   /** AI가 늦어 조용해지면 승인한 말을 읽는다. gap을 주면 그 안에 끝나는 한 문장만 고른다. 앞에서 한 말과 겹치면 읽지 않는다. */
-  filler(now, gap) {
+  filler(now, gap, of) {
     const s = this.s,
       p = gap
         ? (this.in.product.products.find((x) => x.name === s.product) ??
           this.slot().product)
-        : this.slot().product,
+        : (of ??
+          (this.soldOut(this.slot().product)
+            ? this.hero()
+            : this.slot().product)),
       used = (s.used ??= []),
       said = s.lines.slice(-90).map((l) => tri(l.text));
     // 무거운 이야기 뒤에는 조용한 편이 낫다. 자주 끼면 딴소리로 들리고, 다 나간 상품은 말할 것이 없다.
@@ -2073,7 +2503,15 @@ export class Show {
       );
     // 방금 답한 사실을 되풀이하지 않는다. 그런 말밖에 없으면 조용한 것보다는 낫다.
     const x = fit.find((y) => !known(y.say.join(" "))) ?? fit[0];
-    if (!x) return false;
+    // 이 상품으로 할 말이 떨어졌으면 다른 상품 이야기를 꺼낸다.
+    if (!x)
+      return (
+        !gap &&
+        !of &&
+        this.products.some(
+          (y) => y !== p && !this.soldOut(y) && this.filler(now, 0, y),
+        )
+      );
     used.push(x.text);
     if (!gap) (s.told[x.id] ??= []).push(now);
     if (gap) s.lastFill = now;
@@ -2085,12 +2523,14 @@ export class Show {
       } else
         x.say[0] = `${named ? HANDS.fact[used.length % HANDS.fact.length] : ["아 참,", "참,", "그리고"][used.length % 3] + ` ${iyo(n)}.`} ${x.say[0]}`;
     }
+    const unit = ++s.units;
     s.queue.push(
       ...x.say.map((text) => ({
         text,
         kind: "상품",
         replyTo: [],
         product: p.name,
+        unit,
         askedAt: now,
         aiCalls: 0,
         why: "AI가 늦어서 승인한 말을 읽음",
@@ -2114,6 +2554,13 @@ export class Show {
   urgent(spare) {
     const s = this.s,
       q = s.queue[0];
+    // 화면에서는 한 이야기를 쭉 한다. 사장님 글과 마음을 털어놓은 글만 하던 말을 끊는다.
+    if (this.live)
+      return (
+        s.news.some((n) => n.kind === "사장님") ||
+        this.fresh().some((c) => HEART.test(c.text)) ||
+        this.open().some((t) => t.dear || t.kind === "속마음")
+      );
     if (
       ["인사", "수량", "사장님", "안내", "주문"].includes(q?.kind) ||
       s.topics.some((t) => t.id === q?.topic && t.glad)
@@ -2956,7 +3403,12 @@ export class Show {
               .slice(0, 1)
           : [];
       // 물음에 답한 끝에 기다리던 손님의 이야기를 한 칸으로 받는다. 물음만 받으면 상담 창구로 들린다.
-      if (!also.length && top.kind === "질문" && !dunno(top))
+      if (
+        !also.length &&
+        top.kind === "질문" &&
+        !dunno(top) &&
+        (!this.live || waiting > 1)
+      )
         also.push(
           ...line
             .filter(
@@ -3012,6 +3464,7 @@ export class Show {
       }
     }
     if (
+      !this.live &&
       !hush &&
       s.joined >= 15 &&
       now - s.lastRecap >
@@ -3428,9 +3881,11 @@ export class Show {
             ? this.beat("short")
             : busy
               ? this.beat("answer", 2)
-              : n > 1 || t.kind === "고민"
-                ? this.beat("answer", 3)
-                : this.beat("answer");
+              : this.live && !waiting
+                ? this.beat("reply")
+                : n > 1 || t.kind === "고민"
+                  ? this.beat("answer", 3)
+                  : this.beat("answer");
       job.push(
         `${b.do === "답" ? `채팅에 답한다. ${n > 1 ? `${n}명이 같은 것을 묻는다` : "한 명이 묻는다"}` : b.do}: ${t.label}`,
         ...quotes.slice(0, 6),
@@ -3741,11 +4196,15 @@ export class Show {
       );
     }
     if (b.kind === "상품") {
-      beats = b.first
-        ? this.beat("story", 4)
-        : waiting
-          ? this.beat("two")
-          : this.beat("story");
+      beats =
+        this.live && !waiting && !this.rushed(s.now)
+          ? this.beat("flow")
+          : b.first
+            ? this.beat("story", 4)
+            : waiting
+              ? this.beat("two")
+              : this.beat("story");
+      if (this.live) job.push(...this.blocking(b));
       let form = this.next("shape", SHAPES);
       if (form === FLAW) {
         if (b.flawed || b.first) form = this.next("shape", SHAPES);
@@ -4619,8 +5078,13 @@ export class Show {
       const n = this.short[b.deal.product];
       say.push(`${n}${closed(n) ? "은" : "는"} 지금 ${won(b.deal.now)}이에요.`);
     }
+    const unit = ++s.units,
+      block = b.kind === "상품" && a?.block ? String(a.block).slice(0, 40) : "";
+    if (block) s.blocks.push({ t: s.now, product: s.product, text: block });
     const lines = say.map((text, i) => ({
       text,
+      unit,
+      ...(block ? { block } : {}),
       kind: b.kind,
       replyTo: i ? [] : reply,
       product: b.show ?? s.product,

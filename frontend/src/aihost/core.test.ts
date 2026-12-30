@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 // @ts-expect-error 엔진은 JS로 쓴 시제품이라 타입이 없다
 import { Show } from "./core.js";
+import { fill } from "./events.js";
 import { untrue } from "./truth.js";
 
 const read = (set: string, name: string) =>
@@ -886,23 +887,26 @@ test("다른 상품에도 묻는 낱말은 상품 이름으로 보지 않는다"
   assert.equal(show.only("프라이팬 인덕션 돼요?"), PAN);
 });
 
-test("값은 하던 이야기보다 먼저 말하고, 답이 끼어들어도 잃지 않는다", () => {
-  const show = onAir("kitchen", POT);
-  show.s.queue.push(story("첫째 이야기예요."), story("둘째 이야기예요."));
-  show.push({ t: 21, type: "chat", name: "핑구", text: "얼마예요?" });
-  show.s.now = 22;
-  show.early();
-  assert.match(said(show)[0], /87,000원/);
-  show.s.job = {
-    kind: "답",
-    topic: "t9",
-    ready: 22,
-    cuts: true,
-    lines: [story("답이에요.")],
-  };
-  show.turnOver();
-  assert.match(said(show)[0], /87,000원/);
-  assert.equal(said(show)[1], "답이에요.");
+test("값은 하던 이야기가 길게 남았으면 끊고 말하고, 답이 끼어들어도 잃지 않는다", () => {
+  for (const long of [true, false]) {
+    const show = onAir("kitchen", POT);
+    talk(show, long ? 6 : 3);
+    show.speak();
+    show.push({ t: 27, type: "chat", name: "핑구", text: "얼마예요?" });
+    show.early();
+    assert.match(said(show).at(-1)!, /87,000원/);
+    assert.equal(said(show).length, long ? 1 : 2);
+    show.s.job = {
+      kind: "답",
+      topic: "t9",
+      ready: 22,
+      cuts: true,
+      lines: [story("답이에요.")],
+    };
+    show.turnOver();
+    assert.match(said(show)[0], /87,000원/);
+    assert.equal(said(show)[1], "답이에요.");
+  }
 });
 
 test("관리봇이 읽기 전에 이야기로 만들고, 뒤에 가리라고 하면 접는다", () => {
@@ -930,18 +934,140 @@ test("소리를 미리 만들려고 곧 할 말을 골라도 방송은 그대로
   assert.equal(JSON.stringify(show.s), before);
 });
 
-test("답이 늦으면 기다려 달라는 말은 한 번만 한다", () => {
+/** 한 이야기를 n문장으로 넣고 두 문장까지 말해 둔다. 한 문장은 4초쯤이다. */
+function talk(show: ReturnType<typeof onAir>, n: number) {
+  for (let i = 1; i <= n; i++)
+    show.s.queue.push({
+      ...story(`${i}번째 문장이고 냄비 이야기를 이어서 하는 중이에요.`),
+      unit: 90,
+    });
+  show.speak();
+}
+
+test("답이 준비된 뒤에 댓글을 읽고, 읽은 바로 뒤에 답한다", () => {
   const show = onAir("kitchen", POT);
-  assert.equal(show.stall(), false);
-  show.s.queue.push({
-    ...story("아, 핑구님!"),
-    about: "받는 말",
-    looking: ["u1"],
+  show.push({ t: 21, type: "chat", name: "핑구", text: "오븐 넣어도 돼요?" });
+  assert.match(show.want(22, 0, 12) ?? "", /오븐 넣어도/);
+  assert.equal(show.say(26), null, "답이 오기 전에는 아무 말도 하지 않는다");
+  show.check = () => [];
+  show.got(28, { say: ["오븐은 저도 몰라요.", "인덕션은 돼요."] });
+  const lines = [show.say(28), show.say(31), show.say(34)];
+  assert.match(
+    lines[0].text,
+    /핑구님.*오븐 넣어도 돼요|오븐 넣어도 돼요.*핑구님/,
+  );
+  assert.deepEqual(lines[0].looking, [show.s.chats[0].id]);
+  assert.match(lines[1].text, /오븐은/);
+  assert.equal(lines[1].unit, lines[0].unit);
+});
+
+test("한 이야기가 끝나면 쉬고, 이어지는 말 사이와 몰릴 때는 쉬지 않는다", () => {
+  const show = onAir("kitchen", POT);
+  talk(show, 2);
+  assert.equal(show.breathe(show.s.now), null);
+  show.speak();
+  const rest = show.breathe(show.s.now);
+  assert.ok(rest.sec >= 4 && rest.sec <= 8);
+  assert.equal(rest.pose, "상품 보기");
+  assert.equal(show.wake(show.s.now + 2), false);
+  show.push({
+    t: show.s.now,
+    type: "stock",
+    product: POT,
+    left: 2,
   });
+  assert.equal(show.wake(show.s.now + 2), true);
+  assert.ok(show.breathe(show.s.now).sec < 1);
+});
+
+test("방송 중에 생긴 일은 하던 문장 뒤에 알리고 하던 이야기로 돌아온다", () => {
+  const show = onAir("kitchen", POT);
+  talk(show, 6);
+  show.push({ t: 24, type: "sale", product: POT, price: 69000 });
+  const at = show.s.now;
+  assert.match(show.say(at).text, /69,000원/);
+  assert.match(show.say(at + 4).text, /전골냄비 이야기/);
+  assert.match(show.say(at + 7).text, /^2번째/);
+});
+
+test("다 나간 상품은 바로 알리고, 하던 그 상품 이야기는 접는다", () => {
+  const show = onAir("kitchen", POT);
+  talk(show, 6);
+  show.push({ t: 24, type: "stock", product: POT, left: 0 });
+  assert.equal(show.s.flash.length, 1);
+  const line = show.say(show.s.now);
+  assert.equal(line.event, "SOLD_OUT");
+  assert.match(line.text, /전골냄비/);
+  assert.deepEqual(said(show), []);
+  // 오래 쉬지 않고 남아 있는 상품 이야기로 넘어간다.
+  assert.ok(show.breathe(show.s.now).sec < 1);
+  assert.ok(show.filler(show.s.now));
+  assert.notEqual(show.s.queue[0].product, POT);
+});
+
+test("주문은 한 이야기가 끝난 뒤에, 1분에 한 번만 알린다", () => {
+  const show = onAir("kitchen", POT);
+  talk(show, 2);
+  for (const t of [22, 23, 24])
+    show.push({ t, type: "order", product: PAN, name: "핑구" });
+  assert.match(show.say(show.s.now).text, /^2번째/);
+  const line = show.say(show.s.now);
+  assert.equal(line.event, "ORDER_RUSH");
+  assert.match(line.text, /3개/);
+  assert.doesNotMatch(line.text, /핑구/);
+  show.push({ t: 40, type: "order", product: PAN, name: "핑구" });
+  assert.equal(show.next1(41), null);
+});
+
+test("일이 생겼을 때 하는 말은 승인한 말을 쓰고, 채울 값이 없으면 쓰지 않는다", () => {
+  const data = input("kitchen");
+  data.stories.stories.push({
+    id: "e1",
+    productId: null,
+    topic: "재고 적음",
+    event: "LOW_STOCK",
+    examples: [
+      "{없는 칸} 남았어요.",
+      "승인한 말이에요. {상품}이 {남은 수량}개요.",
+    ],
+  });
+  const show = new Show(data, { minutes: 10, live: true });
+  assert.ok(
+    !show.in.stories.stories.some((x: { id: string }) => x.id === "e1"),
+  );
+  for (const t of [100, 200]) {
+    show.push({ t, type: "stock", product: PAN, left: 2 });
+    assert.equal(
+      show.s.flash.at(-1).text,
+      "승인한 말이에요. 프라이팬이 2개요.",
+    );
+  }
+  assert.equal(
+    fill("{상품}은 {값}이에요", { 상품: "냄비", 값: "9원" }),
+    "냄비는 9원이에요",
+  );
+});
+
+test("답하느라 끊은 이야기는 다음 차례에 이어서 하게 한다", () => {
+  const show = onAir("kitchen", POT);
+  talk(show, 6);
   show.speak();
-  assert.equal(show.stall(), true);
-  show.speak();
-  assert.equal(show.stall(), false);
+  show.s.slot = 0;
+  show.s.job = {
+    kind: "답",
+    topic: "t9",
+    ready: 0,
+    lines: [story("답이에요.")],
+  };
+  show.turnOver();
+  assert.deepEqual(said(show), ["답이에요."]);
+  show.s.draft = { asked: 40, calls: 0 };
+  show.askHost();
+  assert.match(
+    show.s.asking.prompt,
+    /하다 만 이야기: "1번째 .*하려던 말은 "3번째/,
+  );
+  assert.match(show.s.asking.prompt, /사는 걸 막는 게 뭐지/);
 });
 
 test("물음이 기다리면 걸린 상품 이야기를 고쳐 쓰게 하지 않는다", () => {

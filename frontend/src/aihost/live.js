@@ -13,7 +13,7 @@ const mean = (old, x) => (old ? old * 0.6 + x * 0.4 : x);
 export class Live {
   /**
    * @param input 상품, 이야기, 사담, 단골  @param opt {minutes, crowd: 지어낸 손님들의 채팅}
-   * @param ai (role, prompt, signal) => Promise<글>. signal이 울리면 그 답은 버린다  @param on {line, idle, change, end, error}
+   * @param ai (role, prompt, signal) => Promise<글>. signal이 울리면 그 답은 버린다  @param on {line, idle, rest({pose, sec}), change, end, error}
    * @param voice null이거나 {play(글, 소리가 나기 시작하면(길이 초), 끝나면, 못 내면), ready(곧 할 말들), stop()}. 소리를 켰을 때만 있다.
    */
   constructor(input, opt, ai, on) {
@@ -37,6 +37,7 @@ export class Live {
     this.over = false;
     this.fails = 0;
     this.hold = 0;
+    this.still = 0; // 이때까지 쉰다
   }
   play(voice) {
     this.voice = voice;
@@ -70,6 +71,7 @@ export class Live {
 
   push(e) {
     this.show.push({ ...e, t: this.t });
+    if (e.type !== "chat") this.ready();
     this.on.change();
   }
   finish() {
@@ -91,6 +93,13 @@ export class Live {
       heard = true;
     }
     if (heard) this.on.change();
+    // 값을 묻는 글은 AI를 기다리지 않는다. 잇달아 오는 글을 묶으려고 조금만 두었다가 답한다.
+    if (this.show.fresh().some((c) => this.t - c.t > 1.5)) {
+      const keep = s.now;
+      s.now = this.t;
+      this.show.instant(this.show.fresh());
+      s.now = keep;
+    }
     if (this.line?.until !== undefined && this.t >= this.line.until)
       this.done();
     this.sort();
@@ -98,19 +107,19 @@ export class Live {
     if (!this.line) this.next();
   }
   rest() {
-    return this.line
-      ? Math.max(0, (this.line.until ?? this.line.end) - this.t)
-      : 0;
+    return Math.max(
+      0,
+      (this.line ? (this.line.until ?? this.line.end) : this.still) - this.t,
+    );
   }
 
   /** 다음 문장을 꺼내 말한다. */
   next() {
-    const left = this.busy.host
-      ? (this.took.host || 6) - (performance.now() - this.asked) / 1000
-      : (this.busy.bot ? this.took.bot : 0) + this.took.host;
-    // 답이 다음 문장을 하는 사이에 올 것 같으면 누구의 물음인지부터 말하고 기다린다.
-    if (this.busy.host && left < 4) this.show.greet(this.t, left);
-    const line = this.show.say(this.t);
+    // 한 이야기가 끝나면 쉰다. 답이 준비되거나 일이 생기면 일찍 말한다.
+    if (this.t < this.still && !this.show.wake(this.t)) return;
+    this.still = 0;
+    const s = this.show.s,
+      line = this.show.say(this.t);
     if (line === false) return this.end();
     if (!line) {
       if (!this.waiting) {
@@ -118,18 +127,15 @@ export class Live {
         this.quietFrom = this.t;
         this.on.idle();
       }
-      // 답이 오는 데 더 걸릴 것 같으면 누구의 글을 보는지 한마디 한다.
-      const quiet = this.t - this.quietFrom;
-      if (quiet > 0.4 && this.show.cover(this.t, left)) return this.next();
-      if (!this.show.s.lines.length || this.show.s.closed) return;
-      if (quiet > 2 && left > 1.2 && this.show.stall()) return this.next();
-      if (quiet > 2 && this.show.resume()) return this.next();
-      // 답이 오래 걸릴 것 같으면 승인한 이야기를 바로 꺼내고, 곧 올 것 같으면 한 문장만 한다.
-      const line = this.show.s.lines.at(-1);
+      if (!s.lines.length || s.bye) return;
+      // 다 쉬었는데도 할 말이 없으면 미뤄 둔 이야기나 승인한 이야기를 꺼낸다. 답이 곧 올 것 같으면 조금 더 기다린다.
+      const late = this.t - this.quietFrom,
+        left =
+          this.busy.host &&
+          (this.took.host || 6) - (performance.now() - this.asked) / 1000;
       if (
-        (quiet > 0.8 && left > 2.5 && this.show.filler(this.t, left + 1.5)) ||
-        (quiet > (line.about === "받는 말" ? 2 : left > 4 ? 0.3 : 1) &&
-          this.show.filler(this.t))
+        late > (left > 0 && left < 2 ? N.dead + 1.5 : N.dead) &&
+        (this.show.resume() || this.show.filler(this.t))
       )
         this.next();
       return;
@@ -185,6 +191,11 @@ export class Live {
       N.cps = Math.min(9, Math.max(4, mean(N.cps, l.text.length / real)));
     l.end = +this.t.toFixed(2);
     this.line = null;
+    const rest = this.show.breathe(this.t);
+    if (rest) {
+      this.still = this.t + rest.sec;
+      if (rest.sec > 1) this.on.rest?.(rest);
+    }
   }
 
   /** 관리봇: 새 채팅이 오면 정리한다. 한 번에 하나만 부른다. */
@@ -229,11 +240,9 @@ export class Live {
       took = this.took.host || 6;
     if (!this.running || performance.now() < this.hold) return;
     if (this.busy.host) {
-      // 이야기를 부탁한 지 얼마 안 됐는데 물음이 오면 그 부탁은 물리고 답부터 부탁한다.
-      if (
-        (performance.now() - this.asked) / 1000 > took * 0.6 ||
-        !show.overtake(this.t)
-      )
+      // 이야기를 부탁한 지 얼마 안 됐거나 그 답이 너무 늦는데 물음이 오면, 그 부탁은 물리고 답부터 부탁한다.
+      const spent = (performance.now() - this.asked) / 1000;
+      if ((spent > took * 0.6 && spent < took * 1.5) || !show.overtake(this.t))
         return;
       this.stop.abort();
       this.busy.host = false;
@@ -249,8 +258,12 @@ export class Live {
     )
       return;
     N.ai = Math.max(2.5, took, left - this.rest() - N.voice);
-    // 한 토막을 말하기 시작하면 바로 다음 것을 부탁한다. 한 번 고쳐 쓰게 해도 끊기지 않을 만큼이다.
-    let prompt = show.want(this.t, this.rest(), Math.max(12, took * 2.2));
+    // 하던 이야기가 끝나기 전에 다음 것을 부탁한다. 쉬는 시간까지 더해 한 번 고쳐 쓰게 해도 끊기지 않을 만큼이다.
+    let prompt = show.want(
+      this.t,
+      this.rest(),
+      Math.max(6, took * 2.2 - N.restMin),
+    );
     if (!prompt) return;
     this.busy.host = true;
     this.ready();
