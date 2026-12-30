@@ -4,9 +4,8 @@ import { Field } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { Button } from "../ui/parts";
 import { Choices } from "./Choices";
+import { MOST_STOCK } from "./optionChoice";
 import { choose, combosOf, type OptionDraft, sizesOf } from "./options";
-
-const MOST_STOCK = 100_000;
 
 type Combo = ReturnType<typeof combosOf>[number];
 

@@ -10,6 +10,18 @@ const KST = new Intl.DateTimeFormat("ko-KR", {
 /** 90000 → "90,000원" */
 export const won = (amount: number) => `${WON.format(amount)}원`;
 
+/** 0을 하나 빠뜨린 것이 눈에 띄게 말로 읽는다. 90000 → "9만 원", 12900 → "1만 2,900원" */
+export function wonInWords(amount: number) {
+  const man = Math.floor(amount / 10_000);
+  const rest = amount % 10_000;
+  return `${[
+    man && `${WON.format(man)}만`,
+    rest && (rest % 1_000 ? WON.format(rest) : `${rest / 1_000}천`),
+  ]
+    .filter(Boolean)
+    .join(" ")}${rest % 1_000 ? "" : " "}원`;
+}
+
 /** 보는 사람이 어디에 있든 한국 시각으로. "12월 26일 오후 8:00" */
 export const koreanTime = (iso: string) => KST.format(new Date(iso));
 

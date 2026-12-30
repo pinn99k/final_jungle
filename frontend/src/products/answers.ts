@@ -1,4 +1,9 @@
-import type { NewProduct, ProductForm, ProductQuestion } from "../api/products";
+import type {
+  Fact,
+  NewProduct,
+  ProductForm,
+  ProductQuestion,
+} from "../api/products";
 
 /** 질문 하나에 적은 것. 단위는 바꿨을 때만 있다. */
 export type Answer = { text: string; unit?: string };
@@ -29,3 +34,17 @@ export function toDetails(
   }
   return details;
 }
+
+/** 올리기 전에 확인할 수 있게, 보낼 답을 물은 순서대로 이름과 값으로 적는다. */
+export const factsOf = (
+  { notices, features }: ProductForm,
+  details: NewProduct["details"],
+): Fact[] =>
+  [...notices, ...features].flatMap(({ key, label, none }) => {
+    const answer = details[key];
+    if (answer === undefined) return [];
+    if (typeof answer === "object") {
+      return { label, value: `${answer.value}${answer.unit}` };
+    }
+    return { label, value: answer === NOTHING ? (none ?? NOTHING) : answer };
+  });

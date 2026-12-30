@@ -33,6 +33,7 @@ import {
   fetchUnreadCountAgain,
 } from "./notifications";
 import {
+  fetchMyProduct,
   fetchMyProducts,
   fetchPopularTags,
   fetchProduct,
@@ -335,6 +336,14 @@ export const myProductsQuery = queryOptions({
   queryKey: ["myProducts"],
   queryFn: fetchMyProducts,
 });
+
+export const myProductQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...myProductsQuery.queryKey, id],
+    queryFn: () => fetchMyProduct(id),
+    // 재고는 본 값에서 늘리거나 줄인 만큼만 바뀐다. 창을 다시 열 때 읽지 못하면 옛 재고를 보이지 않고 오류를 보인다.
+    gcTime: 0,
+  });
 
 export const productChoicesQuery = queryOptions({
   queryKey: ["productChoices"],

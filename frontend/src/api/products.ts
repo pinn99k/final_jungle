@@ -1,4 +1,4 @@
-import { get, post, postFiles } from "./client";
+import { get, patch, post, postFiles } from "./client";
 
 /** 누구나 둘러보는 목록의 상품 하나. */
 export type ProductSummary = {
@@ -89,6 +89,38 @@ export type MyProduct = {
 };
 
 export const fetchMyProducts = () => get<MyProduct[]>("/products/mine");
+
+/** 내가 올린 상품에서 바꿀 수 있는 것. */
+export type MyProductDetail = {
+  id: number;
+  name: string;
+  price: number;
+  /** 방송에서 팔고 있어 지금은 가격을 바꿀 수 없다. */
+  priceLocked: boolean;
+  options: OptionOnSale[];
+};
+
+export const fetchMyProduct = (id: number) =>
+  get<MyProductDetail>(`/products/mine/${id}`);
+
+/** 바꿀 것만 담는다. from은 바꾸기 전에 화면에 보이던 값이다. */
+export type ProductChange = {
+  price?: { from: number; to: number };
+  stocks: { optionId: number; from: number; to: number }[];
+};
+
+/**
+ * 재고는 늘리거나 줄인 만큼만 바뀐다. 그사이 팔렸으면 적은 것과 다른 수가 답에 온다. 같은 requestId로 다시 보내면 두 번
+ * 바뀌지 않는다.
+ */
+export const changeProduct = (
+  id: number,
+  requestId: string,
+  change: ProductChange,
+) =>
+  patch<MyProductDetail>(`/products/mine/${id}`, change, {
+    "Idempotency-Key": requestId,
+  });
 
 export type NewProduct = {
   name: string;
