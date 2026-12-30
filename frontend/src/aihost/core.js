@@ -86,6 +86,9 @@ export const N = {
   orderTell: 60, // 주문 이야기 사이
   saleTell: 60, // 할인하는 동안 할인값을 다시 알리기까지
   many: 100, // 이만큼 팔릴 때마다 알린다
+  // 부정적인 말을 받은 뒤 솔이의 기운이 어디까지 내려가고 몇 초에 걸쳐 돌아오는지. 1이 평소다.
+  mood: { 욕설: [0.5, 20], 불만: [0.55, 30], 슬픔: [0.4, 45] },
+  dim: 0.75, // 기운이 이보다 낮으면 짧게 말하고 사라는 말, 농담, 감탄을 하지 않는다
   group: 15, // 30초 사이 이만큼 들어오면 반긴다
   eventOld: 45, // 이보다 늦은 일은 "방금"이라고 할 수 없어 넘긴다
   long: 46, // 한 문장이 이보다 길면 다시 쓰게 한다(글자 수)
@@ -131,6 +134,9 @@ const SAD =
 /** 목숨이 걸린 말. AI를 기다리지 않고 정해 둔 말을 한다. 번호는 자살예방 상담전화(보건복지부, 24시간)다. */
 const CRISIS =
   /죽고 ?싶|자살|자해|살기 ?싫|살고 ?싶지 ?않|목숨 ?(을|끊)|죽어 ?버리/;
+/** 불평, 비꼬는 말, 반품 이야기. 돌려서 비꼬는 말은 관리봇이 읽고 알려 준다. */
+const GRUMBLE =
+  /별로(?! ?안)|실망|짜증|최악|구리(다|네|고)|후지|후졌|쓰레기|거짓말|사기(네|꾼|죠| ?같| ?치| ?아니)|바가지|호구|노잼|재미 ?없|못생|불량|망가졌|고장 ?났|환불|반품/;
 /** 돌려 말했을지도 모르는 글. 이 낱말만으로 판단하지 않고, 관리봇에게 바로 읽혀 본다. */
 const HINT =
   /안 ?(떴|뜨|떠|깼|깨)|사라지|없어지|없어졌|지쳐|지쳤|지친|버티|버텨|끝내고|내려놓|의미 ?(가 )?없|살아서|태어나|유서|마지막 ?(이|으로|일|인사)|정리하려|정리하고|포기|그만하고|그만두고/;
@@ -585,6 +591,7 @@ export class Show {
       calls: { bot: 0, host: 0, retry: 0 },
       must: {},
       moods: [],
+      sunk: {},
       botPosts: [],
       orders: [],
       events: 0,
@@ -1286,6 +1293,7 @@ export class Show {
     if (c.t - s.lastQuick < N.quick || s.closed || s.queue[0]?.about === "돌봄")
       return;
     s.lastQuick = c.t;
+    this.lift();
     if (
       s.job &&
       ["상품", "사담", "안내"].includes(s.job.kind) &&
@@ -1630,6 +1638,7 @@ export class Show {
       t.known = false;
       if (t.done) t.unknown = true;
     }
+    this.heavy(c, t, r);
     if (t.done || busy) return;
     if (m.kind === "장난") t.kind = "장난";
     if (r.say && LIGHT.includes(m.kind) && t.kind === "질문") {
@@ -2057,8 +2066,15 @@ export class Show {
       q = s.queue.shift(),
       start = s.now,
       text = this.counted(q),
-      end = start + len(text);
+      end = start + len(text),
+      sore =
+        q.about === "돌봄"
+          ? "슬픔"
+          : s.topics.find((t) => t.id === q.topic)?.mood;
     q.text = text.replace(/손님님/g, "손님");
+    if (q.event) this.lift();
+    if (sore) this.sink(sore, end);
+    const energy = this.energy(start);
     const line = {
       start: +start.toFixed(2),
       end: +end.toFixed(2),
@@ -2069,7 +2085,9 @@ export class Show {
       askedAt: q.askedAt,
       aiCalls: q.aiCalls,
       why: q.why,
-      face: q.face,
+      face:
+        energy < N.dim && ["웃음", "신남"].includes(q.face) ? "진지" : q.face,
+      energy, // 목소리의 높낮이와 몸짓에 쓰는 기운. 1이 평소, 낮을수록 가라앉았다
       about: q.about,
       unit: (q.unit ??= ++s.units),
       ...(q.event ? { event: q.event } : {}),
@@ -2082,6 +2100,7 @@ export class Show {
       ...(q.looking ? { looking: q.looking } : {}),
     };
     s.lines.push(line);
+    if (q.about === "놀람" && q.why.startsWith("욕설")) this.sink("욕설", end);
     s.now = end;
     if (q.kind === "상품" && q.product !== s.shown?.name)
       s.shown = { name: q.product, t: start };
@@ -2095,6 +2114,49 @@ export class Show {
         s.openAsk = { t: end, text: line.text };
     }
     return line;
+  }
+
+  // ── 기운 ────────────────────────────────────────────────
+  // 부정적인 채팅이 왔을 때가 아니라 솔이가 그 말을 받을 때 내려간다. 아직 받지 않은 말에 먼저 가라앉으면 까닭 없이 들린다.
+  /** 지금 기운(0~1). 1이 평소다. 내려간 채로 반을 보내고, 나머지 반 동안 천천히 돌아온다. */
+  energy(now) {
+    let x = 1;
+    for (const [kind, t] of Object.entries(this.s.sunk)) {
+      const [floor, sec] = N.mood[kind],
+        back = Math.min(1, Math.max(0, (now - t) / sec - 0.5) * 2);
+      x = Math.min(x, floor + (1 - floor) * back);
+    }
+    return +x.toFixed(2);
+  }
+  /** 기운이 내려간다. 신나게 써 둔 말은 가라앉은 말로 바꾸고, 사라는 말은 뺀다. */
+  sink(kind, t) {
+    const s = this.s;
+    if (!this.live) return;
+    s.sunk[kind] = t;
+    const calm = (q) =>
+      q.closing ||
+      q.event ||
+      q.must ||
+      !["상품", "사담", "안내"].includes(q.kind) ||
+      !BUY.test(q.text);
+    this.keep(calm);
+    for (const q of [
+      ...s.queue,
+      ...(s.job?.lines ?? []),
+      ...(s.after?.lines ?? []),
+    ])
+      if (!q.closing && !q.event) q.text = q.text.replace(/!+/g, ".");
+  }
+  /** 주문이나 품절 같은 좋은 소식에는 불평과 욕설로 내려간 기운이 돌아온다. 슬픈 이야기 뒤에는 돌아오지 않는다. */
+  lift() {
+    const { 슬픔 } = this.s.sunk;
+    this.s.sunk = 슬픔 === undefined ? {} : { 슬픔 };
+  }
+  /** 이 글에 솔이의 기운이 내려갈지. */
+  heavy(c, t, r) {
+    if (SAD.test(c.text) && !WELL.test(`${c.text} ${t.label}`)) t.mood = "슬픔";
+    else if (r?.mood === "슬픔") t.mood = "슬픔";
+    else if (r?.mood === "불만" || GRUMBLE.test(c.text)) t.mood ??= "불만";
   }
 
   // ── 한 이야기, 쉬는 시간, 방송 중에 생기는 일 ───────────
@@ -2152,7 +2214,7 @@ export class Show {
     }
     const line = {
       ...job.lines[0],
-      text,
+      text: t.mood ? text.replace(/!+/g, ".") : text,
       replyTo: [],
       why: "답하기 바로 앞에 글을 읽음",
       about: "받는 말",
@@ -2317,7 +2379,7 @@ export class Show {
     // 긴 문장 뒤에는 숨이 더 필요하고, 몰렸을 때는 숨을 줄인다.
     return +(
       (low + (high - low) * at + (last.text.length > 34 ? 0.12 : 0)) *
-      (this.rushed(now) ? 0.5 : 1)
+      (this.rushed(now) ? 0.5 : this.energy(now) < N.dim ? 1.25 : 1)
     ).toFixed(2);
   }
   /** 한 이야기가 끝났으면 얼마나 어떤 몸짓으로 쉴지 정한다. 이어지는 말이 있으면 null. */
@@ -2689,7 +2751,11 @@ export class Show {
   /** 할인 중인데 할인값을 말한 지 오래된 상품. 곧 끝날 할인은 끝났다는 소식이 이어지니 다시 알리지 않는다. */
   onSale(now) {
     const s = this.s;
-    if (now - s.lastHeart < N.hush || (s.crisis.at(-1)?.t ?? -999) > now - 45)
+    if (
+      now - s.lastHeart < N.hush ||
+      (s.crisis.at(-1)?.t ?? -999) > now - 45 ||
+      this.energy(now) < N.dim
+    )
       return null;
     for (const p of this.products) {
       const x = s.sales[p.name];
@@ -2773,6 +2839,7 @@ export class Show {
       t.lean ||
       t.glad ||
       t.dear ||
+      t.mood === "슬픔" ||
       (t.kind === "인사" && t.names.some(met)) || // 아는 손님은 지난 이야기를 꺼내며 반긴다
       [SAD, HEART, HINT, TRICK, BOUGHT].some((x) => x.test(c.text))
     )
@@ -2832,7 +2899,8 @@ export class Show {
       return null;
     if (this.shocked(now)) return { startle: s.startle.kind, list: [] };
     if (q?.again) return null;
-    if (now - (s.lastChime ?? -999) < N.chime) return null;
+    const low = this.energy(now) < N.dim;
+    if (now - (s.lastChime ?? -999) < N.chime * (low ? 1.5 : 1)) return null;
     const busy = [s.draft?.beat, s.job].flatMap((x) =>
         x ? [x.topic, ...(x.also ?? [])] : [],
       ),
@@ -2864,8 +2932,14 @@ export class Show {
           : [t],
     };
   }
-  /** 끼울 한마디의 글. 소리를 미리 만들 수 있게 같은 것에는 늘 같은 글을 준다. */
-  chimeText({ startle, list }) {
+  /** 끼울 한마디의 글. 소리를 미리 만들 수 있게 같은 것에는 늘 같은 글을 준다. 기운이 없을 때는 느낌표를 뺀다. */
+  chimeText(x) {
+    const text = this.words1(x);
+    return !x.startle && (x.list[0].mood || this.energy(this.s.now) < N.dim)
+      ? text.replace(/!+/g, ".")
+      : text;
+  }
+  words1({ startle, list }) {
     const s = this.s;
     if (startle)
       return FLINCH[startle][
@@ -3133,6 +3207,7 @@ export class Show {
       .filter(
         (y) =>
           !used.includes(y.text) &&
+          !(this.energy(now) < N.dim && BUY.test(y.say.join(" "))) &&
           !/[{?]|얘기가? ?나|방금|아까|나와서 말|몰라|모르/.test(
             y.say.join(""),
           ) &&
@@ -3629,6 +3704,7 @@ export class Show {
         /[가-힣]{2}/.test(c.text)
       )
         t.kind = "사담";
+      this.heavy(c, t, r);
       this.quip(c, t, r?.say);
       if (t.kind === "반응") {
         c.state = "반응";
@@ -4164,6 +4240,7 @@ export class Show {
       ).length >= 2;
     const rest = this.resting();
     if (waiting || hush || busy) return this.sell(at); // 물음이 몰리는 동안에는 딴 이야기를 꺼내지 않는다
+    if (this.energy(at) < N.dim) return this.sell(at); // 기운이 없을 때 놀이나 안부로 띄우지 않는다
     if (
       !rest &&
       !this.warm(now) &&
@@ -5095,6 +5172,27 @@ export class Show {
         (x) => x && f.filter((y) => y === x).length >= 3,
       );
     if (same.length) rules.push(`"${same[0]}"(으)로 시작하지 않는다.`);
+    const mood = b.topic && T(b.topic)?.mood,
+      low =
+        this.live &&
+        !["시작", "끝", "할인", "수량", "주문", "사장님 말"].includes(b.do) &&
+        !(b.topic && T(b.topic).dear) &&
+        Boolean(mood || this.energy(s.now + N.ai + N.voice) < N.dim);
+    if (s.draft) s.draft.low = low;
+    if (low) {
+      beats = ["첫 칸 10~22자", "둘째 칸 16~28자", "셋째 칸 12~24자"].slice(
+        0,
+        Math.max(2, Math.min(3, beats.length)),
+      );
+      rules = rules.filter((r) => !/권하|구매 버튼|반기는|물음으로/.test(r));
+      rules.push(
+        "기운이 조금 내려가 있다. 낮고 차분하게, 문장을 짧게 끊어 말한다. 사라는 말, 농담, 감탄, 느낌표를 쓰지 않는다. 기분이 어떻다고 말로 설명하지도 않는다.",
+      );
+      if (mood === "불만")
+        rules.push(
+          "불평이나 비꼬는 말, 반품 이야기다. 변명하거나 말로 이기려 하지 않는다. 그럴 수 있다고 짧게 받고, 아는 사실만 말한다.",
+        );
+    }
     const worn = this.worn();
     const aboutMe =
       b.topic && /AI|사람|나이|몇 ?살|밥|먹|추|손/.test(T(b.topic).label);
@@ -5799,6 +5897,11 @@ export class Show {
       b,
       pick,
     );
+    if (d.low) {
+      const calm = say.filter((x) => !BUY.test(x));
+      if (["상품", "사담"].includes(b.kind) && calm.length) say = calm;
+      say = say.map((x) => x.replace(/!+/g, "."));
+    }
     // 다 나간 상품을 물었는데 그 말을 빠뜨리면 손님은 아직 살 수 있는 줄 안다.
     const out = b.topic && b.do === "답" && this.missing(T(b.topic));
     if (

@@ -280,7 +280,9 @@ live = new Live(
   {
     line: (l) => {
       print(bold(`솔이  ${l.text}`) + gray(`  ${l.product}`));
-      log(`솔이  ${l.text}  [${l.product}]`);
+      log(
+        `솔이  ${l.text}  [${l.product}]${l.energy < 1 ? ` 기운 ${l.energy}` : ""}`,
+      );
     },
     idle: () => log("    · 할 말이 준비되지 않아 조용함"),
     air: () => log("    · 방송 켜짐"),

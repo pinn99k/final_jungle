@@ -1537,6 +1537,46 @@ test("욕설에 놀랄 때는 하던 문장을 끊고, 놀란 뒤 그 문장을 
   assert.equal(calm.breaking(calm.s.lines.at(-1), 24, 3), false);
 });
 
+test("부정적인 말을 받으면 기운이 내려가고, 시간이 지나거나 좋은 소식이 오면 돌아온다", () => {
+  const show = onAir("kitchen", POT);
+  assert.equal(show.s.lines.at(-1).energy, 1);
+  read1(show, "반품 돼요? 완전 실망이에요", "질문");
+  // 아직 받지 않은 말에 먼저 가라앉지 않는다.
+  assert.equal(show.energy(show.s.now), 1);
+  const prompt = show.want(show.s.now, 0, 12) ?? "";
+  assert.match(prompt, /기운이 조금 내려가 있다/);
+  assert.match(prompt, /변명하거나 말로 이기려 하지 않는다/);
+  show.check = () => [];
+  show.got(show.s.now, {
+    say: ["실망하셨구나!", "반품은 받은 날부터 이레 안에 돼요!"],
+    face: "웃음",
+  });
+  show.s.queue = [];
+  const line = show.say(show.s.now);
+  assert.ok(line.energy < 0.7, `${line.energy}`);
+  assert.equal(line.face, "진지");
+  while (show.s.queue.length) assert.doesNotMatch(show.speak().text, /!/);
+  const at = show.s.now;
+  assert.ok(show.energy(at + 5) < 0.7);
+  assert.ok(show.energy(at + 24) > show.energy(at + 18));
+  assert.equal(show.energy(at + 31), 1);
+  show.lift();
+  assert.equal(show.energy(at), 1);
+});
+
+test("기운이 내려가면 써 둔 말에서 사라는 말을 빼고, 슬픈 이야기는 좋은 소식에도 남는다", () => {
+  const show = onAir("kitchen", POT);
+  show.s.queue.push(
+    { ...story("국물이 오래 따뜻해요!"), unit: 90 },
+    { ...story("지금 구매 버튼 눌러요!"), unit: 90 },
+  );
+  show.sink("슬픔", 20);
+  assert.deepEqual(said(show), ["국물이 오래 따뜻해요."]);
+  show.lift();
+  assert.equal(show.energy(30), 0.4);
+  assert.equal(show.energy(66), 1);
+});
+
 test("같은 글을 거듭 쓰거나 쏟아 내면 놀라고, 한 번 더 쓴 것과 욕처럼 보이는 말에는 놀라지 않는다", () => {
   const at = (texts: string[]) => {
     const show = onAir("kitchen", POT);
