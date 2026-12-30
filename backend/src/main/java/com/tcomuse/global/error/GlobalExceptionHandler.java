@@ -39,6 +39,8 @@ public class GlobalExceptionHandler {
             MethodArgumentNotValidException ex) {
         String message =
                 ex.getBindingResult().getFieldErrors().stream()
+                        // 숫자 칸에 글자를 보낸 것. 이때의 글은 스프링이 쓴 영어라 자바 타입 이름이 들어 있다.
+                        .filter(error -> !error.isBindingFailure())
                         .findFirst()
                         .map(FieldError::getDefaultMessage)
                         .orElse(ErrorCode.VALIDATION_ERROR.defaultMessage());

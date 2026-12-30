@@ -17,7 +17,7 @@ import java.time.Instant;
 public class Broadcast {
 
     /** 방송이 끝난 뒤에도 사던 사람이 마칠 수 있는 시간(R-504, 결정 #187). */
-    private static final Duration ORDERS_AFTER_END = Duration.ofMinutes(5);
+    public static final Duration ORDERS_AFTER_END = Duration.ofMinutes(5);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

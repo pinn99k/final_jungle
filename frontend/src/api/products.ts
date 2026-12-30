@@ -13,20 +13,31 @@ export type ProductSummary = {
   broadcastId: number | null;
 };
 
-/** nextBefore는 이어서 읽을 때 보낼 번호. 더 없으면 null. */
+/** nextBefore는 이어서 읽을 때 그대로 돌려보내는 자리. 더 없으면 null. */
 export type ProductPage = {
   products: ProductSummary[];
-  nextBefore: number | null;
+  nextBefore: string | null;
 };
 
-/** 고르지 않은 것은 null. */
-export type ProductFilter = { category: string | null; kindId: number | null };
+/** TRENDING은 최근 7일 동안, POPULAR는 지금까지 산 사람이 많은 것부터다. */
+export type ProductSort =
+  "NEWEST" | "TRENDING" | "POPULAR" | "PRICE_LOW" | "PRICE_HIGH";
 
-/** 최근에 올린 상품부터. before를 주면 그 번호보다 먼저 올린 것부터 온다. */
-export function fetchProducts(filter: ProductFilter, before: number | null) {
+/** 고르지 않은 카테고리와 종류는 null. 순서를 고르지 않으면 최근에 올린 것부터고, 가격은 양쪽 끝도 들어간다. */
+export type ProductFilter = {
+  category: string | null;
+  kindId: number | null;
+  sort?: ProductSort;
+  minPrice?: number;
+  maxPrice?: number;
+};
+
+/** before는 앞서 받은 nextBefore다. 처음이면 null. */
+export function fetchProducts(filter: ProductFilter, before: string | null) {
   const params = new URLSearchParams();
   Object.entries({ ...filter, before }).forEach(
-    ([name, value]) => value !== null && params.set(name, String(value)),
+    ([name, value]) =>
+      value !== null && value !== undefined && params.set(name, String(value)),
   );
   return get<ProductPage>(`/products?${params}`);
 }

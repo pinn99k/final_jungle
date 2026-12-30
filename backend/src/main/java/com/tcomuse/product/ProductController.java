@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -39,6 +40,7 @@ class ProductController {
     private final SearchVocabulary vocabulary;
     private final TagSuggestionService suggestions;
     private final ProductForms forms;
+    private final ProductChangeService changes;
 
     ProductController(
             ProductStore products,
@@ -47,7 +49,8 @@ class ProductController {
             ProductImages images,
             SearchVocabulary vocabulary,
             TagSuggestionService suggestions,
-            ProductForms forms) {
+            ProductForms forms,
+            ProductChangeService changes) {
         this.products = products;
         this.catalog = catalog;
         this.service = service;
@@ -55,19 +58,20 @@ class ProductController {
         this.vocabulary = vocabulary;
         this.suggestions = suggestions;
         this.forms = forms;
+        this.changes = changes;
     }
 
-    /** {@code before}를 보내지 않으면 가장 최근 것부터다. 카테고리와 종류를 고르지 않으면 종류를 적지 않은 상품도 나온다. */
+    /** {@code before}를 보내지 않으면 맨 앞부터다. 카테고리와 종류를 고르지 않으면 종류를 적지 않은 상품도 나온다. */
     @GetMapping
     ApiResponse<ProductPageResponse> list(
-            @RequestParam(defaultValue = "" + Long.MAX_VALUE) long before,
-            @RequestParam(required = false) String category,
-            @RequestParam(required = false) Long kindId) {
-        List<ProductCardResponse> found =
-                category == null && kindId == null
-                        ? catalog.findBefore(before, PAGE_SIZE + 1)
-                        : catalog.findBefore(before, PAGE_SIZE + 1, category, kindId);
-        return ApiResponse.ok(ProductPageResponse.of(found, PAGE_SIZE));
+            ProductFilter filter,
+            @RequestParam(defaultValue = "NEWEST") ProductSort sort,
+            @RequestParam(required = false) String before) {
+        ProductPlace after =
+                before == null ? ProductPlace.startOf(sort) : ProductPlace.read(before);
+        return ApiResponse.ok(
+                ProductPageResponse.of(
+                        catalog.find(filter, sort, after, PAGE_SIZE + 1), PAGE_SIZE));
     }
 
     @GetMapping("/kinds")
@@ -86,6 +90,21 @@ class ProductController {
     @GetMapping("/mine")
     ApiResponse<List<MyProductResponse>> mine(CurrentMember me) {
         return ApiResponse.ok(products.findAll(me.id()));
+    }
+
+    @GetMapping("/mine/{id}")
+    ApiResponse<MyProductDetailResponse> myProduct(@PathVariable long id, CurrentMember me) {
+        return ApiResponse.ok(changes.find(me.id(), id));
+    }
+
+    /** 올린 뒤에 바꿀 수 있는 것은 가격과 재고뿐이다. */
+    @PatchMapping("/mine/{id}")
+    ApiResponse<MyProductDetailResponse> change(
+            @PathVariable long id,
+            @RequestHeader("Idempotency-Key") UUID requestId,
+            @Valid @RequestBody ProductChangeRequest asked,
+            CurrentMember me) {
+        return ApiResponse.ok(changes.change(me.id(), id, requestId, asked));
     }
 
     @GetMapping("/choices")

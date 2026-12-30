@@ -351,7 +351,7 @@ export const productsQuery = (
   infiniteQueryOptions({
     queryKey: [...PRODUCT_LIST_KEY, filter],
     queryFn: ({ pageParam }) => fetchProducts(filter, pageParam),
-    initialPageParam: null as number | null,
+    initialPageParam: null as string | null,
     getNextPageParam: ({ nextBefore }, _pages, _cursor, seen) =>
       seen.includes(nextBefore) ? null : nextBefore,
     // 상세를 보고 돌아왔을 때 펼쳐 둔 묶음을 모두 다시 읽지 않게 한다.
