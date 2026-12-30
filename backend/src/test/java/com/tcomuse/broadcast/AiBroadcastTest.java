@@ -222,8 +222,43 @@ class AiBroadcastTest {
         assertThat(approve(id, later).data().path("startsAt").asText())
                 .as("다시 승인하면 시각이 바뀐다")
                 .isEqualTo(later.toString());
+        assertThat(company.post(start).errorCode())
+                .as("정한 시각 전에 손으로 켜기")
+                .isEqualTo("INVALID_STATE");
+        startsAt(id, Duration.ofSeconds(-1));
         assertThat(company.post(start).status()).isEqualTo(200);
         assertThat(approve(id, tomorrow()).errorCode()).as("이미 켜짐").isEqualTo("INVALID_STATE");
+    }
+
+    @Test
+    @DisplayName("T-322-33 맡길 때도 시각을 바꿀 때도 24시간 뒤부터 고를 수 있고, 고른 시각 그대로는 직전에도 승인된다")
+    void needsDayAhead() {
+        Instant day = Instant.now().plus(Duration.ofDays(1)).truncatedTo(ChronoUnit.MINUTES);
+
+        Answer soon = entrust(UUID.randomUUID(), request(day.minus(Duration.ofMinutes(1))));
+        assertThat(soon.errorCode()).isEqualTo("VALIDATION_ERROR");
+        assertThat(soon.body().path("error").path("message").asText())
+                .contains("24시간 뒤인", "부터 고를 수 있습니다.");
+        assertThat(entrust(UUID.randomUUID(), request(day.plus(Duration.ofMinutes(1)))).status())
+                .as("화면이 보여 준 가장 이른 시각")
+                .isEqualTo(201);
+
+        long id = written();
+        startsAt(id, Duration.ofMinutes(1));
+        Instant chosen =
+                Instant.parse(company.get(PATH + "/" + id).data().path("startsAt").asText());
+        assertThat(approve(id, chosen.plus(Duration.ofHours(1))).errorCode())
+                .as("한 시간만 미루기")
+                .isEqualTo("VALIDATION_ERROR");
+        assertThat(approve(id, chosen).data().path("step").asText())
+                .as("그대로 승인하기")
+                .isEqualTo("APPROVED");
+        assertThat(approve(id, tomorrow()).status()).isEqualTo(200);
+
+        startsAt(id, Duration.ofSeconds(-1));
+        Instant passed =
+                Instant.parse(company.get(PATH + "/" + id).data().path("startsAt").asText());
+        assertThat(approve(id, passed).errorCode()).as("지난 시각").isEqualTo("VALIDATION_ERROR");
     }
 
     @Test
@@ -305,8 +340,7 @@ class AiBroadcastTest {
     @Test
     @DisplayName("T-322-24 켜진 방송, 영상 통로가 열린 방송, 남의 방송, 사람이 하는 방송은 취소할 수 없다")
     void refusesToCancel() {
-        long live = written();
-        approve(live, tomorrow());
+        long live = approvedAt(Duration.ofSeconds(-1));
         company.post("/api/broadcasts/" + live + "/start");
         assertThat(cancel(company, live).errorCode()).isEqualTo("INVALID_STATE");
         assertThat(status(live)).isEqualTo("LIVE");
@@ -341,7 +375,13 @@ class AiBroadcastTest {
 
         assertThat(company.get(path).data().path("open").isBoolean()).isTrue();
         assertThat(company.get(path).data().path("open").asBoolean()).isFalse();
-        assertThat(new AiBroadcastController(null, true).availability().data().open()).isTrue();
+        assertThat(company.get(path).data().path("leadMinutes").asInt()).isEqualTo(1440);
+        assertThat(
+                        new AiBroadcastController(null, true, Duration.ofDays(1))
+                                .availability()
+                                .data()
+                                .open())
+                .isTrue();
         assertThat(Browser.as(port, fixtures.member(Role.SHOWHOST)).get(path).status())
                 .isEqualTo(403);
         assertThat(Browser.visit(port).get(path).status()).isEqualTo(401);
@@ -349,7 +389,7 @@ class AiBroadcastTest {
 
     // 같은 밀리초까지만 저장된다.
     private static Instant tomorrow() {
-        return Instant.now().plus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS);
+        return Instant.now().plus(Duration.ofHours(25)).truncatedTo(ChronoUnit.SECONDS);
     }
 
     private Map<String, Object> request(Instant startsAt) {

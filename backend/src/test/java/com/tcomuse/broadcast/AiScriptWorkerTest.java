@@ -474,7 +474,7 @@ class AiScriptWorkerTest {
     }
 
     private static Instant tomorrow() {
-        return Instant.now().plus(Duration.ofDays(1));
+        return Instant.now().plus(Duration.ofHours(25));
     }
 
     private List<Long> order() {

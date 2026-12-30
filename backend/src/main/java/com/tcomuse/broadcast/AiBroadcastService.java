@@ -6,16 +6,20 @@ import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,23 +39,30 @@ class AiBroadcastService {
 
     private static final Duration FARTHEST = Duration.ofDays(365);
 
+    private static final DateTimeFormatter KOREAN_TIME =
+            DateTimeFormatter.ofPattern("M월 d일 a h:mm", Locale.KOREAN)
+                    .withZone(ZoneId.of("Asia/Seoul"));
+
     private final BroadcastRepository broadcasts;
     private final BookingStore booking;
     private final BroadcastProductStore products;
     private final BroadcastVideoStore videos;
     private final AiBroadcastStore store;
+    private final Duration leadTime;
 
     AiBroadcastService(
             BroadcastRepository broadcasts,
             BookingStore booking,
             BroadcastProductStore products,
             BroadcastVideoStore videos,
-            AiBroadcastStore store) {
+            AiBroadcastStore store,
+            @Value("${app.ai-broadcast.lead-time}") Duration leadTime) {
         this.broadcasts = broadcasts;
         this.booking = booking;
         this.products = products;
         this.videos = videos;
         this.store = store;
+        this.leadTime = leadTime;
     }
 
     AiBroadcastResponse entrust(long companyId, UUID requestId, AiBroadcastRequest request) {
@@ -148,7 +159,11 @@ class AiBroadcastService {
         if (ai.script() == null) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "아직 대본이 없습니다.");
         }
-        checkTime(startsAt);
+        // 맡길 때 고른 시각 그대로면 시작 직전에도 승인할 수 있다. 새로 고른 시각만 여유를 본다.
+        boolean kept = startsAt.equals(ai.startsAt()) && startsAt.isAfter(Instant.now());
+        if (!kept) {
+            checkTime(startsAt);
+        }
         store.approve(id, startsAt.truncatedTo(ChronoUnit.MILLIS), Instant.now());
         return respond(broadcast);
     }
@@ -261,11 +276,24 @@ class AiBroadcastService {
         return text.replaceAll("\\p{Cntrl}", " ").strip();
     }
 
-    private static void checkTime(Instant startsAt) {
+    /** 맡기거나 시각을 바꾸는 때부터 {@code leadTime}이 지난 뒤로만 고른다. */
+    private void checkTime(Instant startsAt) {
         Instant now = Instant.now();
-        if (!startsAt.isAfter(now) || startsAt.isAfter(now.plus(FARTHEST))) {
+        // 화면은 분까지만 고른다. 보여 준 가장 이른 시각을 그대로 고르면 받는다.
+        Instant earliest = now.plus(leadTime).truncatedTo(ChronoUnit.MINUTES);
+        if (startsAt.isBefore(earliest)) {
+            throw invalid(
+                    "시작 시각은 지금부터 %s 뒤인 %s부터 고를 수 있습니다."
+                            .formatted(lead(), KOREAN_TIME.format(earliest)));
+        }
+        if (startsAt.isAfter(now.plus(FARTHEST))) {
             throw invalid("시작 시각은 지금부터 1년 안에서 고를 수 있습니다.");
         }
+    }
+
+    private String lead() {
+        long minutes = leadTime.toMinutes();
+        return minutes % 60 == 0 ? minutes / 60 + "시간" : minutes + "분";
     }
 
     private static BusinessException invalid(String message) {

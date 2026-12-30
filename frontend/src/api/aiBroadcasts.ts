@@ -80,9 +80,12 @@ export const entrustToAi = (requestId: string, written: NewAiBroadcast) =>
     "Idempotency-Key": requestId,
   });
 
-/** 지금 이 서버에서 AI에게 맡길 수 있는지. 승인해도 저절로 켜지 않는 서버면 닫혀 있다. */
+/**
+ * 지금 이 서버에서 AI에게 맡길 수 있는지. 승인해도 저절로 켜지 않는 서버면 닫혀 있다. leadMinutes는 맡기거나
+ * 시각을 바꾸는 때부터 시작까지 두어야 하는 분이다.
+ */
 export const fetchAiAvailability = () =>
-  get<{ open: boolean }>("/ai-broadcasts/availability");
+  get<{ open: boolean; leadMinutes: number }>("/ai-broadcasts/availability");
 
 export const fetchAiBroadcast = (id: number) =>
   get<AiBroadcast>(`/ai-broadcasts/${id}`);

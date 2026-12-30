@@ -20,7 +20,7 @@ export function Applicants({
       <h2 className="mb-3 text-heading-20 font-extrabold">
         지원한 쇼호스트{data && data.length > 0 && ` ${data.length}명`}
       </h2>
-      {!data || isPending ? (
+      {!data || (data.length === 0 && isPending) ? (
         <Notice onRetry={error ? refetch : undefined}>
           {error ? error.message : "불러오는 중"}
         </Notice>

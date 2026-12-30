@@ -16,8 +16,9 @@ import {
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { pickedFrom } from "../studio/picked";
 import { ProductPicker } from "../studio/ProductPicker";
+import { earliestStart, leadText, useNow } from "../studio/startTime";
 import { Field, FieldError } from "../ui/Field";
-import { fromKoreanInput, toKoreanInput } from "../ui/format";
+import { fromKoreanInput } from "../ui/format";
 import { INPUT } from "../ui/input";
 import { Button, LinkButton, Notice, PageTitle } from "../ui/parts";
 
@@ -65,13 +66,19 @@ function Entrust() {
       </Notice>
     );
   }
-  return <EntrustForm products={products} />;
+  return <EntrustForm products={products} leadMinutes={ai.data.leadMinutes} />;
 }
 
-function EntrustForm({ products }: { products: MyProduct[] }) {
+function EntrustForm({
+  products,
+  leadMinutes,
+}: {
+  products: MyProduct[];
+  leadMinutes: number;
+}) {
   const navigate = useNavigate();
   const queries = useQueryClient();
-  const [now] = useState(() => toKoreanInput(new Date()));
+  const now = useNow();
   const [params] = useSearchParams();
   const [picked, setPicked] = useState(() => pickedFrom(params, products));
   const [problem, setProblem] = useState<string>();
@@ -121,12 +128,15 @@ function EntrustForm({ products }: { products: MyProduct[] }) {
             className={INPUT}
           />
         </Field>
-        <Field label="시작 시각" hint="이 시각에 AI가 방송을 시작해요.">
+        <Field
+          label="시작 시각"
+          hint={`이 시각에 AI가 방송을 시작해요. 지금부터 ${leadText(leadMinutes)} 뒤부터 고를 수 있어요.`}
+        >
           <input
             type="datetime-local"
             name="startsAt"
             required
-            min={now}
+            min={earliestStart(now, leadMinutes)}
             className={INPUT}
           />
         </Field>

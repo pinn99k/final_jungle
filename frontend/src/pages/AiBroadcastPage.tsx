@@ -18,12 +18,17 @@ import {
 } from "../api/aiBroadcasts";
 import { endBroadcast } from "../api/broadcasts";
 import type { ApiError } from "../api/client";
-import { aiBroadcastQuery, myBroadcastsQuery } from "../api/queries";
+import {
+  aiAvailabilityQuery,
+  aiBroadcastQuery,
+  myBroadcastsQuery,
+} from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { EndButton } from "../studio/EndButton";
 import { isMissed } from "../studio/lookAgain";
 import { QuestionForm } from "../studio/QuestionForm";
 import { ScriptReview } from "../studio/ScriptReview";
+import { earliestStart, leadText, useNow } from "../studio/startTime";
 import { ConfirmButton } from "../ui/ConfirmButton";
 import { Field, FieldError } from "../ui/Field";
 import { fromKoreanInput, koreanTime, toKoreanInput } from "../ui/format";
@@ -263,21 +268,30 @@ function Approval({
   editing: boolean;
   onSave: (next: AiBroadcast) => void;
 }) {
-  const [now] = useState(() => toKoreanInput(new Date()));
-  const [at, setAt] = useState(() => toKoreanInput(new Date(startsAt)));
+  const now = useNow();
+  const { data: ai } = useQuery(aiAvailabilityQuery);
+  const chosen = toKoreanInput(new Date(startsAt));
+  const [at, setAt] = useState(chosen);
   const approve = useMutation<AiBroadcast, ApiError, string>({
     mutationFn: (time) => approveScript(id, time),
     networkMode: "always",
     onSuccess: onSave,
   });
   const approved = step === "APPROVED";
-  const same = at === toKoreanInput(new Date(startsAt));
+  const same = at === chosen;
+  const passed = same && Date.parse(startsAt) <= now;
+  // 맡길 때 고른 시각을 그대로 두면 시작 직전에도 승인할 수 있다. 서버의 답이 오기 전에는 서버가 막는다.
+  const earliest =
+    ai && (!same || passed) ? earliestStart(now, ai.leadMinutes) : undefined;
+  const tooSoon = earliest !== undefined && at < earliest;
 
   const form = useRef<HTMLFormElement>(null);
 
   const save = () => {
     // 대화 상자의 버튼으로 와도 시각을 비웠는지 본다.
-    if (form.current?.reportValidity()) approve.mutate(fromKoreanInput(at));
+    if (form.current?.reportValidity()) {
+      approve.mutate(same ? startsAt : fromKoreanInput(at));
+    }
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -286,11 +300,14 @@ function Approval({
   };
   return (
     <form ref={form} onSubmit={submit} className="mt-6 grid gap-3">
-      <Field label="시작 시각" hint="이 시각에 AI가 방송을 시작해요.">
+      <Field
+        label="시작 시각"
+        hint={`이 시각에 AI가 방송을 시작해요.${ai ? ` 바꾸려면 지금부터 ${leadText(ai.leadMinutes)} 뒤부터 고를 수 있어요.` : ""}`}
+      >
         <input
           type="datetime-local"
           required
-          min={now}
+          min={earliest}
           value={at}
           onChange={(event) => setAt(event.target.value)}
           className={INPUT}
@@ -308,7 +325,7 @@ function Approval({
         <ConfirmButton
           isBusy={approve.isPending}
           busyLabel="보내는 중"
-          disabled={editing}
+          disabled={editing || tooSoon}
           title="이 대본으로 승인할까요?"
           about="승인하면 대본을 고칠 수 없어요. 시작 시각은 켜지기 전까지 바꿀 수 있어요."
           cancel="더 볼게요"
@@ -323,7 +340,9 @@ function Approval({
         <p className="text-center text-caption-13 text-gray-500">
           {editing
             ? "고치던 이야기를 저장하거나 그대로 둔 뒤에 승인해 주세요."
-            : "승인하지 않으면 방송이 켜지지 않아요."}
+            : tooSoon
+              ? `${passed ? "시작 시각이 지났어요. " : ""}${koreanTime(fromKoreanInput(earliest))}부터 다시 골라 주세요.`
+              : "승인하지 않으면 방송이 켜지지 않아요."}
         </p>
       )}
     </form>
@@ -334,6 +353,7 @@ function Approval({
 function Cancel({ id, onLate }: { id: number; onLate: () => void }) {
   const navigate = useNavigate();
   const queries = useQueryClient();
+  const { data: ai } = useQuery(aiAvailabilityQuery);
   const leave = () => {
     queries.removeQueries({ queryKey: aiBroadcastQuery(id).queryKey });
     queries.invalidateQueries({ queryKey: myBroadcastsQuery.queryKey });
@@ -357,7 +377,7 @@ function Cancel({ id, onLate }: { id: number; onLate: () => void }) {
         isBusy={cancel.isPending}
         busyLabel="취소하는 중"
         title="이 방송을 취소할까요?"
-        about="적어 주신 답과 대본까지 지워져요. 되돌릴 수 없어요."
+        about={`적어 주신 답과 대본까지 지워져요. 되돌릴 수 없어요.${ai ? ` 다시 맡기면 그때부터 ${leadText(ai.leadMinutes)}이 지나야 시작할 수 있어요.` : ""}`}
         cancel="그대로 두기"
         confirm="방송 취소하기"
         confirmTone="danger"

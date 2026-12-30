@@ -141,7 +141,7 @@ class BroadcastVideoTest {
     void closesChannelOfCancelled() {
         Browser company = Browser.as(port, companyId);
         long product = fixtures.product(companyId, 9_900, 1).id();
-        Instant tomorrow = Instant.now().plus(Duration.ofDays(1));
+        Instant tomorrow = Instant.now().plus(Duration.ofHours(25));
         long ai =
                 company.post(
                                 UUID.randomUUID(),

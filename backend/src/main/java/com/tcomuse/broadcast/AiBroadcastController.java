@@ -4,6 +4,7 @@ import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.global.response.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -25,20 +26,24 @@ class AiBroadcastController {
 
     private final AiBroadcastService service;
     private final boolean autoStart;
+    private final Duration leadTime;
 
     AiBroadcastController(
             AiBroadcastService service,
-            @Value("${app.ai-broadcast.auto-start}") boolean autoStart) {
+            @Value("${app.ai-broadcast.auto-start}") boolean autoStart,
+            @Value("${app.ai-broadcast.lead-time}") Duration leadTime) {
         this.service = service;
         this.autoStart = autoStart;
+        this.leadTime = leadTime;
     }
 
-    record Availability(boolean open) {}
+    /** {@code leadMinutes}는 맡기거나 시각을 바꾸는 때부터 시작까지 두어야 하는 시간이다. */
+    record Availability(boolean open, long leadMinutes) {}
 
     /** 승인해도 켜지지 않는 서버에서는 화면이 맡기기를 권하지 않는다. */
     @GetMapping("/availability")
     ApiResponse<Availability> availability() {
-        return ApiResponse.ok(new Availability(autoStart));
+        return ApiResponse.ok(new Availability(autoStart, leadTime.toMinutes()));
     }
 
     @PostMapping

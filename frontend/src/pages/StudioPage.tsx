@@ -77,7 +77,12 @@ function MyBroadcasts() {
   if (!broadcasts && error)
     return <Notice onRetry={refetch}>{error.message}</Notice>;
   // 누구인지 알아야 어느 화면으로 보낼지 정한다.
-  if (!broadcasts || member === undefined || isLoading)
+  // AI에게 맡길 수 있는지는 목록이 비었을 때만 말한다. 그 답이 늦어도 켜 둔 방송은 바로 보인다.
+  if (
+    !broadcasts ||
+    member === undefined ||
+    (broadcasts.length === 0 && isLoading)
+  )
     return <Notice>불러오는 중</Notice>;
   if (member === null) {
     // 방송은 읽었으니 로그인은 되어 있다. 누구인지만 읽지 못했다.
