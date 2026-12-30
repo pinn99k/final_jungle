@@ -9,7 +9,7 @@ import { ask, close, HOME } from "./ask.mjs";
 import { script, what } from "./script.mjs";
 
 const HELP = `
-  그냥 쓰면 채팅이에요. 다른 손님으로 쓰려면   모카: 사이즈 어떻게 골라요
+  그냥 쓰면 "동글이"의 채팅이에요. 다른 손님으로 쓰려면   모카: 사이즈 어떻게 골라요
   /주문 구스 M              한 벌이 팔려요
   /재고 구스 M 2            남은 수를 바꿔요
   /할인 구스 199000 90      90초 동안 199,000원 (초를 빼면 /할인끝 할 때까지)
@@ -18,6 +18,7 @@ const HELP = `
   /끝                       마무리하고 끝내요
   /도움
 `;
+const ME = "동글이";
 const args = process.argv.slice(2),
   crowd = args.includes("손님"),
   [name = "padding", minutes = 10] = args.filter((x) => x !== "손님");
@@ -46,6 +47,7 @@ const print = (x) => {
 const gray = (x) => `\x1b[90m${x}\x1b[0m`,
   bold = (x) => `\x1b[1m${x}\x1b[0m`;
 const done = [];
+const told = new Set();
 let live,
   seen = 0;
 
@@ -86,6 +88,20 @@ live = new Live(
       const s = live.show.s;
       for (; seen < s.chats.length; seen++)
         print(gray(`      ${s.chats[seen].name}: ${s.chats[seen].text}`));
+      // 화면이라면 보였을 것: 가린 채팅과 관리봇이 채팅창에 단 글.
+      for (const c of s.chats) {
+        if (told.has(c.id)) continue;
+        const wrote = c.why?.match(/^채팅창에 글로 답함: (.*)/s)?.[1];
+        if (c.state !== "가림" && !wrote) continue;
+        told.add(c.id);
+        print(
+          gray(
+            wrote
+              ? `      관리봇이 ${c.name}에게 글로: ${wrote}`
+              : `      (가렸어요: ${c.name}의 "${c.text}", ${c.why})`,
+          ),
+        );
+      }
     },
     end,
     error: (code, on) =>
@@ -146,7 +162,7 @@ function command(text) {
       left: Math.max(0, Number(w.at(-1)) || 0),
     });
   if (left === 0) return print(gray("다 나가서 주문이 안 돼요."));
-  push({ type: "order", product: p.name, size, name: "나" });
+  push({ type: "order", product: p.name, size, name: ME });
   push({ type: "stock", product: p.name, size, left: left - 1 });
 }
 rl.on("line", (x) => {
@@ -155,7 +171,7 @@ rl.on("line", (x) => {
   else if (text) {
     const [, who, said] = text.match(/^([^:\s]{1,10}):\s*(.+)$/) ?? [
       null,
-      "나",
+      ME,
       text,
     ];
     live.push({ type: "chat", name: who, text: said });

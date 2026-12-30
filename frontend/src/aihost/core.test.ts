@@ -528,6 +528,10 @@ test("반품이 안 된다는 말은 쓰지 말라는 말로 들리지 않게 �
     untrue("냄비랑 프라이팬은 불에 올리면 안 되니까 살펴봐요.", show, b).join(),
     /하지 말라는 말/,
   );
+  assert.match(
+    untrue("불에 올린 팬은 안 돼요.", show, b).join(),
+    /하지 말라는 말/,
+  );
   assert.deepEqual(untrue("불에 올리면 반품이 안 돼요.", show, b), []);
 });
 
@@ -597,12 +601,22 @@ test("키와 몸무게만 적은 손님에게는 사이즈를 하나 찍지 않�
     "170 남자면 L이요.",
     "170에 60이면 M 고르세요.",
     "키 170이면 덕다운 XL요.",
+    "키 175면 L로 하세요.",
   ])
     assert.match(untrue(x, show, tall).join(), /평소 입는 사이즈를 모른다/);
   assert.deepEqual(
     untrue("170이면 덕다운 M 밑단이 바닥에서 40cm 위예요.", show, tall),
     [],
   );
+  const torn = hear("산책러", "구스 M이랑 L 중에 고민이에요 172에 66");
+  assert.match(
+    untrue("산책러님은 M이요!", show, torn).join(),
+    /평소 입는 사이즈를 모른다/,
+  );
+  const always = hear("연근", "구스 M이 맞을까요 평소 M");
+  assert.deepEqual(untrue("평소 M이면 구스 M이요!", show, always), []);
+  const stock = hear("하마", "구스 XL 있어요?");
+  assert.deepEqual(untrue("구스 XL이요? 두 개 남았어요.", show, stock), []);
   const usual = hear("유과", "55 입는데 뭐 사야되나");
   assert.deepEqual(untrue("55면 구스 S요!", show, usual), []);
   assert.doesNotMatch(show.hostTurn(usual), /사이즈를 하나 찍지 않는다/);
@@ -650,6 +664,16 @@ test("얼마나 팔렸냐고 물으면 모른다고 하지 않고 기록대로 �
   show.s.now = 400;
   assert.match(show.hostTurn(b), /나간 것\] 전골냄비 1개/);
   assert.deepEqual(untrue("지금까지 전골냄비 하나 나갔어요.", show, b), []);
+  for (const text of ["몇명이나 샀는데", "그래서 뭐가 제일 많이 팔렸는데"]) {
+    show.push({ type: "chat", t: 400, name: "두부", text });
+    show.sort({
+      topics: [
+        { id: "n1", label: text, kind: "질문", known: false, answer: null },
+      ],
+      chats: [{ id: show.s.chats.at(-1).id, topic: "n1" }],
+    });
+    assert.equal(show.s.topics.at(-1).known, true, text);
+  }
 });
 
 test("방송 내내 할인이 없을 것처럼 말하지 않는다", () => {

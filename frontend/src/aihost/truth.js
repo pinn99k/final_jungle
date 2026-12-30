@@ -23,7 +23,7 @@ const AGAIN =
 const NOT = /않|안 |없|아니|몰라|모르|못 |말고|마세요/;
 /** 사이즈 하나를 찍어 주는 말: "L이요", "M 고르세요", "XL로 가요". */
 const PICK =
-  /(?<![A-Za-z])(XXL|XL|L|M|S)(이|가|로|이면|면)? ?(요|예요|이에요|고르|사세요|사요|가세요|가요|돼요|되세요|알맞|맞아|맞을|딱)/;
+  /(?<![A-Za-z])(XXL|XL|L|M|S)(이|가|로|이면|면)? ?(요|예요|이에요|고르|사세요|사요|하세요|하시|해요|가세요|가요|돼요|되세요|알맞|맞아|맞을|딱)/;
 /** 잘못 쓰면 다치거나 상품이 망가지는 쓰임. 상품 자료에 적혀 있을 때만 된다고 한다. */
 const RISKY = [
   [/튀(기|긴|길|김|겨)/, /튀(기|긴|길|김|겨)/],
@@ -136,7 +136,7 @@ export function untrue(x, show, b = {}) {
   const topic = s.topics.find((t) => t.id === b.topic);
   if (/반품|교환|환불/.test(topic?.label ?? ""))
     for (const y of x.split(/(?<=[.!?])\s+/))
-      if (/(면|서) 안 (돼|되)/.test(y) && !/반품|교환|환불/.test(y))
+      if (/안 (돼|되|됩)/.test(y) && !/반품|교환|환불/.test(y))
         bad.push(
           `"${y}"는 그 일을 하지 말라는 말로 들린다. 반품이 안 된다고 그 문장 안에 넣는다`,
         );
@@ -159,7 +159,12 @@ export function untrue(x, show, b = {}) {
     bad.push(
       "앞으로 할인이 있을지는 모른다. 방송 내내 없을 것처럼 말하지 않고 지금은 없다고만 한다",
     );
-  if (PICK.test(x) && !/가슴/.test(x) && show.unsized(topic))
+  if (
+    x
+      .split(/(?<=[.!?])\s+/)
+      .some((y) => PICK.test(y) && !/가슴|[?？]/.test(y)) &&
+    show.unsized(topic)
+  )
     bad.push(
       "이 손님이 평소 입는 사이즈를 모른다. 사이즈를 하나 찍지 않고 평소 사이즈를 적어 달라고 한다",
     );

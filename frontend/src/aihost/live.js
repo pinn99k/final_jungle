@@ -115,7 +115,7 @@ export class Live {
         return this.next();
       if (
         this.show.s.lines.length &&
-        this.t - this.quietFrom > (this.fails ? 1.5 : 5) &&
+        this.t - this.quietFrom > (this.fails ? 1.5 : 4) &&
         !this.show.s.closed &&
         this.show.filler(this.t)
       )
