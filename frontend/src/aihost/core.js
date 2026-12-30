@@ -45,6 +45,7 @@ export const N = {
   warm: 20, // 산 직후나 고민에 답한 뒤 사담을 먼저 꺼내지 않는 시간
   fill: 75, // 답이 늦을 때 상품 이야기 한 문장을 끼우는 사이
   method: 60, // 재는 법을 다시 말하기까지
+  prep: 30, // 첫 이야기의 소리를 이만큼 기다려도 안 되면 그냥 켠다
   restMin: 4, // 한 이야기가 끝나고 쉬는 시간의 아래와 위
   restMax: 8,
   restAsk: 2, // 쉬는 사이 답이 준비되면 이만큼만 쉬고 답한다
@@ -3727,7 +3728,7 @@ export class Show {
     );
     const recent = s.lines.slice(-12),
       coming = this.coming();
-    if (recent.length)
+    if (recent.length || coming.length)
       o.push(
         "[방금까지 한 말] 이 뒤에 이어서 나간다",
         ...recent.map((l) => `${mm(l.start)} ${l.text}`),

@@ -4,6 +4,7 @@ import { test } from "node:test";
 // @ts-expect-error 엔진은 JS로 쓴 시제품이라 타입이 없다
 import { Show } from "./core.js";
 import { fill } from "./events.js";
+import { Live } from "./live.js";
 import { untrue } from "./truth.js";
 
 const read = (set: string, name: string) =>
@@ -1087,4 +1088,56 @@ test("물음이 기다리면 걸린 상품 이야기를 고쳐 쓰게 하지 않
     if (waiting)
       assert.doesNotMatch(JSON.stringify(show.s.job.lines), /77kg|가벼워요/);
   }
+});
+
+test("첫 이야기의 소리가 다 만들어질 때까지 방송을 켜지 않고, 그동안 다음 이야기를 부탁한다", async (t) => {
+  t.after(() => live.pause());
+  const asked: string[] = [],
+    spoken: string[] = [],
+    made = new Set<string>();
+  let aired = 0;
+  const live = new Live(
+    input("padding"),
+    { minutes: 10 },
+    async (_role: string, prompt: string) => {
+      asked.push(prompt);
+      if (asked.length > 1) return new Promise<string>(() => {});
+      return JSON.stringify({
+        say: [
+          "어서 와요!",
+          "저는 AI 진행자 솔이예요.",
+          "덕다운 롱패딩부터 볼게요.",
+        ],
+      });
+    },
+    {
+      line() {},
+      idle() {},
+      change() {},
+      end() {},
+      error() {},
+      air: () => aired++,
+    },
+  );
+  const wait = () => new Promise((ok) => setTimeout(ok, 5));
+  live.play({
+    ready() {},
+    made: (texts: string[]) => texts.every((x) => made.has(x)),
+    play: (text: string) => spoken.push(text),
+    stop() {},
+  });
+  await wait();
+  live.tick();
+  await wait();
+  live.tick();
+  assert.equal(asked.length, 2);
+  assert.match(asked[1], /방금까지 한 말[^]*덕다운/);
+  assert.deepEqual([aired, live.t, spoken.length], [0, 0, 0]);
+  const first = live.show.s.queue.map((q: { text: string }) => q.text);
+  made.add(first[0]);
+  live.tick();
+  assert.equal(spoken.length, 0);
+  for (const x of first) made.add(x);
+  live.tick();
+  assert.deepEqual([aired, spoken], [1, [first[0]]]);
 });

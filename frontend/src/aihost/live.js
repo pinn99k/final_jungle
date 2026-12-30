@@ -13,8 +13,8 @@ const mean = (old, x) => (old ? old * 0.6 + x * 0.4 : x);
 export class Live {
   /**
    * @param input 상품, 이야기, 사담, 단골  @param opt {minutes, crowd: 지어낸 손님들의 채팅}
-   * @param ai (role, prompt, signal) => Promise<글>. signal이 울리면 그 답은 버린다  @param on {line, idle, rest({pose, sec}), change, end, error}
-   * @param voice null이거나 {play(글, 소리가 나기 시작하면(길이 초), 끝나면, 못 내면), ready(곧 할 말들), stop()}. 소리를 켰을 때만 있다.
+   * @param ai (role, prompt, signal) => Promise<글>. signal이 울리면 그 답은 버린다  @param on {line, idle, air(방송이 켜짐), rest({pose, sec}), change, end, error}
+   * @param voice null이거나 {play(글, 소리가 나기 시작하면(길이 초), 끝나면, 못 내면), ready(곧 할 말들), made(글들) => 다 만들었는지, stop()}. 소리를 켰을 때만 있다.
    */
   constructor(input, opt, ai, on) {
     this.show = new Show(input, {
@@ -38,6 +38,7 @@ export class Live {
     this.fails = 0;
     this.hold = 0;
     this.still = 0; // 이때까지 쉰다
+    this.aired = false; // 첫 이야기가 준비되어 방송이 켜졌는지
   }
   play(voice) {
     this.voice = voice;
@@ -84,10 +85,9 @@ export class Live {
     this.t += Math.min(1.5, (now - this.last) / 1000);
     this.last = now;
     if (this.over) return;
+    if (!this.aired && !this.prepare()) return;
     const s = this.show.s;
     let heard = false;
-    // 첫 말이 나오기 전에는 방송 시계를 세워 둔다.
-    if (!s.lines.length && !this.line) this.t = 0;
     while (this.crowd.length && this.crowd[0].t <= this.t && s.lines.length) {
       this.show.push(this.crowd.shift());
       heard = true;
@@ -105,6 +105,26 @@ export class Live {
     this.sort();
     this.think();
     if (!this.line) this.next();
+  }
+  /** 첫 이야기의 글과 소리가 다 될 때까지는 방송을 켜지 않고 시계도 세워 둔다. 켜도 되면 true. */
+  prepare() {
+    const { show } = this,
+      now = performance.now();
+    this.t = 0;
+    if (show.s.job) show.turnOver(); // 첫 이야기를 받았으면 소리를 만드는 동안 다음 이야기도 부탁한다
+    this.think();
+    if (!show.s.queue.length) return false;
+    this.wrote ??= now;
+    const texts = show.s.queue.map((q) => q.text);
+    if (
+      this.voice?.made &&
+      !this.voice.made(texts) &&
+      now - this.wrote < N.prep * 1000
+    )
+      return false;
+    this.aired = true;
+    this.on.air?.();
+    return true;
   }
   rest() {
     return Math.max(
@@ -262,7 +282,7 @@ export class Live {
     let prompt = show.want(
       this.t,
       this.rest(),
-      Math.max(6, took * 2.2 - N.restMin),
+      this.aired ? Math.max(6, took * 2.2 - N.restMin) : Infinity,
     );
     if (!prompt) return;
     this.busy.host = true;
