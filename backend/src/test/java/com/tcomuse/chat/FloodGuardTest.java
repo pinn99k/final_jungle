@@ -8,6 +8,7 @@ import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.support.IntegrationTest;
 import io.lettuce.core.cluster.SlotHash;
 import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -25,6 +26,7 @@ import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.util.DigestUtils;
 
 /** 때를 손으로 넣어, 언제부터 막고 언제 풀리는지 진짜 Redis로 본다. */
 @IntegrationTest
@@ -60,6 +62,19 @@ class FloodGuardTest {
     }
 
     @Test
+    @DisplayName("T-162 배포하기 전의 서버가 적은 글도 같은 말로 센다")
+    void countsWhatThePreviousVersionWrote() {
+        String hash = DigestUtils.md5DigestAsHex("저요!".getBytes(StandardCharsets.UTF_8));
+        for (int i = 0; i < 2; i++) {
+            redis.opsForList()
+                    .rightPush(
+                            FloodGuard.key(jimin, "said"),
+                            "%d %s %s 0".formatted(at(i).toEpochMilli(), UUID.randomUUID(), hash));
+        }
+        assertThat(says(jimin, "저요!", 4)).isEqualTo("CHAT_REPEATED 10");
+    }
+
+    @Test
     @DisplayName("T-162 3초에 5개까지 쓰고, 여섯 번째부터 10초 동안 쉰다")
     void tooFast() {
         for (int i = 0; i < 5; i++) {
@@ -70,14 +85,56 @@ class FloodGuardTest {
     }
 
     @Test
-    @DisplayName("T-162 1초에 하나쯤 다른 말을 쓰는 사람은 막지 않는다")
+    @DisplayName("T-348-1 3초에 하나쯤 다른 말을 쓰는 사람은 막지 않는다")
     void steady() {
-        // 사람이 쓰는 간격은 고르지 않다. 0.8초와 1.2초를 번갈아 둔다.
+        // 사람이 쓰는 간격은 고르지 않다. 2.8초와 3.2초를 번갈아 둔다.
         for (int i = 0; i < 60; i++) {
-            assertThat(says(jimin, "글 " + i, i + i % 2 * 0.2)).isNull();
+            assertThat(says(jimin, "글 " + i, i * 3 + i % 2 * 0.2)).isNull();
         }
         // 쉬지 않고 오래 써도 30초가 지난 글은 기억에 쌓이지 않는다.
-        assertThat(redis.opsForList().size(FloodGuard.key(jimin, "said"))).isLessThanOrEqualTo(31);
+        assertThat(redis.opsForList().size(FloodGuard.key(jimin, "said"))).isEqualTo(10);
+    }
+
+    @Test
+    @DisplayName("T-348-1 다른 말이어도 30초에 10개까지 쓰고, 열한 번째부터 10초 동안 쉰다")
+    void tooMany() {
+        for (int i = 0; i < 10; i++) {
+            assertThat(says(jimin, "글 " + i, i * 2)).isNull();
+        }
+        assertThat(says(other, "글 10", 20)).isNull();
+        assertThat(says(jimin, "글 10", 20)).isEqualTo("CHAT_TOO_FAST 10");
+        assertThat(warnings(jimin, BROADCAST)).isEqualTo("1");
+
+        // 쉬고 나면 처음부터 센다. 쉬기 전에 쓴 글이 아직 30초 안에 있어도 10개를 다시 쓴다.
+        for (int i = 0; i < 10; i++) {
+            assertThat(says(jimin, "쉰 뒤 " + i, 30 + i)).isNull();
+        }
+        assertThat(says(jimin, "쉰 뒤 10", 40)).isEqualTo("CHAT_TOO_FAST 10");
+        assertThat(warnings(jimin, BROADCAST)).isEqualTo("2");
+    }
+
+    @Test
+    @DisplayName("T-348-1 30초가 지난 글은 많이 쓴 글로 세지 않는다")
+    void manyForgetsAfterWindow() {
+        for (int i = 0; i < 10; i++) {
+            assertThat(says(jimin, "글 " + i, i * 2)).isNull();
+        }
+        assertThat(says(jimin, "글 10", 29.9)).isEqualTo("CHAT_TOO_FAST 10");
+
+        for (int i = 0; i < 10; i++) {
+            assertThat(says(other, "글 " + i, i * 2)).isNull();
+        }
+        assertThat(says(other, "글 10", 30)).isNull();
+    }
+
+    @Test
+    @DisplayName("T-348-1 같은 번호로 다시 보낸 글도 많이 쓴 글로 센다")
+    void resendIsCounted() {
+        UUID first = UUID.randomUUID();
+        for (int i = 0; i < 10; i++) {
+            assertThat(says(jimin, first, "저요!", i * 2)).isNull();
+        }
+        assertThat(says(jimin, first, "저요!", 20)).isEqualTo("CHAT_TOO_FAST 10");
     }
 
     @Test
