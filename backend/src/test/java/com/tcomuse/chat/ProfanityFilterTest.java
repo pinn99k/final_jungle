@@ -55,7 +55,31 @@ class ProfanityFilterTest {
                 "미친.놈이",
                 "ㅅ1발",
                 "개/머저리노",
-                "아니/개새/끼야"
+                "아니/개새/끼야",
+                "개새",
+                "개새ㅋㅋ",
+                "개새야",
+                "개새들아",
+                "개새연",
+                "개새년",
+                "개 새 년",
+                "개새 같은 년",
+                "붕신",
+                "붕ㅅ 같네",
+                "쉬벗",
+                "나가뒤져라",
+                "나가뒤져",
+                "나가 죽어라",
+                "안뒈져서 아쉽네",
+                "ㅗ",
+                "쇼호스트 ㅗ",
+                "ㅡㅡㅗ",
+                "ㅗㅠㅠ",
+                "ㅋㅋ개새",
+                "!!개새",
+                "이 ㄱㅅ기다",
+                "미친 년",
+                "저 미친 놈들 봐"
             })
     void blocks(String text) {
         assertThat(filter.matches(text)).isTrue();
@@ -117,9 +141,69 @@ class ProfanityFilterTest {
                 "제 인생 코트예요",
                 "장인이 만든 가방인가요",
                 "장애인 할인 되나요?",
-                "저리노 ㅋㅋ"
+                "저리노 ㅋㅋ",
+                "개새우 있어요?",
+                "두 개 새 상품으로 주세요",
+                "몇 개새로 왔어요?",
+                "몇 개 새연필이에요?",
+                "날개새 그림 예뻐요",
+                "스티커가 쉬벗겨져요",
+                "가방 다 뒤져서 찾았어요",
+                "ㅗㅜㅑ 예쁘다",
+                "미친 년말 세일",
+                "미친 놈코어 룩",
+                "작년과 같은 년도인가요",
+                "둘이먹다 하나가죽어도 모를 맛",
+                "밖에 나가 뒤져 봐도 이 가격 없어요",
+                "개/새 겸용이에요?",
+                "개,새들도 먹나요",
+                "감사합니다 ㅎㅎㅎㅗ",
+                "ㅗㅜ 이쁘다",
+                "안녕하세요 ^ㅗ^",
+                "한 병(시나몬) 주세요",
+                "슈붕신상 나왔어요?",
+                "2개새키보드 세트인가요"
             })
     void allows(String text) {
+        assertThat(filter.matches(text)).isFalse();
+    }
+
+    @ParameterizedTest(name = "T-348-2 쏘아붙이는 말뿐이면 막는다: {0}")
+    @ValueSource(
+            strings = {
+                "꺼져",
+                "꺼 져!!",
+                "꺼져라 ㅋㅋ",
+                "ㅋㅋ 꺼져",
+                "꺼져 꺼져",
+                "꺼ㅋㅋ져",
+                "나가",
+                "나가쇼ㅋ",
+                "죽어ㅠㅠ",
+                "뒤지셈 ㅋㅋ",
+                "개못생겼다...",
+                "ㅁㅊ"
+            })
+    void blocksAlone(String text) {
+        assertThat(filter.matches(text)).isTrue();
+    }
+
+    @ParameterizedTest(name = "T-348-2 쏘아붙이는 말이 든 멀쩡한 글은 막지 않는다: {0}")
+    @ValueSource(
+            strings = {
+                "화면이 꺼져요",
+                "꺼져 있는데 어떻게 켜요?",
+                "나가는 문이 어디예요?",
+                "올이 나가요",
+                "저 이제 나가요",
+                "못생겼어요 이 색은",
+                "70 나가",
+                "ㅁㅊ 50%",
+                "ㅁㅊ 예쁘다",
+                "ㅋㅋㅋㅋ",
+                "!!"
+            })
+    void allowsWithOtherWords(String text) {
         assertThat(filter.matches(text)).isFalse();
     }
 
@@ -135,7 +219,9 @@ class ProfanityFilterTest {
                 "개 | 새 | 끼",
                 "100 | 개새 | 끼",
                 "미친 | 놈인가 봐요",
-                "병 | sin이네"
+                "병 | sin이네",
+                "개 | 새 | 년",
+                "붕 | 신"
             })
     void blocksAcrossLines(String lines) {
         assertThat(matchesLines(lines)).isTrue();
@@ -167,8 +253,17 @@ class ProfanityFilterTest {
                 "또 | 라이브 하나요?",
                 "또 | 라이언 인형 있어요?",
                 "화병 | 신발장",
+                "이거 몇 개 | 새 | 년도 상품",
+                "개 | 새 나왔어요?",
+                "붕어 | 신나요",
                 "지 인@ | 생마냥",
-                "장 | 애인이네 | ㅋㅋ"
+                "장 | 애인이네 | ㅋㅋ",
+                "꺼 | 져요 화면이",
+                "ㄱㅅ | 기본 구성이 뭐예요?",
+                "ㄱㅅ | 끼고 자도 돼요?",
+                "ㄱㅅ!! | 기모 있어요?",
+                "ㄱㅅ | SUS304 맞아요?",
+                "ㄱㅅ | 년식이 어떻게 돼요?"
             })
     void allowsAcrossLines(String lines) {
         assertThat(matchesLines(lines)).isFalse();

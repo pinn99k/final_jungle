@@ -32,8 +32,9 @@ class ProfanityFilter {
     // "시발ㅋㅋ", "ㅋㅋ시발"의 웃음을 떼어 낸다.
     private static final Pattern LAUGHTER = Pattern.compile("[ㅋㅎㅠㅜㅡ]{2,}");
     private static final Pattern SPACES = Pattern.compile("\\s+");
-    // 다음 줄과 잇지 않는 줄. 숫자나, PersonalInfo가 번호를 가린 *가 있거나, 욕을 나눠 썼다기에는 길다.
-    private static final Pattern NOT_JOINED = Pattern.compile("[\\d*]|.{21}");
+    private static final Pattern NOT_WORDS = Pattern.compile("[^\\p{L}\\p{N}]|[ㅋㅎㅠㅜㅡ]");
+    // 다음 줄과 잇지 않는 줄. 숫자나, PersonalInfo가 번호를 가린 *가 있거나, 욕을 나눠 썼다기에는 길거나, "감사"를 줄인 "ㄱㅅ"이다.
+    private static final Pattern NOT_JOINED = Pattern.compile("[\\d*]|.{21}|^ㄱㅅ\\P{L}*$");
     private static final Pattern NUMBER_FIRST = Pattern.compile("\\P{L}*\\d");
     private static final Pattern ONLY_LEADS = Pattern.compile("[ㄱ-ㅎ]+");
     private static final Pattern NOT_LETTERS = Pattern.compile("[^\\p{L}]+");
@@ -61,6 +62,8 @@ class ProfanityFilter {
     private final List<String> starts;
     private final List<String> anywhere;
     private final List<String> allowed;
+    private final Pattern whole;
+    private final Pattern alone;
     private final List<Pattern> respelled;
     // "ㅅㅂ"처럼 첫소리만 적은 말
     private final List<String> onlyLeads;
@@ -70,6 +73,13 @@ class ProfanityFilter {
         starts = lists.get("starts");
         anywhere = lists.get("anywhere");
         allowed = lists.get("allowed");
+        // 앞뒤에 붙은 웃음과 기호는 떼고 본다. "ㅎㅎㅗ"는 ㅎ을 치다 빗나간 것일 수 있어 앞의 ㅎ은 떼지 않는다.
+        // "ㅗㅜ"(오우)와 "^ㅗ^"(웃는 얼굴)가 걸리지 않게, 뒤에서는 ㅜ 하나와 ^를 떼지 않는다.
+        whole =
+                Pattern.compile(
+                        " [ㅋㅡ^_.~!-]*(?:%s)(?:[ㅋㅎ]|[ㅠㅜㅡ]{2,}+|[^\\p{L} ^])* "
+                                .formatted(String.join("|", lists.get("whole"))));
+        alone = Pattern.compile("(?:%s)+".formatted(String.join("|", lists.get("alone"))));
         respelled =
                 lists.getOrDefault("respelled", List.of()).stream()
                         .map(word -> respell(word, lists.get("starts").contains(word)))
@@ -82,6 +92,8 @@ class ProfanityFilter {
 
     boolean matches(String text) {
         return hasProfaneWord(text)
+                || hasWhole(text)
+                || isAlone(text)
                 || chunks(text).stream()
                         .filter(chunk -> !Character.isDigit(chunk.charAt(0)))
                         .anyMatch(chunk -> isSplit(List.of(NOT_LETTERS.split(chunk))));
@@ -122,6 +134,17 @@ class ProfanityFilter {
             spelledOut.setLength(0);
         }
         return isProfaneSpelledOut(spelledOut);
+    }
+
+    /** "개새"처럼 멀쩡한 말("개새우")의 앞부분이기도 한 욕은 말 하나가 통째로 같을 때만 막는다. "미친 놈"처럼 띄어 쓴 말도 본다. */
+    private boolean hasWhole(String text) {
+        String spaced = " " + String.join(" ", SPACES.split(clean(text).strip())) + " ";
+        return whole.matcher(spaced).find();
+    }
+
+    /** "꺼져"처럼 욕은 아니어도 쏘아붙이는 말은 글 전체가 그 말뿐일 때만 막는다. "화면이 꺼져요"나 "70 나가"는 올린다. */
+    private boolean isAlone(String text) {
+        return alone.matcher(NOT_WORDS.matcher(clean(text)).replaceAll("")).matches();
     }
 
     private boolean isProfane(String word) {
@@ -211,14 +234,16 @@ class ProfanityFilter {
         return words;
     }
 
+    private static String clean(String text) {
+        return INVISIBLE
+                .matcher(Normalizer.normalize(text, Normalizer.Form.NFC))
+                .replaceAll("")
+                .toLowerCase(Locale.ROOT);
+    }
+
     /** 띄어쓰기로 나눈다. */
     private static List<String> chunks(String text) {
-        String cleaned =
-                INVISIBLE
-                        .matcher(Normalizer.normalize(text, Normalizer.Form.NFC))
-                        .replaceAll("")
-                        .toLowerCase(Locale.ROOT);
-        String spaced = LAUGHTER.matcher(cleaned).replaceAll(" ").strip();
+        String spaced = LAUGHTER.matcher(clean(text)).replaceAll(" ").strip();
         return spaced.isEmpty() ? List.of() : List.of(SPACES.split(spaced));
     }
 

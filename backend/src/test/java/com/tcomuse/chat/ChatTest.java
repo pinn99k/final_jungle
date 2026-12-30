@@ -300,23 +300,23 @@ class ChatTest {
         var others = other.listen("/user/queue/notices");
         UUID first = UUID.randomUUID();
 
-        writer.send(chat(broadcast), message(first, "끼들"));
+        writer.send(chat(broadcast), message(first, "놈들"));
         assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
-        writer.send(chat(broadcast), message(UUID.randomUUID(), "개새"));
+        writer.send(chat(broadcast), message(UUID.randomUUID(), "미친"));
         assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
 
         // 답을 놓쳐 다시 보낸 글을 뒤에 쓴 글과 이으면, 이미 올라간 글을 거절했다고 알리게 된다.
-        writer.send(chat(broadcast), message(first, "끼들"));
+        writer.send(chat(broadcast), message(first, "놈들"));
         assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
 
-        writer.send(chat(broadcast), message(UUID.randomUUID(), "끼야 ㅋㅋ"));
+        writer.send(chat(broadcast), message(UUID.randomUUID(), "놈아 ㅋㅋ"));
         assertThat(code(LiveSocket.next(notices))).isEqualTo("PROFANITY");
 
-        other.send(chat(broadcast), message(UUID.randomUUID(), "끼야 ㅋㅋ"));
+        other.send(chat(broadcast), message(UUID.randomUUID(), "놈아 ㅋㅋ"));
         assertThat(LiveSocket.next(others).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
-        writer.send(chat(live()), message(UUID.randomUUID(), "끼네"));
+        writer.send(chat(live()), message(UUID.randomUUID(), "놈이네"));
         assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
-        assertThat(bodies(broadcast)).containsExactly("끼들", "개새", "끼야 ㅋㅋ");
+        assertThat(bodies(broadcast)).containsExactly("놈들", "미친", "놈아 ㅋㅋ");
     }
 
     @Test
@@ -324,7 +324,7 @@ class ChatTest {
     void joinsLinesInOrder() throws Exception {
         LiveSocket writer = buyer.connect();
         var notices = writer.listen("/user/queue/notices");
-        for (String line : List.of("끼들", "개새", "네")) {
+        for (String line : List.of("놈들", "미친", "네")) {
             writer.send(chat(broadcast), message(UUID.randomUUID(), line));
             assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
         }
@@ -335,15 +335,15 @@ class ChatTest {
     void forgetsOldLines() throws Exception {
         LiveSocket writer = buyer.connect();
         var notices = writer.listen("/user/queue/notices");
-        writer.send(chat(broadcast), message(UUID.randomUUID(), "개새"));
+        writer.send(chat(broadcast), message(UUID.randomUUID(), "미친"));
         assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
 
         makeOlder(broadcast, 8);
-        writer.send(chat(broadcast), message(UUID.randomUUID(), "끼들"));
+        writer.send(chat(broadcast), message(UUID.randomUUID(), "놈들"));
         assertThat(code(LiveSocket.next(notices))).isEqualTo("PROFANITY");
 
         makeOlder(broadcast, 2);
-        writer.send(chat(broadcast), message(UUID.randomUUID(), "끼들"));
+        writer.send(chat(broadcast), message(UUID.randomUUID(), "놈들"));
         assertThat(LiveSocket.next(notices).path("type").asText()).isEqualTo("CHAT_ACCEPTED");
     }
 
