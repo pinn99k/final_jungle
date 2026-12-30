@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { timelineSettingsQuery } from "../api/queries";
 import { setTimeline } from "../api/timeline";
+import { ChaptersIcon } from "../broadcast/BroadcastIcons";
 import { NextIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 
@@ -57,13 +58,16 @@ export function TimelineControls({ id }: { id: number }) {
   return (
     <details className="group/timeline border-y border-gray-200 px-4 text-body-14 lg:px-0">
       <summary
-        className={`flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 font-bold [&::-webkit-details-marker]:hidden ${FOCUS}`}
+        className={`flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 font-bold hover:text-brand-600 [&::-webkit-details-marker]:hidden ${FOCUS} focus-visible:-outline-offset-2`}
       >
         <span
           aria-live="polite"
           className="flex flex-1 items-center justify-between gap-2"
         >
-          AI 타임라인
+          <span className="flex items-center gap-2 text-body-15 font-extrabold">
+            <ChaptersIcon />
+            AI 타임라인
+          </span>
           <span
             className={`inline-flex items-center gap-1.5 text-caption-13 ${reason || error ? "text-warning" : enabled ? "text-brand-600" : "text-gray-500"}`}
           >
@@ -82,20 +86,20 @@ export function TimelineControls({ id }: { id: number }) {
         </p>
       )}
       {!unavailable && (
-        <p className="break-keep text-gray-500">
-          켜면 개인정보를 가린 자막과 상품명을 Ollama에 보내고 자막과 목차를
-          최대 7일 보관해요. 비용 한도나 오류로 중단되면 상품을 직접 바꿔
-          주세요.
+        <p className="mb-1 break-keep text-gray-500">
+          목차를 켜면 개인정보를 가린 자막과 상품명을 Ollama에 보내요. 자막과
+          목차는 최대 7일 보관해요. 비용 한도에 도달하거나 오류가 나면 상품을
+          직접 바꿔 주세요.
         </p>
       )}
       <fieldset
         disabled={busy || !isFetchedAfterMount || !data || unavailable}
-        className="pb-3"
+        className="pb-2 disabled:text-gray-500"
       >
-        <label className="flex min-h-12 cursor-pointer items-center gap-2 font-bold">
+        <label className="flex min-h-12 cursor-pointer flex-row-reverse items-center justify-between gap-3 font-bold">
           <input
             type="checkbox"
-            className="size-5 shrink-0 accent-brand-600"
+            className="size-5 shrink-0 cursor-pointer accent-brand-600 disabled:cursor-not-allowed"
             checked={enabled}
             onChange={(e) => change(e.target.checked, false)}
           />
@@ -103,14 +107,14 @@ export function TimelineControls({ id }: { id: number }) {
         </label>
         {enabled && (
           <>
-            <p className="border-t border-gray-100 pt-2 break-keep text-warning">
+            <p className="rounded-lg bg-warning-soft px-3 py-2 break-keep text-warning">
               자동 전환은 시청자의 구매 대상도 바꿔요. 잘못 바뀌면 아래에서
               상품을 직접 선택해 주세요.
             </p>
-            <label className="flex min-h-12 cursor-pointer items-center gap-2 font-bold">
+            <label className="flex min-h-12 cursor-pointer flex-row-reverse items-center justify-between gap-3 font-bold">
               <input
                 type="checkbox"
-                className="size-5 shrink-0 accent-brand-600"
+                className="size-5 shrink-0 cursor-pointer accent-brand-600 disabled:cursor-not-allowed"
                 checked={automatic}
                 onChange={(e) => change(true, e.target.checked)}
               />

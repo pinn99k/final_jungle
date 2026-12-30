@@ -41,7 +41,7 @@ export function LiveTimeline({
   const hasTopics = data.marks.some((mark) => mark.topic !== "상품 소개");
   return (
     <section aria-label="상품별 타임라인">
-      <div className="flex min-h-12 items-center justify-between gap-2 border-b border-gray-200 pl-4 pr-2 text-body-14 font-semibold">
+      <div className="flex min-h-11 items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 pl-4 pr-2 text-caption-13 font-medium">
         <p className="min-w-0 break-keep text-gray-500">
           {error ? (
             "최근 장면을 불러오지 못했어요."
@@ -50,7 +50,7 @@ export function LiveTimeline({
               <b className="mr-2 text-gray-900 tabular-nums">
                 {hasTopics ? "AI 목차" : "상품 목차"} · {groups.size}개 상품
               </b>
-              시각을 눌러 재생하세요.
+              시간을 눌러 재생하세요.
             </>
           ) : (
             "첫 상품을 소개하면 장면이 표시돼요."
@@ -62,7 +62,7 @@ export function LiveTimeline({
           aria-busy={isFetching}
           disabled={isFetching}
           onClick={() => refetch()}
-          className={`grid size-11 shrink-0 place-items-center rounded-lg text-gray-500 hover:bg-gray-50 ${FOCUS}`}
+          className={`grid size-11 shrink-0 place-items-center rounded-lg text-gray-500 hover:bg-gray-100 focus-visible:-outline-offset-2 ${FOCUS}`}
         >
           <RefreshIcon
             className={`size-4 ${isFetching ? "motion-safe:animate-spin" : ""}`}
@@ -78,7 +78,7 @@ export function LiveTimeline({
             const current = live && currentId === product.id;
             return (
               <li key={product.id} className="pb-2">
-                <div className="sticky top-0 z-10 flex min-h-16 min-w-0 items-center gap-2 bg-white px-4 py-2">
+                <div className="sticky top-0 z-10 flex min-h-16 min-w-0 items-center gap-2 bg-white px-4 pt-3 pb-2">
                   <button
                     type="button"
                     aria-haspopup="dialog"
@@ -96,13 +96,14 @@ export function LiveTimeline({
                         {productName(product.name, seller)}
                       </span>
                       {current && (
-                        <span className="text-caption-13 font-bold text-brand-600">
+                        <span className="mr-2 inline-flex items-center gap-1.5 text-caption-12 font-extrabold text-signal">
+                          <span className="size-1.5 rounded-full bg-current" />{" "}
                           지금 소개 중
                         </span>
                       )}
                       {watching && (
-                        <span className="block text-caption-13 font-bold text-brand-600 tabular-nums">
-                          지난 장면 · {elapsed(scene.offsetMs)}부터
+                        <span className="inline-block text-caption-12 font-bold text-gray-500 tabular-nums">
+                          {elapsed(scene.offsetMs)} 재생 중
                         </span>
                       )}
                     </span>
@@ -111,20 +112,20 @@ export function LiveTimeline({
                   </button>
                 </div>
                 {topics ? (
-                  <ul className="mx-4 divide-y divide-gray-100 border-t border-gray-100">
+                  <ul className="mx-3">
                     {[...topics].map(([topic, times]) => {
                       const active = watching && times.includes(scene.offsetMs);
                       return (
                         <li
-                          className="grid grid-cols-[min(30%,5.75rem)_minmax(0,1fr)] gap-2 py-1"
+                          className={`chapter-row relative flex items-start rounded-xl pl-10 ${active ? "bg-brand-50 text-brand-600" : "has-[button:enabled:hover]:bg-gray-50"}`}
                           key={topic}
                         >
-                          <span
-                            className={`flex min-h-11 items-center text-body-14 break-keep wrap-anywhere ${active ? "font-extrabold text-brand-600" : "font-semibold"}`}
-                          >
-                            {topic}
-                          </span>
-                          <div className="flex flex-wrap items-start gap-1.5">
+                          {times.length > 1 && (
+                            <span className="flex min-h-11 max-w-[42%] items-center text-body-14 font-semibold break-keep wrap-anywhere">
+                              {topic}
+                            </span>
+                          )}
+                          <div className="flex min-w-0 flex-1 flex-wrap justify-end gap-x-1">
                             {times.map((at) => (
                               <SceneButton
                                 key={at}
@@ -133,6 +134,7 @@ export function LiveTimeline({
                                 watching={watching && scene.offsetMs === at}
                                 label={elapsed(at)}
                                 topic={topic}
+                                showTopic={times.length === 1}
                                 onOpen={(id) => onOpen(id, at)}
                               />
                             ))}

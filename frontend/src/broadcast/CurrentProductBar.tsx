@@ -91,29 +91,28 @@ export function CurrentProductBar({
         onClick={onOpen}
         className="group flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pl-3 text-left @min-[400px]/stage:gap-3 @min-[400px]/stage:pl-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gray-900"
       >
-        <span className="work-thumbnail size-14 shrink-0 @min-[360px]/stage:size-15">
+        <span className="work-thumbnail size-13 shrink-0 @min-[400px]/stage:size-15">
           <BroadcastThumbnail image={product.imageUrl} className="size-full" />
         </span>
-        <span className="@container min-w-0 flex-1">
-          <span className="flex items-center gap-1.5 text-caption-12 font-extrabold text-brand-600">
-            <span className="size-1.5 rounded-full bg-brand-600" />
+        <span className="@container grid min-w-0 flex-1 @min-[620px]/stage:grid-cols-[minmax(0,1fr)_auto] @min-[620px]/stage:items-center @min-[620px]/stage:gap-x-4 @min-[620px]/stage:gap-y-1">
+          <span className="flex items-center gap-1.5 text-caption-12 font-extrabold text-brand-600 @min-[620px]/stage:text-caption-13">
+            <span className="size-1.5 rounded-full bg-current" />
             {label}
           </span>
-          <span className="block truncate text-body-14 font-bold md:text-title-16 group-hover:underline underline-offset-4">
+          <span className="col-start-1 truncate text-body-14 font-bold group-hover:underline underline-offset-4 @min-[540px]/stage:text-title-16 @min-[800px]/stage:text-heading-20">
             {productName(product.name, seller)}
           </span>
-          <span className="flex items-center gap-2">
-            <b className="shrink-0 whitespace-nowrap text-title-16 font-extrabold tabular-nums md:text-heading-20 @max-[360px]/stage:text-body-14">
+          <span className="flex items-center gap-2 @min-[620px]/stage:col-start-2 @min-[620px]/stage:row-span-2 @min-[620px]/stage:row-start-1 @min-[620px]/stage:flex-col @min-[620px]/stage:items-end @min-[620px]/stage:gap-0.5">
+            <b className="shrink-0 whitespace-nowrap text-title-16 font-extrabold tabular-nums @min-[540px]/stage:text-heading-20 @max-[360px]/stage:text-body-14">
               {won(product.price)}
             </b>
-            <span className="hidden @min-[11rem]:inline">
+            <span className="hidden min-w-0 truncate leading-none @min-[10rem]:inline">
               {!ended && <StockLeft product={product} />}
             </span>
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-1 text-body-14 font-bold text-gray-500 group-hover:text-brand-600">
-          <span className={ended ? "" : "hidden lg:inline"}>상품 정보</span>
-          <NextIcon className="size-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
+          <NextIcon className="size-4 @min-[620px]/stage:mr-1 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
         </span>
       </button>
       {!ended && (

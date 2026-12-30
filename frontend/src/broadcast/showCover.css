@@ -74,15 +74,16 @@
 @media (width >= 64rem) {
   .broadcast-viewer {
     --rail: clamp(21rem, 30vw, 25.5rem);
-    --viewer-height: max(9rem, 100dvh - 17.5rem);
-    padding: 1.25rem;
-    gap: clamp(1rem, 2vw, 2rem);
+    --viewer-height: max(9rem, 100dvh - 17rem);
+    padding: 1rem 1.25rem;
+    gap: 1.25rem;
   }
   .broadcast-viewer .viewer-panel {
-    border: 0;
+    border: 1px solid var(--color-gray-200);
+    border-radius: 1rem;
   }
   .viewer-stage .big-screen {
-    border-radius: 1.25rem;
+    border-radius: 1rem;
   }
   .big-screen:has(.show-cover) {
     background: white;
@@ -94,36 +95,11 @@
   .viewer-info {
     padding-inline: 0;
   }
-  .viewer-panel .viewer-log,
-  .viewer-panel .viewer-input {
-    padding-inline: 0.125rem;
-  }
-  .viewer-panel .viewer-input {
-    padding-bottom: 0;
-  }
-  .viewer-panel .viewer-notice {
-    border: 0;
-    border-radius: 0.85rem;
-    padding-block: 0.75rem;
-    margin-block: 0.875rem 0.5rem;
-  }
-  .viewer-panel .viewer-notice p {
-    max-height: calc(12dvh - 1.5rem);
-  }
-  .viewer-panel .viewer-ai {
-    padding-inline: 0.25rem;
-  }
-  .viewer-panel .viewer-goods li {
-    padding-inline: 0.25rem;
-  }
   .viewer-panel .viewer-goods summary:focus-visible {
     outline-offset: -2px;
   }
   .viewer-goods li details {
     margin-top: 0.25rem;
-  }
-  .viewer-panel .viewer-goods li > div {
-    padding-right: 0.25rem;
   }
   .viewer-goods li .work-thumbnail {
     border-radius: 0.925rem;
@@ -136,9 +112,6 @@
   }
   .viewer-panel .viewer-log li > span:last-child {
     line-height: 1.5rem;
-  }
-  .broadcast-tabs [role="tab"] {
-    font-size: 1.075rem;
   }
   .viewer-stage .now-selling .salgu-button {
     font-size: 1rem;
@@ -172,13 +145,6 @@
   }
   .viewer-panel .viewer-input a {
     font-weight: 690;
-  }
-  .viewer-panel .viewer-input .salgu-button,
-  .viewer-panel .viewer-input input {
-    height: 2.875rem;
-  }
-  .viewer-panel .viewer-input {
-    align-items: flex-start;
   }
 }
 /* 작은 영상에서 '지난 장면' 표시와 '지금 방송으로'가 재생 안내를 가리지 않게 한다. */
@@ -321,13 +287,54 @@
     font-size: 0.7rem;
   }
 }
+.viewer-live > span {
+  color: white;
+  background: color-mix(in srgb, var(--color-video) 78%, transparent);
+}
 .viewer-panel {
   scrollbar-width: thin;
 }
-.chat-compose .salgu-button {
-  padding: 0 !important;
-  min-width: 2.75rem;
-  aspect-ratio: 1;
+@container rail (width < 21rem) {
+  .broadcast-tabs [role="tab"] {
+    font-size: var(--text-body-14);
+    gap: 0.25rem;
+  }
+  .broadcast-tabs svg {
+    display: none;
+  }
+}
+.viewer-panel .viewer-ai {
+  background: var(--color-gray-50);
+}
+.viewer-panel [role="tabpanel"]:has(.chapter-row) {
+  scroll-padding-top: 5.5rem;
+}
+/* 같은 주제의 시간이 여러 줄이 되어도 첫 줄과 상품 사진의 중심선에 맞춘다. */
+.chapter-row::before,
+.chapter-row::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  left: 1.625rem;
+  translate: -50% 0;
+  background: var(--color-gray-200);
+}
+.chapter-row::before {
+  inset-block: 0;
+  width: 2px;
+}
+.chapter-row:last-child::before {
+  height: 1.375rem;
+}
+.chapter-row::after {
+  top: 1.125rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--color-gray-400);
+}
+.chapter-row:has([aria-current="time"])::after {
+  background: var(--color-brand-600);
 }
 .viewer-info .salgu-button[aria-pressed="true"] {
   background: #fff3f5;
@@ -355,9 +362,12 @@
   position: absolute;
   top: 1rem;
   right: 1rem;
-  border-radius: 1.5rem;
+  border-radius: 0.75rem;
   background: color-mix(in srgb, var(--color-video) 78%, transparent);
   z-index: 3;
+}
+.viewer-stage .screen-chat-controls > button {
+  border-radius: 0.75rem;
 }
 .viewer-stage .screen-chat-settings {
   max-height: calc(100cqh - 5rem);
@@ -380,16 +390,13 @@
   height: min(50cqh, 19rem);
   margin: 1.25rem;
 }
-.broadcast-viewer[data-chat-side]
-  .viewer-stage
-  video[data-state="playing"]
-  ~ button {
+.broadcast-viewer[data-chat-side] .viewer-stage .viewer-audio {
   top: 0.75rem;
   bottom: auto;
   left: 10rem;
 }
 .viewer-stage:has(.viewer-chat-layer) .viewer-reconnecting {
-  right: 12rem;
+  right: 11rem;
 }
 .viewer-chat-layer .screen-chat:has(.viewer-tip) {
   height: min(58cqh, 23rem);

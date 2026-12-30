@@ -2,11 +2,13 @@ import { useState } from "react";
 import type { ApiError } from "../api/client";
 import { PlayIcon } from "../ui/icons";
 import { Button } from "../ui/parts";
+import { OnAirBars } from "./OnAirBars";
 
 type Props = {
   product: { id: number; name: string };
   label?: string;
   topic?: string;
+  showTopic?: boolean;
   introduced: boolean;
   /** 지금 이 상품의 장면을 보고 있는가. */
   watching: boolean;
@@ -21,6 +23,7 @@ export function SceneButton({
   onOpen,
   label,
   topic,
+  showTopic,
 }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -40,12 +43,12 @@ export function SceneButton({
       .finally(() => setBusy(false));
   };
   return (
-    <div className={label ? "max-w-full" : "mt-2"}>
+    <div className={label ? (showTopic ? "w-full" : "max-w-full") : "mt-2"}>
       <Button
         tone="plain"
         className={
           label
-            ? `min-w-20 gap-1.5 rounded-lg! px-2! text-body-14! tabular-nums ${watching ? "disabled:bg-brand-50! disabled:text-brand-600!" : "border-gray-200! hover:bg-brand-50! hover:text-brand-600!"}`
+            ? `group/time rounded-xl! border-0! bg-transparent! px-1! text-body-14! tabular-nums ${showTopic ? "w-full justify-between! gap-2 pl-0!" : ""} ${watching ? "disabled:text-brand-600!" : ""}`
             : "gap-2 px-3! tabular-nums"
         }
         aria-busy={busy}
@@ -60,15 +63,36 @@ export function SceneButton({
         disabled={busy || watching}
         onClick={open}
       >
-        {!busy && !watching && <PlayIcon className="size-4" />}
-        {watching && label && (
-          <span className="size-2 rounded-full bg-brand-600" />
+        {label ? (
+          <>
+            {showTopic && (
+              <span className="min-w-0 text-left font-semibold wrap-anywhere group-hover/time:text-brand-600">
+                {topic}
+              </span>
+            )}
+            <span
+              className={`inline-flex min-h-8 min-w-18 shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-lg px-2 motion-safe:transition-colors ${watching ? "bg-brand-600 text-white" : "bg-gray-100 group-hover/time:bg-brand-100 group-hover/time:text-gray-900"}`}
+            >
+              {busy ? (
+                "여는 중"
+              ) : (
+                <>
+                  {watching ? <OnAirBars /> : <PlayIcon className="size-4" />}
+                  {label}
+                </>
+              )}
+            </span>
+          </>
+        ) : (
+          <>
+            {!busy && !watching && <PlayIcon className="size-4" />}
+            {busy
+              ? "장면을 여는 중"
+              : watching
+                ? "설명 장면 보는 중"
+                : "설명 장면 보기"}
+          </>
         )}
-        {busy
-          ? label
-            ? "여는 중"
-            : "장면을 여는 중"
-          : (label ?? (watching ? "설명 장면 보는 중" : "설명 장면 보기"))}
       </Button>
       {error && (
         <p role="alert" className="mt-1 text-body-14 text-gray-500">

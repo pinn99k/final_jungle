@@ -105,7 +105,7 @@ export function CameraControls({ camera, devices, disabled, send }: Props) {
       role="group"
       aria-label="카메라 설정"
       aria-busy={!!changing || !!applying}
-      className={`@container flex min-w-0 flex-1 items-center gap-2 rounded-2xl py-1.5 pr-1.5 text-body-14 ${hasControls ? "bg-gray-100 pl-3" : "text-gray-500"}`}
+      className={`@container flex min-w-0 flex-1 items-center gap-2 rounded-xl py-1.5 pr-1.5 text-body-14 ${hasControls ? "bg-gray-100 pl-3" : "bg-gray-50 pl-3 text-gray-500"}`}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <div className="shrink-0">
@@ -157,7 +157,7 @@ export function CameraControls({ camera, devices, disabled, send }: Props) {
               ? torch === undefined
                 ? "줌·조명 미지원"
                 : "줌 미지원"
-              : "이 기기에서는 전환·줌·조명을 쓸 수 없어요."}
+              : "전환·줌·조명 미지원"}
           </span>
         )}
       </div>
@@ -172,7 +172,7 @@ export function CameraControls({ camera, devices, disabled, send }: Props) {
           onClick={() => {
             if (!applying) void adjust({ torch: !torch });
           }}
-          className="size-11 shrink-0 gap-1 px-0! aria-pressed:border-brand-600 aria-pressed:bg-brand-50 aria-pressed:text-brand-600 @min-[23rem]:w-21"
+          className="size-11 shrink-0 gap-1 rounded-lg! px-0! aria-pressed:border-brand-600 aria-pressed:bg-brand-50 aria-pressed:text-brand-600 @min-[23rem]:w-21"
         >
           {torch ? (
             <LightOnIcon className="size-5" />
@@ -190,7 +190,7 @@ export function CameraControls({ camera, devices, disabled, send }: Props) {
           aria-label={changing === "camera" ? "카메라 전환 중" : switchAction}
           disabled={locked || !!applying}
           onClick={() => camera.flip(target, send)}
-          className="h-11 w-24 shrink-0 gap-1 px-0!"
+          className="h-11 w-24 shrink-0 gap-1 rounded-lg! px-0!"
         >
           <CameraRotateIcon
             className={`size-5 ${changing === "camera" ? "motion-safe:animate-spin" : ""}`}

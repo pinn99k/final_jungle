@@ -24,11 +24,11 @@ type Props = {
  * 진행 화면의 자리. 좁은 화면은 위에서부터 제목, 카메라(채팅이 위에 뜬다), 채팅 쓰는 칸, 조작 칸, 상품이고, 넓은
  * 화면은 채팅이 오른쪽 한 칸을 다 쓴다. 자판이 올라오면 상단 메뉴와 제목, 채팅 입력칸에 13rem을 남긴다.
  * 눕힌 휴대폰에서는 카메라 설정과 다음 상품까지 16.5rem을 남긴다. 채팅이 상품과 함께 올라가지 않도록
- * 전체 최소 높이에도 설정 한 줄(3.5rem)을 더한다. 노트북에서는 첫 상품까지 보이게 영상 밖에 31rem을 남긴다.
+ * 전체 최소 높이에도 설정 한 줄(3.5rem)을 더한다. 노트북에서는 다음 상품과 설정을 함께 볼 수 있게 영상 밖에 26rem을 남긴다.
  */
 export const STAGE_GRID =
-  "studio-stage grid h-full grid-cols-1 grid-rows-[auto_auto_minmax(4.5rem,auto)_auto_minmax(8rem,1fr)] [--camera:min(56.25vw,max(7rem,100dvh-13rem))] " +
-  "wide:min-h-118 wide:lg:pointer-fine:min-h-104 wide:grid-cols-[minmax(0,1fr)_min(45vw,360px)] wide:grid-rows-[auto_auto_auto_minmax(6rem,1fr)] wide:[--camera:max(clamp(5rem,100dvh-16.5rem,9rem),min(48dvh,100dvh-31rem))]";
+  "studio-stage grid h-full grid-cols-1 grid-rows-[auto_auto_minmax(4rem,auto)_auto_minmax(8rem,1fr)] [--camera:min(56.25vw,max(7rem,100dvh-13rem))] " +
+  "wide:min-h-118 wide:lg:pointer-fine:min-h-104 wide:grid-cols-[minmax(0,1fr)_min(45vw,360px)] wide:grid-rows-[auto_auto_auto_minmax(6rem,1fr)] wide:[--camera:max(clamp(5rem,100dvh-16.5rem,9rem),min(52dvh,100dvh-26rem))]";
 
 /**
  * 진행 화면의 틀. 방송 전, 방송 중, 끝난 뒤에 안의 내용만 바뀌고 자리와 높이는 그대로다. 쇼호스트는 떨어져 서서 보고

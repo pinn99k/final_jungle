@@ -11,8 +11,10 @@ import { NextIcon, SendIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
 import mascot from "./presenter.webp";
 import { AiManager } from "./AiManager";
+import { ChatIcon } from "./BroadcastIcons";
 import { useChatScroll } from "./useChatScroll";
 import { type Draft, type Warning, useChat } from "./useChat";
+import "./chatArea.css";
 
 type Props = {
   broadcast: Broadcast;
@@ -32,16 +34,15 @@ type Props = {
 
 /** 눕힌 휴대폰에서는 화면이 넘친다. 상품까지 내려도 채팅과 쓰는 칸은 그대로 보이게 붙여 둔다. 상단 바의 높이를 뺀다. */
 const BESIDE_CAMERA =
-  "wide:col-start-2 wide:sticky wide:top-0 wide:row-span-full wide:h-[min(100%,100dvh-69px)] wide:flex wide:min-h-0 wide:flex-col wide:border-l wide:border-gray-200";
+  "wide:col-start-2 wide:sticky wide:row-span-full wide:flex wide:min-h-0 wide:flex-col";
 
 /** 뒤에 어떤 영상이 와도 읽히게, 밝은 글자에 검은 테두리를 두르고 아래로 갈수록 어두운 막을 깐다. */
 const OVER_CAMERA =
-  "narrow:z-10 narrow:col-start-1 narrow:row-start-2 narrow:h-[calc(var(--camera)*0.6)] narrow:self-end narrow:on-camera:bg-linear-to-t narrow:on-camera:from-black/60 narrow:on-camera:to-transparent narrow:mask-t-from-[calc(100%-1.5rem)] narrow:pt-6 narrow:pb-2 narrow:font-semibold narrow:on-camera:text-white narrow:on-camera:text-shadow-outline";
+  "narrow:on-camera:bg-linear-to-t narrow:on-camera:from-black/60 narrow:on-camera:to-transparent narrow:mask-t-from-[calc(100%-1.5rem)] narrow:pt-6 narrow:pb-2 narrow:font-semibold narrow:on-camera:text-white narrow:on-camera:text-shadow-outline";
 
 const TIP = "border-t border-gray-200 bg-white px-4 py-2 text-body-14";
-/** 진행 화면에서는 쓰는 칸 위에 겹친다. 카메라가 밀리지 않는다. */
-const ABOVE_INPUT = `absolute inset-x-0 bottom-full z-10 ${TIP}`;
-/** 시청 화면에서는 채팅 목록이 그만큼 줄어, 보던 마지막 글이 안내에 가려지지 않는다. */
+/** 입력 안내가 나오면 대화 목록만 줄여 마지막 글과 진행 버튼이 가려지지 않게 한다. */
+const HOST_TIP = `stage-tip shrink-0 overflow-y-auto ${TIP}`;
 const BELOW_CHAT = `viewer-tip shrink-0 ${TIP}`;
 
 const MAX_LENGTH = 200;
@@ -89,14 +90,19 @@ export const ChatArea: FC<Props> = ({
         overlay
           ? "screen-chat"
           : overCamera
-            ? `stage-chat contents ${BESIDE_CAMERA}`
+            ? `stage-chat ${broadcast.status === "LIVE" ? "stage-chat-live" : "narrow:contents"} ${BESIDE_CAMERA}`
             : "flex h-full flex-col"
       }
     >
       {/* 진행하는 휴대폰에서는 채팅이 카메라 위에 떠 있어 붙일 자리가 없다. 공지 쓰는 칸 아래에 적는다. */}
       {!overlay && (
         <div className={`shrink-0 ${overCamera ? "narrow:hidden" : ""}`}>
-          {overCamera && <h2 className="stage-chat-title">실시간 채팅</h2>}
+          {overCamera && (
+            <h2 className="stage-chat-title">
+              <ChatIcon />
+              실시간 채팅
+            </h2>
+          )}
           <NoticeBar
             notice={broadcast.status === "LIVE" ? notice : null}
             viewer={!overCamera}
@@ -161,12 +167,12 @@ export const ChatArea: FC<Props> = ({
               <li
                 key={id}
                 data-chat-id={id}
-                className="stage-chat-message break-words"
+                className="stage-chat-message flow-root wrap-anywhere"
               >
-                <span className="mr-2 text-caption-12 text-gray-500 tabular-nums narrow:hidden">
+                <span className="float-right ml-2 text-caption-12 leading-6 text-gray-500 tabular-nums narrow:hidden">
                   {elapsed(offsetMs)}
                 </span>
-                <b className="mr-1.5 text-brand-600 narrow:on-camera:text-brand-400">
+                <b className="mr-2 font-extrabold text-brand-600 narrow:on-camera:text-brand-400">
                   {nickname}
                 </b>
                 {body}
@@ -196,9 +202,7 @@ export const ChatArea: FC<Props> = ({
         </ul>
       </div>
       {lastRead !== undefined && latest !== undefined && latest > lastRead && (
-        <div
-          className={`relative flex shrink-0 justify-center ${overCamera ? "narrow:col-start-1 narrow:row-start-2 narrow:self-end narrow:z-10" : ""}`}
-        >
+        <div className="relative flex shrink-0 justify-center">
           <Button
             tone="plain"
             onClick={showLatest}
@@ -348,7 +352,7 @@ function ChatForm({
     onSubmit();
   };
 
-  const tip = viewer ? BELOW_CHAT : ABOVE_INPUT;
+  const tip = viewer ? BELOW_CHAT : HOST_TIP;
   const tips = (
     <>
       {rules && (
@@ -361,12 +365,11 @@ function ChatForm({
   );
   return (
     <>
-      {viewer && tips}
+      {tips}
       <form
         onSubmit={onForm}
         className={`chat-compose relative flex shrink-0 gap-2 border-t border-gray-200 px-3 ${spacing}`}
       >
-        {!viewer && tips}
         <input
           aria-label="채팅 쓰기"
           aria-describedby={rules ? rulesId : undefined}
@@ -389,7 +392,7 @@ function ChatForm({
         <Button
           type="submit"
           disabled={!ready}
-          className="gap-1.5 rounded-full! px-3.5!"
+          className="size-11 shrink-0 rounded-full! p-0!"
         >
           <SendIcon className="size-5" />
           <span className="sr-only">보내기</span>

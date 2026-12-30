@@ -26,6 +26,8 @@ import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
 import { OrderSheet } from "../order/OrderSheet";
 import { useOrder } from "../order/useOrder";
+import { ChatIcon, ChaptersIcon } from "../broadcast/BroadcastIcons";
+import { ProductsIcon } from "../ui/icons";
 import { Missing, Notice } from "../ui/parts";
 
 const SCREEN = "broadcast-viewer mx-auto grid h-full";
@@ -252,10 +254,18 @@ export function BroadcastPage({ id }: { id: number }) {
           onOpen={() => barProduct && inspect(barProduct.id)}
         />
         <div className="viewer-info flex min-h-14 flex-wrap items-center gap-x-2 px-3 min-[400px]:px-4 lg:min-h-16 lg:gap-x-3 lg:px-1">
+          {!cover && broadcast.companyNickname && (
+            <span
+              aria-hidden="true"
+              className="hidden size-12 shrink-0 place-items-center rounded-full bg-brand-50 text-heading-20 font-extrabold text-brand-600 lg:grid"
+            >
+              {Array.from(broadcast.companyNickname)[0]}
+            </span>
+          )}
           <div className="min-w-0 flex-1">
             {!cover && (
               <h1
-                className="truncate text-title-16 font-extrabold lg:text-heading-24"
+                className="truncate text-title-16 font-extrabold lg:text-heading-20 xl:text-heading-24"
                 title={broadcast.title}
               >
                 {broadcast.title}
@@ -302,6 +312,7 @@ export function BroadcastPage({ id }: { id: number }) {
             {
               name: "chat",
               label: "채팅",
+              icon: <ChatIcon />,
               children: (
                 <ChatArea
                   broadcast={broadcast}
@@ -316,6 +327,7 @@ export function BroadcastPage({ id }: { id: number }) {
             {
               name: "products",
               label: "상품",
+              icon: <ProductsIcon className="size-5" />,
               count: broadcast.products.length,
               children: (
                 <>
@@ -339,6 +351,7 @@ export function BroadcastPage({ id }: { id: number }) {
                   {
                     name: "timeline" as const,
                     label: "타임라인",
+                    icon: <ChaptersIcon />,
                     children: (
                       <LiveTimeline
                         broadcast={broadcast}

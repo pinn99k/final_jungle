@@ -72,14 +72,16 @@ export function VideoArea({
           />
           <p
             role="status"
-            className={`absolute top-2 left-2 truncate rounded-md bg-white/95 px-2 py-1 text-caption-12 text-gray-900 tabular-nums ${reconnecting ? "max-w-[calc(100%-10rem)]" : "max-w-[calc(100%-1rem)]"}`}
+            className={`absolute top-2 left-2 truncate rounded-md bg-white/95 px-2 text-caption-12 leading-6 text-gray-900 tabular-nums lg:top-4 lg:left-4 ${reconnecting ? "max-w-[calc(100%-10rem)]" : "max-w-[calc(100%-2rem)]"}`}
           >
-            <b>지난 장면 {elapsed(scene.offsetMs)}</b>{" "}
+            <b className="mr-2 font-extrabold">
+              지난 장면 {elapsed(scene.offsetMs)}
+            </b>
             {broadcast.products.find(({ id }) => id === scene.productId)?.name}
           </p>
           <Button
             tone="overlay"
-            className="absolute right-2 bottom-2 gap-2 px-3! lg:right-4 lg:bottom-4 lg:px-5!"
+            className="absolute right-2 bottom-2 gap-2 rounded-full! px-3! text-body-14! lg:right-4 lg:bottom-4 lg:px-4!"
             onClick={onBackToLive}
           >
             {broadcast.status === "LIVE" ? (
@@ -123,7 +125,7 @@ export function VideoArea({
         </div>
       )}
       {!scene && broadcast.playbackUrl && broadcast.status === "LIVE" && (
-        <div className="absolute top-2 left-2 lg:top-4 lg:left-4">
+        <div className="viewer-live absolute top-2 left-2 flex lg:top-4 lg:left-4">
           <LiveStamp startedAt={broadcast.startedAt} />
         </div>
       )}

@@ -66,6 +66,7 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
       marks: [
         { productId: 1, topic: "소재·성분", offsetMs: 128000 },
         { productId: 1, topic: "사이즈", offsetMs: 134000 },
+        { productId: 1, topic: "사이즈", offsetMs: 150000 },
       ],
     },
     "/api/broadcasts/373/timeline/settings": {
@@ -160,16 +161,23 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
   await page.goto(url + "broadcasts/373");
   const chat = page.getByLabel("채팅 쓰기");
   await chat.fill("성분도 알려주세요");
-  await page.getByRole("tab", { name: "타임라인" }).click();
+  await page.getByRole("tab", { name: "채팅" }).press("End");
+  await page.getByRole("tab", { name: "타임라인", selected: true }).waitFor();
   const panel = page.getByRole("tabpanel", { name: "타임라인" });
   await panel.getByText("아직 소개 전").waitFor();
   const open = panel.getByRole("button", { name: "비누 소재·성분 2:08 재생" });
-  await open.click();
+  for (const name of ["비누 사이즈 2:14 재생", "비누 사이즈 2:30 재생"]) {
+    const time = panel.getByRole("button", { name, exact: true });
+    const box = await time.boundingBox();
+    assert.ok(box && box.height >= 44 && box.width >= 44);
+  }
+  await open.getByText("소재·성분").click();
   await panel.getByText("잠시 뒤에 볼 수 있어요").waitFor();
   await page.locator('video[data-source="/live.m3u8"]').waitFor();
   ready = true;
   await open.click();
   await page.locator('video[data-source="/scene.m3u8"]').waitFor();
+  assert.equal(await open.getAttribute("aria-current"), "time");
   await page.getByRole("button", { name: /실시간 방송 상품 치약/ }).waitFor();
   await page.getByRole("tab", { name: "채팅" }).click();
   assert.equal(await chat.inputValue(), "성분도 알려주세요");
@@ -180,6 +188,29 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
   await page.goto(url + "studio/373");
   await page.getByRole("group", { name: "카메라 설정" }).waitFor();
   await page.getByText("소개한 상품 2/3").waitFor();
+  const next = page.getByRole("button", { name: /다음 상품/ });
+  const lastMessage = page.getByText("비누 향이 궁금해요");
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await lastMessage.waitFor();
+    const before = await next.boundingBox();
+    assert.ok(before && before.y + before.height <= height);
+    await chat.focus();
+    const tip = page.getByText(/^같은 말을 되풀이/);
+    await tip.waitFor();
+    const [message, notice] = await Promise.all([
+      lastMessage.boundingBox(),
+      tip.boundingBox(),
+    ]);
+    assert.ok(message && notice && message.y + message.height <= notice.y + 1);
+    assert.deepEqual(await next.boundingBox(), before);
+    await chat.blur();
+    await tip.waitFor({ state: "hidden" });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   await page
     .getByRole("button", { name: "비누 다시 소개" })
     .waitFor({ state: "attached" });
