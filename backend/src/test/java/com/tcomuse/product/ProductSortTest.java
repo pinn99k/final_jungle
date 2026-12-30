@@ -70,6 +70,8 @@ class ProductSortTest {
 
             Answer first = get(mine);
             assertThat(ids(first)).isEqualTo(all.subList(0, PAGE));
+            assertThat(ids(get(mine + "&before=" + next(first))))
+                    .isEqualTo(all.subList(PAGE, all.size()));
             // 마지막에 본 상품의 값이 올라도 그 상품이 있던 자리부터 이어 읽는다.
             setPrice(all.get(PAGE - 1), 9_200_500);
             Answer second = get(mine + "&before=" + next(first));
@@ -85,7 +87,9 @@ class ProductSortTest {
     @DisplayName("T-353-2 가격 범위는 양쪽 끝을 넣고, 카테고리와 종류와 함께 거른다")
     void filtersByPrice() {
         long padding = fixtures.searchable("패딩", null, 9_300_002, 1).id();
-        long fridge = fixtures.searchable("냉장고", null, 9_300_004, 1).id();
+        Product soldFridge = fixtures.searchable("냉장고", null, 9_300_004, 1);
+        buy(member(), soldFridge, 1, "1 hour");
+        long fridge = soldFridge.id();
         long sneakers = fixtures.searchable("운동화", null, 9_300_006, 1).id();
         long unknownKind = fixtures.product(9_300_008, 1).id();
         fixtures.product(9_300_009, 1);
@@ -154,6 +158,8 @@ class ProductSortTest {
         buy(buyer, new Product(twoOptions.id(), white, 1, 0), 1, "1 day");
         // 한 사람만 샀으니 다른 넷과 같은 자리이고, 더 늦게 올려 그 앞이다.
         expected.addFirst(twoOptions.id());
+        // 팔린 상품보다 나중에 올렸어도 팔리지 않았으면 그 뒤다.
+        expected.add(5, fixtures.product(9_500_001, 1).id());
         for (String sort : List.of("TRENDING", "POPULAR")) {
             String mine = "sort=" + sort + "&minPrice=9500000&maxPrice=9500009";
 
@@ -181,7 +187,11 @@ class ProductSortTest {
                         "before=-3",
                         "before=1-2-3",
                         "before=99999999999999999999")) {
-            assertThat(get(wrong).status()).as(wrong).isEqualTo(400);
+            Answer answer = get(wrong);
+            assertThat(answer.status()).as(wrong).isEqualTo(400);
+            assertThat(answer.body().path("error").path("message").textValue())
+                    .as(wrong)
+                    .doesNotContain("java");
         }
     }
 

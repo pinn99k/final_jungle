@@ -76,7 +76,8 @@ function PriceFilter({
     event.preventDefault();
     const written = new FormData(event.currentTarget);
     const [least, most] = ["least", "most"].map((name) =>
-      readPrice(String(written.get(name))),
+      // 숫자 칸은 1e5도 받는다.
+      readPrice(String(Number(written.get(name)))),
     );
     // 두 칸을 거꾸로 적어도 그 사이의 상품을 보여 준다.
     const isReversed =
