@@ -46,6 +46,6 @@ class BookingService {
         Broadcast broadcast =
                 broadcasts.save(new Broadcast(title, companyId, request.hostId(), now));
         store.addProducts(broadcast.getId(), productIds);
-        return MyBroadcastResponse.from(broadcast, null);
+        return MyBroadcastResponse.from(broadcast, null, null);
     }
 }

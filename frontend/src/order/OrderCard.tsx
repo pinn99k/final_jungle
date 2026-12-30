@@ -31,6 +31,7 @@ export function OrderCard({ order }: { order: MyOrder }) {
               <img
                 src={item.imageUrl}
                 alt=""
+                loading="lazy"
                 className="size-20 shrink-0 rounded-lg bg-gray-100 object-cover"
               />
               <span className="min-w-0 break-keep wrap-anywhere">

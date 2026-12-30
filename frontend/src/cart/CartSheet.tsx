@@ -10,7 +10,6 @@ import {
   SHEET_SCROLL,
   SheetHeader,
 } from "../products/SheetHeader";
-import { usePhotoTone } from "../products/usePhotoTone";
 import { won } from "../ui/format";
 import { Button } from "../ui/parts";
 
@@ -24,7 +23,6 @@ type Props = {
 
 /** 방송을 보면서 색과 크기를 골라 담는 창. 고를 것이 없는 상품은 이 창 없이 바로 담긴다. */
 export function CartSheet({ product, seller, onPut, onClose }: Props) {
-  const { tone, samplePhoto } = usePhotoTone(product.imageUrl);
   const dialog = useRef<HTMLDialogElement>(null);
   const [picked, setPicked] = useState(() => pickedAtFirst(product.options));
   const option = findOption(product.options, picked);
@@ -39,7 +37,6 @@ export function CartSheet({ product, seller, onPut, onClose }: Props) {
 
   return (
     <dialog
-      data-palette={tone}
       ref={dialog}
       aria-labelledby="cart-sheet"
       onClose={({ currentTarget }) => {
@@ -60,7 +57,6 @@ export function CartSheet({ product, seller, onPut, onClose }: Props) {
           <div className="flex items-center gap-4">
             <img
               src={product.imageUrl}
-              onLoad={samplePhoto}
               alt={product.name}
               className="size-22 shrink-0 rounded-xl bg-gray-50 object-contain"
             />

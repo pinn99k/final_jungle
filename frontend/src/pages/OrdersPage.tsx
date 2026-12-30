@@ -1,50 +1,101 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { readCsrfCookie } from "../api/client";
 import { myOrdersQuery } from "../api/queries";
-import { BuyerOnly } from "../auth/BuyerOnly";
+import { LoginLink } from "../auth/LoginLink";
+import { useMember } from "../auth/member";
+import { watchSessionChange } from "../auth/sessionSync";
 import { OrderCard } from "../order/OrderCard";
 import { Button, LinkButton, Notice, PageTitle } from "../ui/parts";
 
-/** 내가 산 것을 최근 것부터 보고 취소한다. */
 export function OrdersPage() {
   return (
-    <>
+    <div className="mx-auto max-w-5xl">
       <PageTitle>내 주문</PageTitle>
-      <BuyerOnly>
-        <MyOrders />
-      </BuyerOnly>
-    </>
+      <Orders />
+    </div>
   );
 }
 
-function MyOrders() {
+function Orders() {
+  const member = useMember();
+  if (member === undefined) return <Notice>불러오는 중</Notice>;
+  if (!member)
+    return <Notice action={<LoginLink />}>로그인해야 볼 수 있어요.</Notice>;
+  if (member.role !== "BUYER")
+    return <Notice>소비자 계정으로만 볼 수 있는 화면이에요.</Notice>;
+  return <MyOrders buyerId={member.id} />;
+}
+
+function MyOrders({ buyerId }: { buyerId: number }) {
+  const queries = useQueryClient();
+  // 화면을 연 시점의 세션 토큰을 고정해 다른 탭에서 A -> B -> A로 바뀌어도 이전 조회를 거부한다.
+  const [sessionToken] = useState(() => readCsrfCookie());
+  const [sessionChanged, setSessionChanged] = useState(false);
+
+  useEffect(
+    () =>
+      watchSessionChange(() => {
+        setSessionChanged(true);
+        const queryKey = ["myOrders", buyerId];
+        void queries.cancelQueries({ queryKey });
+        queries.removeQueries({ queryKey });
+      }),
+    [buyerId, queries],
+  );
+
   const {
     data,
     error,
     refetch,
     hasNextPage,
     fetchNextPage,
+    isFetching,
     isFetchingNextPage,
     isFetchNextPageError,
   } = useInfiniteQuery({
-    ...myOrdersQuery,
-    // 방송을 보는 창에서 사고 이 창으로 돌아오면 바로 보이게 한다.
-    refetchOnWindowFocus: true,
+    ...myOrdersQuery(buyerId, sessionToken),
+    enabled: !sessionChanged,
   });
-  const orders = data?.pages.flatMap((page) => page.orders);
 
-  if (!orders) {
-    if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
-    return <Notice>불러오는 중</Notice>;
-  }
-  if (orders.length === 0) {
+  // 다른 탭에서 로그인이나 로그아웃이 일어나면 진행 중인 조회와 이전 목록을 즉시 숨긴다.
+  if (sessionChanged) {
     return (
-      <Notice action={<LinkButton to="/">첫 화면으로</LinkButton>}>
-        아직 산 상품이 없어요.
+      <Notice
+        action={<Button onClick={() => location.reload()}>새로 고치기</Button>}
+      >
+        로그인한 계정이 바뀌었어요.
+      </Notice>
+    );
+  }
+  // 이어 읽는 사이에 권한을 잃었다면 앞서 받은 주문도 숨긴다.
+  if (error?.code === "UNAUTHORIZED") {
+    return <Notice action={<LoginLink />}>다시 로그인해 주세요.</Notice>;
+  }
+  if (error?.code === "FORBIDDEN") {
+    return (
+      <Notice
+        action={<Button onClick={() => location.reload()}>새로 고치기</Button>}
+      >
+        {error.message}
+      </Notice>
+    );
+  }
+  const orders = data?.pages.flatMap((page) => page.orders);
+  if (!orders?.length) {
+    if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
+    if (!orders) return <Notice>불러오는 중</Notice>;
+    return (
+      <Notice action={<LinkButton to="/">방송 보러 가기</LinkButton>}>
+        아직 주문한 상품이 없어요.
       </Notice>
     );
   }
   return (
     <>
+      {error && !isFetchNextPageError && (
+        <Notice onRetry={refetch}>주문을 새로 불러오지 못했어요.</Notice>
+      )}
       <ul className="max-w-180 divide-y divide-gray-200 border-y border-gray-200">
         {orders.map((order) => (
           <li key={order.id}>
@@ -57,7 +108,7 @@ function MyOrders() {
           <Button
             tone="plain"
             onClick={() => fetchNextPage()}
-            disabled={isFetchingNextPage}
+            disabled={isFetching}
             className="min-w-36"
           >
             {isFetchingNextPage ? "불러오는 중" : "주문 더 보기"}

@@ -1,9 +1,8 @@
 import { useState } from "react";
 import type { BroadcastProduct } from "../api/broadcasts";
 import { LivePlayer } from "../broadcast/LivePlayer";
-import presenter from "../broadcast/presenter.webp";
 import { StatusBadge } from "../ui/Badges";
-import { PlayIcon } from "../ui/icons";
+import { PlayIcon, StudioIcon } from "../ui/icons";
 import { Button, LinkButton } from "../ui/parts";
 import { CurrentItem } from "./NextProduct";
 import { Stage } from "./Stage";
@@ -44,19 +43,22 @@ export function CompanyStage({
         />
       }
     >
-      <div className="flex size-full flex-col items-center justify-center gap-3">
+      <div className="monitor-preview flex size-full flex-col items-center justify-center gap-3">
         <span
           className={`absolute top-2 z-10 lg:top-4 ${play ? "right-2 lg:right-4" : "left-2 lg:left-4"}`}
         >
           <StatusBadge status={live ? "LIVE" : "SCHEDULED"} />
         </span>
-        {(!live || !playbackUrl || !play) && (
-          <img
-            src={presenter}
-            alt=""
-            className={`min-h-0 w-28 object-contain lg:w-40 ${live ? "narrow:hidden" : ""}`}
-          />
-        )}
+        {(!live || !playbackUrl || !play) &&
+          (live && product && !playbackUrl ? (
+            <div className="monitor-photo narrow:hidden">
+              <img src={product.imageUrl} alt="" />
+            </div>
+          ) : (
+            <StudioIcon
+              className={`size-10 lg:size-12 ${live ? "narrow:hidden" : ""}`}
+            />
+          ))}
         {!live || !playbackUrl ? (
           <p
             role="status"

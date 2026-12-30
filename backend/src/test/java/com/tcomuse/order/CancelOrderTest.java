@@ -38,7 +38,7 @@ class CancelOrderTest {
     }
 
     @Test
-    @DisplayName("T-205-3 고른 상품을 고른 수만큼만 취소하고, 그만큼만 재고와 금액이 돌아간다")
+    @DisplayName("T-205-29 고른 상품을 고른 수만큼만 취소하고, 그만큼만 재고와 금액이 돌아간다")
     void onlyWhatWasChosen() {
         Product padding = fixtures.product(90_000, 5);
         Product knit = fixtures.product(39_000, 8);
@@ -74,7 +74,7 @@ class CancelOrderTest {
     }
 
     @Test
-    @DisplayName("T-205-3 취소한 만큼만 다시 팔린다")
+    @DisplayName("T-205-29 취소한 만큼만 다시 팔린다")
     void canBeBoughtAgain() {
         Product last = fixtures.product(120_000, 1);
         long orderId = order(buyer, item(last, 1));
@@ -90,7 +90,7 @@ class CancelOrderTest {
     }
 
     @Test
-    @DisplayName("T-205-4 셋 중 하나를 취소하는 같은 요청이 한꺼번에 스무 번 와도 하나만 취소된다")
+    @DisplayName("T-205-30 셋 중 하나를 취소하는 같은 요청이 한꺼번에 스무 번 와도 하나만 취소된다")
     void twentyTimesAtOnce() throws Exception {
         Product product = fixtures.product(90_000, 10);
         long orderId = order(buyer, item(product, 3));
@@ -105,7 +105,7 @@ class CancelOrderTest {
     }
 
     @Test
-    @DisplayName("T-205-4 창 스무 개에서 저마다 하나씩 취소해도 산 수보다 많이 취소되지 않는다")
+    @DisplayName("T-205-30 창 스무 개에서 저마다 하나씩 취소해도 산 수보다 많이 취소되지 않는다")
     void neverMoreThanBought() throws Exception {
         Product padding = fixtures.product(90_000, 10);
         Product knit = fixtures.product(39_000, 30);
@@ -138,7 +138,7 @@ class CancelOrderTest {
     }
 
     @Test
-    @DisplayName("T-205-4 여럿이 같은 두 상품을 사고 취소하기를 함께 해도 멈추지 않고 재고가 맞는다")
+    @DisplayName("T-205-30 여럿이 같은 두 상품을 사고 취소하기를 함께 해도 멈추지 않고 재고가 맞는다")
     void buyingAndCancelingTogether() throws Exception {
         Product padding = fixtures.product(90_000, 30);
         Product knit = fixtures.product(39_000, 30);

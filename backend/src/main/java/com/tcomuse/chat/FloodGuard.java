@@ -18,7 +18,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.DigestUtils;
 
 /**
- * 도배하는 사람을 쉬게 한다. 너무 빨리 쓰는 것과 같은 말을 되풀이하는 것을 본다(결정 #232). 도배할 때마다 경고가 쌓이고, 쌓일수록 오래 쉰다.
+ * 도배하는 사람을 쉬게 한다. 너무 빨리 쓰는 것, 너무 많이 쓰는 것(결정 #348), 같은 말을 되풀이하는 것(결정 #232)을 본다. 도배할 때마다 경고가 쌓이고,
+ * 쌓일수록 오래 쉰다.
  *
  * <p>백엔드가 두 대여도 함께 세도록 Redis에 기억한다. 세는 일은 {@code chat/flood-guard.lua}가 한다.
  */
@@ -34,7 +35,10 @@ class FloodGuard {
     private static final Duration FAST_WINDOW = Duration.ofSeconds(3);
     // "저요!"를 두 번 쓰는 손님은 막지 않는다. 세 번째부터 도배로 본다.
     private static final int SAME_LIMIT = 2;
-    private static final Duration SAME_WINDOW = Duration.ofSeconds(30);
+    // 3초에 하나꼴로 쉬지 않고 쓰면 한 사람의 글이 화면을 채운다. 다른 말이어도 쉬게 한다.
+    private static final int MANY_LIMIT = 10;
+    // 같은 말과 많이 쓴 글을 세는 시간
+    private static final Duration RECENT_WINDOW = Duration.ofSeconds(30);
     // 첫 경고부터 차례로 쉬는 시간. 경고가 이보다 많아지면 방송이 끝날 때까지 못 쓴다.
     private static final List<Duration> RESTS =
             List.of(
@@ -105,7 +109,8 @@ class FloodGuard {
                         FAST_LIMIT,
                         FAST_WINDOW.toMillis(),
                         SAME_LIMIT,
-                        SAME_WINDOW.toMillis(),
+                        MANY_LIMIT,
+                        RECENT_WINDOW.toMillis(),
                         KEEP_WARNINGS.toMillis(),
                         KEEP_BAN.toMillis());
         Stream<Object> rests = RESTS.stream().map(Duration::toMillis);

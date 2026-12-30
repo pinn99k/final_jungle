@@ -178,7 +178,7 @@ class BroadcastReportTest {
                 .param("second", second.optionId())
                 .update();
         Instant end = start.plusSeconds(20);
-        live.end(EndReason.PROFANITY, end);
+        live.end(EndReason.OPERATOR, end);
         broadcasts.save(live);
         events.ended(live, end);
 
@@ -187,7 +187,7 @@ class BroadcastReportTest {
         JsonNode data = company.get(path).data();
         assertThat(data.path("orderCount").asLong()).isOne();
         assertThat(data.path("salesAmount").asLong()).isEqualTo(3000);
-        assertThat(data.path("endReason").asText()).isEqualTo("PROFANITY");
+        assertThat(data.path("endReason").asText()).isEqualTo("OPERATOR");
         assertThat(data.path("products")).hasSize(2);
         assertThat(data.at("/products/0/introducedMs").asLong()).isEqualTo(19000);
         assertThat(data.at("/products/1/introducedMs").isNull()).isTrue();

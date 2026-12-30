@@ -74,7 +74,7 @@ export function ProductArea({
   const choosing = products.find(({ id }) => id === choosingId);
 
   return (
-    <section aria-label="상품" className="h-full">
+    <section aria-label="상품" className="viewer-goods h-full">
       {products.length === 0 ? (
         <p className="flex h-full flex-col items-center justify-center gap-3 text-body-14 text-gray-500">
           <img
@@ -85,7 +85,7 @@ export function ProductArea({
           이 방송에는 상품이 없어요.
         </p>
       ) : (
-        <ul className="mb-3 divide-y divide-gray-200">
+        <ul className="divide-y divide-gray-200">
           {products.map((product) => (
             <Item
               key={product.id}
@@ -131,7 +131,7 @@ export function ProductArea({
                       order={order}
                       // 칠한 버튼은 영상 아래의 '구매' 하나다.
                       tone="plain"
-                      className="min-w-14 px-3! enabled:border-action/45 enabled:text-action enabled:hover:bg-peach"
+                      className="min-w-14 px-3! text-body-14! enabled:hover:border-gray-900"
                     />
                   </div>
                 )}
@@ -173,10 +173,7 @@ function Item({
 }: ItemProps) {
   const open = () => onInspect(product.id);
   return (
-    <li
-      aria-current={isCurrent || undefined}
-      className="px-4 pt-4 pb-1 aria-current:bg-blush/30"
-    >
+    <li aria-current={isCurrent || undefined} className="px-4 pt-4 pb-1">
       <div
         className={
           recorded
@@ -192,18 +189,18 @@ function Item({
           className={`group flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left ${FOCUS}`}
         >
           <span
-            className={`size-16 shrink-0 @min-[365px]/rail:size-20 overflow-hidden rounded-lg bg-gray-100 ${isSoldOut(product) ? "opacity-55" : ""}`}
+            className={`work-thumbnail size-16 shrink-0 @min-[365px]/rail:size-20 ${isSoldOut(product) ? "opacity-55" : ""}`}
           >
             <BroadcastThumbnail
               image={product.imageUrl}
-              className="size-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-105"
+              className="size-full"
             />
           </span>
           <span className="min-w-0 flex-1 text-body-14 wrap-anywhere @min-[365px]/rail:text-body-15">
             {isCurrent && (
-              <span className="mb-1 inline-flex items-center gap-1.5 rounded-md bg-blush px-2 py-1 text-caption-12 font-extrabold text-berry">
-                <span className="size-1.5 rounded-full bg-signal" /> 지금 소개
-                중
+              <span className="mb-1 inline-flex items-center gap-1.5 text-brand-600 text-caption-12 font-extrabold">
+                <span className="size-1.5 rounded-full bg-brand-600" /> 지금
+                소개 중
               </span>
             )}
             <span className="line-clamp-3 font-bold break-keep group-hover:underline underline-offset-4">
@@ -227,7 +224,7 @@ function Item({
       {/* 상품을 바꿀 때만 정보가 저절로 펴지고, 따로 연 상세 창에는 영향을 주지 않는다. */}
       <details open={isCurrent} className="group/facts">
         <summary
-          className={`flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg text-caption-13 font-bold text-brand-600 hover:underline underline-offset-4 [&::-webkit-details-marker]:hidden ${FOCUS}`}
+          className={`flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg text-caption-13 font-semibold text-gray-500 hover:underline underline-offset-4 [&::-webkit-details-marker]:hidden ${FOCUS}`}
         >
           상품 정보
           <NextIcon className="size-3.5 rotate-90 group-open/facts:-rotate-90 motion-safe:transition-transform" />
@@ -235,7 +232,7 @@ function Item({
         <ProductFacts
           product={product}
           seller={seller}
-          className={`mb-3 gap-x-3 gap-y-2 rounded-lg p-3 text-body-14 ${isCurrent ? "bg-white" : "bg-gray-50"}`}
+          className="mb-3 gap-x-3 gap-y-2 rounded-xl bg-gray-50 p-3 text-body-14"
         />
       </details>
     </li>

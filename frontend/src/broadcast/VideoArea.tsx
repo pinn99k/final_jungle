@@ -28,6 +28,8 @@ type Props = {
   presenter?: string;
   reconnecting: boolean;
   product?: BroadcastProduct;
+  /** 소리가 꺼졌거나 다시 켜졌다는 한 줄. */
+  sound: string | null;
   onInspect: (id: number) => void;
   /** 있으면 지금 방송 대신 이 장면을 튼다. */
   scene: Scene | undefined;
@@ -41,6 +43,7 @@ export function VideoArea({
   presenter,
   reconnecting,
   product,
+  sound,
   onInspect,
   scene,
   onBackToLive,
@@ -99,7 +102,7 @@ export function VideoArea({
           onInspect={onInspect}
         />
       ) : (
-        <div className="show-cover salgu-welcome flex w-full items-center justify-center overflow-hidden">
+        <div className="show-cover flex bg-brand-50 w-full items-center justify-center overflow-hidden">
           <p
             role={broadcast.status === "ENDED" ? "alert" : "status"}
             className="cover-title w-1/2 pl-[6cqw] font-extrabold text-balance break-keep text-gray-900"
@@ -118,10 +121,19 @@ export function VideoArea({
           <LiveStamp startedAt={broadcast.startedAt} />
         </div>
       )}
+      {!scene && broadcast.status === "LIVE" && (
+        // 아래의 채팅이 밀리지 않게 영상 위에 겹친다.
+        <p
+          role="status"
+          className="absolute inset-x-3 top-12 z-10 rounded-md bg-white/95 px-3 py-2 text-body-14 font-semibold break-keep text-gray-900 empty:hidden md:inset-x-4 md:top-16"
+        >
+          {sound}
+        </p>
+      )}
       {reconnecting && (
         <p
           role="status"
-          className="absolute top-2 right-2 rounded-md bg-warning-soft px-2 py-1 text-caption-12 font-bold text-warning lg:top-4 lg:right-4"
+          className="viewer-reconnecting absolute top-2 right-2 rounded-md bg-warning-soft px-2 py-1 text-caption-12 font-bold text-warning lg:top-4 lg:right-4"
         >
           다시 연결하는 중이에요
         </p>

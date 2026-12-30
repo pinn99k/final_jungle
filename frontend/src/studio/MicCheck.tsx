@@ -20,17 +20,29 @@ const GUIDE: Record<Heard, string> = {
 
 type Props = {
   stream: MediaStream;
+  devices: MediaDeviceInfo[];
+  disabled: boolean;
   /** 고른 마이크가 열리지 않아 기본 마이크로 열었다. */
   otherMic: boolean;
   onPick: (micId: string) => void;
 };
 
 /** 방송을 켜기 전에 말해 보고, 마이크로 소리가 들어오는지 눈으로 보는 자리. 소리를 저장하거나 보내지 않는다. */
-export function MicCheck({ stream, otherMic, onPick }: Props) {
+export function MicCheck({
+  stream,
+  devices,
+  disabled,
+  otherMic,
+  onPick,
+}: Props) {
   const bar = useRef<HTMLDivElement>(null);
   const [heard, setHeard] = useState<Heard>("waiting");
   const context = useRef<AudioContext>(null);
-  const mics = useMics(stream);
+  const mics = devices.filter(
+    // 크롬은 통화용으로 고른 마이크를 'communications'로 한 번 더 준다.
+    ({ kind, deviceId }) =>
+      kind === "audioinput" && deviceId !== "communications",
+  );
 
   useEffect(() => {
     const audio = new AudioContext();
@@ -70,24 +82,34 @@ export function MicCheck({ stream, otherMic, onPick }: Props) {
   return (
     <section
       aria-label="마이크 확인"
-      className="grid w-full min-w-0 grid-cols-1 items-center gap-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,40%)] lg:gap-x-6 lg:gap-y-2"
+      className="grid w-full min-w-0 grid-cols-1 items-center gap-2 wide:grid-cols-[minmax(0,1fr)_minmax(0,40%)] lg:gap-x-6"
     >
-      <div className="flex min-w-0 items-center gap-3">
-        <b className="shrink-0 text-body-14">마이크</b>
+      <div className="grid min-w-0 gap-2">
+        <div className="flex min-w-0 items-center justify-between gap-3">
+          <b className="shrink-0 text-body-15">마이크</b>
+          <p
+            role="status"
+            className={`text-caption-13 text-right font-semibold break-keep ${heard === "silent" ? "text-warning" : heard === "heard" ? "text-success" : "text-gray-500"}`}
+          >
+            {otherMic && heard === "heard"
+              ? "고른 마이크를 켜지 못해 기본 마이크로 바꿨어요."
+              : GUIDE[heard]}
+          </p>
+        </div>
         <div
           aria-hidden="true"
-          className="h-2 min-w-20 flex-1 overflow-hidden rounded-full bg-gray-200"
+          className="mic-level h-2.5 overflow-hidden bg-gray-200"
         >
           <div
             ref={bar}
-            className="size-full origin-left bg-brand-600 [transform:scaleX(0)] motion-safe:transition-transform motion-safe:duration-100"
+            className="size-full origin-left bg-leaf [transform:scaleX(0)] motion-safe:transition-transform motion-safe:duration-100"
           />
         </div>
       </div>
       {/* 정해진 칸을 넘치지 않게, 소리 확인이 막히면 고르는 칸의 자리에 푸는 버튼을 둔다. */}
       {heard === "blocked" && (
         <Button
-          className="lg:col-start-2 lg:row-span-2"
+          className="wide:col-start-2"
           tone="plain"
           onClick={() => void context.current?.resume()}
         >
@@ -97,7 +119,8 @@ export function MicCheck({ stream, otherMic, onPick }: Props) {
       {heard !== "blocked" && mics.length > 1 && (
         <select
           aria-label="쓸 마이크"
-          className="min-h-11 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3 text-base focus:border-gray-900 focus:outline-2 focus:-outline-offset-2 focus:outline-gray-900 lg:col-start-2 lg:row-span-2"
+          disabled={disabled}
+          className="h-11 w-full min-w-0 rounded-xl border border-gray-300 bg-white px-3 text-base focus:border-gray-900 focus:outline-2 focus:-outline-offset-2 focus:outline-gray-900 wide:col-start-2"
           value={stream.getAudioTracks()[0].getSettings().deviceId}
           onChange={({ target }) => onPick(target.value)}
         >
@@ -108,46 +131,6 @@ export function MicCheck({ stream, otherMic, onPick }: Props) {
           ))}
         </select>
       )}
-      <p
-        role="status"
-        className={`text-body-14 font-medium lg:col-start-1 ${heard === "silent" ? "text-warning" : heard === "heard" ? "text-leaf" : "text-gray-500"}`}
-      >
-        {otherMic && heard === "heard"
-          ? "고른 마이크를 켜지 못해 기본 마이크로 바꿨어요."
-          : GUIDE[heard]}
-      </p>
     </section>
   );
-}
-
-/** 고를 수 있는 마이크. 꽂거나 빼면 다시 읽는다. */
-function useMics(stream: MediaStream) {
-  const [mics, setMics] = useState<MediaDeviceInfo[]>([]);
-
-  useEffect(() => {
-    let left = false;
-    const read = async () => {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      if (left) return;
-      setMics(
-        devices.filter(
-          // 크롬은 통화용으로 고른 마이크를 'communications'로 한 번 더 준다.
-          ({ kind, deviceId }) =>
-            kind === "audioinput" && deviceId !== "communications",
-        ),
-      );
-    };
-    const reread = () =>
-      void read().catch((error: Error) =>
-        console.error("마이크 목록을 읽지 못함:", error.name),
-      );
-    reread();
-    navigator.mediaDevices.addEventListener("devicechange", reread);
-    return () => {
-      left = true;
-      navigator.mediaDevices.removeEventListener("devicechange", reread);
-    };
-  }, [stream]);
-
-  return mics;
 }

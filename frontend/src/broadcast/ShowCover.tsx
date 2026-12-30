@@ -2,11 +2,9 @@ import { useEffect, useState } from "react";
 import type { Broadcast, BroadcastProduct } from "../api/broadcasts";
 import { NextIcon } from "../ui/icons";
 import { Badges } from "../ui/Badges";
-import { usePhotoTone } from "../products/usePhotoTone";
 import { elapsed } from "../ui/format";
-import { SignalRings } from "./SignalRings";
-import mascot from "./presenter.webp";
 import storefront from "./salgu.webp";
+import "./stage.css";
 import "./showCover.css";
 
 /** 시작 시각을 기준으로 그린다. 채팅과 상품은 매초 다시 그리지 않는다. */
@@ -47,20 +45,14 @@ export function ShowCover({
     product?.imageUrl && product.imageUrl !== failed
       ? product.imageUrl
       : undefined;
-  const { tone, samplePhoto } = usePhotoTone(photo);
   return (
-    <div
-      data-palette={tone}
-      className="show-cover relative isolate flex w-full overflow-hidden"
-    >
-      <div className="cover-dots" aria-hidden="true" />
-      <SignalRings className="pointer-events-none absolute -bottom-[92%] -left-[18%] -z-10 h-[176%] text-white" />
+    <div className="show-cover viewer-cover relative isolate flex w-full overflow-hidden">
       <div
-        className={`flex min-w-0 flex-col items-start justify-between py-[5cqh] pl-[4.5cqw] ${photo ? "flex-1" : "w-[46%]"}`}
+        className={`cover-identity flex min-w-0 flex-col items-start justify-between py-[7cqh] pl-[5cqw] ${photo ? "flex-1" : "w-[46%]"}`}
       >
         <LiveStamp startedAt={broadcast.startedAt} />
-        <div className="min-w-0 w-full pr-2">
-          <p className="cover-shop font-bold photo-label">
+        <div className="min-w-0 w-full pr-3">
+          <p className="cover-shop flex min-w-0 gap-2 font-bold">
             <span className="truncate" title={broadcast.companyNickname}>
               {broadcast.companyNickname}
             </span>
@@ -71,47 +63,36 @@ export function ShowCover({
             )}
           </p>
           <h1
-            className="cover-title mt-1 line-clamp-3 font-black text-pretty break-keep wrap-anywhere"
+            className="cover-title mt-2 line-clamp-3 font-extrabold text-balance break-keep wrap-anywhere"
             title={broadcast.title}
           >
             {broadcast.title}
           </h1>
         </div>
-        <p className="cover-label font-semibold photo-label">
+        <p className="cover-label font-semibold">
           {photo ? "상품 사진 표시 중" : "영상 없이 진행 중"}
         </p>
       </div>
       {product && photo ? (
-        <>
-          <button
-            type="button"
-            className="cover-photo group relative h-full overflow-hidden bg-white focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brand-600"
-            onClick={() => onInspect(product.id)}
-            aria-label={`${product.name} 사진과 상품 정보 보기`}
-            aria-haspopup="dialog"
-          >
-            <img
-              key={photo}
-              src={photo}
-              onLoad={samplePhoto}
-              onError={() => setFailed(photo)}
-              alt=""
-              fetchPriority="high"
-              className="absolute inset-0 size-full object-contain motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-103"
-            />
-            <span className="absolute right-2 bottom-2 flex items-center gap-1 rounded-full bg-white/95 px-3 py-2 ring-1 ring-gray-900/10 text-caption-12 font-bold photo-label lg:right-5 lg:bottom-5 lg:px-4 lg:py-3 lg:text-body-14">
-              상품 보기{" "}
-              <NextIcon className="size-3.5 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
-            </span>
-          </button>
+        <button
+          type="button"
+          className="cover-photo group relative h-full overflow-hidden bg-white focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brand-600"
+          onClick={() => onInspect(product.id)}
+          aria-label={`${product.name} 사진과 상품 정보 보기`}
+          aria-haspopup="dialog"
+        >
           <img
-            className="cover-presenter pointer-events-none absolute"
-            src={mascot}
+            key={photo}
+            src={photo}
+            onError={() => setFailed(photo)}
             alt=""
-            width="464"
-            height="464"
+            fetchPriority="high"
+            className="absolute inset-0 size-full object-contain"
           />
-        </>
+          <span className="cover-link absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-white px-3 py-2 text-caption-12 font-bold text-gray-900 lg:right-4 lg:bottom-4 lg:px-4 lg:py-3 lg:text-body-14">
+            상품 보기 <NextIcon className="size-3.5" />
+          </span>
+        </button>
       ) : (
         <img
           className="absolute top-0 right-0 h-full w-[58%] object-contain"

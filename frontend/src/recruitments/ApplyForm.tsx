@@ -45,6 +45,7 @@ export function ApplyForm({
     <>
       {open && (
         <>
+          <h2 className="text-heading-20 font-extrabold">쇼호스트 지원</h2>
           <Field
             label="한마디"
             optional

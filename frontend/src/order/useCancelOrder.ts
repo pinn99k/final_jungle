@@ -40,7 +40,7 @@ export function useCancelOrder(order: MyOrder) {
   const client = useQueryClient();
   const buyerId = useMember()!.id;
   const [picked, setPicked] = useState<Chosen>({});
-  const { queryKey } = myOrdersQuery;
+  const { queryKey } = myOrdersQuery(buyerId);
   const mutationKey = ["cancelOrder", order.id];
 
   const cancel = useMutation<MyOrder, ApiError, Attempt>({
@@ -63,6 +63,10 @@ export function useCancelOrder(order: MyOrder) {
       client.setQueryData<Pages>(queryKey, (pages) =>
         withOrder(pages, canceled),
       );
+      // 떠났다 돌아와 처음 읽던 중이면 위에서 멈춘 채로 남는다. 다시 읽는다.
+      if (!client.getQueryData(queryKey)) {
+        void client.invalidateQueries({ queryKey });
+      }
     },
     onError: ({ code }) => {
       if (code === "INVALID_STATE") {

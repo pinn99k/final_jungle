@@ -6,16 +6,14 @@ import { productQuery } from "../api/queries";
 import { AddedBar } from "../cart/AddedBar";
 import { ProductActions } from "../cart/ProductActions";
 import { useAddToCart } from "../cart/useAddToCart";
-import presenter from "../broadcast/presenter.webp";
-import shopper from "../products/shopper.webp";
 import { ProductDescription } from "../products/ProductDescription";
 import { productName, descriptionParts } from "../products/productCopy";
 import { FactTable } from "../products/FactTable";
 import { ProductPhotos } from "../products/ProductPhotos";
 import { Badges } from "../ui/Badges";
-import { usePhotoTone } from "../products/usePhotoTone";
 import { won } from "../ui/format";
-import { PlayIcon, ProductsIcon, UserIcon } from "../ui/icons";
+import { SolidPlay } from "../broadcast/StageParts";
+import { NextIcon, UserIcon } from "../ui/icons";
 import { FOCUS, LinkButton, Missing, Notice } from "../ui/parts";
 
 const CHECK_MS = 10_000;
@@ -37,7 +35,6 @@ export function ProductPage({ id }: { id: number }) {
   });
 
   const cart = useAddToCart();
-  const { tone, samplePhoto } = usePhotoTone(product?.imageUrl);
   if (!product) {
     if (error?.code === "NOT_FOUND") {
       return <Missing>없는 상품이에요.</Missing>;
@@ -49,31 +46,24 @@ export function ProductPage({ id }: { id: number }) {
   const { intro, body } = descriptionParts(product.description);
   return (
     // 넓은 화면에서는 왼쪽의 사진과 정보를 내려 읽는 동안 오른쪽의 가격과 구매가 남는다.
-    <article
-      data-palette={tone}
-      className="grid grid-cols-1 gap-y-6 md:grid-cols-2 md:grid-rows-[auto_1fr] md:gap-x-8 lg:gap-x-14"
-    >
-      <ProductPhotos
-        onPhoto={samplePhoto}
-        name={name}
-        urls={[imageUrl, ...extraImageUrls]}
-      />
-      <div className="min-w-0 md:sticky md:top-22 md:col-start-2 md:row-span-2 md:row-start-1 md:self-start lg:pt-3">
+    <article className="product-detail">
+      <ProductPhotos name={name} urls={[imageUrl, ...extraImageUrls]} />
+      <div className="detail-summary min-w-0">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <p className="flex items-center gap-1.5 text-body-14 font-extrabold wrap-anywhere photo-label md:text-body-15">
-            <ProductsIcon className="size-4" /> {product.companyNickname}
+          <p className="text-body-14 font-bold wrap-anywhere text-gray-500 md:text-body-15">
+            {product.companyNickname}
           </p>
           <Badges onAir={broadcasts.length > 0} soldOut={product.soldOut} />
         </div>
-        <h1 className={`mt-2 font-extrabold ${NAME}`}>
+        <h1 className={`mt-3 font-extrabold ${NAME}`}>
           {productName(name, product.companyNickname)}
         </h1>
         {origin && <Origin {...origin} />}
-        <p className="mt-3 text-heading-28 font-extrabold tabular-nums lg:text-display-40">
+        <p className="detail-price mt-4 font-extrabold tabular-nums">
           {won(price)}
         </p>
         {intro && (
-          <p className="mt-4 text-body-15 leading-relaxed break-keep wrap-anywhere">
+          <p className="detail-intro mt-5 text-body-15 leading-relaxed break-keep wrap-anywhere md:text-title-16 md:leading-relaxed">
             {intro}
           </p>
         )}
@@ -87,7 +77,7 @@ export function ProductPage({ id }: { id: number }) {
 }
 
 /** 이름과 원산지의 글자. 원산지는 이름보다 작거나 색이 다르면 안 된다(원산지표시법 시행규칙 별표 3). */
-const NAME = "text-heading-24 break-keep wrap-anywhere lg:text-heading-28";
+const NAME = "detail-name break-keep wrap-anywhere";
 const ORIGIN_ID = "origin";
 
 function Origin({ label, value }: NonNullable<ProductDetail["origin"]>) {
@@ -110,7 +100,7 @@ function Origin({ label, value }: NonNullable<ProductDetail["origin"]>) {
 function Details({ product, body }: { product: ProductDetail; body: string }) {
   const { features, notices, origin } = product;
   return (
-    <div className="grid min-w-0 content-start gap-10 empty:hidden">
+    <div className="detail-content grid min-w-0 content-start gap-9 empty:hidden">
       {features.length > 0 && (
         <Section title="상품 정보">
           <FactTable facts={features} />
@@ -155,35 +145,26 @@ function Broadcasts({
   return (
     <section
       aria-labelledby="product-broadcasts"
-      className={
-        "mt-6 overflow-hidden rounded-2xl px-4 py-4 lg:px-5 photo-panel"
-      }
+      className="product-airtime"
+      data-live={broadcasts.length > 0}
     >
-      <div className="flex items-center gap-3">
-        <img
-          src={broadcasts.length ? presenter : shopper}
-          alt=""
-          className={
-            broadcasts.length
-              ? "size-15 lg:size-20"
-              : "h-16 w-20 shrink-0 object-contain lg:h-22 lg:w-26"
-          }
-        />
-        <div>
-          <h2
-            id="product-broadcasts"
-            className="text-body-14 font-bold photo-label"
+      <h2 id="product-broadcasts" className="text-body-14 font-bold">
+        {broadcasts.length ? "이 상품이 나오는 방송" : "방송 안내"}
+      </h2>
+      {broadcasts.length === 0 && (
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2">
+          <p className="text-body-14 break-keep text-gray-500">
+            지금은 이 상품을 소개하는 방송이 없어요.
+          </p>
+          <Link
+            to="/"
+            className={`inline-flex min-h-11 items-center gap-1 text-body-14 font-bold hover:text-brand-600 ${FOCUS}`}
           >
-            이 상품이 나오는 방송
-          </h2>
-          {broadcasts.length === 0 && (
-            <p className="mt-1 text-body-14 font-semibold break-keep">
-              지금은 이 상품을 소개하는 방송이 없어요.
-            </p>
-          )}
-          {broadcasts.length > 0 && <Program broadcast={broadcasts[0]} />}
+            라이브 둘러보기
+            <NextIcon className="size-4" />
+          </Link>
         </div>
-      </div>
+      )}
       {outdated && (
         <p
           role="status"
@@ -197,14 +178,14 @@ function Broadcasts({
           key={broadcast.id}
           className={index ? "mt-5 border-t border-brand-600/15 pt-4" : ""}
         >
-          {index > 0 && <Program broadcast={broadcast} />}
+          <Program broadcast={broadcast} />
           <LinkButton
             to={`/broadcasts/${broadcast.id}`}
             aria-label={`${broadcast.title} 방송 들어가기`}
             tone={index === 0 ? "primary" : "plain"}
-            className="mt-3 w-full min-h-12 gap-2 lg:min-h-14"
+            className="mt-5 w-full min-h-12 gap-2 lg:min-h-14"
           >
-            <PlayIcon className="size-4" />
+            <SolidPlay />
             방송 들어가기
           </LinkButton>
         </div>
@@ -219,7 +200,7 @@ function Program({
   broadcast: ProductDetail["broadcasts"][number];
 }) {
   return (
-    <div className="mt-1 break-keep wrap-anywhere">
+    <div className="mt-2 break-keep wrap-anywhere">
       <b className="block text-title-16 font-extrabold lg:text-heading-20">
         {broadcast.title}
       </b>

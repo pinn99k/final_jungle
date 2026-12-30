@@ -1,24 +1,29 @@
+import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { myProductsQuery } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { Badges } from "../ui/Badges";
 import { comma, won } from "../ui/format";
-import { LinkButton, Notice, PageTitle } from "../ui/parts";
+import { ListFilter } from "../ui/ListFilter";
+import { NextIcon } from "../ui/icons";
+import { FOCUS, LinkButton, Notice, PageTitle } from "../ui/parts";
 
 /** 기업이 올린 상품을 보는 화면. */
 export function ProductsPage() {
   return (
     <CompanyOnly>
-      <PageTitle
-        action={
-          <LinkButton to="/products/new" tone="primary">
-            상품 올리기
-          </LinkButton>
-        }
-      >
-        상품
-      </PageTitle>
-      <MyProducts />
+      <div className="desk-page">
+        <PageTitle
+          action={
+            <LinkButton to="/products/new" tone="primary">
+              상품 올리기
+            </LinkButton>
+          }
+        >
+          상품
+        </PageTitle>
+        <MyProducts />
+      </div>
     </CompanyOnly>
   );
 }
@@ -38,25 +43,33 @@ function MyProducts() {
     );
   }
   return (
-    <ul className="divide-y divide-gray-200 border-y border-gray-200">
-      {products.map(({ id, name, imageUrl, price, stock }) => (
-        <li key={id} className="flex items-center gap-4 py-4">
-          <img
-            src={imageUrl}
-            alt=""
-            className="size-16 rounded-lg bg-gray-100 object-cover md:size-20"
-          />
-          <div className="min-w-0 flex-1 break-keep wrap-anywhere">
-            <span className="line-clamp-2 text-body-15">{name}</span>
-            <b className="text-title-16 font-extrabold tabular-nums">
-              {won(price)}
-            </b>
-          </div>
-          <span className="shrink-0 text-body-14 tabular-nums">
-            {stock > 0 ? `재고 ${comma(stock)}개` : <Badges soldOut />}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <ListFilter
+      items={products}
+      label="상품 재고"
+      filters={[
+        { key: "stocked", name: "재고 있음", accepts: (p) => p.stock > 0 },
+        { key: "soldout", name: "품절", accepts: (p) => p.stock === 0 },
+      ]}
+    >
+      {(visible) => (
+        <ul className="work-list inventory-list">
+          {visible.map(({ id, name, imageUrl, price, stock }) => (
+            <li key={id}>
+              <Link to={`/products/${id}`} className={`inventory-row ${FOCUS}`}>
+                <span className="work-thumbnail">
+                  <img loading="lazy" src={imageUrl} alt="" />
+                </span>
+                <b className="inventory-name">{name}</b>
+                <b className="inventory-price">{won(price)}</b>
+                <span className="inventory-stock">
+                  {stock > 0 ? `재고 ${comma(stock)}개` : <Badges soldOut />}
+                </span>
+                <NextIcon className="size-4 text-gray-500" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </ListFilter>
   );
 }

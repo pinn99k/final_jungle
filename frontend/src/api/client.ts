@@ -16,8 +16,13 @@ const TIMEOUT_MS = 10_000;
 /** 느린 휴대폰 인터넷에서 사진 열 장이 다 올라가는 시간. */
 const FILES_TIMEOUT_MS = 60_000;
 
-export function get<T>(path: string) {
-  return request<T>(path, {});
+export function get<T>(path: string, signal?: AbortSignal) {
+  return request<T>(
+    path,
+    signal
+      ? { signal: AbortSignal.any([AbortSignal.timeout(TIMEOUT_MS), signal]) }
+      : {},
+  );
 }
 
 export function post<T>(
@@ -83,7 +88,8 @@ export async function csrfHeader(): Promise<Record<string, string>> {
   return { "X-XSRF-TOKEN": readCsrfCookie() ?? "" };
 }
 
-function readCsrfCookie() {
+export function readCsrfCookie() {
+  if (typeof document === "undefined") return undefined;
   return /(?:^|; )XSRF-TOKEN=([^;]+)/.exec(document.cookie)?.[1];
 }
 
@@ -117,7 +123,14 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   const headers = init.method
     ? { ...(await csrfHeader()), ...init.headers }
     : init.headers;
-  const response = await send(path, { ...init, headers }).catch(() => {
+  const response = await send(path, { ...init, headers }).catch((error) => {
+    const isExternalAbort =
+      init.signal?.aborted &&
+      !(
+        init.signal.reason instanceof DOMException &&
+        init.signal.reason.name === "TimeoutError"
+      );
+    if (isExternalAbort) throw error;
     throw new ApiError("NETWORK", "인터넷 연결을 확인해 주세요.");
   });
   const envelope = await readEnvelope<T>(response);

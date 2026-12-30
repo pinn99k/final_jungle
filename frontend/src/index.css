@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "./products/photoPalette.css";
+@import "./ui/palette.css";
 
 /* SUIT 2.0.5를 받은 그대로 둔다. 이름을 지킨 채 잘라 내거나 바꾸면 라이선스에 어긋난다(fonts/LICENSE).
    글꼴을 받는 동안에는 기기의 글꼴로 먼저 보인다. */
@@ -31,43 +31,58 @@
     "SUIT Variable", system-ui, -apple-system, "Apple SD Gothic Neo",
     "Noto Sans KR", sans-serif;
 
-  /* 선택과 탐색, 다음 행동, 방송 상태는 서로 다른 색으로 구분한다. */
-  --color-brand-50: #f2edff;
-  --color-brand-400: #c4afff;
-  --color-brand-600: #5b36ad;
-  --color-action: #d9351e;
-  --color-action-strong: #b92c16;
-  --color-signal: #d51952;
-  --color-berry: #a51945;
-  --color-blush: #ffe6ed;
-  --color-apricot: #ff682f;
-  --color-peach: #ffe7d6;
-  --color-fruit-ink: #a83714;
-  --color-cream: #fff7e7;
+  /* 흰 바탕의 작은 글자에는 진한 살구색을, 주 버튼에는 살구 바탕과 먹색 글자를 쓴다. */
+  --color-brand-50: #fff4ee;
+  --color-brand-100: #ffe5d8;
+  --color-brand-400: #ffbe9e;
+  --color-brand-500: #ff744c;
+  --color-brand-600: #c53819;
+  --color-brand-900: #35201c;
+  --color-action: #ff8d61;
+  --color-action-strong: #ff7a47;
+  --color-action-ink: #2b1d17;
+  --color-signal: #d62546;
+  --color-apricot: #ff5835;
   --color-honey: #ffcc44;
-  --color-leaf: #087454;
-  --color-mint: #dcf7ea;
-  --color-ocean: #24539b;
-  --color-sky: #e2f1ff;
+  --color-leaf: #118569;
+
+  /* 방송 표지와 영상 위에 놓는 도구에서 함께 쓰는 색. */
+  --color-cover-paper: #fff3ed;
+  --color-cover-peach: #ffc4a6;
+  --color-cover-title: #282020;
+  --color-cover-live: #ffdfce;
+  --color-cover-icon: #48474c;
+  --color-video: #17161a;
+  --color-chat-accent: #ffccac;
+  --color-focus: #ac3017;
+  --color-coral: #fa512f;
+
+  /* 모의 방송의 세 상품과 채팅 프로필. */
+  --color-clay: #a9492b;
+  --color-moss: #4d6440;
+  --color-plum: #7a3454;
+  --color-clay-soft: #ffb18d;
+  --color-moss-soft: #bfd19c;
+  --color-plum-soft: #f2b1bf;
 
   /* 종료 리포트의 시청자·주문 그래프에서만 쓴다. 작은 눈금 글자는 막대보다 진하게 둔다. */
-  --color-report-viewers: #205abe;
-  --color-report-orders: #d46710;
-  --color-report-orders-axis: #a94a09;
+  --color-report-viewers: #167764;
+  --color-report-orders: #f65d35;
+  --color-report-orders-axis: #b23819;
 
-  /* 흰 바탕에서 자주색이 조금 도는 먹색까지. */
+  /* 영상과 사진의 색을 살리는 무채색 바탕. */
   --color-gray-*: initial;
-  --color-gray-50: #fbf9fb;
-  --color-gray-100: #f5f2f6;
-  --color-gray-200: #e9e4ec;
-  --color-gray-300: #d7d0dc;
-  --color-gray-400: #a59bab;
-  --color-gray-500: #6c6074;
-  --color-gray-900: #271a32;
+  --color-gray-50: #fafafb;
+  --color-gray-100: #f5f5f7;
+  --color-gray-200: #ebebee;
+  --color-gray-300: #d8d8dd;
+  --color-gray-400: #959499;
+  --color-gray-500: #69676f;
+  --color-gray-900: #1f1e21;
 
   --color-danger: #b91c1c;
   --color-danger-soft: #fef2f2;
-  --color-warning: #b45309;
+  --color-warning: #805900;
   --color-warning-soft: #fffbeb;
   --color-success: #15803d;
   --color-success-soft: #f0fdf4;
@@ -80,22 +95,22 @@
   --text-display-40--letter-spacing: -0.03em;
   --text-heading-28: 1.75rem;
   --text-heading-28--line-height: 1.3;
-  --text-heading-28--letter-spacing: -0.02em;
+  --text-heading-28--letter-spacing: -0.04em;
   --text-heading-24: 1.5rem;
   --text-heading-24--line-height: 1.3;
-  --text-heading-24--letter-spacing: -0.02em;
+  --text-heading-24--letter-spacing: -0.035em;
   --text-heading-20: 1.25rem;
   --text-heading-20--line-height: 1.35;
-  --text-heading-20--letter-spacing: -0.02em;
+  --text-heading-20--letter-spacing: -0.035em;
   --text-title-16: 1rem;
   --text-title-16--line-height: 1.4;
-  --text-title-16--letter-spacing: -0.01em;
+  --text-title-16--letter-spacing: -0.018em;
   --text-body-15: 0.9375rem;
   --text-body-15--line-height: 1.45;
-  --text-body-15--letter-spacing: -0.01em;
+  --text-body-15--letter-spacing: -0.018em;
   --text-body-14: 0.875rem;
   --text-body-14--line-height: 1.45;
-  --text-body-14--letter-spacing: -0.01em;
+  --text-body-14--letter-spacing: -0.018em;
   --text-caption-13: 0.8125rem;
   --text-caption-13--line-height: 1.45;
   --text-caption-12: 0.75rem;
@@ -107,13 +122,67 @@
     -1px 1px #000, 1px -1px #000, -1px -1px #000, 0 0 4px #000;
 
   --shadow-float:
-    0 14px 42px rgb(39 26 50 / 0.14), 0 3px 10px rgb(39 26 50 / 0.06);
+    0 14px 42px rgb(31 30 33 / 0.14), 0 3px 10px rgb(31 30 33 / 0.06);
+}
+
+:root {
+  --header-space: 8.625rem;
+  --page-width: min(calc(100% - 9vw), 78rem);
+  --focus: var(--color-focus);
+  --coral: var(--color-coral);
+}
+@media (width < 48rem) {
+  :root {
+    --header-space: 4.75rem;
+    --page-width: calc(100% - 2rem);
+  }
+}
+
+body {
+  color: var(--color-gray-900);
+  letter-spacing: -0.018em;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  accent-color: var(--color-brand-600);
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog::backdrop {
+  background: #15141a70;
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open]::backdrop {
+    animation: veil-in 180ms ease-out;
+  }
+  @keyframes veil-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+@layer base {
+  h1,
+  h2,
+  h3 {
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
 }
 
 /* 위에 붙은 상단 바가 키보드로 고른 것과 틀린 칸을 가리지 않게 한다.
    상단 바 안에 초점이 있을 때는 뺀다. 남겨 두면 브라우저가 찾는 칸도 가려졌다고 보고 글자를 칠 때마다 화면을 올린다. */
 html:not(:has(header.sticky:focus-within)) {
-  scroll-padding-top: 5rem;
+  scroll-padding-top: var(--header-space);
 }
 
 /* 스크롤바가 있는 화면과 없는 화면을 오갈 때 옆으로 밀리지 않게 그 자리를 늘 비워 둔다.
@@ -132,21 +201,11 @@ select:enabled {
   color: var(--color-gray-900);
 }
 
-/* 구매와 방송 입장. 잠긴 버튼은 광택도 같이 걷어 낸다. */
-.salgu-action:not(:disabled) {
-  box-shadow:
-    inset 0 -2px 0 rgb(39 26 50 / 0.13),
-    inset 0 1px 0 rgb(255 255 255 / 0.18);
-}
-.salgu-action:active:not(:disabled) {
-  box-shadow: inset 0 2px 3px rgb(39 26 50 / 0.16);
-}
 @media (prefers-reduced-motion: no-preference) {
   .salgu-action {
     transition:
       background-color 160ms,
-      transform 160ms,
-      box-shadow 160ms;
+      transform 160ms;
   }
   .salgu-action:active:not(:disabled) {
     transform: scale(0.98);
@@ -158,5 +217,27 @@ select:enabled {
   a:hover .salgu-leaf,
   a:focus-visible .salgu-leaf {
     transform: rotate(-19deg);
+  }
+}
+
+/* 첫 화면의 큰 방송을 누르면 그 자리에서 커지며 방송 화면이 된다. 뒤로 가면 거꾸로 돌아온다. */
+.big-screen {
+  view-transition-name: big-screen;
+}
+::view-transition-group(big-screen) {
+  overflow: clip;
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(big-screen),
+::view-transition-new(big-screen) {
+  height: 100%;
+  object-fit: cover;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
   }
 }

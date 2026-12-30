@@ -1,105 +1,138 @@
-import { Link, NavLink, useLocation } from "react-router";
+import { Link, NavLink, useLocation, useMatch } from "react-router";
 import type { Role } from "../api/auth";
 import { useMember } from "../auth/member";
 import { useFromHere } from "../auth/useFromHere";
 import { CartLink } from "../cart/CartLink";
+import { useSentence } from "../search/useSentence";
 import { SearchBox } from "../search/SearchBox";
 import { ProductsIcon, StudioIcon, UserIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 import { Wordmark } from "../ui/Wordmark";
 import { CategoryMenu } from "./CategoryMenu";
 import { UserMenu } from "./UserMenu";
+import "./shell.css";
 
-/** 늘 보이는 일터. 숨기는 것은 안내일 뿐이고 막는 것은 서버가 한다. */
 const MENU: Record<Role, [string, string, typeof UserIcon?][]> = {
   BUYER: [],
   SHOWHOST: [["/studio", "내 방송", StudioIcon]],
   COMPANY: [
     ["/studio", "내 방송", StudioIcon],
-    ["/products", "상품", ProductsIcon],
+    ["/products", "내 상품", ProductsIcon],
   ],
   ADMIN: [["/admin", "운영"]],
 };
 
-function MenuLink({
-  to,
-  state,
-  icon: Icon,
-  className = "",
-  children,
-}: {
-  to: string;
-  state?: unknown;
-  icon?: typeof UserIcon;
-  className?: string;
-  children: string;
-}) {
+const SHOP = [
+  ["/", "홈"],
+  ["/live", "라이브"],
+  ["/shop", "상품"],
+  ["/labs", "실험실"],
+] as const;
+
+function ShopMenu() {
+  const { pathname } = useLocation();
+  const sentence = useSentence();
   return (
-    <NavLink
-      to={to}
-      state={state}
-      className={({ isActive }) =>
-        `inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-body-15 max-[360px]:px-1 max-[360px]:text-body-14 hover:bg-gray-100 ${FOCUS} ${isActive ? "font-extrabold underline underline-offset-4" : "font-semibold"} ${className}`
-      }
-    >
-      {Icon && <Icon />}
-      {children}
-    </NavLink>
+    <nav aria-label="주요 메뉴" className="shop-menu">
+      <CategoryMenu className="shop-category" />
+      {SHOP.map(([to, label]) => (
+        <Link
+          key={to}
+          to={to}
+          className={FOCUS}
+          aria-current={!sentence && pathname === to ? "page" : undefined}
+        >
+          {label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 
-/** browsing은 상품과 방송을 둘러보는 밝은 화면이다. 방송을 보는 동안에는 다른 곳으로 이끄는 찾는 칸과 장바구니를 뺀다. */
+function StudioMenu({ company }: { company: boolean }) {
+  const report = useMatch("/broadcasts/:id/report");
+  return (
+    <nav aria-label="스튜디오 메뉴" className="studio-menu">
+      <NavLink
+        className={FOCUS}
+        to="/studio"
+        data-parent={report ? true : undefined}
+      >
+        내 방송
+      </NavLink>
+      {company && (
+        <NavLink className={FOCUS} to="/products">
+          상품
+        </NavLink>
+      )}
+      <NavLink className={FOCUS} to="/recruitments">
+        모집 글
+      </NavLink>
+      <NavLink className={FOCUS} to="/broadcasts/comparison">
+        성과 비교
+      </NavLink>
+    </nav>
+  );
+}
+
+/** 상품을 찾는 화면, 운영 업무, 시청 중인 화면에서 같은 순서로 놓되 공간이 필요한 영상 위에는 검색을 두지 않는다. */
 export function Header({ browsing = false }: { browsing?: boolean }) {
   const member = useMember();
   const fromHere = useFromHere();
-  const isHome = useLocation().pathname === "/" && browsing;
+  const { pathname } = useLocation();
+  const isListing =
+    SHOP.some(([to]) => pathname === to) || pathname.startsWith("/categories");
+  const studio =
+    browsing &&
+    (member?.role === "COMPANY" || member?.role === "SHOWHOST") &&
+    (pathname.startsWith("/studio") ||
+      pathname.startsWith("/recruitments") ||
+      pathname.startsWith("/broadcasts/") ||
+      pathname === "/products" ||
+      pathname === "/products/new");
   const isShopper = !member || member.role === "BUYER";
-
+  const login = pathname === "/login";
   return (
     <header
-      // 휴대폰의 첫 화면에서는 이름 줄만 올라가고 찾는 칸은 위에 남는다. 키보드로 이름 줄에 오면 다시 내려와 고른 것이 보인다.
-      className={`sticky z-20 border-b border-gray-200 bg-white ${isHome ? "-top-14 has-[:focus-visible:not(search_*)]:top-0 md:top-0" : "top-0"}`}
+      data-market={browsing || undefined}
+      className={`site-header sticky top-0 z-20 shrink-0 border-b border-gray-200 bg-white ${isListing ? "listing-header" : ""} ${studio ? "studio-header" : ""}`}
     >
-      <div
-        // 찾는 칸의 폭을 정하고 양옆을 똑같이 나눠, 로그인하거나 역할이 달라져도 칸이 가운데에서 움직이지 않는다.
-        className={`mx-auto flex min-h-14 flex-wrap items-center px-4 md:min-h-16 ${browsing ? "max-w-300 md:px-8 gap-x-1 md:grid md:gap-x-3 md:grid-cols-[minmax(0,1fr)_19rem_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_28rem_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_37.5rem_minmax(0,1fr)]" : ""}`}
-      >
-        <div className="mr-auto flex min-h-14 items-center gap-x-2 max-[360px]:gap-x-1">
-          {browsing && <CategoryMenu className="-ml-2.5" />}
+      <div className="header-inner mx-auto flex items-center">
+        <div className="header-brand flex items-center">
           <Link
             to="/"
             className={`inline-flex min-h-11 items-center rounded-lg ${FOCUS}`}
           >
             <Wordmark />
           </Link>
+          {browsing && !studio && <ShopMenu />}
+          {studio && <span className="studio-label">스튜디오</span>}
         </div>
-        {browsing && (
-          <SearchBox
-            className={
-              isHome
-                ? "max-md:order-last max-md:mb-2 max-md:w-full"
-                : "max-md:hidden"
-            }
-          />
-        )}
-        <div className="flex items-center justify-end sm:gap-2">
+        {studio && <StudioMenu company={member.role === "COMPANY"} />}
+        {browsing && <SearchBox className={isListing ? "" : "max-md:hidden"} />}
+        <div className="header-tools flex items-center justify-end sm:gap-2">
           {browsing && isShopper && <CartLink />}
           {member &&
-            MENU[member.role].map(([to, name, icon], _, { length }) => (
-              <MenuLink
-                key={to}
-                to={to}
-                icon={icon}
-                // 메뉴가 둘이면 좁은 화면에서 그림까지 넣을 자리가 없다.
-                className={length > 1 ? "max-lg:[&>svg]:hidden" : ""}
-              >
+            !studio &&
+            MENU[member.role].map(([to, name, Icon], _, { length }) => (
+              <NavLink key={to} to={to} className={`header-link ${FOCUS}`}>
+                {Icon && (
+                  <Icon
+                    className={length > 1 ? "size-5 max-xl:hidden" : "size-5"}
+                  />
+                )}
                 {name}
-              </MenuLink>
+              </NavLink>
             ))}
           {member === null && (
-            <MenuLink to="/login" state={fromHere} icon={UserIcon}>
-              로그인
-            </MenuLink>
+            <Link
+              to={login ? "/signup" : "/login"}
+              state={fromHere}
+              className={`header-link ${FOCUS}`}
+            >
+              <UserIcon className="size-5" />
+              {login ? "회원가입" : "로그인"}
+            </Link>
           )}
           {member && <UserMenu key={member.id} member={member} />}
         </div>

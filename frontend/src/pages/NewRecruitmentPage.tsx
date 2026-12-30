@@ -28,7 +28,7 @@ const FAILURES: Record<string, string> = {
 export function NewRecruitmentPage() {
   return (
     <CompanyOnly>
-      <div className="mx-auto max-w-160">
+      <div className="assignment-page">
         <PageTitle>모집 글 올리기</PageTitle>
         <NewRecruitment />
       </div>
@@ -95,52 +95,60 @@ function RecruitmentForm({ products }: { products: MyProduct[] }) {
   };
 
   return (
-    <form onSubmit={submit} className="grid gap-6">
-      <Field label="방송 날짜" hint="시작 시각은 쇼호스트와 정해 주세요.">
-        <input
-          type="date"
-          name="broadcastOn"
-          required
-          min={today}
-          max={yearAfter(today)}
-          value={broadcastOn}
-          onChange={(event) => setBroadcastOn(event.target.value)}
-          className={INPUT}
-        />
-      </Field>
-      <Field label="지원 마감" hint="이 시각이 지나면 저절로 마감돼요.">
-        <input
-          type="datetime-local"
-          name="applyUntil"
-          required
-          min={now}
-          max={broadcastOn ? `${broadcastOn}T23:59` : undefined}
-          className={INPUT}
-        />
-      </Field>
-      <Field label="보수 (원)" hint="방송 한 번에 줄 금액이에요.">
-        <input
-          type="number"
-          name="pay"
-          inputMode="numeric"
-          required
-          min={1}
-          max={100_000_000}
-          className={INPUT}
-        />
-      </Field>
-      <Field label="원하는 방송 모습">
-        <textarea
-          name="description"
-          required
-          rows={6}
-          maxLength={1000}
-          className={`${INPUT} py-3`}
-        />
-      </Field>
-      <fieldset>
-        <legend className="text-caption-13 font-bold">소개할 상품</legend>
-        <p className="mb-3 text-caption-13 text-gray-500">
+    <form onSubmit={submit} className="assignment-form">
+      <div className="assignment-fields">
+        <div className="assignment-dates">
+          <Field label="방송 날짜" hint="시작 시각은 쇼호스트와 정해 주세요.">
+            <input
+              type="date"
+              name="broadcastOn"
+              required
+              min={today}
+              max={yearAfter(today)}
+              value={broadcastOn}
+              onChange={(event) => setBroadcastOn(event.target.value)}
+              className={INPUT}
+            />
+          </Field>
+          <Field label="지원 마감" hint="이 시각이 지나면 저절로 마감돼요.">
+            <input
+              type="datetime-local"
+              name="applyUntil"
+              required
+              min={now}
+              max={broadcastOn ? `${broadcastOn}T23:59` : undefined}
+              className={INPUT}
+            />
+          </Field>
+        </div>
+        <Field label="보수 (원)" hint="방송 한 번에 줄 금액이에요.">
+          <input
+            type="number"
+            name="pay"
+            inputMode="numeric"
+            required
+            min={1}
+            max={100_000_000}
+            className={INPUT}
+          />
+        </Field>
+        <Field label="원하는 방송 모습">
+          <textarea
+            name="description"
+            required
+            rows={5}
+            placeholder="진행자가 직접 시연할 내용이나 강조할 점을 적어 주세요."
+            maxLength={1000}
+            className={`${INPUT} py-3`}
+          />
+        </Field>
+      </div>
+      <fieldset className="assignment-products">
+        <legend className="text-title-16 font-extrabold">
+          소개할 상품{" "}
+          <b aria-live="polite">{picked.length ? `${picked.length}개` : ""}</b>
+        </legend>
+        <p className="mt-1 mb-3 text-body-14 text-gray-500">
           위에 있는 것부터 소개해요.
         </p>
         <ProductPicker
@@ -149,8 +157,8 @@ function RecruitmentForm({ products }: { products: MyProduct[] }) {
           onChange={setPicked}
         />
       </fieldset>
-      <div className="grid gap-3">
-        <p className="text-body-14 text-gray-500">
+      <div className="assignment-submit">
+        <p className="text-body-14 break-keep text-gray-500">
           올린 글은 고칠 수 없어요. 잘못 올렸으면 마감하고 새로 올려 주세요.
         </p>
         <Button type="submit" disabled={upload.isPending} className="min-h-14">

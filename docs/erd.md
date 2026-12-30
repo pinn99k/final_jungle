@@ -1,5 +1,5 @@
 # ERD
-상태: 확정 (먼저 만드는 표 9개와 방송 영상 `broadcast_videos`), 초안 (찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`)
+상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`, 알림 `notifications`)
 
 DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서다. ERD(Entity Relationship Diagram)는 표와 표 사이의 관계를 그린 그림을 말한다. 표를 바꾸는 PR은 이 문서도 함께 고친다.
 
@@ -10,7 +10,7 @@ DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서
 
 ## 1. 전체 그림
 
-첫 화면에서 리포트까지 얇게 한 줄로 잇는 데 필요한 표 9개와, 영상을 보내는 데 필요한 표 하나, 문장으로 찾는 데 필요한 표 세 개, 좋아요를 적는 표 하나, 시청 구간을 적는 표 하나, 상품 누름과 장면 보기를 적는 표 하나, 쇼호스트를 모집하는 데 필요한 표 세 개, 방송 뒤 평가를 적는 표 하나다. 선 끝의 갈라진 쪽이 '여러 개'다.
+첫 화면에서 리포트까지 얇게 한 줄로 잇는 데 필요한 표 9개와, 영상을 보내는 데 필요한 표 하나, 운영자가 방송을 끝낸 이유를 적는 표 하나, 걸린 말을 적는 표 하나, 문장으로 찾는 데 필요한 표 세 개, 좋아요를 적는 표 하나, 시청 구간을 적는 표 하나, 상품 누름과 장면 보기를 적는 표 하나, 쇼호스트를 모집하는 데 필요한 표 세 개, 방송 뒤 평가를 적는 표 하나다. 선 끝의 갈라진 쪽이 '여러 개'다.
 
 ```mermaid
 erDiagram
@@ -18,6 +18,9 @@ erDiagram
     members ||--o{ broadcasts : "기업이 열고, 쇼호스트나 그 기업이 진행한다"
     products ||--|{ product_options : "색과 크기로 나뉜다"
     broadcasts ||--o| broadcast_videos : "영상이 지나간다"
+    broadcasts ||--o| broadcast_incidents : "운영자가 끝냈다"
+    broadcasts ||--o{ speech_warnings : "위험한 말이 걸렸다"
+    members ||--o{ broadcast_incidents : "운영자가 이유를 적는다"
     broadcasts ||--o{ broadcast_products : "순서대로 소개한다"
     products ||--o{ broadcast_products : "여러 방송에 나온다"
     broadcasts ||--o{ broadcast_events : "일어난 일을 남긴다"
@@ -48,6 +51,7 @@ erDiagram
     recruitments ||--o{ recruitment_applications : "받는다"
     members ||--o{ recruitment_applications : "쇼호스트가 지원한다"
     products ||--o{ recruitment_products : "여러 모집 글에 나온다"
+    members ||--o{ notifications : "받는다"
 ```
 
 모든 표에 걸친 규칙이 세 가지 있다.
@@ -109,7 +113,7 @@ erDiagram
 - 왜: 켜져 있는 방송을 첫 화면에 보이고 들어가 본다 (R-105, R-702, R-703).
 - 상태: 시작 전(`SCHEDULED`)에서 방송 중(`LIVE`), 끝남(`ENDED`)으로만 바뀐다. 끝난 방송은 다시 켜지지 않는다.
 - DB가 막는 것: 시작한 때가 없는 방송 중, 끝난 이유가 없는 끝남처럼 상태와 맞지 않는 값.
-- 끝난 이유: 쇼호스트가 끝냄(`HOST`), 운영자가 끝냄(`OPERATOR`), 욕설(`PROFANITY`), 최대 방송 시간이 지남(`TIME_LIMIT`, [adr.md](adr.md) #172).
+- 끝난 이유: 쇼호스트가 끝냄(`HOST`), 운영자가 끝냄(`OPERATOR`), 최대 방송 시간이 지남(`TIME_LIMIT`, [adr.md](adr.md) #172).
 - 서버 코드가 막는 것: 상태를 거꾸로 바꾸는 것, 진행자가 아닌 사람이 켜고 끄는 것. DB는 이 둘을 모른다.
 - `host_id`: 켜고 끄는 사람이다. 맡은 쇼호스트이거나, 직접 하는 기업이면 `company_id`와 같다.
 - `scheduled_at`: 전에 예약 시각을 적던 칸이다. 이제 시각을 정하지 않아 만든 때를 넣고, 읽는 곳은 없다.
@@ -122,6 +126,21 @@ erDiagram
 - 방송 하나에 많아야 한 줄이다. 영상 없이 켠 방송에는 줄이 없어서 `broadcasts`의 칸으로 두지 않고 표를 나눴다.
 - 송출 키는 적지 않는다. 아는 사람이 남의 방송에 영상을 보낼 수 있어서 필요할 때 IVS에서 읽는다.
 - `closed_at`: IVS에서 채널을 지운 때. 끝난 방송인데 비어 있으면 아직 지우지 못한 것이고, 백엔드가 5초마다 다시 지운다.
+
+### 방송 사건 `broadcast_incidents`
+- 왜: 운영자가 방송을 끝낸 이유를 쇼호스트와 기업이 본다 (R-503, R-505).
+- 쓰고 읽기: 운영자가 끝낼 때 백엔드가 적는다. 운영자, 그 방송을 진행한 사람, 맡긴 기업만 읽는다.
+- 방송 하나에 많아야 한 줄이다. 대부분의 방송에는 줄이 없고, 시청자가 읽는 방송 자료에 이유가 섞이지 않게 `broadcasts`의 칸으로 두지 않고 표를 나눴다 (결정 [#187](adr.md#4-3-데이터와-주문)).
+- 시청자가 읽는 답과 소식에는 끝난 종류(`end_reason`)만 넣는다. 적은 글과 운영자가 누구인지는 넣지 않는다.
+- DB가 막는 것: 빈 이유, 200자가 넘는 이유, 한 방송에 줄이 둘 생기는 것.
+- 사건을 닫은 사람은 그 기능(R-503)을 만들 때 더한다.
+
+### 걸린 말 `speech_warnings`
+- 왜: 위험한 말이 나온 방송의 소리를 끄고, 바로잡으면 켠다. 운영자가 방송마다 무엇이 걸리고 어떻게 풀렸는지 본다 (R-501, R-502, R-503, 결정 [#225](adr.md#4-2-영상과-소리)).
+- 쓰고 읽기: 쇼호스트의 말에서 걸리거나 풀릴 때 백엔드가 적는다. 풀리지 않은 줄이 하나라도 있으면 소리가 꺼진 방송이다. 걸린 말은 진행자와 운영자만 읽고, 시청자의 답과 소식에는 꺼졌는지만 넣는다.
+- `kind`: 지금은 비속어(`PROFANITY`)뿐이다. `word`는 목록에 적힌 모양의 말 하나다. 그 앞뒤에 한 말은 적지 않는다. `spoken_at`은 그 말이 든 줄을 말하기 시작한 때다.
+- `released_by`: 바로잡음(`CORRECTED`), 쇼호스트가 직접 풂(`HOST`), 말을 들을 수 없어 저절로 풀림(`LOST`), 방송이 끝남(`ENDED`).
+- DB가 막는 것: 빈 말, 정하지 않은 종류와 방법, 풀린 때와 방법 가운데 하나만 있는 줄, 한 방송에 풀리지 않은 같은 말이 둘 생기는 것.
 
 ### 방송 상품 `broadcast_products`
 - 왜: 방송 하나에 상품이 여럿이고 상품 하나가 여러 방송에 나온다. 소개할 순서도 여기에 적는다 (R-701, R-705).
@@ -203,6 +222,19 @@ erDiagram
 - DB가 막는 것: 한 방송에 평가 두 개, 1~5가 아닌 별점.
 - 서버 코드가 막는 것: 끝나지 않은 방송이나 기업이 직접 진행한 방송에 남기는 것.
 - 평가는 고치거나 지우지 않는다.
+
+### 알림 `notifications` (초안, 결정 [#341](adr.md#4-3-데이터와-주문))
+- 왜: 그때 보고 있지 않았어도 다음에 들어오면 남아 있게 한다 (R-009).
+- 쓰고 읽기: 알릴 일이 생긴 기능이 서버 안에서 쓴다. 받은 사람만 읽는다.
+- 한 줄이 '이 사람에게 이 일을 알렸다'이다. `kind`는 알림의 종류이고 `target_id`는 그 종류가 가리키는 것의 번호다.
+- `message`는 보낸 때의 문장이다. 나중에 닉네임이 바뀌어도 그대로다.
+- DB가 막는 것: 같은 사람에게 같은 종류와 대상을 두 번 알리는 것.
+- DB가 막지 못하는 것: `target_id`가 없는 것을 가리키는 것. 종류마다 다른 표를 가리켜 외래 키를 걸 수 없다.
+- 읽으면 `read_at`만 채운다. 지우지 않는다.
+
+| `kind` | 누구에게 | `target_id` | 언제 |
+|---|---|---|---|
+| `RECRUITMENT_CLOSED` | 지원한 쇼호스트 | 모집 글 | 직접 마감하면 바로, 시각이 지나면 1분 안에 (R-902) |
 
 ### 주문 `orders`
 - 왜: 방송 화면에서 사고, 어느 방송에서 샀는지 남긴다 (R-803, R-805, R-808).

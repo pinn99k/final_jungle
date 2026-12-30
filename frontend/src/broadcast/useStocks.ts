@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Broadcast } from "../api/broadcasts";
 import { type Live, useNews } from "../live/useLive";
+import { latestStock, type StockUpdate } from "./stocks";
 
 type StockNews = { stocks: { optionId: number; stock: number }[] };
 
@@ -12,9 +13,7 @@ export function useStocks(
   loaded: (Broadcast & { askedAt: number }) | undefined,
   live: Live,
 ): Broadcast | undefined {
-  const [news, setNews] = useState(
-    new Map<number, { stock: number; at: number }>(),
-  );
+  const [news, setNews] = useState(new Map<number, StockUpdate>());
   useNews<StockNews>(live, "STOCK_CHANGED", ({ stocks }) => {
     const at = performance.now();
     setNews((before) => {
@@ -28,12 +27,9 @@ export function useStocks(
   if (!loaded || news.size === 0) return loaded;
   const products = loaded.products.map((product) => ({
     ...product,
-    options: product.options.map((option) => {
-      const arrived = news.get(option.id);
-      return arrived && arrived.at >= loaded.askedAt
-        ? { ...option, stock: arrived.stock }
-        : option;
-    }),
+    options: product.options.map((option) =>
+      latestStock(option, news.get(option.id), loaded.askedAt),
+    ),
   }));
   return { ...loaded, products };
 }

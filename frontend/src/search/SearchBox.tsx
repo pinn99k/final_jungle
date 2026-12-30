@@ -49,7 +49,7 @@ export function SearchBox({ className = "" }: { className?: string }) {
       <form
         onSubmit={submit}
         // 글을 쓰는 칸은 마우스로 눌러도 focus-visible이 된다. 테두리가 이미 있어 키보드로 왔을 때만 한 겹 더 두른다.
-        className={`flex items-center rounded-full border-2 border-apricot bg-white pl-5 outline-offset-2 outline-brand-600 transition-colors duration-150 focus-within:bg-white motion-reduce:transition-none ${pressed ? "" : "has-[input:focus]:outline-2"}`}
+        className={`flex items-center rounded-full border-2 border-brand-600 bg-white pl-5 outline-offset-2 outline-brand-600 transition-colors duration-150 focus-within:bg-white motion-reduce:transition-none ${pressed ? "" : "has-[input:focus]:outline-2"}`}
       >
         {/* 뒤로 가면 앞 문장이 다시 보이게 문장마다 새 칸으로 그린다. */}
         <input
@@ -73,7 +73,7 @@ export function SearchBox({ className = "" }: { className?: string }) {
         <button
           type="submit"
           aria-label="찾기"
-          className={`flex size-11 shrink-0 items-center justify-center rounded-full text-action hover:bg-peach ${FOCUS}`}
+          className={`flex size-11 shrink-0 items-center justify-center rounded-full text-brand-600 hover:bg-brand-50 ${FOCUS}`}
         >
           <SearchIcon />
         </button>
@@ -83,7 +83,7 @@ export function SearchBox({ className = "" }: { className?: string }) {
         onMouseDown={(event) => event.preventDefault()}
         className="absolute inset-x-0 top-full mt-2 hidden rounded-xl border border-gray-100 bg-white p-2 shadow-float group-focus-within:block"
       >
-        <p className="px-3 py-2 text-caption-13 text-gray-500">
+        <p className="px-3 py-2 text-caption-13 font-bold text-gray-500">
           이렇게 찾아보세요
         </p>
         <ul>
@@ -92,8 +92,9 @@ export function SearchBox({ className = "" }: { className?: string }) {
               <Link
                 to={searchPath(example)}
                 onClick={close}
-                className={`flex min-h-11 items-center rounded-lg px-3 text-body-15 hover:bg-gray-100 ${FOCUS}`}
+                className={`flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-body-15 font-medium hover:bg-gray-100 ${FOCUS}`}
               >
+                <SearchIcon className="size-4 text-gray-500" />
                 {example}
               </Link>
             </li>

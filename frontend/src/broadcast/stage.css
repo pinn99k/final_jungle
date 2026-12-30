@@ -1,0 +1,27 @@
+/* 영상이나 멈춘 장면이 나오면 상품 사진과 그 안내를 치운다. */
+.salgu-preview:has([data-state="playing"], [data-state="stopped"])
+  > .salgu-poster {
+  display: none;
+}
+.salgu-preview:has(video[data-state="waiting"]) > .preview-retry {
+  display: block;
+}
+
+.stage-ended {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  text-align: center;
+  width: 100%;
+  padding: 1rem;
+  color: var(--color-gray-900);
+}
+.stage-ended strong {
+  font-size: clamp(1.25rem, 4cqw, 1.85rem);
+  letter-spacing: -0.04em;
+}
+.stage-ended p {
+  max-width: 100%;
+}

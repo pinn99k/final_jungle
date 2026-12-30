@@ -1,0 +1,519 @@
+/* 스튜디오의 목록은 데이터 순서와 같은 방향으로 읽는다. */
+.desk-page,
+.assignment-page,
+.brief-page,
+.new-product {
+  max-width: 70rem;
+  margin-inline: auto;
+}
+.desk-page > .page-heading {
+  margin-bottom: 1.6rem;
+}
+.desk-page .page-heading .salgu-button {
+  min-height: 3rem;
+}
+.list-filter,
+.post-filter {
+  border-bottom: 1px solid var(--color-gray-200);
+}
+.list-filter {
+  display: flex;
+  gap: clamp(1.3rem, 2.55vw, 2.45rem);
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.list-filter button {
+  min-height: 3.2rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 1.02rem;
+  font-weight: 620;
+  color: var(--color-gray-500);
+  white-space: nowrap;
+}
+.list-filter button:focus-visible {
+  outline-offset: -2px;
+}
+.list-filter button > span {
+  font-size: 0.925rem;
+  font-variant-numeric: tabular-nums;
+}
+.list-filter button[aria-pressed="true"] {
+  color: var(--color-gray-900);
+  font-weight: 820;
+  box-shadow: inset 0 -2px currentColor;
+}
+.list-filter button[aria-pressed="true"] > span,
+.list-filter button:hover {
+  color: var(--color-brand-600);
+}
+.post-filter .choice-list {
+  padding-block: 0;
+  min-height: 0;
+  margin-block: 0;
+}
+.post-filter .choice-list a {
+  font-size: 1.02rem;
+  min-height: 3.2rem;
+}
+.work-list li {
+  border-bottom: 1px solid var(--color-gray-200);
+}
+.work-list li > a {
+  display: grid;
+  align-items: center;
+  padding: 1.125rem 0.8rem;
+  gap: 0.5rem 1.5rem;
+  transition: background-color 0.18s;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.work-list li > a:hover {
+  background: var(--color-gray-50);
+}
+.work-list li > a:focus-visible {
+  outline-offset: -2px;
+}
+.work-list li > a:hover .row-link,
+.work-list li > a:hover svg:last-child {
+  color: var(--color-brand-600);
+}
+.work-thumbnail {
+  display: grid;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: var(--color-gray-100);
+  border-radius: 0.925rem;
+  align-items: center;
+}
+.work-thumbnail img {
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+  mix-blend-mode: multiply;
+  transition: scale 0.28s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .work-list a:hover .work-thumbnail img {
+    scale: 1.06;
+  }
+}
+.studio-row {
+  grid-template-columns: 4.5rem minmax(0, 1fr) 9rem;
+  grid-template-areas: "status title action" "status meta action";
+  min-height: 5.8rem;
+}
+.studio-title,
+.inventory-name,
+.invitation-title b {
+  font-weight: 750;
+  font-size: 1.075rem;
+  letter-spacing: -0.026em;
+  line-height: 1.5;
+}
+.studio-status {
+  grid-area: status;
+}
+.studio-title {
+  grid-area: title;
+  align-self: end;
+}
+.studio-meta {
+  grid-area: meta;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  align-self: start;
+  gap: 0.3rem 1rem;
+  color: var(--color-gray-500);
+  font-size: 0.875rem;
+}
+.studio-meta:empty {
+  display: none;
+}
+.studio-row:has(.studio-meta:empty) .studio-title {
+  grid-row: 1/-1;
+  align-self: center;
+}
+.studio-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  color: var(--color-gray-900);
+  font-weight: 670;
+}
+.row-link {
+  grid-area: action;
+  display: flex;
+  justify-self: end;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+  font-size: 0.925rem;
+}
+.inventory-row {
+  grid-template-columns: 4.75rem minmax(0, 1fr) 9rem 6.75rem 1.25rem;
+}
+.inventory-price,
+.inventory-stock {
+  justify-self: end;
+}
+.inventory-price,
+.invitation-pay b {
+  font-weight: 780;
+  font-size: 1.1rem;
+  letter-spacing: -0.025em;
+}
+.inventory-stock {
+  font-size: 0.92rem;
+  font-weight: 550;
+  color: var(--color-gray-500);
+}
+.invitation-row {
+  grid-template-columns: 5.65rem minmax(0, 1fr) auto 1rem;
+}
+.invitation-title,
+.invitation-pay {
+  display: grid;
+  gap: 0.3rem;
+}
+.invitation-pay {
+  justify-items: end;
+  color: var(--color-gray-500);
+  font-size: 0.875rem;
+}
+.invitation-pay b {
+  color: var(--color-gray-900);
+}
+@media (width < 48rem) {
+  .desk-page > .page-heading {
+    margin-bottom: 1rem;
+  }
+  .desk-page .page-heading .salgu-button {
+    min-height: 2.875rem;
+  }
+  .list-filter {
+    gap: clamp(0.85rem, 5vw, 1.65rem);
+  }
+  .list-filter button,
+  .post-filter .choice-list a {
+    min-height: 3rem;
+    font-size: 0.93rem;
+    gap: 0.22rem;
+  }
+  .list-filter button > span {
+    font-size: 0.82rem;
+  }
+  .work-list li > a {
+    padding: 1rem 0.125rem;
+    gap: 0.38rem 0.825rem;
+  }
+  .work-thumbnail {
+    border-radius: 0.75rem;
+  }
+  .studio-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "status action" "title title" "meta meta";
+    min-height: 0;
+  }
+  .studio-row:has(.studio-meta:empty) {
+    grid-template-areas: "status action" "title title";
+  }
+  .studio-row:has(.studio-meta:empty) .studio-title {
+    grid-row: 2;
+  }
+  .row-link {
+    font-size: 0.85rem;
+    gap: 0.25rem;
+  }
+  .studio-meta {
+    font-size: 0.8rem;
+    gap: 0.25rem 0.6rem;
+  }
+  .studio-title,
+  .inventory-name,
+  .invitation-title b {
+    font-size: 1rem;
+  }
+  .inventory-row {
+    grid-template-columns: 4.4rem minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+  }
+  .inventory-row .work-thumbnail {
+    grid-row: 1 / 3;
+  }
+  .inventory-row .inventory-name {
+    grid-column: 2 / 4;
+    align-self: end;
+    font-size: 0.95rem;
+  }
+  .inventory-row .inventory-price {
+    justify-self: start;
+    align-self: start;
+    font-size: 1rem;
+  }
+  .inventory-stock {
+    font-size: 0.84rem;
+    align-self: start;
+  }
+  .inventory-row > svg,
+  .invitation-row > svg {
+    display: none;
+  }
+  .invitation-row {
+    grid-template-columns: clamp(4rem, 18vw, 5rem) minmax(0, 1fr);
+  }
+  .invitation-row .work-thumbnail {
+    grid-row: 1 / 3;
+    align-self: start;
+  }
+  .invitation-title,
+  .invitation-pay {
+    gap: 0.25rem;
+  }
+  .invitation-title .text-body-14 {
+    font-size: 0.82rem;
+  }
+  .invitation-pay {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    font-size: 0.8rem;
+    gap: 0.25rem 0.65rem;
+  }
+  .invitation-pay b {
+    font-size: 1rem;
+  }
+}
+@media (width < 22rem) {
+  .list-filter {
+    gap: 0.6rem;
+  }
+  .list-filter button {
+    font-size: 0.875rem;
+  }
+}
+
+/* 방송을 준비하는 동안 현재의 상품 순서와 입력 내용을 나란히 본다. */
+.assignment-form,
+.brief-layout,
+.product-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 2.25rem clamp(2rem, 6vw, 6.25rem);
+}
+.assignment-form,
+.brief-layout {
+  padding-top: 1.8rem;
+  border-top: 1px solid var(--color-gray-200);
+}
+.assignment-fields,
+.assignment-dates,
+.assignment-submit,
+.brief-responses {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+.assignment-submit {
+  gap: 0.75rem;
+}
+.assignment-fields > .form-field > label,
+.assignment-products legend {
+  font-size: 1.075rem;
+  font-weight: 780;
+}
+.assignment-products {
+  min-width: 0;
+}
+.assignment-products legend b {
+  color: var(--color-brand-600);
+}
+.assignment-products > p {
+  word-break: keep-all;
+}
+.picker-list {
+  padding-inline: 0.15rem;
+}
+ul.picker-list {
+  border-block: 1px solid var(--color-gray-200);
+  max-height: clamp(21rem, 56svh, 41rem);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+ol.picker-list {
+  border-radius: 1rem;
+  padding-inline: 0.75rem;
+}
+.picker-row {
+  padding-block: 0.8rem;
+}
+.picker-row button {
+  font-size: 0.9rem;
+  min-width: 3.75rem;
+  padding-inline: 0.875rem;
+}
+ol .picker-row button {
+  padding-inline: 0.5rem;
+  min-width: 2.875rem;
+}
+.picker-row button:focus-visible {
+  outline-offset: -2px;
+}
+.brief-terms {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.625rem 1.75rem;
+  background-color: var(--color-gray-50);
+  border-radius: 1rem;
+  padding: 1.4rem 1.625rem;
+}
+.brief-terms dt {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.brief-terms dd:first-of-type {
+  font-size: 1.4rem;
+  letter-spacing: -0.035em;
+}
+.brief-terms dd {
+  font-weight: 700;
+}
+.brief-responses {
+  padding-block: 0.425rem;
+}
+.listing-preview {
+  border-top: 1px solid var(--color-gray-200);
+  padding-top: 1.75rem;
+}
+.listing-preview h2 {
+  font-size: 1.25rem;
+  letter-spacing: -0.03em;
+  font-weight: 740;
+  margin-bottom: 1.25rem;
+}
+.listing-example {
+  display: grid;
+  gap: 1rem;
+  align-items: center;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+}
+.listing-preview .product-art {
+  aspect-ratio: 1;
+  overflow: hidden;
+  margin-bottom: 0;
+}
+.listing-photo-empty {
+  height: 100%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.6rem;
+  color: var(--color-gray-500);
+  font-size: 0.825rem;
+  font-weight: 630;
+}
+.listing-photo-empty img {
+  width: 28%;
+  height: auto;
+}
+.product-group > div:first-child > p {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+@media (width >= 56rem) {
+  .assignment-form {
+    grid-template-columns: minmax(0, 0.93fr) minmax(0, 1.07fr);
+    grid-template-areas: "fields products" "submit products";
+    grid-template-rows: auto 1fr;
+    row-gap: 1.6rem;
+  }
+  .assignment-fields {
+    grid-area: fields;
+  }
+  .assignment-products {
+    grid-area: products;
+  }
+  .assignment-submit {
+    grid-area: submit;
+    position: sticky;
+    top: var(--header-space);
+  }
+  .brief-layout {
+    grid-template-columns: minmax(0, 1.48fr) minmax(18rem, 1fr);
+  }
+  .product-form {
+    grid-template-columns: minmax(0, 1fr) minmax(15rem, 27%);
+  }
+  .product-form > :not(.listing-preview) {
+    grid-column: 1;
+  }
+  .listing-preview {
+    grid-column: 2;
+    grid-row: 1 / span 7;
+    position: sticky;
+    top: var(--header-space);
+  }
+  .listing-example {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (width < 56rem) {
+  .assignment-form,
+  .product-form,
+  .brief-layout {
+    row-gap: 1.75rem;
+  }
+  .assignment-submit {
+    position: sticky;
+    bottom: 0;
+    background: white;
+    padding-block: 0.85rem max(0.85rem, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--color-gray-200);
+  }
+  .assignment-products button,
+  .assignment-fields :is(textarea, input, select) {
+    scroll-margin-bottom: 10rem;
+  }
+  .listing-preview {
+    padding-top: 0;
+    border: 0;
+  }
+  .listing-preview h2 {
+    font-size: 0.925rem;
+    margin-bottom: 0.875rem;
+    color: var(--color-gray-500);
+  }
+  .brief-responses {
+    border-top: 1px solid var(--color-gray-200);
+    padding-top: 1.5rem;
+  }
+  .brief-layout:has(ol) .brief-responses {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .brief-terms {
+    padding: 1rem;
+    gap: 0.4rem 1.25rem;
+  }
+  .brief-terms dd {
+    font-size: 0.95rem;
+  }
+}
+@media (width < 25rem) {
+  .picker-row .work-thumbnail {
+    width: 3rem;
+    height: 3rem;
+  }
+  ol.picker-list .picker-row {
+    row-gap: 0.6rem;
+  }
+  .assignment-submit p {
+    font-size: 0.8125rem;
+  }
+}

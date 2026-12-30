@@ -6,28 +6,25 @@ import {
   useParams,
 } from "react-router";
 import { RouterProvider } from "react-router/dom";
-import { AdminPage } from "../pages/AdminPage";
 import { BookingPage, GoLivePage } from "../pages/BookingPage";
-import { BroadcastComparisonPage } from "../pages/BroadcastComparisonPage";
-import { BroadcastPage } from "../pages/BroadcastPage";
 import { CartPage } from "../pages/CartPage";
 import { CategoryPage } from "../pages/CategoryPage";
-import { HomePage } from "../pages/HomePage";
+import { LivePage } from "../pages/LivePage";
+import { HomePage, ShopPage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
-import { NewProductPage } from "../pages/NewProductPage";
+import { NotificationsPage } from "../pages/NotificationsPage";
 import { OrdersPage } from "../pages/OrdersPage";
 import { ProductPage } from "../pages/ProductPage";
 import { ProductsPage } from "../pages/ProductsPage";
 import { NewRecruitmentPage } from "../pages/NewRecruitmentPage";
 import { RecruitmentPage } from "../pages/RecruitmentPage";
 import { RecruitmentsPage } from "../pages/RecruitmentsPage";
-import { ReportPage } from "../pages/ReportPage";
 import { SignupPage } from "../pages/SignupPage";
-import { StudioBroadcastPage } from "../pages/StudioBroadcastPage";
 import { StudioPage } from "../pages/StudioPage";
 import { Missing, Notice } from "../ui/parts";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
+import "../studio/desk.css";
 
 /** 주소와 화면. 새 화면은 children에 한 줄을 더한다. */
 const router = createBrowserRouter([
@@ -36,6 +33,8 @@ const router = createBrowserRouter([
     errorElement: <Broken />,
     children: [
       { path: "/", element: <HomePage /> },
+      { path: "/live", element: <LivePage /> },
+      { path: "/shop", element: <ShopPage /> },
       {
         path: "/labs",
         hydrateFallbackElement: <Notice>불러오는 중</Notice>,
@@ -46,20 +45,48 @@ const router = createBrowserRouter([
       { path: "/categories/:name?", element: <CategoryPage /> },
       { path: "/login", element: <LoginPage /> },
       { path: "/signup", element: <SignupPage /> },
-      { path: "/broadcasts/comparison", element: <BroadcastComparisonPage /> },
-      { path: "/broadcasts/:id/report", element: <ById page={ReportPage} /> },
+      {
+        path: "/broadcasts/comparison",
+        hydrateFallbackElement: <Notice>불러오는 중</Notice>,
+        lazy: async () => ({
+          Component: (await import("../pages/BroadcastComparisonPage"))
+            .BroadcastComparisonPage,
+        }),
+      },
+      {
+        path: "/broadcasts/:id/report",
+        hydrateFallbackElement: <Notice>불러오는 중</Notice>,
+        lazy: async () => ({
+          element: (
+            <ById page={(await import("../pages/ReportPage")).ReportPage} />
+          ),
+        }),
+      },
       { path: "/cart", element: <CartPage /> },
       { path: "/orders", element: <OrdersPage /> },
+      { path: "/notifications", element: <NotificationsPage /> },
       { path: "/studio", element: <StudioPage /> },
       { path: "/studio/live", element: <GoLivePage /> },
       { path: "/studio/new", element: <BookingPage /> },
       { path: "/products", element: <ProductsPage /> },
-      { path: "/products/new", element: <NewProductPage /> },
+      {
+        path: "/products/new",
+        hydrateFallbackElement: <Notice>불러오는 중</Notice>,
+        lazy: async () => ({
+          Component: (await import("../pages/NewProductPage")).NewProductPage,
+        }),
+      },
       { path: "/products/:id", element: <ById page={ProductPage} /> },
       { path: "/recruitments", element: <RecruitmentsPage /> },
       { path: "/recruitments/new", element: <NewRecruitmentPage /> },
       { path: "/recruitments/:id", element: <ById page={RecruitmentPage} /> },
-      { path: "/admin", element: <AdminPage /> },
+      {
+        path: "/admin",
+        hydrateFallbackElement: <Notice>불러오는 중</Notice>,
+        lazy: async () => ({
+          Component: (await import("../pages/AdminPage")).AdminPage,
+        }),
+      },
       { path: "*", element: <NotFound /> },
     ],
   },
@@ -82,8 +109,31 @@ const router = createBrowserRouter([
             .TimelineDemoPage,
         }),
       },
-      { path: "/broadcasts/:id", element: <ById page={BroadcastPage} /> },
-      { path: "/studio/:id", element: <ById page={StudioBroadcastPage} /> },
+      {
+        path: "/broadcasts/:id",
+        hydrateFallbackElement: <Notice>불러오는 중</Notice>,
+        lazy: async () => ({
+          element: (
+            <ById
+              page={(await import("../pages/BroadcastPage")).BroadcastPage}
+            />
+          ),
+        }),
+      },
+      {
+        path: "/studio/:id",
+        hydrateFallbackElement: <Notice>불러오는 중</Notice>,
+        lazy: async () => ({
+          element: (
+            <ById
+              page={
+                (await import("../pages/StudioBroadcastPage"))
+                  .StudioBroadcastPage
+              }
+            />
+          ),
+        }),
+      },
     ],
   },
 ]);
@@ -113,9 +163,9 @@ function BroadcastLayout() {
 
 function Layout() {
   return (
-    <div className="flex min-h-dvh flex-col bg-white text-gray-900">
+    <div className="salgu-site flex min-h-dvh flex-col bg-white text-gray-900">
       <Header browsing />
-      <main className="mx-auto w-full max-w-300 flex-1 px-4 pt-4 pb-16 md:px-8 md:pt-6 md:pb-24">
+      <main className="shop-page mx-auto min-w-0 flex-1 pb-16 md:pb-24">
         <Outlet />
       </main>
       <Footer />

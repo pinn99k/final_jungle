@@ -1,5 +1,9 @@
-import { tokenOf } from "./auth";
-import { get, post } from "./client";
+import { fetchMe, tokenOf } from "./auth";
+import { ApiError, csrfHeader, get, post, readCsrfCookie } from "./client";
+import {
+  readMyOrdersWithGuard,
+  type ReadMyOrdersOptions,
+} from "../order/myOrdersGuard";
 
 /** 낼 돈은 서버가 계산한 값이다. */
 export type Order = {
@@ -42,9 +46,26 @@ export const leftOf = ({ quantity, canceledQuantity }: MyOrderItem) =>
   quantity - canceledQuantity;
 
 /** 최근 주문부터 한 묶음. nextBefore를 다시 보내면 다음 묶음이고, 더 없으면 null이다. */
-export function fetchMyOrders(before: number | null) {
-  return get<{ orders: MyOrder[]; nextBefore: number | null }>(
-    before === null ? "/orders" : `/orders?before=${before}`,
+export function fetchMyOrders(
+  buyerId: number,
+  before: number | null,
+  options: ReadMyOrdersOptions = {},
+) {
+  return readMyOrdersWithGuard(
+    buyerId,
+    {
+      readToken: readCsrfCookie,
+      ensureToken: async () =>
+        (await csrfHeader())["X-XSRF-TOKEN"] || undefined,
+      fetchMe,
+      fetchPage: (signal) =>
+        get<{ orders: MyOrder[]; nextBefore: number | null }>(
+          before === null ? "/orders" : `/orders?before=${before}`,
+          signal,
+        ),
+      createError: (code, message) => new ApiError(code, message),
+    },
+    options,
   );
 }
 

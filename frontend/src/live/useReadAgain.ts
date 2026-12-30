@@ -6,7 +6,10 @@ import type { Live } from "./useLive";
  * 소식으로 바뀌는 값은 듣기 시작할 때마다 다시 읽는다. 처음 이어졌을 때와 끊겼다 이어졌을 때, 그 사이에 바뀐 것을 놓치지
  * 않는다.
  */
-export function useReadAgain({ listening }: Live, queryKey: QueryKey) {
+export function useReadAgain(
+  { listening }: Pick<Live, "listening">,
+  queryKey: QueryKey,
+) {
   const client = useQueryClient();
   const key = JSON.stringify(queryKey);
 
