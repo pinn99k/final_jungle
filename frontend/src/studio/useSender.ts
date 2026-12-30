@@ -1,15 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import type { AmazonIVSBroadcastClient } from "amazon-ivs-web-broadcast";
 import { ApiError } from "../api/client";
 import { openIngest } from "../api/broadcasts";
+import { type SendVideo, videoSwitcher } from "./cameraInput";
 
 export type Sending =
   | { state: "off" }
   /** 처음 잇거나, 끊겨서 다시 잇는 중. */
   | { state: "connecting" }
   /** soundBlocked이면 브라우저가 누르기 전에는 소리를 내보내지 않는 것이다. */
-  | { state: "on"; soundBlocked: boolean }
-  | { state: "failed"; message: string; retry: () => void }
+  | { state: "on"; soundBlocked: boolean; sendVideo: SendVideo }
+  | { state: "failed"; message: string }
   /** 영상을 보내지 않는 서버. */
   | { state: "none" };
 
@@ -40,14 +47,17 @@ export function useSender(
   stream: MediaStream | null,
   wanted: boolean,
   live: boolean,
+  changingCamera: boolean,
+  onStartError: (message: string) => void,
 ): [Sending, () => void] {
   const [sending, setSending] = useState<Sending>({ state: "off" });
-  const [round, setRound] = useState(0);
   const audio = useRef<AudioContext>(null);
-  const isLive = useRef(live);
-  useEffect(() => {
-    isLive.current = live;
-  }, [live]);
+  const isLive = useEffectEvent(() => live);
+  const switching = useEffectEvent(() => changingCamera);
+  const failed = useEffectEvent((message: string) => {
+    if (live) setSending({ state: "failed", message });
+    else onStartError(message);
+  });
 
   useEffect(() => {
     if (!wanted || !stream) return;
@@ -62,16 +72,10 @@ export function useSender(
       client = undefined;
       old?.delete();
     };
-    const failed = (message: string) =>
-      setSending({
-        state: "failed",
-        message,
-        retry: () => setRound((value) => value + 1),
-      });
     const fail = (message: string) => {
       close();
       if (left) return;
-      if (isLive.current) {
+      if (isLive()) {
         setSending({ state: "connecting" });
         clearTimeout(timer);
         timer = window.setTimeout(open, RETRY_MS);
@@ -86,6 +90,11 @@ export function useSender(
     };
 
     const open = async () => {
+      // 한 대만 열리는 휴대폰은 전환 중에 기존 영상이 이미 꺼져 있을 수 있다.
+      if (switching()) {
+        timer = window.setTimeout(open, RETRY_MS);
+        return;
+      }
       setSending({ state: "connecting" });
       try {
         const ingest = await openIngest(id);
@@ -118,18 +127,24 @@ export function useSender(
         );
         const context = mine.getAudioContext();
         audio.current = context;
+        const sendVideo = videoSwitcher(mine, () => client === mine);
         const showOn = () =>
           setSending({
             state: "on",
             soundBlocked: context.state !== "running",
+            sendVideo,
           });
         context.onstatechange = () => {
           if (client === mine && mine.getConnectionState() === "connected") {
             showOn();
           }
         };
-        await mine.addVideoInputDevice(stream, "camera", { index: 0 });
-        await mine.addAudioInputDevice(stream, "mic");
+        await sendVideo(stream.getVideoTracks()[0]);
+        if (client !== mine) return;
+        await mine.addAudioInputDevice(
+          new MediaStream(stream.getAudioTracks()),
+          "mic",
+        );
         if (client !== mine) return;
         void context.resume();
         await mine.startBroadcast(ingest.streamKey);
@@ -153,7 +168,7 @@ export function useSender(
       close();
       setSending({ state: "off" });
     };
-  }, [id, stream, wanted, round]);
+  }, [id, stream, wanted]);
 
   const unblockSound = useCallback(() => void audio.current?.resume(), []);
   return [sending, unblockSound];
