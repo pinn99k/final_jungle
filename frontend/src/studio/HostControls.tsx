@@ -14,7 +14,11 @@ import {
   endBroadcast,
   startBroadcast,
 } from "../api/broadcasts";
-import { broadcastQuery, myBroadcastsQuery } from "../api/queries";
+import {
+  broadcastQuery,
+  myBroadcastsQuery,
+  speechListeningQuery,
+} from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { ChatArea } from "../broadcast/ChatArea";
 import { NoticeBar } from "../broadcast/NoticeBar";
@@ -338,7 +342,7 @@ function OnAir({
   live,
   otherTab,
   endsAt,
-  speechToText,
+  speechToText: initialSpeech,
   onChange,
   connection,
   onStartFailure,
@@ -355,12 +359,22 @@ function OnAir({
   const endsAtMs = endsAt === null ? null : Date.parse(endsAt);
   const endsSoon = usePast(endsAtMs && endsAtMs - WARN_MS);
   const serverLate = usePast(endsAtMs && endsAtMs + SERVER_LATE_MS);
+  const detection = useQuery({
+    ...speechListeningQuery(id),
+    enabled: !otherTab,
+    refetchInterval: 5000,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+  });
+  const settings = detection.isFetchedAfterMount ? detection.data : undefined;
+  const speechToText = settings?.speechToText ?? initialSpeech;
   const [notListening, hears] = useSpeech(
     id,
     stream,
     // 다른 창에서 켰으면 그 창이 듣는다. 여기서 표를 받으면 그 창이 듣던 것이 끊긴다.
-    live && !otherTab && !serverLate,
-    speechToText,
+    live && !otherTab && !serverLate && !!settings?.speechToText,
+    settings?.revision,
   );
   const [video, setVideo] = useState({ lost: false, rejoinedAt: 0 });
   const warnings = useSpeechWarnings(
@@ -602,6 +616,22 @@ function OnAir({
         {live ? (
           <>
             <StatusBadge status="LIVE" />
+            {!otherTab && (
+              <span
+                role="status"
+                className="rounded-md bg-white/95 px-2 font-bold text-gray-900"
+              >
+                {detection.error
+                  ? "욕설 감지 설정 확인 실패"
+                  : !settings
+                    ? "욕설 감지 확인 중"
+                    : !speechToText
+                      ? "욕설 감지 꺼짐"
+                      : hears
+                        ? "욕설 감지 중"
+                        : "욕설 감지 대기"}
+              </span>
+            )}
             {!otherTab && camera.state !== "off" && !serverLate && (
               <span
                 role="status"

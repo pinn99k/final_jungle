@@ -27,7 +27,7 @@ const RETRY_MS = 3_000;
  * hears는 이 창이 말을 듣고 있는가다. 듣지 않으면 다른 창이 듣는지 서버에 묻는다. 아무도 듣지 않거나 서버와의 연결이
  * 끊기면 바로잡는 말을 알 수 없다.
  *
- * speechToText는 말을 듣는 서버인지이고, 방송을 아직 읽지 못했으면 undefined다. video는 영상이 지금 끊겨 있는지와
+ * speechToText는 서버와 운영자가 모두 음성 감지를 켰는지이고, 방송을 아직 읽지 못했으면 undefined다. video는 영상이 지금 끊겨 있는지와
  * 마지막으로 다시 이은 때(없으면 0)다.
  */
 export function useSpeechWarnings(

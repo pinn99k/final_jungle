@@ -11,7 +11,7 @@ import java.util.List;
  * @param endReason 끝나지 않았으면 {@code null}이다
  * @param playbackUrl 지금 틀 영상의 주소. 방송 중이 아니거나 영상이 없으면 {@code null}이다
  * @param recorded 녹화하는 방송인가. 그래야 지난 설명 장면을 볼 수 있다
- * @param speechToText 쇼호스트의 말을 글자로 바꾸는 서버인가
+ * @param speechToText 서버와 운영자가 모두 음성 감지를 켰는가
  * @param sound 위험한 말이 나와 소리가 꺼져 있는가
  * @param notice 마지막에 올린 공지. 없으면 {@code null}이다
  * @param current 지금 소개하는 상품. 아직 소개한 상품이 없으면 {@code null}이다

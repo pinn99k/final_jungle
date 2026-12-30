@@ -21,7 +21,7 @@ export type Broadcast = {
   playbackUrl: string | null;
   /** 녹화하는 방송인가. 그래야 지난 설명 장면을 볼 수 있다. */
   recorded: boolean;
-  /** 쇼호스트의 말을 글자로 바꾸는 서버인가. */
+  /** 서버와 운영자가 모두 음성 감지를 켰는가. */
   speechToText: boolean;
   sound: Sound;
   /** 올린 공지가 없으면 null. */
@@ -153,7 +153,7 @@ export const openIngest = (id: number) =>
   );
 
 /**
- * 이 방송의 소리를 AI 엔진에 보낼 때 내는 표. 말을 듣지 않는 서버이면 null. 표를 아는 사람은 누구나 이 방송인 척
+ * 이 방송의 소리를 AI 엔진에 보낼 때 내는 표. 감지가 꺼져 있으면 null. 표를 아는 사람은 누구나 이 방송인 척
  * 말할 수 있으므로 화면이나 로그에 남기지 않는다.
  */
 export const openSpeech = (id: number) =>
@@ -161,7 +161,9 @@ export const openSpeech = (id: number) =>
 
 /** 어느 창에서든 이 방송의 말을 듣고 있는가. */
 export const fetchSpeechListening = (id: number) =>
-  get<{ listening: boolean }>(`/broadcasts/${id}/speech-listening`);
+  get<{ listening: boolean; speechToText: boolean; revision: number }>(
+    `/broadcasts/${id}/speech-listening`,
+  );
 
 export const fetchSpeechWarnings = (id: number) =>
   get<SpeechWarnings>(`/broadcasts/${id}/speech-warnings`);

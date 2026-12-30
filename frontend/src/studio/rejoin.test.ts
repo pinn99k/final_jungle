@@ -152,7 +152,9 @@ before(async () => {
       send() {
         this.onmessage?.();
       }
-      close() {}
+      close() {
+        now.speechClosed += 1;
+      }
     },
   );
   put("fetch", (url: string, init?: RequestInit) => now.answer(url, init));
@@ -246,6 +248,8 @@ class Studio {
   /** "30초 뒤 성공"이 풀리는 때. */
   recoverAt = Infinity;
   speechToText: boolean;
+  revision = 0;
+  speechClosed = 0;
   listener!: Listener;
   sender!: Sender;
   videoInputs = new Map<string, Track>();
@@ -307,7 +311,12 @@ class Studio {
     if (url.endsWith("/speech-ticket")) {
       return ok(this.speechToText ? { ticket: "t" } : null);
     }
-    if (url.endsWith("/speech-listening")) return ok({ listening: true });
+    if (url.endsWith("/speech-listening"))
+      return ok({
+        listening: this.speechToText,
+        speechToText: this.speechToText,
+        revision: this.revision,
+      });
     if (url.endsWith("/speech-warnings/release")) {
       const { ids } = JSON.parse(String(init?.body)) as { ids: number[] };
       this.released.push(JSON.parse(String(init?.body)));
@@ -729,4 +738,31 @@ test("T-127-4 미리 열어 둔 창은 다른 창에서 켠 방송의 영상을 
   for (let i = 0; i < 10; i += 1) await run(() => clock.tick(500));
   assert.ok(now.text().includes("다른 창에서 방송을 시작했어요"));
   assert.deepEqual(now.taken, []);
+});
+
+test("T-386-3 운영자가 끄면 감지만 멈추고 다시 켜면 새 표로 이어진다", async () => {
+  await open([]);
+  const tickets = () =>
+    now.taken.filter((path) => path.endsWith("/speech-ticket")).length;
+  assert.equal(tickets(), 1);
+  assert.ok(now.text().includes("욕설 감지 중"));
+  now.speechToText = false;
+  now.revision++;
+  for (let i = 0; i < 14; i++) await run(() => clock.tick(500));
+  assert.equal(now.speechClosed, 1);
+  assert.equal(now.sender.connected, true);
+  assert.equal(tickets(), 1);
+  assert.ok(now.text().includes("욕설 감지 꺼짐"));
+  now.speechToText = true;
+  now.revision++;
+  for (let i = 0; i < 14; i++) await run(() => clock.tick(500));
+  assert.equal(tickets(), 2);
+  assert.ok(now.text().includes("욕설 감지 중"));
+  assert.equal(now.sender.connected, true);
+  // 조회 사이에 껐다 켜서 켜짐만 보이더라도 앞의 표로는 들을 수 없다.
+  now.revision += 2;
+  for (let i = 0; i < 14; i++) await run(() => clock.tick(500));
+  assert.equal(tickets(), 3);
+  assert.equal(now.speechClosed, 2);
+  assert.equal(now.sender.connected, true);
 });

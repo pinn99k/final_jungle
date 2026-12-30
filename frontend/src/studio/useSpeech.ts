@@ -27,24 +27,21 @@ type Trouble = { why: string; resume?: () => void };
  * 마이크 소리를 AI 엔진으로 보낸다. wanted가 참이고 소리가 있는 동안 보내고, 끊기면 다시 잇는다. 영상을 보내는 일과는
  * 따로 돌아서 여기서 무엇이 잘못돼도 방송은 그대로다.
  *
- * serverListens는 말을 듣는 서버인가이고, 아직 모르면 undefined다. 듣지 않는 서버이면 아무 일도 하지 않고 아무 말도 하지
- * 않는다. 모를 때는 보내 보되, 듣는 서버인 것을 알기 전에는 실패해도 알리지 않는다.
- *
+ * revision은 운영자가 전체 감지 설정을 바꾼 횟수다. 값이 바뀌면 이전 표를 쓸 수 없다.
  * 두 번째 값은 지금 이 창이 듣고 있는가다.
  */
 export function useSpeech(
   id: number,
   stream: MediaStream | null,
   wanted: boolean,
-  serverListens: boolean | undefined,
+  revision: number | undefined,
 ): [Trouble | undefined, boolean] {
   const [trouble, setTrouble] = useState<Trouble>();
   const [hears, setHears] = useState(false);
-  const [gotTicket, setGotTicket] = useState(false);
-  const run = wanted && serverListens !== false;
 
+  // 두 조회 사이에 감지를 껐다 켜도 새 표를 받아야 한다.
   useEffect(() => {
-    if (!run || !stream) return;
+    if (!wanted || !stream) return;
     let timer: number | undefined;
     let stop = () => {};
 
@@ -82,7 +79,6 @@ export function useSpeech(
           stop();
           return setTrouble(undefined);
         }
-        setGotTicket(true);
         const pieces = new AudioWorkletNode(context, "pieces", {
           channelCount: 1,
           channelCountMode: "explicit",
@@ -141,7 +137,7 @@ export function useSpeech(
       stop();
       setTrouble(undefined);
     };
-  }, [id, stream, run]);
+  }, [id, stream, wanted, revision]);
 
-  return [serverListens || gotTicket ? trouble : undefined, hears];
+  return [wanted ? trouble : undefined, wanted && hears];
 }
