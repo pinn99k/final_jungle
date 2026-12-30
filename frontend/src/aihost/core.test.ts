@@ -1103,11 +1103,128 @@ test("다 나간 상품은 바로 알리고, 하던 그 상품 이야기는 접�
   const line = show.say(show.s.now);
   assert.equal(line.event, "SOLD_OUT");
   assert.match(line.text, /전골냄비/);
-  assert.deepEqual(said(show), []);
+  // 하던 냄비 이야기 대신, 다음에 볼 상품으로 넘어가는 말만 남는다.
+  assert.equal(show.s.queue.length, 1);
+  assert.match(show.s.queue[0].text, /프라이팬/);
+  assert.doesNotMatch(show.s.queue[0].text, /전골|다시 들어/);
+  show.speak();
   // 오래 쉬지 않고 남아 있는 상품 이야기로 넘어간다.
   assert.ok(show.breathe(show.s.now).sec < 1);
   assert.ok(show.filler(show.s.now));
   assert.notEqual(show.s.queue[0].product, POT);
+});
+
+test("다 나간 상품은 밀린 가격과 크기 이야기로도 다시 꺼내지 않는다", () => {
+  const show = onAir("kitchen", POT);
+  const at = show.s.slots[1].from + 5;
+  Object.assign(show.s, { slot: 1, now: at });
+  assert.equal(show.sell(at).forcedOf, POT); // 냄비 값을 아직 말하지 못했다
+  show.push({ t: at, type: "stock", product: POT, left: 0 });
+  for (let i = 0; i < 6; i++) {
+    const b = show.sell(at + i * 20);
+    assert.equal(b.product, PAN);
+    assert.notEqual(b.forcedOf, POT);
+    if (b.forced) show.s.told[b.forced] = [at];
+  }
+});
+
+test("쓰고 있던 사이에 다 나가면 그 상품 이야기는 버리고 다음 상품을 부탁한다", () => {
+  const show = onAir("kitchen", POT);
+  show.s.slot = 0;
+  assert.match(show.want(30, 0, 9), /전골냄비/);
+  assert.equal(show.s.draft.beat.product, POT);
+  show.push({ t: 31, type: "stock", product: POT, left: 0 });
+  const again = show.got(33, {
+    say: ["전골냄비는 바닥이 넓어요.", "여럿이 둘러앉기 좋죠."],
+  });
+  assert.equal(show.s.job, null);
+  assert.equal(show.s.draft.beat.product, PAN);
+  assert.match(again, /\[다 나간 상품\] 전골냄비/);
+  // 그래도 냄비를 설명하거나 권하면 걸린다. 다 나갔다는 말은 된다.
+  const b = show.s.draft.beat;
+  const bad = (x: string, kind = "상품") => untrue(x, show, { ...b, kind });
+  assert.ok(bad("전골냄비는 바닥이 넓어서 좋아요.").length);
+  assert.ok(bad("전골냄비로 가세요.", "답").length);
+  assert.equal(bad("전골냄비는 다 나갔어요.", "답").length, 0);
+  assert.equal(bad("전골냄비는 인덕션에서도 돼요.", "답").length, 0);
+});
+
+test("다 나간 상품을 물으면 다 나갔다는 말이 꼭 들린다", () => {
+  const show = onAir("kitchen", POT);
+  show.push({ t: 24, type: "stock", product: POT, left: 0 });
+  show.s.flash = [];
+  const chat = (t: number, text: string) => {
+    show.s.now = t;
+    show.push({ t, type: "chat", name: "핑구", text });
+    return show.s.chats.at(-1);
+  };
+  chat(30, "전골냄비 얼마예요");
+  show.instant(show.fresh());
+  assert.match(
+    show.s.queue.at(-1).text,
+    /^전골냄비는 다 나갔어요. 값은 87,000원이었어요/,
+  );
+  show.s.queue = [];
+  const c = chat(60, "전골냄비 인덕션 돼요?");
+  show.sort({
+    topics: [
+      { id: "n1", label: "전골냄비 인덕션", kind: "질문", answer: "돼요." },
+    ],
+    chats: [{ id: c.id, topic: "n1" }],
+  });
+  const t = show.s.topics.at(-1);
+  show.s.draft = { asked: 60, calls: 1, beat: { do: "답", kind: "답" } };
+  show.s.draft.beat.topic = t.id;
+  assert.match(show.hostTurn(show.s.draft.beat), /다 나갔다는 말을 꼭 넣는다/);
+  assert.match(show.over("돼요.", t), /^전골냄비는 다 나갔어요/);
+  show.take({ say: ["핑구님, 인덕션에서도 돼요."], did: [] });
+  assert.match(show.s.job.lines.at(-1).text, /전골냄비는 다 나갔어요/);
+});
+
+test("모두 다 나가면 상품을 설명하지 않고 채팅과 사담으로 함께 있는다", () => {
+  const show = onAir("kitchen", POT);
+  show.s.slot = 0;
+  for (const product of [PAN, FLASK, POT])
+    show.push({ t: 24, type: "stock", product, left: 0 });
+  const texts = show.pending(24).texts;
+  assert.match(texts.at(-1), /오늘 준비한 건 다 나갔어요/);
+  assert.equal(show.showing(30), null);
+  assert.equal(show.sell(30).do, "다 팔림");
+  assert.equal(show.filler(30), false);
+});
+
+test("할인하는 동안 1분마다 특별 할인이라고 다시 알리고, 다 나가면 그친다", () => {
+  const show = onAir("kitchen", POT);
+  show.push({ t: 20, type: "sale", product: POT, price: 74000, sec: 300 });
+  show.s.flash = [];
+  assert.equal(show.onSale(70), null);
+  const line = () => {
+    show.s.queue = [];
+    return show.say(show.s.now);
+  };
+  show.s.now = 85;
+  const first = line();
+  assert.equal(first.event, "SALE_STILL");
+  assert.match(first.text, /특별 할인.*74,000원/);
+  assert.equal(show.onSale(first.end + 50), null);
+  assert.ok(show.onSale(first.end + 61));
+  assert.equal(show.onSale(310), null); // 곧 끝난다
+  show.push({ t: 200, type: "stock", product: POT, left: 0 });
+  assert.equal(show.onSale(200), null);
+});
+
+test("세 개 남았다고 한 바로 뒤에도 하나가 되면 하던 문장만 끝내고 알린다", () => {
+  const show = onAir("kitchen", POT);
+  show.push({ t: 20, type: "stock", product: POT, left: 3 });
+  show.s.flash = [];
+  show.push({ t: 30, type: "stock", product: POT, left: 2 });
+  assert.equal(show.s.flash.length, 0);
+  talk(show, 2); // 곧 끝날 이야기라도 다 하지 않는다
+  show.s.newsAt = show.s.now;
+  show.push({ t: show.s.now, type: "stock", product: POT, left: 1 });
+  assert.equal(show.say(show.s.now).event, "LOW_STOCK");
+  show.push({ t: show.s.now, type: "stock", product: POT, left: 1 });
+  assert.equal(show.s.flash.length, 0);
 });
 
 test("주문은 한 이야기가 끝난 뒤에, 1분에 한 번만 알린다", () => {

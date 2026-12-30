@@ -17,7 +17,12 @@ const SOLD =
   /나갔(다(?!가| ?오| ?와| ?들)|어요|네요|습니다)|팔렸|팔려 ?나|먼저 가져(가|갔)|(한|두|세|네|다섯|여러|많은|\d+) ?(분|명)(이|도)? ?[^.!?]{0,12}(샀|사셨|주문하셨|가져가셨)/;
 const MANY =
   /(한|두|세|네|다섯|여러|많은|\d+|하나|둘|셋|넷) ?(개|벌|장|분|명)?(이|가|도|씩)? ?[^.!?]{0,6}(나갔|팔렸|팔려|가져가|샀|사셨|주문하셨)/;
-const GONE = /다 나갔|품절(이에요|됐|이라|입니다)|매진(이에요|됐|이라|입니다)/;
+const GONE =
+  /다 (나갔|팔렸)|품절(이에요|됐|이라|입니다)|매진(이에요|됐|이라|입니다)/;
+const OUT = /다 (나갔|나간|팔렸|팔린)|품절|매진|남은 (게|것이) 없/;
+/** 사라고 하거나 지금 파는 값으로 말하는 모양. */
+const SELL =
+  /구매|주문하|고르(세요|시면)|누르|담아|추천|가세요|사세요|\d원(이에요|이요|이고|이라|인데)/;
 const AGAIN =
   /또 오셨|또 왔네|다시 오셨|다시 왔네|지난번에도|전에(도)? (와|오)|단골/;
 const NOT = /않|안 |없|아니|몰라|모르|못 |말고|마세요/;
@@ -104,6 +109,22 @@ export function untrue(x, show, b = {}) {
         sizes.some((z) => k.endsWith(`|${z}`)) ||
         !/\|(XXL|XL|L|M|S)$/.test(k)),
   );
+  // 다 나간 상품은 물었을 때만 다 나갔다고 말한다. 설명하거나 권하면 못 사는 것을 파는 방송이 된다.
+  if (!OUT.test(x)) {
+    for (const p of P.filter((p) => show.soldOut(p) && show.names(x, p)))
+      if (["상품", "안내", "끝인사"].includes(b.kind) || SELL.test(x))
+        bad.push(
+          `${show.short[p.name]}은(는) 다 나갔다. 설명하거나 사라고 하지 않고 남은 상품을 말한다`,
+        );
+    if (
+      named.length === 1 &&
+      sizes.length === 1 &&
+      !show.soldOut(named[0]) &&
+      s.stock[`${named[0].name}|${sizes[0]}`] === 0 &&
+      (SELL.test(x) || PICK.test(x))
+    )
+      bad.push(`${named[0].name} ${sizes[0]}은(는) 다 나갔다. 권하지 않는다`);
+  }
   if (GONE.test(x) && !stock.some(([, n]) => n === 0))
     bad.push("아직 남아 있다. 다 나갔다고 말하지 않는다");
   const left = x.match(
