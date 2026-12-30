@@ -10,6 +10,10 @@ import { NavLink } from "react-router";
 import type { Member } from "../api/auth";
 import { unreadCountQuery } from "../api/queries";
 import {
+  lostSession,
+  useNotificationSession,
+} from "../notification/useNotificationSession";
+import {
   BellIcon,
   NextIcon,
   NoticeIcon,
@@ -28,8 +32,12 @@ export function UserMenu({ member }: { member: Member }) {
   const [open, setOpen] = useState(false);
   // 운영자에게 가는 알림은 아직 없다.
   const hasNotifications = member.role !== "ADMIN";
-  const { data } = useQuery({ ...unreadCountQuery, enabled: hasNotifications });
-  const unread = data?.count ?? 0;
+  const session = useNotificationSession();
+  const { data, error } = useQuery({
+    ...unreadCountQuery(member.id, session.token),
+    enabled: hasNotifications && !session.changed,
+  });
+  const unread = session.changed || lostSession(error) ? 0 : (data?.count ?? 0);
 
   /** 로그아웃을 확인하거나 묻는 동안에는 닫지 않는다. 묻는 창과 실패했다는 글이 이 안에 있다. */
   const close = () => {

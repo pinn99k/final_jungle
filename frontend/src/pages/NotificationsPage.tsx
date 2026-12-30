@@ -11,6 +11,10 @@ import { type Notification, readNotifications } from "../api/notifications";
 import { notificationsQuery, unreadCountQuery } from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
+import {
+  lostSession,
+  useNotificationSession,
+} from "../notification/useNotificationSession";
 import { NewNotificationBadge } from "../ui/Badges";
 import { koreanTime } from "../ui/format";
 import { MoreButton } from "../ui/MoreButton";
@@ -37,16 +41,21 @@ export function NotificationsPage() {
 
 function Received({ member }: { member: Member }) {
   const queries = useQueryClient();
-  const list = useInfiniteQuery(notificationsQuery);
+  const session = useNotificationSession();
+  const list = useInfiniteQuery({
+    ...notificationsQuery(member.id, session.token),
+    enabled: !session.changed,
+  });
   const { data, error, refetch, isFetching, isRefetchError } = list;
   const newest = data?.pages[0].notifications[0]?.id;
+  const countQuery = unreadCountQuery(member.id, session.token);
   // 실패하면 상단 바의 수가 그대로 남고, 다시 열 때 또 보낸다.
   const { mutate: read, isSuccess: isRead } = useMutation({
     mutationFn: (upTo: number) => readNotifications(member.id, upTo),
     onSuccess: async (left) => {
       // 읽기 전에 물은 수가 늦게 와서 되살아나지 않게 한다.
-      await queries.cancelQueries(unreadCountQuery);
-      queries.setQueryData(unreadCountQuery.queryKey, left);
+      await queries.cancelQueries(countQuery);
+      queries.setQueryData(countQuery.queryKey, left);
     },
   });
   useEffect(() => {
@@ -55,10 +64,15 @@ function Received({ member }: { member: Member }) {
 
   // 상단 바가 이미 30초마다 묻고 있어 여기서는 그 답을 함께 본다.
   const { data: left } = useQuery({
-    ...unreadCountQuery,
+    ...countQuery,
+    enabled: !session.changed,
     refetchInterval: false,
     refetchOnWindowFocus: false,
   });
+  // 이어 읽는 사이에 바뀌었으면 앞서 받은 알림도 숨긴다.
+  if (session.changed || lostSession(error)) {
+    return <Lost loggedOut={error?.code === "UNAUTHORIZED"} />;
+  }
   const unread = left?.count ?? 0;
   // 뜬 것은 모두 읽었으니 남은 수는 목록을 읽은 뒤에 온 것이다.
   const hasNew = data && unread > 0 && (isRead || newest === undefined);
@@ -94,6 +108,26 @@ function Received({ member }: { member: Member }) {
         <Notice>불러오는 중</Notice>
       )}
       <MoreButton {...list} what="알림" />
+    </>
+  );
+}
+
+/** 다른 탭에서 로그인이 풀렸거나 계정이 바뀌었다. 이 탭이 아는 회원과 달라 알림을 보일 수 없다. */
+function Lost({ loggedOut }: { loggedOut: boolean }) {
+  return (
+    <>
+      <PageTitle>알림</PageTitle>
+      {loggedOut ? (
+        <Notice action={<LoginLink />}>다시 로그인해 주세요.</Notice>
+      ) : (
+        <Notice
+          action={
+            <Button onClick={() => location.reload()}>새로 고치기</Button>
+          }
+        >
+          로그인한 계정이 바뀌었어요.
+        </Notice>
+      )}
     </>
   );
 }

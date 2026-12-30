@@ -15,7 +15,11 @@ import {
   fetchReview,
 } from "./broadcasts";
 import type { ApiError } from "./client";
-import { fetchNotifications, fetchUnreadCount } from "./notifications";
+import {
+  fetchNotifications,
+  fetchUnreadCount,
+  fetchUnreadCountAgain,
+} from "./notifications";
 import {
   fetchMyProducts,
   fetchPopularTags,
@@ -137,24 +141,40 @@ export const hostsQuery = queryOptions({
   queryFn: fetchHosts,
 });
 
-/** 로그인한 화면이 30초마다 묻는다(docs/adr.md #341). 가려진 탭에서는 멈췄다가 돌아오면 바로 묻는다. */
-export const unreadCountQuery = queryOptions({
-  queryKey: ["unreadCount"],
-  queryFn: fetchUnreadCount,
-  // 로그인이 풀렸으면 다시 물어도 같다.
-  refetchInterval: ({ state }) =>
-    state.error?.code === "UNAUTHORIZED" ? false : 30_000,
-  refetchOnWindowFocus: "always",
-});
+/** 계정이 바뀌면 아래 둘을 버린다. 뒤에 회원과 세션을 붙여, 바뀐 계정의 것과 섞이지 않게 한다. */
+export const UNREAD_COUNT_KEY = ["unreadCount"];
+export const NOTIFICATIONS_KEY = ["notifications"];
 
-export const notificationsQuery = infiniteQueryOptions({
-  queryKey: ["notifications"],
-  queryFn: ({ pageParam }) => fetchNotifications(pageParam),
-  initialPageParam: null as number | null,
-  getNextPageParam: ({ nextBefore }) => nextBefore,
-  // 열 때마다 새로 읽는다. 앞에 본 목록이 먼저 뜨면 이미 읽은 것이 새 알림으로 보인다.
-  gcTime: 0,
-});
+/** 로그인한 화면이 30초마다 묻는다(docs/adr.md #341). 가려진 탭에서는 멈췄다가 돌아오면 바로 묻는다. */
+export const unreadCountQuery = (memberId: number, sessionToken?: string) =>
+  queryOptions({
+    queryKey: [...UNREAD_COUNT_KEY, memberId, sessionToken],
+    queryFn: ({ client, queryKey, signal }) =>
+      // 앞서 받은 수가 있으면 이 세션이 memberId의 것임을 이미 확인했다.
+      sessionToken && client.getQueryData(queryKey)
+        ? fetchUnreadCountAgain(sessionToken, signal)
+        : fetchUnreadCount(memberId, { expectedToken: sessionToken, signal }),
+    // 로그인이 풀렸거나 계정이 바뀌었으면 다시 물어도 같다.
+    refetchInterval: ({ state }) =>
+      state.error?.code === "UNAUTHORIZED" || state.error?.code === "FORBIDDEN"
+        ? false
+        : 30_000,
+    refetchOnWindowFocus: "always",
+  });
+
+export const notificationsQuery = (memberId: number, sessionToken?: string) =>
+  infiniteQueryOptions({
+    queryKey: [...NOTIFICATIONS_KEY, memberId, sessionToken],
+    queryFn: ({ pageParam, signal }) =>
+      fetchNotifications(memberId, pageParam, {
+        expectedToken: sessionToken,
+        signal,
+      }),
+    initialPageParam: null as number | null,
+    getNextPageParam: ({ nextBefore }) => nextBefore,
+    // 열 때마다 새로 읽는다. 앞에 본 목록이 먼저 뜨면 이미 읽은 것이 새 알림으로 보인다.
+    gcTime: 0,
+  });
 
 /** 글을 올리거나 마감하거나 지원하면 아래를 함께 다시 읽는다. */
 export const RECRUITMENTS_KEY = ["recruitments"];
