@@ -72,6 +72,7 @@ public class SecurityConfig {
                                 HttpMethod.GET,
                                 "/api/broadcasts/hosts",
                                 "/api/products/mine",
+                                "/api/products/mine/{id}",
                                 "/api/products/choices",
                                 "/api/products/form",
                                 "/api/products/popular-tags")
@@ -82,6 +83,9 @@ public class SecurityConfig {
                                 "/api/broadcasts/{id}/review",
                                 "/api/products",
                                 "/api/products/tag-suggestions")
+                        .hasRole(Role.COMPANY.name())
+                        // 자기가 올린 상품인지는 서비스가 확인한다.
+                        .requestMatchers(HttpMethod.PATCH, "/api/products/mine/{id}")
                         .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.GET, "/api/recruitments")
                         .hasRole(Role.SHOWHOST.name())

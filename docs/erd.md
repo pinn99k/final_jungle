@@ -1,5 +1,5 @@
 # ERD
-상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (타임라인 표 6개, 찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`, 알림 `notifications`)
+상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (타임라인 표 6개, 음성 감지 설정 `speech_settings`, 찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`, 알림 `notifications`)
 
 DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서다. ERD(Entity Relationship Diagram)는 표와 표 사이의 관계를 그린 그림을 말한다. 표를 바꾸는 PR은 이 문서도 함께 고친다.
 
@@ -14,9 +14,16 @@ DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서
 
 ```mermaid
 erDiagram
+    speech_settings {
+        smallint id PK
+        boolean enabled
+        bigint revision
+    }
     members ||--o{ products : "기업이 올린다"
     members ||--o{ broadcasts : "기업이 열고, 쇼호스트나 그 기업이 진행한다"
     products ||--|{ product_options : "색과 크기로 나뉜다"
+    products ||--o{ product_changes : "가격과 재고를 바꾼 기록이다"
+    members ||--o{ product_changes : "바꾼 사람이다"
     broadcasts ||--o| broadcast_videos : "영상이 지나간다"
     broadcasts ||--o| broadcast_incidents : "운영자가 끝냈다"
     broadcasts ||--o| timeline_settings : "분석을 선택한다"
@@ -73,7 +80,7 @@ erDiagram
 
 ### 상품 `products`
 - 왜: 방송 화면에서 상품을 보고, AI와 검색이 소재와 관리 방법을 근거로 쓴다 (R-801, R-802).
-- 쓰고 읽기: 올린 기업만 고친다. 읽기는 누구나 한다.
+- 쓰고 읽기: 기업이 올린다. 올린 뒤에는 그 기업만 가격을 바꾸고 나머지는 고칠 수 없다 (결정 [#380](adr.md#4-3-데이터와-주문)). 읽기는 누구나 한다.
 - 재고는 여기에 두지 않는다. 옵션에 둔다.
 - 종류마다 다른 정보(무게, 원산지, KC 인증번호)는 `details` 한 칸에 이름과 값으로 담는다 (결정 [#213](adr.md#4-3-데이터와-주문)). 이름의 뜻과 꼭 적을 것은 `backend/src/main/resources/product/questions.yml`에 있다. 숫자는 `{"value": 0.5, "unit": "kg", "g": 500}`처럼 적은 값, 적은 단위, 작은 단위로 바꾼 값을 함께 남긴다. 화면에는 적은 대로 보이고, 찾거나 견줄 때는 `g`, `ml`처럼 단위 이름이 붙은 값을 본다. 그래야 500g과 0.5kg이 같은 무게로 걸린다. 적을 것이 없다고 고른 것은 `"해당 없음"`으로 남는다. 소재, 관리 방법, 사이즈표는 따로 칸이 있고 색은 옵션에 적어 `details`에 넣지 않는다.
 - `image_url`은 목록에 보이는 대표 사진, `extra_image_urls`는 그다음 사진 아홉 장까지다. `description`은 기업이 쓴 설명 글이다.
@@ -110,6 +117,14 @@ erDiagram
 - DB가 막는 것: 재고가 0보다 작아지는 것, 한 상품에 같은 조합이 두 줄 생기는 것.
 - 알고 감수하는 것: 나누지 않고 올린 상품을 나중에 나누면, 남은 재고를 조합마다 몇 개로 나눌지 기업이 다시 적어야 한다.
 
+### 가격과 재고를 바꾼 기록 `product_changes` (초안, 결정 [#380](adr.md#4-3-데이터와-주문))
+- 왜: 올린 상품의 가격과 재고를 누가 언제 얼마로 바꿨는지 남긴다 (R-822).
+- 쓰고 읽기: 기업이 저장을 한 번 누를 때마다 한 줄 생긴다. 고치거나 지우지 않는다. 읽는 화면은 아직 없다.
+- `before`, `after`: 바뀐 것만 담는다. `{"price": 90000, "stocks": {"12": 7}}`에서 12는 옵션 번호다.
+- `asked`: 기업의 화면에 보이던 값과 적은 값이다. 10개를 보고 15개로 적는 사이 3개가 팔리면 `asked`는 10과 15, `before`와 `after`는 7과 12다. 같은 요청이 다시 왔을 때 같은 것을 바꾸려 했는지도 이것으로 견준다.
+- DB가 막는 것: 한 상품에 같은 요청 번호가 두 줄 생기는 것. 그래서 다시 보내도 재고가 두 번 늘지 않는다.
+- 여기에 줄이 있는 더미 상품은 `scripts/seed/remove.sql`이 지우지 않고 남긴다.
+
 ### 방송 `broadcasts`
 - 왜: 켜져 있는 방송을 첫 화면에 보이고 들어가 본다 (R-105, R-702, R-703).
 - 상태: 시작 전(`SCHEDULED`)에서 방송 중(`LIVE`), 끝남(`ENDED`)으로만 바뀐다. 끝난 방송은 다시 켜지지 않는다.
@@ -135,6 +150,11 @@ erDiagram
 - 시청자가 읽는 답과 소식에는 끝난 종류(`end_reason`)만 넣는다. 적은 글과 운영자가 누구인지는 넣지 않는다.
 - DB가 막는 것: 빈 이유, 200자가 넘는 이유, 한 방송에 줄이 둘 생기는 것.
 - 사건을 닫은 사람은 그 기능(R-503)을 만들 때 더한다.
+
+### 전체 음성 감지 설정 `speech_settings` (#386, 초안)
+
+- `id`는 기본 키이며 1만 허용한다. 모든 방송이 이 한 줄을 공유한다.
+- `enabled`는 처음에 참이다. `revision`은 0부터 시작하며 값이 바뀔 때마다 1씩 늘린다. 껐다 켜도 이전 연결을 구별한다. 세 칸 모두 비울 수 없다.
 
 ### 실제 방송의 타임라인 (#373, 초안)
 
