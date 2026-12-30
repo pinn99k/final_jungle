@@ -10,6 +10,10 @@ export type Picked = Pick<OptionOnSale, "color" | "size">;
 export const optionName = ({ color, size }: Picked) =>
   [color, size].filter(Boolean).join(" / ") || null;
 
+/** 고른 것까지 부르는 상품의 이름. 같은 상품을 색만 다르게 담거나 산 것을 가려 부른다. */
+export const withOption = (name: string, option: string | null) =>
+  option ? `${name}, ${option}` : name;
+
 /** 고를 수 있는 색이나 크기를 기업이 올린 순서대로. 나누지 않으면 비어 있다. */
 export const namesOf = (options: OptionOnSale[], part: keyof Picked) => [
   ...new Set(

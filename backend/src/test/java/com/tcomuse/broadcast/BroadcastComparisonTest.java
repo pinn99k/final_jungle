@@ -46,15 +46,10 @@ class BroadcastComparisonTest {
         Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
         var items =
                 List.of(
-                        item(knit.optionId(), 1, 1001),
-                        item(extra, 2, 1001),
-                        item(other.optionId(), 1, 2500));
-        assertThat(
-                        buyer.order(
-                                        UUID.randomUUID(),
-                                        Map.of("broadcastId", first.getId(), "items", items))
-                                .status())
-                .isEqualTo(201);
+                        item(first, knit.optionId(), 1, 1001),
+                        item(first, extra, 2, 1001),
+                        item(first, other.optionId(), 1, 2500));
+        assertThat(buyer.order(UUID.randomUUID(), Map.of("items", items)).status()).isEqualTo(201);
         end(first);
 
         Broadcast second = live(company, host, knit);
@@ -64,12 +59,7 @@ class BroadcastComparisonTest {
         events.entered(second, UUID.randomUUID(), null, second.getStartedAt().plusSeconds(2));
         end(second);
         end(live(company, host, knit));
-        var late =
-                Map.of(
-                        "broadcastId",
-                        second.getId(),
-                        "items",
-                        List.of(item(knit.optionId(), 1, 1001)));
+        var late = Map.of("items", List.of(item(second, knit.optionId(), 1, 1001)));
         assertThat(buyer.order(UUID.randomUUID(), late).status()).isEqualTo(201);
         fixtures.changePrice(knit, 5000);
 
@@ -160,23 +150,16 @@ class BroadcastComparisonTest {
         events.productCleared(first, start.plusSeconds(5));
         events.productChanged(first, knit.id(), start.plusSeconds(10));
         events.productCleared(first, start.plusSeconds(15));
-        var items = List.of(item(knit.optionId(), 3, 1000), item(coat.optionId(), 1, 2500));
-        assertThat(
-                        buyer.order(
-                                        UUID.randomUUID(),
-                                        Map.of("broadcastId", first.getId(), "items", items))
-                                .status())
-                .isEqualTo(201);
+        var items =
+                List.of(
+                        item(first, knit.optionId(), 3, 1000),
+                        item(first, coat.optionId(), 1, 2500));
+        assertThat(buyer.order(UUID.randomUUID(), Map.of("items", items)).status()).isEqualTo(201);
         end(first);
         end(introduce(company, host, knit));
 
         Broadcast registered = live(company, host, knit);
-        var order =
-                Map.of(
-                        "broadcastId",
-                        registered.getId(),
-                        "items",
-                        List.of(item(knit.optionId(), 3, 1000)));
+        var order = Map.of("items", List.of(item(registered, knit.optionId(), 3, 1000)));
         assertThat(buyer.order(UUID.randomUUID(), order).status()).isEqualTo(201);
         end(registered);
 
@@ -222,6 +205,52 @@ class BroadcastComparisonTest {
         assertThat(Browser.as(port, fixtures.member(Role.BUYER)).get(PATH).status()).isEqualTo(403);
     }
 
+    @Test
+    @DisplayName("T-205-25 취소한 만큼 리포트와 성과 비교에서 빠지고, 모두 취소돼도 그 방송은 평균에 남는다")
+    void leavesOutWhatWasCanceled() {
+        long company = fixtures.member(Role.COMPANY);
+        Product knit = fixtures.product(company, 10_000, 9);
+        Broadcast shown = introduce(company, fixtures.member(Role.SHOWHOST), knit);
+        Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
+        var order = Map.of("items", List.of(item(shown, knit.optionId(), 2, 10_000)));
+        long id = buyer.order(UUID.randomUUID(), order).data().path("orderId").asLong();
+        end(shown);
+
+        cancelOne(buyer, id);
+        assertSales(company, shown, 1, 10_000);
+
+        cancelOne(buyer, id);
+        assertSales(company, shown, 0, 0);
+    }
+
+    private static void cancelOne(Browser buyer, long order) {
+        long line = buyer.get("/api/orders/" + order).data().at("/items/0/id").asLong();
+        var one = Map.of("items", List.of(Map.of("orderItemId", line, "quantity", 1)));
+        String path = "/api/orders/" + order + "/cancel";
+        assertThat(buyer.post(UUID.randomUUID(), path, one).status()).isEqualTo(200);
+    }
+
+    /** 개별 리포트와 성과 비교가 같은 수를 보이는지. 하나씩 남기니 구매 건수와 개수가 같다. */
+    private void assertSales(long company, Broadcast shown, int count, long amount) {
+        JsonNode report =
+                Browser.as(port, company)
+                        .get("/api/broadcasts/" + shown.getId() + "/report")
+                        .data();
+        for (JsonNode sold : List.of(report, report.at("/products/0"))) {
+            assertThat(sold.path("orderCount").asInt(-1)).isEqualTo(count);
+            assertThat(sold.path("salesAmount").asLong(-1)).isEqualTo(amount);
+        }
+        assertThat(report.at("/products/0/buyerCount").asInt(-1)).isEqualTo(count);
+
+        JsonNode compared = compare(company);
+        for (JsonNode row : List.of(compared.at("/hosts/0"), compared.at("/products/0"))) {
+            assertThat(row.path("broadcastCount").asInt()).isOne();
+            assertThat(row.path("averageOrders").asDouble(-1)).isEqualTo(count);
+            assertThat(row.path("averageSales").asLong(-1)).isEqualTo(amount);
+        }
+        assertThat(compared.at("/products/0/averageQuantity").asDouble(-1)).isEqualTo(count);
+    }
+
     private Broadcast introduce(long company, long host, Product product) {
         Broadcast broadcast = live(company, host, product);
         events.productChanged(broadcast, product.id(), broadcast.getStartedAt());
@@ -247,8 +276,12 @@ class BroadcastComparisonTest {
         broadcasts.save(broadcast);
     }
 
-    private Map<String, Object> item(long optionId, int quantity, int price) {
-        return Map.of("optionId", optionId, "quantity", quantity, "unitPrice", price);
+    private Map<String, Object> item(Broadcast shown, long optionId, int quantity, int price) {
+        return Map.of(
+                "optionId", optionId,
+                "broadcastId", shown.getId(),
+                "quantity", quantity,
+                "unitPrice", price);
     }
 
     private JsonNode compare(long member) {

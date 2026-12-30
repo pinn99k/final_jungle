@@ -56,14 +56,14 @@ class MyOrdersTest {
 
         assertThat(ids(page)).containsExactly(outside, inBroadcast);
         assertThat(page.path("nextBefore").isNull()).isTrue();
-        assertThat(page.at("/orders/0/broadcast").isNull()).isTrue();
+        assertThat(page.at("/orders/0/items/0/broadcast").isNull()).isTrue();
         JsonNode bought = page.at("/orders/1");
         assertThat(bought.path("totalAmount").asInt()).isEqualTo(129_000);
         assertThat(Instant.parse(bought.path("orderedAt").asText()))
                 .isBetween(Instant.now().minusSeconds(60), Instant.now());
-        assertThat(bought.at("/broadcast/id").asLong()).isEqualTo(broadcast.getId());
-        assertThat(bought.at("/broadcast/title").asText()).isEqualTo("시험 방송");
-        assertThat(bought.at("/broadcast/hostNickname").asText())
+        assertThat(bought.at("/items/0/broadcast/id").asLong()).isEqualTo(broadcast.getId());
+        assertThat(bought.at("/items/0/broadcast/title").asText()).isEqualTo("시험 방송");
+        assertThat(bought.at("/items/0/broadcast/hostNickname").asText())
                 .isEqualTo(fixtures.hostNicknameOf(broadcast));
         assertThat(bought.path("items")).hasSize(2);
         JsonNode item = bought.at("/items/0");
@@ -171,17 +171,19 @@ class MyOrdersTest {
     }
 
     private static long order(Browser browser, Long broadcastId, Product... products) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("broadcastId", broadcastId);
-        body.put(
-                "items",
-                Arrays.stream(products)
-                        .map(product ->
-                                Map.of(
-                                        "optionId", product.optionId(),
-                                        "quantity", 1,
-                                        "unitPrice", product.price()))
-                        .toList());
+        Map<String, Object> body =
+                Map.of(
+                        "items",
+                        Arrays.stream(products)
+                                .map(product -> {
+                                    Map<String, Object> item = new HashMap<>();
+                                    item.put("optionId", product.optionId());
+                                    item.put("broadcastId", broadcastId);
+                                    item.put("quantity", 1);
+                                    item.put("unitPrice", product.price());
+                                    return item;
+                                })
+                                .toList());
         Answer answer = browser.order(UUID.randomUUID(), body);
         assertThat(answer.status()).isEqualTo(201);
         return answer.data().path("orderId").asLong();

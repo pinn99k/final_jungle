@@ -72,6 +72,8 @@ export type ProductDetail = Omit<ProductSummary, "broadcastId"> & {
   notices: Fact[];
   /** 이 상품이 나오는 방송 중인 방송. */
   broadcasts: { id: number; title: string; hostNickname: string }[];
+  /** 기업이 적은 순서대로다. 나누지 않고 파는 상품이면 하나뿐이다. */
+  options: OptionOnSale[];
 };
 
 export const fetchProduct = (id: number) =>

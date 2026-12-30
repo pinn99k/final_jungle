@@ -42,6 +42,8 @@ class SpeechTest {
     @Autowired private JdbcClient jdbc;
     @Autowired private StringRedisTemplate redis;
 
+    private static final String SETTINGS = "/api/admin/speech-settings";
+
     private Broadcast live;
     private Browser host;
 
@@ -213,6 +215,56 @@ class SpeechTest {
         assertKeeps(ticket, UUID.randomUUID(), "이 옷 삼");
         assertThat(say(ticket(), UUID.randomUUID(), "호로새끼")).isEqualTo(200);
         assertThat(soundOff()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-386-1 운영자만 감지 설정을 읽고 바꾼다")
+    void adminOnly() {
+        assertThat(Browser.visit(port).get(SETTINGS).status()).isEqualTo(401);
+        for (Role role : new Role[] {Role.SHOWHOST, Role.COMPANY, Role.BUYER}) {
+            Browser other = Browser.as(port, fixtures.member(role));
+            assertThat(other.get(SETTINGS).status()).isEqualTo(403);
+            assertThat(other.post(SETTINGS, Map.of("enabled", false)).status()).isEqualTo(403);
+        }
+        Browser admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        assertThat(admin.post(SETTINGS, Map.of()).status()).isEqualTo(400);
+        assertThat(admin.get(SETTINGS).data().required("enabled").asBoolean()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-386-2 운영자가 끄면 모든 방송의 새 표와 기존 연결을 막고 켜면 새 표로만 듣는다")
+    void switchesAllBroadcasts() throws Exception {
+        Browser admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        Broadcast other = fixtures.liveBroadcast(Instant.now());
+        Browser second = Browser.as(port, hostOf(other));
+        String firstTicket = ticket();
+        String otherTicket = second.post(ticketPath(other)).data().required("ticket").asText();
+        String path = "/api/broadcasts/" + live.getId();
+        String listening = path + "/speech-listening";
+        assertThat(stillListening(firstTicket)).isEqualTo(200);
+        assertThat(admin.post(SETTINGS, Map.of("enabled", true)).status()).isEqualTo(200);
+        assertThat(check(firstTicket)).isEqualTo(200);
+        try {
+            assertThat(admin.post(SETTINGS, Map.of("enabled", false)).status()).isEqualTo(200);
+            assertThat(admin.get(SETTINGS).data().required("enabled").asBoolean()).isFalse();
+            assertThat(
+                            jdbc.sql("SELECT enabled FROM speech_settings")
+                                    .query(Boolean.class)
+                                    .single())
+                    .isFalse();
+            assertThat(host.get(path).data().required("speechToText").asBoolean()).isFalse();
+            assertThat(host.get(listening).data().required("speechToText").asBoolean()).isFalse();
+            assertThat(listening(listening)).isFalse();
+            assertThat(stillListening(firstTicket)).isEqualTo(409);
+            assertThat(say(otherTicket, UUID.randomUUID(), "꺼진 동안")).isEqualTo(409);
+            assertThat(host.post(ticketPath(live)).data().isNull()).isTrue();
+            assertThat(second.post(ticketPath(other)).data().isNull()).isTrue();
+        } finally {
+            assertThat(admin.post(SETTINGS, Map.of("enabled", true)).status()).isEqualTo(200);
+        }
+        assertThat(check(firstTicket)).isEqualTo(409);
+        assertThat(host.get(listening).data().required("speechToText").asBoolean()).isTrue();
+        assertThat(check(ticket())).isEqualTo(200);
     }
 
     private void assertKeeps(String ticket, UUID lineId, String said) throws Exception {
