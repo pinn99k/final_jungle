@@ -112,7 +112,7 @@ function MyBroadcasts() {
 }
 
 function Row({
-  broadcast: { id, title, status, startedAt, stars },
+  broadcast: { id, title, status, startedAt, endNote, stars },
   hosting,
   company,
 }: {
@@ -139,6 +139,11 @@ function Row({
         {title}
       </b>
       <span className="studio-meta">
+        {endNote && (
+          <span className="basis-full text-body-14 text-gray-900">
+            운영자가 방송을 끝냈어요. 이유: {endNote}
+          </span>
+        )}
         {company && <span>{hosting ? "직접 진행" : "쇼호스트 진행"}</span>}
         {startedAt && (
           <time dateTime={startedAt}>{koreanTime(startedAt)} 시작</time>

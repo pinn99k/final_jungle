@@ -37,19 +37,35 @@ const CANNOT_SEND = "영상을 보내지 못했어요. 인터넷 연결을 확�
 const NOT_SUPPORTED =
   "이 브라우저에서는 영상을 보낼 수 없어요. 크롬이나 사파리의 새 버전으로 열어 주세요.";
 
+type SenderOptions = {
+  id: number;
+  stream: MediaStream | null;
+  wanted: boolean;
+  live: boolean;
+  changingCamera: boolean;
+  silent: boolean;
+  onVideo: (joined: boolean) => void;
+  onStartError: (message: string) => void;
+};
+
 /**
  * 카메라 영상을 시청자에게 보낸다. wanted가 참이고 영상이 있는 동안 보내고, 화면을 떠나면 멈춘다.
  *
- * 방송 중(live)에는 끊겨도 다시 잇는다. 켜기 전에 실패하면 멈추고 알린다.
+ * silent이면 시청자에게 나가는 소리만 끈다. 마이크는 끄지 않는다. 같은 마이크로 바로잡는 말을 듣는다.
+ *
+ * 방송 중(live)에는 끊겨도 다시 잇는다. 켜기 전에 실패하면 멈추고 알린다. 끊기면 onVideo(false)를, 이어지면
+ * onVideo(true)를 부른다. 이어지는 순간의 silent를 부르는 쪽이 새로 정하게 한다.
  */
-export function useSender(
-  id: number,
-  stream: MediaStream | null,
-  wanted: boolean,
-  live: boolean,
-  changingCamera: boolean,
-  onStartError: (message: string) => void,
-): [Sending, () => void] {
+export function useSender({
+  id,
+  stream,
+  wanted,
+  live,
+  changingCamera,
+  silent,
+  onVideo,
+  onStartError,
+}: SenderOptions): [Sending, () => void] {
   const [sending, setSending] = useState<Sending>({ state: "off" });
   const audio = useRef<AudioContext>(null);
   const isLive = useEffectEvent(() => live);
@@ -58,6 +74,14 @@ export function useSender(
     if (live) setSending({ state: "failed", message });
     else onStartError(message);
   });
+  const tellVideo = useEffectEvent(onVideo);
+  const sender = useRef<AmazonIVSBroadcastClient>(null);
+  const isSilent = useRef(silent);
+  useEffect(() => {
+    isSilent.current = silent;
+    if (silent) sender.current?.disableAudio();
+    else sender.current?.enableAudio();
+  }, [silent]);
 
   useEffect(() => {
     if (!wanted || !stream) return;
@@ -66,7 +90,9 @@ export function useSender(
     let client: AmazonIVSBroadcastClient | undefined;
 
     const close = () => {
+      tellVideo(false);
       audio.current = null;
+      sender.current = null;
       const old = client;
       // 지울 때도 '끊김' 소식이 오므로 먼저 비워 다시 잇지 않게 한다.
       client = undefined;
@@ -121,8 +147,12 @@ export function useSender(
             if (client !== mine) return;
             if (state === "failed" || state === "closed") lost();
             else if (state === "disconnected") {
+              tellVideo(false);
               setSending({ state: "connecting" });
-            } else if (state === "connected") showOn();
+            } else if (state === "connected") {
+              tellVideo(true);
+              showOn();
+            }
           },
         );
         const context = mine.getAudioContext();
@@ -146,6 +176,9 @@ export function useSender(
           "mic",
         );
         if (client !== mine) return;
+        // 넣은 소리마다 끄는 것이라, 새로 이을 때마다 소리를 넣은 뒤 내보내기 전에 끈다.
+        if (isSilent.current) mine.disableAudio();
+        sender.current = mine;
         void context.resume();
         await mine.startBroadcast(ingest.streamKey);
       } catch (error) {

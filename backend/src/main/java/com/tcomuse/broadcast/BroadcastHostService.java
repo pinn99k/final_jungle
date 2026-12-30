@@ -41,6 +41,7 @@ class BroadcastHostService {
     private final BroadcastVideoStore videos;
     private final BroadcastEnder ender;
     private final BroadcastProductStore products;
+    private final BroadcastIncidentStore incidents;
     private final BroadcastReviewStore reviews;
 
     BroadcastHostService(
@@ -50,6 +51,7 @@ class BroadcastHostService {
             BroadcastVideoStore videos,
             BroadcastEnder ender,
             BroadcastProductStore products,
+            BroadcastIncidentStore incidents,
             BroadcastReviewStore reviews) {
         this.broadcasts = broadcasts;
         this.events = events;
@@ -57,6 +59,7 @@ class BroadcastHostService {
         this.videos = videos;
         this.ender = ender;
         this.products = products;
+        this.incidents = incidents;
         this.reviews = reviews;
     }
 
@@ -66,10 +69,13 @@ class BroadcastHostService {
                 me.role() == Role.COMPANY
                         ? broadcasts.findByCompanyId(me.id())
                         : broadcasts.findByHostId(me.id());
+        Map<Long, String> notes = incidents.findNotesFor(me.id());
         Map<Long, Integer> stars = reviews.starsOf(me.id());
         return mine.stream()
                 .sorted(BY_NEED)
-                .map(each -> MyBroadcastResponse.from(each, stars.get(each.getId())))
+                .map(each ->
+                        MyBroadcastResponse.from(
+                                each, notes.get(each.getId()), stars.get(each.getId())))
                 .toList();
     }
 

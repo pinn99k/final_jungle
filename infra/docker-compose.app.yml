@@ -61,6 +61,8 @@ services:
       PRODUCT_IMAGE_BUCKET: ${PRODUCT_IMAGE_BUCKET:-}
       # EC2 2번의 내부 주소(http://10.x.x.x:8000). 비우면 비슷한 말 찾기만 꺼진다
       AI_ENGINE_URL: ${AI_ENGINE_URL:-}
+      # 말을 글자로 바꾼다. AI 서버의 STT_MODE와 함께 켠다
+      SPEECH_ENABLED: ${SPEECH_ENABLED:-false}
       APP_CORS_ALLOWED_ORIGIN: ${APP_CORS_ALLOWED_ORIGIN:-}
     ulimits:
       nofile:

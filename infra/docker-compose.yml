@@ -60,6 +60,7 @@ services:
       AWS_REGION: ${AWS_REGION:-ap-northeast-2}
       # 지금은 부르는 곳이 없다. 찾을 때 AI를 부르지 않는다 (docs/adr.md #296)
       AI_ENGINE_URL: http://ai-engine:8000
+      SPEECH_ENABLED: ${SPEECH_ENABLED:-false}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
@@ -96,6 +97,13 @@ services:
       AI_ENGINE_PORT: 8000
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      BACKEND_URL: http://backend:8080
+      STT_MODE: ${STT_MODE:-off}
+      STT_DAILY_HOURS: ${STT_DAILY_HOURS:-5}
+      AWS_REGION: ${AWS_REGION:-ap-northeast-2}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
     ports:
       - "127.0.0.1:${AI_ENGINE_PORT:-8000}:8000"
     depends_on:
