@@ -1,6 +1,7 @@
 package com.tcomuse.product;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -22,12 +23,15 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 올린 상품의 가격과 재고를 바꾼다. */
 @IntegrationTest
@@ -37,6 +41,7 @@ class ProductChangeTest {
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
     @Autowired private ObjectMapper json;
+    @Autowired private PlatformTransactionManager transactions;
 
     private Product padding;
     private Browser company;
@@ -155,15 +160,40 @@ class ProductChangeTest {
     @Test
     @DisplayName("T-380-3 아직 켜지 않은 방송에 담긴 상품은 가격을 바꿀 수 있다")
     void allowsPriceBeforeBroadcast() {
-        Broadcast scheduled =
-                fixtures.scheduledBroadcast(
-                        padding.companyId(), padding.companyId(), Instant.now());
-        jdbc.sql("INSERT INTO broadcast_products VALUES (:broadcast, :product, 1)")
-                .param("broadcast", scheduled.getId())
-                .param("product", padding.id())
-                .update();
+        scheduleBroadcast();
 
         assertThat(change(padding, Map.of("price", price(90_000, 85_000))).status()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("T-380-3 방송이 켜지는 중이면 다 켜질 때까지 기다렸다가 가격을 지킨다")
+    void waitsForStartingBroadcast() throws Exception {
+        long scheduled = scheduleBroadcast();
+        try (var thread = Executors.newSingleThreadExecutor()) {
+            Future<Answer> cheaper =
+                    new TransactionTemplate(transactions)
+                            .execute(starting -> {
+                                jdbc.sql(
+                                                """
+                                                UPDATE broadcasts
+                                                SET status = 'LIVE', started_at = now()
+                                                WHERE id = :id
+                                                """)
+                                        .param("id", scheduled)
+                                        .update();
+                                Future<Answer> asked =
+                                        thread.submit(() ->
+                                                change(
+                                                        padding,
+                                                        Map.of("price", price(90_000, 85_000))));
+                                assertThatThrownBy(() -> asked.get(1, TimeUnit.SECONDS))
+                                        .isInstanceOf(TimeoutException.class);
+                                return asked;
+                            });
+
+            assertThat(cheaper.get().errorCode()).isEqualTo("INVALID_STATE");
+        }
+        assertUntouched(padding);
     }
 
     @Test
@@ -225,6 +255,51 @@ class ProductChangeTest {
         assertThat(changed).isEqualTo(5);
         assertThat(sold).isBetween(10L, 15L);
         assertThat(fixtures.stock(padding)).isEqualTo((int) (10 + changed - sold));
+    }
+
+    @Test
+    @DisplayName("T-380-5 옵션 둘을 함께 사는 동안 둘을 함께 바꿔도 서로 기다리다 멈추지 않는다")
+    void neverDeadlocks() throws Exception {
+        long large =
+                jdbc.sql(
+                                """
+                                INSERT INTO product_options (product_id, color, size, stock)
+                                VALUES (:product, '검은색', 'L', 1000) RETURNING id
+                                """)
+                        .param("product", padding.id())
+                        .query(Long.class)
+                        .single();
+        jdbc.sql("UPDATE product_options SET stock = 1000 WHERE product_id = :product")
+                .param("product", padding.id())
+                .update();
+        List<Long> both = List.of(padding.optionId(), large);
+        Map<String, Object> bought =
+                Map.of(
+                        "items",
+                        both.stream()
+                                .map(id ->
+                                        Map.of("optionId", id, "quantity", 1, "unitPrice", 90_000))
+                                .toList());
+        Map<String, Object> more =
+                Map.of(
+                        "stocks",
+                        both.stream()
+                                .map(id -> Map.of("optionId", id, "from", 1000, "to", 1001))
+                                .toList());
+        List<Callable<Answer>> taps = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
+            taps.add(() -> buyer.order(UUID.randomUUID(), bought));
+            taps.add(() -> change(padding, more));
+        }
+
+        assertThat(together(taps)).extracting(Answer::status).containsOnly(200, 201);
+        assertThat(
+                        jdbc.sql("SELECT stock FROM product_options WHERE product_id = :product")
+                                .param("product", padding.id())
+                                .query(Integer.class)
+                                .list())
+                .containsOnly(1000);
     }
 
     @Test
@@ -378,6 +453,18 @@ class ProductChangeTest {
                                                 "quantity", quantity,
                                                 "unitPrice", padding.price()))));
         assertThat(sold.status()).isEqualTo(201);
+    }
+
+    /** 이 상품을 담고 아직 켜지 않은 방송. */
+    private long scheduleBroadcast() {
+        long id =
+                fixtures.scheduledBroadcast(padding.companyId(), padding.companyId(), Instant.now())
+                        .getId();
+        jdbc.sql("INSERT INTO broadcast_products VALUES (:broadcast, :product, 1)")
+                .param("broadcast", id)
+                .param("product", padding.id())
+                .update();
+        return id;
     }
 
     private void endedAgo(Broadcast broadcast, Duration ago) {

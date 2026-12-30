@@ -47,7 +47,7 @@
 | `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면과 카테고리 화면의 상품 목록, 상품 상세 화면 |
 | `GET /api/products/kinds` | 백엔드 | 5장 | 상단 바의 카테고리 판, 첫 화면의 인기 상품, 카테고리 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
-| `GET`, `PATCH /api/products/mine/{id}` (초안) | 백엔드 | 5장 | 아직 없음 (#380) |
+| `GET`, `PATCH /api/products/mine/{id}` | 백엔드 | 5장 | 아직 없음 (#380) |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
 | `GET /api/products/choices`, `GET /api/products/form`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
 | `GET /api/search`, `POST /api/search/{id}/choice` | 백엔드 | 5장 | 첫 화면의 찾기 |
@@ -544,14 +544,14 @@
 - 성공: 200 `[{"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "stock": 5}]`. 최근에 올린 상품이 앞에 온다. `stock`은 모든 옵션의 재고를 더한 것이다
 - 실패: 401, 403 기업이 아닐 때
 
-### GET /api/products/mine/{id} : 올린 상품에서 바꿀 수 있는 것 (R-822) · 초안
+### GET /api/products/mine/{id} : 올린 상품에서 바꿀 수 있는 것 (R-822) · 됨
 - 누가: 그 상품을 올린 기업
 - 성공: 200 `{"id": 2, "name": "패딩", "price": 90000, "priceLocked": false, "options": [{"id": 12, "color": "검은색", "size": "M", "stock": 10}]}`
 - `priceLocked`가 `true`이면 방송에서 팔고 있어 지금은 가격을 바꿀 수 없다. 방송 중일 때와, 끝난 뒤에도 그 방송에서 살 수 있는 5분 동안이다
 - `options`는 적은 순서대로다. 색과 크기로 나누지 않은 상품은 `color`와 `size`가 `null`인 것 하나다
 - 실패: 401, 403 기업이 아닐 때, 404 `NOT_FOUND` 없거나 다른 기업의 상품
 
-### PATCH /api/products/mine/{id} : 올린 상품의 가격과 재고 바꾸기 (R-822) · 초안
+### PATCH /api/products/mine/{id} : 올린 상품의 가격과 재고 바꾸기 (R-822) · 됨
 - 누가: 그 상품을 올린 기업
 - 보내는 것: `Idempotency-Key` 헤더와 아래 내용. 바꿀 것만 담는다. `from`은 바꾸기 전에 화면에 보이던 값, `to`는 기업이 적은 값이다. 둘이 같으면 보내지 않은 것으로 본다
 ```json

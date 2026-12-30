@@ -115,6 +115,23 @@ class ProductChangeStore {
                 .single();
     }
 
+    /**
+     * 이 상품을 담은 방송이 켜지는 중이면 다 켜질 때까지 기다리고, 우리가 먼저면 그 방송은 가격이 저장된 뒤에 켜진다. 켜진 방송에서 가격이 바뀌는 일이 없게 한다.
+     */
+    void waitForStartingBroadcasts(long productId) {
+        jdbc.sql(
+                        """
+                        SELECT b.id FROM broadcasts b
+                        JOIN broadcast_products bp ON bp.broadcast_id = b.id
+                        WHERE bp.product_id = :product AND b.status = 'SCHEDULED'
+                        ORDER BY b.id
+                        FOR SHARE OF b
+                        """)
+                .param("product", productId)
+                .query(Long.class)
+                .list();
+    }
+
     void updatePrice(long productId, int price) {
         jdbc.sql("UPDATE products SET price = :price WHERE id = :product")
                 .param("price", price)

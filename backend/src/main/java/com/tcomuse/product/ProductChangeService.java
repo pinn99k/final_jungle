@@ -73,6 +73,7 @@ class ProductChangeService {
 
     private void changePrice(
             long productId, int price, ProductChangeRequest.Price asked, Instant now) {
+        changes.waitForStartingBroadcasts(productId);
         if (changes.isSoldInBroadcast(productId, now)) {
             throw new BusinessException(
                     ErrorCode.INVALID_STATE, "방송에서 팔고 있는 상품은 가격을 바꿀 수 없습니다. 방송이 끝나고 5분 뒤에 바꿔 주세요.");
