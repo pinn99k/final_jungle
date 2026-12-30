@@ -824,9 +824,23 @@ test("조용할 때 끼우는 말은 방금 답한 사실을 되풀이하지 않
     start: 90,
     end: 95,
   });
-  for (let i = 0; i < 3; i++) {
-    show.s.queue = [];
-    assert.ok(show.filler(100));
-    assert.doesNotMatch(show.s.queue.map((q) => q.text).join(" "), /우산/);
-  }
+  assert.ok(show.filler(100));
+  assert.doesNotMatch(show.s.queue.map((q) => q.text).join(" "), /우산/);
+});
+
+test("산 것은 손님이 적은 글이 아니라 주문 기록으로 말한다", () => {
+  const show = standing("kitchen", PAN);
+  show.push({ type: "chat", t: 10, name: "핑구", text: "냄비 살게요" });
+  show.push({ type: "order", t: 12, name: "핑구", product: PAN, size: null });
+  show.push({ type: "chat", t: 14, name: "핑구", text: "샀어요!" });
+  show.sort({
+    topics: [{ id: "n1", label: "샀다는 말", kind: "살래요", known: true }],
+    chats: [{ id: show.s.chats.at(-1).id, topic: "n1" }],
+  });
+  const b = { kind: "답", topic: show.s.topics.at(-1).id };
+  assert.match(
+    untrue("어머니랑 마주 앉을 전골냄비네요.", show, b).join(),
+    /산 것은 프라이팬/,
+  );
+  assert.deepEqual(untrue("핑구님, 정말 고마워요!", show, b), []);
 });

@@ -83,6 +83,20 @@ export function untrue(x, show, b = {}) {
       );
   }
 
+  // 냄비를 산다고 적고 화면에 뜬 프라이팬을 누르는 손님이 있다. 산 것은 글이 아니라 주문 기록으로 말한다.
+  const buyer = s.topics.find((t) => t.id === b.topic && t.glad),
+    has = (buyer?.names ?? []).map((n) => s.had[n]).filter(Boolean);
+  if (
+    has.length &&
+    has.length === buyer.names.length &&
+    named.length &&
+    !b.also?.length &&
+    !named.some((p) => has.includes(show.short[p.name]))
+  )
+    bad.push(
+      `이 손님이 산 것은 ${has.join(", ")}이다. 다른 상품을 산 것처럼 말하지 않는다`,
+    );
+
   const stock = Object.entries(s.stock).filter(
     ([k]) =>
       (!named.length || named.some((p) => k.startsWith(`${p.name}|`))) &&
