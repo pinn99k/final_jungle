@@ -39,12 +39,43 @@ let queries: typeof import("../api/queries");
 let QueryClientProvider: typeof import("@tanstack/react-query").QueryClientProvider;
 let createRoot: typeof import("react-dom/client").createRoot;
 
+const track = (kind: string, facingMode?: string) => ({
+  kind,
+  muted: false,
+  readyState: "live",
+  getSettings: () => ({ facingMode }),
+  addEventListener() {},
+  removeEventListener() {},
+  stop() {
+    this.readyState = "ended";
+  },
+});
+
+type Track = ReturnType<typeof track>;
+class FakeStream {
+  id = crypto.randomUUID();
+  tracks: Track[];
+  constructor(tracks: Track[]) {
+    this.tracks = tracks;
+  }
+  getTracks = () => this.tracks;
+  getAudioTracks = () => this.tracks.filter((t) => t.kind === "audio");
+  getVideoTracks = () => this.tracks.filter((t) => t.kind === "video");
+  addTrack(t: Track) {
+    this.tracks.push(t);
+  }
+  removeTrack(t: Track) {
+    this.tracks = this.tracks.filter((each) => each !== t);
+  }
+}
+
 before(async () => {
   const dom = new JSDOM("<!doctype html><div id=root></div>", {
     url: "http://localhost/",
     pretendToBeVisual: true,
   });
   const { window } = dom;
+  Object.defineProperty(window, "isSecureContext", { value: true });
   window.document.cookie = "XSRF-TOKEN=t";
   window.HTMLMediaElement.prototype.play = async () => {};
   // jsdom에 없다.
@@ -66,10 +97,16 @@ before(async () => {
     put(name, window[name as keyof typeof window]);
   }
   put("window", window);
+  put("MediaStream", FakeStream);
   put("navigator", {
     userAgent: "node",
     mediaDevices: {
-      getUserMedia: async () => stream(),
+      getUserMedia: async ({ audio }: MediaStreamConstraints) =>
+        new FakeStream(
+          audio
+            ? [track("audio"), track("video", "user")]
+            : [track("video", "environment")],
+        ),
       addEventListener() {},
       removeEventListener() {},
       enumerateDevices: async () => [],
@@ -198,12 +235,6 @@ type Listener = {
   onListening: () => void;
 };
 
-const track = (kind: string) => ({ kind, muted: false, stop() {} });
-const stream = () => {
-  const [mic, camera] = [track("audio"), track("video")];
-  return { getTracks: () => [mic, camera], getAudioTracks: () => [mic] };
-};
-
 let now: Studio;
 
 /** 진행 화면 하나와 그 서버. */
@@ -217,6 +248,7 @@ class Studio {
   speechToText: boolean;
   listener!: Listener;
   sender!: Sender;
+  videoInputs = new Map<string, Track>();
   live = true;
   videoLost = false;
   joinedAt = performance.now();
@@ -345,7 +377,10 @@ class Studio {
       on: (event: string, handler: () => void) => on.set(event, handler),
       getAudioContext: () => ({ state: "running", resume: async () => {} }),
       getConnectionState: () => (sender.connected ? "connected" : "connecting"),
-      addVideoInputDevice: async () => {},
+      addVideoInputDevice: async (stream: FakeStream, name: string) => {
+        this.videoInputs.set(name, stream.getVideoTracks()[0]);
+      },
+      removeVideoInputDevice: (name: string) => this.videoInputs.delete(name),
       // 새로 넣은 소리는 켜져 있다.
       addAudioInputDevice: async () => {
         sender.muted = false;
@@ -563,6 +598,28 @@ for (const order of ORDERS) {
     }
   });
 }
+
+test("T-334-1 음소거 중 카메라를 바꿔도 송출과 음성 확인을 유지한다", async () => {
+  await open([FIRST]);
+  const { sender, videoInputs } = now;
+  const taken = [...now.taken];
+  look("전환 전", true, [FIRST]);
+  const flip = document.querySelector<HTMLButtonElement>(
+    'button[aria-label="카메라를 후면으로 전환"]',
+  );
+  assert.ok(flip);
+  await run(() => flip.click());
+  assert.deepEqual(
+    [...videoInputs.values()].map((t) => t.getSettings().facingMode),
+    ["environment"],
+  );
+  assert.equal(now.sender, sender);
+  assert.deepEqual(now.taken, taken);
+  look("전환 후", true, [FIRST]);
+  await run(() => now.change([]));
+  await pass(1_000, "경고 해제");
+  look("경고 해제", false, []);
+});
 
 test("T-225-11 영상이 먼저 돌아오면, 끊긴 직후에 받은 답이 있어도 새로 묻고 소리를 켠다", async () => {
   await open([]);
