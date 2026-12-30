@@ -371,6 +371,10 @@
   grid-template-rows: minmax(0, 1fr);
   pointer-events: none;
 }
+/* 설정을 펼친 동안에는 소리가 꺼졌다는 안내(z-10)보다 앞에 둔다. */
+.viewer-chat-layer:has(.screen-chat-settings) {
+  z-index: 11;
+}
 .viewer-chat-layer .screen-chat {
   width: min(23rem, 44cqw);
   height: min(50cqh, 19rem);

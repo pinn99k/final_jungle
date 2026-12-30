@@ -7,26 +7,30 @@ import java.nio.charset.Charset;
 import java.nio.charset.CharsetEncoder;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.yaml.snakeyaml.Yaml;
 
 /**
- * 채팅에 {@code chat/profanity.yml}의 말이 있는지 본다.
+ * 글에 목록의 말이 있는지 본다. 채팅은 {@code chat/profanity.yml}로, 쇼호스트의 말은 여기에 {@code speech/profanity.yml}을 더해
+ * 본다.
  *
  * <p>글자가 들어 있는지만 보면 "혹시발송되나요"도 걸린다. 그래서 띄어쓰기로 나눈 말의 앞에서부터 견준다. 대신 "진짜시발"처럼 앞말에 붙여 쓴 욕은 놓칠 수 있다.
  *
- * <p>글자의 모양을 바꿔 쓴 것은 {@code respelled}에 적은 말만 찾는다.
+ * <p>채팅에서 글자의 모양을 바꿔 쓴 것은 {@code respelled}에 적은 말만 찾는다.
  */
 @Component
-class ProfanityFilter {
+public class ProfanityFilter {
 
-    private static final String LIST = "chat/profanity.yml";
     // 폭이 없는 글자. 화면에는 보이지 않아서 욕 사이에 끼워 넣을 수 있다.
     private static final Pattern INVISIBLE = Pattern.compile("\\p{Cf}+");
     // "시발ㅋㅋ", "ㅋㅋ시발"의 웃음을 떼어 낸다.
@@ -38,6 +42,8 @@ class ProfanityFilter {
     private static final Pattern NUMBER_FIRST = Pattern.compile("\\P{L}*\\d");
     private static final Pattern ONLY_LEADS = Pattern.compile("[ㄱ-ㅎ]+");
     private static final Pattern NOT_LETTERS = Pattern.compile("[^\\p{L}]+");
+    private static final Pattern ATTACHED = Pattern.compile("^[아야이]");
+    private static final Pattern LAST_MARKS = Pattern.compile("[\\s.,?!…]+$");
 
     // 한글의 첫소리, 가운뎃소리, 끝소리를 유니코드 순서대로 적었다. 줄마다 낱자, 영문 자판의 글쇠, 소리 나는 대로 쓰는 영문이다.
     private static final String[][] LEADS = {
@@ -67,9 +73,28 @@ class ProfanityFilter {
     private final List<Pattern> respelled;
     // "ㅅㅂ"처럼 첫소리만 적은 말
     private final List<String> onlyLeads;
+    // 쇼호스트의 말을 볼 때만 쓴다.
+    private final List<Pattern> spoken;
+    private final Pattern joined;
 
     ProfanityFilter() {
-        Map<String, List<String>> lists = read();
+        this("chat/profanity.yml");
+    }
+
+    /** 여러 목록을 주면 칸마다 이어 붙인다. */
+    public ProfanityFilter(String... files) {
+        Map<String, List<String>> lists = new HashMap<>();
+        for (String file : files) {
+            read(file)
+                    .forEach((name, words) ->
+                            lists.merge(
+                                    name,
+                                    words,
+                                    (a, b) ->
+                                            Stream.concat(a.stream(), b.stream())
+                                                    .distinct()
+                                                    .toList()));
+        }
         starts = lists.get("starts");
         anywhere = lists.get("anywhere");
         allowed = lists.get("allowed");
@@ -88,6 +113,17 @@ class ProfanityFilter {
                 lists.get("starts").stream()
                         .filter(word -> ONLY_LEADS.matcher(word).matches())
                         .toList();
+        // 없으면 나누지 않고, 뒤에 무엇이 붙어도 걸린다.
+        String endings = String.join("|", lists.getOrDefault("endings", List.of("(?s:.*)")));
+        spoken =
+                Stream.of("^" + anyOf(starts), anyOf(anywhere))
+                        .map(words -> Pattern.compile(words + "(?:" + endings + ")$"))
+                        .toList();
+        joined =
+                Pattern.compile(
+                        "(?="
+                                + String.join("|", lists.getOrDefault("joined", List.of("(?!)")))
+                                + ")");
     }
 
     boolean matches(String text) {
@@ -118,6 +154,40 @@ class ProfanityFilter {
             pieces.addAll(0, words);
         }
         return isSplit(List.of(NOT_LETTERS.split(String.join("/", pieces))));
+    }
+
+    /**
+     * 받아쓴 말에서 걸린 말들. 같은 말은 한 번만 넣는다. 글에 적힌 모양이 아니라 목록에 적힌 모양이다.
+     *
+     * <p>채팅과 달리 한 글자씩 띄어 적힌 말은 잇지 않는다. 받아쓰기는 맞춤법대로 띄어 적어서 "아, 씨 팔 때는"도 걸린다. 대신 앞말에 붙여 적은 "아", "야",
+     * "이"는 떼고도 본다. "꽃병 신상품"을 붙여 적기도 해서, 걸린 말 뒤에 목록의 {@code endings}에 없는 말이 붙어 있으면 넘어간다.
+     *
+     * <p>{@code before}(바로 앞줄, 없으면 빈 글)는 앞말을 볼 때만 쓴다. 그 줄의 앞말은 여기에 없어서, 다시 견주면 멀쩡하다고 넘긴 말도 걸린다.
+     * 받아쓰기가 줄 끝에 붙인 문장부호는 떼고 본다. 이번 줄의 것은 떼지 않는다. "새끼들. 아 귀여워요"가 욕하며 부르는 말과 똑같아진다.
+     */
+    public List<String> findSpoken(String before, String text) {
+        String lead = LAST_MARKS.matcher(before).replaceFirst("");
+        int start = lead.length() + 1;
+        // 앞줄에는 빈칸을 넣지 않으므로 이번 줄이 시작하는 자리가 그대로다.
+        String spaced =
+                joined.matcher(lead + " " + text)
+                        .replaceAll(found -> found.start() < start ? "" : " ");
+        return words(spaced.substring(start)).stream()
+                .flatMap(word -> Stream.of(word, ATTACHED.matcher(word).replaceFirst("")))
+                .flatMap(word -> findIn(word).stream())
+                .distinct()
+                .toList();
+    }
+
+    private Optional<String> findIn(String word) {
+        if (allowed.stream().anyMatch(word::startsWith)) {
+            return Optional.empty();
+        }
+        return spoken.stream()
+                .map(list -> list.matcher(word))
+                .filter(Matcher::find)
+                .map(found -> found.group(1))
+                .findFirst();
     }
 
     private boolean hasProfaneWord(String text) {
@@ -268,11 +338,15 @@ class ProfanityFilter {
         }
     }
 
-    private static Map<String, List<String>> read() {
-        try (InputStream file = new ClassPathResource(LIST).getInputStream()) {
+    private static String anyOf(List<String> words) {
+        return words.stream().map(Pattern::quote).collect(Collectors.joining("|", "(", ")"));
+    }
+
+    private static Map<String, List<String>> read(String list) {
+        try (InputStream file = new ClassPathResource(list).getInputStream()) {
             return new Yaml().load(file);
         } catch (IOException e) {
-            throw new UncheckedIOException("Cannot read " + LIST, e);
+            throw new UncheckedIOException("Cannot read " + list, e);
         }
     }
 }

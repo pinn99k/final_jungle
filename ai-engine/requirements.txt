@@ -1,6 +1,8 @@
 # AI 엔진의 패키지. 버전은 여기서만 고친다. pyproject.toml과 이미지도 이 파일을 읽는다.
 fastapi==0.168.4
 uvicorn==0.58.0
+# 말소리를 받고 Amazon Transcribe에 보내는 웹소켓
+websockets==17.4
 # 임베딩 모델을 CPU에서 돌린다
 numpy==2.5.5
 onnxruntime==1.32.0

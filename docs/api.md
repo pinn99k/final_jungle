@@ -39,6 +39,8 @@
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면, 로그아웃 버튼 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면. `/end`는 로그아웃 버튼도 쓴다 |
+| `GET /api/admin/broadcasts/ended`, `/speech-warnings`, `POST /api/admin/broadcasts/{id}/end` | 백엔드 | 4장 | 운영 화면 |
+| `GET /api/broadcasts/{id}/speech-warnings`, `POST /api/broadcasts/{id}/speech-warnings/release` | 백엔드 | 4장 | 방송 진행 화면 |
 | `GET`, `POST /api/recruitments`, `GET /api/recruitments/mine`, `GET /api/recruitments/{id}`, `POST /api/recruitments/{id}/close` | 백엔드 | 4장 | 모집 글 화면 |
 | `GET`, `POST /api/recruitments/{id}/applications`, `GET /api/recruitments/applied` | 백엔드 | 4장 | 모집 글 화면의 지원 |
 | `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면과 카테고리 화면의 상품 목록, 상품 상세 화면 |
@@ -51,6 +53,9 @@
 | `GET /api/orders` | 백엔드 | 5장 | 내 주문 화면 |
 | `GET /api/orders/{id}` | 백엔드 | 5장 | 아직 없음 |
 | `POST /embeddings` | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
+| `POST /api/broadcasts/{id}/speech-ticket`, `GET /api/broadcasts/{id}/speech-listening` | 백엔드 | 4장 | 방송 진행 화면 |
+| `/stt-ws` | AI 엔진 | 7장 | 방송 진행 화면 |
+| `POST /internal/speech/check`, `POST /internal/speech/lines` | 백엔드 | 7장 | AI 엔진만 부른다. 로드밸런서에 길이 없다 |
 | `/ws` | 백엔드 | 6장 | 방송 화면, 방송 진행 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다. 지웠으면 404 `NOT_FOUND` |
 
@@ -158,11 +163,12 @@
 - 카테고리와 종류로 거르는 것은 화면이 한다. 방송 중인 방송을 이미 모두 받았으므로 다시 묻지 않는다
 - 첫 화면과 카테고리 화면은 열려 있는 동안 10초마다 다시 읽는다
 
-### GET /api/broadcasts/mine : 내가 맡은 방송 목록 (R-601, R-702) · 됨
+### GET /api/broadcasts/mine : 내가 맡은 방송 목록 (R-503, R-601, R-702) · 됨
 - 누가: 쇼호스트와 기업. 쇼호스트는 자기가 진행하는 방송, 기업은 자기가 만든 방송이 나온다
-- 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null, "stars": null}]`. 시작 전과 끝난 방송도 나온다
+- 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null, "endedAt": null, "endReason": null, "endNote": null, "stars": null}]`. 시작 전과 끝난 방송도 나온다
 - `stars`는 기업이 남긴 별점(R-907)이다. 평가가 없으면 `null`이다
 - `hostId`는 켜고 끄는 사람이다. 기업이 직접 하는 방송이면 그 기업의 번호다
+- `endNote`는 운영자가 방송을 끝내며 적은 이유다. 운영자가 끝낸 방송이 아니면 `null`이다. 시청자가 읽는 다른 답과 소식에는 넣지 않는다
 - 켜져 있는 것, 시작 전, 끝난 것 순서다. 시작 전은 최근에 만든 것이, 끝난 것은 최근에 켠 것이 앞에 온다
 - 실패: 401 로그인하지 않았을 때, 403 소비자나 운영자일 때
 
@@ -209,8 +215,9 @@
 ```json
 {
   "id": 1, "title": "겨울 방송", "status": "LIVE", "hostNickname": "수아", "companyNickname": "포근상점",
-  "startedAt": "2026-12-26T11:00:00Z", "endsAt": "2026-12-26T13:00:00Z", "endedAt": null, "endReason": null,
-  "playbackUrl": "https://....m3u8", "recorded": true,
+  "startedAt": "2026-12-26T11:00:00Z", "endsAt": "2026-12-26T13:00:00Z", "endReason": null,
+  "playbackUrl": "https://....m3u8", "recorded": true, "speechToText": false,
+  "sound": {"off": false, "version": 0, "note": null},
   "notice": {"body": "오늘만 20% 할인", "postedAt": "2026-12-26T11:05:00Z"},
   "current": {"productId": 2, "eventId": 57, "offsetMs": 200000, "endedMs": null},
   "products": [
@@ -220,14 +227,17 @@
   ]
 }
 ```
-- `hostNickname`(플로우 1), `endedAt`(플로우 3)은 아직 오지 않는다. 나머지는 온다
+- `hostNickname`(플로우 1)은 아직 오지 않는다. 나머지는 온다
 - `endsAt`은 최대 방송 시간(2시간)이 지나 저절로 끝날 때다. 방송 중이 아니거나 영상을 보내지 않는 서버이면 `null`이다
-- `endReason`은 `HOST`, `OPERATOR`, `PROFANITY`, `TIME_LIMIT` 가운데 하나다. `TIME_LIMIT`은 최대 방송 시간이 지나 서버가 끝낸 것이다. 끝나지 않았으면 `null`이다
+- `endReason`은 `HOST`, `OPERATOR`, `TIME_LIMIT` 가운데 하나다. `TIME_LIMIT`은 최대 방송 시간이 지나 서버가 끝낸 것이다. 끝나지 않았으면 `null`이다
 - `products`는 소개할 순서대로 온다. 소개하는 상품을 맨 앞에, 품절된 상품을 뒤에 놓는 일은 화면이 한다. `material`, `care`, `sizeGuide`는 기업이 적지 않았으면 `null`이다
 - `companyNickname`은 상품을 파는 기업이다
+- 끝난 때와 운영자가 적은 이유는 시청자 화면이 쓰지 않아 넣지 않는다. 진행한 사람과 맡긴 기업은 `GET /api/broadcasts/mine`에서 본다
 - `playbackUrl`은 IVS 플레이어로 틀 주소다. 방송 중이 아니거나 영상 없이 켠 방송이면 `null`이다
 - `current`는 마지막으로 소개한 상품이고, 아직 없으면 `null`이다. `endedMs`가 `null`이면 지금 소개하는 중이고, 숫자이면 다음 상품으로 넘기지 않고 설명을 끝낸 방송 시각이다
 - `recorded`는 이 서버가 방송을 녹화하는지, `introduced`는 한 번이라도 소개한 상품인지다. 둘 다 참일 때 '설명 장면 보기'를 보인다
+- `speechToText`는 이 서버가 쇼호스트의 말을 글자로 바꾸는지다. 진행 화면이 켜기 전에 알리고, 소리를 보낼지 정하는 데 쓴다
+- `sound`는 위험한 말이 나와 소리가 꺼져 있는지다(결정 [#225](adr.md#4-2-영상과-소리)). 소식 `SOUND_CHANGED`와 같은 모양이고, `version`이 큰 쪽이 새것이다. `note`는 소식에만 있고 여기서는 늘 `null`이다
 - 색과 크기로 나누지 않은 상품은 `options`가 하나이고 `color`와 `size`가 `null`이다. 화면은 하나뿐이면 고르는 칸을 보이지 않고, 둘부터는 하나를 골라야 주문을 보낸다. 재고가 0인 조합은 고를 수 없다
 - 실패: 404 `NOT_FOUND`
 
@@ -258,6 +268,18 @@
 - 누가: 이 방송을 진행하는 쇼호스트나 기업
 - 성공: 200 `{"status": "LIVE", "startedAt": "..."}`. 이미 켜져 있으면 처음 켠 때를 준다. 기다리던 모두에게 `BROADCAST_STARTED`가 한 번 간다
 - 실패: 401, 403 쇼호스트도 기업도 아닐 때, 404 진행하지 않는 방송, 409 `INVALID_STATE` 끝난 방송
+
+### POST /api/broadcasts/{id}/speech-ticket : 말소리를 보낼 표 받기 (R-706) · 됨
+- 누가: 이 방송을 진행하는 쇼호스트나 기업. 방송 중에 부른다
+- 성공: 200 `{"ticket": "..."}`. 부를 때마다 새 표를 주고, 앞의 표는 쓸 수 없게 된다. 말을 듣지 않는 서버(`SPEECH_ENABLED=false`)이면 `null`이다. 화면은 방송의 `speechToText`가 `false`이면 부르지 않고, 아무 말도 하지 않는다
+- 표를 7장의 `/stt-ws`에 낸다. 표를 아는 사람은 누구나 이 방송인 척 말할 수 있다. 주소, 화면, 로그, DB에 남기지 않는다
+- 실패: 401, 403 쇼호스트도 기업도 아닐 때, 404 진행하지 않는 방송, 409 `INVALID_STATE` 방송 중이 아닐 때
+
+### GET /api/broadcasts/{id}/speech-listening : 어느 창에서든 말을 듣고 있는지 (R-502) · 됨
+- 누가: 그 방송의 진행자. 소리가 꺼졌는데 이 창은 듣지 않고 있을 때 3초마다 묻는다
+- 성공: 200 `{"listening": true}`. AI 엔진이 10초 안에 듣고 있다고 알렸으면 `true`다. 듣던 창이 닫히면 늦어도 10초 뒤, 새 표를 받으면 바로 `false`가 된다
+- `false`이거나 답이 없는 채로 30초가 지나면 화면이 `lost`로 소리를 켠다
+- 실패: 401, 403 쇼호스트나 기업이 아닐 때, 404 남의 방송이거나 없는 방송
 
 ### POST /api/broadcasts/{id}/current-product : 소개하는 상품 바꾸기 (R-304, R-004) · 됨
 - 누가: 이 방송을 진행하는 쇼호스트나 기업
@@ -290,6 +312,38 @@
 - 성공: 200 `{"productId": 2, "offsetMs": 200000, "url": "/api/broadcasts/1/scenes/2/playlist.m3u8"}`. 여러 번 소개했으면 가장 길게 소개한 장면이다
 - `url`은 IVS 플레이어로 틀 재생 목록이다. 봉투에 담지 않고 HLS(영상을 조각내 보내는 형식) 그대로 온다. 영상 조각은 CloudFront의 주소다
 - 실패: 404 `NOT_FOUND` 없는 방송이거나 이 방송에 없는 상품, 409 `NOT_INTRODUCED` 소개하지 않은 상품, 409 `SCENE_NOT_READY` 아직 6초도 녹화되지 않았거나 녹화가 없을 때, 409 `INVALID_STATE` 방송 중이 아닐 때, 503 `VIDEO_UNAVAILABLE` S3가 답하지 않을 때
+
+### POST /api/admin/broadcasts/{id}/end : 운영자가 방송 끝내기 (R-505, R-502) · 됨
+- 누가: 운영자
+- 보내는 것: `{"note": "위험한 말을 되풀이함"}`. 쇼호스트와 기업이 읽는 이유다. 앞뒤 빈칸은 지우고 센다
+- 성공: 200 `{"status": "ENDED", "endedAt": "...", "endReason": "OPERATOR", "endedNow": true}`. 보던 모두에게 `BROADCAST_ENDED`가 한 번 간다. 소식에는 이유도 운영자도 넣지 않는다
+- 이미 끝난 방송이면 처음 끝난 때와 종류를 그대로 주고 `endedNow`가 `false`다. 이때 `note`는 저장하지 않는다
+- 실패: 400 `VALIDATION_ERROR` 이유가 비었거나 200자를 넘을 때, 401, 403 운영자가 아닐 때, 404 없는 방송, 409 `INVALID_STATE` 켠 적 없는 방송
+
+### GET /api/admin/broadcasts/ended : 최근에 끝난 방송과 이유 (R-503) · 됨
+- 누가: 운영자
+- 성공: 200 `[{"id": 1, "title": "겨울 방송", "endedAt": "2026-12-26T12:00:00Z", "endReason": "OPERATOR", "endNote": "위험한 말을 되풀이함"}]`. 최근에 끝난 것부터 20개다
+- `endNote`는 운영자가 끝낸 방송이 아니면 `null`이다
+- 실패: 401, 403 운영자가 아닐 때
+
+### GET /api/admin/broadcasts/speech-warnings : 방송마다 걸린 말 (R-503) · 됨
+- 누가: 운영자
+- 성공: 200 `[{"broadcastId": 1, "kind": "PROFANITY", "word": "...", "spokenAt": "...", "releasedAt": "...", "releasedBy": "CORRECTED"}]`. 방송 중인 방송과 최근에 끝난 방송 20개의 것이 걸린 순서로 온다
+- `releasedBy`는 바로잡음(`CORRECTED`), 쇼호스트가 직접 풂(`HOST`), 말을 들을 수 없어 저절로 풀림(`LOST`), 방송이 끝남(`ENDED`)이다. 아직 풀리지 않았으면 `releasedAt`과 함께 `null`이다
+- 실패: 401, 403 운영자가 아닐 때
+
+### GET /api/broadcasts/{id}/speech-warnings : 풀리지 않은 위험한 말 (R-502) · 됨
+- 누가: 그 방송의 진행자
+- 성공: 200 `{"version": 1, "open": [{"id": 5, "kind": "PROFANITY", "word": "...", "reason": "욕설이나 비하하는 말이에요.", "advice": "...", "spokenAt": "..."}], "released": null}`. `open`이 비어 있지 않으면 화면이 소리를 끈다
+- `reason`은 까닭, `advice`는 고쳐 말할 글이다. `released`는 소식에만 있고 여기서는 늘 `null`이다
+- 실패: 401, 403 쇼호스트나 기업이 아닐 때, 404 남의 방송이거나 없는 방송
+
+### POST /api/broadcasts/{id}/speech-warnings/release : 소리 다시 켜기 (R-502) · 됨
+- 누가: 그 방송의 진행자
+- 보내는 것: `{"ids": [5], "lost": false}`. `ids`는 화면에 보이던 것이다. 그사이 새로 걸린 말은 풀리지 않는다. `lost`는 말을 들을 수 없어 화면이 저절로 푸는 것이고, 쇼호스트가 '잘못 걸렸어요'를 눌렀으면 `false`다
+- 성공: 200 `GET`과 같은 모양
+- 실패: 400 `ids`가 비었거나 200개를 넘을 때, 401, 403, 404 남의 방송이거나 없는 방송, 409 `INVALID_STATE` 방송 중이 아닐 때
+- 두 번 눌렀을 때: 처음 푼 때와 방법이 그대로 남고, 지금 상태가 온다
 
 ### GET /api/broadcasts/{id}/chats : 채팅 읽기 (R-704) · 됨
 - 누가: 누구나. 끝난 방송의 채팅도 읽는다
@@ -606,6 +660,8 @@
 |---|---|---|---|---|
 | `BROADCAST_STARTED` | 방송이 켜졌다. 영상 없이 켠 방송에 영상이 붙었을 때도 간다 | 모두 | `{"startedAt": "...", "playbackUrl": "..."}`. 영상이 없으면 `playbackUrl`이 `null`이다 | 1 |
 | `BROADCAST_ENDED` | 방송이 끝났다. 최대 방송 시간이 지나 서버가 끝냈을 때도 간다 | 모두 | `{"endedAt": "...", "endReason": "HOST"}` | 1 |
+| `SOUND_CHANGED` | 위험한 말이 나와 소리가 꺼졌거나 다시 켜졌다 | 모두 | `{"off": false, "version": 2, "note": "방금 한 말을 사과했어요"}`. `version`이 큰 쪽이 새것이다. `note`는 바로잡아서 켜졌을 때만 있다. 걸린 말, 까닭, 푼 방법은 넣지 않는다 | 9 |
+| `SPEECH_WARNINGS_CHANGED` | 위험한 말이 걸렸거나 풀렸다 | 진행자 | `GET /api/broadcasts/{id}/speech-warnings`와 같다. 모두 풀렸으면 `released`에 푼 방법이 있다 | 9 |
 | `CHAT_MESSAGES` | 새 글이 올라왔다. 조용한 방송의 글은 바로, 이어서 올라온 글은 0.2초마다 묶어서 간다 | 모두 | `{"chats": [{"id": 121, "nickname": "지민", "body": "세탁기 돌려도 돼요?", "offsetMs": 240000}]}`. 화면은 `id` 순서로 놓는다 | 5 |
 | `CHAT_ACCEPTED` | 내 글이 올라갔다. `CHAT_MESSAGES`보다 먼저 올 수도, 늦게 올 수도 있다 | 본인 | `{"clientId": "<UUID>", "chat": {"id": 121, …}}`. `chat`은 `CHAT_MESSAGES`의 글과 같다 | 5 |
 | `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "CHAT_REPEATED", "retryAfterSeconds": 10, "warning": {"count": 2, "limit": 3, "nextRestSeconds": 60}}`. `retryAfterSeconds`와 `warning`은 도배해서 쉬는 동안에만 있고 나머지는 `null`이다. 다른 방송에서 도배해 쉬는 중이고 이 방송에서는 경고가 없으면 `warning`만 `null`이다. 이 방송에서 받은 경고가 `count`번이고, `limit`번을 넘으면 `nextRestSeconds`초씩 쉰다. `nextRestSeconds`가 `null`이면 방송이 끝날 때까지다 | 5 |
@@ -631,14 +687,46 @@
 
 ## 7. AI 엔진
 
-백엔드와 AI 엔진이 주고받는 것을 적는다. 봉투에 담지 않는다. 밖에서는 부를 수 없고 백엔드만 부른다.
+AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔드는 AI 엔진의 주소를 `AI_ENGINE_URL`에서, AI 엔진은 백엔드의 주소를 `BACKEND_URL`에서 읽는다.
 
 ### POST /embeddings : 말을 뜻을 비교할 숫자로 바꾸기 (R-101) · 됨
+- 누가: 백엔드만. 밖에서는 부를 수 없다. `AI_ENGINE_URL`을 비우면 부르지 않는다. 답은 봉투에 담지 않는다
 - 보내는 것: `{"texts": ["누비이불"]}`. 말은 64개까지, 하나에 1~100자다
 - 성공: 200 `{"model": "bge-m3-int8", "vectors": [[0.01, -0.03]]}`. 말마다 숫자 1,024개가 온다. 두 줄을 곱해 더한 값이 유사도다. 1에 가까울수록 뜻이 비슷하다
 - `texts`가 비어 있으면 모델 이름만 준다
 - 실패: 422 말이 너무 많거나 길 때, 503 모델 파일이 없거나 열지 못할 때
 - 지금은 부르는 곳이 없다. 찾을 때 AI를 부르지 않는다 (결정 [#296](adr.md#4-5-ai))
+
+### /stt-ws : 말소리 보내기 (R-706) · 됨
+- 누가: 방송 진행 화면. 웹소켓으로 잇는다. 방송마다 한 연결만 듣고, 새로 이으면 앞의 연결을 닫는다
+- 처음 5초 안에 보내는 것: `{"ticket": "..."}`. AI 엔진이 백엔드에 표를 확인하고 받아쓰기를 연 뒤 `{"type": "ready"}`로 답한다
+- 그다음 보내는 것: 소리를 0.1초마다 한 조각씩. 16kHz, 16비트(작은 자리부터), 한 채널이라 한 조각은 늘 3,200바이트다. 5초 동안 오지 않으면 닫는다
+- 닫을 때의 번호와 화면이 할 일
+
+| 번호 | 까닭 | 화면이 할 일 |
+|---|---|---|
+| 1008 | 첫 메시지나 소리가 약속과 다르다 | 3초 뒤 새 표를 받아 다시 잇는다 |
+| 1011 | 받아쓰기나 백엔드에 닿지 않는다. `STT_MODE`가 꺼져 있어도 같다 | 같음 |
+| 4001 | 방송이 끝났다 | 같음. 표를 받을 때 409가 와서 멈춘다 |
+| 4002 | 오늘 들을 시간(`STT_DAILY_HOURS`)을 다 썼다 | 알리고 1분마다 다시 잇는다. 자정이 지나면 다시 듣는다 |
+| 4003 | 표가 맞지 않는다. 다른 창이 새 표를 받았다 | 이 창에서는 듣지 않는다고 알린다. 저절로 잇지 않고, '여기서 확인하기'를 누르면 새 표를 받아 잇는다 |
+
+- 10초 안에 `ready`가 오지 않으면 화면은 알리고, 3초 뒤 새 표를 받아 다시 잇는다
+- 연결이 되든 안 되든 영상과 방송은 그대로다
+
+### POST /internal/speech/check : 표가 맞는지 묻기 (R-706) · 됨
+- 누가: AI 엔진만. 백엔드의 주소지만 `/api` 아래가 아니라서 로드밸런서가 보내 주지 않는다
+- 보내는 것: `{"ticket": "...", "listening": false}`. 받아쓰기를 열기 전에 한 번 묻는다. 열고 나면 `listening`을 `true`로 바로 한 번, 그 뒤로 5초마다 보낸다. 백엔드는 이것으로 듣는 창이 있는지 안다
+- 성공: 200 `{"broadcastId": 1}`
+- 실패: 401 `UNAUTHORIZED` 표가 맞지 않거나 옛것일 때, 409 `INVALID_STATE` 방송이 끝났을 때. 둘 다 받아쓰기를 닫는다
+
+### POST /internal/speech/lines : 들은 말 보내기 (R-706, R-501) · 됨
+- 누가: AI 엔진만
+- 보내는 것: `{"ticket": "...", "lineId": "<UUID>", "spokenAt": "2026-12-26T11:05:02.300Z", "text": "..."}`. 더 바뀌지 않는 글자만 한 줄씩 온다. `spokenAt`은 그 줄을 말하기 시작한 때다
+- 성공: 200 `null`. 백엔드는 줄 수와 글자 수만 로그에 남기고 글자는 저장하지 않는다
+- 목록(`chat/profanity.yml`과 `speech/profanity.yml`)의 말이 있으면 소리를 끄게 하고, 사과하는 말이 있으면 켜게 한다. 바뀌면 보던 모두에게 `SOUND_CHANGED`가, 진행자에게 `SPEECH_WARNINGS_CHANGED`가 간다. 걸린 말과 시각만 저장한다. 말한 글자는 답에도 소식에도 넣지 않는다
+- 실패: `check`와 같다
+- 답이 없거나 5xx이면 0.5초, 1초, 2초 뒤에 같은 `lineId`로 다시 보낸다. 백엔드는 처리한 번호가 다시 오면 넘어간다. 소리를 끄다 실패하면 5xx로 답하므로, 다시 온 줄로 다시 끈다. 그래도 안 되면 AI 엔진이 `/stt-ws`를 1011로 닫아 화면이 알리게 하고, 보내지 못한 줄은 버린다
 
 ## 8. 적는 법
 
