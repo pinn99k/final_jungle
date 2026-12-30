@@ -412,7 +412,9 @@ class ProductSearchQuery {
                             ? "TRUE"
                             : "NOT ((" + String.join(") OR (", opposites.values()) + "))";
 
-            fits = String.join(" AND ", narrow, front, notOpposite, anyTag);
+            // 종류를 말하지 않았으면 태그는 이미 where가 거른다. 상품 수만 개에 두 번 셈하지 않는다.
+            String byTag = wanted.kinds().isEmpty() ? "TRUE" : anyTag;
+            fits = String.join(" AND ", narrow, front, notOpposite, byTag);
 
             List<String> all = new ArrayList<>(filters);
             all.addAll(matched);
