@@ -1,5 +1,8 @@
 import type { OptionOnSale } from "../api/products";
 
+/** 옵션 하나에 적을 수 있는 재고. 서버의 ProductOption.MAX_STOCK과 같다. */
+export const MOST_STOCK = 100_000;
+
 /** 고른 색과 크기. 아직 고르지 않았으면 null이다. */
 export type Picked = Pick<OptionOnSale, "color" | "size">;
 

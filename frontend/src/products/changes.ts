@@ -1,5 +1,5 @@
 import type { MyProductDetail, ProductChange } from "../api/products";
-import { optionName } from "./optionChoice.ts";
+import { MOST_STOCK, optionName } from "./optionChoice.ts";
 
 /** 칸에 적은 그대로. 손대지 않은 칸은 없다. */
 export type ChangeDraft = { price?: string; stocks: Record<number, string> };
@@ -35,7 +35,8 @@ export const rebase = (
       const before = seen.options.find((option) => option.id === id)?.stock;
       if (!typed || before === undefined) return [];
       const to = Number(typed);
-      return [[id, String(to && Math.max(0, stock + to - before))]];
+      const moved = Math.min(MOST_STOCK, Math.max(0, stock + to - before));
+      return [[id, String(to && moved)]];
     }),
   ),
 });

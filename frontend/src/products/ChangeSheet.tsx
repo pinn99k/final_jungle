@@ -28,7 +28,7 @@ import {
   rebase,
 } from "./changes";
 import { FactTable } from "./FactTable";
-import { optionName } from "./optionChoice";
+import { MOST_STOCK, optionName } from "./optionChoice";
 import { SHEET, SHEET_BODY, SHEET_SCROLL, SheetHeader } from "./SheetHeader";
 
 /** 저장되지 않은 것이 확실한 실패. 지금 값을 다시 읽어 보여 준다. */
@@ -255,7 +255,7 @@ function ChangeForm({
           hint={
             priceLocked
               ? "방송에서 팔고 있어 바꿀 수 없어요. 방송이 끝나고 5분 뒤에 바꿀 수 있어요."
-              : `지금 ${won(price)}${amount > 0 && amount !== price ? `, 바꿀 가격 ${wonInWords(amount)}` : ""}`
+              : `지금 ${won(price)}${Number.isInteger(amount) && amount > 0 && amount !== price ? `, 바꿀 가격 ${wonInWords(amount)}` : ""}`
           }
         >
           <input
@@ -284,7 +284,7 @@ function ChangeForm({
                 inputMode="numeric"
                 required
                 min={0}
-                max={100_000}
+                max={MOST_STOCK}
                 value={draft.stocks[option.id] ?? String(option.stock)}
                 onChange={({ target }) =>
                   onDraft({

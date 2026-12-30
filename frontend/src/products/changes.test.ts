@@ -74,6 +74,10 @@ test("T-380-11 거절된 뒤에는 그사이 팔린 만큼 적은 재고도 옮�
   });
   // 줄인 것보다 많이 팔렸으면 0개, 0으로 적은 것은 늘 0개다.
   assert.deepEqual(moved({ 12: "2", 13: "0" }).stocks, { 12: "0", 13: "0" });
+  // 거꾸로 취소돼서 늘었어도 적을 수 있는 10만 개를 넘지 않는다.
+  assert.deepEqual(rebase({ stocks: { 12: "99998" } }, sold, PADDING).stocks, {
+    12: "100000",
+  });
   // 지우고 아직 적지 않은 칸은 지금 재고로 돌아간다.
   assert.deepEqual(moved({ 13: "" }).stocks, {});
 });
