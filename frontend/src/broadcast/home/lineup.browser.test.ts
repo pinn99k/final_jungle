@@ -3,6 +3,7 @@ import { test, type TestContext } from "node:test";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import type { LiveBroadcast } from "../../api/broadcasts";
+import type { ProductSummary } from "../../api/products";
 
 async function openHome(t: TestContext) {
   const browser = await chromium
@@ -193,14 +194,15 @@ test("T-350-7 라이브와 상품을 나눠 보고 상품 필터와 뒤로 가�
   const home = await openHome(t);
   if (!home) return;
   const { page, url, broadcasts, responses } = home;
-  const products = Array.from({ length: 6 }, (_, i) => ({
+  await page.clock.install();
+  const products: ProductSummary[] = Array.from({ length: 6 }, (_, i) => ({
     id: i + 1,
     name: "상품 " + (i + 1),
     companyNickname: "살구",
     price: 1000,
     soldOut: false,
     imageUrl: "/demo/set.jpg",
-    broadcastId: i === 0 ? 1 : null,
+    broadcastId: null,
   }));
   responses["/api/products"] = { products, nextBefore: null };
   responses["/api/products/kinds"] = [
@@ -213,29 +215,45 @@ test("T-350-7 라이브와 상품을 나눠 보고 상품 필터와 뒤로 가�
   assert.equal(await page.locator("main a[href^='/demo/']").count(), 0);
   await page.getByRole("link", { name: "상품 둘러보기" }).click();
   await page.waitForURL(url + "shop");
-  broadcasts.push({
-    id: 1,
-    title: "생활용품 방송",
-    hostNickname: "진행자",
-    product: products[0],
-    startedAt: "2026-12-30T00:00:00Z",
-    categories: ["생활"],
-    kindIds: [1],
-  });
-  for (const width of [390, 1440]) {
+  const card = (section: string) =>
+    page
+      .getByRole("region", { name: section, exact: true })
+      .locator('a[href="/products/1"]');
+  const badge = (section: string) =>
+    card(section).getByText("방송 중", { exact: true });
+  for (const section of ["인기 상품", "신상품"]) {
+    await card(section).waitFor();
+    assert.equal(await badge(section).count(), 0);
+  }
+  // 브라우저가 방송 전의 상품을 보관한 뒤에만 서버 쪽 응답을 바꾼다.
+  for (const [width, id] of [
+    [390, 1],
+    [1440, 2],
+  ]) {
+    products[0].broadcastId = id;
+    broadcasts[0] = {
+      id,
+      title: "생활용품 방송",
+      hostNickname: "진행자",
+      product: products[0],
+      startedAt: "2026-12-30T00:00:00Z",
+      categories: ["생활"],
+      kindIds: [1],
+    };
+    responses["/api/broadcasts/" + id] = { playbackUrl: null };
     await page.setViewportSize({ width, height: 844 });
     await tab("라이브").click();
     await page
       .getByRole("heading", { name: /지금 방송 중\s*1/, level: 1 })
       .waitFor();
     const list = page.getByRole("list", { name: "방송 목록", exact: true });
-    await list.waitFor();
+    await list.locator('a[href="/broadcasts/' + id + '"]').waitFor();
     assert.equal(await tab("라이브").getAttribute("aria-current"), "page");
     assert.deepEqual(
       await list
         .getByRole("link")
         .evaluateAll((nodes) => nodes.map((el) => el.getAttribute("href"))),
-      ["/broadcasts/1"],
+      ["/broadcasts/" + id],
     );
     assert.equal(
       await page.locator("main .product-card, main a[href^='/demo/']").count(),
@@ -254,11 +272,8 @@ test("T-350-7 라이브와 상품을 나눠 보고 상품 필터와 뒤로 가�
       name: "인기 상품",
       exact: true,
     });
-    await popular.getByText("방송 중", { exact: true }).waitFor();
-    await page
-      .getByRole("region", { name: "신상품" })
-      .getByText("방송 중", { exact: true })
-      .waitFor();
+    await badge("인기 상품").waitFor();
+    await badge("신상품").waitFor();
     assert.equal(
       await page.locator("main").getByText("방송 중", { exact: true }).count(),
       2,
@@ -270,5 +285,24 @@ test("T-350-7 라이브와 상품을 나눠 보고 상품 필터와 뒤로 가�
     await list.waitFor();
     await tab("홈").click();
     await page.waitForURL(url);
+    await badge("신상품").waitFor();
   }
+
+  // 탭을 그대로 둬도 10초마다 방송 목록이 갱신되면 배지가 사라졌다가 다시 붙는다.
+  await tab("상품").click();
+  await page.waitForURL(url + "shop");
+  await badge("인기 상품").waitFor();
+  const current = broadcasts[0];
+  broadcasts.length = 0;
+  products[0].broadcastId = null;
+  await page.clock.fastForward(11_000);
+  for (const section of ["인기 상품", "신상품"]) {
+    await badge(section).waitFor({ state: "detached" });
+    await card(section).waitFor();
+  }
+  broadcasts.push({ ...current, id: 3 });
+  products[0].broadcastId = 3;
+  await page.clock.fastForward(11_000);
+  await badge("인기 상품").waitFor();
+  await badge("신상품").waitFor();
 });
