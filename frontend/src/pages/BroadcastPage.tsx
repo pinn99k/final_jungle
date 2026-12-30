@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchScene, type Broadcast, type Scene } from "../api/broadcasts";
 import { broadcastQuery, liveBroadcastsQuery } from "../api/queries";
 import { ChatOverlayControls } from "../broadcast/ChatOverlayControls";
@@ -88,13 +88,16 @@ export function BroadcastPage({ id }: { id: number }) {
     select: (rows) => rows.find((row) => row.id === id)?.hostNickname,
   });
 
-  // 소식에 담긴 것으로 먼저 바꾼다. 기다리는 사이 기업이 바꾼 가격과 재고(R-822)는 모두가 한꺼번에 읽지 않게 3초 안에 흩어서 읽는다.
+  // 소식에 담긴 것으로 먼저 바꾼다.
   const [started, setStarted] =
     useState<Pick<Broadcast, "startedAt" | "playbackUrl">>();
-  useNews(live, "BROADCAST_STARTED", (news: typeof started) => {
-    setStarted(news);
-    setTimeout(refetch, Math.random() * 3_000);
-  });
+  useNews(live, "BROADCAST_STARTED", setStarted);
+  // 기다리는 사이 기업이 바꾼 가격과 재고(R-822)는 모두가 한꺼번에 읽지 않게 3초 안에 흩어서 읽는다.
+  useEffect(() => {
+    if (!started) return;
+    const timer = setTimeout(refetch, Math.random() * 3_000);
+    return () => clearTimeout(timer);
+  }, [started, refetch]);
   // 끝난 방송은 다시 켜지지 않는다. 모두가 한꺼번에 다시 읽지 않게 소식만으로 바꾼다.
   const [ended, setEnded] = useState<Pick<Broadcast, "endReason">>();
   useNews(live, "BROADCAST_ENDED", setEnded);

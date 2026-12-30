@@ -51,7 +51,7 @@ class ProductChangeStore {
                                 row.id(),
                                 row.name(),
                                 row.price(),
-                                isSoldInBroadcast(productId, now),
+                                !findSellingBroadcasts(productId, now).isEmpty(),
                                 findOptions(productId)));
     }
 
@@ -67,8 +67,8 @@ class ProductChangeStore {
     }
 
     /**
-     * 이 상품을 바꾸는 다음 요청은 트랜잭션이 끝날 때까지 여기서 기다린다. {@code FOR UPDATE}로 잠그면 이 상품을 방송이나 모집 글에 담는 사람까지
-     * 기다린다.
+     * 이 상품을 바꾸는 다음 요청과 이 상품으로 만드는 새 방송은 트랜잭션이 끝날 때까지 기다린다. {@code FOR UPDATE}로 잠그면 이 상품을 모집 글에 담거나
+     * 방송에서 소개하는 사람까지 기다린다.
      *
      * @return 지금 가격. 이 기업의 상품이 아니면 비어 있다
      */
@@ -99,20 +99,20 @@ class ProductChangeStore {
                 .optional();
     }
 
-    /** 방송이 끝난 뒤에도 잠시 그 방송에서 살 수 있어, 그동안도 팔고 있는 것으로 본다. */
-    boolean isSoldInBroadcast(long productId, Instant now) {
+    /** 이 상품을 팔고 있는 방송. 끝난 뒤에도 잠시 그 방송에서 살 수 있어, 그동안도 팔고 있는 것으로 본다. */
+    List<Long> findSellingBroadcasts(long productId, Instant now) {
         return jdbc.sql(
                         """
-                        SELECT EXISTS (
-                            SELECT 1 FROM broadcast_products bp
-                            JOIN broadcasts b ON b.id = bp.broadcast_id
-                            WHERE bp.product_id = :product
-                              AND (b.status = 'LIVE' OR b.ended_at >= :orderableSince))
+                        SELECT b.id FROM broadcast_products bp
+                        JOIN broadcasts b ON b.id = bp.broadcast_id
+                        WHERE bp.product_id = :product
+                          AND (b.status = 'LIVE' OR b.ended_at >= :orderableSince)
+                        ORDER BY b.id
                         """)
                 .param("product", productId)
                 .param("orderableSince", Timestamp.from(now.minus(Broadcast.ORDERS_AFTER_END)))
-                .query(Boolean.class)
-                .single();
+                .query(Long.class)
+                .list();
     }
 
     /**

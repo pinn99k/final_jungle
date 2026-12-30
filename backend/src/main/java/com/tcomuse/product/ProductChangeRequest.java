@@ -5,8 +5,8 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Objects;
 
 /**
  * 올린 상품에서 바꿀 것. {@code from}은 바꾸기 전에 화면에 보이던 값이고, {@code to}와 같으면 보내지 않은 것으로 본다.
@@ -20,14 +20,20 @@ record ProductChangeRequest(
                 List<@NotNull(message = "바꿀 재고가 비어 있습니다.") @Valid Stock> stocks) {
 
     ProductChangeRequest {
-        price = price == null || Objects.equals(price.from(), price.to()) ? null : price;
-        stocks =
-                stocks == null
-                        ? List.of()
-                        : stocks.stream()
-                                .filter(stock ->
-                                        stock == null || !Objects.equals(stock.from(), stock.to()))
-                                .toList();
+        stocks = stocks == null ? List.of() : stocks;
+    }
+
+    /**
+     * 정말 바꿀 것만 옵션 번호 순서로. 다시 온 요청이 담은 순서만 달라도 같은 요청으로 보게 한다. 잘못 적은 값이 빠져서 넘어가지 않게, 값을 모두 확인한 뒤에
+     * 부른다.
+     */
+    ProductChangeRequest onlyChanged() {
+        return new ProductChangeRequest(
+                price == null || price.from().equals(price.to()) ? null : price,
+                stocks.stream()
+                        .filter(stock -> !stock.from().equals(stock.to()))
+                        .sorted(Comparator.comparing(Stock::optionId))
+                        .toList());
     }
 
     record Price(

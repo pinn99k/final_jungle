@@ -186,14 +186,73 @@ class ProductChangeTest {
                                                 change(
                                                         padding,
                                                         Map.of("price", price(90_000, 85_000))));
-                                assertThatThrownBy(() -> asked.get(1, TimeUnit.SECONDS))
-                                        .isInstanceOf(TimeoutException.class);
+                                assertStillWaiting(asked);
                                 return asked;
                             });
 
             assertThat(cheaper.get().errorCode()).isEqualTo("INVALID_STATE");
         }
         assertUntouched(padding);
+    }
+
+    @Test
+    @DisplayName("T-380-3 가격을 바꾸는 사이에 새로 만드는 방송은 가격이 저장된 뒤에 만들어진다")
+    void newBroadcastWaitsForPrice() throws Exception {
+        Map<String, Object> booking =
+                Map.of(
+                        "title", "겨울 방송",
+                        "hostId", padding.companyId(),
+                        "productIds", List.of(padding.id()));
+        try (var threads = Executors.newFixedThreadPool(2)) {
+            List<Future<Answer>> asked =
+                    new TransactionTemplate(transactions)
+                            .execute(ordering -> {
+                                // 누가 이 옵션을 사는 중이라, 가격과 재고를 함께 바꾸는 요청이 가격을 바꾼 채 기다린다.
+                                jdbc.sql(
+                                                """
+                                                SELECT id FROM product_options WHERE id = :id
+                                                FOR NO KEY UPDATE
+                                                """)
+                                        .param("id", padding.optionId())
+                                        .query(Long.class)
+                                        .single();
+                                Future<Answer> expensive =
+                                        threads.submit(() ->
+                                                change(
+                                                        padding,
+                                                        Map.of(
+                                                                "price", price(90_000, 150_000),
+                                                                "stocks", stock(10, 15))));
+                                assertStillWaiting(expensive);
+                                Future<Answer> booked =
+                                        threads.submit(
+                                                () -> company.post("/api/broadcasts", booking));
+                                assertStillWaiting(booked);
+                                return List.of(expensive, booked);
+                            });
+
+            assertThat(asked.get(0).get().status()).isEqualTo(200);
+            assertThat(asked.get(1).get().status()).isEqualTo(201);
+        }
+        assertThat(priceOf(padding)).isEqualTo(150_000);
+    }
+
+    @Test
+    @DisplayName("T-380-3 끝난 지 5분이 안 된 방송의 화면에도 바꾼 재고가 간다")
+    void reachesBroadcastJustEnded() throws Exception {
+        Broadcast justEnded = fixtures.liveBroadcast(Instant.now(), padding);
+        endedAgo(justEnded, Duration.ofMinutes(4));
+        Broadcast longEnded = fixtures.liveBroadcast(Instant.now(), padding);
+        endedAgo(longEnded, Duration.ofMinutes(6));
+        var stillBuying = Browser.visit(port).connect().listenBroadcast(justEnded.getId());
+        var closed = Browser.visit(port).connect().listenBroadcast(longEnded.getId());
+
+        assertThat(change(padding, Map.of("stocks", stock(10, 0))).status()).isEqualTo(200);
+
+        JsonNode news = stillBuying.poll(2, TimeUnit.SECONDS);
+        assertThat(news).as("2초 안에 온 소식").isNotNull();
+        assertThat(news.at("/data/stocks/0/stock").asInt(-1)).isZero();
+        assertThat(closed).isEmpty();
     }
 
     @Test
@@ -260,15 +319,7 @@ class ProductChangeTest {
     @Test
     @DisplayName("T-380-5 옵션 둘을 함께 사는 동안 둘을 함께 바꿔도 서로 기다리다 멈추지 않는다")
     void neverDeadlocks() throws Exception {
-        long large =
-                jdbc.sql(
-                                """
-                                INSERT INTO product_options (product_id, color, size, stock)
-                                VALUES (:product, '검은색', 'L', 1000) RETURNING id
-                                """)
-                        .param("product", padding.id())
-                        .query(Long.class)
-                        .single();
+        long large = addOption(1000);
         jdbc.sql("UPDATE product_options SET stock = 1000 WHERE product_id = :product")
                 .param("product", padding.id())
                 .update();
@@ -323,6 +374,26 @@ class ProductChangeTest {
     }
 
     @Test
+    @DisplayName("T-380-6 다시 온 요청이 옵션을 담은 순서만 달라도 같은 요청으로 본다")
+    void sameRequestInOtherOrder() {
+        long large = addOption(10);
+        Map<String, Object> small = Map.of("optionId", padding.optionId(), "from", 10, "to", 15);
+        Map<String, Object> big = Map.of("optionId", large, "from", 10, "to", 0);
+        UUID requestId = UUID.randomUUID();
+
+        Answer first =
+                company.patch(requestId, mine(padding), Map.of("stocks", List.of(small, big)));
+        Answer again =
+                company.patch(requestId, mine(padding), Map.of("stocks", List.of(big, small)));
+
+        assertThat(first.status()).isEqualTo(200);
+        assertThat(again.status()).isEqualTo(200);
+        assertThat(again.data()).isEqualTo(first.data());
+        assertThat(fixtures.stock(padding)).isEqualTo(15);
+        onlyChange(padding);
+    }
+
+    @Test
     @DisplayName("T-380-7 하나라도 잘못되면 가격도 재고도 기록도 남지 않는다")
     void allOrNothing() {
         Product others = fixtures.product(10_000, 10);
@@ -344,6 +415,9 @@ class ProductChangeTest {
                         Map.of("price", newPrice, "stocks", stock(10, 100_001)),
                         Map.of("price", newPrice, "stocks", List.of(stocks.get(0), stocks.get(0))),
                         Map.of("price", newPrice, "stocks", Collections.singletonList(null)),
+                        Map.of("price", price(-1, -1), "stocks", stocks),
+                        Map.of("price", Map.of(), "stocks", stocks),
+                        Map.of("price", newPrice, "stocks", List.of(stocks.get(0), Map.of())),
                         Map.of("price", price(90_000, 90_000)),
                         Map.of());
         for (Map<String, Object> asked : wrong) {
@@ -453,6 +527,23 @@ class ProductChangeTest {
                                                 "quantity", quantity,
                                                 "unitPrice", padding.price()))));
         assertThat(sold.status()).isEqualTo(201);
+    }
+
+    private long addOption(int stock) {
+        return jdbc.sql(
+                        """
+                        INSERT INTO product_options (product_id, color, size, stock)
+                        VALUES (:product, '검은색', 'L', :stock) RETURNING id
+                        """)
+                .param("product", padding.id())
+                .param("stock", stock)
+                .query(Long.class)
+                .single();
+    }
+
+    private static void assertStillWaiting(Future<Answer> asked) {
+        assertThatThrownBy(() -> asked.get(1, TimeUnit.SECONDS))
+                .isInstanceOf(TimeoutException.class);
     }
 
     /** 이 상품을 담고 아직 켜지 않은 방송. */

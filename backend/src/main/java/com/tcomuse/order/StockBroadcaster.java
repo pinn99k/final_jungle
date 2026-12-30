@@ -18,8 +18,8 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * 팔리거나 기업이 바꾼 상품의 남은 수량을 1초에 한 번, 그 상품이 나오는 방송 중인 방송 모두와 주문이 들어온 방송에 보낸다(R-806, 결정 #205). 방송이 끝난
- * 뒤에도 그 화면에서 살 수 있어서다.
+ * 팔리거나 기업이 바꾼 상품의 남은 수량을 1초에 한 번, 그 상품이 나오는 방송 중인 방송 모두에 보낸다(R-806, 결정 #205). 끝난 방송의 화면에서도 잠시 살 수
+ * 있어서, 주문이 들어온 방송과 기업이 바꿀 때 팔고 있던 방송에는 끝났어도 보낸다.
  *
  * <p>주문마다 따로 보내면 순서가 뒤바뀌어, 다 팔렸는데 "1개 남음"에서 멈출 수 있다. 한 곳에서 지금 재고를 읽어 보내므로 마지막 소식이 DB와 같다.
  */
@@ -53,10 +53,13 @@ class StockBroadcaster {
         changed.add(taken);
     }
 
-    /** 기업이 재고를 바꿨다. 방송을 보고 있는 손님의 남은 수량도 바뀐다. */
+    /** 기업이 재고를 바꿨다. 방금 끝난 방송의 화면에서도 아직 살 수 있어, 그 화면의 남은 수량도 바꾼다. */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMPLETION)
     void changed(ProductStocksChanged stocks) {
         changed.add(new StocksTaken(null, stocks.optionIds()));
+        for (Long broadcastId : stocks.broadcastIds()) {
+            changed.add(new StocksTaken(broadcastId, stocks.optionIds()));
+        }
     }
 
     @Scheduled(fixedDelay = 1_000, scheduler = "stockScheduler")
