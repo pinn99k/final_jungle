@@ -57,8 +57,12 @@ class ProductChangeService {
             changePrice(productId, price, asked.price(), now);
         }
         // 재고를 잠그면 그 옵션을 사는 사람이 트랜잭션이 끝날 때까지 기다린다. 잠기는 시간을 줄이려고 가격 다음에 한다.
-        Map<Long, Integer> stocks = changes.lockStocks(productId, optionIds(asked));
-        Map<Long, Integer> newStocks = changeStocks(stocks, asked.stocks());
+        Map<Long, Integer> stocks = Map.of();
+        Map<Long, Integer> newStocks = Map.of();
+        if (!asked.stocks().isEmpty()) {
+            stocks = changes.lockStocks(productId, optionIds(asked));
+            newStocks = changeStocks(stocks, asked.stocks());
+        }
         changes.record(
                 productId,
                 companyId,
