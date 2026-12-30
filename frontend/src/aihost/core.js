@@ -1,6 +1,13 @@
 // 관리봇의 규칙 부분. 시계, 채팅 거르기, 이야기 고르기, 재료 챙기기, 말 검사, 기억을 맡는다.
 // AI는 부르지 않는다. 물어볼 글을 만들어 주고 답을 받는다. 브라우저와 Node에서 똑같이 돈다.
-import { botPrompt, hostPrompt, factsText, shortNames } from "./prompts.js";
+import {
+  botPrompt,
+  hostPrompt,
+  factsText,
+  hems,
+  shortNames,
+} from "./prompts.js";
+import { untrue } from "./truth.js";
 
 /** 모두 임시로 정한 숫자다. 단위는 초. */
 export const N = {
@@ -94,7 +101,7 @@ const FORBID = [
     "근거 없는 재촉이나 자랑",
   ],
   [
-    /입어 ?봤|입어 ?보니|써 ?봤|써 ?보니|만져 ?보니|제가 (입|써|먹어)|(되|편하|따뜻하|가볍|좋|떨어지)더라고요/,
+    /저는 [^.?!]{0,14}(넣|먹|마시|입|신|바르|끓이|덮)는 (편|걸)|입어 ?봤|입어 ?보니|써 ?봤|써 ?보니|만져 ?보니|제가 (입|써|먹어)|(되|편하|따뜻하|가볍|좋|떨어지)더라고요/,
     "겪은 척",
   ],
   [
@@ -350,6 +357,7 @@ const PLAIN = new Set(
 );
 const FINALE =
   "오늘의 주인공으로 돌아왔다. 지금까지 나온 망설임 하나를 풀고, 값을 다시 말하고, 살 사람은 지금 구매 버튼을 누르게 한다";
+const won = (n) => `${n.toLocaleString("ko-KR")}원`;
 const mm = (t) =>
   `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t) % 60)).padStart(2, "0")}`;
 const letters = (x) => x.replace(/[^가-힣0-9a-zA-Z]/g, "");
@@ -450,12 +458,15 @@ export class Show {
       nHand: 0,
       nQuick: 0,
       unsaid: 0,
+      sales: {},
+      ended: {},
     };
     for (const p of input.product.products)
       for (const o of p.options ?? [])
         this.s.stock[`${p.name}|${o.size ?? o.color ?? ""}`] = o.stock;
     for (const [name, past] of Object.entries(input.regulars?.users ?? {}))
-      this.s.people[name] = { past, notes: [], met: false };
+      // 적어 둔 말이 없는 이름은 아는 손님이 아니다. 빈 목록을 그대로 두면 처음 온 손님을 다시 왔다고 반긴다.
+      if (past.length) this.s.people[name] = { past, notes: [], met: false };
     this.plan();
   }
 
@@ -647,8 +658,169 @@ export class Show {
         });
       return;
     }
+    if (e.type === "sale") return this.sale(e);
     if (e.type === "owner")
       s.news.push({ kind: "사장님", t: e.t, text: e.text });
+  }
+
+  // ── 할인, 시각, 방금 팔린 것 ────────────────────────────
+  /** 지금 파는 값. 할인 중이면 할인된 값이다. */
+  price(p) {
+    return this.s.sales[p.name]?.price ?? p.price;
+  }
+  /** 할인이 시작되거나 끝난다. price가 없으면 끝난 것이고, sec을 적으면 그만큼 뒤에 저절로 끝난다. */
+  sale(e) {
+    const s = this.s,
+      p = this.prod(e.product);
+    if (!p) return;
+    const was = this.price(p),
+      on = e.price > 0 && e.price < p.price;
+    if (!on && !s.sales[p.name]) return;
+    if (on)
+      s.sales[p.name] = { price: e.price, until: e.sec ? e.t + e.sec : null };
+    else {
+      delete s.sales[p.name];
+      s.ended[p.name] = { price: was, t: e.t };
+    }
+    // 시작했다는 말도 하기 전에 끝났으면 둘 다 말하지 않는다.
+    const quiet =
+      !on &&
+      s.news.some((n) => n.kind === "할인" && n.product === p.name && n.on);
+    s.news = s.news.filter((n) => n.kind !== "할인" || n.product !== p.name);
+    if (!quiet)
+      s.news.push({
+        kind: "할인",
+        t: e.t,
+        product: p.name,
+        was,
+        now: this.price(p),
+        on,
+      });
+    const right = (q) => !this.stale(q.text);
+    s.queue = s.queue.filter(right);
+    if (s.job) s.job.lines = s.job.lines.filter(right);
+  }
+  /** 때가 된 할인을 끝낸다. */
+  expire() {
+    for (const [name, x] of Object.entries(this.s.sales))
+      if (x.until && x.until <= this.s.now)
+        this.sale({ product: name, t: x.until });
+  }
+  /** 지금은 틀린 값이 들어 있으면 그 까닭, 아니면 null. */
+  stale(text) {
+    const s = this.s,
+      P = this.in.product.products,
+      has = (n) => text.includes(won(n));
+    for (const p of P) {
+      const cur = this.price(p),
+        n = this.short[p.name];
+      if (P.some((x) => x !== p && has(this.price(x)))) continue;
+      if (
+        cur !== p.price &&
+        has(p.price) &&
+        !has(cur) &&
+        !/원래|하던|에서|정가|보다/.test(text)
+      )
+        return `${n}은 지금 할인해서 ${won(cur)}이다. 앞의 값을 지금 값처럼 말하지 않는다`;
+      const old = s.ended[p.name]?.price;
+      if (
+        old &&
+        old !== cur &&
+        has(old) &&
+        !/끝났|까지였|였는데|였어요/.test(text)
+      )
+        return `${n} 할인은 끝났다. 지금은 ${won(cur)}이다`;
+      for (const y of P)
+        if (
+          y !== p &&
+          cur !== p.price &&
+          has(p.price + this.price(y)) &&
+          !has(cur + this.price(y))
+        )
+          return `${n}이 할인 중이라 둘을 더한 값은 ${won(cur + this.price(y))}이다`;
+    }
+    return null;
+  }
+  /** 할인 중이거나 막 끝난 것. 사실에 적힌 값보다 먼저다. */
+  deals() {
+    const s = this.s,
+      P = this.in.product.products,
+      n = (p) => this.short[p.name],
+      on = P.filter((p) => s.sales[p.name]);
+    return [
+      ...on.map((p) => {
+        const x = s.sales[p.name],
+          end = x.until && this.clock(x.until);
+        return `${n(p)}: ${won(p.price)}에서 ${won(x.price)}으로 할인 중(${won(p.price - x.price)} 내림${end ? `, ${end.text}까지` : ", 언제 끝나는지는 모름"}). ${P.filter(
+          (y) => y !== p,
+        )
+          .map((y) => `${n(p)}+${n(y)} ${won(x.price + this.price(y))}`)
+          .join(", ")}`;
+      }),
+      ...P.filter(
+        (p) => !s.sales[p.name] && s.now - (s.ended[p.name]?.t ?? -999) < 600,
+      ).map(
+        (p) =>
+          `${n(p)}: ${won(s.ended[p.name].price)} 할인은 끝났다. 지금은 ${won(p.price)}이다.`,
+      ),
+    ];
+  }
+  /** 방송 시계를 벽시계로 바꾼다. 시작한 때를 모르면 null. */
+  clock(t) {
+    const m = (this.in.product.now ?? "").match(
+      /(\d{4})-(\d\d)-(\d\d)\D*(\d{1,2}):(\d\d)/,
+    );
+    if (!m) return null;
+    const d = new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], Math.round(t)),
+      h = d.getHours();
+    return {
+      day: d.getDay(),
+      minutes: h * 60 + d.getMinutes(),
+      text: `${h < 6 ? "새벽" : h < 12 ? "오전" : h < 18 ? "오후" : "저녁"} ${h % 12 || 12}시${d.getMinutes() ? ` ${d.getMinutes()}분` : ""}`,
+    };
+  }
+  /** "평일 오후 2시 전에 주문하면 그날 보내요"라는 답이 있을 때, 그 시각이 지났는지. */
+  late() {
+    const now = this.clock(this.s.now),
+      m = (this.in.product.answers ?? [])
+        .map((a) =>
+          (a.answer ?? "").match(
+            /(오전|오후) ?(\d{1,2})시 ?(전|까지)[^.]*(그날|당일)/,
+          ),
+        )
+        .find(Boolean);
+    if (!now || !m) return false;
+    const by = ((+m[2] % 12) + (m[1] === "오후" ? 12 : 0)) * 60;
+    return now.day % 6 === 0 || now.minutes >= by;
+  }
+  /** 물을 때마다 달라지는 사실. 솔이와 관리봇이 같은 것을 본다. */
+  today() {
+    const d = this.deals();
+    return [
+      ...(d.length
+        ? [
+            `[지금 값] 사실에 적힌 값과 혜택보다 이것이 먼저다. ${d.join(" / ")}`,
+          ]
+        : []),
+      ...(this.late()
+        ? [
+            "[배송] 오늘 보내는 시각이 지났다. 지금 주문하면 오늘은 못 보내고 다음 평일에 보낸다.",
+          ]
+        : []),
+    ];
+  }
+  /** 방금 팔린 것. */
+  sold() {
+    const n = {};
+    for (const o of this.s.orders)
+      if (this.s.now - o.t < 90) {
+        const k =
+          `${this.short[this.prod(o.product)?.name] ?? o.product} ${o.size ?? ""}`.trim();
+        n[k] = (n[k] ?? 0) + 1;
+      }
+    return Object.entries(n)
+      .map(([k, v]) => `${k} ${v}개`)
+      .join(", ");
   }
 
   /** 주문하면 풀리는 말: 살래요, 고민, 남았는지, 값, 사이즈. 반품, 쓰는 법, 배송은 산 뒤에도 남고 오히려 더 급하다. */
@@ -1096,6 +1268,7 @@ export class Show {
   }
   /** 내보내기 바로 앞에서 채팅을 다시 본다. 그사이 손님이 물었으면 준비한 말은 버리고 답부터 고르게 한다. 채팅을 아직 정리하지 못했으면 정리를 기다린다("hold"). */
   recheck() {
+    this.expire();
     const s = this.s,
       j = s.job;
     if (!j?.back || s.closed || s.asking || this.due(j.back)) return false;
@@ -1195,14 +1368,14 @@ export class Show {
           : o.length === 1 && o[0] === p;
       }),
       n = this.short[p.name],
-      won = `${p.price.toLocaleString("ko-KR")}원`;
+      now = won(this.price(p));
     if (!same.length) return;
     s.priced = s.now;
     s.queue.push({
       text:
         s.nHand++ % 2 || p.name !== s.product
-          ? `값이요? ${n}${closed(n) ? "은" : "는"} ${won}이에요.`
-          : `${won}이요! 지금 보는 ${n} 값이에요.`,
+          ? `값이요? ${n}${closed(n) ? "은" : "는"} ${this.s.sales[p.name] ? "지금 할인해서 " : ""}${now}이에요.`
+          : `${now}이요! 지금 보는 ${n} ${this.s.sales[p.name] ? "할인" : ""}값이에요.`,
       kind: "답",
       replyTo: same.map((c) => c.id),
       product: p.name,
@@ -1271,9 +1444,11 @@ export class Show {
           : gap > 4.5
             ? HANDS.long
             : HANDS.one
-        : names.length > 1
+        : names.length > 1 && t.kind === "질문"
           ? HANDS.many
-          : HANDS.word,
+          : names.length > 1 || t.kind === "속마음"
+            ? HANDS.one
+            : HANDS.word,
       k = s.nHand++ + s.seed0,
       quote = gap > 4.5 && names.length === 1 && t && this.quote(t),
       text = (
@@ -1285,7 +1460,9 @@ export class Show {
           : quote
             ? HANDS.read[k % HANDS.read.length](names[0], quote)
             : word
-              ? list[k % list.length](word, names[0])
+              ? list === HANDS.one
+                ? list[k % list.length](names[0])
+                : list[k % list.length](word, names[0])
               : list[k % list.length](names[0])
       ).replace(/님님/g, "님");
     s.lastHand = now;
@@ -1613,7 +1790,9 @@ export class Show {
       return false; // 산 손님을 반기는 말은 끊지 않는다
     if (
       s.news.some(
-        (n) => n.kind === "사장님" || (n.kind === "수량" && n.left <= 1),
+        (n) =>
+          ["사장님", "할인"].includes(n.kind) ||
+          (n.kind === "수량" && n.left <= 1),
       )
     )
       return true;
@@ -1751,6 +1930,7 @@ export class Show {
           .join(" ") || "없음"
       }`,
       `[남은 것] ${this.left()}`,
+      ...this.today(),
       "[열린 이야기]",
       ...(open.length
         ? open.map(
@@ -2079,7 +2259,9 @@ export class Show {
     const mine = this.each(t, t.fresh ?? []),
       rest = t.names.filter((n) => !mine.includes(n));
     t.answer = this.tag(this.recount(t.answer), t);
-    if (rest.length)
+    const old = this.stale(t.answer ?? "");
+    if (old) t.missed = true;
+    else if (rest.length)
       s.botPosts.push({
         t: +s.now.toFixed(1),
         topic: t.id,
@@ -2290,6 +2472,11 @@ export class Show {
     if (owner) {
       s.news = s.news.filter((n) => n !== owner);
       return { do: "사장님 말", kind: "사장님", text: owner.text };
+    }
+    const deal = s.news.find((n) => n.kind === "할인");
+    if (deal && !calm) {
+      s.news = s.news.filter((n) => n !== deal);
+      return { do: "할인", kind: "수량", deal, show: deal.product };
     }
     const yay = this.open()
       .filter((t) => t.glad && now - t.last < 25)
@@ -2785,11 +2972,21 @@ export class Show {
         "사장님 말이 [다음에 답할 물음]에 있는 물음의 답이면 그 번호를 did에 적는다.",
       );
     }
+    if (b.do === "할인") {
+      const n = this.short[b.deal.product];
+      beats = this.beat("joy");
+      job.push(
+        b.deal.on
+          ? `방금 ${n} 할인이 시작됐다. ${won(b.deal.was)}에서 ${won(b.deal.now)}이 됐다. 첫 칸이나 둘째 칸에 상품 이름과 할인된 값이 들리게 한다. 끝나는 때가 위에 적혀 있으면 그 시각을 한 번 말한다. 서두르라고 하지 않는다.`
+          : `방금 ${n} 할인이 끝났다. 지금 값은 ${won(b.deal.now)}이다. 끝났다는 것과 지금 값을 바로 말하고, 이 값이어도 살 만한 사람이 누구인지 사실 하나로 말한다. 또 할인한다고 약속하지 않는다.`,
+        ...this.before("수량"),
+      );
+    }
     if (b.do === "수량") {
       beats = this.beat("joy");
       if (b.orders?.length > 1)
         job.push(
-          `방금 ${b.orders.length}개가 잇달아 나갔다. 그것부터 말한다. 누가 샀는지는 말하지 않는다.`,
+          `방금 잇달아 나갔다: ${b.orders.map((o) => `${this.short[this.prod(o.product)?.name] ?? o.product} ${o.size ?? ""}`.trim()).join(", ")}. 그것부터 말한다. 누가 샀는지는 말하지 않는다.`,
         );
       job.push(
         ...b.list.map((x) =>
@@ -2904,6 +3101,14 @@ export class Show {
             `마지막 칸은 이 물음의 답이다. 무엇에 대한 답인지 그 칸에서 들리게 한다: ${x.label} (${x.names.join(", ")})${x.answer ? ` 찾아 둔 사실: ${x.answer}` : ""}`,
           );
         }
+      b.size = hems(
+        this.in.product,
+        (t.fresh ?? t.chats).map((id) => chat(id).text).join(" "),
+      );
+      if (b.size.length)
+        job.push(
+          `[셈해 둔 길이] 키의 어림으로 셈했다. 밑단을 말할 때는 이 숫자만 쓴다: ${b.size.join(" / ")}`,
+        );
       const w = who(t.names);
       const last = chat((t.fresh ?? t.chats).at(-1)),
         wants = n === 1 && last ? this.asked(t.names[0], t.fresh ?? []) : [];
@@ -3129,9 +3334,9 @@ export class Show {
         job.push(
           `처음 보여 주는 상품이다. 온이름(${this.full(b.product)})을 한 번 부르고, 어떤 것인지 한마디로 그려 주고, 값도 이번에 말한다.`,
         );
-      const pr = this.in.product.products
-        .find((x) => x.name === b.product)
-        ?.price.toLocaleString("ko-KR");
+      const pr = this.price(
+        this.in.product.products.find((x) => x.name === b.product),
+      ).toLocaleString("ko-KR");
       if (
         !b.first &&
         !/가격/.test(b.menu.find((m) => m.id === b.forced)?.what ?? "") &&
@@ -3287,6 +3492,8 @@ export class Show {
       1,
       0,
       `[남은 것] ${this.left()} (묻거나 도움이 될 때만 말한다. "있음"은 수를 말하지 않고, "다 나감"은 권하지 않는다)`,
+      `[방금 나간 것] ${this.sold() || "없다. 나갔다거나 누가 샀다고 말하지 않는다"}`,
+      ...this.today(),
     );
     b.cap = beats.reduce((m, x) => m + Number(x.match(/~(\d+)자/)[1]), 0);
     o.push(
@@ -3495,7 +3702,7 @@ export class Show {
   /** 상품 자료에 있는 값이거나, 상품 값 둘의 차이나 합인지. */
   priced(n) {
     const v = +n.replace(/,/g, ""),
-      pr = this.in.product.products.map((p) => p.price),
+      pr = this.in.product.products.flatMap((p) => [p.price, this.price(p)]),
       all = (
         JSON.stringify([this.in.product, this.in.stories]).match(
           /[\d,]+(?=\s*원)/g,
@@ -3509,7 +3716,7 @@ export class Show {
       pr.reduce((a, b) => a + b, 0) === v
     );
   }
-  allowed() {
+  allowed(b) {
     const s = this.s,
       base = nums(
         JSON.stringify([
@@ -3522,6 +3729,7 @@ export class Show {
           s.news.map((n) => n.text ?? "").join(" ") +
           JSON.stringify(s.draft?.beat ?? "") +
           Object.values(s.stock).join(" ") +
+          [...this.today(), ...(b?.size ?? [])].join(" ") +
           factsText(this.in.product, this.in.talk),
       );
     const set = new Set(s.crisis.length ? [...base, "109", "119"] : base),
@@ -3566,7 +3774,7 @@ export class Show {
         ? a.say.map((x) => String(x).trim()).filter(Boolean)
         : [];
     if (!say.length) return ["say가 비어 있다. JSON 모양을 지킨다."];
-    const ok = this.allowed(),
+    const ok = this.allowed(b),
       names = Object.entries(this.short).flat().join("|");
     const bare = (x) => tri(x.replace(new RegExp(names, "g"), "")),
       chatty =
@@ -3623,9 +3831,13 @@ export class Show {
       ))
         if (
           !JSON.stringify(this.in.product).includes(`${n}%`) &&
+          !this.in.product.products.some(
+            (p) => Math.round((1 - this.price(p) / p.price) * 100) === +n,
+          ) &&
           !/없|아니/.test(x)
         )
           why.push(`${n}% 할인은 자료에 없다`);
+      why.push(...untrue(x, this, b));
       if (x.length > 95) why.push("한 칸이 너무 길다. 나눈다");
       else if (parts(x).some((y) => y.length > N.long))
         slow.push(
@@ -3831,12 +4043,7 @@ export class Show {
         );
       const p = this.in.product.products.find((x) => x.id === st?.productId);
       say = st
-        ? [
-            st.examples[0].replace(
-              "{가격}",
-              `${(p?.price ?? 0).toLocaleString("ko-KR")}원`,
-            ),
-          ]
+        ? [st.examples[0].replace("{가격}", won(p ? this.price(p) : 0))]
         : [];
       calls = 0;
       b.why = "AI의 말이 검사를 넘지 못해 승인한 말을 읽음";
@@ -3853,7 +4060,7 @@ export class Show {
     for (const x of this.in.stories.stories)
       if ((x.must ?? []).includes("price") && x.id !== pick) {
         const p = this.in.product.products.find((q) => q.id === x.productId);
-        if (p && say.some((l) => l.includes(p.price.toLocaleString("ko-KR"))))
+        if (p && say.some((l) => l.includes(won(this.price(p)))))
           (s.told[x.id] ??= []).push(s.now);
       }
     for (const x of this.in.talk?.items ?? [])

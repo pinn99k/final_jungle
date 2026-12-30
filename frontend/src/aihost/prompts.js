@@ -25,6 +25,27 @@ export function shortNames(input) {
 const isClothes = (input) =>
   input.products.some((p) => /가슴둘레|총장|어깨/.test(JSON.stringify(p)));
 
+const sizeRows = (p) =>
+  [
+    ...p.description.matchAll(/^\s*(\S+) 가슴둘레 (\d+)cm.*?총장 (\d+)cm/gm),
+  ].map((m) => ({ size: m[1], chest: +m[2], long: +m[3] }));
+/** 바닥에서 밑단까지. 목 뒤 높이를 키의 0.85배로 어림한다. */
+const hem = (height, long) => Math.round(height * 0.85 - long);
+/** 손님이 적은 키로 긴 옷의 밑단을 사이즈마다 셈해 준다. AI에게 셈을 맡기면 다른 사이즈의 숫자를 가져다 쓴다. */
+export function hems(input, text) {
+  const nick = shortNames(input);
+  return [...new Set(text.match(/(?<!\d)1[4-9]\d(?![\d,.])/g) ?? [])].flatMap(
+    (h) =>
+      input.products
+        .map((p) => [nick[p.name], sizeRows(p)])
+        .filter(([, rows]) => rows[0]?.long >= 90)
+        .map(
+          ([n, rows]) =>
+            `키 ${h}, ${n}: ${rows.map((x) => `${x.size} 바닥에서 ${hem(h, x.long)}cm 위`).join(", ")}`,
+        ),
+  );
+}
+
 /**
  * 옷이면 평소 입는 사이즈와 키로 고르는 표를 만든다. 손님은 "163에 55인데 M이요?"라고 묻는데 상품 자료에는 옷의 치수만 있기 때문이다.
  * 평소 사이즈(85~105)는 몸의 가슴둘레다. 기본 핏은 17cm, 넉넉한 옷은 27cm 넘게 남는 가장 작은 것을 "알맞음"으로 본다. 여유 숫자는 Claude가 임시로 정했다.
@@ -41,9 +62,7 @@ export function fitText(input) {
     out = [],
     nick = shortNames(input);
   for (const p of input.products) {
-    const rows = [
-      ...p.description.matchAll(/^\s*(\S+) 가슴둘레 (\d+)cm.*?총장 (\d+)cm/gm),
-    ].map((m) => ({ size: m[1], chest: +m[2], long: +m[3] }));
+    const rows = sizeRows(p);
     if (!rows.length) continue;
     const wide = /오버핏|넉넉하게/.test(
         JSON.stringify(p.features ?? []) + p.description,
@@ -64,7 +83,7 @@ export function fitText(input) {
     });
     let line = `- ${nick[p.name]}: ${pick.join(" / ")}. 안에 두껍게 입으면 하나 위.`;
     if (rows[0].long >= 90)
-      line += ` 키로 어림한 밑단(${rows[0].size}): ${[155, 160, 165, 170].map((h) => `${h}이면 바닥에서 ${Math.round(h * 0.85 - rows[0].long)}cm 위`).join(", ")}.${155 * 0.85 - rows.at(-1).long > 12 ? " 끌리지 않는다." : ""}`;
+      line += ` 키로 어림한 밑단: ${rows.map((x) => `${x.size}는 ${[155, 160, 165, 170].map((h) => `${h}이면 ${hem(h, x.long)}cm`).join(", ")}`).join(" / ")}. 바닥에서 그만큼 위다.${hem(155, rows.at(-1).long) > 12 ? " 끌리지 않는다." : ""}`;
     out.push(line);
   }
   return out.length
@@ -74,6 +93,17 @@ export function fitText(input) {
         ...out,
       ].join("\n")
     : "";
+}
+
+/** 오늘, 내일, 모레와 새해까지 남은 날. AI에게 세게 하면 하루씩 틀린다. */
+function calendar(now) {
+  const m = now?.match(/(\d{4})-(\d\d)-(\d\d)/);
+  if (!m) return null;
+  const day = (n) => new Date(+m[1], m[2] - 1, +m[3] + n),
+    say = (d) =>
+      `${d.getMonth() + 1}월 ${d.getDate()}일 ${"일월화수목금토"[d.getDay()]}요일`,
+    left = Math.round((new Date(+m[1] + 1, 0, 1) - day(0)) / 864e5);
+  return `- 날짜: 오늘 ${say(day(0))}, 내일 ${say(day(1))}, 모레 ${say(day(2))}. 새해 첫날은 ${left}일 뒤 ${say(day(left))}. 며칠 남았는지 말할 때는 이것만 쓴다.`;
 }
 
 /** 상품 자료를 말할 때 쓸 수 있는 사실로 편다. 여기에 없는 것은 솔이가 모르는 것이다. */
@@ -115,6 +145,7 @@ export function factsText(input, talk, past = []) {
   );
   const world = [
     input.now && `- 지금: ${input.now}`,
+    calendar(input.now),
     input.deal && `- 혜택: ${input.deal}`,
     past.length && `- 지난 방송이 있던 날: ${past.join(", ")}`,
     ...(talk?.items ?? []).map((t) => `- ${t.topic}: ${t.fact}`),

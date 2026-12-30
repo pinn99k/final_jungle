@@ -1,0 +1,129 @@
+// 일어난 일을 말할 때, 그 일이 정말 방송 기록에 있는지 본다. 지시문으로 부탁하는 것만으로는 없던 주문을 말하는 일이 남았다.
+const COUNT = {
+  한: 1,
+  하나: 1,
+  두: 2,
+  둘: 2,
+  세: 3,
+  셋: 3,
+  네: 4,
+  넷: 4,
+  다섯: 5,
+  여러: 3,
+  많은: 3,
+};
+const num = (x) => COUNT[x] ?? Number(x);
+const SOLD =
+  /나갔(다(?!가| ?오| ?와| ?들)|어요|네요|습니다)|팔렸|팔려 ?나|먼저 가져(가|갔)|(한|두|세|네|다섯|여러|많은|\d+) ?(분|명)(이|도)? ?[^.!?]{0,12}(샀|사셨|주문하셨|가져가셨)/;
+const MANY =
+  /(한|두|세|네|다섯|여러|많은|\d+|하나|둘|셋|넷) ?(개|벌|장|분|명)?(이|가|도|씩)? ?[^.!?]{0,6}(나갔|팔렸|팔려|가져가|샀|사셨|주문하셨)/;
+const GONE = /다 나갔|품절(이에요|됐|이라|입니다)|매진(이에요|됐|이라|입니다)/;
+const AGAIN =
+  /또 오셨|또 왔네|다시 오셨|다시 왔네|지난번에도|전에(도)? (와|오)|단골/;
+const NOT = /않|안 |없|아니|몰라|모르|못 /;
+const SIZE = /(?<![A-Za-z])(XXL|XL|L|M|S)(?![A-Za-z])/g;
+/** 근거가 없으면 손님을 속이게 되는 낱말. 상품 자료에 있을 때만 쓴다. */
+const CLAIMS = [
+  "최저가",
+  "1위",
+  "특허",
+  "무료 배송",
+  "무료배송",
+  "사은품",
+  "품질 보증",
+  "인증받",
+  "정품 보장",
+];
+
+/** 기록과 다른 까닭을 모두 돌려준다. 없으면 빈 목록이다. @param x 한 칸  @param show 방송  @param b 이번 말 */
+export function untrue(x, show, b = {}) {
+  const s = show.s,
+    bad = [],
+    P = show.in.product.products,
+    named = P.filter((p) => show.nick(p).some((w) => x.includes(w))),
+    sizes = x.match(SIZE) ?? [];
+
+  for (const y of x.split(/(?<=[.!?])\s+/)) {
+    if (!SOLD.test(y) || GONE.test(y) || /나갔(으면|다면|을)|[?？]/.test(y))
+      continue;
+    const size = y.match(SIZE) ?? [],
+      own = P.filter((p) => show.nick(p).some((w) => y.includes(w))),
+      now = s.orders.filter((o) => s.now - o.t < 90),
+      fits = (o) =>
+        (!own.length || own.includes(show.prod(o.product))) &&
+        (!size.length || !o.size || size.includes(o.size)),
+      many = num(
+        y.match(MANY)?.[1] ??
+          (/잇달아|연달아|연속|줄줄이/.test(y) ? "두" : "한"),
+      );
+    if (/오늘|지금까지|벌써/.test(y) && s.orders.filter(fits).length >= many)
+      continue;
+    if (!now.length)
+      bad.push("방금 팔린 것이 없다. 나갔다거나 누가 샀다고 말하지 않는다");
+    else if (
+      now.filter(fits).length < many ||
+      own.some((p) => !now.some((o) => show.prod(o.product) === p))
+    )
+      bad.push(
+        `방금 팔린 것은 ${show.sold()}뿐이다. 팔리지 않은 상품이나 사이즈, 더 많은 수를 말하지 않는다`,
+      );
+  }
+
+  const stock = Object.entries(s.stock).filter(
+    ([k]) =>
+      (!named.length || named.some((p) => k.startsWith(`${p.name}|`))) &&
+      (!sizes.length ||
+        sizes.some((z) => k.endsWith(`|${z}`)) ||
+        !/\|(XXL|XL|L|M|S)$/.test(k)),
+  );
+  if (GONE.test(x) && !stock.some(([, n]) => n === 0))
+    bad.push("아직 남아 있다. 다 나갔다고 말하지 않는다");
+  const left = x.match(
+    /(\d+|한|두|세|하나|둘|셋) ?(개|벌|장|병)?(만|밖에|뿐)? ?(안 )?남(았|아)/,
+  );
+  if (left && !/[?？]/.test(x)) {
+    const n = num(left[1]);
+    if (
+      !stock.some(([, v]) => v === n) &&
+      stock.reduce((a, [, v]) => a + v, 0) !== n
+    )
+      bad.push(
+        `남은 수가 다르다. 지금은 ${stock.map(([k, v]) => `${k.replace("|", " ").trim()} ${v}개`).join(", ")}`,
+      );
+  }
+
+  const up =
+    b.size?.length && x.match(/(\d+) ?(cm|센티)[^.!?]{0,8}(위|떠|뜨|올라)/);
+  if (up && !b.size.join(" ").includes(` ${up[1]}cm 위`))
+    bad.push(
+      `밑단은 바닥에서 ${up[1]}cm가 아니다. [셈해 둔 길이]의 숫자만 쓴다`,
+    );
+
+  if (AGAIN.test(x)) {
+    const who = s.topics.find((t) => t.id === b.topic),
+      told = (who?.fresh ?? who?.chats ?? [])
+        .map((id) => s.chats.find((c) => c.id === id)?.text ?? "")
+        .join(" ");
+    if (
+      !who?.names.some((n) => s.people[n]?.past) &&
+      !/아까|저번|지난|또 ?왔|다시 ?(왔|옴)|산 사람|샀/.test(told)
+    )
+      bad.push("이 손님은 전에 온 기록이 없다. 다시 왔다고 말하지 않는다");
+  }
+
+  if (
+    show.late() &&
+    /오늘 (안에 |바로 |중으로 |중에 )?(나가|보내|출발|부쳐|발송)/.test(x) &&
+    !NOT.test(x)
+  )
+    bad.push("오늘 보내는 시각이 지났다. 지금 주문하면 다음 평일에 보낸다");
+
+  const facts = JSON.stringify([show.in.product, show.in.talk ?? {}]);
+  for (const w of CLAIMS)
+    if (x.includes(w) && !facts.includes(w) && !NOT.test(x))
+      bad.push(`"${w}"은 사실에 없는 자랑이다`);
+
+  const old = show.stale(x);
+  if (old) bad.push(old);
+  return bad;
+}

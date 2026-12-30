@@ -346,3 +346,124 @@ test("준비해 둔 말 속의 남은 수는 말하기 직전에 지금 수로 �
     "전골냄비는 방금 다 나갔어요.",
   );
 });
+
+const GOOSE = "구스다운 롱패딩";
+const told = (show: ReturnType<typeof standing>, line: string, beat = {}) =>
+  show
+    .check(
+      { say: [line] },
+      { do: "답", kind: "답", product: show.s.product, cap: 90, ...beat },
+    )
+    .join();
+
+test("없던 일을 말하면 막는다: 안 팔린 상품, 처음 온 손님, 지난 배송 마감", () => {
+  const show = standing("padding", GOOSE);
+  show.s.now = 170;
+  assert.match(told(show, "어, 나갔다! 하나 나갔어요."), /팔린 것이 없다/);
+  for (const size of ["S", "L"])
+    show.push({
+      type: "order",
+      t: 165,
+      product: GOOSE,
+      size,
+      name: "가" + size,
+    });
+  assert.equal(told(show, "방금 구스가 둘 나갔어요."), "");
+  assert.match(
+    told(show, "구스랑 덕다운이 잇달아 나갔어요."),
+    /구스 S 1개, 구스 L 1개뿐/,
+  );
+  assert.match(
+    told(show, "구스 L이 방금 둘 나갔어요."),
+    /구스 S 1개, 구스 L 1개뿐/,
+  );
+  assert.match(told(show, "구스 M은 다 나갔어요."), /아직 남아/);
+  // 이름만 있고 지난 채팅이 없는 손님은 처음 온 손님이다.
+  assert.equal(show.s.people["도토리묵"], undefined);
+  show.push({
+    type: "chat",
+    t: 169,
+    name: "도토리묵",
+    text: "안녕하세요 첨 왔어요",
+  });
+  show.s.topics.push({
+    id: "x",
+    label: "인사",
+    kind: "인사",
+    names: ["도토리묵"],
+    chats: [show.s.chats[0].id],
+    fresh: [show.s.chats[0].id],
+    first: 169,
+    last: 169,
+  });
+  assert.match(
+    told(show, "지난번에도 오셨던 분이네요.", { topic: "x" }),
+    /기록이 없다/,
+  );
+  assert.match(
+    told(show, "오후 2시 전에 주문하면 오늘 나가요."),
+    /시각이 지났다/,
+  );
+  assert.match(show.today().join(), /다음 평일/);
+});
+
+test("할인이 시작되면 새 값만, 끝나면 원래 값만 말한다", () => {
+  const show = standing("padding", GOOSE);
+  show.s.now = 100;
+  show.s.queue = [
+    { text: "구스는 239,000원이에요.", kind: "상품", product: GOOSE },
+  ];
+  show.push({ type: "sale", t: 100, product: GOOSE, price: 209000, sec: 120 });
+  assert.equal(show.s.queue.length, 0);
+  assert.equal(show.choose().do, "할인");
+  assert.match(
+    show.today().join(),
+    /239,000원에서 209,000원.*저녁 8시 3분까지/,
+  );
+  assert.equal(told(show, "구스는 지금 209,000원이에요."), "");
+  assert.equal(told(show, "239,000원 하던 구스가 209,000원이에요."), "");
+  assert.match(told(show, "구스는 239,000원이에요."), /209,000원이다/);
+  show.s.queue = [
+    { text: "구스는 209,000원이에요.", kind: "상품", product: GOOSE },
+  ];
+  show.s.now = 221;
+  show.recheck();
+  assert.equal(show.s.queue.length, 0);
+  assert.equal(show.price(show.prod(GOOSE)), 239000);
+  assert.match(told(show, "구스는 209,000원이에요."), /할인은 끝났다/);
+  assert.equal(show.choose().deal.on, false);
+});
+
+test("키를 적은 손님에게는 사이즈마다 밑단을 셈해 준다", () => {
+  const show = standing("padding", GOOSE);
+  show.s.now = 100;
+  show.push({ type: "chat", t: 99, name: "가", text: "키 165 M이면 돼요?" });
+  show.sort({
+    topics: [
+      { id: "n1", label: "165 M", kind: "질문", known: true, answer: "M" },
+    ],
+    chats: [{ id: show.s.chats[0].id, topic: "n1" }],
+  });
+  const topic = show.s.topics[0].id,
+    beat = {
+      do: "답",
+      kind: "답",
+      topic,
+      also: [] as string[],
+      size: [] as string[],
+      cap: 90,
+    };
+  assert.match(
+    show.hostTurn(beat),
+    /키 165, 구스: S 바닥에서 31cm 위, M 바닥에서 29cm 위/,
+  );
+  assert.match(
+    show
+      .check(
+        { say: ["165에 구스 M이면 바닥에서 31cm쯤 위예요.", "구스 M이요."] },
+        { ...beat, size: ["키 165, 구스: M 바닥에서 29cm 위"] },
+      )
+      .join(),
+    /31cm가 아니다/,
+  );
+});
