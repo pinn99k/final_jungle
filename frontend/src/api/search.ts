@@ -1,4 +1,6 @@
+import type { BroadcastSummary } from "./broadcasts";
 import { get, post } from "./client";
+import type { ProductFilter } from "./products";
 
 /**
  * similar는 찾는 것과 똑같지는 않은 상품이고, 그 가운데 opposite는 찾는 것과 반대인 상품("롱패딩"에 숏패딩)이다. broadcastId는 이 상품을 파는 방송 중인 방송이고, 없으면 null.
@@ -42,11 +44,36 @@ export type SearchResult = {
 
 export const LONGEST_SENTENCE = 100;
 
+/** 손님이 한 말. more는 찾은 뒤에 이어서 더한 말들이고, 적은 차례대로다. */
+export type Said = { sentence: string; more: string[] };
+
+const saidParams = ({ sentence, more }: Said) =>
+  new URLSearchParams([
+    ["q", sentence],
+    ...more.map((words) => ["more", words]),
+  ]);
+
+/** sort가 없으면 잘 맞는 순이다. */
+export type FoundFilter = Said &
+  Pick<ProductFilter, "sort" | "minPrice" | "maxPrice">;
+
 /** after는 앞서 받은 next다. 처음 찾으면 null. */
-export const searchBySentence = (sentence: string, after: string | null) =>
-  get<SearchResult>(
-    `/search?${new URLSearchParams({ q: sentence, ...(after && { after }) })}`,
+export function searchBySentence(
+  { sentence, more, ...chosen }: FoundFilter,
+  after: string | null,
+) {
+  const params = saidParams({ sentence, more });
+  Object.entries({ ...chosen, after }).forEach(
+    ([name, value]) => value != null && params.set(name, String(value)),
   );
+  return get<SearchResult>(`/search?${params}`);
+}
+
+/** 손님이 한 말에 맞는 방송. 방송 중, 시작 전, 끝난 방송이 이 차례로 온다. */
+export type FoundBroadcast = Required<BroadcastSummary> & { hostId: number };
+
+export const searchBroadcasts = (said: Said) =>
+  get<FoundBroadcast[]>(`/search/broadcasts?${saidParams(said)}`);
 
 /** 찾은 결과에서 들어간 방송을 남긴다. */
 export const chooseFound = (searchId: string, broadcastId: number) =>

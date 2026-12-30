@@ -4,7 +4,7 @@ import type { ProductSort } from "../api/products";
 import { Field } from "../ui/Field";
 import { CloseIcon, NextIcon } from "../ui/icons";
 import { INPUT } from "../ui/input";
-import { Button, FOCUS } from "../ui/parts";
+import { Button, FOCUS, LinkButton } from "../ui/parts";
 import {
   HIGHEST_PRICE,
   PRICE_RANGES,
@@ -13,14 +13,16 @@ import {
   readChoices,
   readPrice,
   SORTS,
+  type Sorts,
   withChoices,
 } from "./listChoices";
 import { SHEET, SHEET_BODY, SHEET_SCROLL, SheetHeader } from "./SheetHeader";
 
 /** 상품 목록 바로 위의 한 줄. 왼쪽에서 가격을, 오른쪽에서 순서를 고른다. 고른 것은 주소에 담는다. */
-export function ListTools() {
+export function ListTools({ sorts = SORTS }: { sorts?: Sorts }) {
   const [params, setParams] = useSearchParams();
-  const { sort = SORTS[0][0], ...price } = readChoices(params);
+  const basic = sorts[0][0];
+  const { sort = basic, ...price } = readChoices(params, sorts);
   const change = (chosen: Parameters<typeof withChoices>[1]) =>
     // 종류를 고를 때(ChoiceChips)처럼 보던 자리에서 상품만 바꾼다.
     setParams((before) => withChoices(before, chosen), {
@@ -36,12 +38,17 @@ export function ListTools() {
         <select
           value={sort}
           onChange={({ target }) =>
-            change({ sort: target.value as ProductSort })
+            change({
+              sort:
+                target.value === basic
+                  ? undefined
+                  : (target.value as ProductSort),
+            })
           }
           // 글자가 16px보다 작으면 아이폰이 고를 때 화면을 확대한다.
           className={`min-h-11 cursor-pointer appearance-none rounded-lg bg-transparent pr-8 pl-3 text-right text-base font-bold hover:bg-gray-100 md:text-body-15 ${FOCUS}`}
         >
-          {SORTS.map(([value, name]) => (
+          {sorts.map(([value, name]) => (
             <option key={value} value={value}>
               {name}
             </option>
@@ -50,6 +57,17 @@ export function ListTools() {
         <NextIcon className="pointer-events-none absolute right-2 size-4 rotate-90" />
       </label>
     </div>
+  );
+}
+
+/** 고른 가격의 상품이 없을 때 가격만 되돌리는 버튼. */
+export function AllPrices() {
+  const [params] = useSearchParams();
+  const all = { minPrice: undefined, maxPrice: undefined };
+  return (
+    <LinkButton to={`?${withChoices(params, all)}`} replace preventScrollReset>
+      모든 가격 보기
+    </LinkButton>
   );
 }
 

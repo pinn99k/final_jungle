@@ -7,10 +7,10 @@ import { CATEGORIES, categoryPath } from "../products/categories";
 import { CategoryRow } from "../products/CategoryRow";
 import { NextIcon } from "../ui/icons";
 import { ChoiceChips } from "../products/ChoiceChips";
-import { carried, readChoices, withChoices } from "../products/listChoices";
-import { ListTools } from "../products/ListTools";
+import { carried, readChoices } from "../products/listChoices";
+import { AllPrices, ListTools } from "../products/ListTools";
 import { ProductList } from "../products/ProductList";
-import { FOCUS, LinkButton, Missing, Notice } from "../ui/parts";
+import { FOCUS, Missing, Notice } from "../ui/parts";
 
 /** 카테고리의 방송 한 줄과 상품. 고른 것은 모두 주소에 담아, 상품을 보고 뒤로 와도 그대로 있다. */
 export function CategoryPage() {
@@ -128,17 +128,7 @@ function LiveAndProducts({
                 ? "아직 올라온 상품이 없어요."
                 : `'${title}' 상품이 아직 없어요.`
           }
-          emptyAction={
-            hasPrice && (
-              <LinkButton
-                to={`?${withChoices(params, { minPrice: undefined, maxPrice: undefined })}`}
-                replace
-                preventScrollReset
-              >
-                모든 가격 보기
-              </LinkButton>
-            )
-          }
+          emptyAction={hasPrice && <AllPrices />}
         />
       </section>
     </>

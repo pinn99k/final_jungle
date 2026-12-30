@@ -97,6 +97,12 @@ export type LiveBroadcast = {
   kindIds: number[];
 };
 
+/** 카드 하나에 보일 방송. status가 없으면 방송 중이다. */
+export type BroadcastSummary = Pick<
+  LiveBroadcast,
+  "id" | "title" | "hostNickname" | "product"
+> & { status?: BroadcastStatus };
+
 export const fetchLiveBroadcasts = () => get<LiveBroadcast[]>("/broadcasts");
 
 /** 내가 맡은 방송 하나. 쇼호스트는 진행하는 방송, 기업은 자기가 만든 방송이다. */

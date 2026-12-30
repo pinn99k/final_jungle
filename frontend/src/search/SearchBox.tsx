@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { Link, useNavigate } from "react-router";
-import { searchQuery } from "../api/queries";
+import { Link, useLocation, useNavigate } from "react-router";
+import { SEARCH_KEY } from "../api/queries";
 import { LONGEST_SENTENCE } from "../api/search";
 import { SearchIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
@@ -25,6 +25,7 @@ function close() {
 export function SearchBox({ className = "" }: { className?: string }) {
   const sentence = useSentence();
   const navigate = useNavigate();
+  const { pathname, search } = useLocation();
   const queries = useQueryClient();
   const [pressed, setPressed] = useState(false);
 
@@ -32,9 +33,10 @@ export function SearchBox({ className = "" }: { className?: string }) {
     event.preventDefault();
     const next = String(new FormData(event.currentTarget).get("q")).trim();
     if (!next) return;
-    if (next === sentence) {
+    // 다시 찾으면 더한 말, 가격, 순서를 비우고 처음부터 찾는다.
+    if (searchPath(next) === pathname + search) {
       // 주소가 그대로라 저절로 다시 읽지 않는다.
-      queries.invalidateQueries({ queryKey: searchQuery(next).queryKey });
+      queries.invalidateQueries({ queryKey: SEARCH_KEY });
     } else {
       navigate(searchPath(next));
     }
