@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpServerErrorException;
 
 /** 맡긴 방송마다 AI에게 물어볼 것과 대본을 쓰게 한다(#322). AI가 답하지 않으면 다시 시키고, 그래도 안 되면 {@link BasicScript}를 준다. */
 @Component
@@ -80,6 +81,10 @@ class AiScriptWorker {
         }
         try {
             return Optional.of(byAi.get());
+        } catch (HttpServerErrorException.ServiceUnavailable e) {
+            // 대본을 쓸 모델을 고르지 않은 ai-engine이다. 다시 불러도 같아서 기다리지 않는다.
+            log.warn("대본을 쓸 모델이 없음: broadcastId={}, step={}", ai.broadcastId(), ai.step());
+            return Optional.of(basic.get());
         } catch (RuntimeException e) {
             int failed = ai.failedTries() + 1;
             log.warn(

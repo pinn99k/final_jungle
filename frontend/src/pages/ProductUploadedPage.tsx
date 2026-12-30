@@ -31,7 +31,7 @@ const TO_AI = {
 
 function Uploaded({ id }: { id: number }) {
   const { data, error, isFetching, refetch } = useQuery(myProductsQuery);
-  const { data: ai } = useQuery(aiAvailabilityQuery);
+  const { data: ai, isPending } = useQuery(aiAvailabilityQuery);
   const product = data?.find((each) => each.id === id);
   if (!product) {
     // 방금 올린 상품은 앞서 읽어 둔 목록에 없다. 다시 읽을 때까지 기다린다.
@@ -39,6 +39,8 @@ function Uploaded({ id }: { id: number }) {
     if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
     return <Missing>없는 상품이에요.</Missing>;
   }
+  // 맡기는 길이 뒤늦게 끼어들면 누르려던 버튼이 아래로 옮겨 간다.
+  if (isPending) return <Notice>불러오는 중</Notice>;
   return (
     <>
       <PageTitle>상품을 올렸어요</PageTitle>

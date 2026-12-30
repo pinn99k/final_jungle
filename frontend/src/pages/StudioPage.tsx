@@ -26,9 +26,12 @@ export function StudioPage() {
 
 /** 기업이 새 방송을 만드는 길. */
 function NewBroadcast() {
-  const { data: ai } = useQuery(aiAvailabilityQuery);
+  const { data: ai, isPending } = useQuery(aiAvailabilityQuery);
   return (
-    <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+    // 'AI에게 맡기기'가 뒤늦게 끼어들면 누르려던 버튼이 옮겨 간다. 있는지 안 뒤에 함께 보인다.
+    <div
+      className={`grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto ${isPending ? "invisible" : ""}`}
+    >
       <LinkButton
         to="/studio/new"
         className="max-sm:px-1! max-[360px]:text-body-14!"
@@ -55,6 +58,10 @@ function NewBroadcast() {
 function MyBroadcasts() {
   const member = useMember();
   const { data: broadcasts, error, refetch } = useQuery(myBroadcastsQuery);
+  const { data: ai, isLoading } = useQuery({
+    ...aiAvailabilityQuery,
+    enabled: member?.role === "COMPANY",
+  });
 
   if (error?.code === "UNAUTHORIZED") {
     return (
@@ -70,7 +77,8 @@ function MyBroadcasts() {
   if (!broadcasts && error)
     return <Notice onRetry={refetch}>{error.message}</Notice>;
   // 누구인지 알아야 어느 화면으로 보낼지 정한다.
-  if (!broadcasts || member === undefined) return <Notice>불러오는 중</Notice>;
+  if (!broadcasts || member === undefined || isLoading)
+    return <Notice>불러오는 중</Notice>;
   if (member === null) {
     // 방송은 읽었으니 로그인은 되어 있다. 누구인지만 읽지 못했다.
     return (
@@ -83,7 +91,7 @@ function MyBroadcasts() {
     return (
       <Notice>
         {member.role === "COMPANY"
-          ? "만든 방송이 없어요. 직접 켜거나 쇼호스트나 AI에게 맡겨 보세요."
+          ? `만든 방송이 없어요. 직접 켜거나 쇼호스트${ai?.open ? "나 AI" : ""}에게 맡겨 보세요.`
           : "맡은 방송이 없어요. 기업이 방송을 맡기면 여기에 나와요."}
       </Notice>
     );

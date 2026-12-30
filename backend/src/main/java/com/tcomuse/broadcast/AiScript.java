@@ -23,8 +23,9 @@ record AiScript(Analysis analysis, List<Story> stories, boolean basic) {
     /** 임시. 이야기 하나의 예시를 모두 더한 길이다. */
     private static final int MAX_EXAMPLES = 400;
 
-    /** "239,000원", "23만 9천 원". */
-    private static final Pattern MONEY = Pattern.compile("\\d[\\d,만천백십 ]*원");
+    /** "239,000원", "23만 9천 원". "2027 원피스"와 "지름 120 원형"의 '원'은 돈이 아니고, "3만 원하고"의 '원'은 돈이다. */
+    private static final Pattern MONEY =
+            Pattern.compile("\\d[\\d,만천백십 ]*원(?!피스)(?<! 원(?=[두목형단통료래]|하(?!고)))");
 
     AiScript withStories(List<Story> changed) {
         return new AiScript(analysis, changed, basic);
@@ -38,7 +39,7 @@ record AiScript(Analysis analysis, List<Story> stories, boolean basic) {
         }
         // 대본에 적은 숫자는 상품의 가격이 바뀌어도 그대로라 틀린 값을 말하게 된다.
         if (hasMoney(all)) {
-            return Optional.of("가격은 숫자 대신 {가격}이라고 적어 주세요. 방송할 때의 가격이 들어갑니다.");
+            return Optional.of("금액은 숫자로 적을 수 없습니다. 상품의 가격은 {가격}이라고 적어 주세요. 방송할 때의 가격이 들어갑니다.");
         }
         if (productId == null && all.contains(PRICE)) {
             return Optional.of("상품이 없는 이야기에는 {가격}을 쓸 수 없습니다.");

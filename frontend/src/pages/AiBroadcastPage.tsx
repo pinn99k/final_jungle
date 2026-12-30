@@ -1,4 +1,10 @@
-import { type FormEvent, type ReactNode, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useCallback,
+  useRef,
+  useState,
+} from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import {
@@ -15,6 +21,7 @@ import type { ApiError } from "../api/client";
 import { aiBroadcastQuery, myBroadcastsQuery } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { EndButton } from "../studio/EndButton";
+import { isMissed } from "../studio/lookAgain";
 import { QuestionForm } from "../studio/QuestionForm";
 import { ScriptReview } from "../studio/ScriptReview";
 import { ConfirmButton } from "../ui/ConfirmButton";
@@ -36,7 +43,9 @@ export function AiBroadcastPage({ id }: { id: number }) {
 
 function Entrusted({ id }: { id: number }) {
   const queries = useQueryClient();
-  const { data, error, refetch } = useQuery(aiBroadcastQuery(id));
+  const { data, error, refetch, dataUpdatedAt } = useQuery(
+    aiBroadcastQuery(id),
+  );
   if (!data) {
     if (error?.code === "NOT_FOUND") return <Missing>없는 방송이에요.</Missing>;
     if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
@@ -53,7 +62,11 @@ function Entrusted({ id }: { id: number }) {
   }
   return (
     <>
-      <Waiting broadcast={data} onSave={save} />
+      <Waiting
+        broadcast={data}
+        missed={isMissed(data, dataUpdatedAt)}
+        onSave={save}
+      />
       <Cancel id={id} onLate={() => refetch()} />
     </>
   );
@@ -62,9 +75,11 @@ function Entrusted({ id }: { id: number }) {
 /** 켜지기 전까지. AI가 읽고, 묻고, 쓰고, 기업이 확인한다. */
 function Waiting({
   broadcast: data,
+  missed,
   onSave,
 }: {
   broadcast: AiBroadcast;
+  missed: boolean;
   onSave: (next: AiBroadcast) => void;
 }) {
   switch (data.step) {
@@ -92,7 +107,7 @@ function Waiting({
     case "WRITING":
       return <Working broadcast={data}>AI가 대본을 쓰고 있어요.</Working>;
     default:
-      return <Review broadcast={data} onSave={onSave} />;
+      return <Review broadcast={data} missed={missed} onSave={onSave} />;
   }
 }
 
@@ -119,21 +134,30 @@ function Working({
 
 function Review({
   broadcast,
+  missed,
   onSave,
 }: {
   broadcast: AiBroadcast;
+  missed: boolean;
   onSave: (next: AiBroadcast) => void;
 }) {
   const { id, step, startsAt, script, products } = broadcast;
   const approved = step === "APPROVED";
+  const [editing, setEditing] = useState(0);
+  const countEditing = useCallback(
+    (change: 1 | -1) => setEditing((count) => count + change),
+    [],
+  );
   if (!script) return null;
   return (
     <>
       <PageTitle>대본 확인</PageTitle>
       <p className="-mt-3 mb-4 text-body-15 break-keep text-gray-500">
-        {approved
-          ? `승인했어요. ${koreanTime(startsAt)}에 AI가 방송을 시작해요.`
-          : "소개할 순서대로 언제 무슨 이야기를 할지예요. 문장은 방송 중에 AI가 상황을 보고 만들어요."}
+        {missed
+          ? `${koreanTime(startsAt)}에 방송을 켜지 못했어요. 아래에서 시작 시각을 다시 골라 주세요.`
+          : approved
+            ? `승인했어요. ${koreanTime(startsAt)}에 AI가 방송을 시작해요.`
+            : "소개할 순서대로 언제 무슨 이야기를 할지예요. 문장은 방송 중에 AI가 상황을 보고 만들어요."}
       </p>
       {script.basic && !approved && <Basic id={id} onSave={onSave} />}
       <Reasons analysis={script.analysis} />
@@ -142,11 +166,12 @@ function Review({
         products={products}
         order={script.analysis.order}
         readOnly={approved}
+        onBusy={countEditing}
         onChange={(storyId, change) =>
           changeStory(id, storyId, change).then(onSave)
         }
       />
-      <Approval broadcast={broadcast} onSave={onSave} />
+      <Approval broadcast={broadcast} editing={editing > 0} onSave={onSave} />
     </>
   );
 }
@@ -170,8 +195,8 @@ function Basic({
         AI가 답하지 않아 기본 대본을 준비했어요
       </h2>
       <p className="mt-1 mb-3 text-body-15 text-gray-500">
-        상품 정보와 채워 주신 답만 넣었어요. 이대로 승인해도 되고, AI에게 다시
-        쓰게 해도 돼요. 다시 쓰면 고친 말은 사라져요.
+        상품 정보와 채워 주신 답만 넣었어요. 금액이 든 답은 넣지 않아요. 이대로
+        승인해도 되고, AI에게 다시 쓰게 해도 돼요. 다시 쓰면 고친 말은 사라져요.
       </p>
       <Button
         tone="plain"
@@ -230,9 +255,12 @@ function Reasons({ analysis: { now, plan, worries } }: { analysis: Analysis }) {
 /** 승인한 뒤에는 시작 시각만 바꾼다. */
 function Approval({
   broadcast: { id, step, startsAt },
+  editing,
   onSave,
 }: {
   broadcast: AiBroadcast;
+  /** 고치고 저장하지 않은 이야기가 있다. 승인하면 고친 말이 빠진 채 굳는다. */
+  editing: boolean;
   onSave: (next: AiBroadcast) => void;
 }) {
   const [now] = useState(() => toKoreanInput(new Date()));
@@ -245,12 +273,19 @@ function Approval({
   const approved = step === "APPROVED";
   const same = at === toKoreanInput(new Date(startsAt));
 
+  const form = useRef<HTMLFormElement>(null);
+
+  const save = () => {
+    // 대화 상자의 버튼으로 와도 시각을 비웠는지 본다.
+    if (form.current?.reportValidity()) approve.mutate(fromKoreanInput(at));
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    approve.mutate(fromKoreanInput(at));
+    // 시각 칸에서 엔터만 눌러도 여기로 온다. 승인은 되돌릴 수 없어 버튼으로 한 번 더 묻는다.
+    if (approved) save();
   };
   return (
-    <form onSubmit={submit} className="mt-6 grid gap-3">
+    <form ref={form} onSubmit={submit} className="mt-6 grid gap-3">
       <Field label="시작 시각" hint="이 시각에 AI가 방송을 시작해요.">
         <input
           type="datetime-local"
@@ -261,21 +296,34 @@ function Approval({
           className={INPUT}
         />
       </Field>
-      <Button
-        type="submit"
-        disabled={approve.isPending || (approved && same)}
-        className="min-h-14"
-      >
-        {approve.isPending
-          ? "보내는 중"
-          : approved
-            ? "시작 시각 바꾸기"
-            : "승인하기"}
-      </Button>
+      {approved ? (
+        <Button
+          type="submit"
+          disabled={approve.isPending || same}
+          className="min-h-14"
+        >
+          {approve.isPending ? "보내는 중" : "시작 시각 바꾸기"}
+        </Button>
+      ) : (
+        <ConfirmButton
+          isBusy={approve.isPending}
+          busyLabel="보내는 중"
+          disabled={editing}
+          title="이 대본으로 승인할까요?"
+          about="승인하면 대본을 고칠 수 없어요. 시작 시각은 켜지기 전까지 바꿀 수 있어요."
+          cancel="더 볼게요"
+          confirm="승인하기"
+          onConfirm={save}
+        >
+          승인하기
+        </ConfirmButton>
+      )}
       {approve.error && <FieldError>{approve.error.message}</FieldError>}
       {!approved && (
         <p className="text-center text-caption-13 text-gray-500">
-          승인하지 않으면 방송이 켜지지 않아요.
+          {editing
+            ? "고치던 이야기를 저장하거나 그대로 둔 뒤에 승인해 주세요."
+            : "승인하지 않으면 방송이 켜지지 않아요."}
         </p>
       )}
     </form>

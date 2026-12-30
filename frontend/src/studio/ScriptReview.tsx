@@ -20,6 +20,8 @@ type Props = {
   order: number[];
   /** 저장을 마치고 stories가 바뀌면 끝난다. 실패는 까닭을 적은 Error로 알린다. */
   onChange: (storyId: string, change: StoryChange) => Promise<unknown>;
+  /** 고치거나 저장하는 이야기가 늘고 줄 때. */
+  onBusy: (change: 1 | -1) => void;
   /** 승인한 뒤에는 읽기만 한다. */
   readOnly?: boolean;
 };
@@ -30,6 +32,7 @@ export function ScriptReview({
   products,
   order,
   onChange,
+  onBusy,
   readOnly,
 }: Props) {
   return (
@@ -63,6 +66,7 @@ export function ScriptReview({
                     <StoryRow
                       story={story}
                       price={product?.price}
+                      onBusy={onBusy}
                       onChange={
                         readOnly
                           ? undefined
@@ -83,10 +87,12 @@ export function ScriptReview({
 function StoryRow({
   story,
   price,
+  onBusy,
   onChange,
 }: {
   story: Story;
   price?: number;
+  onBusy: Props["onBusy"];
   onChange?: (change: StoryChange) => Promise<unknown>;
 }) {
   const { topic, when, examples, removed } = story;
@@ -95,6 +101,13 @@ function StoryRow({
   const [error, setError] = useState("");
   const row = useRef<HTMLDivElement>(null);
   const moved = useRef(false);
+
+  const busy = onChange !== undefined && (editing || saving);
+  useEffect(() => {
+    if (!busy) return;
+    onBusy(1);
+    return () => onBusy(-1);
+  }, [busy, onBusy]);
 
   // 누른 버튼이 사라지면 키보드로 쓰는 사람이 처음부터 다시 찾아와야 한다. 그 자리에 새로 나온 버튼으로 옮긴다.
   useEffect(() => {
@@ -139,7 +152,7 @@ function StoryRow({
           </button>
         )}
       </div>
-      {editing ? (
+      {editing && onChange ? (
         <StoryEditor
           story={story}
           saving={saving}

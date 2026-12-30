@@ -1,4 +1,4 @@
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useId, useState } from "react";
 import type { Answer, Question } from "../api/aiBroadcasts";
 import { FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
@@ -34,7 +34,7 @@ export function QuestionForm({ questions, products, onSubmit }: Props) {
 
   return (
     <form onSubmit={submit} className="grid gap-6">
-      <ul className="divide-y divide-gray-200 border-y border-gray-200">
+      <ul className="min-w-0 divide-y divide-gray-200 border-y border-gray-200">
         {questions.map((question) => (
           <Item
             key={question.id}
@@ -55,6 +55,17 @@ export function QuestionForm({ questions, products, onSubmit }: Props) {
       </div>
     </form>
   );
+}
+
+/** 엔터로 보내면 아래 칸이 빈 채로 가고, 보낸 답은 바꿀 수 없다. 다음 칸으로 옮긴다. */
+function toNext(event: KeyboardEvent<HTMLInputElement>) {
+  if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+  event.preventDefault();
+  const now = event.currentTarget;
+  const all = [...(now.form?.querySelectorAll("input") ?? [])];
+  const next = all[all.indexOf(now) + 1];
+  if (next) next.focus();
+  else now.blur();
 }
 
 function Item({
@@ -88,6 +99,8 @@ function Item({
         value={value}
         maxLength={MAX_ANSWER}
         placeholder="모르면 비워 두세요"
+        enterKeyHint="next"
+        onKeyDown={toNext}
         onChange={(event) => onChange(event.target.value)}
         className={INPUT}
       />

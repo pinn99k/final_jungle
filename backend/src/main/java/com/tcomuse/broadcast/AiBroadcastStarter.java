@@ -34,7 +34,7 @@ class AiBroadcastStarter {
 
     private void start(AiBroadcastStore.Due due) {
         try {
-            hosts.start(due.broadcastId(), due.companyId());
+            hosts.startDue(due.broadcastId(), due.companyId());
             log.info("AI 방송을 켬: broadcastId={}", due.broadcastId());
         } catch (RuntimeException e) {
             // 하나가 실패해도 나머지는 켠다. 실패한 것은 다음 차례에 다시 한다.

@@ -14,13 +14,13 @@ export function Applicants({
   productIds: number[];
 }) {
   const { data, error, refetch } = useQuery(applicantsQuery(id));
-  const { data: ai } = useQuery(aiAvailabilityQuery);
+  const { data: ai, isPending } = useQuery(aiAvailabilityQuery);
   return (
     <>
       <h2 className="mb-3 text-heading-20 font-extrabold">
         지원한 쇼호스트{data && data.length > 0 && ` ${data.length}명`}
       </h2>
-      {!data ? (
+      {!data || isPending ? (
         <Notice onRetry={error ? refetch : undefined}>
           {error ? error.message : "불러오는 중"}
         </Notice>

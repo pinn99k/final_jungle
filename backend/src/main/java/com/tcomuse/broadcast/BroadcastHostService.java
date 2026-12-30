@@ -104,6 +104,14 @@ class BroadcastHostService {
         return new Started(broadcast.getStatus(), broadcast.getStartedAt());
     }
 
+    /** 정한 시각에 저절로 켠다. 켤 방송을 찾은 뒤에 기업이 시각을 뒤로 바꿨으면 켜지 않는다. */
+    void startDue(long id, long hostId) {
+        lockMine(id, hostId);
+        if (aiBroadcasts.find(id).filter(ai -> !ai.startsAt().isAfter(now())).isPresent()) {
+            start(id, hostId);
+        }
+    }
+
     /** 소개하는 상품을 바꾼다. 이때의 방송 시각이 그 상품의 설명 장면이 시작하는 곳이다. */
     CurrentProduct introduce(long id, long hostId, long productId) {
         Broadcast broadcast = lockMine(id, hostId);

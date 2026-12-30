@@ -182,12 +182,17 @@ class AiBroadcastTest {
     void rejectsMoney() {
         long id = written();
 
-        for (String money : List.of("오늘만 9,900원이에요.", "23만 9천 원이에요.", "129000 원")) {
+        for (String money :
+                List.of("오늘만 9,900원이에요.", "23만 9천 원이에요.", "129000 원", "3만 원하고 배송비예요.")) {
             Answer answer = change(id, "s1", Map.of("examples", List.of(money)));
             assertThat(answer.errorCode()).as(money).isEqualTo("VALIDATION_ERROR");
         }
-        assertThat(change(id, "s1", Map.of("examples", List.of("{가격}이에요."))).status())
-                .isEqualTo(200);
+        for (String right :
+                List.of("{가격}이에요.", "2027 원피스예요.", "지름 120 원형이에요.", "1000 원하시는 분도 있어요.")) {
+            assertThat(change(id, "s1", Map.of("examples", List.of(right))).status())
+                    .as(right)
+                    .isEqualTo(200);
+        }
         assertThat(change(id, "s3", Map.of("examples", List.of("{가격}이에요."))).errorCode())
                 .as("상품이 없는 이야기")
                 .isEqualTo("VALIDATION_ERROR");
@@ -233,6 +238,9 @@ class AiBroadcastTest {
 
         starter.startDue();
         starter.startDue();
+
+        // 켤 방송을 찾은 뒤, 켜기 전에 기업이 시각을 뒤로 바꿨다.
+        hosts.startDue(early, companyId);
 
         assertThat(status(due)).isEqualTo("LIVE");
         assertThat(List.of(status(early), status(missed), status(unapproved)))

@@ -66,7 +66,7 @@ final class BasicScript {
                 List.of(AiScript.SAYS_AI),
                 List.of(),
                 List.of("방송을 켰을 때", "새 손님이 여럿 들어왔을 때"),
-                "안녕하세요. 저는 %s의 방송을 맡은 AI예요.".formatted(material.company()));
+                "안녕하세요. 저는 %s 방송을 맡은 AI예요.".formatted(whose(material.company())));
         material.products().forEach(script::introduce);
         material.answers().stream()
                 .filter(question -> question.answer() != null)
@@ -92,6 +92,11 @@ final class BasicScript {
                         material.products().stream().map(ProductSheet::id).toList(),
                         List.of());
         return new AiScript(analysis, script.stories, true);
+    }
+
+    /** 꼭 할 말이라 상점 이름에 금액이 들어 있어도 빠지면 안 된다. */
+    private static String whose(String company) {
+        return AiScript.hasMoney(company) ? "이" : company + "의";
     }
 
     private void introduce(ProductSheet product) {

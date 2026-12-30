@@ -53,6 +53,9 @@ class AiScriptWorkerTest {
     private final List<JsonNode> asked = new CopyOnWriteArrayList<>();
     private volatile String answer;
 
+    /** answer가 없을 때 주는 상태. */
+    private volatile int failure = 502;
+
     /** 가짜 ai-engine이 답하기 바로 앞에 일어나는 일. */
     private volatile Runnable whileAsking = () -> {};
 
@@ -75,7 +78,7 @@ class AiScriptWorkerTest {
                     whileAsking.run();
                     byte[] body = (answer == null ? "" : answer).getBytes(StandardCharsets.UTF_8);
                     exchange.getResponseHeaders().add("Content-Type", "application/json");
-                    exchange.sendResponseHeaders(answer == null ? 503 : 200, body.length);
+                    exchange.sendResponseHeaders(answer == null ? failure : 200, body.length);
                     exchange.getResponseBody().write(body);
                     exchange.close();
                 });
@@ -186,6 +189,32 @@ class AiScriptWorkerTest {
                 .as("기본 대본으로도 승인할 수 있다")
                 .isEqualTo("APPROVED");
         assertThat(retry().errorCode()).as("승인한 뒤").isEqualTo("INVALID_STATE");
+    }
+
+    @Test
+    @DisplayName("T-322-29 대본을 쓸 모델이 없는 서버이면 기다리지 않고 기본 대본을 준다")
+    void givesBasicAtOnceWithoutModel() {
+        failure = 503;
+        worker.workOnce();
+        assertThat(broadcast().path("step").asText()).isEqualTo("ASKING");
+        reply(null);
+        worker.workOnce();
+        assertThat(broadcast().at("/script/basic").asBoolean()).isTrue();
+        assertThat(asked).as("단계마다 한 번만 부른다").hasSize(2);
+    }
+
+    @Test
+    @DisplayName("T-322-30 상점 이름에 금액이 있어도 기본 대본은 AI라고 밝힌다")
+    void saysAiWhateverTheShopIsCalled() {
+        jdbc.sql("UPDATE members SET nickname = :name WHERE id = :id")
+                .param("name", "3만원샵" + companyId)
+                .param("id", companyId)
+                .update();
+        noAi();
+        assertThat(stories(broadcast()))
+                .anyMatch(story ->
+                        story.path("must").toString().contains("ai")
+                                && story.path("examples").toString().contains("AI예요"));
     }
 
     @Test
