@@ -53,6 +53,7 @@ test("T-386-4 운영자는 전체 감지를 바꾸고, 실패와 서버 비활�
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(url + "admin");
+    await page.getByRole("link", { name: "STT 설정" }).click();
     await toggle.waitFor();
     assert.equal(await toggle.isChecked(), enabled);
     await page.evaluate(() => document.fonts.ready);

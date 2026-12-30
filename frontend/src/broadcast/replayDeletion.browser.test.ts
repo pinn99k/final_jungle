@@ -92,6 +92,7 @@ test("T-391-3 내 방송과 운영 화면에서 확인해야 삭제하고 실패
     item.replay = "DELETABLE";
     await page.setViewportSize({ width, height: 844 });
     await page.goto(url + (studio ? "studio" : "admin"));
+    if (!studio) await page.getByRole("link", { name: "끝난 방송" }).click();
     const count = requests;
     await open.click();
     await dialog.getByText(item.title).waitFor();
