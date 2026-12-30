@@ -11,6 +11,9 @@ import com.tcomuse.support.IntegrationTest;
 import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.LongStream;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @IntegrationTest
 class NotificationTest {
@@ -31,6 +35,7 @@ class NotificationTest {
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
     @Autowired private NotificationService notifications;
+    @Autowired private TransactionTemplate transaction;
 
     private long hostId;
     private Browser host;
@@ -78,6 +83,31 @@ class NotificationTest {
         assertThat(list(host, "").path("notifications"))
                 .extracting(each -> each.path("read").asBoolean())
                 .containsExactly(false, true, true);
+    }
+
+    @Test
+    @DisplayName("T-341-3 두 알림을 겹쳐 저장해도 화면에 뜨지 않은 것은 안 읽음으로 남는다")
+    void keepsWhatWasNotShown() throws Exception {
+        CompletableFuture<Void> second = new CompletableFuture<>();
+        List<Long> shown =
+                transaction.execute(status -> {
+                    send(1, hostId);
+                    // 첫 저장이 끝나기 전에 두 번째 마감이 온다.
+                    second.completeAsync(() -> {
+                        send(2, hostId);
+                        return null;
+                    });
+                    waitBriefly(second);
+                    return ids(list(host, ""));
+                });
+        second.get(10, TimeUnit.SECONDS);
+
+        if (!shown.isEmpty()) {
+            host.post(READ, Map.of("upTo", shown.getFirst()));
+        }
+
+        assertThat(targets(list(host, ""))).containsExactly(2L, 1L);
+        assertThat(count(host.get(UNREAD))).isEqualTo(2 - shown.size());
     }
 
     @Test
@@ -140,6 +170,17 @@ class NotificationTest {
         send(2, hostId);
 
         assertThat(targets(list(host, ""))).containsExactly(2L, 1L);
+    }
+
+    /** 앞의 저장을 기다리지 않으면 이 안에 끝난다. */
+    private static void waitBriefly(CompletableFuture<Void> work) {
+        try {
+            work.get(2, TimeUnit.SECONDS);
+        } catch (TimeoutException expected) {
+            // 앞의 저장이 끝나기를 기다리는 중이다.
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private void send(long target, Long... memberIds) {

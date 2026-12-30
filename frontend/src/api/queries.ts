@@ -163,31 +163,68 @@ export const hostsQuery = queryOptions({
 export const UNREAD_COUNT_KEY = ["unreadCount"];
 export const NOTIFICATIONS_KEY = ["notifications"];
 
+/** 이 세션이 끝난 까닭. 서버에 묻지 않고, 아래 noticeLost가 적는다. */
+export const notificationSessionQuery = (sessionToken?: string) =>
+  queryOptions<"UNAUTHORIZED" | "FORBIDDEN">({
+    queryKey: ["notificationSession", sessionToken],
+    queryFn: skipToken,
+  });
+
+/**
+ * 알림을 묻거나 읽음을 보내다가 로그인이 풀렸거나 계정이 바뀐 것을 알면 적어 둔다. 셋 중 하나만 알아도 앞서 받은 목록과 수를 함께
+ * 숨긴다. 다른 탭의 소식은 못 받을 수 있고, 서버에서 로그인이 풀린 것은 소식이 없다.
+ */
+export async function noticeLost<T>(
+  client: QueryClient,
+  sessionToken: string | undefined,
+  work: Promise<T>,
+) {
+  try {
+    return await work;
+  } catch (error) {
+    const { code } = error as ApiError;
+    if (code === "UNAUTHORIZED" || code === "FORBIDDEN") {
+      client.setQueryData(
+        notificationSessionQuery(sessionToken).queryKey,
+        code,
+      );
+    }
+    throw error;
+  }
+}
+
 /** 로그인한 화면이 30초마다 묻는다(docs/adr.md #341). 가려진 탭에서는 멈췄다가 돌아오면 바로 묻는다. */
 export const unreadCountQuery = (memberId: number, sessionToken?: string) =>
   queryOptions({
     queryKey: [...UNREAD_COUNT_KEY, memberId, sessionToken],
     queryFn: ({ client, queryKey, signal }) =>
-      // 앞서 받은 수가 있으면 이 세션이 memberId의 것임을 이미 확인했다.
-      sessionToken && client.getQueryData(queryKey)
-        ? fetchUnreadCountAgain(sessionToken, signal)
-        : fetchUnreadCount(memberId, { expectedToken: sessionToken, signal }),
-    // 로그인이 풀렸거나 계정이 바뀌었으면 다시 물어도 같다.
-    refetchInterval: ({ state }) =>
-      state.error?.code === "UNAUTHORIZED" || state.error?.code === "FORBIDDEN"
-        ? false
-        : 30_000,
+      noticeLost(
+        client,
+        sessionToken,
+        // 앞서 받은 수가 있으면 이 세션이 memberId의 것임을 이미 확인했다.
+        sessionToken && client.getQueryData(queryKey)
+          ? fetchUnreadCountAgain(sessionToken, signal)
+          : fetchUnreadCount(memberId, {
+              expectedToken: sessionToken,
+              signal,
+            }),
+      ),
+    refetchInterval: 30_000,
     refetchOnWindowFocus: "always",
   });
 
 export const notificationsQuery = (memberId: number, sessionToken?: string) =>
   infiniteQueryOptions({
     queryKey: [...NOTIFICATIONS_KEY, memberId, sessionToken],
-    queryFn: ({ pageParam, signal }) =>
-      fetchNotifications(memberId, pageParam, {
-        expectedToken: sessionToken,
-        signal,
-      }),
+    queryFn: ({ client, pageParam, signal }) =>
+      noticeLost(
+        client,
+        sessionToken,
+        fetchNotifications(memberId, pageParam, {
+          expectedToken: sessionToken,
+          signal,
+        }),
+      ),
     initialPageParam: null as number | null,
     getNextPageParam: ({ nextBefore }) => nextBefore,
     // 열 때마다 새로 읽는다. 앞에 본 목록이 먼저 뜨면 이미 읽은 것이 새 알림으로 보인다.

@@ -13,6 +13,22 @@ class NotificationStore {
         this.jdbc = jdbc;
     }
 
+    /**
+     * 이 사람들에게 알림을 넣는 다른 저장이 끝날 때까지 기다린다. 번호는 저장이 끝나기 전에 정해져서, 기다리지 않으면 앞 번호가 뒤 번호보다 늦게 나타난다. 그러면
+     * 화면에 뜬 뒤 번호까지 읽을 때 보지 못한 앞 번호도 읽은 것이 된다. 회원을 가리키기만 하는 저장은 막지 않는 잠금이다.
+     */
+    void lockReceivers(List<Long> memberIds) {
+        jdbc.sql(
+                        """
+                        SELECT id FROM members WHERE id = ANY(:members::bigint[])
+                        ORDER BY id -- 여럿을 함께 잠그는 두 곳이 서로를 기다리다 멈추지 않게 한다.
+                        FOR NO KEY UPDATE
+                        """)
+                .param("members", memberIds.toArray(Long[]::new))
+                .query(Long.class)
+                .list();
+    }
+
     /** 이미 같은 알림을 받은 사람은 건너뛴다. 읽은 알림이 다시 안 읽음이 되지 않는다. */
     void add(NotificationKind kind, long targetId, String message, List<Long> memberIds) {
         jdbc.sql(
@@ -20,7 +36,6 @@ class NotificationStore {
                         INSERT INTO notifications (member_id, kind, target_id, message, created_at)
                         SELECT member_id, :kind, :target, :message, now()
                         FROM unnest(:members::bigint[]) AS receiver (member_id)
-                        ORDER BY member_id -- 같은 알림을 함께 넣는 두 곳이 서로를 기다리다 멈추지 않게 한다.
                         ON CONFLICT (member_id, kind, target_id) DO NOTHING
                         """)
                 .param("kind", kind.name())

@@ -73,7 +73,10 @@ export async function readNotifications(memberId: number, upTo: number) {
   // 누구인지 묻는다.
   const token = await csrfHeader();
   const me = await fetchMe();
-  if (me?.id !== memberId) {
+  if (me === null) {
+    throw new ApiError("UNAUTHORIZED", "로그인이 풀렸어요.");
+  }
+  if (me.id !== memberId) {
     throw new ApiError("FORBIDDEN", "로그인한 계정이 바뀌었어요.");
   }
   return post<UnreadCount>("/notifications/read", { upTo }, token);
