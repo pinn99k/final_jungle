@@ -589,12 +589,33 @@ class ProductSearchQuery {
             if (!wanted.not().narrow().isEmpty()) {
                 filters.add(notNarrow(wanted));
             }
+            if (!wanted.not().allergens().isEmpty()) {
+                filters.add(without(wanted.not().allergens()));
+            }
             if (!wanted.not().price().equals(Price.ANY)) {
                 filters.add("p.price NOT BETWEEN :notMinPrice AND :notMaxPrice");
                 params.put("notMinPrice", wanted.not().price().min());
                 params.put("notMaxPrice", wanted.not().price().max());
             }
             return filters;
+        }
+
+        /**
+         * 그 재료가 어디에도 적혀 있지 않다. 이름과 설명에만 적었거나 "같은 시설에서 만들어요"라고만 적었어도 뺀다.
+         *
+         * <p>재료를 아예 적지 않은 상품은 들어 있는지 알 수 없어 함께 뺀다.
+         */
+        private String without(List<Allergen> allergens) {
+            params.put(
+                    "allergens",
+                    allergens.stream().map(Allergen::written).collect(Collectors.joining("|")));
+            return """
+            (COALESCE(p.details ->> 'ingredients', p.details ->> 'safety', p.details ->> 'chemicals') IS NOT NULL
+             AND (p.kind_id IS NULL
+                  OR p.kind_id NOT IN (SELECT id FROM product_kinds WHERE name ~ :allergens))
+             AND lower(concat_ws(' ', p.name, array_to_string(p.tags, ' '), p.details, p.material, p.description))
+                 !~ :allergens)\
+            """;
         }
 
         /** 손님이 말한 색과 크기를 함께 가진 옵션이 있다. "검정 M"에 검정 L과 흰색 M만 있으면 맞지 않는다. */

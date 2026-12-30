@@ -18,7 +18,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class SentenceParserTest {
 
     private static final Understood.Not NOTHING =
-            new Understood.Not(List.of(), List.of(), List.of(), List.of(), List.of(), Price.ANY);
+            new Understood.Not(
+                    List.of(), List.of(), List.of(), List.of(), List.of(), Price.ANY, List.of());
 
     @Autowired private SearchVocabulary vocabulary;
     @Autowired private JdbcClient jdbc;

@@ -99,6 +99,7 @@ record Understood(
      * @param narrow 이름이나 태그에 있으면 뺄 말. "딸기 말고 과일"의 "딸기", "후드 없는 패딩"의 "후드"
      * @param unknown 빼 달라고 했지만 알아듣지 못한 말. "270 말고"의 270을 찾는 크기로 읽지 않는다
      * @param price 빼 달라고 한 가격대. "5만원대 말고"이고, 없으면 {@link Price#ANY}다
+     * @param allergens 먹으면 안 되는 재료. 하나라도 있으면 맞는 상품이라고 하지 않는다. 적지 않은 것까지 없다고는 할 수 없다
      */
     record Not(
             List<Long> kinds,
@@ -106,7 +107,8 @@ record Understood(
             List<String> colors,
             List<String> tags,
             List<String> unknown,
-            Price price) {}
+            Price price,
+            @JsonIgnore List<Allergen> allergens) {}
 
     /**
      * @param narrow 찾는 종류의 일부와 반대인 말들. "롱패딩"이면 "숏패딩"이다
@@ -173,7 +175,8 @@ record Understood(
                         not.colors(),
                         not.tags(),
                         not.unknown(),
-                        not.price()),
+                        not.price(),
+                        not.allergens()),
                 opposite,
                 price,
                 specs);
@@ -253,7 +256,8 @@ record Understood(
                         not.colors(),
                         notTags,
                         not.unknown(),
-                        not.price()),
+                        not.price(),
+                        not.allergens()),
                 opposite,
                 price,
                 specs);
@@ -429,7 +433,8 @@ record Understood(
                         union(without(not.tags(), more.tags), more.not.tags()),
                         union(not.unknown(), more.not.unknown()),
                         // "5만원 말고" 뒤에 "4만원대"이면 뺀 가격대(4만~6만원)는 잊는다.
-                        notPrice.contains(more.price) ? Price.ANY : notPrice),
+                        notPrice.contains(more.price) ? Price.ANY : notPrice,
+                        union(not.allergens(), more.not.allergens())),
                 opposite,
                 (more.not.price().contains(price) ? Price.ANY : price).and(more.price),
                 more.specs.amount() == null ? specs : more.specs);
@@ -497,7 +502,8 @@ record Understood(
                         not.colors(),
                         not.tags(),
                         not.unknown(),
-                        Price.ANY),
+                        Price.ANY,
+                        not.allergens()),
                 opposite,
                 Price.ANY,
                 specs);

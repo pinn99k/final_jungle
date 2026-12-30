@@ -4,6 +4,7 @@ import com.tcomuse.search.ProductSearchQuery.Hit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 /** 손님에게 보이는 글. 왜 나왔는지(R-103)와, 무엇을 못 찾았는지(R-104)다. 기업이 등록한 것 가운데 손님이 찾은 것만 적어, 없는 이유를 지어내지 않는다. */
 final class Reason {
@@ -59,7 +60,40 @@ final class Reason {
             String as = particle(product.measured().getLast(), "은", "는");
             reason.append(similar ? as : "도").append(" 맞아요.");
         }
+        if (!wanted.not().allergens().isEmpty()) {
+            String names = names(wanted.not().allergens());
+            reason.append(" 적힌 재료에 ")
+                    .append(names)
+                    .append(particle(names, "이", "가"))
+                    .append(" 없어요.");
+        }
         return reason.toString();
+    }
+
+    private static String names(List<Allergen> allergens) {
+        return allergens.stream().map(Allergen::name).collect(Collectors.joining(", "));
+    }
+
+    /**
+     * 먹으면 안 되는 재료를 말했을 때(#215). 글은 모두 임시다. 말하지 않았으면 {@code null}이다.
+     *
+     * <p>적히지 않은 것을 없다고 하지 않는다. 아몬드와 캐슈너트는 법으로 꼭 적는 재료가 아니다.
+     */
+    static String caution(Understood wanted, boolean isFound) {
+        List<Allergen> allergens = wanted.not().allergens();
+        if (allergens.isEmpty()) {
+            return wanted.not().unknown().stream().anyMatch(Allergen::isAllergy)
+                    ? "무슨 알레르기인지 알아듣지 못했어요. 사기 전에 재료를 꼭 확인해 주세요."
+                    : null;
+        }
+        String names = names(allergens);
+        String written = names + particle(names, "이", "가") + " 적힌 상품";
+        if (isFound) {
+            return written + "은 뺐어요. 안 적혀 있어도 들어 있을 수 있으니 사기 전에 재료를 꼭 확인해 주세요.";
+        }
+        return wanted.kinds().isEmpty()
+                ? written + "은 뺄게요. 무엇을 찾는지도 함께 적어 주세요."
+                : written + "과 재료를 적지 않은 상품을 빼니 남은 것이 없어요.";
     }
 
     /** "롱패딩" 뒤에 "코트"를 더 찾으면 코트에는 코트라고, "딸기" 뒤에 "사과"를 더 찾으면 사과에는 사과라고 적는다. */

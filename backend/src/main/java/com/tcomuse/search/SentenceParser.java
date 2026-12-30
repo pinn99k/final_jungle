@@ -69,9 +69,32 @@ final class SentenceParser {
     private static final Set<String> EITHER_WAY =
             words("아니어도 아니여도 아녀도 아니라도 아니더라도 없어도 없더라도 안_돼도 안_되도 안_되어도 안_되더라도");
 
+    /** 재료가 없다는 말. 앞에 {@link Allergen}이 있을 때만 이렇게 읽는다. */
+    private static final Set<String> LACKS =
+            words("들어있지_않은 들어있지_않는 들어가지_않은 들어가지_않는 포함되지_않은 넣지_않은 안_든 무첨가 미포함 미함유 불포함");
+
+    /** 먹으면 안 된다는 말. 앞에 재료가 있을 때만 이렇게 읽는다. "꽃가루 알레르기 마스크"는 먹는 이야기가 아니다. */
+    private static final Set<String> CANNOT_EAT =
+            Stream.concat(
+                            Stream.concat(Allergen.ALLERGY.stream(), Stream.of("두드러기"))
+                                    .flatMap(SentenceParser::withEndings),
+                            words(
+                                    "못_드시는 못_드셔 못_드셔서 못_드세요 못_드십니다 못_먹습니다 못_먹음 못_먹는데 못_먹으니 못_먹거든 못_먹거든요 못_먹네요"
+                                            + " 먹지_못하는 먹지_못해 먹지_못해서 먹지_못해요 먹지_못합니다 먹지_않는 먹지_않아 먹지_않아요 안_드시는 안_드세요"
+                                            + " 피하는 피하고 피해야 피해야_해요 피해야_해서 피해야_하는 피해야_돼요 피해서 피해_주세요"
+                                            + " 안_맞는 안_맞아 안_맞아요 안_맞아서 조심 조심하는 조심해야 조심해야_해요")
+                                    .stream())
+                    .collect(Collectors.toUnmodifiableSet());
+
+    private static final Set<String> MUST_NOT_EAT = squeezed(CANNOT_EAT);
+    private static final Set<String> MUST_NOT =
+            Stream.concat(MUST_NOT_EAT.stream(), LACKS.stream().map(SentenceParser::squeeze))
+                    .collect(Collectors.toUnmodifiableSet());
+
     /** 띄어쓰기를 없앤 모양마다, 띄어 쓸 수 있는 자리 */
     private static final Map<String, Integer> NOT_WANTED =
-            Stream.concat(NEGATIONS.stream(), EITHER_WAY.stream())
+            Stream.of(NEGATIONS, EITHER_WAY, LACKS, CANNOT_EAT)
+                    .flatMap(Set::stream)
                     .collect(
                             Collectors.toUnmodifiableMap(
                                     SentenceParser::squeeze, word -> word.indexOf('_')));
@@ -89,7 +112,14 @@ final class SentenceParser {
     private static final Pattern MEAL_BEFORE = Pattern.compile(".*(?:사료|밥|분유|이유식)[을를은는도]?잘?");
 
     /** 아니라는 말과 그 앞의 말 사이에 끼는 말. "견과류 들어간 거 말고", "검은색 다 빼고" */
-    private static final Set<String> HAVING = words("들어간 들어있는 달린 된 소재 재질 다 모두 전부");
+    private static final Set<String> HAVING =
+            words("들어간 들어 들어가는 들어가면 있으면 먹으면 든 섞인 포함된 함유된 달린 된 소재 재질 다 모두 전부");
+
+    /** 앞의 말이 재료라는 말. "견과류 말고 과자"와 달리 "견과류 들어간 거 말고 과자"는 재료에서도 뺀다. */
+    private static final Set<String> INSIDE = words("들어간 들어 들어가는 들어가면 있으면 먹으면 든 섞인 포함된 함유된");
+
+    /** 다른 음식 앞에서는 재료를 빼 달라는 말. "견과류 빼고 과자" */
+    private static final Pattern LEAVES_OUT = Pattern.compile("(?:빼|제외|싫).*");
 
     /** 모르는 말이지만 앞의 말을 싫다고 한 것일 수 있다. 없는 셈 치면 싫다는 것을 맞는 것으로 보여 준다. */
     private static final Pattern MAYBE_NOT =
@@ -151,6 +181,9 @@ final class SentenceParser {
             words("원단 거즈 튜브 파일 숯 클레이 점토 꿀 콜라겐 비오틴 미네랄 칼슘 아연 철분 효소 마이크 라디오");
 
     private static final String FOOD = "식품";
+
+    /** 재료를 적어 파는 분야. */
+    private static final Set<String> WITH_INGREDIENTS = words(FOOD + " 건강 뷰티 반려동물");
 
     static final String ATTACHED = "달린";
 
@@ -218,7 +251,7 @@ final class SentenceParser {
 
     /** "말고", "없는"처럼 앞의 말을 빼 달라는 말인지. */
     static boolean isNegation(String word) {
-        return NOT_WANTED.containsKey(word);
+        return NOT_WANTED.containsKey(word) && !MUST_NOT.contains(word);
     }
 
     /** 태그와 문장을 같은 모양으로 맞춘다. 글자와 숫자만 소문자로 남긴다. */
@@ -290,7 +323,8 @@ final class SentenceParser {
      */
     static Understood parse(
             String sentence, Function<Set<String>, List<Word>> dictionary, boolean anyDomain) {
-        Price.Found found = Price.takeFrom(tidyKeepingCommas(Price.spellOutRange(sentence)));
+        Price.Found found =
+                Price.takeFrom(Allergen.apart(tidyKeepingCommas(Price.spellOutRange(sentence))));
         Amount.Found amount = Amount.takeFrom(found.rest());
         String[] written = amount.rest().strip().split("\\s+");
         String[] tokens =
@@ -400,7 +434,9 @@ final class SentenceParser {
 
     private static List<Piece> pieces(
             String text, Set<Integer> edges, Set<Integer> commas, Map<String, List<Word>> known) {
-        List<Piece> cut = distrustCutWords(cut(text, edges, commas, known), edges);
+        List<Piece> cut =
+                forgetOtherAllergies(
+                        distrustCutWords(cut(text, edges, commas, known), edges), edges);
         return joinLength(readNotBefore(cancelDoubles(cut), edges), commas, known);
     }
 
@@ -602,7 +638,8 @@ final class SentenceParser {
         }
         boolean crab = part.startsWith("게") && (start == 0 || !endsInN(text.charAt(start - 1)));
         int thing = open && !crab && THINGS.indexOf(part.charAt(0)) >= 0 ? 1 : 0;
-        if (isNegation(text, start + thing, end, edges)) {
+        // "저알러지 사료"의 "알러지"는 따로 떼지 않는다.
+        if (isNegation(text, start + thing, end, edges) && (open || !MUST_NOT.contains(part))) {
             return new Piece(start, end, part.substring(thing), words, false, true);
         }
         return FILLERS.contains(part) && (part.length() > 1 || open)
@@ -620,7 +657,8 @@ final class SentenceParser {
         return (end - last > 1 || edges.contains(end))
                 && (end == text.length() || !text.startsWith("별로", last) || end - last > 2)
                 && (!text.startsWith("안먹", start)
-                        || THING_BEFORE.matcher(text.substring(0, start)).matches())
+                        || THING_BEFORE.matcher(text.substring(0, start)).matches()
+                        || Allergen.endsWithOne(text.substring(0, start)))
                 && !(text.startsWith("못먹", start)
                         && MEAL_BEFORE.matcher(text.substring(0, start)).matches())
                 && IntStream.range(start + 1, end)
@@ -772,12 +810,13 @@ final class SentenceParser {
         Set<String> fronts = new LinkedHashSet<>();
         Set<String> hints = new LinkedHashSet<>();
         Map<String, Integer> domains = new HashMap<>();
+        Map<Integer, List<Allergen>> allergens = allergens(pieces, commas, head);
         for (int i = 0; i < pieces.size(); i++) {
-            if (i == head || negated.ignored().contains(i)) {
-                continue;
-            }
             Piece piece = pieces.get(i);
             boolean not = negated.unwanted().contains(i);
+            if (i == head || negated.ignored().contains(i) || (allergens.containsKey(i) && !not)) {
+                continue;
+            }
             for (Word word : piece.words()) {
                 switch (word.meaning()) {
                     // "검은 가방 있는데 검은색 말고"는 검은색을 뺀다. "하늘색 말고 파란색"은 사전의 색이 같아 가리지 못하니, 파란색을 찾되 맞다고 하지
@@ -821,9 +860,11 @@ final class SentenceParser {
             }
         }
         negated.absent().forEach(i -> notNarrow.add(pieces.get(i).text()));
+        List<Word> kinds = head < 0 ? List.of() : pieces.get(head).kinds();
         // "밀가루 없는 빵"은 이름에 밀가루가 없다고 맞는 것이 아니다. 알레르기가 있는 손님에게 맞다고 하지 않는다.
         List<String> notSure =
-                Stream.concat(
+                Stream.of(
+                                allergens.keySet().stream().map(pieces::get),
                                 negated.absent().stream()
                                         .map(pieces::get)
                                         .filter(piece ->
@@ -834,10 +875,17 @@ final class SentenceParser {
                                         .filter(piece ->
                                                 piece.words().stream()
                                                         .map(Word::value)
-                                                        .anyMatch(sameColors::contains)))
+                                                        .anyMatch(sameColors::contains)),
+                                // 무슨 알레르기인지 모르면 어느 음식도 맞다고 하지 않는다.
+                                pieces.stream()
+                                        .filter(piece ->
+                                                kinds.stream().anyMatch(SentenceParser::isFood)
+                                                        && piece.unknown()
+                                                        && Allergen.isAllergy(piece.text())))
+                        .flatMap(Function.identity())
                         .map(Piece::text)
+                        .distinct()
                         .toList();
-        List<Word> kinds = head < 0 ? List.of() : pieces.get(head).kinds();
         Set<Long> kindIds =
                 kinds.stream()
                         .map(Word::kindId)
@@ -867,7 +915,9 @@ final class SentenceParser {
                                 notSure.stream())
                         .distinct()
                         .toList(),
-                modifiers(pieces, head, edges),
+                modifiers(pieces, head, edges).stream()
+                        .filter(word -> !notSure.contains(word))
+                        .toList(),
                 new Understood.Not(
                         List.copyOf(notKinds),
                         List.copyOf(notNarrow),
@@ -880,8 +930,10 @@ final class SentenceParser {
                                                                 && isNegated(pieces, i))
                                                 .mapToObj(i -> pieces.get(i).text()),
                                         notSure.stream())
+                                .distinct()
                                 .toList(),
-                        notPrice),
+                        notPrice,
+                        allergens.values().stream().flatMap(List::stream).distinct().toList()),
                 Understood.Opposite.NONE,
                 price,
                 specs);
@@ -1067,13 +1119,25 @@ final class SentenceParser {
         boolean kindFollows =
                 pieces.subList(at, pieces.size()).stream()
                         .anyMatch(piece -> piece.has(Meaning.KIND));
-        boolean either = EITHER.contains(pieces.get(at).text());
+        String not = pieces.get(at).text();
+        boolean either = EITHER.contains(not);
         boolean joined = true;
         int kind = -1;
         for (int back = at - 1; back >= 0; back--) {
             Piece piece = pieces.get(back);
             if (piece.unknown() && HAVING.contains(piece.text())) {
                 continue;
+            }
+            if (cannotEat(not) && !Allergen.of(piece.text()).isEmpty()) {
+                // "우유 계란 알레르기"는 둘 다 못 먹는다는 말이고, "초콜릿 땅콩 알레르기"는 초콜릿을 찾는 말이다.
+                joined |=
+                        !Allergen.of(pieces.get(back + 1).text()).isEmpty()
+                                && Allergen.isName(piece.text())
+                                && !piece.covers(pieces.get(back + 1));
+                if (piece.unknown()) {
+                    joined = false;
+                    continue;
+                }
             }
             if (piece.unknown()
                     || piece.negation()
@@ -1091,20 +1155,193 @@ final class SentenceParser {
                     break;
                 } else {
                     kinds.put(back, new ArrayList<>());
-                    if (WITHOUT.contains(pieces.get(at).text())) {
+                    if (isWithout(not)) {
                         result.absent().add(back);
                     }
                     kind = back;
                 }
                 joined = false;
             } else if (kind >= 0
-                    && !WITHOUT.contains(pieces.get(at).text())
+                    && !isWithout(not)
                     && (piece.isModifier()
                             || (kindFollows && !pieces.get(back + 1).words().isEmpty()))) {
                 kinds.get(kind).add(back);
             } else {
                 break;
             }
+        }
+    }
+
+    private static boolean isWithout(String negation) {
+        return WITHOUT.contains(negation) || MUST_NOT.contains(negation);
+    }
+
+    private static boolean cannotEat(String negation) {
+        return MUST_NOT_EAT.contains(negation) || negation.matches("[못안]먹.*");
+    }
+
+    private static Stream<String> withEndings(String allergy) {
+        return Stream.concat(
+                Stream.of("", "예요", "이에요", "입니다", "인", "인데", "라", "라서").map(allergy::concat),
+                Stream.of("_", "가_", "도_")
+                        .flatMap(particle ->
+                                words(
+                                                "있는 있는데 있는데요 있어 있어요 있어서 있고 있음 있습니다 있으신 때문에 때문이라 환자 체질"
+                                                        + " 심한 심해 심해요 심해서 나는 나요 나서 생겨요 생기는 올라와요 유발")
+                                        .stream()
+                                        .map(ending -> allergy + particle + ending)));
+    }
+
+    /** 먹지 못하는 재료와 이어지지 않은 "알레르기"를 모르는 말로 되돌린다. "꽃가루 알레르기 마스크", "강아지알러지 사료" */
+    private static List<Piece> forgetOtherAllergies(List<Piece> pieces, Set<Integer> edges) {
+        List<Piece> result = new ArrayList<>();
+        for (int i = 0; i < pieces.size(); i++) {
+            Piece piece = pieces.get(i);
+            boolean gluedAfter =
+                    i > 0
+                            && piece.unknown()
+                            && MUST_NOT.contains(pieces.get(i - 1).text())
+                            && result.getLast().unknown()
+                            && !edges.contains(piece.start());
+            if (gluedAfter) {
+                // "알러지케어"
+                Piece before = result.removeLast();
+                String text = before.text() + piece.text();
+                result.add(new Piece(before.start(), piece.end(), text, List.of(), true, false));
+                continue;
+            }
+            if (!piece.negation()
+                    || !MUST_NOT.contains(piece.text())
+                    || isEaten(pieces, i, lastMeaningful(pieces, i))) {
+                result.add(piece);
+                continue;
+            }
+            String word =
+                    Allergen.ALLERGY.stream()
+                            .filter(piece.text()::startsWith)
+                            .findFirst()
+                            .orElse(piece.text());
+            int start = piece.start();
+            int end = start + word.length();
+            if (!edges.contains(start) && !result.isEmpty()) {
+                Piece glued = result.removeLast();
+                start = glued.start();
+                word = glued.text() + word;
+            }
+            result.add(new Piece(start, end, word, List.of(), true, false));
+            if (end < piece.end()) {
+                String ending = piece.text().substring(piece.text().length() - piece.end() + end);
+                result.add(new Piece(end, piece.end(), ending, List.of(), false, false));
+            }
+        }
+        return result;
+    }
+
+    /** 앞에서 가장 가까운, 뜻이 있는 조각의 자리. 없으면 -1이다. */
+    private static int lastMeaningful(List<Piece> pieces, int at) {
+        int before = at - 1;
+        while (before >= 0
+                && (pieces.get(before).unknown()
+                        ? HAVING.contains(pieces.get(before).text())
+                        : pieces.get(before).words().isEmpty())) {
+            before--;
+        }
+        return before;
+    }
+
+    /** {@code at}의 "알레르기"나 "못 먹는"이 {@code food}를 두고 한 말인지. 모르는 음식은 뒤에 찾는 것이 따로 있을 때만 그렇게 본다. */
+    private static boolean isEaten(List<Piece> pieces, int at, int food) {
+        if (food < 0 || pieces.get(food).negation()) {
+            return false;
+        }
+        Piece piece = pieces.get(food);
+        return !Allergen.of(piece.text()).isEmpty()
+                || (cannotEat(pieces.get(at).text())
+                        && piece.kinds().stream().anyMatch(SentenceParser::isFood)
+                        && pieces.subList(at, pieces.size()).stream()
+                                .anyMatch(later -> later.has(Meaning.KIND)));
+    }
+
+    /** 먹으면 안 된다고 한 재료. 그 말의 자리마다 모은다. */
+    private static Map<Integer, List<Allergen>> allergens(
+            List<Piece> pieces, Set<Integer> commas, int head) {
+        Map<Integer, List<Allergen>> found = new LinkedHashMap<>();
+        // 유아 분야에서 재료를 적는 것은 분유뿐이다.
+        if (head >= 0
+                && !pieces.get(head).text().endsWith("분유")
+                && pieces.get(head).kinds().stream()
+                        .noneMatch(kind -> WITH_INGREDIENTS.contains(kind.domain()))) {
+            return found;
+        }
+        for (int i = 0; i < pieces.size(); i++) {
+            Piece piece = pieces.get(i);
+            // "무첨가"는 태그이기도 하다.
+            boolean lacks = piece.negation() || LACKS.contains(piece.text());
+            if (lacks && !EITHER.contains(piece.text())) {
+                refuseToEat(pieces, commas, head, i, found);
+            }
+            // "알레르기가 있어요. 견과류. 과자"
+            if (piece.unknown() && Allergen.isAllergy(piece.text())) {
+                int next = i + 1;
+                while (next < pieces.size()
+                        && !pieces.get(next).unknown()
+                        && !pieces.get(next).negation()
+                        && pieces.get(next).words().isEmpty()) {
+                    next++;
+                }
+                if (next > i + 1
+                        && next < pieces.size()
+                        && next != head
+                        && pieces.get(i + 1).text().startsWith("있")) {
+                    List<Allergen> said = Allergen.of(pieces.get(next).text());
+                    if (!said.isEmpty()) {
+                        found.put(next, said);
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
+    /** {@code at}에 있는 아니라는 말이 재료를 두고 한 말이면 앞의 재료를 모은다. 이어서 적은 재료("우유 계란 없는 빵")도 함께 모은다. */
+    private static void refuseToEat(
+            List<Piece> pieces,
+            Set<Integer> commas,
+            int head,
+            int at,
+            Map<Integer, List<Allergen>> found) {
+        String not = pieces.get(at).text();
+        boolean without = isWithout(not);
+        boolean first = true;
+        for (int i = at - 1; i >= 0 && i != head && !pieces.get(i).negation(); i--) {
+            Piece piece = pieces.get(i);
+            if (piece.unknown() && HAVING.contains(piece.text())) {
+                without |= INSIDE.contains(piece.text());
+                continue;
+            }
+            if (!piece.unknown() && piece.words().isEmpty()) {
+                if (!first && CLAUSE_ENDS.contains(piece.text())) {
+                    return;
+                }
+                continue;
+            }
+            List<Allergen> said = Allergen.of(piece.text());
+            if (said.isEmpty()
+                    && first
+                    && cannotEat(not)
+                    && piece.kinds().stream().anyMatch(SentenceParser::isFood)) {
+                said = List.of(Allergen.named(piece.text()));
+            }
+            // "땅콩 빼고 견과류"는 견과류에서 땅콩만 빼 달라는 말이다.
+            boolean leavesOut =
+                    head >= 0
+                            && LEAVES_OUT.matcher(not).matches()
+                            && !pieces.get(head).covers(piece);
+            if (said.isEmpty() || !(without || leavesOut)) {
+                return;
+            }
+            found.put(i, said);
+            first = false;
         }
     }
 

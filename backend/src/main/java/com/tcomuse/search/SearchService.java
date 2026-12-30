@@ -64,7 +64,7 @@ class SearchService {
     SearchResponse search(Said said, Chosen chosen, Place after) {
         Understood wanted = read(said);
         if (!after.equals(Place.START)) {
-            return answer(null, more(wanted, chosen, after), null, false);
+            return answer(null, wanted, more(wanted, chosen, after), null, false);
         }
         Found found = byTags(wanted, chosen, after);
         if (found == null) {
@@ -75,7 +75,7 @@ class SearchService {
         }
         // 이어서 보거나 순서와 가격만 바꾼 것은 새로 찾은 것이 아니라 기록하지 않는다.
         UUID id = chosen.equals(Chosen.NOTHING) ? UUID.randomUUID() : null;
-        SearchResponse answer = answer(id, found, live(found, chosen), true);
+        SearchResponse answer = answer(id, wanted, found, live(found, chosen), true);
         if (id != null) {
             logs.add(said, wanted, answer);
         }
@@ -214,7 +214,8 @@ class SearchService {
                         .distinct()
                         .collect(Collectors.partitioningBy(SentenceParser::isFiller));
         List<String> asked = words.get(false);
-        if (asked.stream().anyMatch(SentenceParser::isNegation)) {
+        if (asked.stream().anyMatch(SentenceParser::isNegation)
+                || !read.not().allergens().isEmpty()) {
             return read;
         }
         List<String> used =
@@ -367,9 +368,11 @@ class SearchService {
         return word.isEmpty() || word.contains(" ");
     }
 
-    private static SearchResponse answer(UUID id, Found found, Live live, boolean first) {
+    private static SearchResponse answer(
+            UUID id, Understood wanted, Found found, Live live, boolean first) {
+        String caution = first ? Reason.caution(wanted, found != null) : null;
         if (found == null) {
-            return new SearchResponse(id, Match.NONE, null, null, null, List.of(), null);
+            return new SearchResponse(id, Match.NONE, null, null, caution, null, List.of(), null);
         }
         List<Product> products =
                 found.page().products().stream().map(hit -> product(hit, found)).toList();
@@ -380,6 +383,7 @@ class SearchService {
                 allSimilar ? Match.SIMILAR : Match.EXACT,
                 first ? Reason.ignored(found.wanted()) : null,
                 first ? Reason.missing(found.wanted(), found.page().products().getFirst()) : null,
+                caution,
                 live,
                 products,
                 next == null ? null : next.toString());

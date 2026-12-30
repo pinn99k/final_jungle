@@ -9,6 +9,7 @@ import java.util.UUID;
  * @param id 이 검색의 번호. 이어서 본 것이면 {@code null}이다
  * @param ignored 알아듣지 못해 빼고 찾은 말을 알리는 글. 없으면 {@code null}이다
  * @param missing 찾는 것이 하나도 없어 같은 종류의 다른 것을 준다고 알리는 글. 있으면 {@code null}이다
+ * @param caution 먹으면 안 되는 재료를 말했을 때, 무엇을 뺐고 무엇을 직접 확인해야 하는지 알리는 글. 없으면 {@code null}이다. 찾은 것이 없어도 온다
  * @param live 크게 틀 방송. 없으면 {@code null}이다
  * @param next 이어서 볼 때 {@code after}로 보낼 자리. 더 없으면 {@code null}이다
  */
@@ -17,6 +18,7 @@ record SearchResponse(
         Match match,
         String ignored,
         String missing,
+        String caution,
         Live live,
         List<Product> products,
         String next) {
