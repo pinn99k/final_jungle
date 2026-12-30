@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { test } from "node:test";
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { test, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
 // @ts-expect-error 엔진은 JS로 쓴 시제품이라 타입이 없다
 import { Show } from "./core.js";
 import { fill, settle } from "./events.js";
@@ -1433,4 +1439,194 @@ test("첫 이야기의 소리가 다 만들어질 때까지 방송을 켜지 않
   live.still = 0;
   live.tick();
   assert.deepEqual([live.running, spoken], [true, first.slice(0, 2)]);
+});
+
+/** 가짜 Ollama. 진짜 키, 진짜 장부, 인터넷을 쓰지 않는다. */
+async function fake(t: TestContext, answer: "말" | "멈춤" | 401) {
+  const seen = { all: 0, now: 0, peak: 0, cut: 0, models: new Set<string>() };
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", () => {
+      const { model, messages } = JSON.parse(body);
+      const n = ++seen.all;
+      seen.peak = Math.max(seen.peak, ++seen.now);
+      seen.models.add(model);
+      res.on("close", () => {
+        seen.now--;
+        if (!res.writableEnded) seen.cut++;
+      });
+      if (answer === "멈춤") return;
+      if (answer === 401) return void res.writeHead(401).end("unauthorized");
+      const mark = String.fromCharCode(0xac00 + n * 7, 0xac00 + n * 13);
+      const ids = [...messages[1].content.matchAll(/^(c\d+) /gm)].map(
+        (m) => m[1],
+      );
+      setTimeout(
+        () =>
+          res.end(
+            JSON.stringify({
+              message: {
+                content: JSON.stringify({
+                  say: [`${mark} 첫 문장이에요.`, `${mark} 둘째 말을 해요.`],
+                  chats: ids.map((id) => ({ id, topic: null })),
+                }),
+              },
+              prompt_eval_count: 1000,
+              prompt_eval_cached_count: 400,
+              eval_count: 100,
+            }),
+          ),
+        30,
+      );
+    });
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const records = mkdtempSync(join(tmpdir(), "aihost-"));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+    rmSync(records, { recursive: true, force: true });
+  });
+  const env = {
+    AI_HOST_RECORDS: records,
+    AI_HOST_FAKE: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    AI_HOST_PAY: "1",
+    OLLAMA_API_KEY: "test-secret",
+  };
+  const ledger = () =>
+    readFileSync(join(records, "ledger.jsonl"), "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((x) => JSON.parse(x));
+  return { seen, env, ledger };
+}
+/** 연습 방송을 다른 프로그램이 켜듯이 켠다. typed가 없으면 자판이 없는 것이다. */
+function broadcast(env: object, args: string[], typed?: string) {
+  const file = fileURLToPath(new URL("./rehearsal/live.mjs", import.meta.url));
+  const p = spawn(process.execPath, [file, ...args], {
+    env: { ...process.env, ...env },
+    stdio: [typed === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+  });
+  p.stdin?.end(typed);
+  let text = "";
+  p.stdout?.on("data", (d) => (text += d));
+  p.stderr?.on("data", (d) => (text += d));
+  return new Promise<{ code: number | null; text: string; out: string }>((ok) =>
+    p.on("close", (code) => {
+      const name = text.match(/올릴 기록: (.+\.out)/)?.[1];
+      let out = "";
+      if (name) {
+        out = readFileSync(resolve(name), "utf8");
+        rmSync(resolve(name));
+      }
+      ok({ code, text, out });
+    }),
+  );
+}
+
+test("시작 수가 같으면 두 방송은 같은 조건으로 시작한다", () => {
+  const start = (seed?: number) =>
+    new Live(input("padding"), { minutes: 10, seed }, async () => "", {}).show
+      .s;
+  assert.deepEqual(start(7), start(7));
+  assert.notDeepEqual(start(7), start(8));
+});
+
+test("Ollama에 묻다가 물리면 연결이 끊기고, 셋까지만 함께 부르고, 값을 모르는 부름을 장부에 남긴다", async (t) => {
+  const { seen, env, ledger } = await fake(t, "멈춤");
+  Object.assign(process.env, env);
+  const { ask, maybe, paid } = await import(
+    `./rehearsal/ask.mjs?${env.AI_HOST_FAKE}`
+  );
+  const q = {
+    via: "ollama",
+    model: "kimi-k3.1-pro",
+    fixed: "지시문",
+    tag: "시험",
+    tries: 1,
+  };
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 200 && !ok(); i++)
+      await new Promise((go) => setTimeout(go, 10));
+    assert.ok(ok());
+  };
+  const stops = [1, 2, 3, 4, 5].map(() => new AbortController());
+  const all = stops.map((s, i) =>
+    ask({ ...q, prompt: `물음 ${i}`, signal: s.signal }).catch(
+      (e: Error) => e.message,
+    ),
+  );
+  await until(() => seen.now === 3);
+  stops[4].abort(); // 자리를 기다리다 물린 것은 부르지 않는다
+  stops[0].abort(); // 자리가 나면 넷째가 들어간다
+  await until(() => seen.all === 4 && seen.cut === 1);
+  for (const s of stops) s.abort();
+  assert.deepEqual(
+    await Promise.all(all),
+    stops.map(() => "물린 물음"),
+  );
+  await until(() => seen.now === 0);
+  assert.deepEqual([seen.all, seen.peak, seen.cut], [4, 3, 4]);
+  assert.equal(ledger().filter((x) => x.maybe > 0).length, 4);
+  assert.equal(paid(), 0);
+  assert.ok(maybe() > 0.04 && maybe() < 0.06);
+
+  // 오래 답이 없으면 끊는다.
+  await assert.rejects(
+    ask({ ...q, prompt: "늦은 물음", limit: 50 }),
+    /0\.05초 안에 답이 없다/,
+  );
+  await until(() => seen.now === 0);
+
+  // 이번 부름에 나갈 수 있는 돈까지 더해 상한을 넘으면 부르지 않는다.
+  const before = seen.all;
+  process.env.AI_HOST_PAY = String(maybe() + 0.005);
+  await assert.rejects(ask({ ...q, prompt: "마지막" }), {
+    code: "not_granted",
+  });
+  assert.equal(seen.all, before);
+});
+
+test("연습 방송은 모델을 안 적거나 상한이 없으면 AI를 부르지 않고 끝난다", async (t) => {
+  const { seen, env } = await fake(t, "말");
+  const [none, free] = await Promise.all([
+    broadcast(env, ["padding", "1"]),
+    broadcast({ ...env, AI_HOST_PAY: "" }, ["padding", "1", "gemma4:31b"]),
+  ]);
+  assert.equal(none.code, 2);
+  assert.match(none.text, /모델을 적어 주세요/);
+  assert.equal(free.code, 2);
+  assert.match(free.text, /상한에 걸려/);
+  assert.equal(seen.all, 0);
+});
+
+test("연습 방송은 자판이 없어도 끝까지 돌고, 적어 준 모델만 부르고, 기록에 키가 없다", async (t) => {
+  const { seen, env, ledger } = await fake(t, "말");
+  const [alone, typed] = await Promise.all([
+    broadcast(env, ["padding", "0.2", "손님", "kimi-k3.1-pro"]),
+    broadcast(
+      env,
+      ["padding", "0.2", "kimi-k3.1-pro"],
+      "/재고 구스 M 0\n모카: 배송은요?\n",
+    ),
+  ]);
+  for (const x of [alone, typed]) {
+    assert.equal(x.code, 0, x.text);
+    assert.match(x.out, /방송이 끝까지 갔어요/);
+    assert.match(x.out, /Claude를 부른 것 0번/);
+    assert.match(x.out, /솔이 kimi-k3\.1-pro: \d+번, 평균/);
+    assert.doesNotMatch(x.out + x.text, /test-secret/);
+  }
+  assert.match(typed.out, /남은 수 .*M 0개/);
+  assert.match(typed.out, /모카: 배송은요/);
+  assert.deepEqual([...seen.models].sort(), ["gemma4:31b", "kimi-k3.1-pro"]);
+  assert.ok(ledger().every((x) => x.via === "ollama"));
+});
+
+test("AI를 못 부르면 거기까지 남기고 1로 끝난다", async (t) => {
+  const { env } = await fake(t, 401);
+  const x = await broadcast(env, ["padding", "1", "gemma4:31b"]);
+  assert.equal(x.code, 1);
+  assert.match(x.out, /끝까지 못 했어요.*401/);
 });

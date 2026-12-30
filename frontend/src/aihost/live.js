@@ -12,7 +12,7 @@ const mean = (old, x) => (old ? old * 0.6 + x * 0.4 : x);
 
 export class Live {
   /**
-   * @param input 상품, 이야기, 사담, 단골  @param opt {minutes, crowd: 지어낸 손님들의 채팅}
+   * @param input 상품, 이야기, 사담, 단골  @param opt {minutes, crowd: 지어낸 손님들의 채팅, seed: 같은 순서로 다시 낼 때 쓰는 수}
    * @param ai (role, prompt, signal) => Promise<글>. signal이 울리면 그 답은 버린다  @param on {line, idle, air(방송이 켜짐), rest({pose, sec}), change, end, error}
    * @param voice null이거나 {play(글, 소리가 나기 시작하면(길이 초), 끝나면, 못 내면), ready(곧 할 말들), made(글들) => 다 만들었는지, stop()}. 소리를 켰을 때만 있다.
    */
@@ -20,7 +20,7 @@ export class Live {
     this.show = new Show(input, {
       minutes: opt.minutes,
       live: true,
-      seed: 1 + Math.floor(Math.random() * 1e6),
+      seed: opt.seed ?? 1 + Math.floor(Math.random() * 1e6),
     });
     this.fixed = this.show.fixed();
     this.ai = ai;

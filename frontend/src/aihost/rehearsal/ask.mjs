@@ -1,6 +1,6 @@
 // AI에게 묻는 길을 하나로 모은다. 같은 물음의 답은 녹화해 두고 다시 쓴다.
 //   claude: 이 컴퓨터에 로그인된 Claude Code를 부른다
-//   ollama: 쓴 돈이 AI_HOST_PAY에 적은 달러에 닿으면 부르지 않고 멈춘다
+//   ollama: 이번 부름까지 더해 AI_HOST_PAY에 적은 달러를 넘을 수 있으면 부르지 않고 멈춘다
 import { execSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -15,10 +15,20 @@ const SAVED = path.join(HOME, "saved"),
 fs.mkdirSync(SAVED, { recursive: true });
 
 // 백만 토큰에 $: 넣기, 저장된 넣기, 받기 (2026-12-30 ollama.com/pricing)
-const PRICE = {
+export const PRICE = {
   "gemma4:31b": [0.14, 0.05, 0.4],
   "kimi-k3.1-pro": [2, 0.2, 10],
 };
+const LONGEST = 1200, // 답 하나의 길이 상한(토큰)
+  ATONCE = 3; // 한꺼번에 부를 수 있는 수 (2026-12-30 ollama.com/pricing)
+/** 이 실행에서 부른 것을 장부에서 골라내는 표. */
+export const RUN = `${Date.now().toString(36)}-${process.pid}`;
+
+/** 시험할 때만 이 컴퓨터의 가짜 서버로 돌린다. 키가 다른 곳으로 새지 않게 다른 주소는 받지 않는다. */
+const FAKE = process.env.AI_HOST_FAKE;
+if (FAKE && !/^http:\/\/127\.0\.0\.1:\d+$/.test(FAKE))
+  throw new Error("AI_HOST_FAKE에는 http://127.0.0.1:번호만 쓸 수 있다");
+const SERVER = FAKE || "https://ollama.com";
 
 export const parse = (text) => {
   try {
@@ -35,8 +45,17 @@ export const ledger = () =>
         .filter(Boolean)
         .map(JSON.parse)
     : [];
-export const paid = () =>
-  ledger().reduce((n, x) => n + (x.via === "ollama" ? x.usd : 0), 0);
+const sum = (key) =>
+  ledger().reduce((n, x) => n + (x.via === "ollama" ? (x[key] ?? 0) : 0), 0);
+export const paid = () => sum("usd");
+/** 물리거나 끊겨서 값을 못 받은 부름에, 많아야 이만큼 나갔을 수 있다. */
+export const maybe = () => sum("maybe");
+export const cap = () => Number(process.env.AI_HOST_PAY ?? 0) || 0;
+const write = (x) =>
+  fs.appendFileSync(
+    LEDGER,
+    JSON.stringify({ at: new Date().toISOString(), run: RUN, ...x }) + "\n",
+  );
 
 // 윈도우의 Claude Code는 Git Bash가 있어야 켜진다. 못 찾는 자리에 깔렸으면 git에게 물어서 알려 준다.
 if (process.platform === "win32" && !process.env.CLAUDE_CODE_GIT_BASH_PATH) {
@@ -139,75 +158,163 @@ async function claude(model, fixed, prompt, more, signal) {
     out: u.output_tokens,
   };
 }
-async function ollama(model, fixed, prompt) {
-  const cap = Number(process.env.AI_HOST_PAY ?? 0);
-  if (paid() >= cap)
-    throw new Error(
-      `Ollama에 쓴 돈 $${paid().toFixed(3)}, 상한 $${cap}. 멈춘다`,
-    );
-  const at = performance.now();
-  const res = await fetch("https://ollama.com/api/chat", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${process.env.OLLAMA_API_KEY}` },
-    body: JSON.stringify({
-      model,
-      stream: false,
-      think: false,
-      options: { num_predict: 1200 },
-      messages: [
-        { role: "system", content: fixed },
-        { role: "user", content: prompt },
-      ],
-    }),
-    signal: AbortSignal.timeout(60000),
-  });
-  if (!res.ok) throw new Error(`ollama ${res.status}`);
-  const j = await res.json(),
-    [a, b, c] = PRICE[model];
-  const inn = j.prompt_eval_count ?? 0,
-    hit = j.prompt_eval_cached_count ?? 0,
-    out = j.eval_count ?? 0;
-  return {
-    text: j.message.content,
-    ms: Math.round(performance.now() - at),
-    inn,
-    hit,
-    out,
-    usd: ((inn - hit) * a + hit * b + out * c) / 1e6,
-  };
+/** code는 live.js가 읽는다. not_granted면 다시 부르지 않고 방송을 멈춘다. */
+export const fault = (message, code) =>
+  Object.assign(new Error(message), { code });
+
+let open = 0, // 지금 부르고 있는 수
+  held = 0; // 그 부름들에 많아야 나갈 돈
+const line = [];
+/** 자리가 날 때까지 기다린다. 기다리다 물리면 부르지 않는다. */
+async function seat(signal) {
+  while (open >= ATONCE && !signal?.aborted)
+    await new Promise((ok) => {
+      line.push(ok);
+      signal?.addEventListener("abort", ok, { once: true });
+    });
+  if (signal?.aborted) throw new Error("물린 물음");
+  open++;
+}
+/** 글자 하나가 토큰 몇 개인지. 처음에는 넉넉히 1로 보고, 답이 오면 잰 값으로 바꾼다. */
+const dense = new Map();
+function most(model, chars) {
+  const [a, , c] = PRICE[model];
+  return (chars * (dense.get(model) ?? 1) * a + LONGEST * c) / 1e6;
+}
+/** 서버에 닿지도 못해 돈이 나갔을 리 없는 실패. */
+const UNSENT =
+  /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|CONNECT_TIMEOUT|CERT/;
+
+async function ollama({ model, fixed, prompt, signal, tag }, limit) {
+  if (!PRICE[model]) throw fault(`값을 모르는 모델: ${model}`, "not_granted");
+  if (!process.env.OLLAMA_API_KEY)
+    throw fault("OLLAMA_API_KEY가 없다", "not_granted");
+  await seat(signal);
+  const chars = fixed.length + prompt.length,
+    top = most(model, chars),
+    used = paid() + maybe() + held,
+    quit = new AbortController(),
+    stop = () => quit.abort();
+  held += top;
+  let late = false,
+    sent = false;
+  const timer = setTimeout(() => ((late = true), stop()), limit);
+  signal?.addEventListener("abort", stop);
+  try {
+    if (used + top > cap())
+      throw fault(
+        `상한 $${cap()}에 닿았다 (장부에 적힌 돈 $${paid().toFixed(3)}, 나갔을 수 있는 돈까지 $${used.toFixed(3)}, 이번 부름은 많아야 $${top.toFixed(3)})`,
+        "not_granted",
+      );
+    const at = performance.now();
+    sent = true;
+    const res = await fetch(`${SERVER}/api/chat`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${process.env.OLLAMA_API_KEY}` },
+      body: JSON.stringify({
+        model,
+        stream: false,
+        think: false,
+        options: { num_predict: LONGEST },
+        messages: [
+          { role: "system", content: fixed },
+          { role: "user", content: prompt },
+        ],
+      }),
+      signal: quit.signal,
+    });
+    if (!res.ok) {
+      sent = res.status >= 500; // 4xx는 답을 만들기 전에 돌려보낸 것이라 돈이 안 나간다
+      const why = (await res.text().catch(() => "")).slice(0, 200);
+      throw fault(
+        `ollama ${res.status} ${why}`.trim(),
+        res.status === 429
+          ? "rate_limited"
+          : sent || res.status === 408
+            ? "unknown"
+            : "not_granted",
+      );
+    }
+    const j = await res.json(),
+      [a, b, c] = PRICE[model];
+    const inn = j.prompt_eval_count ?? 0,
+      hit = j.prompt_eval_cached_count ?? 0,
+      out = j.eval_count ?? 0;
+    if (inn)
+      dense.set(model, Math.max(dense.get(model) ?? 0, (inn * 1.1) / chars));
+    return {
+      text: j.message?.content ?? "",
+      ms: Math.round(performance.now() - at),
+      inn,
+      hit,
+      out,
+      usd: ((inn - hit) * a + hit * b + out * c) / 1e6,
+      ...(j.done_reason === "length" && { short: true }), // 길이 상한에 걸려 잘린 답
+      ...(j.message?.thinking && { thought: true }), // 끄라고 했는데도 생각을 적었다
+    };
+  } catch (e) {
+    const cause = e.cause?.code ?? e.cause?.name ?? "",
+      why = signal?.aborted
+        ? "물린 물음"
+        : late
+          ? `${limit / 1000}초 안에 답이 없다`
+          : `${e.message} ${cause}`.trim();
+    // 값을 모른 채 끝난 부름도 장부에 남긴다. 상한은 이 돈까지 나간 것으로 보고 센다.
+    if (sent && !UNSENT.test(cause))
+      write({ via: "ollama", model, tag, usd: 0, maybe: top, why });
+    // fetch가 끊길 때의 code는 숫자라, 위에서 붙인 글자 code만 그대로 넘긴다.
+    throw fault(why, typeof e.code === "string" ? e.code : "unknown");
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
+    held -= top;
+    open--;
+    for (const go of line.splice(0)) go();
+  }
 }
 const key = (...x) =>
   createHash("sha256").update(x.join("\u0000")).digest("hex");
 
-/** via는 claude, ollama, saved(녹화만 쓰고 없으면 멈춘다). signal이 울리면 부르던 것을 끈다. */
-export async function ask({ via, model, fixed, prompt, tag, signal }) {
-  const f = path.join(SAVED, key(model, fixed, prompt) + ".json");
-  if (fs.existsSync(f))
+const nap = (ms, signal) =>
+  new Promise((ok) => {
+    const t = setTimeout(ok, ms);
+    signal?.addEventListener("abort", () => (clearTimeout(t), ok()), {
+      once: true,
+    });
+  });
+
+/**
+ * via는 claude, ollama, saved(녹화만 쓰고 없으면 멈춘다). signal이 울리면 부르던 것을 끈다.
+ * fresh면 녹화가 있어도 새로 묻는다. 걸린 시간을 재는 방송에 쓴다.
+ * tries는 많아야 몇 번 부를지, limit은 Ollama의 답 하나를 기다리는 시간(ms).
+ */
+export async function ask({ tries = 3, limit = 60000, fresh, ...q }) {
+  const { via, model, fixed, prompt, tag, signal } = q,
+    f = path.join(SAVED, key(model, fixed, prompt) + ".json");
+  if (!fresh && fs.existsSync(f))
     return { ...JSON.parse(fs.readFileSync(f, "utf8")), saved: true };
   if (via === "saved") throw new Error("녹화해 둔 답이 없는 물음이다");
+  if (!["claude", "ollama"].includes(via)) throw new Error(`모르는 길: ${via}`);
   let r;
-  for (let i = 0; ; i++)
+  for (let i = 1; ; i++)
     try {
       r = await (via === "claude"
         ? claude(model, fixed, prompt, true, signal)
-        : ollama(model, fixed, prompt));
+        : ollama(q, limit));
       break;
     } catch (e) {
-      if (i >= 2 || signal?.aborted || /상한|limit/i.test(e.message)) throw e;
-      await new Promise((ok) => setTimeout(ok, 3000 * (i + 1)));
+      if (
+        i >= tries ||
+        signal?.aborted ||
+        e.code === "not_granted" ||
+        (via === "claude" && /limit/i.test(e.message))
+      )
+        throw e;
+      await nap(3000 * i, signal);
+      if (signal?.aborted) throw new Error("물린 물음");
     }
   fs.writeFileSync(f, JSON.stringify({ ...r, model, tag }));
-  fs.appendFileSync(
-    LEDGER,
-    JSON.stringify({
-      at: new Date().toISOString(),
-      via,
-      model,
-      tag,
-      ...r,
-      text: undefined,
-    }) + "\n",
-  );
+  write({ via, model, tag, ...r, text: undefined });
   return r;
 }
 export const close = () => {
