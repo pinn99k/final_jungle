@@ -40,6 +40,20 @@ FORBIDDEN = re.compile(
 )
 
 
+# 대본은 방송 하루 전에 써서, 적어 둔 재고는 그사이 거짓말이 된다. 백엔드의 AiScript.java와 같다.
+COUNTED = (
+    r"(?:\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|몇) ?"
+    r"(?:개|벌|장|켤레|점|세트|병|대|권|봉|팩|상자)"
+)
+COUNT = f"(?:{COUNTED}|하나|둘|셋|넷)"
+COUNT_LEFT = re.compile(
+    COUNT + r"(?:밖에|만|뿐|쯤|정도|이|가)? *(?:딱|겨우|안|못)? *남(?:았|아|은)"
+    r"|(?:남은 ?(?:게|건|거|것|수량)|재고)[은는이가]? *(?:이제|지금|딱|겨우|단)? *"
+    + COUNT
+    + f"|마지막 (?:남은 )?(?:하나(?:예요|뿐|입니다)|{COUNTED})"
+)
+
+
 def load() -> "SonnetWriter":
     """AWS 권한은 서버의 역할에서 읽는다. 다시 시키는 일은 백엔드가 맡아 한 번만 부른다."""
     region = os.environ.get("AWS_REGION") or "ap-northeast-2"
@@ -112,7 +126,7 @@ class SonnetWriter:
 
 
 def without_wrong_examples(script: Script, material: Material) -> Script:
-    """근거에 없는 숫자나 하면 안 되는 말이 든 예시를 뺀다. 예시가 남지 않은 이야기도 뺀다."""
+    """근거에 없는 숫자, 남은 수량, 하면 안 되는 말이 든 예시와, 예시가 남지 않은 이야기를 뺀다."""
     values = values_of(material)
     stories: list[Story] = []
     removed = 0
@@ -121,7 +135,7 @@ def without_wrong_examples(script: Script, material: Material) -> Script:
         right = [
             each
             for each in story.examples
-            if known.issuperset(numbers(each)) and not FORBIDDEN.search(each)
+            if known.issuperset(numbers(each)) and not is_wrong(each)
         ]
         removed += len(story.examples) - len(right)
         if right:
@@ -131,9 +145,7 @@ def without_wrong_examples(script: Script, material: Material) -> Script:
     events = []
     for lines in script.events:
         # 숫자는 방송 중에 엔진이 세어 빈칸에 넣는다. 적어 온 숫자는 지어낸 것이다.
-        right = [
-            each for each in lines.examples if not numbers(each) and not FORBIDDEN.search(each)
-        ]
+        right = [each for each in lines.examples if not numbers(each) and not is_wrong(each)]
         removed += len(lines.examples) - len(right)
         events.append(lines.model_copy(update={"examples": right}))
     if removed:
@@ -141,6 +153,10 @@ def without_wrong_examples(script: Script, material: Material) -> Script:
     if not stories:
         raise WriterFailure("남은 이야기가 없음")
     return script.model_copy(update={"stories": stories, "events": events})
+
+
+def is_wrong(text: str) -> bool:
+    return bool(FORBIDDEN.search(text) or COUNT_LEFT.search(text))
 
 
 def numbers(text: str) -> list[str]:

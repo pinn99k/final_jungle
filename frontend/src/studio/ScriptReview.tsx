@@ -66,8 +66,8 @@ export function ScriptReview({
               </summary>
               {group.forEvents && (
                 <p className="mb-2 text-body-14 break-keep text-gray-500">
-                  방송하다가 이런 일이 생기면 하던 말을 멈추고 알려요. {"{ }"}{" "}
-                  자리에는 그때 상품 이름과 숫자가 들어가요.
+                  방송하다가 이런 일이 생기면 이 말로 알려요. {"{ }"} 자리에는
+                  그때 상품 이름과 숫자가 들어가요.
                 </p>
               )}
               <ul className="mb-4 divide-y divide-gray-200 rounded-xl bg-gray-50 px-4">

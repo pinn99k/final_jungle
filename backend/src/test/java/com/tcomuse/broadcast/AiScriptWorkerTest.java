@@ -118,6 +118,7 @@ class AiScriptWorkerTest {
         assertThat(sent.at("/products/0/name").asText()).isEqualTo("덕다운 롱패딩");
         assertThat(sent.at("/products/0/kind").asText()).isEqualTo("패딩");
         assertThat(sent.at("/products/0/features").findValuesAsText("label")).contains("두께");
+        assertThat(sent.toString()).as("재고는 보내지 않는다").doesNotContain("stock");
         assertThat(sent.at("/products/0/blanks").findValuesAsText("label"))
                 .contains("방수")
                 .doesNotContain("두께");
@@ -229,6 +230,12 @@ class AiScriptWorkerTest {
         assertThat(events(basic))
                 .containsOnlyKeys("SOLD_OUT", "LOW_STOCK", "ORDER_RUSH", "VIEWERS_UP");
         assertThat(events(basic).values()).allMatch(lines -> lines.size() == 5);
+        assertThat(AiEvent.values())
+                .as("정해 둔 말도 기업이 고칠 때와 같은 규칙을 지킨다")
+                .allMatch(event -> {
+                    AiScript.Story story = event.story("s1", event.basic());
+                    return story.problemWith(event.basic()).isEmpty();
+                });
 
         retry();
         answer =

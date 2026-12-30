@@ -19,12 +19,6 @@ Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 
 
-class Option(BaseModel):
-    color: str | None
-    size: str | None
-    stock: int
-
-
 class Fact(BaseModel):
     label: str
     value: str
@@ -43,7 +37,6 @@ class Product(BaseModel):
     kind: str | None
     price: int
     description: str | None
-    options: list[Option]
     features: list[Fact]
     notices: list[Fact]
     blanks: list[Blank]

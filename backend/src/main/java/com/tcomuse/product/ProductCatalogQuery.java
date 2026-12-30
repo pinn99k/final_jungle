@@ -140,8 +140,7 @@ public class ProductCatalogQuery {
     public ProductSheet findSheet(long id) {
         ProductRow row = findRow(id).orElseThrow();
         Map<String, JsonNode> answers = row.details().answers();
-        List<ProductOption> options = findOptions(id);
-        ProductFacts facts = forms.read(row.kindId(), answers, options);
+        ProductFacts facts = forms.read(row.kindId(), answers, findOptions(id));
         List<ProductSheet.Blank> blanks =
                 forms.of(row.kindId())
                         .questions()
@@ -155,7 +154,6 @@ public class ProductCatalogQuery {
                 forms.nameOf(row.kindId()).orElse(null),
                 row.price(),
                 row.description(),
-                options,
                 facts.features(),
                 facts.notices(),
                 blanks);

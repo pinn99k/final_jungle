@@ -21,7 +21,7 @@ export type Question = {
 /** 비워 둔 답은 null이다. AI는 그것을 말하지 않고, 전에 적은 답이면 지운다. */
 export type Answer = { id: string; answer: string | null };
 
-/** 방송 중에 생기면 하던 말을 멈추고 먼저 말하는 일. */
+/** 방송 중에 생기면 알리는 일. */
 export type AiEvent = "SOLD_OUT" | "LOW_STOCK" | "ORDER_RUSH" | "VIEWERS_UP";
 
 /**

@@ -28,6 +28,25 @@ record AiScript(Analysis analysis, List<Story> stories, boolean basic) {
     private static final Pattern MONEY =
             Pattern.compile("\\d[\\d,만천백십 ]*원(?!피스)(?<! 원(?=[두목형단통료래]|하(?!고)))");
 
+    private static final String COUNTED =
+            "(?:\\d+|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|몇) ?(?:개|벌|장|켤레|점|세트|병|대|권|봉|팩|상자)";
+
+    private static final String COUNT = "(?:" + COUNTED + "|하나|둘|셋|넷)";
+
+    /**
+     * "하나 남았어요", "남은 게 두 벌", "마지막 한 개". "두 개 먹고 남은 것"과 "10분 남았어요"는 재고가 아니다. ai-engine의 sonnet.py가
+     * 같은 말을 먼저 뺀다. 여기서만 막으면 말 하나 때문에 대본을 통째로 다시 쓰게 된다.
+     */
+    private static final Pattern COUNT_LEFT =
+            Pattern.compile(
+                    COUNT
+                            + "(?:밖에|만|뿐|쯤|정도|이|가)? *(?:딱|겨우|안|못)? *남(?:았|아|은)"
+                            + "|(?:남은 ?(?:게|건|거|것|수량)|재고)[은는이가]? *(?:이제|지금|딱|겨우|단)? *"
+                            + COUNT
+                            + "|마지막 (?:남은 )?(?:하나(?:예요|뿐|입니다)|"
+                            + COUNTED
+                            + ")");
+
     AiScript withStories(List<Story> changed) {
         return new AiScript(analysis, changed, basic);
     }
@@ -44,6 +63,9 @@ record AiScript(Analysis analysis, List<Story> stories, boolean basic) {
         }
         if (productId == null && all.contains(PRICE)) {
             return Optional.of("상품이 없는 이야기에는 {가격}을 쓸 수 없습니다.");
+        }
+        if (COUNT_LEFT.matcher(all).find()) {
+            return Optional.of("남은 수량은 적을 수 없습니다. 방송 전에 팔리면 틀린 말이 됩니다. 얼마 안 남으면 방송할 때 세어서 알립니다.");
         }
         return Optional.empty();
     }
@@ -72,7 +94,7 @@ record AiScript(Analysis analysis, List<Story> stories, boolean basic) {
      * @param examples 말투 예시. 가격은 바뀔 수 있어 숫자 대신 {@code {가격}}이라고 적는다
      * @param edited 기업이 예시를 고쳤다
      * @param removed 기업이 뺐다
-     * @param event 방송 중에 이 일이 생기면 먼저 하는 말이다. 보통 이야기는 {@code null}이다
+     * @param event 방송 중에 이 일이 생기면 알리는 말이다. 보통 이야기는 {@code null}이다
      */
     record Story(
             String id,

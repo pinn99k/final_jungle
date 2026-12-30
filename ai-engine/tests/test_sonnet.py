@@ -155,6 +155,28 @@ class SonnetTest(unittest.TestCase):
             [["{가격}이에요."], ["하나만 여쭤볼게요. 언제 입으세요?"]],
         )
 
+    def test_count_left(self) -> None:
+        """T-322-36 남은 수량은 숫자가 아닌 말로 적어도 뺀다. 다른 것을 세는 말은 남긴다."""
+        for wrong in (
+            "코트는 남은 게 하나라 먼저 말씀드려요.",
+            "블랙은 한 벌밖에 안 남았어요.",
+            "하나만 딱 남았어요.",
+            "몇 개 안 남았어요.",
+            "재고가 이제 두 개예요.",
+            "마지막 한 벌이에요.",
+            "두 벌 남은 코트예요.",
+        ):
+            self.assertTrue(sonnet.is_wrong(wrong), wrong)
+        for right in (
+            "주머니가 두 개라 손이 남아요.",
+            "두 개 먹고 남은 건 얼려 두세요.",
+            "남은 반찬 한 개씩 담기 좋아요.",
+            "방송이 얼마 안 남았어요.",
+            "마지막으로 하나만 여쭤볼게요.",
+            "{상품}이 {남은 수량}개 남았어요.",
+        ):
+            self.assertFalse(sonnet.is_wrong(right), right)
+
     def test_number_with_ground(self) -> None:
         """T-322-22 그 이야기가 근거로 적은 칸에 있는 숫자는 말한다."""
         product = MATERIAL.products[0].model_copy(update={"description": "무게는 1,180g이에요."})

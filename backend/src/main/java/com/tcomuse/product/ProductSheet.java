@@ -4,7 +4,7 @@ import com.tcomuse.product.ProductFacts.Fact;
 import java.util.List;
 
 /**
- * 상품을 말로 소개할 때 보는 정보. 방송 대본을 쓸 때 읽는다.
+ * 상품을 말로 소개할 때 보는 정보. 방송 대본을 쓸 때 읽는다. 재고는 넣지 않는다. 대본은 방송 하루 전에 써서 그사이 팔리면 틀린 말이 된다.
  *
  * @param kind 상품의 종류. 기업이 고르지 않았으면 {@code null}이다
  * @param description 기업이 적은 설명. 적지 않았으면 {@code null}이다
@@ -18,7 +18,6 @@ public record ProductSheet(
         String kind,
         int price,
         String description,
-        List<ProductOption> options,
         List<Fact> features,
         List<Fact> notices,
         List<Blank> blanks) {

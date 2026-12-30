@@ -225,6 +225,38 @@ class AiBroadcastTest {
     }
 
     @Test
+    @DisplayName("T-322-36 남은 수량은 어느 이야기에도 적을 수 없다. 방송 전에 팔리면 틀린 말이 된다")
+    void rejectsCountLeft() {
+        long id = written();
+        for (String wrong :
+                List.of(
+                        "코트는 남은 게 하나라 먼저 말씀드려요.",
+                        "블랙은 한 벌밖에 안 남았어요.",
+                        "하나만 딱 남았어요.",
+                        "몇 개 안 남았어요.",
+                        "재고가 이제 두 개예요.",
+                        "마지막 한 벌이에요.",
+                        "두 벌 남은 코트예요.")) {
+            for (String story : List.of("s2", "s4")) {
+                assertThat(change(id, story, Map.of("examples", List.of(wrong))).errorCode())
+                        .as(story + " " + wrong)
+                        .isEqualTo("VALIDATION_ERROR");
+            }
+        }
+        for (String right :
+                List.of(
+                        "주머니가 두 개라 손이 남아요.",
+                        "두 개 먹고 남은 건 얼려 두세요.",
+                        "남은 반찬 한 개씩 담기 좋아요.",
+                        "방송이 얼마 안 남았어요.",
+                        "마지막으로 하나만 여쭤볼게요.")) {
+            assertThat(change(id, "s2", Map.of("examples", List.of(right))).status())
+                    .as(right)
+                    .isEqualTo(200);
+        }
+    }
+
+    @Test
     @DisplayName("T-322-7 승인하기 전에는 켜지지 않고, 승인한 뒤에는 대본을 고칠 수 없다")
     void approves() {
         long id = entrusted();

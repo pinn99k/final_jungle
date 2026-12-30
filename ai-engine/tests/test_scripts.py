@@ -19,8 +19,10 @@ MATERIAL = Material.model_validate(
                 "kind": "패딩",
                 "price": 129000,
                 "description": None,
-                "options": [{"color": "블랙", "size": None, "stock": 3}],
-                "features": [{"label": "두께", "value": "보통"}],
+                "features": [
+                    {"label": "색상", "value": "블랙"},
+                    {"label": "두께", "value": "보통"},
+                ],
                 "notices": [],
                 "blanks": [{"label": "방수", "choices": ["안 돼요", "생활 방수"]}],
             }
