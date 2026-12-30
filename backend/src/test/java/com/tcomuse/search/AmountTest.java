@@ -13,7 +13,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class AmountTest {
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("T-277-3 무게와 부피를 작은 단위로 맞춰 알아듣는다")
+    @DisplayName("T-277-3 T-215-1 T-215-4 무게와 부피를 작은 단위로 맞춰 알아듣는다")
     @CsvSource(
             nullValues = "-",
             value = {
@@ -29,6 +29,9 @@ class AmountTest {
                 "1kg 아래 텐트, g, -, 1000 빼고, 텐트",
                 "1kg 넘는 거 말고 텐트, g, -, 1000, 텐트",
                 "1kg 이상 말고 텐트, g, -, 1000 빼고, 텐트",
+                "1kg 이상은 싫어 텐트, g, -, 1000 빼고, 텐트",
+                "1kg 이상이 아닌 텐트, g, -, 1000 빼고, 텐트",
+                "1kg 이하 아니면 안 되는 텐트, g, -, 1000, 텐트",
                 "2킬로그램 이상 아령, g, 2000, -, 아령",
                 "500ml 텀블러, ml, 500, 500, 텀블러",
                 "1.5l 이하 텀블러, ml, -, 1500, 텀블러",
@@ -59,7 +62,8 @@ class AmountTest {
                 "3단 우산",
                 "l 레깅스",
                 "128기가 usb",
-                "1000000000g"
+                "1000000000g",
+                "500g 싫어요 원두"
             })
     void leavesOthers(String sentence) {
         Found found = Amount.takeFrom(sentence);
