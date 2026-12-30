@@ -147,6 +147,7 @@ const calls = new Set(), // 지금 부르고 있는 것
 let live,
   seen = 0,
   over = false,
+  froze = 0, // 프로그램이 통째로 멈춰 있던 시간(초)
   why = null; // 마지막으로 못 부른 까닭
 
 async function call(role, prompt, signal) {
@@ -253,7 +254,7 @@ async function end(broke, code = 1) {
     ),
     last = broke
       ? `방송을 끝까지 못 했어요. ${Math.floor(live.t / 60)}분 ${Math.floor(live.t % 60)}초에 멈췄어요. 까닭: ${broke}`
-      : `방송이 끝까지 갔어요. ${Math.floor(live.t / 60)}분 ${Math.floor(live.t % 60)}초.`;
+      : `방송이 끝까지 갔어요. ${Math.floor(live.t / 60)}분 ${Math.floor(live.t % 60)}초.${froze ? ` 그사이 프로그램이 모두 ${froze}초 멈춰 있었어요.` : ""}`;
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "방송.txt"), text);
   fs.writeFileSync(path.join(dir, "리포트.md"), show.briefing());
@@ -402,3 +403,16 @@ console.log(
 );
 rl.prompt();
 live.play(null);
+// 컴퓨터가 잠들거나 화면 글이 막혀 프로그램이 서면 방송 시계도 함께 서서 기록에 안 보인다. 실제 시계로 따로 잰다.
+let beat = Date.now();
+setInterval(() => {
+  const now = Date.now(),
+    lost = Math.round((now - beat - 1000) / 1000);
+  if (lost >= 3) {
+    froze += lost;
+    log(
+      `    · 프로그램이 ${lost}초 멈췄다 이어짐 (${new Date(beat).toLocaleTimeString("ko-KR")}부터)`,
+    );
+  }
+  beat = now;
+}, 1000);
