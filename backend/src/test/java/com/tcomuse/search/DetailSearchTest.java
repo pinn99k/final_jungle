@@ -280,6 +280,7 @@ class DetailSearchTest {
         assertThat(told(none, mine, "reason"))
                 .containsExactly("찾는 것과 비슷한 코트예요.", "숏코트예요.", "숏코트예요.");
         assertThat(search("5천원 이하 롱코트").path("missing").asText()).startsWith("딱 맞는 롱코트는 지금 없어요.");
+        assertThat(search("5만원대 말고 롱코트").path("missing").asText()).startsWith("딱 맞는 롱코트는 지금 없어요.");
 
         Product longer = answered(product("코트"), "{\"length\": \"길어요\"}");
         for (String sentence : List.of("롱코트", "긴 코트", "롱 코트")) {

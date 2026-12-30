@@ -34,11 +34,66 @@ final class SentenceParser {
     private static final Set<String> PARTICLES = words("은 는 이 가 을 를 의 도 로 으로 에 과 와 랑 이랑 만 요 용 색 고");
     // "빨간색도 검정도 말고"에서 앞의 말까지 함께 뺀다.
     private static final Set<String> JOINERS = words("도 과 와 랑 이랑 하고 이나 나");
-    private static final Set<String> NEGATIONS =
-            words("말고 빼고 빼 제외 제외하고 제외한 아닌 아니고 아니라 없는 없이 않은 않고 않게 싫어 싫고 싫은" + " 말고는 빼고는 안되는 안돼는");
+
+    /** 앞의 말을 빼 달라는 말. '_'에서만 띄어 쓸 수 있다. 가격과 무게 뒤에서도 같은 말을 본다({@link Price#NOT}). */
+    static final Set<String> NEGATIONS =
+            words(
+                    "말고 말고는 말고는_다 말고_다른 말고_다 말구 빼 빼고 빼고는 빼고_다른 빼고_다 빼줘 빼주세요 제외 제외하고 제외한 제외해줘"
+                            + " 아닌 아닌데 아니고 아니라 아니었으면 만_아니면 아니면_좋겠어 아니면_돼 아니면_돼요 아니면_됩니다 아니면_괜찮아 아니면_괜찮아요 아니면_다"
+                            + " 없는 없이 없으면_좋겠어 없으면_좋겠어요 없으면_좋겠다 없으면_좋겠네요 없으면_좋겠는데 없으면_좋겠습니다 없었으면 없음 않은 않고 않게"
+                            + " 안_되는 안_돼는 안_되는데 안_되고 안_되 안_되요 안_돼 안_돼요 안_됨 안_된다 안_됩니다"
+                            + " 싫어 싫어해 싫어해서 싫어하는 싫고 싫은 싫은데 싫다 싫음 싫습니다 싫지만"
+                            + " 별로야 별로예요 별로에요 별로고 별로라 별로라서 별로임 별로인데 은_별로 는_별로 필요_없는 필요_없어 필요_없고 필요_없음"
+                            + " 안_좋아해 안_좋아해서 안_좋아하는 안_원해 좋아하지_않아 좋아하지_않는 원하지_않아 원하지_않는"
+                            + " 안_사 안_사요 못_사 못_사요 안_입어 안_신어 안_써요 보여주지_마 보여주지_마세요 보여주지_말고"
+                            + " 안_들어간 안_들어가는 안_들어있는 안_들은 안_넣은 안_달린"
+                            + " 못_먹는 못_먹어 못_먹어서 못_먹고 안_먹는 안_먹어 안_먹고");
 
     // "모자 없는 검은 패딩"처럼 바로 앞의 것만 없다는 말이다. "겨울용 모자 없는"의 "겨울용"은 모자를 꾸미지 않는다.
-    private static final Set<String> WITHOUT = words("없는 없이 안되는 안돼는");
+    private static final Set<String> WITHOUT =
+            words(
+                    "없는 없이 없으면좋겠어 없으면좋겠어요 없으면좋겠다 없으면좋겠네요 없으면좋겠는데 없으면좋겠습니다 없었으면 없음 안되는 안돼는 안들어간 안들어가는 안들어있는 안들은 안넣은 안달린"
+                            + " 못먹는 못먹어 못먹어서 못먹고 안먹는 안먹어 안먹고");
+
+    /**
+     * 뒤에 아니라는 말이 또 오면 원한다는 말이 된다. "방수 안 되는 거 말고", "흰색 아니면 싫어"
+     *
+     * <p>'아니면', '아님', '없으면', '안 되면'은 혼자서는 빼 달라는 말이 아니다. "흰색 아니면 검은색", "검은색 없으면 흰색"은 둘 다 찾는다.
+     */
+    static final Set<String> UNLESS =
+            words(
+                    "아닌 없는 없으면 않은 안_되는 안_돼는 안_되면 안_들어간 안_들어가는 안_들어있는 안_들은 안_넣은 안_달린"
+                            + " 아니면 아니면_다 아님 말고는 말고는_다 말고_다른 말고_다 빼고는 빼고_다른 빼고_다");
+
+    /** 앞의 색이나 태그가 있어도 되고 없어도 된다. */
+    private static final Set<String> EITHER_WAY =
+            words("아니어도 아니여도 아녀도 아니라도 아니더라도 없어도 없더라도 안_돼도 안_되도 안_되어도 안_되더라도");
+
+    /** 띄어쓰기를 없앤 모양마다, 띄어 쓸 수 있는 자리 */
+    private static final Map<String, Integer> NOT_WANTED =
+            Stream.concat(NEGATIONS.stream(), EITHER_WAY.stream())
+                    .collect(
+                            Collectors.toUnmodifiableMap(
+                                    SentenceParser::squeeze, word -> word.indexOf('_')));
+
+    private static final Set<String> CANCELS = squeezed(UNLESS);
+    private static final Set<String> EITHER = squeezed(EITHER_WAY);
+
+    /** "매운 건 싫어", "검은 게 싫어"의 "건"과 "게". 아니라는 말 앞에서만 버린다. "냉동 게 말고"처럼 ㄴ 받침 뒤가 아니면 먹는 게다. */
+    private static final String THINGS = "건게걸";
+
+    /** "매운 거 안 먹어요"의 앞말. "사료 안 먹는 강아지 간식"은 사료를 빼 달라는 말이 아니다. */
+    private static final Pattern THING_BEFORE = Pattern.compile(".*[거것건걸][은는]?");
+
+    /** "딱딱한 사료 못 먹는 강아지 사료"는 사료를 빼 달라는 말이 아니다. "땅콩 못 먹는 아이 과자"는 땅콩을 뺀다. */
+    private static final Pattern MEAL_BEFORE = Pattern.compile(".*(?:사료|밥|분유|이유식)[을를은는도]?잘?");
+
+    /** 아니라는 말과 그 앞의 말 사이에 끼는 말. "견과류 들어간 거 말고", "검은색 다 빼고" */
+    private static final Set<String> HAVING = words("들어간 들어있는 달린 된 소재 재질 다 모두 전부");
+
+    /** 모르는 말이지만 앞의 말을 싫다고 한 것일 수 있다. 없는 셈 치면 싫다는 것을 맞는 것으로 보여 준다. */
+    private static final Pattern MAYBE_NOT =
+            Pattern.compile("(?:않|아니|싫(?!증)|없(?:고|게|기|길|어야)|노노).*|no|.*지(?:마|말)(?:요|세요|고|아.*)?");
 
     /** "롱 블랙 패딩"처럼 종류와 떨어져 있어도 길이를 말한 것이다. */
     private static final Set<String> LENGTHS = words("롱 긴 숏 짧은");
@@ -68,6 +123,8 @@ final class SentenceParser {
     /** 앞말과 찾는 종류를 잇는 말. "전자레인지용 그릇", "전자레인지 되는 그릇" */
     private static final Set<String> LINKS = words("용 되는 가능한");
 
+    private static final Set<String> ROOMS = words("거실 침실 부엌 주방 욕실 현관 베란다");
+
     /** 찾는 데 쓰지 않는 말. 한 글자는 알아들은 말 바로 뒤에서만 버린다. */
     private static final Set<String> FILLERS =
             words(
@@ -83,8 +140,10 @@ final class SentenceParser {
                             + " 필요해요 하나 제품 상품 물건 종류 스타일 느낌 느낌의 같은 같이 정도 정도의 짜리 쯤 안에 위에 밖에 속에 요즘"
                             + " 아침 아침에 저녁 저녁에 낮에 밤에 주말 주말에 오늘 내일 예산 예산은 좋아하는 좋아할 좋아해서"
                             + " 줄 둘 발 먹일 놓을 놓고 듣기 듣는 들을 드실 드리는"
-                            + " 거실 거실에 침실 침실에 방에 부엌 주방 욕실 현관 베란다"
-                            + " 친구 저는 제가 나는 내가 우리 라이브 방송 유튜브 유튜버 파는 판매 판매하는 인기 인기있는");
+                            + " 거실에 침실에 방에 "
+                            + String.join(" ", ROOMS)
+                            + " 친구 저는 제가 나는 내가 우리 라이브 방송 유튜브 유튜버 파는 판매 판매하는 인기 인기있는"
+                            + " 아니면 없으면 안되면 돼 돼요 좋아 괜찮아 좋겠어 좋겠다");
 
     /** 따로도 팔지만 다른 종류 앞에서는 재료, 모양, 기능을 꾸미는 말. "거즈 이불"은 거즈에 쓰는 이불이 아니라서, 거기서는 모르는 말로 둔다. */
     private static final Set<String> MATERIALS =
@@ -103,6 +162,11 @@ final class SentenceParser {
 
         boolean has(Meaning meaning) {
             return words.stream().anyMatch(word -> word.meaning() == meaning);
+        }
+
+        /** 찾는 데 쓰지 않는 말로 바꾼 것 */
+        Piece skipped() {
+            return new Piece(start, end, text, List.of(), false, false);
         }
 
         /** 색이나 태그. 종류도 뜻하는 말이면 뺄 때는 색이나 태그로 본다. */
@@ -153,7 +217,7 @@ final class SentenceParser {
 
     /** "말고", "없는"처럼 앞의 말을 빼 달라는 말인지. */
     static boolean isNegation(String word) {
-        return NEGATIONS.contains(word);
+        return NOT_WANTED.containsKey(word);
     }
 
     /** 태그와 문장을 같은 모양으로 맞춘다. 글자와 숫자만 소문자로 남긴다. */
@@ -219,6 +283,7 @@ final class SentenceParser {
                 edges,
                 commas,
                 found.price(),
+                found.not(),
                 new Specs(List.of(), ColorWords.NONE, amount.amount()));
     }
 
@@ -261,15 +326,7 @@ final class SentenceParser {
                             .toList();
             if (!joined.isEmpty()) {
                 List<Piece> result = new ArrayList<>(pieces);
-                result.set(
-                        i,
-                        new Piece(
-                                length.start(),
-                                length.end(),
-                                length.text(),
-                                List.of(),
-                                false,
-                                false));
+                result.set(i, length.skipped());
                 result.set(
                         head,
                         new Piece(kind.start(), kind.end(), kind.text(), joined, false, false));
@@ -300,7 +357,104 @@ final class SentenceParser {
 
     private static List<Piece> pieces(
             String text, Set<Integer> edges, Set<Integer> commas, Map<String, List<Word>> known) {
-        return joinLength(distrustCutWords(cut(text, edges, commas, known), edges), commas, known);
+        List<Piece> cut = distrustCutWords(cut(text, edges, commas, known), edges);
+        return joinLength(readNotBefore(cancelDoubles(cut), edges), commas, known);
+    }
+
+    /**
+     * "방수 안 되는 거 말고"는 방수가 되는 것을 찾는 말이다. 아니라는 말 둘을 함께 지운다.
+     *
+     * <p>뒤에서부터 지운다. "견과류 없는 거 아니면 안 돼요"는 "아니면 안 돼요"가 꼭 그래야 한다는 말이고, 남은 "없는"이 견과류를 뺀다.
+     */
+    private static List<Piece> cancelDoubles(List<Piece> pieces) {
+        List<Piece> result = new ArrayList<>(pieces);
+        for (int i = pieces.size() - 1; i >= 0; i--) {
+            int second = CANCELS.contains(pieces.get(i).text()) ? secondNegation(result, i) : -1;
+            if (second > 0) {
+                // "방수 안 되는 거 상관없어"는 방수여도 되고 아니어도 된다.
+                if (!EITHER.contains(result.get(second).text())) {
+                    result.set(second, result.get(second).skipped());
+                }
+                result.set(i, result.get(i).skipped());
+            }
+        }
+        return result;
+    }
+
+    /** 앞의 아니라는 말을 뒤집는 뒤의 아니라는 말의 자리. 없으면 -1이다. */
+    private static int secondNegation(List<Piece> pieces, int first) {
+        Piece kind = null;
+        for (int i = first + 1; i < pieces.size(); i++) {
+            Piece piece = pieces.get(i);
+            if (piece.negation()) {
+                // "모자 없는 패딩 말고 코트"는 패딩을 빼 달라는 말이다. "방수 안 되는 가방 말고"는 방수 가방을 찾는다.
+                Piece of = kind;
+                boolean flips =
+                        of == null
+                                || !CANCELS.contains(piece.text())
+                                        && pieces.subList(i, pieces.size()).stream()
+                                                .filter(later -> later.has(Meaning.KIND))
+                                                .allMatch(of::covers);
+                return flips ? i : -1;
+            }
+            boolean onlyKind = piece.has(Meaning.KIND) && !piece.isModifier();
+            if (piece.unknown() || (!piece.words().isEmpty() && (kind != null || !onlyKind))) {
+                return -1;
+            }
+            kind = onlyKind ? piece : kind;
+        }
+        return -1;
+    }
+
+    /** "안 화려한 원피스"의 '화려한'을 빼 달라는 태그로 읽는다. "차 안 시원한 방석", "사무실 안 따뜻한 조명"의 "안"은 아니라는 말이 아니다. */
+    private static List<Piece> readNotBefore(List<Piece> pieces, Set<Integer> edges) {
+        List<Piece> result = new ArrayList<>(pieces);
+        for (int i = 0; i + 1 < pieces.size(); i++) {
+            Piece not = pieces.get(i);
+            Piece tag = pieces.get(i + 1);
+            boolean inside = i > 0 && canHold(pieces.get(i - 1));
+            if (not.text().equals("안")
+                    && edges.contains(not.start())
+                    && edges.contains(not.end())
+                    && !inside
+                    && describes(tag)) {
+                result.set(i, not.skipped());
+                result.set(
+                        i + 1,
+                        new Piece(
+                                tag.start(),
+                                tag.end(),
+                                tag.text(),
+                                tag.words().stream().map(SentenceParser::denied).toList(),
+                                false,
+                                false));
+            }
+        }
+        return result;
+    }
+
+    /** 뒤의 "안"이 그 속을 뜻할 수 있는 말. 색과 '가볍고', '학생용' 같은 태그는 아니다. */
+    private static boolean canHold(Piece piece) {
+        return piece.unknown()
+                || ROOMS.contains(piece.text())
+                || !piece.words().isEmpty()
+                        && !piece.has(Meaning.COLOR)
+                        && !(piece.isModifier() && piece.text().matches(".*[고용]"));
+    }
+
+    /** '화려한', '매운', '얇은'처럼 꾸미는 태그. '무선'이나 '습기제거' 앞의 "안"은 "사무실 안"일 때가 많다. */
+    private static boolean describes(Piece piece) {
+        return !piece.words().isEmpty()
+                && piece.words().stream().allMatch(word -> word.meaning() == Meaning.TAG)
+                && "한운은큰".indexOf(piece.text().charAt(piece.text().length() - 1)) >= 0;
+    }
+
+    private static boolean endsInN(char letter) {
+        return letter >= '가' && letter <= '힣' && (letter - '가') % 28 == 4;
+    }
+
+    private static Word denied(Word tag) {
+        return new Word(tag.word(), Meaning.NOT_TAG, tag.kindId(), tag.value(), tag.domain());
     }
 
     /**
@@ -403,12 +557,31 @@ final class SentenceParser {
         if (!words.isEmpty()) {
             return new Piece(start, end, part, words, false, false);
         }
-        if (NEGATIONS.contains(part)) {
-            return new Piece(start, end, part, words, false, true);
+        boolean crab = part.startsWith("게") && (start == 0 || !endsInN(text.charAt(start - 1)));
+        int thing = open && !crab && THINGS.indexOf(part.charAt(0)) >= 0 ? 1 : 0;
+        if (isNegation(text, start + thing, end, edges)) {
+            return new Piece(start, end, part.substring(thing), words, false, true);
         }
         return FILLERS.contains(part) && (part.length() > 1 || open)
                 ? new Piece(start, end, part, words, false, false)
                 : null;
+    }
+
+    private static boolean isNegation(String text, int start, int end, Set<Integer> edges) {
+        Integer space = NOT_WANTED.get(text.substring(start, end));
+        if (space == null) {
+            return false;
+        }
+        int last = start + Math.max(space, 0);
+        // "빼빼로"의 "빼"와 "말고 다운 패딩"의 "말고 다"는 아니라는 말이 아니다. "가방은 별로 안 큰"의 "별로"도 아니다.
+        return (end - last > 1 || edges.contains(end))
+                && (end == text.length() || !text.startsWith("별로", last) || end - last > 2)
+                && (!text.startsWith("안먹", start)
+                        || THING_BEFORE.matcher(text.substring(0, start)).matches())
+                && !(text.startsWith("못먹", start)
+                        && MEAL_BEFORE.matcher(text.substring(0, start)).matches())
+                && IntStream.range(start + 1, end)
+                        .allMatch(at -> at == last || !edges.contains(at));
     }
 
     /** 이 자리에서 믿을 수 있는 말의 뜻. 다른 낱말을 자른 것 같으면 비운다. */
@@ -431,6 +604,7 @@ final class SentenceParser {
                 !open && crosses(start, end, edges)
                         || breaksNextToken(text, start, end, edges, known)
                         || leavesRest(text, start, end, edges, known)
+                        || cutsLacking(text, start, end, known)
                         || hidesKind(text, start, end, edges, known);
         return cutLetter || cutHomegrown || cutsOther ? List.of() : words;
     }
@@ -462,6 +636,16 @@ final class SentenceParser {
                                 PARTICLES.contains(word)
                                         || FILLERS.contains(word)
                                         || (word.length() > 1 && known.containsKey(word)));
+    }
+
+    // "체크무늬 없는 셔츠"는 '체크'와 '무늬없는'이 아니라 '체크무늬'가 없는 것이다.
+    private static boolean cutsLacking(
+            String text, int start, int end, Map<String, List<Word>> known) {
+        return IntStream.range(start + 1, end)
+                .filter(at -> isNegation(text.substring(at, end)))
+                .anyMatch(at ->
+                        IntStream.range(Math.max(0, at - LONGEST_WORD), start)
+                                .anyMatch(from -> known.containsKey(text.substring(from, at))));
     }
 
     // "기타 입문"은 태그 '기타입문'이 아니라 기타를 찾는 말이다. 띄어 쓴 낱말이 종류이면 태그로 이어 읽지 않는다. "빨대 달린"은 뒤에 오는 것을 꾸미니 잇는다.
@@ -530,12 +714,14 @@ final class SentenceParser {
             Set<Integer> edges,
             Set<Integer> commas,
             Price price,
+            Price notPrice,
             Understood.Specs specs) {
         Negated negated = negated(pieces);
         Target target = target(pieces, commas, negated.all());
         int head = target.head();
         Set<String> colors = new LinkedHashSet<>();
         Set<String> notColors = new LinkedHashSet<>();
+        Set<String> sameColors = new HashSet<>();
         Set<String> tags = new LinkedHashSet<>();
         Set<String> notTags = new LinkedHashSet<>();
         Set<Long> notKinds = new LinkedHashSet<>();
@@ -551,13 +737,22 @@ final class SentenceParser {
             boolean not = negated.unwanted().contains(i);
             for (Word word : piece.words()) {
                 switch (word.meaning()) {
-                    case COLOR -> (not ? notColors : colors).add(word.value());
-                    case TAG -> (not ? notTags : tags).add(word.value());
-                    case NOT_TAG -> {
-                        if (!not) {
-                            notTags.add(word.value());
+                    // "검은 가방 있는데 검은색 말고"는 검은색을 뺀다. "하늘색 말고 파란색"은 사전의 색이 같아 가리지 못하니, 파란색을 찾되 맞다고 하지
+                    // 않는다.
+                    case COLOR -> {
+                        if (not) {
+                            colors.remove(word.value());
+                            notColors.add(word.value());
+                        } else {
+                            colors.add(word.value());
+                            if (notColors.remove(word.value())) {
+                                sameColors.add(word.value());
+                            }
                         }
                     }
+                    case TAG -> (not ? notTags : tags).add(word.value());
+                    // "안 매운 거 말고"는 매운 것을 찾는 말이다.
+                    case NOT_TAG -> (not ? tags : notTags).add(word.value());
                     case KIND -> {
                         if (piece.isModifier() || target.wider().contains(i)) {
                             continue;
@@ -585,12 +780,20 @@ final class SentenceParser {
         negated.absent().forEach(i -> notNarrow.add(pieces.get(i).text()));
         // "밀가루 없는 빵"은 이름에 밀가루가 없다고 맞는 것이 아니다. 알레르기가 있는 손님에게 맞다고 하지 않는다.
         List<String> notSure =
-                negated.absent().stream()
-                        .map(pieces::get)
-                        .filter(piece -> piece.kinds().stream().anyMatch(SentenceParser::isFood))
+                Stream.concat(
+                                negated.absent().stream()
+                                        .map(pieces::get)
+                                        .filter(piece ->
+                                                piece.kinds().stream()
+                                                        .anyMatch(SentenceParser::isFood)),
+                                negated.unwanted().stream()
+                                        .map(pieces::get)
+                                        .filter(piece ->
+                                                piece.words().stream()
+                                                        .map(Word::value)
+                                                        .anyMatch(sameColors::contains)))
                         .map(Piece::text)
                         .toList();
-        colors.removeAll(notColors);
         List<Word> kinds = head < 0 ? List.of() : pieces.get(head).kinds();
         Set<Long> kindIds =
                 kinds.stream()
@@ -632,7 +835,8 @@ final class SentenceParser {
                                                                 && isNegated(pieces, i))
                                                 .mapToObj(i -> pieces.get(i).text()),
                                         notSure.stream())
-                                .toList()),
+                                .toList(),
+                        notPrice),
                 Understood.Opposite.NONE,
                 price,
                 specs);
@@ -691,6 +895,7 @@ final class SentenceParser {
                 boolean modifies =
                         i < head
                                 && !isNegated(pieces, i)
+                                && !maybeNot(pieces, i)
                                 && !changesWord(pieces, i, edges)
                                 && !LENGTHS.contains(piece.text())
                                 && !PLACE_OF_ORIGIN.matcher(piece.text()).matches();
@@ -724,6 +929,19 @@ final class SentenceParser {
         return false;
     }
 
+    /** "검은색 아니길 바라는 가방"의 "아니길"은 모르는 말이지만, 빼고 찾으면 검은색을 맞는 것으로 보여 준다. */
+    private static boolean maybeNot(List<Piece> pieces, int at) {
+        int before = at - 1;
+        while (before >= 0
+                && pieces.get(before).words().isEmpty()
+                && !pieces.get(before).unknown()) {
+            before--;
+        }
+        return before >= 0
+                && !pieces.get(before).unknown()
+                && MAYBE_NOT.matcher(pieces.get(at).text()).matches();
+    }
+
     private static boolean isNegated(List<Piece> pieces, int at) {
         int next = at + 1;
         while (next < pieces.size()
@@ -732,7 +950,9 @@ final class SentenceParser {
                 && !pieces.get(next).negation()) {
             next++;
         }
-        return next < pieces.size() && pieces.get(next).negation();
+        return next < pieces.size()
+                && pieces.get(next).negation()
+                && !EITHER.contains(pieces.get(next).text());
     }
 
     private static int lastKind(List<Piece> pieces, Set<Integer> except) {
@@ -764,42 +984,8 @@ final class SentenceParser {
         // 뺄 종류의 자리마다, 그 종류를 꾸미는 말의 자리
         Map<Integer, List<Integer>> kinds = new LinkedHashMap<>();
         for (int i = 0; i < pieces.size(); i++) {
-            if (!pieces.get(i).negation()) {
-                continue;
-            }
-            boolean kindFollows =
-                    pieces.subList(i, pieces.size()).stream()
-                            .anyMatch(piece -> piece.has(Meaning.KIND));
-            boolean joined = true;
-            int kind = -1;
-            for (int back = i - 1; back >= 0; back--) {
-                Piece piece = pieces.get(back);
-                if (piece.unknown()
-                        || piece.negation()
-                        || (!joined && CLAUSE_ENDS.contains(piece.text()))) {
-                    break;
-                }
-                if (piece.words().isEmpty()) {
-                    joined |= JOINERS.contains(piece.text());
-                } else if (joined && (kind < 0 || !piece.isModifier())) {
-                    if (piece.isModifier()) {
-                        result.unwanted().add(back);
-                    } else {
-                        kinds.put(back, new ArrayList<>());
-                        if (WITHOUT.contains(pieces.get(i).text())) {
-                            result.absent().add(back);
-                        }
-                        kind = back;
-                    }
-                    joined = false;
-                } else if (kind >= 0
-                        && !WITHOUT.contains(pieces.get(i).text())
-                        && (piece.isModifier()
-                                || (kindFollows && !pieces.get(back + 1).words().isEmpty()))) {
-                    kinds.get(kind).add(back);
-                } else {
-                    break;
-                }
+            if (pieces.get(i).negation()) {
+                refuseBefore(pieces, i, result, kinds);
             }
         }
         Set<Integer> inside = new HashSet<>(kinds.keySet());
@@ -828,6 +1014,60 @@ final class SentenceParser {
             }
         });
         return result;
+    }
+
+    /** {@code at}에 있는 아니라는 말이 앞의 어디까지 걸리는지 본다. */
+    private static void refuseBefore(
+            List<Piece> pieces, int at, Negated result, Map<Integer, List<Integer>> kinds) {
+        boolean kindFollows =
+                pieces.subList(at, pieces.size()).stream()
+                        .anyMatch(piece -> piece.has(Meaning.KIND));
+        boolean either = EITHER.contains(pieces.get(at).text());
+        boolean joined = true;
+        int kind = -1;
+        for (int back = at - 1; back >= 0; back--) {
+            Piece piece = pieces.get(back);
+            if (piece.unknown() && HAVING.contains(piece.text())) {
+                continue;
+            }
+            if (piece.unknown()
+                    || piece.negation()
+                    || (!joined && CLAUSE_ENDS.contains(piece.text()))) {
+                break;
+            }
+            // "흰색, 검은색 말고"는 둘 다 빼 달라는 말이다.
+            joined |= piece.has(Meaning.COLOR) && pieces.get(back + 1).has(Meaning.COLOR);
+            if (piece.words().isEmpty()) {
+                joined |= JOINERS.contains(piece.text());
+            } else if (joined && (kind < 0 || !piece.isModifier())) {
+                if (piece.isModifier()) {
+                    (either ? result.ignored() : result.unwanted()).add(back);
+                } else if (either || isAsking(pieces, at, back)) {
+                    break;
+                } else {
+                    kinds.put(back, new ArrayList<>());
+                    if (WITHOUT.contains(pieces.get(at).text())) {
+                        result.absent().add(back);
+                    }
+                    kind = back;
+                }
+                joined = false;
+            } else if (kind >= 0
+                    && !WITHOUT.contains(pieces.get(at).text())
+                    && (piece.isModifier()
+                            || (kindFollows && !pieces.get(back + 1).words().isEmpty()))) {
+                kinds.get(kind).add(back);
+            } else {
+                break;
+            }
+        }
+    }
+
+    /** "가죽 가방 없음?"은 가방을 빼 달라는 말이 아니라 있는지 묻는 말이다. "패딩 모자 없음"은 모자를 뺀다. */
+    private static boolean isAsking(List<Piece> pieces, int at, int kind) {
+        return at == pieces.size() - 1
+                && pieces.get(at).text().equals("없음")
+                && lastKind(pieces, Set.of(kind)) < 0;
     }
 
     private static List<String> asWritten(Piece piece, String[] tokens) {
@@ -876,5 +1116,13 @@ final class SentenceParser {
 
     private static Set<String> words(String text) {
         return Set.copyOf(List.of(text.split(" +")));
+    }
+
+    private static Set<String> squeezed(Set<String> words) {
+        return words.stream().map(SentenceParser::squeeze).collect(Collectors.toUnmodifiableSet());
+    }
+
+    private static String squeeze(String word) {
+        return word.replace("_", "");
     }
 }

@@ -53,7 +53,8 @@ record Amount(String unit, Edge min, Edge max) {
                             + ")?");
 
     /** "500g 말고 1kg 원두"의 500g은 찾는 것이 아니다. 모르는 말로 남겨 비슷한 것으로 준다. */
-    private static final Pattern NOT_THIS = Pattern.compile("\\s*(?:말고|빼고|제외|아닌)");
+    private static final Pattern NOT_THIS =
+            Pattern.compile(Price.LINK + "(?:" + Price.anyOf(SentenceParser.NEGATIONS) + ")");
 
     /**
      * @param amount 적지 않았으면 {@code null}이다
@@ -93,7 +94,7 @@ record Amount(String unit, Edge min, Edge max) {
             Edge exactly = new Edge(value, true);
             return new Amount(unit, exactly, exactly);
         }
-        Price.Limit found = Price.Limit.read(limit, written.group("not") != null);
+        Price.Limit found = Price.Limit.read(limit, Price.isNot(written));
         Edge edge = new Edge(value, found.itself());
         return found.above() ? new Amount(unit, edge, null) : new Amount(unit, null, edge);
     }
