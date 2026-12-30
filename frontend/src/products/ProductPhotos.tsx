@@ -1,4 +1,4 @@
-import { type SyntheticEvent, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { PhotoViewer } from "./PhotoViewer";
 import { NextIcon, PrevIcon, SearchIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
@@ -7,11 +7,10 @@ type Props = {
   name: string;
   urls: string[];
   compact?: boolean;
-  onPhoto?: (event: SyntheticEvent<HTMLImageElement>) => void;
 };
 
 /** 상품 상세와 방송 안의 사진첩. 화면을 쓸어 넘기거나 작은 사진을 골라서 본다. */
-export function ProductPhotos({ name, urls, compact = false, onPhoto }: Props) {
+export function ProductPhotos({ name, urls, compact = false }: Props) {
   const strip = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(0);
   const [large, setLarge] = useState<number>();
@@ -28,7 +27,9 @@ export function ProductPhotos({ name, urls, compact = false, onPhoto }: Props) {
   return (
     <div
       className={
-        compact ? "min-w-0 max-md:contents" : "-mx-4 -mt-4 min-w-0 md:m-0"
+        compact
+          ? "product-photos compact min-w-0 max-md:contents"
+          : "product-photos min-w-0"
       }
     >
       <div className="relative min-w-0">
@@ -58,7 +59,7 @@ export function ProductPhotos({ name, urls, compact = false, onPhoto }: Props) {
                 [next]?.focus({ preventScroll: true });
             }
           }}
-          className={`flex snap-x snap-mandatory [scrollbar-width:none] overflow-x-auto overscroll-x-contain bg-gray-50 ${compact ? "rounded-xl" : "md:rounded-xl"} ${FOCUS}`}
+          className={`flex snap-x snap-mandatory [scrollbar-width:none] overflow-x-auto overscroll-x-contain bg-gray-50 ${compact ? "rounded-xl" : "rounded-2xl md:rounded-[1.4rem]"} ${FOCUS}`}
         >
           {urls.map((url, index) => (
             <button
@@ -73,7 +74,6 @@ export function ProductPhotos({ name, urls, compact = false, onPhoto }: Props) {
               <img
                 draggable="false"
                 src={url}
-                onLoad={index === 0 ? onPhoto : undefined}
                 alt={index ? `${name} 사진 ${index + 1}` : name}
                 loading={index ? "lazy" : "eager"}
                 className="size-full object-contain"
@@ -83,7 +83,7 @@ export function ProductPhotos({ name, urls, compact = false, onPhoto }: Props) {
         </div>
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 inset-ring-1 inset-ring-gray-900/5 ${compact ? "rounded-xl" : "md:rounded-xl"}`}
+          className={`pointer-events-none absolute inset-0 inset-ring-1 inset-ring-gray-900/5 ${compact ? "rounded-xl" : "rounded-2xl md:rounded-[1.4rem]"}`}
         />
         <span
           aria-hidden="true"
@@ -100,7 +100,7 @@ export function ProductPhotos({ name, urls, compact = false, onPhoto }: Props) {
                   type="button"
                   onClick={() => show(shown + by)}
                   aria-label={by === 1 ? "다음 사진" : "이전 사진"}
-                  className={`absolute top-1/2 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-white/95 text-brand-600 ring-1 ring-gray-900/10 hover:bg-brand-50 md:grid pointer-fine:grid ${by === 1 ? "right-3" : "left-3"} ${FOCUS}`}
+                  className={`absolute top-1/2 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-white/95 text-gray-900 ring-1 ring-gray-900/10 hover:bg-brand-50 md:grid pointer-fine:grid ${by === 1 ? "right-3" : "left-3"} ${FOCUS}`}
                 >
                   {by === 1 ? (
                     <NextIcon className="size-5" />
@@ -110,7 +110,7 @@ export function ProductPhotos({ name, urls, compact = false, onPhoto }: Props) {
                 </button>
               ))}
             <span
-              className={`pointer-events-none absolute rounded-full bg-white/95 font-bold text-brand-600 tabular-nums ring-1 ring-gray-900/5 ${compact ? "right-2 bottom-2 px-2 py-0.5 text-caption-12" : "right-4 bottom-4 px-3 py-1 text-caption-13"}`}
+              className={`pointer-events-none absolute rounded-full bg-white/95 font-bold text-gray-900 tabular-nums ring-1 ring-gray-900/5 ${compact ? "right-2 bottom-2 px-2 py-0.5 text-caption-12" : "right-4 bottom-4 px-3 py-1 text-caption-13"}`}
             >
               {shown + 1} / {urls.length}
             </span>
@@ -119,7 +119,7 @@ export function ProductPhotos({ name, urls, compact = false, onPhoto }: Props) {
       </div>
       {many && (
         <ul
-          className={`mt-2 flex gap-2 py-1 ${compact ? "flex-wrap max-md:order-last max-md:col-span-full max-md:mt-0 max-md:py-0" : "flex-wrap px-4 md:px-0"}`}
+          className={`mt-2 flex gap-2 py-1 ${compact ? "flex-wrap max-md:order-last max-md:col-span-full max-md:mt-0 max-md:py-0" : "flex-wrap"}`}
         >
           {urls.map((url, index) => (
             <li key={url}>
@@ -128,7 +128,7 @@ export function ProductPhotos({ name, urls, compact = false, onPhoto }: Props) {
                 aria-label={`사진 ${index + 1} 보기`}
                 aria-current={index === shown}
                 onClick={() => show(index)}
-                className={`block overflow-hidden rounded-lg border border-gray-200 bg-gray-100 motion-safe:transition-colors hover:border-brand-600 aria-current:border-2 aria-current:border-brand-600 aria-current:p-0.5 aria-current:bg-white ${compact ? "size-11 md:size-13" : "size-13 md:size-16 lg:size-18"} ${FOCUS}`}
+                className={`block overflow-hidden rounded-lg border border-gray-200 bg-gray-100 motion-safe:transition-colors hover:border-brand-600 aria-current:border-2 aria-current:border-apricot aria-current:p-0.5 aria-current:bg-white ${compact ? "size-11 md:size-13" : "size-13 md:size-16 lg:size-18"} ${FOCUS}`}
               >
                 <img
                   src={url}

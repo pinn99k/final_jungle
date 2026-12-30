@@ -1,0 +1,374 @@
+/* 기본 도구에서는 한 번 눌러 켜고, 화살표 안에서는 보이는 모양을 조절한다. */
+.screen-chat-controls {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  color: white;
+  font-size: 0.875rem;
+  font-weight: 680;
+  white-space: nowrap;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+  pointer-events: auto;
+}
+.screen-chat-controls > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+.screen-chat-toggle {
+  gap: 0.43rem;
+  padding-inline: 0.875rem 0.5rem;
+}
+.screen-chat-toggle[aria-pressed="true"] {
+  color: var(--color-chat-accent);
+}
+.screen-chat-toggle[aria-pressed="true"] svg {
+  fill: var(--color-apricot);
+  stroke: white;
+}
+.screen-chat-options {
+  position: relative;
+}
+.screen-chat-options::before {
+  position: absolute;
+  content: "";
+  width: 1px;
+  height: 1rem;
+  left: 0;
+  background: #ffffff4d;
+}
+.screen-chat-controls > button:is(:hover, [aria-expanded="true"]) {
+  background: #ffffff20;
+}
+.screen-chat-controls :focus-visible {
+  outline: 2px solid white;
+  outline-offset: -3px;
+}
+.screen-chat-settings {
+  position: absolute;
+  top: calc(100% + 0.625rem);
+  right: 0;
+  width: 17.5rem;
+  max-height: calc(100cqh - 6rem);
+  padding: 0.5rem 1rem 0.4rem;
+  border-radius: 1rem;
+  background: #201f23f7;
+  box-shadow:
+    0 4px 20px #0003,
+    inset 0 0 0 1px #ffffff24;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color-scheme: dark;
+  cursor: auto;
+}
+.screen-chat-enable {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3.25rem;
+  border-bottom: 1px solid #ffffff29;
+  cursor: pointer;
+  font-size: 0.96rem;
+}
+.screen-chat-enable input {
+  appearance: none;
+  position: relative;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.65rem;
+  cursor: pointer;
+}
+.screen-chat-enable input::after,
+.screen-chat-enable input::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  border-radius: 1rem;
+}
+.screen-chat-enable input::after {
+  width: 100%;
+  height: 1.5rem;
+  background: #737278;
+}
+.screen-chat-enable input:checked::after {
+  background: var(--color-apricot);
+}
+.screen-chat-enable input::after {
+  left: 0;
+}
+.screen-chat-enable input::before {
+  left: 0.19rem;
+  width: 1.12rem;
+  height: 1.12rem;
+  background: white;
+  z-index: 1;
+}
+.screen-chat-enable input:checked::before {
+  transform: translateX(1.25rem);
+}
+.screen-chat-settings fieldset,
+.screen-chat-opacity {
+  margin-top: 0.85rem;
+}
+.screen-chat-settings fieldset > div {
+  display: flex;
+  margin-top: 0.45rem;
+  border-radius: 0.65rem;
+  background: rgb(255 255 255 / 7%);
+}
+.screen-chat-settings fieldset label {
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  border-radius: 0.65rem;
+  color: #dad9de;
+  position: relative;
+  flex: 1;
+  cursor: pointer;
+}
+.screen-chat-settings fieldset input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.screen-chat-settings fieldset label:hover {
+  background: rgb(255 255 255 / 7%);
+}
+.screen-chat-settings fieldset label:has(:checked) {
+  background: white;
+  color: var(--color-gray-900);
+  font-weight: 780;
+}
+.screen-chat-settings fieldset label:has(:focus-visible) {
+  outline: 2px solid var(--color-brand-400);
+  outline-offset: 1px;
+}
+.screen-chat-opacity {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.screen-chat-opacity output {
+  color: var(--color-chat-accent);
+}
+.screen-chat-opacity input {
+  grid-column: 1/-1;
+  width: 100%;
+  min-height: 2.75rem;
+  cursor: pointer;
+  accent-color: var(--color-apricot);
+}
+
+/* 채팅 목록 자체를 영상 위로 옮긴다. 글 주위의 배경만 조절하고 글자 대비는 유지한다. */
+.screen-chat {
+  display: flex;
+  flex-direction: column;
+  align-self: end;
+  justify-self: start;
+  pointer-events: auto;
+  min-height: 0;
+  min-width: 0;
+  color: white;
+  background: transparent;
+  text-align: left;
+}
+[data-chat-side="right"] .screen-chat {
+  justify-self: end;
+}
+[data-chat-side] .screen-chat :is(ul, .viewer-log) {
+  padding: 0;
+  margin: 0;
+}
+[data-chat-side] .screen-chat :is(ul[aria-live], .viewer-log) {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding-block: 1rem 0.15rem;
+  mask-image: linear-gradient(transparent, #000 1rem);
+  scroll-padding-top: 1rem;
+}
+.screen-chat ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+.screen-chat ul li {
+  line-height: 1.42;
+  flex: none;
+  gap: 0;
+  margin: 0;
+}
+.screen-chat ul li > span {
+  display: none;
+}
+.screen-chat ul li > :is(div, p) {
+  flex: none;
+  width: fit-content;
+  max-width: 100%;
+  font-size: var(--chat-size);
+  font-weight: 580;
+  line-height: 1.46;
+  color: white;
+  text-shadow:
+    0 1px 3px #000c,
+    0 0 2px #0008;
+  overflow-wrap: anywhere;
+  padding: 0.28em 0.65em;
+  border-radius: 0.58em;
+  background: color-mix(
+    in srgb,
+    var(--color-video) var(--chat-opacity),
+    transparent
+  );
+}
+.screen-chat ul li > :is(div, p) > :is(b, strong) {
+  display: inline;
+  color: var(--color-brand-400);
+  font-size: 0.92em;
+  font-weight: 790;
+  margin-right: 0.55em;
+}
+.screen-chat ul li > div > span {
+  font-size: inherit;
+  display: inline;
+}
+/* 닉네임에는 기본 채팅창의 프로필과 같은 계열의 색을 쓴다. */
+.screen-chat ul li:has(.bg-leaf, .bg-moss) :is(strong, b) {
+  color: #aceede;
+}
+.screen-chat ul li:has(.bg-plum) :is(strong, b) {
+  color: #dfd1ff;
+}
+.screen-chat ul li:has(.bg-gray-500) :is(strong, b) {
+  color: #bddfff;
+}
+.screen-chat ul li[data-own] > div strong {
+  color: #ffad84;
+}
+[data-chat-side="right"] .screen-chat li {
+  justify-content: end;
+}
+[data-chat-side] .screen-chat form,
+.screen-chat p.viewer-input {
+  flex: none;
+  margin-top: 0.625rem;
+  padding: 0;
+  min-height: 0;
+  border: 0;
+}
+[data-chat-side] .screen-chat form > div,
+.screen-chat .viewer-input input,
+.screen-chat .viewer-input a,
+[data-chat-side] .screen-chat form > button {
+  color: white;
+  background: #19181caa;
+  box-shadow: inset 0 0 0 1px #ffffff69;
+  border-radius: 1.5rem;
+}
+[data-chat-side] .screen-chat form > div {
+  padding-inline: 0.35rem;
+}
+.screen-chat .viewer-input a svg {
+  color: white;
+}
+.screen-chat input::placeholder {
+  color: #ffffffc9;
+  font-weight: 510;
+}
+.screen-chat form > div button {
+  color: white;
+}
+.screen-chat form > div button:disabled {
+  opacity: 0.6;
+}
+[data-chat-side] .screen-chat .demo-like[aria-pressed="true"] {
+  color: #ff767e;
+}
+.screen-chat form:focus-within > div,
+.screen-chat .viewer-input input:focus,
+.screen-chat :focus-visible {
+  outline: 2px solid white;
+  outline-offset: -2px;
+}
+.screen-chat .viewer-log > p,
+.screen-chat .viewer-tip,
+.screen-chat p.viewer-input > span {
+  color: white;
+  background: color-mix(in srgb, var(--color-video) 87%, transparent);
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.625rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  border: none;
+}
+.screen-chat .viewer-tip {
+  margin-top: 0.35rem;
+  overflow-y: auto;
+  max-height: min(6.25rem, 21cqh);
+}
+.screen-chat .viewer-tip.text-danger {
+  color: var(--color-chat-accent);
+}
+.screen-chat .viewer-log img {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .screen-chat-enable input::before {
+    transition: transform 0.16s ease-out;
+  }
+}
+/* 낮은 영상에서도 설정을 열면 위치, 글자 크기, 배경을 한 번에 조절할 수 있게 한다. */
+@container (height < 26rem) {
+  .viewer-chat-layer .screen-chat-controls {
+    top: 0.5rem;
+    right: 0.625rem;
+  }
+  .screen-chat-settings {
+    width: min(20rem, 51cqw);
+    max-height: calc(100cqh - 4.5rem);
+    padding: 0.25rem 0.75rem;
+  }
+  .screen-chat-enable {
+    min-height: 2.75rem;
+    border: 0;
+  }
+  .screen-chat-settings fieldset,
+  .screen-chat-settings fieldset div,
+  .screen-chat-opacity {
+    margin-top: 0;
+  }
+  .screen-chat-settings fieldset + fieldset {
+    margin-top: 0.25rem;
+  }
+  .screen-chat-settings legend {
+    float: left;
+    width: 4.25rem;
+    line-height: 2.75rem;
+  }
+  .screen-chat-opacity {
+    grid-template-columns: auto 1fr 3rem;
+    gap: 0.45rem;
+  }
+  .screen-chat-opacity input {
+    grid-area: 1 / 2;
+    min-width: 0;
+  }
+  .screen-chat-opacity output {
+    text-align: right;
+  }
+}

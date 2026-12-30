@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { GestureControls } from "./GestureControls";
+import "./controlRoom.css";
 
 type Props = {
   monitoring?: boolean;
@@ -47,11 +48,11 @@ export function Stage({
       aria-label={monitoring ? "방송 진행 확인" : "방송 진행"}
       className="contents"
     >
-      <div className="col-start-1 row-start-1 flex h-16 min-w-0 items-center gap-3 px-4 lg:gap-5">
+      <div className="stage-heading col-start-1 row-start-1 flex h-16 min-w-0 items-center gap-3 px-4 lg:gap-5">
         <div className="min-w-0 flex-1">
           <h1
             title={title}
-            className="truncate text-title-16 font-extrabold lg:text-heading-20"
+            className="truncate text-title-16 font-extrabold lg:text-heading-24"
           >
             {title}
           </h1>
@@ -62,11 +63,11 @@ export function Stage({
         {!monitoring && <GestureControls className="max-lg:hidden" />}
         {power}
       </div>
-      <div className="relative col-start-1 row-start-2 h-(--camera) bg-brand-50 has-[video[data-state=playing]]:bg-gray-900">
+      <div className="stage-camera relative col-start-1 row-start-2 h-(--camera) bg-brand-50 has-[video[data-state=playing]]:bg-gray-900">
         <div className="relative size-full overflow-hidden">{children}</div>
         {/* 좁은 화면에서는 아래쪽에 채팅이 뜨므로 위에서 알린다. */}
         <div
-          className={`absolute inset-x-0 z-20 flex max-h-full flex-col gap-2 overflow-y-auto bg-white px-4 py-2 text-body-14 text-gray-900 empty:hidden wide:bottom-0 ${statusInAlert ? "narrow:top-0 narrow:px-2" : "narrow:top-10 narrow:max-h-[calc(100%-2.5rem)]"}`}
+          className={`stage-alerts absolute inset-x-0 z-20 flex max-h-full flex-col gap-2 overflow-y-auto bg-white px-4 py-2 text-body-14 text-gray-900 empty:hidden wide:bottom-0 ${statusInAlert ? "narrow:top-0 narrow:px-2" : "narrow:top-10 narrow:max-h-[calc(100%-2.5rem)]"}`}
         >
           {disconnected && (
             <p role="status" className="text-warning">
@@ -76,7 +77,7 @@ export function Stage({
           {alerts}
         </div>
       </div>
-      <div className="col-start-1 flex h-30 min-w-0 items-center px-4 py-2 narrow:row-start-4 wide:row-start-3 wide:h-28">
+      <div className="stage-controls col-start-1 flex h-30 min-w-0 items-center px-4 py-2 narrow:row-start-4 wide:row-start-3 wide:h-28">
         {controls}
       </div>
     </section>

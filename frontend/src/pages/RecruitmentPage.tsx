@@ -47,40 +47,52 @@ function Detail({ recruitment }: { recruitment: Recruitment }) {
     application,
   } = recruitment;
   return (
-    <div className="mx-auto max-w-160">
+    <article className="brief-page">
       <PageTitle>{koreanDay(broadcastOn)} 방송</PageTitle>
-      <p className="-mt-4 mb-6 flex items-center gap-2 text-body-14 text-gray-500">
+      <p className="-mt-3 mb-7 flex flex-wrap items-center gap-2 text-body-15 font-semibold wrap-anywhere text-gray-500">
         <RecruitmentBadge open={open} />
         {companyNickname}
       </p>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 border-y border-gray-200 py-4 text-body-15">
-        <dt className="text-gray-500">보수</dt>
-        <dd className="font-bold tabular-nums">{won(pay)}</dd>
-        <dt className="text-gray-500">지원 마감</dt>
-        <dd className="tabular-nums">{koreanTime(applyUntil)}</dd>
-      </dl>
-      <h2 className="mt-8 mb-2 text-heading-20 font-bold">원하는 방송 모습</h2>
-      <p className="text-body-15 leading-relaxed break-keep wrap-anywhere whitespace-pre-line">
-        {description}
-      </p>
-      <h2 className="mt-8 mb-2 text-heading-20 font-bold">소개할 상품</h2>
-      <Products products={recruitment.products} />
-      {member?.role === "COMPANY" && <Applicants id={recruitment.id} />}
-      {application && <MyApplication {...application} />}
-      <div className="mt-8 grid gap-3">
-        {member?.role === "COMPANY" && open && (
-          <CloseButton id={recruitment.id} />
-        )}
-        {member?.role === "SHOWHOST" && !application && (
-          <ApplyForm showhostId={member.id} id={recruitment.id} open={open} />
-        )}
-        {!open && (
-          <p className="text-center text-body-15 text-gray-500">
-            모집이 마감됐어요.
+      <div className="brief-layout">
+        <div className="min-w-0">
+          <dl className="brief-terms">
+            <dt className="text-gray-500">보수</dt>
+            <dd className="font-bold tabular-nums">{won(pay)}</dd>
+            <dt className="text-gray-500">지원 마감</dt>
+            <dd className="tabular-nums">{koreanTime(applyUntil)}</dd>
+          </dl>
+          <h2 className="mt-8 mb-2 text-heading-20 font-bold">
+            원하는 방송 모습
+          </h2>
+          <p className="text-body-15 leading-relaxed break-keep wrap-anywhere whitespace-pre-line">
+            {description}
           </p>
-        )}
+          <h2 className="mt-8 mb-2 text-heading-20 font-bold">소개할 상품</h2>
+          <Products products={recruitment.products} />
+        </div>
+        <div className="brief-responses">
+          {member?.role === "COMPANY" && <Applicants id={recruitment.id} />}
+          {application && <MyApplication {...application} />}
+          <div className="grid min-w-0 gap-4">
+            {member?.role === "COMPANY" && open && (
+              <CloseButton id={recruitment.id} />
+            )}
+            {member?.role === "SHOWHOST" && !application && (
+              <ApplyForm
+                showhostId={member.id}
+                id={recruitment.id}
+                open={open}
+              />
+            )}
+            {!open && (
+              <p className="text-center text-body-15 text-gray-500">
+                모집이 마감됐어요.
+              </p>
+            )}
+          </div>
+        </div>
       </div>
-    </div>
+    </article>
   );
 }
 
@@ -90,9 +102,9 @@ function MyApplication({
   appliedAt,
 }: NonNullable<Recruitment["application"]>) {
   return (
-    <section className="mt-8 rounded-xl bg-brand-50 p-5">
+    <section className="rounded-xl bg-brand-50 p-5">
       <h2 className="text-title-16 font-bold text-brand-600">지원했어요</h2>
-      <p className="mt-1 text-body-14 text-gray-500 tabular-nums">
+      <p className="mt-1 block text-body-14 text-gray-500 tabular-nums">
         {koreanTime(appliedAt)}
       </p>
       {message && (
@@ -111,15 +123,15 @@ function Products({ products }: Pick<Recruitment, "products">) {
         <li key={id}>
           <Link
             to={`/products/${id}`}
-            className={`flex items-center gap-4 py-3 hover:bg-gray-100 ${FOCUS}`}
+            className={`flex items-center gap-4 py-3 hover:bg-gray-50 ${FOCUS}`}
           >
-            <img
-              src={imageUrl}
-              alt=""
-              className="size-14 shrink-0 rounded-lg bg-gray-100 object-cover"
-            />
+            <span className="work-thumbnail size-16 shrink-0">
+              <img src={imageUrl} alt="" className="size-full" />
+            </span>
             <span className="min-w-0 flex-1 break-keep wrap-anywhere">
-              <span className="line-clamp-2 text-body-15">{name}</span>
+              <span className="line-clamp-2 text-body-15 font-bold">
+                {name}
+              </span>
               <span className="text-body-14 text-gray-500 tabular-nums">
                 {won(price)}
               </span>

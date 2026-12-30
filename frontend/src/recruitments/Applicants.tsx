@@ -8,7 +8,7 @@ export function Applicants({ id }: { id: number }) {
   const { data, error, refetch } = useQuery(applicantsQuery(id));
   return (
     <>
-      <h2 className="mt-8 mb-2 text-heading-20 font-bold">
+      <h2 className="mb-3 text-heading-20 font-extrabold">
         지원한 쇼호스트{data && data.length > 0 && ` ${data.length}명`}
       </h2>
       {!data ? (
@@ -18,7 +18,7 @@ export function Applicants({ id }: { id: number }) {
       ) : data.length === 0 ? (
         <Notice>아직 지원한 쇼호스트가 없어요.</Notice>
       ) : (
-        <ol className="divide-y divide-gray-200 border-y border-gray-200">
+        <ol className="mb-5 divide-y divide-gray-200 border-y border-gray-200">
           {data.map(({ showhostId, nickname, message, appliedAt }) => (
             <li key={showhostId} className="py-4">
               <p className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -28,7 +28,7 @@ export function Applicants({ id }: { id: number }) {
                 </span>
               </p>
               {message && (
-                <p className="mt-1 text-body-15 break-keep wrap-anywhere whitespace-pre-line">
+                <p className="mt-2 text-body-15 leading-relaxed break-keep wrap-anywhere whitespace-pre-line">
                   {message}
                 </p>
               )}

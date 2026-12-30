@@ -163,7 +163,7 @@ export function LivePlayer({
 
   return (
     <div
-      className={`relative aspect-video max-h-(--viewer-height) w-full overflow-hidden bg-brand-50 ${onEnd ? "[container-type:size]" : ""} ${overChat ? "narrow:overflow-visible" : ""}`}
+      className={`relative aspect-video max-h-(--viewer-height) w-full overflow-hidden ${onEnd ? "[container-type:size]" : ""} ${overChat ? "bg-brand-50 narrow:overflow-visible" : "bg-gray-900"}`}
     >
       <video
         ref={video}
@@ -174,7 +174,7 @@ export function LivePlayer({
       />
       {state !== "playing" && (
         <div
-          className={`absolute inset-0 flex items-center justify-center bg-brand-50 ${onEnd ? "viewer-replay-message" : ""}`}
+          className={`absolute inset-0 flex items-center justify-center ${overChat ? "bg-brand-50 text-brand-600" : "bg-gray-900 text-white"} ${onEnd ? "viewer-replay-message" : ""}`}
         >
           {state === "blocked" ? (
             <Button
@@ -189,10 +189,10 @@ export function LivePlayer({
             // 기업이 눕힌 휴대폰으로 확인할 때도 영상 폭보다 넓은 카메라 칸의 위 40%가 비어 있다.
             <p
               role="status"
-              className={`flex items-center gap-2 px-3 text-center text-body-14 font-semibold break-keep text-brand-600 lg:gap-3 lg:text-title-16 ${overChat ? "narrow:absolute narrow:top-[min(0.5rem,3%)] narrow:left-1/2 narrow:w-screen narrow:-translate-x-1/2 narrow:justify-center narrow:pr-22" : ""}`}
+              className={`flex items-center gap-2 px-3 text-center text-body-14 font-semibold break-keep lg:gap-3 lg:text-title-16 ${overChat ? "narrow:absolute narrow:top-[min(0.5rem,3%)] narrow:left-1/2 narrow:w-screen narrow:-translate-x-1/2 narrow:justify-center narrow:pr-22" : ""}`}
             >
               {state !== "unsupported" && (
-                <span className="size-5 shrink-0 rounded-full border-2 border-brand-400 border-t-brand-600 motion-safe:animate-spin" />
+                <span className="size-5 shrink-0 rounded-full border-2 border-current/30 border-t-current motion-safe:animate-spin" />
               )}
               <span className="text-balance">{MESSAGE[state]}</span>
             </p>

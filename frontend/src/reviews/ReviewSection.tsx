@@ -19,7 +19,7 @@ export function ReviewSection({
     return null;
   }
   return (
-    <section className="mb-10 max-w-160 md:mb-14">
+    <section className="report-review">
       <h2 className="mb-2 text-heading-20 font-bold md:text-heading-24">
         {role === "COMPANY" ? "쇼호스트 평가" : "기업이 남긴 평가"}
       </h2>
@@ -48,7 +48,7 @@ function Review({
   reviewedAt: string;
 }) {
   return (
-    <div className="border-y border-gray-200 py-4">
+    <div className="pt-2">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="flex" aria-hidden>
           {[1, 2, 3, 4, 5].map((each) => (

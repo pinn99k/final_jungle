@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-/** 점선은 어디서나 '아직 안 됨'이라는 뜻으로만 쓴다. */
-const DASHED = "border border-dashed border-gray-400 text-gray-500";
+/** 준비 중인 기능은 선택할 수 있는 동작과 구별한다. */
+const MUTED = "text-gray-500";
 
 type Props = {
   /** 요구사항 번호. 이 번호로 찾아 진짜 버튼으로 바꾼다. */
@@ -21,7 +21,7 @@ export function Soon({ feature, className = "", children }: Props) {
       disabled
       title="준비 중"
       data-feature={feature}
-      className={`relative inline-flex min-h-11 shrink-0 cursor-not-allowed items-center justify-center gap-1.5 rounded-lg px-4 text-body-15 font-medium ${DASHED} ${className}`}
+      className={`pending-action relative inline-flex min-h-11 shrink-0 cursor-not-allowed items-center justify-center gap-1.5 rounded-lg px-4 text-body-15 font-medium ${MUTED} ${className}`}
     >
       {children}
       <span className="sr-only">준비 중</span>
@@ -35,7 +35,7 @@ export function SoonNote({ feature, className = "", children }: Props) {
     <span
       title="준비 중"
       data-feature={feature}
-      className={`rounded-sm px-2 text-caption-12 leading-6 ${DASHED} ${className}`}
+      className={`pending-note rounded-sm px-2 text-caption-12 leading-6 ${MUTED} ${className}`}
     >
       {children}
     </span>

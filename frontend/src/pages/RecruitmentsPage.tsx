@@ -11,6 +11,8 @@ import { useMember } from "../auth/member";
 import { ChoiceChips } from "../products/ChoiceChips";
 import { AppliedBadge, RecruitmentBadge } from "../ui/Badges";
 import { koreanDay, koreanTime, won } from "../ui/format";
+import { ListFilter } from "../ui/ListFilter";
+import { NextIcon } from "../ui/icons";
 import { MoreButton } from "../ui/MoreButton";
 import { FOCUS, LinkButton, Notice, PageTitle } from "../ui/parts";
 
@@ -18,7 +20,7 @@ import { FOCUS, LinkButton, Notice, PageTitle } from "../ui/parts";
 export function RecruitmentsPage() {
   const member = useMember();
   return (
-    <>
+    <div className="desk-page">
       <PageTitle
         action={
           member?.role === "COMPANY" && (
@@ -44,7 +46,7 @@ export function RecruitmentsPage() {
       ) : (
         <Notice>쇼호스트와 기업만 볼 수 있는 화면이에요.</Notice>
       )}
-    </>
+    </div>
   );
 }
 
@@ -61,7 +63,18 @@ function Mine() {
       </Notice>
     );
   }
-  return <List recruitments={data} />;
+  return (
+    <ListFilter
+      items={data}
+      label="모집 상태"
+      filters={[
+        { key: "open", name: "모집 중", accepts: (post) => post.open },
+        { key: "closed", name: "마감", accepts: (post) => !post.open },
+      ]}
+    >
+      {(visible) => <List recruitments={visible} />}
+    </ListFilter>
+  );
 }
 
 /** 고른 목록을 주소에 담아, 글을 보고 뒤로 와도 그대로 있다. */
@@ -70,7 +83,7 @@ function ForShowhost() {
   const isApplied = params.get("view") === "applied";
   return (
     <>
-      <div className="mb-4">
+      <div className="post-filter">
         <ChoiceChips
           inPlace
           label="볼 모집 글"
@@ -126,7 +139,7 @@ function Open() {
 
 function List({ recruitments }: { recruitments: Recruitment[] }) {
   return (
-    <ul className="divide-y divide-gray-200 border-y border-gray-200">
+    <ul className="work-list invitation-list">
       {recruitments.map((recruitment) => (
         <li key={recruitment.id}>
           <Row recruitment={recruitment} />
@@ -149,35 +162,27 @@ function Row({ recruitment }: { recruitment: Recruitment }) {
   } = recruitment;
   const [first, ...others] = products;
   return (
-    <Link
-      to={`/recruitments/${id}`}
-      className={`flex items-center gap-4 py-4 hover:bg-gray-100 sm:px-2 ${FOCUS}`}
-    >
-      <img
-        src={first.imageUrl}
-        alt=""
-        className="size-16 shrink-0 rounded-lg bg-gray-100 object-cover md:size-20"
-      />
-      <span className="min-w-0 flex-1 break-keep wrap-anywhere">
+    <Link to={`/recruitments/${id}`} className={`invitation-row ${FOCUS}`}>
+      <span className="work-thumbnail">
+        <img loading="lazy" src={first.imageUrl} alt="" />
+      </span>
+      <span className="invitation-title">
         <span className="flex flex-wrap items-center gap-2 text-caption-13 text-gray-500">
           <RecruitmentBadge open={open} />
           {application && <AppliedBadge />}
           {companyNickname}
         </span>
-        <b className="mt-1 block text-title-16">
-          {koreanDay(broadcastOn)} 방송
-        </b>
-        <span className="line-clamp-2 text-body-14">
+        <b>{koreanDay(broadcastOn)} 방송</b>
+        <span className="line-clamp-2 text-body-14 text-gray-500">
           {first.name}
           {others.length > 0 && ` 외 ${others.length}개`}
         </span>
-        <span className="mt-1 flex flex-wrap gap-x-3 text-body-14 tabular-nums">
-          <b>{won(pay)}</b>
-          {open && (
-            <span className="text-gray-500">{koreanTime(applyUntil)} 마감</span>
-          )}
-        </span>
       </span>
+      <span className="invitation-pay">
+        <b>{won(pay)}</b>
+        {open && <span>{koreanTime(applyUntil)} 마감</span>}
+      </span>
+      <NextIcon className="size-4 text-gray-500" />
     </Link>
   );
 }

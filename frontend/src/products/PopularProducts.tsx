@@ -1,10 +1,11 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { productKindsQuery, productsQuery } from "../api/queries";
 import { Notice } from "../ui/parts";
 import { SoonNote } from "../ui/Soon";
 import { CATEGORIES } from "./categories";
 import { ChoiceChips } from "./ChoiceChips";
+import { useOnAir } from "./useOnAir";
 import { ProductCard } from "./ProductCard";
 
 const COUNT = 6;
@@ -14,6 +15,8 @@ const COUNT = 6;
  * 예시로 놓는다. 아래 '새 상품'의 앞쪽과 겹치지 않게 하려고 끝에서 고른다.
  */
 export function PopularProducts() {
+  const { pathname } = useLocation();
+  const isOnAir = useOnAir();
   const [params] = useSearchParams();
   const { data: kinds } = useQuery(productKindsQuery);
   // 상품이 있는 카테고리만 고르게 한다. 눌렀는데 비어 있으면 헛걸음이다.
@@ -30,24 +33,31 @@ export function PopularProducts() {
 
   return (
     <section aria-labelledby="popular-products" className="mt-8 md:mt-10">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2
-          id="popular-products"
-          className="text-heading-24 font-extrabold md:text-heading-28"
-        >
-          인기 상품
-        </h2>
-        <SoonNote feature="R-105" className="border-0! p-0!">
-          예시 순위 · 주문이 쌓이면 판매량순으로 바뀌어요
-        </SoonNote>
-      </div>
-      <div className="mt-2 mb-4">
+      <div className="home-ranking">
+        <div className="flex items-baseline gap-3">
+          <h2
+            id="popular-products"
+            className="text-heading-24 font-extrabold md:text-heading-28"
+          >
+            인기 상품
+          </h2>
+          <SoonNote feature="R-105" className="border-0! p-0!">
+            예시 순위
+            <span className="sr-only">
+              {" "}
+              · 주문이 쌓이면 판매량순으로 바뀌어요
+            </span>
+          </SoonNote>
+        </div>
         <ChoiceChips
           label="인기 상품의 카테고리"
           inPlace
           choices={[null, ...names].map((name) => ({
             name: name ?? "전체",
-            to: name === null ? "/" : `/?popular=${encodeURIComponent(name)}`,
+            to:
+              name === null
+                ? pathname
+                : `${pathname}?popular=${encodeURIComponent(name)}`,
             isCurrent: name === chosen,
           }))}
         />
@@ -73,6 +83,7 @@ export function PopularProducts() {
             >
               <ProductCard
                 product={product}
+                onAir={isOnAir(product.broadcastId)}
                 to={`/products/${product.id}`}
                 seller={product.companyNickname}
                 rank={index + 1}

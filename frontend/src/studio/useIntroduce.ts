@@ -9,7 +9,7 @@ import type { ApiError } from "../api/client";
 import { broadcastQuery } from "../api/queries";
 
 /** 소개하는 상품을 넘기고 설명을 끝낸다. 누른 때가 설명 장면이 시작하고 끝나는 곳이 된다. */
-export function useIntroduce(id: number) {
+export function useIntroduce(id: number, current: CurrentProduct | null) {
   const queries = useQueryClient();
   const query = broadcastQuery(id);
   const { data, error: unread, refetch, isFetchedAfterMount } = useQuery(query);
@@ -38,7 +38,6 @@ export function useIntroduce(id: number) {
   // 보관해 둔 옛 값으로 '다음 상품'을 정하면 이미 소개한 상품으로 돌아갈 수 있다.
   const broadcast = isFetchedAfterMount ? data : undefined;
   const products = broadcast?.products ?? [];
-  const current = broadcast?.current ?? null;
   return {
     loading: !isFetchedAfterMount,
     unread: broadcast ? undefined : unread,

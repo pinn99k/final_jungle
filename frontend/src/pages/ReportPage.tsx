@@ -1,3 +1,4 @@
+import "./insights.css";
 import { useState } from "react";
 import { useMember } from "../auth/member";
 import { ViewerTrend } from "./ViewerTrend";
@@ -21,9 +22,6 @@ const END_REASON: Record<EndReason, string> = {
 };
 
 const heading = "text-heading-20 font-bold md:text-heading-24";
-const numberGrid =
-  "grid gap-px overflow-hidden rounded-xl border border-gray-200 bg-gray-200 md:grid-cols-4";
-const numberCell = "min-w-0 bg-white px-2 py-4 sm:px-4 md:px-2 lg:px-4";
 const events = {
   STARTED: "방송 시작",
   ENTERED: "시청자 입장",
@@ -42,7 +40,7 @@ function Timeline({ report }: { report: BroadcastReport }) {
   }
   return (
     <section
-      className="flex min-h-0 flex-col lg:absolute lg:inset-0"
+      className="report-events flex min-h-0 flex-col"
       aria-labelledby="timeline-heading"
     >
       <h2 id="timeline-heading" className={heading + " mb-4"}>
@@ -76,6 +74,7 @@ function Timeline({ report }: { report: BroadcastReport }) {
               return (
                 <li
                   key={index}
+                  data-event={entry.type}
                   className="grid grid-cols-[3.5rem_minmax(0,1fr)] items-baseline gap-3 py-4 text-body-14 first:pt-0"
                 >
                   <span className="text-caption-13 text-gray-500 tabular-nums">
@@ -142,7 +141,7 @@ function Products({ products }: { products: BroadcastReport["products"] }) {
         <>
           <table
             aria-label="상품별 성과"
-            className="mt-4 w-full table-fixed text-right text-body-14 tabular-nums @max-[40rem]:block"
+            className="results-table mt-4 w-full table-fixed text-right text-body-14 tabular-nums @max-[40rem]:block"
           >
             <thead className="bg-gray-50 @max-[40rem]:sr-only">
               <tr className="h-13">
@@ -318,7 +317,7 @@ export function ReportPage({ id }: { id: number }) {
     ["위험 발언", "기록 없음"],
   ];
   return (
-    <>
+    <article className="desk-page report-page">
       <header className="mb-6">
         <PageTitle
           action={
@@ -345,13 +344,9 @@ export function ReportPage({ id }: { id: number }) {
           <span>{END_REASON[report.endReason]}</span>
         </p>
       </header>
-      <dl
-        className={
-          numberGrid + " mb-10 grid-cols-[2fr_3fr] sm:grid-cols-2 md:mb-14"
-        }
-      >
+      <dl className="report-summary">
         {summary.map(([label, value, note]) => (
-          <div key={label} className={numberCell}>
+          <div key={label} className="min-w-0">
             <dt className="text-caption-13 text-gray-500">{label}</dt>
             <dd className="mt-1 text-heading-24 font-bold wrap-anywhere tabular-nums">
               {value}
@@ -362,20 +357,18 @@ export function ReportPage({ id }: { id: number }) {
           </div>
         ))}
       </dl>
-      {(member?.role === "COMPANY" || member?.role === "SHOWHOST") && (
-        <ReviewSection key={`review-${id}`} id={id} role={member.role} />
-      )}
-      <div className="grid gap-10 md:gap-14 lg:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]">
-        <div className="grid min-w-0 gap-10 md:gap-14">
+
+      <div className="report-layout">
+        <div className="grid min-w-0 content-start gap-10 md:gap-14">
           <section className="min-w-0">
             <ViewerTrend key={id} report={report} />
           </section>
           <Products products={report.products} />
           <section className="min-w-0">
             <h2 className={heading}>시청자 반응</h2>
-            <dl className={numberGrid + " mt-4 grid-cols-2 after:bg-white"}>
+            <dl className="report-metrics">
               {metrics.map(([label, value, note]) => (
-                <div key={label} className={numberCell}>
+                <div key={label} className="min-w-0">
                   <dt className="text-caption-13 text-gray-500">{label}</dt>
                   <dd
                     className={
@@ -401,10 +394,13 @@ export function ReportPage({ id }: { id: number }) {
             </p>
           </section>
         </div>
-        <div className="relative min-w-0">
+        <div className="report-sidebar">
+          {(member?.role === "COMPANY" || member?.role === "SHOWHOST") && (
+            <ReviewSection key={`review-${id}`} id={id} role={member.role} />
+          )}
           <Timeline report={report} />
         </div>
       </div>
-    </>
+    </article>
   );
 }

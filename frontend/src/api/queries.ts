@@ -16,6 +16,7 @@ import {
   fetchReview,
   fetchSpeechListening,
   fetchSpeechWarnings,
+  type LiveBroadcast,
 } from "./broadcasts";
 import { clock } from "../live/clock";
 import type { ApiError } from "./client";
@@ -38,6 +39,7 @@ import {
 } from "./recruitments";
 import { searchBySentence } from "./search";
 import { fetchLikes } from "./likes";
+import { fetchMyOrders } from "./orders";
 
 declare module "@tanstack/react-query" {
   interface Register {
@@ -64,7 +66,11 @@ export const queryClient = new QueryClient({
 export const broadcastQuery = (id: number) =>
   queryOptions({
     queryKey: ["broadcast", id],
-    queryFn: () => fetchBroadcast(id),
+    queryFn: async () => {
+      // 요청을 보낸 뒤에 도착한 재고 소식이 뒤늦게 온 답에 덮이지 않도록 한다.
+      const askedAt = performance.now();
+      return { ...(await fetchBroadcast(id)), askedAt };
+    },
   });
 
 /** 권한을 잃거나 방송이 끝나면 이전 실적을 숨기고 조회도 멈춘다. */
@@ -116,7 +122,24 @@ export const broadcastReportQuery = (id: number) =>
 
 export const liveBroadcastsQuery = queryOptions({
   queryKey: ["liveBroadcasts"],
-  queryFn: fetchLiveBroadcasts,
+  queryFn: async ({ client, queryKey }) => {
+    const next = await fetchLiveBroadcasts();
+    const previous = client.getQueryData<LiveBroadcast[]>(queryKey);
+    // 방송 목록에는 대표 상품만 온다. 방송 구성이 바뀌면 다른 상품의 방송 번호도 다시 읽는다.
+    if (previous) {
+      const ids = new Set(next.map(({ id }) => id));
+      if (
+        previous.length !== ids.size ||
+        previous.some(({ id }) => !ids.has(id))
+      ) {
+        const lists = { queryKey: PRODUCT_LIST_KEY };
+        // 변경 전 보낸 첫 요청이 늦게 도착해 새 연결을 덮지 않도록 한다.
+        await client.cancelQueries(lists);
+        void client.invalidateQueries(lists);
+      }
+    }
+    return next;
+  },
 });
 
 export const myBroadcastsQuery = queryOptions({
@@ -232,12 +255,13 @@ export const searchQuery = (sentence: string) =>
 
 /** 상품이 새로 올라오면 아래 둘을 함께 다시 읽는다. */
 export const PRODUCTS_KEY = ["products"];
+const PRODUCT_LIST_KEY = [...PRODUCTS_KEY, "list"];
 
 export const productsQuery = (
   filter: ProductFilter = { category: null, kindId: null },
 ) =>
   infiniteQueryOptions({
-    queryKey: [...PRODUCTS_KEY, filter],
+    queryKey: [...PRODUCT_LIST_KEY, filter],
     queryFn: ({ pageParam }) => fetchProducts(filter, pageParam),
     initialPageParam: null as number | null,
     getNextPageParam: ({ nextBefore }, _pages, _cursor, seen) =>
@@ -251,6 +275,21 @@ export const productKindsQuery = queryOptions({
   queryFn: fetchProductKinds,
   staleTime: 60_000,
 });
+
+export const myOrdersQuery = (buyerId: number, sessionToken?: string) =>
+  infiniteQueryOptions({
+    queryKey: ["myOrders", buyerId],
+    queryFn: ({ pageParam, signal }) =>
+      fetchMyOrders(buyerId, pageParam, {
+        expectedToken: sessionToken,
+        signal,
+      }),
+    initialPageParam: null as number | null,
+    getNextPageParam: ({ nextBefore }) => nextBefore,
+    // 방송을 보는 탭에서 사고 돌아오면 새 주문도 보인다.
+    refetchOnWindowFocus: true,
+    gcTime: 0,
+  });
 
 export const productQuery = (id: number) =>
   queryOptions({

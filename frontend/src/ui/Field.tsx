@@ -45,6 +45,7 @@ export function Field({
 
   return (
     <div
+      className="form-field min-w-0"
       onBlur={(event) => {
         // 아직 손대지 않은 빈 칸을 지나가기만 한 것은 틀린 것이 아니다.
         if (event.target.matches(":user-invalid")) check(event);
@@ -53,12 +54,15 @@ export function Field({
       // 적는 도중에는 새로 알리지 않고, 이미 알린 것만 고치는 대로 맞춘다.
       onChange={(event) => problem && check(event)}
     >
-      <label htmlFor={id} className="text-caption-13 font-bold">
+      <label htmlFor={id} className="text-body-15 font-bold">
         {label}
         {optional && <span className="font-normal text-gray-500"> (선택)</span>}
       </label>
       {hint && (
-        <p id={`${id}-hint`} className="text-caption-13 text-gray-500">
+        <p
+          id={`${id}-hint`}
+          className="mt-1 text-caption-13 break-keep text-gray-500"
+        >
           {hint}
         </p>
       )}
