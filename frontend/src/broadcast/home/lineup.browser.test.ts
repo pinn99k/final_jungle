@@ -46,7 +46,7 @@ async function openHome(t: TestContext) {
     });
   });
 
-  return { page, url, broadcasts };
+  return { page, url, broadcasts, responses };
 }
 
 test("T-350-4 폭 390px에서 실방송 아래 모의 방송 네 편의 표시가 각각 보인다", async (t) => {
@@ -186,5 +186,89 @@ test("T-350-6 실제 녹화 장면과 모의 방송 표시, 가운데 검색창�
       );
       await next.click();
     }
+  }
+});
+
+test("T-350-7 라이브와 상품을 나눠 보고 상품 필터와 뒤로 가기를 유지한다", async (t) => {
+  const home = await openHome(t);
+  if (!home) return;
+  const { page, url, broadcasts, responses } = home;
+  const products = Array.from({ length: 6 }, (_, i) => ({
+    id: i + 1,
+    name: "상품 " + (i + 1),
+    companyNickname: "살구",
+    price: 1000,
+    soldOut: false,
+    imageUrl: "/demo/set.jpg",
+    broadcastId: i === 0 ? 1 : null,
+  }));
+  responses["/api/products"] = { products, nextBefore: null };
+  responses["/api/products/kinds"] = [
+    { id: 1, category: "생활", name: "비누", domain: "생활" },
+  ];
+  const nav = page.getByRole("navigation", { name: "주요 메뉴" });
+  const tab = (name: string) => nav.getByRole("link", { name, exact: true });
+  await page.goto(url + "live");
+  await page.getByText("지금은 진행 중인 방송이 없어요.").waitFor();
+  assert.equal(await page.locator("main a[href^='/demo/']").count(), 0);
+  await page.getByRole("link", { name: "상품 둘러보기" }).click();
+  await page.waitForURL(url + "shop");
+  broadcasts.push({
+    id: 1,
+    title: "생활용품 방송",
+    hostNickname: "진행자",
+    product: products[0],
+    startedAt: "2026-12-30T00:00:00Z",
+    categories: ["생활"],
+    kindIds: [1],
+  });
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await tab("라이브").click();
+    await page
+      .getByRole("heading", { name: /지금 방송 중\s*1/, level: 1 })
+      .waitFor();
+    const list = page.getByRole("list", { name: "방송 목록", exact: true });
+    await list.waitFor();
+    assert.equal(await tab("라이브").getAttribute("aria-current"), "page");
+    assert.deepEqual(
+      await list
+        .getByRole("link")
+        .evaluateAll((nodes) => nodes.map((el) => el.getAttribute("href"))),
+      ["/broadcasts/1"],
+    );
+    assert.equal(
+      await page.locator("main .product-card, main a[href^='/demo/']").count(),
+      0,
+    );
+    await tab("상품").click();
+    await page.getByRole("heading", { name: "신상품" }).waitFor();
+    assert.equal(await tab("상품").getAttribute("aria-current"), "page");
+    assert.equal(
+      await page
+        .locator("main .live-card, main .showcase, main a[href^='/demo/']")
+        .count(),
+      0,
+    );
+    const popular = page.getByRole("region", {
+      name: "인기 상품",
+      exact: true,
+    });
+    await popular.getByText("방송 중", { exact: true }).waitFor();
+    await page
+      .getByRole("region", { name: "신상품" })
+      .getByText("방송 중", { exact: true })
+      .waitFor();
+    assert.equal(
+      await page.locator("main").getByText("방송 중", { exact: true }).count(),
+      2,
+    );
+    await popular.getByRole("link", { name: "생활", exact: true }).click();
+    await page.waitForURL(url + "shop?popular=" + encodeURIComponent("생활"));
+    await page.goBack();
+    await page.waitForURL(url + "live");
+    await list.waitFor();
+    await tab("홈").click();
+    await page.waitForURL(url);
   }
 });

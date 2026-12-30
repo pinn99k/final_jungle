@@ -304,13 +304,40 @@ textarea.salgu-input {
   .studio-header:has(:focus-visible) {
     top: 0;
   }
-  .listing-header {
-    border-bottom: 0;
+  .listing-header .header-brand,
+  .listing-header .shop-menu {
+    display: contents;
+  }
+  .listing-header .header-brand > a {
+    margin-right: auto;
+  }
+  .listing-header .header-tools {
+    min-height: 3.5rem;
+  }
+  .listing-header .shop-category {
+    order: -1;
+    margin-left: -0.65rem;
+    margin-right: 0.25rem;
+  }
+  .listing-header search {
+    order: 1;
+  }
+  .listing-header .shop-menu > a {
+    display: flex;
+    order: 2;
+    flex: 1 0 22%;
+  }
+  .listing-header .shop-menu > a[aria-current]::after {
+    inset: auto 0 -1px;
+    height: 2px;
+    width: auto;
+    border-radius: 0;
+    background: currentColor;
   }
   .site-header search {
     flex: 1 0 100%;
     max-width: none;
-    margin-bottom: 0.62rem;
+    margin-bottom: 0.25rem;
   }
   .site-header search form {
     padding-left: 1rem;
@@ -364,6 +391,9 @@ textarea.salgu-input {
   }
   .site-header .header-brand > a > span {
     width: 5.8rem;
+  }
+  .listing-header .shop-category {
+    margin-right: 0;
   }
   .header-link {
     padding-inline: 0.18rem;

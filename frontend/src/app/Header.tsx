@@ -17,20 +17,20 @@ const MENU: Record<Role, [string, string, typeof UserIcon?][]> = {
   SHOWHOST: [["/studio", "내 방송", StudioIcon]],
   COMPANY: [
     ["/studio", "내 방송", StudioIcon],
-    ["/products", "상품", ProductsIcon],
+    ["/products", "내 상품", ProductsIcon],
   ],
   ADMIN: [["/admin", "운영"]],
 };
 
 const SHOP = [
-  ["/", "라이브"],
-  ["/#popular-products", "인기 상품"],
-  ["/#new-products", "신상품"],
+  ["/", "홈"],
+  ["/live", "라이브"],
+  ["/shop", "상품"],
   ["/labs", "실험실"],
 ] as const;
 
 function ShopMenu() {
-  const { pathname, hash } = useLocation();
+  const { pathname } = useLocation();
   const sentence = useSentence();
   return (
     <nav aria-label="주요 메뉴" className="shop-menu">
@@ -40,9 +40,7 @@ function ShopMenu() {
           key={to}
           to={to}
           className={FOCUS}
-          aria-current={
-            !sentence && pathname + hash === to ? "page" : undefined
-          }
+          aria-current={!sentence && pathname === to ? "page" : undefined}
         >
           {label}
         </Link>
@@ -82,7 +80,8 @@ export function Header({ browsing = false }: { browsing?: boolean }) {
   const member = useMember();
   const fromHere = useFromHere();
   const { pathname } = useLocation();
-  const isListing = pathname === "/" || pathname.startsWith("/categories");
+  const isListing =
+    SHOP.some(([to]) => pathname === to) || pathname.startsWith("/categories");
   const studio =
     browsing &&
     (member?.role === "COMPANY" || member?.role === "SHOWHOST") &&
@@ -110,11 +109,7 @@ export function Header({ browsing = false }: { browsing?: boolean }) {
           {studio && <span className="studio-label">스튜디오</span>}
         </div>
         {studio && <StudioMenu company={member.role === "COMPANY"} />}
-        {browsing && (
-          <SearchBox
-            className={isListing ? "max-md:order-last" : "max-md:hidden"}
-          />
-        )}
+        {browsing && <SearchBox className={isListing ? "" : "max-md:hidden"} />}
         <div className="header-tools flex items-center justify-end sm:gap-2">
           {browsing && isShopper && (
             <Soon feature="R-812" className="px-2.5!">

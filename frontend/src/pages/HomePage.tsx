@@ -26,16 +26,35 @@ export function HomePage() {
       <PopularProducts />
       <Demos />
       <LabsBand />
-      <section aria-labelledby="new-products" className="mt-10 md:mt-14">
-        <h2
-          id="new-products"
-          className="mb-4 text-heading-24 font-extrabold md:text-heading-28"
-        >
-          신상품
-        </h2>
-        <ProductList empty="아직 올라온 상품이 없어요." />
-      </section>
+      <NewProducts />
     </div>
+  );
+}
+
+export function ShopPage() {
+  // 두 상품 목록의 방송 표시를 한 번에 갱신한다.
+  useLiveBroadcasts();
+  return (
+    <div className="market-home">
+      <h1 className="sr-only">상품</h1>
+      <CategoryRow />
+      <PopularProducts />
+      <NewProducts />
+    </div>
+  );
+}
+
+function NewProducts() {
+  return (
+    <section aria-labelledby="new-products" className="mt-10 md:mt-14">
+      <h2
+        id="new-products"
+        className="mb-4 text-heading-24 font-extrabold md:text-heading-28"
+      >
+        신상품
+      </h2>
+      <ProductList empty="아직 올라온 상품이 없어요." />
+    </section>
   );
 }
 

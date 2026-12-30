@@ -8,7 +8,8 @@ import {
 import { RouterProvider } from "react-router/dom";
 import { BookingPage, GoLivePage } from "../pages/BookingPage";
 import { CategoryPage } from "../pages/CategoryPage";
-import { HomePage } from "../pages/HomePage";
+import { LivePage } from "../pages/LivePage";
+import { HomePage, ShopPage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
 import { OrdersPage } from "../pages/OrdersPage";
 import { ProductPage } from "../pages/ProductPage";
@@ -30,6 +31,8 @@ const router = createBrowserRouter([
     errorElement: <Broken />,
     children: [
       { path: "/", element: <HomePage /> },
+      { path: "/live", element: <LivePage /> },
+      { path: "/shop", element: <ShopPage /> },
       {
         path: "/labs",
         hydrateFallbackElement: <Notice>불러오는 중</Notice>,

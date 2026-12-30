@@ -10,6 +10,9 @@ main:has(> .market-home) {
   border-bottom: 1px solid #ededee;
   scroll-padding: 0;
 }
+.market-home > h1 + .category-row {
+  margin-top: 0;
+}
 .category-row > a {
   flex: 1 0 6.25%;
   gap: 0.52rem;

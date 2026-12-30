@@ -1,10 +1,11 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { productKindsQuery, productsQuery } from "../api/queries";
 import { Notice } from "../ui/parts";
 import { SoonNote } from "../ui/Soon";
 import { CATEGORIES } from "./categories";
 import { ChoiceChips } from "./ChoiceChips";
+import { useOnAir } from "./useOnAir";
 import { ProductCard } from "./ProductCard";
 
 const COUNT = 6;
@@ -14,6 +15,8 @@ const COUNT = 6;
  * 예시로 놓는다. 아래 '새 상품'의 앞쪽과 겹치지 않게 하려고 끝에서 고른다.
  */
 export function PopularProducts() {
+  const { pathname } = useLocation();
+  const isOnAir = useOnAir();
   const [params] = useSearchParams();
   const { data: kinds } = useQuery(productKindsQuery);
   // 상품이 있는 카테고리만 고르게 한다. 눌렀는데 비어 있으면 헛걸음이다.
@@ -51,7 +54,10 @@ export function PopularProducts() {
           inPlace
           choices={[null, ...names].map((name) => ({
             name: name ?? "전체",
-            to: name === null ? "/" : `/?popular=${encodeURIComponent(name)}`,
+            to:
+              name === null
+                ? pathname
+                : `${pathname}?popular=${encodeURIComponent(name)}`,
             isCurrent: name === chosen,
           }))}
         />
@@ -77,6 +83,7 @@ export function PopularProducts() {
             >
               <ProductCard
                 product={product}
+                onAir={isOnAir(product.broadcastId)}
                 to={`/products/${product.id}`}
                 seller={product.companyNickname}
                 rank={index + 1}
