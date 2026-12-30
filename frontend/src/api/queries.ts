@@ -5,7 +5,7 @@ import {
   skipToken,
 } from "@tanstack/react-query";
 import { fetchEndedBroadcasts, fetchWarningRecords } from "./admin";
-import { fetchAiBroadcast } from "./aiBroadcasts";
+import { fetchAiAvailability, fetchAiBroadcast } from "./aiBroadcasts";
 import {
   fetchBroadcast,
   fetchBroadcastComparison,
@@ -147,6 +147,13 @@ export const liveBroadcastsQuery = queryOptions({
 export const myBroadcastsQuery = queryOptions({
   queryKey: ["myBroadcasts"],
   queryFn: fetchMyBroadcasts,
+});
+
+/** 서버 설정이라 화면을 새로 열기 전에는 바뀌지 않는다. 답을 모르는 동안에는 맡기기를 권하지 않는다. */
+export const aiAvailabilityQuery = queryOptions({
+  queryKey: ["aiAvailability"],
+  queryFn: fetchAiAvailability,
+  staleTime: Infinity,
 });
 
 /** AI가 일하는 동안과 시작 시각에는 바뀌었는지 스스로 다시 본다. */

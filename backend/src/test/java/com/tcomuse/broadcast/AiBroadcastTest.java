@@ -326,6 +326,19 @@ class AiBroadcastTest {
         assertThat(company.get("/api/broadcasts/" + byHand).status()).isEqualTo(200);
     }
 
+    @Test
+    @DisplayName("T-322-28 저절로 켜지 않는 서버는 맡기기가 닫혔다고 기업에게만 알려 준다")
+    void tellsWhetherItIsOpen() {
+        String path = PATH + "/availability";
+
+        assertThat(company.get(path).data().path("open").isBoolean()).isTrue();
+        assertThat(company.get(path).data().path("open").asBoolean()).isFalse();
+        assertThat(new AiBroadcastController(null, true).availability().data().open()).isTrue();
+        assertThat(Browser.as(port, fixtures.member(Role.SHOWHOST)).get(path).status())
+                .isEqualTo(403);
+        assertThat(Browser.visit(port).get(path).status()).isEqualTo(401);
+    }
+
     // 같은 밀리초까지만 저장된다.
     private static Instant tomorrow() {
         return Instant.now().plus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS);

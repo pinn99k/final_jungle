@@ -8,7 +8,11 @@ import {
 } from "../api/aiBroadcasts";
 import type { ApiError } from "../api/client";
 import type { MyProduct } from "../api/products";
-import { myBroadcastsQuery, myProductsQuery } from "../api/queries";
+import {
+  aiAvailabilityQuery,
+  myBroadcastsQuery,
+  myProductsQuery,
+} from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { pickedFrom } from "../studio/picked";
 import { ProductPicker } from "../studio/ProductPicker";
@@ -38,11 +42,22 @@ export function EntrustPage() {
 }
 
 function Entrust() {
+  const ai = useQuery(aiAvailabilityQuery);
   const { data: products, error, refetch } = useQuery(myProductsQuery);
+  if (!ai.data && ai.error) {
+    return <Notice onRetry={ai.refetch}>{ai.error.message}</Notice>;
+  }
   if (!products && error) {
     return <Notice onRetry={refetch}>{error.message}</Notice>;
   }
-  if (!products) return <Notice>불러오는 중</Notice>;
+  if (!ai.data || !products) return <Notice>불러오는 중</Notice>;
+  if (!ai.data.open) {
+    return (
+      <Notice action={<LinkButton to="/studio">내 방송으로</LinkButton>}>
+        AI 방송은 아직 준비하고 있어요.
+      </Notice>
+    );
+  }
   if (products.length === 0) {
     return (
       <Notice action={<LinkButton to="/products/new">상품 올리기</LinkButton>}>

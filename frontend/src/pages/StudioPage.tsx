@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import type { AiStep } from "../api/aiBroadcasts";
 import type { MyBroadcast } from "../api/broadcasts";
-import { myBroadcastsQuery } from "../api/queries";
+import { aiAvailabilityQuery, myBroadcastsQuery } from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
 import { ListFilter } from "../ui/ListFilter";
@@ -16,34 +16,38 @@ export function StudioPage() {
   const member = useMember();
   return (
     <div className="desk-page">
-      <PageTitle
-        action={
-          member?.role === "COMPANY" && (
-            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
-              <LinkButton
-                to="/studio/new"
-                className="max-sm:px-1! max-[360px]:text-body-14!"
-              >
-                쇼호스트에게 맡기기
-              </LinkButton>
-              <LinkButton to="/studio/ai/new" className="max-sm:px-1!">
-                AI에게 맡기기
-              </LinkButton>
-              <LinkButton
-                to="/studio/live"
-                tone="primary"
-                className="gap-2 max-sm:col-span-2 max-sm:px-2!"
-              >
-                <StudioIcon className="size-5" />
-                지금 방송하기
-              </LinkButton>
-            </div>
-          )
-        }
-      >
+      <PageTitle action={member?.role === "COMPANY" && <NewBroadcast />}>
         내 방송
       </PageTitle>
       <MyBroadcasts />
+    </div>
+  );
+}
+
+/** 기업이 새 방송을 만드는 길. */
+function NewBroadcast() {
+  const { data: ai } = useQuery(aiAvailabilityQuery);
+  return (
+    <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+      <LinkButton
+        to="/studio/new"
+        className="max-sm:px-1! max-[360px]:text-body-14!"
+      >
+        쇼호스트에게 맡기기
+      </LinkButton>
+      {ai?.open && (
+        <LinkButton to="/studio/ai/new" className="max-sm:px-1!">
+          AI에게 맡기기
+        </LinkButton>
+      )}
+      <LinkButton
+        to="/studio/live"
+        tone="primary"
+        className={`gap-2 max-sm:px-2! ${ai?.open ? "max-sm:col-span-2" : ""}`}
+      >
+        <StudioIcon className="size-5" />
+        지금 방송하기
+      </LinkButton>
     </div>
   );
 }

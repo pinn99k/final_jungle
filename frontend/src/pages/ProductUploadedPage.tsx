@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { myProductsQuery } from "../api/queries";
+import { aiAvailabilityQuery, myProductsQuery } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { withProducts } from "../studio/picked";
 import { won } from "../ui/format";
@@ -18,21 +18,20 @@ export function ProductUploadedPage({ id }: { id: number }) {
   );
 }
 
-const WAYS = [
-  {
-    path: "/recruitments/new",
-    name: "쇼호스트 구하기",
-    about: "모집 글을 올리고 지원한 사람을 봐요.",
-  },
-  {
-    path: "/studio/ai/new",
-    name: "AI에게 맡기기",
-    about: "정한 시각에 AI가 방송해요. 대본은 먼저 보여 드려요.",
-  },
-];
+const TO_HOST = {
+  path: "/recruitments/new",
+  name: "쇼호스트 구하기",
+  about: "모집 글을 올리고 지원한 사람을 봐요.",
+};
+const TO_AI = {
+  path: "/studio/ai/new",
+  name: "AI에게 맡기기",
+  about: "정한 시각에 AI가 방송해요. 대본은 먼저 보여 드려요.",
+};
 
 function Uploaded({ id }: { id: number }) {
   const { data, error, isFetching, refetch } = useQuery(myProductsQuery);
+  const { data: ai } = useQuery(aiAvailabilityQuery);
   const product = data?.find((each) => each.id === id);
   if (!product) {
     // 방금 올린 상품은 앞서 읽어 둔 목록에 없다. 다시 읽을 때까지 기다린다.
@@ -60,22 +59,24 @@ function Uploaded({ id }: { id: number }) {
         이 상품을 방송에서 팔아 볼까요?
       </h2>
       <ul className="mb-6 grid gap-3 sm:grid-cols-2">
-        {WAYS.map(({ path, name, about }) => (
-          <li key={path}>
-            <Link
-              to={withProducts(path, [id])}
-              className={`flex h-full items-center gap-3 rounded-xl border border-gray-300 p-4 hover:bg-gray-50 ${FOCUS}`}
-            >
-              <span className="min-w-0 flex-1 break-keep">
-                <b className="block text-title-16">{name}</b>
-                <span className="mt-1 block text-body-14 text-gray-500">
-                  {about}
+        {[TO_HOST, ...(ai?.open ? [TO_AI] : [])].map(
+          ({ path, name, about }) => (
+            <li key={path}>
+              <Link
+                to={withProducts(path, [id])}
+                className={`flex h-full items-center gap-3 rounded-xl border border-gray-300 p-4 hover:bg-gray-50 ${FOCUS}`}
+              >
+                <span className="min-w-0 flex-1 break-keep">
+                  <b className="block text-title-16">{name}</b>
+                  <span className="mt-1 block text-body-14 text-gray-500">
+                    {about}
+                  </span>
                 </span>
-              </span>
-              <NextIcon className="size-4 shrink-0 text-gray-500" />
-            </Link>
-          </li>
-        ))}
+                <NextIcon className="size-4 shrink-0 text-gray-500" />
+              </Link>
+            </li>
+          ),
+        )}
       </ul>
       <LinkButton to="/products">나중에 하기</LinkButton>
     </>

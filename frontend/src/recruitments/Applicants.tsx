@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { applicantsQuery } from "../api/queries";
+import { aiAvailabilityQuery, applicantsQuery } from "../api/queries";
 import { koreanTime } from "../ui/format";
 import { withProducts } from "../studio/picked";
 import { LinkButton, Notice } from "../ui/parts";
@@ -14,6 +14,7 @@ export function Applicants({
   productIds: number[];
 }) {
   const { data, error, refetch } = useQuery(applicantsQuery(id));
+  const { data: ai } = useQuery(aiAvailabilityQuery);
   return (
     <>
       <h2 className="mb-3 text-heading-20 font-extrabold">
@@ -26,13 +27,15 @@ export function Applicants({
       ) : data.length === 0 ? (
         <Notice
           action={
-            <LinkButton to={withProducts("/studio/ai/new", productIds)}>
-              AI에게 맡기기
-            </LinkButton>
+            ai?.open && (
+              <LinkButton to={withProducts("/studio/ai/new", productIds)}>
+                AI에게 맡기기
+              </LinkButton>
+            )
           }
         >
-          아직 지원한 쇼호스트가 없어요. 기다리지 않고 AI에게 방송을 맡길 수도
-          있어요.
+          아직 지원한 쇼호스트가 없어요.
+          {ai?.open && " 기다리지 않고 AI에게 방송을 맡길 수도 있어요."}
         </Notice>
       ) : (
         <ol className="mb-5 divide-y divide-gray-200 border-y border-gray-200">

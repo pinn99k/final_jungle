@@ -80,6 +80,10 @@ export const entrustToAi = (requestId: string, written: NewAiBroadcast) =>
     "Idempotency-Key": requestId,
   });
 
+/** 지금 이 서버에서 AI에게 맡길 수 있는지. 승인해도 저절로 켜지 않는 서버면 닫혀 있다. */
+export const fetchAiAvailability = () =>
+  get<{ open: boolean }>("/ai-broadcasts/availability");
+
 export const fetchAiBroadcast = (id: number) =>
   get<AiBroadcast>(`/ai-broadcasts/${id}`);
 
