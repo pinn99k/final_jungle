@@ -1516,6 +1516,27 @@ test("욕설에는 흠칫 놀라고, 그 뒤 얼마 동안은 조용히 가린�
   assert.equal(other.say(24).about, "돌봄");
 });
 
+test("욕설에 놀랄 때는 하던 문장을 끊고, 놀란 뒤 그 문장을 다시 한다", () => {
+  const show = onAir("kitchen", POT);
+  talk(show, 6);
+  const line = show.s.lines.at(-1),
+    { text } = line;
+  assert.equal(show.breaking(line, 24, 3), false);
+  show.push({ t: 24, type: "chat", name: "수달", text: "시발" });
+  assert.equal(show.breaking(line, 24, 3), true);
+  show.breakOff(line, 24, 0.4);
+  assert.match(line.text, /…$/);
+  assert.match(show.say(24.6).text, /놀랐|깜짝/);
+  assert.ok(show.gap(show.s.now) >= 0.6, "놀란 뒤에는 한 박자 두고 돌아온다");
+  assert.equal(show.say(show.s.now).text, text);
+  // 사담이나 다른 상품의 소식으로는 끊지 않는다.
+  const calm = onAir("kitchen", POT);
+  talk(calm, 6);
+  read1(calm, "떡볶이 먹는 중", "이야기", "떡볶이 냄새가 여기까지 오겠어요.");
+  calm.push({ t: 24, type: "stock", product: PAN, left: 0 });
+  assert.equal(calm.breaking(calm.s.lines.at(-1), 24, 3), false);
+});
+
 test("같은 글을 거듭 쓰거나 쏟아 내면 놀라고, 한 번 더 쓴 것과 욕처럼 보이는 말에는 놀라지 않는다", () => {
   const at = (texts: string[]) => {
     const show = onAir("kitchen", POT);
@@ -1618,6 +1639,12 @@ test("급한 일은 말하다가 끊고 알린 뒤, 끊긴 문장을 다시 한�
   slow = false;
   live.tick();
   assert.equal(stopped, 1);
+  // 끊자마자 말하지 않고 한 박자 멈춘다.
+  assert.equal(spoken.length, 1);
+  const pause = live.mute - live.t;
+  assert.ok(pause > 0.4 && pause < 0.9, `${pause}`);
+  live.mute = 0;
+  live.tick();
   assert.match(spoken[1], /^(엇|앗|어), .*요!$/);
   end();
   assert.match(spoken[2], new RegExp(`${size}`));

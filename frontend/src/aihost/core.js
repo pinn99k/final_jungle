@@ -72,6 +72,7 @@ export const N = {
   flinch: 240, // 욕설이나 도배에 놀란 뒤 다시 놀라기까지. 그동안은 조용히 가리기만 한다
   burst: 6, // 한 사람이 10초 사이 이만큼 쓰면 글이 달라도 도배로 본다
   finish: 7, // 하던 이야기가 이 안에 끝나면 끝까지 하고 답한다
+  cutRest: [0.5, 0.8], // 말을 끊은 뒤 입을 떼기까지 멈추는 시간의 아래와 위. 사람도 놀라면 한 박자 멈춘다
   cutWait: 3, // 끊고 할 말의 소리가 다 만들어지기를 이만큼까지 기다린다. 끊어 놓고 조용해지지 않게 한다
   cutLeft: 1.2, // 하던 문장이 이보다 적게 남았으면 끊지 않고 마저 한다
   cutGap: 20, // 말을 한 번 끊었으면 다시 끊기까지
@@ -2298,6 +2299,7 @@ export class Show {
       next = s.queue[0];
     if (!last || (!next && !s.bye) || next?.event) return 0; // 생긴 일은 바로 알린다
     const turn =
+        last.event ||
         last.chime ||
         this.chimes(now) ||
         /\?$/.test(last.text) ||
@@ -2537,6 +2539,23 @@ export class Show {
           : null,
     ].filter(Boolean);
   }
+  /** 말을 끊고 할 말과 그 일이 생긴 때. 소리가 다 됐는지 볼 때 쓴다. 끊을 일이 없으면 null. */
+  cutting(now) {
+    const p = this.pending(now);
+    if (p?.how === "바로")
+      return { t: p.lead.t, texts: [this.oops(), p.texts[0]] };
+    return this.shocked(now)
+      ? {
+          t: this.s.startle.t,
+          texts: [this.chimeText({ startle: this.s.startle.kind })],
+        }
+      : null;
+  }
+  /** 말을 끊은 뒤 멈추는 시간(초). */
+  cutRest() {
+    const [low, high] = N.cutRest;
+    return low + (high - low) * this.rnd();
+  }
   /** 급한 일이 생겨서 지금 하는 문장을 끊어야 하는지. left는 그 문장의 남은 초. */
   breaking(line, now, left) {
     const s = this.s,
@@ -2546,22 +2565,24 @@ export class Show {
       now - (s.brokeAt ?? -999) >= N.cutGap &&
       !line.event &&
       line.kind !== "끝인사" &&
-      !["받는 말", "돌봄", "돌아오기"].includes(line.about) &&
+      !["받는 말", "돌봄", "돌아오기", "놀람"].includes(line.about) &&
       before?.about !== "받는 말" && // 댓글을 읽었으면 답의 첫 문장까지는 한다
-      this.pending(now)?.how === "바로"
+      Boolean(this.cutting(now))
     );
   }
   /** 문장을 끊었다. 틀리게 된 말이 아니면 일을 알린 뒤 처음부터 다시 한다. part는 말한 만큼(0~1). */
   breakOff(line, now, part) {
     const s = this.s,
-      { lead } = this.pending(now),
+      p = this.pending(now),
+      lead = p?.how === "바로" ? p.lead : null, // 없으면 욕설이나 도배에 놀라서 끊은 것이다
       { text } = line,
       wrong =
-        lead.event === "SOLD_OUT"
+        lead &&
+        (lead.event === "SOLD_OUT"
           ? lead.all
             ? line.product === lead.product && line.kind !== "답"
             : text.includes(lead.size)
-          : /\d원/.test(text);
+          : /\d원/.test(text));
     if (!wrong)
       s.queue.unshift({
         ...line,
@@ -2574,7 +2595,7 @@ export class Show {
     line.text = `${text.slice(0, Math.max(2, Math.floor(text.length * part))).trim()}…`;
     line.broken = true;
     s.brokeAt = s.now = now;
-    s.oops = true;
+    s.oops = Boolean(lead);
   }
   /** 다음에 말을 끊을 때 쓸 말. 끊자마자 나가야 해서 소리를 늘 만들어 둔다. */
   oops() {
@@ -2777,6 +2798,19 @@ export class Show {
     if (ok) t.quip = x;
     else if (t.kind === "인사") t.quip = this.next("hello", HELLO);
   }
+  /** 욕설이나 도배에 놀라도 되는 때인지. 마음을 받아 주는 때에는 놀라지 않는다. */
+  shocked(now) {
+    const s = this.s;
+    return Boolean(
+      this.live &&
+      s.startle &&
+      now - s.startle.t < 12 &&
+      !s.closed &&
+      !s.bye &&
+      now - s.lastHeart >= N.hush &&
+      (s.crisis.at(-1)?.t ?? -999) <= now - 45,
+    );
+  }
   /** 지금 끼워도 되는 한마디: 욕설과 도배에 놀라는 말, 사담을 받는 말. 없으면 null. 하던 이야기는 버리지 않고 바로 뒤에 잇는다. */
   chimes(now) {
     const s = this.s,
@@ -2793,12 +2827,11 @@ export class Show {
       ["받는 말", "돌봄", "돌아오기"].includes(last.about) ||
       q?.about === "돌봄" ||
       q?.closing ||
-      q?.again ||
       q?.event
     )
       return null;
-    if (s.startle && now - s.startle.t < 12)
-      return { startle: s.startle.kind, list: [] };
+    if (this.shocked(now)) return { startle: s.startle.kind, list: [] };
+    if (q?.again) return null;
     if (now - (s.lastChime ?? -999) < N.chime) return null;
     const busy = [s.draft?.beat, s.job].flatMap((x) =>
         x ? [x.topic, ...(x.also ?? [])] : [],

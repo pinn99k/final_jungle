@@ -39,6 +39,7 @@ export class Live {
     this.hold = 0;
     this.still = 0; // 이때까지 쉰다
     this.inner = false; // 한 이야기 안에서 문장 사이를 띄우는 중인지
+    this.mute = 0; // 말을 끊고 이때까지는 무슨 일이 있어도 멈춰 있는다
     this.leaving = false; // 보는 사람이 자리를 비웠는지
     this.aired = false; // 첫 이야기가 준비되어 방송이 켜졌는지
   }
@@ -148,6 +149,7 @@ export class Live {
 
   /** 다음 문장을 꺼내 말한다. */
   next() {
+    if (this.t < this.mute) return;
     // 한 이야기가 끝나면 쉰다. 답이 준비되거나 일이 생기면 일찍 말한다.
     if (
       this.t < this.still &&
@@ -198,23 +200,20 @@ export class Live {
     }
     this.on.change();
   }
-  /** 급한 일이 생겼으면 하던 문장을 끊는다. 바로 이어서 next()가 그 일을 알린다. */
+  /** 급한 일이 생겼으면 하던 문장을 끊는다. 한 박자 멈춘 뒤 next()가 그 일을 알린다. */
   breakIn() {
     const l = this.line;
     if (!l?.shown || this.leaving) return;
     if (!this.show.breaking(l, this.t, l.end - this.t)) return;
-    const { lead, texts } = this.show.pending(this.t);
-    if (
-      this.voice?.made &&
-      !this.voice.made([this.show.oops(), texts[0]]) &&
-      this.t - lead.t < N.cutWait
-    )
+    const { t, texts } = this.show.cutting(this.t);
+    if (this.voice?.made && !this.voice.made(texts) && this.t - t < N.cutWait)
       return;
     this.voice?.stop();
     this.show.breakOff(l, this.t, (this.t - l.start) / (l.end - l.start));
     l.end = +this.t.toFixed(2);
     this.line = null;
     this.still = 0;
+    this.mute = this.t + this.show.cutRest();
     this.on.change();
   }
   /** 소리가 정말 나기 시작한 때에 자막을 바꾼다. sec은 소리의 길이. */
