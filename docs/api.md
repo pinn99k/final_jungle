@@ -48,7 +48,8 @@
 | `GET /api/products/choices`, `GET /api/products/form`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
 | `GET /api/search`, `POST /api/search/{id}/choice` | 백엔드 | 5장 | 첫 화면의 찾기 |
 | `POST /api/orders` | 백엔드 | 5장 | 방송 화면의 구매 창 |
-| `GET /api/orders`, `GET /api/orders/{id}` | 백엔드 | 5장 | 아직 없음. 내 주문 화면이 쓴다 |
+| `GET /api/orders` | 백엔드 | 5장 | 내 주문 화면 |
+| `GET /api/orders/{id}` | 백엔드 | 5장 | 아직 없음 |
 | `POST /embeddings` | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
 | `/ws` | 백엔드 | 6장 | 방송 화면, 방송 진행 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다. 지웠으면 404 `NOT_FOUND` |
