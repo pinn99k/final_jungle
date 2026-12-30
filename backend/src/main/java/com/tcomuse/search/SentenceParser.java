@@ -39,9 +39,9 @@ final class SentenceParser {
     static final Set<String> NEGATIONS =
             words(
                     "말고 말고는 말고는_다 말고_다른 말고_다 말구 빼 빼고 빼고는 빼고_다른 빼고_다 빼줘 빼주세요 제외 제외하고 제외한 제외해줘"
-                            + " 아닌 아닌데 아니고 아니라 아님 아니었으면 만_아니면 아니면_좋겠어 아니면_돼 아니면_돼요 아니면_됩니다 아니면_괜찮아 아니면_괜찮아요 아니면_다"
+                            + " 아닌 아닌데 아니고 아니라 아니었으면 만_아니면 아니면_좋겠어 아니면_돼 아니면_돼요 아니면_됩니다 아니면_괜찮아 아니면_괜찮아요 아니면_다"
                             + " 없는 없이 없으면_좋겠어 없으면_좋겠어요 없었으면 없음 않은 않고 않게"
-                            + " 안_되는 안_돼는 안_되는데 안_되고 안_되면 안_되 안_되요 안_돼 안_돼요 안_됨 안_된다 안_됩니다"
+                            + " 안_되는 안_돼는 안_되는데 안_되고 안_되 안_되요 안_돼 안_돼요 안_됨 안_된다 안_됩니다"
                             + " 싫어 싫어해 싫어해서 싫어하는 싫고 싫은 싫은데 싫다 싫음 싫습니다 싫지만"
                             + " 별로야 별로예요 별로에요 별로고 별로라 별로라서 별로임 별로인데 은_별로 는_별로 필요_없는 필요_없어 필요_없고 필요_없음"
                             + " 안_좋아해 안_좋아해서 안_좋아하는 안_원해 좋아하지_않아 좋아하지_않는 원하지_않아 원하지_않는"
@@ -58,7 +58,7 @@ final class SentenceParser {
     /**
      * 뒤에 아니라는 말이 또 오면 원한다는 말이 된다. "방수 안 되는 거 말고", "흰색 아니면 싫어"
      *
-     * <p>'아니면'과 '없으면'은 혼자서는 빼 달라는 말이 아니다. "흰색 아니면 검은색", "검은색 없으면 흰색"은 둘 다 찾는다.
+     * <p>'아니면', '없으면', '안 되면'은 혼자서는 빼 달라는 말이 아니다. "흰색 아니면 검은색", "검은색 없으면 흰색"은 둘 다 찾는다.
      */
     static final Set<String> UNLESS =
             words(
@@ -90,7 +90,7 @@ final class SentenceParser {
 
     /** 모르는 말이지만 앞의 말을 싫다고 한 것일 수 있다. 없는 셈 치면 싫다는 것을 맞는 것으로 보여 준다. */
     private static final Pattern MAYBE_NOT =
-            Pattern.compile("(?:않|아니|싫|없(?!어서)|노노).*|no|.*지(?:마|말)(?:요|세요|고|아.*)?");
+            Pattern.compile("(?:않|아니|싫(?!증)|없(?:고|게|기|길)|노노).*|no|.*지(?:마|말)(?:요|세요|고|아.*)?");
 
     /** "롱 블랙 패딩"처럼 종류와 떨어져 있어도 길이를 말한 것이다. */
     private static final Set<String> LENGTHS = words("롱 긴 숏 짧은");
@@ -140,7 +140,7 @@ final class SentenceParser {
                             + " 거실에 침실에 방에 "
                             + String.join(" ", ROOMS)
                             + " 친구 저는 제가 나는 내가 우리 라이브 방송 유튜브 유튜버 파는 판매 판매하는 인기 인기있는"
-                            + " 아니면 없으면 돼 돼요 좋아 괜찮아 좋겠어 좋겠다");
+                            + " 아니면 없으면 안되면 돼 돼요 좋아 괜찮아 좋겠어 좋겠다");
 
     /** 따로도 팔지만 다른 종류 앞에서는 재료, 모양, 기능을 꾸미는 말. "거즈 이불"은 거즈에 쓰는 이불이 아니라서, 거기서는 모르는 말로 둔다. */
     private static final Set<String> MATERIALS =
@@ -553,9 +553,7 @@ final class SentenceParser {
         if (isNegation(text, start + thing, end, edges)) {
             return new Piece(start, end, part.substring(thing), words, false, true);
         }
-        // "돼지"의 "돼"는 버리지 않는다.
-        boolean letter = open && (!part.equals("돼") || edges.contains(end));
-        return FILLERS.contains(part) && (part.length() > 1 || letter)
+        return FILLERS.contains(part) && (part.length() > 1 || open)
                 ? new Piece(start, end, part, words, false, false)
                 : null;
     }

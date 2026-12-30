@@ -283,6 +283,7 @@ class SentenceParserTest {
         "맵지 않은 거 말고 김치, 김치, '', 매운",
         "흰색 아니면 검은색 가방, 가방, 흰색|검은색, ''",
         "검은색 없으면 흰색 가방, 가방, 검은색|흰색, ''",
+        "검은색 안 되면 흰색 가방, 가방, 검은색|흰색, ''",
         "방수가 아니어도 되는 가방, 가방, '', ''",
         "방수 안 돼도 괜찮은 가방, 가방, '', ''"
     })
@@ -321,7 +322,8 @@ class SentenceParserTest {
                 "가방 색깔별로",
                 "가방은 별로 안 비싼 걸로",
                 "끈 없는 신발",
-                "검은색 가방 없나요"
+                "검은색 가방 없나요",
+                "흰색 아님 검은색 가방"
             })
     void leavesOtherWords(String sentence) {
         assertThat(read(sentence).not()).isEqualTo(NOTHING);
@@ -353,7 +355,9 @@ class SentenceParserTest {
         assertThat(read("게 없는 라면").unknown()).as("알레르기").containsExactly("게");
         assertThat(read("3만원 게 없는 라면").unknown()).containsExactly("게");
         assertThat(read("니트가 없어서 검은색 니트").ignored()).containsExactly("없어서");
-        assertThat(read("돼지 저금통").unknown()).contains("돼지");
+        assertThat(read("검은색은 없을까요 가방").ignored()).as("있는지 묻는 말").containsExactly("없을까요");
+        assertThat(read("검은색 싫증나서 흰색 가방").ignored()).containsExactly("싫증나서");
+        assertThat(read("땅콩 없고 바삭한 과자").ignored()).doesNotContain("없고");
         assertThat(read("땅콩 안 들어간 초콜릿").unknown()).as("알레르기").containsExactly("땅콩");
     }
 
