@@ -57,17 +57,17 @@ class ProductController {
         this.forms = forms;
     }
 
-    /** {@code before}를 보내지 않으면 가장 최근 것부터다. 카테고리와 종류를 고르지 않으면 종류를 적지 않은 상품도 나온다. */
+    /** {@code before}를 보내지 않으면 맨 앞부터다. 카테고리와 종류를 고르지 않으면 종류를 적지 않은 상품도 나온다. */
     @GetMapping
     ApiResponse<ProductPageResponse> list(
-            @RequestParam(defaultValue = "" + Long.MAX_VALUE) long before,
-            @RequestParam(required = false) String category,
-            @RequestParam(required = false) Long kindId) {
-        List<ProductCardResponse> found =
-                category == null && kindId == null
-                        ? catalog.findBefore(before, PAGE_SIZE + 1)
-                        : catalog.findBefore(before, PAGE_SIZE + 1, category, kindId);
-        return ApiResponse.ok(ProductPageResponse.of(found, PAGE_SIZE));
+            ProductFilter filter,
+            @RequestParam(defaultValue = "NEWEST") ProductSort sort,
+            @RequestParam(required = false) String before) {
+        ProductPlace after =
+                before == null ? ProductPlace.startOf(sort) : ProductPlace.read(before);
+        return ApiResponse.ok(
+                ProductPageResponse.of(
+                        catalog.find(filter, sort, after, PAGE_SIZE + 1), PAGE_SIZE));
     }
 
     @GetMapping("/kinds")

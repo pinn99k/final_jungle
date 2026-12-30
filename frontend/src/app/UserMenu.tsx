@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import {
   type FocusEvent,
   type KeyboardEvent,
@@ -7,6 +8,8 @@ import {
 } from "react";
 import { NavLink } from "react-router";
 import type { Member } from "../api/auth";
+import { unreadCountQuery } from "../api/queries";
+import { useNotificationSession } from "../notification/useNotificationSession";
 import {
   BellIcon,
   NextIcon,
@@ -15,7 +18,6 @@ import {
   UserIcon,
 } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
-import { Soon } from "../ui/Soon";
 import { LogoutButton } from "./LogoutButton";
 
 const ROW = `flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-body-15 font-medium hover:bg-gray-100 ${FOCUS}`;
@@ -25,6 +27,14 @@ export function UserMenu({ member }: { member: Member }) {
   const box = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  // 운영자에게 가는 알림은 아직 없다.
+  const hasNotifications = member.role !== "ADMIN";
+  const session = useNotificationSession();
+  const { data } = useQuery({
+    ...unreadCountQuery(member.id, session.token),
+    enabled: hasNotifications && !session.lost,
+  });
+  const unread = session.lost ? 0 : (data?.count ?? 0);
 
   /** 로그아웃을 확인하거나 묻는 동안에는 닫지 않는다. 묻는 창과 실패했다는 글이 이 안에 있다. */
   const close = () => {
@@ -61,12 +71,23 @@ export function UserMenu({ member }: { member: Member }) {
         ref={opener}
         type="button"
         aria-expanded={open}
-        aria-label="내 정보"
+        aria-label={
+          unread > 0 ? `내 정보, 안 읽은 알림 ${unread}개` : "내 정보"
+        }
         title="내 정보"
         onClick={() => (open ? close() : setOpen(true))}
-        className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-body-15 font-medium hover:bg-gray-100 ${FOCUS}`}
+        className={`relative inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2 text-body-15 font-medium hover:bg-gray-100 ${FOCUS}`}
       >
         <UserIcon />
+        {unread > 0 && (
+          // 버튼 위에 겹쳐, 수가 생기거나 사라져도 상단 바가 움직이지 않는다.
+          <span
+            aria-hidden="true"
+            className="absolute top-0.5 left-5 min-w-5 rounded-full bg-danger px-1 text-center text-caption-12 leading-5 font-bold text-white tabular-nums"
+          >
+            {unread > 99 ? "99+" : unread}
+          </span>
+        )}
         <NextIcon
           className={`size-4 max-lg:hidden ${open ? "-rotate-90" : "rotate-90"}`}
         />
@@ -77,20 +98,26 @@ export function UserMenu({ member }: { member: Member }) {
             {member.nickname}
           </p>
           {member.role === "BUYER" && (
-            <>
-              <NavLink to="/orders" onClick={close} className={ROW}>
-                <OrdersIcon />내 주문
-              </NavLink>
-              <Soon feature="R-009" className="justify-start! px-3!">
-                <BellIcon />
-                알림
-              </Soon>
-            </>
+            <NavLink to="/orders" onClick={close} className={ROW}>
+              <OrdersIcon />내 주문
+            </NavLink>
           )}
           {(member.role === "COMPANY" || member.role === "SHOWHOST") && (
             <NavLink to="/recruitments" onClick={close} className={ROW}>
               <NoticeIcon />
               모집 글
+            </NavLink>
+          )}
+          {hasNotifications && (
+            <NavLink to="/notifications" onClick={close} className={ROW}>
+              <BellIcon />
+              알림
+              {unread > 0 && (
+                <span className="ml-auto text-body-14 font-bold text-danger tabular-nums">
+                  {unread}
+                  <span className="sr-only">개 안 읽음</span>
+                </span>
+              )}
             </NavLink>
           )}
           <LogoutButton

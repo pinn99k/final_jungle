@@ -27,9 +27,11 @@ class RecruitmentService {
     private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
 
     private final RecruitmentStore store;
+    private final ClosedRecruitmentNotifier notifier;
 
-    RecruitmentService(RecruitmentStore store) {
+    RecruitmentService(RecruitmentStore store, ClosedRecruitmentNotifier notifier) {
         this.store = store;
+        this.notifier = notifier;
     }
 
     RecruitmentPageResponse findOpen(long showhostId, long before) {
@@ -71,8 +73,13 @@ class RecruitmentService {
 
     @Transactional
     RecruitmentResponse close(long companyId, long id) {
-        store.close(companyId, id);
-        return store.findOwn(companyId, id).orElseThrow(RecruitmentService::missing);
+        boolean closedNow = store.close(companyId, id);
+        RecruitmentResponse recruitment =
+                store.findOwn(companyId, id).orElseThrow(RecruitmentService::missing);
+        if (closedNow) {
+            notifier.announce(recruitment);
+        }
+        return recruitment;
     }
 
     List<ApplicantResponse> findApplicants(long companyId, long id) {

@@ -21,7 +21,12 @@ import {
   type LiveBroadcast,
 } from "./broadcasts";
 import { clock } from "../live/clock";
-import type { ApiError } from "./client";
+import { type ApiError, readCsrfCookie } from "./client";
+import {
+  fetchNotifications,
+  fetchUnreadCount,
+  fetchUnreadCountAgain,
+} from "./notifications";
 import {
   fetchMyProducts,
   fetchPopularTags,
@@ -198,6 +203,88 @@ export const hostsQuery = queryOptions({
   queryFn: fetchHosts,
 });
 
+/** 계정이 바뀌면 아래 둘을 버린다. 뒤에 회원과 세션을 붙여, 바뀐 계정의 것과 섞이지 않게 한다. */
+export const UNREAD_COUNT_KEY = ["unreadCount"];
+export const NOTIFICATIONS_KEY = ["notifications"];
+
+type NotificationSession = {
+  token: string | undefined;
+  /** 이 세션이 끝난 까닭. */
+  lost?: "UNAUTHORIZED" | "FORBIDDEN";
+};
+
+/**
+ * 이 탭이 알림을 읽는 세션. 서버에 묻지 않는다. 처음 쓸 때의 토큰을 새로 고칠 때까지 함께 쓴다. 화면마다 따로 기억하면, 다른 탭에서
+ * 다시 로그인한 뒤에 연 목록은 읽히는데 상단 바는 끝난 세션으로 남아 새 알림을 묻지 않는다.
+ */
+export const notificationSessionQuery = queryOptions({
+  queryKey: ["notificationSession"],
+  enabled: false,
+  initialData: (): NotificationSession => ({ token: readCsrfCookie() }),
+  gcTime: Infinity,
+});
+
+export const loseSession = (
+  client: QueryClient,
+  lost: NonNullable<NotificationSession["lost"]>,
+) =>
+  client.setQueryData(
+    notificationSessionQuery.queryKey,
+    (session) => session && { ...session, lost },
+  );
+
+/**
+ * 알림을 묻거나 읽음을 보내다가 로그인이 풀렸거나 계정이 바뀐 것을 알면 적어 둔다. 셋 중 하나만 알아도 앞서 받은 목록과 수를 함께
+ * 숨긴다. 다른 탭의 소식은 못 받을 수 있고, 서버에서 로그인이 풀린 것은 소식이 없다.
+ */
+export async function noticeLost<T>(client: QueryClient, work: Promise<T>) {
+  try {
+    return await work;
+  } catch (error) {
+    const { code } = error as ApiError;
+    if (code === "UNAUTHORIZED" || code === "FORBIDDEN") {
+      loseSession(client, code);
+    }
+    throw error;
+  }
+}
+
+/** 로그인한 화면이 30초마다 묻는다(docs/adr.md #341). 가려진 탭에서는 멈췄다가 돌아오면 바로 묻는다. */
+export const unreadCountQuery = (memberId: number, sessionToken?: string) =>
+  queryOptions({
+    queryKey: [...UNREAD_COUNT_KEY, memberId, sessionToken],
+    queryFn: ({ client, queryKey, signal }) =>
+      noticeLost(
+        client,
+        // 앞서 받은 수가 있으면 이 세션이 memberId의 것임을 이미 확인했다.
+        sessionToken && client.getQueryData(queryKey)
+          ? fetchUnreadCountAgain(sessionToken, signal)
+          : fetchUnreadCount(memberId, {
+              expectedToken: sessionToken,
+              signal,
+            }),
+      ),
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: "always",
+  });
+
+export const notificationsQuery = (memberId: number, sessionToken?: string) =>
+  infiniteQueryOptions({
+    queryKey: [...NOTIFICATIONS_KEY, memberId, sessionToken],
+    queryFn: ({ client, pageParam, signal }) =>
+      noticeLost(
+        client,
+        fetchNotifications(memberId, pageParam, {
+          expectedToken: sessionToken,
+          signal,
+        }),
+      ),
+    initialPageParam: null as number | null,
+    getNextPageParam: ({ nextBefore }) => nextBefore,
+    // 열 때마다 새로 읽는다. 앞에 본 목록이 먼저 뜨면 이미 읽은 것이 새 알림으로 보인다.
+    gcTime: 0,
+  });
+
 /** 글을 올리거나 마감하거나 지원하면 아래를 함께 다시 읽는다. */
 export const RECRUITMENTS_KEY = ["recruitments"];
 
@@ -277,7 +364,7 @@ export const productsQuery = (
   infiniteQueryOptions({
     queryKey: [...PRODUCT_LIST_KEY, filter],
     queryFn: ({ pageParam }) => fetchProducts(filter, pageParam),
-    initialPageParam: null as number | null,
+    initialPageParam: null as string | null,
     getNextPageParam: ({ nextBefore }, _pages, _cursor, seen) =>
       seen.includes(nextBefore) ? null : nextBefore,
     // 상세를 보고 돌아왔을 때 펼쳐 둔 묶음을 모두 다시 읽지 않게 한다.

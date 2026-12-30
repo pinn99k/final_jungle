@@ -94,13 +94,15 @@ record Understood(
     /**
      * @param narrow 이름이나 태그에 있으면 뺄 말. "딸기 말고 과일"의 "딸기", "후드 없는 패딩"의 "후드"
      * @param unknown 빼 달라고 했지만 알아듣지 못한 말. "270 말고"의 270을 찾는 크기로 읽지 않는다
+     * @param price 빼 달라고 한 가격대. "5만원대 말고"이고, 없으면 {@link Price#ANY}다
      */
     record Not(
             List<Long> kinds,
             List<String> narrow,
             List<String> colors,
             List<String> tags,
-            List<String> unknown) {}
+            List<String> unknown,
+            Price price) {}
 
     /**
      * @param narrow 찾는 종류의 일부와 반대인 말들. "롱패딩"이면 "숏패딩"이다
@@ -157,7 +159,13 @@ record Understood(
                 names,
                 unknown,
                 ignored,
-                new Not(not.kinds(), notWords, not.colors(), not.tags(), not.unknown()),
+                new Not(
+                        not.kinds(),
+                        notWords,
+                        not.colors(),
+                        not.tags(),
+                        not.unknown(),
+                        not.price()),
                 opposite,
                 price,
                 specs);
@@ -225,7 +233,13 @@ record Understood(
                 names,
                 unknown,
                 ignored,
-                new Not(not.kinds(), not.narrow(), not.colors(), notTags, not.unknown()),
+                new Not(
+                        not.kinds(),
+                        not.narrow(),
+                        not.colors(),
+                        notTags,
+                        not.unknown(),
+                        not.price()),
                 opposite,
                 price,
                 specs);
@@ -396,6 +410,7 @@ record Understood(
                 && specs.sizes().isEmpty()
                 && specs.amount() == null
                 && price.equals(Price.ANY)
+                && not.price().equals(Price.ANY)
                 && Stream.of(not.kinds(), not.narrow(), not.colors(), not.tags())
                         .allMatch(List::isEmpty);
     }

@@ -46,6 +46,7 @@
 | `GET /api/broadcasts/{id}/speech-warnings`, `POST /api/broadcasts/{id}/speech-warnings/release` | 백엔드 | 4장 | 방송 진행 화면 |
 | `GET`, `POST /api/recruitments`, `GET /api/recruitments/mine`, `GET /api/recruitments/{id}`, `POST /api/recruitments/{id}/close` | 백엔드 | 4장 | 모집 글 화면 |
 | `GET`, `POST /api/recruitments/{id}/applications`, `GET /api/recruitments/applied` | 백엔드 | 4장 | 모집 글 화면의 지원 |
+| `GET /api/notifications`, `GET /api/notifications/unread-count`, `POST /api/notifications/read` | 백엔드 | 3장 | 알림 화면. 안 읽은 수는 로그인한 모든 화면의 상단 바 |
 | `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면과 카테고리 화면의 상품 목록, 상품 상세 화면 |
 | `GET /api/products/kinds` | 백엔드 | 5장 | 상단 바의 카테고리 판, 첫 화면의 인기 상품, 카테고리 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
@@ -135,6 +136,35 @@
 - 누가: 로그인한 사람
 - 성공: 200 `{"id": 2, "email": "buyer@tcomuse.test", "nickname": "지민", "role": "BUYER"}`
 - 실패: 401 `UNAUTHORIZED`
+
+### GET /api/notifications?before=번호 : 내 알림 (R-009) · 됨
+- 누가: 로그인한 사람. 자기 알림만 온다
+- 보내는 것: `before`는 이어서 읽을 때만 보낸다. 앞 답의 `nextBefore`를 그대로 넣는다
+- 성공: 200
+```json
+{
+  "notifications": [
+    {"id": 12, "kind": "RECRUITMENT_CLOSED", "targetId": 3,
+     "message": "지원한 포근상점의 1월 15일 방송 모집이 마감됐어요", "createdAt": "...", "read": false}
+  ],
+  "nextBefore": null
+}
+```
+- 최근 것부터 30개씩 온다. 더 없으면 `nextBefore`가 `null`이다. 읽어도 읽음이 되지 않는다. 읽음은 아래 `POST`로 따로 보낸다
+- `kind`와 `targetId`로 눌렀을 때 갈 곳을 화면이 정한다. 종류는 [erd.md](erd.md)의 알림 표에 있다. 모르는 종류면 글만 보인다
+- 실패: 400 `before`가 숫자가 아닐 때, 401
+
+### GET /api/notifications/unread-count : 안 읽은 알림 수 (R-009) · 됨
+- 누가: 로그인한 사람
+- 성공: 200 `{"count": 2}`. 화면이 30초마다 묻는다(결정 [#341](adr.md#4-3-데이터와-주문))
+- 실패: 401
+
+### POST /api/notifications/read : 여기까지 읽음 (R-009) · 됨
+- 누가: 로그인한 사람
+- 보내는 것: `{"upTo": 12}`. 화면에 뜬 가장 새 알림의 번호다
+- 성공: 200 `{"count": 1}`. 번호가 `upTo`와 같거나 작은 내 알림이 모두 읽음이 되고, 그래도 남은 안 읽은 수가 온다. 목록을 보는 사이에 새로 온 것은 남는다
+- 실패: 400 `VALIDATION_ERROR` `upTo`가 없을 때, 401
+- 두 번 보냈을 때: 처음 읽은 때가 그대로 남는다
 
 ### 새 주소를 만들 때
 - 열지 않은 주소는 모두 막힌다. 로그인하지 않았으면 401, 했으면 403이다. `SecurityConfig`에 허용할 역할을 더하고 시험한다.
@@ -468,7 +498,7 @@
 
 ### POST /api/recruitments/{id}/close : 모집 마감하기 (R-902) · 됨
 - 누가: 그 글을 올린 기업
-- 성공: 200 글 하나와 같은 답. `open`이 `false`다. 되돌릴 수 없다
+- 성공: 200 글 하나와 같은 답. `open`이 `false`다. 되돌릴 수 없다. 지원한 쇼호스트에게 알림이 간다
 - 실패: 401, 403 기업이 아닐 때, 404 없는 글이거나 다른 기업의 글일 때
 - 두 번 눌렀을 때: 처음 마감한 때가 그대로 남고 같은 답이 온다. 시각이 지나 이미 마감된 글도 같은 답이 온다
 
@@ -491,22 +521,32 @@
 
 ## 5. 상품, 찾기, 주문
 
-### GET /api/products?before=번호&category=패션&kindId=번호 : 둘러볼 상품 목록 (R-105, R-110) · 됨
+### GET /api/products?sort=PRICE_LOW&minPrice=10000&maxPrice=30000&category=패션&kindId=번호&before=자리 : 둘러볼 상품 목록 (R-105, R-110, R-113) · 됨
 - 누가: 누구나
-- 보내는 것: `before`는 이어서 읽을 때만 보낸다. 앞 답의 `nextBefore`를 그대로 넣는다. `category`는 카테고리 이름, `kindId`는 종류 번호이고, 보내지 않으면 거르지 않는다. 이어서 읽을 때도 같은 값을 함께 보낸다
+- 보내는 것: 모두 보내지 않아도 된다. `category`는 카테고리 이름, `kindId`는 종류 번호이고, 보내지 않으면 거르지 않는다. `minPrice`와 `maxPrice`는 그 값도 들어간다. `before`는 이어서 읽을 때만 보내고, 앞 답의 `nextBefore`를 그대로 넣는다. 이어서 읽을 때도 나머지를 같은 값으로 함께 보낸다
+
+| `sort` | 순서 |
+|---|---|
+| `NEWEST` (보내지 않을 때) | 최근에 올린 상품부터 |
+| `TRENDING` | 최근 7일(임시) 동안 산 사람이 많은 상품부터 |
+| `POPULAR` | 지금까지 산 사람이 많은 상품부터 |
+| `PRICE_LOW`, `PRICE_HIGH` | 가격이 낮은, 높은 상품부터 |
+
 - 성공: 200
 ```json
 {
   "products": [{"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "companyNickname": "겨울옷집",
                 "soldOut": false, "broadcastId": 1}],
-  "nextBefore": 2
+  "nextBefore": "90000-2"
 }
 ```
-- 최근에 올린 상품부터 30개씩 온다. 더 없으면 `nextBefore`가 `null`이다
-- `soldOut`은 모든 옵션의 재고가 없다는 뜻이다. 품절이어도 목록에 나온다
+- 30개씩 온다. 더 없으면 `nextBefore`가 `null`이다. 순서마다 모양이 다른 글자이니 풀어 보지 않고 그대로 돌려보낸다
+- 산 사람 수나 가격이 같으면 최근에 올린 상품이 먼저다. 한 사람은 몇 번 사도 한 번으로 센다. 아무도 사지 않은 상품은 뒤에 최근 것부터 온다
+- 이어 읽는 사이에 팔리거나 가격이 바뀐 상품은 자리가 옮겨져 두 번 오거나 빠질 수 있다. 두 번 온 것은 화면이 지운다
+- `soldOut`은 모든 옵션의 재고가 없다는 뜻이다. 품절이어도 목록에 나오고 자리도 그대로다
 - `broadcastId`는 그 상품이 나오는 방송 중인 방송이다. 여럿이면 가장 최근에 켠 것이고, 없으면 `null`이다
-- 종류를 적지 않은 상품은 거르지 않을 때만 나온다. 없는 카테고리이거나 `category`에 들지 않는 `kindId`이면 빈 목록이다
-- 실패: 400 `before`나 `kindId`가 숫자가 아닐 때
+- 종류를 적지 않은 상품은 카테고리와 종류를 거르지 않을 때만 나온다. 없는 카테고리이거나 `category`에 들지 않는 `kindId`이면 빈 목록이다
+- 실패: 400 `sort`가 표에 없는 말일 때, `minPrice`나 `maxPrice`, `kindId`가 숫자가 아닐 때, `before`가 `nextBefore`의 모양이 아닐 때
 
 ### GET /api/products/kinds : 상품이 있는 종류 (R-110) · 됨
 - 누가: 누구나

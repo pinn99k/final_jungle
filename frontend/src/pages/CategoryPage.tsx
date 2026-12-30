@@ -7,14 +7,17 @@ import { CATEGORIES, categoryPath } from "../products/categories";
 import { CategoryRow } from "../products/CategoryRow";
 import { NextIcon } from "../ui/icons";
 import { ChoiceChips } from "../products/ChoiceChips";
+import { carried, readChoices, withChoices } from "../products/listChoices";
+import { ListTools } from "../products/ListTools";
 import { ProductList } from "../products/ProductList";
-import { FOCUS, Missing, Notice } from "../ui/parts";
+import { FOCUS, LinkButton, Missing, Notice } from "../ui/parts";
 
 /** 카테고리의 방송 한 줄과 상품. 고른 것은 모두 주소에 담아, 상품을 보고 뒤로 와도 그대로 있다. */
 export function CategoryPage() {
   const { name: category = null } = useParams();
   const [params] = useSearchParams();
   const kindId = Number(params.get("kind")) || null;
+  const keep = carried(params);
   const { data: kinds } = useQuery(productKindsQuery);
 
   const picture = CATEGORIES.find(([name]) => name === category)?.[1];
@@ -35,7 +38,7 @@ export function CategoryPage() {
         </h1>
         {category && (
           <Link
-            to="/categories"
+            to={categoryPath(null, null, keep)}
             className={`inline-flex min-h-11 items-center gap-1 text-body-14 font-semibold text-gray-500 hover:text-gray-900 ${FOCUS}`}
           >
             전체 상품
@@ -45,7 +48,7 @@ export function CategoryPage() {
       </div>
       <div className="catalog-choices">
         {category === null ? (
-          <CategoryRow active />
+          <CategoryRow active keep={keep} />
         ) : (
           <ChoiceChips
             key={category}
@@ -54,7 +57,7 @@ export function CategoryPage() {
             choices={[{ id: null, name: "전체" }, ...inside].map(
               ({ id, name }) => ({
                 name,
-                to: categoryPath(category, id),
+                to: categoryPath(category, id, keep),
                 isCurrent: id === kindId,
               }),
             )}
@@ -88,6 +91,10 @@ function LiveAndProducts({
   );
   // 방송이 있는지 알기 전에 상품을 보이면, 방송 줄이 끼어들 때 상품이 아래로 밀린다.
   const isWaiting = !live && !error;
+  const [params] = useSearchParams();
+  const choices = readChoices(params);
+  const hasPrice =
+    choices.minPrice !== undefined || choices.maxPrice !== undefined;
 
   return (
     <>
@@ -109,12 +116,28 @@ function LiveAndProducts({
         >
           상품
         </h2>
+        <ListTools />
         <ProductList
-          filter={{ category, kindId }}
+          // 순서와 가격만 바뀌었을 때 앞의 목록을 두고 기다린다. 종류가 바뀌면 다른 목록이다.
+          key={`${category}/${kindId}`}
+          filter={{ category, kindId, ...choices }}
           empty={
-            title === null
-              ? "아직 올라온 상품이 없어요."
-              : `'${title}' 상품이 아직 없어요.`
+            hasPrice
+              ? "이 가격의 상품이 없어요."
+              : title === null
+                ? "아직 올라온 상품이 없어요."
+                : `'${title}' 상품이 아직 없어요.`
+          }
+          emptyAction={
+            hasPrice && (
+              <LinkButton
+                to={`?${withChoices(params, { minPrice: undefined, maxPrice: undefined })}`}
+                replace
+                preventScrollReset
+              >
+                모든 가격 보기
+              </LinkButton>
+            )
           }
         />
       </section>

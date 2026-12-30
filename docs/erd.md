@@ -1,5 +1,5 @@
 # ERD
-상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (타임라인 표 6개, 찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`)
+상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (타임라인 표 6개, 찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`, 알림 `notifications`)
 
 DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서다. ERD(Entity Relationship Diagram)는 표와 표 사이의 관계를 그린 그림을 말한다. 표를 바꾸는 PR은 이 문서도 함께 고친다.
 
@@ -52,6 +52,7 @@ erDiagram
     recruitments ||--o{ recruitment_applications : "받는다"
     members ||--o{ recruitment_applications : "쇼호스트가 지원한다"
     products ||--o{ recruitment_products : "여러 모집 글에 나온다"
+    members ||--o{ notifications : "받는다"
 ```
 
 모든 표에 걸친 규칙이 세 가지 있다.
@@ -228,6 +229,19 @@ erDiagram
 - DB가 막는 것: 한 방송에 평가 두 개, 1~5가 아닌 별점.
 - 서버 코드가 막는 것: 끝나지 않은 방송이나 기업이 직접 진행한 방송에 남기는 것.
 - 평가는 고치거나 지우지 않는다.
+
+### 알림 `notifications` (초안, 결정 [#341](adr.md#4-3-데이터와-주문))
+- 왜: 그때 보고 있지 않았어도 다음에 들어오면 남아 있게 한다 (R-009).
+- 쓰고 읽기: 알릴 일이 생긴 기능이 서버 안에서 쓴다. 받은 사람만 읽는다.
+- 한 줄이 '이 사람에게 이 일을 알렸다'이다. `kind`는 알림의 종류이고 `target_id`는 그 종류가 가리키는 것의 번호다.
+- `message`는 보낸 때의 문장이다. 나중에 닉네임이 바뀌어도 그대로다.
+- DB가 막는 것: 같은 사람에게 같은 종류와 대상을 두 번 알리는 것.
+- DB가 막지 못하는 것: `target_id`가 없는 것을 가리키는 것. 종류마다 다른 표를 가리켜 외래 키를 걸 수 없다.
+- 읽으면 `read_at`만 채운다. 지우지 않는다.
+
+| `kind` | 누구에게 | `target_id` | 언제 |
+|---|---|---|---|
+| `RECRUITMENT_CLOSED` | 지원한 쇼호스트 | 모집 글 | 직접 마감하면 바로, 시각이 지나면 1분 안에 (R-902) |
 
 ### 주문 `orders`
 - 왜: 방송 화면에서 사고, 어느 방송에서 샀는지 남긴다 (R-803, R-805, R-808).

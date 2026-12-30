@@ -451,6 +451,11 @@ class ProductSearchQuery {
                 filters.add("p.price <= :maxPrice");
                 params.put("maxPrice", wanted.price().max());
             }
+            if (!wanted.not().price().equals(Price.ANY)) {
+                filters.add("p.price NOT BETWEEN :notMinPrice AND :notMaxPrice");
+                params.put("notMinPrice", wanted.not().price().min());
+                params.put("notMaxPrice", wanted.not().price().max());
+            }
             if (!wanted.specs().sizes().isEmpty()) {
                 filters.add(option(wanted, ""));
             }

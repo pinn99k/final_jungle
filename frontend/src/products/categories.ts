@@ -36,11 +36,14 @@ export const CATEGORIES = [
   ["자동차용품", car],
 ];
 
-/** 고르지 않은 것은 null이다. 둘 다 고르지 않으면 전체 상품이다. */
+/** 고르지 않은 것은 null이다. 둘 다 고르지 않으면 전체 상품이다. keep은 옮겨 가도 남길 순서와 가격이다. */
 export function categoryPath(
   name: string | null,
   kindId: number | null = null,
+  keep?: URLSearchParams,
 ) {
   const path = name === null ? "" : `/${encodeURIComponent(name)}`;
-  return `/categories${path}${kindId === null ? "" : `?kind=${kindId}`}`;
+  const params = new URLSearchParams(keep);
+  if (kindId !== null) params.set("kind", String(kindId));
+  return `/categories${path}${params.size > 0 ? `?${params}` : ""}`;
 }
