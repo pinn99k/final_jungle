@@ -16,7 +16,7 @@ import {
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { pickedFrom } from "../studio/picked";
 import { ProductPicker } from "../studio/ProductPicker";
-import { earliestStart, leadText, useNow } from "../studio/startTime";
+import { earliestStart, leadText } from "../studio/startTime";
 import { Field, FieldError } from "../ui/Field";
 import { fromKoreanInput } from "../ui/format";
 import { INPUT } from "../ui/input";
@@ -78,7 +78,8 @@ function EntrustForm({
 }) {
   const navigate = useNavigate();
   const queries = useQueryClient();
-  const now = useNow();
+  // 적는 동안 min이 바뀌면 크롬이 적던 숫자를 지운다. 열어 둔 사이에 모자라게 된 시각은 서버가 막고 알린다.
+  const [earliest] = useState(() => earliestStart(Date.now(), leadMinutes));
   const [params] = useSearchParams();
   const [picked, setPicked] = useState(() => pickedFrom(params, products));
   const [problem, setProblem] = useState<string>();
@@ -136,7 +137,7 @@ function EntrustForm({
             type="datetime-local"
             name="startsAt"
             required
-            min={earliestStart(now, leadMinutes)}
+            min={earliest}
             className={INPUT}
           />
         </Field>

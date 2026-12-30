@@ -62,7 +62,8 @@ class AiBroadcastService {
         this.products = products;
         this.videos = videos;
         this.store = store;
-        this.leadTime = leadTime;
+        // 빈 값이면 null로 들어와 맡길 때마다 500이 난다. 켤 때 멈춘다.
+        this.leadTime = Objects.requireNonNull(leadTime, "AI_BROADCAST_LEAD_TIME");
     }
 
     AiBroadcastResponse entrust(long companyId, UUID requestId, AiBroadcastRequest request) {

@@ -312,7 +312,8 @@ function Approval({
         <input
           type="datetime-local"
           required
-          min={early && kept ? undefined : earliest}
+          // 적는 동안 min이 바뀌면 크롬이 적던 숫자를 지운다. 하루가 지난 뒤의 지난 시각은 아래 버튼과 서버가 막는다.
+          min={toKoreanInput(new Date(startsFrom))}
           value={at}
           onChange={(event) => setAt(event.target.value)}
           className={INPUT}

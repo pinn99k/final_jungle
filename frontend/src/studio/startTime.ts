@@ -11,7 +11,7 @@ export const earliestStart = (now: number, leadMinutes: number) =>
 export const leadText = (minutes: number) =>
   minutes % 60 === 0 ? `${minutes / 60}시간` : `${minutes}분`;
 
-/** 지금(밀리초). 화면을 열어 둔 사이에도 고를 수 있는 시각이 밀리므로 되풀이해 본다. */
+/** 지금(밀리초). 화면을 열어 둔 사이에 시작 시각이 지나는지 보려고 되풀이해 읽는다. */
 export function useNow() {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {

@@ -60,6 +60,9 @@ services:
       AWS_REGION: ${AWS_REGION:-ap-northeast-2}
       # AI에게 맡긴 방송의 대본을 쓴다 (docs/adr.md #322)
       AI_ENGINE_URL: http://ai-engine:8000
+      # 켜면 승인한 AI 방송이 정한 시각에 저절로 켜진다 (docs/adr.md #322)
+      AI_BROADCAST_AUTO_START: ${AI_BROADCAST_AUTO_START:-false}
+      AI_BROADCAST_LEAD_TIME: ${AI_BROADCAST_LEAD_TIME:-24h}
       SPEECH_ENABLED: ${SPEECH_ENABLED:-false}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
