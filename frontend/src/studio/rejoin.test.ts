@@ -68,7 +68,12 @@ before(async () => {
   put("window", window);
   put("navigator", {
     userAgent: "node",
-    mediaDevices: { getUserMedia: async () => stream(), addEventListener() {} },
+    mediaDevices: {
+      getUserMedia: async () => stream(),
+      addEventListener() {},
+      removeEventListener() {},
+      enumerateDevices: async () => [],
+    },
   });
   put("IS_REACT_ACT_ENVIRONMENT", true);
   put(
@@ -88,6 +93,7 @@ before(async () => {
       resume = async () => {};
       close = async () => {};
       createMediaStreamSource = () => ({ connect() {} });
+      createAnalyser = () => ({ fftSize: 8, getFloatTimeDomainData() {} });
     },
   );
   put(
@@ -219,6 +225,9 @@ class Studio {
   /** 마지막으로 답이 온 때. */
   answeredAt = 0;
   asked = 0;
+  /** 방송 상태와, 이 창이 영상을 보내거나 말을 확인하려고 받은 것. */
+  status = "LIVE";
+  taken: string[] = [];
   released: unknown[] = [];
   leaked: string[] = [];
   root = createRoot(document.getElementById("root")!);
@@ -247,7 +256,7 @@ class Studio {
       return ok({
         id: 1,
         title: "방송",
-        status: "LIVE",
+        status: this.status,
         companyNickname: "기업",
         startedAt: null,
         endsAt: null,
@@ -261,6 +270,7 @@ class Studio {
         products: [],
       });
     }
+    if (/\/(ingest|speech-ticket)$/.test(url)) this.taken.push(url);
     if (url.endsWith("/ingest")) return ok({ endpoint: "e", streamKey: "k" });
     if (url.endsWith("/speech-ticket")) {
       return ok(this.speechToText ? { ticket: "t" } : null);
@@ -413,15 +423,16 @@ async function pass(ms: number, where: string) {
   }
 }
 
-async function open(caught: Caught[], speechToText = true) {
+async function open(caught: Caught[], speechToText = true, status = "LIVE") {
   // 앞의 시험이 중간에 실패했어도 그 화면이 남지 않게 여기서 닫는다.
   if (now) await run(() => now.root.unmount());
   queries.queryClient.clear();
   now = new Studio(caught, speechToText);
+  now.status = status;
   const element = createElement(studio.HostControls, {
     id: 1,
     title: "방송",
-    initialStatus: "LIVE",
+    initialStatus: status,
     monitoring: false,
   } as object);
   const router = createMemoryRouter([{ path: "/", element }]);
@@ -436,7 +447,7 @@ async function open(caught: Caught[], speechToText = true) {
   );
   // 카메라, 송출 모듈, 실시간 연결이 차례로 준비된다.
   for (let i = 0; i < 6; i += 1) await run(() => clock.tick(500));
-  assert.equal(now.sender.connected, true);
+  if (status === "LIVE") assert.equal(now.sender.connected, true);
 }
 
 /** 소리와 화면 글. */
@@ -646,4 +657,19 @@ test("T-225-12 말을 듣지 않는 서버에서는 끊겼다 이어지고 읽�
       look(step, false, []);
     }
   }
+});
+
+test("T-127-4 미리 열어 둔 창은 다른 창에서 켠 방송의 영상을 보내지도 말을 확인하지도 않는다", async () => {
+  await open([], true, "SCHEDULED");
+  now.status = "LIVE";
+  await run(() =>
+    now.listener.onNews({
+      type: "BROADCAST_STARTED",
+      broadcastId: 1,
+      data: { playbackUrl: null },
+    }),
+  );
+  for (let i = 0; i < 10; i += 1) await run(() => clock.tick(500));
+  assert.ok(now.text().includes("다른 창에서 방송을 시작했어요"));
+  assert.deepEqual(now.taken, []);
 });
