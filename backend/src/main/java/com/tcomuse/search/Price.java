@@ -52,7 +52,7 @@ record Price(Integer min, Integer max) {
 
     /** "10만원 이상은 안 되는"은 10만원보다 싼 것이고, "10만원 이하 아니면 싫어"는 10만원 이하를 찾는 말이다. {@link #isNot}으로 읽는다. */
     static final String NOT =
-            "(?:LINK(?<unless>UNLESS)(?=LINK(?:NEGATION)))?(?:LINK(?<not>NEGATION))?"
+            "(?:LINK(?:UNLESS)LINK(?:UNLESS)(?=LINK(?:NEGATION)))?(?:LINK(?<unless>UNLESS)(?=LINK(?:NEGATION)))?(?:LINK(?<not>NEGATION))?"
                     .replace("LINK", LINK)
                     .replace("UNLESS", anyOf(SentenceParser.UNLESS))
                     .replace("NEGATION", anyOf(SentenceParser.NEGATIONS));
@@ -216,7 +216,7 @@ record Price(Integer min, Integer max) {
 
     /** 한 글자로 끝나는 말은 낱말이 거기서 끝날 때만 믿는다. "이하는 별로 없나요"와 "이하 없는지"는 싫다는 말이 아니다. */
     private static String notFollowedBy(String word) {
-        if (word.length() - word.indexOf('_') == 2) {
+        if (word.length() - word.lastIndexOf('_') == 2) {
             return "(?![가-힣])";
         }
         return word.endsWith("별로") ? "(?!\\s*(?:없|안))" : word.endsWith("는") ? "(?!지|데)" : "";

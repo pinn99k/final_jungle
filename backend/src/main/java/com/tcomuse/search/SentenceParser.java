@@ -395,17 +395,21 @@ final class SentenceParser {
         return joinLength(readNotBefore(cancelDoubles(cut), edges), commas, known);
     }
 
-    /** "방수 안 되는 거 말고"는 방수가 되는 것을 찾는 말이다. 아니라는 말 둘을 함께 지운다. */
+    /**
+     * "방수 안 되는 거 말고"는 방수가 되는 것을 찾는 말이다. 아니라는 말 둘을 함께 지운다.
+     *
+     * <p>뒤에서부터 지운다. "견과류 없는 거 아니면 안 돼요"는 "아니면 안 돼요"가 꼭 그래야 한다는 말이고, 남은 "없는"이 견과류를 뺀다.
+     */
     private static List<Piece> cancelDoubles(List<Piece> pieces) {
         List<Piece> result = new ArrayList<>(pieces);
-        for (int i = 0; i < pieces.size(); i++) {
-            int second = CANCELS.contains(pieces.get(i).text()) ? secondNegation(pieces, i) : -1;
+        for (int i = pieces.size() - 1; i >= 0; i--) {
+            int second = CANCELS.contains(pieces.get(i).text()) ? secondNegation(result, i) : -1;
             if (second > 0) {
-                result.set(i, pieces.get(i).skipped());
                 // "방수 안 되는 거 상관없어"는 방수여도 되고 아니어도 된다.
-                if (!EITHER.contains(pieces.get(second).text())) {
-                    result.set(second, pieces.get(second).skipped());
+                if (!EITHER.contains(result.get(second).text())) {
+                    result.set(second, result.get(second).skipped());
                 }
+                result.set(i, result.get(i).skipped());
             }
         }
         return result;
