@@ -2,10 +2,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { SEARCH_KEY } from "../api/queries";
-import { LONGEST_SENTENCE } from "../api/search";
 import { SearchIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
-import { searchPath } from "./searchPath";
+import { LONGEST_SENTENCE, searchPath } from "./searchPath";
 import { useSentence } from "./useSentence";
 
 const EXAMPLES = [

@@ -86,12 +86,12 @@ class NarrowSearchTest {
     @Test
     @DisplayName("T-353-7 다른 종류를 이어서 말하면 함께 찾고, 앞의 종류에 드는 것이면 그것만 찾는다")
     void addsAnotherKind() {
-        Product boots = fixtures.searchable("구두", null, 1_000, 1);
+        Product boots = fixtures.searchable("골프화", null, 1_000, 1);
         Product dress = named(fixtures.searchable("한복", null, 1_000, 1), "아이 한복");
         Product suit = named(fixtures.searchable("정장", null, 1_000, 1), "롱 정장");
 
         assertThat(ids(search("한복", "정장"))).containsExactly(suit.id(), dress.id());
-        assertThat(ids(search("신발", "구두"))).containsExactly(boots.id());
+        assertThat(ids(search("신발", "골프화"))).containsExactly(boots.id());
         assertThat(ids(search("한복", "정장", "한복 말고"))).containsExactly(suit.id());
         Product white = fixtures.searchable("정장", "흰색", 1_000, 1);
         assertThat(ids(search("한복", "정장", "흰색"))).containsExactly(white.id());
@@ -193,11 +193,11 @@ class NarrowSearchTest {
     void sortsWithinFits() {
         List<Product> warm = new ArrayList<>();
         for (int i = 0; i < 22; i++) {
-            warm.add(fixtures.searchable("담요", null, 50_000 + i % 2, i % 3, "두꺼운"));
+            warm.add(fixtures.searchable("가디건", null, 50_000 + i % 2, i % 3, "두꺼운"));
         }
-        Product cheapest = fixtures.searchable("담요", null, 100, 1);
-        Product dearest = fixtures.searchable("담요", null, 900_000, 1);
-        String sentence = "두꺼운 담요";
+        Product cheapest = fixtures.searchable("가디건", null, 100, 1);
+        Product dearest = fixtures.searchable("가디건", null, 900_000, 1);
+        String sentence = "두꺼운 가디건";
 
         assertThat(all(sentence, "&sort=PRICE_LOW"))
                 .containsExactlyElementsOf(

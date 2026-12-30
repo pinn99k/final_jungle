@@ -1,4 +1,5 @@
-import { LONGEST_SENTENCE } from "../api/search";
+/** 한 번에 하는 말의 길이. 서버가 받는 만큼이다. */
+export const LONGEST_SENTENCE = 100;
 
 /** 이어서 더할 수 있는 말의 수. 서버가 받는 만큼이다. */
 export const MOST_MORE = 5;

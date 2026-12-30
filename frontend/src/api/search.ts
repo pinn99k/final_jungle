@@ -42,8 +42,6 @@ export type SearchResult = {
   next: string | null;
 };
 
-export const LONGEST_SENTENCE = 100;
-
 /** 손님이 한 말. more는 찾은 뒤에 이어서 더한 말들이고, 적은 차례대로다. */
 export type Said = { sentence: string; more: string[] };
 

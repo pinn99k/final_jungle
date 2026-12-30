@@ -1,9 +1,8 @@
 import type { FormEvent } from "react";
 import { useSearchParams } from "react-router";
-import { LONGEST_SENTENCE } from "../api/search";
 import { CloseIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
-import { MOST_MORE, withMore } from "./searchPath";
+import { LONGEST_SENTENCE, MOST_MORE, withMore } from "./searchPath";
 
 /** 찾은 것을 말로 더 좁히는 칸. 더한 말은 적은 그대로 앞에 남고, 하나씩 지울 수 있다. */
 export function Narrow({ more }: { more: string[] }) {
