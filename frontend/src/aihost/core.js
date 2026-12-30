@@ -1494,17 +1494,22 @@ export class Show {
       return false;
     const names = t ? t.names : [c.name],
       word = t?.word,
-      list = !word
-        ? names.length > 1
-          ? [() => "어, 채팅 많이 올라왔네요."]
-          : gap > 4.5
-            ? HANDS.long
+      list =
+        t?.kind === "속마음" && names.length === 1
+          ? gap > 3
+            ? [HANDS.long[0]]
             : HANDS.one
-        : names.length > 1 && t.kind === "질문"
-          ? HANDS.many
-          : names.length > 1 || t.kind === "속마음"
-            ? HANDS.one
-            : HANDS.word,
+          : !word
+            ? names.length > 1
+              ? [() => "어, 채팅 많이 올라왔네요."]
+              : gap > 4.5
+                ? HANDS.long
+                : HANDS.one
+            : names.length > 1 && t.kind === "질문"
+              ? HANDS.many
+              : names.length > 1
+                ? HANDS.one
+                : HANDS.word,
       k = s.nHand++ + s.seed0,
       quote = gap > 4.5 && names.length === 1 && t && this.quote(t),
       text = (
@@ -1516,13 +1521,16 @@ export class Show {
           : quote
             ? HANDS.read[k % HANDS.read.length](names[0], quote)
             : word
-              ? list === HANDS.one
+              ? list !== HANDS.word && list !== HANDS.many
                 ? list[k % list.length](names[0])
                 : list[k % list.length](word, names[0])
               : list[k % list.length](names[0])
       ).replace(/님님/g, "님");
     s.lastHand = now;
-    if (text.includes(names[0])) s.lastName = now;
+    if (text.includes(names[0])) {
+      s.lastName = now;
+      if (t) t.called = now;
+    }
     s.queue.push({
       text,
       kind: "답",
@@ -1779,9 +1787,9 @@ export class Show {
             /\d/.test(w) ? w : w.slice(0, 2),
           ),
         ),
-      old = gap
-        ? s.lines.filter((l) => now - l.end < N.fact).map((l) => stems(l.text))
-        : [];
+      old = s.lines
+        .filter((l) => now - l.end < N.fact)
+        .map((l) => stems(l.text));
     const known = (t) => {
       const w = [...stems(t)];
       return old.some(
@@ -1793,12 +1801,12 @@ export class Show {
     const all = this.in.stories.stories
       .filter((y) => y.productId === p.id && !(y.must ?? []).length)
       .flatMap((y) => y.examples.map((text) => ({ id: y.id, text })));
-    const x = all
+    const fit = all
       .map((y) => ({
         ...y,
         say: gap ? parts(y.text).slice(0, 1) : parts(y.text),
       }))
-      .find(
+      .filter(
         (y) =>
           !used.includes(y.text) &&
           !/[{?]|얘기가? ?나|방금|아까|나와서 말|몰라|모르/.test(
@@ -1814,6 +1822,8 @@ export class Show {
             ),
           ),
       );
+    // 방금 답한 사실을 되풀이하지 않는다. 그런 말밖에 없으면 조용한 것보다는 낫다.
+    const x = fit.find((y) => !known(y.say.join(" "))) ?? fit[0];
     if (!x) return false;
     used.push(x.text);
     if (!gap) (s.told[x.id] ??= []).push(now);
@@ -1822,7 +1832,7 @@ export class Show {
       const n = this.short[p.name],
         named = this.nick(p).some((w) => x.say[0].includes(w));
       if (!gap) {
-        if (!named) x.say[0] = `${iyo(n)}. ${x.say[0]}`;
+        if (!named) x.say[0] = `${n}${closed(n) ? "은" : "는"}요, ${x.say[0]}`;
       } else
         x.say[0] = `${named ? HANDS.fact[used.length % HANDS.fact.length] : ["아 참,", "참,", "그리고"][used.length % 3] + ` ${iyo(n)}.`} ${x.say[0]}`;
     }
@@ -2470,6 +2480,7 @@ export class Show {
       (t.lean ? 3 : 0) +
       (t.glad ? 3 : 0) +
       (t.reply ? 4 : t.toHost ? 1.5 : 0) +
+      (t.called ? 6 : 0) + // 이름까지 불러 놓고 답하지 않으면 안 된다
       3 * (t.names.length - 1) +
       past +
       (t.kind === "질문" && t.names.some((n) => this.s.bought[n] !== undefined)
@@ -2537,9 +2548,24 @@ export class Show {
     for (const t of this.open())
       if (
         !this.asks(t) &&
-        now - t.last >
-          (t.reply ? N.staleAsk : this.tells(t) ? N.staleTell : N.staleChat)
+        now - Math.max(t.last, t.called ?? 0) >
+          (t.called
+            ? N.staleTell
+            : t.reply
+              ? N.staleAsk
+              : this.tells(t)
+                ? N.staleTell
+                : N.staleChat)
       ) {
+        // 솔이에게 물은 사담은 말로 못 받으면 글로라도 답한다.
+        if (
+          t.kind === "사담" &&
+          t.answer &&
+          t.fresh.some((id) => ASK.test(s.chats.find((x) => x.id === id).text))
+        ) {
+          this.write(t);
+          continue;
+        }
         t.done = true;
         this.mark(t, "넘김", "지나간 잡담이라 답하지 않음");
       }
@@ -3127,7 +3153,10 @@ export class Show {
         ...quotes.slice(0, 6),
       );
       const dunno = t.kind === "질문" && t.known === false,
-        sales = this.asks(t) && t.chats.some((id) => SALES.test(chat(id).text));
+        sales = [t, ...(b.also ?? []).map(T)].some(
+          (x) =>
+            this.asks(x) && x.chats.some((id) => SALES.test(chat(id).text)),
+        );
       if (dunno) {
         beats = this.beat("short");
         job.push(

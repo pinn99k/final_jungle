@@ -793,3 +793,40 @@ test("두 개 값은 말해도 되고, 장애를 빗댄 말은 손님이 써도 
   );
   assert.ok(show.check({ say: ["결정장애는 제가 끝내 드릴게요."] }, b).length);
 });
+
+test("이름을 부른 손님의 이야기는 다른 일이 끼어도 잊지 않는다", () => {
+  const show = standing("kitchen", POT);
+  show.s.now = 100;
+  show.push({
+    type: "chat",
+    t: 100,
+    name: "핑구",
+    text: "엄마가 입맛이 없으세요",
+  });
+  show.sort({
+    topics: [{ id: "n1", label: "엄마 입맛이 없는 이야기", kind: "이야기" }],
+    chats: [{ id: show.s.chats.at(-1).id, topic: "n1" }],
+  });
+  const t = show.s.topics.at(-1),
+    before = show.score(t);
+  show.s.lines.push({ text: "국물이 좋아요.", start: 100, end: 102 });
+  show.s.draft = { beat: { topic: t.id } };
+  assert.ok(show.cover(140, 6));
+  assert.match(show.s.queue.at(-1).text, /핑구님/);
+  assert.equal(t.called, 140);
+  assert.ok(show.score(t) > before + 5);
+});
+
+test("조용할 때 끼우는 말은 방금 답한 사실을 되풀이하지 않는다", () => {
+  const show = standing("padding", "덕다운 롱패딩");
+  show.s.lines.push({
+    text: "덕다운은 방수가 안 돼서 비 오는 날엔 우산을 같이 써야 해요.",
+    start: 90,
+    end: 95,
+  });
+  for (let i = 0; i < 3; i++) {
+    show.s.queue = [];
+    assert.ok(show.filler(100));
+    assert.doesNotMatch(show.s.queue.map((q) => q.text).join(" "), /우산/);
+  }
+});
