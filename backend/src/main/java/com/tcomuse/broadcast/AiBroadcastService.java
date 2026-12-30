@@ -38,16 +38,19 @@ class AiBroadcastService {
     private final BroadcastRepository broadcasts;
     private final BookingStore booking;
     private final BroadcastProductStore products;
+    private final BroadcastVideoStore videos;
     private final AiBroadcastStore store;
 
     AiBroadcastService(
             BroadcastRepository broadcasts,
             BookingStore booking,
             BroadcastProductStore products,
+            BroadcastVideoStore videos,
             AiBroadcastStore store) {
         this.broadcasts = broadcasts;
         this.booking = booking;
         this.products = products;
+        this.videos = videos;
         this.store = store;
     }
 
@@ -148,6 +151,18 @@ class AiBroadcastService {
         checkTime(startsAt);
         store.approve(id, startsAt.truncatedTo(ChronoUnit.MILLIS), Instant.now());
         return respond(broadcast);
+    }
+
+    /** 켜지기 전까지 취소한다. 대본까지 지워서 되돌릴 수 없다. */
+    void cancel(long companyId, long id) {
+        lockWaiting(companyId, id);
+        // 사람이 하는 방송은 여기서 지우지 않는다.
+        store.find(id).orElseThrow(AiBroadcastService::missing);
+        // 방송을 지우면 영상 통로를 닫을 곳을 잃는다.
+        if (videos.find(id).isPresent()) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "방송을 켜는 중이라 취소할 수 없습니다.");
+        }
+        store.remove(id);
     }
 
     private AiBroadcastResponse sameAnswer(

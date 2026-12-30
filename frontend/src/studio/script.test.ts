@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answersOf, linesOf, sourceOf, withPrice } from "./script.ts";
+import {
+  answersOf,
+  groupStories,
+  linesOf,
+  sourceOf,
+  withPrice,
+} from "./script.ts";
 
 const from = (...facts: string[]) => sourceOf({ facts, edited: false });
 
@@ -23,6 +29,21 @@ test("기업의 답과 고친 말은 상품 정보라고 적지 않는다", () =
     "사장님이 고친 말",
   );
   assert.equal(from(), "");
+});
+
+test("대본은 AI가 정한 상품 순서로 묶고 상품 없는 이야기는 맨 뒤에 둔다", () => {
+  const stories = [null, 1, 2, 1, null].map((productId, id) => ({
+    id,
+    productId,
+  }));
+  const seen = groupStories(stories, [2, 1, 3]).map(
+    ({ productId, stories }) => [productId, stories.map(({ id }) => id)],
+  );
+  assert.deepEqual(seen, [
+    [2, [2]],
+    [1, [1, 3]],
+    [null, [0, 4]],
+  ]);
 });
 
 test("고친 글은 한 줄이 예시 하나이고 빈 줄은 버린다", () => {

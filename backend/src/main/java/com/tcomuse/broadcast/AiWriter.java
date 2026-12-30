@@ -7,6 +7,7 @@ import com.tcomuse.product.ProductSheet;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -29,7 +30,8 @@ class AiWriter {
 
     private record AskedQuestion(Long productId, String question) {}
 
-    private record Written(String plan, List<String> worries, List<WrittenStory> stories) {}
+    private record Written(
+            String plan, List<Long> order, List<String> worries, List<WrittenStory> stories) {}
 
     private record WrittenStory(
             Long productId,
@@ -77,6 +79,7 @@ class AiWriter {
         require(
                 written != null
                         && written.plan() != null
+                        && written.order() != null
                         && written.worries() != null
                         && written.stories() != null,
                 "대본에 빠진 칸이 있다");
@@ -107,7 +110,21 @@ class AiWriter {
                 products.stream().allMatch(id -> says(stories, id, AiScript.SAYS_PRICE)),
                 "가격을 말하지 않는 상품이 있다");
         return new AiScript(
-                new Analysis(material.trends(), written.plan(), written.worries()), stories, false);
+                new Analysis(
+                        material.trends(),
+                        written.plan(),
+                        everyProduct(written.order(), material),
+                        written.worries()),
+                stories,
+                false);
+    }
+
+    /** 순서가 조금 틀렸다고 대본을 버리면 돈을 들여 다시 써야 한다. 모르는 번호는 빼고, 빠진 상품은 담은 순서대로 뒤에 붙인다. */
+    private static List<Long> everyProduct(List<Long> order, AiMaterial material) {
+        Set<Long> all = new LinkedHashSet<>(order);
+        all.retainAll(idsOf(material));
+        material.products().forEach(product -> all.add(product.id()));
+        return List.copyOf(all);
     }
 
     private static void check(WrittenStory story, Set<Long> products) {

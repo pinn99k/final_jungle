@@ -50,8 +50,12 @@ record AiScript(Analysis analysis, List<Story> stories, boolean basic) {
         return MONEY.matcher(text).find();
     }
 
-    /** {@code plan}은 소개할 순서와 까닭, {@code worries}는 손님이 사기 전에 망설일 것이다. */
-    record Analysis(List<Finding> now, String plan, List<String> worries) {}
+    /**
+     * @param plan 왜 이렇게 방송하는지
+     * @param order 소개할 순서대로 적은 상품 번호. 방송의 모든 상품이 한 번씩 있다
+     * @param worries 손님이 사기 전에 망설일 것
+     */
+    record Analysis(List<Finding> now, String plan, List<Long> order, List<String> worries) {}
 
     /** 트렌드 하나와 그 출처. 우리 서비스의 기록처럼 열어 볼 곳이 없으면 {@code url}이 {@code null}이다. */
     record Finding(String say, String source, String url) {}

@@ -1,10 +1,12 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
 import {
   type AiBroadcast,
   type Analysis,
   answerAi,
   approveScript,
+  cancelAiBroadcast,
   changeStory,
   retryScript,
 } from "../api/aiBroadcasts";
@@ -15,6 +17,7 @@ import { CompanyOnly } from "../auth/CompanyOnly";
 import { EndButton } from "../studio/EndButton";
 import { QuestionForm } from "../studio/QuestionForm";
 import { ScriptReview } from "../studio/ScriptReview";
+import { ConfirmButton } from "../ui/ConfirmButton";
 import { Field, FieldError } from "../ui/Field";
 import { fromKoreanInput, koreanTime, toKoreanInput } from "../ui/format";
 import { INPUT } from "../ui/input";
@@ -48,6 +51,22 @@ function Entrusted({ id }: { id: number }) {
   if (data.status !== "SCHEDULED") {
     return <Started broadcast={data} onEnd={() => refetch()} />;
   }
+  return (
+    <>
+      <Waiting broadcast={data} onSave={save} />
+      <Cancel id={id} onLate={() => refetch()} />
+    </>
+  );
+}
+
+/** 켜지기 전까지. AI가 읽고, 묻고, 쓰고, 기업이 확인한다. */
+function Waiting({
+  broadcast: data,
+  onSave,
+}: {
+  broadcast: AiBroadcast;
+  onSave: (next: AiBroadcast) => void;
+}) {
   switch (data.step) {
     case "READING":
       return (
@@ -66,14 +85,14 @@ function Entrusted({ id }: { id: number }) {
           <QuestionForm
             questions={data.questions ?? []}
             products={data.products}
-            onSubmit={(answers) => answerAi(id, answers).then(save)}
+            onSubmit={(answers) => answerAi(data.id, answers).then(onSave)}
           />
         </>
       );
     case "WRITING":
       return <Working broadcast={data}>AI가 대본을 쓰고 있어요.</Working>;
     default:
-      return <Review broadcast={data} onSave={save} />;
+      return <Review broadcast={data} onSave={onSave} />;
   }
 }
 
@@ -114,13 +133,14 @@ function Review({
       <p className="-mt-3 mb-4 text-body-15 break-keep text-gray-500">
         {approved
           ? `승인했어요. ${koreanTime(startsAt)}에 AI가 방송을 시작해요.`
-          : "언제 무슨 이야기를 할지예요. 문장은 방송 중에 AI가 상황을 보고 만들어요."}
+          : "소개할 순서대로 언제 무슨 이야기를 할지예요. 문장은 방송 중에 AI가 상황을 보고 만들어요."}
       </p>
       {script.basic && !approved && <Basic id={id} onSave={onSave} />}
       <Reasons analysis={script.analysis} />
       <ScriptReview
         stories={script.stories}
         products={products}
+        order={script.analysis.order}
         readOnly={approved}
         onChange={(storyId, change) =>
           changeStory(id, storyId, change).then(onSave)
@@ -259,6 +279,46 @@ function Approval({
         </p>
       )}
     </form>
+  );
+}
+
+/** 켜지기 전까지만 취소한다. */
+function Cancel({ id, onLate }: { id: number; onLate: () => void }) {
+  const navigate = useNavigate();
+  const queries = useQueryClient();
+  const leave = () => {
+    queries.removeQueries({ queryKey: aiBroadcastQuery(id).queryKey });
+    queries.invalidateQueries({ queryKey: myBroadcastsQuery.queryKey });
+    navigate("/studio", { replace: true });
+  };
+  const cancel = useMutation<unknown, ApiError>({
+    mutationFn: () => cancelAiBroadcast(id),
+    networkMode: "always",
+    onSuccess: leave,
+    onError: ({ code }) => {
+      // 답을 못 받고 다시 눌렀으면 앞에서 이미 취소됐다.
+      if (code === "NOT_FOUND") leave();
+      // 그사이 방송이 켜졌으면 끝내는 버튼이 있는 화면으로 바뀐다.
+      if (code === "INVALID_STATE") onLate();
+    },
+  });
+  return (
+    <div className="mt-8 grid gap-3 border-t border-gray-200 pt-6">
+      <ConfirmButton
+        tone="plain"
+        isBusy={cancel.isPending}
+        busyLabel="취소하는 중"
+        title="이 방송을 취소할까요?"
+        about="적어 주신 답과 대본까지 지워져요. 되돌릴 수 없어요."
+        cancel="그대로 두기"
+        confirm="방송 취소하기"
+        confirmTone="danger"
+        onConfirm={() => cancel.mutate()}
+      >
+        방송 취소하기
+      </ConfirmButton>
+      {cancel.error && <FieldError>{cancel.error.message}</FieldError>}
+    </div>
   );
 }
 

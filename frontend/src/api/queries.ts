@@ -20,6 +20,7 @@ import {
   type LiveBroadcast,
 } from "./broadcasts";
 import { clock } from "../live/clock";
+import { lookAgain } from "../studio/lookAgain";
 import type { ApiError } from "./client";
 import {
   fetchMyProducts,
@@ -148,13 +149,12 @@ export const myBroadcastsQuery = queryOptions({
   queryFn: fetchMyBroadcasts,
 });
 
-/** AI가 읽거나 쓰는 동안에는 끝났는지 스스로 다시 본다. */
+/** AI가 일하는 동안과 시작 시각에는 바뀌었는지 스스로 다시 본다. */
 export const aiBroadcastQuery = (id: number) =>
   queryOptions({
     queryKey: ["aiBroadcast", id],
     queryFn: () => fetchAiBroadcast(id),
-    refetchInterval: ({ state: { data } }) =>
-      data?.step === "READING" || data?.step === "WRITING" ? 3_000 : false,
+    refetchInterval: ({ state: { data } }) => lookAgain(data, Date.now()),
   });
 
 export const endedBroadcastsQuery = queryOptions({

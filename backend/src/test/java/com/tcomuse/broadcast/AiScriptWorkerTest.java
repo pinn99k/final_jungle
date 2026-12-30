@@ -52,6 +52,10 @@ class AiScriptWorkerTest {
 
     private final List<JsonNode> asked = new CopyOnWriteArrayList<>();
     private volatile String answer;
+
+    /** 가짜 ai-engine이 답하기 바로 앞에 일어나는 일. */
+    private volatile Runnable whileAsking = () -> {};
+
     private HttpServer server;
     private AiScriptWorker worker;
 
@@ -68,6 +72,7 @@ class AiScriptWorkerTest {
                 "/scripts",
                 exchange -> {
                     asked.add(json.readTree(exchange.getRequestBody()));
+                    whileAsking.run();
                     byte[] body = (answer == null ? "" : answer).getBytes(StandardCharsets.UTF_8);
                     exchange.getResponseHeaders().add("Content-Type", "application/json");
                     exchange.sendResponseHeaders(answer == null ? 503 : 200, body.length);
@@ -285,6 +290,33 @@ class AiScriptWorkerTest {
         assertThat(asked.toString()).doesNotContain("김민수", "1234");
     }
 
+    @Test
+    @DisplayName("T-322-25 대본에는 AI가 정한 순서로 모든 상품이 한 번씩 있고, 모르는 번호는 빠진다")
+    void ordersEveryProduct() {
+        noAi();
+        assertThat(order()).as("기본 대본은 담은 순서").containsExactly(padding, knit);
+
+        retry();
+        answer = script("{가격}이에요.", "p%d.name".formatted(padding));
+        worker.workOnce();
+
+        assertThat(order()).containsExactly(knit, padding);
+    }
+
+    @Test
+    @DisplayName("T-322-26 AI가 대본을 쓰는 동안 취소하면 늦게 온 답을 버리고, 다음 방송의 대본을 쓴다")
+    void cancelsWhileWriting() {
+        whileAsking = () -> assertThat(company.delete(PATH + "/" + id).status()).isEqualTo(200);
+        answer = questions();
+        worker.workOnce();
+        assertThat(company.get(PATH + "/" + id).status()).isEqualTo(404);
+
+        whileAsking = () -> {};
+        id = entrusted();
+        worker.workOnce();
+        assertThat(broadcast().path("step").asText()).isEqualTo("ASKING");
+    }
+
     /** 진짜 검색으로 남긴 기록을 며칠 전으로 옮긴다. */
     private void search(String sentence, int times, int daysAgo) {
         for (int i = 0; i < times; i++) {
@@ -397,7 +429,7 @@ class AiScriptWorkerTest {
     /** 롱패딩의 가격 이야기만 말과 근거를 바꿔 본다. */
     private String script(String example, String fact) {
         return """
-        {"plan": "따뜻한 것부터", "worries": ["무겁지 않나"], "stories": [
+        {"plan": "따뜻한 것부터", "order": [%d, 5, %d], "worries": ["무겁지 않나"], "stories": [
           {"productId": null, "topic": "인사", "must": ["ai"], "facts": [],
            "when": ["방송을 켰을 때"], "examples": ["저는 AI예요."]},
           {"productId": %d, "topic": "가격", "must": ["price"], "facts": ["%s"],
@@ -405,7 +437,7 @@ class AiScriptWorkerTest {
           {"productId": %d, "topic": "가격", "must": ["price"], "facts": [],
            "when": ["처음 꺼낼 때"], "examples": ["{가격}이에요."]}]}
         """
-                .formatted(padding, fact, example, knit);
+                .formatted(knit, knit, padding, fact, example, knit);
     }
 
     private static List<JsonNode> stories(JsonNode broadcast) {
@@ -414,6 +446,12 @@ class AiScriptWorkerTest {
 
     private static Instant tomorrow() {
         return Instant.now().plus(Duration.ofDays(1));
+    }
+
+    private List<Long> order() {
+        return StreamSupport.stream(broadcast().at("/script/analysis/order").spliterator(), false)
+                .map(JsonNode::asLong)
+                .toList();
     }
 
     private JsonNode broadcast() {

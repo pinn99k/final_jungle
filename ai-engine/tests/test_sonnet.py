@@ -26,7 +26,7 @@ def story(**changed: object) -> dict[str, object]:
 
 
 def script(*stories: dict[str, object]) -> dict[str, object]:
-    return {"plan": "순서대로", "worries": [], "stories": list(stories)}
+    return {"plan": "순서대로", "order": [7], "worries": [], "stories": list(stories)}
 
 
 def reply(text: str, stop_reason: str = "end_turn") -> httpx2.Response:

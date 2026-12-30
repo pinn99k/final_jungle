@@ -186,6 +186,24 @@ class AiBroadcastStore {
                 .update();
     }
 
+    /** 켜지 않은 방송을 지운다. 켜기 전이라 채팅, 주문, 방송 기록은 없다. */
+    void remove(long broadcastId) {
+        // 찾은 결과에서 이 방송을 골랐다고 막 적는 것을 기다리고, 지우는 동안 새로 적지 못하게 한다.
+        jdbc.sql("SELECT id FROM broadcasts WHERE id = :broadcast FOR UPDATE")
+                .param("broadcast", broadcastId)
+                .query(Long.class)
+                .single();
+        List.of(
+                        """
+                        UPDATE search_logs SET chosen_broadcast_id = NULL, chosen_at = NULL
+                        WHERE chosen_broadcast_id = :broadcast
+                        """,
+                        "DELETE FROM ai_broadcasts WHERE broadcast_id = :broadcast",
+                        "DELETE FROM broadcast_products WHERE broadcast_id = :broadcast",
+                        "DELETE FROM broadcasts WHERE id = :broadcast")
+                .forEach(sql -> jdbc.sql(sql).param("broadcast", broadcastId).update());
+    }
+
     /** 승인했고 켤 때가 된 방송. {@code since}보다 앞의 것은 놓친 것이라 빼고 준다. */
     List<Due> findDue(Instant since, Instant now) {
         return jdbc.sql(

@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import {
   type AiBroadcast,
   entrustToAi,
@@ -10,6 +10,7 @@ import type { ApiError } from "../api/client";
 import type { MyProduct } from "../api/products";
 import { myBroadcastsQuery, myProductsQuery } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
+import { pickedFrom } from "../studio/picked";
 import { ProductPicker } from "../studio/ProductPicker";
 import { Field, FieldError } from "../ui/Field";
 import { fromKoreanInput, toKoreanInput } from "../ui/format";
@@ -56,7 +57,8 @@ function EntrustForm({ products }: { products: MyProduct[] }) {
   const navigate = useNavigate();
   const queries = useQueryClient();
   const [now] = useState(() => toKoreanInput(new Date()));
-  const [picked, setPicked] = useState<number[]>([]);
+  const [params] = useSearchParams();
+  const [picked, setPicked] = useState(() => pickedFrom(params, products));
   const [problem, setProblem] = useState<string>();
   // 이 화면에서 맡기는 방송은 하나다. 답을 못 받아 몇 번을 다시 눌러도 같은 번호로 보내 두 개가 되지 않게 한다.
   const [requestId] = useState(() => crypto.randomUUID());

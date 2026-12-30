@@ -98,6 +98,8 @@ class Story(BaseModel):
 
 class Script(BaseModel):
     plan: Text
+    # 소개할 순서대로 적은 상품 번호. 빠지거나 모르는 번호는 백엔드가 고친다.
+    order: list[int] = Field(max_length=50)
     worries: list[Label] = Field(max_length=10)
     stories: list[Story] = Field(min_length=1, max_length=300)
 
@@ -160,7 +162,14 @@ class FakeWriter:
                         examples=["(가짜 대본) 사장님이 알려 주셨어요."],
                     )
                 )
-        return Script(plan="(가짜 대본) 담은 순서대로 소개해요.", worries=[], stories=stories)
+        # 담은 순서와 다르게 주어, 화면이 AI의 순서를 따르는지 보이게 한다.
+        order = [product.id for product in reversed(material.products)]
+        return Script(
+            plan="(가짜 대본) 담은 순서를 뒤집어 소개해요.",
+            order=order,
+            worries=[],
+            stories=stories,
+        )
 
 
 @lru_cache(maxsize=1)

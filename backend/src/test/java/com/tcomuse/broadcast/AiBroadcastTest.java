@@ -271,6 +271,61 @@ class AiBroadcastTest {
         assertThat(company.get(PATH + "/" + byHand).status()).as("사람이 하는 방송").isEqualTo(404);
     }
 
+    @Test
+    @DisplayName("T-322-23 켜지기 전까지는 어느 단계에서나 취소할 수 있고, 취소한 방송은 켜지지 않는다")
+    void cancels() {
+        long reading = entrusted();
+        long due = approvedAt(Duration.ofSeconds(-1));
+        String search = company.get("/api/search?q=padding").data().path("id").asText();
+        assertThat(
+                        company.post(
+                                        "/api/search/" + search + "/choice",
+                                        Map.of("broadcastId", due))
+                                .status())
+                .isEqualTo(200);
+
+        assertThat(cancel(company, reading).status()).isEqualTo(200);
+        assertThat(cancel(company, due).status()).as("찾은 결과에서 고른 사람이 있어도").isEqualTo(200);
+        new AiBroadcastStarter(store, hosts).startDue();
+
+        assertThat(company.get(PATH + "/" + due).status()).isEqualTo(404);
+        assertThat(Browser.visit(port).get("/api/broadcasts/" + due).status()).isEqualTo(404);
+        assertThat(company.get("/api/broadcasts/mine").data()).isEmpty();
+        assertThat(cancel(company, due).status()).as("두 번 눌러도 다른 것을 지우지 않는다").isEqualTo(404);
+    }
+
+    @Test
+    @DisplayName("T-322-24 켜진 방송, 영상 통로가 열린 방송, 남의 방송, 사람이 하는 방송은 취소할 수 없다")
+    void refusesToCancel() {
+        long live = written();
+        approve(live, tomorrow());
+        company.post("/api/broadcasts/" + live + "/start");
+        assertThat(cancel(company, live).errorCode()).isEqualTo("INVALID_STATE");
+        assertThat(status(live)).isEqualTo("LIVE");
+
+        long opened = entrusted();
+        jdbc.sql(
+                        """
+                        INSERT INTO broadcast_videos (broadcast_id, channel_arn, stream_key_arn,
+                            ingest_endpoint, playback_url, created_at)
+                        VALUES (:id, 'arn:' || :id, 'key', 'ingest', 'playback', now())
+                        """)
+                .param("id", opened)
+                .update();
+        assertThat(cancel(company, opened).errorCode()).isEqualTo("INVALID_STATE");
+
+        long id = entrusted();
+        assertThat(cancel(Browser.as(port, fixtures.member(Role.COMPANY)), id).status())
+                .isEqualTo(404);
+        assertThat(cancel(Browser.as(port, fixtures.member(Role.SHOWHOST)), id).status())
+                .isEqualTo(403);
+        assertThat(cancel(Browser.visit(port), id).status()).isEqualTo(401);
+        assertThat(step(id)).isEqualTo("READING");
+        long byHand = fixtures.scheduledBroadcast(companyId, companyId, Instant.now()).getId();
+        assertThat(cancel(company, byHand).status()).isEqualTo(404);
+        assertThat(company.get("/api/broadcasts/" + byHand).status()).isEqualTo(200);
+    }
+
     // 같은 밀리초까지만 저장된다.
     private static Instant tomorrow() {
         return Instant.now().plus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS);
@@ -313,7 +368,7 @@ class AiBroadcastTest {
         jdbc.sql(
                         """
                         UPDATE ai_broadcasts SET answered_at = now(), script = '{
-                          "analysis": {"now": [], "plan": "가벼운 것부터 소개해요.", "worries": ["무겁지 않나"]},
+                          "analysis": {"now": [], "plan": "가벼운 것부터 소개해요.", "order": [2, 1], "worries": ["무겁지 않나"]},
                           "stories": [
                             {"id": "s1", "productId": 1, "topic": "가격", "must": ["price"],
                              "facts": ["p1.price"], "when": ["처음 꺼낼 때"], "examples": ["{가격}이에요."],
@@ -356,6 +411,10 @@ class AiBroadcastTest {
 
     private Answer approve(long id, Instant startsAt) {
         return company.post(PATH + "/" + id + "/approval", Map.of("startsAt", startsAt.toString()));
+    }
+
+    private static Answer cancel(Browser who, long id) {
+        return who.delete(PATH + "/" + id);
     }
 
     private String step(long id) {

@@ -1,5 +1,5 @@
 import type { BroadcastStatus } from "./broadcasts";
-import { get, post } from "./client";
+import { get, post, remove } from "./client";
 
 /**
  * 맡긴 뒤 켜지기 전까지의 단계. AI가 상품을 읽고(READING), 기업에게 묻고(ASKING), 대본을 쓰면(WRITING), 기업이
@@ -45,8 +45,10 @@ export type Story = {
 export type Analysis = {
   /** 요즘 트렌드와 출처. 우리 서비스의 기록처럼 열어 볼 곳이 없으면 url이 null이다. */
   now: { say: string; source: string; url: string | null }[];
-  /** 소개할 순서와 까닭. */
+  /** 왜 이렇게 방송하는지. */
   plan: string;
+  /** 소개할 순서대로 적은 상품 번호. 방송의 모든 상품이 한 번씩 있다. */
+  order: number[];
   /** 손님이 사기 전에 망설일 것. */
   worries: string[];
 };
@@ -93,6 +95,10 @@ export const changeStory = (
 /** 기본 대본을 버리고 AI에게 다시 쓰게 한다. */
 export const retryScript = (id: number) =>
   post<AiBroadcast>(`/ai-broadcasts/${id}/retry`);
+
+/** 켜지기 전까지 취소한다. 대본까지 지워서 되돌릴 수 없다. */
+export const cancelAiBroadcast = (id: number) =>
+  remove<null>(`/ai-broadcasts/${id}`);
 
 export const approveScript = (id: number, startsAt: string) =>
   post<AiBroadcast>(`/ai-broadcasts/${id}/approval`, { startsAt });

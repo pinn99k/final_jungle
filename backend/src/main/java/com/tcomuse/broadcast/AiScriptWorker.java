@@ -58,7 +58,12 @@ class AiScriptWorker {
 
     private void work(AiBroadcast ai) {
         long id = ai.broadcastId();
-        AiMaterial material = read(ai);
+        Optional<Broadcast> broadcast = broadcasts.findById(id);
+        if (broadcast.isEmpty()) {
+            // 집은 사이에 기업이 취소했다. 대본을 쓰는 동안 취소하면 답을 적을 줄이 없어 버려진다.
+            return;
+        }
+        AiMaterial material = read(ai, broadcast.get().getTitle());
         if (ai.questions() == null) {
             orBasic(ai, () -> writer.ask(material), () -> BasicScript.questions(material))
                     .ifPresent(questions -> store.ask(id, questions, Instant.now()));
@@ -91,14 +96,14 @@ class AiScriptWorker {
         }
     }
 
-    private AiMaterial read(AiBroadcast ai) {
+    private AiMaterial read(AiBroadcast ai, String title) {
         long id = ai.broadcastId();
         List<ProductSheet> sheets =
                 products.findAll(id).stream()
                         .map(product -> catalog.findSheet(product.id()))
                         .toList();
         return new AiMaterial(
-                broadcasts.findById(id).orElseThrow().getTitle(),
+                title,
                 products.findCompanyNickname(id),
                 sheets,
                 trends.find(sheets.stream().map(ProductSheet::id).toList(), Instant.now()),

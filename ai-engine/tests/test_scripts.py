@@ -82,7 +82,7 @@ class ScriptsTest(unittest.TestCase):
             with self.assertRaises(ValidationError):
                 Story.model_validate(right | wrong)
         with self.assertRaises(ValidationError):
-            Script(plan="순서대로", worries=[], stories=[])
+            Script(plan="순서대로", order=[], worries=[], stories=[])
 
     def test_paths_used_by_backend(self) -> None:
         paths = app.openapi()["paths"]

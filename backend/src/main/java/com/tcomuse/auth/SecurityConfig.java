@@ -94,6 +94,8 @@ public class SecurityConfig {
                                 "/api/ai-broadcasts/{id}/retry",
                                 "/api/ai-broadcasts/{id}/approval")
                         .hasRole(Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.DELETE, "/api/ai-broadcasts/{id}")
+                        .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.GET, "/api/recruitments")
                         .hasRole(Role.SHOWHOST.name())
                         // 아래의 {id}가 mine과 applied도 받으므로 먼저 적는다.

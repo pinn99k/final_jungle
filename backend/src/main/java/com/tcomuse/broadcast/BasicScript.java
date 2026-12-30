@@ -86,7 +86,11 @@ final class BasicScript {
                 List.of("방송을 끝낼 때"),
                 "오늘 방송은 여기까지예요. 함께해 주셔서 고마워요.");
         Analysis analysis =
-                new Analysis(List.of(), "담은 순서대로, 상품에 적힌 정보와 채워 주신 답만 이야기해요.", List.of());
+                new Analysis(
+                        List.of(),
+                        "담은 순서대로, 상품에 적힌 정보와 채워 주신 답만 이야기해요.",
+                        material.products().stream().map(ProductSheet::id).toList(),
+                        List.of());
         return new AiScript(analysis, script.stories, true);
     }
 

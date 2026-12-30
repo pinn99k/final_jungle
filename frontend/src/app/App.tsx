@@ -17,6 +17,7 @@ import { ProductsPage } from "../pages/ProductsPage";
 import { NewRecruitmentPage } from "../pages/NewRecruitmentPage";
 import { RecruitmentPage } from "../pages/RecruitmentPage";
 import { RecruitmentsPage } from "../pages/RecruitmentsPage";
+import { ProductUploadedPage } from "../pages/ProductUploadedPage";
 import { SignupPage } from "../pages/SignupPage";
 import { AiBroadcastPage } from "../pages/AiBroadcastPage";
 import { EntrustPage } from "../pages/EntrustPage";
@@ -75,6 +76,10 @@ const router = createBrowserRouter([
         lazy: async () => ({
           Component: (await import("../pages/NewProductPage")).NewProductPage,
         }),
+      },
+      {
+        path: "/products/:id/uploaded",
+        element: <ById page={ProductUploadedPage} />,
       },
       { path: "/products/:id", element: <ById page={ProductPage} /> },
       { path: "/recruitments", element: <RecruitmentsPage /> },

@@ -22,6 +22,18 @@ export function sourceOf({ facts, edited }: Pick<Story, "facts" | "edited">) {
     .join(", ");
 }
 
+/** 대본을 상품마다 묶는다. AI가 정한 순서대로이고, 인사처럼 상품이 없는 이야기는 맨 뒤에 둔다. */
+export const groupStories = <T extends Pick<Story, "productId">>(
+  stories: T[],
+  order: number[],
+) =>
+  [...order, null]
+    .map((productId) => ({
+      productId,
+      stories: stories.filter((story) => story.productId === productId),
+    }))
+    .filter((group) => group.stories.length > 0);
+
 /** 고치는 칸에는 한 줄에 예시 하나씩 보인다. 빈 줄은 버린다. */
 export const linesOf = (text: string) =>
   text

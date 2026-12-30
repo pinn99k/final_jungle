@@ -2,8 +2,9 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import type { Story } from "../api/aiBroadcasts";
 import { FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
+import { NextIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
-import { linesOf, sourceOf, withPrice } from "./script";
+import { groupStories, linesOf, sourceOf, withPrice } from "./script";
 import { type ScriptProduct, ScriptProductMark } from "./ScriptProduct";
 
 /** 임시. */
@@ -15,30 +16,63 @@ export type StoryChange = Partial<Pick<Story, "examples" | "removed">>;
 type Props = {
   stories: Story[];
   products: ScriptProduct[];
+  /** AI가 정한 소개 순서. */
+  order: number[];
   /** 저장을 마치고 stories가 바뀌면 끝난다. 실패는 까닭을 적은 Error로 알린다. */
   onChange: (storyId: string, change: StoryChange) => Promise<unknown>;
   /** 승인한 뒤에는 읽기만 한다. */
   readOnly?: boolean;
 };
 
-/** AI가 쓴 이야기마다 꺼내는 때와 말투를 읽고, 고치고, 빼는 목록(R-1004). */
-export function ScriptReview({ stories, products, onChange, readOnly }: Props) {
+/** AI가 쓴 대본을 상품마다 접어 두고, 펼쳐서 읽고, 고치고, 빼는 목록(R-1004). */
+export function ScriptReview({
+  stories,
+  products,
+  order,
+  onChange,
+  readOnly,
+}: Props) {
   return (
     <ol className="divide-y divide-gray-200 border-y border-gray-200">
-      {stories.map((story, index) => {
-        const product = products.find(({ id }) => id === story.productId);
+      {groupStories(stories, order).map((group, index) => {
+        const product = products.find(({ id }) => id === group.productId);
         return (
-          <li key={story.id} className="flex gap-3 py-3">
-            <ScriptProductMark product={product}>
-              {index === 0 ? "시작" : "모두"}
-            </ScriptProductMark>
-            <StoryRow
-              story={story}
-              price={product?.price}
-              onChange={
-                readOnly ? undefined : (change) => onChange(story.id, change)
-              }
-            />
+          <li key={group.productId ?? "all"}>
+            {/* 첫 상품은 펼쳐 두어 무엇을 읽는 화면인지 바로 보이게 한다. */}
+            <details open={index === 0} className="group/product">
+              <summary
+                className={`flex cursor-pointer list-none items-center gap-3 rounded-lg py-3 [&::-webkit-details-marker]:hidden ${FOCUS}`}
+              >
+                <ScriptProductMark product={product}>모두</ScriptProductMark>
+                <span className="min-w-0 flex-1 break-keep wrap-anywhere">
+                  <b className="line-clamp-2 text-body-15">
+                    {product
+                      ? `${index + 1}. ${product.name}`
+                      : "상품과 상관없이 하는 말"}
+                  </b>
+                  <span className="line-clamp-1 text-body-14 text-gray-500">
+                    이야기 {group.stories.length}개:{" "}
+                    {group.stories.map(({ topic }) => topic).join(", ")}
+                  </span>
+                </span>
+                <NextIcon className="size-4 shrink-0 rotate-90 text-gray-500 group-open/product:-rotate-90 motion-safe:transition-transform" />
+              </summary>
+              <ul className="mb-4 divide-y divide-gray-200 rounded-xl bg-gray-50 px-4">
+                {group.stories.map((story) => (
+                  <li key={story.id} className="py-3">
+                    <StoryRow
+                      story={story}
+                      price={product?.price}
+                      onChange={
+                        readOnly
+                          ? undefined
+                          : (change) => onChange(story.id, change)
+                      }
+                    />
+                  </li>
+                ))}
+              </ul>
+            </details>
           </li>
         );
       })}
@@ -88,7 +122,7 @@ function StoryRow({
   const source = sourceOf(story);
   const action = removed ? "다시 넣기" : "고치기";
   return (
-    <div ref={row} className="min-w-0 flex-1 break-keep wrap-anywhere">
+    <div ref={row} className="min-w-0 break-keep wrap-anywhere">
       <div className="flex min-h-11 items-center justify-between gap-3">
         <h3 className="text-body-15 font-bold">{topic}</h3>
         {onChange && !editing && (
