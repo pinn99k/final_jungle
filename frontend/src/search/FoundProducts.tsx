@@ -48,8 +48,9 @@ export function FoundProducts({
   const choices = readChoices(params, FOUND_SORTS);
   const search = useInfiniteQuery({
     ...searchQuery({ ...said, ...choices }),
-    // 말을 더하거나 순서를 바꾸는 동안 보던 결과를 남긴다.
-    placeholderData: keepPreviousData,
+    // 말을 더하거나 순서를 바꾸는 동안 보던 결과를 남긴다. 아직 찾는 중에 없다고 하지 않게, 빈 결과는 남기지 않는다.
+    placeholderData: (before) =>
+      before?.pages[0]?.products.length ? before : undefined,
   });
   const { data, error, refetch, isPlaceholderData } = search;
   const shows = useQuery({
@@ -93,7 +94,10 @@ export function FoundProducts({
     <div aria-busy={isPlaceholderData} className="aria-busy:opacity-50">
       <p role="status" className="search-summary">
         {!isNone &&
-          messages(found, live !== null, isOnAir).map((message) => (
+          (onlyProducts
+            ? [found.ignored, found.missing].filter(Boolean)
+            : messages(found, live !== null, isOnAir)
+          ).map((message) => (
             <span key={message} className="block">
               {message}
             </span>
@@ -111,25 +115,27 @@ export function FoundProducts({
           <Notice action={<AllPrices />}>이 가격의 상품이 없어요.</Notice>
         </>
       )}
-      {groups(data.pages, isOnAir).map(({ title, products }, index) => (
-        <section key={title} aria-label={title} className="mb-12">
-          <h2 className="mb-5 text-heading-20 font-extrabold md:text-heading-24">
-            {title}
-          </h2>
-          {index === 0 && <ListTools sorts={FOUND_SORTS} />}
-          <ul className={CARD_GRID}>
-            {products.map((product) => (
-              <li key={product.id}>
-                <FoundCard
-                  product={product}
-                  isOnAir={isOnAir}
-                  onEnter={choose}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      {groups(data.pages, isOnAir, !choices.sort).map(
+        ({ title, products }, index) => (
+          <section key={title} aria-label={title} className="mb-12">
+            <h2 className="mb-5 text-heading-20 font-extrabold md:text-heading-24">
+              {title}
+            </h2>
+            {index === 0 && <ListTools sorts={FOUND_SORTS} />}
+            <ul className={CARD_GRID}>
+              {products.map((product) => (
+                <li key={product.id}>
+                  <FoundCard
+                    product={product}
+                    isOnAir={isOnAir}
+                    onEnter={choose}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ),
+      )}
       <NextProducts {...search} />
       <ToTop />
     </div>
@@ -159,16 +165,23 @@ function NothingFound({
 }
 
 /** 맞는 것과 비슷한 것을 섞지 않는다. 비슷한 것은 방송으로 들어갈 수 있는 것을 먼저 보여 준다. 찾는 것과 반대인 상품은 방송 중이어도 맨 뒤에 둔다. */
-function groups(pages: SearchResult[], isOnAir: (id: number) => boolean) {
+function groups(
+  pages: SearchResult[],
+  isOnAir: (id: number) => boolean,
+  isBestFirst: boolean,
+) {
   // 보는 사이에 방송이 켜지거나 꺼진 상품은 자리가 바뀌어 다음 묶음에 또 올 수 있다.
   const seen = new Set<number>();
   const products = pages
     .flatMap((page) => page.products)
     .filter(({ id }) => !seen.has(id) && seen.add(id));
-  // 이어서 읽은 것까지 올리면 이미 지나온 상품 사이에 끼어든다.
+  // 이어서 읽은 것까지 올리면 이미 지나온 상품 사이에 끼어든다. 손님이 순서를 골랐으면 올리지 않는다.
   const onTop = pages[0].products.filter(
     (product) =>
-      product.similar && !product.opposite && isLive(product, isOnAir),
+      isBestFirst &&
+      product.similar &&
+      !product.opposite &&
+      isLive(product, isOnAir),
   );
   return [
     {
