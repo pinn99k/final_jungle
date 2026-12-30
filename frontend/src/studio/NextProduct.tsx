@@ -17,13 +17,11 @@ export function CurrentItem({
   label?: string;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-3">
+    <div className="stage-current flex min-w-0 items-center gap-3">
       {product && (
-        <img
-          src={product.imageUrl}
-          alt=""
-          className="size-12 shrink-0 rounded-lg bg-gray-100 object-cover lg:size-16"
-        />
+        <span className="work-thumbnail size-12 shrink-0 lg:size-16">
+          <img src={product.imageUrl} alt="" className="size-full" />
+        </span>
       )}
       <div className="min-w-0">
         {error ? (
@@ -49,7 +47,7 @@ export function CurrentItem({
           title={product?.name}
           className={
             product
-              ? "line-clamp-1 text-heading-28 font-extrabold break-keep wrap-anywhere lg:line-clamp-2"
+              ? "line-clamp-1 text-title-16 font-extrabold break-keep wrap-anywhere lg:line-clamp-2 lg:text-heading-24"
               : "truncate text-title-16 font-bold"
           }
         >
@@ -70,10 +68,10 @@ export function NextProduct({ products }: { products: Introduce }) {
 
   let action = "다음 상품";
   if (busy) action = "상품 변경 중";
-  else if (next) action = `다음 상품: ${next.name}`;
+  else if (next) action = `다음 상품 · ${next.name}`;
   else if (products.products.length) action = "마지막 상품이에요";
   return (
-    <div className="grid h-full w-full min-w-0 grid-cols-1 items-center gap-1 max-lg:grid-rows-[2.75rem_1fr] lg:grid-cols-[minmax(0,1fr)_minmax(0,40%)] lg:gap-6">
+    <div className="stage-next grid h-full w-full min-w-0 grid-cols-1 items-center gap-1 max-lg:grid-rows-[2.75rem_1fr] lg:grid-cols-[minmax(0,1fr)_minmax(0,40%)] lg:gap-6">
       <Button
         className="w-full min-w-0 gap-2 px-3! lg:col-start-2 lg:row-start-1 lg:min-h-14"
         title={next?.name}

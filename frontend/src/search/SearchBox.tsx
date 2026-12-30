@@ -83,7 +83,7 @@ export function SearchBox({ className = "" }: { className?: string }) {
         onMouseDown={(event) => event.preventDefault()}
         className="absolute inset-x-0 top-full mt-2 hidden rounded-xl border border-gray-100 bg-white p-2 shadow-float group-focus-within:block"
       >
-        <p className="px-3 py-2 text-caption-13 text-gray-500">
+        <p className="px-3 py-2 text-caption-13 font-bold text-gray-500">
           이렇게 찾아보세요
         </p>
         <ul>
@@ -92,8 +92,9 @@ export function SearchBox({ className = "" }: { className?: string }) {
               <Link
                 to={searchPath(example)}
                 onClick={close}
-                className={`flex min-h-11 items-center rounded-lg px-3 text-body-15 hover:bg-gray-100 ${FOCUS}`}
+                className={`flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-body-15 font-medium hover:bg-gray-100 ${FOCUS}`}
               >
+                <SearchIcon className="size-4 text-gray-500" />
                 {example}
               </Link>
             </li>

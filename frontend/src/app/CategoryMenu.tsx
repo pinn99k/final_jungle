@@ -40,6 +40,7 @@ export function CategoryMenu({ className }: { className: string }) {
         className={`inline-flex size-11 items-center justify-center rounded-lg hover:bg-gray-100 ${FOCUS} ${className}`}
       >
         <MenuIcon />
+        <span>카테고리</span>
       </button>
       <dialog
         ref={dialog}
@@ -47,7 +48,7 @@ export function CategoryMenu({ className }: { className: string }) {
         onClick={({ target, currentTarget }) =>
           target === currentTarget && close()
         }
-        className="m-0 h-dvh max-h-none w-[calc(100%-2.5rem)] max-w-136 bg-white text-gray-900 shadow-float transition-transform duration-200 backdrop:bg-black/45 motion-safe:starting:open:-translate-x-full"
+        className="category-panel m-0 h-dvh max-h-none w-[calc(100%-2.5rem)] max-w-136 bg-white text-gray-900 shadow-float transition-transform duration-200 backdrop:bg-black/45 motion-safe:starting:open:-translate-x-full"
       >
         <div className="flex h-full flex-col">
           <div className="flex min-h-14 shrink-0 items-center justify-between border-b border-gray-200 pr-2 pl-4 md:min-h-16 md:pl-6">
@@ -64,16 +65,20 @@ export function CategoryMenu({ className }: { className: string }) {
             </button>
           </div>
           <div className="flex min-h-0 flex-1">
-            <ul className="w-38 shrink-0 overflow-y-auto bg-gray-50 md:w-52">
+            <ul className="w-[43%] shrink-0 overflow-y-auto bg-gray-50 md:w-52">
               {CATEGORIES.map(([name, picture]) => (
                 <li key={name}>
                   <button
                     type="button"
                     aria-pressed={name === chosen}
                     onClick={() => setChosen(name)}
-                    className={`flex min-h-12 w-full items-center gap-2 px-3 text-left text-body-14 hover:bg-brand-50 focus-visible:-outline-offset-2! aria-pressed:bg-white aria-pressed:font-bold aria-pressed:text-brand-600 md:gap-3 md:px-6 md:text-body-15 ${FOCUS}`}
+                    className={`flex min-h-13 w-full items-center gap-2 px-2 text-left text-body-14 hover:bg-brand-50 focus-visible:-outline-offset-2! aria-pressed:bg-white aria-pressed:font-bold aria-pressed:text-brand-600 md:gap-3 md:px-6 md:text-body-15 ${FOCUS}`}
                   >
-                    <img src={picture} alt="" className="size-8 md:size-9" />
+                    <img
+                      src={picture}
+                      alt=""
+                      className="size-8 max-[360px]:size-6 md:size-9"
+                    />
                     {name}
                   </button>
                 </li>

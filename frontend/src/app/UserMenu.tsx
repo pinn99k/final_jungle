@@ -72,8 +72,8 @@ export function UserMenu({ member }: { member: Member }) {
         />
       </button>
       {open && (
-        <div className="absolute top-full right-0 mt-2 grid w-56 gap-1 rounded-xl border border-gray-200 bg-white p-2 shadow-float">
-          <p className="truncate px-3 py-2 text-body-14 text-gray-500">
+        <div className="account-menu absolute top-full right-0 mt-2 grid w-56 gap-1 rounded-2xl border border-gray-200 bg-white p-2 shadow-float">
+          <p className="truncate border-b border-gray-200 px-3 py-3 text-title-16 font-bold">
             {member.nickname}
           </p>
           {member.role === "BUYER" && (

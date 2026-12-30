@@ -163,7 +163,7 @@ export function LivePlayer({
 
   return (
     <div
-      className={`relative aspect-video max-h-(--viewer-height) w-full overflow-hidden ${onEnd ? "[container-type:size]" : ""} ${overChat ? "bg-brand-50 narrow:overflow-visible" : "bg-brand-900"}`}
+      className={`relative aspect-video max-h-(--viewer-height) w-full overflow-hidden ${onEnd ? "[container-type:size]" : ""} ${overChat ? "bg-brand-50 narrow:overflow-visible" : "bg-gray-900"}`}
     >
       <video
         ref={video}
@@ -174,7 +174,7 @@ export function LivePlayer({
       />
       {state !== "playing" && (
         <div
-          className={`absolute inset-0 flex items-center justify-center ${overChat ? "bg-brand-50 text-brand-600" : "bg-brand-900 text-white"} ${onEnd ? "viewer-replay-message" : ""}`}
+          className={`absolute inset-0 flex items-center justify-center ${overChat ? "bg-brand-50 text-brand-600" : "bg-gray-900 text-white"} ${onEnd ? "viewer-replay-message" : ""}`}
         >
           {state === "blocked" ? (
             <Button

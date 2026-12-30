@@ -10,10 +10,10 @@ import { Button, LinkButton, Notice, PageTitle } from "../ui/parts";
 
 export function OrdersPage() {
   return (
-    <>
+    <div className="mx-auto max-w-5xl">
       <PageTitle>내 주문</PageTitle>
       <Orders />
-    </>
+    </div>
   );
 }
 

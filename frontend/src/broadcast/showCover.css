@@ -1,5 +1,7 @@
 /* 위아래 메뉴와 구매 줄을 뺀 높이 안에서 영상과 표지가 같은 자리를 쓴다. 세운 휴대폰은 채팅 칸도 남긴다. */
 .broadcast-viewer {
+  --rail: min(44%, 22rem);
+  max-width: 108rem;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(14rem, 1fr);
   --viewer-height: max(9rem, 100dvh - 28rem - env(safe-area-inset-bottom));
@@ -59,7 +61,7 @@
   }
 }
 /* 가로로 눕힌 화면은 상품 줄과 탭이 있어 진행 화면보다 일찍 두 칸으로 나눈다. */
-@media (width >= 64rem) or ((width >= 33rem) and (height < 36rem)) {
+@media (width >= 64rem) or ((width >= 56rem) and (height < 45rem)) or ((width >= 33rem) and (height < 36rem)) {
   .broadcast-viewer {
     grid-template-columns: minmax(0, 1fr) var(--rail);
     grid-template-rows: minmax(0, 1fr);
@@ -71,7 +73,112 @@
 }
 @media (width >= 64rem) {
   .broadcast-viewer {
-    --viewer-height: max(9rem, 100dvh - 16.75rem);
+    --rail: clamp(21rem, 30vw, 25.5rem);
+    --viewer-height: max(9rem, 100dvh - 17.5rem);
+    padding: 1.25rem;
+    gap: clamp(1rem, 2vw, 2rem);
+  }
+  .broadcast-viewer .viewer-panel {
+    border: 0;
+  }
+  .viewer-stage .big-screen {
+    border-radius: 1.25rem;
+  }
+  .big-screen:has(.show-cover) {
+    background: white;
+  }
+  .viewer-stage .now-selling {
+    border-radius: 1rem;
+    padding-block: 0.25rem;
+  }
+  .viewer-info {
+    padding-inline: 0;
+  }
+  .viewer-panel .viewer-log,
+  .viewer-panel .viewer-input {
+    padding-inline: 0.125rem;
+  }
+  .viewer-panel .viewer-input {
+    padding-bottom: 0;
+  }
+  .viewer-panel .viewer-notice {
+    border: 0;
+    border-radius: 0.85rem;
+    padding-block: 0.75rem;
+    margin-block: 0.875rem 0.5rem;
+  }
+  .viewer-panel .viewer-notice p {
+    max-height: calc(12dvh - 1.5rem);
+  }
+  .viewer-panel .viewer-ai {
+    padding-inline: 0.25rem;
+  }
+  .viewer-panel .viewer-goods li {
+    padding-inline: 0.25rem;
+  }
+  .viewer-panel .viewer-goods summary:focus-visible {
+    outline-offset: -2px;
+  }
+  .viewer-goods li details {
+    margin-top: 0.25rem;
+  }
+  .viewer-panel .viewer-goods li > div {
+    padding-right: 0.25rem;
+  }
+  .viewer-goods li .work-thumbnail {
+    border-radius: 0.925rem;
+  }
+  .viewer-goods [aria-haspopup] {
+    outline-offset: -2px;
+  }
+  .viewer-panel .viewer-log {
+    scrollbar-width: thin;
+  }
+  .viewer-panel .viewer-log li > span:last-child {
+    line-height: 1.5rem;
+  }
+  .broadcast-tabs [role="tab"] {
+    font-size: 1.075rem;
+  }
+  .viewer-stage .now-selling .salgu-button {
+    font-size: 1rem;
+  }
+  .viewer-stage .now-selling .salgu-action {
+    min-width: clamp(7rem, 10vw, 10rem);
+  }
+  .viewer-stage .now-selling img {
+    border-radius: 0.675rem;
+  }
+  .viewer-stage .viewer-info .work-thumbnail {
+    border-radius: 0.625rem;
+  }
+  .viewer-stage .viewer-info button {
+    letter-spacing: -0.02em;
+  }
+  .viewer-stage .viewer-info ul button > span:last-child span {
+    font-size: 0.875rem;
+  }
+  .viewer-stage .viewer-info ul button b {
+    font-size: 0.98rem;
+  }
+  .viewer-stage .viewer-info ul button {
+    gap: 0.7rem;
+  }
+  .viewer-stage .viewer-info ul button:not(:disabled):hover {
+    background: var(--color-gray-50);
+  }
+  .viewer-panel [role="tabpanel"] {
+    scrollbar-width: thin;
+  }
+  .viewer-panel .viewer-input a {
+    font-weight: 690;
+  }
+  .viewer-panel .viewer-input .salgu-button,
+  .viewer-panel .viewer-input input {
+    height: 2.875rem;
+  }
+  .viewer-panel .viewer-input {
+    align-items: flex-start;
   }
 }
 /* 작은 영상에서 '지난 장면' 표시와 '지금 방송으로'가 재생 안내를 가리지 않게 한다. */
@@ -93,13 +200,18 @@
   max-height: var(--viewer-height);
 }
 .cover-photo {
-  width: min(56.25cqw, 100cqh);
+  width: min(46cqw, 86cqh);
+  height: auto;
+  aspect-ratio: 1;
   flex: none;
+  align-self: center;
+  margin-right: 4.4cqw;
+  border-radius: clamp(0.9rem, 2.7cqw, 1.6rem);
 }
 .cover-title {
   font-size: var(--text-heading-20);
   line-height: 1.22;
-  letter-spacing: var(--text-display-48--letter-spacing);
+  letter-spacing: -0.045em;
 }
 .cover-shop {
   font-size: var(--text-caption-13);
@@ -128,7 +240,7 @@
     font-size: var(--text-display-40);
   }
   .cover-shop {
-    font-size: var(--text-heading-20);
+    font-size: 1.1rem;
   }
 }
 @container (width >= 52rem) and (height >= 25rem) {
@@ -153,6 +265,190 @@
 }
 @container (height < 8.5rem) {
   .cover-title {
+    -webkit-line-clamp: 1;
+  }
+}
+
+.viewer-cover {
+  background: var(--color-cover-live);
+}
+.cover-photo img {
+  transition: scale 0.32s;
+}
+.cover-link {
+  box-shadow: 0 1px 6px #18191b15;
+}
+.cover-label {
+  color: #674438;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .cover-photo:hover img {
+    scale: 1.04;
+  }
+}
+@container (height >= 12rem) {
+  .cover-title {
+    line-height: 1.2;
+    font-weight: 845;
+  }
+}
+@container (height < 12rem) {
+  .viewer-cover > div:first-child {
+    padding-block: 4cqh;
+  }
+  .cover-title {
+    margin-top: 0.2rem;
+  }
+}
+@container (height<10rem) {
+  .cover-link {
+    display: none;
+  }
+}
+@container (width<23rem) {
+  .viewer-cover .cover-shop {
+    font-size: 0.75rem;
+  }
+  .viewer-cover .cover-title {
+    font-size: clamp(1rem, 5.65cqw, 1.25rem);
+  }
+}
+@container (width<24rem) and (height<12rem) {
+  .viewer-cover .cover-shop {
+    gap: 0.25rem;
+  }
+  .cover-label {
+    font-size: 0.7rem;
+  }
+}
+.viewer-panel {
+  scrollbar-width: thin;
+}
+.chat-compose .salgu-button {
+  padding: 0 !important;
+  min-width: 2.75rem;
+  aspect-ratio: 1;
+}
+.viewer-info .salgu-button[aria-pressed="true"] {
+  background: #fff3f5;
+  color: var(--color-signal);
+}
+.viewer-panel .viewer-log li > p b {
+  font-weight: 790;
+}
+@media (width<64rem) {
+  .viewer-stage .now-selling .work-thumbnail,
+  .viewer-stage .viewer-info .work-thumbnail {
+    border-radius: 0.55rem;
+  }
+  .viewer-stage .now-selling .salgu-action {
+    padding-inline: 0.75rem;
+    min-width: 4.25rem;
+  }
+  .viewer-notice p {
+    font-size: 0.86rem;
+  }
+}
+
+/* 채팅이 영상 위로 이동해도 상품 목록과 공지는 옆에서 볼 수 있다. */
+.viewer-stage .screen-chat-controls {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  border-radius: 1.5rem;
+  background: color-mix(in srgb, var(--color-video) 78%, transparent);
+  z-index: 3;
+}
+.viewer-stage .screen-chat-settings {
+  max-height: calc(100cqh - 5rem);
+}
+.viewer-chat-layer {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  pointer-events: none;
+}
+.viewer-chat-layer .screen-chat {
+  width: min(23rem, 44cqw);
+  height: min(50cqh, 19rem);
+  margin: 1.25rem;
+}
+.broadcast-viewer[data-chat-side]
+  .viewer-stage
+  video[data-state="playing"]
+  ~ button {
+  top: 0.75rem;
+  bottom: auto;
+  left: 10rem;
+}
+.viewer-stage:has(.viewer-chat-layer) .viewer-reconnecting {
+  right: 12rem;
+}
+.viewer-chat-layer .screen-chat:has(.viewer-tip) {
+  height: min(58cqh, 23rem);
+}
+.broadcast-viewer[data-chat-side] .cover-identity {
+  justify-content: start;
+  padding-top: 5cqh;
+  gap: min(1rem, 3cqh);
+}
+.broadcast-viewer[data-chat-side] .cover-title {
+  font-size: clamp(1.125rem, min(4.1cqw, 6cqh), 2.25rem);
+  -webkit-line-clamp: 2;
+}
+.broadcast-viewer[data-chat-side]
+  .viewer-panel:has(.viewer-notice)
+  .viewer-goods {
+  height: auto;
+}
+/* 영상 대신 표지를 볼 땐 채팅 반대편에 상품 사진과 '상품 보기'를 둔다. */
+.broadcast-viewer[data-chat-side="right"] .viewer-cover {
+  flex-direction: row-reverse;
+}
+.broadcast-viewer[data-chat-side="right"] .cover-identity {
+  padding-top: max(4.5rem, 12cqh);
+  padding-left: 2cqw;
+}
+.broadcast-viewer[data-chat-side="right"] .cover-identity > span {
+  position: absolute;
+  top: 1.25rem;
+  left: 1.25rem;
+  z-index: 1;
+  pointer-events: none;
+}
+.broadcast-viewer[data-chat-side="right"] .cover-photo {
+  margin-inline: 4.4cqw 0;
+}
+.broadcast-viewer[data-chat-side="right"] .viewer-cover > img {
+  inset-inline: 0 auto;
+}
+@container (height < 27rem) {
+  .broadcast-viewer[data-chat-side] .cover-shop {
+    display: none;
+  }
+  .broadcast-viewer[data-chat-side] .cover-title {
+    margin-top: 0;
+  }
+}
+@container (height < 23rem) {
+  .viewer-chat-layer .screen-chat {
+    margin: 0.875rem;
+    height: 49cqh;
+  }
+  .viewer-chat-layer .screen-chat .viewer-log {
+    padding-top: 0.375rem;
+    mask-image: linear-gradient(transparent, #000 0.375rem);
+  }
+  .broadcast-viewer[data-chat-side="right"] .cover-label,
+  .broadcast-viewer[data-chat-side]:has(.viewer-tip) .cover-label {
+    display: none;
+  }
+}
+@container (height < 21rem) {
+  .broadcast-viewer[data-chat-side="right"] .cover-title {
     -webkit-line-clamp: 1;
   }
 }

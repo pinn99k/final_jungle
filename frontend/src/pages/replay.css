@@ -2,7 +2,7 @@
 .replay-stage {
   container-type: size;
   color: var(--color-gray-900);
-  background: var(--bloom);
+  background: color-mix(in srgb, var(--bloom) 70%, white);
 }
 .replay-error {
   max-width: 27rem;
@@ -24,7 +24,7 @@
   background-color: var(--color-gray-900);
 }
 .replay-copy {
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
   padding: clamp(0.75rem, 5cqh, 2.75rem) 4cqw;
@@ -36,9 +36,10 @@
 }
 .replay-title h1 {
   max-width: 4.5em;
+  font-weight: 845;
   font-size: clamp(var(--text-heading-24), 6.9cqw, var(--text-display-48));
   line-height: 1.12;
-  letter-spacing: var(--text-display-48--letter-spacing);
+  letter-spacing: -0.05em;
 }
 .replay-counter {
   white-space: nowrap;
@@ -66,10 +67,24 @@
   background: var(--color-gray-900);
   border-radius: 4px;
 }
-.replay-host {
-  justify-self: end;
-  width: min(100%, 28cqh);
-  height: auto;
+.replay-title {
+  display: grid;
+  gap: clamp(0.4rem, 1.15cqh, 0.75rem);
+  justify-items: start;
+}
+.replay-title p {
+  color: var(--label);
+  font-size: clamp(0.8rem, 2cqw, 1.1rem);
+}
+.replay-photo {
+  aspect-ratio: 1;
+  object-fit: cover;
+  width: min(50%, 19cqh, 10rem);
+  border-radius: clamp(0.9rem, 2cqw, 1.5rem);
+  margin-bottom: 0.6rem;
+}
+.replay-offer button {
+  min-height: 3rem;
 }
 @container (width >= 33rem) and (height >= 21rem) {
   .replay-copy {
@@ -77,7 +92,7 @@
   }
   .replay-title p {
     font-size: var(--text-title-16);
-    margin-top: 0.75rem;
+    margin-top: 0.25rem;
   }
   .replay-badge {
     padding: 0.5rem 0.75rem;
@@ -91,14 +106,9 @@
     font-size: var(--text-heading-20);
   }
 }
-/* 낮은 화면에서는 살구를 제목 옆의 남는 칸에 맞춘다. */
-@container (height < 19rem) or ((width >= 33rem) and (aspect-ratio >= 6/5)) {
-  .replay-copy {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-  }
-  .replay-host {
-    width: min(100%, 44cqh, 18rem);
+@container (height < 21rem) {
+  .replay-photo {
+    display: none;
   }
 }
 @container (width < 33rem) {
@@ -111,7 +121,7 @@
     padding-block: 0.625rem;
   }
   .replay-title h1 {
-    font-size: var(--text-heading-24);
+    font-size: clamp(1.15rem, 6cqw, 1.5rem);
   }
   .replay-title p {
     margin-top: 0;
@@ -145,5 +155,86 @@
   .replay-layout:has([aria-controls="demo-chapters"][aria-expanded="false"]) {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(0, 1fr) auto;
+  }
+}
+
+.replay-chapters {
+  scrollbar-width: thin;
+  scroll-padding: 0;
+}
+.chapter-time {
+  background: var(--color-gray-100);
+  color: var(--color-gray-900);
+  font-size: 0.875rem;
+  letter-spacing: -0.015em;
+}
+.chapter-time svg {
+  width: 0.68rem;
+  height: auto;
+  color: var(--color-gray-500);
+}
+.chapter-time:hover:enabled {
+  background: var(--paper);
+  color: var(--label);
+  box-shadow: inset 0 0 0 1px var(--bloom);
+}
+.chapter-time[aria-current="time"] {
+  background: var(--color-gray-900);
+  color: white;
+}
+.chapter-time[aria-current] svg {
+  color: currentColor;
+}
+@media (width >= 64rem) and (height>=40rem) {
+  .replay-layout {
+    padding: 1.25rem;
+    gap: clamp(1rem, 2vw, 2rem);
+    max-width: 108rem;
+    grid-template-columns: minmax(0, 1fr) clamp(22rem, 32vw, 29rem);
+  }
+  .replay-layout .timeline-nav {
+    border-radius: 0;
+    border: 0;
+  }
+  .timeline-nav > div:first-child {
+    padding-inline: 0;
+    min-height: 3.5rem;
+  }
+  .replay-chapters summary,
+  .replay-chapters ul {
+    padding-inline: 0 0.375rem;
+  }
+  .timeline-nav > p {
+    padding: 0.8rem 0 0;
+    background: white;
+  }
+}
+@media (width<48rem) {
+  .replay-offer {
+    gap: 0.6rem;
+  }
+  .replay-offer img {
+    width: 3rem;
+    height: 3rem;
+  }
+  .replay-offer button {
+    font-size: 0.9rem;
+  }
+}
+@media (height<30rem) and (orientation: landscape) {
+  .replay-layout {
+    padding: 0.5rem;
+    gap: 0.6rem;
+  }
+  .replay-offer {
+    padding: 0.2rem 0.5rem;
+    min-height: 4rem;
+    border-inline: 0;
+  }
+  .timeline-nav > div:first-child {
+    min-height: 2.75rem;
+  }
+  .replay-chapters summary {
+    min-height: 3.25rem;
   }
 }

@@ -57,6 +57,10 @@ export const demoChannels: DemoChannel[] = [
   },
 ];
 
+/** 녹화본에서 가져온 장면을 표지와 미리보기 양쪽에 쓴다. */
+export const demoStill = (channel: DemoChannel) =>
+  channel.own?.still ?? channel.product.image;
+
 export const previewVideo = (channel: DemoChannel) =>
   `/demo/${channel.id}-preview.mp4`;
 

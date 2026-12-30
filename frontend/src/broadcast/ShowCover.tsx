@@ -46,9 +46,9 @@ export function ShowCover({
       ? product.imageUrl
       : undefined;
   return (
-    <div className="show-cover relative isolate flex w-full overflow-hidden bg-brand-500">
+    <div className="show-cover viewer-cover relative isolate flex w-full overflow-hidden">
       <div
-        className={`flex min-w-0 flex-col items-start justify-between py-[5cqh] pl-[4.5cqw] ${photo ? "flex-1" : "w-[46%]"}`}
+        className={`cover-identity flex min-w-0 flex-col items-start justify-between py-[7cqh] pl-[5cqw] ${photo ? "flex-1" : "w-[46%]"}`}
       >
         <LiveStamp startedAt={broadcast.startedAt} />
         <div className="min-w-0 w-full pr-3">
@@ -63,7 +63,7 @@ export function ShowCover({
             )}
           </p>
           <h1
-            className="cover-title mt-1 line-clamp-3 font-black text-pretty break-keep wrap-anywhere"
+            className="cover-title mt-2 line-clamp-3 font-extrabold text-balance break-keep wrap-anywhere"
             title={broadcast.title}
           >
             {broadcast.title}
@@ -89,7 +89,7 @@ export function ShowCover({
             fetchPriority="high"
             className="absolute inset-0 size-full object-contain"
           />
-          <span className="absolute right-2 bottom-2 flex items-center gap-1 rounded-full bg-white/95 px-3 py-2 text-caption-12 font-bold text-brand-600 ring-1 ring-gray-900/10 lg:right-5 lg:bottom-5 lg:px-4 lg:py-3 lg:text-body-14">
+          <span className="cover-link absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-white px-3 py-2 text-caption-12 font-bold text-gray-900 lg:right-4 lg:bottom-4 lg:px-4 lg:py-3 lg:text-body-14">
             상품 보기 <NextIcon className="size-3.5" />
           </span>
         </button>

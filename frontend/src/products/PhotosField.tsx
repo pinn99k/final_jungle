@@ -1,6 +1,10 @@
-import { type ChangeEvent, useCallback, useState } from "react";
+import {
+  type ChangeEvent,
+  type ComponentProps,
+  useCallback,
+  useState,
+} from "react";
 import { Field, FieldError } from "../ui/Field";
-import { INPUT } from "../ui/input";
 import { FOCUS } from "../ui/parts";
 import { shrinkPhoto } from "./shrinkPhoto";
 
@@ -24,6 +28,8 @@ export function PhotosField({
 
   const pick = async ({ target }: ChangeEvent<HTMLInputElement>) => {
     const files = [...(target.files ?? [])];
+    // 파일 이름과 개수는 아래 목록에서 관리한다. 뺀 사진도 바로 다시 고를 수 있다.
+    target.value = "";
     const room = MOST - photos.length;
     let broken = 0;
     onShrinking(true);
@@ -50,29 +56,31 @@ export function PhotosField({
   };
 
   return (
-    <div>
+    <div className="photo-input">
       <Field
-        label="사진"
-        hint={`${MOST}장까지 고를 수 있어요. 첫 사진이 목록에 보여요.`}
+        label={`사진 (${photos.length}/${MOST})`}
+        isFixed={photos.length > 0}
+        hint="첫 번째 사진이 상품 목록에 보여요."
       >
-        <input
-          type="file"
-          accept="image/*"
-          multiple
+        <PhotoPicker
           required={photos.length === 0}
-          disabled={shrinking}
-          // 뺀 사진을 다시 고를 수 있게 비운다. 그대로 두면 같은 파일을 골라도 브라우저가 알리지 않는다.
-          onClick={({ currentTarget }) => (currentTarget.value = "")}
+          disabled={shrinking || photos.length >= MOST}
           onChange={pick}
-          className={`${INPUT} py-1.5 file:mr-4 file:min-h-9 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:text-body-14 file:font-bold`}
+          caption={
+            shrinking
+              ? "사진 줄이는 중"
+              : photos.length >= MOST
+                ? "사진을 모두 골랐어요"
+                : "사진 추가"
+          }
         />
       </Field>
       {problem && <FieldError>{problem}</FieldError>}
       {photos.length > 0 && (
-        <ul className="mt-3 grid grid-cols-3 gap-3 md:grid-cols-5">
+        <ul className="mt-3 grid grid-cols-2 gap-3 min-[24rem]:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {photos.map((photo, index) => (
             <li key={index}>
-              <Preview photo={photo} number={index + 1} />
+              <PhotoPreview photo={photo} alt={`고른 사진 ${index + 1}`} />
               <div className="flex justify-between">
                 {index === 0 ? (
                   <span className="flex min-h-11 items-center text-body-14 font-bold">
@@ -110,6 +118,37 @@ export function PhotosField({
   );
 }
 
+/** 파일 선택창과 키보드 조작은 기본 입력 칸에 맡긴다. */
+function PhotoPicker({
+  caption,
+  ...props
+}: ComponentProps<"input"> & { caption: string }) {
+  return (
+    <div className="relative mt-2 flex min-h-12 items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white text-body-14 font-bold has-enabled:hover:bg-gray-50 has-disabled:text-gray-500 has-aria-invalid:border-danger focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-gray-900">
+      {!props.disabled && (
+        <svg
+          aria-hidden="true"
+          className="size-4"
+          viewBox="0 0 16 16"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        >
+          <path d="M8 2v12M2 8h12" />
+        </svg>
+      )}
+      <span aria-hidden="true">{caption}</span>
+      <input
+        {...props}
+        type="file"
+        accept="image/*"
+        multiple
+        className="absolute inset-0 size-full cursor-pointer opacity-0 file:cursor-pointer disabled:cursor-default"
+      />
+    </div>
+  );
+}
+
 function PhotoButton({
   label,
   onClick,
@@ -131,7 +170,7 @@ function PhotoButton({
   );
 }
 
-function Preview({ photo, number }: { photo: Blob; number: number }) {
+export function PhotoPreview({ photo, alt }: { photo: Blob; alt: string }) {
   const show = useCallback(
     (image: HTMLImageElement) => {
       const url = URL.createObjectURL(photo);
@@ -144,7 +183,7 @@ function Preview({ photo, number }: { photo: Blob; number: number }) {
   return (
     <img
       ref={show}
-      alt={`고른 사진 ${number}`}
+      alt={alt}
       className="aspect-square w-full rounded-lg bg-gray-100 object-cover"
     />
   );

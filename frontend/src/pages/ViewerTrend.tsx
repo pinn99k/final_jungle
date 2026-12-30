@@ -158,13 +158,13 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
     <div className="@container text-body-14 tabular-nums">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {title}
-        <div role="group" aria-label="집계 단위" className="flex gap-2">
+        <div role="group" aria-label="집계 단위" className="trend-scale">
           {([1, 5] as const).map((m) => (
             <button
               key={m}
               type="button"
               aria-pressed={minutes === m}
-              className={`min-h-11 min-w-14 rounded-full border border-gray-300 px-3 transition-colors hover:bg-gray-100 aria-pressed:border-gray-900 aria-pressed:bg-gray-900 aria-pressed:font-bold aria-pressed:text-white motion-reduce:transition-none ${FOCUS}`}
+              className={`min-h-11 min-w-14 px-3 motion-safe:transition-colors ${FOCUS}`}
               onClick={() => setMinutes(m)}
             >
               {m}분
@@ -172,9 +172,9 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
           ))}
         </div>
       </div>
-      <div className="mt-4 overflow-hidden rounded-xl border border-gray-200">
+      <div className="trend-reading">
         <div
-          className={`flex flex-col justify-between gap-x-3 gap-y-1 bg-brand-50 px-3 py-2 text-caption-13 text-gray-900 sm:px-4 ${durationMs >= 3_600_000 ? "@min-[26rem]:flex-row" : "@min-[21rem]:flex-row"}`}
+          className={`flex flex-col justify-between gap-x-3 gap-y-1 py-2 text-caption-13 text-gray-500 ${durationMs >= 3_600_000 ? "@min-[26rem]:flex-row" : "@min-[21rem]:flex-row"}`}
         >
           <span>
             선택 구간 <strong>{range}</strong>
@@ -191,8 +191,8 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
             </span>
           )}
         </div>
-        <dl className="grid grid-cols-2 gap-px border-t border-gray-200 bg-gray-200">
-          <div className="flex min-w-0 flex-col justify-between bg-white p-3 sm:px-4">
+        <dl className="grid grid-cols-2 gap-x-3">
+          <div className="flex min-w-0 flex-col justify-between gap-x-3 gap-y-1 @min-[32rem]:flex-row @min-[32rem]:items-center @min-[32rem]:justify-start">
             <dt className="flex items-center gap-2 text-caption-13 break-keep wrap-anywhere text-gray-900 @max-[12rem]:flex-wrap">
               <svg
                 aria-hidden="true"
@@ -218,11 +218,11 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
               {highest}
             </dd>
           </div>
-          <div className="flex min-w-0 flex-col justify-between bg-white p-3 sm:px-4">
+          <div className="flex min-w-0 flex-col justify-between gap-x-3 gap-y-1 @min-[32rem]:flex-row @min-[32rem]:items-center @min-[32rem]:justify-start">
             <dt className="flex items-center gap-2 text-caption-13 break-keep wrap-anywhere text-gray-900 @max-[12rem]:flex-wrap">
               <span
                 aria-hidden="true"
-                className="mx-0.5 h-4 w-3 shrink-0 bg-report-orders"
+                className="mx-0.5 h-3 w-2.5 shrink-0 rounded-xs bg-report-orders"
               />
               전체 상품 주문
             </dt>
@@ -263,7 +263,7 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
                   i.orderCount > 0 && (
                     <div
                       key={i.startMs}
-                      className="absolute bottom-0 min-h-px max-w-16 min-w-px -translate-x-1/2 bg-report-orders"
+                      className="absolute bottom-0 min-h-px max-w-16 rounded-t-xs min-w-px -translate-x-1/2 bg-report-orders"
                       style={{
                         left: x((i.startMs + i.endMs) / 2) + "%",
                         width: (x(i.endMs) - x(i.startMs)) * 0.65 + "%",

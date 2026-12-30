@@ -1,12 +1,5 @@
-import {
-  type FC,
-  type FormEvent,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type FC, type FormEvent, useId, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import type { Broadcast, BroadcastNotice } from "../api/broadcasts";
 import { useFromHere } from "../auth/useFromHere";
@@ -18,6 +11,7 @@ import { NextIcon, SendIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
 import mascot from "./presenter.webp";
 import { AiManager } from "./AiManager";
+import { useChatScroll } from "./useChatScroll";
 import { type Draft, type Warning, useChat } from "./useChat";
 
 type Props = {
@@ -30,11 +24,14 @@ type Props = {
    * 화면에서는 늘 오른쪽 칸이다.
    */
   overCamera?: boolean;
+  /** 시청자가 PC에서 영상 위에 띄우기로 선택한 채팅의 자리. */
+  overlay?: HTMLElement | null;
+  overlaySize?: string;
 };
 
-/** 눕힌 휴대폰에서는 화면이 넘친다. 상품까지 내려도 채팅과 쓰는 칸은 그대로 보이게 붙여 둔다. 65px은 상단 바의 높이다. */
+/** 눕힌 휴대폰에서는 화면이 넘친다. 상품까지 내려도 채팅과 쓰는 칸은 그대로 보이게 붙여 둔다. 상단 바의 높이를 뺀다. */
 const BESIDE_CAMERA =
-  "wide:col-start-2 wide:sticky wide:top-0 wide:row-span-full wide:h-[min(100%,100dvh-65px)] wide:flex wide:min-h-0 wide:flex-col wide:border-l wide:border-gray-200";
+  "wide:col-start-2 wide:sticky wide:top-0 wide:row-span-full wide:h-[min(100%,100dvh-69px)] wide:flex wide:min-h-0 wide:flex-col wide:border-l wide:border-gray-200";
 
 /** 뒤에 어떤 영상이 와도 읽히게, 밝은 글자에 검은 테두리를 두르고 아래로 갈수록 어두운 막을 깐다. */
 const OVER_CAMERA =
@@ -58,70 +55,53 @@ export const ChatArea: FC<Props> = ({
   notice,
   live,
   overCamera = false,
+  overlay,
+  overlaySize,
 }) => {
   const { chats, draft, banned, error, reload, write, submit } = useChat(
     broadcast.id,
     live,
   );
-  const list = useRef<HTMLDivElement>(null);
-  // 지난 글을 올려 보는 중이면 새 글이 와도 끌어내리지 않는다.
-  const following = useRef(true);
-  const height = useRef(0);
   const [lastRead, setLastRead] = useState<number>();
   const latest = chats.at(-1)?.id;
-
-  useLayoutEffect(() => {
-    const box = list.current;
-    if (box && following.current) box.scrollTop = box.scrollHeight;
-  }, [chats]);
-
-  // 공지가 붙거나 휴대폰을 눕히거나 자판이 올라와 목록이 줄어도 보던 마지막 글이 가려지지 않게 한다.
-  useEffect(() => {
-    const box = list.current;
-    if (!box) return;
-    const observer = new ResizeObserver(() => {
-      height.current = box.clientHeight;
-      if (following.current) box.scrollTop = box.scrollHeight;
-    });
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, []);
-
-  const onScroll = () => {
-    const box = list.current;
-    // 새 글과 공지가 한꺼번에 오면 목록이 준 것을 위의 observer보다 먼저 안다. 사람이 올려 본 것이 아니다.
-    if (!box || box.clientHeight !== height.current) return;
-    const nearBottom =
-      box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_BOTTOM_PX;
-    if (following.current === nearBottom) return;
-    following.current = nearBottom;
-    if (!overCamera) setLastRead(nearBottom ? undefined : latest);
-  };
+  const { list, onScroll, followLatest } = useChatScroll<HTMLDivElement>({
+    messages: chats,
+    overlay,
+    size: overlaySize,
+    threshold: NEAR_BOTTOM_PX,
+    onFollowChange: (following) => {
+      if (!overCamera) setLastRead(following ? undefined : latest);
+    },
+  });
 
   const showLatest = () => {
-    const box = list.current;
-    if (!box) return;
-    following.current = true;
-    setLastRead(undefined);
-    box.scrollTop = box.scrollHeight;
-    box.focus({ preventScroll: true });
+    followLatest();
+    list.current?.focus({ preventScroll: true });
   };
 
-  return (
+  // 채팅 수신과 입력 중인 글은 그대로 두고, 표시할 자리만 바꾼다.
+  const content = (
     <section
       aria-label="채팅"
       className={
-        overCamera ? `contents ${BESIDE_CAMERA}` : "flex h-full flex-col"
+        overlay
+          ? "screen-chat"
+          : overCamera
+            ? `stage-chat contents ${BESIDE_CAMERA}`
+            : "flex h-full flex-col"
       }
     >
       {/* 진행하는 휴대폰에서는 채팅이 카메라 위에 떠 있어 붙일 자리가 없다. 공지 쓰는 칸 아래에 적는다. */}
-      <div className={`shrink-0 ${overCamera ? "narrow:hidden" : ""}`}>
-        <NoticeBar
-          notice={broadcast.status === "LIVE" ? notice : null}
-          viewer={!overCamera}
-        />
-        <AiManager host={overCamera} />
-      </div>
+      {!overlay && (
+        <div className={`shrink-0 ${overCamera ? "narrow:hidden" : ""}`}>
+          {overCamera && <h2 className="stage-chat-title">실시간 채팅</h2>}
+          <NoticeBar
+            notice={broadcast.status === "LIVE" ? notice : null}
+            viewer={!overCamera}
+          />
+          <AiManager host={overCamera} />
+        </div>
+      )}
       <div
         ref={list}
         onScroll={onScroll}
@@ -129,7 +109,7 @@ export const ChatArea: FC<Props> = ({
         aria-label="채팅 목록"
         // 키보드로도 지난 글을 올려 볼 수 있게 한다.
         tabIndex={0}
-        className={`min-h-0 flex-1 overflow-y-auto px-4 text-body-14 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 ${overCamera ? `py-3 ${OVER_CAMERA}` : "viewer-log py-2 lg:py-4"} ${overCamera && broadcast.status !== "LIVE" ? "narrow:hidden" : ""}`}
+        className={`min-h-0 flex-1 overflow-y-auto px-4 text-body-14 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 ${overCamera ? `py-3 ${OVER_CAMERA}` : "viewer-log py-3 lg:py-4"} ${overCamera && broadcast.status !== "LIVE" ? "narrow:hidden" : ""}`}
       >
         {error && (
           <p
@@ -166,7 +146,11 @@ export const ChatArea: FC<Props> = ({
         <ul className={`flex flex-col ${overCamera ? "gap-2" : "gap-3"}`}>
           {chats.map(({ id, nickname, body, offsetMs }) =>
             overCamera ? (
-              <li key={id} className="break-words">
+              <li
+                key={id}
+                data-chat-id={id}
+                className="stage-chat-message break-words"
+              >
                 <span className="mr-2 text-caption-12 text-gray-500 tabular-nums narrow:hidden">
                   {elapsed(offsetMs)}
                 </span>
@@ -176,10 +160,14 @@ export const ChatArea: FC<Props> = ({
                 {body}
               </li>
             ) : (
-              <li key={id} className="flex items-start gap-2">
+              <li
+                key={id}
+                data-chat-id={id}
+                className="flex items-start gap-2.5"
+              >
                 <span
                   aria-hidden="true"
-                  className={`grid size-6 shrink-0 place-items-center rounded-full text-caption-12 font-extrabold text-white ${INITIALS[Array.from(nickname).reduce((key, c) => (key * 31 + c.charCodeAt(0)) % INITIALS.length, 0)]}`}
+                  className={`chat-avatar grid size-6 shrink-0 place-items-center rounded-full text-caption-12 font-extrabold text-white ${INITIALS[Array.from(nickname).reduce((key, c) => (key * 31 + c.charCodeAt(0)) % INITIALS.length, 0)]}`}
                 >
                   {Array.from(nickname)[0]}
                 </span>
@@ -214,13 +202,13 @@ export const ChatArea: FC<Props> = ({
         banned={banned}
         onWrite={write}
         onSubmit={() => {
-          following.current = true;
-          setLastRead(undefined);
+          followLatest();
           submit();
         }}
       />
     </section>
   );
+  return overlay ? createPortal(content, overlay) : content;
 };
 
 function problem({ state, code }: Draft) {
@@ -359,7 +347,7 @@ function ChatForm({
       {viewer && tips}
       <form
         onSubmit={onForm}
-        className={`relative flex shrink-0 gap-2 border-t border-gray-200 px-3 ${spacing}`}
+        className={`chat-compose relative flex shrink-0 gap-2 border-t border-gray-200 px-3 ${spacing}`}
       >
         {!viewer && tips}
         <input
@@ -373,16 +361,15 @@ function ChatForm({
           value={draft.body}
           readOnly={sending}
           onChange={(event) => onWrite(event.target.value)}
-          className="min-h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-title-16 placeholder:text-gray-500 focus:border-brand-600 focus:outline-2 focus:-outline-offset-2 focus:outline-brand-600 @max-[250px]/rail:px-2"
+          className="min-h-11 min-w-0 flex-1 rounded-full bg-gray-100 px-4 text-title-16 placeholder:text-gray-500 focus:outline-2 focus:-outline-offset-2 focus:outline-gray-900 @max-[250px]/rail:px-2"
         />
         <Button
           type="submit"
-          tone="plain"
           disabled={!ready}
-          className={`gap-1.5 ${viewer ? "px-3! @min-[275px]/rail:min-w-23 enabled:border-brand-400 enabled:bg-brand-50 enabled:text-brand-600 enabled:hover:border-brand-600" : ""}`}
+          className="gap-1.5 rounded-full! px-3.5!"
         >
-          <SendIcon className="size-5 @max-[275px]/rail:hidden" />
-          보내기
+          <SendIcon className="size-5" />
+          <span className="sr-only">보내기</span>
         </Button>
       </form>
     </>
