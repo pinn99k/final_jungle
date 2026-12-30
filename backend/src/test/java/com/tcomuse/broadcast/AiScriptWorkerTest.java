@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.tcomuse.auth.Role;
 import com.tcomuse.product.ProductCatalogQuery;
+import com.tcomuse.product.ProductFaqStore;
 import com.tcomuse.support.Browser;
 import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
@@ -17,6 +18,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +49,7 @@ class AiScriptWorkerTest {
     @Autowired private BroadcastRepository broadcasts;
     @Autowired private BroadcastProductStore products;
     @Autowired private ProductCatalogQuery catalog;
+    @Autowired private ProductFaqStore faqs;
     @Autowired private AiTrendQuery trends;
     @Autowired private ObjectMapper json;
 
@@ -346,6 +349,141 @@ class AiScriptWorkerTest {
         assertThat(broadcast().path("step").asText()).isEqualTo("ASKING");
     }
 
+    @Test
+    @DisplayName("T-324-1 한 번 답한 것은 다음 방송에서 다시 묻지 않고, 대본의 근거로 쓴다")
+    void remembersAnswers() {
+        answer = questions();
+        worker.workOnce();
+        assertThat(broadcast().at("/questions/0/savedAt").isNull()).as("새로 물은 것").isTrue();
+        reply("네, 뗄 수 있어요.");
+        next(padding, knit);
+
+        // AI가 이미 답한 것을 또 물어도 한 번만 남는다.
+        worker.workOnce();
+
+        assertThat(asked.getLast().at("/answers")).as("물을 것을 고를 때부터 AI에게 준다").hasSize(1);
+        assertThat(asked.getLast().at("/answers/0/answer").asText()).isEqualTo("네, 뗄 수 있어요.");
+        JsonNode asking = broadcast().path("questions");
+        assertThat(asking.findValuesAsText("id")).containsExactly("q1", "q2");
+        assertThat(asking.findValuesAsText("question"))
+                .containsExactly("모자를 뗄 수 있나요?", "언제 보내 주시나요?");
+        assertThat(asking.at("/0/answer").asText()).isEqualTo("네, 뗄 수 있어요.");
+        assertThat(Instant.parse(asking.at("/0/savedAt").asText())).isBefore(Instant.now());
+        assertThat(asking.at("/1/answer").isNull()).as("비워 둔 것은 다시 묻는다").isTrue();
+
+        answerWith();
+        answer = script("{가격}이에요.", "q1");
+        worker.workOnce();
+        assertThat(broadcast().at("/script/stories/1/facts/0").asText()).isEqualTo("q1");
+    }
+
+    @Test
+    @DisplayName("T-324-2 전에 적은 답을 고치면 다음 방송에도 고친 답을 쓰고, 지우면 쓰지 않는다. 앞에서 맡긴 방송은 그대로다")
+    void changesAnswers() {
+        answer = questions();
+        worker.workOnce();
+        answerWith("q1", "네, 뗄 수 있어요.", "q2", "오늘만 바로 보내요.");
+        long first = id;
+        next(padding, knit);
+        answer = "{\"questions\": []}";
+        worker.workOnce();
+
+        answerWith("q1", "네, 지퍼로 뗄 수 있어요.", "q2", " ");
+
+        assertThat(broadcast().at("/questions/1/answer").isNull()).as("이 방송에서는 모른다고 한다").isTrue();
+        assertThat(
+                        company.get(PATH + "/" + first)
+                                .data()
+                                .path("questions")
+                                .findValuesAsText("answer"))
+                .containsExactly("네, 뗄 수 있어요.", "오늘만 바로 보내요.");
+        next(padding, knit);
+        worker.workOnce();
+        assertThat(broadcast().path("questions").findValuesAsText("answer"))
+                .containsExactly("네, 지퍼로 뗄 수 있어요.");
+    }
+
+    @Test
+    @DisplayName("T-324-7 지우면 화면에 보인 그 답만 지운다. 다른 상품의 같은 질문과 그사이 고친 답은 남는다")
+    void removesOnlyShownAnswer() {
+        Instant now = Instant.now();
+        faqs.write(companyId, padding, "빨 수 있나요?", "네.", now);
+        faqs.write(companyId, knit, "빨 수 있나요?", "손으로만요.", now);
+        answer = "{\"questions\": []}";
+        next(padding);
+        worker.workOnce();
+        long first = id;
+        next(padding);
+        worker.workOnce();
+        answerWith("q1", "찬물로 빨 수 있어요.");
+
+        id = first;
+        answerWith("q1", null);
+
+        assertThat(faqs.find(companyId, List.of(padding, knit)))
+                .extracting(ProductFaqStore.Faq::answer)
+                .containsExactly("찬물로 빨 수 있어요.", "손으로만요.");
+        next(knit);
+        worker.workOnce();
+        answerWith("q1", null);
+        assertThat(faqs.find(companyId, List.of(padding, knit))).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("T-324-3 상품에 적은 답은 그 상품의 방송에만, 모든 상품에 적은 답은 그 기업의 모든 방송에 쓴다")
+    void keepsAnswersApart() {
+        answer = questions();
+        worker.workOnce();
+        answerWith("q1", "네, 뗄 수 있어요.", "q2", "이틀 안에 보내요.");
+        answer = "{\"questions\": []}";
+
+        next(knit);
+        worker.workOnce();
+        assertThat(broadcast().path("questions").findValuesAsText("answer"))
+                .containsExactly("이틀 안에 보내요.");
+
+        long other = fixtures.member(Role.COMPANY);
+        assertThat(faqs.find(other, List.of(padding, knit))).as("다른 기업").isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-324-4 새로 물을 것이 없어도 전에 적은 답이 있으면 한 번 보이고, 그대로 보내면 답이 남는다")
+    void showsAnswersOnce() {
+        answer = questions();
+        worker.workOnce();
+        reply("네, 뗄 수 있어요.");
+        next(padding);
+        answer = "{\"questions\": []}";
+        worker.workOnce();
+        assertThat(broadcast().path("step").asText()).isEqualTo("ASKING");
+
+        answerWith();
+
+        assertThat(broadcast().path("step").asText()).isEqualTo("WRITING");
+        assertThat(broadcast().at("/questions/0/answer").asText()).isEqualTo("네, 뗄 수 있어요.");
+        assertThat(faqs.find(companyId, List.of(padding))).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("T-324-5 AI가 답하지 않을 때도 이미 답한 것은 빼고, 남은 빈칸을 묻는다")
+    void basicQuestionsSkipAnswered() {
+        AiScriptWorker alone = workerFor("");
+        alone.workOnce();
+        JsonNode first = broadcast().path("questions");
+        reply("슬림이에요.");
+        next(padding, knit);
+        alone.workOnce();
+
+        JsonNode second = broadcast().path("questions");
+        assertThat(second.at("/0/question")).isEqualTo(first.at("/0/question"));
+        assertThat(second.at("/0/answer").asText()).isEqualTo("슬림이에요.");
+        assertThat(second).as("답한 것 하나와 새로 물을 것").hasSize(first.size() + 1);
+        assertThat(second)
+                .as("같은 상품에 같은 것은 한 번만")
+                .extracting(each -> each.path("productId") + each.path("question").asText())
+                .doesNotHaveDuplicates();
+    }
+
     /** 진짜 검색으로 남긴 기록을 며칠 전으로 옮긴다. */
     private void search(String sentence, int times, int daysAgo) {
         for (int i = 0; i < times; i++) {
@@ -385,7 +523,8 @@ class AiScriptWorkerTest {
     }
 
     private AiScriptWorker workerFor(String url) {
-        return new AiScriptWorker(store, broadcasts, products, catalog, trends, new AiWriter(url));
+        return new AiScriptWorker(
+                store, broadcasts, products, catalog, faqs, trends, new AiWriter(url));
     }
 
     private long product(String name, int price, String details) {
@@ -404,12 +543,16 @@ class AiScriptWorkerTest {
     }
 
     private long entrusted() {
+        return entrusted("겨울 옷", padding, knit);
+    }
+
+    private long entrusted(String title, long... productIds) {
         return company.post(
                         UUID.randomUUID(),
                         PATH,
                         Map.of(
-                                "title", "겨울 옷",
-                                "productIds", List.of(padding, knit),
+                                "title", title,
+                                "productIds", productIds,
                                 "startsAt", tomorrow().toString()))
                 .data()
                 .path("id")
@@ -436,15 +579,26 @@ class AiScriptWorkerTest {
 
     /** 첫 질문에만 답한다. */
     private void reply(String first) {
-        Map<String, Object> written = new HashMap<>();
-        written.put("id", "q1");
-        written.put("answer", first);
-        assertThat(
-                        company.post(
-                                        PATH + "/" + id + "/answers",
-                                        Map.of("answers", List.of(written)))
-                                .status())
+        answerWith("q1", first);
+    }
+
+    /** 질문의 번호와 답을 번갈아 적는다. 적지 않은 질문은 보내지 않는다. */
+    private void answerWith(String... idsAndAnswers) {
+        List<Map<String, Object>> written = new ArrayList<>();
+        for (int i = 0; i < idsAndAnswers.length; i += 2) {
+            Map<String, Object> one = new HashMap<>();
+            one.put("id", idsAndAnswers[i]);
+            one.put("answer", idsAndAnswers[i + 1]);
+            written.add(one);
+        }
+        assertThat(company.post(PATH + "/" + id + "/answers", Map.of("answers", written)).status())
                 .isEqualTo(200);
+    }
+
+    /** 앞의 방송을 두고 새 방송을 맡긴다. */
+    private void next(long... productIds) {
+        jdbc.sql("UPDATE ai_broadcasts SET next_try_at = now() + interval '1 day'").update();
+        id = entrusted("겨울 옷 " + UUID.randomUUID(), productIds);
     }
 
     private String questions() {

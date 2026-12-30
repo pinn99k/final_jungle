@@ -95,25 +95,42 @@ function Waiting({
         </Working>
       );
     case "ASKING":
-      return (
-        <>
-          <PageTitle>AI가 물어볼 것 {data.questions?.length}개</PageTitle>
-          <p className="-mt-3 mb-4 text-body-15 break-keep text-gray-500">
-            손님이 자주 묻는데 상품 정보에 없는 것이에요. 비워 두면 방송에서
-            지어내지 않고 모른다고 말해요.
-          </p>
-          <QuestionForm
-            questions={data.questions ?? []}
-            products={data.products}
-            onSubmit={(answers) => answerAi(data.id, answers).then(onSave)}
-          />
-        </>
-      );
+      return <Asking broadcast={data} onSave={onSave} />;
     case "WRITING":
       return <Working broadcast={data}>AI가 대본을 쓰고 있어요.</Working>;
     default:
       return <Review broadcast={data} missed={missed} onSave={onSave} />;
   }
+}
+
+/** 새로 물을 것이 없어도, 전에 적은 답이 있으면 대본을 쓰기 전에 한 번 보여 준다. */
+function Asking({
+  broadcast: { id, questions, products },
+  onSave,
+}: {
+  broadcast: AiBroadcast;
+  onSave: (next: AiBroadcast) => void;
+}) {
+  if (!questions) return null;
+  const asked = questions.filter(({ savedAt }) => !savedAt).length;
+  return (
+    <>
+      <PageTitle>
+        {asked > 0 ? `AI가 물어볼 것 ${asked}개` : "AI가 더 물어볼 것은 없어요"}
+      </PageTitle>
+      {asked > 0 && (
+        <p className="-mt-3 mb-4 text-body-15 break-keep text-gray-500">
+          손님이 자주 묻는데 상품 정보에 없는 것이에요. 비워 두면 방송에서
+          지어내지 않고 모른다고 말해요.
+        </p>
+      )}
+      <QuestionForm
+        questions={questions}
+        products={products}
+        onSubmit={(answers) => answerAi(id, answers).then(onSave)}
+      />
+    </>
+  );
 }
 
 /** AI가 일하는 동안. 기다리지 않고 나가도 된다. */
@@ -383,7 +400,7 @@ function Cancel({ id, onLate }: { id: number; onLate: () => void }) {
         isBusy={cancel.isPending}
         busyLabel="취소하는 중"
         title="이 방송을 취소할까요?"
-        about={`적어 주신 답과 대본까지 지워져요. 되돌릴 수 없어요.${ai ? ` 다시 맡기면 그때부터 ${leadText(ai.leadMinutes)}이 지나야 시작할 수 있어요.` : ""}`}
+        about={`대본까지 지워져요. 되돌릴 수 없어요. 보내 주신 답은 남겨 두고 다음 방송에 써요.${ai ? ` 다시 맡기면 그때부터 ${leadText(ai.leadMinutes)}이 지나야 시작할 수 있어요.` : ""}`}
         cancel="그대로 두기"
         confirm="방송 취소하기"
         confirmTone="danger"

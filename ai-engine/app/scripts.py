@@ -50,7 +50,11 @@ class Product(BaseModel):
 
 
 class Answered(BaseModel):
-    """기업에게 물은 것. 기업이 비워 두었으면 answer가 없고, 방송에서 말하지 않는다."""
+    """기업에게 물은 것. 기업이 비워 두었으면 answer가 없고, 방송에서 말하지 않는다.
+
+    물어볼 것을 고를 때는 기업이 전에 적은 답만 온다.
+    product_id가 없으면 그 기업의 모든 상품에 같은 것이다.
+    """
 
     id: str
     product_id: int | None = Field(alias="productId")

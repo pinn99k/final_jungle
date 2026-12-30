@@ -4,6 +4,7 @@ import com.tcomuse.broadcast.AiScript.Question;
 import com.tcomuse.broadcast.AiScript.Story;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import com.tcomuse.product.ProductFaqStore;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -28,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class AiBroadcastService {
 
-    /** 채운 답 하나. 비워 두면 {@code null}이고, 방송에서 모른다고 말한다. */
+    /** 채운 답 하나. 비워 두면 {@code null}이고, 방송에서 모른다고 말한다. 전에 적은 답을 비우면 지운다. */
     record Answer(String id, String answer) {}
 
     /** 고칠 것만 채운다. */
@@ -49,6 +50,7 @@ class AiBroadcastService {
     private final BroadcastVideoStore videos;
     private final AiBroadcastStore store;
     private final Duration leadTime;
+    private final ProductFaqStore faqs;
 
     AiBroadcastService(
             BroadcastRepository broadcasts,
@@ -56,7 +58,8 @@ class AiBroadcastService {
             BroadcastProductStore products,
             BroadcastVideoStore videos,
             AiBroadcastStore store,
-            @Value("${app.ai-broadcast.lead-time}") Duration leadTime) {
+            @Value("${app.ai-broadcast.lead-time}") Duration leadTime,
+            ProductFaqStore faqs) {
         this.broadcasts = broadcasts;
         this.booking = booking;
         this.products = products;
@@ -64,6 +67,7 @@ class AiBroadcastService {
         this.store = store;
         // 빈 값이면 null로 들어와 맡길 때마다 500이 난다. 켤 때 멈춘다.
         this.leadTime = Objects.requireNonNull(leadTime, "AI_BROADCAST_LEAD_TIME");
+        this.faqs = faqs;
     }
 
     AiBroadcastResponse entrust(long companyId, UUID requestId, AiBroadcastRequest request) {
@@ -105,7 +109,7 @@ class AiBroadcastService {
                         .orElseThrow(AiBroadcastService::missing));
     }
 
-    /** 답을 보내면 AI가 대본을 쓰기 시작한다. */
+    /** 답을 보내면 AI가 대본을 쓰기 시작한다. 적은 답은 상품마다 모아 다음 방송에도 쓴다(R-408). */
     AiBroadcastResponse answer(long companyId, long id, List<Answer> answers) {
         Broadcast broadcast = lockWaiting(companyId, id);
         AiBroadcast ai = store.find(id).orElseThrow(AiBroadcastService::missing);
@@ -114,7 +118,9 @@ class AiBroadcastService {
         }
         List<Question> filled = fill(ai.questions(), answers);
         if (ai.answeredAt() == null) {
-            store.answer(id, filled, Instant.now());
+            Instant now = Instant.now();
+            remember(companyId, ai.questions(), filled, now);
+            store.answer(id, filled, now);
         } else if (!filled.equals(ai.questions())) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "이미 답을 보낸 방송입니다.");
         }
@@ -237,8 +243,33 @@ class AiBroadcastService {
             written.put(answer.id(), text.isEmpty() ? null : text);
         }
         return questions.stream()
-                .map(q -> new Question(q.id(), q.productId(), q.question(), written.get(q.id())))
+                // 전에 적은 답은 지우겠다고 보낼 때만 지운다. 보내지 않은 것은 그대로 쓴다.
+                .map(q ->
+                        q.savedAt() != null && !written.containsKey(q.id())
+                                ? q
+                                : q.withAnswer(written.get(q.id())))
                 .toList();
+    }
+
+    private void remember(
+            long companyId, List<Question> before, List<Question> after, Instant now) {
+        for (int i = 0; i < after.size(); i++) {
+            Question question = after.get(i);
+            if (question.equals(before.get(i))) {
+                continue;
+            }
+            if (question.answer() == null) {
+                faqs.remove(
+                        companyId, question.productId(), question.question(), question.savedAt());
+            } else {
+                faqs.write(
+                        companyId,
+                        question.productId(),
+                        question.question(),
+                        question.answer(),
+                        now);
+            }
+        }
     }
 
     private static Story apply(Story story, StoryChange change) {

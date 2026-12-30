@@ -41,12 +41,18 @@ export const linesOf = (text: string) =>
     .map((line) => line.trim())
     .filter(Boolean);
 
-/** 적은 글을 답으로. 비웠거나 빈칸만 적은 것은 null이다. */
+/** 이 화면에서 적은 글. 손대지 않은 것은 없고, 지우기로 한 답은 null이다. */
+export type Written = Record<string, string | null | undefined>;
+
+/** 적은 글을 답으로. 손대지 않은 것은 전에 적은 답 그대로이고, 비웠거나 빈칸만 적은 것은 null이다. */
 export const answersOf = (
-  questions: Question[],
-  written: Record<string, string>,
+  questions: Pick<Question, "id" | "answer">[],
+  written: Written,
 ): Answer[] =>
-  questions.map(({ id }) => ({ id, answer: written[id]?.trim() || null }));
+  questions.map(({ id, answer }) => {
+    const text = written[id];
+    return { id, answer: (text === undefined ? answer : text)?.trim() || null };
+  });
 
 /** 예시 말의 {가격}을 지금 가격으로 바꿔 보여 준다. */
 export const withPrice = (example: string, price?: number) =>

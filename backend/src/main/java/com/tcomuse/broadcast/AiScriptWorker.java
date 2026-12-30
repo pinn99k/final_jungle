@@ -1,9 +1,12 @@
 package com.tcomuse.broadcast;
 
+import com.tcomuse.broadcast.AiScript.Question;
 import com.tcomuse.product.ProductCatalogQuery;
+import com.tcomuse.product.ProductFaqStore;
 import com.tcomuse.product.ProductSheet;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -31,6 +34,7 @@ class AiScriptWorker {
     private final BroadcastRepository broadcasts;
     private final BroadcastProductStore products;
     private final ProductCatalogQuery catalog;
+    private final ProductFaqStore faqs;
     private final AiTrendQuery trends;
     private final AiWriter writer;
 
@@ -39,12 +43,14 @@ class AiScriptWorker {
             BroadcastRepository broadcasts,
             BroadcastProductStore products,
             ProductCatalogQuery catalog,
+            ProductFaqStore faqs,
             AiTrendQuery trends,
             AiWriter writer) {
         this.store = store;
         this.broadcasts = broadcasts;
         this.products = products;
         this.catalog = catalog;
+        this.faqs = faqs;
         this.trends = trends;
         this.writer = writer;
     }
@@ -67,7 +73,7 @@ class AiScriptWorker {
         AiMaterial material = read(ai, broadcast.get().getTitle());
         if (ai.questions() == null) {
             orBasic(ai, () -> writer.ask(material), () -> BasicScript.questions(material))
-                    .ifPresent(questions -> store.ask(id, questions, Instant.now()));
+                    .ifPresent(asked -> store.ask(id, material.asking(asked), Instant.now()));
         } else {
             orBasic(ai, () -> writer.write(material), () -> BasicScript.write(material))
                     .ifPresent(script -> store.write(id, script));
@@ -107,11 +113,27 @@ class AiScriptWorker {
                 products.findAll(id).stream()
                         .map(product -> catalog.findSheet(product.id()))
                         .toList();
+        List<Long> productIds = sheets.stream().map(ProductSheet::id).toList();
         return new AiMaterial(
                 title,
                 products.findCompanyNickname(id),
                 sheets,
-                trends.find(sheets.stream().map(ProductSheet::id).toList(), Instant.now()),
-                ai.questions() == null ? List.of() : ai.questions());
+                trends.find(productIds, Instant.now()),
+                ai.questions() == null ? answered(ai.companyId(), productIds) : ai.questions());
+    }
+
+    /** 기업이 전에 적은 답. 이 방송에 베껴 두므로, 나중에 답을 고쳐도 승인한 대본의 근거는 그대로다. */
+    private List<Question> answered(long companyId, List<Long> productIds) {
+        List<Question> answered = new ArrayList<>();
+        for (ProductFaqStore.Faq faq : faqs.find(companyId, productIds)) {
+            answered.add(
+                    new Question(
+                            "q" + (answered.size() + 1),
+                            faq.productId(),
+                            faq.question(),
+                            faq.answer(),
+                            faq.updatedAt()));
+        }
+        return answered;
     }
 }

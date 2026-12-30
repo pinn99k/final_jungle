@@ -55,16 +55,34 @@ test("고친 글은 한 줄이 예시 하나이고 빈 줄은 버린다", () => 
 });
 
 test("비운 답은 빈 글자가 아니라 null로 보낸다", () => {
-  const questions = ["q1", "q2", "q3"].map((id) => ({
-    id,
-    productId: null,
-    question: "",
-  }));
+  const questions = ["q1", "q2", "q3"].map((id) => ({ id, answer: null }));
   assert.deepEqual(answersOf(questions, { q1: " 네 ", q2: "  " }), [
     { id: "q1", answer: "네" },
     { id: "q2", answer: null },
     { id: "q3", answer: null },
   ]);
+});
+
+test("전에 적은 답은 손대지 않으면 그대로 보내고, 지웠으면 null로 보낸다", () => {
+  const questions = ["q1", "q2", "q3", "q4"].map((id) => ({
+    id,
+    answer: "오늘만 무료 배송이에요.",
+  }));
+  const written = {
+    q2: " 3일 안에 보내요. ",
+    q3: null,
+    // 고치다가 되돌렸다.
+    q4: undefined,
+  };
+  assert.deepEqual(
+    answersOf(questions, written).map(({ answer }) => answer),
+    [
+      "오늘만 무료 배송이에요.",
+      "3일 안에 보내요.",
+      null,
+      "오늘만 무료 배송이에요.",
+    ],
+  );
 });
 
 test("예시 말의 가격은 지금 가격으로 보인다", () => {

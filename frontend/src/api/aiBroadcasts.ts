@@ -8,14 +8,17 @@ import { get, post, remove } from "./client";
 export type AiStep =
   "READING" | "ASKING" | "WRITING" | "REVIEWING" | "APPROVED";
 
-/** AI가 상품 정보에서 못 찾아 기업에게 묻는 것. productId가 null이면 방송의 모든 상품에 대한 것이다. */
+/** AI가 상품 정보에서 못 찾아 기업에게 묻는 것. productId가 null이면 그 기업의 모든 상품에 대한 것이다. */
 export type Question = {
   id: string;
   productId: number | null;
   question: string;
+  answer: string | null;
+  /** 전에 적은 답을 가져왔으면 그 답을 적은 때. 이번에 새로 물었으면 null. */
+  savedAt: string | null;
 };
 
-/** 비워 둔 답은 null이다. AI는 그것을 말하지 않는다. */
+/** 비워 둔 답은 null이다. AI는 그것을 말하지 않고, 전에 적은 답이면 지운다. */
 export type Answer = { id: string; answer: string | null };
 
 /**

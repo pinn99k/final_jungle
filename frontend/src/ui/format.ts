@@ -13,6 +13,15 @@ export const won = (amount: number) => `${WON.format(amount)}원`;
 /** 보는 사람이 어디에 있든 한국 시각으로. "12월 26일 오후 8:00" */
 export const koreanTime = (iso: string) => KST.format(new Date(iso));
 
+const KOREAN_DATE = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  month: "long",
+  day: "numeric",
+});
+
+/** 언제인지 날짜만 알면 될 때. "1월 2일" */
+export const koreanDate = (iso: string) => KOREAN_DATE.format(new Date(iso));
+
 const KOREAN_DAY = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "UTC",
   year: "numeric",

@@ -12,6 +12,7 @@ import java.util.List;
  */
 record AiBroadcast(
         long broadcastId,
+        long companyId,
         Instant startsAt,
         List<Question> questions,
         Instant answeredAt,

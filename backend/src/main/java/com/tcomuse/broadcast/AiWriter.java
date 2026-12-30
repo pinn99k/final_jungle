@@ -1,7 +1,7 @@
 package com.tcomuse.broadcast;
 
+import com.tcomuse.broadcast.AiMaterial.Asked;
 import com.tcomuse.broadcast.AiScript.Analysis;
-import com.tcomuse.broadcast.AiScript.Question;
 import com.tcomuse.broadcast.AiScript.Story;
 import com.tcomuse.product.ProductSheet;
 import java.net.http.HttpClient;
@@ -26,9 +26,7 @@ class AiWriter {
     /** 임시. 진짜 모델로 잰 뒤에 다시 정한다. */
     static final Duration WRITE_TIMEOUT = Duration.ofMinutes(5);
 
-    private record Asked(List<AskedQuestion> questions) {}
-
-    private record AskedQuestion(Long productId, String question) {}
+    private record Questions(List<Asked> questions) {}
 
     private record Written(
             String plan, List<Long> order, List<String> worries, List<WrittenStory> stories) {}
@@ -56,20 +54,15 @@ class AiWriter {
         return !url.isBlank();
     }
 
-    List<Question> ask(AiMaterial material) {
-        Asked asked = send(asking, "/scripts/questions", material, Asked.class);
-        require(asked != null && asked.questions() != null, "물어볼 것이 없다");
+    List<Asked> ask(AiMaterial material) {
+        Questions answer = send(asking, "/scripts/questions", material, Questions.class);
+        require(answer != null && answer.questions() != null, "물어볼 것이 없다");
         Set<Long> products = idsOf(material);
-        List<Question> questions = new ArrayList<>();
-        for (AskedQuestion each : asked.questions()) {
+        List<Asked> questions = new ArrayList<>();
+        for (Asked each : answer.questions()) {
             require(isKnown(each.productId(), products), "방송에 없는 상품을 물었다");
             require(each.question() != null && !each.question().isBlank(), "빈 질문이 있다");
-            questions.add(
-                    new Question(
-                            "q" + (questions.size() + 1),
-                            each.productId(),
-                            each.question().strip(),
-                            null));
+            questions.add(new Asked(each.productId(), each.question().strip()));
         }
         return questions;
     }

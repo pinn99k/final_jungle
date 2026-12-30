@@ -1,5 +1,6 @@
 package com.tcomuse.broadcast;
 
+import com.tcomuse.broadcast.AiMaterial.Asked;
 import com.tcomuse.broadcast.AiScript.Analysis;
 import com.tcomuse.broadcast.AiScript.Question;
 import com.tcomuse.broadcast.AiScript.Story;
@@ -27,8 +28,8 @@ final class BasicScript {
 
     private BasicScript() {}
 
-    static List<Question> questions(AiMaterial material) {
-        List<Question> questions = new ArrayList<>();
+    static List<Asked> questions(AiMaterial material) {
+        List<Asked> questions = new ArrayList<>();
         int most =
                 material.products().stream()
                         .mapToInt(product -> product.blanks().size())
@@ -37,18 +38,18 @@ final class BasicScript {
         for (int i = 0; i < most; i++) {
             for (ProductSheet product : material.products()) {
                 if (i < product.blanks().size() && questions.size() < MAX_BLANKS) {
-                    add(questions, product.id(), asking(product.blanks().get(i)));
+                    Asked blank = new Asked(product.id(), asking(product.blanks().get(i)));
+                    // 답한 것이 자리를 차지하면 남은 빈칸을 끝내 묻지 못한다.
+                    if (!material.knows(blank)) {
+                        questions.add(blank);
+                    }
                 }
             }
         }
         // 상품을 올릴 때 묻지 않는 것이라 늘 비어 있다.
-        add(questions, null, "주문하면 언제 보내 주시나요?");
-        add(questions, null, "교환이나 반품은 어떻게 하나요?");
+        questions.add(new Asked(null, "주문하면 언제 보내 주시나요?"));
+        questions.add(new Asked(null, "교환이나 반품은 어떻게 하나요?"));
         return questions;
-    }
-
-    private static void add(List<Question> questions, Long productId, String question) {
-        questions.add(new Question("q" + (questions.size() + 1), productId, question, null));
     }
 
     private static String asking(ProductSheet.Blank blank) {

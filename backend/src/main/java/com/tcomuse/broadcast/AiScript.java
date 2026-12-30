@@ -1,5 +1,6 @@
 package com.tcomuse.broadcast;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -94,6 +95,13 @@ record AiScript(Analysis analysis, List<Story> stories, boolean basic) {
 
     /**
      * 상품 정보에 없어 기업에게 묻는 것. {@code productId}가 {@code null}이면 모든 상품에 대한 것이고, 비워 둔 답은 {@code null}이다.
+     *
+     * @param savedAt 전에 적은 답을 가져왔으면 그 답을 적은 때. 이번에 새로 물었으면 {@code null}이다
      */
-    record Question(String id, Long productId, String question, String answer) {}
+    record Question(String id, Long productId, String question, String answer, Instant savedAt) {
+
+        Question withAnswer(String next) {
+            return new Question(id, productId, question, next, savedAt);
+        }
+    }
 }

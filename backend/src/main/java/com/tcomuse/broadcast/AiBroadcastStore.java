@@ -225,6 +225,7 @@ class AiBroadcastStore {
         String script = row.getString("script");
         return new AiBroadcast(
                 row.getLong("broadcast_id"),
+                row.getLong("company_id"),
                 row.getTimestamp("starts_at").toInstant(),
                 questions == null ? null : parse(questions, QUESTIONS),
                 instant(row, "answered_at"),
