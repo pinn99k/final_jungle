@@ -12,9 +12,12 @@ const FIRST = 6;
 export function LiveRow({ broadcasts }: { broadcasts: LiveBroadcast[] }) {
   const [open, setOpen] = useState(false);
   return (
-    <section aria-labelledby="live-row" className="mt-4 md:mt-6">
+    <section aria-labelledby="live-row" className="mt-6 md:mt-8">
       <div className="flex min-h-11 items-center justify-between">
-        <h2 id="live-row" className="flex gap-2 text-heading-20 font-extrabold">
+        <h2
+          id="live-row"
+          className="flex gap-2 text-heading-20 font-extrabold md:text-heading-24"
+        >
           방송 중
           <span className="text-signal tabular-nums">
             {comma(broadcasts.length)}
@@ -37,7 +40,7 @@ export function LiveRow({ broadcasts }: { broadcasts: LiveBroadcast[] }) {
       </div>
       <ul
         id="category-broadcasts"
-        className="-mx-4 flex snap-x snap-proximity scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 py-1 [scrollbar-width:none] md:max-lg:-mx-8 md:max-lg:scroll-px-8 md:max-lg:px-8 lg:mx-0 lg:grid lg:grid-cols-6 lg:gap-x-4 lg:gap-y-6 lg:overflow-visible lg:px-0"
+        className="-mx-4 mt-2 flex snap-x snap-proximity scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 py-1 [scrollbar-width:none] md:max-lg:-mx-8 md:max-lg:scroll-px-8 md:max-lg:px-8 lg:mx-0 lg:grid lg:grid-cols-6 lg:gap-x-4 lg:gap-y-6 lg:overflow-visible lg:px-0"
       >
         {broadcasts.map((broadcast, index) => (
           <li

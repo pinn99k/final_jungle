@@ -11,6 +11,7 @@ import { useSentence } from "../search/useSentence";
 import { NextIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 import scientist from "./scientist.webp";
+import "./market.css";
 
 /** 첫 화면. 찾은 문장은 주소에 담아, 방송을 보고 뒤로 와도 결과가 그대로 있다. */
 export function HomePage() {
@@ -18,7 +19,7 @@ export function HomePage() {
 
   if (sentence) return <SearchResults key={sentence} sentence={sentence} />;
   return (
-    <>
+    <div className="market-home">
       <h1 className="sr-only">SALGU 첫 화면</h1>
       <LiveBroadcasts />
       <CategoryRow />
@@ -30,11 +31,11 @@ export function HomePage() {
           id="new-products"
           className="mb-4 text-heading-24 font-extrabold md:text-heading-28"
         >
-          새 상품
+          신상품
         </h2>
         <ProductList empty="아직 올라온 상품이 없어요." />
       </section>
-    </>
+    </div>
   );
 }
 
@@ -71,7 +72,7 @@ function LabsBand() {
           궁금한 상품 설명부터 골라 보세요
         </span>
       </span>
-      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-500">
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-action text-white">
         <NextIcon className="size-5" />
       </span>
     </Link>

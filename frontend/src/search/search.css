@@ -1,0 +1,62 @@
+.search-page .page-heading span {
+  color: var(--color-brand-600);
+}
+.search-summary {
+  margin: 0.65rem 0 2.25rem;
+  font-size: 0.95rem;
+  color: var(--color-gray-500);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.search-summary:empty {
+  margin-block: 1.4rem;
+}
+.found-live {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  border-radius: 1.4rem;
+  background: var(--color-brand-50);
+}
+.found-visual {
+  min-width: 0;
+  min-height: clamp(18rem, 30vw, 26.5rem);
+  background: #18171b;
+}
+.found-visual .salgu-poster {
+  background: #f6f6f7;
+}
+.found-visual .salgu-poster img {
+  object-fit: cover;
+  mix-blend-mode: multiply;
+}
+.found-visual :is(video, canvas) {
+  object-fit: contain;
+}
+.found-info .salgu-button {
+  align-self: flex-start;
+  border-radius: 2rem;
+}
+.found-info h2 {
+  word-break: keep-all;
+  font-size: clamp(1.5rem, 2.3vw, 2rem);
+  letter-spacing: -0.045em;
+}
+@media (width<48rem) {
+  .search-summary {
+    margin: 0.5rem 0 1.5rem;
+    font-size: 0.9rem;
+  }
+  .found-live {
+    display: flex;
+    flex-direction: column;
+  }
+  .found-visual {
+    aspect-ratio: 16/10;
+    min-height: 0;
+  }
+  .found-info h2 {
+    font-size: 1.3rem;
+  }
+  .found-info .salgu-button {
+    align-self: stretch;
+  }
+}

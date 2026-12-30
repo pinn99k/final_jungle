@@ -49,14 +49,14 @@ export function ConfirmButton({
         onClick={({ target, currentTarget }) =>
           target === currentTarget && currentTarget.close()
         }
-        className="m-auto w-[calc(100%-2rem)] max-w-120 rounded-xl bg-white text-gray-900 shadow-float backdrop:bg-black/45"
+        className="m-auto w-[calc(100%-2rem)] max-w-120 rounded-2xl bg-white text-gray-900 shadow-float backdrop:bg-black/45"
       >
         <div className="p-6">
           <h2 id={titleId} className="mb-2 text-heading-20 font-bold">
             {title}
           </h2>
           <p className="mb-6 text-body-14">{about}</p>
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button tone="plain" onClick={() => dialog.current?.close()}>
               {cancel}
             </Button>

@@ -1,7 +1,7 @@
 import { memo, useCallback, useRef, useState } from "react";
 import { TimelineChapters } from "../broadcast/TimelineChapters";
 import { demoPalette } from "../broadcast/demoPalette";
-import presenter from "../broadcast/presenter.webp";
+import { covers } from "../broadcast/home/covers";
 import {
   demoDuration,
   demoProducts,
@@ -62,21 +62,19 @@ export function TimelineDemoPage() {
             <div className="replay-mode flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold">
               <span className="replay-badge inline-flex items-center gap-1 rounded-lg bg-white/95 px-2 py-1 font-extrabold photo-label">
                 <PlayIcon className="size-3" />
-                시연용 다시보기
+                녹화 방송
               </span>
               <span>실제 결제 없음</span>
             </div>
             <div className="replay-title">
-              <h1 className="font-black break-keep">{cover.name}</h1>
-              <p className="mt-2 font-bold">원주허브이야기</p>
+              <img
+                src={covers[demoPalette(cover)].photo}
+                alt=""
+                className="replay-photo"
+              />
+              <p className="font-bold">{cover.seller}</p>
+              <h1 className="break-keep">{cover.name}</h1>
             </div>
-            <img
-              src={presenter}
-              alt=""
-              className="replay-host pointer-events-none"
-              width="464"
-              height="464"
-            />
             <div className="replay-counter">
               <span
                 className="flex items-baseline gap-1 font-bold tabular-nums"
@@ -178,12 +176,12 @@ const DemoBuyBar = memo(function DemoBuyBar({
   const preview = active ?? next;
   return (
     <>
-      <div className="photo-facts flex h-20 shrink-0 items-center gap-3 border-y border-gray-200 px-3 md:px-4 wide:rounded-xl wide:border">
+      <div className="replay-offer flex min-h-20 shrink-0 items-center gap-3 border-y border-gray-200 bg-white px-3 py-2 md:px-4 wide:rounded-xl wide:border">
         {preview && (
           <img
             src={preview.product.image}
             alt=""
-            className="size-14 rounded-xl object-cover max-[360px]:hidden max-md:landscape:hidden"
+            className="size-14 rounded-xl object-cover object-[50%_72%] max-[360px]:hidden max-md:landscape:hidden"
           />
         )}
         {active ? (
@@ -200,7 +198,7 @@ const DemoBuyBar = memo(function DemoBuyBar({
               </b>
             </div>
             <Button
-              className="ml-auto min-h-12 shrink-0 max-sm:px-3 md:min-h-14"
+              className="ml-auto min-h-12 shrink-0 max-sm:px-3! md:min-h-14"
               aria-haspopup="dialog"
               aria-label={`${active.product.name} 모의 구매`}
               onClick={() => {
@@ -214,7 +212,7 @@ const DemoBuyBar = memo(function DemoBuyBar({
         ) : next ? (
           <>
             <div role="status" className="min-w-0">
-              <p className="text-caption-13 font-bold text-brand-600 tabular-nums">
+              <p className="text-caption-13 font-bold photo-label tabular-nums">
                 다음 장면 ·{" "}
                 {elapsed(Math.round(next.at * 1000)).padStart(5, "0")}
               </p>
@@ -223,8 +221,7 @@ const DemoBuyBar = memo(function DemoBuyBar({
               </p>
             </div>
             <Button
-              tone="plain"
-              className="ml-auto shrink-0 gap-1.5 px-3! text-brand-600!"
+              className="ml-auto shrink-0 gap-1.5 px-3!"
               aria-label={`다음 설명 ${next.product.name} ${next.topic} 재생`}
               onClick={() => onPick(next)}
             >

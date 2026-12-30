@@ -1,16 +1,36 @@
 /* 방송 위의 조작부와 상품 줄은 영상 크기에 영향을 주지 않는다. */
 .demo-room {
+  container-type: size;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
   grid-template-areas: "tools" "channels" "prompt" "feed" "product" "write";
-  background: var(--paper);
+  background: white;
+  margin-inline: auto;
+  max-width: 108rem;
 }
 .demo-camera {
   grid-area: 1/1/-1/2;
   min-width: 0;
   min-height: 0;
   container-type: size;
+  background: #1c1b1f;
   z-index: -1;
+}
+.demo-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(30px);
+  opacity: 0.29;
+  transform: scale(1.2);
+}
+.demo-prompt[data-failed] {
+  background: white;
+  padding: 1rem;
+  border-radius: 1rem;
+  margin: 1rem;
 }
 /* 204×360 녹화본 양옆의 검은 한 줄을 잘라 낸다. */
 .demo-camera video {
@@ -50,9 +70,6 @@
 @media (height >= 38rem) {
   .demo-identity {
     gap: 0.375rem;
-    background: color-mix(in srgb, var(--color-gray-900) 76%, transparent);
-    padding: 0.375rem 0.5rem;
-    border-radius: 0.75rem;
   }
 }
 .demo-controls {
@@ -84,10 +101,30 @@
 .demo-channels {
   grid-area: channels;
 }
+.demo-title {
+  max-width: 100%;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.demo-seller {
+  font-size: 0.88rem;
+}
+.demo-stamp {
+  letter-spacing: -0.01em;
+}
+.demo-price {
+  font-size: 0.77rem;
+}
+.demo-identity {
+  text-shadow: 0 1px 5px #100d1299;
+}
+.demo-stamp {
+  text-shadow: none;
+}
 .demo-switch[aria-current] {
-  color: var(--label);
-  background: var(--paper);
-  box-shadow: inset 0 0 0 2px var(--label);
+  color: var(--color-brand-600);
+  background: var(--color-brand-50);
 }
 .demo-purchase {
   grid-area: product;
@@ -117,10 +154,36 @@
   .broadcast-layout:has(.demo-room) > header {
     display: none;
   }
+  .demo-title {
+    padding: 0.22rem 0.5rem;
+    border-radius: 0.45rem;
+    font-size: 0.82rem;
+    background: #19171dab;
+  }
+  .demo-identity {
+    padding: 0;
+    gap: 0.2rem;
+  }
   .demo-channels {
     justify-self: start;
-    margin-left: 0.75rem;
-    gap: 0.2rem;
+    margin-inline: 0.75rem;
+    gap: 0.15rem;
+  }
+  .demo-toolbar {
+    align-items: flex-start;
+    padding-bottom: 0;
+  }
+  .demo-title .demo-seller {
+    font-size: 0.8rem;
+  }
+  .demo-camera[data-wide="true"] {
+    background: #19191c;
+  }
+  .demo-controls {
+    background: #161519aa;
+  }
+  .demo-switch > span {
+    white-space: nowrap;
   }
   .demo-switch {
     position: relative;
@@ -134,7 +197,7 @@
     inset: 0.35rem 0;
     z-index: -1;
     background: color-mix(in srgb, var(--color-gray-900) 66%, transparent);
-    border-radius: 999px;
+    border-radius: 0.575rem;
   }
   .demo-switch[aria-current] {
     background: none;
@@ -156,6 +219,7 @@
     padding: 1rem 0.875rem 0.25rem;
     color: var(--color-white);
     scrollbar-width: none;
+    mask-image: linear-gradient(transparent, #000 1rem);
   }
   .demo-chat li {
     align-items: center;
@@ -163,19 +227,19 @@
     margin-bottom: 0.375rem;
   }
   .demo-chat li > span {
-    width: 1.5rem;
-    height: 1.5rem;
+    display: none;
+  }
+  .demo-chat li > div strong {
+    color: #ffcebc;
   }
   .demo-chat li > div {
     flex: 0 1 auto;
     padding: 0.3rem 0.6rem;
-    border-radius: 0.85rem;
-    font-weight: 600;
+    border-radius: 0.55rem;
+    font-weight: 555;
     background: color-mix(in srgb, var(--color-gray-900) 66%, transparent);
   }
-  .demo-chat li strong {
-    color: var(--color-white);
-  }
+
   .demo-chat form {
     padding: 0.625rem 0.75rem max(0.75rem, env(safe-area-inset-bottom));
     border: 0;
@@ -200,7 +264,7 @@
   .demo-chat li[data-own] > div {
     background: var(--color-brand-600);
   }
-  .demo-chat li[data-own] strong {
+  .demo-chat li[data-own] > div strong {
     color: var(--color-white);
   }
   .demo-switch:focus-visible {
@@ -266,13 +330,53 @@
 /* 가로 화면에서는 채팅만 영상 옆으로 뺀다. */
 @media (width >= 56rem), ((width >= 33rem) and (orientation: landscape)) {
   .demo-room {
-    grid-template-columns: minmax(0, 1fr) clamp(15rem, 31vw, 24rem);
+    grid-template-columns: minmax(0, 1fr) clamp(15rem, 31vw, 25.5rem);
+    column-gap: clamp(1rem, 2vw, 2rem);
+    padding: 1.25rem;
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas: "tools channels" "prompt chat" "product chat";
+  }
+  .demo-camera {
+    border-radius: 1.25rem;
+  }
+  .demo-identity {
+    padding: 0.6rem 0.75rem;
+    background: #15151999;
+    border-radius: 0.85rem;
   }
   .demo-chat {
     display: flex;
     flex-direction: column;
+  }
+  .demo-chat ul {
+    padding-inline: 0;
+    scrollbar-width: thin;
+    scroll-padding: 0.5rem;
+    mask-image: linear-gradient(transparent, #000 1rem);
+  }
+  .demo-chat > div {
+    padding-inline: 0;
+    padding-block: 1.15rem 0.85rem;
+  }
+  .demo-chat form {
+    padding-inline: 0;
+    padding-bottom: 0;
+  }
+  .demo-chat form > div {
+    border-radius: 1.5rem;
+    padding-inline: 0.45rem;
+  }
+  .demo-chat li {
+    margin-bottom: 1.1rem;
+  }
+  .demo-chat ul li > div {
+    line-height: 1.58;
+  }
+  .demo-chat li strong {
+    margin-bottom: 0.1rem;
+  }
+  .demo-chat li > span {
+    margin-top: 0.1rem;
   }
   .demo-chat ul {
     max-height: none;
@@ -281,20 +385,24 @@
     color: var(--color-brand-600);
   }
   .demo-channels {
-    align-self: stretch;
+    align-self: start;
+    align-content: start;
     background: var(--color-white);
-    padding: 0.75rem;
+    padding-bottom: 1rem;
     border-bottom: 1px solid var(--color-gray-200);
   }
   .demo-switch {
     flex-direction: column;
-    padding: 0.5rem 0.125rem;
-    gap: 0.25rem;
+    padding: 0.7rem 0.125rem 0.55rem;
+    gap: 0.15rem;
     white-space: nowrap;
   }
   .demo-switch img {
-    width: 2.75rem;
-    height: 2.75rem;
+    width: clamp(2.75rem, 4.7vw, 4.25rem);
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: 0.8rem;
+    margin-bottom: 0.23rem;
   }
   .demo-switch:not([aria-current]):hover {
     background: var(--color-gray-100);
@@ -315,11 +423,12 @@
 @media (width >= 56rem) and (height >= 40rem) {
   .demo-identity {
     gap: 0.5rem;
-    padding: 0.75rem 1rem;
+    padding: 0.875rem;
   }
   .demo-headline {
     display: block;
-    font-size: var(--text-heading-24);
+    font-size: clamp(1.05rem, 1.47vw, 1.45rem);
+    letter-spacing: -0.04em;
   }
   .demo-seller {
     display: block;
@@ -332,11 +441,15 @@
   }
 }
 @media (width >= 33rem) and (width < 64rem) and (orientation: landscape) {
+  .demo-room {
+    column-gap: 0.75rem;
+    padding: 0.75rem;
+  }
   .demo-selected {
     display: none;
   }
   .demo-channels {
-    padding-inline: 0.5rem;
+    padding-inline: 0;
     gap: 0.25rem;
   }
   .demo-switch {
@@ -344,8 +457,21 @@
   }
 }
 @media (height < 40rem) and (orientation: landscape) {
+  .demo-room {
+    padding: 0.5rem;
+    column-gap: 0.7rem;
+  }
   .demo-toolbar {
     padding: 0.5rem;
+  }
+  .demo-identity {
+    padding: 0.375rem;
+  }
+  .demo-chat li {
+    margin-bottom: 0.625rem;
+  }
+  .demo-title {
+    display: none;
   }
   .demo-switch img {
     display: none;
@@ -372,9 +498,14 @@
   display: none;
 }
 .demo-room[data-solo="true"] {
-  grid-template-columns: 1fr;
+  max-width: none;
+  padding: 0;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   grid-template-areas: "tools" "prompt";
+}
+.demo-room[data-solo="true"] .demo-camera {
+  border-radius: 0;
 }
 .demo-room[data-solo="true"] .demo-exit {
   display: grid;
@@ -390,5 +521,118 @@
     75% {
       transform: scale(0.9);
     }
+  }
+}
+
+@media (width >= 74rem) and (height>=40rem) {
+  .demo-camera[data-wide="false"] ~ .demo-toolbar .demo-identity {
+    max-width: max(13rem, calc(50% - 25dvh));
+    background: transparent;
+    padding: 0.125rem 0;
+    text-shadow: 0 1px 5px #110f16b3;
+  }
+  .demo-camera[data-wide="false"] ~ .demo-toolbar .demo-headline {
+    line-height: 1.26;
+    text-wrap: balance;
+  }
+}
+@media (width<33rem), ((width<56rem) and (orientation: portrait)) {
+  .demo-room:has(.demo-camera[data-wide="true"]) .demo-camera video {
+    object-position: center 36%;
+  }
+  .demo-room:has(.demo-camera[data-wide="true"]) .demo-chat ul {
+    max-height: calc(64dvh - 36vw - 10rem);
+  }
+}
+@media (width<22rem) {
+  .demo-switch {
+    font-size: 0.8rem;
+  }
+  .demo-channels {
+    justify-self: stretch;
+  }
+}
+
+/* PC에서도 화면 채팅을 켜면 영상이 옆 칸까지 넓어진다. 상품은 채팅 반대쪽에 둔다. */
+.demo-toolbar:has(.screen-chat-controls) {
+  z-index: 3;
+}
+.demo-room[data-chat-side] {
+  --inset: clamp(1rem, 1.75vw, 1.75rem);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "tools" "prompt" "product";
+}
+.demo-room[data-chat-side] .demo-toolbar {
+  padding: var(--inset);
+}
+.demo-room[data-chat-side] .demo-camera,
+.demo-room[data-chat-side] .demo-prompt {
+  grid-area: 1 / 1 / -1 / -1;
+}
+.demo-room[data-chat-side] .demo-prompt {
+  z-index: 1;
+}
+.demo-room[data-chat-side] .demo-channels {
+  grid-area: prompt;
+  justify-self: start;
+  gap: 0.375rem;
+  margin: 0 var(--inset);
+  padding: 0;
+  background: none;
+  border: none;
+  grid-template-columns: repeat(4, auto);
+}
+.demo-room[data-chat-side] .demo-switch {
+  display: flex;
+  flex-direction: row;
+  padding: 0 0.8rem;
+  gap: 0.4rem;
+  color: white;
+  font-size: 0.875rem;
+  border-radius: 0.75rem;
+  background: #17161aab;
+}
+.demo-room[data-chat-side] .demo-switch img {
+  display: none;
+}
+.demo-room[data-chat-side] .demo-switch:not([aria-current]):hover {
+  background: #17161ae0;
+}
+.demo-room[data-chat-side] .demo-switch[aria-current] {
+  color: var(--color-brand-600);
+  background: white;
+}
+.demo-room[data-chat-side] .demo-price {
+  display: none;
+}
+.demo-room[data-chat-side] .demo-purchase {
+  width: min(26rem, 44%);
+  justify-self: end;
+  margin: 0 var(--inset) var(--inset);
+}
+.demo-room[data-chat-side="right"] .demo-purchase {
+  justify-self: start;
+}
+.demo-room[data-chat-side] .demo-chat {
+  grid-area: 2 / 1 / -1 / -1;
+  display: flex;
+  width: min(24rem, 38%);
+  height: min(38dvh, 21rem);
+  margin: var(--inset);
+  background: transparent;
+}
+.demo-room[data-chat-side] .demo-chat > div {
+  display: none;
+}
+.demo-room[data-chat-side] .demo-chat li > div {
+  line-height: 1.46;
+}
+@media (height < 40rem) {
+  .demo-room[data-chat-side] {
+    --inset: 0.625rem;
+  }
+  .demo-room[data-chat-side] .demo-chat {
+    height: min(33dvh, 13.5rem);
   }
 }

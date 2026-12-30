@@ -83,12 +83,15 @@ function example(channel: DemoChannel, step: number): Message {
 export function DemoChat({
   channel,
   playing,
+  overlaySize,
 }: {
   channel: DemoChannel;
   playing: boolean;
+  overlaySize?: string;
 }) {
   const list = useRef<HTMLUListElement>(null);
   const follow = useRef(true);
+  const viewport = useRef({ width: 0, height: 0 });
   const [liked, setLiked] = useState(false);
   const [draft, setDraft] = useState("");
   const period = interval[channel.id];
@@ -114,12 +117,13 @@ export function DemoChat({
   useLayoutEffect(() => {
     const el = list.current;
     if (el && follow.current) el.scrollTop = el.scrollHeight;
-  }, [messages]);
+  }, [messages, overlaySize]);
 
   useEffect(() => {
     const el = list.current;
     if (!el) return;
     const observer = new ResizeObserver(() => {
+      viewport.current = { width: el.clientWidth, height: el.clientHeight };
       if (follow.current) el.scrollTop = el.scrollHeight;
     });
     observer.observe(el);
@@ -129,9 +133,11 @@ export function DemoChat({
   return (
     <>
       <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-2 wide:px-5 wide:py-4">
-        <h2 className="text-title-16 font-extrabold">모의 채팅</h2>
-        <p className="text-caption-12 font-medium text-gray-500">
-          이 화면에서만 보여요
+        <h2 className="text-title-16 font-extrabold wide:text-heading-20">
+          모의 채팅
+        </h2>
+        <p className="text-caption-13 font-medium text-gray-500">
+          나에게만 보여요
         </p>
       </div>
       <ul
@@ -142,6 +148,12 @@ export function DemoChat({
         tabIndex={0}
         className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 py-1.5 focus-visible:outline-brand-600 wide:space-y-4 wide:px-5"
         onScroll={({ currentTarget: el }) => {
+          // 창 크기가 바뀌며 발생한 스크롤은 지난 대화를 보려는 동작이 아니다.
+          if (
+            el.clientWidth !== viewport.current.width ||
+            el.clientHeight !== viewport.current.height
+          )
+            return;
           follow.current =
             el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         }}
@@ -156,7 +168,7 @@ export function DemoChat({
             >
               <span
                 aria-hidden
-                className={`grid size-7 shrink-0 place-items-center wide:size-8 rounded-full text-caption-13 font-extrabold text-white ${color}`}
+                className={`chat-avatar grid size-7 shrink-0 place-items-center wide:size-8 rounded-full text-caption-13 font-extrabold text-white ${color}`}
               >
                 {name[0]}
               </span>
@@ -191,7 +203,7 @@ export function DemoChat({
         <div className="flex flex-1 min-w-0 rounded-xl bg-gray-100 focus-within:ring-2 focus-within:ring-brand-600">
           <input
             aria-label="모의 채팅 입력"
-            placeholder="혼자 보는 채팅"
+            placeholder="나에게만 보이는 채팅"
             value={draft}
             maxLength={200}
             className="min-w-0 flex-1 pl-3 text-title-16 placeholder:text-gray-500 focus:outline-none"

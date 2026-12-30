@@ -43,7 +43,7 @@ export function ChoiceChips({
   return (
     <ul
       aria-label={label}
-      className="-mx-4 flex min-h-13 gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:max-lg:-mx-8 md:max-lg:px-8 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
+      className="choice-list -mx-4 flex min-h-12 gap-x-6 overflow-x-auto px-4 py-0.5 [scrollbar-width:none] md:mx-0 md:px-0 lg:flex-wrap lg:overflow-visible"
     >
       {choices.map(({ name, to, isCurrent }, index) => (
         <li
@@ -58,7 +58,7 @@ export function ChoiceChips({
             replace={inPlace}
             preventScrollReset={inPlace}
             aria-current={isCurrent ? "true" : undefined}
-            className={`flex min-h-11 items-center rounded-full bg-gray-100 px-4 text-body-14 font-semibold whitespace-nowrap hover:text-brand-600 hover:bg-brand-50 aria-[current]:bg-brand-500 aria-[current]:font-extrabold aria-[current]:text-gray-900 motion-safe:transition-colors ${FOCUS}`}
+            className={`flex min-h-11 items-center text-body-15 font-semibold whitespace-nowrap text-gray-500 hover:text-brand-600 aria-[current]:font-extrabold aria-[current]:text-gray-900 motion-safe:transition-colors ${FOCUS}`}
           >
             {name}
           </Link>
@@ -70,7 +70,7 @@ export function ChoiceChips({
             type="button"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
-            className={`min-h-11 rounded-full px-3 text-body-14 font-bold text-brand-600 ${FOCUS}`}
+            className={`min-h-11 whitespace-nowrap text-body-15 font-semibold text-gray-500 hover:text-brand-600 ${FOCUS}`}
           >
             {open ? "접기" : "더 보기"}
           </button>

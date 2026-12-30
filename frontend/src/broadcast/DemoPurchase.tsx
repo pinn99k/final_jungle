@@ -111,7 +111,7 @@ export function DemoPurchaseDialog({
               <img
                 src={selected.image}
                 alt=""
-                className="w-20 shrink-0 rounded-xl md:w-28"
+                className="aspect-square w-20 shrink-0 rounded-xl bg-gray-100 object-cover object-[50%_70%] md:w-28"
               />
               <div>
                 <p className="text-body-14 font-bold photo-label">
@@ -130,12 +130,12 @@ export function DemoPurchaseDialog({
             id="demo-guide"
             className="photo-facts mt-4 rounded-xl px-4 py-3 text-body-14 font-semibold break-keep"
           >
-            체험용 가격이에요. 실제 주문이나 결제는 진행되지 않아요.
+            모의 구매 화면이에요. 실제 주문이나 결제는 진행되지 않아요.
           </p>
         </div>
         <div className="px-4 pt-1 md:px-6">
           <Button className="min-h-12 w-full md:min-h-14" onClick={close}>
-            모의 구매 확인 닫기
+            방송으로 돌아가기
           </Button>
         </div>
       </div>

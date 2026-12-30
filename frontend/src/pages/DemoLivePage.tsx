@@ -2,9 +2,12 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { DemoLiveOffer } from "../broadcast/DemoPurchase";
 import { type DemoChannel, demoChannels } from "../broadcast/demoChannels";
+import { ChatOverlayControls } from "../broadcast/ChatOverlayControls";
+import { useChatOverlay } from "../broadcast/useChatOverlay";
 import { DemoChat } from "../broadcast/DemoChat";
 import { OnAirBars } from "../broadcast/OnAirBars";
 import { demoPalette } from "../broadcast/demoPalette";
+import { covers } from "../broadcast/home/covers";
 import { useDemoPlayer } from "../broadcast/useDemoPlayer";
 import { elapsed, won } from "../ui/format";
 import {
@@ -23,6 +26,7 @@ export function DemoLivePage() {
   const { channelId } = useParams();
   const channel = demoChannels.find(({ id }) => id === channelId);
   const [solo, setSolo] = useState(false);
+  const chat = useChatOverlay("(min-width: 56rem) and (min-height: 24rem)");
   useEffect(() => {
     if (!solo) return;
     function close(e: KeyboardEvent) {
@@ -37,11 +41,14 @@ export function DemoLivePage() {
       aria-label="모의 방송"
       data-palette={demoPalette(channel.product)}
       data-solo={solo}
+      data-chat-side={chat.active ? chat.settings.side : undefined}
+      style={chat.style}
       className="demo-room relative isolate grid h-full min-h-0"
     >
       <Stream
         key={channel.id}
         channel={channel}
+        chat={chat}
         solo={solo}
         toggleSolo={() => setSolo(!solo)}
       />
@@ -61,9 +68,9 @@ export function DemoLivePage() {
             className={`demo-switch flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl text-body-14 font-bold motion-safe:transition-colors ${FOCUS}`}
           >
             <img
-              src={other.product.image}
+              src={covers[other.id].photo}
               alt=""
-              className="size-8 rounded-lg object-cover"
+              className="size-8 rounded-lg object-cover object-[85%_center]"
             />
             <span className="flex items-center gap-1">
               {other === channel && (
@@ -83,10 +90,12 @@ export function DemoLivePage() {
 
 function Stream({
   channel,
+  chat,
   solo,
   toggleSolo,
 }: {
   channel: DemoChannel;
+  chat: ReturnType<typeof useChatOverlay>;
   solo: boolean;
   toggleSolo: () => void;
 }) {
@@ -99,13 +108,21 @@ function Stream({
   const failed = player.status === "failed";
   const delayed = player.status === "delayed";
   const soundLabel = player.muted ? "소리 켜기" : "소리 끄기";
+  const expandLabel = chat.active
+    ? solo
+      ? "기본 화면으로"
+      : "영상 크게 보기"
+    : solo
+      ? "상품과 채팅 보기"
+      : "영상만 보기";
   const playLabel = playing ? "일시정지" : "지금 방송 보기";
   return (
     <>
       <div
         data-wide={wide}
-        className="demo-camera big-screen relative bg-(--paper) isolate overflow-hidden"
+        className="demo-camera big-screen relative isolate overflow-hidden"
       >
+        {!wide && <img src={product.image} alt="" className="demo-backdrop" />}
         {!failed && (
           <>
             <video
@@ -118,12 +135,15 @@ function Stream({
               className="absolute inset-0 size-full object-contain"
               poster={wide ? undefined : product.image}
             />
-            {!playing && <div className="absolute inset-0 bg-gray-900/25" />}
+            {!playing && <div className="absolute inset-0 bg-gray-900/40" />}
           </>
         )}
       </div>
       {!playing && (
-        <div className="demo-prompt place-self-center">
+        <div
+          className="demo-prompt place-self-center"
+          data-failed={failed || undefined}
+        >
           {failed ? (
             <Notice onRetry={player.retry}>
               <span role="alert" className="font-bold text-gray-900">
@@ -156,8 +176,8 @@ function Stream({
 
       <div className="demo-toolbar flex items-start justify-between gap-1 text-white">
         <div className="demo-identity min-w-0">
-          <div className="inline-flex h-7 items-center overflow-hidden whitespace-nowrap rounded-md bg-white text-caption-12 font-extrabold">
-            <span className="flex h-full items-center gap-1 bg-brand-500 px-2 text-gray-900">
+          <div className="demo-stamp inline-flex h-7 items-center overflow-hidden whitespace-nowrap rounded-md bg-white text-caption-12 font-extrabold">
+            <span className="flex h-full items-center gap-1 bg-signal px-2 text-white">
               <OnAirBars moving={playing} />
               모의 방송
             </span>
@@ -210,13 +230,14 @@ function Stream({
               </button>
             </>
           )}
+          {chat.wide && <ChatOverlayControls chat={chat} />}
           <button
             type="button"
             className="grid size-11 place-items-center"
             onClick={toggleSolo}
             aria-pressed={solo}
-            aria-label={solo ? "상품과 채팅 보기" : "영상만 보기"}
-            title={solo ? "상품과 채팅 보기" : "영상만 보기"}
+            aria-label={expandLabel}
+            title={expandLabel}
           >
             {solo ? (
               <CollapseIcon className="size-5" />
@@ -249,8 +270,15 @@ function Stream({
           }
         />
       </div>
-      <aside className="demo-chat min-h-0 min-w-0" aria-label="모의 채팅">
-        <DemoChat channel={channel} playing={playing} />
+      <aside
+        className={`demo-chat min-h-0 min-w-0 ${chat.active ? "screen-chat" : ""}`}
+        aria-label="모의 채팅"
+      >
+        <DemoChat
+          channel={channel}
+          playing={playing}
+          overlaySize={chat.active ? chat.settings.size : undefined}
+        />
       </aside>
     </>
   );

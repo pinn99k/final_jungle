@@ -30,18 +30,22 @@ export function PopularProducts() {
 
   return (
     <section aria-labelledby="popular-products" className="mt-8 md:mt-10">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2
-          id="popular-products"
-          className="text-heading-24 font-extrabold md:text-heading-28"
-        >
-          인기 상품
-        </h2>
-        <SoonNote feature="R-105" className="border-0! p-0!">
-          예시 순위 · 주문이 쌓이면 판매량순으로 바뀌어요
-        </SoonNote>
-      </div>
-      <div className="mt-2 mb-4">
+      <div className="home-ranking">
+        <div className="flex items-baseline gap-3">
+          <h2
+            id="popular-products"
+            className="text-heading-24 font-extrabold md:text-heading-28"
+          >
+            인기 상품
+          </h2>
+          <SoonNote feature="R-105" className="border-0! p-0!">
+            예시 순위
+            <span className="sr-only">
+              {" "}
+              · 주문이 쌓이면 판매량순으로 바뀌어요
+            </span>
+          </SoonNote>
+        </div>
         <ChoiceChips
           label="인기 상품의 카테고리"
           inPlace

@@ -88,7 +88,7 @@ export function ProductSheet({
                 {productName(product.name, seller)}
               </h3>
               {detail?.origin?.value && (
-                <p className="mt-1 text-title-16 break-keep wrap-anywhere md:text-heading-24 xl:text-heading-20">
+                <p className="mt-1 text-body-14 break-keep wrap-anywhere text-gray-500">
                   원산지 {detail.origin.value}
                 </p>
               )}
@@ -118,7 +118,7 @@ export function ProductSheet({
           )}
           <ProductFacts
             product={product}
-            className="mt-5 gap-x-4 gap-y-2 rounded-xl photo-facts px-4 py-3 text-body-14"
+            className="mt-5 gap-x-4 gap-y-2 rounded-xl bg-gray-50 px-4 py-3 text-body-14"
           />
           {info.isPending && (
             <p role="status" className="mt-4 text-body-14 text-gray-500">
@@ -168,7 +168,7 @@ export function ProductSheet({
           {count > 1 && (
             <Button
               tone="plain"
-              className="min-h-12 shrink-0 gap-1.5 px-3! md:min-h-14 md:min-w-44"
+              className="min-h-12 shrink-0 gap-1.5 px-3! md:min-h-14 md:min-w-32"
               onClick={onList}
             >
               <ProductsIcon className="size-5 max-[360px]:hidden" /> 상품{" "}

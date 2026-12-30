@@ -1,11 +1,11 @@
 import { type FormEvent, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { signup } from "../api/auth";
 import type { ApiError } from "../api/client";
 import { FormBox } from "../auth/FormBox";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
-import { Button, LinkButton } from "../ui/parts";
+import { Button, FOCUS } from "../ui/parts";
 
 export function SignupPage() {
   // 로그인 화면이 넘긴 돌아갈 곳. 로그인 화면으로 그대로 돌려준다.
@@ -41,13 +41,14 @@ export function SignupPage() {
   };
 
   return (
-    <FormBox title="가입하기">
+    <FormBox title="회원가입" signup>
       <form onSubmit={submit} className="grid gap-5">
-        <Field label="이메일" hint="로그인할 때 써요.">
+        <Field label="이메일">
           <input
             type="email"
             name="email"
             autoComplete="username"
+            placeholder="name@example.com"
             required
             maxLength={254}
             value={email}
@@ -55,7 +56,7 @@ export function SignupPage() {
             className={INPUT}
           />
         </Field>
-        <Field label="비밀번호" hint="8자 이상 적어 주세요.">
+        <Field label="비밀번호" hint="8자 이상 입력해 주세요.">
           <input
             type="password"
             name="password"
@@ -78,6 +79,7 @@ export function SignupPage() {
             ref={againInput}
             type="password"
             name="passwordAgain"
+            placeholder="비밀번호를 한 번 더 입력해 주세요"
             autoComplete="new-password"
             required
             value={passwordAgain}
@@ -109,11 +111,12 @@ export function SignupPage() {
         </Button>
         {error && <FieldError>{error.message}</FieldError>}
       </form>
-      <div className="mt-6 grid gap-2 border-t border-gray-200 pt-6">
-        <LinkButton to="/login" state={{ from }} className="min-h-12">
+      <p className="account-alt">
+        이미 계정이 있으신가요?
+        <Link to="/login" state={{ from }} className={FOCUS}>
           로그인하기
-        </LinkButton>
-      </div>
+        </Link>
+      </p>
     </FormBox>
   );
 }
