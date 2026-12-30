@@ -1,5 +1,12 @@
 import { fetchMe, tokenOf } from "./auth";
-import { ApiError, csrfHeader, get, post, readCsrfCookie } from "./client";
+import {
+  ApiError,
+  csrfHeader,
+  get,
+  PAYMENT_TIMEOUT_MS,
+  post,
+  readCsrfCookie,
+} from "./client";
 import {
   readMyOrdersWithGuard,
   type ReadMyOrdersOptions,
@@ -10,6 +17,17 @@ export type Order = {
   orderId: number;
   totalAmount: number;
   orderedAt: string;
+  /** 아직 결제하지 않았으면 결제창을 여는 데 쓸 것. 결제가 끝났으면 null. */
+  payment: ToPay | null;
+};
+
+export type ToPay = {
+  /** 결제 번호. 토스에는 주문 번호로 보낸다. */
+  id: string;
+  clientKey: string;
+  orderName: string;
+  /** 이때까지 재고를 잡아 둔다. */
+  payUntil: string;
 };
 
 /** 내 주문 하나. 이름과 가격은 살 때의 것이다. */
@@ -22,6 +40,8 @@ export type MyOrder = {
   totalAmount: number;
   /** 그 가운데 취소한 금액. 둘이 같으면 모두 취소한 주문이다. */
   canceledAmount: number;
+  /** 취소한 금액 가운데 아직 돌려받지 못한 것. */
+  refundingAmount: number;
   items: MyOrderItem[];
 };
 
@@ -81,11 +101,12 @@ export async function cancelOrder(
     `/orders/${id}/cancel`,
     { items },
     { "Idempotency-Key": requestId, ...token },
+    { timeoutMs: PAYMENT_TIMEOUT_MS },
   );
 }
 
 /**
- * buyerId로 로그인해 있을 때만 주문한다. unitPrice는 화면에서 본 가격이고, 지금 가격과 다르면 주문되지 않는다. 같은 requestId로 다시 보내면 새로
+ * buyerId로 로그인해 있을 때만 주문하고 재고를 잡는다. 답에 payment가 있으면 결제해야 산 것이 된다. unitPrice는 화면에서 본 가격이고, 지금 가격과 다르면 주문되지 않는다. 같은 requestId로 다시 보내면 새로
  * 주문하지 않고 처음의 답이 온다.
  */
 export async function placeOrder(

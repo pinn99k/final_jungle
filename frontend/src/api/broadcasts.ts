@@ -300,6 +300,6 @@ export function signalViewing(
     `/broadcasts/${id}/entries`,
     { visitorId, playbackId, watching },
     {},
-    !watching,
+    { keepalive: !watching },
   );
 }

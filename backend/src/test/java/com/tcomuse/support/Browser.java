@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /** 브라우저 창 하나. 쿠키를 저장했다가 다음 요청에 보내고, 바꾸는 요청에는 CSRF 토큰을 함께 보낸다. */
@@ -145,9 +146,56 @@ public final class Browser {
         }
     }
 
-    /** 요청 번호를 붙여 산다. 같은 번호로 다시 부르면 다시 보낸 요청이다. */
+    /** 요청 번호를 붙여 사고 결제까지 마친다. 같은 번호로 다시 부르면 다시 보낸 요청이다. 결제가 끝난 주문을 준다. */
     public Answer order(UUID requestId, Object body) {
+        Answer placed = untilKnown(() -> place(requestId, body));
+        if (placed.status() != 201 || placed.data().path("payment").isNull()) {
+            return placed;
+        }
+        Answer paid =
+                untilKnown(() ->
+                        pay(placed, FakeToss.authenticate(paymentId(placed), amount(placed))));
+        return paid.status() == 200 ? new Answer(placed.status(), paid.body()) : paid;
+    }
+
+    /** 주문하기까지만 누른다. 답의 {@code payment}로 토스 창을 연다. */
+    public Answer place(UUID requestId, Object body) {
         return post(requestId, "/api/orders", body);
+    }
+
+    /** 토스 창에서 받은 결제 번호로 승인을 부탁한다. */
+    public Answer pay(Answer placed, String paymentKey) {
+        return post(
+                "/api/payments/" + paymentId(placed) + "/confirm",
+                Map.of("paymentKey", paymentKey, "amount", amount(placed)));
+    }
+
+    /** 결제하지 않고 토스 창을 닫는다. */
+    public Answer abandon(Answer placed) {
+        return post("/api/payments/" + paymentId(placed) + "/abandon");
+    }
+
+    /** 토스에 보내는 주문 번호. */
+    public static String paymentId(Answer placed) {
+        return placed.data().at("/payment/id").asText();
+    }
+
+    private static int amount(Answer placed) {
+        return placed.data().path("totalAmount").asInt();
+    }
+
+    /** 다른 창이 먼저 보낸 결제의 답을 기다린다. 화면도 이렇게 한다. */
+    private static Answer untilKnown(Supplier<Answer> ask) {
+        Answer answer = ask.get();
+        for (int i = 0; i < 100 && answer.errorCode().equals("PAYMENT_CONFIRMING"); i++) {
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            answer = ask.get();
+        }
+        return answer;
     }
 
     /** 산 것을 남은 만큼 모두 취소한다. */

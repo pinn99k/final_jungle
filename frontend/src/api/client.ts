@@ -15,6 +15,11 @@ type Envelope<T> =
 const TIMEOUT_MS = 10_000;
 /** 느린 휴대폰 인터넷에서 사진 열 장이 다 올라가는 시간. */
 const FILES_TIMEOUT_MS = 60_000;
+/**
+ * 서버가 토스의 답을 기다렸다가 답하는 요청. 서버는 토스를 55초까지 기다리고 로드밸런서는 60초에 끊으므로, 그보다 길어야 화면이
+ * 먼저 끊지 않는다.
+ */
+export const PAYMENT_TIMEOUT_MS = 65_000;
 
 export function get<T>(path: string, signal?: AbortSignal) {
   return request<T>(
@@ -29,13 +34,15 @@ export function post<T>(
   path: string,
   body?: object,
   headers: Record<string, string> = {},
-  keepalive = false,
+  /** timeoutMs를 주지 않으면 다른 요청과 같다. */
+  { keepalive, timeoutMs }: { keepalive?: boolean; timeoutMs?: number } = {},
 ) {
   return request<T>(path, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: body && JSON.stringify(body),
     keepalive,
+    ...(timeoutMs && { signal: AbortSignal.timeout(timeoutMs) }),
   });
 }
 

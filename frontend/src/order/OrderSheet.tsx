@@ -8,6 +8,7 @@ import {
 import type { BroadcastProduct } from "../api/broadcasts";
 import type { Order } from "../api/orders";
 import { useFromHere } from "../auth/useFromHere";
+import { payGuide } from "../payment/payGuide";
 import { OptionPicker } from "../products/OptionPicker";
 import {
   findOption,
@@ -41,6 +42,8 @@ type Props = {
   /** '구매'를 누를 때 본 가격. 보낸 뒤에는 보낸 가격이다. */
   seenPrice: number;
   ordered: Order | undefined;
+  /** 거절된 까닭. */
+  problem: string | undefined;
   onChoose: (optionId: number | null) => void;
   onConfirm: () => void;
   /** 로그인하러 떠난다. */
@@ -63,8 +66,10 @@ const TITLE: Record<Step, string> = {
   optionSoldOut: "고른 것이 품절됐어요",
   closed: "이 방송에서는 이제 살 수 없어요",
   unavailable: "지금은 살 수 없어요",
+  unpaid: "결제하지 않았어요",
+  cannotPay: "지금은 결제할 수 없어요",
   canceled: "이미 취소한 주문이에요",
-  done: "주문했어요",
+  done: "결제했어요",
 };
 
 /** 보내기 전이면 색과 크기를 바꿀 수 있는 단계. */
@@ -75,6 +80,7 @@ const CHOOSING: Step[] = [
   "ask",
   "priceChanged",
   "optionSoldOut",
+  "unpaid",
 ];
 
 /**
@@ -89,6 +95,7 @@ export function OrderSheet({
   seller,
   seenPrice,
   ordered,
+  problem,
   onChoose,
   onConfirm,
   onLeave,
@@ -212,11 +219,11 @@ export function OrderSheet({
         <p
           id="order-guide"
           aria-live="polite"
-          className={`min-h-13 shrink-0 border-t border-gray-200 px-4 pt-3 text-body-14 font-medium break-keep md:px-6 ${["unknown", "priceChanged", "soldOut", "optionSoldOut", "memberChanged", "closed", "unavailable"].includes(step) ? "text-danger" : step === "done" ? "text-success" : "text-gray-500"}`}
+          className={`min-h-13 shrink-0 border-t border-gray-200 px-4 pt-3 text-body-14 font-medium break-keep md:px-6 ${["unknown", "priceChanged", "soldOut", "optionSoldOut", "memberChanged", "closed", "unavailable", "unpaid", "cannotPay"].includes(step) ? "text-danger" : step === "done" ? "text-success" : "text-gray-500"}`}
         >
           {step === "choose"
             ? `${unpicked(product.options, picked)} 고르면 주문할 수 있어요.`
-            : guide(step, product, seenPrice, ordered)}
+            : guide(step, product, seenPrice, ordered, problem)}
         </p>
         <div className="mt-3 flex shrink-0 gap-2 px-4 md:px-6">
           <Button
@@ -319,7 +326,7 @@ function Main({
   const label = {
     sending: "주문하는 중",
     unknown: "다시 시도하기",
-    priceChanged: `${won(price)}에 주문하기`,
+    priceChanged: `${won(price)}에 결제하기`,
   }[step as string];
   return (
     <Button
@@ -329,7 +336,7 @@ function Main({
       onClick={onConfirm}
       className={MAIN}
     >
-      {label ?? `${won(price)} 주문하기`}
+      {label ?? `${won(price)} 결제하기`}
     </Button>
   );
 }
@@ -339,11 +346,12 @@ function guide(
   { price }: BroadcastProduct,
   seenPrice: number,
   ordered: Order | undefined,
+  problem: string | undefined,
 ) {
   switch (step) {
     case "checking":
     case "ask":
-      return "누르면 바로 주문돼요. 산 뒤에도 내 주문에서 취소할 수 있어요.";
+      return payGuide();
     case "login":
       return "로그인하면 이 방송과 고른 상품으로 돌아와요.";
     case "notBuyer":
@@ -366,6 +374,10 @@ function guide(
       return "주문하지 않았어요. 방송이 끝나고 5분까지만 주문을 받아요.";
     case "unavailable":
       return "주문하지 않았어요. 상품이나 방송이 그사이 바뀌었어요.";
+    case "unpaid":
+      return `주문하지 않았어요. ${problem}`;
+    case "cannotPay":
+      return "주문하지 않았어요. 잠시 뒤 다시 눌러 주세요.";
     case "canceled":
       return "내 주문에서 취소했어요. 다시 사려면 창을 닫고 '구매'를 눌러 주세요.";
     case "done":

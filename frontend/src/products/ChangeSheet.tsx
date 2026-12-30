@@ -264,7 +264,7 @@ function ChangeForm({
             type="number"
             inputMode="numeric"
             required
-            min={1}
+            min={100}
             max={10_000_000}
             disabled={priceLocked}
             value={written}

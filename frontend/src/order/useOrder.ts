@@ -5,13 +5,15 @@ import {
   useMutationState,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { Member } from "../api/auth";
 import type { BroadcastProduct } from "../api/broadcasts";
 import type { ApiError } from "../api/client";
 import { type Order, placeOrder } from "../api/orders";
 import { broadcastQuery } from "../api/queries";
 import { useMember } from "../auth/member";
+import { isLeftOpen } from "../payment/opened";
+import { orderAndPay, UNPAID } from "../payment/pay";
 import {
   type Attempt,
   dropAttempt,
@@ -39,6 +41,10 @@ export type Step =
   /** 방송이 끝나고 5분이 지났다(#187). */
   | "closed"
   | "unavailable"
+  /** 결제하지 않고 창을 닫았거나 결제가 거절됐다. */
+  | "unpaid"
+  /** 서버가 지금 결제를 받지 못한다. */
+  | "cannotPay"
   /** 답을 못 받은 사이에 내 주문에서 취소했다. */
   | "canceled"
   | "done";
@@ -50,6 +56,8 @@ const REFUSED = [
   "INVALID_STATE",
   "NOT_FOUND",
   "ORDER_CANCELED",
+  "PAYMENT_UNAVAILABLE",
+  ...UNPAID,
 ];
 /** 주문을 찾아보기 전에 막힌 것. 앞서 보낸 주문이 됐는지는 이 답으로 알 수 없다. */
 const BLOCKED = ["UNAUTHORIZED", "FORBIDDEN", "VALIDATION_ERROR"];
@@ -116,6 +124,9 @@ export function useOrder(
       readFailed,
     });
 
+  /** 토스 창이 떠 있으면 결제를 마쳐야 하는 때. 열린 dialog는 늘 맨 위에 그려져 토스 창을 가리므로 그동안 구매 창을 치운다. */
+  const [payUntil, setPayUntil] = useState<string | null>(null);
+
   // 결과를 보여 준 다음에 지운다. 보지 못하고 떠난 사람은 돌아와서 같은 번호로 다시 물어야 두 번 사지 않는다.
   const told = step && isAnswered(result) ? attempt : undefined;
   useEffect(() => {
@@ -125,8 +136,14 @@ export function useOrder(
   const { mutate } = useMutation({
     ...ORDER,
     mutationFn: ({ buyerId, requestId, optionId, price }: ToSend) =>
-      placeOrder(buyerId, requestId, {
-        items: [{ optionId, broadcastId, quantity: 1, unitPrice: price }],
+      orderAndPay({
+        buyerId,
+        requestId,
+        place: () =>
+          placeOrder(buyerId, requestId, {
+            items: [{ optionId, broadcastId, quantity: 1, unitPrice: price }],
+          }),
+        onWindow: setPayUntil,
       }),
     // 기본값은 인터넷이 끊기면 실패를 알리지 않고 이어질 때까지 기다린다.
     networkMode: "always",
@@ -144,10 +161,25 @@ export function useOrder(
     },
   });
 
+  // 결제하러 갔다가 결제하지 않고 뒤로 왔으면, 창을 닫은 것처럼 바로 정리한다.
+  const leftOpen =
+    attempt?.buyerId === member?.id && step === "unknown"
+      ? attempt?.requestId
+      : undefined;
+  const resume = useEffectEvent(() => {
+    if (!attempt?.buyerId || attempt.optionId === null) return;
+    const { buyerId, optionId } = attempt;
+    if (isLeftOpen(attempt.requestId))
+      mutate({ ...attempt, buyerId, optionId });
+  });
+  useEffect(() => {
+    if (leftOpen) resume();
+  }, [leftOpen]);
+
   return {
-    /** 구매 창에 보일 것. 닫혀 있으면 undefined. */
+    /** 구매 창에 보일 것. 닫혀 있거나 토스 창이 떠 있으면 undefined. */
     sheet:
-      attempt && product && step
+      attempt && product && step && !payUntil
         ? {
             step,
             product,
@@ -155,8 +187,10 @@ export function useOrder(
             asked,
             seenPrice: attempt.price,
             ordered: result?.data,
+            problem: result?.error?.message,
           }
         : undefined,
+    payUntil,
     /** 답을 못 받은 주문이 있는가. 품절이어도 다시 물어볼 수 있어야 한다. */
     isUnknown: (productId: number) => unanswered(productId) !== undefined,
     open: ({ id, price, options }: BroadcastProduct) => {
@@ -195,9 +229,13 @@ export function useOrder(
       if (optionId === null) return;
       // step은 다시 그려야 바뀐다. 그 전에 한 번 더 누른 것도 막는다.
       if (isSending(attempt)) return;
+      // 결제하지 않은 주문은 끝났다. 같은 번호로 보내면 끝났다는 답만 온다.
+      const beforeSend = UNPAID.includes(result?.error?.code ?? "")
+        ? { ...attempt, requestId: crypto.randomUUID(), buyerId: null }
+        : attempt;
       mutate(
         {
-          ...attempt,
+          ...beforeSend,
           // 됐는지 모르는 주문은 처음 보낸 그대로 다시 보낸다.
           price: step === "unknown" ? attempt.price : product.price,
           optionId,
@@ -207,8 +245,8 @@ export function useOrder(
           onError: ({ code }) => {
             if (!BLOCKED.includes(code)) return;
             // 보내기 전으로 되돌린다. 처음 보낸 것이면 주문되지 않은 것을 안다.
-            keepAttempt(attempt);
-            setOpened(attempt);
+            keepAttempt(beforeSend);
+            setOpened(beforeSend);
           },
         },
       );
@@ -272,6 +310,8 @@ function stepOf(
   // 바뀌었던 가격이 그사이 돌아왔으면 처음처럼 묻는다.
   if (code === "PRICE_CHANGED") return "ask";
   if (code === "INVALID_STATE") return "closed";
+  if (UNPAID.includes(code)) return "unpaid";
+  if (code === "PAYMENT_UNAVAILABLE") return "cannotPay";
   return code ? "unavailable" : "ask";
 }
 

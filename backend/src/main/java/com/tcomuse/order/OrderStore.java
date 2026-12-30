@@ -20,8 +20,25 @@ class OrderStore {
         this.jdbc = jdbc;
     }
 
+    enum OrderStatus {
+        /** 재고를 잡아 두고 결제를 기다린다. */
+        PENDING,
+        PAID,
+        /** 결제하지 않고 끝났다. 재고를 돌려놓았다. */
+        UNPAID
+    }
+
     /** {@code canceled}는 산 것을 모두 취소했는지다. */
-    record SavedOrder(long orderId, int totalAmount, Instant orderedAt, boolean canceled) {}
+    record SavedOrder(
+            long orderId,
+            int totalAmount,
+            Instant orderedAt,
+            OrderStatus status,
+            boolean canceled) {}
+
+    /** 결제를 기다리며 잡아 둔 것 하나. */
+    record HeldItem(
+            long buyerId, boolean fromCart, long optionId, Long broadcastId, int quantity) {}
 
     record SavedItem(long optionId, Long broadcastId, int quantity) {}
 
@@ -46,7 +63,7 @@ class OrderStore {
     Optional<SavedOrder> find(long buyerId, UUID requestId) {
         return jdbc.sql(
                         """
-                        SELECT o.id AS order_id, o.total_amount, o.ordered_at,
+                        SELECT o.id AS order_id, o.total_amount, o.ordered_at, o.status,
                                NOT EXISTS (
                                    SELECT 1 FROM order_items i
                                    WHERE i.order_id = o.id AND i.canceled_quantity < i.quantity
@@ -97,13 +114,23 @@ class OrderStore {
                 .single();
     }
 
-    long add(long buyerId, UUID requestId, int totalAmount, Instant now) {
+    /** 결제를 기다리는 주문으로 적는다. {@code payUntil}까지 결제하지 않으면 끝난다. */
+    long add(
+            long buyerId,
+            UUID requestId,
+            int totalAmount,
+            Instant now,
+            Instant payUntil,
+            boolean fromCart) {
         return jdbc.sql(
                         """
-                        INSERT INTO orders (buyer_id, request_id, total_amount, ordered_at)
-                        VALUES (:buyerId, :requestId, :totalAmount, :now)
+                        INSERT INTO orders
+                            (buyer_id, request_id, total_amount, ordered_at, status, pay_until, from_cart)
+                        VALUES (:buyerId, :requestId, :totalAmount, :now, 'PENDING', :payUntil, :fromCart)
                         RETURNING id
                         """)
+                .param("payUntil", Timestamp.from(payUntil))
+                .param("fromCart", fromCart)
                 .param("buyerId", buyerId)
                 .param("requestId", requestId)
                 .param("totalAmount", totalAmount)
@@ -151,11 +178,58 @@ class OrderStore {
                 == 1;
     }
 
-    /** 같은 주문의 취소가 겹치면 앞의 것이 끝날 때까지 기다린다. 없는 주문이거나 남의 주문이면 거짓. */
+    void paid(long orderId) {
+        jdbc.sql("UPDATE orders SET status = 'PAID' WHERE id = :orderId")
+                .param("orderId", orderId)
+                .update();
+    }
+
+    void unpaid(long orderId) {
+        jdbc.sql("UPDATE orders SET status = 'UNPAID' WHERE id = :orderId")
+                .param("orderId", orderId)
+                .update();
+    }
+
+    OrderResponse paidOrder(long orderId) {
+        return jdbc.sql("SELECT id, total_amount, ordered_at FROM orders WHERE id = :orderId")
+                .param("orderId", orderId)
+                .query((rs, row) ->
+                        new OrderResponse(
+                                rs.getLong("id"),
+                                rs.getInt("total_amount"),
+                                rs.getTimestamp("ordered_at").toInstant(),
+                                null))
+                .single();
+    }
+
+    /** 이 주문이 잡아 둔 것. 재고를 잠그는 순서인 옵션 번호대로다. */
+    List<HeldItem> heldItems(long orderId) {
+        return jdbc.sql(
+                        """
+                        SELECT o.buyer_id, o.from_cart, i.option_id, i.broadcast_id, i.quantity
+                        FROM order_items i JOIN orders o ON o.id = i.order_id
+                        WHERE i.order_id = :orderId ORDER BY i.option_id
+                        """)
+                .param("orderId", orderId)
+                .query(HeldItem.class)
+                .list();
+    }
+
+    /** 산 상품의 이름을 주문한 순서로. */
+    List<String> productNames(long orderId) {
+        return jdbc.sql(
+                        "SELECT product_name FROM order_items WHERE order_id = :orderId ORDER BY id")
+                .param("orderId", orderId)
+                .query(String.class)
+                .list();
+    }
+
+    /** 같은 주문의 취소가 겹치면 앞의 것이 끝날 때까지 기다린다. 없거나, 남의 것이거나, 결제하지 않은 주문이면 거짓. */
     boolean waitForEarlierCancellationOf(long buyerId, long orderId) {
         return jdbc.sql(
                         """
-                        SELECT id FROM orders WHERE id = :orderId AND buyer_id = :buyerId
+                        SELECT id FROM orders
+                        WHERE id = :orderId AND buyer_id = :buyerId AND status = 'PAID'
                         FOR NO KEY UPDATE
                         """)
                 .param("orderId", orderId)

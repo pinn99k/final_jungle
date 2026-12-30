@@ -5,9 +5,12 @@ import com.tcomuse.broadcast.BroadcastRepository;
 import com.tcomuse.cart.CartService;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import com.tcomuse.order.OrderResponse.ToPay;
 import com.tcomuse.order.OrderStore.OptionPrice;
+import com.tcomuse.order.OrderStore.OrderStatus;
 import com.tcomuse.order.OrderStore.SavedItem;
 import com.tcomuse.order.OrderStore.SavedOrder;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
@@ -32,7 +35,18 @@ class OrderService {
 
     private static final int PAGE_SIZE = 30;
 
+    /** 결제하는 동안 재고를 잡아 두는 시간(결정 #336). */
+    static final Duration HOLD = Duration.ofMinutes(10);
+
+    /** 토스가 받는 주문 이름은 100자까지다. 뒤에 붙는 ' 외 19건'의 자리를 남긴다. */
+    private static final int MAX_NAME = 90;
+
+    /** 토스가 카드로 받는 가장 적은 금액. 상품의 가격도 여기부터지만, 그 전에 더 싸게 올린 상품이 있을 수 있다. */
+    private static final int MIN_AMOUNT = 100;
+
     private final OrderStore orders;
+    private final PaymentStore payments;
+    private final TossClient toss;
     private final MyOrderQuery myOrders;
     private final BroadcastRepository broadcasts;
     private final CartService cart;
@@ -40,11 +54,15 @@ class OrderService {
 
     OrderService(
             OrderStore orders,
+            PaymentStore payments,
+            TossClient toss,
             MyOrderQuery myOrders,
             BroadcastRepository broadcasts,
             CartService cart,
             ApplicationEventPublisher events) {
         this.orders = orders;
+        this.payments = payments;
+        this.toss = toss;
         this.myOrders = myOrders;
         this.broadcasts = broadcasts;
         this.cart = cart;
@@ -64,7 +82,10 @@ class OrderService {
         return myOrders.find(buyerId, orderId).orElseThrow(OrderService::noSuchOrder);
     }
 
-    /** 주문, 주문 상품, 재고는 모두 저장되거나 하나도 저장되지 않는다. */
+    /**
+     * 살 것을 정하고 재고를 잡는다. 산 것이 되는 때는 {@link PaymentService#confirm}으로 결제가 끝났을 때다. 주문, 주문 상품, 재고는 모두
+     * 저장되거나 하나도 저장되지 않는다.
+     */
     @Transactional
     OrderResponse create(long buyerId, UUID requestId, OrderRequest request) {
         orders.waitForEarlierOrderOf(buyerId);
@@ -72,6 +93,10 @@ class OrderService {
         Optional<SavedOrder> earlier = orders.find(buyerId, requestId);
         if (earlier.isPresent()) {
             return sameAnswer(earlier.get(), request);
+        }
+
+        if (!toss.isReady()) {
+            throw new BusinessException(ErrorCode.PAYMENT_UNAVAILABLE);
         }
 
         // 여러 상품을 함께 사는 두 사람이 서로의 재고를 기다리다 멈추지 않게, 늘 같은 순서로 줄인다.
@@ -85,7 +110,9 @@ class OrderService {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         Map<Long, Long> offsets = offsetsIn(items, prices, now);
 
-        long orderId = orders.add(buyerId, requestId, totalAmount, now);
+        Instant payUntil = now.plus(HOLD);
+        long orderId =
+                orders.add(buyerId, requestId, totalAmount, now, payUntil, request.fromCart());
         for (OrderRequest.Item item : items) {
             orders.addItem(
                     orderId,
@@ -108,7 +135,27 @@ class OrderService {
                 new StocksChanged(
                         offsets.keySet(),
                         items.stream().map(OrderRequest.Item::optionId).toList()));
-        return new OrderResponse(orderId, totalAmount, now);
+        payments.add(orderId, UUID.randomUUID());
+        return new OrderResponse(orderId, totalAmount, now, toPay(orderId, payUntil));
+    }
+
+    private ToPay toPay(long orderId, Instant payUntil) {
+        List<String> names = orders.productNames(orderId);
+        String name = cut(names.getFirst());
+        return new ToPay(
+                payments.find(orderId).orElseThrow().tossOrderId(),
+                toss.clientKey(),
+                names.size() == 1 ? name : name + " 외 " + (names.size() - 1) + "건",
+                payUntil);
+    }
+
+    /** 이모지는 글자 두 개로 적힌다. 그 가운데를 자르면 깨진 글자가 토스로 간다. */
+    private static String cut(String name) {
+        if (name.length() <= MAX_NAME) {
+            return name;
+        }
+        boolean splits = Character.isHighSurrogate(name.charAt(MAX_NAME - 1));
+        return name.substring(0, splits ? MAX_NAME - 1 : MAX_NAME);
     }
 
     /** 고른 상품을 고른 수만큼 취소하고, 그만큼 재고를 돌려놓는다. 하나라도 취소할 수 없으면 모두 그대로 둔다. */
@@ -143,6 +190,7 @@ class OrderService {
             returned.merge(optionId, item.quantity(), Integer::sum);
         }
         returned.forEach(orders::returnStock);
+        payments.addRefund(cancellationId.get(), orderId, Instant.now());
         MyOrderResponse order = findMyOrder(buyerId, orderId);
         events.publishEvent(
                 new StocksChanged(
@@ -193,6 +241,9 @@ class OrderService {
         if (total > Integer.MAX_VALUE) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "한 번에 살 수 있는 금액을 넘었습니다.");
         }
+        if (total < MIN_AMOUNT) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "카드 결제는 100원부터 할 수 있습니다.");
+        }
         return (int) total;
     }
 
@@ -227,6 +278,31 @@ class OrderService {
         return broadcast.offsetMsAt(now);
     }
 
+    /** 아직 결제하지 않았으면 결제창을 다시 여는 데 쓸 것. 결제가 끝났으면 {@code null}. */
+    private ToPay leftToPay(SavedOrder order) {
+        if (order.status() == OrderStatus.PAID) {
+            return null;
+        }
+        // 주문을 읽은 뒤에 결제가 끝났을 수 있다. 주문의 상태가 아니라 지금 읽은 결제의 상태로 답한다.
+        Payment payment = payments.find(order.orderId()).orElseThrow();
+        return switch (payment.status()) {
+            case PAID -> null;
+            case FAILED -> throw new BusinessException(ErrorCode.PAYMENT_FAILED, payment.failure());
+            // 승인을 부탁한 뒤에 창을 또 열면 두 번 결제하는 것처럼 보인다.
+            case CONFIRMING -> throw new BusinessException(ErrorCode.PAYMENT_CONFIRMING);
+            case READY -> {
+                // 재고는 PaymentClock이 곧 푼다.
+                if (payment.isOverdue(Instant.now())) {
+                    throw new BusinessException(ErrorCode.PAYMENT_FAILED, PaymentService.OVERDUE);
+                }
+                if (!toss.isReady()) {
+                    throw new BusinessException(ErrorCode.PAYMENT_UNAVAILABLE);
+                }
+                yield toPay(order.orderId(), payment.payUntil());
+            }
+        };
+    }
+
     private OrderResponse sameAnswer(SavedOrder order, OrderRequest request) {
         Set<SavedItem> requested =
                 request.items().stream()
@@ -240,6 +316,7 @@ class OrderService {
             // 처음의 답을 주면 이미 취소한 주문을 '주문했어요'라고 알리게 된다.
             throw new BusinessException(ErrorCode.ORDER_CANCELED);
         }
-        return new OrderResponse(order.orderId(), order.totalAmount(), order.orderedAt());
+        return new OrderResponse(
+                order.orderId(), order.totalAmount(), order.orderedAt(), leftToPay(order));
     }
 }

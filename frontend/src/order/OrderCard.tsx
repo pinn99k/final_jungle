@@ -7,7 +7,8 @@ import { CancelButton } from "./CancelButton";
 
 /** 주문 하나. 취소한 것도 지우지 않고 무엇을 언제 취소했는지 남긴다. */
 export function OrderCard({ order }: { order: MyOrder }) {
-  const { orderedAt, items, totalAmount, canceledAmount } = order;
+  const { orderedAt, items, totalAmount, canceledAmount, refundingAmount } =
+    order;
   const allCanceled = canceledAmount === totalAmount;
   const [{ broadcast }] = items;
   /** 모두 한 방송에서 샀으면 상품마다 되풀이하지 않고 위에 한 번 적는다. */
@@ -62,6 +63,11 @@ export function OrderCard({ order }: { order: MyOrder }) {
           {canceledAmount > 0 && !allCanceled && (
             <span className="block text-body-14 text-gray-500">
               {won(totalAmount)}에서 {won(canceledAmount)} 취소
+            </span>
+          )}
+          {refundingAmount > 0 && (
+            <span className="block text-body-14 text-gray-500">
+              {won(refundingAmount)} 환불하는 중
             </span>
           )}
         </div>

@@ -26,6 +26,7 @@ import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
 import { OrderSheet } from "../order/OrderSheet";
 import { useOrder } from "../order/useOrder";
+import { PayDeadline } from "../payment/PayDeadline";
 import { ChatIcon, ChaptersIcon } from "../broadcast/BroadcastIcons";
 import { ProductsIcon } from "../ui/icons";
 import { Missing, Notice } from "../ui/parts";
@@ -213,6 +214,8 @@ export function BroadcastPage({ id }: { id: number }) {
   return (
     <div
       className={SCREEN}
+      // 토스 창은 이 화면의 바깥에 뜬다. 가려진 버튼이 키보드로 눌리지 않게 한다.
+      inert={!!order.payUntil}
       data-chat-side={overlay ? chat.settings.side : undefined}
       style={chat.style}
     >
@@ -381,7 +384,8 @@ export function BroadcastPage({ id }: { id: number }) {
           ]}
         />
       </div>
-      {inspected && !order.sheet && (
+      {order.payUntil && <PayDeadline until={order.payUntil} />}
+      {inspected && !order.sheet && !order.payUntil && (
         <ProductSheet
           key={inspected.id}
           product={inspected}

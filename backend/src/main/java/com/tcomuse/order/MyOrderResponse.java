@@ -9,6 +9,7 @@ import java.util.List;
  * @param canceledAt 마지막으로 취소한 때
  * @param totalAmount 살 때 낸 금액. 취소해도 그대로다
  * @param canceledAmount 그 가운데 지금까지 취소한 금액. 둘이 같으면 모두 취소한 주문이다
+ * @param refundingAmount 취소한 금액 가운데 아직 돌려받지 못한 것. 토스에 다시 부탁하는 중이다
  */
 record MyOrderResponse(
         long id,
@@ -16,6 +17,7 @@ record MyOrderResponse(
         Instant canceledAt,
         int totalAmount,
         int canceledAmount,
+        int refundingAmount,
         List<Item> items) {
 
     record Broadcast(long id, String title, String hostNickname) {}

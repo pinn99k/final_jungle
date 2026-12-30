@@ -93,6 +93,14 @@ app:
   speech:
     # 켜면 진행 화면이 마이크 소리를 AI 엔진으로도 보낸다. AI 엔진의 STT_MODE와 함께 켠다 (docs/adr.md #206)
     enabled: ${SPEECH_ENABLED:false}
+  toss:
+    # 토스 'API 개별 연동 키'의 테스트 키(test_ck_, test_sk_). 비어 있으면 주문을 받지 않는다. live_ 키는 넣어도 쓰지 않는다 (docs/adr.md #336)
+    client-key: ${TOSS_CLIENT_KEY:}
+    secret-key: ${TOSS_SECRET_KEY:}
+    url: https://api.tosspayments.com
+    # 토스는 60초까지 걸릴 수 있다고 한다. 로드밸런서가 60초에 끊고 오류 화면을 주므로 그보다 먼저 우리가 답한다.
+    # 바꾸면 PaymentService.ASK_AGAIN_AFTER와 화면의 PAYMENT_TIMEOUT_MS도 함께 본다
+    read-timeout: 55s
   signup:
     # 한 IP에서 10분 동안 가입할 수 있는 횟수. 같은 와이파이를 쓰는 사람은 함께 센다. 여럿이 모여 가입하는 날에는 올린다 (docs/adr.md #273)
     limit-per-ip: ${SIGNUP_LIMIT_PER_IP:30}
