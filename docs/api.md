@@ -408,7 +408,7 @@
 - 누가: 기업
 - 성공: 200 `{"open": true, "leadMinutes": 1440}`. `open`은 서버 설정 `AI_BROADCAST_AUTO_START`와 같다. `false`이면 승인해도 방송이 켜지지 않으므로 화면은 'AI에게 맡기기'를 보이지 않는다
 - 화면에서만 막는다. `false`여도 아래의 맡기기 요청은 받는다
-- `leadMinutes`: 맡기거나 시작 시각을 바꾸는 때부터 시작까지 두어야 하는 분이다. 서버 설정 `AI_BROADCAST_LEAD_TIME`이고 비우지 않으면 24시간이다. 바로 켜 보는 시험에서만 줄인다. 화면과 서버가 모두 막는다
+- `leadMinutes`: 맡긴 때부터 시작까지 두어야 하는 분이다. 서버 설정 `AI_BROADCAST_LEAD_TIME`이고 비우지 않으면 24시간이다. 바로 켜 보는 시험에서만 줄인다. 화면과 서버가 모두 막는다
 - 실패: 401, 403 기업이 아닐 때
 
 ### POST /api/ai-broadcasts : AI에게 방송 맡기기 (R-1001) · 초안
@@ -421,8 +421,9 @@
 
 ### GET /api/ai-broadcasts/{id} : 맡긴 방송과 대본 보기 (R-1003, R-1004) · 초안
 - 누가: 맡긴 기업
-- 성공: 200 `{"id": 7, "title": "겨울 패딩 모음", "status": "SCHEDULED", "step": "REVIEWING", "startsAt": "...", "late": false, "questions": [...], "script": {...}, "products": [{"id": 2, "name": "덕다운 롱패딩", "imageUrl": "...", "price": 129000}]}`
+- 성공: 200 `{"id": 7, "title": "겨울 패딩 모음", "status": "SCHEDULED", "step": "REVIEWING", "startsAt": "...", "startsFrom": "...", "late": false, "questions": [...], "script": {...}, "products": [{"id": 2, "name": "덕다운 롱패딩", "imageUrl": "...", "price": 129000}]}`
 - `step`: `READING` AI가 상품을 읽는 중, `ASKING` 기업의 답을 기다림, `WRITING` 대본을 쓰는 중, `REVIEWING` 승인을 기다림, `APPROVED` 시작 시각을 기다림. 화면은 `READING`과 `WRITING`일 때 3초마다 다시 읽는다. `APPROVED`일 때는 1분마다, 시작 시각이 되면 켜질 때까지 3초마다 다시 읽는다. 10분이 지나도 켜지지 않았으면 켜지 못했다고 알리고 그만 읽는다
+- `startsFrom`: 고를 수 있는 가장 이른 시작 시각이다. 맡긴 때부터 24시간 뒤이고, 이미 지났으면 지금부터 고른다
 - `late`: AI가 답하지 않아 다시 시키고 있으면 `true`. 세 번 실패하면 상품 정보로 채운 기본 질문과 기본 대본이 온다. 다시 시키는 간격은 30초와 2분이다(임시). AI 엔진이 503이면 다시 시키지 않고 바로 기본을 준다
 - `questions`: `[{"id": "q1", "productId": 2, "question": "세탁기로 빨 수 있나요?", "answer": null}]`. `productId`가 `null`이면 모든 상품에 대한 것이다. AI가 아직 읽는 중이면 `questions`가 `null`이다
 - `script.analysis`: `{"now": [{"say": "...", "source": "...", "url": "..."}], "plan": "...", "order": [2, 1], "worries": ["무겁지 않나"]}`. 요즘 트렌드와 출처, 이렇게 방송하는 까닭, 소개할 순서대로 적은 상품 번호, 손님이 망설일 것이다. `order`에는 방송의 모든 상품이 한 번씩 있다. 열어 볼 곳이 없는 출처는 `url`이 `null`이다. `now`는 AI가 쓴 것이 아니라 백엔드가 세어 AI에게 보낸 `trends`(7장) 그대로이고, 기본 대본에서는 비어 있다
@@ -451,9 +452,9 @@
 - 누가: 맡긴 기업
 - 보내는 것: `{"startsAt": "2027-01-12T11:00:00Z"}`
 - 성공: 200 위의 답. `step`이 `APPROVED`이고, 정한 시각에 저절로 켜진다. 켜지기 전에 다시 보내면 시작 시각만 바뀐다
-- 새로 고른 시각은 보내는 때부터 24시간 뒤여야 한다. 맡길 때 고른 시각 그대로면 시작하기 전까지 언제든 승인된다
+- `startsAt`은 맡긴 때부터 24시간(`leadMinutes`) 뒤이고 아직 지나지 않은 때여야 한다. 맡긴 지 하루가 지났으면 방송을 한 시간만 미룰 수도 있다
 - 서버 설정 `AI_BROADCAST_AUTO_START`가 `false`이면 저절로 켜지지 않는다. 서버가 멈춰 10분 넘게 늦었으면 켜지 않는다
-- 실패: 400 `VALIDATION_ERROR` 지난 시각이거나, 새로 고른 시각이 24시간 안이거나, 1년 뒤보다 멀 때, 401, 403, 404, 409 `INVALID_STATE` 대본이 아직 없거나 이미 켜진 방송일 때
+- 실패: 400 `VALIDATION_ERROR` 지난 시각이거나, `startsFrom`보다 이르거나, 1년 뒤보다 멀 때, 401, 403, 404, 409 `INVALID_STATE` 대본이 아직 없거나 이미 켜진 방송일 때
 
 ### DELETE /api/ai-broadcasts/{id} : 맡긴 방송 취소하기 (R-1001) · 초안
 - 누가: 맡긴 기업. 켜지기 전이면 어느 단계에서나 된다

@@ -78,7 +78,8 @@ class AiBroadcastService {
         if (earlier.isPresent()) {
             return sameAnswer(companyId, earlier.get(), title, productIds, startsAt);
         }
-        checkTime(startsAt);
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        checkTime(startsAt, now, now);
         if (new HashSet<>(productIds).size() != productIds.size()) {
             throw invalid("같은 상품을 두 번 담을 수 없습니다.");
         }
@@ -88,7 +89,6 @@ class AiBroadcastService {
         if (booking.hasWaiting(companyId, companyId, title)) {
             throw new BusinessException(ErrorCode.BROADCAST_EXISTS);
         }
-        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         Broadcast broadcast =
                 broadcasts.saveAndFlush(new Broadcast(title, companyId, companyId, now));
         booking.addProducts(broadcast.getId(), productIds);
@@ -159,11 +159,7 @@ class AiBroadcastService {
         if (ai.script() == null) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "아직 대본이 없습니다.");
         }
-        // 맡길 때 고른 시각 그대로면 시작 직전에도 승인할 수 있다. 새로 고른 시각만 여유를 본다.
-        boolean kept = startsAt.equals(ai.startsAt()) && startsAt.isAfter(Instant.now());
-        if (!kept) {
-            checkTime(startsAt);
-        }
+        checkTime(startsAt, ai.createdAt(), Instant.now());
         store.approve(id, startsAt.truncatedTo(ChronoUnit.MILLIS), Instant.now());
         return respond(broadcast);
     }
@@ -211,7 +207,7 @@ class AiBroadcastService {
                                         product.imageUrl(),
                                         product.price()))
                         .toList();
-        return AiBroadcastResponse.of(broadcast, ai, shown);
+        return AiBroadcastResponse.of(broadcast, ai, startsFrom(ai.createdAt()), shown);
     }
 
     /** 남의 방송과 사람이 하는 방송은 없는 방송과 똑같이 답한다. */
@@ -276,19 +272,25 @@ class AiBroadcastService {
         return text.replaceAll("\\p{Cntrl}", " ").strip();
     }
 
-    /** 맡기거나 시각을 바꾸는 때부터 {@code leadTime}이 지난 뒤로만 고른다. */
-    private void checkTime(Instant startsAt) {
-        Instant now = Instant.now();
-        // 화면은 분까지만 고른다. 보여 준 가장 이른 시각을 그대로 고르면 받는다.
-        Instant earliest = now.plus(leadTime).truncatedTo(ChronoUnit.MINUTES);
+    /** 맡긴 때부터 {@code leadTime}이 지난 뒤로만 고른다. 바꿀 때도 맡긴 때부터 재어, 밤 방송을 한 시간 미룰 수 있다. */
+    private void checkTime(Instant startsAt, Instant entrustedAt, Instant now) {
+        Instant earliest = startsFrom(entrustedAt);
         if (startsAt.isBefore(earliest)) {
             throw invalid(
-                    "시작 시각은 지금부터 %s 뒤인 %s부터 고를 수 있습니다."
+                    "시작 시각은 맡긴 때부터 %s 뒤인 %s부터 고를 수 있습니다."
                             .formatted(lead(), KOREAN_TIME.format(earliest)));
+        }
+        if (!startsAt.isAfter(now)) {
+            throw invalid("지난 시각입니다. 시작 시각을 다시 골라 주세요.");
         }
         if (startsAt.isAfter(now.plus(FARTHEST))) {
             throw invalid("시작 시각은 지금부터 1년 안에서 고를 수 있습니다.");
         }
+    }
+
+    // 화면은 분까지만 고른다. 보여 준 가장 이른 시각을 그대로 고르면 받는다.
+    private Instant startsFrom(Instant entrustedAt) {
+        return entrustedAt.plus(leadTime).truncatedTo(ChronoUnit.MINUTES);
     }
 
     private String lead() {

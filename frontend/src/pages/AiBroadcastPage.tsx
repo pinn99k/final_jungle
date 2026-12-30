@@ -259,7 +259,7 @@ function Reasons({ analysis: { now, plan, worries } }: { analysis: Analysis }) {
 
 /** 승인한 뒤에는 시작 시각만 바꾼다. */
 function Approval({
-  broadcast: { id, step, startsAt },
+  broadcast: { id, step, startsAt, startsFrom },
   editing,
   onSave,
 }: {
@@ -280,10 +280,15 @@ function Approval({
   const approved = step === "APPROVED";
   const same = at === chosen;
   const passed = same && Date.parse(startsAt) <= now;
-  // 맡길 때 고른 시각을 그대로 두면 시작 직전에도 승인할 수 있다. 서버의 답이 오기 전에는 서버가 막는다.
-  const earliest =
-    ai && (!same || passed) ? earliestStart(now, ai.leadMinutes) : undefined;
-  const tooSoon = earliest !== undefined && at < earliest;
+  const waiting = now < Date.parse(startsFrom);
+  // 칸은 분까지만 고른다. 지금의 분은 보내면 이미 지난 때라 다음 분부터 고르게 한다.
+  const earliest = waiting
+    ? toKoreanInput(new Date(startsFrom))
+    : earliestStart(now, 1);
+  const early = at < earliest;
+  // 정해 둔 시각을 그대로 두면 1분이 안 남았어도 승인할 수 있다.
+  const kept = same && !passed;
+  const tooSoon = early && !kept;
 
   const form = useRef<HTMLFormElement>(null);
 
@@ -302,12 +307,12 @@ function Approval({
     <form ref={form} onSubmit={submit} className="mt-6 grid gap-3">
       <Field
         label="시작 시각"
-        hint={`이 시각에 AI가 방송을 시작해요.${ai ? ` 바꾸려면 지금부터 ${leadText(ai.leadMinutes)} 뒤부터 고를 수 있어요.` : ""}`}
+        hint={`이 시각에 AI가 방송을 시작해요.${ai && waiting ? ` 맡기고 ${leadText(ai.leadMinutes)} 뒤인 ${koreanTime(startsFrom)}부터 고를 수 있어요.` : ""}`}
       >
         <input
           type="datetime-local"
           required
-          min={earliest}
+          min={early && kept ? undefined : earliest}
           value={at}
           onChange={(event) => setAt(event.target.value)}
           className={INPUT}

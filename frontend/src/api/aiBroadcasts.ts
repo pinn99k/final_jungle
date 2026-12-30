@@ -59,6 +59,8 @@ export type AiBroadcast = {
   status: BroadcastStatus;
   step: AiStep;
   startsAt: string;
+  /** 고를 수 있는 가장 이른 시작 시각. 지났으면 지금부터 고른다. */
+  startsFrom: string;
   /** AI가 답하지 않아 다시 시키고 있다. */
   late: boolean;
   /** AI가 아직 상품을 읽는 중이면 null. */
@@ -81,8 +83,8 @@ export const entrustToAi = (requestId: string, written: NewAiBroadcast) =>
   });
 
 /**
- * 지금 이 서버에서 AI에게 맡길 수 있는지. 승인해도 저절로 켜지 않는 서버면 닫혀 있다. leadMinutes는 맡기거나
- * 시각을 바꾸는 때부터 시작까지 두어야 하는 분이다.
+ * 지금 이 서버에서 AI에게 맡길 수 있는지. 승인해도 저절로 켜지 않는 서버면 닫혀 있다. leadMinutes는 맡긴
+ * 때부터 시작까지 두어야 하는 분이다.
  */
 export const fetchAiAvailability = () =>
   get<{ open: boolean; leadMinutes: number }>("/ai-broadcasts/availability");

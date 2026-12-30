@@ -7,6 +7,7 @@ import java.util.List;
 /**
  * AI에게 맡긴 방송 한 줄. 아직 없는 것은 {@code null}이다.
  *
+ * @param createdAt 맡긴 때. 시작 시각은 이때부터 하루 뒤로만 고른다
  * @param failedTries 지금 단계에서 AI가 잇따라 실패한 횟수
  */
 record AiBroadcast(
@@ -16,7 +17,8 @@ record AiBroadcast(
         Instant answeredAt,
         AiScript script,
         Instant approvedAt,
-        int failedTries) {
+        int failedTries,
+        Instant createdAt) {
 
     /** 맡긴 뒤 켜지기 전까지의 단계. 표에 적지 않고 채워진 칸으로 안다. */
     enum Step {

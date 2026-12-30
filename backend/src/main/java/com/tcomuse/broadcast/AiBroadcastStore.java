@@ -230,7 +230,8 @@ class AiBroadcastStore {
                 instant(row, "answered_at"),
                 script == null ? null : parse(script, SCRIPT),
                 instant(row, "approved_at"),
-                row.getInt("failed_tries"));
+                row.getInt("failed_tries"),
+                row.getTimestamp("created_at").toInstant());
     }
 
     private static Instant instant(ResultSet row, String column) throws SQLException {

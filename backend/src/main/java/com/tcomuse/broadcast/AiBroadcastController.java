@@ -37,7 +37,7 @@ class AiBroadcastController {
         this.leadTime = leadTime;
     }
 
-    /** {@code leadMinutes}는 맡기거나 시각을 바꾸는 때부터 시작까지 두어야 하는 시간이다. */
+    /** {@code leadMinutes}는 맡긴 때부터 시작까지 두어야 하는 시간이다. */
     record Availability(boolean open, long leadMinutes) {}
 
     /** 승인해도 켜지지 않는 서버에서는 화면이 맡기기를 권하지 않는다. */

@@ -231,34 +231,42 @@ class AiBroadcastTest {
     }
 
     @Test
-    @DisplayName("T-322-33 맡길 때도 시각을 바꿀 때도 24시간 뒤부터 고를 수 있고, 고른 시각 그대로는 직전에도 승인된다")
+    @DisplayName("T-322-33 시작 시각은 맡긴 때부터 24시간 뒤로만 고르고, 하루가 지났으면 한 시간만 미룰 수도 있다")
     void needsDayAhead() {
         Instant day = Instant.now().plus(Duration.ofDays(1)).truncatedTo(ChronoUnit.MINUTES);
 
         Answer soon = entrust(UUID.randomUUID(), request(day.minus(Duration.ofMinutes(1))));
         assertThat(soon.errorCode()).isEqualTo("VALIDATION_ERROR");
-        assertThat(soon.body().path("error").path("message").asText())
-                .contains("24시간 뒤인", "부터 고를 수 있습니다.");
+        assertThat(soon.body().at("/error/message").asText()).contains("24시간 뒤인", "부터 고를 수 있습니다.");
         assertThat(entrust(UUID.randomUUID(), request(day.plus(Duration.ofMinutes(1)))).status())
                 .as("화면이 보여 준 가장 이른 시각")
                 .isEqualTo(201);
 
         long id = written();
-        startsAt(id, Duration.ofMinutes(1));
-        Instant chosen =
-                Instant.parse(company.get(PATH + "/" + id).data().path("startsAt").asText());
-        assertThat(approve(id, chosen.plus(Duration.ofHours(1))).errorCode())
-                .as("한 시간만 미루기")
+        Instant from = Instant.parse(read(id).path("startsFrom").asText());
+        assertThat(from).isBetween(day, day.plus(Duration.ofMinutes(2)));
+        assertThat(approve(id, from.minus(Duration.ofMinutes(1))).errorCode())
+                .as("승인하면서 당기기")
                 .isEqualTo("VALIDATION_ERROR");
-        assertThat(approve(id, chosen).data().path("step").asText())
-                .as("그대로 승인하기")
-                .isEqualTo("APPROVED");
-        assertThat(approve(id, tomorrow()).status()).isEqualTo(200);
+        assertThat(approve(id, from).data().path("step").asText()).isEqualTo("APPROVED");
+        assertThat(approve(id, from.minus(Duration.ofMinutes(1))).errorCode())
+                .as("승인한 뒤에 당기기")
+                .isEqualTo("VALIDATION_ERROR");
 
-        startsAt(id, Duration.ofSeconds(-1));
-        Instant passed =
-                Instant.parse(company.get(PATH + "/" + id).data().path("startsAt").asText());
-        assertThat(approve(id, passed).errorCode()).as("지난 시각").isEqualTo("VALIDATION_ERROR");
+        jdbc.sql(
+                        """
+                        UPDATE ai_broadcasts SET created_at = created_at - interval '1 day'
+                        WHERE broadcast_id = :id
+                        """)
+                .param("id", id)
+                .update();
+        Instant hourLater = Instant.now().plus(Duration.ofHours(1)).truncatedTo(ChronoUnit.MILLIS);
+        assertThat(approve(id, hourLater).data().path("startsAt").asText())
+                .as("맡긴 지 하루가 지난 뒤")
+                .isEqualTo(hourLater.toString());
+        assertThat(approve(id, Instant.now().minusSeconds(1)).errorCode())
+                .as("지난 시각")
+                .isEqualTo("VALIDATION_ERROR");
     }
 
     @Test
@@ -478,11 +486,15 @@ class AiBroadcastTest {
         return who.delete(PATH + "/" + id);
     }
 
+    private JsonNode read(long id) {
+        return company.get(PATH + "/" + id).data();
+    }
+
     private String step(long id) {
-        return company.get(PATH + "/" + id).data().path("step").asText();
+        return read(id).path("step").asText();
     }
 
     private String status(long id) {
-        return company.get(PATH + "/" + id).data().path("status").asText();
+        return read(id).path("status").asText();
     }
 }
