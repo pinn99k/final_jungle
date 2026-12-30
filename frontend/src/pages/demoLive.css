@@ -366,17 +366,8 @@
     border-radius: 1.5rem;
     padding-inline: 0.45rem;
   }
-  .demo-chat li {
-    margin-bottom: 1.1rem;
-  }
   .demo-chat ul li > div {
-    line-height: 1.58;
-  }
-  .demo-chat li strong {
-    margin-bottom: 0.1rem;
-  }
-  .demo-chat li > span {
-    margin-top: 0.1rem;
+    line-height: 1.5rem;
   }
   .demo-chat ul {
     max-height: none;

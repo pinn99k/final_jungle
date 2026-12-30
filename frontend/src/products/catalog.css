@@ -292,7 +292,7 @@ li:nth-child(-n + 3) .product-rank {
   > div:last-child
   button {
   background: var(--color-action);
-  color: white;
+  color: var(--color-action-ink);
   border: 0;
 }
 @media (width>=48rem) {

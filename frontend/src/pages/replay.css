@@ -79,7 +79,6 @@
 .replay-photo {
   aspect-ratio: 1;
   object-fit: cover;
-  object-position: 85% 50%;
   width: min(50%, 19cqh, 10rem);
   border-radius: clamp(0.9rem, 2cqw, 1.5rem);
   margin-bottom: 0.6rem;
@@ -180,7 +179,7 @@
   box-shadow: inset 0 0 0 1px var(--bloom);
 }
 .chapter-time[aria-current="time"] {
-  background: var(--color-action);
+  background: var(--color-gray-900);
   color: white;
 }
 .chapter-time[aria-current] svg {

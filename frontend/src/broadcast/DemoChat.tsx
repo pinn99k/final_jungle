@@ -134,7 +134,7 @@ export function DemoChat({
         aria-relevant="additions"
         aria-label="모의 채팅 내역"
         tabIndex={0}
-        className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 py-1.5 focus-visible:outline-brand-600 wide:space-y-4 wide:px-5"
+        className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 py-1.5 focus-visible:outline-brand-600 wide:space-y-3 wide:px-5"
         onScroll={onScroll}
       >
         {messages.map(({ text, time, viewer }) => {
@@ -148,17 +148,15 @@ export function DemoChat({
             >
               <span
                 aria-hidden
-                className={`chat-avatar grid size-7 shrink-0 place-items-center wide:size-8 rounded-full text-caption-13 font-extrabold text-white ${color}`}
+                className={`chat-avatar grid size-7 shrink-0 place-items-center wide:size-6 rounded-full text-caption-13 font-extrabold text-white ${color}`}
               >
                 {name[0]}
               </span>
               <div className="min-w-0 flex-1">
-                <strong className="mr-2 text-caption-13 font-extrabold text-gray-900 wide:block">
+                <strong className="mr-2 text-caption-13 font-extrabold text-gray-900">
                   {name}
                 </strong>
-                <span className="wrap-anywhere wide:block wide:text-body-15">
-                  {text}
-                </span>
+                <span className="wrap-anywhere wide:text-body-15">{text}</span>
               </div>
             </li>
           );

@@ -143,9 +143,7 @@ export const ChatArea: FC<Props> = ({
             아직 올라온 채팅이 없어요.
           </p>
         )}
-        <ul
-          className={`flex flex-col ${overCamera ? "gap-2" : "gap-3 lg:gap-4"}`}
-        >
+        <ul className={`flex flex-col ${overCamera ? "gap-2" : "gap-3"}`}>
           {chats.map(({ id, nickname, body, offsetMs }) =>
             overCamera ? (
               <li

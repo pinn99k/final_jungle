@@ -2,12 +2,10 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { comma, won } from "../ui/format";
 import { SolidPlay } from "./StageParts";
-import { covers } from "./home/covers";
 import { FOCUS } from "../ui/parts";
 import { demoChannels, previewVideo } from "./demoChannels";
 import { demoChapters } from "./demoTimeline";
 import { demoPalette } from "./demoPalette";
-import { OnAirBars } from "./OnAirBars";
 import { PreviewToggle } from "./PreviewToggle";
 import { QuietVideo } from "./QuietVideo";
 import { usePreviewPaused } from "./usePreviewPaused";
@@ -69,8 +67,8 @@ export function DemoLineup({ preview = false }: { preview?: boolean }) {
               >
                 <span className="lineup-art relative block shrink-0 overflow-hidden">
                   <img
-                    src={covers[id].photo}
-                    className="absolute inset-0 size-full object-cover object-[85%_center]"
+                    src={product.image}
+                    className="absolute inset-0 size-full object-contain"
                     alt=""
                   />
                   {playing && (
@@ -90,11 +88,11 @@ export function DemoLineup({ preview = false }: { preview?: boolean }) {
                           : undefined
                       }
                       onFailed={() => setBroken((all) => [...all, channel])}
-                      className="object-cover"
+                      className="object-contain"
                     />
                   )}
                   <span className="absolute bottom-2 left-2 grid size-8 place-items-center rounded-full bg-white text-gray-900">
-                    {playing ? <OnAirBars /> : <SolidPlay />}
+                    <SolidPlay />
                   </span>
                 </span>
                 <span className="min-w-0">

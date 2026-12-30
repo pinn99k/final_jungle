@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { DemoLiveOffer } from "../broadcast/DemoPurchase";
-import { type DemoChannel, demoChannels } from "../broadcast/demoChannels";
+import {
+  type DemoChannel,
+  demoChannels,
+  demoStill,
+} from "../broadcast/demoChannels";
 import { ChatOverlayControls } from "../broadcast/ChatOverlayControls";
 import { useChatOverlay } from "../broadcast/useChatOverlay";
 import { DemoChat } from "../broadcast/DemoChat";
-import { OnAirBars } from "../broadcast/OnAirBars";
 import { demoPalette } from "../broadcast/demoPalette";
-import { covers } from "../broadcast/home/covers";
 import { useDemoPlayer } from "../broadcast/useDemoPlayer";
 import { elapsed, won } from "../ui/format";
 import {
@@ -68,9 +70,9 @@ export function DemoLivePage() {
             className={`demo-switch flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl text-body-14 font-bold motion-safe:transition-colors ${FOCUS}`}
           >
             <img
-              src={covers[other.id].photo}
+              src={demoStill(other)}
               alt=""
-              className="size-8 rounded-lg object-cover object-[85%_center]"
+              className="size-8 rounded-lg object-cover"
             />
             <span className="flex items-center gap-1">
               {other === channel && (
@@ -177,8 +179,7 @@ function Stream({
       <div className="demo-toolbar flex items-start justify-between gap-1 text-white">
         <div className="demo-identity min-w-0">
           <div className="demo-stamp inline-flex h-7 items-center overflow-hidden whitespace-nowrap rounded-md bg-white text-caption-12 font-extrabold">
-            <span className="flex h-full items-center gap-1 bg-signal px-2 text-white">
-              <OnAirBars moving={playing} />
+            <span className="flex h-full items-center bg-gray-900 px-2 text-white">
               모의 방송
             </span>
             {ready && (

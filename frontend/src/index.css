@@ -31,15 +31,16 @@
     "SUIT Variable", system-ui, -apple-system, "Apple SD Gothic Neo",
     "Noto Sans KR", sans-serif;
 
-  /* 흰 바탕의 작은 글자에는 진한 살구색을, 주요 동작에는 영상 재생 버튼의 먹색을 쓴다. */
+  /* 흰 바탕의 작은 글자에는 진한 살구색을, 주 버튼에는 살구 바탕과 먹색 글자를 쓴다. */
   --color-brand-50: #fff4ee;
   --color-brand-100: #ffe5d8;
   --color-brand-400: #ffbe9e;
   --color-brand-500: #ff744c;
   --color-brand-600: #c53819;
   --color-brand-900: #35201c;
-  --color-action: #222124;
-  --color-action-strong: #403e43;
+  --color-action: #ff8d61;
+  --color-action-strong: #ff7a47;
+  --color-action-ink: #2b1d17;
   --color-signal: #d62546;
   --color-apricot: #ff5835;
   --color-honey: #ffcc44;
@@ -125,7 +126,7 @@
 }
 
 :root {
-  --header-space: 6.25rem;
+  --header-space: 8.625rem;
   --page-width: min(calc(100% - 9vw), 78rem);
   --focus: var(--color-focus);
   --coral: var(--color-coral);

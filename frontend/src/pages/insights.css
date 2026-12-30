@@ -206,7 +206,7 @@
   color: var(--color-gray-900);
 }
 .trend-scale button[aria-pressed="true"] {
-  background: var(--color-action);
+  background: var(--color-gray-900);
   color: white;
 }
 .trend-reading {

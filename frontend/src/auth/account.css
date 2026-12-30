@@ -18,30 +18,13 @@
   overflow: hidden;
   border-radius: 1.7rem;
   width: 100%;
-  aspect-ratio: 0.94;
-  color: white;
+  aspect-ratio: 1;
   background: var(--color-brand-100);
 }
 .account-photo img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 87% 50%;
-}
-.account-photo[data-joining="true"] img {
-  object-position: 85% 50%;
-}
-.account-photo svg {
-  position: absolute;
-  width: 11%;
-  left: 11%;
-  top: 23%;
-  transform: rotate(-5deg);
-}
-.account-photo[data-joining="true"] svg {
-  left: 10%;
-  top: 30%;
-  transform: rotate(-25deg);
 }
 .account-form h1 {
   font-size: clamp(1.75rem, 2.4vw, 2.15rem);
@@ -94,12 +77,20 @@
   }
   .account-layout {
     display: block;
+    position: relative;
     max-width: 25rem;
   }
   .account-photo {
-    display: none;
+    position: absolute;
+    right: 0;
+    width: 3.5rem;
+    border-radius: 0.875rem;
   }
   .account-form h1 {
+    display: flex;
+    align-items: center;
+    min-height: 3.5rem;
+    padding-right: 4.25rem;
     margin-bottom: 1.4rem;
   }
   .account-form input {

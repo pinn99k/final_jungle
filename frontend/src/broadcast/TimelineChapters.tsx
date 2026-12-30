@@ -3,7 +3,6 @@ import { demoPalette } from "./demoPalette";
 import { elapsed } from "../ui/format";
 import { NextIcon } from "../ui/icons";
 import { SolidPlay } from "./StageParts";
-import { covers } from "./home/covers";
 import { FOCUS } from "../ui/parts";
 import { demoChapters, scenes, type Scene } from "./demoTimeline";
 
@@ -61,8 +60,8 @@ export const TimelineChapters = memo(function TimelineChapters({
               className={`sticky top-0 z-10 flex min-h-14 cursor-pointer list-none items-center gap-2 bg-white px-4 max-sm:landscape:px-2 text-body-15 font-extrabold hover:bg-gray-50 border-b border-gray-100 wide:min-h-16 wide:text-title-16 focus-visible:-outline-offset-2! [&::-webkit-details-marker]:hidden ${FOCUS}`}
             >
               <img
-                src={covers[demoPalette(product)].photo}
-                className="size-10 shrink-0 rounded-lg object-cover object-[85%_center] ring-1 ring-gray-900/5 max-sm:landscape:hidden"
+                src={product.image}
+                className="size-10 shrink-0 rounded-lg object-cover ring-1 ring-gray-900/5 max-sm:landscape:hidden"
                 alt=""
               />
               <span className="min-w-0 break-keep">{product.name}</span>

@@ -36,11 +36,6 @@ export function DemoStage() {
       toggle={() => setPaused(!paused)}
       broken={broken}
     >
-      <img
-        src={big.own?.still ?? big.product.image}
-        alt=""
-        className="absolute inset-0 size-full object-cover"
-      />
       <QuietVideo
         key={big.id}
         src={previewVideo(big)}

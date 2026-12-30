@@ -32,9 +32,6 @@ main:has(> .market-home) {
 .market-home > section[aria-labelledby="popular-products"] {
   margin-top: 2.25rem;
 }
-.market-home :is(#popular-products, #new-products) {
-  scroll-margin-top: 7rem;
-}
 .market-home > section:not(.showcase) h2 {
   font-weight: 820;
   letter-spacing: -0.046em;
@@ -164,14 +161,6 @@ main:has(> .market-home) {
 .lineup-art svg {
   width: 0.85rem;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .lineup-link img {
-    transition: scale 0.3s;
-  }
-  .lineup-link:hover img {
-    scale: 1.04;
-  }
-}
 @media (40rem <= width < 68rem) {
   .lineup-link {
     display: grid;
@@ -180,9 +169,6 @@ main:has(> .market-home) {
   .lineup-art {
     width: 100%;
     aspect-ratio: 1.38;
-  }
-  .lineup-art img {
-    object-position: 96% center;
   }
 }
 @media (width < 40rem) {

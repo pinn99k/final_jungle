@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import type { LiveBroadcast } from "../../api/broadcasts";
 
-test("T-350-4 폭 390px에서 실방송 아래 모의 방송 네 편의 표시가 각각 보인다", async (t) => {
+async function openHome(t: TestContext) {
   const browser = await chromium
     .launch({ channel: "chrome" })
     .catch((error) => {
@@ -46,6 +46,13 @@ test("T-350-4 폭 390px에서 실방송 아래 모의 방송 네 편의 표시�
     });
   });
 
+  return { page, url, broadcasts };
+}
+
+test("T-350-4 폭 390px에서 실방송 아래 모의 방송 네 편의 표시가 각각 보인다", async (t) => {
+  const home = await openHome(t);
+  if (!home) return;
+  const { page, url, broadcasts } = home;
   for (const id of [1, 2]) {
     broadcasts.push({
       id,
@@ -64,10 +71,26 @@ test("T-350-4 폭 390px에서 실방송 아래 모의 방송 네 편의 표시�
     await list.waitFor();
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.evaluate(() => innerWidth), 390);
+    assert.ok(await page.locator(".show-copy h2").isVisible());
+    const liveBadge = page
+      .locator(".show-byline")
+      .getByText("방송 중", { exact: true });
+    assert.equal(
+      await liveBadge.evaluate((el) => getComputedStyle(el).backgroundColor),
+      "rgb(214, 37, 70)",
+    );
     const live = page.getByRole("list", { name: "방송 목록", exact: true });
     assert.equal(await live.getByRole("listitem").count(), id);
     const cards = await list.getByRole("listitem").all();
     assert.equal(cards.length, 4);
+    const set = list.locator('a[href="/demo/live/set"]');
+    assert.match(await set.innerText(), /19,200/);
+    const image = set.locator(".show-thumb img");
+    assert.equal(await image.getAttribute("src"), "/demo/set.jpg");
+    assert.equal(
+      await image.evaluate((el) => getComputedStyle(el).objectFit),
+      "contain",
+    );
     for (const [index, card] of cards.entries()) {
       await card.scrollIntoViewIfNeeded();
       const label = card.getByText("모의 방송", { exact: true });
@@ -92,5 +115,58 @@ test("T-350-4 폭 390px에서 실방송 아래 모의 방송 네 편의 표시�
         `실방송 ${id}개, 모의 방송 ${index + 1}번째 표시가 가려짐`,
       );
     }
+  }
+});
+
+test("T-350-6 실제 녹화 장면과 모의 방송 표시, 가운데 검색창과 주 버튼을 확인한다", async (t) => {
+  const home = await openHome(t);
+  if (!home) return;
+  const { page, url } = home;
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(url);
+  const badge = page
+    .locator(".show-byline")
+    .getByText("모의 방송", { exact: true });
+  await badge.waitFor();
+  assert.equal(
+    await badge.evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgb(31, 30, 33)",
+  );
+  assert.equal(await badge.locator(".demo-bars").count(), 0);
+  assert.ok(await page.locator(".show-copy h2").isVisible());
+  assert.deepEqual(
+    await page.locator(".show-watch").evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.backgroundColor, style.color];
+    }),
+    ["rgb(255, 141, 97)", "rgb(43, 29, 23)"],
+  );
+
+  for (const [width, expected] of [
+    [768, 304],
+    [1024, 448],
+    [1440, 600],
+  ]) {
+    await page.setViewportSize({ width, height: 900 });
+    const field = await page.getByRole("search").evaluate((el) => {
+      const { width, left } = el.getBoundingClientRect();
+      return {
+        width,
+        offset: left + width / 2 - document.body.clientWidth / 2,
+      };
+    });
+    assert.equal(field.width, expected);
+    assert.ok(Math.abs(field.offset) <= 1);
+  }
+
+  const still = page.locator(".show-still");
+  for (const name of ["desk-preview", "set", "soap", "toothpaste"]) {
+    assert.equal(await still.getAttribute("src"), `/demo/${name}.jpg`);
+    await still.evaluate((el) => (el as HTMLImageElement).decode());
+    assert.equal(
+      await still.evaluate((el) => getComputedStyle(el).objectFit),
+      "contain",
+    );
+    await page.getByRole("button", { name: "다음 방송 미리보기" }).click();
   }
 });

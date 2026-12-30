@@ -1,7 +1,6 @@
 import { memo, useCallback, useRef, useState } from "react";
 import { TimelineChapters } from "../broadcast/TimelineChapters";
 import { demoPalette } from "../broadcast/demoPalette";
-import { covers } from "../broadcast/home/covers";
 import {
   demoDuration,
   demoProducts,
@@ -67,11 +66,7 @@ export function TimelineDemoPage() {
               <span>실제 결제 없음</span>
             </div>
             <div className="replay-title">
-              <img
-                src={covers[demoPalette(cover)].photo}
-                alt=""
-                className="replay-photo"
-              />
+              <img src={cover.image} alt="" className="replay-photo" />
               <p className="font-bold">{cover.seller}</p>
               <h1 className="break-keep">{cover.name}</h1>
             </div>

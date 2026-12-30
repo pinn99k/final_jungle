@@ -1,6 +1,5 @@
 import { DemoLineup } from "../broadcast/DemoLineup";
 import { demoDuration, demoProducts, scenes } from "../broadcast/demoTimeline";
-import { covers } from "../broadcast/home/covers";
 import { SolidPlay } from "../broadcast/StageParts";
 import { elapsed } from "../ui/format";
 import { LinkButton, PageTitle } from "../ui/parts";
@@ -12,7 +11,7 @@ export function LabsPage() {
     <div className="labs-page">
       <PageTitle>실험실</PageTitle>
       <section className="lab-feature" aria-labelledby="timeline-lab">
-        <img src={covers.set.photo} alt="" fetchPriority="high" />
+        <img src={demoProducts[0].image} alt="" fetchPriority="high" />
         <div className="lab-copy">
           <span className="lab-length tabular-nums">
             녹화 방송 {elapsed(demoDuration * 1000)} <span>·</span> 상품{" "}

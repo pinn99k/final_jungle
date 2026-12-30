@@ -147,7 +147,7 @@
 }
 .screen-chat-settings fieldset label:has(:checked) {
   background: white;
-  color: var(--color-action);
+  color: var(--color-gray-900);
   font-weight: 780;
 }
 .screen-chat-settings fieldset label:has(:focus-visible) {
@@ -298,9 +298,6 @@
 }
 [data-chat-side] .screen-chat .demo-like[aria-pressed="true"] {
   color: #ff767e;
-}
-[data-chat-side] .screen-chat .chat-compose .salgu-button:enabled {
-  background: var(--color-brand-600);
 }
 .screen-chat form:focus-within > div,
 .screen-chat .viewer-input input:focus,

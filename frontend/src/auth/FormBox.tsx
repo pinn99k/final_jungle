@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import soap from "../broadcast/home/soap.webp";
-import desk from "../broadcast/home/desk.webp";
+import shopping from "./salgu-shopping.webp";
+import welcome from "./salgu-welcome.webp";
 import "./account.css";
 
 /** 입력 화면이 짧아도 두 열의 중심을 맞춘다. 작은 화면은 입력 칸부터 보여 준다. */
@@ -15,17 +15,8 @@ export function FormBox({
 }) {
   return (
     <div className="account-layout">
-      <div className="account-photo" aria-hidden="true" data-joining={signup}>
-        <img src={signup ? desk : soap} alt="" />
-        <svg
-          viewBox="0 0 56 50"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="5"
-          strokeLinecap="round"
-        >
-          <path d="M49 23 44 5M31 31 13 18M25 44 5 43" />
-        </svg>
+      <div className="account-photo" aria-hidden="true">
+        <img src={signup ? welcome : shopping} alt="" />
       </div>
       <section aria-labelledby="account-title" className="account-form">
         <h1 id="account-title">{title}</h1>

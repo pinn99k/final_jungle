@@ -9,7 +9,12 @@ import {
   PlayIcon,
   PrevIcon,
 } from "../../ui/icons";
-import { demoChannels, previewVideo, type DemoChannel } from "../demoChannels";
+import {
+  demoChannels,
+  demoStill,
+  previewVideo,
+  type DemoChannel,
+} from "../demoChannels";
 import { OnAirBars } from "../OnAirBars";
 import { BroadcastThumbnail } from "../Poster";
 import { QuietVideo } from "../QuietVideo";
@@ -50,6 +55,7 @@ export function FeaturedShows(props: Props) {
   const demo = props.mode === "demo";
   const ended = !demo && props.ended;
   const cover = demo ? covers[props.channel.id] : null;
+  const still = demo ? demoStill(props.channel) : null;
   const { product } = channel;
   const [preview, setPreview] = useState(demo && !props.paused);
   const previewSwitch = useRef<HTMLButtonElement>(null);
@@ -83,7 +89,6 @@ export function FeaturedShows(props: Props) {
     >
       <div
         className="market-cover"
-        data-preview={preview || !demo}
         onTouchStart={({ touches }) => {
           const p = touches[0];
           touch.current =
@@ -113,42 +118,39 @@ export function FeaturedShows(props: Props) {
                 aria-hidden
                 viewTransition
               />
-              {cover && !preview ? (
-                <img
-                  key={channel.id}
-                  src={cover.photo}
-                  alt=""
-                  fetchPriority="high"
-                />
-              ) : (
-                <div className="show-film salgu-preview" key={channel.id}>
-                  {props.children}
-                  {demo && props.broken && (
-                    <p role="status">미리보기를 재생할 수 없어요</p>
-                  )}
-                  {demo && !props.broken && (
-                    <button
-                      type="button"
-                      className="show-pause"
-                      onClick={props.toggle}
-                      aria-label={
-                        props.paused ? "미리보기 재생" : "미리보기 멈춤"
-                      }
-                    >
-                      {props.paused ? <PlayIcon /> : <PauseIcon />}
-                    </button>
-                  )}
-                </div>
-              )}
+              <div className="show-film salgu-preview" key={channel.id}>
+                {still && <img className="show-backdrop" src={still} alt="" />}
+                {still && (
+                  <img
+                    className="show-still"
+                    src={still}
+                    alt=""
+                    fetchPriority="high"
+                  />
+                )}
+                {(!demo || preview) && props.children}
+                {demo && preview && props.broken && (
+                  <p role="status">미리보기를 재생할 수 없어요</p>
+                )}
+                {demo && preview && !props.broken && (
+                  <button
+                    type="button"
+                    className="show-pause"
+                    onClick={props.toggle}
+                    aria-label={
+                      props.paused ? "미리보기 재생" : "미리보기 멈춤"
+                    }
+                  >
+                    {props.paused ? <PlayIcon /> : <PauseIcon />}
+                  </button>
+                )}
+              </div>
             </div>
             <div className="show-copy" aria-live="polite" aria-atomic="true">
               <div className="show-byline">
                 {demo ? (
                   <>
-                    <span className="show-demo">
-                      <OnAirBars moving={!preview || !props.paused} />
-                      모의 방송
-                    </span>
+                    <span className="show-demo">모의 방송</span>
                     <span>{props.channel.product.seller}</span>
                   </>
                 ) : (
@@ -161,8 +163,7 @@ export function FeaturedShows(props: Props) {
               <h2 key={channel.id}>
                 {cover ? (
                   <>
-                    {cover.title[0]}
-                    <br />
+                    {cover.title[0]} <br />
                     <span>{cover.title[1]}</span>
                   </>
                 ) : (
@@ -233,19 +234,6 @@ export function FeaturedShows(props: Props) {
               )}
             </div>
           </>
-        )}
-        {demo && !preview && (
-          <svg
-            className="show-lines"
-            aria-hidden
-            viewBox="0 0 65 58"
-            fill="none"
-            stroke="white"
-            strokeWidth="5.5"
-            strokeLinecap="round"
-          >
-            <path d="M53.7 26c-1-6.5-2.5-14.4-5.7-21.7M34 35.8C26 27.4 19 22 12.5 19.8M26 51.3c-6-1-15-1-22-.4" />
-          </svg>
         )}
       </div>
       <Lineup {...props} preview={preview} />
@@ -334,10 +322,10 @@ function Lineup(props: Props & { preview: boolean }) {
             if (props.mode === "live" && !sample) props.onPick(entry);
           }}
         >
-          <span className="show-thumb">
+          <span className="show-thumb" data-demo={sample || undefined}>
             {sample ? (
               <>
-                <img data-art={entry.id} src={covers[entry.id].photo} alt="" />
+                <img src={demoStill(entry)} alt="" />
                 {!props.preview && hovered === entry && (
                   <HoverPreview channel={entry} />
                 )}
@@ -366,11 +354,7 @@ function Lineup(props: Props & { preview: boolean }) {
             {entry.product && <strong>{won(entry.product.price)}</strong>}
           </span>
           <span className="show-mark">
-            {selected ? (
-              <OnAirBars moving={!demo || !props.paused} />
-            ) : (
-              <SolidPlay />
-            )}
+            {selected && !sample ? <OnAirBars /> : <SolidPlay />}
           </span>
         </Link>
       </li>
@@ -435,7 +419,7 @@ function HoverPreview({ channel }: { channel: DemoChannel }) {
   if (!playing) return null;
   return (
     <QuietVideo
-      className="object-cover"
+      className="object-contain"
       src={previewVideo(channel)}
       paused={false}
       setPaused={(paused) => setPlaying(!paused)}

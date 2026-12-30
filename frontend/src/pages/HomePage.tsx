@@ -72,7 +72,7 @@ function LabsBand() {
           궁금한 상품 설명부터 골라 보세요
         </span>
       </span>
-      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-action text-white">
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-gray-900 text-white">
         <NextIcon className="size-5" />
       </span>
     </Link>

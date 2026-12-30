@@ -113,17 +113,6 @@
   .viewer-panel .viewer-ai {
     padding-inline: 0.25rem;
   }
-  .viewer-panel .chat-avatar {
-    width: 1.875rem;
-    height: 1.875rem;
-    font-size: 0.8rem;
-  }
-  .viewer-panel .viewer-log li {
-    line-height: 1.75rem;
-  }
-  .viewer-panel .viewer-log li > p b {
-    display: block;
-  }
   .viewer-panel .viewer-goods li {
     padding-inline: 0.25rem;
   }
@@ -340,22 +329,11 @@
   min-width: 2.75rem;
   aspect-ratio: 1;
 }
-.chat-compose .salgu-button:enabled {
-  background: var(--coral);
-  color: white;
-}
-.chat-compose .salgu-button:enabled:hover {
-  background: var(--color-brand-600);
-}
 .viewer-info .salgu-button[aria-pressed="true"] {
   background: #fff3f5;
   color: var(--color-signal);
 }
-.viewer-panel .viewer-log li > p {
-  line-height: 1.52;
-}
 .viewer-panel .viewer-log li > p b {
-  font-size: 0.85rem;
   font-weight: 790;
 }
 @media (width<64rem) {
