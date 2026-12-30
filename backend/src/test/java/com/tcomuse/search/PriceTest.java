@@ -156,14 +156,16 @@ class PriceTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("T-215-4 가격 뒤에서 아니라는 말을 두 번 하면 그 가격을 찾는다")
+    @DisplayName("T-215-4 가격 뒤에서 아니라는 말을 두 번 하면 그 가격을 찾고, 세 번 하면 뺀다")
     @CsvSource(
             nullValues = "-",
             value = {
                 "10만원 이하 아니면 싫어 가방, -, 100000",
                 "10만원 이하가 아니면 안 돼요 가방, -, 100000",
                 "10만원 이하 말고는 싫어 가방, -, 100000",
-                "10만원 이상 아닌 거 말고 가방, 100000, -"
+                "10만원 이상 아닌 거 말고 가방, 100000, -",
+                "10만원 이상 안 되는 거 말고는 싫어 가방, -, 99999",
+                "10만원 이상 아닌 거 아니면 안 돼요 가방, -, 99999"
             })
     void readsDoubleNegation(String text, Integer min, Integer max) {
         Price.Found found = Price.takeFrom(text);

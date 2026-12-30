@@ -300,6 +300,29 @@ class SentenceParserTest {
         assertThat(read.unknown()).isEmpty();
     }
 
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-215-4 아니라는 말이 셋이면 빼 달라는 말로 알아듣는다")
+    @CsvSource({
+        "안 매운 거 아니면 싫어요 과자, 과자, '', 매운",
+        "맵지 않은 거 아니면 안 돼요 과자, 과자, '', 매운",
+        "방수 안 되는 거 말고는 싫어 가방, 가방, '', 방수",
+        "검은색 아닌 거 아니면 안 사요 가방, 가방, 검은색, ''"
+    })
+    void understandsTripleNegation(String sentence, String kind, String notColors, String notTags) {
+        understandsDislike(sentence, kind, notColors, notTags);
+    }
+
+    @Test
+    @DisplayName("T-215-4 알레르기 때문에 셋을 겹쳐 말해도 그 재료를 찾지 않는다")
+    void refusesIngredientSaidThreeTimes() {
+        Understood once = read("견과류 없는 과자");
+        Understood thrice = read("견과류 없는 거 아니면 안 돼요 과자");
+
+        assertThat(once.not()).isNotEqualTo(NOTHING);
+        assertThat(thrice.not()).isEqualTo(once.not());
+        assertThat(thrice.hints()).isEqualTo(once.hints());
+    }
+
     @Test
     @DisplayName("T-215-4 뒤의 아니라는 말이 다른 종류의 것이면 앞의 말을 되살리지 않는다")
     void keepsNegationOfOtherKind() {
