@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 // @ts-expect-error 엔진은 JS로 쓴 시제품이라 타입이 없다
 import { Show } from "./core.js";
-import { fill } from "./events.js";
+import { fill, settle } from "./events.js";
 import { Live } from "./live.js";
 import { untrue } from "./truth.js";
 
@@ -1105,7 +1105,7 @@ test("일이 생겼을 때 하는 말은 승인한 말을 쓰고, 채울 값이 
   for (const t of [100, 200]) {
     show.push({ t, type: "stock", product: PAN, left: 2 });
     assert.equal(
-      show.s.flash.at(-1).text,
+      show.pending(t)?.texts[0],
       "승인한 말이에요. 프라이팬이 2개요.",
     );
   }
@@ -1154,6 +1154,168 @@ test("물음이 기다리면 걸린 상품 이야기를 고쳐 쓰게 하지 않
     if (waiting)
       assert.doesNotMatch(JSON.stringify(show.s.job.lines), /77kg|가벼워요/);
   }
+});
+
+type News = {
+  event: string;
+  product?: string;
+  size?: string | null;
+  left?: number;
+  t?: number;
+  all?: boolean;
+};
+const news = (list: News[]) =>
+  list.map((e) => ({
+    t: 0,
+    key: `${e.product}|${e.size}|${e.event.slice(0, 4)}`,
+    ...e,
+  }));
+const DUCK = "덕",
+  SWAN = "구";
+for (const [name, list, how, told] of [
+  [
+    "지금 상품의 품절이 값, 재고, 주문보다 먼저고 같은 상품의 값이 뒤따른다",
+    [
+      { event: "ORDER_RUSH" },
+      { event: "LOW_STOCK", product: DUCK, size: "L", left: 1 },
+      { event: "SALE_ON", product: DUCK },
+      { event: "SOLD_OUT", product: DUCK, size: "M", left: 0 },
+    ],
+    "바로",
+    ["SOLD_OUT M", "SALE_ON"],
+  ],
+  [
+    "재고가 주문 몰림보다 먼저고, 함께 나면 한마디로 묶는다",
+    [
+      { event: "ORDER_RUSH" },
+      { event: "LOW_STOCK", product: DUCK, size: "L", left: 2 },
+    ],
+    "문장",
+    ["LOW_STOCK L", "ORDER_RUSH"],
+  ],
+  [
+    "주문 몰림이 다른 상품의 품절보다 먼저다",
+    [
+      { event: "SOLD_OUT", product: SWAN, size: "S", left: 0 },
+      { event: "ORDER_RUSH" },
+    ],
+    "문장",
+    ["ORDER_RUSH"],
+  ],
+  [
+    "다른 상품의 일은 품절도 말을 끊지 않는다",
+    [
+      { event: "LOW_STOCK", product: SWAN, size: "L", left: 1 },
+      { event: "SOLD_OUT", product: SWAN, size: "S", left: 0 },
+      { event: "ORDER", product: DUCK },
+    ],
+    "이야기",
+    ["SOLD_OUT S", "LOW_STOCK L"],
+  ],
+  [
+    "상품이 통째로 다 나가면 그 상품의 할인과 사이즈 소식을 버린다",
+    [
+      { event: "SALE_ON", product: DUCK },
+      { event: "LOW_STOCK", product: DUCK, size: "L", left: 1 },
+      { event: "SOLD_OUT", product: DUCK, left: 0, all: true },
+    ],
+    "바로",
+    ["SOLD_OUT"],
+  ],
+  [
+    "사이즈 여럿이 다 나가면 한 번에 말한다",
+    [
+      { event: "SOLD_OUT", product: DUCK, size: "M", left: 0, t: 1 },
+      { event: "SOLD_OUT", product: DUCK, size: "L", left: 0, t: 2 },
+    ],
+    "바로",
+    ["SOLD_OUT L", "SOLD_OUT M"],
+  ],
+  [
+    "재고끼리 겹치면 적게 남은 것이 먼저다",
+    [
+      { event: "LOW_STOCK", product: DUCK, size: "M", left: 3, t: 5 },
+      { event: "LOW_STOCK", product: DUCK, size: "L", left: 1 },
+    ],
+    "문장",
+    ["LOW_STOCK L", "LOW_STOCK M"],
+  ],
+] as [string, News[], string, string[]][])
+  test(`일이 겹치면: ${name}`, () => {
+    // 온 차례가 달라도 답은 같아야 한다.
+    for (const order of [list, [...list].reverse()]) {
+      const got = settle(news(order), new Set([DUCK]));
+      assert.equal(got?.how, how);
+      assert.deepEqual(
+        got?.told.map((e: News) => [e.event, e.size].filter(Boolean).join(" ")),
+        told,
+      );
+    }
+  });
+
+test("급한 일은 말하다가 끊고 알린 뒤, 끊긴 문장을 다시 한다", async (t) => {
+  t.after(() => live.pause());
+  const spoken: string[] = [];
+  let end = () => {},
+    stopped = 0;
+  const live = new Live(
+    input("padding"),
+    { minutes: 10 },
+    async () =>
+      JSON.stringify({
+        say: [
+          "어서 와요! 오늘은 패딩을 같이 볼 거예요.",
+          "저는 AI 진행자 솔이예요. 천천히 볼게요.",
+          "덕다운 롱패딩부터 볼게요.",
+        ],
+      }),
+    {
+      line() {},
+      idle() {},
+      change() {},
+      end() {},
+      error() {},
+    },
+  );
+  const wait = () => new Promise((ok) => setTimeout(ok, 5));
+  live.play({
+    ready() {},
+    made: () => true,
+    play: (text: string, start: (sec: number) => void, done: () => void) => {
+      spoken.push(text);
+      end = done;
+      start(4);
+    },
+    stop: () => stopped++,
+  });
+  await wait();
+  live.tick();
+  assert.equal(spoken.length, 1);
+  const product = live.show.s.shown?.name ?? live.show.s.product,
+    size = Object.keys(live.show.s.stock)
+      .find((k) => k.startsWith(`${product}|`))
+      ?.split("|")[1],
+    other = Object.keys(live.show.s.stock)
+      .find((k) => !k.startsWith(`${product}|`))
+      ?.split("|");
+  // 다른 상품의 품절은 끊지 않는다.
+  live.push({ type: "stock", product: other?.[0], size: other?.[1], left: 0 });
+  live.tick();
+  assert.equal(spoken.length, 1);
+  live.push({ type: "stock", product, size, left: 0 });
+  live.tick();
+  assert.equal(stopped, 1);
+  assert.match(spoken[1], /^(엇|앗|어), .*요!$/);
+  end();
+  assert.match(spoken[2], new RegExp(`${size}`));
+  assert.doesNotMatch(spoken[2], /^(엇|앗|어|아|잠깐만요),/);
+  assert.match(live.show.s.lines[0].text, /…$/);
+  for (let i = 0; i < 3 && !spoken.slice(1).includes(spoken[0]); i++) end();
+  assert.ok(spoken.slice(1).includes(spoken[0]), spoken.join(" / "));
+  // 방금 끊었으니 또 끊지는 않는다.
+  live.push({ type: "sale", product, price: 1000 });
+  live.tick();
+  assert.equal(stopped, 1);
 });
 
 test("첫 이야기의 소리가 다 만들어질 때까지 방송을 켜지 않고, 그동안 다음 이야기를 부탁한다", async (t) => {

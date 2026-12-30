@@ -1,10 +1,8 @@
 // 방송 중에 일이 생겼을 때 하는 말. 글은 미리 써 두고 숫자만 채운다. AI를 부르지 않아 바로 말할 수 있다.
 // 말은 모두 임시다. 승인한 대본(stories)에 같은 event가 있으면 그 말을 쓴다.
 
-/** 먼저 말할 것이 앞에 온다. now는 하던 말을 멈추고 알리는 일, 나머지는 한 이야기가 끝난 뒤에 알린다. */
 export const EVENTS = {
   SOLD_OUT: {
-    now: true,
     say: [
       "어, {상품}이 방금 다 나갔어요!",
       "잠깐만요, {상품}은 지금 마지막 하나까지 나갔어요.",
@@ -14,7 +12,6 @@ export const EVENTS = {
     ],
   },
   SALE_ON: {
-    now: true,
     say: [
       "잠깐만요, {상품} 할인이 막 시작됐어요! {전 값}에서 {값}이에요.",
       "어, 지금 {상품} 값이 내려갔어요. {전 값}이던 게 {값}이요!",
@@ -22,7 +19,6 @@ export const EVENTS = {
     ],
   },
   SALE_OFF: {
-    now: true,
     say: [
       "{상품} 할인은 방금 끝났어요. 이제 {값}이에요.",
       "알려 드릴게요, {상품} 값이 다시 {값}으로 돌아왔어요.",
@@ -30,7 +26,6 @@ export const EVENTS = {
     ],
   },
   LOW_STOCK: {
-    now: true,
     say: [
       "잠깐만요, {상품}이 이제 {남은 수량}개 남았어요.",
       "어, {상품} 남은 게 {남은 수량}개예요. 보고 계셨으면 지금이에요.",
@@ -74,6 +69,86 @@ export const EVENTS = {
     ],
   },
 };
+/** 급한 일로 하던 말을 끊을 때 먼저 하는 말. */
+export const OOPS = ["엇, 잠시만요!", "앗, 잠깐만요!", "어, 잠시만요!"];
+/** 주문이 몰려 재고가 줄었을 때 두 소식을 묶은 말. */
+export const RUSH_LOW = [
+  "주문이 몰려서 {상품}은 이제 {남은 수량}개 남았어요.",
+  "주문이 계속 들어와서 {상품}이 {남은 수량}개밖에 안 남았어요.",
+];
+
+/**
+ * 일이 겹쳤을 때의 차례와 말하는 때. 앞은 지금 말하는 상품일 때, 뒤는 다른 상품일 때다.
+ * 바로: 말하다가 끊는다. 문장: 하던 문장이 끝나면. 이야기: 한 이야기가 끝나면.
+ * 3은 정말 위험한 글이다. 채팅이라 여기 없고, core의 돌봄이 하던 문장 뒤에 받는다.
+ */
+const RANKS = {
+  SOLD_OUT: [
+    [1, "바로"],
+    [6, "이야기"],
+  ],
+  SALE_ON: [
+    [2, "바로"],
+    [6.1, "이야기"],
+  ],
+  SALE_OFF: [
+    [2, "바로"],
+    [6.1, "이야기"],
+  ],
+  LOW_STOCK: [
+    [4, "문장"],
+    [6.2, "이야기"],
+  ],
+  ORDER_RUSH: [[5, "문장"]],
+  MANY_SOLD: [[7, "이야기"]],
+  VIEWERS_UP: [[7.1, "이야기"]],
+  ORDER: [[8, "이야기"]],
+};
+export const rank = (e, talking) =>
+  RANKS[e.event][!e.product || talking.has(e.product) ? 0 : 1] ??
+  RANKS[e.event][0];
+
+/**
+ * 겹친 일에서 지금 말할 것을 하나 고르고, 함께 말할 것을 묶고, 말할 까닭이 없어진 것을 버린다.
+ * @param list [{event, key, t, product, size, left, all: 상품이 통째로 다 나갔는지}]  @param talking 지금 말하는 상품 이름들
+ */
+export function settle(list, talking) {
+  const stock = (e) => ["SOLD_OUT", "LOW_STOCK"].includes(e.event),
+    gone = (p) => list.some((x) => x.all && x.product === p),
+    alive = list.filter((e) => {
+      if (e.all) return true;
+      if (e.event === "ORDER")
+        return !list.some(
+          (x) =>
+            x.event === "ORDER_RUSH" || (stock(x) && x.product === e.product),
+        );
+      return !e.product || !gone(e.product);
+    }),
+    order = (e) => rank(e, talking)[0];
+  // 차례가 같으면 적게 남은 것, 나중에 온 것이 먼저다. 그것도 같으면 이름 차례라 늘 같은 답이 나온다.
+  alive.sort(
+    (a, b) =>
+      order(a) - order(b) ||
+      (a.left ?? 0) - (b.left ?? 0) ||
+      b.t - a.t ||
+      a.key.localeCompare(b.key),
+  );
+  const lead = alive[0];
+  if (!lead) return null;
+  const mates = alive.filter(
+      (e) => e !== lead && lead.product && e.product === lead.product,
+    ),
+    of = (name) => mates.filter((e) => e.event === name),
+    rush = alive.find((e) => e.event === "ORDER_RUSH"),
+    sale = mates.find((e) => e.event.startsWith("SALE")),
+    told = [lead];
+  if (lead.event === "SOLD_OUT") told.push(...of("SOLD_OUT"));
+  // 덧붙이는 소식은 하나다. 값이 먼저, 그다음이 남은 수다.
+  if (sale) told.push(sale);
+  else told.push(...of("LOW_STOCK").slice(0, 2));
+  if (lead.event === "LOW_STOCK" && rush) told.push(rush);
+  return { lead, told, alive, how: rank(lead, talking)[1] };
+}
 /** 일을 알린 뒤 하던 이야기로 돌아오는 말. */
 export const RETURN = {
   상품: [

@@ -108,6 +108,7 @@ export class Live {
     }
     if (this.line?.until !== undefined && this.t >= this.line.until)
       this.done();
+    this.breakIn();
     if (this.leaving && !this.line) {
       this.pause();
       return this.on.change();
@@ -201,6 +202,18 @@ export class Live {
     }
     this.on.change();
   }
+  /** 급한 일이 생겼으면 하던 문장을 끊는다. 바로 이어서 next()가 그 일을 알린다. */
+  breakIn() {
+    const l = this.line;
+    if (!l?.shown || this.leaving) return;
+    if (!this.show.breaking(l, this.t, l.end - this.t)) return;
+    this.voice?.stop();
+    this.show.breakOff(l, this.t, (this.t - l.start) / (l.end - l.start));
+    l.end = +this.t.toFixed(2);
+    this.line = null;
+    this.still = 0;
+    this.on.change();
+  }
   /** 소리가 정말 나기 시작한 때에 자막을 바꾼다. sec은 소리의 길이. */
   shown(line, sec) {
     if (line.shown) return;
@@ -212,12 +225,13 @@ export class Live {
   }
   /** 곧 할 말의 소리를 미리 만들어 두게 한다. */
   ready() {
-    this.voice?.ready(
-      this.show
+    this.voice?.ready([
+      ...this.show
         .soon(this.t)
         .slice(0, 6)
         .map((q) => q.text),
-    );
+      ...(this.aired ? [this.show.oops()] : []),
+    ]);
   }
   done() {
     const l = this.line;
