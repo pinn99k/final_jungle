@@ -8,6 +8,7 @@ import com.tcomuse.product.ProductDetailResponse.LiveBroadcast;
 import java.io.UncheckedIOException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,9 @@ import org.springframework.stereotype.Repository;
 /** 누구나 둘러보는 상품을 읽는다. 기업이 자기 상품을 다루는 것은 {@link ProductStore}다. */
 @Repository
 class ProductCatalogQuery {
+
+    /** 목록에 놓인 상품. */
+    record Placed(ProductCardResponse product, ProductPlace place) {}
 
     private record ProductRow(
             long id,
@@ -44,56 +48,190 @@ class ProductCatalogQuery {
     }
 
     /**
-     * {@code before}보다 먼저 올린 상품을 최근 것부터 {@code limit}개. 몇 번째부터인지가 아니라 번호로 이어 읽는다. 상품이 50만 개여도 뒤쪽이
-     * 느려지지 않고(R-111), 읽는 사이에 새 상품이 올라와도 같은 상품이 두 번 나오지 않는다.
+     * {@code after} 다음 상품을 {@code sort} 순서로 {@code limit}개. 몇 번째부터인지가 아니라 마지막에 준 상품의 자리로 이어 읽는다.
+     * 상품이 50만 개여도 뒤쪽이 느려지지 않고(R-111), 읽는 사이에 새 상품이 올라와도 같은 상품이 두 번 나오지 않는다.
      *
-     * <p>상품을 먼저 {@code limit}개로 자른 뒤 나머지를 붙인다. 한꺼번에 붙이면 상품을 많이 넣은 직후(통계가 아직 없을 때) 옵션 50만 줄을 통째로
-     * 읽는다.
+     * <p>인기순은 보는 사이에 누가 사면 자리가 바뀐다. 그 상품은 다음 묶음에 또 있거나 빠질 수 있다.
      */
-    List<ProductCardResponse> findBefore(long before, int limit) {
-        return cards(
-                """
-                SELECT id, name, image_url, price, company_id
-                FROM products
-                WHERE id < :before
-                ORDER BY id DESC
-                LIMIT :limit
-                """,
-                Map.of("before", before, "limit", limit));
-    }
-
-    /**
-     * {@link #findBefore}와 같은데 카테고리나 종류를 고른 것. 둘 다 고르면 둘 다 맞아야 한다.
-     *
-     * <p>종류마다 최근 것 {@code limit}개만 색인({@code ix_products_kind})으로 읽어 합친다. 한꺼번에 거르면 상품이 많은 카테고리는 모두
-     * 읽어 줄을 세우고, 적은 카테고리는 최근 것부터 50만 개를 훑는다.
-     */
-    List<ProductCardResponse> findBefore(long before, int limit, String category, Long kindId) {
+    List<Placed> find(ProductFilter filter, ProductSort sort, ProductPlace after, int limit) {
         // PostgreSQL의 글자에는 NUL을 담지 못해 묻기만 해도 오류가 난다. 그런 이름의 카테고리는 없다.
-        if (category != null && category.indexOf('\0') >= 0) {
+        if (filter.category() != null && filter.category().indexOf('\0') >= 0) {
             return List.of();
         }
         Map<String, Object> params = new HashMap<>();
-        params.put("before", before);
+        params.put("key", after.key());
+        params.put("id", after.id());
         params.put("limit", limit);
-        params.put("category", category);
-        params.put("kind", kindId);
-        return cards(
-                """
-                SELECT each.*
-                FROM product_kinds k CROSS JOIN LATERAL (
-                    SELECT id, name, image_url, price, company_id
-                    FROM products
-                    WHERE kind_id = k.id AND id < :before
-                    ORDER BY id DESC
-                    LIMIT :limit) each
-                WHERE (:category::text IS NULL OR %s = :category)
-                  AND (:kind::bigint IS NULL OR k.id = :kind)
-                ORDER BY each.id DESC
-                LIMIT :limit
-                """
-                        .formatted(ProductCategory.OF_KIND),
-                params);
+        String page =
+                switch (sort) {
+                    case NEWEST -> newest(filter, "id < :id", params);
+                    case TRENDING ->
+                            mostBought(
+                                    "WHERE r.ordered_at > now() - INTERVAL '7 days'",
+                                    after,
+                                    filter,
+                                    params);
+                    case POPULAR -> mostBought("", after, filter, params);
+                    // 앞의 조건이 있어야 가격 색인(ix_products_price)을 앞에서부터 건너뛴다.
+                    case PRICE_LOW ->
+                            byPrice(
+                                    "p.price >= :key AND (p.price > :key OR p.id < :id)",
+                                    "p.price, p.id DESC",
+                                    filter,
+                                    params);
+                    case PRICE_HIGH ->
+                            byPrice(
+                                    "(p.price, p.id) < (:key, :id)",
+                                    "p.price DESC, p.id DESC",
+                                    filter,
+                                    params);
+                };
+        return jdbc.sql(
+                        """
+                        SELECT p.id, p.name, p.image_url, p.price, c.nickname AS company_nickname,
+                               NOT EXISTS (SELECT 1 FROM product_options o
+                                           WHERE o.product_id = p.id AND o.stock > 0) AS sold_out,
+                               (SELECT b.id FROM broadcasts b
+                                JOIN broadcast_products bp ON bp.broadcast_id = b.id
+                                WHERE b.status = 'LIVE' AND bp.product_id = p.id
+                                ORDER BY b.started_at DESC, b.id DESC
+                                LIMIT 1) AS broadcast_id,
+                               p.key
+                        FROM (%s) p
+                        JOIN members c ON c.id = p.company_id
+                        ORDER BY p.key %s, p.id DESC
+                        """
+                                .formatted(page, sort == ProductSort.PRICE_LOW ? "ASC" : "DESC"))
+                .params(params)
+                .query((row, number) ->
+                        new Placed(
+                                new ProductCardResponse(
+                                        row.getLong("id"),
+                                        row.getString("name"),
+                                        row.getString("image_url"),
+                                        row.getInt("price"),
+                                        row.getString("company_nickname"),
+                                        row.getBoolean("sold_out"),
+                                        row.getObject("broadcast_id", Long.class)),
+                                new ProductPlace(row.getInt("key"), row.getLong("id"))))
+                .list();
+    }
+
+    /**
+     * 최근에 올린 것부터. 상품을 먼저 {@code limit}개로 자른 뒤 나머지를 붙인다. 한꺼번에 붙이면 상품을 많이 넣은 직후(통계가 아직 없을 때) 옵션 50만
+     * 줄을 통째로 읽는다.
+     *
+     * <p>카테고리나 종류를 고르면 종류마다 최근 것 {@code limit}개만 색인({@code ix_products_kind})으로 읽어 합친다. 한꺼번에 거르면
+     * 상품이 많은 카테고리는 모두 읽어 줄을 세우고, 적은 카테고리는 최근 것부터 50만 개를 훑는다.
+     */
+    private static String newest(ProductFilter filter, String where, Map<String, Object> params) {
+        String prices = prices(filter, params);
+        if (!filter.hasKinds()) {
+            return """
+            SELECT id, name, image_url, price, company_id, 0 AS key
+            FROM products
+            WHERE %s%s
+            ORDER BY id DESC
+            LIMIT :limit
+            """
+                    .formatted(where, prices);
+        }
+        return """
+        SELECT each.*
+        FROM (%s) k CROSS JOIN LATERAL (
+            SELECT id, name, image_url, price, company_id, 0 AS key
+            FROM products
+            WHERE kind_id = k.id AND %s%s
+            ORDER BY id DESC
+            LIMIT :limit) each
+        ORDER BY each.id DESC
+        LIMIT :limit
+        """
+                .formatted(kinds(filter, params), where, prices);
+    }
+
+    /**
+     * 최신순과 달리 종류마다 읽지 않는다. 가격 색인을 따라가며 고른 종류만 남기는 것이 빠르다. 종류마다 읽으면 가장 큰 카테고리(9만 개)에서 1초가 넘고, 이렇게 하면
+     * 비싼 상품뿐인 카테고리를 낮은 가격순으로 보는 가장 나쁜 때에도 0.4초쯤이다(상품 50만 개).
+     */
+    private static String byPrice(
+            String where, String order, ProductFilter filter, Map<String, Object> params) {
+        return """
+        SELECT p.id, p.name, p.image_url, p.price, p.company_id, p.price AS key
+        FROM products p
+        WHERE %s%s%s
+        ORDER BY %s
+        LIMIT :limit
+        """
+                .formatted(where, prices(filter, params), ofKinds(filter, params), order);
+    }
+
+    /**
+     * 산 사람이 많은 것부터. 한 사람이 여러 번, 여러 개를 사도 한 번으로 센다. 산 사람이 없는 상품은 그 뒤에 최근 것부터 온다.
+     *
+     * <p>볼 때마다 주문에서 센다. 언제 표로 옮길지는 docs/adr.md #353에 있다.
+     */
+    private static String mostBought(
+            String since, ProductPlace after, ProductFilter filter, Map<String, Object> params) {
+        params.put("unsoldId", after.key() == 0 ? after.id() : Long.MAX_VALUE);
+        return """
+        WITH sold AS MATERIALIZED (
+            SELECT o.product_id, count(DISTINCT r.buyer_id)::int AS buyers
+            FROM orders r
+            JOIN order_items i ON i.order_id = r.id
+            JOIN product_options o ON o.id = i.option_id
+            %s
+            GROUP BY o.product_id)
+        SELECT * FROM (
+            (SELECT p.id, p.name, p.image_url, p.price, p.company_id, sold.buyers AS key
+             FROM sold JOIN products p ON p.id = sold.product_id
+             WHERE (sold.buyers, p.id) < (:key, :id)%s%s
+             ORDER BY sold.buyers DESC, p.id DESC
+             LIMIT :limit)
+            UNION ALL
+            (%s)) AS each
+        ORDER BY each.key DESC, each.id DESC
+        LIMIT :limit
+        """
+                .formatted(
+                        since,
+                        prices(filter, params),
+                        ofKinds(filter, params),
+                        newest(
+                                filter,
+                                "id < :unsoldId AND id NOT IN (SELECT product_id FROM sold)",
+                                params));
+    }
+
+    private static String prices(ProductFilter filter, Map<String, Object> params) {
+        String prices = "";
+        if (filter.minPrice() != null) {
+            prices += " AND price >= :minPrice";
+            params.put("minPrice", filter.minPrice());
+        }
+        if (filter.maxPrice() != null) {
+            prices += " AND price <= :maxPrice";
+            params.put("maxPrice", filter.maxPrice());
+        }
+        return prices;
+    }
+
+    private static String ofKinds(ProductFilter filter, Map<String, Object> params) {
+        return filter.hasKinds() ? " AND p.kind_id IN (" + kinds(filter, params) + ")" : "";
+    }
+
+    /** 고른 종류의 번호. 카테고리와 종류를 둘 다 고르면 둘 다 맞아야 한다. */
+    private static String kinds(ProductFilter filter, Map<String, Object> params) {
+        List<String> chosen = new ArrayList<>();
+        if (filter.category() != null) {
+            chosen.add(ProductCategory.OF_KIND + " = :category");
+            params.put("category", filter.category());
+        }
+        if (filter.kindId() != null) {
+            chosen.add("k.id = :kind");
+            params.put("kind", filter.kindId());
+        }
+        return "SELECT k.id FROM product_kinds k WHERE " + String.join(" AND ", chosen);
     }
 
     /** 상품이 하나라도 있는 종류. 비어 있는 종류를 고르게 하지 않는다. */
@@ -107,28 +245,6 @@ class ProductCatalogQuery {
                         """
                                 .formatted(ProductCategory.OF_KIND))
                 .query(ProductKindResponse.class)
-                .list();
-    }
-
-    /** {@code page}가 고른 상품에 파는 기업, 품절, 방송을 붙인다. */
-    private List<ProductCardResponse> cards(String page, Map<String, ?> params) {
-        return jdbc.sql(
-                        """
-                        SELECT p.id, p.name, p.image_url, p.price, c.nickname AS company_nickname,
-                               NOT EXISTS (SELECT 1 FROM product_options o
-                                           WHERE o.product_id = p.id AND o.stock > 0) AS sold_out,
-                               (SELECT b.id FROM broadcasts b
-                                JOIN broadcast_products bp ON bp.broadcast_id = b.id
-                                WHERE b.status = 'LIVE' AND bp.product_id = p.id
-                                ORDER BY b.started_at DESC, b.id DESC
-                                LIMIT 1) AS broadcast_id
-                        FROM (%s) p
-                        JOIN members c ON c.id = p.company_id
-                        ORDER BY p.id DESC
-                        """
-                                .formatted(page))
-                .params(params)
-                .query(ProductCardResponse.class)
                 .list();
     }
 

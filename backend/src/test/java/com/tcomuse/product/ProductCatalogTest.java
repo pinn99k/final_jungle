@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.tcomuse.auth.Role;
 import com.tcomuse.broadcast.Broadcast;
+import com.tcomuse.product.ProductCatalogQuery.Placed;
 import com.tcomuse.support.Browser;
 import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
@@ -91,7 +92,7 @@ class ProductCatalogTest {
         assertThat(page.path("nextBefore").isNull()).isTrue();
         assertThat(ProductPageResponse.of(cards(3), 3).nextBefore()).isNull();
         // 4, 3, 2번을 보냈으니 2번보다 먼저 올린 것부터 이어 읽는다.
-        assertThat(ProductPageResponse.of(cards(4), 3).nextBefore()).isEqualTo(2);
+        assertThat(ProductPageResponse.of(cards(4), 3).nextBefore()).isEqualTo("2");
         assertThat(visitor.get("/api/products?before=abc").status()).isEqualTo(400);
     }
 
@@ -287,10 +288,13 @@ class ProductCatalogTest {
     }
 
     /** 번호가 {@code count}부터 1까지인 상품. */
-    private static List<ProductCardResponse> cards(int count) {
-        List<ProductCardResponse> cards = new ArrayList<>();
+    private static List<Placed> cards(int count) {
+        List<Placed> cards = new ArrayList<>();
         for (int id = count; id > 0; id--) {
-            cards.add(new ProductCardResponse(id, "", "", 1, "", false, null));
+            cards.add(
+                    new Placed(
+                            new ProductCardResponse(id, "", "", 1, "", false, null),
+                            new ProductPlace(0, id)));
         }
         return cards;
     }
