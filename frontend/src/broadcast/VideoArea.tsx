@@ -125,7 +125,7 @@ export function VideoArea({
         // 아래의 채팅이 밀리지 않게 영상 위에 겹친다.
         <p
           role="status"
-          className="absolute inset-x-3 top-12 z-10 rounded-md bg-white/95 px-3 py-2 text-body-14 font-semibold break-keep text-gray-900 empty:hidden md:inset-x-4 md:top-14"
+          className="absolute inset-x-3 top-12 z-10 rounded-md bg-white/95 px-3 py-2 text-body-14 font-semibold break-keep text-gray-900 empty:hidden md:inset-x-4 md:top-16"
         >
           {sound}
         </p>
