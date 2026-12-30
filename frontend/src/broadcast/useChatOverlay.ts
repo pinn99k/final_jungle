@@ -1,9 +1,9 @@
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import {
   CHAT_OVERLAY_KEY,
   readPreferences,
   type Preferences,
-} from "./chatPreferences";
+} from "./chatPreferences.ts";
 
 const sizes = { small: "0.875rem", medium: "1rem", large: "1.175rem" };
 
@@ -18,15 +18,21 @@ export function useChatOverlay(desktop: string) {
     return () => query.removeEventListener("change", resize);
   }, [query]);
 
+  const edited = useRef(false);
   function change(next: Partial<Preferences>) {
-    const updated = { ...settings, ...next };
-    setSettings(updated);
+    edited.current = true;
+    setSettings((current) => ({ ...current, ...next }));
+  }
+
+  // 한 번에 여러 설정을 바꿔도 마지막으로 화면에 반영된 값만 저장한다.
+  useEffect(() => {
+    if (!edited.current) return;
     try {
-      localStorage.setItem(CHAT_OVERLAY_KEY, JSON.stringify(updated));
+      localStorage.setItem(CHAT_OVERLAY_KEY, JSON.stringify(settings));
     } catch {
       // 채팅 내용은 저장하지 않는다. 저장소가 없어도 현재 선택은 유지한다.
     }
-  }
+  }, [settings]);
 
   const active = wide && settings.enabled;
   const style = {

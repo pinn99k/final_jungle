@@ -51,7 +51,7 @@ export function FeaturedShows(props: Props) {
   const ended = !demo && props.ended;
   const cover = demo ? covers[props.channel.id] : null;
   const { product } = channel;
-  const [preview, setPreview] = useState(false);
+  const [preview, setPreview] = useState(demo && !props.paused);
   const previewSwitch = useRef<HTMLButtonElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const close = () => {
@@ -195,7 +195,10 @@ export function FeaturedShows(props: Props) {
                   aria-pressed={preview}
                   ref={previewSwitch}
                   aria-controls="show-photo"
-                  onClick={() => setPreview(!preview)}
+                  onClick={() => {
+                    if (!preview && props.paused) props.toggle();
+                    setPreview(!preview);
+                  }}
                 >
                   {preview ? (
                     <CloseIcon />
@@ -245,17 +248,17 @@ export function FeaturedShows(props: Props) {
           </svg>
         )}
       </div>
-      <Lineup {...props} />
+      <Lineup {...props} preview={preview} />
     </section>
   );
 }
 
-function Lineup(props: Props) {
+function Lineup(props: Props & { preview: boolean }) {
   const list = useRef<HTMLUListElement>(null);
   const [hovered, setHovered] = useState<DemoChannel>();
   const { channels, channel } = props;
   const demo = props.mode === "demo";
-  const extras = !demo && channels.length < FULL_LIST ? demoChannels : [];
+  const extras = !demo && channels.length < FULL_LIST;
   const index = channels.findIndex((entry) => entry.id === channel.id);
 
   useEffect(() => {
@@ -285,10 +288,102 @@ function Lineup(props: Props) {
     return () => observer.disconnect();
   }, [channel.id, index]);
 
+  function renderEntry(entry: DemoChannel | LiveBroadcast) {
+    const selected = channel.id === entry.id;
+    const sample = "headline" in entry;
+
+    const extra = !demo && sample;
+    const label = sample ? entry.product.seller : entry.hostNickname;
+    const title = sample ? covers[entry.id].short : entry.title;
+    return (
+      <li
+        key={entry.id}
+        onPointerEnter={(event) => {
+          if (
+            demo &&
+            !props.preview &&
+            !props.paused &&
+            sample &&
+            event.pointerType === "mouse" &&
+            matchMedia(
+              "(hover:hover) and (prefers-reduced-motion:no-preference)",
+            ).matches
+          )
+            setHovered(entry);
+        }}
+        onPointerLeave={() => setHovered(undefined)}
+      >
+        <Link
+          to={room(entry)}
+          aria-current={selected || undefined}
+          viewTransition={selected}
+          onClick={(event) => {
+            if (
+              selected ||
+              extra ||
+              event.button !== 0 ||
+              event.ctrlKey ||
+              event.metaKey ||
+              event.shiftKey ||
+              event.altKey
+            )
+              return;
+            // 아래에 놓인 목록은 곧바로 입장하되 뒤로 왔을 때의 선택은 기억한다.
+            if (matchMedia("(width >= 62rem)").matches) event.preventDefault();
+            if (props.mode === "demo" && sample) props.onPick(entry);
+            if (props.mode === "live" && !sample) props.onPick(entry);
+          }}
+        >
+          <span className="show-thumb">
+            {sample ? (
+              <>
+                <img data-art={entry.id} src={covers[entry.id].photo} alt="" />
+                {!props.preview && hovered === entry && (
+                  <HoverPreview channel={entry} />
+                )}
+              </>
+            ) : (
+              <BroadcastThumbnail
+                image={entry.product?.imageUrl}
+                className="size-full"
+              />
+            )}
+          </span>
+          <span className="show-detail">
+            <small>{extra ? "모의 방송" : label}</small>
+            <b title={title}>
+              {sample && !extra ? (
+                <>
+                  <span>{title}</span>
+                  <span className="show-compact">
+                    {covers[entry.id].compact}
+                  </span>
+                </>
+              ) : (
+                title
+              )}
+            </b>
+            {entry.product && <strong>{won(entry.product.price)}</strong>}
+          </span>
+          <span className="show-mark">
+            {selected ? (
+              <OnAirBars moving={!demo || !props.paused} />
+            ) : (
+              <SolidPlay />
+            )}
+          </span>
+        </Link>
+      </li>
+    );
+  }
+
   return (
-    <div className="show-guide">
+    <div
+      className="show-guide"
+      data-split={extras ? channels.length : undefined}
+    >
       <div className="show-heading">
-        <h2>{demo ? "추천 라이브" : "지금 방송 중"}</h2>
+        <h2>{demo ? "추천 모의 방송" : "지금 방송 중"}</h2>
         {channels.length > 1 && index >= 0 && (
           <div className="show-controls">
             <span aria-hidden>
@@ -311,94 +406,21 @@ function Lineup(props: Props) {
           </div>
         )}
       </div>
-      <ul aria-label={demo ? "모의 방송 목록" : "방송 목록"} ref={list}>
-        {[...channels, ...extras].map((entry) => {
-          const selected = channel.id === entry.id;
-          const sample = "headline" in entry;
-
-          const label = sample ? entry.product.seller : entry.hostNickname;
-          const title = sample ? covers[entry.id].short : entry.title;
-          return (
-            <li
-              key={entry.id}
-              onPointerEnter={(event) => {
-                if (
-                  demo &&
-                  !props.paused &&
-                  sample &&
-                  event.pointerType === "mouse" &&
-                  matchMedia(
-                    "(hover:hover) and (prefers-reduced-motion:no-preference)",
-                  ).matches
-                )
-                  setHovered(entry);
-              }}
-              onPointerLeave={() => setHovered(undefined)}
-            >
-              <Link
-                to={room(entry)}
-                aria-current={selected || undefined}
-                viewTransition={selected}
-                onClick={(event) => {
-                  if (
-                    selected ||
-                    event.ctrlKey ||
-                    event.metaKey ||
-                    event.shiftKey ||
-                    event.altKey ||
-                    (!demo && sample)
-                  )
-                    return;
-                  event.preventDefault();
-                  if (props.mode === "demo" && sample) props.onPick(entry);
-                  if (props.mode === "live" && !sample) props.onPick(entry);
-                }}
-              >
-                <span className="show-thumb">
-                  {sample ? (
-                    <>
-                      <img
-                        data-art={entry.id}
-                        src={covers[entry.id].photo}
-                        alt=""
-                      />
-                      {hovered === entry && <HoverPreview channel={entry} />}
-                    </>
-                  ) : (
-                    <BroadcastThumbnail
-                      image={entry.product?.imageUrl}
-                      className="size-full"
-                    />
-                  )}
-                </span>
-                <span className="show-detail">
-                  <small>{!demo && sample ? "모의 방송" : label}</small>
-                  <b title={title}>
-                    {sample ? (
-                      <>
-                        <span>{title}</span>
-                        <span className="show-compact">
-                          {covers[entry.id].compact}
-                        </span>
-                      </>
-                    ) : (
-                      title
-                    )}
-                  </b>
-                  {entry.product && <strong>{won(entry.product.price)}</strong>}
-                </span>
-                <span className="show-mark">
-                  {selected ? (
-                    <OnAirBars moving={!demo || !props.paused} />
-                  ) : (
-                    <SolidPlay />
-                  )}
-                </span>
-              </Link>
-            </li>
-          );
-        })}
+      <ul
+        className={extras ? "show-live-list" : undefined}
+        aria-label={demo ? "모의 방송 목록" : "방송 목록"}
+        ref={list}
+      >
+        {channels.map(renderEntry)}
       </ul>
+      {extras && (
+        <>
+          <h3 className="show-extra-title">모의 방송</h3>
+          <ul className="show-extras" aria-label="모의 방송 목록">
+            {demoChannels.map(renderEntry)}
+          </ul>
+        </>
+      )}
     </div>
   );
 }

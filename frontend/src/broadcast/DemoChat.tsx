@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { HeartFilledIcon, HeartIcon, SendIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
+import { useChatScroll } from "./useChatScroll";
 import type { DemoChannel } from "./demoChannels";
 
 const viewers = [
@@ -89,9 +90,6 @@ export function DemoChat({
   playing: boolean;
   overlaySize?: string;
 }) {
-  const list = useRef<HTMLUListElement>(null);
-  const follow = useRef(true);
-  const viewport = useRef({ width: 0, height: 0 });
   const [liked, setLiked] = useState(false);
   const [draft, setDraft] = useState("");
   const period = interval[channel.id];
@@ -114,21 +112,11 @@ export function DemoChat({
     return () => clearInterval(timer);
   }, [channel, playing, period]);
 
-  useLayoutEffect(() => {
-    const el = list.current;
-    if (el && follow.current) el.scrollTop = el.scrollHeight;
-  }, [messages, overlaySize]);
-
-  useEffect(() => {
-    const el = list.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => {
-      viewport.current = { width: el.clientWidth, height: el.clientHeight };
-      if (follow.current) el.scrollTop = el.scrollHeight;
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const { list, onScroll, followLatest } = useChatScroll<HTMLUListElement>({
+    messages,
+    size: overlaySize,
+    threshold: 40,
+  });
 
   return (
     <>
@@ -147,22 +135,14 @@ export function DemoChat({
         aria-label="모의 채팅 내역"
         tabIndex={0}
         className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 py-1.5 focus-visible:outline-brand-600 wide:space-y-4 wide:px-5"
-        onScroll={({ currentTarget: el }) => {
-          // 창 크기가 바뀌며 발생한 스크롤은 지난 대화를 보려는 동작이 아니다.
-          if (
-            el.clientWidth !== viewport.current.width ||
-            el.clientHeight !== viewport.current.height
-          )
-            return;
-          follow.current =
-            el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-        }}
+        onScroll={onScroll}
       >
         {messages.map(({ text, time, viewer }) => {
           const [name, color] = viewers[viewer] ?? ["나", "bg-leaf"];
           return (
             <li
               key={time}
+              data-chat-id={time}
               data-own={viewer === -1 || undefined}
               className="flex gap-2 text-body-14 wide:gap-3"
             >
@@ -191,7 +171,7 @@ export function DemoChat({
           const text = draft.trim();
           if (!text) return;
           const time = Date.now();
-          follow.current = true;
+          followLatest();
           setMessages((items) => [
             ...items.slice(-49),
             // 브라우저가 시각을 반올림해도 연달아 보낸 두 글의 키가 겹치지 않게 한다.

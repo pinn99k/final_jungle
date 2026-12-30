@@ -1,12 +1,4 @@
-import {
-  type FC,
-  type FormEvent,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type FC, type FormEvent, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import type { Broadcast, BroadcastNotice } from "../api/broadcasts";
@@ -19,6 +11,7 @@ import { NextIcon, SendIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
 import mascot from "./presenter.webp";
 import { AiManager } from "./AiManager";
+import { useChatScroll } from "./useChatScroll";
 import { type Draft, type Warning, useChat } from "./useChat";
 
 type Props = {
@@ -69,48 +62,21 @@ export const ChatArea: FC<Props> = ({
     broadcast.id,
     live,
   );
-  const list = useRef<HTMLDivElement>(null);
-  // 지난 글을 올려 보는 중이면 새 글이 와도 끌어내리지 않는다.
-  const following = useRef(true);
-  const height = useRef(0);
   const [lastRead, setLastRead] = useState<number>();
   const latest = chats.at(-1)?.id;
-
-  useLayoutEffect(() => {
-    const box = list.current;
-    if (box && following.current) box.scrollTop = box.scrollHeight;
-  }, [chats, overlay, overlaySize]);
-
-  // 공지가 붙거나 휴대폰을 눕히거나 자판이 올라와 목록이 줄어도 보던 마지막 글이 가려지지 않게 한다.
-  useEffect(() => {
-    const box = list.current;
-    if (!box) return;
-    const observer = new ResizeObserver(() => {
-      height.current = box.clientHeight;
-      if (following.current) box.scrollTop = box.scrollHeight;
-    });
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, [overlay]);
-
-  const onScroll = () => {
-    const box = list.current;
-    // 새 글과 공지가 한꺼번에 오면 목록이 준 것을 위의 observer보다 먼저 안다. 사람이 올려 본 것이 아니다.
-    if (!box || box.clientHeight !== height.current) return;
-    const nearBottom =
-      box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_BOTTOM_PX;
-    if (following.current === nearBottom) return;
-    following.current = nearBottom;
-    if (!overCamera) setLastRead(nearBottom ? undefined : latest);
-  };
+  const { list, onScroll, followLatest } = useChatScroll<HTMLDivElement>({
+    messages: chats,
+    overlay,
+    size: overlaySize,
+    threshold: NEAR_BOTTOM_PX,
+    onFollowChange: (following) => {
+      if (!overCamera) setLastRead(following ? undefined : latest);
+    },
+  });
 
   const showLatest = () => {
-    const box = list.current;
-    if (!box) return;
-    following.current = true;
-    setLastRead(undefined);
-    box.scrollTop = box.scrollHeight;
-    box.focus({ preventScroll: true });
+    followLatest();
+    list.current?.focus({ preventScroll: true });
   };
 
   // 채팅 수신과 입력 중인 글은 그대로 두고, 표시할 자리만 바꾼다.
@@ -182,7 +148,11 @@ export const ChatArea: FC<Props> = ({
         >
           {chats.map(({ id, nickname, body, offsetMs }) =>
             overCamera ? (
-              <li key={id} className="stage-chat-message break-words">
+              <li
+                key={id}
+                data-chat-id={id}
+                className="stage-chat-message break-words"
+              >
                 <span className="mr-2 text-caption-12 text-gray-500 tabular-nums narrow:hidden">
                   {elapsed(offsetMs)}
                 </span>
@@ -192,7 +162,11 @@ export const ChatArea: FC<Props> = ({
                 {body}
               </li>
             ) : (
-              <li key={id} className="flex items-start gap-2.5">
+              <li
+                key={id}
+                data-chat-id={id}
+                className="flex items-start gap-2.5"
+              >
                 <span
                   aria-hidden="true"
                   className={`chat-avatar grid size-6 shrink-0 place-items-center rounded-full text-caption-12 font-extrabold text-white ${INITIALS[Array.from(nickname).reduce((key, c) => (key * 31 + c.charCodeAt(0)) % INITIALS.length, 0)]}`}
@@ -230,8 +204,7 @@ export const ChatArea: FC<Props> = ({
         banned={banned}
         onWrite={write}
         onSubmit={() => {
-          following.current = true;
-          setLastRead(undefined);
+          followLatest();
           submit();
         }}
       />

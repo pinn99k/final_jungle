@@ -1,19 +1,18 @@
 import { useState } from "react";
-import { type DemoChannel, demoChannels, previewVideo } from "./demoChannels";
+import {
+  type DemoChannel,
+  demoChannels as channels,
+  previewVideo,
+} from "./demoChannels";
 import { FeaturedShows } from "./home/FeaturedShows";
 import { QuietVideo } from "./QuietVideo";
 import { usePreviewPaused } from "./usePreviewPaused";
 
 /** 들어갔다 뒤로 오거나 방송이 켜졌다 꺼져도 고른 것이 그대로 크게 있게 한다. */
 let lastBig: DemoChannel | undefined;
-const order: DemoChannel["id"][] = ["soap", "desk", "set", "toothpaste"];
-const featured = demoChannels.toSorted(
-  (a, b) => order.indexOf(a.id) - order.indexOf(b.id),
-);
 
 /** 켜진 방송이 없을 때의 큰 자리. 실제 방송과 같은 틀에서 모의 방송을 고른다. */
 export function DemoStage() {
-  const channels = featured;
   const [big, setBig] = useState(lastBig ?? channels[0]);
   const [paused, setPaused] = usePreviewPaused();
   const [broken, setBroken] = useState(false);
