@@ -1,0 +1,341 @@
+/* 방송 준비와 진행 화면에서 송출 버튼과 상품 전환 버튼이 같은 자리를 지킨다. */
+.studio-stage {
+  margin: auto;
+  max-width: 108rem;
+}
+.stage-heading h1 {
+  letter-spacing: -0.035em;
+}
+.stage-heading h1 + p {
+  margin-top: 0.18rem;
+}
+.stage-gestures .pending-action {
+  background: transparent;
+  padding-inline: 0.45rem;
+  font-size: 0.85rem;
+}
+.stage-camera {
+  background: var(--color-gray-100);
+}
+.stage-camera:has(video[data-state="playing"]) {
+  background: #171619;
+}
+.stage-camera .preview-state,
+.stage-camera .monitor-preview {
+  color: var(--color-gray-900);
+  letter-spacing: -0.025em;
+}
+.stage-camera .preview-state svg,
+.monitor-preview > svg {
+  color: var(--color-gray-500);
+}
+.stage-alerts {
+  font-weight: 540;
+}
+.stage-controls .stage-current [role="status"] {
+  line-height: 1.32;
+  letter-spacing: -0.035em;
+}
+.stage-current .work-thumbnail {
+  border-radius: 0.8rem;
+}
+.stage-current [role="status"] {
+  margin-top: 0.2rem;
+}
+.stage-current span.tabular-nums {
+  font-size: 0.925rem;
+  color: var(--color-gray-900);
+}
+.control-panel {
+  scrollbar-width: thin;
+}
+.studio-metrics > dl {
+  border: 0;
+  border-radius: 0.975rem;
+  gap: 0;
+  background: var(--color-gray-100);
+}
+.studio-metrics > dl > div {
+  background: transparent;
+  padding: 0.6rem 0.875rem;
+}
+.studio-metrics > dl dt {
+  font-weight: 615;
+}
+.studio-metrics > dl dd {
+  letter-spacing: -0.035em;
+}
+.studio-metrics > dl > div:last-child dd:not(.text-gray-500) {
+  color: var(--color-brand-600);
+}
+.studio-metrics > p {
+  margin-block: 0.35rem;
+}
+.studio-metrics > p:empty {
+  min-height: 0.4rem;
+}
+.stage-notice {
+  padding-block: 0.35rem 1rem;
+  row-gap: 0.5rem;
+}
+.stage-products {
+  padding-block: 1rem;
+}
+.stage-products ol li {
+  padding-block: 0.75rem;
+}
+.stage-products ol li b {
+  letter-spacing: -0.02em;
+}
+.stage-products ol li b + span {
+  margin-top: 0.16rem;
+}
+.stage-products li[aria-current] .work-thumbnail {
+  background: white;
+}
+.stage-products button {
+  font-size: 0.875rem;
+}
+.stage-products h2 {
+  margin-bottom: 0.75rem;
+  font-size: 1.125rem;
+  letter-spacing: -0.035em;
+}
+.stage-products h2 span {
+  font-size: 1rem;
+}
+.monitor-photo {
+  max-width: 52%;
+  height: 58%;
+  aspect-ratio: 1;
+  background: white;
+  overflow: hidden;
+  border-radius: 1.125rem;
+}
+.monitor-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+.studio-stage[data-monitoring] .stage-camera:has(.monitor-photo) {
+  background: var(--color-brand-50);
+}
+/* 한 손으로 조작할 때에도 제목과 기기 안내 아래에 채팅 입력과 다음 상품이 차례로 놓인다. */
+@media not ((width >= 64rem) or ((width >= 40rem) and (height < 30rem))) {
+  .stage-current .work-thumbnail {
+    width: 2.9rem;
+    height: 2.9rem;
+  }
+  .stage-controls .capture-help p {
+    line-height: 1.55;
+  }
+  .stage-controls:has(> .stage-current) {
+    height: 5.75rem;
+  }
+  .stage-controls:has(> .stage-current) .work-thumbnail {
+    width: 3.8rem;
+    height: 3.8rem;
+  }
+  .stage-controls:has(> .stage-current) [role="status"] {
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    font-size: 1.08rem;
+  }
+  .stage-camera:has(.monitor-preview) {
+    background: var(--color-brand-50);
+  }
+  .stage-controls:has(> .capture-help) {
+    height: auto;
+    min-height: 6.75rem;
+    padding-block: 1rem;
+  }
+  .stage-controls .stage-current span.tabular-nums {
+    font-size: 0.8rem;
+  }
+  .stage-gestures {
+    padding-bottom: 1.5rem;
+  }
+  .stage-chat [role="log"] {
+    padding-inline: 1rem;
+  }
+  .studio-metrics > dl > div {
+    padding: 0.65rem 0.875rem 0.45rem;
+  }
+  .studio-metrics > dl dd > span.text-heading-24 {
+    font-size: 1.28rem;
+  }
+  .stage-chat-message {
+    line-height: 1.55;
+  }
+  .stage-camera .stage-alerts {
+    padding-block: 0.4rem;
+  }
+  .stage-camera .capture-help p {
+    font-size: 0.84rem;
+  }
+  .stage-camera .capture-help .salgu-button {
+    font-size: 0.85rem;
+  }
+  .stage-camera .monitor-preview p {
+    font-size: 0.875rem;
+  }
+}
+@media (width >= 64rem) or ((width >= 40rem) and (height < 30rem)) {
+  .studio-stage {
+    grid-template-columns: minmax(0, 1fr) clamp(20rem, 30vw, 25.5rem);
+    column-gap: clamp(1rem, 2vw, 2rem);
+    padding-inline: 1.25rem;
+  }
+  .stage-heading,
+  .stage-controls {
+    padding-inline: 0;
+  }
+  .stage-heading {
+    height: 5.125rem;
+  }
+  .stage-camera {
+    border-radius: 1.25rem;
+    overflow: clip;
+  }
+  .stage-controls {
+    height: 6.375rem;
+  }
+  .stage-chat {
+    border-left: 0;
+    padding-bottom: 1.25rem;
+  }
+  .stage-chat-title {
+    display: flex;
+    align-items: center;
+    height: 5.125rem;
+    font-size: 1.3rem;
+    font-weight: 795;
+    letter-spacing: -0.035em;
+  }
+  .stage-chat > div:first-child > [role="status"]:not(:empty) {
+    border: 0;
+    border-radius: 0.875rem;
+    padding-block: 0.8rem;
+  }
+  .stage-chat .ai-unavailable {
+    padding: 0;
+    min-height: 2.65rem;
+    border-bottom: 1px solid var(--color-gray-200);
+  }
+  .stage-chat [role="log"] {
+    padding-inline: 0.125rem;
+    scrollbar-width: thin;
+    padding-block: 1.25rem;
+  }
+  .stage-chat [role="log"] ul {
+    gap: 1.25rem;
+  }
+  .stage-chat-message {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.2rem 0.4rem;
+    font-size: 0.975rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .stage-chat-message b {
+    color: var(--color-gray-900);
+    font-weight: 790;
+    font-size: 0.9rem;
+  }
+  .stage-chat-message > span:first-child {
+    grid-area: 1/2;
+    margin: 0;
+    align-self: center;
+  }
+  .stage-chat .chat-compose {
+    padding-inline: 0;
+    padding-bottom: 0;
+    min-height: 0;
+  }
+  .stage-chat > p:last-child {
+    padding: 1rem 0.1rem;
+    min-height: 0;
+  }
+  .stage-alerts:not(:empty) {
+    border: 1px solid var(--color-gray-200);
+    border-radius: 0 0 1.25rem 1.25rem;
+  }
+  .control-panel > section,
+  .control-panel > form {
+    padding-inline: 0;
+  }
+  .stage-products ol li {
+    margin-inline: 0;
+  }
+  .stage-notice {
+    column-gap: 1rem;
+  }
+  .stage-controls .capture-help {
+    font-size: 0.96rem;
+  }
+  .studio-stage[data-status="LIVE"]
+    .stage-camera:has(.preview-state)
+    .preview-state {
+    padding-bottom: 4rem;
+  }
+  .stage-controls .stage-next button {
+    font-size: 1rem;
+  }
+  .stage-gestures {
+    gap: 0.35rem;
+  }
+}
+@media (40rem <= width <64rem) and (height<30rem) {
+  .studio-stage {
+    padding-inline: 0.7rem;
+    column-gap: 0.8rem;
+    grid-template-columns: minmax(0, 1fr) min(43vw, 20rem);
+  }
+  .stage-heading,
+  .stage-chat-title {
+    height: 3.8rem;
+  }
+  .stage-chat-title {
+    font-size: 1.05rem;
+  }
+  .stage-chat > div:first-child > [role="status"]:not(:empty) {
+    padding-block: 0.4rem;
+  }
+  .stage-chat [role="log"] {
+    padding-block: 0.45rem;
+  }
+  .stage-chat [role="log"] ul {
+    gap: 0.6rem;
+  }
+  .stage-chat .ai-unavailable {
+    display: none;
+  }
+  .stage-chat-message {
+    display: block;
+    font-size: 0.9rem;
+  }
+  .stage-chat-message > span:first-child {
+    margin-right: 0.4rem;
+  }
+  .stage-alerts .capture-help {
+    font-size: 0.82rem;
+    line-height: 1.4;
+  }
+  .stage-alerts .salgu-button {
+    font-size: 0.8rem;
+  }
+  .stage-camera .preview-state {
+    font-size: 0.9rem;
+  }
+  .stage-controls {
+    height: 7rem;
+  }
+  .stage-chat {
+    padding-bottom: 0.5rem;
+  }
+  .monitor-photo {
+    height: 50%;
+  }
+}

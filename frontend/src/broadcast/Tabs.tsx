@@ -29,7 +29,7 @@ export function Tabs<Name extends string>({
       <div
         role="tablist"
         aria-label="방송"
-        className="flex shrink-0 border-b border-gray-200"
+        className="broadcast-tabs flex shrink-0 border-b border-gray-200"
       >
         {tabs.map(({ name, label, count }, index) => (
           <button
@@ -54,13 +54,11 @@ export function Tabs<Name extends string>({
               onSelect(next);
               document.getElementById(`${id}-tab-${next}`)?.focus();
             }}
-            className={`flex min-h-11 flex-1 items-center justify-center gap-2 border-b-2 text-body-15 font-bold motion-safe:transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gray-900 lg:min-h-13 lg:text-title-16 ${name === selected ? "border-brand-600 bg-brand-50/50 font-extrabold text-brand-600" : "border-transparent text-gray-500 hover:text-brand-600 hover:bg-gray-50"}`}
+            className={`flex min-h-11 flex-1 items-center justify-center gap-2 border-b-2 text-body-15 font-bold motion-safe:transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gray-900 lg:min-h-13 lg:text-title-16 ${name === selected ? "border-gray-900 font-extrabold text-gray-900" : "border-transparent text-gray-500 hover:text-brand-600 hover:bg-gray-50"}`}
           >
             {label}
             {count !== undefined && (
-              <span
-                className={`min-w-5 rounded-md px-1.5 text-caption-12 leading-5 font-extrabold tabular-nums ${name === selected ? "bg-brand-600 text-white" : "bg-gray-100"}`}
-              >
+              <span className="text-body-14 font-bold text-brand-600 tabular-nums">
                 {comma(count)}
               </span>
             )}

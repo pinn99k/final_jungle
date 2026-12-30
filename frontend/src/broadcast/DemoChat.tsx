@@ -1,17 +1,27 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { HeartFilledIcon, HeartIcon, SendIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
+import { useChatScroll } from "./useChatScroll";
 import type { DemoChannel } from "./demoChannels";
 
 const viewers = [
-  ["여름밤", "bg-brand-50 text-brand-600"],
-  ["산책중", "bg-mint text-leaf"],
-  ["모모", "bg-blush text-berry"],
-  ["보름달", "bg-sky text-ocean"],
-  ["살구씨", "bg-peach text-fruit-ink"],
+  ["여름밤", "bg-leaf"],
+  ["산책중", "bg-moss"],
+  ["모모", "bg-plum"],
+  ["보름달", "bg-gray-500"],
+  ["살구씨", "bg-clay"],
 ];
 
 const questions: Record<DemoChannel["id"], string[]> = {
+  desk: [
+    "사무실에서 써도 괜찮을까요?",
+    "키보드랑 마우스 색이 잘 어울려요",
+    "손목받침 길이가 어느 정도예요?",
+    "노트북에도 연결할 수 있나요?",
+    "손이 작은 편인데 괜찮을까요?",
+    "세 개 같이 놓은 모습도 보고 싶어요",
+    "책상 새로 꾸미는 중이라 보고 있어요",
+  ],
   set: [
     "한 상자에 몇 개씩 들어 있나요?",
     "선물 포장도 궁금해요",
@@ -52,13 +62,17 @@ const reactions = [
   "오늘 처음 왔어요",
 ];
 
+// 혼자 진행하는 방송에는 두 사람에게 하는 말을 넣지 않는다.
+const reactionsTo = ({ own }: DemoChannel) =>
+  own ? reactions.filter((text) => !text.startsWith("두 분")) : reactions;
+
 type Message = { time: number; viewer: number; text: string };
 
 // 동시에 채널을 열어도 질문과 답이 같은 박자로 나오지 않게 한다.
-const interval = { set: 8200, soap: 6700, toothpaste: 9400 };
+const interval = { desk: 7500, set: 8200, soap: 6700, toothpaste: 9400 };
 
 function example(channel: DemoChannel, step: number): Message {
-  const list = step % 2 ? questions[channel.id] : reactions;
+  const list = step % 2 ? questions[channel.id] : reactionsTo(channel);
   return {
     time: step * interval[channel.id],
     viewer: step % viewers.length,
@@ -70,12 +84,12 @@ function example(channel: DemoChannel, step: number): Message {
 export function DemoChat({
   channel,
   playing,
+  overlaySize,
 }: {
   channel: DemoChannel;
   playing: boolean;
+  overlaySize?: string;
 }) {
-  const list = useRef<HTMLUListElement>(null);
-  const follow = useRef(true);
   const [liked, setLiked] = useState(false);
   const [draft, setDraft] = useState("");
   const period = interval[channel.id];
@@ -98,27 +112,20 @@ export function DemoChat({
     return () => clearInterval(timer);
   }, [channel, playing, period]);
 
-  useLayoutEffect(() => {
-    const el = list.current;
-    if (el && follow.current) el.scrollTop = el.scrollHeight;
-  }, [messages]);
-
-  useEffect(() => {
-    const el = list.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => {
-      if (follow.current) el.scrollTop = el.scrollHeight;
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const { list, onScroll, followLatest } = useChatScroll<HTMLUListElement>({
+    messages,
+    size: overlaySize,
+    threshold: 40,
+  });
 
   return (
     <>
       <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-2 wide:px-5 wide:py-4">
-        <h2 className="text-title-16 font-extrabold">모의 채팅</h2>
-        <p className="text-caption-12 font-medium text-gray-500">
-          이 화면에서만 보여요
+        <h2 className="text-title-16 font-extrabold wide:text-heading-20">
+          모의 채팅
+        </h2>
+        <p className="text-caption-13 font-medium text-gray-500">
+          나에게만 보여요
         </p>
       </div>
       <ul
@@ -127,36 +134,29 @@ export function DemoChat({
         aria-relevant="additions"
         aria-label="모의 채팅 내역"
         tabIndex={0}
-        className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 py-1.5 focus-visible:outline-brand-600 wide:space-y-4 wide:px-5"
-        onScroll={({ currentTarget: el }) => {
-          follow.current =
-            el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-        }}
+        className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 py-1.5 focus-visible:outline-brand-600 wide:space-y-3 wide:px-5"
+        onScroll={onScroll}
       >
         {messages.map(({ text, time, viewer }) => {
-          const [name, color] = viewers[viewer] ?? [
-            "나",
-            "bg-brand-600 text-white",
-          ];
+          const [name, color] = viewers[viewer] ?? ["나", "bg-leaf"];
           return (
             <li
               key={time}
+              data-chat-id={time}
               data-own={viewer === -1 || undefined}
               className="flex gap-2 text-body-14 wide:gap-3"
             >
               <span
                 aria-hidden
-                className={`grid size-7 shrink-0 place-items-center wide:size-8 rounded-full text-caption-13 font-extrabold ${color}`}
+                className={`chat-avatar grid size-7 shrink-0 place-items-center wide:size-6 rounded-full text-caption-13 font-extrabold text-white ${color}`}
               >
                 {name[0]}
               </span>
               <div className="min-w-0 flex-1">
-                <strong className="mr-2 text-caption-13 font-extrabold text-gray-900 wide:block">
+                <strong className="mr-2 text-caption-13 font-extrabold text-gray-900">
                   {name}
                 </strong>
-                <span className="wrap-anywhere wide:block wide:text-body-15">
-                  {text}
-                </span>
+                <span className="wrap-anywhere wide:text-body-15">{text}</span>
               </div>
             </li>
           );
@@ -169,7 +169,7 @@ export function DemoChat({
           const text = draft.trim();
           if (!text) return;
           const time = Date.now();
-          follow.current = true;
+          followLatest();
           setMessages((items) => [
             ...items.slice(-49),
             // 브라우저가 시각을 반올림해도 연달아 보낸 두 글의 키가 겹치지 않게 한다.
@@ -181,7 +181,7 @@ export function DemoChat({
         <div className="flex flex-1 min-w-0 rounded-xl bg-gray-100 focus-within:ring-2 focus-within:ring-brand-600">
           <input
             aria-label="모의 채팅 입력"
-            placeholder="혼자 보는 채팅"
+            placeholder="나에게만 보이는 채팅"
             value={draft}
             maxLength={200}
             className="min-w-0 flex-1 pl-3 text-title-16 placeholder:text-gray-500 focus:outline-none"
@@ -200,7 +200,7 @@ export function DemoChat({
           aria-label="모의 좋아요"
           aria-pressed={liked}
           onClick={() => setLiked(!liked)}
-          className={`demo-like grid size-11 place-items-center rounded-full bg-blush text-signal motion-safe:transition-transform active:scale-90 ${FOCUS}`}
+          className={`demo-like grid size-11 place-items-center rounded-full bg-gray-100 text-signal motion-safe:transition-transform active:scale-90 ${FOCUS}`}
         >
           {liked ? <HeartFilledIcon /> : <HeartIcon />}
         </button>

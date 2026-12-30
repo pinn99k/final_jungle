@@ -63,7 +63,7 @@ export function NoticeForm({ id, status, notice }: Props) {
     <form
       onSubmit={onSubmit}
       aria-label="공지"
-      className="grid gap-1 border-b border-gray-200 px-4 pb-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-center lg:gap-4 lg:pb-3"
+      className="stage-notice grid gap-1 border-b border-gray-200 px-4 pb-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-center lg:gap-4 lg:pb-3"
     >
       <div className="relative flex min-w-0 items-center gap-2">
         <NoticeIcon className="pointer-events-none absolute left-3 size-5 text-gray-500" />
@@ -76,7 +76,7 @@ export function NoticeForm({ id, status, notice }: Props) {
           disabled={!live}
           readOnly={busy}
           onChange={(event) => setBody(event.target.value)}
-          className="min-h-11 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white pr-3 pl-10 text-base placeholder:text-gray-500 focus:border-brand-600 focus:outline-2 focus:-outline-offset-2 focus:outline-brand-600 disabled:bg-gray-50"
+          className="min-h-11 min-w-0 flex-1 rounded-xl border border-gray-300 bg-white pr-3 pl-10 text-base placeholder:text-gray-500 focus:border-brand-600 focus:outline-2 focus:-outline-offset-2 focus:outline-brand-600 disabled:bg-gray-50"
         />
         <Button
           type="submit"
@@ -103,7 +103,7 @@ export function NoticeForm({ id, status, notice }: Props) {
         >
           {live && notice ? (
             <>
-              <b className="mr-2 text-fruit-ink">지금 공지</b>
+              <b className="mr-2 text-brand-600">지금 공지</b>
               {notice.body}
             </>
           ) : status === "ENDED" ? (

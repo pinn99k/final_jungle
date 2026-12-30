@@ -70,4 +70,5 @@ tasks.withType<JavaCompile> {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    maxParallelForks = providers.gradleProperty("testForks").map { it.toInt() }.getOrElse(1)
 }

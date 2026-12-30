@@ -21,6 +21,12 @@ services:
       SCRIPT_WRITER: ${SCRIPT_WRITER:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       STT_API_KEY: ${STT_API_KEY:-}
+      # 말을 글자로 바꾼다: off, mock(가짜), aws(Amazon Transcribe, 1시간에 약 0.60달러)
+      STT_MODE: ${STT_MODE:-off}
+      # 모든 방송을 합쳐 하루에 듣는 시간
+      STT_DAILY_HOURS: ${STT_DAILY_HOURS:-5}
+      # EC2 1번의 내부 주소(http://10.x.x.x:8080)
+      BACKEND_URL: ${BACKEND_URL:-}
     mem_limit: 2560m
     cpus: 1.5
     logging:

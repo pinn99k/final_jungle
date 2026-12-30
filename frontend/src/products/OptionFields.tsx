@@ -105,7 +105,7 @@ function Stocks({
 
   if (single) return cell(combos[0], "재고 (개)");
   return (
-    <div className="grid gap-5 rounded-xl border border-gray-200 p-5">
+    <div className="grid gap-5 rounded-2xl bg-gray-50 p-4 md:p-6">
       <div>
         <h3 className="text-title-16 font-bold">재고 (개)</h3>
         <p className="mt-1 text-body-14 text-gray-500">
@@ -155,4 +155,4 @@ function Stocks({
   );
 }
 
-const CELLS = "grid grid-cols-3 gap-3 md:grid-cols-5";
+const CELLS = "grid grid-cols-2 gap-3 min-[26rem]:grid-cols-3 lg:grid-cols-4";

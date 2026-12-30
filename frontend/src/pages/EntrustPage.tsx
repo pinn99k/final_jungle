@@ -28,7 +28,7 @@ const FAILURES: Record<string, string> = {
 export function EntrustPage() {
   return (
     <CompanyOnly>
-      <div className="mx-auto max-w-160">
+      <div className="assignment-page">
         <PageTitle>AI에게 맡기기</PageTitle>
         <Entrust />
       </div>
@@ -93,18 +93,32 @@ function EntrustForm({ products }: { products: MyProduct[] }) {
   };
 
   return (
-    <form onSubmit={submit} className="grid grid-cols-1 gap-6">
-      <Field label="방송 제목">
-        <input
-          name="title"
-          required
-          maxLength={100}
-          placeholder="시청자에게 보일 방송 제목"
-          className={INPUT}
-        />
-      </Field>
-      <fieldset className="min-w-0 [&_button]:scroll-mb-32">
-        <legend className="text-title-16 font-extrabold">소개할 상품</legend>
+    <form onSubmit={submit} className="assignment-form">
+      <div className="assignment-fields">
+        <Field label="방송 제목">
+          <input
+            name="title"
+            required
+            maxLength={100}
+            placeholder="시청자에게 보일 방송 제목"
+            className={INPUT}
+          />
+        </Field>
+        <Field label="시작 시각" hint="이 시각에 AI가 방송을 시작해요.">
+          <input
+            type="datetime-local"
+            name="startsAt"
+            required
+            min={now}
+            className={INPUT}
+          />
+        </Field>
+      </div>
+      <fieldset className="assignment-products min-w-0 [&_button]:scroll-mb-32">
+        <legend className="text-title-16 font-extrabold">
+          소개할 상품{" "}
+          <b aria-live="polite">{picked.length ? `${picked.length}개` : ""}</b>
+        </legend>
         <p className="mt-1 mb-3 text-body-14 text-gray-500">
           소개할 순서는 AI가 정해서 대본에 보여 드려요.
         </p>
@@ -118,16 +132,7 @@ function EntrustForm({ products }: { products: MyProduct[] }) {
           }}
         />
       </fieldset>
-      <Field label="시작 시각" hint="이 시각에 AI가 방송을 시작해요.">
-        <input
-          type="datetime-local"
-          name="startsAt"
-          required
-          min={now}
-          className={INPUT}
-        />
-      </Field>
-      <div className="bottom-0 grid gap-3 border-t border-gray-200 bg-white pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] [@media(min-height:30rem)]:sticky">
+      <div className="assignment-submit">
         <Button type="submit" disabled={entrust.isPending} className="min-h-14">
           {entrust.isPending ? "맡기는 중" : "맡기기"}
         </Button>

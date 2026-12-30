@@ -41,6 +41,7 @@ class BroadcastHostService {
     private final BroadcastVideoStore videos;
     private final BroadcastEnder ender;
     private final BroadcastProductStore products;
+    private final BroadcastIncidentStore incidents;
     private final AiBroadcastStore aiBroadcasts;
     private final BroadcastReviewStore reviews;
 
@@ -51,6 +52,7 @@ class BroadcastHostService {
             BroadcastVideoStore videos,
             BroadcastEnder ender,
             BroadcastProductStore products,
+            BroadcastIncidentStore incidents,
             AiBroadcastStore aiBroadcasts,
             BroadcastReviewStore reviews) {
         this.broadcasts = broadcasts;
@@ -59,6 +61,7 @@ class BroadcastHostService {
         this.videos = videos;
         this.ender = ender;
         this.products = products;
+        this.incidents = incidents;
         this.aiBroadcasts = aiBroadcasts;
         this.reviews = reviews;
     }
@@ -68,12 +71,17 @@ class BroadcastHostService {
         boolean company = me.role() == Role.COMPANY;
         List<Broadcast> mine =
                 company ? broadcasts.findByCompanyId(me.id()) : broadcasts.findByHostId(me.id());
+        Map<Long, String> notes = incidents.findNotesFor(me.id());
         Map<Long, AiBroadcast> ai = company ? aiBroadcasts.findAll(me.id()) : Map.of();
         Map<Long, Integer> stars = reviews.starsOf(me.id());
         return mine.stream()
                 .sorted(BY_NEED)
-                .map(one ->
-                        MyBroadcastResponse.from(one, ai.get(one.getId()), stars.get(one.getId())))
+                .map(each ->
+                        MyBroadcastResponse.from(
+                                each,
+                                notes.get(each.getId()),
+                                ai.get(each.getId()),
+                                stars.get(each.getId())))
                 .toList();
     }
 

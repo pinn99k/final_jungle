@@ -90,6 +90,9 @@ app:
   ai-engine:
     # AI에게 맡긴 방송의 대본을 쓴다. 비우면 AI를 부르지 않고 상품 정보로 채운 기본 대본을 준다 (docs/adr.md #322)
     url: ${AI_ENGINE_URL:}
+  speech:
+    # 켜면 진행 화면이 마이크 소리를 AI 엔진으로도 보낸다. AI 엔진의 STT_MODE와 함께 켠다 (docs/adr.md #206)
+    enabled: ${SPEECH_ENABLED:false}
   signup:
     # 한 IP에서 10분 동안 가입할 수 있는 횟수. 같은 와이파이를 쓰는 사람은 함께 센다. 여럿이 모여 가입하는 날에는 올린다 (docs/adr.md #273)
     limit-per-ip: ${SIGNUP_LIMIT_PER_IP:30}

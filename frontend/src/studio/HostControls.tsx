@@ -1,5 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { ApiError } from "../api/client";
 import {
   type BroadcastProduct,
@@ -8,13 +14,15 @@ import {
   endBroadcast,
   startBroadcast,
 } from "../api/broadcasts";
-import { broadcastQuery } from "../api/queries";
+import { broadcastQuery, myBroadcastsQuery } from "../api/queries";
+import { LoginLink } from "../auth/LoginLink";
 import { ChatArea } from "../broadcast/ChatArea";
 import { NoticeBar } from "../broadcast/NoticeBar";
 import presenter from "../broadcast/presenter.webp";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { useNotice } from "../broadcast/useNotice";
-import { useLive, useNews } from "../live/useLive";
+import { clock } from "../live/clock";
+import { type Live, useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
 import { StatusBadge } from "../ui/Badges";
 import { koreanTime } from "../ui/format";
@@ -30,11 +38,21 @@ import { MicCheck } from "./MicCheck";
 import { CurrentItem, NextProduct } from "./NextProduct";
 import { NoticeForm } from "./NoticeForm";
 import { RecordingNotice } from "./RecordingNotice";
+import { SpeechWarningBox } from "./SpeechWarningBox";
 import { Stage, STAGE_GRID } from "./Stage";
+import {
+  type LocalStatus,
+  localAfterStartFailure,
+  resolveUnknownStart,
+  studioState,
+  watchStartResult,
+} from "./studioState";
 import { type Camera, useCamera } from "./useCamera";
 import { type Introduce, useIntroduce } from "./useIntroduce";
 import { usePast } from "./usePast";
 import { type Sending, useSender } from "./useSender";
+import { useSpeech } from "./useSpeech";
+import { useSpeechWarnings } from "./useSpeechWarnings";
 
 /** 저절로 끝나기 전에 마무리하라고 알리는 때. */
 const WARN_MS = 10 * 60_000;
@@ -55,7 +73,6 @@ const SENDING: Record<Sending["state"], string> = {
 const END_MESSAGE: Record<EndReason, string> = {
   HOST: "방송이 끝났어요.",
   OPERATOR: "운영자가 방송을 끝냈어요.",
-  PROFANITY: "위험 발언으로 방송이 끝났어요.",
   TIME_LIMIT: "최대 방송 시간이 지나 방송이 저절로 끝났어요.",
 };
 
@@ -68,7 +85,7 @@ type Props = {
 
 /** 송출과 방송 조작은 진행자만, 진행 상황과 실적은 맡긴 기업도 본다. */
 export function HostControls({ id, title, initialStatus, monitoring }: Props) {
-  const [status, setStatus] = useState(initialStatus);
+  const [status, setStatus] = useState<LocalStatus>(initialStatus);
   const queries = useQueryClient();
   const live = useLive(id);
   const query = broadcastQuery(id);
@@ -76,35 +93,85 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
   // 시간이 지나면 서버가 끝낸다. 연결이 끊긴 사이에 끝난 것도 다시 이어질 때 안다.
   useReadAgain(live, query.queryKey);
   const [ended, setEnded] = useState<{ endReason: EndReason }>();
-  useNews(live, "BROADCAST_ENDED", setEnded);
+  const [started, setStarted] = useState<{ playbackUrl: string | null }>();
+  const sync = useRef({
+    seen: seen?.status,
+    started: false,
+    ended: false,
+  });
+  useEffect(() => {
+    sync.current = {
+      seen: seen?.status,
+      started: !!started,
+      ended: !!ended,
+    };
+  }, [seen?.status, started, ended]);
+
+  useNews(live, "BROADCAST_ENDED", (news: { endReason: EndReason }) => {
+    sync.current.ended = true;
+    setEnded(news);
+  });
   const notice = useNotice(seen, live);
   const { current } = useCurrentProduct(seen, live);
 
   const change = useCallback(
-    (next: BroadcastStatus) => {
-      setStatus(next);
+    (next: LocalStatus) => {
+      // 시작 응답을 기다리던 중 이미 종료했다면 늦은 응답을 버린다.
+      setStatus((before) => (before === "ENDED" ? before : next));
+      if (next !== "LIVE" && next !== "ENDED") return;
       // 켠 뒤에야 저절로 끝날 때가 정해진다.
       void queries.invalidateQueries(broadcastQuery(id));
     },
     [queries, id],
   );
 
-  // 기업이 시작 전 화면을 열어 두면 방송 상세보다 시작 소식이 먼저 올 수 있다.
-  const [started, setStarted] = useState<{ playbackUrl: string | null }>();
-  useNews(live, "BROADCAST_STARTED", setStarted);
-  const products = useIntroduce(id);
+  const failStart = useCallback(
+    (code: string) => {
+      const next = localAfterStartFailure(
+        code,
+        sync.current.seen,
+        sync.current.started,
+        sync.current.ended,
+      );
+      change(next);
+      return next;
+    },
+    [change],
+  );
 
-  // 끝난 방송은 다시 켜지지 않으므로 하나라도 끝났다고 하면 끝난 것이다.
-  const over = status === "ENDED" || !!ended || seen?.status === "ENDED";
-  const now = over
-    ? "ENDED"
-    : monitoring && (started || seen?.status === "LIVE")
-      ? "LIVE"
-      : status;
+  // OnAir가 실패 직후 다시 읽기 전에 구독한다. 그 조회도 실패하면 재연결 때의 조회를 기다린다.
+  useLayoutEffect(() => {
+    if (status !== "START_UNKNOWN") return;
+    return watchStartResult(queries, broadcastQuery(id).queryKey, (actual) => {
+      setStatus((before) => resolveUnknownStart(before, actual));
+    });
+  }, [status, queries, id]);
+
+  useNews(live, "BROADCAST_STARTED", (news: { playbackUrl: string | null }) => {
+    sync.current.started = true;
+    setStarted(news);
+    if (!monitoring && !ended) {
+      setStatus((before) => resolveUnknownStart(before, "LIVE"));
+      // 시작 소식에는 자동 종료 시각이 없어 대기하던 진행자 탭이나 응답을 잃은 탭도 한 번 읽는다.
+      if (status === "SCHEDULED" || status === "START_UNKNOWN")
+        void queries.invalidateQueries(broadcastQuery(id));
+    }
+  });
+  const products = useIntroduce(id, current);
+  const { now, otherTab } = studioState(
+    status,
+    seen?.status,
+    !!started,
+    !!ended,
+  );
   const lastProduct = seen?.products.find((p) => p.id === current?.productId);
   return (
-    <div className={STAGE_GRID}>
-      {over ? (
+    <div
+      className={STAGE_GRID}
+      data-status={now}
+      data-monitoring={monitoring || undefined}
+    >
+      {now === "ENDED" ? (
         <Ended
           monitoring={monitoring}
           id={id}
@@ -124,9 +191,13 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
         <OnAir
           id={id}
           title={title}
-          status={status}
+          live={now === "LIVE"}
+          otherTab={otherTab}
           endsAt={seen?.endsAt ?? null}
+          speechToText={seen?.speechToText}
           onChange={change}
+          connection={live}
+          onStartFailure={failStart}
           products={products}
           disconnected={live.connection === "lost"}
         />
@@ -148,7 +219,7 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
             : "채팅을 불러오는 중"}
         </p>
       )}
-      <div className="col-start-1 min-h-0 min-w-0 overflow-y-auto pb-[env(safe-area-inset-bottom)] narrow:row-start-5 wide:row-start-4">
+      <div className="control-panel col-start-1 min-h-0 min-w-0 overflow-y-auto pb-[env(safe-area-inset-bottom)] narrow:row-start-5 wide:row-start-4">
         <LiveMetricsRow id={id} status={now} />
         {monitoring ? (
           <div className="wide:hidden">
@@ -158,7 +229,7 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
           <NoticeForm id={id} status={now} notice={notice} />
         )}
         <HostProducts
-          products={monitoring ? { ...products, current } : products}
+          products={products}
           live={now === "LIVE"}
           monitoring={monitoring}
         />
@@ -171,9 +242,14 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
 type OnAirProps = {
   id: number;
   title: string;
-  status: BroadcastStatus;
+  live: boolean;
+  otherTab: boolean;
   endsAt: string | null;
-  onChange: (status: BroadcastStatus) => void;
+  /** 말을 듣는 서버인가. 방송을 아직 읽지 못했으면 undefined. */
+  speechToText: boolean | undefined;
+  connection: Live;
+  onChange: (status: LocalStatus) => void;
+  onStartFailure: (code: string) => LocalStatus;
   products: Introduce;
   disconnected: boolean;
 };
@@ -212,11 +288,12 @@ function Ended({
         )
       }
     >
-      <div className="flex size-full flex-col items-center justify-center gap-3 p-3 text-center">
+      <div className="flex size-full flex-col items-center justify-center-safe gap-3 overflow-y-auto p-3 text-center">
+        {/* 운영자가 적은 이유까지 놓으면 휴대폰에서는 그림이 설 자리가 없다. */}
         <img
           src={presenter}
           alt=""
-          className="min-h-0 w-28 object-contain lg:w-40"
+          className={`min-h-0 w-28 object-contain lg:w-40 ${reason === "OPERATOR" ? "narrow:hidden" : ""}`}
         />
         <p
           role="alert"
@@ -224,6 +301,7 @@ function Ended({
         >
           {END_MESSAGE[reason ?? "HOST"]}
         </p>
+        {reason === "OPERATOR" && <OperatorNote id={id} />}
         <LinkButton to={`/broadcasts/${id}/report`} tone="primary">
           리포트 보기
         </LinkButton>
@@ -232,34 +310,87 @@ function Ended({
   );
 }
 
+/** 모두가 받는 소식에는 이유가 없다. 자기 방송만 나오는 목록에서 읽는다. */
+function OperatorNote({ id }: { id: number }) {
+  // 바깥의 StudioBroadcastPage는 다시 읽다 실패한 것을 알리지 않는다. 여기서 알리고 다시 읽게 한다.
+  const { data, error, refetch } = useQuery(myBroadcastsQuery);
+  const note = data?.find((each) => each.id === id)?.endNote;
+  if (note) return <p className="max-w-full wrap-anywhere">이유: {note}</p>;
+  if (!error) return null;
+  return (
+    <>
+      <p>이유를 불러오지 못했어요. {error.message}</p>
+      {error.code === "UNAUTHORIZED" ? (
+        <LoginLink />
+      ) : (
+        <Button tone="plain" onClick={() => refetch()}>
+          다시 불러오기
+        </Button>
+      )}
+    </>
+  );
+}
+
 function OnAir({
   id,
   title,
-  status,
+  live,
+  otherTab,
   endsAt,
+  speechToText,
   onChange,
+  connection,
+  onStartFailure,
   products,
   disconnected,
 }: OnAirProps) {
-  const [camera, retry, pickMic] = useCamera();
+  const [camera, retry, pickMic] = useCamera(!otherTab);
   // 켜기를 누르면 영상부터 잇고, 이어진 뒤에 방송을 켠다. 들어온 시청자가 빈 화면을 보지 않게 하려는 것이다.
   const [pressed, setPressed] = useState(false);
-  const live = status === "LIVE";
   const endsAtMs = endsAt === null ? null : Date.parse(endsAt);
   const endsSoon = usePast(endsAtMs && endsAtMs - WARN_MS);
   const serverLate = usePast(endsAtMs && endsAtMs + SERVER_LATE_MS);
+  const [notListening, hears] = useSpeech(
+    id,
+    camera.state === "on" ? camera.stream : null,
+    // 다른 창에서 켰으면 그 창이 듣는다. 여기서 표를 받으면 그 창이 듣던 것이 끊긴다.
+    live && !otherTab && !serverLate,
+    speechToText,
+  );
+  const [video, setVideo] = useState({ lost: false, rejoinedAt: 0 });
+  const warnings = useSpeechWarnings(
+    id,
+    connection,
+    hears,
+    speechToText,
+    video,
+  );
   const [sending, unblockSound] = useSender(
     id,
     camera.state === "on" ? camera.stream : null,
-    (pressed || live) && !serverLate,
+    (pressed || live) && !otherTab && !serverLate,
     live,
+    live && warnings.soundOff,
+    (joined) => {
+      const now = clock();
+      setVideo(({ lost, rejoinedAt }) => ({
+        lost: !joined,
+        // 처음 이어진 것은 다시 이은 것이 아니다.
+        rejoinedAt: joined && lost ? now : rejoinedAt,
+      }));
+    },
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{
+    phase: "start" | "end";
+    message: string;
+  }>();
+  const shownError =
+    live && error?.phase === "start" ? undefined : error?.message;
 
-  // 켜지 못했거나 보내다 멈췄으면, 소식이 끊긴 사이에 방송이 끝났을 수 있다. 다시 읽어 끝난 화면으로 바꾼다.
+  // 켜지 못했거나 보내다 멈췄으면, 소식이 끊긴 사이에 방송이 끝났을 수 있다. 다시 읽어 실제 상태를 맞춘다.
   const reread = products.refetch;
-  const stopped = sending.state === "failed" || error !== undefined;
+  const stopped = sending.state === "failed" || shownError !== undefined;
   useEffect(() => {
     if (stopped) void reread();
   }, [stopped, reread]);
@@ -267,14 +398,18 @@ function OnAir({
   const ready = sending.state === "on" || sending.state === "none";
   useEffect(() => {
     if (!pressed || live || !ready) return;
+    onChange("STARTING");
     startBroadcast(id).then(
       (answer) => onChange(answer.status),
       (failure: ApiError) => {
-        setError(failure.message);
+        const next = onStartFailure(failure.code);
         setPressed(false);
+        // 이미 시작 소식이나 조회로 방송 중이거나 끝났음을 확인했다면 실패 문구를 띄우지 않는다.
+        if (next === "LIVE" || next === "ENDED") return;
+        setError({ phase: "start", message: failure.message });
       },
     );
-  }, [pressed, live, ready, id, onChange]);
+  }, [pressed, live, ready, id, onChange, onStartFailure]);
 
   const end = () => {
     setBusy(true);
@@ -282,19 +417,20 @@ function OnAir({
     endBroadcast(id)
       .then(
         (answer) => onChange(answer.status),
-        (failure: ApiError) => setError(failure.message),
+        (failure: ApiError) =>
+          setError({ phase: "end", message: failure.message }),
       )
       .finally(() => setBusy(false));
   };
   const failed = !live && sending.state === "failed";
 
   const usable = camera.state === "on" && camera.micOn;
-  const statusInAlert = live && camera.state === "off";
+  const statusInAlert = live && !otherTab && camera.state === "off";
   const captureHelp =
     camera.state === "off" ? (
       <div
         role="alert"
-        className="flex w-full items-center justify-between gap-3 text-body-14 break-keep"
+        className="capture-help flex w-full items-center justify-between gap-3 text-body-14 break-keep"
       >
         <p>{camera.help}</p>
         <div
@@ -357,11 +493,22 @@ function OnAir({
       }
       alerts={
         <>
+          {live && <SpeechWarningBox {...warnings} />}
           {live && endsAt && serverLate && (
             <p role="alert" className="text-danger">
               최대 방송 시간이 지나 영상을 멈췄어요. 서버와 다시 이어지면 방송이
               끝나요.
             </p>
+          )}
+          {notListening && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <p role="status">{notListening.why}</p>
+              {notListening.resume && (
+                <Button tone="plain" onClick={notListening.resume}>
+                  여기서 확인하기
+                </Button>
+              )}
+            </div>
           )}
           {live && sending.state === "on" && sending.soundBlocked && (
             <div role="alert" className="flex items-center gap-3">
@@ -369,15 +516,15 @@ function OnAir({
               <Button onClick={unblockSound}>소리 보내기</Button>
             </div>
           )}
-          {live && captureHelp}
-          {sending.state === "failed" && (
+          {live && !otherTab && captureHelp}
+          {!otherTab && sending.state === "failed" && (
             <p role="alert" className="text-danger">
               {sending.message}
             </p>
           )}
-          {error && (
+          {shownError && (
             <p role="alert" className="text-danger">
-              {error}
+              {shownError}
             </p>
           )}
         </>
@@ -400,18 +547,27 @@ function OnAir({
         )
       }
     >
-      {live && <LeaveGuard />}
-      <Preview camera={camera} live={live} />
+      {live && !otherTab && <LeaveGuard />}
+      {otherTab ? (
+        <p
+          role="status"
+          className="flex h-full items-center justify-center p-4 text-center text-title-16 font-bold break-keep lg:text-heading-20"
+        >
+          다른 창에서 방송을 시작했어요.
+        </p>
+      ) : (
+        <Preview camera={camera} live={live} />
+      )}
       <div
         className={`absolute top-2 left-2 flex flex-wrap items-center gap-2 text-caption-12 lg:top-4 lg:left-4 ${statusInAlert ? "narrow:hidden" : ""}`}
       >
         {live ? (
           <>
             <StatusBadge status="LIVE" />
-            {camera.state !== "off" && !serverLate && (
+            {!otherTab && camera.state !== "off" && !serverLate && (
               <span
                 role="status"
-                className={`rounded-md bg-white/95 px-2 font-bold leading-6 ${sending.state === "failed" || sending.state === "none" ? "text-danger" : "text-brand-600"}`}
+                className={`rounded-md bg-white/95 px-2 font-bold leading-6 ${sending.state === "failed" || sending.state === "none" ? "text-danger" : sending.state === "on" ? "text-success" : "text-gray-900"}`}
               >
                 {camera.state === "asking"
                   ? "카메라와 마이크를 켜는 중"
@@ -420,7 +576,16 @@ function OnAir({
             )}
           </>
         ) : (
-          <RecordingNotice id={id} />
+          <>
+            <RecordingNotice id={id} />
+            {speechToText && (
+              <p className="mr-2 rounded-sm bg-white/95 px-2 py-1 break-keep">
+                위험한 말이 나오면 소리가 잠시 꺼져요. 바로잡으면 다시 나가요.
+                그래서 말소리를 글자로 바꿔 확인해요. 소리와 글자는 저장하지
+                않고, 걸린 말과 그 시각, 풀린 시각과 방법만 남겨요.
+              </p>
+            )}
+          </>
         )}
       </div>
     </Stage>
@@ -448,9 +613,11 @@ function Preview({ camera, live }: { camera: Camera; live: boolean }) {
         className="size-full object-contain"
       />
       {/* 방송 중에는 위쪽에서 기기 상태와 해결 방법을 안내한다. 중앙에 두면 휴대폰 채팅과 겹친다. */}
-      {!live && camera.state !== "on" && (
-        <p className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-title-16 font-bold lg:text-heading-20">
-          <StudioIcon className="size-9 text-brand-600 lg:size-12" />
+      {camera.state !== "on" && (
+        <p
+          className={`preview-state absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-title-16 font-bold lg:text-heading-20 ${live ? "narrow:hidden" : ""}`}
+        >
+          <StudioIcon className="size-9 lg:size-12" />
           {camera.state === "asking"
             ? "카메라와 마이크를 켜는 중"
             : "카메라가 꺼져 있어요"}

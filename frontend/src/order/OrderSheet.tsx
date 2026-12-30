@@ -13,11 +13,11 @@ import { productName } from "../products/productCopy";
 import {
   SheetHeader,
   SHEET,
+  SHEET_BESIDE_VIDEO,
   SHEET_BODY,
   SHEET_SCROLL,
 } from "../products/SheetHeader";
 import { ProductFacts } from "../products/ProductFacts";
-import { usePhotoTone } from "../products/usePhotoTone";
 import { koreanTime, won } from "../ui/format";
 import { Button, LinkButton } from "../ui/parts";
 import type { Step } from "./useOrder";
@@ -89,7 +89,6 @@ export function OrderSheet({
   onReload,
   onClose,
 }: Props) {
-  const { tone, samplePhoto } = usePhotoTone(product.imageUrl);
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const changedAt = useRef(0);
@@ -135,8 +134,8 @@ export function OrderSheet({
 
   return (
     <dialog
-      data-palette={tone}
       ref={dialog}
+      data-step={step}
       aria-labelledby="order-title"
       aria-describedby="order-guide"
       onCancel={(event) => {
@@ -151,9 +150,9 @@ export function OrderSheet({
       onClick={({ target, currentTarget }) => {
         if (target === currentTarget && !sending) press(onClose)();
       }}
-      className={`${SHEET} md:max-w-144`}
+      className={`${SHEET} md:max-w-144 ${SHEET_BESIDE_VIDEO}`}
     >
-      <div className={SHEET_BODY}>
+      <div className={`${SHEET_BODY} xl:h-full xl:max-h-none`}>
         <SheetHeader
           id="order-title"
           title={TITLE[step]}
@@ -163,12 +162,11 @@ export function OrderSheet({
         />
         <section aria-label="상품 상세" tabIndex={0} className={SHEET_SCROLL}>
           <div className="grid gap-4 md:gap-5">
-            <div className="flex items-center gap-4 md:gap-5">
+            <div className="order-product flex items-center gap-4 md:gap-5">
               <img
                 src={product.imageUrl}
-                onLoad={samplePhoto}
                 alt={product.name}
-                className="size-22 shrink-0 rounded-xl bg-gray-50 object-contain min-[370px]:size-26 md:size-36"
+                className="size-22 shrink-0 rounded-xl bg-gray-50 object-contain min-[370px]:size-26 md:size-32 xl:size-26"
               />
               <div className="min-w-0">
                 <p className="text-caption-13 font-bold wrap-anywhere photo-label md:text-body-14">
@@ -188,7 +186,7 @@ export function OrderSheet({
               </div>
             </div>
             {choosing && (
-              <div className="grid gap-3 border-t border-gray-200 pt-4">
+              <div className="grid gap-5 border-t border-gray-200 pt-5">
                 <OptionPicker
                   options={product.options}
                   picked={picked}
@@ -209,13 +207,13 @@ export function OrderSheet({
         <p
           id="order-guide"
           aria-live="polite"
-          className={`min-h-13 shrink-0 border-t border-gray-200 px-4 pt-3 text-body-14 font-medium break-keep md:px-6 ${["unknown", "priceChanged", "soldOut", "optionSoldOut", "memberChanged", "closed", "unavailable"].includes(step) ? "text-danger" : "text-brand-600"}`}
+          className={`min-h-13 shrink-0 border-t border-gray-200 px-4 pt-3 text-body-14 font-medium break-keep md:px-6 ${["unknown", "priceChanged", "soldOut", "optionSoldOut", "memberChanged", "closed", "unavailable"].includes(step) ? "text-danger" : step === "done" ? "text-success" : "text-gray-500"}`}
         >
           {step === "choose"
             ? `${unpicked(product.options, picked)} 고르면 주문할 수 있어요.`
             : guide(step, product, seenPrice, ordered)}
         </p>
-        <div className="mt-2 flex shrink-0 gap-2 px-4 md:px-6">
+        <div className="mt-3 flex shrink-0 gap-2 px-4 md:px-6">
           <Button
             tone="plain"
             disabled={sending}
@@ -224,6 +222,21 @@ export function OrderSheet({
           >
             {step === "done" ? "방송 계속 보기" : "닫기"}
           </Button>
+          {step === "done" && (
+            <LinkButton
+              to="/orders"
+              target="_blank"
+              rel="noopener"
+              tone="primary"
+              className={MAIN}
+              onClick={(event) => {
+                if (performance.now() - changedAt.current <= DOUBLE_PRESS_MS)
+                  event.preventDefault();
+              }}
+            >
+              내 주문 보기
+            </LinkButton>
+          )}
           <Main
             step={step}
             price={price}

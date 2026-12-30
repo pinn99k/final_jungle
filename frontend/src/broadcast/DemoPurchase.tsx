@@ -1,4 +1,4 @@
-import { type Ref, useRef } from "react";
+import { type Ref, useRef, useState } from "react";
 import { demoPalette } from "./demoPalette";
 import type { DemoProduct } from "./demoTimeline";
 import {
@@ -22,6 +22,8 @@ export function DemoLiveOffer({
   paused: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  // 창을 연 사이에 다음 상품으로 넘어가도 누른 상품을 그대로 보인다.
+  const [picked, setPicked] = useState(product);
   return (
     <>
       <div className="photo-facts flex h-20 items-center gap-2 px-3 min-[370px]:gap-3 md:px-4">
@@ -53,7 +55,10 @@ export function DemoLiveOffer({
               className="ml-auto min-h-12 shrink-0 whitespace-nowrap max-sm:px-3! md:min-h-14"
               aria-haspopup="dialog"
               aria-label={`${product.name} 모의 구매`}
-              onClick={() => dialog.current?.showModal()}
+              onClick={() => {
+                setPicked(product);
+                dialog.current?.showModal();
+              }}
             >
               모의 구매
             </Button>
@@ -66,7 +71,7 @@ export function DemoLiveOffer({
       </div>
       <DemoPurchaseDialog
         ref={dialog}
-        selected={product}
+        selected={picked}
         close={() => dialog.current?.close()}
       />
     </>
@@ -106,11 +111,11 @@ export function DemoPurchaseDialog({
               <img
                 src={selected.image}
                 alt=""
-                className="w-20 shrink-0 rounded-xl md:w-28"
+                className="aspect-square w-20 shrink-0 rounded-xl bg-gray-100 object-cover object-[50%_70%] md:w-28"
               />
               <div>
                 <p className="text-body-14 font-bold photo-label">
-                  원주허브이야기
+                  {selected.seller}
                 </p>
                 <p className="mt-1 text-title-16 font-bold break-keep md:text-heading-20">
                   {selected.name}
@@ -125,12 +130,12 @@ export function DemoPurchaseDialog({
             id="demo-guide"
             className="photo-facts mt-4 rounded-xl px-4 py-3 text-body-14 font-semibold break-keep"
           >
-            체험용 가격이에요. 실제 주문이나 결제는 진행되지 않아요.
+            모의 구매 화면이에요. 실제 주문이나 결제는 진행되지 않아요.
           </p>
         </div>
         <div className="px-4 pt-1 md:px-6">
           <Button className="min-h-12 w-full md:min-h-14" onClick={close}>
-            모의 구매 확인 닫기
+            방송으로 돌아가기
           </Button>
         </div>
       </div>

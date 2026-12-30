@@ -1,9 +1,10 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { liveBroadcastsQuery, productsQuery } from "../api/queries";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { productsQuery } from "../api/queries";
 import type { ProductFilter } from "../api/products";
 import { NextProducts } from "../ui/NextProducts";
 import { CARD_GRID, Notice } from "../ui/parts";
 import { ToTop } from "../ui/ToTop";
+import { useOnAir } from "./useOnAir";
 import { ProductCard } from "./ProductCard";
 
 type Props = {
@@ -18,11 +19,7 @@ export function ProductList({ filter, empty }: Props) {
   const list = useInfiniteQuery(productsQuery(filter));
   const { data, error, refetch } = list;
   const products = data?.pages.flatMap((page) => page.products);
-  // 상품 목록은 잠시 묵혀 두므로 그사이 끝난 방송이 남아 있다. 화면이 다시 읽는 방송 목록에 맞춘다.
-  const { data: live } = useQuery(liveBroadcastsQuery);
-  const isOnAir = (broadcastId: number | null) =>
-    broadcastId !== null &&
-    (!live || live.some((broadcast) => broadcast.id === broadcastId));
+  const isOnAir = useOnAir();
 
   return (
     <>
