@@ -83,12 +83,12 @@ final class SentenceParser {
     /** "매운 건 싫어", "검은 게 싫어"의 "건"과 "게". 아니라는 말 앞에서만 버린다. 따로 버리면 "냉동 게"의 게를 놓친다. */
     private static final String THINGS = "건게걸";
 
-    /** 아니라는 말과 그 앞의 말 사이에 끼는 말. "견과류 들어간 거 말고" */
-    private static final Set<String> HAVING = words("들어간 들어있는 달린 된 소재 재질");
+    /** 아니라는 말과 그 앞의 말 사이에 끼는 말. "견과류 들어간 거 말고", "검은색 다 빼고" */
+    private static final Set<String> HAVING = words("들어간 들어있는 달린 된 소재 재질 다 모두 전부");
 
     /** 모르는 말이지만 앞의 말을 싫다고 한 것일 수 있다. 없는 셈 치면 싫다는 것을 맞는 것으로 보여 준다. */
     private static final Pattern MAYBE_NOT =
-            Pattern.compile("(?:않|아니|싫|없|노노|ㄴㄴ).*|no|.*지(?:마|말)(?:요|세요|고|아.*)?");
+            Pattern.compile("(?:않|아니|싫|없|노노).*|no|.*지(?:마|말)(?:요|세요|고|아.*)?");
 
     /** "롱 블랙 패딩"처럼 종류와 떨어져 있어도 길이를 말한 것이다. */
     private static final Set<String> LENGTHS = words("롱 긴 숏 짧은");
@@ -697,6 +697,7 @@ final class SentenceParser {
         int head = target.head();
         Set<String> colors = new LinkedHashSet<>();
         Set<String> notColors = new LinkedHashSet<>();
+        Set<String> sameColors = new HashSet<>();
         Set<String> tags = new LinkedHashSet<>();
         Set<String> notTags = new LinkedHashSet<>();
         Set<Long> notKinds = new LinkedHashSet<>();
@@ -712,7 +713,19 @@ final class SentenceParser {
             boolean not = negated.unwanted().contains(i);
             for (Word word : piece.words()) {
                 switch (word.meaning()) {
-                    case COLOR -> (not ? notColors : colors).add(word.value());
+                    // "검은 가방 있는데 검은색 말고"는 검은색을 뺀다. "하늘색 말고 파란색"은 사전의 색이 같아 가리지 못하니, 파란색을 찾되 맞다고 하지
+                    // 않는다.
+                    case COLOR -> {
+                        if (not) {
+                            colors.remove(word.value());
+                            notColors.add(word.value());
+                        } else {
+                            colors.add(word.value());
+                            if (notColors.remove(word.value())) {
+                                sameColors.add(word.value());
+                            }
+                        }
+                    }
                     case TAG -> (not ? notTags : tags).add(word.value());
                     // "안 매운 거 말고"는 매운 것을 찾는 말이다.
                     case NOT_TAG -> (not ? tags : notTags).add(word.value());
@@ -741,10 +754,6 @@ final class SentenceParser {
             }
         }
         negated.absent().forEach(i -> notNarrow.add(pieces.get(i).text()));
-        // "하늘색 말고 파란색"은 사전의 색이 같아 가리지 못한다. 파란색을 찾되 맞다고 하지 않는다.
-        Set<String> sameColors = new HashSet<>(notColors);
-        sameColors.retainAll(colors);
-        notColors.removeAll(sameColors);
         // "밀가루 없는 빵"은 이름에 밀가루가 없다고 맞는 것이 아니다. 알레르기가 있는 손님에게 맞다고 하지 않는다.
         List<String> notSure =
                 Stream.concat(
@@ -970,6 +979,8 @@ final class SentenceParser {
                         || (!joined && CLAUSE_ENDS.contains(piece.text()))) {
                     break;
                 }
+                // "흰색, 검은색 말고"는 둘 다 빼 달라는 말이다.
+                joined |= piece.has(Meaning.COLOR) && pieces.get(back + 1).has(Meaning.COLOR);
                 if (piece.words().isEmpty()) {
                     joined |= JOINERS.contains(piece.text());
                 } else if (joined && (kind < 0 || !piece.isModifier())) {

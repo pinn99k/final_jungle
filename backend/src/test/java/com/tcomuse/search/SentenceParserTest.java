@@ -250,6 +250,7 @@ class SentenceParserTest {
         "검은색 필요 없는 가방, 가방, 검은색, ''",
         "검은 게 싫어 가방, 가방, 검은색, ''",
         "흰색이랑 검은색은 싫어요 가방, 가방, 흰색|검은색, ''",
+        "'흰색, 검은색 말고 가방', 가방, 흰색|검은색, ''",
         "매운 건 싫어 김치, 김치, '', 매운",
         "매운 거 못 먹어 김치, 김치, '', 매운",
         "안 화려한 원피스, 원피스, '', 화려한",
@@ -330,6 +331,14 @@ class SentenceParserTest {
         assertThat(blue.colors()).containsExactly("파란색");
         assertThat(blue.not().colors()).isEmpty();
         assertThat(blue.unknown()).containsExactly("하늘색");
+
+        Understood other = read("검은 가방 있는데 검은색 말고 다른 색으로");
+        assertThat(other.not().colors()).containsExactly("검은색");
+        assertThat(other.colors()).isEmpty();
+
+        Understood all = read("검은색 다 빼고 가방");
+        assertThat(all.not().colors()).containsExactly("검은색");
+        assertThat(all.colors()).isEmpty();
 
         assertThat(read("땅콩 안 들어간 초콜릿").unknown()).as("알레르기").containsExactly("땅콩");
     }
