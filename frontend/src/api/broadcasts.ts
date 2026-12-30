@@ -4,7 +4,7 @@ import type { OptionOnSale } from "./products";
 export type BroadcastStatus = "SCHEDULED" | "LIVE" | "ENDED";
 
 /** TIME_LIMIT은 최대 방송 시간이 지나 서버가 끝낸 것이다. */
-export type EndReason = "HOST" | "OPERATOR" | "PROFANITY" | "TIME_LIMIT";
+export type EndReason = "HOST" | "OPERATOR" | "TIME_LIMIT";
 
 export type Broadcast = {
   id: number;
@@ -21,12 +21,38 @@ export type Broadcast = {
   playbackUrl: string | null;
   /** 녹화하는 방송인가. 그래야 지난 설명 장면을 볼 수 있다. */
   recorded: boolean;
+  /** 쇼호스트의 말을 글자로 바꾸는 서버인가. */
+  speechToText: boolean;
+  sound: Sound;
   /** 올린 공지가 없으면 null. */
   notice: BroadcastNotice | null;
   /** 아직 소개한 상품이 없으면 null. */
   current: CurrentProduct | null;
   /** 소개할 순서대로 온다. */
   products: BroadcastProduct[];
+};
+
+/** 위험한 말이 나와 소리가 꺼져 있는지. version은 클수록 새것이고, note는 바로잡아 켜졌다는 소식에만 있다. */
+export type Sound = { off: boolean; version: number; note: string | null };
+
+/** 풀리지 않은 위험한 말 하나. 쇼호스트에게만 온다. */
+export type SpeechWarning = {
+  id: number;
+  kind: "PROFANITY";
+  word: string;
+  reason: string;
+  advice: string;
+  spokenAt: string;
+};
+
+/** ENDED는 방송이 끝나며 풀린 것이다. */
+export type ReleasedBy = "CORRECTED" | "HOST" | "LOST" | "ENDED";
+
+/** version은 클수록 새것이다. released는 모두 풀려 소리가 켜졌다는 소식에만 있다. */
+export type SpeechWarnings = {
+  version: number;
+  open: SpeechWarning[];
+  released: ReleasedBy | null;
 };
 
 /** 채팅 맨 위에 붙는 공지. postedAt은 나중에 올린 것일수록 늦다. */
@@ -81,6 +107,10 @@ export type MyBroadcast = {
   /** 켜고 끄는 사람. 기업이 직접 켜는 방송이면 그 기업이다. */
   hostId: number;
   startedAt: string | null;
+  endedAt: string | null;
+  endReason: EndReason | null;
+  /** 운영자가 끝내며 적은 이유. 운영자가 끝낸 방송이 아니면 null. */
+  endNote: string | null;
   /** 기업이 남긴 별점 1~5. 평가가 없으면 null. */
   stars: number | null;
 };
@@ -121,6 +151,26 @@ export const openIngest = (id: number) =>
   post<{ endpoint: string; streamKey: string } | null>(
     `/broadcasts/${id}/ingest`,
   );
+
+/**
+ * 이 방송의 소리를 AI 엔진에 보낼 때 내는 표. 말을 듣지 않는 서버이면 null. 표를 아는 사람은 누구나 이 방송인 척
+ * 말할 수 있으므로 화면이나 로그에 남기지 않는다.
+ */
+export const openSpeech = (id: number) =>
+  post<{ ticket: string } | null>(`/broadcasts/${id}/speech-ticket`);
+
+/** 어느 창에서든 이 방송의 말을 듣고 있는가. */
+export const fetchSpeechListening = (id: number) =>
+  get<{ listening: boolean }>(`/broadcasts/${id}/speech-listening`);
+
+export const fetchSpeechWarnings = (id: number) =>
+  get<SpeechWarnings>(`/broadcasts/${id}/speech-warnings`);
+
+/** 소리를 다시 켠다. lost는 말을 들을 수 없어 화면이 저절로 푸는 것이다. 이미 풀린 것이면 지금 상태만 온다. */
+export const releaseSpeechWarnings = (
+  id: number,
+  release: { ids: number[]; lost: boolean },
+) => post<SpeechWarnings>(`/broadcasts/${id}/speech-warnings/release`, release);
 
 export const startBroadcast = (id: number) =>
   post<{ status: BroadcastStatus; startedAt: string }>(

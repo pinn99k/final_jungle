@@ -14,18 +14,21 @@ import {
   endBroadcast,
   startBroadcast,
 } from "../api/broadcasts";
-import { broadcastQuery } from "../api/queries";
+import { broadcastQuery, myBroadcastsQuery } from "../api/queries";
+import { LoginLink } from "../auth/LoginLink";
 import { ChatArea } from "../broadcast/ChatArea";
 import { NoticeBar } from "../broadcast/NoticeBar";
 import presenter from "../broadcast/presenter.webp";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { useNotice } from "../broadcast/useNotice";
-import { useLive, useNews } from "../live/useLive";
+import { clock } from "../live/clock";
+import { type Live, useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
 import { StatusBadge } from "../ui/Badges";
 import { koreanTime } from "../ui/format";
-import { StudioIcon } from "../ui/icons";
+import { CloseIcon, StudioIcon } from "../ui/icons";
 import { Button, LinkButton } from "../ui/parts";
+import { CameraControls } from "./CameraControls";
 import { CompanyStage } from "./CompanyStage";
 import { HostProducts } from "./HostProducts";
 import { EndButton } from "./EndButton";
@@ -36,6 +39,7 @@ import { MicCheck } from "./MicCheck";
 import { CurrentItem, NextProduct } from "./NextProduct";
 import { NoticeForm } from "./NoticeForm";
 import { RecordingNotice } from "./RecordingNotice";
+import { SpeechWarningBox } from "./SpeechWarningBox";
 import { Stage, STAGE_GRID } from "./Stage";
 import {
   type LocalStatus,
@@ -44,10 +48,12 @@ import {
   studioState,
   watchStartResult,
 } from "./studioState";
-import { type Camera, useCamera } from "./useCamera";
+import { type Camera, useCamera, useDevices } from "./useCamera";
 import { type Introduce, useIntroduce } from "./useIntroduce";
 import { usePast } from "./usePast";
 import { type Sending, useSender } from "./useSender";
+import { useSpeech } from "./useSpeech";
+import { useSpeechWarnings } from "./useSpeechWarnings";
 
 /** 저절로 끝나기 전에 마무리하라고 알리는 때. */
 const WARN_MS = 10 * 60_000;
@@ -68,7 +74,6 @@ const SENDING: Record<Sending["state"], string> = {
 const END_MESSAGE: Record<EndReason, string> = {
   HOST: "방송이 끝났어요.",
   OPERATOR: "운영자가 방송을 끝냈어요.",
-  PROFANITY: "위험 발언으로 방송이 끝났어요.",
   TIME_LIMIT: "최대 방송 시간이 지나 방송이 저절로 끝났어요.",
 };
 
@@ -190,7 +195,9 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
           live={now === "LIVE"}
           otherTab={otherTab}
           endsAt={seen?.endsAt ?? null}
+          speechToText={seen?.speechToText}
           onChange={change}
+          connection={live}
           onStartFailure={failStart}
           products={products}
           disconnected={live.connection === "lost"}
@@ -239,6 +246,9 @@ type OnAirProps = {
   live: boolean;
   otherTab: boolean;
   endsAt: string | null;
+  /** 말을 듣는 서버인가. 방송을 아직 읽지 못했으면 undefined. */
+  speechToText: boolean | undefined;
+  connection: Live;
   onChange: (status: LocalStatus) => void;
   onStartFailure: (code: string) => LocalStatus;
   products: Introduce;
@@ -279,11 +289,12 @@ function Ended({
         )
       }
     >
-      <div className="flex size-full flex-col items-center justify-center gap-3 p-3 text-center">
+      <div className="flex size-full flex-col items-center justify-center-safe gap-3 overflow-y-auto p-3 text-center">
+        {/* 운영자가 적은 이유까지 놓으면 휴대폰에서는 그림이 설 자리가 없다. */}
         <img
           src={presenter}
           alt=""
-          className="min-h-0 w-28 object-contain lg:w-40"
+          className={`min-h-0 w-28 object-contain lg:w-40 ${reason === "OPERATOR" ? "narrow:hidden" : ""}`}
         />
         <p
           role="alert"
@@ -291,11 +302,33 @@ function Ended({
         >
           {END_MESSAGE[reason ?? "HOST"]}
         </p>
+        {reason === "OPERATOR" && <OperatorNote id={id} />}
         <LinkButton to={`/broadcasts/${id}/report`} tone="primary">
           리포트 보기
         </LinkButton>
       </div>
     </Stage>
+  );
+}
+
+/** 모두가 받는 소식에는 이유가 없다. 자기 방송만 나오는 목록에서 읽는다. */
+function OperatorNote({ id }: { id: number }) {
+  // 바깥의 StudioBroadcastPage는 다시 읽다 실패한 것을 알리지 않는다. 여기서 알리고 다시 읽게 한다.
+  const { data, error, refetch } = useQuery(myBroadcastsQuery);
+  const note = data?.find((each) => each.id === id)?.endNote;
+  if (note) return <p className="max-w-full wrap-anywhere">이유: {note}</p>;
+  if (!error) return null;
+  return (
+    <>
+      <p>이유를 불러오지 못했어요. {error.message}</p>
+      {error.code === "UNAUTHORIZED" ? (
+        <LoginLink />
+      ) : (
+        <Button tone="plain" onClick={() => refetch()}>
+          다시 불러오기
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -305,28 +338,63 @@ function OnAir({
   live,
   otherTab,
   endsAt,
+  speechToText,
   onChange,
+  connection,
   onStartFailure,
   products,
   disconnected,
 }: OnAirProps) {
-  const [camera, retry, pickMic] = useCamera(!otherTab);
+  const [camera, retry] = useCamera(!otherTab);
+  const stream = !otherTab && camera.state === "on" ? camera.stream : null;
+  const devices = useDevices(stream);
   // 켜기를 누르면 영상부터 잇고, 이어진 뒤에 방송을 켠다. 들어온 시청자가 빈 화면을 보지 않게 하려는 것이다.
-  const [pressed, setPressed] = useState(false);
+  // 마이크를 바꾸거나 기기를 다시 연결하면 새 스트림에서 직접 켜기를 눌러야 한다.
+  const [requested, setRequested] = useState<string>();
+  const pressed = !!stream && requested === stream.id;
   const endsAtMs = endsAt === null ? null : Date.parse(endsAt);
   const endsSoon = usePast(endsAtMs && endsAtMs - WARN_MS);
   const serverLate = usePast(endsAtMs && endsAtMs + SERVER_LATE_MS);
-  const [sending, unblockSound] = useSender(
+  const [notListening, hears] = useSpeech(
     id,
-    camera.state === "on" ? camera.stream : null,
-    (pressed || live) && !otherTab && !serverLate,
-    live,
+    stream,
+    // 다른 창에서 켰으면 그 창이 듣는다. 여기서 표를 받으면 그 창이 듣던 것이 끊긴다.
+    live && !otherTab && !serverLate,
+    speechToText,
+  );
+  const [video, setVideo] = useState({ lost: false, rejoinedAt: 0 });
+  const warnings = useSpeechWarnings(
+    id,
+    connection,
+    hears,
+    speechToText,
+    video,
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{
     phase: "start" | "end";
     message: string;
   }>();
+  const [sending, unblockSound] = useSender({
+    id,
+    stream,
+    wanted: (pressed || live) && !otherTab && !serverLate,
+    live,
+    changingCamera: camera.state === "on" && camera.changing === "camera",
+    silent: live && warnings.soundOff,
+    onVideo: (joined) => {
+      const now = clock();
+      setVideo(({ lost, rejoinedAt }) => ({
+        lost: !joined,
+        // 처음 이어진 것은 다시 이은 것이 아니다.
+        rejoinedAt: joined && lost ? now : rejoinedAt,
+      }));
+    },
+    onStartError: (message) => {
+      setError({ phase: "start", message });
+      setRequested(undefined);
+    },
+  });
   const shownError =
     live && error?.phase === "start" ? undefined : error?.message;
 
@@ -345,7 +413,7 @@ function OnAir({
       (answer) => onChange(answer.status),
       (failure: ApiError) => {
         const next = onStartFailure(failure.code);
-        setPressed(false);
+        setRequested(undefined);
         // 이미 시작 소식이나 조회로 방송 중이거나 끝났음을 확인했다면 실패 문구를 띄우지 않는다.
         if (next === "LIVE" || next === "ENDED") return;
         setError({ phase: "start", message: failure.message });
@@ -364,9 +432,9 @@ function OnAir({
       )
       .finally(() => setBusy(false));
   };
-  const failed = !live && sending.state === "failed";
 
   const usable = camera.state === "on" && camera.micOn;
+  const starting = !live && pressed;
   const statusInAlert = live && !otherTab && camera.state === "off";
   const captureHelp =
     camera.state === "off" ? (
@@ -390,7 +458,7 @@ function OnAir({
       </div>
     ) : camera.state === "on" && !camera.micOn ? (
       <p role="alert" className="text-body-14 text-danger">
-        마이크가 꺼져 있어요. 컴퓨터나 마이크의 음소거를 풀어 주세요.
+        마이크가 꺼져 있어요. 기기나 마이크의 음소거를 풀어 주세요.
       </p>
     ) : null;
 
@@ -419,27 +487,37 @@ function OnAir({
         ) : (
           usable && (
             <Button
-              className="min-w-24 shrink-0 gap-2 px-3! lg:min-w-30"
-              disabled={pressed && !failed}
+              className="min-w-24 shrink-0 gap-1 px-3! lg:min-w-30 lg:gap-2"
+              disabled={starting || !!camera.changing}
               onClick={() => {
                 setError(undefined);
-                setPressed(true);
-                if (failed) sending.retry();
+                setRequested(camera.stream.id);
               }}
             >
-              <StudioIcon className="hidden size-5 lg:block" />
-              {pressed && !failed ? "켜는 중" : "방송 켜기"}
+              <StudioIcon className="hidden size-5 min-[360px]:block" />
+              {starting ? "켜는 중" : "방송 켜기"}
             </Button>
           )
         )
       }
       alerts={
         <>
+          {live && <SpeechWarningBox {...warnings} />}
           {live && endsAt && serverLate && (
             <p role="alert" className="text-danger">
               최대 방송 시간이 지나 영상을 멈췄어요. 서버와 다시 이어지면 방송이
               끝나요.
             </p>
+          )}
+          {notListening && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <p role="status">{notListening.why}</p>
+              {notListening.resume && (
+                <Button tone="plain" onClick={notListening.resume}>
+                  여기서 확인하기
+                </Button>
+              )}
+            </div>
           )}
           {live && sending.state === "on" && sending.soundBlocked && (
             <div role="alert" className="flex items-center gap-3">
@@ -448,7 +526,22 @@ function OnAir({
             </div>
           )}
           {live && !otherTab && captureHelp}
-          {!otherTab && sending.state === "failed" && (
+          {!otherTab && camera.state === "on" && camera.message && (
+            <div className="flex items-center justify-between gap-2">
+              <p role="alert" className="break-keep">
+                {camera.message}
+              </p>
+              <Button
+                tone="plain"
+                className="size-11 shrink-0 px-0!"
+                aria-label="기기 안내 닫기"
+                onClick={() => camera.notify()}
+              >
+                <CloseIcon className="size-5" />
+              </Button>
+            </div>
+          )}
+          {live && !otherTab && sending.state === "failed" && (
             <p role="alert" className="text-danger">
               {sending.message}
             </p>
@@ -460,14 +553,28 @@ function OnAir({
           )}
         </>
       }
+      cameraControls={
+        !otherTab &&
+        camera.state === "on" && (
+          <CameraControls
+            camera={camera}
+            devices={devices}
+            disabled={starting || busy || (live && !ready)}
+            send={sending.state === "on" ? sending.sendVideo : undefined}
+          />
+        )
+      }
       controls={
         live ? (
           <NextProduct products={products} />
         ) : usable ? (
           <MicCheck
+            key={camera.stream.id}
             stream={camera.stream}
             otherMic={camera.otherMic}
-            onPick={pickMic}
+            onPick={camera.pickMic}
+            devices={devices}
+            disabled={starting || !!camera.changing}
           />
         ) : (
           (captureHelp ?? (
@@ -507,7 +614,16 @@ function OnAir({
             )}
           </>
         ) : (
-          <RecordingNotice id={id} />
+          <>
+            <RecordingNotice id={id} />
+            {speechToText && (
+              <p className="mr-2 rounded-sm bg-white/95 px-2 py-1 break-keep">
+                위험한 말이 나오면 소리가 잠시 꺼져요. 바로잡으면 다시 나가요.
+                그래서 말소리를 글자로 바꿔 확인해요. 소리와 글자는 저장하지
+                않고, 걸린 말과 그 시각, 풀린 시각과 방법만 남겨요.
+              </p>
+            )}
+          </>
         )}
       </div>
     </Stage>
@@ -516,11 +632,16 @@ function OnAir({
 
 function Preview({ camera, live }: { camera: Camera; live: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
-  const stream = camera.state === "on" ? camera.stream : null;
+  const track = camera.state === "on" ? camera.video : null;
 
   useEffect(() => {
-    if (video.current) video.current.srcObject = stream;
-  }, [stream]);
+    const element = video.current;
+    if (!element) return;
+    element.srcObject = track ? new MediaStream([track]) : null;
+    return () => {
+      element.srcObject = null;
+    };
+  }, [track]);
 
   return (
     <>
@@ -528,7 +649,7 @@ function Preview({ camera, live }: { camera: Camera; live: boolean }) {
       <video
         ref={video}
         aria-label="내 카메라"
-        data-state={stream ? "playing" : undefined}
+        data-state={track ? "playing" : undefined}
         autoPlay
         muted
         playsInline

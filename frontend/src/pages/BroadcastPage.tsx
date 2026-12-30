@@ -14,6 +14,7 @@ import { ProductArea } from "../broadcast/ProductArea";
 import { Tabs } from "../broadcast/Tabs";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { useNotice } from "../broadcast/useNotice";
+import { useSound } from "../broadcast/useSound";
 import { useStocks } from "../broadcast/useStocks";
 import { VideoArea } from "../broadcast/VideoArea";
 import { useLive, useNews } from "../live/useLive";
@@ -96,6 +97,7 @@ export function BroadcastPage({ id }: { id: number }) {
   useNews(live, "BROADCAST_ENDED", setEnded);
   const { current, introduced } = useCurrentProduct(loaded, live);
   const notice = useNotice(loaded, live);
+  const sound = useSound(loaded, live);
   // 방송에서 다른 상품을 소개해도 손님이 열어 둔 상품은 바꾸지 않는다.
   const [inspectedId, inspect] = useState<number>();
   const [scene, setScene] = useState<Scene>();
@@ -170,6 +172,7 @@ export function BroadcastPage({ id }: { id: number }) {
               live.connection === "lost" && broadcast.status !== "ENDED"
             }
             product={activeProduct}
+            sound={sound}
             onInspect={inspect}
             // 끝난 방송에서는 끝났다는 안내가 먼저다.
             scene={isLive ? scene : undefined}
