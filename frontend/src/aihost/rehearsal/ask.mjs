@@ -72,6 +72,12 @@ function start(model, fixed) {
       windowsHide: true,
     },
   );
+  try {
+    // 켜지는 동안 컴퓨터를 많이 써서, 목소리를 만드는 일에 밀리게 둔다.
+    os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
+  } catch {
+    /* 못 낮추면 그대로 둔다 */
+  }
   let out = "",
     err = "";
   p.stdout.on("data", (d) => (out += d));
@@ -79,7 +85,16 @@ function start(model, fixed) {
   const done = new Promise((ok) => p.on("close", () => ok({ out, err })));
   return { p, done };
 }
-async function claude(model, fixed, prompt, more) {
+/** 윈도우에서는 명령 창만 꺼지고 Claude가 남으니 딸린 것까지 끈다. */
+function kill(p) {
+  if (process.platform === "win32")
+    spawn("taskkill", ["/pid", String(p.pid), "/T", "/F"], {
+      windowsHide: true,
+      stdio: "ignore",
+    });
+  else p.kill();
+}
+async function claude(model, fixed, prompt, more, signal) {
   const id = model + fixed;
   const now = warm.get(id) ?? start(model, fixed);
   warm.delete(id);
@@ -91,9 +106,13 @@ async function claude(model, fixed, prompt, more) {
       message: { role: "user", content: prompt },
     }) + "\n",
   );
-  const kill = setTimeout(() => now.p.kill(), 90000);
+  const stop = () => kill(now.p),
+    late = setTimeout(stop, 90000);
+  signal?.addEventListener("abort", stop);
   const { out, err } = await now.done;
-  clearTimeout(kill);
+  clearTimeout(late);
+  signal?.removeEventListener("abort", stop);
+  if (signal?.aborted) throw new Error("물린 물음");
   const r = out
     .split("\n")
     .filter(Boolean)
@@ -160,8 +179,8 @@ async function ollama(model, fixed, prompt) {
 const key = (...x) =>
   createHash("sha256").update(x.join("\u0000")).digest("hex");
 
-/** via는 claude, ollama, saved(녹화만 쓰고 없으면 멈춘다). */
-export async function ask({ via, model, fixed, prompt, tag }) {
+/** via는 claude, ollama, saved(녹화만 쓰고 없으면 멈춘다). signal이 울리면 부르던 것을 끈다. */
+export async function ask({ via, model, fixed, prompt, tag, signal }) {
   const f = path.join(SAVED, key(model, fixed, prompt) + ".json");
   if (fs.existsSync(f))
     return { ...JSON.parse(fs.readFileSync(f, "utf8")), saved: true };
@@ -170,11 +189,11 @@ export async function ask({ via, model, fixed, prompt, tag }) {
   for (let i = 0; ; i++)
     try {
       r = await (via === "claude"
-        ? claude(model, fixed, prompt, true)
+        ? claude(model, fixed, prompt, true, signal)
         : ollama(model, fixed, prompt));
       break;
     } catch (e) {
-      if (i >= 2 || /상한|limit/i.test(e.message)) throw e;
+      if (i >= 2 || signal?.aborted || /상한|limit/i.test(e.message)) throw e;
       await new Promise((ok) => setTimeout(ok, 3000 * (i + 1)));
     }
   fs.writeFileSync(f, JSON.stringify({ ...r, model, tag }));

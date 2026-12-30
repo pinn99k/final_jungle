@@ -1,4 +1,4 @@
-// 방송을 실제 시계로 돌린다. 말하는 동안 다음 말을 AI에게 미리 묻고, 채팅 정리는 따로 나란히 묻는다.
+// 방송을 실제 시계로 돌린다. 말하는 동안 다음 말을 AI에게 미리 묻고, 채팅 정리는 따로 나란히 묻는다. 어느 쪽도 다른 쪽을 기다리지 않는다.
 import { Show, N } from "./core.js";
 
 const json = (text) => {
@@ -13,8 +13,8 @@ const mean = (old, x) => (old ? old * 0.6 + x * 0.4 : x);
 export class Live {
   /**
    * @param input 상품, 이야기, 사담, 단골  @param opt {minutes, crowd: 지어낸 손님들의 채팅}
-   * @param ai (role, prompt) => Promise<글>  @param on {line, idle, change, end, error}
-   * @param voice null이거나 {play(lines, start, done), stop()}. 소리를 켰을 때만 있다.
+   * @param ai (role, prompt, signal) => Promise<글>. signal이 울리면 그 답은 버린다  @param on {line, idle, change, end, error}
+   * @param voice null이거나 {play(글, 소리가 나기 시작하면(길이 초), 끝나면, 못 내면), ready(곧 할 말들), stop()}. 소리를 켰을 때만 있다.
    */
   constructor(input, opt, ai, on) {
     this.show = new Show(input, {
@@ -50,7 +50,10 @@ export class Live {
     clearInterval(this.timer);
     this.timer = null;
     this.voice?.stop();
-    if (this.line && this.voice) this.line.until = this.t + 0.3;
+    if (this.line && this.voice) {
+      this.shown(this.line);
+      this.line.until = this.t + 0.3;
+    }
   }
   get running() {
     return Boolean(this.timer);
@@ -59,7 +62,10 @@ export class Live {
   setVoice(v) {
     if (this.voice && !v) this.voice.stop();
     this.voice = v;
-    if (this.line) this.line.until = Math.max(this.t + 0.5, this.line.end);
+    if (this.line) {
+      this.shown(this.line);
+      this.line.until = Math.max(this.t + 0.5, this.line.end);
+    }
   }
 
   push(e) {
@@ -99,6 +105,11 @@ export class Live {
 
   /** 다음 문장을 꺼내 말한다. */
   next() {
+    const left = this.busy.host
+      ? (this.took.host || 6) - (performance.now() - this.asked) / 1000
+      : (this.busy.bot ? this.took.bot : 0) + this.took.host;
+    // 답이 다음 문장을 하는 사이에 올 것 같으면 누구의 물음인지부터 말하고 기다린다.
+    if (this.busy.host && left < 4) this.show.greet(this.t, left);
     const line = this.show.say(this.t);
     if (line === false) return this.end();
     if (!line) {
@@ -108,16 +119,17 @@ export class Live {
         this.on.idle();
       }
       // 답이 오는 데 더 걸릴 것 같으면 누구의 글을 보는지 한마디 한다.
-      const left = this.busy.host
-        ? this.took.host - (performance.now() - this.asked) / 1000
-        : (this.busy.bot ? this.took.bot : 0) + this.took.host;
-      if (this.t - this.quietFrom > 0.4 && this.show.cover(this.t, left))
-        return this.next();
+      const quiet = this.t - this.quietFrom;
+      if (quiet > 0.4 && this.show.cover(this.t, left)) return this.next();
+      if (!this.show.s.lines.length || this.show.s.closed) return;
+      if (quiet > 2 && left > 1.2 && this.show.stall()) return this.next();
+      if (quiet > 2 && this.show.resume()) return this.next();
+      // 답이 오래 걸릴 것 같으면 승인한 이야기를 바로 꺼내고, 곧 올 것 같으면 한 문장만 한다.
+      const line = this.show.s.lines.at(-1);
       if (
-        this.show.s.lines.length &&
-        this.t - this.quietFrom > (this.fails ? 1.5 : 4) &&
-        !this.show.s.closed &&
-        this.show.filler(this.t)
+        (quiet > 0.8 && left > 2.5 && this.show.filler(this.t, left + 1.5)) ||
+        (quiet > (line.about === "받는 말" ? 2 : left > 4 ? 0.3 : 1) &&
+          this.show.filler(this.t))
       )
         this.next();
       return;
@@ -126,10 +138,11 @@ export class Live {
     this.line = line;
     line.id ??= ++this.id;
     if (this.voice) {
-      const ahead = this.show.s.queue;
-      for (const q of ahead) q.id ??= ++this.id;
       this.voice.play(
-        [line, ...ahead].map((x) => ({ id: x.id, text: x.text })),
+        line.text,
+        (sec) => {
+          if (this.line === line) this.shown(line, sec);
+        },
         () => {
           if (this.line === line) this.done();
           this.tick();
@@ -139,9 +152,30 @@ export class Live {
           this.on.error("voice");
         },
       );
-    } else line.until = line.end;
-    this.on.line(line);
+      this.ready();
+    } else {
+      this.shown(line);
+      line.until = line.end;
+    }
     this.on.change();
+  }
+  /** 소리가 정말 나기 시작한 때에 자막을 바꾼다. sec은 소리의 길이. */
+  shown(line, sec) {
+    if (line.shown) return;
+    line.shown = true;
+    const long = sec ?? line.end - line.start;
+    line.start = +this.t.toFixed(2);
+    line.end = +(this.t + long).toFixed(2);
+    this.on.line(line);
+  }
+  /** 곧 할 말의 소리를 미리 만들어 두게 한다. */
+  ready() {
+    this.voice?.ready(
+      this.show
+        .soon(this.t)
+        .slice(0, 6)
+        .map((q) => q.text),
+    );
   }
   done() {
     const l = this.line;
@@ -159,13 +193,13 @@ export class Live {
       s = show.s;
     if (
       this.busy.bot ||
-      !show.fresh().length ||
+      !show.unread().length ||
       !this.running ||
       performance.now() < this.hold
     )
       return;
-    const oldest = show.fresh()[0];
-    if (this.t - oldest.t < 0.6 && show.fresh().length < 4) return; // 잇달아 오는 글을 한 번에 묶는다
+    const wait = show.unread();
+    if (this.t - wait[0].t < 0.6 && wait.length < 4) return; // 잇달아 오는 글을 한 번에 묶는다
     this.busy.bot = true;
     const from = (this.sorting = performance.now());
     let a = null;
@@ -191,32 +225,43 @@ export class Live {
 
   /** 솔이: 하던 말이 끝나기 전에 다음 말을 받아 둔다. */
   async think() {
-    const show = this.show;
-    if (this.busy.host || !this.running || performance.now() < this.hold)
-      return;
-    const lead = Math.min(20, Math.max(3.5, this.took.host * 1.2 + 0.5)),
-      left =
-        this.rest() +
-        show.s.queue.reduce((n, q) => n + q.text.length / N.cps, 0);
-    // 채팅을 정리하는 중이면 조금 기다렸다가, 정리된 것을 보고 고르게 한다.
+    const show = this.show,
+      took = this.took.host || 6;
+    if (!this.running || performance.now() < this.hold) return;
+    if (this.busy.host) {
+      // 이야기를 부탁한 지 얼마 안 됐는데 물음이 오면 그 부탁은 물리고 답부터 부탁한다.
+      if (
+        (performance.now() - this.asked) / 1000 > took * 0.6 ||
+        !show.overtake(this.t)
+      )
+        return;
+      this.stop.abort();
+      this.busy.host = false;
+    }
+    const left =
+      this.rest() + show.s.queue.reduce((n, q) => n + q.text.length / N.cps, 0);
+    // 마음을 털어놓은 글과 위험할지 모르는 글은 관리봇이 먼저 읽는다. 그동안 할 말이 남아 있을 때만 기다린다.
     if (
-      (this.busy.bot || show.fresh().length) &&
-      show.s.lines.length &&
-      (left > lead * 0.6 ||
-        (show.fresh().some((c) => show.pressing(c)) &&
-          performance.now() - (this.sorting ?? 0) < 4000))
+      this.busy.bot &&
+      left > took &&
+      show.fresh().some((c) => show.pressing(c)) &&
+      performance.now() - this.sorting < 5000
     )
       return;
-    N.ai = Math.max(2.5, lead - 1);
-    let prompt = show.want(this.t, this.rest(), lead);
+    N.ai = Math.max(2.5, took, left - this.rest() - N.voice);
+    // 한 토막을 말하기 시작하면 바로 다음 것을 부탁한다. 한 번 고쳐 쓰게 해도 끊기지 않을 만큼이다.
+    let prompt = show.want(this.t, this.rest(), Math.max(12, took * 2.2));
     if (!prompt) return;
     this.busy.host = true;
+    this.ready();
+    const stop = (this.stop = new AbortController());
     while (prompt) {
       const from = (this.asked = performance.now());
       let a = null;
       try {
-        a = json(await this.ai("host", prompt));
+        a = json(await this.ai("host", prompt, stop.signal));
         this.count.host++;
+        if (stop.signal.aborted) return;
         if (this.fails) this.on.calm?.();
         this.fails = 0;
         this.took.host = mean(
@@ -224,6 +269,7 @@ export class Live {
           (performance.now() - from) / 1000,
         );
       } catch (e) {
+        if (stop.signal.aborted) return;
         this.busy.host = false;
         show.s.asking = null;
         show.s.draft = null;
@@ -235,6 +281,7 @@ export class Live {
       show.s.now = keep;
     }
     this.busy.host = false;
+    this.ready();
     this.on.change();
   }
   /** 못 부르면 잠깐 쉬었다가 다시 부른다. 허락이 없거나 잇달아 세 번 안 되면 멈추고 알린다. */
@@ -253,7 +300,7 @@ export class Live {
     clearInterval(this.timer);
     this.timer = null;
     this.on.change();
-    if (this.show.fresh().length && !this.busy.bot) {
+    if (this.show.unread().length && !this.busy.bot) {
       try {
         const a = json(await this.ai("bot", this.show.botTurn()));
         this.count.bot++;

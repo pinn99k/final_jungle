@@ -844,3 +844,121 @@ test("산 것은 손님이 적은 글이 아니라 주문 기록으로 말한다
   );
   assert.deepEqual(untrue("핑구님, 정말 고마워요!", show, b), []);
 });
+
+/** 관리봇을 기다리지 않는 실시간 방송. 첫 말은 이미 한 것으로 둔다. */
+function onAir(set: string, product: string) {
+  const show = new Show(input(set), { minutes: 10, live: true });
+  show.s.started = true;
+  show.s.product = product;
+  show.s.shown = { name: product, t: 0 };
+  show.s.now = 20;
+  show.s.queue.push(story("오늘은 천천히 볼게요."));
+  show.speak();
+  return show;
+}
+const story = (text: string) => ({
+  text,
+  kind: "상품",
+  replyTo: [],
+  product: POT,
+  askedAt: 20,
+  aiCalls: 0,
+  why: "이야기",
+  face: "편안",
+  about: "s01",
+});
+const said = (show: { s: { queue: { text: string }[] } }) =>
+  show.s.queue.map((q) => q.text);
+
+test("다른 상품에도 묻는 낱말은 상품 이름으로 보지 않는다", () => {
+  const show = onAir("kitchen", POT);
+  show.push({
+    t: 21,
+    type: "chat",
+    name: "핑구",
+    text: "인덕션 돼요?",
+  });
+  assert.equal(show.s.chats.at(-1).on, POT);
+  show.push({ t: 30, type: "chat", name: "핑구", text: "얼마예요?" });
+  show.s.now = 31;
+  show.early();
+  assert.match(said(show).join(" "), /87,000원/);
+  assert.equal(show.only("프라이팬 인덕션 돼요?"), PAN);
+});
+
+test("값은 하던 이야기보다 먼저 말하고, 답이 끼어들어도 잃지 않는다", () => {
+  const show = onAir("kitchen", POT);
+  show.s.queue.push(story("첫째 이야기예요."), story("둘째 이야기예요."));
+  show.push({ t: 21, type: "chat", name: "핑구", text: "얼마예요?" });
+  show.s.now = 22;
+  show.early();
+  assert.match(said(show)[0], /87,000원/);
+  show.s.job = {
+    kind: "답",
+    topic: "t9",
+    ready: 22,
+    cuts: true,
+    lines: [story("답이에요.")],
+  };
+  show.turnOver();
+  assert.match(said(show)[0], /87,000원/);
+  assert.equal(said(show)[1], "답이에요.");
+});
+
+test("관리봇이 읽기 전에 이야기로 만들고, 뒤에 가리라고 하면 접는다", () => {
+  const show = onAir("kitchen", POT);
+  show.push({ t: 21, type: "chat", name: "핑구", text: "뚜껑도 무거워요?" });
+  show.s.now = 22;
+  show.early();
+  const c = show.s.chats.at(-1);
+  const t = show.s.topics.find((x: { id: string }) => x.id === c.topic);
+  assert.ok(t && c.early && !t.done);
+  show.botTurn();
+  show.sort({
+    topics: [],
+    chats: [{ id: c.id, topic: null, hide: "욕설" }],
+  });
+  assert.equal(c.state, "가림");
+  assert.ok(t.done);
+});
+
+test("소리를 미리 만들려고 곧 할 말을 골라도 방송은 그대로다", () => {
+  const show = onAir("kitchen", POT);
+  show.s.queue.push(story("첫째 이야기예요."));
+  const before = JSON.stringify(show.s);
+  assert.equal(show.soon(22)[0].text, "첫째 이야기예요.");
+  assert.equal(JSON.stringify(show.s), before);
+});
+
+test("답이 늦으면 기다려 달라는 말은 한 번만 한다", () => {
+  const show = onAir("kitchen", POT);
+  assert.equal(show.stall(), false);
+  show.s.queue.push({
+    ...story("아, 핑구님!"),
+    about: "받는 말",
+    looking: ["u1"],
+  });
+  show.speak();
+  assert.equal(show.stall(), true);
+  show.speak();
+  assert.equal(show.stall(), false);
+});
+
+test("물음이 기다리면 걸린 상품 이야기를 고쳐 쓰게 하지 않는다", () => {
+  for (const waiting of [true, false]) {
+    const show = onAir("kitchen", POT);
+    show.s.queue.push(story("아주 길게 이어지는 이야기예요. ".repeat(6)));
+    show.s.slot = 0;
+    show.s.draft = { asked: 20, calls: 0 };
+    show.askHost();
+    assert.ok(show.s.draft.back);
+    if (waiting) {
+      show.push({ t: 21, type: "chat", name: "핑구", text: "오븐 돼요?" });
+      show.early();
+    }
+    show.give({ say: ["무게가 77kg이에요.", "그래서 가벼워요."] });
+    assert.equal(Boolean(show.s.asking), !waiting);
+    if (waiting)
+      assert.doesNotMatch(JSON.stringify(show.s.job.lines), /77kg|가벼워요/);
+  }
+});
