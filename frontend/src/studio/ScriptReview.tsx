@@ -4,7 +4,7 @@ import { FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { NextIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
-import { groupStories, linesOf, sourceOf, withPrice } from "./script";
+import { BLANKS, groupStories, linesOf, sourceOf, withPrice } from "./script";
 import { type ScriptProduct, ScriptProductMark } from "./ScriptProduct";
 
 /** 임시. */
@@ -40,18 +40,22 @@ export function ScriptReview({
       {groupStories(stories, order).map((group, index) => {
         const product = products.find(({ id }) => id === group.productId);
         return (
-          <li key={group.productId ?? "all"}>
+          <li key={group.forEvents ? "events" : (group.productId ?? "all")}>
             {/* 첫 상품은 펼쳐 두어 무엇을 읽는 화면인지 바로 보이게 한다. */}
             <details open={index === 0} className="group/product">
               <summary
                 className={`flex cursor-pointer list-none items-center gap-3 rounded-lg py-3 [&::-webkit-details-marker]:hidden ${FOCUS}`}
               >
-                <ScriptProductMark product={product}>모두</ScriptProductMark>
+                <ScriptProductMark product={product}>
+                  {group.forEvents ? "알림" : "모두"}
+                </ScriptProductMark>
                 <span className="min-w-0 flex-1 break-keep wrap-anywhere">
                   <b className="line-clamp-2 text-body-15">
                     {product
                       ? `${index + 1}. ${product.name}`
-                      : "상품과 상관없이 하는 말"}
+                      : group.forEvents
+                        ? "일이 생겼을 때 하는 말"
+                        : "상품과 상관없이 하는 말"}
                   </b>
                   <span className="line-clamp-1 text-body-14 text-gray-500">
                     이야기 {group.stories.length}개:{" "}
@@ -60,6 +64,12 @@ export function ScriptReview({
                 </span>
                 <NextIcon className="size-4 shrink-0 rotate-90 text-gray-500 group-open/product:-rotate-90 motion-safe:transition-transform" />
               </summary>
+              {group.forEvents && (
+                <p className="mb-2 text-body-14 break-keep text-gray-500">
+                  방송하다가 이런 일이 생기면 하던 말을 멈추고 알려요. {"{ }"}{" "}
+                  자리에는 그때 상품 이름과 숫자가 들어가요.
+                </p>
+              )}
               <ul className="mb-4 divide-y divide-gray-200 rounded-xl bg-gray-50 px-4">
                 {group.stories.map((story) => (
                   <li key={story.id} className="py-3">
@@ -190,7 +200,7 @@ function StoryRow({
 
 /** 말투 예시를 한 줄에 하나씩 고친다. */
 function StoryEditor({
-  story: { topic, examples, must },
+  story: { topic, examples, must, event },
   saving,
   onSave,
   onRemove,
@@ -226,7 +236,9 @@ function StoryEditor({
         className={`${INPUT} py-3`}
       />
       <p id={hint} className="mt-1 text-caption-13 text-gray-500">
-        한 줄에 하나씩 적어요. {"{가격}"} 자리에는 그때 가격이 들어가요.
+        {event
+          ? `한 줄에 하나씩 적어요. 숫자 대신 ${BLANKS[event]}만 쓸 수 있어요. 방송할 때 채워져요.`
+          : "한 줄에 하나씩 적어요. {가격} 자리에는 그때 가격이 들어가요."}
         {must.length > 0 && " 꼭 할 말이라 뺄 수는 없어요."}
       </p>
       <div className="mt-2 flex flex-wrap justify-end gap-2">

@@ -293,7 +293,7 @@ class AiBroadcastService {
                         .map(AiBroadcastService::tidy)
                         .filter(example -> !example.isEmpty())
                         .toList();
-        AiScript.problemWith(story.productId(), written)
+        story.problemWith(written)
                 .ifPresent(problem -> {
                     throw invalid(problem);
                 });

@@ -72,6 +72,7 @@ record AiScript(Analysis analysis, List<Story> stories, boolean basic) {
      * @param examples 말투 예시. 가격은 바뀔 수 있어 숫자 대신 {@code {가격}}이라고 적는다
      * @param edited 기업이 예시를 고쳤다
      * @param removed 기업이 뺐다
+     * @param event 방송 중에 이 일이 생기면 먼저 하는 말이다. 보통 이야기는 {@code null}이다
      */
     record Story(
             String id,
@@ -82,14 +83,32 @@ record AiScript(Analysis analysis, List<Story> stories, boolean basic) {
             List<String> when,
             List<String> examples,
             boolean edited,
-            boolean removed) {
+            boolean removed,
+            AiEvent event) {
 
         Story withExamples(List<String> written) {
-            return new Story(id, productId, topic, must, facts, when, written, true, removed);
+            return new Story(
+                    id, productId, topic, must, facts, when, written, true, removed, event);
         }
 
         Story withRemoved(boolean gone) {
-            return new Story(id, productId, topic, must, facts, when, examples, edited, gone);
+            return new Story(
+                    id, productId, topic, must, facts, when, examples, edited, gone, event);
+        }
+
+        /** 이 이야기의 예시로 쓸 수 없는 까닭. 쓸 수 있으면 비어 있다. */
+        Optional<String> problemWith(List<String> written) {
+            if (event != null) {
+                Optional<String> wrong =
+                        written.stream()
+                                .map(event::problemWith)
+                                .flatMap(Optional::stream)
+                                .findFirst();
+                if (wrong.isPresent()) {
+                    return wrong;
+                }
+            }
+            return AiScript.problemWith(productId, written);
         }
     }
 

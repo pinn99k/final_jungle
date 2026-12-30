@@ -86,6 +86,9 @@ final class BasicScript {
                 List.of(),
                 List.of("방송을 끝낼 때"),
                 "오늘 방송은 여기까지예요. 함께해 주셔서 고마워요.");
+        for (AiEvent event : AiEvent.values()) {
+            script.stories.add(event.story(script.nextId(), event.basic()));
+        }
         Analysis analysis =
                 new Analysis(
                         List.of(),
@@ -157,15 +160,12 @@ final class BasicScript {
         if (AiScript.problemWith(productId, examples).isEmpty()) {
             stories.add(
                     new Story(
-                            "s" + (stories.size() + 1),
-                            productId,
-                            topic,
-                            must,
-                            facts,
-                            when,
-                            examples,
-                            false,
-                            false));
+                            nextId(), productId, topic, must, facts, when, examples, false, false,
+                            null));
         }
+    }
+
+    private String nextId() {
+        return "s" + (stories.size() + 1);
     }
 }

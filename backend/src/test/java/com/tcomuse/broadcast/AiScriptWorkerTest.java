@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.AfterEach;
@@ -133,7 +134,7 @@ class AiScriptWorkerTest {
         assertThat(written.path("step").asText()).isEqualTo("REVIEWING");
         assertThat(written.at("/script/basic").asBoolean()).isFalse();
         assertThat(written.at("/script/stories").findValuesAsText("id"))
-                .containsExactly("s1", "s2", "s3");
+                .containsExactly("s1", "s2", "s3", "s4", "s5", "s6", "s7");
         assertThat(json.convertValue(written.at("/script/stories/1/facts"), String[].class))
                 .as("비워 둔 질문은 근거로 남기지 않는다")
                 .containsExactly("p%d.두께".formatted(padding), "q1");
@@ -218,6 +219,42 @@ class AiScriptWorkerTest {
                 .anyMatch(story ->
                         story.path("must").toString().contains("ai")
                                 && story.path("examples").toString().contains("AI예요"));
+    }
+
+    @Test
+    @DisplayName("T-322-34 품절처럼 방송 중에 생기는 일의 말을 대본에 넣고, AI가 못 쓴 것은 정해 둔 말로 채운다")
+    void writesEventLines() {
+        noAi();
+        JsonNode basic = broadcast();
+        assertThat(events(basic))
+                .containsOnlyKeys("SOLD_OUT", "LOW_STOCK", "ORDER_RUSH", "VIEWERS_UP");
+        assertThat(events(basic).values()).allMatch(lines -> lines.size() == 5);
+
+        retry();
+        answer =
+                script("{가격}이에요.", "p%d.name".formatted(padding))
+                        .replaceFirst(
+                                "\\]}\\s*$",
+                                """
+                                ], "events": [
+                                  {"event": "SOLD_OUT",
+                                   "examples": ["{상품}이 다 나갔어요.", "{남은 수량}개 남았어요."]},
+                                  {"event": "LOW_STOCK", "examples": ["3개 남았어요."]},
+                                  {"event": "VIEWERS_UP",
+                                   "examples": ["하나", "둘", "셋", "넷", "다섯", "여섯"]}]}
+                                """);
+        worker.workOnce();
+
+        JsonNode written = broadcast();
+        assertThat(written.at("/script/basic").asBoolean()).isFalse();
+        assertThat(events(written))
+                .as("쓸 수 없는 빈칸이 든 말은 뺀다")
+                .containsEntry("SOLD_OUT", List.of("{상품}이 다 나갔어요."))
+                .as("숫자를 적은 말뿐이면 정해 둔 말")
+                .containsEntry("LOW_STOCK", events(basic).get("LOW_STOCK"))
+                .as("AI가 빠뜨린 일")
+                .containsEntry("ORDER_RUSH", events(basic).get("ORDER_RUSH"))
+                .containsEntry("VIEWERS_UP", List.of("하나", "둘", "셋", "넷", "다섯"));
     }
 
     @Test
@@ -625,6 +662,20 @@ class AiScriptWorkerTest {
 
     private static List<JsonNode> stories(JsonNode broadcast) {
         return StreamSupport.stream(broadcast.at("/script/stories").spliterator(), false).toList();
+    }
+
+    /** 일마다 하는 말. 보통 이야기는 뺀다. */
+    private static Map<String, List<String>> events(JsonNode broadcast) {
+        return stories(broadcast).stream()
+                .filter(story -> !story.path("event").isNull())
+                .collect(
+                        Collectors.toMap(
+                                story -> story.path("event").asText(),
+                                story ->
+                                        StreamSupport.stream(
+                                                        story.path("examples").spliterator(), false)
+                                                .map(JsonNode::asText)
+                                                .toList()));
     }
 
     private static Instant tomorrow() {

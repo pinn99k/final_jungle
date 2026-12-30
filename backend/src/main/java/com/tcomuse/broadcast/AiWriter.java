@@ -11,6 +11,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -26,10 +27,17 @@ class AiWriter {
     /** 임시. 진짜 모델로 잰 뒤에 다시 정한다. */
     static final Duration WRITE_TIMEOUT = Duration.ofMinutes(5);
 
+    /** 임시. 주문 이야기는 1분에 한 번까지라, 다섯이면 같은 말은 빨라야 5분 뒤에 나온다. */
+    private static final int MAX_LINES = 5;
+
     private record Questions(List<Asked> questions) {}
 
     private record Written(
-            String plan, List<Long> order, List<String> worries, List<WrittenStory> stories) {}
+            String plan,
+            List<Long> order,
+            List<String> worries,
+            List<WrittenStory> stories,
+            List<WrittenEvent> events) {}
 
     private record WrittenStory(
             Long productId,
@@ -38,6 +46,8 @@ class AiWriter {
             List<String> facts,
             List<String> when,
             List<String> examples) {}
+
+    private record WrittenEvent(AiEvent event, List<String> examples) {}
 
     private final String url;
     private final RestClient asking;
@@ -95,13 +105,17 @@ class AiWriter {
                             each.when(),
                             each.examples(),
                             false,
-                            false));
+                            false,
+                            null));
         }
         // 기업이 뺄 수 없는 말이라 대본에 처음부터 있어야 한다.
         require(says(stories, null, AiScript.SAYS_AI), "AI라고 밝히는 이야기가 없다");
         require(
                 products.stream().allMatch(id -> says(stories, id, AiScript.SAYS_PRICE)),
                 "가격을 말하지 않는 상품이 있다");
+        for (AiEvent event : AiEvent.values()) {
+            stories.add(event.story("s" + (stories.size() + 1), linesFor(event, written.events())));
+        }
         return new AiScript(
                 new Analysis(
                         material.trends(),
@@ -110,6 +124,21 @@ class AiWriter {
                         written.worries()),
                 stories,
                 false);
+    }
+
+    /** AI가 쓴 말 가운데 쓸 수 있는 것. 하나도 없으면 정해 둔 말이다. 이것 때문에 대본을 버리고 돈을 들여 다시 쓰지는 않는다. */
+    private static List<String> linesFor(AiEvent event, List<WrittenEvent> written) {
+        List<String> lines =
+                Stream.ofNullable(written)
+                        .flatMap(List::stream)
+                        .filter(each -> each.event() == event && each.examples() != null)
+                        .flatMap(each -> each.examples().stream())
+                        .filter(line -> event.problemWith(line).isEmpty())
+                        .distinct()
+                        .limit(MAX_LINES)
+                        .toList();
+        boolean usable = AiScript.problemWith(null, lines).isEmpty();
+        return usable ? lines : event.basic();
     }
 
     /** 순서가 조금 틀렸다고 대본을 버리면 돈을 들여 다시 써야 한다. 모르는 번호는 빼고, 빠진 상품은 담은 순서대로 뒤에 붙인다. */

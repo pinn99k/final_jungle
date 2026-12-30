@@ -48,6 +48,7 @@ class ScriptsTest(unittest.TestCase):
         self.assertEqual([each["productId"] for each in asked["questions"]], [7])
         self.assertEqual([each["must"] for each in written["stories"]], [["ai"], ["price"], []])
         self.assertEqual([each["facts"] for each in written["stories"]], [[], ["p7.price"], ["q1"]])
+        self.assertEqual([each["event"] for each in written["events"]], ["SOLD_OUT", "LOW_STOCK"])
 
     def test_no_writer_is_503(self) -> None:
         """T-322-17 모델을 고르지 않은 서버는 503이고, 백엔드가 기본 대본을 준다."""
@@ -82,7 +83,7 @@ class ScriptsTest(unittest.TestCase):
             with self.assertRaises(ValidationError):
                 Story.model_validate(right | wrong)
         with self.assertRaises(ValidationError):
-            Script(plan="순서대로", order=[], worries=[], stories=[])
+            Script(plan="순서대로", order=[], worries=[], stories=[], events=[])
 
     def test_paths_used_by_backend(self) -> None:
         paths = app.openapi()["paths"]

@@ -35,6 +35,7 @@ test("대본은 AI가 정한 상품 순서로 묶고 상품 없는 이야기는 
   const stories = [null, 1, 2, 1, null].map((productId, id) => ({
     id,
     productId,
+    event: null,
   }));
   const seen = groupStories(stories, [2, 1, 3]).map(
     ({ productId, stories }) => [productId, stories.map(({ id }) => id)],
@@ -44,6 +45,25 @@ test("대본은 AI가 정한 상품 순서로 묶고 상품 없는 이야기는 
     [1, [1, 3]],
     [null, [0, 4]],
   ]);
+});
+
+test("T-322-34 일이 생겼을 때 하는 말은 인사와 섞지 않고 맨 뒤에 따로 묶는다", () => {
+  const stories = [
+    { id: "s1", productId: null, event: "SOLD_OUT" as const },
+    { id: "s2", productId: null, event: null },
+    { id: "s3", productId: 1, event: null },
+  ];
+  assert.deepEqual(
+    groupStories(stories, [1]).map(({ forEvents, stories }) => [
+      forEvents,
+      stories.map(({ id }) => id),
+    ]),
+    [
+      [false, ["s3"]],
+      [false, ["s2"]],
+      [true, ["s1"]],
+    ],
+  );
 });
 
 test("고친 글은 한 줄이 예시 하나이고 빈 줄은 버린다", () => {

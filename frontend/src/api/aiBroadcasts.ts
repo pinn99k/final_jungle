@@ -21,6 +21,9 @@ export type Question = {
 /** 비워 둔 답은 null이다. AI는 그것을 말하지 않고, 전에 적은 답이면 지운다. */
 export type Answer = { id: string; answer: string | null };
 
+/** 방송 중에 생기면 하던 말을 멈추고 먼저 말하는 일. */
+export type AiEvent = "SOLD_OUT" | "LOW_STOCK" | "ORDER_RUSH" | "VIEWERS_UP";
+
 /**
  * 대본의 이야기 하나. 할 말을 다 적지 않고, 언제 무엇을 말해도 되는지와 말투를 적는다. 문장은 방송 중에 AI가 앞에서
  * 한 말과 그때 상황을 보고 만든다.
@@ -43,6 +46,8 @@ export type Story = {
   edited: boolean;
   /** 기업이 뺐다. 되돌릴 수 있게 지우지 않는다. */
   removed: boolean;
+  /** 이 일이 생겼을 때 하는 말. 보통 이야기는 null. */
+  event: AiEvent | null;
 };
 
 export type Analysis = {

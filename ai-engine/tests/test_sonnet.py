@@ -26,7 +26,13 @@ def story(**changed: object) -> dict[str, object]:
 
 
 def script(*stories: dict[str, object]) -> dict[str, object]:
-    return {"plan": "순서대로", "order": [7], "worries": [], "stories": list(stories)}
+    return {
+        "plan": "순서대로",
+        "order": [7],
+        "worries": [],
+        "stories": list(stories),
+        "events": [],
+    }
 
 
 def reply(text: str, stop_reason: str = "end_turn") -> httpx2.Response:
@@ -159,6 +165,20 @@ class SonnetTest(unittest.TestCase):
             )
             got = sonnet.without_wrong_examples(written, material)
             self.assertEqual(len(got.stories) - 1, left)
+
+    def test_event_lines(self) -> None:
+        """T-322-34 일이 생겼을 때 하는 말에서 지어낸 숫자를 빼고, 다 빠져도 대본은 남긴다."""
+        written = script(story()) | {
+            "events": [
+                {"event": "LOW_STOCK", "examples": ["{남은 수량}개 남았어요.", "3개 남았어요."]},
+                {"event": "ORDER_RUSH", "examples": ["방금 12건이 들어왔어요."]},
+            ]
+        }
+        got = self.writer(reply(json.dumps(written))).write(MATERIAL)
+        self.assertEqual(
+            [(each.event, each.examples) for each in got.events],
+            [("LOW_STOCK", ["{남은 수량}개 남았어요."]), ("ORDER_RUSH", [])],
+        )
 
     def test_must_story_cannot_be_dropped(self) -> None:
         """T-322-22 꼭 할 말에 쓸 예시가 남지 않으면 대본을 버린다."""

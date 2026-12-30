@@ -202,6 +202,29 @@ class AiBroadcastTest {
     }
 
     @Test
+    @DisplayName("T-322-35 일이 생겼을 때 하는 말에는 정해 둔 빈칸만 쓰고 숫자를 적을 수 없다 (R-405)")
+    void keepsBlanksInEventLines() {
+        long id = written();
+        for (String wrong : List.of("3개 남았어요.", "{주문 수}건이 들어왔어요.", "{가격}이에요.", "{상품}이 {재고}개예요.")) {
+            Answer answer = change(id, "s4", Map.of("examples", List.of("거의 다 나갔어요.", wrong)));
+            assertThat(answer.errorCode()).as(wrong).isEqualTo("VALIDATION_ERROR");
+        }
+
+        JsonNode edited =
+                change(id, "s4", Map.of("examples", List.of("{상품}은 {남은 수량}개예요.", "거의 다 나갔어요.")))
+                        .data();
+        assertThat(edited.at("/script/stories/3/examples/0").asText())
+                .isEqualTo("{상품}은 {남은 수량}개예요.");
+        assertThat(edited.at("/script/stories/3/event").asText())
+                .as("고쳐도 어느 일의 말인지 남는다")
+                .isEqualTo("LOW_STOCK");
+        JsonNode removed = change(id, "s4", Map.of("removed", true)).data();
+        assertThat(removed.at("/script/stories/3/removed").asBoolean()).isTrue();
+        assertThat(removed.at("/script/stories/3/event").asText()).isEqualTo("LOW_STOCK");
+        assertThat(removed.at("/script/stories/0/event").isNull()).as("보통 이야기").isTrue();
+    }
+
+    @Test
     @DisplayName("T-322-7 승인하기 전에는 켜지지 않고, 승인한 뒤에는 대본을 고칠 수 없다")
     void approves() {
         long id = entrusted();
@@ -447,7 +470,10 @@ class AiBroadcastTest {
                              "edited": false, "removed": false},
                             {"id": "s3", "productId": null, "topic": "잡담", "must": [],
                              "facts": [], "when": ["채팅이 조용할 때"], "examples": ["뭐 타고 출근하세요?"],
-                             "edited": false, "removed": false}
+                             "edited": false, "removed": false},
+                            {"id": "s4", "productId": null, "topic": "남은 수량", "must": [],
+                             "facts": [], "when": ["남은 수량이 적을 때"], "examples": ["{남은 수량}개 남았어요."],
+                             "edited": false, "removed": false, "event": "LOW_STOCK"}
                           ]}' WHERE broadcast_id = :id
                         """)
                 .param("id", id)

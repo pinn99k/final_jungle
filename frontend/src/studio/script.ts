@@ -1,4 +1,4 @@
-import type { Answer, Question, Story } from "../api/aiBroadcasts";
+import type { AiEvent, Answer, Question, Story } from "../api/aiBroadcasts";
 import { won } from "../ui/format.ts";
 
 const FIELD_NAMES: Record<string, string> = {
@@ -22,17 +22,36 @@ export function sourceOf({ facts, edited }: Pick<Story, "facts" | "edited">) {
     .join(", ");
 }
 
-/** 대본을 상품마다 묶는다. AI가 정한 순서대로이고, 인사처럼 상품이 없는 이야기는 맨 뒤에 둔다. */
-export const groupStories = <T extends Pick<Story, "productId">>(
+/**
+ * 대본을 상품마다 묶는다. AI가 정한 순서대로이고, 인사처럼 상품이 없는 이야기는 그 뒤, 일이 생겼을 때 하는 말은 맨 뒤에
+ * 둔다.
+ */
+export const groupStories = <T extends Pick<Story, "productId" | "event">>(
   stories: T[],
   order: number[],
-) =>
-  [...order, null]
-    .map((productId) => ({
+) => {
+  const told = stories.filter(({ event }) => !event);
+  return [
+    ...[...order, null].map((productId) => ({
       productId,
-      stories: stories.filter((story) => story.productId === productId),
-    }))
-    .filter((group) => group.stories.length > 0);
+      forEvents: false,
+      stories: told.filter((story) => story.productId === productId),
+    })),
+    {
+      productId: null,
+      forEvents: true,
+      stories: stories.filter(({ event }) => event),
+    },
+  ].filter((group) => group.stories.length > 0);
+};
+
+/** 일마다 쓸 수 있는 빈칸. 방송할 때 AI가 채운다. 서버(AiEvent.java)가 이것 말고는 받지 않는다. */
+export const BLANKS: Record<AiEvent, string> = {
+  SOLD_OUT: "{상품}",
+  LOW_STOCK: "{상품}, {남은 수량}",
+  ORDER_RUSH: "{상품}, {주문 수}",
+  VIEWERS_UP: "{시청자 수}",
+};
 
 /** 고치는 칸에는 한 줄에 예시 하나씩 보인다. 빈 줄은 버린다. */
 export const linesOf = (text: string) =>

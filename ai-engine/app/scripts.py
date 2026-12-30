@@ -100,12 +100,22 @@ class Story(BaseModel):
     examples: list[Text] = Field(min_length=1, max_length=4)
 
 
+class EventLines(BaseModel):
+    """방송 중에 일이 생기면 먼저 하는 말. 이름과 빈칸은 백엔드의 AiEvent.java와 같다."""
+
+    event: Literal["SOLD_OUT", "LOW_STOCK", "ORDER_RUSH", "VIEWERS_UP"]
+    # 다섯 개를 시키지만, 하나 더 썼다고 대본을 버리지 않는다. 백엔드가 앞의 다섯 개만 쓴다.
+    examples: list[Text] = Field(max_length=20)
+
+
 class Script(BaseModel):
     plan: Text
     # 소개할 순서대로 적은 상품 번호. 빠지거나 모르는 번호는 백엔드가 고친다.
     order: list[int] = Field(max_length=50)
     worries: list[Label] = Field(max_length=10)
     stories: list[Story] = Field(min_length=1, max_length=300)
+    # 빠졌거나 틀린 말은 백엔드가 정해 둔 말로 채운다.
+    events: list[EventLines] = Field(max_length=10)
 
 
 class WriterFailure(Exception):
@@ -173,6 +183,12 @@ class FakeWriter:
             order=order,
             worries=[],
             stories=stories,
+            events=[
+                EventLines(event="SOLD_OUT", examples=["(가짜 대본) {상품}이 다 팔렸어요."]),
+                EventLines(
+                    event="LOW_STOCK", examples=["(가짜 대본) {상품}이 {남은 수량}개 남았어요."]
+                ),
+            ],
         )
 
 

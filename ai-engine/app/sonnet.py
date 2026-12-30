@@ -128,11 +128,19 @@ def without_wrong_examples(script: Script, material: Material) -> Script:
             stories.append(story.model_copy(update={"examples": right}))
         elif story.must:
             raise WriterFailure("꼭 할 말의 예시가 모두 틀림")
+    events = []
+    for lines in script.events:
+        # 숫자는 방송 중에 엔진이 세어 빈칸에 넣는다. 적어 온 숫자는 지어낸 것이다.
+        right = [
+            each for each in lines.examples if not numbers(each) and not FORBIDDEN.search(each)
+        ]
+        removed += len(lines.examples) - len(right)
+        events.append(lines.model_copy(update={"examples": right}))
     if removed:
         log.info("대본에서 예시 %d개를 뺌", removed)
     if not stories:
         raise WriterFailure("남은 이야기가 없음")
-    return script.model_copy(update={"stories": stories})
+    return script.model_copy(update={"stories": stories, "events": events})
 
 
 def numbers(text: str) -> list[str]:
