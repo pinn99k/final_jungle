@@ -6,7 +6,7 @@ import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { Live } from "../live.js";
 import { ask, close, HOME } from "./ask.mjs";
-import { script } from "./script.mjs";
+import { script, what } from "./script.mjs";
 
 const HELP = `
   그냥 쓰면 채팅이에요. 다른 손님으로 쓰려면   모카: 사이즈 어떻게 골라요
@@ -100,27 +100,28 @@ live = new Live(
 function push(e) {
   done.push({ ...e, t: live.t });
   live.push(e);
+  print(gray(`      ${what(e)}`));
 }
 function command(text) {
   const show = live.show,
-    [, what, rest = ""] = text.match(/^\/(\S+)\s*(.*)$/) ?? [],
+    [, cmd, rest = ""] = text.match(/^\/(\S+)\s*(.*)$/) ?? [],
     w = rest.split(/\s+/).filter(Boolean),
     p = show.prod(w[0]);
-  if (what === "끝")
+  if (cmd === "끝")
     return live.running
       ? (live.finish(),
         print(gray("마무리해요. 끝인사를 하고 리포트가 나와요.")))
       : end();
-  if (what === "사장님" && rest) return push({ type: "owner", text: rest });
-  if (!["주문", "재고", "할인", "할인끝"].includes(what)) return print(HELP);
+  if (cmd === "사장님" && rest) return push({ type: "owner", text: rest });
+  if (!["주문", "재고", "할인", "할인끝"].includes(cmd)) return print(HELP);
   if (!p)
     return print(
       gray(
         `상품을 못 찾았어요. ${Object.values(show.short).join(", ")} 가운데 하나를 적어 주세요.`,
       ),
     );
-  if (what === "할인끝") return push({ type: "sale", product: p.name });
-  if (what === "할인") {
+  if (cmd === "할인끝") return push({ type: "sale", product: p.name });
+  if (cmd === "할인") {
     if (!(+w[1] > 0 && +w[1] < p.price))
       return print(
         gray(`원래 값 ${p.price}원보다 싼 값을 숫자로 적어 주세요.`),
@@ -137,7 +138,7 @@ function command(text) {
     left = show.s.stock[`${p.name}|${size ?? p.options?.[0]?.color ?? ""}`];
   if (sizes.length && !sizes.includes(size))
     return print(gray(`사이즈를 적어 주세요: ${sizes.join(", ")}`));
-  if (what === "재고")
+  if (cmd === "재고")
     return push({
       type: "stock",
       product: p.name,

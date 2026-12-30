@@ -118,6 +118,9 @@ export function untrue(x, show, b = {}) {
   )
     bad.push("오늘 보내는 시각이 지났다. 지금 주문하면 다음 평일에 보낸다");
 
+  if (b.kind === "끝인사" && /시작하자마자|켜자마자|(맨|제일) 처음에/.test(x))
+    bad.push("그 채팅이 언제 왔는지 틀리게 말할 수 있다. 때는 빼고 말한다");
+
   const facts = JSON.stringify([show.in.product, show.in.talk ?? {}]);
   for (const w of CLAIMS)
     if (x.includes(w) && !facts.includes(w) && !NOT.test(x))

@@ -423,6 +423,10 @@ test("할인이 시작되면 새 값만, 끝나면 원래 값만 말한다", () 
   assert.equal(told(show, "구스는 지금 209,000원이에요."), "");
   assert.equal(told(show, "239,000원 하던 구스가 209,000원이에요."), "");
   assert.match(told(show, "구스는 239,000원이에요."), /209,000원이다/);
+  assert.match(
+    told(show, "숏패딩은 89,900원, 구스는 239,000원이에요."),
+    /209,000원이다/,
+  );
   show.s.queue = [
     { text: "구스는 209,000원이에요.", kind: "상품", product: GOOSE },
   ];
@@ -466,4 +470,46 @@ test("키를 적은 손님에게는 사이즈마다 밑단을 셈해 준다", ()
       .join(),
     /31cm가 아니다/,
   );
+});
+
+test("아까 권한 것을 물으면 관리봇의 짐작보다 정말 한 말을 먼저 준다", () => {
+  const show = standing("kitchen", POT);
+  show.s.now = 200;
+  const hear = (t: number, text: string, id: string, answer: string) => {
+    show.push({ type: "chat", t, name: "회의지옥", text });
+    show.sort({
+      topics: [{ id: "n1", label: text, kind: "질문", known: true, answer }],
+      chats: [{ id: show.s.chats.at(-1).id, topic: "n1" }],
+    });
+    return show.s.topics.at(-1).id;
+  };
+  const first = hear(100, "사무실 회의에 쓰기 어때요", "a", "보온병");
+  show.s.topics[0].done = true;
+  show.s.lines.push({
+    start: 120,
+    end: 124,
+    text: "커피 다섯 잔은 보온병이 맡아야죠.",
+    kind: "답",
+    topic: first,
+  });
+  const topic = hear(199, "아까 저 뭐 사라고 했죠", "b", "프라이팬이에요.");
+  const prompt = show.hostTurn({
+    do: "답",
+    kind: "답",
+    topic,
+    also: [],
+    cap: 90,
+  });
+  assert.match(prompt, /이것이 맞다: "커피 다섯 잔은 보온병이 맡아야죠\."/);
+});
+
+test("할인이 끝났다면서 지금 값을 빠뜨리면 코드가 붙인다", () => {
+  const show = standing("padding", GOOSE);
+  show.s.now = 100;
+  show.push({ type: "sale", t: 90, product: GOOSE, price: 209000 });
+  show.choose();
+  show.push({ type: "sale", t: 100, product: GOOSE });
+  show.s.draft = { asked: 100, calls: 1, beat: { ...show.choose(), cap: 90 } };
+  show.take({ say: ["앗, 바뀌었다!", "할인이 끝났어요."], drop: [] });
+  assert.match(show.s.job.lines.at(-1).text, /구스는 지금 239,000원이에요/);
 });
