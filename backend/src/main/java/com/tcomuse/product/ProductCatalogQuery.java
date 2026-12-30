@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tcomuse.product.ProductDetailResponse.LiveBroadcast;
+import com.tcomuse.product.ProductDetailResponse.Option;
 import java.io.UncheckedIOException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -67,7 +68,7 @@ class ProductCatalogQuery {
                     case NEWEST -> newest(filter, "id < :id", params);
                     case TRENDING ->
                             mostBought(
-                                    "WHERE r.ordered_at > now() - INTERVAL '7 days'",
+                                    "AND r.ordered_at > now() - INTERVAL '7 days'",
                                     after,
                                     filter,
                                     params);
@@ -167,7 +168,8 @@ class ProductCatalogQuery {
     }
 
     /**
-     * 산 사람이 많은 것부터. 한 사람이 여러 번, 여러 개를 사도 한 번으로 센다. 산 사람이 없는 상품은 그 뒤에 최근 것부터 온다.
+     * 산 사람이 많은 것부터. 한 사람이 여러 번, 여러 개를 사도 한 번으로 세고, 산 것을 모두 취소했으면 세지 않는다. 산 사람이 없는 상품은 그 뒤에 최근 것부터
+     * 온다.
      *
      * <p>볼 때마다 주문에서 센다. 언제 표로 옮길지는 docs/adr.md #353에 있다.
      */
@@ -180,7 +182,7 @@ class ProductCatalogQuery {
             FROM orders r
             JOIN order_items i ON i.order_id = r.id
             JOIN product_options o ON o.id = i.option_id
-            %s
+            WHERE i.canceled_quantity < i.quantity %s
             GROUP BY o.product_id)
         SELECT * FROM (
             (SELECT p.id, p.name, p.image_url, p.price, p.company_id, sold.buyers AS key
@@ -293,8 +295,16 @@ class ProductCatalogQuery {
     }
 
     private ProductDetailResponse describe(ProductRow row) {
+        List<Option> options = findOptions(row.id());
         ProductFacts facts =
-                forms.read(row.kindId(), row.details().answers(), findOptions(row.id()));
+                forms.read(
+                        row.kindId(),
+                        row.details().answers(),
+                        options.stream()
+                                .map(option ->
+                                        new ProductOption(
+                                                option.color(), option.size(), option.stock()))
+                                .toList());
         return new ProductDetailResponse(
                 row.id(),
                 row.name(),
@@ -307,18 +317,19 @@ class ProductCatalogQuery {
                 row.description(),
                 facts.features(),
                 facts.notices(),
+                options,
                 findLiveBroadcasts(row.id()));
     }
 
     /** 기업이 적은 순서대로. */
-    private List<ProductOption> findOptions(long productId) {
+    private List<Option> findOptions(long productId) {
         return jdbc.sql(
                         """
-                        SELECT color, size, stock FROM product_options
+                        SELECT id, color, size, stock FROM product_options
                         WHERE product_id = :product ORDER BY id
                         """)
                 .param("product", productId)
-                .query(ProductOption.class)
+                .query(Option.class)
                 .list();
     }
 

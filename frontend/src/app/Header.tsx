@@ -2,12 +2,12 @@ import { Link, NavLink, useLocation, useMatch } from "react-router";
 import type { Role } from "../api/auth";
 import { useMember } from "../auth/member";
 import { useFromHere } from "../auth/useFromHere";
+import { CartLink } from "../cart/CartLink";
 import { useSentence } from "../search/useSentence";
 import { SearchBox } from "../search/SearchBox";
-import { CartIcon, ProductsIcon, StudioIcon, UserIcon } from "../ui/icons";
+import { ProductsIcon, StudioIcon, UserIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 import { Wordmark } from "../ui/Wordmark";
-import { Soon } from "../ui/Soon";
 import { CategoryMenu } from "./CategoryMenu";
 import { UserMenu } from "./UserMenu";
 import "./shell.css";
@@ -111,12 +111,7 @@ export function Header({ browsing = false }: { browsing?: boolean }) {
         {studio && <StudioMenu company={member.role === "COMPANY"} />}
         {browsing && <SearchBox className={isListing ? "" : "max-md:hidden"} />}
         <div className="header-tools flex items-center justify-end sm:gap-2">
-          {browsing && isShopper && (
-            <Soon feature="R-812" className="px-2.5!">
-              <CartIcon />
-              <span className="sr-only">장바구니</span>
-            </Soon>
-          )}
+          {browsing && isShopper && <CartLink />}
           {member &&
             !studio &&
             MENU[member.role].map(([to, name, Icon], _, { length }) => (

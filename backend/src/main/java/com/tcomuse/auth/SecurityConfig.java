@@ -156,7 +156,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, INTERNAL_SPEECH)
                         .permitAll()
                         // 자기 주문인지는 서비스가 확인한다.
+                        .requestMatchers(HttpMethod.POST, "/api/orders/{id}/cancel")
+                        .hasRole(Role.BUYER.name())
                         .requestMatchers(HttpMethod.GET, "/api/orders", "/api/orders/{id}")
+                        .hasRole(Role.BUYER.name())
+                        .requestMatchers("/api/cart", "/api/cart/{optionId}")
                         .hasRole(Role.BUYER.name())
                         // 알림은 역할을 가리지 않는다. 자기 알림만 읽는지는 서비스가 확인한다.
                         .requestMatchers(

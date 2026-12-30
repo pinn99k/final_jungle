@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tcomuse.auth.Role;
 import com.tcomuse.broadcast.Broadcast;
 import com.tcomuse.support.Browser;
@@ -443,6 +444,8 @@ class ProductChangeTest {
                         "stocks", stock(10, 15)));
 
         assertThat(fixtures.stock(padding)).isEqualTo(15);
+        // 손님에게 보이는 것 가운데 달라지는 것은 남은 수량뿐이다.
+        ((ObjectNode) before.path("options").path(0)).put("stock", 15);
         assertThat(Browser.visit(port).get("/api/products/" + padding.id()).data())
                 .isEqualTo(before);
     }

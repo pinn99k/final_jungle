@@ -109,6 +109,11 @@ public class Broadcast {
         }
     }
 
+    /** 이때나 그 뒤에 끝난 방송이면 아직 주문을 받는다. 방송 여럿을 SQL 하나로 읽을 때 쓴다. */
+    public static Instant ordersOpenIfEndedSince(Instant now) {
+        return now.minus(ORDERS_AFTER_END);
+    }
+
     /** 이미 켜져 있으면 처음 켠 때를 그대로 두고 {@code false}를 돌려준다. */
     boolean start(Instant now) {
         if (status == BroadcastStatus.ENDED) {
