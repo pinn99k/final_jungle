@@ -38,6 +38,8 @@ public class Broadcast {
 
     private Instant endedAt;
 
+    private Instant replayDeletedAt;
+
     @Enumerated(EnumType.STRING)
     private EndReason endReason;
 
@@ -65,6 +67,28 @@ public class Broadcast {
             throw new BusinessException(ErrorCode.INVALID_STATE, "아직 시작하지 않은 방송입니다.");
         }
         return Math.max(0, Duration.between(startedAt, now).toMillis());
+    }
+
+    /** 강제 종료 사유는 시청자에게 구분해 알리지 않는다. */
+    boolean publicReplayAt(Instant now) {
+        return status == BroadcastStatus.LIVE
+                || replayManagement(now) == ReplayManagement.DELETABLE;
+    }
+
+    ReplayManagement replayManagement(Instant now) {
+        return ReplayManagement.of(endedAt, endReason, replayDeletedAt, now);
+    }
+
+    boolean replayDeleted() {
+        return replayDeletedAt != null;
+    }
+
+    void deleteReplay(Instant now) {
+        if (replayDeleted()) return;
+        if (replayManagement(now) != ReplayManagement.DELETABLE) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "삭제할 수 있는 다시보기가 없습니다.");
+        }
+        replayDeletedAt = now;
     }
 
     /** 방송 중일 때만 되는 일 앞에서 부른다. */

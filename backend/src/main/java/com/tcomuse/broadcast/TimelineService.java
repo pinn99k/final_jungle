@@ -1,0 +1,191 @@
+package com.tcomuse.broadcast;
+
+import com.tcomuse.auth.CurrentMember;
+import com.tcomuse.global.error.BusinessException;
+import com.tcomuse.global.error.ErrorCode;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+class TimelineService {
+    record Mark(long productId, String topic, long offsetMs) {}
+
+    record Timeline(String availability, List<Mark> marks) {}
+
+    record Settings(boolean enabled, boolean autoSwitch, String stopReason) {}
+
+    record Caption(long offsetMs, String maskedText) {
+        @Override
+        public String toString() {
+            return "Caption[offsetMs=" + offsetMs + "]";
+        }
+    }
+
+    private final BroadcastRepository broadcasts;
+    private final BroadcastVideoStore videos;
+    private final BroadcastProductStore products;
+    private final TimelineKeys keys;
+    private final JdbcClient jdbc;
+    private final boolean configured;
+    private final Recordings recordings;
+
+    TimelineService(
+            BroadcastRepository broadcasts,
+            BroadcastVideoStore videos,
+            BroadcastProductStore products,
+            TimelineKeys keys,
+            JdbcClient jdbc,
+            Recordings recordings,
+            TimelineAnalyzer analyzer,
+            @Value("${app.timeline.enabled:false}") boolean configured,
+            @Value("${app.speech.enabled}") boolean speech) {
+        this.broadcasts = broadcasts;
+        this.videos = videos;
+        this.products = products;
+        this.keys = keys;
+        this.jdbc = jdbc;
+        this.configured = configured && speech && analyzer.ready();
+        this.recordings = recordings;
+    }
+
+    Settings settings(long id, long hostId) {
+        Broadcast b =
+                broadcasts
+                        .findByIdAndHostId(id, hostId)
+                        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        b.requireLive();
+        if (!configured || keys.active().isEmpty())
+            return new Settings(false, false, "UNAVAILABLE");
+        return jdbc.sql(
+                        "SELECT enabled,auto_switch,stop_reason FROM timeline_settings WHERE broadcast_id=:id")
+                .param("id", id)
+                .query(Settings.class)
+                .optional()
+                .orElse(new Settings(false, false, null));
+    }
+
+    @Transactional
+    void configure(long id, long hostId, boolean enabled, boolean automatic) {
+        Broadcast b =
+                broadcasts
+                        .findWithLockByIdAndHostId(id, hostId)
+                        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        b.requireLive();
+        if (automatic && !enabled) throw new BusinessException(ErrorCode.VALIDATION_ERROR);
+        if (enabled
+                && (!configured
+                        || !jdbc.sql("SELECT active FROM timeline_keys WHERE active FOR SHARE")
+                                .query(Boolean.class)
+                                .optional()
+                                .orElse(false)))
+            throw new BusinessException(ErrorCode.INVALID_STATE, "AI 타임라인 연결 설정을 확인해 주세요.");
+        jdbc.sql(
+                        """
+                        INSERT INTO timeline_settings(broadcast_id,enabled,auto_switch,revision,changed_at)
+                        VALUES(:id,:enabled,:automatic,:revision,clock_timestamp())
+                        ON CONFLICT (broadcast_id) DO UPDATE SET enabled=excluded.enabled,auto_switch=excluded.auto_switch,
+                            revision=excluded.revision,changed_at=excluded.changed_at,stop_reason=NULL
+                        """)
+                .param("id", id)
+                .param("enabled", enabled)
+                .param("automatic", automatic)
+                .param("revision", UUID.randomUUID())
+                .update();
+    }
+
+    @Transactional
+    void deleteReplay(long id, CurrentMember me) {
+        var found =
+                switch (me.role()) {
+                    case ADMIN -> broadcasts.findWithLockById(id);
+                    case COMPANY, SHOWHOST -> broadcasts.findWithLockByIdAndHostId(id, me.id());
+                    default -> throw new BusinessException(ErrorCode.FORBIDDEN);
+                };
+        Broadcast broadcast = found.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        if (videos.recordingChannel(id).isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "영상이 없는 방송입니다.");
+        }
+        broadcast.deleteReplay(Instant.now());
+    }
+
+    Timeline read(long id) {
+        Broadcast b =
+                broadcasts
+                        .findById(id)
+                        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        if (!b.publicReplayAt(Instant.now())) return new Timeline("NONE", List.of());
+        boolean live = b.getStatus() == BroadcastStatus.LIVE;
+        List<Mark> marks = new ArrayList<>();
+        for (CurrentProduct p : products.introductions(id))
+            marks.add(new Mark(p.productId(), "상품 소개", p.offsetMs()));
+        marks.addAll(
+                jdbc.sql(
+                                """
+                                SELECT product_id,topic,offset_ms FROM timeline_marks
+                                WHERE broadcast_id=:id AND expires_at>now() ORDER BY offset_ms
+                                """)
+                        .param("id", id)
+                        .query(Mark.class)
+                        .list());
+        var channel = videos.recordingChannel(id);
+        String state = marks.isEmpty() ? "PREPARING" : "READY";
+        if (channel.isEmpty() || (!live && marks.isEmpty())) return new Timeline("NONE", List.of());
+        if (!live) {
+            try {
+                var playlist =
+                        ScenePlaylist.cut(
+                                recordings.findAll(channel.get()),
+                                b.getStartedAt(),
+                                b.getEndedAt());
+                marks.removeIf(
+                        mark -> !playlist.contains(b.getStartedAt().plusMillis(mark.offsetMs())));
+                if (marks.isEmpty()) state = "PREPARING";
+            } catch (RuntimeException failure) {
+                throw new BusinessException(ErrorCode.VIDEO_UNAVAILABLE);
+            }
+        }
+        if (!live && broadcasts.existsByIdAndReplayDeletedAtIsNotNull(id)) {
+            return new Timeline("NONE", List.of());
+        }
+        return new Timeline(state, marks);
+    }
+
+    @Transactional
+    List<Caption> captions(long id, long adminId, String reason) {
+        if (reason == null || !List.of("REPORT", "DISPUTE", "RECOVERY").contains(reason))
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR);
+        if (!broadcasts.existsById(id)) throw new BusinessException(ErrorCode.NOT_FOUND);
+        jdbc.sql(
+                        "INSERT INTO timeline_access(admin_id,broadcast_id,reason) VALUES(:admin,:id,:reason)")
+                .param("admin", adminId)
+                .param("id", id)
+                .param("reason", reason)
+                .update();
+        return jdbc.sql(
+                        """
+                        SELECT offset_ms,masked_text FROM timeline_lines WHERE broadcast_id=:id AND masked_text<>'' AND expires_at>now() ORDER BY offset_ms
+                        """)
+                .param("id", id)
+                .query(Caption.class)
+                .list();
+    }
+
+    boolean hasMark(long id, long productId, long offset) {
+        return jdbc.sql(
+                        """
+                        SELECT EXISTS(SELECT 1 FROM timeline_marks WHERE broadcast_id=:id AND product_id=:product
+                                AND offset_ms=:at AND expires_at>now())
+                        """)
+                .param("id", id)
+                .param("product", productId)
+                .param("at", offset)
+                .query(Boolean.class)
+                .single();
+    }
+}

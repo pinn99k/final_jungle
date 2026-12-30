@@ -32,6 +32,7 @@ import { StatusBadge } from "../ui/Badges";
 import { koreanTime } from "../ui/format";
 import { CloseIcon, StudioIcon } from "../ui/icons";
 import { Button, LinkButton } from "../ui/parts";
+import { TimelineControls } from "./TimelineControls";
 import { CameraControls } from "./CameraControls";
 import { CompanyStage } from "./CompanyStage";
 import { HostProducts } from "./HostProducts";
@@ -117,7 +118,7 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
     setEnded(news);
   });
   const notice = useNotice(seen, live);
-  const { current } = useCurrentProduct(seen, live);
+  const { current, introduced } = useCurrentProduct(seen, live);
 
   const change = useCallback(
     (next: LocalStatus) => {
@@ -162,7 +163,7 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
         void queries.invalidateQueries(broadcastQuery(id));
     }
   });
-  const products = useIntroduce(id, current);
+  const products = useIntroduce(id, current, introduced);
   const { now, otherTab } = studioState(
     status,
     seen?.status,
@@ -183,6 +184,7 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
           title={title}
           reason={ended?.endReason ?? seen?.endReason ?? null}
           product={lastProduct}
+          recorded={!!seen?.recorded}
         />
       ) : monitoring ? (
         <CompanyStage
@@ -225,6 +227,9 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
         </p>
       )}
       <div className="control-panel col-start-1 min-h-0 min-w-0 overflow-y-auto pb-[env(safe-area-inset-bottom)] narrow:row-start-5 wide:row-start-4">
+        {now === "LIVE" && !monitoring && !otherTab && (
+          <TimelineControls id={id} />
+        )}
         <LiveMetricsRow id={id} status={now} />
         {monitoring ? (
           <div className="wide:hidden">
@@ -266,7 +271,9 @@ function Ended({
   title,
   reason,
   product,
+  recorded,
 }: {
+  recorded: boolean;
   monitoring: boolean;
   id: number;
   title: string;
@@ -307,9 +314,16 @@ function Ended({
           {END_MESSAGE[reason ?? "HOST"]}
         </p>
         {reason === "OPERATOR" && <OperatorNote id={id} />}
-        <LinkButton to={`/broadcasts/${id}/report`} tone="primary">
-          리포트 보기
-        </LinkButton>
+        <div className="flex flex-wrap justify-center gap-2">
+          <LinkButton to={`/broadcasts/${id}/report`} tone="primary">
+            리포트 보기
+          </LinkButton>
+          {recorded && (reason === "HOST" || reason === "TIME_LIMIT") && (
+            <LinkButton to={`/broadcasts/${id}`} tone="plain">
+              다시보기 확인
+            </LinkButton>
+          )}
+        </div>
       </div>
     </Stage>
   );
@@ -649,8 +663,8 @@ function OnAir({
             {speechToText && (
               <p className="mr-2 rounded-sm bg-white/95 px-2 py-1 break-keep">
                 위험한 말이 나오면 소리가 잠시 꺼져요. 바로잡으면 다시 나가요.
-                그래서 말소리를 글자로 바꿔 확인해요. 소리와 글자는 저장하지
-                않고, 걸린 말과 그 시각, 풀린 시각과 방법만 남겨요.
+                위험 발언은 걸린 말과 시각, 풀린 시각과 방법을 기록해요. AI
+                타임라인을 켜면 개인정보를 가린 자막도 최대 7일 보관해요.
               </p>
             )}
           </>

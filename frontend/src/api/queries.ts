@@ -1,3 +1,4 @@
+import { readTimelineKey, readTimelineSettings } from "./timeline";
 import {
   infiniteQueryOptions,
   QueryClient,
@@ -11,6 +12,7 @@ import {
 } from "./admin";
 import {
   fetchBroadcast,
+  fetchTimeline,
   fetchBroadcastComparison,
   fetchBroadcastReport,
   fetchHosts,
@@ -72,6 +74,18 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+export const timelineSettingsQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["timelineSettings", id],
+    queryFn: () => readTimelineSettings(id),
+    gcTime: 0,
+  });
+export const timelineQuery = (id: number, status: string) =>
+  queryOptions({
+    queryKey: ["timeline", id, status],
+    queryFn: () => fetchTimeline(id),
+  });
 
 export const broadcastQuery = (id: number) =>
   queryOptions({
@@ -413,3 +427,9 @@ export const productQuery = (id: number) =>
     queryKey: ["product", id],
     queryFn: () => fetchProduct(id),
   });
+
+export const timelineKeyQuery = queryOptions({
+  queryKey: ["admin", "timelineKey"],
+  queryFn: readTimelineKey,
+  gcTime: 0,
+});

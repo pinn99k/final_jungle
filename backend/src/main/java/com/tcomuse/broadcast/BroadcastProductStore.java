@@ -130,6 +130,23 @@ class BroadcastProductStore {
                 .optional();
     }
 
+    /** 설명 끝내기 역시 다음 장면의 경계다. 경계를 계산한 다음 상품이 없는 줄을 뺀다. */
+    List<CurrentProduct> introductions(long broadcastId) {
+        return jdbc.sql(
+                        """
+                        SELECT product_id, event_id, offset_ms, ended_ms
+                        FROM (SELECT product_id, id AS event_id, offset_ms,
+                                     lead(offset_ms) OVER (ORDER BY id) AS ended_ms
+                              FROM broadcast_events
+                              WHERE broadcast_id = :broadcast AND type = 'PRODUCT_CHANGED') shown
+                        WHERE product_id IS NOT NULL AND (ended_ms IS NULL OR ended_ms > offset_ms)
+                        ORDER BY event_id
+                        """)
+                .param("broadcast", broadcastId)
+                .query(CurrentProduct.class)
+                .list();
+    }
+
     /** 상품 하나를 소개한 동안. 아직 소개하는 중이면 {@code endedAt}이 {@code null}이다. */
     record Introduced(Instant startedAt, long offsetMs, Instant endedAt) {}
 

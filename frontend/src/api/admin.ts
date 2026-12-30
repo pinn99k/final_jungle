@@ -1,4 +1,9 @@
-import type { EndReason, ReleasedBy, SpeechWarning } from "./broadcasts";
+import type {
+  EndReason,
+  ReleasedBy,
+  SpeechWarning,
+  ReplayManagement,
+} from "./broadcasts";
 import { type ApiError, get, post } from "./client";
 
 /** 운영 화면의 끝난 방송 하나. endNote는 운영자가 끝낸 방송이 아니면 null. */
@@ -8,6 +13,7 @@ export type EndedBroadcast = {
   endedAt: string;
   endReason: EndReason;
   endNote: string | null;
+  replay: ReplayManagement;
 };
 
 /** 걸린 말 하나. 아직 풀리지 않았으면 releasedAt과 releasedBy가 null. */

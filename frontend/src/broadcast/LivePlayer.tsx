@@ -202,20 +202,23 @@ export function LivePlayer({
       {state === "playing" && (
         <Button
           tone="overlay"
+          title={muted ? "소리 켜기" : "소리 끄기"}
           className={
             overChat
               ? "absolute top-2 left-2 z-20"
-              : "absolute bottom-2 left-2 gap-2 px-3! lg:bottom-4 lg:left-4 lg:px-5!"
+              : "viewer-audio absolute bottom-2 left-2 size-11 rounded-full! border-0! bg-video/75! p-0! text-white! hover:bg-video/95! focus-visible:outline-white! lg:bottom-4 lg:left-4"
           }
           onClick={() => changeSound(!muted)}
         >
           {!overChat &&
             (muted ? (
-              <SpeakerMutedIcon className="size-5" />
+              <SpeakerMutedIcon className="size-6" />
             ) : (
-              <SpeakerIcon className="size-5" />
+              <SpeakerIcon className="size-6" />
             ))}
-          {muted ? "소리 켜기" : "소리 끄기"}
+          <span className={overChat ? undefined : "sr-only"}>
+            {muted ? "소리 켜기" : "소리 끄기"}
+          </span>
         </Button>
       )}
     </div>

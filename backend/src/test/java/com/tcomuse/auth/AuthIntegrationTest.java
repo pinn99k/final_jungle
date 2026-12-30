@@ -34,6 +34,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -53,6 +54,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         })
 @AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
+// 이 클래스가 끝나면 DB도 꺼진다. 캐시에 남은 자막 파기 작업이 사라진 DB에 다시 접속하지 않게 함께 닫는다.
+@DirtiesContext
 class AuthIntegrationTest {
 
     static final String PASSWORD = "only-for-this-test";

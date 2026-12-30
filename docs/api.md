@@ -27,6 +27,9 @@
 | `GET /api/auth/me` | 백엔드 | 3장 | 모든 화면 |
 | `GET /api/broadcasts` | 백엔드 | 4장 | 첫 화면 |
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면, 방송 진행 화면, 방송 리포트 |
+| `GET /api/broadcasts/{id}/timeline` | 백엔드 | 4장 | 시청자용 목차 |
+| `GET`, `POST /api/broadcasts/{id}/timeline/settings` | 백엔드 | 4장 | 진행자의 분석 설정 |
+| `GET`, `POST`, `DELETE /api/admin/timeline/key`, `POST /api/admin/timeline/{id}/captions` | 백엔드 | 4장 | 운영자의 키 관리와 자막 조회 |
 | `GET /api/broadcasts/{id}/scenes/{productId}`, 뒤에 `/playlist.m3u8`을 붙인 주소 | 백엔드 | 4장 | 방송 화면의 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/report` | 백엔드 | 4장 | 방송 리포트 |
 | `GET`, `POST /api/broadcasts/{id}/review` | 백엔드 | 4장 | 방송 리포트의 평가 |
@@ -36,6 +39,7 @@
 | `POST /api/broadcasts/{id}/clicks` (초안) | 백엔드 | 4장 | 방송 화면의 상품 누름과 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면과 방송 진행 화면의 채팅 |
 | `GET`, `PUT`, `DELETE /api/broadcasts/{id}/like` | 백엔드 | 4장 | 방송 화면의 좋아요 |
+| `DELETE /api/broadcasts/{id}/replay` | 백엔드 | 4장 | 내 방송, 운영 화면 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면, 로그아웃 버튼 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면. `/end`는 로그아웃 버튼도 쓴다 |
@@ -60,6 +64,7 @@
 | `GET`, `POST /api/admin/speech-settings` | 백엔드 | 4장 | 방송 운영 |
 | `POST /api/broadcasts/{id}/speech-ticket`, `GET /api/broadcasts/{id}/speech-listening` | 백엔드 | 4장 | 방송 진행 화면 |
 | `/stt-ws` | AI 엔진 | 7장 | 방송 진행 화면 |
+| `POST /internal/timeline` | AI 엔진 | 7장 | 백엔드만 부른다 |
 | `POST /internal/speech/check`, `POST /internal/speech/lines` | 백엔드 | 7장 | AI 엔진만 부른다. 로드밸런서에 길이 없다 |
 | `/ws` | 백엔드 | 6장 | 방송 화면, 방송 진행 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다. 지웠으면 404 `NOT_FOUND` |
@@ -346,11 +351,40 @@
 - 성공: 200 `{"status": "ENDED", "endedAt": "...", "endReason": "HOST"}`. 이미 끝났으면 처음 끝난 때를 준다. 보던 모두에게 `BROADCAST_ENDED`가 한 번 간다
 - 실패: 401, 403 쇼호스트도 기업도 아닐 때, 404 진행하지 않는 방송, 409 `INVALID_STATE` 켠 적 없는 방송
 
-### GET /api/broadcasts/{id}/scenes/{productId} : 놓친 설명 장면 찾기 (R-201, R-203) · 됨
-- 누가: 누구나. 방송 중에만 된다
-- 성공: 200 `{"productId": 2, "offsetMs": 200000, "url": "/api/broadcasts/1/scenes/2/playlist.m3u8"}`. 여러 번 소개했으면 가장 길게 소개한 장면이다
+### DELETE /api/broadcasts/{id}/replay (R-207, #391) · 초안
+
+- 운영자 또는 방송을 직접 진행한 회원이 기존 로그인 세션과 CSRF 토큰으로 요청한다. 본문은 없다. 내 방송과 운영자의 끝난 방송 목록에는 `replay`가 온다. `DELETABLE`은 준비 중을 포함한 삭제 대상, `DELETED`는 삭제함, `NONE`은 그 외다. 맡기기만 한 기업은 항상 `NONE`이다.
+- 성공은 200과 빈 데이터다. 같은 방송을 다시 삭제해도 처음 삭제한 시각을 유지한다. 이후 목차는 `NONE`과 빈 목록, 장면과 기존 재생 목록은 409 `INVALID_STATE`를 반환한다. 삭제된 방송의 상세 응답은 `recorded`가 거짓이다.
+- 로그인하지 않으면 401, 구매자 또는 CSRF 검증 실패는 403, 없는 방송이거나 다른 진행자의 방송이면 404다. 시작 전, 방송 중, 운영자 종료, 기한 만료, 영상 채널 없음은 409다.
+
+### GET /api/broadcasts/{id}/timeline (R-201, R-206, R-207) · 초안
+
+누구나 읽는다. 성공하면 `{"availability":"READY","marks":[{"productId":2,"topic":"소재·성분","offsetMs":128000}]}`을 받는다. 시각은 방송 시작 후 밀리초다. 상품을 다시 소개하면 '상품 소개'가 여러 번 나온다. '소개 시작'은 AI가 판단한 첫 발화다. 자막은 포함하지 않는다.
+
+- `READY`는 고를 항목이 있다. 방송 중에는 녹화가 늦으면 장면 요청 때 준비 중이라는 답을 받을 수 있다.
+- `PREPARING`은 첫 소개나 녹화를 기다리는 상태다. `NONE`은 볼 수 있는 장면이 없다. 운영자 종료, 종료 후 7일 경과, 녹화 채널 없음도 포함한다.
+- 없는 방송은 404, 녹화 조회 실패는 503이다.
+
+### GET, POST /api/broadcasts/{id}/timeline/settings (R-206, R-706) · 초안
+
+방송 중인 진행자만 읽고 바꾼다. 기업이 직접 진행하면 그 기업도 된다. 다른 진행자에게는 404, 방송 중이 아니면 409다.
+
+- GET의 응답은 `{"enabled":true,"autoSwitch":false,"stopReason":null}`이다. 중단 사유는 연결·키가 없는 `UNAVAILABLE`, 비용 한도 `LIMIT`, 분석 실패 `FAILED`다.
+- POST는 `{"enabled":true,"autoSwitch":false}`를 보낸다. 성공하면 200과 빈 데이터가 온다. 목차 없이 자동 전환만 켜면 400, 연결 설정이 없는데 켜면 409다. 전환은 기존 `PRODUCT_CHANGED`로 알린다.
+
+### /api/admin/timeline (R-011, R-514, R-706) · 초안
+
+운영자만 쓴다. 로그인과 권한이 없으면 각각 401, 403이다. 변경과 자막 조회에는 기존 CSRF 검사를 적용한다.
+
+- `GET /key`는 키 등록 여부만 참·거짓으로 보낸다. `POST /key`는 본문의 `value`에 공백 없는 출력용 ASCII 16~480자를 받는다. AWS에 등록한 뒤 이전 키를 비활성화한다. 값이 잘못되면 400, 저장에 실패하면 500이다.
+- `DELETE /key`는 사용 중인 키를 끊고 방송별 분석을 끈다. 교체와 삭제는 200과 빈 데이터를 돌려준다. 원문은 다시 주지 않는다.
+- `POST /{id}/captions`는 방송 번호와 `{"reason":"REPORT"}`를 받는다. 신고 확인 `REPORT`, 분쟁 처리 `DISPUTE`, 장애 복구 `RECOVERY` 외에는 400이다. 조회를 기록하고 기한 안의 `offsetMs`, `maskedText` 목록을 보낸다.
+
+### GET /api/broadcasts/{id}/scenes/{productId} : 놓친 설명 장면 찾기 (R-201, R-203, R-206, R-207) · 됨
+- 누가: 누구나. 시각을 빼면 방송 중에만 된다. 목차에서 고른 장면은 `?atMs=128000`처럼 보낸다. 진행자 종료와 시간 만료 후 7일 안에도 된다. 응답의 재생 목록 주소에도 같은 값이 붙는다. 두 요청 모두 공개 여부와 해당 상품에 기록된 시각을 확인한다.
+- 성공: 200 `{"productId": 2, "offsetMs": 200000, "url": "/api/broadcasts/1/scenes/2/playlist.m3u8"}`. 시각을 빼고 여러 번 소개했으면 가장 길게 소개한 장면이다
 - `url`은 IVS 플레이어로 틀 재생 목록이다. 봉투에 담지 않고 HLS(영상을 조각내 보내는 형식) 그대로 온다. 영상 조각은 CloudFront의 주소다
-- 실패: 404 `NOT_FOUND` 없는 방송이거나 이 방송에 없는 상품, 409 `NOT_INTRODUCED` 소개하지 않은 상품, 409 `SCENE_NOT_READY` 아직 6초도 녹화되지 않았거나 녹화가 없을 때, 409 `INVALID_STATE` 방송 중이 아닐 때, 503 `VIDEO_UNAVAILABLE` S3가 답하지 않을 때
+- 실패: 404 `NOT_FOUND` 없는 방송이거나 이 방송에 없는 상품, 409 `NOT_INTRODUCED` 소개하지 않은 상품, 409 `SCENE_NOT_READY` 진행 중인 장면이 6초 미만이거나 요청한 부분에 녹화가 없을 때, 409 `INVALID_STATE` 공개 대상이 아닐 때, 503 `VIDEO_UNAVAILABLE` S3가 답하지 않을 때
 
 ### POST /api/admin/broadcasts/{id}/end : 운영자가 방송 끝내기 (R-505, R-502) · 됨
 - 누가: 운영자
@@ -847,10 +881,17 @@ AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔
 ### POST /internal/speech/lines : 들은 말 보내기 (R-706, R-501) · 됨
 - 누가: AI 엔진만
 - 보내는 것: `{"ticket": "...", "lineId": "<UUID>", "spokenAt": "2026-12-26T11:05:02.300Z", "text": "..."}`. 더 바뀌지 않는 글자만 한 줄씩 온다. `spokenAt`은 그 줄을 말하기 시작한 때다
-- 성공: 200 `null`. 백엔드는 줄 수와 글자 수만 로그에 남기고 글자는 저장하지 않는다
+- 성공: 200 `null`. 백엔드는 자막 원문을 저장하거나 로그에 쓰지 않는다. 목차를 켠 뒤 확정된 줄은 위험 발언 처리 후 [가려서 처리한다](architecture.md#3-8-주제별-목차를-만든다)
 - 목록(`chat/profanity.yml`과 `speech/profanity.yml`)의 말이 있으면 소리를 끄게 하고, 사과하는 말이 있으면 켜게 한다. 바뀌면 보던 모두에게 `SOUND_CHANGED`가, 진행자에게 `SPEECH_WARNINGS_CHANGED`가 간다. 걸린 말과 시각만 저장한다. 말한 글자는 답에도 소식에도 넣지 않는다
 - 실패: `check`와 같다
 - 답이 없거나 5xx이면 0.5초, 1초, 2초 뒤에 같은 `lineId`로 다시 보낸다. 백엔드는 처리한 번호가 다시 오면 넘어간다. 소리를 끄다 실패하면 5xx로 답하므로, 다시 온 줄로 다시 끈다. 그래도 안 되면 AI 엔진이 `/stt-ws`를 1011로 닫아 화면이 알리게 하고, 보내지 못한 줄은 버린다
+
+### POST /internal/timeline (R-206, R-706, R-707) · 초안
+
+백엔드가 AI 엔진에 보내는 내부 REST다. 공통 응답 봉투를 쓰지 않는다. 분석이 꺼졌거나 인증 설정이 없으면 503, Bearer 인증이 틀리면 본문을 읽기 전에 403이다. 잘못된 본문은 400, 외부 호출이나 결과 검증 실패는 502다.
+
+- 입력은 키 참조 번호 `keyId`(UUID), 상품명 목록 `products`, 현재 상품 번호 `current`(없으면 0), 자동 전환 여부 `automatic`, 주제 목록 `topics`, 가린 자막 목록 `lines`다. 모델로 키 참조 번호를 보내지 않는다.
+- 결과 예시는 `{"target":2,"line":3,"marks":[{"line":3,"product":2,"topic":7}],"inputTokens":720,"outputTokens":45}`다. 번호는 모두 1부터 센다. 상품 전환이 없으면 `target`과 `line`은 모두 0이다. 시각과 상품 번호는 백엔드에서 해당 요청의 줄과 상품 순서로 찾는다.
 
 ## 8. 적는 법
 

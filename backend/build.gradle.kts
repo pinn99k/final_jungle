@@ -46,6 +46,12 @@ dependencies {
         exclude(group = "software.amazon.awssdk", module = "apache-client")
         exclude(group = "software.amazon.awssdk", module = "apache5-client")
     }
+    implementation("software.amazon.awssdk:secretsmanager") {
+        // 가끔 한 번씩만 부르므로 JDK의 HTTP로 충분하다.
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+        exclude(group = "software.amazon.awssdk", module = "apache-client")
+        exclude(group = "software.amazon.awssdk", module = "apache5-client")
+    }
     implementation("software.amazon.awssdk:url-connection-client")
 
     runtimeOnly("org.postgresql:postgresql")

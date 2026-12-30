@@ -1,0 +1,276 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+import type { Broadcast } from "../api/broadcasts";
+
+function broadcast(): Broadcast {
+  return {
+    id: 373,
+    title: "생활용품 세트 사용법",
+    companyNickname: "살구 상점",
+    status: "LIVE",
+    startedAt: new Date(Date.now() - 1_200_000).toISOString(),
+    endsAt: null,
+    endReason: null,
+    playbackUrl: "/live.m3u8",
+    recorded: true,
+    speechToText: true,
+    sound: { off: false, version: 0, note: null },
+    notice: null,
+    current: { productId: 2, eventId: 2, offsetMs: 200_000, endedMs: null },
+    products: ["비누", "치약", "생활세트"].map((name, index) => ({
+      id: index + 1,
+      name,
+      imageUrl: "/demo/" + ["soap", "toothpaste", "set"][index] + ".jpg",
+      price: 6000 + index * 2000,
+      material: null,
+      care: null,
+      sizeGuide: null,
+      introduced: index < 2,
+      options: [{ id: index + 1, color: null, size: null, stock: 5 }],
+    })),
+  };
+}
+
+test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안을 유지하고 한 번에 복귀한다", async (t) => {
+  const browser = await chromium.launch({
+    channel: "chrome",
+    args: [
+      "--use-fake-device-for-media-stream",
+      "--use-fake-ui-for-media-stream",
+    ],
+  });
+  t.after(() => browser.close());
+  const server = await createServer({
+    server: { host: "127.0.0.1", port: 0, hmr: false, watch: null },
+  });
+  t.after(() => server.close());
+  await server.listen();
+  const url = server.resolvedUrls!.local[0];
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  page.setDefaultTimeout(6000);
+  const live = broadcast();
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  let ready = false;
+  const responses: Record<string, unknown> = {
+    "/api/auth/me": { id: 1, nickname: "진행자", role: "SHOWHOST" },
+    "/api/broadcasts/373": live,
+    "/api/broadcasts/373/timeline": {
+      availability: "READY",
+      marks: [
+        { productId: 1, topic: "소재·성분", offsetMs: 128000 },
+        { productId: 1, topic: "사이즈", offsetMs: 134000 },
+        { productId: 1, topic: "사이즈", offsetMs: 150000 },
+      ],
+    },
+    "/api/broadcasts/373/timeline/settings": {
+      enabled: false,
+      autoSwitch: false,
+      stopReason: null,
+    },
+    "/api/broadcasts/373/speech-ticket": null,
+    "/api/broadcasts/373/speech-warnings": {
+      version: 0,
+      open: [],
+      released: null,
+    },
+    "/api/broadcasts/373/speech-listening": { listening: true },
+    "/api/admin/timeline/key": false,
+    "/api/admin/timeline/373/captions": [
+      { offsetMs: 128000, maskedText: "면으로 만들었어요" },
+    ],
+    "/api/broadcasts/373/chats": [
+      {
+        id: 1,
+        nickname: "손님",
+        body: "비누 향이 궁금해요",
+        offsetMs: 7000,
+        clientId: null,
+      },
+    ],
+    "/api/broadcasts/373/like": { count: 8, mine: false },
+    "/api/broadcasts/373/scenes/1": {
+      productId: 1,
+      offsetMs: 128000,
+      url: "/scene.m3u8",
+    },
+    "/api/broadcasts/mine": [
+      { id: 373, hostId: 1, title: live.title, status: "LIVE" },
+    ],
+    "/api/broadcasts/373/live-metrics": {
+      viewerCount: 12,
+      likeCount: 8,
+      orderCount: 3,
+      salesAmount: 18000,
+    },
+    "/api/broadcasts/373/ingest": null,
+  };
+  await page.routeWebSocket("**/ws", (socket) => {
+    socket.onMessage(() => {});
+  });
+  await page.route("**/*", (route) => {
+    const address = route.request().url();
+    if (!address.startsWith(url)) return route.abort();
+    const { pathname } = new URL(address);
+    if (pathname === "/src/broadcast/ivsPlayer.ts")
+      return route.fulfill({
+        contentType: "application/javascript",
+        body: `
+      export const isPlayerSupported=true, PlayerEventType={}, PlayerState={};
+      export function create(){let element;return {
+        attachHTMLVideoElement(video){element=video},load(url){element.dataset.source=new URL(url).pathname},
+        setMuted(){},addEventListener(){},play(){},delete(){}
+      }}`,
+      });
+    if (!pathname.startsWith("/api/")) return route.continue();
+    if (
+      pathname.endsWith("/timeline/settings") &&
+      route.request().method() === "POST"
+    )
+      Object.assign(
+        responses[pathname] as object,
+        route.request().postDataJSON(),
+      );
+    if (
+      pathname.endsWith("/timeline/key") &&
+      route.request().method() !== "GET"
+    )
+      responses[pathname] = route.request().method() === "POST";
+    if (pathname.endsWith("/scenes/1"))
+      assert.equal(new URL(address).search, "?atMs=128000");
+    if (!ready && pathname.endsWith("/scenes/1"))
+      return route.fulfill({
+        status: 409,
+        json: {
+          success: false,
+          data: null,
+          error: { code: "SCENE_NOT_READY", message: "준비 중" },
+        },
+      });
+    if (!(pathname in responses)) return route.abort();
+    return route.fulfill({
+      json: { success: true, data: responses[pathname], error: null },
+    });
+  });
+  await page.goto(url + "broadcasts/373");
+  const chat = page.getByLabel("채팅 쓰기");
+  await chat.fill("성분도 알려주세요");
+  await page.getByRole("tab", { name: "채팅" }).press("End");
+  await page.getByRole("tab", { name: "타임라인", selected: true }).waitFor();
+  const panel = page.getByRole("tabpanel", { name: "타임라인" });
+  await panel.getByText("아직 소개 전").waitFor();
+  const open = panel.getByRole("button", { name: "비누 소재·성분 2:08 재생" });
+  for (const name of ["비누 사이즈 2:14 재생", "비누 사이즈 2:30 재생"]) {
+    const time = panel.getByRole("button", { name, exact: true });
+    const box = await time.boundingBox();
+    assert.ok(box && box.height >= 44 && box.width >= 44);
+  }
+  await open.getByText("소재·성분").click();
+  await panel.getByText("잠시 뒤에 볼 수 있어요").waitFor();
+  await page.locator('video[data-source="/live.m3u8"]').waitFor();
+  ready = true;
+  await open.click();
+  await page.locator('video[data-source="/scene.m3u8"]').waitFor();
+  assert.equal(await open.getAttribute("aria-current"), "time");
+  await page.getByRole("button", { name: /실시간 방송 상품 치약/ }).waitFor();
+  await page.getByRole("tab", { name: "채팅" }).click();
+  assert.equal(await chat.inputValue(), "성분도 알려주세요");
+  await page.getByText("채팅은 지금 방송과 함께 이어져요.").waitFor();
+  assert.equal(await chat.getAttribute("placeholder"), "지금 방송에 채팅하기");
+  await page.getByRole("button", { name: "지금 방송으로" }).click();
+  await page.locator('video[data-source="/live.m3u8"]').waitFor();
+  await page.goto(url + "studio/373");
+  await page.getByRole("group", { name: "카메라 설정" }).waitFor();
+  await page.getByText("소개한 상품 2/3").waitFor();
+  const next = page.getByRole("button", { name: /다음 상품/ });
+  const lastMessage = page.getByText("비누 향이 궁금해요");
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await lastMessage.waitFor();
+    const before = await next.boundingBox();
+    assert.ok(before && before.y + before.height <= height);
+    await chat.focus();
+    const tip = page.getByText(/^같은 말을 되풀이/);
+    await tip.waitFor();
+    const [message, notice] = await Promise.all([
+      lastMessage.boundingBox(),
+      tip.boundingBox(),
+    ]);
+    assert.ok(message && notice && message.y + message.height <= notice.y + 1);
+    assert.deepEqual(await next.boundingBox(), before);
+    await chat.blur();
+    await tip.waitFor({ state: "hidden" });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page
+    .getByRole("button", { name: "비누 다시 소개" })
+    .waitFor({ state: "attached" });
+  await page
+    .getByRole("button", { name: "치약 설명 끝내기" })
+    .waitFor({ state: "attached" });
+  await page.locator("summary").filter({ hasText: "AI 타임라인" }).click();
+  await page.getByLabel("주제별 목차 만들기").click();
+  await page.getByLabel("소개 상품 자동 전환").click();
+  await page.getByText(/자동 전환 중/).waitFor();
+  Object.assign(live, {
+    status: "ENDED",
+    endReason: "HOST",
+    playbackUrl: null,
+  });
+  await page.goto(url + "broadcasts/373");
+  await page.getByRole("button", { name: "장면 고르기" }).waitFor();
+  await page.getByRole("button", { name: "비누 설명 장면 보기" }).click();
+  await page.getByRole("button", { name: /다시보는 상품 비누/ }).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "구매", exact: true }).count(),
+    0,
+  );
+  await page.getByRole("button", { name: "다시보기 닫기" }).click();
+  await page.getByRole("button", { name: "장면 고르기" }).click();
+  await open.click();
+  await page.getByRole("button", { name: "다시보기 닫기" }).click();
+  responses["/api/broadcasts/mine"] = [
+    { id: 373, hostId: 1, title: live.title, status: "ENDED" },
+  ];
+  await page.goto(url + "studio/373");
+  await page.getByRole("link", { name: "다시보기 확인" }).waitFor();
+  Object.assign(live, { endReason: "OPERATOR" });
+  await page.goto(url + "broadcasts/373");
+  await page.getByRole("tab", { name: /상품/ }).waitFor();
+  assert.equal(await page.getByRole("tab", { name: "타임라인" }).count(), 0);
+  await page.goto(url + "studio/373");
+  await page.getByText("운영자가 방송을 끝냈어요.").waitFor();
+  assert.equal(
+    await page.getByRole("link", { name: "다시보기 확인" }).count(),
+    0,
+  );
+  responses["/api/auth/me"] = { id: 2, nickname: "운영자", role: "ADMIN" };
+  await page.goto(url + "admin");
+  await page.getByRole("link", { name: "AI 타임라인" }).click();
+  const field = page.getByLabel("새 Ollama API 키");
+  await field.fill(crypto.randomUUID());
+  await page.getByRole("button", { name: "키 등록" }).click();
+  await page.getByText("등록됨", { exact: true }).waitFor();
+  assert.equal(await field.inputValue(), "");
+  page.on("dialog", (d) => d.accept());
+  await field.fill(crypto.randomUUID());
+  await page.getByRole("button", { name: "키 교체" }).click();
+  await page.getByRole("button", { name: "키 삭제" }).click();
+  await page.getByText("미등록", { exact: true }).waitFor();
+  await page.getByLabel("방송 번호").fill("373");
+  await page.getByLabel("조회 사유").selectOption("REPORT");
+  await page.getByRole("button", { name: "자막 조회" }).click();
+  await page.getByText("면으로 만들었어요").waitFor();
+  await page.getByRole("button", { name: "자막 닫기" }).click();
+  assert.equal(await page.getByText("면으로 만들었어요").count(), 0);
+  assert.deepEqual(errors, []);
+});

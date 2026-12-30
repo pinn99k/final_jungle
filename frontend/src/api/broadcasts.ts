@@ -1,4 +1,4 @@
-import { get, post } from "./client";
+import { get, post, remove } from "./client";
 import type { OptionOnSale } from "./products";
 
 export type BroadcastStatus = "SCHEDULED" | "LIVE" | "ENDED";
@@ -99,6 +99,11 @@ export type LiveBroadcast = {
 
 export const fetchLiveBroadcasts = () => get<LiveBroadcast[]>("/broadcasts");
 
+export type ReplayManagement = "NONE" | "DELETABLE" | "DELETED";
+
+export const deleteReplay = (id: number) =>
+  remove<void>(`/broadcasts/${id}/replay`);
+
 /** 내가 맡은 방송 하나. 쇼호스트는 진행하는 방송, 기업은 자기가 만든 방송이다. */
 export type MyBroadcast = {
   id: number;
@@ -111,6 +116,7 @@ export type MyBroadcast = {
   endReason: EndReason | null;
   /** 운영자가 끝내며 적은 이유. 운영자가 끝낸 방송이 아니면 null. */
   endNote: string | null;
+  replay: ReplayManagement;
   /** 기업이 남긴 별점 1~5. 평가가 없으면 null. */
   stars: number | null;
 };
@@ -194,8 +200,18 @@ export const postNotice = (id: number, body: string) =>
 /** 상품의 지난 설명 장면. url은 재생 목록의 주소이고, offsetMs는 소개를 시작한 방송 시각이다. */
 export type Scene = { productId: number; offsetMs: number; url: string };
 
-export const fetchScene = (id: number, productId: number) =>
-  get<Scene>(`/broadcasts/${id}/scenes/${productId}`);
+export const fetchScene = (id: number, productId: number, atMs?: number) =>
+  get<Scene>(
+    `/broadcasts/${id}/scenes/${productId}${atMs === undefined ? "" : "?atMs=" + atMs}`,
+  );
+
+export type Timeline = {
+  availability: "NONE" | "PREPARING" | "READY";
+  marks: { productId: number; topic: string; offsetMs: number }[];
+};
+
+export const fetchTimeline = (id: number) =>
+  get<Timeline>(`/broadcasts/${id}/timeline`);
 
 export const endBroadcast = (id: number) =>
   post<{ status: BroadcastStatus; endedAt: string; endReason: EndReason }>(

@@ -1,0 +1,21 @@
+package com.tcomuse.broadcast;
+
+import java.time.Duration;
+import java.time.Instant;
+
+/** 녹화 준비 중에도 삭제할 수 있으므로, 시청자의 재생 가능 여부와 구분한다. */
+enum ReplayManagement {
+    NONE,
+    DELETABLE,
+    DELETED;
+
+    static ReplayManagement of(Instant endedAt, EndReason reason, Instant deletedAt, Instant now) {
+        if (deletedAt != null) return DELETED;
+        if (endedAt != null
+                && (reason == EndReason.HOST || reason == EndReason.TIME_LIMIT)
+                && now.isBefore(endedAt.plus(Duration.ofDays(7)))) {
+            return DELETABLE;
+        }
+        return NONE;
+    }
+}

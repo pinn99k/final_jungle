@@ -59,6 +59,8 @@ services:
       RECORDING_CDN_URL: ${RECORDING_CDN_URL:-}
       AWS_REGION: ${AWS_REGION:-ap-northeast-2}
       # 지금은 부르는 곳이 없다. 찾을 때 AI를 부르지 않는다 (docs/adr.md #296)
+      TIMELINE_ENABLED: ${TIMELINE_ENABLED:-false}
+      TIMELINE_TOKEN: ${TIMELINE_TOKEN:-}
       AI_ENGINE_URL: http://ai-engine:8000
       SPEECH_ENABLED: ${SPEECH_ENABLED:-false}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
@@ -95,6 +97,9 @@ services:
     container_name: tcomuse-ai-engine
     environment:
       AI_ENGINE_PORT: 8000
+      TIMELINE_FAKE: "true"
+      TIMELINE_ENABLED: ${TIMELINE_ENABLED:-false}
+      TIMELINE_TOKEN: ${TIMELINE_TOKEN:-}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       BACKEND_URL: http://backend:8080

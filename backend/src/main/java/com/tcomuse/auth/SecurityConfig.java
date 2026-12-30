@@ -106,10 +106,15 @@ public class SecurityConfig {
                                 "/api/recruitments",
                                 "/api/recruitments/{id}/close")
                         .hasRole(Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.DELETE, "/api/broadcasts/{id}/replay")
+                        .hasAnyRole(Role.ADMIN.name(), Role.SHOWHOST.name(), Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.GET, "/api/broadcasts/{id}/timeline/settings")
+                        .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
                         // 기업이 직접 진행하는 방송도 있다. 그 방송을 맡은 사람인지는 서비스가 확인한다.
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/broadcasts/{id}/current-product",
+                                "/api/broadcasts/{id}/timeline/settings",
                                 "/api/broadcasts/{id}/current-product/end",
                                 "/api/broadcasts/{id}/notice")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
@@ -119,6 +124,7 @@ public class SecurityConfig {
                                 "/api/broadcasts/{id}",
                                 "/api/broadcasts/{id}/chats",
                                 "/api/broadcasts/{id}/like",
+                                "/api/broadcasts/{id}/timeline",
                                 "/api/broadcasts/{id}/scenes/{productId}",
                                 "/api/broadcasts/{id}/scenes/{productId}/playlist.m3u8",
                                 "/api/products",

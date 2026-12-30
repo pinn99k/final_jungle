@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { NextIcon } from "../ui/icons";
 import type { useChatOverlay } from "./useChatOverlay";
+import { ChatIcon } from "./BroadcastIcons";
 import "./chatOverlay.css";
 
 type Controls = ReturnType<typeof useChatOverlay>;
@@ -48,20 +49,7 @@ export function ChatOverlayControls({ chat }: { chat: Controls }) {
           setOpen(false);
         }}
       >
-        <svg
-          width="21"
-          height="21"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M6.5 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-5.5 3.5V18Z" />
-          <path d="M7.5 9h9m-9 4H13" />
-        </svg>
+        <ChatIcon className="size-[21px]" />
         <span>화면 채팅</span>
       </button>
       <button
