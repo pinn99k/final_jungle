@@ -255,6 +255,7 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
   );
   responses["/api/auth/me"] = { id: 2, nickname: "운영자", role: "ADMIN" };
   await page.goto(url + "admin");
+  await page.getByRole("link", { name: "AI 타임라인" }).click();
   const field = page.getByLabel("새 Ollama API 키");
   await field.fill(crypto.randomUUID());
   await page.getByRole("button", { name: "키 등록" }).click();

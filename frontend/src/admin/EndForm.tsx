@@ -34,7 +34,7 @@ export function EndForm({ broadcast: { id, title }, onClose }: Props) {
             endedNow
               ? `'${title}' 방송을 끝냈어요.`
               : retried && endReason === "OPERATOR"
-                ? "이미 운영자가 끝낸 방송이에요. 어떤 이유가 저장됐는지 아래 '끝난 방송'에서 확인해 주세요."
+                ? "이미 운영자가 끝낸 방송이에요. 어떤 이유가 저장됐는지 '끝난 방송'에서 확인해 주세요."
                 : "이미 끝난 방송이에요. 적은 이유는 저장되지 않았어요.",
           ),
         (failure: ApiError) => {

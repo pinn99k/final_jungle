@@ -46,7 +46,7 @@ export function SpeechControl() {
               : !data.serverEnabled
                 ? "서버의 음성 인식이 꺼져 있어요. 지금은 설정만 저장돼요."
                 : data.enabled
-                  ? "심한 욕설이 감지되면 시청자에게 나가는 소리를 잠시 꺼요."
+                  ? "진행 중인 방송과 새 방송에서 심한 욕설을 감지하면 시청자에게 나가는 소리를 잠시 꺼요."
                   : "진행 중인 방송과 새 방송 모두 음성을 검사하지 않아요."}
         </p>
         {change.isError && (

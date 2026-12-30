@@ -321,8 +321,10 @@ export function ReportPage({ id }: { id: number }) {
       <header className="mb-6">
         <PageTitle
           action={
-            <LinkButton to={member?.role === "ADMIN" ? "/admin" : "/studio"}>
-              {member?.role === "ADMIN" ? "운영으로" : "목록으로"}
+            <LinkButton
+              to={member?.role === "ADMIN" ? "/admin?view=ended" : "/studio"}
+            >
+              {member?.role === "ADMIN" ? "끝난 방송으로" : "목록으로"}
             </LinkButton>
           }
         >
