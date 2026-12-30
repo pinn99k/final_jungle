@@ -35,7 +35,7 @@ export function CurrentItem({
         ) : (
           product && (
             <p className="truncate text-caption-13 font-bold text-brand-600">
-              {label}
+              <span className="stage-current-label">{label}</span>
               <span className="ml-2 text-gray-500 tabular-nums">
                 {won(product.price)}
               </span>
@@ -68,8 +68,7 @@ export function NextProduct({ products }: { products: Introduce }) {
 
   let action = "다음 상품";
   if (busy) action = "상품 변경 중";
-  else if (next) action = `다음 상품 · ${next.name}`;
-  else if (products.products.length) action = "마지막 상품이에요";
+  else if (!next && products.products.length) action = "마지막 상품이에요";
   return (
     <div className="stage-next grid h-full w-full min-w-0 grid-cols-1 items-center gap-1 max-lg:grid-rows-[2.75rem_1fr] lg:grid-cols-[minmax(0,1fr)_minmax(0,40%)] lg:gap-6">
       <Button
@@ -78,7 +77,15 @@ export function NextProduct({ products }: { products: Introduce }) {
         disabled={busy || !next}
         onClick={() => next && introduce(next.id)}
       >
-        <span className="truncate">{action}</span>
+        <span className="min-w-0 truncate">
+          {action}
+          {!busy && next && (
+            <>
+              <span className="stage-separator"> · </span>
+              <span className="stage-upcoming">{next.name}</span>
+            </>
+          )}
+        </span>
         {next && <NextIcon className="size-5" />}
       </Button>
       <CurrentItem product={introducing} empty={empty} error={error} />
