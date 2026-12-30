@@ -1581,6 +1581,16 @@ export class Show {
       // 방금 이름을 부르며 받았으면 답에서 또 부르지 않는다.
       const got = s.lines.at(-1);
       if (got?.about === "받는 말" && got.word && s.queue[0]) {
+        // "아, 허리요?" 하고 받았는데 답의 첫 칸이 또 "허리 삐끗이요?"면 그 칸은 뺀다.
+        if (
+          s.queue[1]?.topic === s.queue[0].topic &&
+          s.queue[0].text.length < 14 &&
+          s.queue[0].text.includes(got.word) &&
+          /^[^.?!]+요\?$/.test(s.queue[0].text)
+        ) {
+          const echo = s.queue.shift();
+          s.queue[0].replyTo = echo.replyTo;
+        }
         const x = s.queue[0].text.replace(
           new RegExp(`^((음|아|어|오)[, ]+)?${got.word}(이)?요[?!.]\\s+`),
           "",
@@ -3159,7 +3169,8 @@ export class Show {
                 c.state !== "가림" &&
                 !(t.fresh ?? t.chats).includes(c.id),
             )
-            .slice(back ? -5 : -3);
+            // 사정은 첫 글에 적는 일이 많다("야간 끝나고 이제 누움"). 많으면 가운데를 뺀다.
+            .filter((c, i, all) => i < 2 || i >= all.length - 4);
           // "아까 뭐 사라고 했죠"에는 관리봇의 짐작이 아니라 정말 한 말로 답한다.
           const mine = back
             ? s.lines.filter(

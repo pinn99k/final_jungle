@@ -1,5 +1,6 @@
 // 연습 방송 한 편을 터미널에서 처음부터 끝까지 돌린다. 화면도 소리도 없다.
 //   node auto.mjs <시나리오> <분> <낸 폴더> [claude|gemma|saved]
+//   시나리오가 padding:2면 손님만 다른 events-2.json으로 돈다.
 //   saved는 AI를 부르지 않고 녹화한 답만 쓴다. 같은 방송이 0원에 다시 나온다.
 import fs from "node:fs";
 import path from "node:path";
@@ -8,7 +9,8 @@ import { Show } from "../core.js";
 import { ask, close, parse } from "./ask.mjs";
 import { script } from "./script.mjs";
 
-const [, , name, minutes, out, use = "claude"] = process.argv;
+const [, , which, minutes, out, use = "claude"] = process.argv;
+const [name, set] = which.split(":");
 const MODELS = {
   claude: { via: "claude", host: "claude-sonnet-5-6", bot: "claude-haiku-5-5" },
   gemma: { via: "ollama", host: "gemma4:31b", bot: "gemma4:31b" },
@@ -39,7 +41,7 @@ const show = new Show(
   { minutes: Number(minutes) },
 );
 const fixed = show.fixed(),
-  events = J("events", []).sort((x, y) => x.t - y.t);
+  events = J(set ? `events-${set}` : "events", []).sort((x, y) => x.t - y.t);
 const calls = path.join(out, "calls.jsonl");
 fs.writeFileSync(calls, "");
 let i = 0,

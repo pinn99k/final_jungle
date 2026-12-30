@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 // @ts-expect-error 엔진은 JS로 쓴 시제품이라 타입이 없다
 import { Show } from "./core.js";
+import { untrue } from "./truth.js";
 
 const read = (set: string, name: string) =>
   JSON.parse(
@@ -512,4 +513,55 @@ test("할인이 끝났다면서 지금 값을 빠뜨리면 코드가 붙인다",
   show.s.draft = { asked: 100, calls: 1, beat: { ...show.choose(), cap: 90 } };
   show.take({ say: ["앗, 바뀌었다!", "할인이 끝났어요."], drop: [] });
   assert.match(show.s.job.lines.at(-1).text, /구스는 지금 239,000원이에요/);
+});
+
+test("반품이 안 된다는 말은 쓰지 말라는 말로 들리지 않게 한다", () => {
+  const show = standing("kitchen", POT);
+  show.s.topics.push({
+    id: "t9",
+    label: "반품이 되는지",
+    chats: [],
+    names: [],
+  });
+  const b = { kind: "답", topic: "t9" };
+  assert.match(
+    untrue("냄비랑 프라이팬은 불에 올리면 안 되니까 살펴봐요.", show, b).join(),
+    /하지 말라는 말/,
+  );
+  assert.deepEqual(untrue("불에 올리면 반품이 안 돼요.", show, b), []);
+});
+
+test("받는 말과 똑같이 되묻는 첫 칸은 뺀다", () => {
+  const show = standing("padding", GOOSE);
+  show.s.now = 100;
+  show.s.lines.push({
+    start: 98,
+    end: 99,
+    text: "아, 허리요?",
+    kind: "답",
+    about: "받는 말",
+    word: "허리",
+  });
+  const line = (text: string) => ({
+    text,
+    kind: "답",
+    topic: "t1",
+    replyTo: [],
+    about: "t1",
+  });
+  show.s.job = {
+    asked: 90,
+    ready: 90,
+    topic: "t1",
+    lines: [
+      { ...line("허리 삐끗이요?"), replyTo: ["c1"] },
+      line("오늘은 푹 쉬어요."),
+    ],
+  };
+  show.turnOver();
+  assert.deepEqual(
+    show.s.queue.map((q: { text: string }) => q.text),
+    ["오늘은 푹 쉬어요."],
+  );
+  assert.deepEqual(show.s.queue[0].replyTo, ["c1"]);
 });

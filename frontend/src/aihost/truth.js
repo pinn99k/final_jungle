@@ -118,6 +118,15 @@ export function untrue(x, show, b = {}) {
   )
     bad.push("오늘 보내는 시각이 지났다. 지금 주문하면 다음 평일에 보낸다");
 
+  // "불에 올리면 안 돼요"는 반품 이야기에서 빠져나와 쓰지 말라는 말로 들린다.
+  const asked = s.topics.find((t) => t.id === b.topic)?.label ?? "";
+  if (/반품|교환|환불/.test(asked))
+    for (const y of x.split(/(?<=[.!?])\s+/))
+      if (/(면|서) 안 (돼|되)/.test(y) && !/반품|교환|환불/.test(y))
+        bad.push(
+          `"${y}"는 그 일을 하지 말라는 말로 들린다. 반품이 안 된다고 그 문장 안에 넣는다`,
+        );
+
   if (b.kind === "끝인사" && /시작하자마자|켜자마자|(맨|제일) 처음에/.test(x))
     bad.push("그 채팅이 언제 왔는지 틀리게 말할 수 있다. 때는 빼고 말한다");
 
