@@ -8,4 +8,9 @@ import java.time.Instant;
  * @param endNote 운영자가 끝낸 방송이 아니면 {@code null}이다
  */
 record EndedBroadcastResponse(
-        long id, String title, Instant endedAt, EndReason endReason, String endNote) {}
+        long id,
+        String title,
+        Instant endedAt,
+        EndReason endReason,
+        String endNote,
+        ReplayManagement replay) {}

@@ -19,7 +19,7 @@ const MENU: Record<Role, [string, string, typeof UserIcon?][]> = {
     ["/studio", "내 방송", StudioIcon],
     ["/products", "내 상품", ProductsIcon],
   ],
-  ADMIN: [["/admin", "운영"]],
+  ADMIN: [["/admin", "방송 관리", StudioIcon]],
 };
 
 const SHOP = [

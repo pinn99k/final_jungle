@@ -50,10 +50,9 @@ export function TimelineAdmin() {
     }
   }
   return (
-    <section className="mt-8 border-t border-gray-200 pt-5">
-      <h2 className="text-heading-20 font-extrabold">AI 타임라인</h2>
+    <section className="border-t border-gray-200">
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <h3 className="font-bold">Ollama API 키</h3>
+        <h2 className="font-bold">Ollama API 키</h2>
         <span className="text-body-14 font-semibold text-gray-500">
           {error
             ? "상태 확인 실패"
@@ -128,7 +127,9 @@ function CaptionAccess() {
   const [failed, setFailed] = useState(false);
   return (
     <div className="mt-6">
-      <h3 className="font-bold">마스킹 자막 조회</h3>
+      <h2 className="border-t border-gray-200 pt-5 font-bold">
+        마스킹 자막 조회
+      </h2>
       <p className="mt-1 text-body-14 text-gray-500">
         방송 번호와 조회 사유, 조회자, 시각이 기록돼요. 7일이 지난 자막은 볼 수
         없어요.

@@ -51,6 +51,12 @@ class TimelineController {
         return ApiResponse.ok(timelines.captions(id, me.id(), access.reason()));
     }
 
+    @DeleteMapping("/api/broadcasts/{id}/replay")
+    ApiResponse<Void> deleteReplay(@PathVariable long id, CurrentMember me) {
+        timelines.deleteReplay(id, me);
+        return ApiResponse.ok();
+    }
+
     @GetMapping("/api/broadcasts/{id}/timeline")
     ApiResponse<TimelineService.Timeline> read(@PathVariable long id) {
         return ApiResponse.ok(timelines.read(id));

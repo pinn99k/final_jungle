@@ -1,5 +1,6 @@
 package com.tcomuse.broadcast;
 
+import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import java.time.Instant;
@@ -98,6 +99,21 @@ class TimelineService {
                 .update();
     }
 
+    @Transactional
+    void deleteReplay(long id, CurrentMember me) {
+        var found =
+                switch (me.role()) {
+                    case ADMIN -> broadcasts.findWithLockById(id);
+                    case COMPANY, SHOWHOST -> broadcasts.findWithLockByIdAndHostId(id, me.id());
+                    default -> throw new BusinessException(ErrorCode.FORBIDDEN);
+                };
+        Broadcast broadcast = found.orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        if (videos.recordingChannel(id).isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "영상이 없는 방송입니다.");
+        }
+        broadcast.deleteReplay(Instant.now());
+    }
+
     Timeline read(long id) {
         Broadcast b =
                 broadcasts
@@ -133,6 +149,9 @@ class TimelineService {
             } catch (RuntimeException failure) {
                 throw new BusinessException(ErrorCode.VIDEO_UNAVAILABLE);
             }
+        }
+        if (!live && broadcasts.existsByIdAndReplayDeletedAtIsNotNull(id)) {
+            return new Timeline("NONE", List.of());
         }
         return new Timeline(state, marks);
     }

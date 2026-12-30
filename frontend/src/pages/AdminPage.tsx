@@ -1,47 +1,34 @@
-import { TimelineAdmin } from "./TimelineAdmin";
-import "./insights.css";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Link } from "react-router";
-import { SpeechControl } from "../admin/SpeechControl";
-import { EndForm } from "../admin/EndForm";
-import type {
-  EndedBroadcast,
-  EndedBroadcasts,
-  WarningRecord,
-} from "../api/admin";
-import type { EndReason, LiveBroadcast, ReleasedBy } from "../api/broadcasts";
+import { Link, useSearchParams } from "react-router";
+import type { Member } from "../api/auth";
 import { endedBroadcastsQuery, warningRecordsQuery } from "../api/queries";
+import { UserMenu } from "../app/UserMenu";
+import { Ended } from "../admin/Ended";
+import { LiveMonitor } from "../admin/LiveMonitor";
+import { SpeechControl } from "../admin/SpeechControl";
+import { WarningContext, groupWarnings } from "../admin/warningRecords";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
-import { BroadcastThumbnail } from "../broadcast/Poster";
-import storefront from "../broadcast/salgu.webp";
 import { useLiveBroadcasts } from "../broadcast/useLiveBroadcasts";
-import { comma, koreanTime, won } from "../ui/format";
-import { NextIcon, RefreshIcon, StudioIcon } from "../ui/icons";
+import { toKoreanInput } from "../ui/format";
+import {
+  AiIcon,
+  AllIcon,
+  RefreshIcon,
+  SpeakerIcon,
+  StudioIcon,
+} from "../ui/icons";
 import { Button, FOCUS, LinkButton, Notice, PageTitle } from "../ui/parts";
 import { SoonNote } from "../ui/Soon";
+import { Wordmark } from "../ui/Wordmark";
+import { TimelineAdmin } from "./TimelineAdmin";
+import "../admin/console.css";
 
 /** 가려 둔 동안에는 묻지 않고, 다시 보는 순간 바로 읽는다. */
 const KEEP_FRESH = {
   refetchInterval: 10_000,
   refetchOnWindowFocus: true,
   refetchOnReconnect: true,
-};
-
-const END_REASON: Record<EndReason, string> = {
-  HOST: "진행한 사람이 끝냄",
-  OPERATOR: "운영자가 끝냄",
-  TIME_LIMIT: "시간이 지나 저절로 끝남",
-};
-
-const KIND: Record<WarningRecord["kind"], string> = { PROFANITY: "비속어" };
-
-const RELEASED: Record<ReleasedBy, string> = {
-  CORRECTED: "바로잡아서 풀림",
-  HOST: "쇼호스트가 직접 풂",
-  LOST: "말을 들을 수 없어 저절로 풀림",
-  ENDED: "방송이 끝남",
 };
 
 /** 운영자가 방송을 끝내고, 끝난 방송과 이유, 걸린 말을 보는 화면. */
@@ -59,337 +46,171 @@ export function AdminPage() {
       </Notice>
     );
 
+  return <Console member={member} key={member.id} />;
+}
+
+const tasks = [
+  { id: "live", label: "방송 중", icon: StudioIcon },
+  { id: "ended", label: "끝난 방송", icon: AllIcon },
+  { id: "speech", label: "STT 설정", icon: SpeakerIcon },
+  { id: "timeline", label: "AI 타임라인", icon: AiIcon },
+];
+
+function Console({ member }: { member: Member }) {
+  const [params] = useSearchParams();
+  const task = tasks.find((item) => item.id === params.get("view")) ?? tasks[0];
+  const view = task.id;
+  const live = useLiveBroadcasts();
+  const history = useQuery({
+    ...endedBroadcastsQuery,
+    ...KEEP_FRESH,
+    enabled: view === "ended",
+  });
+  const listing = view === "live" || view === "ended";
+  const warnings = useQuery({
+    ...warningRecordsQuery,
+    ...KEEP_FRESH,
+    enabled: listing,
+  });
+  const groups = groupWarnings(warnings.data);
+  const current = view === "live" ? live : history;
+  const refreshing = current.isRefetching || warnings.isRefetching;
   return (
-    <div className="desk-page admin-page">
-      <LiveMonitor />
-      <TimelineAdmin />
-      <div className="mt-5 flex flex-wrap gap-2">
-        <SoonNote feature="R-503">사건 확인 준비 중</SoonNote>
+    <div className="min-h-dvh bg-white text-gray-900">
+      <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-gray-200 bg-white px-4 lg:px-6">
+        <Link to="/" className={`inline-flex min-h-11 items-center ${FOCUS}`}>
+          <Wordmark />
+        </Link>
+        <span className="border-l border-gray-300 pl-3 text-title-16 font-extrabold">
+          운영 콘솔
+        </span>
+        <Link
+          to="/"
+          className={`ml-auto inline-flex min-h-11 items-center text-body-14 font-bold hover:underline max-sm:hidden ${FOCUS}`}
+        >
+          쇼핑 홈으로
+        </Link>
+        <div className="flex items-center gap-1 max-sm:ml-auto">
+          <span className="max-w-40 truncate text-body-14 font-semibold max-md:hidden">
+            {member.nickname}
+          </span>
+          <UserMenu member={member} />
+        </div>
+      </header>
+      <div className="grid min-h-[calc(100dvh-4rem)] grid-rows-[auto_1fr] lg:grid-cols-[13rem_minmax(0,1fr)] lg:grid-rows-1 xl:grid-cols-[15rem_minmax(0,1fr)]">
+        <aside className="sticky top-16 z-20 bg-gray-900 lg:static">
+          <nav
+            aria-label="운영 업무"
+            className="console-nav lg:sticky lg:top-16"
+          >
+            {tasks.map(({ id, label, icon: Icon }) => (
+              <Link
+                key={id}
+                to={id === "live" ? "/admin" : "/admin?view=" + id}
+                aria-current={id === view ? "page" : undefined}
+                className={FOCUS}
+              >
+                <Icon className="size-5 max-lg:hidden" />
+                {label}
+                {id === "live" && live.data && (
+                  <span
+                    aria-hidden
+                    className="ml-auto text-caption-13 tabular-nums max-lg:hidden"
+                  >
+                    {live.data.length}
+                  </span>
+                )}
+              </Link>
+            ))}
+          </nav>
+        </aside>
+        <main className="min-w-0 px-4 pt-5 pb-12 sm:px-6 lg:px-8 lg:pt-8 xl:px-10">
+          <PageTitle
+            action={
+              listing && (
+                <div className="flex items-center gap-3">
+                  {current.data && (
+                    <span
+                      role="status"
+                      className={`flex items-center gap-1.5 text-caption-13 font-semibold ${current.error ? "text-warning" : "text-gray-500"}`}
+                    >
+                      <span
+                        className={`size-2 rounded-full ${current.error ? "bg-warning" : "bg-leaf"}`}
+                      />
+                      {current.error ? "갱신 지연" : "자동 갱신"}
+                      <span className="tabular-nums max-sm:hidden">
+                        ·{" "}
+                        {toKoreanInput(new Date(current.dataUpdatedAt)).slice(
+                          11,
+                        )}{" "}
+                        기준
+                      </span>
+                    </span>
+                  )}
+                  <Button
+                    tone="plain"
+                    className="min-w-11 gap-1.5 px-3! text-body-14!"
+                    aria-busy={refreshing}
+                    onClick={() => {
+                      void current.refetch({ cancelRefetch: false });
+                      void warnings.refetch({ cancelRefetch: false });
+                    }}
+                  >
+                    <RefreshIcon
+                      className={
+                        refreshing
+                          ? "size-4 motion-safe:animate-spin"
+                          : "size-4"
+                      }
+                    />
+                    <span className="max-sm:sr-only">새로고침</span>
+                  </Button>
+                </div>
+              )
+            }
+          >
+            {view === "speech" ? "음성 인식(STT) 설정" : task.label}
+            {view === "live" && live.data && (
+              <span
+                aria-live="polite"
+                className="ml-2 text-signal tabular-nums"
+              >
+                {live.data.length}
+                <span className="sr-only">개 방송 중</span>
+              </span>
+            )}
+          </PageTitle>
+          {listing && (warnings.error || typeof warnings.data === "string") && (
+            <p role="status" className="mb-3 text-body-14 text-warning">
+              {groups
+                ? "걸린 말 갱신이 지연돼 이전 기록을 표시해요."
+                : "걸린 말 기록을 확인할 수 없어요. 새로고침해 주세요."}
+            </p>
+          )}
+          <WarningContext value={groups}>
+            {/* 업무를 오가거나 목록이 갱신돼도 적던 종료 사유와 검색 조건을 유지한다. */}
+            <div hidden={view !== "live"}>
+              <LiveMonitor query={live} />
+            </div>
+            <div hidden={view !== "ended"}>
+              {history.data ? (
+                <Ended ended={history.data} />
+              ) : history.error ? (
+                <Notice onRetry={history.refetch}>
+                  {history.error.message}
+                </Notice>
+              ) : (
+                <Notice>끝난 방송을 불러오는 중이에요.</Notice>
+              )}
+              <SoonNote className="mt-4 inline-block" feature="R-503">
+                사건 확인 준비 중
+              </SoonNote>
+            </div>
+          </WarningContext>
+          {view === "speech" && <SpeechControl />}
+          {view === "timeline" && <TimelineAdmin />}
+        </main>
       </div>
-      <Ended />
     </div>
   );
-}
-
-// 공개 목록으로만 살핀다. 방송별 영상을 자동으로 틀거나 기업 전용 실적을 요청하지 않는다.
-function LiveMonitor() {
-  const { data, error, refetch, isRefetching, dataUpdatedAt } =
-    useLiveBroadcasts();
-  // 적는 동안 다른 사람이 끝내면 목록에서 빠진다. 적던 칸은 남아 있게 목록 밖에 둔다.
-  const [ending, setEnding] = useState<LiveBroadcast>();
-  const [result, setResult] = useState<string>();
-  return (
-    <section aria-labelledby="monitor-title">
-      <PageTitle
-        action={
-          data && (
-            <div className="flex items-center gap-3">
-              {error ? (
-                <p
-                  role="status"
-                  className="text-caption-13 font-bold text-warning"
-                >
-                  갱신 지연
-                  <span className="max-md:sr-only">
-                    {" "}
-                    · {koreanTime(new Date(dataUpdatedAt).toISOString())} 기준
-                  </span>
-                </p>
-              ) : (
-                <span className="text-caption-13 text-gray-500">자동 갱신</span>
-              )}
-              <Button
-                tone="plain"
-                className="min-w-11 gap-1.5 px-3! text-body-14! motion-reduce:transition-none"
-                title="새로고침"
-                aria-busy={isRefetching}
-                onClick={() => refetch({ cancelRefetch: false })}
-              >
-                <RefreshIcon
-                  className={
-                    isRefetching ? "size-4 motion-safe:animate-spin" : "size-4"
-                  }
-                />
-                <span className="max-[360px]:sr-only">새로고침</span>
-              </Button>
-            </div>
-          )
-        }
-      >
-        방송 운영
-      </PageTitle>
-      <SpeechControl />
-      <div className="mb-3 flex min-h-9 flex-wrap items-center justify-between gap-x-3">
-        <h2
-          id="monitor-title"
-          className="flex items-center gap-2 text-heading-20 font-extrabold"
-        >
-          <StudioIcon className="size-6 text-signal" />
-          방송 중
-          {data && (
-            <span
-              className="text-signal tabular-nums"
-              aria-live="polite"
-              aria-atomic="true"
-            >
-              {comma(data.length)}
-              <span className="sr-only">개 방송 중</span>
-            </span>
-          )}
-        </h2>
-      </div>
-      <p role="status" className={result && "mb-3"}>
-        {result}
-      </p>
-      {ending && (
-        <EndForm
-          broadcast={ending}
-          onClose={(message) => {
-            setResult(message);
-            setEnding(undefined);
-          }}
-        />
-      )}
-      {data?.length ? (
-        <MonitorList
-          broadcasts={data}
-          ending={ending !== undefined}
-          onEnd={(broadcast) => {
-            setResult(undefined);
-            setEnding(broadcast);
-          }}
-        />
-      ) : error ? (
-        <Notice onRetry={data ? undefined : refetch}>
-          방송 목록을 불러오지 못했어요. 잠시 뒤 다시 확인해 주세요.
-        </Notice>
-      ) : data ? (
-        <div className="flex flex-col items-center border-t border-gray-200 py-14 text-center">
-          <img src={storefront} alt="" className="mb-4 w-40" />
-          <p className="text-title-16 font-bold">
-            지금은 방송 중인 채널이 없어요.
-          </p>
-          <p className="mt-1 text-body-14 text-gray-500">
-            방송이 시작되면 여기에 표시돼요.
-          </p>
-        </div>
-      ) : (
-        <Notice>방송 목록을 불러오고 있어요.</Notice>
-      )}
-    </section>
-  );
-}
-
-type MonitorListProps = {
-  broadcasts: LiveBroadcast[];
-  /** 이미 한 방송의 이유를 적고 있다. */
-  ending: boolean;
-  onEnd: (broadcast: LiveBroadcast) => void;
-};
-
-function MonitorList({ broadcasts, ending, onEnd }: MonitorListProps) {
-  return (
-    <>
-      <div
-        aria-hidden
-        className={`${ROW} monitor-labels sticky z-10 hidden bg-gray-50 py-3 text-caption-13 font-semibold text-gray-500 md:grid md:pr-35!`}
-      >
-        <span>방송 · 쇼호스트</span>
-        <span>대표 상품</span>
-        <span>시작 시각</span>
-      </div>
-      <ul className="divide-y divide-gray-200 border-b border-gray-200 max-md:border-t">
-        {broadcasts.map((broadcast) => (
-          <li
-            key={broadcast.id}
-            className="flex flex-wrap items-center justify-end gap-x-3 max-md:pb-3"
-          >
-            <MonitorRow broadcast={broadcast} />
-            <Button
-              tone="plain"
-              className="min-w-28 px-3!"
-              aria-label={`${broadcast.title} 방송 끝내기`}
-              disabled={ending}
-              onClick={() => onEnd(broadcast)}
-            >
-              방송 끝내기
-            </Button>
-            <Warnings broadcastId={broadcast.id} className="md:px-4" />
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
-const ROW =
-  "gap-x-3 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_9rem_5rem] md:px-4 lg:gap-x-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_10rem_6rem]";
-
-function MonitorRow({ broadcast }: { broadcast: LiveBroadcast }) {
-  const { id, title, hostNickname, product, startedAt } = broadcast;
-  return (
-    <Link
-      to={`/broadcasts/${id}`}
-      className={`group grid min-w-0 basis-full grid-cols-[minmax(0,1fr)_auto] items-center gap-y-1 py-3 hover:bg-gray-50 md:scroll-mt-10 lg:py-4 focus-visible:bg-brand-50 motion-safe:transition-colors md:flex-1 ${ROW} ${FOCUS}`}
-    >
-      <span className="flex min-w-0 items-center gap-3 max-md:col-span-full md:gap-4">
-        <span className="work-thumbnail size-14 shrink-0 lg:size-17">
-          <BroadcastThumbnail
-            image={product?.imageUrl}
-            className="size-14 shrink-0 rounded-xl lg:size-17"
-          />
-        </span>
-        <span className="min-w-0">
-          <b
-            title={title}
-            className="line-clamp-2 text-title-16 font-extrabold break-keep wrap-anywhere group-hover:text-brand-600"
-          >
-            {title}
-          </b>
-          <span className="mt-1 block truncate text-body-14 text-gray-500">
-            <span className="sr-only">쇼호스트 </span>
-            {hostNickname}
-          </span>
-        </span>
-      </span>
-      <span className="min-w-0 text-body-14 max-md:col-span-full max-md:flex max-md:gap-2 max-md:pl-17">
-        {product ? (
-          <>
-            <span className="sr-only">대표 상품 </span>
-            <span title={product.name} className="block truncate font-medium">
-              {product.name}
-            </span>
-            <b className="block shrink-0 tabular-nums">{won(product.price)}</b>
-          </>
-        ) : (
-          <span className="text-gray-500">등록한 상품 없음</span>
-        )}
-      </span>
-      <time
-        dateTime={startedAt}
-        className="text-caption-13 text-gray-500 tabular-nums min-[380px]:max-md:pl-17 md:text-body-14 break-keep"
-      >
-        {koreanTime(startedAt)}
-        <span className="md:sr-only max-[380px]:sr-only"> 시작</span>
-      </time>
-      <span className="inline-flex items-center justify-self-end gap-1 whitespace-nowrap text-body-14 font-bold group-hover:text-brand-600">
-        방송 보기{" "}
-        <NextIcon className="size-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
-      </span>
-    </Link>
-  );
-}
-
-function Ended() {
-  const query = useQuery({ ...endedBroadcastsQuery, ...KEEP_FRESH });
-
-  return (
-    <section aria-labelledby="ended" className="mt-10">
-      <h2 id="ended" className="mb-3 text-heading-20 font-extrabold">
-        끝난 방송
-      </h2>
-      <Loading query={query} />
-      {query.data && <EndedList ended={query.data} />}
-    </section>
-  );
-}
-
-function EndedList({ ended }: { ended: EndedBroadcasts }) {
-  if (ended === "UNAUTHORIZED") {
-    return (
-      <div className="text-center">
-        <Notice>로그인해야 볼 수 있어요.</Notice>
-        <LoginLink />
-      </div>
-    );
-  }
-  if (ended === "FORBIDDEN") {
-    return <Notice>운영자만 볼 수 있는 화면이에요.</Notice>;
-  }
-  if (ended.length === 0) return <Notice>끝난 방송이 없어요.</Notice>;
-  return (
-    <ul className="divide-y divide-gray-200 border-y border-gray-200">
-      {ended.map((broadcast) => (
-        <EndedItem key={broadcast.id} broadcast={broadcast} />
-      ))}
-    </ul>
-  );
-}
-
-function EndedItem({ broadcast }: { broadcast: EndedBroadcast }) {
-  const { id, title, endedAt, endReason, endNote } = broadcast;
-  return (
-    <li className="py-3 wrap-anywhere md:px-4">
-      <b className="block text-title-16 font-extrabold break-keep">{title}</b>
-      <span className="text-caption-13 text-gray-500">
-        {koreanTime(endedAt)} · {END_REASON[endReason]}
-      </span>
-      {endNote && <p className="mt-1 text-body-14">이유: {endNote}</p>}
-      <Warnings broadcastId={id} />
-    </li>
-  );
-}
-
-/** 이 방송에서 소리를 끄게 한 말. 쇼호스트가 직접 푼 것이 잦으면 운영자가 방송을 끝낼지 정한다. */
-function Warnings({
-  broadcastId,
-  className = "",
-}: {
-  broadcastId: number;
-  className?: string;
-}) {
-  const { data, error } = useQuery({ ...warningRecordsQuery, ...KEEP_FRESH });
-  if (!data && error) {
-    return (
-      <p
-        role="status"
-        className={`mt-1 basis-full text-body-14 text-warning ${className}`}
-      >
-        걸린 말을 불러오지 못했어요. 잠시 뒤 다시 해 볼게요
-      </p>
-    );
-  }
-  const mine = Array.isArray(data)
-    ? data.filter((each) => each.broadcastId === broadcastId)
-    : [];
-  if (mine.length === 0) return null;
-  return (
-    <details className={`mt-1 basis-full text-body-14 ${className}`}>
-      <summary className={`min-h-11 cursor-pointer py-2.5 ${FOCUS}`}>
-        걸린 말 {mine.length}번
-        {mine.some((each) => !each.releasedAt) && (
-          <b className="ml-2 text-danger">지금 소리가 꺼져 있어요</b>
-        )}
-      </summary>
-      <ul className="grid gap-1">
-        {mine.map((each, index) => (
-          <li key={index}>
-            {koreanTime(each.spokenAt)} · {KIND[each.kind]} “{each.word}” ·{" "}
-            {each.releasedAt && each.releasedBy
-              ? `${koreanTime(each.releasedAt)}에 ${RELEASED[each.releasedBy]}`
-              : "아직 풀리지 않음"}
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
-
-type Query = {
-  data: unknown;
-  error: { message: string } | null;
-  refetch: () => void;
-};
-
-/** 읽는 중이거나 읽지 못했다고 알린다. 앞서 읽은 것이 있으면 그것을 두고 알린다. */
-function Loading({ query: { data, error, refetch } }: { query: Query }) {
-  if (data && error) {
-    return (
-      <p role="status" className="mb-3 text-body-14 text-warning">
-        새로 불러오지 못했어요. 잠시 뒤 다시 해 볼게요
-      </p>
-    );
-  }
-  if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
-  return data ? null : <Notice>불러오는 중</Notice>;
 }

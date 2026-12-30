@@ -21,6 +21,8 @@ public interface BroadcastRepository extends JpaRepository<Broadcast, Long> {
     @Query("SELECT b.id FROM Broadcast b WHERE b.status = LIVE AND b.startedAt <= :at")
     List<Long> findIdsLiveSince(Instant at);
 
+    boolean existsByIdAndReplayDeletedAtIsNotNull(long id);
+
     Optional<Broadcast> findByIdAndHostId(long id, long hostId);
 
     Optional<Broadcast> findByIdAndCompanyId(long id, long companyId);

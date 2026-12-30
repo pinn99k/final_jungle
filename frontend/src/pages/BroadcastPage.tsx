@@ -118,8 +118,6 @@ export function BroadcastPage({ id }: { id: number }) {
     scene: Scene;
     status: Broadcast["status"];
   }>();
-  const scene =
-    selection?.status === broadcast?.status ? selection?.scene : undefined;
   // 채팅을 보고 있어도 끝나는 순간에는 상품을 먼저 연다. 그 뒤에는 다시 고를 수 있다.
   const activeTab = useState<ViewerTab>("chat");
   const endedTab = useState<ViewerTab>("products");
@@ -159,9 +157,17 @@ export function BroadcastPage({ id }: { id: number }) {
   const timeline = useQuery({
     ...timelineQuery(id, broadcast?.status ?? "SCHEDULED"),
     enabled: timelineVisible,
+    refetchOnWindowFocus: broadcast?.status === "ENDED",
     refetchInterval: timelineVisible ? 15000 : false,
     gcTime: 0,
   });
+  // 다른 창에서 다시보기를 지운 뒤 목차가 갱신되면 재생 중인 장면도 내린다.
+  const scene =
+    hasTimeline &&
+    selection?.status === broadcast?.status &&
+    (broadcast?.status === "LIVE" || timeline.data?.availability !== "NONE")
+      ? selection?.scene
+      : undefined;
   if (!broadcast) {
     if (!error) return <Loading />;
     return (
@@ -221,7 +227,7 @@ export function BroadcastPage({ id }: { id: number }) {
             product={activeProduct}
             sound={sound}
             onInspect={inspect}
-            scene={hasTimeline ? scene : undefined}
+            scene={scene}
             onBackToLive={backToLive}
             onSceneEnd={(finished) =>
               setScene((current) =>

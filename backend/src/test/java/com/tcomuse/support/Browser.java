@@ -121,6 +121,13 @@ public final class Browser {
         }
     }
 
+    public Answer deleteWithoutCsrf(String path) {
+        return send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                        .header("Cookie", cookieHeader())
+                        .DELETE());
+    }
+
     public Answer delete(String path) {
         return send(request(path).DELETE());
     }

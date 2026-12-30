@@ -3,6 +3,7 @@ import {
   createBrowserRouter,
   Outlet,
   ScrollRestoration,
+  useMatch,
   useParams,
 } from "react-router";
 import { RouterProvider } from "react-router/dom";
@@ -162,6 +163,14 @@ function BroadcastLayout() {
 }
 
 function Layout() {
+  if (useMatch("/admin")) {
+    return (
+      <>
+        <Outlet />
+        <ScrollRestoration />
+      </>
+    );
+  }
   return (
     <div className="salgu-site flex min-h-dvh flex-col bg-white text-gray-900">
       <Header browsing />

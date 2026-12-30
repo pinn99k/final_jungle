@@ -5,6 +5,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -37,6 +38,20 @@ class BroadcastVideoStore {
                 .param("id", broadcastId)
                 .query(String.class)
                 .optional();
+    }
+
+    /** 내 방송 목록에서 녹화 중이거나 정리가 끝난 채널을 한 번에 확인한다. */
+    Set<Long> endedWithVideo(long hostId) {
+        return Set.copyOf(
+                jdbc.sql(
+                                """
+                                SELECT v.broadcast_id FROM broadcast_videos v
+                                JOIN broadcasts b ON b.id = v.broadcast_id
+                                WHERE b.host_id = :host AND b.status = 'ENDED'
+                                """)
+                        .param("host", hostId)
+                        .query(Long.class)
+                        .list());
     }
 
     Optional<String> findPlaybackUrl(long broadcastId) {

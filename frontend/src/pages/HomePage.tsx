@@ -8,7 +8,8 @@ import { PopularProducts } from "../products/PopularProducts";
 import { ProductList } from "../products/ProductList";
 import { SearchResults } from "../search/SearchResults";
 import { useSentence } from "../search/useSentence";
-import { NextIcon } from "../ui/icons";
+import { useMember } from "../auth/member";
+import { AllIcon, NextIcon, SpeakerIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 import scientist from "./scientist.webp";
 import "./market.css";
@@ -16,11 +17,34 @@ import "./market.css";
 /** 첫 화면. 찾은 문장은 주소에 담아, 방송을 보고 뒤로 와도 결과가 그대로 있다. */
 export function HomePage() {
   const sentence = useSentence();
+  const member = useMember();
 
   if (sentence) return <SearchResults key={sentence} sentence={sentence} />;
   return (
     <div className="market-home">
       <h1 className="sr-only">SALGU 첫 화면</h1>
+      {member?.role === "ADMIN" && (
+        <nav
+          aria-label="운영자 바로가기"
+          className="mb-5 flex flex-wrap items-center gap-x-4 rounded-xl bg-brand-50 px-3 text-body-14 font-bold text-brand-600 sm:px-5"
+        >
+          <span className="mr-auto text-gray-900 max-sm:hidden">운영 콘솔</span>
+          <Link
+            to="/admin?view=ended"
+            className={`inline-flex min-h-11 items-center gap-2 hover:underline ${FOCUS}`}
+          >
+            <AllIcon className="size-5" />
+            끝난 방송
+          </Link>
+          <Link
+            to="/admin?view=speech"
+            className={`inline-flex min-h-11 items-center gap-2 hover:underline ${FOCUS}`}
+          >
+            <SpeakerIcon className="size-5" />
+            음성 인식(STT) 설정
+          </Link>
+        </nav>
+      )}
       <LiveBroadcasts />
       <CategoryRow />
       <PopularProducts />

@@ -39,6 +39,7 @@
 | `POST /api/broadcasts/{id}/clicks` (초안) | 백엔드 | 4장 | 방송 화면의 상품 누름과 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면과 방송 진행 화면의 채팅 |
 | `GET`, `PUT`, `DELETE /api/broadcasts/{id}/like` | 백엔드 | 4장 | 방송 화면의 좋아요 |
+| `DELETE /api/broadcasts/{id}/replay` | 백엔드 | 4장 | 내 방송, 운영 화면 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면, 로그아웃 버튼 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면. `/end`는 로그아웃 버튼도 쓴다 |
@@ -349,6 +350,12 @@
 - 누가: 이 방송을 진행하는 쇼호스트나 기업
 - 성공: 200 `{"status": "ENDED", "endedAt": "...", "endReason": "HOST"}`. 이미 끝났으면 처음 끝난 때를 준다. 보던 모두에게 `BROADCAST_ENDED`가 한 번 간다
 - 실패: 401, 403 쇼호스트도 기업도 아닐 때, 404 진행하지 않는 방송, 409 `INVALID_STATE` 켠 적 없는 방송
+
+### DELETE /api/broadcasts/{id}/replay (R-207, #391) · 초안
+
+- 운영자 또는 방송을 직접 진행한 회원이 기존 로그인 세션과 CSRF 토큰으로 요청한다. 본문은 없다. 내 방송과 운영자의 끝난 방송 목록에는 `replay`가 온다. `DELETABLE`은 준비 중을 포함한 삭제 대상, `DELETED`는 삭제함, `NONE`은 그 외다. 맡기기만 한 기업은 항상 `NONE`이다.
+- 성공은 200과 빈 데이터다. 같은 방송을 다시 삭제해도 처음 삭제한 시각을 유지한다. 이후 목차는 `NONE`과 빈 목록, 장면과 기존 재생 목록은 409 `INVALID_STATE`를 반환한다. 삭제된 방송의 상세 응답은 `recorded`가 거짓이다.
+- 로그인하지 않으면 401, 구매자 또는 CSRF 검증 실패는 403, 없는 방송이거나 다른 진행자의 방송이면 404다. 시작 전, 방송 중, 운영자 종료, 기한 만료, 영상 채널 없음은 409다.
 
 ### GET /api/broadcasts/{id}/timeline (R-201, R-206, R-207) · 초안
 
