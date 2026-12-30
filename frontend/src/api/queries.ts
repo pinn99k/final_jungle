@@ -4,6 +4,7 @@ import {
   queryOptions,
   skipToken,
 } from "@tanstack/react-query";
+import { fetchEndedBroadcasts, fetchWarningRecords } from "./admin";
 import {
   fetchBroadcast,
   fetchBroadcastComparison,
@@ -13,8 +14,11 @@ import {
   fetchLiveMetrics,
   fetchMyBroadcasts,
   fetchReview,
+  fetchSpeechListening,
+  fetchSpeechWarnings,
   type LiveBroadcast,
 } from "./broadcasts";
+import { clock } from "../live/clock";
 import { type ApiError, readCsrfCookie } from "./client";
 import {
   fetchNotifications,
@@ -49,7 +53,7 @@ declare module "@tanstack/react-query" {
 }
 
 /** 다시 물으면 될 수 있는 오류. 없는 방송이나 로그인 문제는 다시 물어도 같다. */
-const TEMPORARY = ["NETWORK", "BAD_RESPONSE", "INTERNAL_ERROR"];
+export const TEMPORARY = ["NETWORK", "BAD_RESPONSE", "INTERNAL_ERROR"];
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -147,6 +151,32 @@ export const myBroadcastsQuery = queryOptions({
   queryKey: ["myBroadcasts"],
   queryFn: fetchMyBroadcasts,
 });
+
+export const endedBroadcastsQuery = queryOptions({
+  queryKey: ["endedBroadcasts"],
+  queryFn: fetchEndedBroadcasts,
+});
+
+export const warningRecordsQuery = queryOptions({
+  queryKey: ["warningRecords"],
+  queryFn: fetchWarningRecords,
+});
+
+export const speechListeningQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["speechListening", id],
+    queryFn: () => fetchSpeechListening(id),
+  });
+
+export const speechWarningsQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["speechWarnings", id],
+    queryFn: async () => {
+      // 늦게 온 옛 답을 가려낼 수 있게, 답을 받은 때가 아니라 물은 때를 남긴다.
+      const sentAt = clock();
+      return { ...(await fetchSpeechWarnings(id)), sentAt };
+    },
+  });
 
 export const reviewQuery = (id: number) =>
   queryOptions({

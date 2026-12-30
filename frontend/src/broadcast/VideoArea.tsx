@@ -28,6 +28,8 @@ type Props = {
   presenter?: string;
   reconnecting: boolean;
   product?: BroadcastProduct;
+  /** 소리가 꺼졌거나 다시 켜졌다는 한 줄. */
+  sound: string | null;
   onInspect: (id: number) => void;
   /** 있으면 지금 방송 대신 이 장면을 튼다. */
   scene: Scene | undefined;
@@ -41,6 +43,7 @@ export function VideoArea({
   presenter,
   reconnecting,
   product,
+  sound,
   onInspect,
   scene,
   onBackToLive,
@@ -117,6 +120,15 @@ export function VideoArea({
         <div className="absolute top-2 left-2 lg:top-4 lg:left-4">
           <LiveStamp startedAt={broadcast.startedAt} />
         </div>
+      )}
+      {!scene && broadcast.status === "LIVE" && (
+        // 아래의 채팅이 밀리지 않게 영상 위에 겹친다.
+        <p
+          role="status"
+          className="absolute inset-x-3 top-12 z-10 rounded-md bg-white/95 px-3 py-2 text-body-14 font-semibold break-keep text-gray-900 empty:hidden md:inset-x-4 md:top-16"
+        >
+          {sound}
+        </p>
       )}
       {reconnecting && (
         <p
