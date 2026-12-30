@@ -3,6 +3,7 @@ package com.tcomuse.order;
 import com.tcomuse.global.realtime.RealtimeMessage;
 import com.tcomuse.global.realtime.RealtimePublisher;
 import com.tcomuse.order.OrderStore.ShownStock;
+import com.tcomuse.product.ProductStocksChanged;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -17,8 +18,8 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * 팔린 상품의 남은 수량을 1초에 한 번, 그 상품이 나오는 방송 중인 방송 모두와 주문이 들어온 방송에 보낸다(R-806, 결정 #205). 방송이 끝난 뒤에도 그 화면에서
- * 살 수 있어서다.
+ * 팔리거나 기업이 바꾼 상품의 남은 수량을 1초에 한 번, 그 상품이 나오는 방송 중인 방송 모두와 주문이 들어온 방송에 보낸다(R-806, 결정 #205). 방송이 끝난
+ * 뒤에도 그 화면에서 살 수 있어서다.
  *
  * <p>주문마다 따로 보내면 순서가 뒤바뀌어, 다 팔렸는데 "1개 남음"에서 멈출 수 있다. 한 곳에서 지금 재고를 읽어 보내므로 마지막 소식이 DB와 같다.
  */
@@ -50,6 +51,12 @@ class StockBroadcaster {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMPLETION)
     void changed(StocksTaken taken) {
         changed.add(taken);
+    }
+
+    /** 기업이 재고를 바꿨다. 방송을 보고 있는 손님의 남은 수량도 바뀐다. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMPLETION)
+    void changed(ProductStocksChanged stocks) {
+        changed.add(new StocksTaken(null, stocks.optionIds()));
     }
 
     @Scheduled(fixedDelay = 1_000, scheduler = "stockScheduler")
