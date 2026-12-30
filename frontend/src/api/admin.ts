@@ -46,3 +46,15 @@ export const endByOperator = (id: number, note: string) =>
     `/admin/broadcasts/${id}/end`,
     { note },
   );
+
+export type SpeechSettings = {
+  enabled: boolean;
+  serverEnabled: boolean;
+  revision: number;
+};
+
+export const fetchSpeechSettings = (signal: AbortSignal) =>
+  get<SpeechSettings>("/admin/speech-settings", signal);
+
+export const setSpeechEnabled = (enabled: boolean) =>
+  post<SpeechSettings>("/admin/speech-settings", { enabled });

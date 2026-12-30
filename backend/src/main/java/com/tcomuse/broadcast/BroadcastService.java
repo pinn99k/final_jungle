@@ -2,8 +2,8 @@ package com.tcomuse.broadcast;
 
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import com.tcomuse.speech.SpeechSettings;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,7 +18,7 @@ class BroadcastService {
     private final BroadcastProductStore products;
     private final RecordingSettings recording;
     private final SpeechWarnings warnings;
-    private final boolean speechToText;
+    private final SpeechSettings speechSettings;
 
     BroadcastService(
             BroadcastRepository broadcasts,
@@ -28,7 +28,7 @@ class BroadcastService {
             BroadcastProductStore products,
             RecordingSettings recording,
             SpeechWarnings warnings,
-            @Value("${app.speech.enabled}") boolean speechToText) {
+            SpeechSettings speechSettings) {
         this.broadcasts = broadcasts;
         this.liveBroadcasts = liveBroadcasts;
         this.videos = videos;
@@ -36,7 +36,7 @@ class BroadcastService {
         this.products = products;
         this.recording = recording;
         this.warnings = warnings;
-        this.speechToText = speechToText;
+        this.speechSettings = speechSettings;
     }
 
     List<LiveBroadcastResponse> live() {
@@ -53,7 +53,7 @@ class BroadcastService {
                                 timeLimit.endsAt(broadcast),
                                 playbackUrl(broadcast),
                                 recording.enabled(),
-                                speechToText,
+                                speechSettings.current().active(),
                                 warnings.sound(id),
                                 products.findCurrent(id).orElse(null),
                                 products.findAll(id)))

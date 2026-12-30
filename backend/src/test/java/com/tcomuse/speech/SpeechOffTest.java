@@ -24,6 +24,11 @@ class SpeechOffTest {
     @Test
     @DisplayName("T-185 설정을 켜지 않으면 표를 주지 않고, 화면에도 켜졌다고 알리지 않는다")
     void givesNoTicketByDefault() {
+        Browser admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        JsonNode settings = admin.get("/api/admin/speech-settings").data();
+        assertThat(settings.required("enabled").asBoolean()).isTrue();
+        assertThat(settings.required("serverEnabled").asBoolean()).isFalse();
+
         long company = fixtures.member(Role.COMPANY);
         long id = fixtures.scheduledBroadcast(company, company, Instant.now()).getId();
         Browser host = Browser.as(port, company);

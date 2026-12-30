@@ -28,11 +28,9 @@ class SpeechController {
         return ApiResponse.ok(service.issue(id, me.id()).orElse(null));
     }
 
-    record Heard(boolean listening) {}
-
     @GetMapping("/api/broadcasts/{id}/speech-listening")
-    ApiResponse<Heard> listening(@PathVariable long id, CurrentMember me) {
-        return ApiResponse.ok(new Heard(service.isListening(id, me.id())));
+    ApiResponse<SpeechService.Listening> listening(@PathVariable long id, CurrentMember me) {
+        return ApiResponse.ok(service.listening(id, me.id()));
     }
 
     /**

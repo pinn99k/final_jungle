@@ -2,6 +2,7 @@ import "./insights.css";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
+import { SpeechControl } from "../admin/SpeechControl";
 import { EndForm } from "../admin/EndForm";
 import type {
   EndedBroadcast,
@@ -115,6 +116,7 @@ function LiveMonitor() {
       >
         방송 운영
       </PageTitle>
+      <SpeechControl />
       <div className="mb-3 flex min-h-9 flex-wrap items-center justify-between gap-x-3">
         <h2
           id="monitor-title"

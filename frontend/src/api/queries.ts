@@ -4,7 +4,11 @@ import {
   queryOptions,
   skipToken,
 } from "@tanstack/react-query";
-import { fetchEndedBroadcasts, fetchWarningRecords } from "./admin";
+import {
+  fetchSpeechSettings,
+  fetchEndedBroadcasts,
+  fetchWarningRecords,
+} from "./admin";
 import {
   fetchBroadcast,
   fetchBroadcastComparison,
@@ -160,6 +164,15 @@ export const endedBroadcastsQuery = queryOptions({
 export const warningRecordsQuery = queryOptions({
   queryKey: ["warningRecords"],
   queryFn: fetchWarningRecords,
+});
+
+export const speechSettingsQuery = queryOptions({
+  queryKey: ["speechSettings"],
+  queryFn: ({ signal }) => fetchSpeechSettings(signal),
+  refetchInterval: 5000,
+  refetchOnWindowFocus: true,
+  refetchOnReconnect: true,
+  gcTime: 0,
 });
 
 export const speechListeningQuery = (id: number) =>

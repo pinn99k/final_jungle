@@ -1,5 +1,5 @@
 # ERD
-상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`, 알림 `notifications`)
+상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (음성 감지 설정 `speech_settings`, 찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`, 알림 `notifications`)
 
 DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서다. ERD(Entity Relationship Diagram)는 표와 표 사이의 관계를 그린 그림을 말한다. 표를 바꾸는 PR은 이 문서도 함께 고친다.
 
@@ -14,6 +14,11 @@ DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서
 
 ```mermaid
 erDiagram
+    speech_settings {
+        smallint id PK
+        boolean enabled
+        bigint revision
+    }
     members ||--o{ products : "기업이 올린다"
     members ||--o{ broadcasts : "기업이 열고, 쇼호스트나 그 기업이 진행한다"
     products ||--|{ product_options : "색과 크기로 나뉜다"
@@ -138,6 +143,11 @@ erDiagram
 - 시청자가 읽는 답과 소식에는 끝난 종류(`end_reason`)만 넣는다. 적은 글과 운영자가 누구인지는 넣지 않는다.
 - DB가 막는 것: 빈 이유, 200자가 넘는 이유, 한 방송에 줄이 둘 생기는 것.
 - 사건을 닫은 사람은 그 기능(R-503)을 만들 때 더한다.
+
+### 전체 음성 감지 설정 `speech_settings` (#386, 초안)
+
+- `id`는 기본 키이며 1만 허용한다. 모든 방송이 이 한 줄을 공유한다.
+- `enabled`는 처음에 참이다. `revision`은 0부터 시작하며 값이 바뀔 때마다 1씩 늘린다. 껐다 켜도 이전 연결을 구별한다. 세 칸 모두 비울 수 없다.
 
 ### 걸린 말 `speech_warnings`
 - 왜: 위험한 말이 나온 방송의 소리를 끄고, 바로잡으면 켠다. 운영자가 방송마다 무엇이 걸리고 어떻게 풀렸는지 본다 (R-501, R-502, R-503, 결정 [#225](adr.md#4-2-영상과-소리)).
