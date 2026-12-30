@@ -17,7 +17,7 @@ import {
 import { myProductQuery, myProductsQuery, PRODUCTS_KEY } from "../api/queries";
 import { Field, FieldError } from "../ui/Field";
 import { comma, won, wonInWords } from "../ui/format";
-import { INPUT } from "../ui/input";
+import { INPUT, keepNumber } from "../ui/input";
 import { Button, Notice } from "../ui/parts";
 import { useStepPress } from "../ui/useStepPress";
 import {
@@ -25,6 +25,7 @@ import {
   changeFrom,
   movedMeanwhile,
   NO_CHANGE,
+  rebase,
 } from "./changes";
 import { FactTable } from "./FactTable";
 import { optionName } from "./optionChoice";
@@ -61,9 +62,7 @@ export function ChangeSheet({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const queries = useQueryClient();
-  const read = useQuery(myProductQuery(id));
-  // 보관해 둔 옛 재고를 보고 고치면 늘리는 수가 달라진다.
-  const product = read.isFetchedAfterMount ? read.data : undefined;
+  const { data: product, error, refetch } = useQuery(myProductQuery(id));
   const [draft, setDraft] = useState(NO_CHANGE);
   const [asked, setAsked] = useState<Asked>();
   const [problem, setProblem] = useState<string>();
@@ -73,7 +72,10 @@ export function ChangeSheet({
     networkMode: "always",
     // 답을 못 받았어도 저장됐을 수 있어 늘 새로 읽는다.
     onSettled: () => {
-      queries.invalidateQueries({ queryKey: myProductsQuery.queryKey });
+      queries.invalidateQueries({
+        queryKey: myProductsQuery.queryKey,
+        exact: true,
+      });
       queries.invalidateQueries({ queryKey: PRODUCTS_KEY });
     },
   });
@@ -112,7 +114,11 @@ export function ChangeSheet({
         if (UNKNOWN.includes(code)) return;
         setProblem(REFUSED[code] ?? message);
         setAsked(undefined);
-        read.refetch();
+        refetch().then(({ data }) => {
+          if (product && data) {
+            setDraft((draft) => rebase(draft, product, data));
+          }
+        });
       },
     });
 
@@ -144,8 +150,8 @@ export function ChangeSheet({
           busy={save.isPending}
         />
         {!product ? (
-          <Notice onRetry={read.error ? () => read.refetch() : undefined}>
-            {read.error ? read.error.message : "불러오는 중"}
+          <Notice onRetry={error ? () => refetch() : undefined}>
+            {error ? error.message : "불러오는 중"}
           </Notice>
         ) : moved.length ? (
           <>
@@ -232,6 +238,7 @@ function ChangeForm({
   return (
     <form
       className="contents"
+      onWheel={keepNumber}
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
         onSubmit();

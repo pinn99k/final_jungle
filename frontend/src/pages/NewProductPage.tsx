@@ -29,7 +29,7 @@ import { TagSuggestions } from "../products/TagSuggestions";
 import { UploadCheck } from "../products/UploadCheck";
 import { READ_FOR_TAGS, splitWritten } from "../products/tags";
 import { Field, FieldError } from "../ui/Field";
-import { INPUT } from "../ui/input";
+import { INPUT, keepNumber } from "../ui/input";
 import { Button, Notice, PageTitle } from "../ui/parts";
 
 const MOST_TAGS = 10;
@@ -137,6 +137,7 @@ function NewProductForm() {
       onSubmit={submit}
       onChange={noticeEdit}
       onKeyDown={keepWriting}
+      onWheel={keepNumber}
       className="product-form"
     >
       {/* 아래에서 묻는 것이 모두 종류를 따라 바뀌어 맨 먼저 고른다. */}

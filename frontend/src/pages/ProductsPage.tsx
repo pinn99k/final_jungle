@@ -82,7 +82,7 @@ function MyProducts() {
                   </Link>
                   <Button
                     tone="plain"
-                    aria-label={`${name} 가격과 재고 바꾸기`}
+                    aria-label={`${name} 가격·재고 바꾸기`}
                     onClick={() => setChanging(product)}
                   >
                     가격·재고 바꾸기

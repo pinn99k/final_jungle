@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changeFrom, movedMeanwhile, NO_CHANGE } from "./changes.ts";
+import { changeFrom, movedMeanwhile, NO_CHANGE, rebase } from "./changes.ts";
 
 const PADDING = {
   id: 2,
@@ -26,6 +26,10 @@ test("T-380-11 화면에 보이던 값과 다른 것만 보낸다", () => {
       stocks: [{ optionId: 12, from: 10, to: 15 }],
     },
   );
+  assert.deepEqual(changeFrom(PADDING, { price: "85000", stocks: {} }), {
+    price: { from: 90_000, to: 85_000 },
+    stocks: [],
+  });
   assert.deepEqual(changeFrom(PADDING, { stocks: { 13: "0" } }), {
     stocks: [{ optionId: 13, from: 3, to: 0 }],
   });
@@ -52,4 +56,24 @@ test("T-380-11 저장하는 사이 팔려 적은 것과 다르면 알려 준다"
     options: [{ id: 12, color: "검은색", size: "M", stock: 15 }],
   };
   assert.deepEqual(movedMeanwhile(change, saved), []);
+});
+
+test("T-380-11 거절된 뒤에는 그사이 팔린 만큼 적은 재고도 옮긴다", () => {
+  const sold = {
+    ...PADDING,
+    options: [
+      { id: 12, color: "검은색", size: "M", stock: 7 },
+      { id: 13, color: "검은색", size: "L", stock: 2 },
+    ],
+  };
+  const moved = (stocks: Record<number, string>) =>
+    rebase({ price: "85000", stocks }, PADDING, sold);
+  assert.deepEqual(moved({ 12: "15" }), {
+    price: "85000",
+    stocks: { 12: "12" },
+  });
+  // 줄인 것보다 많이 팔렸으면 0개, 0으로 적은 것은 늘 0개다.
+  assert.deepEqual(moved({ 12: "2", 13: "0" }).stocks, { 12: "0", 13: "0" });
+  // 지우고 아직 적지 않은 칸은 지금 재고로 돌아간다.
+  assert.deepEqual(moved({ 13: "" }).stocks, {});
 });
