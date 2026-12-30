@@ -962,6 +962,54 @@ test("답이 준비된 뒤에 댓글을 읽고, 읽은 바로 뒤에 답한다",
   assert.equal(lines[1].unit, lines[0].unit);
 });
 
+test("두 물음을 함께 답해도 이 답을 물은 손님의 이름과 글을 읽는다", () => {
+  const show = onAir("kitchen", POT);
+  show.push({ t: 21, type: "chat", name: "수달", text: "오븐 넣어도 돼요?" });
+  show.push({ t: 21, type: "chat", name: "서리태", text: "뚜껑 무거워요?" });
+  show.want(22, 0, 12);
+  const [main, other] = show.s.topics;
+  show.s.job = {
+    topic: main.id,
+    lines: [
+      { text: "오븐은 몰라요.", replyTo: [...main.chats, ...other.chats] },
+    ],
+  };
+  show.read(show.s.job);
+  assert.match(show.s.job.lines[0].text, /수달님/);
+  assert.match(show.s.job.lines[0].text, /오븐/);
+  assert.doesNotMatch(show.s.job.lines[0].text, /서리태|뚜껑/);
+});
+
+test("쉬는 길이는 무엇을 말한 뒤인지에 따라 다르다", () => {
+  const rest = (last: object) => {
+    const show = onAir("kitchen", POT);
+    talk(show, 1);
+    Object.assign(show.s.lines.at(-1), last);
+    return show.breathe(show.s.now).sec;
+  };
+  const story = rest({ text: "그래서 겨울 저녁에 반가워요." }),
+    ask = rest({ text: "저녁에 뭐 끓이는지 적어 주세요." }),
+    answer = rest({ kind: "답" }),
+    news = rest({ kind: "수량", event: "SALE_ON" });
+  assert.ok(
+    news < answer && answer < story && story < ask,
+    `${[news, answer, story, ask]}`,
+  );
+});
+
+test("상품 이야기를 부탁할 때 바로 앞말을 알려 주고, 맺는 법을 바꿔 가며 부탁한다", () => {
+  const ends = [0, 1, 2, 3].map((close) => {
+    const show = onAir("kitchen", POT);
+    talk(show, 1);
+    show.s.close = close - show.s.seed0;
+    show.s.slot = 0;
+    const prompt = show.want(show.s.now, 0, 12) ?? "";
+    assert.match(prompt, /바로 앞에 한 말은 "1번째/);
+    return prompt.match(/마지막은 [^\n]*/)?.[0];
+  });
+  assert.equal(new Set(ends).size, 4, `${ends}`);
+});
+
 test("한 이야기가 끝나면 쉬고, 이어지는 말 사이와 몰릴 때는 쉬지 않는다", () => {
   const show = onAir("kitchen", POT);
   talk(show, 2);
@@ -989,6 +1037,24 @@ test("방송 중에 생긴 일은 하던 문장 뒤에 알리고 하던 이야�
   assert.match(show.say(at).text, /69,000원/);
   assert.match(show.say(at + 4).text, /전골냄비 이야기/);
   assert.match(show.say(at + 7).text, /^2번째/);
+});
+
+test("댓글을 읽고 답하기 전에는 생긴 일도 끼어들지 않는다", () => {
+  const show = onAir("kitchen", POT);
+  const line = (text: string, about: string) => ({
+    ...story(text),
+    kind: "답",
+    unit: 91,
+    about,
+  });
+  show.s.queue.push(
+    line("핑구님이 물으셨어요. 오븐 넣어도 돼요?", "받는 말"),
+    line("오븐에 넣어도 되는지는 저도 몰라요.", "t1"),
+    line("인덕션은 되니까 불 위에서 끓이는 건 걱정 없어요.", "t1"),
+  );
+  show.speak();
+  show.push({ t: 24, type: "stock", product: PAN, left: 1 });
+  assert.match(show.say(show.s.now).text, /오븐에 넣어도/);
 });
 
 test("다 나간 상품은 바로 알리고, 하던 그 상품 이야기는 접는다", () => {
@@ -1140,4 +1206,15 @@ test("첫 이야기의 소리가 다 만들어질 때까지 방송을 켜지 않
   for (const x of first) made.add(x);
   live.tick();
   assert.deepEqual([aired, spoken], [1, [first[0]]]);
+  // 자리를 비우면 하던 문장까지만 말하고 멈췄다가, 돌아오면 다음 문장부터 잇는다.
+  live.leave();
+  live.tick();
+  assert.ok(live.running);
+  live.done();
+  live.tick();
+  assert.deepEqual([live.running, spoken.length], [false, 1]);
+  live.play(live.voice);
+  live.still = 0;
+  live.tick();
+  assert.deepEqual([live.running, spoken], [true, first.slice(0, 2)]);
 });

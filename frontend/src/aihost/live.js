@@ -38,10 +38,12 @@ export class Live {
     this.fails = 0;
     this.hold = 0;
     this.still = 0; // 이때까지 쉰다
+    this.leaving = false; // 보는 사람이 자리를 비웠는지
     this.aired = false; // 첫 이야기가 준비되어 방송이 켜졌는지
   }
   play(voice) {
     this.voice = voice;
+    this.leaving = false;
     this.fails = 0;
     this.hold = 0;
     this.last = performance.now();
@@ -56,6 +58,10 @@ export class Live {
       this.shown(this.line);
       this.line.until = this.t + 0.3;
     }
+  }
+  /** 보는 사람이 자리를 비웠다. 하던 문장까지만 말하고 멈춘다. 준비 중이면 준비는 마치되 켜지 않는다. play()로 이어 간다. */
+  leave() {
+    this.leaving = true;
   }
   get running() {
     return Boolean(this.timer);
@@ -102,6 +108,10 @@ export class Live {
     }
     if (this.line?.until !== undefined && this.t >= this.line.until)
       this.done();
+    if (this.leaving && !this.line) {
+      this.pause();
+      return this.on.change();
+    }
     this.sort();
     this.think();
     if (!this.line) this.next();
@@ -122,6 +132,7 @@ export class Live {
       now - this.wrote < N.prep * 1000
     )
       return false;
+    if (this.leaving) return false;
     this.aired = true;
     this.on.air?.();
     return true;
@@ -154,7 +165,12 @@ export class Live {
           this.busy.host &&
           (this.took.host || 6) - (performance.now() - this.asked) / 1000;
       if (
-        late > (left > 0 && left < 2 ? N.dead + 1.5 : N.dead) &&
+        late >
+          (s.asking && s.draft?.beat?.topic
+            ? N.read
+            : left > 0 && left < 2
+              ? N.dead + 1.5
+              : N.dead) &&
         (this.show.resume() || this.show.filler(this.t))
       )
         this.next();
@@ -171,7 +187,7 @@ export class Live {
         },
         () => {
           if (this.line === line) this.done();
-          this.tick();
+          if (this.running) this.tick();
         },
         () => {
           this.setVoice(null);
@@ -282,7 +298,7 @@ export class Live {
     let prompt = show.want(
       this.t,
       this.rest(),
-      this.aired ? Math.max(6, took * 2.2 - N.restMin) : Infinity,
+      this.aired ? Math.max(6, took * 2.2 - N.pause.답[0]) : Infinity,
     );
     if (!prompt) return;
     this.busy.host = true;
