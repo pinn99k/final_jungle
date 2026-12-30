@@ -135,7 +135,7 @@ class SearchTest {
         }
         assertThat(ids(search("무선 안 되는 거 말고 마우스")).getFirst()).isEqualTo(white.id());
         assertThat(ids(search("무선 안 되는 마우스"))).containsExactly(black.id());
-        assertThat(ids(search("무선 상관없는 마우스"))).containsExactly(black.id(), white.id());
+        assertThat(ids(search("무선 아니어도 되는 마우스"))).containsExactly(black.id(), white.id());
     }
 
     @Test

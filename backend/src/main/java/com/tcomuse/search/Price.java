@@ -29,8 +29,12 @@ record Price(Integer min, Integer max) {
                     + "|넘(?:어가)?지[는도]?\\s*(?:않(?:는|게|고|으면|았으면)?|말고|마)"
                     + "|넘(?!버)(?:어가)?(?:는|게|고|으?면)?)";
 
-    /** 수와 아니라는 말 사이에 끼는 말. "3만원 이하 은 말고"의 띄어 쓴 "은"은 조사가 아니다. "넘는 거 다 빼고"의 "다"도 든다. */
-    static final String LINK = "(?:인|이면|면|짜리|으?로)?(?:\\s*[거것건걸게])?[은는도이가]?\\s*(?:(?:다|모두|전부)\\s*)?";
+    /**
+     * 수와 아니라는 말 사이에 끼는 말. "3만원 이하 은 말고"의 띄어 쓴 "은"은 조사가 아니다. "넘는 거 다 빼고"의 "다"와 "너무 비싸요"의 "너무"도 든다.
+     * "3만원 게 없는 라면"의 게는 먹는 게다.
+     */
+    static final String LINK =
+            "(?:인|이면|면|짜리|으?로)?(?:\\s*[거것건걸]|(?<=[인는])\\s*게)?[은는도이가]?\\s*(?:(?:다|모두|전부|좀|조금|너무|진짜|정말)\\s*)?";
 
     /** "10만원 이상은 안 되는"은 10만원보다 싼 것이고, "10만원 이하 아니면 싫어"는 10만원 이하를 찾는 말이다. {@link #isNot}으로 읽는다. */
     static final String NOT =
@@ -39,9 +43,12 @@ record Price(Integer min, Integer max) {
                     .replace("UNLESS", anyOf(SentenceParser.UNLESS))
                     .replace("NEGATION", anyOf(SentenceParser.NEGATIONS));
 
-    /** "10만원 넘으면 비싸요", "10만원 이상은 부담돼요"는 그보다 싼 것을 찾는 말이다. "부담 없는"과 "부담스럽지 않은"은 아니다. */
+    /** "10만원 넘으면 비싸요", "10만원 이상은 부담돼요"는 그보다 싼 것을 찾는 말이다. "비싸 보이는", "부담 없는", "부담스럽지 않은"은 아니다. */
     private static final String TOO_MUCH =
-            "(?:" + LINK + "(?<much>(?:비싸|비쌈|부담)(?!\\s*[이은도]?\\s*(?:없|안)|[가-힣]*지\\s*않)[가-힣]*))?";
+            "(?:"
+                    + LINK
+                    + "(?<much>비싸(?:요|서|고|다|네요|니까)?(?![가-힣]|\\s*보)|비쌈"
+                    + "|부담\\s*(?:이에요|이라|임|돼|됨|됩|되(?!지)|스러|스럽(?!지))[가-힣]*))?";
 
     /** 숫자 뒤에 '만'이나 '원'이 있어야 가격이다. "2인용", "15인치"는 가격이 아니다. */
     private static final Pattern AMOUNT =
@@ -103,51 +110,81 @@ record Price(Integer min, Integer max) {
 
     /** 가격을 떼어 낸다. 뗀 자리는 띄어쓰기로 남겨 앞뒤의 말이 붙지 않게 한다. */
     static Found takeFrom(String text) {
-        Integer[] range = new Integer[2];
-        // 바로 앞에 '이하', '이상' 없이 적은 가격. "5만원~10만원"의 아래쪽이 된다.
-        Integer[] bare = new Integer[1];
-        // 바로 앞의 "5만원"이나 "5만원에서"와 그 끝자리. "5만원에서 10만원 말고"는 그 사이를 빼 달라는 말이다.
-        int[] from = new int[2];
-        Price[] unwanted = {ANY};
+        Reading reading = new Reading(text);
         String rest =
-                AMOUNT.matcher(text)
-                        .replaceAll(found -> {
-                            // "만두", "십만"처럼 숫자도 '원'도 없으면 가격으로 보지 않는다.
-                            if (!isPrice(found, text)) {
-                                return found.group();
-                            }
-                            int won = amount(found);
-                            String limit = found.group("range");
-                            boolean around = limit == null || limit.strip().equals("대");
-                            if (around && isNot(found)) {
-                                unwanted[0] = around(won, limit != null);
-                                if (from[0] > 0
-                                        && from[0] < won
-                                        && text.substring(from[1], found.start()).isBlank()) {
-                                    int most = limit == null ? won : unwanted[0].max;
-                                    unwanted[0] = new Price(from[0], most);
-                                    range[0] = range[1] = null;
-                                }
-                                bare[0] = null;
-                                return " ";
-                            }
-                            if (found.group("much") != null) {
-                                range[1] = limit != null && limit.contains("넘") ? won : won - 1;
-                                return " ";
-                            }
-                            narrow(range, won, limit, isNot(found));
-                            if (bare[0] != null
-                                    && bare[0] < won
-                                    && range[1] != null
-                                    && range[1] >= won - 1) {
-                                range[0] = bare[0];
-                            }
-                            bare[0] = limit == null ? won : null;
-                            from[0] = limit == null || limit.equals("에서") ? won : 0;
-                            from[1] = found.end();
-                            return " ";
-                        });
-        return new Found(new Price(range[0], range[1]), unwanted[0], rest);
+                AMOUNT.matcher(text).replaceAll(found -> reading.take(found) ? " " : found.group());
+        return new Found(reading.wanted, reading.unwanted(), rest);
+    }
+
+    /** 문장을 앞에서부터 읽으며 모은 가격 */
+    private static final class Reading {
+
+        private final String text;
+        private Price wanted = ANY;
+        private Price unwanted = ANY;
+        // "5만원"이나 "5만원에서"와 그 끝자리. "5만원~10만원"의 아래쪽이 된다.
+        private Integer from;
+        private int fromEnd;
+        // from을 읽기 전의 wanted. "20만원 이하인데 5만원에서 10만원 말고"의 20만원 이하는 그대로 찾는다.
+        private Price beforeFrom = ANY;
+        // "5만원 말고 6만원"처럼 범위 없이 적은 두 가격
+        private Integer refused;
+        private boolean asked;
+
+        Reading(String text) {
+            this.text = text;
+        }
+
+        /** "만두", "십만"처럼 숫자도 '원'도 없으면 가격으로 보지 않고 {@code false}를 준다. */
+        boolean take(MatchResult found) {
+            if (!isPrice(found, text)) {
+                return false;
+            }
+            int won = amount(found);
+            String limit = found.group("range");
+            boolean band = limit != null && limit.strip().equals("대");
+            if (isNot(found) && (limit == null || band)) {
+                refuse(won, band, found.start());
+            } else if (found.group("much") != null) {
+                boolean over = limit != null && limit.contains("넘");
+                wanted = new Price(wanted.min, over ? won : won - 1);
+            } else {
+                want(won, limit, isNot(found));
+                fromEnd = found.end();
+            }
+            return true;
+        }
+
+        private void refuse(int won, boolean band, int start) {
+            unwanted = around(won, band);
+            refused = band ? null : won;
+            // "5만원에서 10만원 말고"는 그 사이를 빼 달라는 말이다.
+            if (from != null && from < won && text.substring(fromEnd, start).isBlank()) {
+                unwanted = new Price(from, band ? unwanted.max : won);
+                refused = null;
+                wanted = beforeFrom;
+            }
+            from = null;
+        }
+
+        private void want(int won, String limit, boolean not) {
+            Price before = wanted;
+            wanted = narrow(wanted, won, limit, not);
+            if (from != null && from < won && wanted.max != null && wanted.max >= won - 1) {
+                wanted = new Price(from, wanted.max);
+            }
+            from = null;
+            if (limit == null || limit.equals("에서")) {
+                from = won;
+                beforeFrom = before;
+            }
+            asked |= limit == null;
+        }
+
+        /** 찾는 가격을 따로 말했으면 그 언저리까지 빼지 않는다. "5만원 말고 6만원"의 6만원은 5만원의 언저리다. */
+        Price unwanted() {
+            return asked && refused != null ? new Price(refused, refused) : unwanted;
+        }
     }
 
     /** {@link #NOT}에 걸린 말이 아니라는 뜻인지. 아니라는 말이 둘이면 원한다는 말이다. */
@@ -155,14 +192,20 @@ record Price(Integer min, Integer max) {
         return found.group("not") != null && found.group("unless") == null;
     }
 
-    /** 긴 말부터 견주게 늘어놓는다. 한 글자로 끝나는 말은 낱말이 거기서 끝날 때만 믿는다. */
+    /** 긴 말부터 견주게 늘어놓는다. */
     static String anyOf(Set<String> words) {
         return words.stream()
                 .sorted(Comparator.comparing(String::length).reversed())
-                .map(word ->
-                        word.replace("_", "\\s*")
-                                + (word.length() - word.indexOf('_') == 2 ? "(?![가-힣])" : ""))
+                .map(word -> word.replace("_", "\\s*") + notFollowedBy(word))
                 .collect(Collectors.joining("|"));
+    }
+
+    /** 한 글자로 끝나는 말은 낱말이 거기서 끝날 때만 믿는다. "이하는 별로 없나요"와 "이하 없는지"는 싫다는 말이 아니다. */
+    private static String notFollowedBy(String word) {
+        if (word.length() - word.indexOf('_') == 2) {
+            return "(?![가-힣])";
+        }
+        return word.endsWith("별로") ? "(?!\\s*(?:없|안))" : word.endsWith("는") ? "(?!지|데)" : "";
     }
 
     private static boolean isPrice(MatchResult found, String text) {
@@ -214,19 +257,16 @@ record Price(Integer min, Integer max) {
         return total + digit;
     }
 
-    private static void narrow(Integer[] range, int won, String words, boolean not) {
+    private static Price narrow(Price range, int won, String words, boolean not) {
         String kind = words == null ? "" : words.replaceAll("\\s", "");
         if (!kind.isEmpty() && !kind.equals("대")) {
             Limit limit = Limit.read(kind, not);
             int nearest = limit.itself() ? won : limit.above() ? won + 1 : won - 1;
-            range[limit.above() ? 0 : 1] = nearest;
-        } else if (kind.isEmpty() && range[0] != null) {
-            range[1] = won;
-        } else {
-            Price around = around(won, kind.equals("대"));
-            range[0] = around.min;
-            range[1] = around.max;
+            return limit.above() ? new Price(nearest, range.max) : new Price(range.min, nearest);
         }
+        return kind.isEmpty() && range.min != null
+                ? new Price(range.min, won)
+                : around(won, kind.equals("대"));
     }
 
     /** 5만 원대는 5만~5만 9,999원, 10만 원대는 10만~19만 9,999원이다. "5만 원 가방"은 5만 원 근처를 찾는 말로 본다. */
