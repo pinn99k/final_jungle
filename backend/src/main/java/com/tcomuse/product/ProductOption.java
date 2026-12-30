@@ -16,8 +16,10 @@ public record ProductOption(
                 String size,
         @NotNull(message = "재고를 적어 주세요.")
                 @Min(value = 0, message = "재고는 0개부터 적을 수 있습니다.")
-                @Max(value = 100_000, message = "재고는 10만 개까지 적을 수 있습니다.")
+                @Max(value = MAX_STOCK, message = "재고는 10만 개까지 적을 수 있습니다.")
                 Integer stock) {
+
+    static final int MAX_STOCK = 100_000;
 
     /** 옵션({@code product_options o})을 부르는 말을 읽는 SQL. "아이보리 / M"이고, 나누지 않았으면 비어 있다. */
     public static final String NAME = "NULLIF(concat_ws(' / ', o.color, o.size), '')";

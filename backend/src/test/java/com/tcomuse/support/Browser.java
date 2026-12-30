@@ -144,6 +144,22 @@ public final class Browser {
         }
     }
 
+    /** 요청 번호를 붙여 바꾼다. */
+    public Answer patch(UUID requestId, String path, Object body) {
+        try {
+            return send(
+                    request(path)
+                            .header("Content-Type", "application/json")
+                            .header("Idempotency-Key", requestId.toString())
+                            .method(
+                                    "PATCH",
+                                    HttpRequest.BodyPublishers.ofString(
+                                            JSON.writeValueAsString(body))));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** 상품 올리기처럼 요청 번호를 붙여, JSON 한 칸과 이름이 같은 파일 여럿을 함께 보낸다. */
     public Answer postWithFiles(
             UUID requestId,
