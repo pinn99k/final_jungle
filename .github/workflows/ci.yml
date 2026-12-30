@@ -2,12 +2,22 @@ name: ci
 
 on:
   pull_request:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/ci.yml'
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   changes:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       backend: ${{ steps.diff.outputs.backend }}
@@ -39,6 +49,7 @@ jobs:
 
   # 문서 9종 밖의 문서와 새 폴더를 막는다. 어떤 파일을 고친 PR이든 돈다.
   docs:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -52,7 +63,7 @@ jobs:
 
   backend:
     needs: changes
-    if: needs.changes.outputs.backend == 'true'
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.backend == 'true') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -64,7 +75,11 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v6
-      - run: ./gradlew check
+      # 기본 브랜치에서만 캐시를 저장한다. PR마다 테스트는 새로 실행한다.
+      - if: github.event_name == 'push'
+        run: ./gradlew spotlessCheck testClasses --build-cache
+      - if: github.event_name == 'pull_request'
+        run: ./gradlew check test --rerun --build-cache -PtestForks=4
 
   frontend:
     needs: changes
@@ -130,7 +145,7 @@ jobs:
           fi
 
   ci-gate:
-    if: always()
+    if: always() && github.event_name == 'pull_request'
     needs: [changes, docs, backend, frontend, ai-engine, infra]
     runs-on: ubuntu-latest
     steps:
