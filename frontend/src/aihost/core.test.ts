@@ -1577,6 +1577,91 @@ test("기운이 내려가면 써 둔 말에서 사라는 말을 빼고, 슬픈 �
   assert.equal(show.energy(66), 1);
 });
 
+/** 한가한 방송에서 썰을 하나 받아 둔다. */
+function tale() {
+  const show = onAir("kitchen", POT);
+  Object.assign(show.s, { now: 120, slot: 0 });
+  show.s.lines[0].end = 118;
+  const prompt = show.want(120, 0, 12) ?? "";
+  show.got(120, {
+    say: [
+      "집들이하는 날 꼭 이런 분 있죠.",
+      "상을 다 차려 놓고 앉았는데 초인종이 또 울려요.",
+      "문을 여니까 둘이 더 서서 '우리도 왔어!' 하는 거예요.",
+      "숟가락이 모자라요.",
+      "그럴 때 가운데 큰 냄비 하나면 다들 둘러앉거든요.",
+    ],
+    pick: "장면",
+  });
+  return { show, prompt };
+}
+
+test("한가하면 썰을 풀고, 뒤집기 앞에서 한 박자 멈추고, 같은 썰은 다시 부탁하지 않는다", () => {
+  const { show, prompt } = tale();
+  assert.match(prompt, /짧은 이야기를 하나 푼다/);
+  assert.match(prompt, /네 친구나 가족.*말하지 않는다/);
+  const gaps = [];
+  for (let i = 0; i < 5; i++) {
+    assert.ok(show.say(show.s.now).tale);
+    gaps.push(show.gap(show.s.now));
+  }
+  assert.ok(gaps[2] >= 1.1 && gaps[2] <= 1.5, `${gaps}`);
+  assert.ok(gaps[0] < 1.1 && gaps[1] < 1.1, `${gaps}`);
+  // 바로 다음은 파는 이야기고, 다음 썰에는 앞의 썰을 알려 준다.
+  assert.notEqual(show.choose()?.do, "썰");
+  show.s.lastTale = -999;
+  show.s.lastHeart = show.s.lastHeavy = -999;
+  show.s.job = show.s.draft = show.s.asking = null;
+  const next = show.want(show.s.now, 0, 12) ?? "";
+  assert.match(next, /벌써 푼 이야기[^]*초인종/);
+});
+
+test("썰을 풀다 물음이 오면 답하고 돌아와 마저 하고, 기운이 내려가면 접는다", () => {
+  const { show } = tale();
+  show.say(show.s.now);
+  show.say(show.s.now);
+  show.push({
+    t: show.s.now,
+    type: "chat",
+    name: "수달",
+    text: "인덕션 돼요?",
+  });
+  assert.ok(show.want(show.s.now, 0, 12));
+  show.check = () => [];
+  show.got(show.s.now, { say: ["수달님, 인덕션 돼요.", "그대로 올려요."] });
+  assert.match(show.say(show.s.now).text, /수달님/);
+  while (show.s.queue.length) show.speak();
+  const back = show.say(show.s.now);
+  assert.equal(back.about, "돌아오기");
+  assert.match(back.text, /이야기/);
+  assert.match(show.say(show.s.now).text, /우리도 왔어/);
+  show.sink("욕설", show.s.now);
+  assert.equal(show.s.queue.length, 0);
+});
+
+test("썰에서 지어낸 사람과 없는 숫자는 막고, 장면 속의 때와 사람은 둔다", () => {
+  const show = onAir("kitchen", POT),
+    b = { do: "썰", kind: "사담" };
+  for (const text of [
+    "제 친구가 집들이를 했거든요.",
+    "저번 방송에 온 손님 이야기인데요.",
+    "어떤 손님이 냄비를 태웠대요.",
+    "너구리왕님이 그러셨죠.",
+    "이 냄비가 7kg이라 둘이 들어요.",
+    "그날 세 개나 팔렸어요.",
+  ])
+    assert.notDeepEqual(untrue(text, show, b), [], text);
+  for (const text of [
+    "부모님 오시는 날이면 꼭 이래요.",
+    "식탁에 둘만 남았죠.",
+    "말도 없이 문을 열고 나갔어요.",
+    "이 냄비가 5.5kg이라 둘이 들어요.",
+  ])
+    assert.deepEqual(untrue(text, show, b), [], text);
+  const say = ["새벽 4시 47분에 배가 고픈 날 있잖아요."];
+  assert.deepEqual(show.check({ say }, { ...b, cap: 160 }), []);
+});
+
 test("같은 글을 거듭 쓰거나 쏟아 내면 놀라고, 한 번 더 쓴 것과 욕처럼 보이는 말에는 놀라지 않는다", () => {
   const at = (texts: string[]) => {
     const show = onAir("kitchen", POT);

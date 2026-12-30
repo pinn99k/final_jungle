@@ -88,6 +88,10 @@ export const N = {
   many: 100, // 이만큼 팔릴 때마다 알린다
   // 부정적인 말을 받은 뒤 솔이의 기운이 어디까지 내려가고 몇 초에 걸쳐 돌아오는지. 1이 평소다.
   mood: { 욕설: [0.5, 20], 불만: [0.55, 30], 슬픔: [0.4, 45] },
+  tale: 200, // 썰을 하나 풀고 다음 썰까지. 자주 풀면 파는 방송이 아니라 수다가 된다
+  taleFrom: 90, // 방송을 켜고 첫 썰까지
+  taleOld: 75, // 답하느라 끊긴 썰은 이 안에 못 돌아가면 접는다
+  beat: [1.1, 1.5], // 썰에서 뒤집기 바로 앞에 멈추는 한 박자
   dim: 0.75, // 기운이 이보다 낮으면 짧게 말하고 사라는 말, 농담, 감탄을 하지 않는다
   group: 15, // 30초 사이 이만큼 들어오면 반긴다
   eventOld: 45, // 이보다 늦은 일은 "방금"이라고 할 수 없어 넘긴다
@@ -294,6 +298,17 @@ const BEATS = {
     ["첫 칸 10~20자, 무엇이 나갔는지", "둘째 칸 26~38자"],
   ],
 };
+/** 썰을 푸는 칸들: 여는 말, 장면, 꼬이는 데, 뒤집기, 넘기기. */
+const TALE = [
+  "첫 칸 12~24자, 끝이 궁금해지게 여는 말",
+  "둘째 칸 28~42자, 때와 곳이 보이는 장면",
+  "셋째 칸 24~40자, 일이 꼬이는 데까지",
+  "넷째 칸 8~22자, 짐작과 다른 뒤집기",
+  "다섯째 칸 20~36자, 상품이나 손님에게 넘기기",
+];
+/** 지어낸 장면이라고 듣는 사람이 알 수 있는 말. */
+const MAYBE =
+  /있죠|있잖아요|꼭 있|있거든요|(그런|이런|저런) (분|사람|날|때|집)|(하는|되는|오는|가는) 날/;
 /** 새로 온 손님에게 안내하는 여러 방법. 매번 "새로 오신 분들, 지금은 ~이에요"로 하면 안내 방송이 된다. */
 const WELCOMES = [
   "지금 화면의 것이 무엇인지와, 오늘 나온 것을 어떻게 고르면 되는지 한 줄로 가른다.",
@@ -571,6 +586,9 @@ export class Show {
       opening: 0,
       corner: 0,
       lastCorner: 0,
+      lastTale: 0,
+      nTale: 0,
+      tales: [],
       poll: null,
       cheer: 0,
       welcome: 0,
@@ -1970,6 +1988,7 @@ export class Show {
   turnOver() {
     const s = this.s;
     if (s.queue[0]?.about === "돌봄") return;
+    if (s.job?.topic && s.now >= s.job.ready - 0.05) this.shelve();
     if (
       s.job &&
       s.now >= s.job.ready - 0.05 &&
@@ -2002,6 +2021,36 @@ export class Show {
       // 방금 이름을 부르며 받았으면 답에서 또 부르지 않는다.
       this.once(s.lines.at(-1), s.queue);
     }
+  }
+  /** 썰을 풀다가 답할 것이 생기면 남은 이야기를 답 뒤로 미룬다. 시작만 했거나 한 문장만 남았으면 마저 한다. */
+  shelve() {
+    const s = this.s,
+      rest = s.queue.filter((q) => q.tale);
+    if (
+      rest.length < 2 ||
+      rest[0].beat ||
+      s.queue[0] !== rest[0] ||
+      s.lines.filter((l) => l.unit === rest[0].unit).length < 2
+    )
+      return;
+    s.queue = s.queue.filter((q) => !q.tale);
+    s.after = {
+      ...s.after,
+      tale: s.now,
+      lines: [this.again(rest[0]), ...rest, ...(s.after?.lines ?? [])],
+    };
+  }
+  /** 끊긴 썰로 돌아오는 말. */
+  again(q) {
+    const s = this.s,
+      k = (s.turns.back = (s.turns.back ?? s.seed0) + 1);
+    return {
+      ...q,
+      text: RETURN.썰[k % RETURN.썰.length],
+      beat: false,
+      about: "돌아오기",
+      why: "하던 이야기로 돌아옴",
+    };
   }
   /** 받는 말에서 부른 이름과 낱말을 바로 뒤의 답에서 뺀다. */
   once(got, lines) {
@@ -2093,6 +2142,8 @@ export class Show {
       ...(q.event ? { event: q.event } : {}),
       ...(q.block ? { block: q.block } : {}),
       ...(q.chime ? { chime: true } : {}),
+      ...(q.tale ? { tale: true } : {}),
+      ...(q.beat ? { beat: true } : {}),
       ...(q.id ? { id: q.id } : {}),
       ...(q.topic ? { topic: q.topic } : {}),
       ...(q.who ? { who: q.who } : {}),
@@ -2134,11 +2185,12 @@ export class Show {
     if (!this.live) return;
     s.sunk[kind] = t;
     const calm = (q) =>
-      q.closing ||
-      q.event ||
-      q.must ||
-      !["상품", "사담", "안내"].includes(q.kind) ||
-      !BUY.test(q.text);
+      !q.tale &&
+      (q.closing ||
+        q.event ||
+        q.must ||
+        !["상품", "사담", "안내"].includes(q.kind) ||
+        !BUY.test(q.text));
     this.keep(calm);
     for (const q of [
       ...s.queue,
@@ -2301,6 +2353,7 @@ export class Show {
     )
       return null;
     const q = s.queue;
+    if (q[0]?.tale && q.length > 1) return { till: 1, rest: [], unit: null };
     if (q[0]?.kind !== "상품" || q.some((x) => x.firm || x.closing || x.event))
       return { till: q.length, rest: [], unit: null };
     const said = s.lines.filter((l) => l.unit === q[0].unit).length;
@@ -2360,6 +2413,8 @@ export class Show {
       last = s.lines.at(-1),
       next = s.queue[0];
     if (!last || (!next && !s.bye) || next?.event) return 0; // 생긴 일은 바로 알린다
+    if (next?.beat && !next.again)
+      return +(N.beat[0] + (N.beat[1] - N.beat[0]) * this.rnd()).toFixed(2);
     const turn =
         last.event ||
         last.chime ||
@@ -2781,6 +2836,11 @@ export class Show {
       p = this.prod(rest[0].product),
       { kind, who } = rest[0];
     s.queue = s.queue.filter((q) => q.unit !== unit);
+    if (rest[0].tale) {
+      if (rest.length > 1) s.queue.unshift(this.again(rest[0]));
+      s.queue.splice(rest.length > 1 ? 1 : 0, 0, ...rest);
+      return;
+    }
     if (kind === "사담" || (kind === "상품" && p && this.soldOut(p))) return;
     if (!["답", "상품"].includes(kind)) {
       s.queue.unshift(...rest);
@@ -2898,7 +2958,7 @@ export class Show {
     )
       return null;
     if (this.shocked(now)) return { startle: s.startle.kind, list: [] };
-    if (q?.again) return null;
+    if (q?.again || q?.beat) return null; // 뒤집기 바로 앞에 끼면 이야기가 죽는다
     const low = this.energy(now) < N.dim;
     if (now - (s.lastChime ?? -999) < N.chime * (low ? 1.5 : 1)) return null;
     const busy = [s.draft?.beat, s.job].flatMap((x) =>
@@ -3037,7 +3097,8 @@ export class Show {
   resume() {
     const s = this.s;
     if (s.queue.length || s.job || s.closed || !s.after) return false;
-    s.queue = s.after.lines;
+    const old = s.now - (s.after.tale ?? s.now) > N.taleOld;
+    s.queue = s.after.lines.filter((q) => !old || !q.tale);
     s.after = null;
     return s.queue.length > 0;
   }
@@ -3385,6 +3446,8 @@ export class Show {
       "talked",
       "flawed",
       "lastCorner",
+      "lastTale",
+      "nTale",
       "lastTalk",
       "lastCare",
       "cared",
@@ -3960,7 +4023,8 @@ export class Show {
         : 0;
     return (
       base +
-      (t.lean ? 3 : 0) +
+      (t.lean ? 3 : 0) -
+      (t.late ? 4 : 0) +
       (t.glad ? 3 : 0) +
       (t.reply ? 4 : t.toHost ? 1.5 : 0) +
       (t.called ? 6 : 0) + // 이름까지 불러 놓고 답하지 않으면 안 된다
@@ -4108,7 +4172,10 @@ export class Show {
 
     // 한마디로 받기로 한 것은 솔이에게 다시 부탁하지 않는다. 너무 늦었으면 보통 차례로 돌린다.
     for (const t of this.open())
-      if (t.quip && now - t.last > N.chimeOld) t.quip = null;
+      if (t.quip && now - t.last > N.chimeOld) {
+        t.quip = null;
+        t.late = true; // 한마디로도 못 받은 사담이 물음의 차례를 빼앗지 않게 한다
+      }
     const line = this.open()
         .filter((t) => !t.quip)
         .sort((a, b) => this.score(b) - this.score(a)),
@@ -4241,6 +4308,21 @@ export class Show {
     const rest = this.resting();
     if (waiting || hush || busy) return this.sell(at); // 물음이 몰리는 동안에는 딴 이야기를 꺼내지 않는다
     if (this.energy(at) < N.dim) return this.sell(at); // 기운이 없을 때 놀이나 안부로 띄우지 않는다
+    // 한가할 때 썰을 하나 푼다. 상품 설명만 이어지면 틀어 놓은 광고처럼 들린다.
+    if (
+      this.live &&
+      now - s.lastTale > (s.nTale ? N.tale : N.taleFrom) &&
+      left > 90 &&
+      !this.warm(now) &&
+      !this.rushed(now) &&
+      !this.soldOut(this.slot().product)
+    ) {
+      const got = this.stuff();
+      s.nTale++;
+      s.lastTale = s.lastTalk = now;
+      s.lastCorner = Math.max(s.lastCorner, now - N.corner / 2);
+      return { do: "썰", kind: "사담", ...got };
+    }
     if (
       !rest &&
       !this.warm(now) &&
@@ -4308,6 +4390,49 @@ export class Show {
     return this.sell(at);
   }
 
+  /** 썰의 재료를 돌아가며 고른다: 손님이 이 방송에서 쓴 말, 있을 법한 장면, 승인한 사담. */
+  stuff() {
+    const s = this.s,
+      it = this.short[s.product],
+      used = s.tales.map((x) => x.who),
+      from = {
+        손님: s.topics
+          .filter(
+            (t) =>
+              t.done &&
+              t.names.length === 1 &&
+              ["이야기", "사담"].includes(t.kind) &&
+              !t.mood &&
+              !t.dear &&
+              !used.includes(t.names[0]) &&
+              s.now - t.last > 40,
+          )
+          .slice(-3)
+          .map((t) => ({
+            id: `말${t.id}`,
+            who: t.names[0],
+            what: `아까 ${t.names[0]}님이 쓴 말: ${t.chats
+              .map((id) => `"${s.chats.find((c) => c.id === id).text}"`)
+              .slice(-2)
+              .join(", ")}`,
+          })),
+        장면: [
+          {
+            id: "장면",
+            what: `${it}이(가) 있는 집이나 쓰는 날에 누구나 겪을 법한 난처하고 웃긴 일 하나`,
+          },
+        ],
+        재료: (this.in.talk?.items ?? [])
+          .filter((x) => !s.talked[x.id])
+          .slice(0, 3)
+          .map((x) => ({ id: x.id, what: `${x.topic}: ${x.fact}` })),
+      },
+      kinds = ["장면", "손님", "재료"];
+    for (let i = 0; i < 3; i++) {
+      const source = kinds[(s.nTale + i) % 3];
+      if (from[source].length) return { source, menu: from[source] };
+    }
+  }
   /** 방금 누가 샀거나 살까 말까 하던 말에 답한 참인지. 딴 이야기를 꺼내면 살 마음이 식는다. */
   warm(now) {
     const s = this.s;
@@ -4940,6 +5065,30 @@ export class Show {
         "규칙 설명이 길면 아무도 안 한다. 두 문장이면 무엇을 적으면 되는지 알게 한다. 대답이 없어도 이어 갈 수 있게, 기다리겠다는 말은 하지 않는다.",
       );
     }
+    if (b.do === "썰") {
+      beats = TALE;
+      job.push(
+        "한가한 틈에 짧은 이야기를 하나 푼다. 오래 방송한 사람이 손님을 붙들어 두는 것처럼, 듣다 보면 끝이 궁금해지게 한다. 상품 설명이 아니다.",
+        '- 여는 칸: 끝이 어떻게 되는지는 감추고 궁금하게만 한다. "썰 하나 풀게요", "재밌는 이야기 해 줄게요"라고 예고하지 않는다.',
+        "- 장면 칸들: 때와 곳이 눈에 보이게 하고, 누가 한 말이나 난 소리를 그대로 한 번 넣는다. 셋째 칸 끝에서 일이 꼬인다.",
+        "- 뒤집기 칸: 듣는 사람이 짐작한 것과 다르게 끝난다. 짧을수록 좋다. 이 앞에서 네가 한 박자 멈춘다.",
+        `- 넘기는 칸: 그 일에서 ${this.short[s.product]} 이야기로 한 걸음 건너가거나, 손님에게 비슷한 일이 있었는지 넘긴다. 사라는 말은 하지 않는다.`,
+        {
+          손님: "아래 손님의 말 하나에서 시작한다. 그 손님이 쓴 데까지만 있었던 일이고, 그다음은 '이러다 꼭 ~하죠'처럼 있을 법한 이야기로 이어 간다. 그 손님이 하지 않은 일을 했다고 하지 않는다.",
+          장면: '아래 장면을 지어낸다. 첫 칸이나 둘째 칸에서 "이런 분 꼭 있죠", "이런 날 있잖아요"처럼 있을 법한 이야기라고 알린다.',
+          재료: '아래에서 하나를 골라 그것에서 시작한다. 적힌 것보다 더 아는 척하지 않고, 나머지는 "이런 분 꼭 있죠"처럼 있을 법한 장면으로 채운다.',
+        }[b.source],
+        ...b.menu.map((m) => `${m.id} ${m.what}`),
+        "네가 겪은 일, 네 친구나 가족, 다른 방송의 손님 이야기로 말하지 않는다. 없는 주문이나 후기도 만들지 않는다. 장면 속의 때와 사람 수는 지어내도 되지만, 상품의 무게, 크기, 값, 되는 것과 안 되는 것은 사실에 적힌 것만 말한다.",
+        '모양만 배울 보기(캠핑 의자를 파는 날): ["캠핑 가면 꼭 한 명은 의자를 안 가져와요.", "그런 분이 어디 앉느냐면, 아이스박스에 앉거든요. 편해 보이죠?", "근데 고기 한 점 집을 때마다 누가 와서 \'잠깐만, 음료수 좀\' 해요.", "그날 제일 많이 일어난 사람이 돼요.", "그래서 의자는 사람 수보다 하나 더 싣는 게 편해요. 다들 그 자리 앉아 봤어요?"]',
+        ...(s.tales.length
+          ? [
+              "[벌써 푼 이야기] 같은 일, 같은 뒤집기는 다시 쓰지 않는다",
+              ...s.tales.map((x) => `- ${x.text}`),
+            ]
+          : []),
+      );
+    }
     if (b.do === "번호 결과") {
       beats = this.beat("joy", 2);
       job.push(
@@ -5543,7 +5692,17 @@ export class Show {
     say.forEach((x, i) => {
       const why = [];
       for (const n of nums(x))
-        if (!ok.has(n)) why.push(`숫자 ${n}은 사실에 없다`);
+        if (
+          !ok.has(n) &&
+          !(
+            b.do === "썰" &&
+            new RegExp(
+              `(^|\\D)${n} ?(시|분|명|층|번|살|시간|일|월|주|호|그릇|잔|통)`,
+            ).test(x.replace(/,/g, "")) &&
+            !this.products.some((p) => this.names(x, p))
+          )
+        )
+          why.push(`숫자 ${n}은 사실에 없다`);
       for (const [re, w] of FORBID) {
         const m = x.match(re)?.[0];
         if (m && !s.heard?.some((h) => h.includes(m))) why.push(w);
@@ -5740,6 +5899,7 @@ export class Show {
         .filter(Boolean)
         .filter((_, i) => !a.drop?.includes(i)),
       calls = d.calls;
+    const raw = [...say];
     if (a?.lonely && say[0]) say[0] = `${a.lonely}님, ${say[0]}`; // 다시 물어도 그대로면 이름을 붙여 누구에게 하는 답인지 들리게 한다
     const reply = [],
       closes = [];
@@ -5918,6 +6078,16 @@ export class Show {
       const n = this.short[b.deal.product];
       say.push(`${n}${closed(n) ? "은" : "는"} 지금 ${won(b.deal.now)}이에요.`);
     }
+    // 지어낸 장면을 있었던 일처럼 말하면 손님을 속이게 된다.
+    if (b.do === "썰" && b.source !== "손님" && !MAYBE.test(say.join(" ")))
+      say[0] = `이런 날 있잖아요. ${say[0]}`;
+    const tale = b.do === "썰" && calls > 0,
+      flip = tale && raw.length > 3 ? raw.at(-2) : null;
+    if (tale)
+      s.tales.push({
+        text: say.slice(0, 4).join(" "),
+        who: (b.menu.find((m) => m.id === pick) ?? b.menu[0]).who ?? null,
+      });
     const unit = ++s.units,
       block = b.kind === "상품" && a?.block ? String(a.block).slice(0, 40) : "";
     if (block) s.blocks.push({ t: s.now, product: s.product, text: block });
@@ -5925,6 +6095,8 @@ export class Show {
       text,
       unit,
       ...(block ? { block } : {}),
+      ...(tale ? { tale: true } : {}),
+      ...(flip?.startsWith(text.slice(0, 8)) ? { beat: true } : {}),
       kind: b.kind,
       replyTo: i ? [] : reply,
       product: b.show ?? s.product,

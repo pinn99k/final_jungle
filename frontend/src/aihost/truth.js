@@ -39,6 +39,14 @@ const RISKY = [
   [/건조기/, /건조기/],
   [/다림질|다리미/, /다림질|다리미/],
 ];
+/** 썰에서 있었던 일이나 아는 사람 이야기로 지어낸 말. 있을 법한 장면이라고 밝힌 이야기만 된다. */
+const MADEUP =
+  /(제|저희|내) ?(친구|언니|오빠|동생|엄마|아빠|남편|아내|가족|집)|아는 ?(언니|오빠|형|동생|분|사람|친구|지인)|지인(이|은|분)|(지난번|저번|예전|어제) ?(방송|손님)|(어떤|어느|한) ?(손님|고객)|실제로 있었|진짜 있었던|실화/;
+/** 상품의 크기나 무게로 들리는 숫자. 장면 속이라도 자료에 있는 것만 말한다. */
+const MEASURE =
+    /(\d[\d,.]*) ?(kg|킬로|g|그램|cm|센티|mm|L|리터|ml|%|퍼센트|도|인분|개월|년)(?![가-힣]*(전|째))/g,
+  SPOKEN =
+    /(?<![가-힣])(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무|서른|삼|오|십) ?(킬로|리터|센티|인분)/;
 const SIZE = /(?<![A-Za-z])(XXL|XL|L|M|S)(?![A-Za-z])/g;
 /** 근거가 없으면 손님을 속이게 되는 낱말. 상품 자료에 있을 때만 쓴다. */
 const CLAIMS = [
@@ -63,6 +71,9 @@ export function untrue(x, show, b = {}) {
 
   for (const y of x.split(/(?<=[.!?])\s+/)) {
     if (!SOLD.test(y) || GONE.test(y) || /나갔(으면|다면|을)|[?？]/.test(y))
+      continue;
+    // 썰 속에서 사람이 문을 나간 것은 상품이 팔린 것이 아니다.
+    if (b.do === "썰" && !named.length && !/팔|주문|샀|사셨|개|벌/.test(y))
       continue;
     const size = y.match(SIZE) ?? [],
       own = P.filter((p) => show.nick(p).some((w) => y.includes(w))),
@@ -130,7 +141,11 @@ export function untrue(x, show, b = {}) {
   const left = x.match(
     /(\d+|한|두|세|하나|둘|셋) ?(개|벌|장|병)?(만|밖에|뿐)? ?(안 )?남(았|아)/,
   );
-  if (left && !/[?？]/.test(x)) {
+  if (
+    left &&
+    !/[?？]/.test(x) &&
+    !(b.do === "썰" && !left[2] && !named.length) // "식탁에 둘만 남았죠"는 재고가 아니다
+  ) {
     const n = num(left[1]);
     if (
       !stock.some(([, v]) => v === n) &&
@@ -206,6 +221,38 @@ export function untrue(x, show, b = {}) {
   for (const w of CLAIMS)
     if (x.includes(w) && !facts.includes(w) && !NOT.test(x))
       bad.push(`"${w}"은 사실에 없는 자랑이다`);
+
+  if (b.do === "썰") {
+    if (MADEUP.test(x))
+      bad.push(
+        '있었던 일이나 아는 사람 이야기로 지어냈다. "이런 분 꼭 있죠"처럼 있을 법한 장면으로 말한다',
+      );
+    for (const [, n] of x.matchAll(/([가-힣A-Za-z0-9]{2,16})님/g))
+      if (
+        !/(부모|어머|아버|장모|장인|선생|사장|고객|팀장|부장|과장|대표|이모|기사)$/.test(
+          n,
+        ) &&
+        !s.chats.some((c) => c.name.endsWith(n))
+      )
+        bad.push(`${n}님은 이 방송에 없는 손님이다`);
+    const flat = facts.replace(/[\s,]/g, "");
+    for (const [m, n, unit] of x.matchAll(MEASURE)) {
+      const same =
+          { 킬로: "kg", 그램: "g", 센티: "cm", 리터: "L", 퍼센트: "%" }[unit] ??
+          unit,
+        num1 = n.replace(/,/g, "");
+      if (
+        !new RegExp(
+          `(^|[^\\d.])${num1.replace(".", "\\.")}(${unit}|${same})`,
+        ).test(flat)
+      )
+        bad.push(
+          `"${m}"은 자료에 없는 숫자다. 장면 속이라도 상품의 크기나 무게로 들린다`,
+        );
+    }
+    if (SPOKEN.test(x) && named.length)
+      bad.push(`"${x.match(SPOKEN)[0]}"은 자료의 숫자로 말하거나 뺀다`);
+  }
 
   const old = show.stale(x);
   if (old) bad.push(old);
