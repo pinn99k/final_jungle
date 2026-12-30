@@ -2,13 +2,16 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { type CartItem, canOrder } from "../api/cart";
 import { BuyerOnly } from "../auth/BuyerOnly";
+import { LoginLink } from "../auth/LoginLink";
+import { useMember } from "../auth/member";
 import { CartGroup } from "../cart/CartGroup";
 import { CartOrderBar } from "../cart/CartOrderBar";
+import { keptSent } from "../cart/sentOrder";
 import { useCart } from "../cart/useCart";
 import { useCartEdit } from "../cart/useCartEdit";
 import { useCartOrder } from "../cart/useCartOrder";
 import { Bar } from "../ui/Bar";
-import { LinkButton, Notice, PageTitle } from "../ui/parts";
+import { Button, LinkButton, Notice, PageTitle } from "../ui/parts";
 import { useDoublePress } from "../ui/useDoublePress";
 
 /** 담은 것을 고치고, 고른 것만 주문한다(R-812). */
@@ -24,7 +27,31 @@ export function CartPage() {
 }
 
 function Cart() {
-  const { data: cart, error, refetch } = useCart();
+  const buyerId = useMember()!.id;
+  const mine = useCart(buyerId);
+  // 숨길 때는 아래를 통째로 치운다. 남겨 두면 보이지 않는 띠로 주문의 답을 알리고, 알렸으니 잊는다.
+  if (mine.lost === "FORBIDDEN") {
+    return (
+      <Notice
+        action={<Button onClick={() => location.reload()}>새로 고치기</Button>}
+      >
+        로그인한 계정이 바뀌었어요.
+      </Notice>
+    );
+  }
+  if (mine.lost) {
+    return (
+      <Notice action={<LoginLink />}>
+        {keptSent(buyerId)
+          ? "로그인이 풀려서 주문됐는지 확인하지 못했어요."
+          : "다시 로그인해 주세요."}
+      </Notice>
+    );
+  }
+  return <Items {...mine} />;
+}
+
+function Items({ cart, error, refetch }: ReturnType<typeof useCart>) {
   const { news, setNews, changeQuantity, remove } = useCartEdit();
   /** 상품 화면에서 '구매'를 눌러 왔으면 그 상품을 맨 위에 두고 그것만 고른 채로 시작한다. */
   const only: unknown = useLocation().state?.only;

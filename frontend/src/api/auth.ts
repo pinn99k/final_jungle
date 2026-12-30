@@ -45,13 +45,14 @@ export async function logout() {
  * 다른 탭에서 로그인한 사람이 바뀌어도 이 탭은 모르고, 서버는 지금 로그인한 사람의 것으로 받는다. 그래서 보내기 직전에
  * 누구인지 묻는다. 물은 뒤에 바뀌어도 걸리게, 로그인하면 바뀌는 토큰을 묻기 전에 받아 그것으로 보낸다.
  *
- * @param memberId 이 화면이 아는 사람. 로그인하지 않은 화면이면 null이고, 그사이 누가 로그인했으면 보내지 않는다
+ * @param memberId 이 화면이 아는 사람. 로그인하지 않은 화면이면 null이고, 그사이 누가 로그인했으면 보내지 않는다. 아직 확인하는 중이라
+ *     모르면 undefined이고, 로그인했는지만 본다
  */
-export async function tokenOf(memberId: number | null) {
+export async function tokenOf(memberId: number | null | undefined) {
   const token = await csrfHeader();
   const me = await fetchMe();
   if (me === null) throw new ApiError("UNAUTHORIZED", "로그인이 풀렸어요.");
-  if (me.id !== memberId) {
+  if (memberId !== undefined && me.id !== memberId) {
     throw new ApiError("FORBIDDEN", "로그인한 계정이 바뀌었어요.");
   }
   return token;

@@ -6,10 +6,10 @@ import {
 } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { Link } from "react-router";
-import type { CartItem } from "../api/cart";
+import type { Cart, CartItem } from "../api/cart";
 import type { ApiError } from "../api/client";
 import { type Order, placeOrder } from "../api/orders";
-import { cartQuery } from "../api/queries";
+import { CART_KEY } from "../api/queries";
 import { useMember } from "../auth/member";
 import { useFromHere } from "../auth/useFromHere";
 import { BAR_ACTION } from "../ui/Bar";
@@ -54,7 +54,6 @@ export function useCartOrder(setNews: (news: News | undefined) => void) {
   const client = useQueryClient();
   const buyerId = useMember()!.id;
   const fromHere = useFromHere();
-  const { queryKey } = cartQuery;
 
   const { mutate } = useMutation<Order, ApiError, ToSend>({
     ...ORDER,
@@ -63,9 +62,9 @@ export function useCartOrder(setNews: (news: News | undefined) => void) {
     mutationFn: ({ requestId, items }) =>
       placeOrder(buyerId, requestId, { items, fromCart: true }),
     onSuccess: async (_, { items }) => {
-      await client.cancelQueries({ queryKey });
-      client.setQueryData(
-        queryKey,
+      await client.cancelQueries({ queryKey: CART_KEY });
+      client.setQueriesData<Cart>(
+        { queryKey: CART_KEY },
         (cart) =>
           cart && {
             items: cart.items.filter(
@@ -75,12 +74,13 @@ export function useCartOrder(setNews: (news: News | undefined) => void) {
           },
       );
       // 바로 앞에서 되돌린 것의 답은 이 주문이 남아 있어 화면에 넣지 않았다. 지금 읽어 맞춘다.
-      void client.invalidateQueries({ queryKey });
+      void client.invalidateQueries({ queryKey: CART_KEY });
     },
     onError: async ({ code }) => {
       // 바뀐 가격, 재고, 수량을 읽을 때까지 '주문하는 중'으로 둔다. 주문됐는지 모를 때 읽으면 산 것이 사라져, 무엇을
       // 확인하는 중인지 알 수 없다.
-      if (isRefused(code)) await client.invalidateQueries({ queryKey });
+      if (isRefused(code))
+        await client.invalidateQueries({ queryKey: CART_KEY });
     },
   });
 

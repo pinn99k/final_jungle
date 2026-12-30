@@ -1,4 +1,17 @@
-import { get, post, put, remove } from "./client";
+import {
+  readMyOrdersWithGuard as readWithGuard,
+  type ReadMyOrdersOptions as ReadOptions,
+} from "../order/myOrdersGuard";
+import { fetchMe } from "./auth";
+import {
+  ApiError,
+  csrfHeader,
+  get,
+  post,
+  put,
+  readCsrfCookie,
+  remove,
+} from "./client";
 
 /** 담은 것 하나. 이름, 가격, 재고는 지금 상품의 것이다. */
 export type CartItem = {
@@ -21,7 +34,20 @@ export const canOrder = ({ stock, quantity }: CartItem) => stock >= quantity;
 /** 바꾸는 요청도 모두 바뀐 장바구니 전체를 답한다. */
 export type Cart = { items: CartItem[] };
 
-export const fetchCart = () => get<Cart>("/cart");
+/** 읽기 전후에 buyerId의 세션이 그대로인지 확인한다. 내 주문(orders.ts)과 같은 방법이다. */
+export const fetchCart = (buyerId: number, options: ReadOptions) =>
+  readWithGuard(
+    buyerId,
+    {
+      readToken: readCsrfCookie,
+      ensureToken: async () =>
+        (await csrfHeader())["X-XSRF-TOKEN"] || undefined,
+      fetchMe,
+      fetchPage: (signal) => get<Cart>("/cart", signal),
+      createError: (code, message) => new ApiError(code, message),
+    },
+    options,
+  );
 
 export type CartAdd = {
   optionId: number;

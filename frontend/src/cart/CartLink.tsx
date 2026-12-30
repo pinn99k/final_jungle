@@ -1,11 +1,21 @@
 import { NavLink } from "react-router";
+import { useMember } from "../auth/member";
 import { CartIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 import { useCart } from "./useCart";
 
-/** 상단 바의 장바구니. 몇 가지를 담았는지 함께 보인다. */
+/** 상단 바의 장바구니. 소비자면 몇 가지를 담았는지 함께 보인다. */
 export function CartLink() {
-  const count = useCart().data?.items.length ?? 0;
+  const member = useMember();
+  if (member?.role === "BUYER") return <Mine buyerId={member.id} />;
+  return <ToCart count={0} />;
+}
+
+function Mine({ buyerId }: { buyerId: number }) {
+  return <ToCart count={useCart(buyerId).cart?.items.length ?? 0} />;
+}
+
+function ToCart({ count }: { count: number }) {
   return (
     <NavLink
       to="/cart"

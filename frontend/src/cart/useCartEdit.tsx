@@ -13,6 +13,10 @@ import { type Change, useCartChange } from "./useCart";
 /** 장바구니 화면 아래의 띠에 알릴 것. */
 export type News = { text: string; action?: ReactNode };
 
+const MEMBER_CHANGED: News = {
+  text: "다른 탭에서 계정이 바뀌어 바꾸지 않았어요. 화면을 새로 고쳐 주세요",
+};
+
 /** 장바구니 화면에서 수량을 바꾸고, 빼고, 되돌린다. */
 export function useCartEdit() {
   const { mutateAsync } = useCartChange();
@@ -20,12 +24,11 @@ export function useCartEdit() {
 
   const send = (change: Change) =>
     void mutateAsync(change).catch(({ code }: ApiError) =>
-      setNews({
-        text:
-          code === "FORBIDDEN"
-            ? "다른 탭에서 계정이 바뀌어 바꾸지 않았어요. 화면을 새로 고쳐 주세요"
-            : "바꾸지 못했어요. 다시 해 주세요",
-      }),
+      setNews(
+        code === "FORBIDDEN"
+          ? MEMBER_CHANGED
+          : { text: "바꾸지 못했어요. 다시 해 주세요" },
+      ),
     );
   const putBack = (item: CartItem) => {
     const { optionId, broadcast, quantity } = item;
@@ -39,13 +42,17 @@ export function useCartEdit() {
     }).then(
       () => setNews({ text: `'${name}' 상품을 다시 담았어요` }),
       ({ code }: ApiError) =>
-        setNews({
-          text:
-            code === "CART_FULL"
-              ? "20가지가 모두 차서 되돌리지 못했어요"
-              : `'${name}' 상품을 되돌리지 못했어요. 다시 눌러 주세요`,
-          action: undo(item),
-        }),
+        setNews(
+          code === "FORBIDDEN"
+            ? MEMBER_CHANGED
+            : {
+                text:
+                  code === "CART_FULL"
+                    ? "20가지가 모두 차서 되돌리지 못했어요"
+                    : `'${name}' 상품을 되돌리지 못했어요. 다시 눌러 주세요`,
+                action: undo(item),
+              },
+        ),
     );
   };
   const undo = (item: CartItem) => (

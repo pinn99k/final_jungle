@@ -2,17 +2,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { tokenOf } from "../api/auth";
 import type { Cart, CartItem, Token } from "../api/cart";
 import type { ApiError } from "../api/client";
-import { cartQuery } from "../api/queries";
+import { CART_KEY, cartQuery } from "../api/queries";
 import { useMember } from "../auth/member";
+import { useNotificationSession } from "../notification/useNotificationSession";
 
-/** 장바구니. 소비자가 아니면 읽지 않는다. */
-export function useCart() {
-  return useQuery({
-    ...cartQuery,
-    enabled: useMember()?.role === "BUYER",
-    // 방송을 보는 창에서 담고 이 창으로 돌아오면 바로 보이게 한다.
-    refetchOnWindowFocus: true,
+/** 소비자의 장바구니. 이 탭의 세션이 끝났으면 lost에 까닭이 있고, 앞서 받은 것도 주지 않는다. */
+export function useCart(buyerId: number) {
+  const { token, lost } = useNotificationSession();
+  const { data, error, refetch } = useQuery({
+    ...cartQuery(buyerId, token),
+    enabled: !lost,
   });
+  return { cart: lost ? undefined : data, error, refetch, lost };
 }
 
 export type Change = {
@@ -32,19 +33,20 @@ export const CART_WORK = {
 export function useCartChange() {
   const client = useQueryClient();
   const member = useMember();
-  const { queryKey } = cartQuery;
   return useMutation<Cart, ApiError, Change>({
     ...CART_WORK,
     // 다른 탭에서 로그인하거나 계정이 바뀌었으면 그 사람의 장바구니를 건드리지 않는다. 누구인지 아직 모르면 화면도 아무 이름을
-    // 보이지 않았으니 그대로 보낸다.
+    // 보이지 않았으니, 지금 로그인한 사람의 것으로 보낸다.
     mutationFn: async ({ send }) =>
-      send(member === undefined ? {} : await tokenOf(member?.id ?? null)),
+      send(
+        await tokenOf(member === undefined ? undefined : (member?.id ?? null)),
+      ),
     onMutate: async ({ preview }) => {
       // 바꾸기 전에 물은 답이 늦게 와서 되돌려 놓지 않게 한다.
-      await client.cancelQueries({ queryKey });
+      await client.cancelQueries({ queryKey: CART_KEY });
       if (preview) {
-        client.setQueryData(
-          queryKey,
+        client.setQueriesData<Cart>(
+          { queryKey: CART_KEY },
           (cart) => cart && { items: preview(cart.items) },
         );
       }
@@ -52,10 +54,10 @@ export function useCartChange() {
     onSuccess: async (cart) => {
       // 뒤에 보낼 것이 남았으면 이 답은 화면보다 옛것이다.
       if (client.isMutating(CART_WORK) > 1) return;
-      await client.cancelQueries({ queryKey });
-      client.setQueryData(queryKey, cart);
+      await client.cancelQueries({ queryKey: CART_KEY });
+      client.setQueriesData<Cart>({ queryKey: CART_KEY }, cart);
     },
     // 먼저 바꿔 보인 것을 서버의 것으로 되돌린다.
-    onError: () => void client.invalidateQueries({ queryKey }),
+    onError: () => void client.invalidateQueries({ queryKey: CART_KEY }),
   });
 }

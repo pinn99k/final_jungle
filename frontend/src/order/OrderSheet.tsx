@@ -292,6 +292,7 @@ function Main({
         to="/orders"
         // 보던 방송이 끊기지 않게 새 창으로 연다.
         target="_blank"
+        rel="noopener"
         tone="primary"
         onClick={onOrders}
         className={MAIN}
