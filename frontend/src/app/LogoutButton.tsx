@@ -142,7 +142,7 @@ export function LogoutButton({
         onClick={({ target, currentTarget }) =>
           !busy && target === currentTarget && currentTarget.close()
         }
-        className="m-auto w-[calc(100%-2rem)] max-w-120 rounded-xl bg-white text-gray-900 shadow-float backdrop:bg-black/45"
+        className="m-auto w-[calc(100%-2rem)] max-w-120 rounded-2xl bg-white text-gray-900 shadow-float backdrop:bg-black/45"
       >
         <div className="p-6">
           <h2 id="logout-title" className="mb-2 text-heading-20 font-bold">

@@ -22,6 +22,7 @@ import { Choices } from "../products/Choices";
 import { KindField } from "../products/KindField";
 import { OptionFields } from "../products/OptionFields";
 import { NO_OPTIONS, problemIn, toOptions } from "../products/options";
+import { ListingPreview } from "../products/ListingPreview";
 import { PhotosField } from "../products/PhotosField";
 import { QuestionFields } from "../products/QuestionFields";
 import { TagSuggestions } from "../products/TagSuggestions";
@@ -44,7 +45,7 @@ const FAILURES: Record<string, string> = {
 export function NewProductPage() {
   return (
     <CompanyOnly>
-      <div className="mx-auto max-w-160">
+      <div className="new-product">
         <PageTitle>상품 올리기</PageTitle>
         <NewProductForm />
       </div>
@@ -55,6 +56,8 @@ export function NewProductPage() {
 function NewProductForm() {
   const navigate = useNavigate();
   const queries = useQueryClient();
+  const [name, setName] = useState("");
+  const [price, setPrice] = useState("");
   const [photos, setPhotos] = useState<Blob[]>([]);
   const [shrinking, setShrinking] = useState(false);
   const [kind, setKind] = useState("");
@@ -137,10 +140,10 @@ function NewProductForm() {
       onSubmit={submit}
       onChange={noticeEdit}
       onKeyDown={keepWriting}
-      className="grid gap-10"
+      className="product-form"
     >
       {/* 아래에서 묻는 것이 모두 종류를 따라 바뀌어 맨 먼저 고른다. */}
-      <Group title="종류">
+      <Group title="상품 종류">
         <KindField
           kinds={choices.data?.kinds ?? []}
           kind={kind}
@@ -159,7 +162,7 @@ function NewProductForm() {
           </div>
         )}
       </Group>
-      <Group title="기본 정보">
+      <Group title="사진과 가격">
         <PhotosField
           photos={photos}
           onChange={setPhotos}
@@ -167,12 +170,21 @@ function NewProductForm() {
           onShrinking={setShrinking}
         />
         <Field label="이름">
-          <input name="name" required maxLength={100} className={INPUT} />
+          <input
+            name="name"
+            required
+            maxLength={100}
+            placeholder="목록에 표시할 상품 이름"
+            onChange={(event) => setName(event.target.value)}
+            className={INPUT}
+          />
         </Field>
         <Field label="가격 (원)">
           <input
             type="number"
             name="price"
+            placeholder="판매 가격"
+            onChange={(event) => setPrice(event.target.value)}
             inputMode="numeric"
             required
             min={1}
@@ -181,6 +193,7 @@ function NewProductForm() {
           />
         </Field>
       </Group>
+      <ListingPreview name={name} price={price} photo={photos[0]} />
       <Group
         title={[questions?.color && "색", questions?.sizes && "크기", "재고"]
           .filter(Boolean)
@@ -193,30 +206,25 @@ function NewProductForm() {
           onDraft={setOptions}
         />
       </Group>
-      <section className="rounded-xl border border-gray-200 p-5 md:p-6">
+      <Group title={questions ? `${questions.name} 정보` : "상품별 정보"}>
         {questions ? (
-          <>
-            <h2 className="mb-6 text-heading-20 font-bold">
-              {questions.name} 정보
-            </h2>
-            <QuestionFields
-              form={questions}
-              answers={answers}
-              onAnswer={(slot, answer) =>
-                setAnswers((before) => ({ ...before, [slot]: answer }))
-              }
-            />
-          </>
+          <QuestionFields
+            form={questions}
+            answers={answers}
+            onAnswer={(slot, answer) =>
+              setAnswers((before) => ({ ...before, [slot]: answer }))
+            }
+          />
         ) : (
           <Notice onRetry={form.error ? () => form.refetch() : undefined}>
             {form.error
               ? "종류에 맞는 질문을 불러오지 못했어요."
               : kind
                 ? "불러오는 중"
-                : "종류를 고르면 여기에 그 종류에 맞는 질문이 나와요."}
+                : "상품 종류를 고르면 입력할 항목이 나타납니다."}
           </Notice>
         )}
-      </section>
+      </Group>
       <Group title="상품 설명">
         <Field
           label="설명 글"
@@ -253,7 +261,7 @@ function NewProductForm() {
         {/* 글을 고치면 새로 시작해 앞서 찾은 것을 지운다. */}
         <TagSuggestions key={edits} tags={tags} onTags={setTags} />
       </Group>
-      <div className="grid gap-3">
+      <div className="product-submit grid gap-3">
         <Button
           type="submit"
           disabled={upload.isPending || shrinking}
@@ -292,7 +300,7 @@ function Group({
   return (
     <section
       aria-labelledby={id}
-      className="grid gap-5 border-t border-gray-200 pt-6"
+      className="product-group grid min-w-0 gap-5 border-t border-gray-200 pt-7"
     >
       <div>
         <h2 id={id} className="text-heading-20 font-bold">

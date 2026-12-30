@@ -51,7 +51,7 @@ export function KindField({
           hint={
             sought.trim() && kinds.length && !found.length
               ? "찾는 종류가 없어요. 아래에서 분야를 골라 주세요."
-              : "이름을 적으면 바로 찾아요. 아래에서 골라도 돼요."
+              : "검색하거나 아래 목록에서 골라 주세요."
           }
         >
           <input
@@ -60,7 +60,7 @@ export function KindField({
             onKeyDown={onKeyDown}
             autoComplete="off"
             maxLength={30}
-            placeholder="소파, 딸기, 롱패딩"
+            placeholder="소파, 딸기, 패딩"
             className={INPUT}
           />
         </Field>

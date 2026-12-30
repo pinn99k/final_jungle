@@ -1,3 +1,4 @@
+import "./insights.css";
 import { Link } from "react-router";
 import type { LiveBroadcast } from "../api/broadcasts";
 import { LoginLink } from "../auth/LoginLink";
@@ -25,19 +26,13 @@ export function AdminPage() {
     );
 
   return (
-    <>
-      <PageTitle
-        action={
-          <div className="flex flex-wrap gap-2">
-            <SoonNote feature="R-503">사건 확인 준비 중</SoonNote>
-            <SoonNote feature="R-505">강제 종료 준비 중</SoonNote>
-          </div>
-        }
-      >
-        방송 운영
-      </PageTitle>
+    <div className="desk-page admin-page">
       <LiveMonitor />
-    </>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <SoonNote feature="R-503">사건 확인 준비 중</SoonNote>
+        <SoonNote feature="R-505">강제 종료 준비 중</SoonNote>
+      </div>
+    </div>
   );
 }
 
@@ -47,7 +42,45 @@ function LiveMonitor() {
     useLiveBroadcasts();
   return (
     <section aria-labelledby="monitor-title">
-      <div className="mb-3 flex min-h-11 flex-wrap items-center justify-between gap-x-3">
+      <PageTitle
+        action={
+          data && (
+            <div className="flex items-center gap-3">
+              {error ? (
+                <p
+                  role="status"
+                  className="text-caption-13 font-bold text-warning"
+                >
+                  갱신 지연
+                  <span className="max-md:sr-only">
+                    {" "}
+                    · {koreanTime(new Date(dataUpdatedAt).toISOString())} 기준
+                  </span>
+                </p>
+              ) : (
+                <span className="text-caption-13 text-gray-500">자동 갱신</span>
+              )}
+              <Button
+                tone="plain"
+                className="min-w-11 gap-1.5 px-3! text-body-14! motion-reduce:transition-none"
+                title="새로고침"
+                aria-busy={isRefetching}
+                onClick={() => refetch({ cancelRefetch: false })}
+              >
+                <RefreshIcon
+                  className={
+                    isRefetching ? "size-4 motion-safe:animate-spin" : "size-4"
+                  }
+                />
+                <span className="max-[360px]:sr-only">새로고침</span>
+              </Button>
+            </div>
+          )
+        }
+      >
+        방송 운영
+      </PageTitle>
+      <div className="mb-3 flex min-h-9 flex-wrap items-center justify-between gap-x-3">
         <h2
           id="monitor-title"
           className="flex items-center gap-2 text-heading-20 font-extrabold"
@@ -65,38 +98,6 @@ function LiveMonitor() {
             </span>
           )}
         </h2>
-        {data && (
-          <div className="flex items-center gap-3">
-            {error ? (
-              <p
-                role="status"
-                className="text-caption-13 font-bold text-warning"
-              >
-                갱신 지연
-                <span className="max-md:sr-only">
-                  {" "}
-                  · {koreanTime(new Date(dataUpdatedAt).toISOString())} 기준
-                </span>
-              </p>
-            ) : (
-              <span className="text-caption-13 text-gray-500">자동 갱신</span>
-            )}
-            <Button
-              tone="plain"
-              className="min-w-11 gap-1.5 px-3! text-body-14! motion-reduce:transition-none"
-              title="새로고침"
-              aria-busy={isRefetching}
-              onClick={() => refetch({ cancelRefetch: false })}
-            >
-              <RefreshIcon
-                className={
-                  isRefetching ? "size-4 motion-safe:animate-spin" : "size-4"
-                }
-              />
-              <span className="max-[360px]:sr-only">새로고침</span>
-            </Button>
-          </div>
-        )}
       </div>
       {data?.length ? (
         <MonitorList broadcasts={data} />
@@ -126,7 +127,7 @@ function MonitorList({ broadcasts }: { broadcasts: LiveBroadcast[] }) {
     <>
       <div
         aria-hidden
-        className={`${ROW} sticky top-16 z-10 hidden rounded-lg bg-gray-100 py-2 text-caption-13 font-semibold text-gray-500 md:grid`}
+        className={`${ROW} monitor-labels sticky z-10 hidden bg-gray-50 py-3 text-caption-13 font-semibold text-gray-500 md:grid`}
       >
         <span>방송 · 쇼호스트</span>
         <span>대표 상품</span>
@@ -154,10 +155,12 @@ function MonitorRow({ broadcast }: { broadcast: LiveBroadcast }) {
       className={`group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-y-1 py-3 hover:bg-gray-50 md:scroll-mt-10 lg:py-4 focus-visible:bg-brand-50 motion-safe:transition-colors ${ROW} ${FOCUS}`}
     >
       <span className="flex min-w-0 items-center gap-3 max-md:col-span-full md:gap-4">
-        <BroadcastThumbnail
-          image={product?.imageUrl}
-          className="size-14 shrink-0 rounded-lg lg:size-16"
-        />
+        <span className="work-thumbnail size-14 shrink-0 lg:size-17">
+          <BroadcastThumbnail
+            image={product?.imageUrl}
+            className="size-14 shrink-0 rounded-xl lg:size-17"
+          />
+        </span>
         <span className="min-w-0">
           <b
             title={title}
@@ -186,12 +189,12 @@ function MonitorRow({ broadcast }: { broadcast: LiveBroadcast }) {
       </span>
       <time
         dateTime={startedAt}
-        className="text-caption-13 text-gray-500 tabular-nums min-[360px]:max-md:pl-17 md:text-body-14 break-keep"
+        className="text-caption-13 text-gray-500 tabular-nums min-[380px]:max-md:pl-17 md:text-body-14 break-keep"
       >
         {koreanTime(startedAt)}
-        <span className="md:sr-only max-[360px]:sr-only"> 시작</span>
+        <span className="md:sr-only max-[380px]:sr-only"> 시작</span>
       </time>
-      <span className="inline-flex items-center justify-self-end gap-1 whitespace-nowrap text-body-14 font-bold text-brand-600">
+      <span className="inline-flex items-center justify-self-end gap-1 whitespace-nowrap text-body-14 font-bold group-hover:text-brand-600">
         방송 보기{" "}
         <NextIcon className="size-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
       </span>

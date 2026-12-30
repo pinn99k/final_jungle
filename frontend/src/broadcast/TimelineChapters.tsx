@@ -1,7 +1,8 @@
 import { memo, useState } from "react";
 import { demoPalette } from "./demoPalette";
 import { elapsed } from "../ui/format";
-import { AiIcon, NextIcon, PlayIcon } from "../ui/icons";
+import { NextIcon } from "../ui/icons";
+import { SolidPlay } from "./StageParts";
 import { FOCUS } from "../ui/parts";
 import { demoChapters, scenes, type Scene } from "./demoTimeline";
 
@@ -21,11 +22,10 @@ export const TimelineChapters = memo(function TimelineChapters({
   return (
     <aside
       aria-label="AI 타임라인"
-      className={`flex min-h-0 min-w-0 flex-col overflow-hidden border-gray-200 bg-white wide:rounded-2xl wide:border ${expanded ? "narrow:flex-1" : "max-sm:landscape:self-start wide:self-start"}`}
+      className={`timeline-nav flex min-h-0 min-w-0 flex-col overflow-hidden border-gray-200 bg-white wide:rounded-2xl wide:border ${expanded ? "narrow:flex-1" : "max-sm:landscape:self-start wide:self-start"}`}
     >
-      <div className="flex min-h-12 shrink-0 items-center gap-2 border-y border-brand-400/35 bg-brand-50 px-4 wide:min-h-16 wide:border-t-0">
-        <AiIcon className="size-6 text-brand-600" />
-        <h2 className="text-title-16 font-extrabold text-brand-600">
+      <div className="flex min-h-12 shrink-0 items-center gap-2 border-y border-gray-200 px-4 wide:min-h-16 wide:border-t-0">
+        <h2 className="text-title-16 font-extrabold wide:text-heading-20">
           AI 타임라인
         </h2>
         <span className="text-caption-13 text-gray-500">
@@ -36,7 +36,7 @@ export const TimelineChapters = memo(function TimelineChapters({
           aria-controls="demo-chapters"
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
-          className={`ml-auto flex min-h-11 min-w-11 items-center gap-1 text-body-14 font-bold text-brand-600 ${FOCUS}`}
+          className={`ml-auto flex min-h-11 min-w-11 items-center gap-1 text-body-14 font-bold text-gray-500 ${FOCUS}`}
         >
           {expanded ? "접기" : "펼치기"}
           <NextIcon
@@ -66,7 +66,7 @@ export const TimelineChapters = memo(function TimelineChapters({
               />
               <span className="min-w-0 break-keep">{product.name}</span>
               {active?.product === product ? (
-                <span className="ml-auto shrink-0 rounded-lg bg-brand-50 px-2 py-1 text-caption-12 font-extrabold text-brand-600">
+                <span className="ml-auto shrink-0 rounded-lg photo-facts photo-label px-2 py-1 text-caption-12 font-extrabold">
                   현재 장면
                 </span>
               ) : (
@@ -83,7 +83,7 @@ export const TimelineChapters = memo(function TimelineChapters({
                   className="grid grid-cols-[min(30%,5.25rem)_minmax(0,1fr)] items-start gap-2 py-2"
                 >
                   <span
-                    className={`flex min-h-11 items-center text-body-14 break-keep wrap-anywhere ${active && times.includes(active) ? "font-extrabold text-brand-600" : "font-semibold"}`}
+                    className={`flex min-h-11 items-center text-body-14 break-keep wrap-anywhere ${active && times.includes(active) ? "font-extrabold photo-label" : "font-semibold"}`}
                   >
                     {topic}
                   </span>
@@ -101,9 +101,9 @@ export const TimelineChapters = memo(function TimelineChapters({
                           onClick={() => onPick(row)}
                           aria-label={`${product.name} ${topic} ${stamp}부터 재생`}
                           aria-current={active === row ? "time" : undefined}
-                          className={`inline-flex min-h-11 scroll-mt-20 items-center justify-center gap-1 rounded-lg text-body-14 font-bold tabular-nums disabled:opacity-50 ${active === row ? "bg-brand-500 text-gray-900" : "photo-facts photo-label enabled:hover:ring-1 enabled:hover:ring-brand-400"} ${FOCUS}`}
+                          className={`chapter-time inline-flex min-h-11 scroll-mt-20 items-center justify-center gap-1.5 rounded-lg text-body-14 font-bold tabular-nums disabled:opacity-50 ${FOCUS}`}
                         >
-                          <PlayIcon className="size-4" />
+                          <SolidPlay />
                           {stamp}
                         </button>
                       );

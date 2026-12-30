@@ -17,7 +17,7 @@ export function GoLivePage() {
   const member = useMember();
   return (
     <CompanyOnly>
-      <div className="mx-auto max-w-160">
+      <div className="assignment-page">
         <PageTitle>지금 방송하기</PageTitle>
         {member && <GoLive me={member.id} />}
       </div>
@@ -38,7 +38,7 @@ function GoLive({ me }: { me: number }) {
 export function BookingPage() {
   return (
     <CompanyOnly>
-      <div className="mx-auto max-w-160">
+      <div className="assignment-page">
         <PageTitle
           action={
             <LinkButton to="/recruitments/new">모집 글 올리기</LinkButton>
@@ -108,53 +108,56 @@ function BookingForm({ me, hosts, products }: FormProps) {
   };
 
   return (
-    <form onSubmit={submit} className="grid grid-cols-1 gap-6">
-      <Field
-        label="방송 제목"
-        hint={
-          me
-            ? "다음 화면에서 카메라와 마이크를 확인한 뒤 방송을 켜요."
-            : undefined
-        }
-      >
-        <input
-          name="title"
-          required
-          maxLength={100}
-          placeholder="시청자에게 보일 방송 제목"
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          className={INPUT}
-        />
-      </Field>
-      {hosts && (
+    <form onSubmit={submit} className="assignment-form">
+      <div className="assignment-fields">
         <Field
-          label="쇼호스트"
-          hint={noHosts ? undefined : "쇼호스트가 준비를 마치면 방송을 켜요."}
+          label="방송 제목"
+          hint={
+            me
+              ? "다음 화면에서 카메라와 마이크를 확인한 뒤 방송을 켜요."
+              : undefined
+          }
         >
-          <select
-            name="hostId"
+          <input
+            name="title"
             required
-            value={hostId}
-            onChange={(event) => setHostId(event.target.value)}
+            maxLength={100}
+            placeholder="시청자에게 보일 방송 제목"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
             className={INPUT}
-          >
-            <option value="">
-              {noHosts
-                ? "아직 쇼호스트가 없어요"
-                : "방송을 맡길 쇼호스트를 고르세요"}
-            </option>
-            {hosts.map(({ id, nickname }) => (
-              <option key={id} value={id}>
-                {nickname}
-              </option>
-            ))}
-          </select>
+          />
         </Field>
-      )}
-      <fieldset className="min-w-0 [&_button]:scroll-mb-32">
+        {hosts && (
+          <Field
+            label="쇼호스트"
+            hint={noHosts ? undefined : "쇼호스트가 준비를 마치면 방송을 켜요."}
+          >
+            <select
+              name="hostId"
+              required
+              value={hostId}
+              onChange={(event) => setHostId(event.target.value)}
+              className={INPUT}
+            >
+              <option value="">
+                {noHosts
+                  ? "아직 쇼호스트가 없어요"
+                  : "방송을 맡길 쇼호스트를 고르세요"}
+              </option>
+              {hosts.map(({ id, nickname }) => (
+                <option key={id} value={id}>
+                  {nickname}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+      </div>
+      <fieldset className="assignment-products min-w-0 [&_button]:scroll-mb-32">
         <legend className="text-title-16 font-extrabold">
           소개할 상품{" "}
+          <b aria-live="polite">{picked.length ? `${picked.length}개` : ""}</b>{" "}
           <span className="text-caption-13 font-normal text-gray-500">
             (선택)
           </span>
@@ -170,13 +173,13 @@ function BookingForm({ me, hosts, products }: FormProps) {
           onChange={setPicked}
         />
       </fieldset>
-      <div className="bottom-0 grid gap-3 border-t border-gray-200 bg-white pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] [@media(min-height:30rem)]:sticky">
+      <div className="assignment-submit">
         <Button
           type="submit"
           disabled={sending || noHosts}
           className="min-h-14"
         >
-          {sending ? "준비하는 중" : me ? "다음: 카메라 확인" : "맡기기"}
+          {sending ? "준비하는 중" : me ? "카메라 확인하기" : "맡기기"}
         </Button>
         {noHosts && (
           <p className="text-body-14 text-gray-500">

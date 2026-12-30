@@ -1,11 +1,11 @@
 import { type FormEvent, useState } from "react";
-import { useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import { login } from "../api/auth";
 import type { ApiError } from "../api/client";
 import { FormBox } from "../auth/FormBox";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
-import { Button, LinkButton } from "../ui/parts";
+import { Button, FOCUS } from "../ui/parts";
 import { Soon } from "../ui/Soon";
 
 export function LoginPage() {
@@ -49,6 +49,7 @@ export function LoginPage() {
             type="email"
             name="email"
             autoComplete="username"
+            placeholder="name@example.com"
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}
@@ -60,6 +61,7 @@ export function LoginPage() {
             type="password"
             name="password"
             autoComplete="current-password"
+            placeholder="비밀번호를 입력해 주세요"
             required
             value={password}
             onChange={(event) => setPassword(event.target.value)}
@@ -71,14 +73,15 @@ export function LoginPage() {
         </Button>
         {error && <FieldError>{error.message}</FieldError>}
       </form>
-      <div className="mt-6 grid gap-2 border-t border-gray-200 pt-6">
-        <Soon feature="R-013" className="min-h-12">
-          카카오로 로그인
-        </Soon>
-        <LinkButton to="/signup" state={{ from }} className="min-h-12">
+      <Soon feature="R-013" className="mt-3 w-full min-h-12">
+        카카오로 로그인 <small aria-hidden>준비 중</small>
+      </Soon>
+      <p className="account-alt">
+        살구가 처음이신가요?
+        <Link to="/signup" state={{ from }} className={FOCUS}>
           이메일로 가입하기
-        </LinkButton>
-      </div>
+        </Link>
+      </p>
     </FormBox>
   );
 }

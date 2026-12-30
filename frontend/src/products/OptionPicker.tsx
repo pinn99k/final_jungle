@@ -66,7 +66,7 @@ function Names({
   const id = useId();
   if (names.length === 0) return null;
   return (
-    <div role="radiogroup" aria-labelledby={id}>
+    <div role="radiogroup" className="option-list" aria-labelledby={id}>
       <p id={id} className="text-body-14 font-extrabold">
         {label}
       </p>
@@ -76,7 +76,7 @@ function Names({
           return (
             <label
               key={name}
-              className="relative flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-gray-300 px-3 text-body-14 wrap-anywhere hover:bg-gray-100 has-checked:border-brand-600 has-checked:bg-brand-50 has-checked:font-extrabold has-checked:inset-ring-1 has-checked:inset-ring-brand-600 motion-safe:transition-colors has-checked:text-brand-600 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-gray-900 has-disabled:cursor-not-allowed has-disabled:bg-gray-100 has-disabled:text-gray-400"
+              className="relative flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-xl border border-gray-300 px-3.5 text-body-14 font-medium wrap-anywhere hover:bg-gray-100 has-checked:border-gray-900 has-checked:bg-gray-900 has-checked:font-bold motion-safe:transition-colors has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-gray-900 has-disabled:cursor-not-allowed has-disabled:bg-gray-100 has-disabled:text-gray-400"
             >
               <input
                 type="radio"

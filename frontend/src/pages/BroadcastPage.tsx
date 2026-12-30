@@ -2,6 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { fetchScene, type Broadcast, type Scene } from "../api/broadcasts";
 import { broadcastQuery, liveBroadcastsQuery } from "../api/queries";
+import { ChatOverlayControls } from "../broadcast/ChatOverlayControls";
+import { useChatOverlay } from "../broadcast/useChatOverlay";
+import { NoticeBar } from "../broadcast/NoticeBar";
 import { ChatArea } from "../broadcast/ChatArea";
 import { CurrentProductBar } from "../broadcast/CurrentProductBar";
 import { LikeButton } from "../broadcast/LikeButton";
@@ -19,12 +22,11 @@ import { OrderSheet } from "../order/OrderSheet";
 import { useOrder } from "../order/useOrder";
 import { Missing, Notice } from "../ui/parts";
 
-const SCREEN =
-  "broadcast-viewer grid h-full [--rail:min(44%,22rem)] lg:[--rail:360px] xl:[--rail:384px] lg:gap-4 lg:p-4";
+const SCREEN = "broadcast-viewer mx-auto grid h-full";
 const STAGE =
-  "@container/stage grid min-h-0 min-w-0 auto-rows-max grid-cols-1 content-start overflow-y-auto lg:gap-3";
+  "viewer-stage @container/stage grid min-h-0 min-w-0 auto-rows-max grid-cols-1 content-start overflow-y-auto lg:gap-3";
 const PANEL =
-  "viewer-panel min-w-0 overflow-hidden border-gray-200 bg-white pb-[env(safe-area-inset-bottom)] lg:rounded-xl lg:border";
+  "viewer-panel min-w-0 overflow-hidden border-gray-200 bg-white pb-[env(safe-area-inset-bottom)]";
 
 type ViewerTab = "chat" | "products";
 
@@ -32,7 +34,7 @@ function Loading() {
   return (
     <div className={SCREEN} role="status">
       <div className={STAGE}>
-        <div className="big-screen flex aspect-video max-h-(--viewer-height) w-full items-center justify-center gap-3 bg-brand-900 text-body-15 font-semibold text-white lg:rounded-xl">
+        <div className="big-screen flex aspect-video max-h-(--viewer-height) w-full items-center justify-center gap-3 bg-gray-900 text-body-15 font-semibold text-white lg:rounded-xl">
           <span className="size-5 rounded-full border-2 border-white/30 border-t-white motion-safe:animate-spin" />
           방송을 불러오고 있어요
         </div>
@@ -100,6 +102,8 @@ export function BroadcastPage({ id }: { id: number }) {
   // 채팅을 보고 있어도 끝나는 순간에는 상품을 먼저 연다. 그 뒤에는 다시 고를 수 있다.
   const activeTab = useState<ViewerTab>("chat");
   const endedTab = useState<ViewerTab>("products");
+  const chat = useChatOverlay("(min-width: 56rem) and (min-height: 34rem)");
+  const [chatRoot, setChatRoot] = useState<HTMLDivElement | null>(null);
   // 장면을 여는 요청이 늦게 돌아와도 마지막에 누른 버튼이 우선한다.
   const sceneRequest = useRef(0);
   const openScene = async (productId: number) => {
@@ -131,6 +135,8 @@ export function BroadcastPage({ id }: { id: number }) {
     );
   }
   const isLive = broadcast.status === "LIVE";
+  const canOverlay = isLive && !scene && chat.wide;
+  const overlay = canOverlay && chat.active;
   // 실시간으로 소개가 바뀌면 영상 자리에 놓는 사진도 구매 줄과 함께 바뀐다.
   const activeProduct =
     isLive && current?.endedMs === null
@@ -150,9 +156,13 @@ export function BroadcastPage({ id }: { id: number }) {
     setChosenTab("products");
   };
   return (
-    <div className={SCREEN}>
+    <div
+      className={SCREEN}
+      data-chat-side={overlay ? chat.settings.side : undefined}
+      style={chat.style}
+    >
       <div className={STAGE}>
-        <div className="big-screen overflow-hidden bg-brand-900 lg:rounded-xl">
+        <div className="big-screen relative isolate overflow-hidden bg-gray-900 lg:rounded-xl">
           <VideoArea
             broadcast={broadcast}
             presenter={showOthers ? presenter : undefined}
@@ -170,6 +180,12 @@ export function BroadcastPage({ id }: { id: number }) {
               )
             }
           />
+          {canOverlay && (
+            <div className="viewer-chat-layer">
+              <div className="contents" ref={setChatRoot} />
+              <ChatOverlayControls chat={chat} />
+            </div>
+          )}
         </div>
         <CurrentProductBar
           seller={broadcast.companyNickname}
@@ -179,7 +195,7 @@ export function BroadcastPage({ id }: { id: number }) {
           order={order}
           onOpen={() => activeProduct && inspect(activeProduct.id)}
         />
-        <div className="flex min-h-14 flex-wrap items-center gap-x-2 px-3 min-[400px]:px-4 lg:min-h-16 lg:gap-x-3 lg:px-1">
+        <div className="viewer-info flex min-h-14 flex-wrap items-center gap-x-2 px-3 min-[400px]:px-4 lg:min-h-16 lg:gap-x-3 lg:px-1">
           <div className="min-w-0 flex-1">
             {!cover && (
               <h1
@@ -220,14 +236,24 @@ export function BroadcastPage({ id }: { id: number }) {
       </div>
       <div className={PANEL}>
         <Tabs
-          selected={tab}
-          onSelect={setChosenTab}
+          selected={overlay ? "products" : tab}
+          onSelect={(next) => {
+            // 채팅 탭을 직접 선택하면 옆의 채팅창으로 돌아온다.
+            if (next === "chat" && overlay) chat.change({ enabled: false });
+            setChosenTab(next);
+          }}
           tabs={[
             {
               name: "chat",
               label: "채팅",
               children: (
-                <ChatArea broadcast={broadcast} notice={notice} live={live} />
+                <ChatArea
+                  broadcast={broadcast}
+                  notice={notice}
+                  live={live}
+                  overlay={overlay ? chatRoot : null}
+                  overlaySize={overlay ? chat.settings.size : undefined}
+                />
               ),
             },
             {
@@ -235,16 +261,19 @@ export function BroadcastPage({ id }: { id: number }) {
               label: "상품",
               count: broadcast.products.length,
               children: (
-                <ProductArea
-                  broadcast={broadcast}
-                  current={current}
-                  onInspect={inspect}
-                  introduced={introduced}
-                  scene={scene}
-                  onOpenScene={openScene}
-                  order={order}
-                  canBuy={canBuy}
-                />
+                <>
+                  {overlay && <NoticeBar notice={notice} viewer />}
+                  <ProductArea
+                    broadcast={broadcast}
+                    current={current}
+                    onInspect={inspect}
+                    introduced={introduced}
+                    scene={scene}
+                    onOpenScene={openScene}
+                    order={order}
+                    canBuy={canBuy}
+                  />
+                </>
               ),
             },
           ]}

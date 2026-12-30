@@ -24,13 +24,16 @@ export function HostProducts({ products: state, live, monitoring }: Props) {
       aria-labelledby="host-products"
       // 누를 버튼이 없는 방송 전과 끝난 뒤에도 키보드로 목록을 넘겨 볼 수 있게 한다.
       tabIndex={0}
-      className={`px-4 py-2 focus-visible:-outline-offset-2! ${FOCUS}`}
+      className={`stage-products px-4 py-2 focus-visible:-outline-offset-2! ${FOCUS}`}
     >
       <h2
         id="host-products"
         className="mb-1 text-title-16 font-extrabold lg:mb-2"
       >
-        소개할 상품
+        소개할 상품{" "}
+        <span className="ml-1 text-brand-600 tabular-nums">
+          {products.length}
+        </span>
       </h2>
       <ol className="divide-y divide-gray-200">
         {products.map((product, index) => {
@@ -47,11 +50,9 @@ export function HostProducts({ products: state, live, monitoring }: Props) {
               >
                 {index + 1}
               </b>
-              <img
-                src={product.imageUrl}
-                alt=""
-                className="size-11 shrink-0 rounded-lg bg-gray-100 object-cover lg:size-12"
-              />
+              <span className="work-thumbnail size-11 shrink-0 lg:size-13">
+                <img src={product.imageUrl} alt="" className="size-full" />
+              </span>
               <span className="min-w-0 flex-1 text-body-15 break-keep wrap-anywhere">
                 <b>{product.name}</b>
                 <span className="flex flex-wrap gap-x-3 text-caption-13 text-gray-500 tabular-nums">

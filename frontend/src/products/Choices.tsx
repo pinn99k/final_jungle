@@ -46,16 +46,16 @@ export function Choices({
 
   return (
     <div role="group" aria-labelledby={id}>
-      <p id={id} className="text-caption-13 font-bold">
+      <p id={id} className="text-body-15 font-bold">
         {label}
         {optional && <span className="font-normal text-gray-500"> (선택)</span>}
       </p>
-      <p className="text-caption-13 text-gray-500">{hint}</p>
+      <p className="mt-1 text-caption-13 text-gray-500">{hint}</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {all.map((name) => (
           <label
             key={name}
-            className="relative flex min-h-11 cursor-pointer items-center rounded-full border border-gray-300 px-4 text-body-14 hover:bg-gray-100 has-checked:border-brand-600 has-checked:bg-brand-50 has-checked:font-bold has-checked:text-brand-600 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-gray-900"
+            className="relative flex min-h-11 cursor-pointer items-center max-w-full rounded-xl border border-gray-200 px-4 text-body-14 font-semibold wrap-anywhere hover:bg-gray-100 has-checked:border-apricot has-checked:bg-brand-50 has-checked:font-bold has-checked:text-brand-600 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-gray-900"
           >
             <input
               type="checkbox"
@@ -84,7 +84,7 @@ export function Choices({
           tone="plain"
           disabled={!writing.trim()}
           onClick={add}
-          className="mt-1 min-h-12 shrink-0"
+          className="mt-2 min-h-12 shrink-0"
         >
           넣기
         </Button>

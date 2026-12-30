@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { HeartFilledIcon, HeartIcon, SendIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
+import { useChatScroll } from "./useChatScroll";
 import type { DemoChannel } from "./demoChannels";
 
 const viewers = [
@@ -83,12 +84,12 @@ function example(channel: DemoChannel, step: number): Message {
 export function DemoChat({
   channel,
   playing,
+  overlaySize,
 }: {
   channel: DemoChannel;
   playing: boolean;
+  overlaySize?: string;
 }) {
-  const list = useRef<HTMLUListElement>(null);
-  const follow = useRef(true);
   const [liked, setLiked] = useState(false);
   const [draft, setDraft] = useState("");
   const period = interval[channel.id];
@@ -111,27 +112,20 @@ export function DemoChat({
     return () => clearInterval(timer);
   }, [channel, playing, period]);
 
-  useLayoutEffect(() => {
-    const el = list.current;
-    if (el && follow.current) el.scrollTop = el.scrollHeight;
-  }, [messages]);
-
-  useEffect(() => {
-    const el = list.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => {
-      if (follow.current) el.scrollTop = el.scrollHeight;
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const { list, onScroll, followLatest } = useChatScroll<HTMLUListElement>({
+    messages,
+    size: overlaySize,
+    threshold: 40,
+  });
 
   return (
     <>
       <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-2 wide:px-5 wide:py-4">
-        <h2 className="text-title-16 font-extrabold">모의 채팅</h2>
-        <p className="text-caption-12 font-medium text-gray-500">
-          이 화면에서만 보여요
+        <h2 className="text-title-16 font-extrabold wide:text-heading-20">
+          모의 채팅
+        </h2>
+        <p className="text-caption-13 font-medium text-gray-500">
+          나에게만 보여요
         </p>
       </div>
       <ul
@@ -140,33 +134,29 @@ export function DemoChat({
         aria-relevant="additions"
         aria-label="모의 채팅 내역"
         tabIndex={0}
-        className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 py-1.5 focus-visible:outline-brand-600 wide:space-y-4 wide:px-5"
-        onScroll={({ currentTarget: el }) => {
-          follow.current =
-            el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-        }}
+        className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain px-3 py-1.5 focus-visible:outline-brand-600 wide:space-y-3 wide:px-5"
+        onScroll={onScroll}
       >
         {messages.map(({ text, time, viewer }) => {
           const [name, color] = viewers[viewer] ?? ["나", "bg-leaf"];
           return (
             <li
               key={time}
+              data-chat-id={time}
               data-own={viewer === -1 || undefined}
               className="flex gap-2 text-body-14 wide:gap-3"
             >
               <span
                 aria-hidden
-                className={`grid size-7 shrink-0 place-items-center wide:size-8 rounded-full text-caption-13 font-extrabold text-white ${color}`}
+                className={`chat-avatar grid size-7 shrink-0 place-items-center wide:size-6 rounded-full text-caption-13 font-extrabold text-white ${color}`}
               >
                 {name[0]}
               </span>
               <div className="min-w-0 flex-1">
-                <strong className="mr-2 text-caption-13 font-extrabold text-gray-900 wide:block">
+                <strong className="mr-2 text-caption-13 font-extrabold text-gray-900">
                   {name}
                 </strong>
-                <span className="wrap-anywhere wide:block wide:text-body-15">
-                  {text}
-                </span>
+                <span className="wrap-anywhere wide:text-body-15">{text}</span>
               </div>
             </li>
           );
@@ -179,7 +169,7 @@ export function DemoChat({
           const text = draft.trim();
           if (!text) return;
           const time = Date.now();
-          follow.current = true;
+          followLatest();
           setMessages((items) => [
             ...items.slice(-49),
             // 브라우저가 시각을 반올림해도 연달아 보낸 두 글의 키가 겹치지 않게 한다.
@@ -191,7 +181,7 @@ export function DemoChat({
         <div className="flex flex-1 min-w-0 rounded-xl bg-gray-100 focus-within:ring-2 focus-within:ring-brand-600">
           <input
             aria-label="모의 채팅 입력"
-            placeholder="혼자 보는 채팅"
+            placeholder="나에게만 보이는 채팅"
             value={draft}
             maxLength={200}
             className="min-w-0 flex-1 pl-3 text-title-16 placeholder:text-gray-500 focus:outline-none"

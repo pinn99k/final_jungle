@@ -4,8 +4,7 @@ import type { MyProduct } from "../api/products";
 import { won } from "../ui/format";
 import { Button, FOCUS } from "../ui/parts";
 
-const LIST =
-  "divide-y divide-gray-200 rounded-xl border border-gray-200 empty:hidden";
+const LIST = "picker-list divide-y divide-gray-200 empty:hidden";
 
 type Props = {
   products: MyProduct[];
@@ -67,8 +66,8 @@ export function ProductPicker({ products, picked, onChange }: Props) {
     );
   }
   return (
-    <div ref={area}>
-      <ol aria-label="소개할 상품 순서" className={`${LIST} bg-brand-50/50`}>
+    <div className="product-picker" ref={area}>
+      <ol aria-label="소개할 상품 순서" className={`${LIST} bg-brand-50`}>
         {chosen.map((product, index) => (
           <Row key={product.id} product={product} order={index + 1}>
             <Button
@@ -115,7 +114,7 @@ export function ProductPicker({ products, picked, onChange }: Props) {
           <p
             className={`mb-2 text-caption-13 font-bold text-gray-500 ${chosen.length ? "mt-6" : ""}`}
           >
-            담을 수 있는 상품
+            담을 수 있는 상품 {rest.length}개
           </p>
           <ul aria-label="담을 수 있는 상품" className={LIST}>
             {rest.map((product, index) => (
@@ -153,7 +152,7 @@ function Row({
   children: ReactNode;
 }) {
   return (
-    <li className="flex flex-wrap items-center gap-3 p-3">
+    <li className="picker-row flex flex-wrap items-center gap-3">
       <div
         className={`flex min-w-0 flex-1 items-center gap-3 ${order ? "basis-48" : ""}`}
       >
@@ -162,11 +161,14 @@ function Row({
             {order}
           </b>
         )}
-        <img
-          src={product.imageUrl}
-          alt=""
-          className="size-14 shrink-0 rounded-lg bg-gray-100 object-cover"
-        />
+        <span className="work-thumbnail size-14 shrink-0">
+          <img
+            loading="lazy"
+            src={product.imageUrl}
+            alt=""
+            className="size-full"
+          />
+        </span>
         <span className="min-w-0 flex-1 break-keep wrap-anywhere">
           <b className="line-clamp-2 text-body-15">{product.name}</b>
           <span className="text-body-14 text-gray-500 tabular-nums">
@@ -174,9 +176,7 @@ function Row({
           </span>
         </span>
       </div>
-      <div className="ml-auto flex shrink-0 gap-2 max-sm:[&>button]:px-3!">
-        {children}
-      </div>
+      <div className="ml-auto flex shrink-0 gap-1">{children}</div>
     </li>
   );
 }

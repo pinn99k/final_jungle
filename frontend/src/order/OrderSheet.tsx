@@ -135,6 +135,7 @@ export function OrderSheet({
   return (
     <dialog
       ref={dialog}
+      data-step={step}
       aria-labelledby="order-title"
       aria-describedby="order-guide"
       onCancel={(event) => {
@@ -161,11 +162,11 @@ export function OrderSheet({
         />
         <section aria-label="상품 상세" tabIndex={0} className={SHEET_SCROLL}>
           <div className="grid gap-4 md:gap-5">
-            <div className="flex items-center gap-4 md:gap-5">
+            <div className="order-product flex items-center gap-4 md:gap-5">
               <img
                 src={product.imageUrl}
                 alt={product.name}
-                className="size-22 shrink-0 rounded-xl bg-gray-50 object-contain min-[370px]:size-26 md:size-36"
+                className="size-22 shrink-0 rounded-xl bg-gray-50 object-contain min-[370px]:size-26 md:size-32 xl:size-26"
               />
               <div className="min-w-0">
                 <p className="text-caption-13 font-bold wrap-anywhere photo-label md:text-body-14">
@@ -185,7 +186,7 @@ export function OrderSheet({
               </div>
             </div>
             {choosing && (
-              <div className="grid gap-3 border-t border-gray-200 pt-4">
+              <div className="grid gap-5 border-t border-gray-200 pt-5">
                 <OptionPicker
                   options={product.options}
                   picked={picked}
@@ -212,7 +213,7 @@ export function OrderSheet({
             ? `${unpicked(product.options, picked)} 고르면 주문할 수 있어요.`
             : guide(step, product, seenPrice, ordered)}
         </p>
-        <div className="mt-2 flex shrink-0 gap-2 px-4 md:px-6">
+        <div className="mt-3 flex shrink-0 gap-2 px-4 md:px-6">
           <Button
             tone="plain"
             disabled={sending}

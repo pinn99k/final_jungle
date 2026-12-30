@@ -162,7 +162,11 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
   );
   const lastProduct = seen?.products.find((p) => p.id === current?.productId);
   return (
-    <div className={STAGE_GRID}>
+    <div
+      className={STAGE_GRID}
+      data-status={now}
+      data-monitoring={monitoring || undefined}
+    >
       {now === "ENDED" ? (
         <Ended
           monitoring={monitoring}
@@ -209,7 +213,7 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
             : "채팅을 불러오는 중"}
         </p>
       )}
-      <div className="col-start-1 min-h-0 min-w-0 overflow-y-auto pb-[env(safe-area-inset-bottom)] narrow:row-start-5 wide:row-start-4">
+      <div className="control-panel col-start-1 min-h-0 min-w-0 overflow-y-auto pb-[env(safe-area-inset-bottom)] narrow:row-start-5 wide:row-start-4">
         <LiveMetricsRow id={id} status={now} />
         {monitoring ? (
           <div className="wide:hidden">
@@ -368,7 +372,7 @@ function OnAir({
     camera.state === "off" ? (
       <div
         role="alert"
-        className="flex w-full items-center justify-between gap-3 text-body-14 break-keep"
+        className="capture-help flex w-full items-center justify-between gap-3 text-body-14 break-keep"
       >
         <p>{camera.help}</p>
         <div
@@ -531,9 +535,11 @@ function Preview({ camera, live }: { camera: Camera; live: boolean }) {
         className="size-full object-contain"
       />
       {/* 방송 중에는 위쪽에서 기기 상태와 해결 방법을 안내한다. 중앙에 두면 휴대폰 채팅과 겹친다. */}
-      {!live && camera.state !== "on" && (
-        <p className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-title-16 font-bold lg:text-heading-20">
-          <StudioIcon className="size-9 text-brand-600 lg:size-12" />
+      {camera.state !== "on" && (
+        <p
+          className={`preview-state absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-title-16 font-bold lg:text-heading-20 ${live ? "narrow:hidden" : ""}`}
+        >
+          <StudioIcon className="size-9 lg:size-12" />
           {camera.state === "asking"
             ? "카메라와 마이크를 켜는 중"
             : "카메라가 꺼져 있어요"}
