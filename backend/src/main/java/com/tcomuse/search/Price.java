@@ -1,8 +1,11 @@
 package com.tcomuse.search;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /** 문장에 적힌 가격의 범위. 적지 않은 쪽은 {@code null}이다. */
 record Price(Integer min, Integer max) {
@@ -22,12 +25,23 @@ record Price(Integer min, Integer max) {
 
     static final String LIMIT =
             "이하|아래|미만|초과|까지|밑(?!반찬|창|단)|안쪽|이내|안에서|이상|부터|에서"
-                    + "|(?:[도이은을를]\\s*)?(?:안\\s*(?:넘(?:는|게|고|으면)?|[되돼](?:는|게|고))"
-                    + "|넘지\\s*않(?:는|게|고|으면)?|넘(?!버)(?:는|게|고|으면)?)";
+                    + "|(?:[도이은을를]\\s*)?(?:안\\s*(?:넘(?:어가)?(?:는|게|고|으?면|었으면)?|[되돼](?:는|게|고|면))"
+                    + "|넘(?:어가)?지[는도]?\\s*(?:않(?:는|게|고|으면|았으면)?|말고|마)"
+                    + "|넘(?!버)(?:어가)?(?:는|게|고|으?면)?)";
 
-    /** "10만원 이상은 안 되는"은 10만원보다 싼 것이다. "3만원 이하 은 말고"의 띄어 쓴 "은"은 조사가 아니다. */
+    /** 수와 아니라는 말 사이에 끼는 말. "3만원 이하 은 말고"의 띄어 쓴 "은"은 조사가 아니다. */
+    static final String LINK = "(?:인|이면|면|짜리|으?로)?(?:\\s*[거것건걸게])?[은는도이가]?\\s*";
+
+    /** "10만원 이상은 안 되는"은 10만원보다 싼 것이고, "10만원 이하 아니면 싫어"는 10만원 이하를 찾는 말이다. {@link #isNot}으로 읽는다. */
     static final String NOT =
-            "(?<not>(?:인|이면|면|짜리)?(?:\\s*[거것건걸])?[은는도]?\\s*(?:안\\s*[되돼](?:는|게|고)|말고|빼고|제외(?:하고|한)?))?";
+            "(?:LINK(?<unless>UNLESS)(?=LINK(?:NEGATION)))?(?:LINK(?<not>NEGATION))?"
+                    .replace("LINK", LINK)
+                    .replace("UNLESS", anyOf(SentenceParser.UNLESS))
+                    .replace("NEGATION", anyOf(SentenceParser.NEGATIONS));
+
+    /** "10만원 넘으면 비싸요", "10만원 이상은 부담돼요"는 그보다 싼 것을 찾는 말이다. "부담 없는"과 "부담스럽지 않은"은 아니다. */
+    private static final String TOO_MUCH =
+            "(?:" + LINK + "(?<much>(?:비싸|비쌈|부담)(?!\\s*[이은도]?\\s*(?:없|안)|[가-힣]*지\\s*않)[가-힣]*))?";
 
     /** 숫자 뒤에 '만'이나 '원'이 있어야 가격이다. "2인용", "15인치"는 가격이 아니다. */
     private static final Pattern AMOUNT =
@@ -41,13 +55,13 @@ record Price(Integer min, Integer max) {
                             + "|(?<digits>[0-9]{3,9})"
                             + WON
                             + ")"
-                            + "\\s*(?:(?<range>"
+                            + "\\s*(?<range>"
                             + IN_THE_RANGE_OF
                             + "|"
                             + LIMIT
-                            + ")"
+                            + ")?"
                             + NOT
-                            + ")?");
+                            + TOO_MUCH);
 
     /** 물결표로 이은 두 수. "K200-50000원"의 모델 이름과 전화번호의 가운데는 앞의 수로 보지 않는다. */
     private static final Pattern RANGE =
@@ -82,13 +96,19 @@ record Price(Integer min, Integer max) {
 
     private static final Pattern WANT = Pattern.compile("해|하|함|합|했|할|한");
 
-    record Found(Price price, String rest) {}
+    /**
+     * @param not 빼 달라고 한 가격대. 없으면 {@link #ANY}다
+     */
+    record Found(Price price, Price not, String rest) {}
 
     /** 가격을 떼어 낸다. 뗀 자리는 띄어쓰기로 남겨 앞뒤의 말이 붙지 않게 한다. */
     static Found takeFrom(String text) {
         Integer[] range = new Integer[2];
         // 바로 앞에 '이하', '이상' 없이 적은 가격. "5만원~10만원"의 아래쪽이 된다.
         Integer[] bare = new Integer[1];
+        // 바로 앞의 "5만원"이나 "5만원에서"와 그 끝자리. "5만원에서 10만원 말고"는 그 사이를 빼 달라는 말이다.
+        int[] from = new int[2];
+        Price[] unwanted = {ANY};
         String rest =
                 AMOUNT.matcher(text)
                         .replaceAll(found -> {
@@ -97,17 +117,52 @@ record Price(Integer min, Integer max) {
                                 return found.group();
                             }
                             int won = amount(found);
-                            narrow(range, won, found.group("range"), found.group("not") != null);
+                            String limit = found.group("range");
+                            boolean around = limit == null || limit.strip().equals("대");
+                            if (around && isNot(found)) {
+                                unwanted[0] = around(won, limit != null);
+                                if (from[0] > 0
+                                        && from[0] < won
+                                        && text.substring(from[1], found.start()).isBlank()) {
+                                    int most = limit == null ? won : unwanted[0].max;
+                                    unwanted[0] = new Price(from[0], most);
+                                    range[0] = range[1] = null;
+                                }
+                                bare[0] = null;
+                                return " ";
+                            }
+                            if (found.group("much") != null) {
+                                range[1] = limit != null && limit.contains("넘") ? won : won - 1;
+                                return " ";
+                            }
+                            narrow(range, won, limit, isNot(found));
                             if (bare[0] != null
                                     && bare[0] < won
                                     && range[1] != null
                                     && range[1] >= won - 1) {
                                 range[0] = bare[0];
                             }
-                            bare[0] = found.group("range") == null ? won : null;
+                            bare[0] = limit == null ? won : null;
+                            from[0] = limit == null || limit.equals("에서") ? won : 0;
+                            from[1] = found.end();
                             return " ";
                         });
-        return new Found(new Price(range[0], range[1]), rest);
+        return new Found(new Price(range[0], range[1]), unwanted[0], rest);
+    }
+
+    /** {@link #NOT}에 걸린 말이 아니라는 뜻인지. 아니라는 말이 둘이면 원한다는 말이다. */
+    static boolean isNot(MatchResult found) {
+        return found.group("not") != null && found.group("unless") == null;
+    }
+
+    /** 긴 말부터 견주게 늘어놓는다. 한 글자로 끝나는 말은 낱말이 거기서 끝날 때만 믿는다. */
+    static String anyOf(Set<String> words) {
+        return words.stream()
+                .sorted(Comparator.comparing(String::length).reversed())
+                .map(word ->
+                        word.replace("_", "\\s*")
+                                + (word.length() - word.indexOf('_') == 2 ? "(?![가-힣])" : ""))
+                .collect(Collectors.joining("|"));
     }
 
     private static boolean isPrice(MatchResult found, String text) {
@@ -161,27 +216,26 @@ record Price(Integer min, Integer max) {
 
     private static void narrow(Integer[] range, int won, String words, boolean not) {
         String kind = words == null ? "" : words.replaceAll("\\s", "");
-        if (kind.equals("대")) {
-            // "5만원대 말고"는 범위 하나로 적을 수 없어 가격을 보지 않는다.
-            if (!not) {
-                // 5만 원대는 5만~5만 9,999원, 10만 원대는 10만~19만 9,999원이다.
-                int width = won >= 100_000 && won % 100_000 == 0 ? 100_000 : 10_000;
-                range[0] = won;
-                range[1] = won + width - 1;
-            }
-            return;
-        }
-        if (!kind.isEmpty()) {
+        if (!kind.isEmpty() && !kind.equals("대")) {
             Limit limit = Limit.read(kind, not);
             int nearest = limit.itself() ? won : limit.above() ? won + 1 : won - 1;
             range[limit.above() ? 0 : 1] = nearest;
-        } else if (range[0] != null) {
+        } else if (kind.isEmpty() && range[0] != null) {
             range[1] = won;
         } else {
-            // "5만 원 가방"은 5만 원 근처를 찾는 말로 본다.
-            range[0] = (int) (won * 0.8);
-            range[1] = (int) Math.min(won * 1.2, LARGEST);
+            Price around = around(won, kind.equals("대"));
+            range[0] = around.min;
+            range[1] = around.max;
         }
+    }
+
+    /** 5만 원대는 5만~5만 9,999원, 10만 원대는 10만~19만 9,999원이다. "5만 원 가방"은 5만 원 근처를 찾는 말로 본다. */
+    private static Price around(int won, boolean band) {
+        if (band) {
+            int width = won >= 100_000 && won % 100_000 == 0 ? 100_000 : 10_000;
+            return new Price(won, won + width - 1);
+        }
+        return new Price((int) (won * 0.8), (int) Math.min(won * 1.2, LARGEST));
     }
 
     /**
@@ -200,7 +254,7 @@ record Price(Integer min, Integer max) {
             String word = written.replaceAll("\\s", "");
             boolean over =
                     word.equals("초과")
-                            || (word.contains("넘") && !word.contains("안넘") && !word.contains("넘지"));
+                            || (word.contains("넘") && !word.contains("안넘") && !word.contains("지"));
             boolean under =
                     List.of("미만", "아래", "밑").contains(word)
                             || word.contains("안되")

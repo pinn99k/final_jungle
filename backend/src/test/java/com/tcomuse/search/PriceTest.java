@@ -83,6 +83,77 @@ class PriceTest {
     }
 
     @ParameterizedTest(name = "{0}")
+    @DisplayName("T-215-1 가격 뒤에서 싫다고 하면 반대쪽 가격을 찾는다")
+    @CsvSource(
+            nullValues = "-",
+            value = {
+                "10만원 이상은 안 돼요 가방, -, 99999",
+                "10만원 이상이 아닌 가방, -, 99999",
+                "10만원 이상은 싫어 가방, -, 99999",
+                "10만원 이상 싫은데 가방, -, 99999",
+                "10만원 이상은 별로예요 가방, -, 99999",
+                "10만원 이상은 빼주세요 가방, -, 99999",
+                "10만원 이상은 보여주지 마세요 가방, -, 99999",
+                "10만원 이상만 아니면 돼 가방, -, 99999",
+                "10만원 이상은 부담돼요 가방, -, 99999",
+                "10만원 넘으면 비싸요 가방, -, 100000",
+                "10만원 넘는 건 싫어요 가방, -, 100000",
+                "10만원 넘지 말고 가방, -, 100000",
+                "10만원 안 넘었으면 가방, -, 100000",
+                "10만원 이하는 싫어 가방, 100001, -",
+                "10만원 이상도 부담 없는 가방, 100000, -",
+                "10만원 이상도 부담스럽지 않은 가방, 100000, -"
+            })
+    void readsDislike(String text, Integer min, Integer max) {
+        Price.Found found = Price.takeFrom(text);
+
+        assertThat(found.price()).isEqualTo(new Price(min, max));
+        assertThat(found.not()).isEqualTo(Price.ANY);
+        assertThat(found.rest()).endsWith("가방");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-215-2 가격 하나나 가격대를 빼 달라고 하면 그 가격대만 뺀다")
+    @CsvSource(
+            nullValues = "-",
+            value = {
+                "5만원대 말고 가방, 50000, 59999, -, -",
+                "10만원대는 싫어요 가방, 100000, 199999, -, -",
+                "5만원 말고 가방, 40000, 60000, -, -",
+                "5만원짜리는 빼고 가방, 40000, 60000, -, -",
+                "5만원 말고 10만원 가방, 40000, 60000, 80000, 120000",
+                "10만원 이하인데 5만원대 말고 가방, 50000, 59999, -, 100000",
+                "5만원~10만원 말고 가방, 50000, 100000, -, -",
+                "5~10만원 말고 가방, 50000, 100000, -, -",
+                "5만원에서 10만원대는 싫어 가방, 50000, 199999, -, -",
+                "5만원 가방 10만원은 싫어, 80000, 120000, 40000, 60000"
+            })
+    void excludesPriceBand(String text, int notMin, int notMax, Integer min, Integer max) {
+        Understood read = SentenceParser.parse(text, words -> List.of());
+
+        assertThat(read.not().price()).isEqualTo(new Price(notMin, notMax));
+        assertThat(read.price()).isEqualTo(new Price(min, max));
+        assertThat(read.unknown()).containsExactly("가방");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-215-4 가격 뒤에서 아니라는 말을 두 번 하면 그 가격을 찾는다")
+    @CsvSource(
+            nullValues = "-",
+            value = {
+                "10만원 이하 아니면 싫어 가방, -, 100000",
+                "10만원 이하가 아니면 안 돼요 가방, -, 100000",
+                "10만원 이하 말고는 싫어 가방, -, 100000",
+                "10만원 이상 아닌 거 말고 가방, 100000, -"
+            })
+    void readsDoubleNegation(String text, Integer min, Integer max) {
+        Price.Found found = Price.takeFrom(text);
+
+        assertThat(found.price()).isEqualTo(new Price(min, max));
+        assertThat(found.rest().strip()).isEqualTo("가방");
+    }
+
+    @ParameterizedTest(name = "{0}")
     @DisplayName("T-64 가격을 뗀 자리에 찾는 말이 잘리지 않고 남는다")
     @CsvSource({
         "10만원 대형 가방, 대형 가방",
@@ -91,7 +162,7 @@ class PriceTest {
         "5만원피스, 원피스",
         "3만 원목 의자, 원목 의자",
         "3만원 밑반찬, 밑반찬",
-        "10만원 말고, 말고",
+        "10만원 말고 가방, 가방",
         "10만원 이하 검은색 말고, 검은색 말고",
         "3만원대접시, 접시"
     })

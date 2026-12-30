@@ -9,12 +9,16 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** 처음 넣은 사전으로 문장을 알아듣는지 본다. 사전을 고치다 다른 문장이 깨지면 여기서 드러난다. */
 @IntegrationTest
 class SentenceParserTest {
+
+    private static final Understood.Not NOTHING =
+            new Understood.Not(List.of(), List.of(), List.of(), List.of(), List.of(), Price.ANY);
 
     @Autowired private SearchVocabulary vocabulary;
     @Autowired private JdbcClient jdbc;
@@ -229,6 +233,105 @@ class SentenceParserTest {
         assertThat(read.tags()).isEqualTo(split(tag));
         assertThat(read.not().tags()).isEqualTo(split(notTag));
         assertThat(read.hints()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-215-3 색과 태그 뒤에서 싫다고 하면 여러 말투를 모두 빼 달라는 말로 알아듣는다")
+    @CsvSource({
+        "검은색은 싫어요 가방, 가방, 검은색, ''",
+        "가방 검은색 싫음, 가방, 검은색, ''",
+        "검은색 안 돼요 가방, 가방, 검은색, ''",
+        "검은색 빼줘 가방, 가방, 검은색, ''",
+        "검은색 말구 가방, 가방, 검은색, ''",
+        "검은색은 별로예요 가방, 가방, 검은색, ''",
+        "가방 검은색은 별로, 가방, 검은색, ''",
+        "검은색은 안 좋아해 가방, 가방, 검은색, ''",
+        "검은색만 아니면 되는 가방, 가방, 검은색, ''",
+        "검은색 필요 없는 가방, 가방, 검은색, ''",
+        "검은 게 싫어 가방, 가방, 검은색, ''",
+        "흰색이랑 검은색은 싫어요 가방, 가방, 흰색|검은색, ''",
+        "매운 건 싫어 김치, 김치, '', 매운",
+        "매운 거 못 먹어 김치, 김치, '', 매운",
+        "안 화려한 원피스, 원피스, '', 화려한",
+        "꽃무늬 안 들어간 원피스, 원피스, '', 꽃무늬",
+        "체크무늬 없는 셔츠, 셔츠, '', 체크"
+    })
+    void understandsDislike(String sentence, String kind, String notColors, String notTags) {
+        Understood read = read(sentence);
+
+        assertThat(names(read.kinds())).containsExactly(kind);
+        assertThat(read.not().colors()).isEqualTo(split(notColors));
+        assertThat(read.not().tags()).isEqualTo(split(notTags));
+        assertThat(read.colors()).isEmpty();
+        assertThat(read.tags()).isEmpty();
+        assertThat(read.unknown()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-215-4 아니라는 말이 둘이면 찾는 말로, 있어도 없어도 된다는 말은 없는 셈으로 알아듣는다")
+    @CsvSource({
+        "방수 안 되는 거 말고 가방, 가방, '', 방수",
+        "방수 안 되는 가방 말고, 가방, '', 방수",
+        "방수 안 되면 싫어 가방, 가방, '', 방수",
+        "흰색 아니면 싫어 가방, 가방, 흰색, ''",
+        "흰색 말고는 다 싫어 가방, 가방, 흰색, ''",
+        "맵지 않은 거 말고 김치, 김치, '', 매운",
+        "흰색 아니면 검은색 가방, 가방, 흰색|검은색, ''",
+        "방수 상관없는 가방, 가방, '', ''",
+        "방수가 아니어도 되는 가방, 가방, '', ''",
+        "방수 안 돼도 괜찮은 가방, 가방, '', ''"
+    })
+    void understandsDoubleNegation(String sentence, String kind, String colors, String tags) {
+        Understood read = read(sentence);
+
+        assertThat(names(read.kinds())).containsExactly(kind);
+        assertThat(read.colors()).isEqualTo(split(colors));
+        assertThat(read.tags()).isEqualTo(split(tags));
+        assertThat(read.not()).isEqualTo(NOTHING);
+        assertThat(read.unknown()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-215-4 뒤의 아니라는 말이 다른 종류의 것이면 앞의 말을 되살리지 않는다")
+    void keepsNegationOfOtherKind() {
+        Understood read = read("모자 없는 패딩 말고 코트");
+
+        assertThat(names(read.kinds())).containsExactly("코트");
+        assertThat(names(read.not().kinds())).contains("패딩");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("T-215-5 다른 말의 일부나 뒤의 말에 걸리는 말을 빼 달라는 말로 읽지 않는다")
+    @ValueSource(
+            strings = {
+                "빼빼로 과자",
+                "초록색 밀어서 빼는 도시락통",
+                "가방 안 수납",
+                "차 안 시원한 방석",
+                "가방 색깔별로",
+                "가방은 별로 안 비싼 걸로",
+                "끈 없는 신발",
+                "검은색 가방 없나요"
+            })
+    void leavesOtherWords(String sentence) {
+        assertThat(read(sentence).not()).isEqualTo(NOTHING);
+    }
+
+    @Test
+    @DisplayName("T-215-6 싫다는 말인지 모르거나 찾는 색과 빼는 색이 같으면 맞는 것으로 보지 않는다")
+    void doubtsUnknownNegation() {
+        Understood wish = read("검은색 아니길 바라는 가방");
+        assertThat(wish.unknown()).contains("아니길");
+        assertThat(wish.ignored()).doesNotContain("아니길");
+
+        assertThat(read("검은색 nordic 가방").ignored()).as("no로 시작할 뿐").containsExactly("nordic");
+
+        Understood blue = read("하늘색 말고 파란색 가방");
+        assertThat(blue.colors()).containsExactly("파란색");
+        assertThat(blue.not().colors()).isEmpty();
+        assertThat(blue.unknown()).containsExactly("하늘색");
+
+        assertThat(read("땅콩 안 들어간 초콜릿").unknown()).as("알레르기").containsExactly("땅콩");
     }
 
     @Test

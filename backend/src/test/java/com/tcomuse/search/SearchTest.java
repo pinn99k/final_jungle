@@ -103,6 +103,55 @@ class SearchTest {
     }
 
     @Test
+    @DisplayName("T-215-1 T-215-2 싫다고 한 가격의 상품은 나오지 않고 그 방송도 틀지 않는다")
+    void neverShowsDislikedPrice() {
+        Product cheap = fixtures.searchable("수건", null, 9_000, 1);
+        Product middle = fixtures.searchable("수건", null, 55_000, 1);
+        Product expensive = fixtures.searchable("수건", null, 150_000, 1);
+        fixtures.liveBroadcast(Instant.now(), expensive);
+
+        for (String sentence : List.of("10만원 이상은 싫어 수건", "10만원 이상이 아닌 수건", "수건 10만원 넘으면 안 돼요")) {
+            JsonNode found = search(sentence);
+            assertThat(ids(found)).as(sentence).containsExactly(middle.id(), cheap.id());
+            assertThat(found.path("live").isNull()).as(sentence).isTrue();
+        }
+        JsonNode band = search("5만원대 말고 수건");
+        assertThat(ids(band)).containsExactly(expensive.id(), cheap.id());
+        assertThat(band.path("match").asText()).isEqualTo("EXACT");
+        assertThat(ids(search("5만원대는 싫고 10만원 이하 수건"))).containsExactly(cheap.id());
+    }
+
+    @Test
+    @DisplayName("T-215-3 T-215-4 싫다고 한 색은 빼고, 두 번 아니라고 한 태그는 찾는다")
+    void understandsDislike() {
+        Product black = fixtures.searchable("마우스", "검은색", 1_000, 1);
+        Product white = fixtures.searchable("마우스", "흰색", 1_000, 1, "무선");
+        fixtures.liveBroadcast(Instant.now(), black);
+
+        for (String sentence : List.of("검은색 빼줘 마우스", "마우스 검은색은 별로", "검은색만 아니면 되는 마우스")) {
+            JsonNode found = search(sentence);
+            assertThat(ids(found)).as(sentence).containsExactly(white.id());
+            assertThat(found.path("live").isNull()).as(sentence).isTrue();
+        }
+        assertThat(ids(search("무선 안 되는 거 말고 마우스")).getFirst()).isEqualTo(white.id());
+        assertThat(ids(search("무선 안 되는 마우스"))).containsExactly(black.id());
+        assertThat(ids(search("무선 상관없는 마우스"))).containsExactly(black.id(), white.id());
+    }
+
+    @Test
+    @DisplayName("T-215-6 싫다는 말인지 모르면 비슷한 것이라고 하고 방송을 틀지 않는다")
+    void doesNotPromiseWhatMayBeDisliked() {
+        fixtures.liveBroadcast(Instant.now(), fixtures.searchable("필통", "파란색", 1_000, 1, "가죽"));
+
+        assertThat(search("파란색 필통").path("match").asText()).isEqualTo("EXACT");
+        for (String sentence : List.of("파란색 아니길 바라는 필통", "하늘색 말고 파란색 필통", "우유 안 들어간 필통")) {
+            JsonNode found = search(sentence);
+            assertThat(found.path("match").asText()).as(sentence).isEqualTo("SIMILAR");
+            assertThat(found.path("live").isNull()).as(sentence).isTrue();
+        }
+    }
+
+    @Test
     @DisplayName("T-64 이름에 우유가 없다고 우유 없는 빵이라고 하지 않는다")
     void doesNotPromiseAbsentFood() {
         Product bread = named(fixtures.searchable("빵", null, 1_000, 1), "통밀 캄파뉴");
