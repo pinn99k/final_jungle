@@ -127,7 +127,7 @@ record Price(Integer min, Integer max) {
         private int fromEnd;
         // from을 읽기 전의 wanted. "20만원 이하인데 5만원에서 10만원 말고"의 20만원 이하는 그대로 찾는다.
         private Price beforeFrom = ANY;
-        // "5만원 말고 6만원"처럼 범위 없이 적은 두 가격
+        // "5만원 말고 6만원", "5만원 말고 4만원대"처럼 빼 달라는 가격 하나와 찾는 가격이 함께 있는지
         private Integer refused;
         private boolean asked;
 
@@ -178,7 +178,7 @@ record Price(Integer min, Integer max) {
                 from = won;
                 beforeFrom = before;
             }
-            asked |= limit == null;
+            asked = true;
         }
 
         /** 찾는 가격을 따로 말했으면 그 언저리까지 빼지 않는다. "5만원 말고 6만원"의 6만원은 5만원의 언저리다. */

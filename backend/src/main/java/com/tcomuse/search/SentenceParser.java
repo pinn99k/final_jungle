@@ -40,7 +40,7 @@ final class SentenceParser {
             words(
                     "말고 말고는 말고는_다 말고_다른 말고_다 말구 빼 빼고 빼고는 빼고_다른 빼고_다 빼줘 빼주세요 제외 제외하고 제외한 제외해줘"
                             + " 아닌 아닌데 아니고 아니라 아니었으면 만_아니면 아니면_좋겠어 아니면_돼 아니면_돼요 아니면_됩니다 아니면_괜찮아 아니면_괜찮아요 아니면_다"
-                            + " 없는 없이 없으면_좋겠어 없으면_좋겠어요 없었으면 없음 않은 않고 않게"
+                            + " 없는 없이 없으면_좋겠어 없으면_좋겠어요 없으면_좋겠다 없으면_좋겠네요 없으면_좋겠는데 없으면_좋겠습니다 없었으면 없음 않은 않고 않게"
                             + " 안_되는 안_돼는 안_되는데 안_되고 안_되 안_되요 안_돼 안_돼요 안_됨 안_된다 안_됩니다"
                             + " 싫어 싫어해 싫어해서 싫어하는 싫고 싫은 싫은데 싫다 싫음 싫습니다 싫지만"
                             + " 별로야 별로예요 별로에요 별로고 별로라 별로라서 별로임 별로인데 은_별로 는_별로 필요_없는 필요_없어 필요_없고 필요_없음"
@@ -52,18 +52,18 @@ final class SentenceParser {
     // "모자 없는 검은 패딩"처럼 바로 앞의 것만 없다는 말이다. "겨울용 모자 없는"의 "겨울용"은 모자를 꾸미지 않는다.
     private static final Set<String> WITHOUT =
             words(
-                    "없는 없이 없으면좋겠어 없으면좋겠어요 없었으면 없음 안되는 안돼는 안들어간 안들어가는 안들어있는 안들은 안넣은 안달린"
+                    "없는 없이 없으면좋겠어 없으면좋겠어요 없으면좋겠다 없으면좋겠네요 없으면좋겠는데 없으면좋겠습니다 없었으면 없음 안되는 안돼는 안들어간 안들어가는 안들어있는 안들은 안넣은 안달린"
                             + " 못먹는 못먹어 못먹어서 못먹고 안먹는 안먹어 안먹고");
 
     /**
      * 뒤에 아니라는 말이 또 오면 원한다는 말이 된다. "방수 안 되는 거 말고", "흰색 아니면 싫어"
      *
-     * <p>'아니면', '없으면', '안 되면'은 혼자서는 빼 달라는 말이 아니다. "흰색 아니면 검은색", "검은색 없으면 흰색"은 둘 다 찾는다.
+     * <p>'아니면', '아님', '없으면', '안 되면'은 혼자서는 빼 달라는 말이 아니다. "흰색 아니면 검은색", "검은색 없으면 흰색"은 둘 다 찾는다.
      */
     static final Set<String> UNLESS =
             words(
                     "아닌 없는 없으면 않은 안_되는 안_돼는 안_되면 안_들어간 안_들어가는 안_들어있는 안_들은 안_넣은 안_달린"
-                            + " 아니면 아니면_다 말고는 말고는_다 말고_다른 말고_다 빼고는 빼고_다른 빼고_다");
+                            + " 아니면 아니면_다 아님 말고는 말고는_다 말고_다른 말고_다 빼고는 빼고_다른 빼고_다");
 
     /** 앞의 색이나 태그가 있어도 되고 없어도 된다. */
     private static final Set<String> EITHER_WAY =
@@ -85,12 +85,15 @@ final class SentenceParser {
     /** "매운 거 안 먹어요"의 앞말. "사료 안 먹는 강아지 간식"은 사료를 빼 달라는 말이 아니다. */
     private static final Pattern THING_BEFORE = Pattern.compile(".*[거것건걸][은는]?");
 
+    /** "딱딱한 사료 못 먹는 강아지 사료"는 사료를 빼 달라는 말이 아니다. "땅콩 못 먹는 아이 과자"는 땅콩을 뺀다. */
+    private static final Pattern MEAL_BEFORE = Pattern.compile(".*(?:사료|밥|분유|이유식)[을를은는도]?잘?");
+
     /** 아니라는 말과 그 앞의 말 사이에 끼는 말. "견과류 들어간 거 말고", "검은색 다 빼고" */
     private static final Set<String> HAVING = words("들어간 들어있는 달린 된 소재 재질 다 모두 전부");
 
     /** 모르는 말이지만 앞의 말을 싫다고 한 것일 수 있다. 없는 셈 치면 싫다는 것을 맞는 것으로 보여 준다. */
     private static final Pattern MAYBE_NOT =
-            Pattern.compile("(?:않|아니|싫(?!증)|없(?:고|게|기|길)|노노).*|no|.*지(?:마|말)(?:요|세요|고|아.*)?");
+            Pattern.compile("(?:않|아니|싫(?!증)|없(?:고|게|기|길|어야)|노노).*|no|.*지(?:마|말)(?:요|세요|고|아.*)?");
 
     /** "롱 블랙 패딩"처럼 종류와 떨어져 있어도 길이를 말한 것이다. */
     private static final Set<String> LENGTHS = words("롱 긴 숏 짧은");
@@ -426,11 +429,13 @@ final class SentenceParser {
         return result;
     }
 
-    /** 뒤의 "안"이 그 속을 뜻할 수 있는 말. 색만 아니다. */
+    /** 뒤의 "안"이 그 속을 뜻할 수 있는 말. 색과 '가볍고', '학생용' 같은 태그는 아니다. */
     private static boolean canHold(Piece piece) {
         return piece.unknown()
                 || ROOMS.contains(piece.text())
-                || !piece.words().isEmpty() && !piece.has(Meaning.COLOR);
+                || !piece.words().isEmpty()
+                        && !piece.has(Meaning.COLOR)
+                        && !(piece.isModifier() && piece.text().matches(".*[고용]"));
     }
 
     /** '화려한', '매운', '얇은'처럼 꾸미는 태그. '무선'이나 '습기제거' 앞의 "안"은 "사무실 안"일 때가 많다. */
@@ -569,6 +574,8 @@ final class SentenceParser {
                 && (end == text.length() || !text.startsWith("별로", last) || end - last > 2)
                 && (!text.startsWith("안먹", start)
                         || THING_BEFORE.matcher(text.substring(0, start)).matches())
+                && !(text.startsWith("못먹", start)
+                        && MEAL_BEFORE.matcher(text.substring(0, start)).matches())
                 && IntStream.range(start + 1, end)
                         .allMatch(at -> at == last || !edges.contains(at));
     }
@@ -1031,7 +1038,7 @@ final class SentenceParser {
             } else if (joined && (kind < 0 || !piece.isModifier())) {
                 if (piece.isModifier()) {
                     (either ? result.ignored() : result.unwanted()).add(back);
-                } else if (either) {
+                } else if (either || isAsking(pieces, at, back)) {
                     break;
                 } else {
                     kinds.put(back, new ArrayList<>());
@@ -1050,6 +1057,13 @@ final class SentenceParser {
                 break;
             }
         }
+    }
+
+    /** "가죽 가방 없음?"은 가방을 빼 달라는 말이 아니라 있는지 묻는 말이다. "패딩 모자 없음"은 모자를 뺀다. */
+    private static boolean isAsking(List<Piece> pieces, int at, int kind) {
+        return at == pieces.size() - 1
+                && pieces.get(at).text().equals("없음")
+                && lastKind(pieces, Set.of(kind)) < 0;
     }
 
     private static List<String> asWritten(Piece piece, String[] tokens) {
