@@ -89,6 +89,7 @@ class TimelineTest {
     @Autowired TimelineJobs jobs;
     @Autowired TimelineService timelines;
     @Autowired TimelineCaptions captions;
+    @Autowired BroadcastRepository broadcasts;
     @Autowired JdbcClient jdbc;
     @Autowired BroadcastProductStore products;
 
@@ -126,6 +127,63 @@ class TimelineTest {
         captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(38), "같은 구간에 늦게 온 줄이에요");
         captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(46), "다음 구간은 안전해요");
         assertThat(jobs.reserve(id).input().lines()).containsExactly("다음 구간은 안전해요");
+    }
+
+    @Test
+    @DisplayName("T-373-17 여러 줄을 이어야 가릴 수 있는 이름은 해당 구간을 분석과 운영자 조회에서 뺀다")
+    void splitName() {
+        long id = enable();
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(31), "두께는 얇아요");
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(32), "구매자");
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(33), "님, 사이즈는 같아요");
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(34), "이 줄도 제외해요");
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(45), "구매자님 소재는 면이에요");
+        String expected = "[이름] 소재는 면이에요";
+        var seen = timelines.captions(id, fixtures.member(Role.ADMIN), "RECOVERY");
+        var job = jobs.reserve(id);
+        org.junit.jupiter.api.Assertions.assertAll(
+                () ->
+                        assertThat(seen)
+                                .containsExactly(new TimelineService.Caption(45000, expected)),
+                () -> assertThat(job.input().lines()).containsExactly(expected));
+    }
+
+    @Test
+    @DisplayName("T-373-17 서로 다른 구간을 분석 직전에 이어서 추가 마스킹이 필요하면 전송하지 않는다")
+    void checkBeforeSending() {
+        long id = enable();
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(14), "구매자");
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(45), "님, 사이즈는 같아요");
+        assertThat(jobs.reserve(id)).isNull();
+        assertThat(jobs.pending()).doesNotContain(id);
+    }
+
+    @Test
+    @DisplayName("T-373-17 15초 경계 양쪽에 나뉜 이름은 도착 순서가 뒤집혀도 두 구간에서 제외한다")
+    void splitAtBoundary() {
+        long id = enable();
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(45), "님, 사이즈는 같아요");
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(44), "구매자");
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(48), "늦은 줄이에요");
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(60), "다음 구간이에요");
+        assertThat(timelines.captions(id, fixtures.member(Role.ADMIN), "RECOVERY"))
+                .containsExactly(new TimelineService.Caption(60000, "다음 구간이에요"));
+        assertThat(jobs.reserve(id).input().lines()).containsExactly("다음 구간이에요");
+    }
+
+    @Test
+    @DisplayName("T-391-2 다시보기를 내린 방송은 미처리 자막이 남아도 분석 대기 목록에서 빠진다")
+    void deletedReplayNotPending() {
+        long id = enable();
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(12), "소재는 면이에요");
+        broadcast.end(EndReason.HOST, Instant.now());
+        broadcasts.save(broadcast);
+        assertThat(jobs.pending()).contains(id);
+        var host = Browser.as(port, broadcast.getHostId());
+        assertThat(host.delete("/api/broadcasts/" + id + "/replay").status()).isEqualTo(200);
+        assertThat(jobs.pending()).doesNotContain(id);
+        assertThat(jobs.reserve(id)).isNull();
+        assertThat(timelines.captions(id, fixtures.member(Role.ADMIN), "RECOVERY")).hasSize(1);
     }
 
     @Test

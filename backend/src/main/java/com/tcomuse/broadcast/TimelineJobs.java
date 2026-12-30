@@ -89,6 +89,7 @@ class TimelineJobs {
                         JOIN timeline_settings s ON l.broadcast_id=s.broadcast_id AND l.revision=s.revision
                         JOIN broadcasts b ON b.id=l.broadcast_id
                         WHERE s.enabled AND NOT l.processed AND l.expires_at>now()
+                          AND b.replay_deleted_at IS NULL
                           AND (b.status='LIVE' OR b.end_reason IN ('HOST','TIME_LIMIT'))
                           AND (b.status='ENDED' OR ((l.offset_ms/15000+1)*15 <= extract(epoch FROM (now()-b.started_at))
                              AND s.next_run_at<=now()))
@@ -142,9 +143,8 @@ class TimelineJobs {
         List<String> names = items.stream().map(p -> TimelineCaptions.masked(p.name())).toList();
         if (items.isEmpty()
                 || names.stream().anyMatch(java.util.Objects::isNull)
-                || TimelineCaptions.masked(
-                                String.join(" ", lines.stream().map(Line::maskedText).toList()))
-                        == null) return null;
+                || !TimelineCaptions.safeTogether(lines.stream().map(Line::maskedText).toList()))
+            return null;
         var current = products.findCurrent(id).orElse(null);
         int active = current == null || current.ended() ? 0 : ids.indexOf(current.productId()) + 1;
         if (active == 0 && !s.autoSwitch()) return null;

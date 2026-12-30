@@ -2,8 +2,10 @@ package com.tcomuse.broadcast;
 
 import java.text.Normalizer;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -103,27 +105,68 @@ public class TimelineCaptions {
                         .optional()
                         .orElse(null);
         if (window == null) return;
-        // 한 줄이 의심스럽거나 여러 줄을 이었을 때 개인정보가 되면 구간 전체를 비운다.
-        // 빈 표시는 같은 구간의 늦은 줄도 제외하는 데 쓴다.
-        var texts =
-                jdbc.sql(
-                                "SELECT masked_text FROM timeline_lines WHERE broadcast_id=:id AND offset_ms>=:window * 15000 AND offset_ms<(:window + 1) * 15000 ORDER BY offset_ms,line_id")
+        // 늦게 도착한 자막이 앞뒤 구간의 호칭과 이어질 수 있어 발화 시각순으로 확인한다.
+        record Part(long window, String text) {}
+        var parts =
+                jdbc
+                        .sql(
+                                """
+                                SELECT offset_ms/15000,masked_text FROM timeline_lines
+                                WHERE broadcast_id=:id AND offset_ms>=:start AND offset_ms<:end
+                                ORDER BY offset_ms,line_id
+                                """)
                         .param("id", broadcastId)
-                        .param("window", window)
-                        .query(String.class)
-                        .list();
-        if (texts.contains("") || masked(String.join(" ", texts)) == null) {
-            jdbc.sql(
-                            "DELETE FROM timeline_marks WHERE broadcast_id=:id AND offset_ms/15000=:window")
-                    .param("id", broadcastId)
-                    .param("window", window)
-                    .update();
-            jdbc.sql(
-                            "UPDATE timeline_lines SET masked_text='',processed=true WHERE broadcast_id=:id AND offset_ms/15000=:window")
-                    .param("id", broadcastId)
-                    .param("window", window)
-                    .update();
+                        .param("start", (window - 1) * 15000)
+                        .param("end", (window + 2) * 15000)
+                        .query((rs, row) -> new Part(rs.getLong(1), rs.getString(2)))
+                        .list()
+                        .stream()
+                        .collect(
+                                Collectors.groupingBy(
+                                        Part::window,
+                                        Collectors.mapping(Part::text, Collectors.toList())));
+        var before = parts.getOrDefault(window - 1, List.of());
+        var current = parts.get(window);
+        var after = parts.getOrDefault(window + 1, List.of());
+        boolean left = splitName(before, current);
+        boolean right = splitName(current, after);
+        if (left || right || !safeTogether(current)) {
+            exclude(broadcastId, left ? window - 1 : window, right ? window + 1 : window);
         }
+    }
+
+    private static boolean splitName(List<String> left, List<String> right) {
+        return !left.isEmpty()
+                && !right.isEmpty()
+                && NAME.matcher(left.getLast() + " " + right.getFirst()).find();
+    }
+
+    // 합쳤을 때 새로 치환할 부분이 있으면 이미 나눈 줄을 그대로 보관하거나 전송할 수 없다.
+    static boolean safeTogether(List<String> texts) {
+        if (texts.contains("")) return false;
+        String joined = String.join(" ", texts);
+        return joined.equals(masked(joined));
+    }
+
+    private void exclude(long broadcastId, long first, long last) {
+        long start = first * 15000;
+        long end = (last + 1) * 15000;
+        jdbc.sql(
+                        "DELETE FROM timeline_marks WHERE broadcast_id=:id AND offset_ms>=:start AND offset_ms<:end")
+                .param("id", broadcastId)
+                .param("start", start)
+                .param("end", end)
+                .update();
+        // 빈 표시는 같은 구간에 뒤늦게 들어온 줄도 제외하는 데 쓴다.
+        jdbc.sql(
+                        """
+                        UPDATE timeline_lines SET masked_text='',processed=true
+                        WHERE broadcast_id=:id AND offset_ms>=:start AND offset_ms<:end
+                        """)
+                .param("id", broadcastId)
+                .param("start", start)
+                .param("end", end)
+                .update();
     }
 
     @Scheduled(fixedDelay = 60000, scheduler = "timelineScheduler")
