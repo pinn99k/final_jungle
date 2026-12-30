@@ -3,6 +3,7 @@ import { foundBroadcastsQuery } from "../api/queries";
 import type { FoundBroadcast, Said } from "../api/search";
 import { LiveRow } from "../broadcast/LiveRow";
 import { LinkButton, Notice } from "../ui/parts";
+import { useOnAir } from "./useOnAir";
 
 const SECTIONS = [
   { status: "LIVE" },
@@ -49,14 +50,23 @@ function Found({
   empty: string;
   children: (broadcasts: FoundBroadcast[]) => Section[];
 }) {
-  const { data, error, refetch } = useQuery(foundBroadcastsQuery(said));
-  if (!data) {
+  const {
+    data: found,
+    error,
+    refetch,
+    dataUpdatedAt,
+  } = useQuery(foundBroadcastsQuery(said));
+  const isOnAir = useOnAir(dataUpdatedAt);
+  if (!found) {
     return error ? (
       <Notice onRetry={refetch}>{error.message}</Notice>
     ) : (
       <Notice>찾는 중</Notice>
     );
   }
+  const data = found.filter(
+    ({ id, status }) => status !== "LIVE" || isOnAir(id),
+  );
   if (data.length === 0) {
     return (
       <Notice action={<LinkButton to="/live">방송 중인 방송 보기</LinkButton>}>

@@ -3,6 +3,7 @@ package com.tcomuse.search;
 import com.tcomuse.search.ProductSearchQuery.Hit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /** 손님에게 보이는 글. 왜 나왔는지(R-103)와, 무엇을 못 찾았는지(R-104)다. 기업이 등록한 것 가운데 손님이 찾은 것만 적어, 없는 이유를 지어내지 않는다. */
 final class Reason {
@@ -61,13 +62,18 @@ final class Reason {
         return reason.toString();
     }
 
-    /** "롱패딩" 뒤에 "코트"를 더 찾으면, 코트에는 코트라고 적는다. */
+    /** "롱패딩" 뒤에 "코트"를 더 찾으면 코트에는 코트라고, "딸기" 뒤에 "사과"를 더 찾으면 사과에는 사과라고 적는다. */
     private static String narrowOf(Hit product, Understood wanted) {
-        if (wanted.wholeKinds().isEmpty()) {
+        if (wanted.wholeKinds().isEmpty() && !wanted.manyNarrow()) {
             return wanted.narrow().getFirst();
         }
+        // "풋사과"처럼 붙여 쓴 이름에서도 찾는다.
+        String name = product.name().replace(" ", "").toLowerCase(Locale.ROOT);
         return wanted.narrow().stream()
-                .filter(word -> product.tags().contains(word) || product.nameWords().contains(word))
+                .filter(word ->
+                        product.tags().contains(word)
+                                || product.nameWords().contains(word)
+                                || word.length() > 1 && name.contains(word))
                 .findFirst()
                 .orElse(product.kind());
     }
@@ -81,6 +87,12 @@ final class Reason {
                 wanted.narrow().isEmpty()
                         ? String.join(" ", wanted.kindWords())
                         : wanted.narrow().getFirst();
+        if (kind.isEmpty()) {
+            return "'%s'%s 알아듣지 못해서 빼고 찾았어요."
+                    .formatted(
+                            String.join("', '", wanted.ignored()),
+                            particle(wanted.ignored().getLast(), "은", "는"));
+        }
         // "신발로", "양말로"처럼 ㄹ 받침 뒤에는 '으'가 붙지 않는다.
         String as = finalConsonant(kind) == 8 ? "로" : particle(kind, "으로", "로");
         return "'%s'%s 알아듣지 못해서 %s%s 찾았어요."

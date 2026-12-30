@@ -4,11 +4,7 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
-import {
-  foundBroadcastsQuery,
-  liveBroadcastsQuery,
-  searchQuery,
-} from "../api/queries";
+import { foundBroadcastsQuery, searchQuery } from "../api/queries";
 import {
   chooseFound,
   type FoundBroadcast,
@@ -32,8 +28,7 @@ import { NextProducts } from "../ui/NextProducts";
 import { CARD_GRID, LinkButton, Notice } from "../ui/parts";
 import { ToTop } from "../ui/ToTop";
 import { FoundBroadcasts } from "./FoundBroadcasts";
-
-const CHECK_MS = 10_000;
+import { useOnAir } from "./useOnAir";
 
 /** 찾은 상품. 맞는 방송이 있으면 맨 위에서 크게 틀고, 곧 시작할 방송을 그 아래에 놓는다. */
 export function FoundProducts({
@@ -71,6 +66,7 @@ export function FoundProducts({
       <Notice>찾는 중</Notice>
     );
   }
+  const isOld = isPlaceholderData || (!onlyProducts && shows.isPlaceholderData);
   const isNone = found.match === "NONE";
   const broadcasts = (!onlyProducts && shows.data) || [];
   const upcoming = broadcasts.filter(({ status }) => status === "SCHEDULED");
@@ -88,10 +84,14 @@ export function FoundProducts({
     );
 
   if (isNone && !hasPrice) {
+    // 쇼호스트의 이름으로 찾았는데 방송을 읽지 못했으면, 없는지 아직 모른다.
+    if (!onlyProducts && !shows.data && shows.error) {
+      return <Notice onRetry={shows.refetch}>{shows.error.message}</Notice>;
+    }
     return <NothingFound said={said} broadcasts={broadcasts} />;
   }
   return (
-    <div aria-busy={isPlaceholderData} className="aria-busy:opacity-50">
+    <div aria-busy={isOld} className="aria-busy:opacity-50">
       <p role="status" className="search-summary">
         {!isNone &&
           (onlyProducts
@@ -242,19 +242,6 @@ function summary(
   return onAir.length > 0
     ? "지금은 맞는 방송이 없어요. 맞는 상품과 비슷한 방송을 보여 드려요."
     : "지금 방송 중인 상품은 없어요.";
-}
-
-/** 결과를 보는 동안 끝난 방송을 내린다. 결과를 받은 뒤에 읽은 목록만 믿는다. */
-function useOnAir(foundAt: number) {
-  const { data: broadcasts, dataUpdatedAt } = useQuery({
-    ...liveBroadcastsQuery,
-    refetchInterval: CHECK_MS,
-    refetchOnWindowFocus: true,
-  });
-  return (id: number) =>
-    !broadcasts ||
-    dataUpdatedAt <= foundAt ||
-    broadcasts.some((broadcast) => broadcast.id === id);
 }
 
 function LiveNow({

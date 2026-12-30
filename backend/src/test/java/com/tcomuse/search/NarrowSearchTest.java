@@ -114,6 +114,109 @@ class NarrowSearchTest {
     }
 
     @Test
+    @DisplayName("T-353-7 앞의 종류를 꾸미는 말이면 꾸민 종류만 찾는다")
+    void narrowsToModifiedKind() {
+        Product gloves = fixtures.searchable("장갑", null, 1_000, 1);
+        Product rubber = fixtures.searchable("고무장갑", "검은색", 1_000, 1);
+        fixtures.searchable("고무장갑", "흰색", 1_000, 1);
+
+        assertThat(ids(search("장갑"))).contains(gloves.id());
+        assertThat(ids(search("장갑", "고무"))).contains(rubber.id()).doesNotContain(gloves.id());
+        assertThat(ids(search("장갑", "고무", "검은색"))).containsExactly(rubber.id());
+    }
+
+    @Test
+    @DisplayName("T-353-7 앞에서 찾던 것을 말고라고 하면 빼고, 그 뒤에 다른 말을 더해도 되살리지 않는다")
+    void forgetsWhatIsNotWanted() {
+        Product abalone = named(fixtures.searchable("해산물", "빨간색", 1_000, 1), "완도 전복");
+        Product shrimp = named(fixtures.searchable("해산물", "빨간색", 1_000, 1), "흰다리새우");
+
+        assertThat(told(search("전복", "새우"), "reason")).containsExactly("새우예요.", "전복이에요.");
+        for (String[] more : new String[][] {{"전복 말고"}, {"전복 말고", "빨간색"}, {"전복 말고", "새우"}}) {
+            JsonNode found = search("전복", more);
+            assertThat(found.path("match").asText()).isEqualTo("EXACT");
+            assertThat(ids(found)).containsExactly(shrimp.id());
+        }
+        assertThat(ids(search("전복", "전복 말고", "전복"))).containsExactly(abalone.id());
+        assertThat(ids(search("해산물", "해산물 말고"))).isEmpty();
+        assertThat(ids(search("해산물", "해산물 말고", "해산물"))).contains(shrimp.id(), abalone.id());
+    }
+
+    @Test
+    @DisplayName("T-353-7 모르는 말이 든 문장에서 종류의 하나를 빼도 찾고, 그다음 말도 앞의 종류로 읽는다")
+    void keepsKindWordsAfterNot() {
+        Product sandals = fixtures.searchable("샌들", null, 1_000, 1);
+        Product rain = fixtures.searchable("장화", null, 1_000, 1);
+
+        JsonNode found = search("뿡뿡이 신발", "샌들 말고");
+
+        assertThat(ids(found)).contains(rain.id()).doesNotContain(sandals.id());
+        assertThat(found.path("ignored").asText()).isEqualTo("'뿡뿡이'는 알아듣지 못해서 신발로 찾았어요.");
+        assertThat(search("뿡뿡이 전복", "전복 말고").path("match").isTextual()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-353-7 뺀 가격대 안의 가격을 나중에 말하면 나중 것을 따른다")
+    void followsLaterPriceInsideNot() {
+        Product forty = fixtures.searchable("버너", null, 45_000, 1);
+        Product fifty = fixtures.searchable("버너", null, 50_000, 1);
+        Product ninety = fixtures.searchable("버너", null, 90_000, 1);
+
+        assertThat(ids(search("버너", "5만원 말고"))).containsExactly(ninety.id());
+        assertThat(ids(search("버너", "5만원 말고", "4만원대"))).containsExactly(forty.id());
+        assertThat(ids(search("버너", "5만원 말고", "10만원 이하"))).containsExactly(ninety.id());
+        assertThat(ids(search("5만원대 버너"))).containsExactly(fifty.id());
+        JsonNode found = search("5만원대 버너", "5만원 말고");
+        assertThat(ids(found)).containsExactly(ninety.id());
+        assertThat(found.path("match").asText()).isEqualTo("EXACT");
+    }
+
+    @Test
+    @DisplayName("T-353-8 색도 크기도 있지만 함께 가진 옵션은 없는 상품을 빠뜨리지 않는다")
+    void keepsProductWithSeparateOptions() {
+        Product both = option(fixtures.searchable("반바지", "남색", 1_000, 1), "네이비", "L", 1);
+        colors(both, "검은색", "남색");
+        jdbc.sql(
+                        "INSERT INTO product_options (product_id, color, size, stock) VALUES (:id, '검정', 'M', 1)")
+                .param("id", both.id())
+                .update();
+
+        JsonNode found = search("네이비 M 반바지");
+
+        assertThat(found.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(ids(found)).containsExactly(both.id());
+    }
+
+    @Test
+    @DisplayName("T-353-9 버튼으로 고른 가격을 벗어난 상품의 방송은 틀지 않는다")
+    void playsWithinChosenPrice() {
+        Product dear = named(fixtures.searchable("아령", null, 90_000, 1), "비싼 아령");
+        fixtures.searchable("아령", null, 10_000, 1);
+        broadcast("아령 방송", "LIVE", "1 hour", null, dear);
+
+        assertThat(search("아령").at("/live/product/id").asLong()).isEqualTo(dear.id());
+        JsonNode cheaper = get(params("아령") + "&maxPrice=20000");
+        assertThat(cheaper.path("match").asText()).isEqualTo("EXACT");
+        assertThat(cheaper.path("live").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-353-10 이름과 제목에 빈칸이나 부호가 있어도 적은 그대로 찾는다")
+    void findsNamesWithSpaces() {
+        long live = broadcast("[단독] 뿡빵 특가, 50% 할인!", "LIVE", "1 hour", null, wanted("난로"));
+        for (String name : List.of("뿡빵 지기" + live, "bb.ang_" + live)) {
+            jdbc.sql(
+                            "UPDATE members SET nickname = :name WHERE id = (SELECT host_id FROM broadcasts WHERE id = :id)")
+                    .param("name", name)
+                    .param("id", live)
+                    .update();
+            assertThat(idsOf(broadcasts(name))).as(name).containsExactly(live);
+        }
+        assertThat(idsOf(broadcasts("[단독] 뿡빵 특가, 50% 할인!"))).containsExactly(live);
+        assertThat(broadcasts("abb.ang_" + live)).isEmpty();
+    }
+
+    @Test
     @DisplayName("T-353-7 빈 말, 긴 말, 여섯 번째 말은 400이고, 기록에는 이어 붙인 앞의 100자만 남긴다")
     void refusesTooMuch() {
         assertThat(visitor.get("/api/search?q=" + encoded("모자") + "&more=%20").status())

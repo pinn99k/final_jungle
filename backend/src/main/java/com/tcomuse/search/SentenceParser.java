@@ -252,18 +252,27 @@ final class SentenceParser {
      *
      * @param kindWords 앞에서 찾던 종류를 손님이 쓴 말. 없으면 이 말만 읽는다
      */
-    static Understood parseMore(
+    static More parseMore(
             String more,
             List<String> kindWords,
             Function<Set<String>, List<Word>> dictionary,
             boolean anyDomain) {
         Understood alone = parse(more, dictionary, anyDomain);
-        // "한복 말고" 뒤에 한복을 붙이면 빼 달라던 것을 다시 찾는다.
-        if (kindWords.isEmpty() || !alone.not().kinds().isEmpty() || isAnotherKind(more, alone)) {
-            return alone;
+        // "한복 말고"나 "딸기 말고" 뒤에 한복이나 딸기를 붙이면 빼 달라던 것을 다시 찾는다.
+        if (kindWords.isEmpty()
+                || !alone.not().kinds().isEmpty()
+                || !alone.not().narrow().isEmpty()
+                || isAnotherKind(more, alone)) {
+            return new More(alone, false);
         }
-        return parse(more + " " + String.join(" ", kindWords), dictionary, anyDomain);
+        return new More(
+                parse(more + " " + String.join(" ", kindWords), dictionary, anyDomain), true);
     }
+
+    /**
+     * @param withKind 앞에서 찾던 종류를 뒤에 붙여 읽었는지
+     */
+    record More(Understood read, boolean withKind) {}
 
     /** "코트"나 "흰색 코트"는 앞의 종류를 꾸미는 말이 아니라 그것도 찾는 말이다. */
     private static boolean isAnotherKind(String more, Understood alone) {
@@ -843,6 +852,7 @@ final class SentenceParser {
                 likely(kinds, domains),
                 narrow(kinds),
                 List.of(),
+                false,
                 head < 0 ? List.of() : asWritten(pieces.get(head), tokens),
                 List.copyOf(colors),
                 List.copyOf(tags),

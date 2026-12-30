@@ -168,7 +168,7 @@ class ProductSearchQuery {
                                     ? sorted(conditions, chosen.sort())
                                     : """
                                     SELECT id, rank FROM (
-                                        SELECT id, match = %d AND in_stock AS shown,
+                                        SELECT id, %s AS shown,
                                                match * 4 + in_stock::int * 2 + on_air::int AS rank
                                         FROM (SELECT p.id, %s AS match, %s AS in_stock,
                                                      live.product_id IS NOT NULL AS on_air
@@ -178,7 +178,14 @@ class ProductSearchQuery {
                                     ORDER BY rank DESC, id DESC LIMIT %d
                                     """
                                             .formatted(
-                                                    conditions.perfectMatch,
+                                                    // 풀고 찾을 때는 앞 단계에서 준 것이 없다. "네이비 M"에 검정
+                                                    // M과 네이비 L만 파는 상품도 다 맞아 보인다.
+                                                    conditions.isLoose
+                                                            ? "FALSE"
+                                                            : "match = %d AND in_stock"
+                                                                    .formatted(
+                                                                            conditions
+                                                                                    .perfectMatch),
                                                     conditions.match,
                                                     conditions.inStock,
                                                     conditions.where,
@@ -247,12 +254,12 @@ class ProductSearchQuery {
      * 크게 틀 방송 하나. 원하는 것이 똑같이 맞으면 최근 5분에 채팅이 많은 방송이다.
      *
      * <p>품절된 상품으로는 부르지 않는다. "두꺼운 이불"에 얇은 이불 방송을 틀지 않게, 태그를 말했으면 하나는 맞고 반대인 것은 없어야 한다. 앞말("노트북 가방"의
-     * "노트북")도 맞아야 한다. 종류의 일부("딸기")를 찾으면 그것이 맞아야 한다.
+     * "노트북")도 맞아야 한다. 종류의 일부("딸기")를 찾으면 그것이 맞아야 한다. 버튼으로 고른 가격을 벗어난 상품도 틀지 않는다.
      */
     @Transactional(readOnly = true)
-    Optional<LiveHit> findLive(Understood wanted) {
+    Optional<LiveHit> findLive(Understood wanted, Chosen chosen) {
         setPlanner();
-        Conditions conditions = new Conditions(wanted, answers);
+        Conditions conditions = new Conditions(wanted, wanted, chosen, answers);
         // 방송 중인 상품부터 모으지 않으면, 맞는 것이 드물 때 DB가 상품 50만 개를 처음부터 훑는다.
         return jdbc.sql(
                         """

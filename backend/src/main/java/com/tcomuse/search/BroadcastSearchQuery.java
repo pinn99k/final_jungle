@@ -29,6 +29,8 @@ class BroadcastSearchQuery {
      * <p>켜지 않은 방송은 만든 지 7일(임시)이 지나면 잊은 것으로 보고 뺀다. 상품이 없는 방송은 무엇을 파는지 알 수 없어 뺀다. 운영자가 끝낸 방송은 다시 보여
      * 주지 않는다.
      *
+     * <p>"민준 쇼호스트"나 "ha.neul_kim"처럼 빈칸과 부호가 든 이름과 제목도 찾게, 양쪽 모두 글자와 숫자만 남겨 견준다.
+     *
      * @param wanted 찾는 상품. 상품으로 찾을 말이 아니면 {@code null}이고, 제목과 쇼호스트의 이름만 본다
      */
     List<FoundBroadcast> find(Understood wanted, Said said) {
@@ -39,18 +41,24 @@ class BroadcastSearchQuery {
             params.putAll(conditions.params);
             ofProduct = conditions.where + " AND " + conditions.fits;
         }
-        List<String> written = said.all().stream().map(SentenceParser::tidy).toList();
-        params.put("whole", String.join("", written).replace(" ", ""));
-        params.put("words", List.of(String.join(" ", written).split(" ")));
+        String written =
+                SentenceParser.tidy(said.joined()).replaceAll("[^0-9a-z가-힣]+", " ").strip();
+        params.put("written", written);
+        params.put("words", List.of(written.split(" ")));
         params.put("each", EACH);
         return jdbc.sql(
                         """
                         WITH shown AS MATERIALIZED (
                             SELECT b.id, b.title, b.status, b.host_id, host.nickname,
                                    COALESCE(b.ended_at, b.started_at, b.created_at) AS at,
-                                   (length(:whole) > 1 AND strpos(replace(lower(b.title), ' ', ''), :whole) > 0)
-                                       OR lower(host.nickname) IN (:words) AS named
+                                   (length(:written) > 1
+                                        AND strpos(replace(tidy.title, ' ', ''), replace(:written, ' ', '')) > 0)
+                                       OR strpos(' ' || :written || ' ', ' ' || tidy.host || ' ') > 0
+                                       OR replace(tidy.host, ' ', '') IN (:words) AS named
                             FROM broadcasts b JOIN members host ON host.id = b.host_id
+                            CROSS JOIN LATERAL (
+                                SELECT regexp_replace(lower(normalize(b.title, NFKC)), '[^0-9a-z가-힣]+', ' ', 'g') AS title,
+                                       btrim(regexp_replace(lower(host.nickname), '[^0-9a-z가-힣]+', ' ', 'g')) AS host) tidy
                             WHERE b.status = 'LIVE'
                                OR (b.status = 'SCHEDULED' AND b.created_at > now() - INTERVAL '7 days')
                                OR (b.status = 'ENDED' AND b.end_reason <> 'OPERATOR')),

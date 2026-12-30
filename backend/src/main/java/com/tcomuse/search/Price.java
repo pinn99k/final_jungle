@@ -26,6 +26,16 @@ record Price(Integer min, Integer max) {
         return later;
     }
 
+    /** {@code other}가 모두 이 안에 드는지. 한쪽이라도 끝이 없으면 아니다. */
+    boolean contains(Price other) {
+        return min != null
+                && max != null
+                && other.min != null
+                && other.max != null
+                && min <= other.min
+                && other.max <= max;
+    }
+
     private static final String KOREAN = "일이삼사오육칠팔구";
     private static final int LARGEST = 1_000_000_000;
 

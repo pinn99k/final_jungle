@@ -75,7 +75,7 @@ class SearchService {
         }
         // 이어서 보거나 순서와 가격만 바꾼 것은 새로 찾은 것이 아니라 기록하지 않는다.
         UUID id = chosen.equals(Chosen.NOTHING) ? UUID.randomUUID() : null;
-        SearchResponse answer = answer(id, found, live(found), true);
+        SearchResponse answer = answer(id, found, live(found, chosen), true);
         if (id != null) {
             logs.add(said, wanted, answer);
         }
@@ -109,15 +109,20 @@ class SearchService {
         return wide.kinds().isEmpty() ? wide : read;
     }
 
-    private Understood parse(Said said, boolean anyDomain) {
+    private Understood parse(Said sentence, boolean anyDomain) {
         Understood read =
-                SentenceParser.parse(said.first(), this::find, anyDomain).withoutConflicts();
+                SentenceParser.parse(sentence.first(), this::find, anyDomain).withoutConflicts();
         List<Long> kinds = read.kinds();
-        for (String each : said.more()) {
-            Understood more =
-                    SentenceParser.parseMore(each, read.kindWords(), this::find, anyDomain)
-                            .withoutConflicts();
-            read = read.and(more, more.kinds().equals(kinds));
+        for (String each : sentence.more()) {
+            SentenceParser.More said =
+                    SentenceParser.parseMore(each, read.kindWords(), this::find, anyDomain);
+            Understood more = said.read().withoutConflicts();
+            // "의자" 뒤에 "캠핑"이면 의자와 캠핑의자를 모두 찾는 것이 아니라 캠핑의자만 찾는다.
+            if (said.withKind() && !more.kinds().isEmpty() && !more.kinds().equals(kinds)) {
+                read = read.withKindOf(more);
+                kinds = more.kinds();
+            }
+            read = read.and(more, kinds);
             if (kinds.isEmpty()) {
                 kinds = more.kinds();
             }
@@ -380,11 +385,11 @@ class SearchService {
                 next == null ? null : next.toString());
     }
 
-    private Live live(Found found) {
+    private Live live(Found found, Chosen chosen) {
         if (found == null || !found.withLive()) {
             return null;
         }
-        return query.findLive(found.wanted())
+        return query.findLive(found.wanted(), chosen)
                 .map(hit ->
                         new Live(
                                 hit.product().broadcastId(),
