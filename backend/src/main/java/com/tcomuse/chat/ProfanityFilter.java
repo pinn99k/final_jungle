@@ -32,7 +32,7 @@ class ProfanityFilter {
     // "시발ㅋㅋ", "ㅋㅋ시발"의 웃음을 떼어 낸다.
     private static final Pattern LAUGHTER = Pattern.compile("[ㅋㅎㅠㅜㅡ]{2,}");
     private static final Pattern SPACES = Pattern.compile("\\s+");
-    private static final Pattern SYMBOLS = Pattern.compile("[^\\p{L}\\p{N}]+");
+    private static final Pattern NOT_WORDS = Pattern.compile("[^\\p{L}\\p{N}]|[ㅋㅎㅠㅜㅡ]");
     // 다음 줄과 잇지 않는 줄. 숫자나, PersonalInfo가 번호를 가린 *가 있거나, 욕을 나눠 썼다기에는 길거나, "감사"를 줄인 "ㄱㅅ"이다.
     private static final Pattern NOT_JOINED = Pattern.compile("[\\d*]|.{21}|^ㄱㅅ\\P{L}*$");
     private static final Pattern NUMBER_FIRST = Pattern.compile("\\P{L}*\\d");
@@ -79,10 +79,7 @@ class ProfanityFilter {
                 Pattern.compile(
                         " [ㅋㅡ^_.~!-]*(?:%s)(?:[ㅋㅎ]|[ㅠㅜㅡ]{2,}+|[^\\p{L} ^])* "
                                 .formatted(String.join("|", lists.get("whole"))));
-        alone =
-                Pattern.compile(
-                        "[ㅋㅎㅠㅜㅡ]*(?:(?:%s)[ㅋㅎㅠㅜㅡ]*)+"
-                                .formatted(String.join("|", lists.get("alone"))));
+        alone = Pattern.compile("(?:%s)+".formatted(String.join("|", lists.get("alone"))));
         respelled =
                 lists.getOrDefault("respelled", List.of()).stream()
                         .map(word -> respell(word, lists.get("starts").contains(word)))
@@ -147,7 +144,7 @@ class ProfanityFilter {
 
     /** "꺼져"처럼 욕은 아니어도 쏘아붙이는 말은 글 전체가 그 말뿐일 때만 막는다. "화면이 꺼져요"나 "70 나가"는 올린다. */
     private boolean isAlone(String text) {
-        return alone.matcher(SYMBOLS.matcher(clean(text)).replaceAll("")).matches();
+        return alone.matcher(NOT_WORDS.matcher(clean(text)).replaceAll("")).matches();
     }
 
     private boolean isProfane(String word) {

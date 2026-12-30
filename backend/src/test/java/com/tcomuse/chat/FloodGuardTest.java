@@ -8,6 +8,7 @@ import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.support.IntegrationTest;
 import io.lettuce.core.cluster.SlotHash;
 import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -25,6 +26,7 @@ import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.util.DigestUtils;
 
 /** 때를 손으로 넣어, 언제부터 막고 언제 풀리는지 진짜 Redis로 본다. */
 @IntegrationTest
@@ -57,6 +59,19 @@ class FloodGuardTest {
         // 풀린 뒤에도 30초 안에 쓴 두 번은 그대로 센다.
         assertThat(says(jimin, "저요!", 15)).isEqualTo("CHAT_REPEATED 10");
         assertThat(says(jimin, "저요!", 30)).isNull();
+    }
+
+    @Test
+    @DisplayName("T-162 배포하기 전의 서버가 적은 글도 같은 말로 센다")
+    void countsWhatThePreviousVersionWrote() {
+        String hash = DigestUtils.md5DigestAsHex("저요!".getBytes(StandardCharsets.UTF_8));
+        for (int i = 0; i < 2; i++) {
+            redis.opsForList()
+                    .rightPush(
+                            FloodGuard.key(jimin, "said"),
+                            "%d %s %s 0".formatted(at(i).toEpochMilli(), UUID.randomUUID(), hash));
+        }
+        assertThat(says(jimin, "저요!", 4)).isEqualTo("CHAT_REPEATED 10");
     }
 
     @Test

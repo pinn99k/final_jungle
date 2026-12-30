@@ -19,7 +19,8 @@ if rest and tonumber(string.match(rest, '%d+$')) > now then
   return rest .. ' ' .. warnings
 end
 
--- 글의 종류는 처음 쓴 글(new), 다시 보낸 글(again), 막힌 글(blocked)이다.
+-- 글의 종류. 값을 바꾸면 배포한 뒤 30초 동안 앞 버전이 적은 글을 세지 못한다.
+local NEW, AGAIN, BLOCKED = '0', '1', '2'
 local old, fast, same, many, again = 0, 0, 0, 0, false
 for _, said in ipairs(redis.call('LRANGE', KEYS[2], 0, -1)) do
   local at, id, hash, kind = string.match(said, '^(%S+) (%S+) (%S+) (%S+)$')
@@ -29,9 +30,9 @@ for _, said in ipairs(redis.call('LRANGE', KEYS[2], 0, -1)) do
   else
     if at > now - fastWindow then fast = fast + 1 end
     if id == clientId and hash == text then again = true end
-    if hash == text and kind == 'new' then same = same + 1 end
+    if hash == text and kind == NEW then same = same + 1 end
     -- 막혀서 쉬고 나면 처음부터 센다. 쉬기 전에 쓴 글까지 세면 10초를 쉬고 와도 한 줄 만에 또 막힌다.
-    many = kind == 'blocked' and 0 or many + 1
+    many = kind == BLOCKED and 0 or many + 1
   end
 end
 redis.call('LTRIM', KEYS[2], old, -1)
@@ -53,12 +54,12 @@ if reason then
   end
   rest = string.format('%s %.0f', reason, now + restTime)
   redis.call('SET', KEYS[1], rest, 'PX', restTime)
-  -- 막힌 글도 다시 보낸 글로 기억한다. 쉬고 나서 그대로 다시 누르면 올라가고, 한 번의 도배에 경고가 겹쳐 쌓이지 않는다.
-  redis.call('RPUSH', KEYS[2], table.concat({ ARGV[1], clientId, text, 'blocked' }, ' '))
+  -- 막힌 글도 적어 둔다. 쉬고 나서 그대로 다시 누르면 올라가고, 한 번의 도배에 경고가 겹쳐 쌓이지 않는다.
+  redis.call('RPUSH', KEYS[2], table.concat({ ARGV[1], clientId, text, BLOCKED }, ' '))
   redis.call('PEXPIRE', KEYS[2], recentWindow)
   return rest .. ' ' .. warnings
 end
 
-redis.call('RPUSH', KEYS[2], table.concat({ ARGV[1], clientId, text, again and 'again' or 'new' }, ' '))
+redis.call('RPUSH', KEYS[2], table.concat({ ARGV[1], clientId, text, again and AGAIN or NEW }, ' '))
 redis.call('PEXPIRE', KEYS[2], recentWindow)
 return nil
