@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { productsQuery } from "../api/queries";
 import type { ProductFilter } from "../api/products";
@@ -22,7 +22,9 @@ export function ProductList({ filter, empty, emptyAction }: Props) {
   const list = useInfiniteQuery({
     ...productsQuery(filter),
     // 순서나 가격을 바꾸는 동안 목록이 사라지면 아래에 있던 화면이 위로 튀어 오른다.
-    placeholderData: keepPreviousData,
+    // 빈 목록은 남기지 않는다. 아직 읽는 중인데 상품이 없다고 말하게 된다.
+    placeholderData: (before) =>
+      before?.pages[0]?.products.length ? before : undefined,
   });
   const { data, error, refetch, isPlaceholderData } = list;
   // 보는 사이에 팔리거나 가격이 바뀐 상품은 자리가 옮겨져 다음 묶음에 또 올 수 있다.
