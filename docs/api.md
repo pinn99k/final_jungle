@@ -464,22 +464,32 @@
 
 ## 5. 상품, 찾기, 주문
 
-### GET /api/products?before=번호&category=패션&kindId=번호 : 둘러볼 상품 목록 (R-105, R-110) · 됨
+### GET /api/products?sort=PRICE_LOW&minPrice=10000&maxPrice=30000&category=패션&kindId=번호&before=자리 : 둘러볼 상품 목록 (R-105, R-110, R-113) · 됨
 - 누가: 누구나
-- 보내는 것: `before`는 이어서 읽을 때만 보낸다. 앞 답의 `nextBefore`를 그대로 넣는다. `category`는 카테고리 이름, `kindId`는 종류 번호이고, 보내지 않으면 거르지 않는다. 이어서 읽을 때도 같은 값을 함께 보낸다
+- 보내는 것: 모두 보내지 않아도 된다. `category`는 카테고리 이름, `kindId`는 종류 번호이고, 보내지 않으면 거르지 않는다. `minPrice`와 `maxPrice`는 그 값도 들어간다. `before`는 이어서 읽을 때만 보내고, 앞 답의 `nextBefore`를 그대로 넣는다. 이어서 읽을 때도 나머지를 같은 값으로 함께 보낸다
+
+| `sort` | 순서 |
+|---|---|
+| `NEWEST` (보내지 않을 때) | 최근에 올린 상품부터 |
+| `TRENDING` | 최근 7일(임시) 동안 산 사람이 많은 상품부터 |
+| `POPULAR` | 지금까지 산 사람이 많은 상품부터 |
+| `PRICE_LOW`, `PRICE_HIGH` | 가격이 낮은, 높은 상품부터 |
+
 - 성공: 200
 ```json
 {
   "products": [{"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "companyNickname": "겨울옷집",
                 "soldOut": false, "broadcastId": 1}],
-  "nextBefore": 2
+  "nextBefore": "90000-2"
 }
 ```
-- 최근에 올린 상품부터 30개씩 온다. 더 없으면 `nextBefore`가 `null`이다
-- `soldOut`은 모든 옵션의 재고가 없다는 뜻이다. 품절이어도 목록에 나온다
+- 30개씩 온다. 더 없으면 `nextBefore`가 `null`이다. 순서마다 모양이 다른 글자이니 풀어 보지 않고 그대로 돌려보낸다
+- 산 사람 수나 가격이 같으면 최근에 올린 상품이 먼저다. 한 사람은 몇 번 사도 한 번으로 센다. 아무도 사지 않은 상품은 뒤에 최근 것부터 온다
+- 이어 읽는 사이에 팔리거나 가격이 바뀐 상품은 자리가 옮겨져 두 번 오거나 빠질 수 있다. 두 번 온 것은 화면이 지운다
+- `soldOut`은 모든 옵션의 재고가 없다는 뜻이다. 품절이어도 목록에 나오고 자리도 그대로다
 - `broadcastId`는 그 상품이 나오는 방송 중인 방송이다. 여럿이면 가장 최근에 켠 것이고, 없으면 `null`이다
-- 종류를 적지 않은 상품은 거르지 않을 때만 나온다. 없는 카테고리이거나 `category`에 들지 않는 `kindId`이면 빈 목록이다
-- 실패: 400 `before`나 `kindId`가 숫자가 아닐 때
+- 종류를 적지 않은 상품은 카테고리와 종류를 거르지 않을 때만 나온다. 없는 카테고리이거나 `category`에 들지 않는 `kindId`이면 빈 목록이다
+- 실패: 400 `sort`가 표에 없는 말일 때, `minPrice`나 `maxPrice`, `kindId`가 숫자가 아닐 때, `before`가 `nextBefore`의 모양이 아닐 때
 
 ### GET /api/products/kinds : 상품이 있는 종류 (R-110) · 됨
 - 누가: 누구나
