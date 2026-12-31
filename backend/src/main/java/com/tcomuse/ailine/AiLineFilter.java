@@ -81,11 +81,11 @@ public class AiLineFilter {
         }
         List<String> facts = Objects.requireNonNullElse(line.facts(), List.of());
         Map<String, String> answers = Objects.requireNonNullElse(line.answers(), Map.of());
-        FactCheck.Found found = FactCheck.check(words, text, product, answers);
+        FactCheck.Found found = FactCheck.check(words, text, product, answers, facts);
         if (found.reason() != null) {
             return LineResult.blocked(found.reason(), found.fact());
         }
-        if (!FactCheck.namesOf(product, answers).containsAll(facts)) {
+        if (!new ProductFacts(words, product, answers).names().containsAll(facts)) {
             return LineResult.UNCHECKED;
         }
         return found.stated() && facts.isEmpty()

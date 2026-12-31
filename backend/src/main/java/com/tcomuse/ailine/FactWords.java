@@ -12,7 +12,11 @@ import org.yaml.snakeyaml.Yaml;
 
 /** 상품 정보를 말하는지 볼 때 찾는 말({@code ailine/words.yml}). 뜻은 그 파일의 맨 위에 적혀 있다. */
 record FactWords(
-        List<Group> groups, List<Word> colors, Map<String, List<Choice>> choices, Pattern nouns) {
+        List<Group> groups,
+        List<Word> colors,
+        List<Word> cares,
+        Map<String, List<Choice>> choices,
+        Pattern nouns) {
 
     private static final String LIST = "ailine/words.yml";
 
@@ -26,9 +30,10 @@ record FactWords(
 
     /**
      * @param means 이 말이 맞는 답
+     * @param denied "식기세척기에 넣으면 안 돼요"처럼 아니라고 했을 때 맞는 답. 비어 있으면 아니라는 말은 견주지 않는다
      * @param negative "안 매워요"처럼 말 자체에 아니라는 뜻이 들어 있다
      */
-    record Choice(Pattern say, List<String> means, boolean negative) {}
+    record Choice(Pattern say, List<String> means, List<String> denied, boolean negative) {}
 
     @SuppressWarnings("unchecked")
     static FactWords read() {
@@ -48,6 +53,7 @@ record FactWords(
                                                 words((Map<String, Object>) group.get("words"))))
                                 .toList(),
                 words((Map<String, Object>) file.get("colors")),
+                words((Map<String, Object>) file.get("cares")),
                 ((Map<String, List<Map<String, Object>>>) file.get("choices"))
                         .entrySet().stream()
                                 .collect(
@@ -63,8 +69,15 @@ record FactWords(
     private static Choice choice(Map<String, Object> written) {
         return new Choice(
                 Pattern.compile((String) written.get("say")),
-                ((List<?>) written.get("means")).stream().map(String::valueOf).toList(),
+                answers(written.get("means")),
+                answers(written.get("denied")),
                 Boolean.TRUE.equals(written.get("negative")));
+    }
+
+    private static List<String> answers(Object written) {
+        return written == null
+                ? List.of()
+                : ((List<?>) written).stream().map(String::valueOf).toList();
     }
 
     private static List<Word> words(Map<String, Object> written) {

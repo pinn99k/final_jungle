@@ -35,7 +35,15 @@ class MeasureTest {
                 "50% | 반값",
                 "30% | 삼십 퍼센트",
                 "3겹 | 세 겹",
-                "20개 | 스무 개"
+                "20개 | 스무 개",
+                "7벌 | 일곱 벌",
+                "75개 | 일흔다섯 개",
+                "7일 | 일주일",
+                "2세트 | 두 묶음",
+                "2상자 | 두 박스",
+                "오후 2시 | 두 시까지",
+                "3.5cm | 3센티 반",
+                "220cm | 2미터 20"
             })
     void sameValues(String one, String other) {
         Measure read = only(one);
@@ -45,7 +53,15 @@ class MeasureTest {
     @ParameterizedTest(name = "T-365-2 다른 값이다: {0} ≠ {1}")
     @CsvSource(
             delimiter = '|',
-            value = {"45,000원 | 4만 원", "88cm | 88mm", "700g | 700ml", "3일 | 3개월", "5등급 | 5단계"})
+            value = {
+                "45,000원 | 4만 원",
+                "88cm | 88mm",
+                "700g | 700ml",
+                "3일 | 3개월",
+                "5등급 | 5단계",
+                "10평 | 10제곱미터",
+                "2시 | 2시간"
+            })
     void differentValues(String one, String other) {
         assertThat(only(one).sameAs(only(other))).isFalse();
     }

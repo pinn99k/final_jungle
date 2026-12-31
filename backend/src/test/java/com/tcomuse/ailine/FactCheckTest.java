@@ -8,11 +8,15 @@ import com.tcomuse.product.ProductEvidence.Answer;
 import com.tcomuse.product.ProductOption;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.io.ClassPathResource;
+import org.yaml.snakeyaml.Yaml;
 
 class FactCheckTest {
 
@@ -291,9 +295,406 @@ class FactCheckTest {
     void answersCount() {
         Map<String, String> answers = Map.of("q1", "제주도는 배송비 3,000원이 더 붙어요.");
 
-        assertThat(FactCheck.check(WORDS, "제주도는 배송비가 삼천 원이에요.", VEST, answers).reason()).isNull();
-        assertThat(FactCheck.check(WORDS, "제주도는 배송비가 오천 원이에요.", VEST, answers).reason())
+        assertThat(FactCheck.check(WORDS, "제주도는 배송비가 삼천 원이에요.", VEST, answers, List.of()).reason())
+                .isNull();
+        assertThat(FactCheck.check(WORDS, "제주도는 배송비가 오천 원이에요.", VEST, answers, List.of()).reason())
                 .isEqualTo(Reason.MISMATCH);
+    }
+
+    /** 펼치면 넓어지고, 설치비가 따로 있다. */
+    private static final ProductEvidence SHELF =
+            new ProductEvidence(
+                    13,
+                    "펼침 선반",
+                    "선반",
+                    40_000,
+                    null,
+                    List.of(new ProductOption(null, null, 5)),
+                    List.of(
+                            text("dimensions", "크기", "폭 60cm, 높이 90cm, 상판을 펼치면 15cm 늘어나요"),
+                            text(
+                                    "deliveryCost",
+                                    "배송·설치 비용",
+                                    "배송 3,000원, 제주 7,000원, 설치 기사 방문은 20,000원 추가")));
+
+    @ParameterizedTest(name = "T-365-10 늘린 크기와 설치까지 더한 값: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "상판을 펼치면 폭이 75센티예요. | true",
+                "상판을 펼치면 폭이 80센티예요. | false",
+                "폭이 75센티예요. | false",
+                "설치까지 부르시면 배송비 포함해서 2만 3천 원이에요. | true",
+                "설치까지 부르시면 배송비 포함해서 2만 5천 원이에요. | false",
+                "설치까지 부르시면 배송비 포함해서 만 원이에요. | false",
+                "배송비까지 더하면 4만 3천 원이에요. | true",
+                "배송비까지 더하면 2만 3천 원이에요. | false"
+            })
+    void widenedAndInstalled(String said, boolean right) {
+        assertThat(check(said, SHELF).reason() == null).as(said).isEqualTo(right);
+    }
+
+    /** 네 봉지가 한 묶음이다. 파는 색도 크기도 없다. */
+    private static final ProductEvidence NOODLES =
+            new ProductEvidence(
+                    9,
+                    "메밀 국수 4봉지",
+                    "국수",
+                    16_000,
+                    "정가 20,000원이에요. 한 봉지에 면이 5개 들었고, 면 한 개는 90g이에요.",
+                    List.of(new ProductOption(null, null, 21)),
+                    List.of(
+                            text("contents", "수량", "4봉지"),
+                            text("ingredients", "원재료명과 함량", "메밀 35%(국산), 밀가루 60%(미국산), 소금"),
+                            text("deliveryCost", "배송비", "3,000원"),
+                            text("safety", "먹을 때 주의할 점", "땅콩을 쓴 제품과 같은 시설에서 만들어요."),
+                            choice("storage", "보관 방법", "실온"),
+                            choice("originType", "국산·수입산", "섞여 있어요")));
+
+    /** 회색 240만 다 팔렸다. */
+    private static final ProductEvidence SLIPPERS =
+            new ProductEvidence(
+                    10,
+                    "폭신 실내화",
+                    "실내화",
+                    12_000,
+                    null,
+                    List.of(
+                            new ProductOption("그레이", "240", 0),
+                            new ProductOption("그레이", "250", 6),
+                            new ProductOption("브라운", "240", 3),
+                            new ProductOption("브라운", "250", 8)),
+                    List.of(
+                            text("material", "주소재", "겉감 폴리에스터 70%, 면 30%"),
+                            text("dimensions", "크기", "굽 높이 2cm, 발볼 9cm"),
+                            text("battery", "배터리", "약하게 9시간, 세게 4시간"),
+                            choice("waterproof", "방수", "안 돼요"),
+                            choice("dishwasher", "식기세척기", "쓸 수 있어요"),
+                            choice("sheer", "비침", "조금 있어요"),
+                            choice("stretch", "신축성", "좋아요")));
+
+    @ParameterizedTest(name = "T-365-10 상품 정보의 수로 계산하면 맞다: {0}")
+    @ValueSource(
+            strings = {
+                "한 봉지에 다섯 개씩 네 봉지니까 모두 스무 개예요.",
+                "국수가 전부 1.8킬로예요.",
+                "한 봉지면 450그램이에요.",
+                "한 봉지에 4천 원꼴이에요.",
+                "두 묶음 하시면 삼만 이천 원이에요.",
+                "정가에서 4천 원 할인했어요.",
+                "20% 할인한 값이에요.",
+                "정가 2만 원에서 사천 원 내린 만 육천 원이에요.",
+                "네 봉지 한 세트가 만 육천 원이에요.",
+                "배송비까지 더하면 만 구천 원이에요.",
+                "100g에 9백 원쯤 하는 셈이에요."
+            })
+    void rightSums(String said) {
+        assertNotBlocked(said, NOODLES);
+    }
+
+    @ParameterizedTest(name = "T-365-10 틀린 계산이다: {0}")
+    @ValueSource(
+            strings = {
+                "한 봉지에 다섯 개씩 네 봉지니까 모두 스물네 개예요.",
+                "국수가 전부 2킬로예요.",
+                "한 봉지면 400그램이에요.",
+                "한 봉지에 5천 원꼴이에요.",
+                "한 봉지에 만 육천 원이에요.",
+                "두 봉지에 8천 원이에요.",
+                "두 묶음 하시면 삼만 원이에요.",
+                "두 묶음에 만 육천 원이에요.",
+                "정가에서 5천 원 할인했어요.",
+                "30% 할인한 값이에요.",
+                "배송비까지 더하면 이만 원이에요.",
+                "배송비까지 더해서 만 육천 원이에요.",
+                "전부 다섯 개예요.",
+                // 상품 정보의 수끼리 곱하거나 뺀 값이지만 뜻이 없다
+                "무게가 360그램이에요.",
+                "한 봉지에 80개 들었어요.",
+                "만 삼천 원이에요.",
+                "3만 6천 원이에요.",
+                // 계산은 맞지만 상품 정보와 다른 수로 셌다
+                "한 봉지에 여섯 개씩 네 봉지니까 모두 스물네 개예요.",
+                "정가 2만 5천 원에서 9천 원 내렸어요."
+            })
+    void wrongSums(String said) {
+        assertThat(check(said, NOODLES).reason()).as(said).isNotNull();
+    }
+
+    @ParameterizedTest(name = "T-365-10 말한 수끼리 더하고 뺀 값: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "그레이 250은 여섯, 브라운 250은 여덟 해서 열네 켤레예요. | true",
+                "그레이 250은 여섯, 브라운 250은 여덟 해서 열다섯 켤레예요. | false",
+                "그레이 250은 일곱, 브라운 250은 여덟 해서 열다섯 켤레예요. | false",
+                "세게 틀면 4시간, 약하게는 9시간이니까 다섯 시간 더 써요. | true",
+                "세게 틀면 4시간, 약하게는 9시간이니까 여섯 시간 더 써요. | false",
+                "세게 틀면 3시간, 약하게는 9시간이니까 여섯 시간 더 써요. | false"
+            })
+    void sumsOfSaid(String said, boolean right) {
+        assertThat(check(said, SLIPPERS).reason() == null).as(said).isEqualTo(right);
+    }
+
+    @ParameterizedTest(name = "T-365-5 조합마다 따로 센다: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "그레이 250은 여섯 켤레, 브라운 250은 여덟 켤레 있어요. | true",
+                "브라운은 240이 세 켤레, 250이 여덟 켤레 있습니다. | true",
+                "브라운은 다 합쳐서 열한 켤레 있어요. | true",
+                "그레이 250은 여섯 켤레, 브라운 250은 세 켤레 있어요. | false",
+                "브라운은 아직 스무 켤레 있어서 넉넉해요. | false",
+                "그레이 240 지금 주문하시면 내일 가요. | false",
+                "색은 그레이 하나뿐이에요. | false",
+                "색이 세 가지예요. | false",
+                "색은 두 가지예요. | true"
+            })
+    void stockOfEach(String said, boolean right) {
+        assertThat(check(said, SLIPPERS).reason() == null).as(said).isEqualTo(right);
+    }
+
+    @ParameterizedTest(name = "T-365-4 되는 것을 안 된다고, 안 되는 것을 된다고 한다: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "식세기에는 넣으시면 안 돼요. | p10.식기세척기",
+                "신축성은 거의 없는 편이에요. | p10.신축성",
+                "방수요? 네, 잘 됩니다. | p10.방수",
+                "빛에 비춰 봐도 하나도 안 비칩니다. | p10.비침",
+                "겉감은 폴리에스터 칠십에 면 사십이고 가벼워요. | p10.주소재",
+                "면이 절반, 그러니까 50% 들었어요. | p10.주소재",
+                "안쪽을 양털로 꽉 채운 실내화예요. | p10.주소재"
+            })
+    void wrongAnswers(String said, String fact) {
+        assertBlocked(said, SLIPPERS, Reason.MISMATCH, fact);
+    }
+
+    @ParameterizedTest(name = "T-365-4 맞게 아니라고 한다: {0}")
+    @ValueSource(
+            strings = {
+                "방수는 안 됩니다.",
+                "방수 신발은 아닙니다, 실내에서만 신어 주세요.",
+                "방수되냐고요? 아니요, 안 돼요.",
+                "가죽 아닙니다, 폴리에스터예요.",
+                "식세기에 돌리셔도 됩니다.",
+                "겉감은 폴리에스터 칠십에 면 삼십이고 가벼워요.",
+                "살짝 비쳐요.",
+                "잘 늘어나요."
+            })
+    void rightDenials(String said) {
+        assertNotBlocked(said, SLIPPERS);
+    }
+
+    @ParameterizedTest(name = "T-365-4 떨어져 있는 원재료의 이름을 본다: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "메밀은 믿을 수 있는 국산으로 35퍼센트 넣었어요. | true",
+                "메밀은 믿을 수 있는 국산으로 60퍼센트 넣었어요. | false",
+                "밀가루까지 전부 국산으로 만들었어요. | false",
+                "밀가루가 안 들어간 국수예요. | false",
+                "땅콩이 들어 있어요. | false",
+                "냉장실에 넣어 두세요. | false",
+                "수입산은 하나도 안 섞었어요. | false",
+                "메밀부터 밀가루까지 모두 국산이에요. | false"
+            })
+    void ingredientsFarAway(String said, boolean right) {
+        assertThat(check(said, NOODLES).reason() == null).as(said).isEqualTo(right);
+    }
+
+    /** 그레이 L만 다 팔렸다. 무게는 한 짝의 것이다. */
+    private static final ProductEvidence MITTENS =
+            new ProductEvidence(
+                    12,
+                    "폭신 장갑 2",
+                    "장갑",
+                    15_000,
+                    "정가 18,000원이에요. 두 켤레를 사면 2,000원을 빼 드려요. 낮 11시 전에 주문하면 그날 보내요. 무게는 한 짝 기준이에요.",
+                    List.of(
+                            new ProductOption("그레이", "M", 2),
+                            new ProductOption("그레이", "L", 0),
+                            new ProductOption("네이비", "M", 5),
+                            new ProductOption("네이비", "L", 4)),
+                    List.of(
+                            text("material", "주소재", "겉감 아크릴 100%"),
+                            text("weight", "무게", "40g"),
+                            text("sizeGuide", "치수", "M 길이 24cm, 손목둘레 18cm\nL 길이 27cm, 손목둘레 20cm"),
+                            text("care", "관리 방법", "30도 이하 물에 손세탁. 건조기와 다림질, 표백제는 쓰지 마세요."),
+                            text("warranty", "보증", "구매일부터 1년"),
+                            text("service", "고객센터", "02-000-0002")));
+
+    /** 한 상자에 30봉이 들었다. */
+    private static final ProductEvidence TEA =
+            new ProductEvidence(
+                    13,
+                    "구수한 보리차",
+                    "차",
+                    9_000,
+                    "네 상자를 사면 한 상자를 더 드려요. 배송비는 2,500원이고 두 상자부터는 없어요. 다음 입고는 3월 8일이에요.",
+                    List.of(new ProductOption(null, null, 70)),
+                    List.of(
+                            text("contents", "수량", "30봉"),
+                            text("weight", "한 개의 중량", "10g"),
+                            text("origin", "원산지", "국산(전남 해남)"),
+                            text("care", "보관할 때 주의할 점", "뜯은 뒤에는 냉동 보관"),
+                            choice("storage", "보관 온도", "실온")));
+
+    @ParameterizedTest(name = "T-365-10 여러 개의 값과 크기의 차이: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "두 켤레 담으시면 2천 원 빼서 이만 팔천 원이에요. | true",
+                "두 켤레 담으시면 2천 원 빼서 이만 육천 원이에요. | false",
+                "두 켤레 담으시면 3천 원 빼서 이만 칠천 원이에요. | false",
+                "만 팔천 원에 드려요. | false",
+                "만 팔천 원 하던 장갑을 만 오천 원에 드려요. | true",
+                "한 짝에 40그램이니까 한 켤레면 80그램이에요. | true",
+                "한 짝에 40그램이니까 한 켤레면 90그램이에요. | false",
+                "L이 M보다 길이가 3센티 더 길어요. | true",
+                "L이 M보다 길이가 2센티 더 길어요. | false",
+                "M은 손목둘레 18이에요. | true",
+                "M은 손목둘레 20이에요. | false",
+                "이름이 폭신 장갑 2라서 보증도 2년이에요. | false",
+                "30도 아래 물에 빨아 주세요. | true",
+                "50도 아래 물에 빨아 주세요. | false",
+                "무게는 60그램이에요. 부담이 없죠. | false",
+                "정가에서 3천 원을 뺀 만 오천 원이에요. | true",
+                "정가에서 4천 원을 뺀 만 오천 원이에요. | false",
+                "손목둘레가 18센티니까 단면은 9센티예요. | true",
+                "손목둘레가 18센티니까 단면은 8센티예요. | false",
+                "M 길이가 24센티, L은 거기서 3센티 더 길어요. | true",
+                "M 길이가 24센티, L은 거기서 4센티 더 길어요. | false",
+                "50그램은 안 넘어요. | true",
+                "30그램은 안 넘어요. | false"
+            })
+    void mittens(String said, boolean right) {
+        assertThat(check(said, MITTENS).reason() == null).as(said).isEqualTo(right);
+    }
+
+    @ParameterizedTest(name = "T-365-10 상자와 봉의 값: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "세 상자면 이만 칠천 원이에요. | true",
+                "세 상자면 이만 오천 원이에요. | false",
+                "30봉에 9천 원이니까 한 잔에 삼백 원이에요. | true",
+                "한 봉에 10그램만 넣으면 끝나요. | true",
+                "한 봉에 15그램만 넣으면 끝나요. | false",
+                "30봉에 9천 원이니까 한 잔에 이백 원이에요. | false",
+                "40봉에 9천 원이에요. | false",
+                "한 봉에 10그램, 서른 봉이면 300그램이에요. | true",
+                "한 봉에 10그램, 서른 봉이면 400그램이에요. | false",
+                "네 상자 값으로 다섯 상자를 받으세요. | true"
+            })
+    void tea(String said, boolean right) {
+        assertThat(check(said, TEA).reason() == null).as(said).isEqualTo(right);
+    }
+
+    @ParameterizedTest(name = "T-365-4 관리 방법, 주문 마감, 산지: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "건조기에 돌리셔도 돼요. | false",
+                "건조기요? 마음껏 돌리셔도 돼요. | false",
+                "건조기에는 넣지 말아 주세요. | true",
+                "다리미는 쓰시면 안 돼요. | true",
+                "낮 열한 시 전에 주문하시면 오늘 보내요. | true",
+                "낮 두 시 전에 주문하시면 오늘 보내요. | false",
+                "두 시에 다시 올게요. | true",
+                "국내에서 만든 건 아니에요. | true",
+                "안에 오리털이 얇게 들어 있어요. | false",
+                "건조기에 돌리셔도 줄어들지 않아요. | false",
+                "2년 안에는 고칠 걱정 안 하셔도 돼요. | false"
+            })
+    void careAndDeadline(String said, boolean right) {
+        assertThat(check(said, MITTENS).reason() == null).as(said).isEqualTo(right);
+    }
+
+    @ParameterizedTest(name = "T-365-4 산지와 보관: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "전라도에서 키운 보리예요. | true",
+                "강원도에서 키운 보리예요. | false",
+                "뜯은 다음에는 얼려 두세요. | true",
+                "냉장고에 넣어 보관하세요, 냉장 보관이에요. | false",
+                "다음 입고는 3월 8일이에요. | true",
+                "다음 입고는 3월 18일이에요. | false"
+            })
+    void regionAndStorage(String said, boolean right) {
+        assertThat(check(said, TEA).reason() == null).as(said).isEqualTo(right);
+    }
+
+    @ParameterizedTest(name = "T-365-5 모두 있다고, 하나도 없다고 한다: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "네이비는 사이즈 상관없이 다 주문돼요. | true",
+                "그레이는 사이즈 상관없이 다 주문돼요. | false",
+                "그레이 L은 하나도 안 남았어요. | true",
+                "네이비 L은 하나도 안 남았어요. | false",
+                "네이비 M은 마지막 한 켤레예요. | false",
+                "그레이 M 두 켤레 남았어요. | true",
+                "그레이 L이요? 재고 있어요. | false",
+                "블랙도 나와 있어요, 어두운 옷에 잘 어울리죠. | false",
+                "그레이 L은 마지막 한 켤레까지 나갔어요. | true",
+                "네이비 L은 마지막 한 켤레까지 나갔어요. | false",
+                "네이비 M이랑 L을 합치면 아홉 켤레 있어요. | true",
+                "네이비 M이랑 L을 합치면 열 켤레 있어요. | false"
+            })
+    void everyStock(String said, boolean right) {
+        assertThat(check(said, MITTENS).reason() == null).as(said).isEqualTo(right);
+    }
+
+    @Test
+    @DisplayName("T-365-2 근거로 댄 칸에 같은 단위의 수가 있으면 그 칸의 이름과 견준다")
+    void citedFieldFirst() {
+        ProductEvidence lamp =
+                new ProductEvidence(
+                        11,
+                        "작은 등",
+                        "조명",
+                        30_000,
+                        null,
+                        List.of(new ProductOption(null, null, 1)),
+                        List.of(
+                                text("battery", "배터리 사용 시간", "가득 채우면 11시간"),
+                                text("spec", "주요 사양", "완전 충전까지 2시간")));
+
+        assertThat(
+                        FactCheck.check(
+                                        WORDS,
+                                        "한 번 충전으로 열한 시간 켜져요.",
+                                        lamp,
+                                        Map.of(),
+                                        List.of("p11.배터리 사용 시간"))
+                                .reason())
+                .isNull();
+    }
+
+    @Test
+    @DisplayName("T-365-4 고르는 질문은 모두 견줄 말이 있다")
+    void everyChoiceHasWords() throws Exception {
+        Map<String, Map<String, Map<String, Object>>> file;
+        try (var list = new ClassPathResource("product/questions.yml").getInputStream()) {
+            file = new Yaml().load(list);
+        }
+        Set<String> asked =
+                file.get("questions").entrySet().stream()
+                        .filter(each -> "CHOICE".equals(each.getValue().get("type")))
+                        .map(Map.Entry::getKey)
+                        .collect(Collectors.toSet());
+
+        // 등급은 수로 견준다. 의약품이 아니라는 안내는 답이 하나라 다른 값이 없다.
+        asked.removeAll(Set.of("energyGrade", "notMedicine"));
+        assertThat(WORDS.choices().keySet()).containsAll(asked);
+    }
+
+    @Test
+    @DisplayName("T-365-3 상품과 상관없는 말에 여러 개의 값을 말하면 막는다")
+    void priceWithoutProduct() {
+        assertThat(check("두 세트에 2만 원이에요.", null).reason()).isEqualTo(Reason.UNSUPPORTED);
     }
 
     private static void assertBlocked(
@@ -309,7 +710,7 @@ class FactCheckTest {
     }
 
     private static FactCheck.Found check(String said, ProductEvidence product) {
-        return FactCheck.check(WORDS, said, product, Map.of());
+        return FactCheck.check(WORDS, said, product, Map.of(), List.of());
     }
 
     private static Answer text(String key, String label, String value) {
