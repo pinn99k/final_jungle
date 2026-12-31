@@ -1,7 +1,7 @@
 package com.tcomuse.broadcast;
 
 import com.tcomuse.broadcast.LiveBroadcastResponse.Product;
-import com.tcomuse.product.ProductCategory;
+import com.tcomuse.global.category.ProductCategory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
