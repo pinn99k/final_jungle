@@ -6,6 +6,7 @@ import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.global.response.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.springframework.http.CacheControl;
@@ -19,12 +20,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class ProductReviewController {
-    enum Decision {
-        APPROVE,
-        REJECT
-    }
-
-    record Request(@NotNull Decision decision, @Size(max = 300) String reason) {}
+    // 숫자 0이 첫 enum 값인 승인으로 변환되면 잘못된 요청이 상품을 공개한다.
+    record Request(
+            @NotNull @Pattern(regexp = "APPROVE|REJECT") String decision,
+            @Size(max = 300) String reason) {}
 
     private final ProductService service;
     private final ProductSubmissions submissions;
@@ -61,7 +60,7 @@ class ProductReviewController {
     @PostMapping("/api/admin/product-submissions/{id}")
     ApiResponse<Void> decide(
             @PathVariable long id, @RequestBody @Valid Request request, CurrentMember me) {
-        service.decide(id, me.id(), request.decision() == Decision.APPROVE, request.reason());
+        service.decide(id, me.id(), "APPROVE".equals(request.decision()), request.reason());
         return ApiResponse.ok();
     }
 }

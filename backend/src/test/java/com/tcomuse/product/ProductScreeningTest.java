@@ -118,6 +118,8 @@ class ProductScreeningTest {
         String path = ADMIN + "/" + id;
         UUID image = photo(id);
         assertThat(company.post(path, APPROVE).status()).isEqualTo(403);
+        assertThat(admin.post(path, Map.of("decision", 0)).status()).isEqualTo(400);
+        assertThat(admin.post(path, Map.of("decision", "0")).status()).isEqualTo(400);
         assertThat(admin.post(path, Map.of("decision", "REJECT", "reason", " ")).status())
                 .isEqualTo(400);
         assertThat(admin.post(path, REJECT).status()).isEqualTo(200);

@@ -121,16 +121,17 @@ class ProductSubmissions {
                         """)
                 .query((row, n) -> {
                     var p = parse(row.getString("payload"));
+                    String kind = row.getString("kind");
                     return new Review(
                             row.getLong("id"),
                             p.name(),
                             row.getString("nickname"),
-                            row.getString("kind"),
+                            kind,
                             p.price(),
                             p.description(),
                             p.tags(),
                             p.options(),
-                            forms.read(p.kindId(), p.details().answers(), p.options()),
+                            forms.readWithKind(kind, p.details().answers(), p.options()),
                             row.getInt("photo_count"),
                             row.getString("verdict"),
                             row.getTimestamp("created_at").toInstant());
