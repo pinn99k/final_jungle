@@ -772,6 +772,60 @@ class FactCheckTest {
         assertThat(check(said, LAMP).reason() == null).as(said).isEqualTo(right);
     }
 
+    /** 모두 쓸 수 있거나 모두 쓸 수 없는 그릇 */
+    private static ProductEvidence bowl(boolean usable) {
+        String use = usable ? "쓸 수 있어요" : "쓸 수 없어요";
+        return new ProductEvidence(
+                16,
+                "들꽃 그릇",
+                "그릇",
+                12_000,
+                "가볍고 넉넉해요.",
+                List.of(new ProductOption(null, null, 9)),
+                List.of(
+                        choice("induction", "인덕션", use),
+                        choice("dishwasher", "식기세척기", use),
+                        choice("microwave", "전자레인지", use),
+                        text("care", "관리 방법", usable ? "세탁기에 돌려도 돼요." : "세탁기는 쓰지 마세요.")));
+    }
+
+    @ParameterizedTest(name = "T-365-11 써도 된다는 말로 읽는다: {0}")
+    @ValueSource(
+            strings = {
+                "인덕션에 걱정 없이 올리셔도 돼요.",
+                "인덕션에 부담 갖지 말고 올리세요.",
+                "인덕션에 걱정 같은 건 하지 마시고 올리세요.",
+                "식기세척기에 걱정하지 마시고 넣으세요.",
+                "식기세척기에 넣어도 벗겨지지 않아요.",
+                "식기세척기에 돌려도 안 망가져요.",
+                "식기세척기에 넣으셔도 망가질 걱정 없어요.",
+                "식기세척기에 넣어도 흠집이 안 나요.",
+                "전자레인지에 고민할 필요 없이 돌리셔도 돼요.",
+                "전자레인지에 고민 말고 돌리셔도 돼요.",
+                "전자레인지에 데워도 변형되지 않아요.",
+                "세탁기에 문제없이 돌리셔도 돼요.",
+                "세탁기에 걱정 말고 돌리세요.",
+                "세탁기에 넣어도 안 줄어들어요."
+            })
+    void usable(String said) {
+        assertNotBlocked(said, bowl(true));
+        assertThat(check(said, bowl(false)).reason()).as(said).isEqualTo(Reason.MISMATCH);
+    }
+
+    @ParameterizedTest(name = "T-365-11 쓰면 안 된다는 말로 읽는다: {0}")
+    @ValueSource(
+            strings = {
+                "인덕션에 올리셔도 되는 건 아니에요.",
+                "인덕션에 걱정 없이 쓰셔도 되는 건 아니에요.",
+                "식기세척기에 넣어도 안 돼요.",
+                "전자레인지에 돌려도 되지 않아요.",
+                "세탁기에 돌리시면 안 돼요."
+            })
+    void notUsable(String said) {
+        assertNotBlocked(said, bowl(false));
+        assertThat(check(said, bowl(true)).reason()).as(said).isEqualTo(Reason.MISMATCH);
+    }
+
     /** 틀린 수를 말하고 다른 것을 아니라고 하거나, 비기거나, 되묻는다. 그 수를 말한 것이다. */
     @ParameterizedTest(name = "T-365-11 뒷말이 붙어도 견준다: {0}")
     @ValueSource(
@@ -788,6 +842,9 @@ class FactCheckTest {
                 "%s에 문의가 많아요.",
                 "%s 어때요?",
                 "%s 실화예요?",
+                "%s 맞나 싶으시죠.",
+                "%s인가 싶을 만큼 좋아요.",
+                "다른 데서는 %s에 못 드려요.",
                 "%s인가요? 네, 맞아요.",
                 "%s이냐고 물어보셨는데 맞습니다.",
                 "%s 아니냐고요? 그럼요.",
@@ -813,7 +870,6 @@ class FactCheckTest {
                 "9천 원인지 궁금하시다고요.",
                 "9천 원인가요? 아니요, 만 2천 원이에요.",
                 "9천 원이요? 만 2천 원이에요.",
-                "9천 원에는 못 드려요.",
                 "9천 원은 절대 아니에요.",
                 "9천 원이냐고요? 당연히 아니죠.",
                 "혹시 9천 원 찾으셨어요?",

@@ -43,7 +43,15 @@ final class ValueCheck {
                             + ")");
 
     private static final Pattern CARE_END = Pattern.compile("[.!\\n]");
-    private static final Pattern ALLOWED = Pattern.compile("(?:셔도|해도|려도|써도|어도)\\s*(?!안)[가-힣]");
+    private static final Pattern ALLOWED =
+            Pattern.compile(
+                    "(?:셔도|해도|려도|써도|어도|워도)\\s*(?!안\\s*(?:돼|되|된|됩|좋)|(?:되|좋|괜찮)지[는도]?\\s*않|되는\\s*(?:건|게|것[은이])\\s*아니|못)[가-힣]");
+
+    /** "넣어도 벗겨지지 않아요", "망가질 걱정 없어요"처럼 나쁜 일이 없다는 말 */
+    private static final Pattern NO_HARM =
+            Pattern.compile("^[가-힣]{0,2}(?:지[는도]?\\s*않|질?\\s*(?:걱정|염려|일)[은이도]?\\s*없)");
+
+    private static final Pattern HARMED = Pattern.compile("안\\s*(?:상하|상해|망가|벗겨)$");
     private static final Pattern CARED = Pattern.compile("세탁|돌려|돌리세|가능|쓸\\s*수|써도|권장|추천|괜찮|돼요");
     private static final Pattern USED =
             Pattern.compile("돌리|돌려|돌릴|넣|써도|쓰셔|쓰시|쓸\\s*수|하셔도|해도|하시면|하세요|가능|돼요|됩니다|괜찮|맡기|맡겨");
@@ -270,24 +278,32 @@ final class ValueCheck {
         words.choices()
                 .forEach((key, choices) -> {
                     for (Choice choice : choices) {
-                        Matcher said = choice.say().matcher(clause);
+                        // "걱정 같은 건 하지 마시고"가 길게 끼면 그 말을 빼고 다시 찾는다.
+                        String told =
+                                choice.say().matcher(clause).find() ? clause : aboutIt(clause);
+                        Matcher said = choice.say().matcher(told);
                         if (!said.find()) {
                             continue;
                         }
                         stated = true;
-                        String after = aboutIt(clause.substring(said.end()));
+                        String rest = told.substring(said.end());
+                        String after = aboutIt(rest);
+                        String within = aboutIt(said.group());
                         // "방수 돼요"의 '돼'까지 찾는 말에 들어 있어, 아니라는 말은 찾은 말 속에서도 본다.
                         if (ASKING.matcher(clause).find()
                                 || WITH_OTHER.matcher(after).lookingAt()
                                 || NOT_SAID.matcher(near(after)).find()) {
                             return;
                         }
+                        // "넣어도 변형되지 않아요"는 넣어도 된다는 말이다.
                         boolean denied =
-                                choice.negative()
-                                        ? FAR_DENIED.matcher(upToLink(after)).find()
-                                        : NEGATED.matcher(near(after)).find()
-                                                || FAR_DENIED.matcher(upToLink(after)).find()
-                                                || NEGATED.matcher(said.group()).find();
+                                FAR_DENIED.matcher(upToLink(after)).find()
+                                        || (choice.negative()
+                                                ? NO_HARM.matcher(rest).find()
+                                                        || HARMED.matcher(within).find()
+                                                : !ALLOWED.matcher(within + after).find()
+                                                        && (NEGATED.matcher(near(after)).find()
+                                                                || NEGATED.matcher(within).find()));
                         blocked.add(choice(key, denied ? choice.denied() : choice.means()));
                         return;
                     }
@@ -307,7 +323,7 @@ final class ValueCheck {
                 continue;
             }
             stated = true;
-            String after = clause.substring(said.end());
+            String after = aboutIt(clause.substring(said.end()));
             // "돌리셔도 줄어들지 않아요"는 돌려도 된다는 말이다.
             boolean denied = NEGATED.matcher(after).find() && !ALLOWED.matcher(after).find();
             if (!denied && !USED.matcher(after).find() || NOT_SAID.matcher(near(after)).find()) {
