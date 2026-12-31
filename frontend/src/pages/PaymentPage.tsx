@@ -44,8 +44,6 @@ function Result() {
     (!isPaymentId(id) ||
       (paymentKey !== null && !(Number.isInteger(amount) && amount > 0)));
   const isAsking = !!id && !isForged;
-  /** 결제하지 않았는데 재고를 풀지 못했다. 새로 고치면 다시 푼다. */
-  const [held, setHeld] = useState(false);
 
   // 바꾸는 요청이지만 같은 것을 다시 보내도 한 번만 결제된다. 화면이 두 번 그려져도 한 번만 묻게 useQuery에 맡긴다.
   const { data, error, isFetching, refetch } = useQuery<Order, Error>({
@@ -53,7 +51,7 @@ function Result() {
     enabled: isAsking,
     queryFn: async () => {
       if (!paymentKey) {
-        setHeld(!(await release(buyerId, id!)));
+        await release(buyerId, id!);
         throw whyClosed({ code: params.get("code") });
       }
       return confirmUntilKnown(buyerId, id!, { paymentKey, amount });
@@ -68,7 +66,7 @@ function Result() {
   /** 다른 창에서 이미 결제해 그만둘 수 없었다. */
   const paidElsewhere = code === "INVALID_STATE";
   const isPaid = !!data || paidElsewhere;
-  const known = isPaid || (unpaid && !held);
+  const known = isPaid || unpaid;
   useEffect(() => {
     // 돌아왔으니 떠난 화면이 결제를 그만둔 것으로 보지 않게 한다.
     if (isAsking && opened) markReturned(opened);

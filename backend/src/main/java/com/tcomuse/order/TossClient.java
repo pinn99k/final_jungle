@@ -288,7 +288,7 @@ class TossClient {
                 return new Result(Outcome.UNKNOWN, status);
             }
         }
-        return new Result(Outcome.REJECTED, "카드 결제만 이용할 수 있습니다.");
+        return new Result(Outcome.REJECTED, "카드와 간편결제만 이용할 수 있습니다.");
     }
 
     /** 토스가 안 된다고 정해 준 답인가. 토스가 아니라 중간의 서버가 답했으면 토스의 오류 코드가 없다. */

@@ -602,7 +602,7 @@ class PaymentTest {
         Answer refused = buyer.pay(placed, key);
 
         assertThat(refused.errorCode()).isEqualTo("PAYMENT_FAILED");
-        assertThat(message(refused)).isEqualTo("카드 결제만 이용할 수 있습니다.");
+        assertThat(message(refused)).isEqualTo("카드와 간편결제만 이용할 수 있습니다.");
         assertThat(FakeToss.status(key)).isEqualTo("CANCELED");
         assertThat(fixtures.stock(product)).isEqualTo(5);
         assertThat(cart()).hasSize(1);
@@ -663,7 +663,7 @@ class PaymentTest {
         Answer refused = buyer.pay(placed, key);
 
         assertThat(refused.errorCode()).isEqualTo("PAYMENT_FAILED");
-        assertThat(message(refused)).isEqualTo("카드 결제만 이용할 수 있습니다.");
+        assertThat(message(refused)).isEqualTo("카드와 간편결제만 이용할 수 있습니다.");
         assertThat(FakeToss.refunds(key)).containsExactly(90_000);
         assertThat(fixtures.stock(product)).isEqualTo(5);
 

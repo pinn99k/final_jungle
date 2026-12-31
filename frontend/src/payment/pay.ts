@@ -7,6 +7,9 @@ import { leavesForToss } from "./payGuide";
 /** 결제하지 않은 것을 아는 답. 이 주문은 끝났으니 다시 사려면 새 번호로 주문한다. */
 export const UNPAID = ["PAYMENT_CANCELED", "PAYMENT_FAILED"];
 
+/** 주문을 보낸 뒤에 들어도, 산 것이 없는 줄 확실히 아는 답. 뒤의 둘은 토스의 키가 없어 승인을 부탁하지 않은 것과, 결제한 뒤에 취소한 것이다. */
+const KNOWN = [...UNPAID, "PAYMENT_UNAVAILABLE", "ORDER_CANCELED"];
+
 /** 토스 창이 닫힌 까닭 가운데 손님이 스스로 그만둔 것. 앞은 창, 뒤는 돌아온 주소에 온다. */
 const CANCELED = ["USER_CANCEL", "PAY_PROCESS_CANCELED"];
 
@@ -35,11 +38,18 @@ export async function orderAndPay(paying: Paying): Promise<Order> {
   const order = await place();
   if (!order.payment) return order;
   try {
-    return await pay(order.payment, order.totalAmount, paying);
+    return await pay(order.payment, order.totalAmount, paying).catch(
+      (error) => {
+        // 같은 주문을 다른 창에서 이미 결제했다. 같은 번호로 물으면 그 주문이 온다.
+        if (codeOf(error) === "INVALID_STATE") return place();
+        throw error;
+      },
+    );
   } catch (error) {
-    // 같은 주문을 다른 창에서 이미 결제했다. 같은 번호로 물으면 그 주문이 온다.
-    if (codeOf(error) === "INVALID_STATE") return place();
-    throw error;
+    if (KNOWN.includes(codeOf(error))) throw error;
+    // 주문은 이미 보냈다. 로그인이 풀렸다는 답이라도 보내지 않은 것이 아니라, 결제됐는지 모르는 것이다.
+    console.warn("결제됐는지 확인하지 못했어요.", error);
+    throw new ApiError("PAYMENT_CONFIRMING", "결제됐는지 확인하지 못했어요.");
   }
 }
 
@@ -60,7 +70,6 @@ async function pay(
   } catch (error) {
     // 창은 이미 닫혔다. 그만둔 답을 기다리는 동안 구매 창을 다시 보인다.
     onWindow(null);
-    // 풀지 못했어도 손님에게는 결제하지 않은 것이 먼저다.
     await release(buyerId, id);
     throw whyClosed(error);
   } finally {
@@ -84,20 +93,11 @@ async function giveUp(buyerId: number) {
 }
 
 /**
- * 잡아 둔 재고를 푼다. 풀지 못했으면 거짓이고, 그래도 10분 뒤에는 서버가 푼다. 그만둘 수 없는 주문이면 던진다. 결제하지 않은 것이
- * 아니니, 이미 결제했으면 INVALID_STATE이고 끝내 모르면 PAYMENT_CONFIRMING이다.
+ * 결제를 그만두고 잡아 둔 재고를 푼다. 그만둔 것이 확인돼야 끝나고, 그때만 결제하지 않았다고 말할 수 있다. 이미 결제했으면
+ * INVALID_STATE를, 끝내 답을 못 들었으면 마지막 까닭을 던진다. 답을 못 들었어도 10분 뒤에는 서버가 재고를 푼다.
  */
 export const release = (buyerId: number, id: string) =>
-  untilKnown(async () => {
-    try {
-      await abandonPayment(buyerId, id);
-      return true;
-    } catch (failure) {
-      if (GOING_ON.includes(codeOf(failure))) throw failure;
-      console.warn("잡아 둔 재고를 바로 풀지 못했어요.", failure);
-      return false;
-    }
-  });
+  untilKnown(() => abandonPayment(buyerId, id));
 
 /** 결제하지 않고 창이 닫힌 까닭. */
 export function whyClosed(error: unknown) {
@@ -131,10 +131,9 @@ export async function confirmUntilKnown(
     return await untilKnown(() => confirmPayment(buyerId, id, approved));
   } catch (error) {
     // 보낸 값이 잘못돼 토스에 부탁하지 않은 것이다. 재고를 풀어야 이 주문이 끝난다.
-    if (codeOf(error) === "VALIDATION_ERROR" && (await release(buyerId, id))) {
-      throw new ApiError("PAYMENT_FAILED", (error as ApiError).message);
-    }
-    throw error;
+    if (codeOf(error) !== "VALIDATION_ERROR") throw error;
+    await release(buyerId, id);
+    throw new ApiError("PAYMENT_FAILED", (error as ApiError).message);
   }
 }
 
