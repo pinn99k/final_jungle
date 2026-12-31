@@ -1132,7 +1132,9 @@ class FactCheckTest {
                 "네이비 있을까요? L 있을까요? 네, 맞아요. | false",
                 "베이지 있나요? L 있나요? 아니요, 품절이에요. | false",
                 "네이비 있나요? L 있나요? 네이비 L은 없고 베이지 L은 있어요. | true",
-                "네이비 있나요? L 있나요? 그 조합은 없고 다른 색은 있어요. | true"
+                "네이비 있나요? L 있나요? 그 조합은 없고 다른 색은 있어요. | true",
+                "네이비 있나요? L 있나요? 네, 베이지는 있어요. | true",
+                "네이비 있나요? L 있나요? 네, M은 있어요. | true"
             })
     void askedApart(String said, boolean right) {
         assertThat(check(said, VEST).reason() == null).as(said).isEqualTo(right);
