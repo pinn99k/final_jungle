@@ -2,7 +2,14 @@ package com.tcomuse.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.tcomuse.global.error.BusinessException;
@@ -18,10 +25,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntFunction;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
@@ -31,9 +40,12 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @IntegrationTest
 class AccountTest {
@@ -46,6 +58,10 @@ class AccountTest {
     @LocalServerPort private int port;
     @Autowired private JdbcClient jdbc;
     @Autowired private Fixtures fixtures;
+    @Autowired private MemberRepository members;
+    @Autowired private PasswordEncoder encoder;
+    @Autowired private FindByIndexNameSessionRepository<?> sessions;
+    @Autowired private TransactionTemplate transaction;
 
     private final String email = "new-" + UUID.randomUUID() + "@example.com";
     private final String nickname = newNickname();
@@ -161,6 +177,93 @@ class AccountTest {
         assertThat(Browser.visit(port).tryLogin(email, OLD).status()).isEqualTo(401);
         assertThat(Browser.visit(port).tryLogin(email, NEW).status()).isEqualTo(200);
         assertThat(passwordHash()).startsWith("$2").doesNotContain(NEW);
+    }
+
+    /** 다른 로그인을 몇 개 지운 뒤에 실패하는지. 음수면 찾는 것부터 실패한다. */
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 0, 1})
+    @DisplayName("T-369-9 다른 기기의 로그인을 찾거나 지우다 실패하면 비밀번호도 바뀌지 않고, 같은 비밀번호로 다시 바꿀 수 있다")
+    void keepsPasswordWhenSessionsRemain(int deletedBeforeFailure) {
+        Browser phone = joined();
+        String who = String.valueOf(memberId());
+        String phoneSession = sessions.findByPrincipalName(who).keySet().iterator().next();
+        List<Browser> others =
+                List.of(Browser.login(port, email, OLD), Browser.login(port, email, OLD));
+        FindByIndexNameSessionRepository<?> broken =
+                mock(FindByIndexNameSessionRepository.class, delegatesTo(sessions));
+        var stopped = new RedisConnectionFailureException("멈춤");
+        AtomicInteger deleted = new AtomicInteger();
+        if (deletedBeforeFailure < 0) {
+            doThrow(stopped).when(broken).findByPrincipalName(who);
+        }
+        doAnswer(
+                        call -> {
+                            if (deleted.getAndIncrement() >= deletedBeforeFailure) {
+                                throw stopped;
+                            }
+                            sessions.deleteById(call.getArgument(0));
+                            return null;
+                        })
+                .when(broken)
+                .deleteById(anyString());
+        AttemptLimiter limiter = mock(AttemptLimiter.class);
+        var service =
+                new AccountService(
+                        members,
+                        encoder,
+                        new TestAccountProperties(List.of()),
+                        limiter,
+                        broken,
+                        transaction);
+        var me = new CurrentMember(memberId(), email, Role.BUYER);
+
+        assertThatThrownBy(() -> service.changePassword(me, OLD, NEW, phoneSession))
+                .isSameAs(stopped);
+
+        // 틀린 것으로 세면 되풀이하다가 맞는 비밀번호까지 막힌다.
+        verify(limiter).giveBack(eq(AccountService.RULE), eq(who), any());
+        assertThat(Browser.visit(port).tryLogin(email, NEW).status()).isEqualTo(401);
+        assertThat(Browser.visit(port).tryLogin(email, OLD).status()).isEqualTo(200);
+        assertThat(changePassword(phone, OLD, NEW).status()).isEqualTo(200);
+        assertThat(others).allMatch(browser -> browser.get("/api/auth/me").status() == 401);
+        assertThat(phone.get("/api/auth/me").status()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("T-369-9 다른 로그인을 푸는 사이에 전의 비밀번호로 들어온 로그인도 남지 않는다")
+    void removesLoginMadeWhileChanging() {
+        Browser phone = joined();
+        String who = String.valueOf(memberId());
+        String phoneSession = sessions.findByPrincipalName(who).keySet().iterator().next();
+        Browser.login(port, email, OLD);
+        FindByIndexNameSessionRepository<?> slow =
+                mock(FindByIndexNameSessionRepository.class, delegatesTo(sessions));
+        List<Browser> late = new CopyOnWriteArrayList<>();
+        doAnswer(
+                        call -> {
+                            if (late.isEmpty()) {
+                                late.add(Browser.login(port, email, OLD));
+                            }
+                            sessions.deleteById(call.getArgument(0));
+                            return null;
+                        })
+                .when(slow)
+                .deleteById(anyString());
+        var service =
+                new AccountService(
+                        members,
+                        encoder,
+                        new TestAccountProperties(List.of()),
+                        mock(AttemptLimiter.class),
+                        slow,
+                        transaction);
+
+        service.changePassword(
+                new CurrentMember(memberId(), email, Role.BUYER), OLD, NEW, phoneSession);
+
+        assertThat(late).hasSize(1);
+        assertThat(late.getFirst().get("/api/auth/me").status()).isEqualTo(401);
+        assertThat(phone.get("/api/auth/me").status()).isEqualTo(200);
     }
 
     @Test
@@ -345,7 +448,8 @@ class AccountTest {
                 new BCryptPasswordEncoder(4),
                 new TestAccountProperties(List.of(premade)),
                 mock(AttemptLimiter.class),
-                sessions);
+                sessions,
+                mock(TransactionTemplate.class));
     }
 
     /** 가입하고 로그인한 사람. */
