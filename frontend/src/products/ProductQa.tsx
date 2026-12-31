@@ -38,7 +38,7 @@ export function AskButton({
     <button
       type="button"
       aria-haspopup="dialog"
-      aria-label={`${product.name} AI 질문`}
+      aria-label={`${product.name} ${compact ? "AI 질문" : "AI에게 상품 질문하기"}`}
       className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl text-body-14 font-bold text-brand-600 hover:underline underline-offset-4 ${FOCUS} ${compact ? "min-w-11" : "mt-4 w-full bg-brand-50 px-4 py-3"}`}
       onClick={() => onAsk(product)}
     >
@@ -145,7 +145,11 @@ function QuestionForm({ id }: { id: number }) {
   const { data } = useQuery({ ...productQuery(id), staleTime: 30_000 });
   const topics = suggestions(data);
   useLayoutEffect(() => {
-    if (answer) result.current?.focus({ preventScroll: true });
+    if (answer) {
+      result.current?.focus({ preventScroll: true });
+      // 가로로 든 휴대폰에서도 질문과 답의 시작을 바로 읽을 수 있게 한다.
+      result.current?.scrollIntoView({ block: "start" });
+    }
     if (error) result.current?.scrollIntoView({ block: "nearest" });
   }, [answer, error]);
 

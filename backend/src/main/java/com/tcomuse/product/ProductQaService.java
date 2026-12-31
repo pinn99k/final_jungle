@@ -61,7 +61,8 @@ class ProductQaService {
     }
 
     private static boolean sensitive(String value) {
-        return EMAIL.matcher(value).find() || !PersonalInfo.mask(value).equals(value);
+        return (value.contains("@") && EMAIL.matcher(value).find())
+                || !PersonalInfo.mask(value).equals(value);
     }
 
     /** 공개 상세 중 등록된 항목만 고른다. 회원, 방송, 재고, 사진 주소는 보내지 않는다. */

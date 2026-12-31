@@ -92,7 +92,9 @@ test("T-374-5 상품 상세와 라이브에서 질문은 선택한 상품과 본
   const field = dialog.getByLabel("궁금한 점");
   const send = dialog.getByRole("button", { name: "질문하기", exact: true });
   const current = page.locator(".now-selling");
-  const first = page.getByRole("button", { name: "무선 키보드 AI 질문" });
+  const first = page.getByRole("button", {
+    name: "무선 키보드 AI에게 상품 질문하기",
+  });
   await page.goto(url + "products/1");
   await first.click();
   assert.equal(await send.isDisabled(), true);
@@ -115,8 +117,17 @@ test("T-374-5 상품 상세와 라이브에서 질문은 선택한 상품과 본
     (window as Window & { changeProduct?: () => void }).changeProduct!(),
   );
   await current.getByText("무선 마우스", { exact: true }).waitFor();
+  await page.setViewportSize({ width: 844, height: 390 });
   await send.click();
-  await dialog.getByText("알루미늄", { exact: true }).waitFor();
+  const result = dialog.getByText("알루미늄", { exact: true });
+  await result.waitFor();
+  assert.ok(
+    await result.evaluate((el) => {
+      const area = el.closest("section")!.getBoundingClientRect();
+      const answer = el.getBoundingClientRect();
+      return area.top <= answer.top && answer.bottom <= area.bottom;
+    }),
+  );
   assert.deepEqual(sent, [
     ["/api/products/1/questions", "POST", { question: "소재 알려주세요" }],
     ["/api/products/1/questions", "POST", { question: "어떤 소재인가요?" }],
@@ -153,6 +164,11 @@ test("T-374-5 상품 상세와 라이브에서 질문은 선택한 상품과 본
   await first.click();
   await dialog.getByRole("link", { name: "로그인" }).waitFor();
   assert.equal(await field.count(), 0);
+  assert.equal(sent.length, 5);
+  data["/api/auth/me"] = { id: 2, role: "BUYER", nickname: "시청자" };
+  await page.reload();
+  await first.click();
+  assert.equal(await field.inputValue(), "");
   assert.equal(sent.length, 5);
   data["/api/product-qa"] = false;
   await page.reload();

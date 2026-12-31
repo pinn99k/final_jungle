@@ -131,6 +131,9 @@ class ProductQaTest {
         var visitor = Browser.visit(port);
         assertThat(visitor.get("/api/product-qa").data().asBoolean()).isTrue();
         assertThat(visitor.post(path, Map.of("question", "소재는?")).status()).isEqualTo(401);
+        var malformed = member.post(path, Map.of("question", Map.of("private", "비공개 질문")));
+        assertThat(malformed.status()).isEqualTo(400);
+        assertThat(malformed.body().at("/error/message").asText()).isEqualTo("질문을 글로 적어 주세요.");
         for (String invalid :
                 new String[] {
                     " ", "?", "글".repeat(201), "이메일 test@example.com", "연락처 010-0000-0000"
