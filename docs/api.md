@@ -499,6 +499,7 @@
 ### GET /api/broadcasts/{id}/report : 리포트 숫자와 시간순 기록 보기 (R-601, R-602, R-603, R-606, R-610) · 됨
 - 누가: 끝난 방송의 기업과 담당 쇼호스트, 운영자. 운영자는 모든 방송의 리포트를 읽는다
 - 성공: 200 `{"visitorCount": 3, "peak": {"count": 2, "offsetMs": 45000}, "durationMs": 1200000, "trend": [...], "averageWatchMs": 320000, "chatCount": 24, "productClicks": {"visitorCount": 2, "totalCount": 4}, "sceneViews": {"visitorCount": 1, "totalCount": 2}, "products": [...], "orderCount": 1, "salesAmount": 90000, "endReason": "HOST", "timeline": [...]}`
+- 전송: 요청의 `Accept-Encoding`이 gzip을 허용하면 성공 본문을 gzip으로 압축하고 `Content-Encoding: gzip`을 보낸다. 헤더가 없거나 gzip을 거절하면 원본 JSON을 보낸다. 두 응답 모두 `Vary: Accept-Encoding`을 보낸다. 추이와 시간순 기록을 생략하지 않는다
 - 추이: `durationMs`는 전체 방송 길이, `trend`는 인원이 바뀐 시점의 `{count, offsetMs}` 배열이다. 그 시점부터 다음 변경 전까지 같은 인원이다. `averageWatchMs`는 겹치는 탭을 합친 총 시청 시간(밀리초)을 누적 방문자 수로 나눈 몫이다. 최고점이 없으면 추이는 빈 배열, 평균은 null이다
 - 시청자 반응: `productClicks`는 상품 누름, `sceneViews`는 지난 설명 장면 재생이다. 각각 `visitorCount`는 방송 전체에서 중복을 뺀 브라우저 수, `totalCount`는 저장된 횟수다. 같은 브라우저가 여러 상품에 반응해도 종류별로 한 명이다. 소개 시간 밖과 종료 후 5분까지 받은 기록도 저장된 뒤 다시 열면 반영된다
 - 상품: `products`는 방송 상품 순서의 `{name, introducedMs, newVisitorCount, clickerCount, sceneViewerCount, buyerCount, orderCount, salesAmount}` 배열이다. `introducedMs`는 소개부터 다음 변경·설명 종료·방송 종료까지 합친 시간이며 소개 기록이 없으면 null이다

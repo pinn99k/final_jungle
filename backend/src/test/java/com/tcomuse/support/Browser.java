@@ -101,6 +101,13 @@ public final class Browser {
         return send(request(path).GET());
     }
 
+    public HttpResponse<byte[]> getEncoded(String path, String acceptEncoding)
+            throws IOException, InterruptedException {
+        return HTTP.send(
+                request(path).header("Accept-Encoding", acceptEncoding).GET().build(),
+                BodyHandlers.ofByteArray());
+    }
+
     public Answer post(String path) {
         return send(request(path).POST(HttpRequest.BodyPublishers.noBody()));
     }
