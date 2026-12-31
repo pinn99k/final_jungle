@@ -16,6 +16,7 @@ type Props = {
   /** 목록에 없는 종류면 비어 있다. */
   kindName: string | undefined;
   questions: ProductForm;
+  demoProof?: Fact;
   uploading: boolean;
   failure: string | null | undefined;
   onUpload: () => void;
@@ -30,6 +31,7 @@ export function UploadCheck({
   photos,
   kindName,
   questions,
+  demoProof,
   uploading,
   failure,
   onUpload,
@@ -114,6 +116,9 @@ export function UploadCheck({
               value: option.stock ? `${comma(option.stock)}개` : "품절",
             }))}
           />
+          {import.meta.env.DEV && demoProof && (
+            <Facts title="판매 자격 · 모의 확인 완료" facts={[demoProof]} />
+          )}
           <Facts
             title={`${questions.name} 정보`}
             facts={factsOf(questions, product.details)}
