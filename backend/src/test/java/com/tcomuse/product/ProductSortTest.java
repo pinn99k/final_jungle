@@ -196,10 +196,10 @@ class ProductSortTest {
     @Test
     @DisplayName("T-353-3 결제하지 않은 주문은 인기순에서 세지 않는다")
     void skipsUnpaidOrders() {
-        Product pending = fixtures.product(9_700_001, 1);
-        Product unpaid = fixtures.product(9_700_002, 1);
-        Product paid = fixtures.product(9_700_003, 1);
-        long newestUnsold = fixtures.product(9_700_004, 1).id();
+        Product pending = fixtures.product(9_800_001, 1);
+        Product unpaid = fixtures.product(9_800_002, 1);
+        Product paid = fixtures.product(9_800_003, 1);
+        long newestUnsold = fixtures.product(9_800_004, 1).id();
         buyWithStatus(member(), pending, "PENDING");
         buyWithStatus(member(), pending, "PENDING");
         buyWithStatus(member(), unpaid, "UNPAID");
@@ -207,7 +207,7 @@ class ProductSortTest {
         buyWithStatus(member(), paid, "PAID");
 
         for (String sort : List.of("TRENDING", "POPULAR")) {
-            assertThat(ids(get("sort=" + sort + "&minPrice=9700000&maxPrice=9700009")))
+            assertThat(ids(get("sort=" + sort + "&minPrice=9800000&maxPrice=9800009")))
                     .as(sort)
                     .containsExactly(paid.id(), newestUnsold, unpaid.id(), pending.id());
         }
