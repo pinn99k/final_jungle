@@ -112,7 +112,8 @@ test("T-401-18 진행자가 상품·목차를 교정하고 AI 타임라인을 �
       if (endpoint === "/current-product") {
         assert.equal(req.postDataJSON().eventId, current.eventId);
         Object.assign(current, {
-          eventId: 10,
+          eventId: current.eventId + 1,
+          endedMs: null,
           productId: req.postDataJSON().productId,
           offsetMs: 98000,
         });
@@ -123,7 +124,10 @@ test("T-401-18 진행자가 상품·목차를 교정하고 AI 타임라인을 �
       }
       if (endpoint === "/current-product/end") {
         assert.equal(req.postDataJSON().eventId, current.eventId);
-        Object.assign(current, { eventId: 11, endedMs: 107000 });
+        Object.assign(current, {
+          eventId: current.eventId + 1,
+          endedMs: 107000,
+        });
         return ok(current);
       }
       if (endpoint === "/timeline/marks") {
@@ -541,6 +545,25 @@ test("T-401-18 진행자가 상품·목차를 교정하고 AI 타임라인을 �
       await open();
       await button("첫 상품 다시 소개").waitFor();
       assert.ok(await button("피치 소프트 니트 다시 소개").isEnabled());
+    },
+  );
+  await t.test(
+    "T-401-86 설명 끝내기를 연달아 눌러도 첫 상품으로 넘어가지 않는다",
+    async () => {
+      current.endedMs = null;
+      await open();
+      await button("설명 끝내기").click();
+      const restart = button("첫 상품 다시 소개");
+      await restart.click();
+      await page.getByText("소개 중인 상품이 없어요").waitFor();
+      await page.waitForTimeout(550);
+      assert.equal(current.productId, 3);
+      await restart.click();
+      await page
+        .locator(".stage-current")
+        .getByText("피치 소프트 니트")
+        .waitFor();
+      assert.equal(current.productId, 1);
     },
   );
   assert.deepEqual(errors, []);

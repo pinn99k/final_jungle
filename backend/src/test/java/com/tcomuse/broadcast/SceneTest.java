@@ -17,6 +17,7 @@ import java.net.http.HttpResponse.BodyHandlers;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
@@ -47,12 +48,10 @@ class SceneTest {
 
         @Override
         public List<Recording> findAll(String channelArn) {
+            if (duringRead != null) duringRead.run();
             if (broken) {
                 throw new IllegalStateException("S3가 답하지 않음");
             }
-            Runnable change = duringRead;
-            duringRead = null;
-            if (change != null) change.run();
             StringBuilder text = new StringBuilder("#EXTM3U\n");
             IntStream.range(0, seconds / PIECE_SECONDS)
                     .forEach(i -> text.append("#EXTINF:2.0,\n").append(i).append(".ts\n"));
@@ -441,6 +440,173 @@ class SceneTest {
         assertThat(host.get(path + "/scenes/" + knit.id() + "?atMs=10000").status()).isEqualTo(409);
     }
 
+    private static String visibility(long id) {
+        return "/api/admin/broadcasts/" + id + "/replay-visibility";
+    }
+
+    private static final Map<String, String> HIDE = Map.of("visibility", "PRIVATE");
+    private static final Map<String, String> PUBLISH = Map.of("visibility", "PUBLIC");
+
+    @Test
+    @DisplayName("T-420-1 운영자만 비공개로 바꾸고 기존 주소로 전체 영상과 상품 장면을 검토하거나 재공개한다")
+    void privateReplay() {
+        long id = broadcast.getId();
+        broadcast.end(EndReason.TIME_LIMIT, Instant.now());
+        broadcasts.save(broadcast);
+        videos.markClosed(id);
+        Browser admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        Browser guest = Browser.visit(port);
+        Browser host = Browser.as(port, broadcast.getHostId());
+        Browser company = Browser.as(port, knit.companyId());
+        Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
+        String path = "/api/broadcasts/" + id;
+        String timeline = path + "/timeline";
+        String item = path + "/scenes/" + knit.id() + "?atMs=10000";
+        String full = guest.get(timeline).data().at("/replay/url").asText();
+        String clip = guest.get(item).data().path("url").asText();
+        assertThat(guest.get(full).status()).isEqualTo(200);
+        assertThat(guest.get(clip).status()).isEqualTo(200);
+        String change = visibility(id);
+        assertThat(guest.put(change, HIDE).status()).isEqualTo(401);
+        for (Browser member : List.of(host, company, buyer))
+            assertThat(member.put(change, HIDE).status()).isEqualTo(403);
+        assertThat(admin.put(change, HIDE).status()).isEqualTo(200);
+        assertThat(admin.put(change, HIDE).status()).isEqualTo(200);
+        assertThat(admin.put(change, Map.of()).status()).isEqualTo(400);
+        assertThat(admin.put(change, Map.of("visibility", 0)).status()).isEqualTo(400);
+        assertThat(admin.put(change, Map.of("visibility", "PUBLISH")).status()).isEqualTo(400);
+        for (Browser member : List.of(guest, buyer, company, host)) {
+            var result = member.get(timeline).data();
+            assertThat(result.path("availability").asText()).isEqualTo("NONE");
+            assertThat(result.path("marks")).isEmpty();
+            assertThat(result.path("replay").isNull()).isTrue();
+            assertThat(member.get(full).status()).isEqualTo(409);
+            assertThat(member.get(item).status()).isEqualTo(409);
+            assertThat(member.get(clip).status()).isEqualTo(409);
+        }
+        assertThat(host.put(change, PUBLISH).status()).isEqualTo(403);
+        assertThat(admin.get(timeline).data().at("/replay/url").asText()).isEqualTo(full);
+        assertThat(admin.get(item).data().path("url").asText()).isEqualTo(clip);
+        assertThat(admin.get(full).status()).isEqualTo(200);
+        assertThat(admin.get(clip).status()).isEqualTo(200);
+        assertThat(admin.put(change, PUBLISH).status()).isEqualTo(200);
+        assertThat(guest.get(full).status()).isEqualTo(200);
+        assertThat(guest.get(clip).status()).isEqualTo(200);
+        assertThat(admin.put(change, HIDE).status()).isEqualTo(200);
+        assertThat(host.delete(path + "/replay").status()).isEqualTo(200);
+        assertThat(admin.put(change, PUBLISH).status()).isEqualTo(409);
+        assertThat(admin.get(full).status()).isEqualTo(409);
+        assertThat(admin.get(clip).status()).isEqualTo(409);
+        assertThat(admin.get(timeline).data().path("availability").asText()).isEqualTo("NONE");
+    }
+
+    @Test
+    @DisplayName("T-420-2 녹화 목록을 읽던 중 비공개로 전환하면 목차와 재생 주소를 반환하지 않는다")
+    void hiddenDuringRead() {
+        long id = broadcast.getId();
+        broadcast.end(EndReason.HOST, Instant.now());
+        broadcasts.save(broadcast);
+        Browser guest = Browser.visit(port);
+        Browser admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        String path = "/api/broadcasts/" + id;
+        recordings.duringRead =
+                () -> assertThat(admin.put(visibility(id), HIDE).status()).isEqualTo(200);
+        try {
+            assertThat(guest.get(path + "/timeline").data().path("availability").asText())
+                    .isEqualTo("NONE");
+            for (String endpoint :
+                    List.of(
+                            "/scenes/full/playlist.m3u8",
+                            "/scenes/" + knit.id() + "/playlist.m3u8?atMs=10000")) {
+                assertThat(admin.put(visibility(id), PUBLISH).status()).isEqualTo(200);
+                assertThat(guest.get(path + endpoint).status()).isEqualTo(409);
+            }
+        } finally {
+            recordings.duringRead = null;
+        }
+    }
+
+    @Test
+    @DisplayName("T-420-2 준비 중에 숨긴 뒤 녹화가 도착해도 운영자만 보고 재공개와 삭제가 겹치면 삭제가 남는다")
+    void deleteDuringPublish() throws Exception {
+        long id = broadcast.getId();
+        broadcast.end(EndReason.HOST, Instant.now());
+        broadcasts.save(broadcast);
+        Browser admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        Browser host = Browser.as(port, broadcast.getHostId());
+        String path = "/api/broadcasts/" + id;
+        recordings.seconds = 0;
+        assertThat(admin.put(visibility(id), HIDE).status()).isEqualTo(200);
+        assertThat(admin.get(path + "/timeline").data().path("availability").asText())
+                .isEqualTo("PREPARING");
+        recordings.seconds = 1190;
+        String playlist = path + "/scenes/full/playlist.m3u8";
+        assertThat(host.get(playlist).status()).isEqualTo(409);
+        assertThat(admin.get(playlist).status()).isEqualTo(200);
+        var publish = CompletableFuture.supplyAsync(() -> admin.put(visibility(id), PUBLISH));
+        var delete = CompletableFuture.supplyAsync(() -> host.delete(path + "/replay"));
+        assertThat(publish.get(10, TimeUnit.SECONDS).status()).isIn(200, 409);
+        assertThat(delete.get(10, TimeUnit.SECONDS).status()).isEqualTo(200);
+        assertThat(admin.get(playlist).status()).isEqualTo(409);
+        assertThat(admin.put(visibility(id), PUBLISH).status()).isEqualTo(409);
+        assertThat(deletedAt(id)).isNotNull();
+    }
+
+    @Test
+    @DisplayName("T-420-2 비공개 기간에도 종료 시각에서 7일이 지나면 운영자의 조회와 재공개도 막는다")
+    void hiddenReplayExpires() {
+        long id = broadcast.getId();
+        broadcast.end(EndReason.TIME_LIMIT, Instant.now());
+        broadcasts.save(broadcast);
+        Browser admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        assertThat(admin.put(visibility(id), HIDE).status()).isEqualTo(200);
+        jdbc.sql(
+                        """
+                        UPDATE broadcasts SET started_at = started_at - interval '7 days',
+                            ended_at = ended_at - interval '7 days' WHERE id=:id
+                        """)
+                .param("id", id)
+                .update();
+        assertThat(admin.put(visibility(id), PUBLISH).status()).isEqualTo(409);
+        assertThat(
+                        admin.get("/api/broadcasts/" + id + "/timeline")
+                                .data()
+                                .path("availability")
+                                .asText())
+                .isEqualTo("NONE");
+        assertThat(admin.get("/api/broadcasts/" + id + "/scenes/full/playlist.m3u8").status())
+                .isEqualTo(409);
+        assertThat(
+                        admin.get(
+                                        "/api/admin/broadcasts/ended?paged=true&visibility=PRIVATE&q=%23"
+                                                + id)
+                                .data()
+                                .path("broadcasts"))
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-420-2 방송 중 장면의 녹화 조회가 끝나기 전에 운영자가 강제 종료하면 영상 주소를 차단한다")
+    void operatorEndedDuringRead() {
+        long id = broadcast.getId();
+        Browser admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        String path = "/api/broadcasts/" + id + "/scenes/" + knit.id() + "/playlist.m3u8";
+        recordings.duringRead =
+                () ->
+                        assertThat(
+                                        admin.post(
+                                                        "/api/admin/broadcasts/" + id + "/end",
+                                                        Map.of("note", "영상 확인 중 종료"))
+                                                .status())
+                                .isEqualTo(200);
+        try {
+            assertThat(Browser.visit(port).get(path).status()).isEqualTo(409);
+        } finally {
+            recordings.duringRead = null;
+        }
+        assertThat(admin.get(path + "?atMs=10000").status()).isEqualTo(409);
+    }
+
     private java.sql.Timestamp deletedAt(long id) {
         return jdbc.sql("SELECT replay_deleted_at FROM broadcasts WHERE id=:id")
                 .param("id", id)
@@ -453,6 +619,7 @@ class SceneTest {
     void unavailable() {
         Browser admin = Browser.as(port, fixtures.member(Role.ADMIN));
         String path = "/api/broadcasts/" + broadcast.getId() + "/replay";
+        assertThat(admin.put(visibility(broadcast.getId()), HIDE).status()).isEqualTo(409);
         assertThat(admin.delete(path).status()).isEqualTo(409);
         broadcast.end(EndReason.OPERATOR, Instant.now());
         broadcasts.save(broadcast);
@@ -491,6 +658,15 @@ class SceneTest {
                                                 + "/scenes/full/playlist.m3u8")
                                 .errorCode())
                 .isEqualTo("INVALID_STATE");
+        for (long invalidId : List.of(broadcast.getId(), scheduled.getId(), expired.getId())) {
+            assertThat(admin.put(visibility(invalidId), HIDE).status()).isEqualTo(409);
+            assertThat(admin.put(visibility(invalidId), PUBLISH).status()).isEqualTo(409);
+            assertThat(
+                            admin.get("/api/broadcasts/" + invalidId + "/scenes/full/playlist.m3u8")
+                                    .status())
+                    .isEqualTo(409);
+        }
+        assertThat(admin.put(visibility(0), HIDE).status()).isEqualTo(404);
         assertThat(admin.delete("/api/broadcasts/" + expired.getId() + "/replay").status())
                 .isEqualTo(409);
     }

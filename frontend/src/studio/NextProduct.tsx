@@ -2,6 +2,7 @@ import type { BroadcastProduct } from "../api/broadcasts";
 import { elapsed, won } from "../ui/format";
 import { NextIcon } from "../ui/icons";
 import { Button } from "../ui/parts";
+import { useDoublePress } from "../ui/useDoublePress";
 import type { Introduce } from "./useIntroduce";
 
 /** 상품 이름은 화면에서 떨어져 있어도 읽히게, 긴 이름은 목록에서 다시 볼 수 있게 한다. */
@@ -66,6 +67,7 @@ export function NextProduct({ products }: { products: Introduce }) {
   else if (products.unread) empty = "상품을 불러오지 못했어요";
   else if (!products.products.length) empty = "담은 상품이 없어요";
 
+  const { changed, tooSoon } = useDoublePress();
   const last = !next && introducing;
   const first = products.products[0];
   let action = "다음 상품";
@@ -84,9 +86,16 @@ export function NextProduct({ products }: { products: Introduce }) {
         title={next?.name}
         disabled={busy || !first}
         tone={last ? "plain" : "primary"}
-        onClick={() =>
-          last ? products.finish() : introduce((next ?? first).id)
-        }
+        onClick={() => {
+          // 설명을 끝내면 같은 자리에 첫 상품 소개가 나타난다.
+          if (tooSoon()) return;
+          if (last) {
+            changed();
+            products.finish();
+          } else {
+            introduce((next ?? first).id);
+          }
+        }}
       >
         <span className="min-w-0 truncate">
           {action}

@@ -174,6 +174,63 @@ class TimelineTest {
     }
 
     @Test
+    @DisplayName("T-420-2 분석 도중 비공개로 바꿔도 운영자는 완성된 목차를 보고 재공개하면 시청자도 본다")
+    void hiddenDuringAnalysis() {
+        long id = enable();
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(12), "소재는 면이에요");
+        broadcast.end(EndReason.HOST, Instant.now());
+        broadcasts.save(broadcast);
+        when(recordings.findAll("channel-" + id))
+                .thenReturn(
+                        List.of(
+                                new Recordings.Recording(
+                                        startedAt,
+                                        URI.create("https://cdn.test/entry.m3u8"),
+                                        "#EXTM3U\n" + "#EXTINF:2.0,\nchunk.ts\n".repeat(10))));
+        var admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        var guest = Browser.visit(port);
+        String change = "/api/admin/broadcasts/" + id + "/replay-visibility";
+        String timeline = "/api/broadcasts/" + id + "/timeline";
+        var job = jobs.reserve(id);
+        assertThat(job).isNotNull();
+        assertThat(admin.put(change, Map.of("visibility", "PRIVATE")).status()).isEqualTo(200);
+        jobs.finish(
+                job,
+                new TimelineAnalyzer.Result(
+                        List.of(new TimelineAnalyzer.Hit(1, 1, 7)), 0, 0, 500, 30));
+
+        assertThat(guest.get(timeline).data().path("marks")).isEmpty();
+        assertThat(admin.get(timeline).data().findValuesAsText("topic")).contains("소재·성분");
+        assertThat(admin.put(change, Map.of("visibility", "PUBLIC")).status()).isEqualTo(200);
+        assertThat(guest.get(timeline).data().findValuesAsText("topic")).contains("소재·성분");
+        assertThat(jobs.pending()).doesNotContain(id);
+    }
+
+    @Test
+    @DisplayName("T-420-2 비공개 중에는 새 분석을 보류하고 재공개하면 재개하되 삭제 뒤 도착한 결과는 버린다")
+    void pauseAnalysisWhileHidden() {
+        long id = enable();
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(12), "소재는 면이에요");
+        broadcast.end(EndReason.TIME_LIMIT, Instant.now());
+        broadcasts.save(broadcast);
+        var admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        String change = "/api/admin/broadcasts/" + id + "/replay-visibility";
+        assertThat(admin.put(change, Map.of("visibility", "PRIVATE")).status()).isEqualTo(200);
+        assertThat(jobs.pending()).doesNotContain(id);
+        assertThat(jobs.reserve(id)).isNull();
+        assertThat(admin.put(change, Map.of("visibility", "PUBLIC")).status()).isEqualTo(200);
+        assertThat(jobs.pending()).contains(id);
+        var job = jobs.reserve(id);
+        assertThat(job).isNotNull();
+        assertThat(admin.delete("/api/broadcasts/" + id + "/replay").status()).isEqualTo(200);
+        jobs.finish(
+                job,
+                new TimelineAnalyzer.Result(
+                        List.of(new TimelineAnalyzer.Hit(1, 1, 7)), 0, 0, 500, 30));
+        assertThat(timelines.hasMark(id, knit.id(), 12000)).isFalse();
+    }
+
+    @Test
     @DisplayName("T-391-2 다시보기를 내린 방송은 미처리 자막이 남아도 분석 대기 목록에서 빠진다")
     void deletedReplayNotPending() {
         long id = enable();
@@ -278,7 +335,7 @@ class TimelineTest {
                 .param("id", id)
                 .update();
         assertThat(Browser.visit(port).get(path).errorCode()).isEqualTo("NOT_INTRODUCED");
-        assertThat(timelines.read(id).marks()).allMatch(m -> m.topic().equals("상품 소개"));
+        assertThat(timelines.read(id, false).marks()).allMatch(m -> m.topic().equals("상품 소개"));
         captions.purge();
         assertThat(
                         jdbc.sql("SELECT count(*) FROM timeline_marks WHERE broadcast_id=:id")
@@ -436,7 +493,7 @@ class TimelineTest {
         long event = products.findCurrent(id).orElseThrow().eventId();
         var edit = Map.of("eventId", event, "productId", knit.id(), "topic", "사이즈");
         assertThat(host.post(url + "/marks", edit).status()).isEqualTo(409);
-        assertThat(timelines.read(id).marks()).isEmpty();
+        assertThat(timelines.read(id, false).marks()).isEmpty();
         enable();
         var mark = host.post(url + "/marks", edit).data();
         assertThat(mark.path("manual").asBoolean()).isTrue();
@@ -482,7 +539,7 @@ class TimelineTest {
         assertThat(products.findCurrent(id).orElseThrow().eventId()).isEqualTo(event);
         assertThat(host.post(url + "/marks/remove", corrected).status()).isEqualTo(200);
         assertThat(host.get(url + "/marks").data().path("marks")).hasSize(1);
-        assertThat(timelines.read(id).marks())
+        assertThat(timelines.read(id, false).marks())
                 .extracting(TimelineService.Mark::topic)
                 .containsExactly("상품 소개");
     }
@@ -757,12 +814,12 @@ class TimelineTest {
         assertThat(host.post(options, on).status()).isEqualTo(200);
         var rev = timelines.settings(id, hostId).revision();
         assertThat(timelines.settings(id, hostId).autoSwitch()).isFalse();
-        var first = timelines.read(id).marks().getFirst();
+        var first = timelines.read(id, false).marks().getFirst();
         assertThat(first.topic()).isEqualTo("상품 소개");
         assertThat(first.offsetMs()).isGreaterThanOrEqualTo(1200000L);
         assertThat(host.post(current, Map.of("productId", padding.id())).status()).isEqualTo(200);
         assertThat(host.post(current, Map.of("productId", padding.id())).status()).isEqualTo(200);
-        var active = timelines.read(id).marks();
+        var active = timelines.read(id, false).marks();
         assertThat(active)
                 .extracting(TimelineService.Mark::productId)
                 .containsExactly(knit.id(), padding.id());
@@ -781,7 +838,7 @@ class TimelineTest {
         assertThat(host.post(current, Map.of("productId", coat.id())).status()).isEqualTo(200);
         var gap = Instant.now();
         captions.accept(id, UUID.randomUUID(), gap, "가격은 2만 원");
-        assertThat(timelines.read(id).marks()).isEqualTo(active);
+        assertThat(timelines.read(id, false).marks()).isEqualTo(active);
         var sale = products.findCurrent(id).orElseThrow();
         var stale =
                 Map.of(
@@ -817,7 +874,7 @@ class TimelineTest {
         assertThat(publicMarks.get(2).path("productId").asLong()).isEqualTo(coat.id());
         var firstEntry = chapters.read(id, hostId).marks().getFirst();
         assertThat(host.post(path + "/timeline/marks/remove", firstEntry).status()).isEqualTo(200);
-        assertThat(timelines.read(id).marks()).isEqualTo(active);
+        assertThat(timelines.read(id, false).marks()).isEqualTo(active);
         assertThat(products.introductions(id)).hasSize(3);
     }
 

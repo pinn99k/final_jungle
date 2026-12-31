@@ -48,8 +48,8 @@ class SceneService {
     }
 
     /** 볼 수 없으면 까닭을 알린다. 화면이 빈 영상을 열지 않게 여기서 먼저 확인한다. */
-    Scene find(long id, long productId, Long atMs) {
-        Found found = search(id, productId, atMs);
+    Scene find(long id, long productId, Long atMs, boolean admin) {
+        Found found = search(id, productId, atMs, admin);
         return new Scene(
                 productId,
                 found.introduced().offsetMs(),
@@ -57,11 +57,11 @@ class SceneService {
                         + (atMs == null ? "" : "?atMs=" + atMs));
     }
 
-    String playlist(long id, long productId, Long atMs) {
-        return search(id, productId, atMs).playlist().text();
+    String playlist(long id, long productId, Long atMs, boolean admin) {
+        return search(id, productId, atMs, admin).playlist().text();
     }
 
-    private Broadcast visible(long id, Long atMs) {
+    private Broadcast visible(long id, Long atMs, boolean admin) {
         Broadcast broadcast =
                 broadcasts
                         .findById(id)
@@ -69,14 +69,14 @@ class SceneService {
                                 () -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."));
         if (atMs == null) {
             broadcast.requireLive();
-        } else if (!broadcast.publicReplayAt(Instant.now())) {
+        } else if (!broadcast.canReadReplay(Instant.now(), admin)) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "다시보기가 없는 방송입니다.");
         }
         return broadcast;
     }
 
-    private Found search(long id, long productId, Long atMs) {
-        Broadcast broadcast = visible(id, atMs);
+    private Found search(long id, long productId, Long atMs, boolean admin) {
+        Broadcast broadcast = visible(id, atMs, admin);
         if (!products.contains(id, productId)) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "이 방송에 없는 상품입니다.");
         }
@@ -90,10 +90,13 @@ class SceneService {
                         .orElseThrow(() -> new BusinessException(ErrorCode.SCENE_NOT_READY));
         var recordings = read(id, channelArn);
         // 녹화를 기다리는 동안 강제 종료, 다시보기 삭제 또는 목차 교정·만료가 일어날 수 있다.
-        Broadcast latest = visible(id, atMs);
+        if (!timelines.stillVisible(broadcast, admin)) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "다시보기가 없는 방송입니다.");
+        }
         if (atMs != null) requireMark(id, productId, atMs);
         ScenePlaylist playlist =
-                ScenePlaylist.forBroadcast(recordings, latest.getStartedAt(), latest.getEndedAt())
+                ScenePlaylist.forBroadcast(
+                                recordings, broadcast.getStartedAt(), broadcast.getEndedAt())
                         .cut(introduced.startedAt(), introduced.endedAt());
         Duration needed = introduced.endedAt() == null ? SHORTEST : Duration.ofMillis(1);
         if (playlist.length().compareTo(needed) < 0

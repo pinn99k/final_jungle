@@ -107,7 +107,7 @@ class TimelineJobs {
                         WHERE s.enabled AND NOT l.processed AND l.expires_at>now()
                           AND EXISTS(SELECT 1 FROM speech_settings WHERE id=1 AND enabled)
                           AND EXISTS(SELECT 1 FROM timeline_keys WHERE active)
-                          AND b.replay_deleted_at IS NULL
+                          AND b.replay_deleted_at IS NULL AND b.replay_hidden_at IS NULL
                           AND (b.status='LIVE' OR b.end_reason IN ('HOST','TIME_LIMIT'))
                           AND (b.status='ENDED' OR ((l.offset_ms/15000+1)*15 <= extract(epoch FROM (cast(:at AS timestamptz)-b.started_at))
                              AND s.next_run_at<=:at))
@@ -378,9 +378,10 @@ class TimelineJobs {
                 .param("amount", refund)
                 .update();
         progress.discarded(job);
+        // 비공개 전 요청한 분석은 보존하되 삭제되거나 만료된 방송은 제외한다.
         if (s == null
                 || !s.revision().equals(job.revision())
-                || !b.publicReplayAt(Instant.now())
+                || !b.supportsReplayAt(Instant.now())
                 || !validConnection(job)) return;
         // 응답을 기다리는 사이 판매자는 자유롭게 전환한다. 판매 이력은 불변이고 목차만 보충한다.
         if (jdbc.sql(

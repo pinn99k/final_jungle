@@ -1,15 +1,18 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { Member } from "../api/auth";
 import { endedBroadcastsQuery, warningRecordsQuery } from "../api/queries";
 import { UserMenu } from "../app/UserMenu";
 import { ProductReviews } from "../admin/ProductReviews";
 import { Ended } from "../admin/Ended";
+import { initialFilters } from "../api/admin";
 import { LiveMonitor } from "../admin/LiveMonitor";
 import { SpeechControl } from "../admin/SpeechControl";
 import { WarningContext, groupWarnings } from "../admin/warningRecords";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
+import { useNotificationSession } from "../notification/useNotificationSession";
 import { useLiveBroadcasts } from "../broadcast/useLiveBroadcasts";
 import { toKoreanInput } from "../ui/format";
 import {
@@ -64,20 +67,27 @@ function Console({ member }: { member: Member }) {
   const task = tasks.find((item) => item.id === params.get("view")) ?? tasks[0];
   const view = task.id;
   const live = useLiveBroadcasts();
-  const history = useQuery({
-    ...endedBroadcastsQuery,
+  const { lost } = useNotificationSession();
+  const [filters, setFilters] = useState(initialFilters);
+  const history = useInfiniteQuery({
+    ...endedBroadcastsQuery(filters),
     ...KEEP_FRESH,
-    enabled: view === "ended",
+    enabled: view === "ended" && !lost,
   });
-  const listing = view === "live" || view === "ended";
+  const listing = view === "live" || (view === "ended" && !lost);
   const warnings = useQuery({
     ...warningRecordsQuery,
     ...KEEP_FRESH,
-    enabled: listing,
+    enabled: view === "live",
   });
-  const groups = groupWarnings(warnings.data);
+  const groups = groupWarnings(
+    view === "ended"
+      ? history.data?.pages.flatMap((page) => page.warnings)
+      : warnings.data,
+  );
   const current = view === "live" ? live : history;
-  const refreshing = current.isRefetching || warnings.isRefetching;
+  const refreshing =
+    current.isRefetching || (view === "live" && warnings.isRefetching);
   return (
     <div className="min-h-dvh bg-white text-gray-900">
       <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-gray-200 bg-white px-4 lg:px-6">
@@ -156,7 +166,8 @@ function Console({ member }: { member: Member }) {
                     aria-busy={refreshing}
                     onClick={() => {
                       void current.refetch({ cancelRefetch: false });
-                      void warnings.refetch({ cancelRefetch: false });
+                      if (view === "live")
+                        void warnings.refetch({ cancelRefetch: false });
                     }}
                   >
                     <RefreshIcon
@@ -183,27 +194,31 @@ function Console({ member }: { member: Member }) {
               </span>
             )}
           </PageTitle>
-          {listing && (warnings.error || typeof warnings.data === "string") && (
-            <p role="status" className="mb-3 text-body-14 text-warning">
-              {groups
-                ? "걸린 말 갱신이 지연돼 이전 기록을 표시해요."
-                : "걸린 말 기록을 확인할 수 없어요. 새로고침해 주세요."}
-            </p>
-          )}
+          {view === "live" &&
+            (warnings.error || typeof warnings.data === "string") && (
+              <p role="status" className="mb-3 text-body-14 text-warning">
+                {groups
+                  ? "걸린 말 갱신이 지연돼 이전 기록을 표시해요."
+                  : "걸린 말 기록을 확인할 수 없어요. 새로고침해 주세요."}
+              </p>
+            )}
           <WarningContext value={groups}>
             {/* 업무를 오가거나 목록이 갱신돼도 적던 종료 사유와 검색 조건을 유지한다. */}
             <div hidden={view !== "live"}>
               <LiveMonitor query={live} />
             </div>
             <div hidden={view !== "ended"}>
-              {history.data ? (
-                <Ended ended={history.data} />
-              ) : history.error ? (
-                <Notice onRetry={history.refetch}>
-                  {history.error.message}
+              {lost && view === "ended" && (
+                <Notice onRetry={() => location.reload()}>
+                  로그인 정보가 바뀌었어요. 새로고침해 주세요.
                 </Notice>
-              ) : (
-                <Notice>끝난 방송을 불러오는 중이에요.</Notice>
+              )}
+              {!lost && (
+                <Ended
+                  history={history}
+                  filters={filters}
+                  setFilters={setFilters}
+                />
               )}
               <SoonNote className="mt-4 inline-block" feature="R-503">
                 사건 확인 준비 중
