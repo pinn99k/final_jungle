@@ -719,7 +719,7 @@
 ### 상품 검수 (#403)
 
 - `POST /api/products`의 공개 성공은 기존 201이다. 비공개 접수는 202와 `{submissionId, name, status, reason, createdAt}`을 준다. 상태는 PENDING 또는 REJECTED, 사유는 반려 때만 있다. 같은 번호로 다시 보내면 현재 결과를 준다.
-- `GET /api/products/mine/submissions`는 기업 본인의 대기·반려만 최신순으로 준다. 기존 상품 목록에는 공개된 것만 있다.
+- `GET /api/products/mine/submissions`는 기업 본인의 대기·반려를 접수 번호 내림차순으로 최대 20건씩 `{submissions, nextBefore}`로 준다. 다음 요청은 `?before=nextBefore`로 해당 번호보다 작은 내역을 받는다. 마지막이면 `nextBefore`는 null이다. 기존 상품 목록에는 공개된 것만 있다.
 - `GET /api/admin/product-submissions`는 운영자에게 대기 중인 신청을 오래된 순으로 최대 50건 준다. 판매자 닉네임, 종류, 가격, 옵션, 설명, 태그, 고시 정보, 검사 결과와 사진 수를 포함한다. `GET /api/admin/product-submissions/{id}/images/{index}`는 0부터 세고 대기 중에만 JPEG를 준다.
 - `POST /api/admin/product-submissions/{id}`는 `{"decision":"APPROVE"}` 또는 `{"decision":"REJECT","reason":"판매할 상품의 사진을 올려 주세요."}`다. 사유는 반려 때 1~300자다. 성공 200, 입력 오류 400, 미로그인 401, 다른 역할 403, 없는 신청·사진 404, 이미 결정했으면 409다.
 - 내부 전용 `POST /internal/product-screening`은 별도 Bearer 인증을 쓴다. `{name, kind, description, images}`의 사진은 JPEG를 Base64로 담은 1~5장이다. `{verdict, inputTokens, outputTokens}`에서 MATCH만 통과하며 ANIMAL, MISMATCH, UNCERTAIN 또는 검사 실패는 운영자에게 보낸다.
