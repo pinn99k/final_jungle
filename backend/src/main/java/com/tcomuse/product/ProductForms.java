@@ -6,7 +6,9 @@ import com.tcomuse.search.ProductTextReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -53,6 +55,14 @@ class ProductForms {
     /** 기업이 적은 것을 상품 화면에 보일 말로 바꾼다. */
     ProductFacts read(Long kindId, Map<String, JsonNode> answers, List<ProductOption> options) {
         return ProductFacts.of(of(kindId), questions, answers, options);
+    }
+
+    /** 이 종류에 묻는 것과, 올린 뒤에 질문표가 바뀌어 지금은 묻지 않는 것까지. 같은 질문은 이 종류의 말을 쓴다. */
+    Collection<ProductQuestion> questionsOf(Long kindId) {
+        Map<String, ProductQuestion> byKey = new LinkedHashMap<>();
+        Stream.concat(of(kindId).questions(), questions.stream())
+                .forEach(question -> byKey.putIfAbsent(question.key(), question));
+        return byKey.values();
     }
 
     Map<String, ProductForm> byKind() {
