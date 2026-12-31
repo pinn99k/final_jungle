@@ -163,6 +163,11 @@
     max-height: max(2.5rem, var(--camera) * 0.6 - 3.5rem);
     padding-block: 0.25rem;
   }
+  /* 안내가 보일 때 남는 56px 안에 답장 버튼 44px와 위아래 여백을 함께 둔다. */
+  .stage-chat-live:has(> .stage-tip) [role="log"] {
+    padding-block: 0.5rem 0.25rem;
+    mask-image: linear-gradient(transparent, #000 0.5rem);
+  }
   .stage-chat .chat-compose {
     padding: 0.5rem 1rem;
     min-height: 4rem;
