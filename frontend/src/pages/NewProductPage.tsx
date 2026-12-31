@@ -8,7 +8,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import type { ApiError } from "../api/client";
-import { addProduct, type NewProduct } from "../api/products";
+import { addProduct, type MyProduct, type NewProduct } from "../api/products";
 import {
   myProductsQuery,
   popularTagsQuery,
@@ -71,7 +71,7 @@ function NewProductForm() {
   const [checking, setChecking] = useState<NewProduct>();
   // 이 화면에서 올리는 상품은 하나다. 답을 못 받아 몇 번을 다시 눌러도 같은 번호로 보내 두 개가 되지 않게 한다.
   const [requestId] = useState(() => crypto.randomUUID());
-  const upload = useMutation<unknown, ApiError, NewProduct>({
+  const upload = useMutation<MyProduct, ApiError, NewProduct>({
     mutationFn: (product) => addProduct(requestId, product, photos),
     // 기본값은 인터넷이 끊기면 실패를 알리지 않고 이어질 때까지 기다린다.
     networkMode: "always",
@@ -287,7 +287,12 @@ function NewProductForm() {
           failure={failure}
           onUpload={() =>
             // 올리는 동안 다른 화면으로 간 사람은 끌고 오지 않는다. 떠나면 불리지 않는다.
-            upload.mutate(checking, { onSuccess: () => navigate("/products") })
+            upload.mutate(checking, {
+              // 올리는 동안 다른 화면으로 간 사람은 끌고 오지 않는다. 떠나면 불리지 않는다.
+              // 뒤로 가기로 돌아와 같은 상품을 또 올리지 않게 이 화면을 기록에서 바꾼다.
+              onSuccess: ({ id }) =>
+                navigate(`/products/${id}/uploaded`, { replace: true }),
+            })
           }
           onClose={() => setChecking(undefined)}
         />

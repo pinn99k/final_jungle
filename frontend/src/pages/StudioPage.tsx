@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
+import type { AiStep } from "../api/aiBroadcasts";
 import type { MyBroadcast } from "../api/broadcasts";
-import { myBroadcastsQuery } from "../api/queries";
+import { aiAvailabilityQuery, myBroadcastsQuery } from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
 import { ReplayDeletion } from "../broadcast/ReplayDeletion";
@@ -16,31 +17,41 @@ export function StudioPage() {
   const member = useMember();
   return (
     <div className="desk-page">
-      <PageTitle
-        action={
-          member?.role === "COMPANY" && (
-            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
-              <LinkButton
-                to="/studio/new"
-                className="max-sm:px-1! max-[360px]:text-body-14!"
-              >
-                쇼호스트에게 맡기기
-              </LinkButton>
-              <LinkButton
-                to="/studio/live"
-                tone="primary"
-                className="gap-2 max-sm:px-2!"
-              >
-                <StudioIcon className="size-5" />
-                지금 방송하기
-              </LinkButton>
-            </div>
-          )
-        }
-      >
+      <PageTitle action={member?.role === "COMPANY" && <NewBroadcast />}>
         내 방송
       </PageTitle>
       <MyBroadcasts />
+    </div>
+  );
+}
+
+/** 기업이 새 방송을 만드는 길. */
+function NewBroadcast() {
+  const { data: ai, isPending } = useQuery(aiAvailabilityQuery);
+  return (
+    // 'AI에게 맡기기'가 뒤늦게 끼어들면 누르려던 버튼이 옮겨 간다. 있는지 안 뒤에 함께 보인다.
+    <div
+      className={`grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto ${isPending ? "invisible" : ""}`}
+    >
+      <LinkButton
+        to="/studio/new"
+        className="max-sm:px-1! max-[360px]:text-body-14!"
+      >
+        쇼호스트에게 맡기기
+      </LinkButton>
+      {ai?.open && (
+        <LinkButton to="/studio/ai/new" className="max-sm:px-1!">
+          AI에게 맡기기
+        </LinkButton>
+      )}
+      <LinkButton
+        to="/studio/live"
+        tone="primary"
+        className={`gap-2 max-sm:px-2! ${ai?.open ? "max-sm:col-span-2" : ""}`}
+      >
+        <StudioIcon className="size-5" />
+        지금 방송하기
+      </LinkButton>
     </div>
   );
 }
@@ -52,6 +63,10 @@ function MyBroadcasts() {
     error,
     refetch,
   } = useQuery({ ...myBroadcastsQuery, refetchOnWindowFocus: true });
+  const { data: ai, isLoading } = useQuery({
+    ...aiAvailabilityQuery,
+    enabled: member?.role === "COMPANY",
+  });
 
   if (error?.code === "UNAUTHORIZED") {
     return (
@@ -67,7 +82,13 @@ function MyBroadcasts() {
   if (!broadcasts && error)
     return <Notice onRetry={refetch}>{error.message}</Notice>;
   // 누구인지 알아야 어느 화면으로 보낼지 정한다.
-  if (!broadcasts || member === undefined) return <Notice>불러오는 중</Notice>;
+  // AI에게 맡길 수 있는지는 목록이 비었을 때만 말한다. 그 답이 늦어도 켜 둔 방송은 바로 보인다.
+  if (
+    !broadcasts ||
+    member === undefined ||
+    (broadcasts.length === 0 && isLoading)
+  )
+    return <Notice>불러오는 중</Notice>;
   if (member === null) {
     // 방송은 읽었으니 로그인은 되어 있다. 누구인지만 읽지 못했다.
     return (
@@ -80,7 +101,7 @@ function MyBroadcasts() {
     return (
       <Notice>
         {member.role === "COMPANY"
-          ? "만든 방송이 없어요. 직접 켜거나 쇼호스트에게 맡겨 보세요."
+          ? `만든 방송이 없어요. 직접 켜거나 쇼호스트${ai?.open ? "나 AI" : ""}에게 맡겨 보세요.`
           : "맡은 방송이 없어요. 기업이 방송을 맡기면 여기에 나와요."}
       </Notice>
     );
@@ -131,8 +152,17 @@ function MyBroadcasts() {
   );
 }
 
+/** AI에게 맡긴 방송이 켜지기 전까지. 승인한 방송의 상태는 시작 시각이다. */
+const AI_STEPS: Record<AiStep, { state: string; action: string }> = {
+  READING: { state: "AI가 상품을 읽고 있어요", action: "보기" },
+  ASKING: { state: "답을 기다려요", action: "AI가 물은 것에 답하기" },
+  WRITING: { state: "AI가 대본을 쓰고 있어요", action: "보기" },
+  REVIEWING: { state: "승인을 기다려요", action: "대본 확인하기" },
+  APPROVED: { state: "", action: "대본 보기" },
+};
+
 function Row({
-  broadcast: { id, title, status, startedAt, endNote, stars },
+  broadcast: { id, title, status, startedAt, endNote, ai, stars },
   hosting,
   company,
 }: {
@@ -141,15 +171,26 @@ function Row({
   hosting: boolean;
   company: boolean;
 }) {
-  const to = status === "ENDED" ? `/broadcasts/${id}/report` : `/studio/${id}`;
+  const to =
+    status === "ENDED"
+      ? `/broadcasts/${id}/report`
+      : ai
+        ? `/studio/ai/${id}`
+        : `/studio/${id}`;
   const name =
     status === "ENDED"
       ? "리포트 보기"
-      : !hosting
-        ? "진행 화면 보기"
-        : status === "LIVE"
-          ? "이어서 진행하기"
-          : "방송 준비하기";
+      : ai
+        ? status === "LIVE"
+          ? "방송 보기"
+          : AI_STEPS[ai.step].action
+        : !hosting
+          ? "진행 화면 보기"
+          : status === "LIVE"
+            ? "이어서 진행하기"
+            : "방송 준비하기";
+  // 승인한 AI 방송은 켜지기 전에도 시작할 때를 안다.
+  const startsAt = startedAt ?? (ai?.step === "APPROVED" ? ai.startsAt : null);
   return (
     <Link
       to={to}
@@ -167,9 +208,15 @@ function Row({
             운영자가 방송을 끝냈어요. 이유: {endNote}
           </span>
         )}
-        {company && <span>{hosting ? "직접 진행" : "쇼호스트 진행"}</span>}
-        {startedAt && (
-          <time dateTime={startedAt}>{koreanTime(startedAt)} 시작</time>
+        {company && (
+          <span>
+            {ai ? "AI 진행" : hosting ? "직접 진행" : "쇼호스트 진행"}
+          </span>
+        )}
+        {startsAt ? (
+          <time dateTime={startsAt}>{koreanTime(startsAt)} 시작</time>
+        ) : (
+          ai && <span>{AI_STEPS[ai.step].state}</span>
         )}
         {stars !== null && (
           <span className="studio-rating">

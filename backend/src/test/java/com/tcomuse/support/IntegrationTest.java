@@ -29,7 +29,9 @@ import org.testcontainers.junit.jupiter.EnabledIfDockerAvailable;
             "management.server.port=0",
             // .env에 진짜 테스트 키가 있어도 시험은 가짜 토스만 부른다.
             "app.toss.client-key=" + FakeToss.CLIENT_KEY,
-            "app.toss.secret-key=" + FakeToss.SECRET_KEY
+            "app.toss.secret-key=" + FakeToss.SECRET_KEY,
+            // 맡긴 방송의 단계가 시험 도중에 저절로 바뀌지 않게, 대본 쓰기는 시험이 직접 부른다.
+            "app.ai-broadcast.write-scripts=false"
         })
 @Import({IntegrationTest.Containers.class, Fixtures.class})
 public @interface IntegrationTest {

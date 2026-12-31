@@ -8,6 +8,7 @@ type Props = {
   /** 하는 중이면 누를 수 없고 busyLabel로 바뀐다. */
   isBusy: boolean;
   busyLabel: string;
+  disabled?: boolean;
   title: string;
   /** 되돌릴 수 없다는 것과 함께 일어나는 일. */
   about: ReactNode;
@@ -23,6 +24,7 @@ export function ConfirmButton({
   tone,
   isBusy,
   busyLabel,
+  disabled,
   title,
   about,
   cancel,
@@ -37,7 +39,7 @@ export function ConfirmButton({
     <>
       <Button
         tone={tone}
-        disabled={isBusy}
+        disabled={isBusy || disabled}
         onClick={() => dialog.current?.showModal()}
         className="min-h-14"
       >

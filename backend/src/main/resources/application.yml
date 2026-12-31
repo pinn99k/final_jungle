@@ -80,6 +80,11 @@ app:
       configuration-arn: ${IVS_RECORDING_ARN:}
       bucket: ${RECORDING_BUCKET:}
       cdn-url: ${RECORDING_CDN_URL:}
+  ai-broadcast:
+    # 켜면 승인한 AI 방송이 정한 시각에 저절로 켜진다. AI 화면을 보내는 서버(#317)가 있어야 영상이 나온다
+    auto-start: ${AI_BROADCAST_AUTO_START:false}
+    # 맡긴 때부터 적어도 이만큼 뒤에 시작한다. 내 컴퓨터에서 바로 켜 볼 때만 줄인다 (docs/adr.md #322)
+    lead-time: ${AI_BROADCAST_LEAD_TIME:24h}
   product-images:
     # 비어 있으면 내 컴퓨터에서는 임시 폴더에 두고, 배포한 서버에서는 상품을 올릴 수 없다 (docs/adr.md #167)
     bucket: ${PRODUCT_IMAGE_BUCKET:}
@@ -88,7 +93,7 @@ app:
     enabled: ${TIMELINE_ENABLED:false}
     token: ${TIMELINE_TOKEN:}
   ai-engine:
-    # AI 타임라인 분석을 맡는 내부 서버 주소 (docs/adr.md #373)
+    # AI 타임라인 분석(#373)과 맡긴 방송의 대본(#322)을 맡는 내부 서버 주소. 비우면 AI를 부르지 않고 상품 정보로 채운 기본 대본을 준다
     url: ${AI_ENGINE_URL:}
   speech:
     # 켜면 진행 화면이 마이크 소리를 AI 엔진으로도 보낸다. AI 엔진의 STT_MODE와 함께 켠다 (docs/adr.md #206)

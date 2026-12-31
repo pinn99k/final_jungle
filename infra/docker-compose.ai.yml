@@ -20,6 +20,7 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       REDIS_SSL_ENABLED: ${REDIS_SSL_ENABLED:-false}
       AWS_REGION: ${AWS_REGION:-ap-northeast-2}
+      SCRIPT_WRITER: ${SCRIPT_WRITER:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       STT_API_KEY: ${STT_API_KEY:-}
       # 말을 글자로 바꾼다: off, mock(가짜), aws(Amazon Transcribe, 1시간에 약 0.60달러)

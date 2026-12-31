@@ -42,6 +42,7 @@
 | `DELETE /api/broadcasts/{id}/replay` | 백엔드 | 4장 | 내 방송, 운영 화면 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면, 로그아웃 버튼 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
+| `GET /api/ai-broadcasts/availability`, `POST /api/ai-broadcasts`, `GET /api/ai-broadcasts/{id}`, `DELETE /api/ai-broadcasts/{id}`, 뒤에 `/answers`, `/stories/{storyId}`, `/retry`, `/approval`을 붙인 `POST` (초안) | 백엔드 | 4장 | AI에게 맡기기, 물어볼 것, 대본 확인 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면. `/end`는 로그아웃 버튼도 쓴다 |
 | `GET /api/admin/broadcasts/ended`, `/speech-warnings`, `POST /api/admin/broadcasts/{id}/end` | 백엔드 | 4장 | 운영 화면 |
 | `GET /api/broadcasts/{id}/speech-warnings`, `POST /api/broadcasts/{id}/speech-warnings/release` | 백엔드 | 4장 | 방송 진행 화면 |
@@ -67,6 +68,7 @@
 | `/stt-ws` | AI 엔진 | 7장 | 방송 진행 화면 |
 | `POST /internal/timeline` | AI 엔진 | 7장 | 백엔드만 부른다 |
 | `POST /internal/speech/check`, `POST /internal/speech/lines` | 백엔드 | 7장 | AI 엔진만 부른다. 로드밸런서에 길이 없다 |
+| `POST /scripts/questions`, `POST /scripts` (초안) | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
 | `/ws` | 백엔드 | 6장 | 방송 화면, 방송 진행 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다. 지웠으면 404 `NOT_FOUND` |
 
@@ -205,7 +207,8 @@
 
 ### GET /api/broadcasts/mine : 내가 맡은 방송 목록 (R-503, R-601, R-702) · 됨
 - 누가: 쇼호스트와 기업. 쇼호스트는 자기가 진행하는 방송, 기업은 자기가 만든 방송이 나온다
-- 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null, "endedAt": null, "endReason": null, "endNote": null, "stars": null}]`. 시작 전과 끝난 방송도 나온다
+- 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null, "endedAt": null, "endReason": null, "endNote": null, "ai": null, "stars": null}]`. 시작 전과 끝난 방송도 나온다
+- `ai`는 AI에게 맡긴 방송에만 있다. `{"step": "REVIEWING", "startsAt": "2027-01-12T11:00:00Z"}`. `step`은 아래 `ai-broadcasts`와 같다
 - `stars`는 기업이 남긴 별점(R-907)이다. 평가가 없으면 `null`이다
 - `hostId`는 켜고 끄는 사람이다. 기업이 직접 하는 방송이면 그 기업의 번호다
 - `endNote`는 운영자가 방송을 끝내며 적은 이유다. 운영자가 끝낸 방송이 아니면 `null`이다. 시청자가 읽는 다른 답과 소식에는 넣지 않는다
@@ -307,7 +310,7 @@
 ### POST /api/broadcasts/{id}/start : 방송 켜기 (R-702) · 됨
 - 누가: 이 방송을 진행하는 쇼호스트나 기업
 - 성공: 200 `{"status": "LIVE", "startedAt": "..."}`. 이미 켜져 있으면 처음 켠 때를 준다. 기다리던 모두에게 `BROADCAST_STARTED`가 한 번 간다
-- 실패: 401, 403 쇼호스트도 기업도 아닐 때, 404 진행하지 않는 방송, 409 `INVALID_STATE` 끝난 방송
+- 실패: 401, 403 쇼호스트도 기업도 아닐 때, 404 진행하지 않는 방송, 409 `INVALID_STATE` 끝난 방송이거나, 대본을 승인하지 않았거나 정한 시각이 되지 않은 AI 방송
 
 ### GET, POST /api/admin/speech-settings · 전체 방송 음성 욕설 감지 (R-501)
 - 운영자만 조회하고 저장한다. POST는 `{"enabled":false}`처럼 원하는 상태를 보낸다.
@@ -474,6 +477,74 @@
 | `ENDED` | 방송 종료. 이유는 위의 `endReason`을 쓴다 | null | null |
 
 - 화면은 `timeline`의 `CHAT_BLOCKED` 건수를 세어 '가린 채팅'에 표시하고(없으면 '기록 없음'), AI 답변과 위험 발언은 기록을 연결할 때까지 '기록 없음'으로 표시한다
+
+### GET /api/ai-broadcasts/availability : 지금 AI에게 맡길 수 있는지 보기 (R-1001) · 초안
+- 누가: 기업
+- 성공: 200 `{"open": true, "leadMinutes": 1440}`. `open`은 서버 설정 `AI_BROADCAST_AUTO_START`와 같다. `false`이면 승인해도 방송이 켜지지 않으므로 화면은 'AI에게 맡기기'를 보이지 않는다
+- 화면에서만 막는다. `false`여도 아래의 맡기기 요청은 받는다
+- `leadMinutes`: 맡긴 때부터 시작까지 두어야 하는 분이다. 서버 설정 `AI_BROADCAST_LEAD_TIME`이고 비우지 않으면 24시간이다. 바로 켜 보는 시험에서만 줄인다. 화면과 서버가 모두 막는다
+- 실패: 401, 403 기업이 아닐 때
+
+### POST /api/ai-broadcasts : AI에게 방송 맡기기 (R-1001) · 초안
+- 누가: 기업
+- 헤더: `Idempotency-Key: <UUID>`. 맡기는 화면을 열 때 하나 만들고, 그 화면에서는 몇 번을 다시 눌러도 같은 번호를 쓴다
+- 보내는 것: `{"title": "겨울 패딩 모음", "productIds": [2, 1], "startsAt": "2027-01-12T11:00:00Z"}`. 상품은 1~50개, 제목은 100자까지, `startsAt`은 지금부터 24시간(`leadMinutes`) 뒤에서 1년 안이다. 더 이르면 고를 수 있는 가장 이른 시각을 `message`에 적는다
+- 성공: 201 `GET /api/ai-broadcasts/{id}`와 같은 답. 켜고 끄는 사람은 맡긴 기업이다
+- 실패: 400 `VALIDATION_ERROR` 위의 범위를 벗어나거나 같은 상품이 두 번 있을 때, 401, 403 기업이 아닐 때, 404 자기 상품이 아닐 때, 409 `IDEMPOTENCY_KEY_REUSED` 같은 번호로 다른 내용을 보냈을 때, 409 `BROADCAST_EXISTS` 시작 전인 자기 방송 가운데 제목이 같은 것이 있을 때
+- 두 번 눌렀을 때: 방송은 하나만 생기고 같은 답이 온다
+
+### GET /api/ai-broadcasts/{id} : 맡긴 방송과 대본 보기 (R-1003, R-1004) · 초안
+- 누가: 맡긴 기업
+- 성공: 200 `{"id": 7, "title": "겨울 패딩 모음", "status": "SCHEDULED", "step": "REVIEWING", "startsAt": "...", "startsFrom": "...", "late": false, "questions": [...], "script": {...}, "products": [{"id": 2, "name": "덕다운 롱패딩", "imageUrl": "...", "price": 129000}]}`
+- `step`: `READING` AI가 상품을 읽는 중, `ASKING` 기업의 답을 기다림, `WRITING` 대본을 쓰는 중, `REVIEWING` 승인을 기다림, `APPROVED` 시작 시각을 기다림. 화면은 `READING`과 `WRITING`일 때 3초마다 다시 읽는다. `APPROVED`일 때는 1분마다, 시작 시각이 되면 켜질 때까지 3초마다 다시 읽는다. 10분이 지나도 켜지지 않았으면 켜지 못했다고 알리고 그만 읽는다
+- `startsFrom`: 고를 수 있는 가장 이른 시작 시각이다. 맡긴 때부터 24시간 뒤이고, 이미 지났으면 지금부터 고른다
+- `late`: AI가 답하지 않아 다시 시키고 있으면 `true`. 세 번 실패하면 상품 정보로 채운 기본 질문과 기본 대본이 온다. 다시 시키는 간격은 30초와 2분이다(임시). AI 엔진이 503이면 다시 시키지 않고 바로 기본을 준다
+- `questions`: `[{"id": "q1", "productId": 2, "question": "세탁기로 빨 수 있나요?", "answer": null, "savedAt": null}]`. `productId`가 `null`이면 모든 상품에 대한 것이다. `savedAt`이 있으면 전에 적은 답을 가져온 것이고, 그 답을 적은 때다. 앞에 온다. AI가 아직 읽는 중이면 `questions`가 `null`이다
+- `script.analysis`: `{"now": [{"say": "...", "source": "...", "url": "..."}], "plan": "...", "order": [2, 1], "worries": ["무겁지 않나"]}`. 요즘 트렌드와 출처, 이렇게 방송하는 까닭, 소개할 순서대로 적은 상품 번호, 손님이 망설일 것이다. `order`에는 방송의 모든 상품이 한 번씩 있다. 열어 볼 곳이 없는 출처는 `url`이 `null`이다. `now`는 AI가 쓴 것이 아니라 백엔드가 세어 AI에게 보낸 `trends`(7장) 그대로이고, 기본 대본에서는 비어 있다
+- `script.basic`: 기본 대본이면 `true`
+- `script.stories`: `[{"id": "s03", "productId": 2, "topic": "가격", "must": ["price"], "facts": ["p2.price"], "when": ["비싸요 채팅이 왔을 때"], "examples": ["무릎을 덮는 롱패딩인데 {가격}이에요."], "edited": false, "removed": false, "event": null}]`. `when`은 꺼내는 때, `examples`는 말투 예시, `facts`는 근거다. `must`가 있으면 뺄 수 없다. `{가격}`에는 보여 줄 때나 말할 때 그 상품의 가격을 넣는다
+- `event`: 방송 중에 이 일이 생기면 알리는 말이다. 언제 끼어들지와 "잠시만요" 같은 앞말은 방송하는 엔진이 정한다. 보통 이야기는 `null`이다. 대본마다 네 가지가 하나씩 있다. 빈칸은 방송하는 엔진이 말하기 직전에 채운다. 빈칸에는 이름이나 숫자만 들어가고 '개', '건', '명'은 문장에 적는다. 다른 빈칸이나 숫자를 적으면 400이다
+
+| `event` | 언제 | 쓸 수 있는 빈칸 |
+|---|---|---|
+| `SOLD_OUT` | 상품이 다 팔렸을 때 | `{상품}` |
+| `LOW_STOCK` | 남은 수량이 적을 때 | `{상품}`, `{남은 수량}` |
+| `ORDER_RUSH` | 주문이 한꺼번에 들어올 때 | `{상품}`, `{주문 수}`(1분 사이 들어온 주문) |
+| `VIEWERS_UP` | 손님이 한꺼번에 들어올 때 | `{시청자 수}`(30초 사이 들어온 사람) |
+
+- 실패: 401, 403 기업이 아닐 때, 404 다른 기업이 맡긴 방송이거나 사람이 하는 방송일 때
+
+### POST /api/ai-broadcasts/{id}/answers : AI가 물은 것에 답하기 (R-1004) · 초안
+- 누가: 맡긴 기업. 한 번 보낸 답은 바꿀 수 없다. 같은 답을 다시 보내면 같은 답이 온다
+- 보내는 것: `{"answers": [{"id": "q1", "answer": "손빨래해 주세요"}, {"id": "q2", "answer": null}]}`. 답은 200자까지다. 비운 것은 AI가 모른다고 말한다
+- 적은 답은 상품마다 모아 다음 방송에도 쓴다(R-408). 전에 적은 답(`savedAt`이 있는 것)은 보내지 않으면 그대로이고, 다른 글을 보내면 고치고, `null`을 보내면 지운다. 앞에서 맡긴 방송의 답은 바뀌지 않는다
+- 성공: 200 위의 답. `step`이 `WRITING`이다
+- 실패: 400 `VALIDATION_ERROR` 묻지 않은 번호이거나 너무 길 때, 401, 403, 404, 409 `INVALID_STATE` AI가 아직 묻지 않았거나 이미 다른 답을 보냈을 때
+
+### POST /api/ai-broadcasts/{id}/stories/{storyId} : 이야기 고치기, 빼기, 다시 넣기 (R-1004) · 초안
+- 누가: 맡긴 기업. 승인하기 전에만 된다
+- 보내는 것: `{"examples": ["..."]}`나 `{"removed": true}`. 예시는 모두 합해 400자까지다
+- 성공: 200 위의 답
+- 실패: 400 `VALIDATION_ERROR` 예시가 비었거나 너무 길 때, 가격을 숫자로 적었을 때, 꼭 할 말을 빼려고 할 때. 401, 403, 404 없는 이야기, 409 `INVALID_STATE` 승인을 기다리는 때가 아닐 때
+
+### POST /api/ai-broadcasts/{id}/retry : 기본 대본을 버리고 AI에게 다시 쓰게 하기 (R-1003) · 초안
+- 누가: 맡긴 기업. 기본 대본을 받았고 아직 승인하지 않았을 때만 된다. 고친 말도 함께 사라진다
+- 성공: 200 위의 답. `step`이 `WRITING`이다. 이미 쓰는 중이면 같은 답이 온다
+- 실패: 401, 403, 404, 409 `INVALID_STATE` AI가 쓴 대본이거나 이미 승인했을 때
+
+### POST /api/ai-broadcasts/{id}/approval : 대본 승인하기 (R-1004) · 초안
+- 누가: 맡긴 기업
+- 보내는 것: `{"startsAt": "2027-01-12T11:00:00Z"}`
+- 성공: 200 위의 답. `step`이 `APPROVED`이고, 정한 시각에 저절로 켜진다. 켜지기 전에 다시 보내면 시작 시각만 바뀐다
+- `startsAt`은 맡긴 때부터 24시간(`leadMinutes`) 뒤이고 아직 지나지 않은 때여야 한다. 맡긴 지 하루가 지났으면 방송을 한 시간만 미룰 수도 있다
+- 서버 설정 `AI_BROADCAST_AUTO_START`가 `false`이면 저절로 켜지지 않는다. 서버가 멈춰 10분 넘게 늦었으면 켜지 않는다
+- 실패: 400 `VALIDATION_ERROR` 지난 시각이거나, `startsFrom`보다 이르거나, 1년 뒤보다 멀 때, 401, 403, 404, 409 `INVALID_STATE` 대본이 아직 없거나 이미 켜진 방송일 때
+
+### DELETE /api/ai-broadcasts/{id} : 맡긴 방송 취소하기 (R-1001) · 초안
+- 누가: 맡긴 기업. 켜지기 전이면 어느 단계에서나 된다
+- 성공: 200 `null`. 방송, 물은 것과 답, 대본이 지워지고 되돌릴 수 없다. AI가 쓰던 답이 나중에 와도 버린다
+- 실패: 401, 403 기업이 아닐 때, 404 다른 기업이 맡긴 방송이거나 사람이 하는 방송이거나 이미 취소했을 때, 409 `INVALID_STATE` 이미 켜졌거나 영상 통로를 열어 켜는 중일 때
+- 두 번 눌렀을 때: 두 번째는 404다. 화면은 취소된 것으로 보고 내 방송으로 돌아간다
 
 ### POST /api/recruitments : 모집 글 올리기 (R-902) · 됨
 - 누가: 기업
@@ -877,6 +948,22 @@ AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔
 - `texts`가 비어 있으면 모델 이름만 준다
 - 실패: 422 말이 너무 많거나 길 때, 503 모델 파일이 없거나 열지 못할 때
 - 지금은 부르는 곳이 없다. 찾을 때 AI를 부르지 않는다 (결정 [#296](adr.md#4-5-ai))
+
+### POST /scripts/questions : 상품을 읽고 기업에게 물어볼 것 찾기 (R-1003) · 초안
+- 보내는 것: `{"title": "겨울 패딩 모음", "company": "포근상점", "products": [...], "trends": [...], "answers": [...]}`
+- `answers`: 기업이 전에 적은 답(R-408). `[{"id": "q1", "productId": 2, "question": "모자를 뗄 수 있나요?", "answer": "네", "savedAt": "..."}]`. 처음 맡기는 상품이면 비어 있다. 여기에 답이 있는 것은 묻지 않는다. 글자까지 같은 질문을 또 주면 백엔드가 뺀다
+- `products`: 소개할 순서대로 `{"id": 2, "name": "덕다운 롱패딩", "kind": "패딩", "price": 129000, "description": null, "features": [{"label": "무게", "value": "960g"}], "notices": [], "blanks": [{"label": "방수", "choices": ["안 돼요", "생활 방수", "완전 방수"]}]}`. `features`는 파는 색과 크기처럼 손님이 고르기 전에 찾는 것, `notices`는 그 밖에 법으로 알리는 것, `blanks`는 기업이 적지 않은 칸이다. 재고는 보내지 않는다. 대본은 방송 하루 전에 써서 그사이 팔린다
+- `trends`: `[{"say": "패딩 검색이 7일 동안 84번 있었어요. 그 앞 7일은 40번이에요.", "source": "SALGU 검색, 12월 22일~12월 29일", "url": null}]`. 백엔드가 센 요즘 숫자다. 물어볼 것과 소개할 순서를 정할 때만 본다. 열 번이나 열 명이 되지 않으면(임시) 보내지 않아 비어 있을 때가 많다
+- 성공: 200 `{"questions": [{"productId": 2, "question": "모자를 뗄 수 있나요?"}]}`. 10개까지다. 물을 것이 없으면 비어 있고, 전에 적은 답도 없으면 백엔드는 바로 대본을 쓰게 한다
+- 실패: 422 보낸 모양이 다를 때, 502 모델이 답하지 않거나 답이 약속한 모양이 아니거나 하루 금액 상한에 닿았을 때, 503 대본을 쓸 모델을 고르지 않은 서버일 때
+- 백엔드는 1분까지 기다린다(임시)
+
+### POST /scripts : 방송 대본 쓰기 (R-1003) · 초안
+- 보내는 것: 위와 같다. `answers`에 `[{"id": "q1", "productId": 2, "question": "모자를 뗄 수 있나요?", "answer": "네"}]`이 들어 있다. 기업이 비워 둔 답은 `null`이고, 모른다고 말하는 이야기만 쓸 수 있다. 그 번호를 `facts`에 적어도 백엔드가 뺀다
+- 성공: 200 `{"plan": "...", "order": [2, 1], "worries": ["무겁지 않나"], "stories": [{"productId": 2, "topic": "가격", "must": ["price"], "facts": ["p2.price"], "when": ["처음 꺼낼 때"], "examples": ["{가격}이에요."]}], "events": [{"event": "SOLD_OUT", "examples": ["{상품}이 다 나갔어요."]}]}`. 이야기의 칸은 4장의 `script.stories`와 같다. `events`는 방송 중에 생기는 일마다 할 말이고, 백엔드가 `event`가 적힌 이야기로 바꿔 맨 뒤에 붙인다. `must`는 `ai`(AI라고 밝히기), `price`, `size` 가운데서 고른다
+- 답의 모양과 말투 예시는 AI 엔진이, 상품과 맞는지는 백엔드가 확인한다. AI 엔진은 근거에 없는 숫자, 남은 수량, 하면 안 되는 말이 든 예시를 빼고 준다. `order`에 방송에 없는 번호나 겹친 번호가 있으면 백엔드가 그것만 빼고, 빠진 상품은 담은 순서로 뒤에 붙인다. 이야기에 방송에 없는 상품, 상품 정보에 없는 근거, 숫자로 적은 가격이 있거나, AI라고 밝히는 이야기나 어느 상품의 가격 이야기가 빠졌으면 백엔드가 버리고 다시 시킨다. `events`가 틀리거나 빠진 것으로는 버리지 않는다. 틀린 말만 빼고 앞의 다섯 개를 쓰며, 남은 말이 없는 일은 정해 둔 말로 채운다
+- 실패: 위와 같다. 백엔드는 5분까지 기다린다(임시)
+- 서버 설정 `SCRIPT_WRITER`로 쓸 모델을 고른다. `fake`이면 돈을 쓰지 않고 '(가짜 대본)'이라고 적힌 답이 온다. `sonnet`이면 AWS로 Claude Sonnet 5.6을 부르고 돈이 나간다. 하루 상한은 $2다(임시)
 
 ### /stt-ws : 말소리 보내기 (R-706) · 됨
 - 누가: 방송 진행 화면. 웹소켓으로 잇는다. 방송마다 한 연결만 듣고, 새로 이으면 앞의 연결을 닫는다

@@ -1,3 +1,4 @@
+import type { AiStep } from "./aiBroadcasts";
 import { get, post, remove } from "./client";
 import type { OptionOnSale } from "./products";
 
@@ -116,6 +117,8 @@ export type MyBroadcast = {
   endReason: EndReason | null;
   /** 운영자가 끝내며 적은 이유. 운영자가 끝낸 방송이 아니면 null. */
   endNote: string | null;
+  /** AI에게 맡긴 방송이 아니면 null. startsAt은 승인하면 저절로 켜지는 때다. */
+  ai: { step: AiStep; startsAt: string } | null;
   replay: ReplayManagement;
   /** 기업이 남긴 별점 1~5. 평가가 없으면 null. */
   stars: number | null;
