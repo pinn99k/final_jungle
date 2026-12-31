@@ -1098,9 +1098,41 @@ class FactCheckTest {
         String asking = "가격이요? 배송이요? 색상이요? ";
         String longest = asking.repeat(500 / asking.length()) + "네, 맞아요.";
 
-        // 절마다 바로 뒤의 두 절까지만 붙는다.
+        // 물음마다 답 두 절까지만 붙는다.
         assertThat(FactCheck.clauses(longest).stream().mapToInt(String::length).sum())
                 .isLessThan(3 * longest.length());
+    }
+
+    @ParameterizedTest(name = "T-365-11 여러 가지를 묻고 한꺼번에 답해도 하나하나 견준다: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "생활 방수인가요? 베트남산인가요? 겨울용인가요? 네, 맞아요. | true",
+                "완전 방수인가요? 베트남산인가요? 겨울용인가요? 네, 맞아요. | false",
+                "생활 방수인가요? 중국산인가요? 겨울용인가요? 네, 맞아요. | false",
+                "생활 방수인가요? 베트남산인가요? 여름용인가요? 네, 맞아요. | false",
+                "중국산이요? 겨울용이요? 네, 맞아요. | false"
+            })
+    void askedTogether(String said, boolean right) {
+        assertThat(check(said, VEST).reason() == null).as(said).isEqualTo(right);
+    }
+
+    @ParameterizedTest(name = "T-365-11 몇 시를 넘어서는 몇 시 이후와 같다: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "오후 2시 넘어서 주문하시면 내일 나가요. | true",
+                "오후 2시 넘으면 내일 보내 드려요. | true",
+                "오후 3시 넘어서 주문하시면 내일 나가요. | false",
+                "오후 1시 넘어서 주문하시면 내일 나가요. | false"
+            })
+    void pastTheHour(String said, boolean right) {
+        for (String written : List.of("오후 2시 이후 주문은 다음 날 출고해요.", "오후 2시까지 주문하시면 그날 보내요.")) {
+            ProductEvidence product =
+                    new ProductEvidence(
+                            20, "주머니", "주머니", 45_000, written, VEST.options(), List.of());
+            assertThat(check(said, product).reason() == null).as(said).isEqualTo(right);
+        }
     }
 
     @Test
@@ -1142,6 +1174,57 @@ class FactCheckTest {
             assertNotBlocked("배송비까지 포함해서 45,000원이에요.", product);
             assertThat(check("배송비까지 더하면 48,000원이에요.", product).reason()).isEqualTo(Reason.MISMATCH);
         }
+    }
+
+    @ParameterizedTest(name = "T-365-10 무료 배송이라고 적혀 있어도 이 상품이 그런지 본다: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                // 조건을 못 채운다
+                "5만 원 이상 무료 배송 | false",
+                "50,000원 이상 구매 시, 무료 배송이에요. | false",
+                "무료 배송 (단, 5만 원 이상 구매 시) | false",
+                "무료 배송이에요. 5만 원 이상 구매 시 적용돼요. | false",
+                "5만 원이 넘으면 배송비 무료 | false",
+                "45,000원이 넘으면 배송비 무료 | false",
+                "2개 이상 무료 배송 | false",
+                "두 개 사시면 무료로 배송해요. | false",
+                // 조건을 채운다
+                "4만 원 이상 무료 배송 | true",
+                "45,000원부터 무료 배송 | true",
+                "1개만 사도 무료 배송 | true",
+                // 무료가 아니다
+                "무료 배송이 아니에요. | false",
+                "무료 배송은 안 돼요. | false",
+                "교환은 무료 배송 | false",
+                "무료 반품 배송 | false",
+                // 조건 없이 무료다
+                "무료 배송 | true",
+                "조건 없이 전국 무료 배송이에요. | true"
+            })
+    void freeDelivery(String written, boolean free) {
+        String said = "배송비까지 포함해서 45,000원이에요.";
+        for (ProductEvidence product :
+                List.of(
+                        delivered(written, "3,000원"),
+                        delivered(null, "3,000원, " + written),
+                        delivered(null, written))) {
+            assertThat(check(said, product).reason() == null)
+                    .as("%s %s", product.description(), product.answers())
+                    .isEqualTo(free);
+        }
+        assertNotBlocked("배송비까지 더하면 48,000원이에요.", delivered(written, "3,000원"));
+    }
+
+    private static ProductEvidence delivered(String description, String deliveryCost) {
+        return new ProductEvidence(
+                18,
+                "주머니",
+                "주머니",
+                45_000,
+                description,
+                VEST.options(),
+                List.of(text("deliveryCost", "배송비", deliveryCost)));
     }
 
     @ParameterizedTest(name = "T-365-11 사 달라는 말이 섞여도 든 개수는 견준다: {0}")

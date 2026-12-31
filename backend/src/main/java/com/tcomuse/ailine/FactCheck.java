@@ -88,13 +88,18 @@ final class FactCheck {
                 .orElseGet(() -> new Found(null, null, said));
     }
 
-    /** 절마다 나눈 글. 묻는 절에는 바로 뒤의 두 절을 붙이되, 나눈 그대로의 글에서만 읽는다. 물음이 이어져도 글이 불어나지 않는다. */
+    /** 절마다 나눈 글. 묻는 절에는 처음 나오는 답부터 두 절을 붙이되, 나눈 그대로의 글에서만 읽는다. 붙인 글을 다시 붙이지 않는다. */
     static List<String> clauses(String text) {
         List<String> split = List.of(CLAUSE_END.split(text));
         List<String> clauses = new ArrayList<>(split);
         for (int i = 0; i < split.size() - 1; i++) {
             String asked = split.get(i);
-            String answer = String.join(" ", split.subList(i + 1, Math.min(i + 3, split.size())));
+            // "방수인가요? 국산인가요? 네, 맞아요"는 둘 다 맞다는 말이다.
+            int next = i + 1;
+            while (next < split.size() - 1 && split.get(next).endsWith("?")) {
+                next++;
+            }
+            String answer = String.join(" ", split.subList(next, Math.min(next + 2, split.size())));
             if (TOPIC.matcher(asked).find()) {
                 // "두께요? 아주 두꺼워요", "XL이요? 재고 있어요"
                 String said = YES_FIRST.matcher(answer).replaceFirst("");

@@ -124,6 +124,8 @@ final class NumberCheck {
             Pattern.compile(
                     "^(?:[으하되우]?면(?!서)|(?:[는은운게]|[하되][는게]|해서|[기하]지)(?:(?!걱정|부담|놓치|망설|고민|염려|[니고]\\s|(?<!에)서\\s|니까|는데|지만)[^.!?])*?(?:마세요|마시|말아|피하|피해|삼가|금물|안\\s*(?:되|돼|됩)|안\\s*[가-힣]+\\s*게\\s*좋))");
 
+    private static final Pattern PAST = Pattern.compile("^\\s*(?:[이을를]\\s*)?넘(?:어서|어|으면|는|긴)");
+
     // "30도 아래 물"은 30도가 아니라 그 아래여서, "60도 아래"라고 하면 틀린다.
     private static final Pattern LIMIT = Pattern.compile("\\s*(?:아래|이하|미만|이상|초과|이내|넘)");
     private static final Pattern ABOUT = Pattern.compile("\\s*(?:정도|쯤|가량|남짓|내외)");
@@ -171,6 +173,20 @@ final class NumberCheck {
     private static final Pattern FAR_AWAY = Pattern.compile("제주|도서|산간|섬");
     // "3,000원"의 쉼표에서는 나누지 않는다.
     private static final Pattern COST_END = Pattern.compile(",(?![0-9])|[.\\n/;]|원(?=\\s|,)");
+
+    /** 무료라는 글을 나눈다. "5만 원 이상 구매 시, 무료 배송"과 "무료 배송. 단, 5만 원 이상"은 한 글이다. */
+    private static final Pattern FREE_END =
+            Pattern.compile(
+                    "(?:(?<![시면때우단]|이상),(?![0-9])|[./;]|(?<!이상)\\n)(?!\\s*단[\\s,]|[^.\\n]*적용)");
+
+    /** "5만 원 이상", "두 개 사시면"처럼 무료인 조건 */
+    private static final Pattern FREE_FROM =
+            Pattern.compile(
+                    "\\s*(?:어치\\s*)?(?:[이을를]\\s*)?(?:(?:함께|같이|한\\s*번에)\\s*)?(?:(?<over>넘|초과)|이상|부터|만|구매|주문|결제|사[면시]|담)");
+
+    private static final Pattern NOT_FREE =
+            Pattern.compile(
+                    "이상|기준|회원|첫\\s*(?:구매|주문)|(?:교환|반품).*무료|무료\\s*(?:교환|반품)|무료.*(?:아니|아닙|아닌|아님|없(?!이)|않|안\\s*(?:되|돼|됩|해)|불가|제외|못)");
     private static final Pattern WITH_DELIVERY =
             Pattern.compile("(?:배송비|배송료|설치비|설치까지)[^.!?]*(?:합|더하|더해|포함|까지|붙)");
 
@@ -311,6 +327,10 @@ final class NumberCheck {
             String after = near(ONLY.matcher(text.substring(said.end())).replaceFirst(""));
             if (isWarned(text.substring(said.end()))) {
                 after = " 이상";
+            }
+            if (said.unit() == Unit.CLOCK) {
+                // "2시 넘어서"는 "2시 이후"다.
+                after = PAST.matcher(after).replaceFirst("");
             }
             boolean below = BELOW.matcher(after).lookingAt();
             if (isFree(said)
@@ -1023,19 +1043,38 @@ final class NumberCheck {
                 costs.add(each.measure.value());
             }
         }
-        boolean free =
-                fields.stream()
-                        .anyMatch(field ->
-                                Stream.of(COST_END.split(field.text()))
-                                        .anyMatch(part ->
-                                                part.contains("무료")
-                                                        && ("deliveryCost".equals(field.key())
-                                                                || part.contains("배송"))
-                                                        && kindOf(part).equals(of)));
-        if (free) {
+        if (fields.stream().anyMatch(field -> isFreeDelivery(field, of))) {
             costs.add(BigDecimal.ZERO);
         }
         return costs;
+    }
+
+    /** 조건 없이 무료라고 적혔거나, 이 상품 하나로 그 조건을 채운다. */
+    private boolean isFreeDelivery(Field field, String of) {
+        for (String part : FREE_END.split(field.text())) {
+            String rest = part;
+            boolean met = part.contains("배송") || "deliveryCost".equals(field.key());
+            for (Measure each : Measure.read(part).reversed()) {
+                Matcher from = FREE_FROM.matcher(part.substring(each.end()));
+                if (from.lookingAt()) {
+                    int real = each.unit() == Unit.WON ? product.price() : 1;
+                    int left = BigDecimal.valueOf(real).compareTo(each.value());
+                    met &=
+                            (each.unit() == Unit.WON || each.unit() != null && each.unit().counts)
+                                    && (from.group("over") == null ? left >= 0 : left > 0);
+                    rest =
+                            rest.substring(0, each.start())
+                                    + rest.substring(each.end() + from.end());
+                }
+            }
+            if (met
+                    && !NOT_FREE.matcher(rest).find()
+                    && Stream.of(COST_END.split(rest))
+                            .anyMatch(one -> one.contains("무료") && kindOf(one).equals(of))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String kindOf(String label) {
