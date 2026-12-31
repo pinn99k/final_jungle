@@ -69,6 +69,13 @@ class AllergySearchTest {
                         "견과류 싫어하는 아이 시리얼",
                         "견과류 없는 거 아니면 안 돼요 시리얼",
                         "알레르기 있어요 견과류 시리얼",
+                        "견과류 안 돼요 시리얼",
+                        "견과류를 먹을 수 없어요 시리얼",
+                        "견과류 성분이 없는 시리얼",
+                        "견과류가 함유되지 않은 시리얼",
+                        "견과류 함유 안 된 시리얼",
+                        "견과류 뺀 시리얼",
+                        "견과류 금지 시리얼",
                         "시리얼 추천해줘 견과류 알레르기 있어요")) {
             JsonNode found = search(sentence);
             assertThat(ids(found)).as(sentence).containsExactly(oats.id());
@@ -98,12 +105,37 @@ class AllergySearchTest {
                 List.of(
                         search("케이크", "우유랑 계란 못 먹어요", "갑각류 알레르기도 있어요"),
                         search("우유, 계란, 새우 알레르기 있어요", "케이크"),
+                        search("케이크", "우유랑 계란이랑 새우 빼고"),
+                        search("케이크", "우유 계란 새우는 안 돼요"),
                         search("우유 계란 새우 알레르기 있는 아이 케이크"))) {
             assertThat(ids(found)).containsExactly(plain.id());
         }
         assertThat(ids(get("q=" + encoded("우유 계란 알레르기 케이크") + "&sort=PRICE_LOW&maxPrice=5000")))
                 .containsExactly(shrimp.id(), plain.id());
         assertThat(ids(search("복숭아 알레르기 케이크"))).hasSize(4);
+    }
+
+    @Test
+    @DisplayName("T-215-7 표시에 흔히 적는 모양이면 붙여 썼어도 빼고, 다른 곳을 보라고만 적었으면 모르는 것으로 본다")
+    void readsLabels() {
+        food("두부", "한 모", "해당 없음", "해당 없음", null);
+        assertThat(ids(search("대두 알레르기 두부"))).isEmpty();
+        food("잼", "하나", "설탕", "대두,밀함유", null);
+        food("잼", "둘", "설탕", "난류 함유", null);
+        food("잼", "셋", "설탕, 게추출물", "굴함유", null);
+        food("잼", "넷", "상세페이지 참조", "상세페이지 참조", null);
+        assertThat(ids(search("밀 알레르기 잼"))).hasSize(2);
+        assertThat(ids(search("달걀 알레르기 잼"))).hasSize(2);
+        assertThat(ids(search("게 알레르기 잼"))).hasSize(2);
+        assertThat(ids(search("조개 알레르기 잼"))).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("T-215-7 고른 가격 때문에 없으면 재료 때문이라고 하지 않는다")
+    void doesNotBlameIngredientsForPrice() {
+        food("음료", "보리차", "보리", "해당 없음", null);
+        assertThat(get("q=" + encoded("우유 알레르기 음료") + "&maxPrice=1").path("caution").asText())
+                .isEqualTo("우유가" + CHECK);
     }
 
     @Test

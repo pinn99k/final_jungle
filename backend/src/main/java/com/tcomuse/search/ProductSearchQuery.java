@@ -610,7 +610,7 @@ class ProductSearchQuery {
                     "allergens",
                     allergens.stream().map(Allergen::written).collect(Collectors.joining("|")));
             return """
-            (COALESCE(p.details ->> 'ingredients', p.details ->> 'safety', p.details ->> 'chemicals') IS NOT NULL
+            (COALESCE(p.details ->> 'ingredients', p.details ->> 'safety', p.details ->> 'chemicals') !~ '^[^,]*(참조|참고)[^,]*$'
              AND (p.kind_id IS NULL
                   OR p.kind_id NOT IN (SELECT id FROM product_kinds WHERE name ~ :allergens))
              AND lower(concat_ws(' ', p.name, array_to_string(p.tags, ' '), p.details, p.material, p.description))

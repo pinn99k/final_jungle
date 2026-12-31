@@ -71,7 +71,8 @@ final class SentenceParser {
 
     /** 재료가 없다는 말. 앞에 {@link Allergen}이 있을 때만 이렇게 읽는다. */
     private static final Set<String> LACKS =
-            words("들어있지_않은 들어있지_않는 들어가지_않은 들어가지_않는 포함되지_않은 넣지_않은 안_든 무첨가 미포함 미함유 불포함");
+            words(
+                    "들어있지_않은 들어있지_않는 들어가지_않은 들어가지_않는 포함되지_않은 넣지_않은 함유되지_않은 함유하지_않은 사용하지_않은 쓰지_않은 첨가하지_않은 안_든 안_된 안_쓴 뺀 무첨가 미포함 미함유 불포함");
 
     /** 먹으면 안 된다는 말. 앞에 재료가 있을 때만 이렇게 읽는다. "꽃가루 알레르기 마스크"는 먹는 이야기가 아니다. */
     private static final Set<String> CANNOT_EAT =
@@ -82,7 +83,8 @@ final class SentenceParser {
                                     "못_드시는 못_드셔 못_드셔서 못_드세요 못_드십니다 못_먹습니다 못_먹음 못_먹는데 못_먹으니 못_먹거든 못_먹거든요 못_먹네요"
                                             + " 먹지_못하는 먹지_못해 먹지_못해서 먹지_못해요 먹지_못합니다 먹지_않는 먹지_않아 먹지_않아요 안_드시는 안_드세요"
                                             + " 피하는 피하고 피해야 피해야_해요 피해야_해서 피해야_하는 피해야_돼요 피해서 피해_주세요"
-                                            + " 안_맞는 안_맞아 안_맞아요 안_맞아서 조심 조심하는 조심해야 조심해야_해요")
+                                            + " 안_맞는 안_맞아 안_맞아요 안_맞아서 조심 조심하는 조심해야 조심해야_해요"
+                                            + " 금지 민감해 민감해요 민감해서")
                                     .stream())
                     .collect(Collectors.toUnmodifiableSet());
 
@@ -113,13 +115,14 @@ final class SentenceParser {
 
     /** 아니라는 말과 그 앞의 말 사이에 끼는 말. "견과류 들어간 거 말고", "검은색 다 빼고" */
     private static final Set<String> HAVING =
-            words("들어간 들어 들어가는 들어가면 있으면 먹으면 든 섞인 포함된 함유된 달린 된 소재 재질 다 모두 전부");
+            words("들어간 들어 들어가는 들어가면 있으면 먹으면 마시면 든 섞인 포함된 함유된 함유 성분 성분이 성분은 달린 된 소재 재질 다 모두 전부");
 
     /** 앞의 말이 재료라는 말. "견과류 말고 과자"와 달리 "견과류 들어간 거 말고 과자"는 재료에서도 뺀다. */
-    private static final Set<String> INSIDE = words("들어간 들어 들어가는 들어가면 있으면 먹으면 든 섞인 포함된 함유된");
+    private static final Set<String> INSIDE =
+            words("들어간 들어 들어가는 들어가면 있으면 먹으면 마시면 든 섞인 포함된 함유된 함유 성분 성분이 성분은");
 
-    /** 다른 음식 앞에서는 재료를 빼 달라는 말. "견과류 빼고 과자" */
-    private static final Pattern LEAVES_OUT = Pattern.compile("(?:빼|제외|싫).*");
+    /** 다른 음식 앞에서는 재료를 빼 달라는 말. "견과류 빼고 과자", "우유 안 돼요 빵". "견과류 말고 과자"는 견과류를 찾지 않는다는 말일 뿐이다. */
+    private static final Pattern LEAVES_OUT = Pattern.compile("(?!말|만?아니|아닌).*");
 
     /** 모르는 말이지만 앞의 말을 싫다고 한 것일 수 있다. 없는 셈 치면 싫다는 것을 맞는 것으로 보여 준다. */
     private static final Pattern MAYBE_NOT =
@@ -291,15 +294,22 @@ final class SentenceParser {
             Function<Set<String>, List<Word>> dictionary,
             boolean anyDomain) {
         Understood alone = parse(more, dictionary, anyDomain);
+        if (kindWords.isEmpty()) {
+            return new More(alone, false);
+        }
+        Understood together =
+                parse(more + " " + String.join(" ", kindWords), dictionary, anyDomain);
+        // "빵" 뒤에 "우유 빼고"는 "우유 빼고 빵"처럼 재료에서도 뺀다.
+        if (together.not().allergens().size() > alone.not().allergens().size()) {
+            return new More(together, true);
+        }
         // "한복 말고"나 "딸기 말고" 뒤에 한복이나 딸기를 붙이면 빼 달라던 것을 다시 찾는다.
-        if (kindWords.isEmpty()
-                || !alone.not().kinds().isEmpty()
+        if (!alone.not().kinds().isEmpty()
                 || !alone.not().narrow().isEmpty()
                 || isAnotherKind(more, alone)) {
             return new More(alone, false);
         }
-        return new More(
-                parse(more + " " + String.join(" ", kindWords), dictionary, anyDomain), true);
+        return new More(together, true);
     }
 
     /**

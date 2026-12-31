@@ -64,7 +64,7 @@ class SearchService {
     SearchResponse search(Said said, Chosen chosen, Place after) {
         Understood wanted = read(said);
         if (!after.equals(Place.START)) {
-            return answer(null, wanted, more(wanted, chosen, after), null, false);
+            return answer(null, wanted, chosen, more(wanted, chosen, after), null, false);
         }
         Found found = byTags(wanted, chosen, after);
         if (found == null) {
@@ -75,7 +75,7 @@ class SearchService {
         }
         // 이어서 보거나 순서와 가격만 바꾼 것은 새로 찾은 것이 아니라 기록하지 않는다.
         UUID id = chosen.equals(Chosen.NOTHING) ? UUID.randomUUID() : null;
-        SearchResponse answer = answer(id, wanted, found, live(found, chosen), true);
+        SearchResponse answer = answer(id, wanted, chosen, found, live(found, chosen), true);
         if (id != null) {
             logs.add(said, wanted, answer);
         }
@@ -369,8 +369,10 @@ class SearchService {
     }
 
     private static SearchResponse answer(
-            UUID id, Understood wanted, Found found, Live live, boolean first) {
-        String caution = first ? Reason.caution(wanted, found != null) : null;
+            UUID id, Understood wanted, Chosen chosen, Found found, Live live, boolean first) {
+        // 버튼으로 고른 가격 때문에 없는 것을 재료 때문이라고 하지 않는다.
+        boolean byPrice = chosen.minPrice() != null || chosen.maxPrice() != null;
+        String caution = first ? Reason.caution(wanted, found != null || byPrice) : null;
         if (found == null) {
             return new SearchResponse(id, Match.NONE, null, null, caution, null, List.of(), null);
         }

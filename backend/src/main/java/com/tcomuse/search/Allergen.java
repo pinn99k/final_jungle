@@ -38,25 +38,25 @@ record Allergen(String name, String written) {
 
     private static final String MILK =
             "우유|원유|분유|연유|유청|유당|유크림|유단백|유제품|유가공|유고형|유지방|락토|카제인|카세인|치즈|요거트|요구르트|요플레"
-                    + "|크림치즈|(?:생|휘핑|사워|유)크림|크림(?=빵|파스타|스파게티|스프|수프|소스)|마스카포네|모차렐라|모짜렐라"
+                    + "|크림치즈|(?:생|휘핑 ?|사워|유)크림|커스터드|발효유|산양유|크림(?=빵|파스타|스파게티|스프|수프|소스)|마스카포네|모차렐라|모짜렐라"
                     // 카카오버터, 땅콩버터와 밀크씨슬에는 우유가 없다.
                     + "|(?<!카카오|코코아|시어|땅콩|피넛|아몬드)버터|밀크(?!씨슬|시슬)|(?<![a-z])milk(?! ?thistle)";
     private static final String EGG =
-            "달걀|계란|알류|난백|난황|전란|메추리알|[유무]정란|반숙란|훈제란|구운란|맥반석란|노른자|흰자|마요네즈|머랭|에그|(?<![a-z])egg";
+            "달걀|계란|알류|난류|액란|난백|난황|전란|메추리알|[유무]정란|반숙란|훈제란|구운란|맥반석란|노른자|흰자|마요|커스터드|카스[테텔]라|머랭|에그|(?<![a-z])egg";
     private static final String WHEAT =
             "밀가루|통밀|호밀|소맥|우리밀|(?<!무)글루텐(?! ?(?:프리|free|없|무첨가))|듀럼|세몰리나|밀단백|밀전분|밀쌀|[강중박]력분|빵가루|부침가루|튀김가루|간장|고추장|춘장"
-                    + "|(?<![가-힣])밀(?=[이은을과류]?(?![가-힣]))|wheat|gluten(?!.free)";
+                    + "|(?<![가-힣])밀(?=[이은을과류]?(?![가-힣])|함유|포함|추출|배아|기울|효소)|(?:국산|국내산|유기농) ?밀(?![봉폐크])|맥분|카무트|스펠트|쿠스쿠스|wheat|gluten(?!.free)";
     private static final String SOY =
             "대두|두부|두유|유부|간장|된장|고추장|쌈장|춘장|청국장|낫토|레시틴|서리태|(?<![땅홍킹])콩(?!페|포트|피)|soy";
     private static final String SHRIMP = "새우|대하(?![가-힣])|쉬림프|크릴|shrimp";
     private static final String CRAB =
-            "게살|꽃게|대게|홍게|크랩|게장|맛살|(?<![a-z])crab"
+            "게살|꽃게|대게|홍게|참게|크랩|게장|맛살|(?<![a-z])crab"
                     // "먹는 게 좋아요"의 '게'가 아니라 "밀, 게, 새우 함유"의 '게'만 본다.
-                    + "|(?<![가-힣])게(?= ?(?:[,)·/\"]|함유|포함|알레르기|들어))|[,(·/] ?게(?![가-힣])";
+                    + "|(?<![가-힣])게(?= ?(?:[,)·/\"]|함유|포함|추출|엑기스|농축|알레르기|들어))|[,(·/] ?게(?![가-힣])";
     private static final String CRUSTACEAN = "갑각류|랍스터|로브스터|바닷가재|가재";
     private static final String SHELLFISH =
             "조개|패류|바지락|홍합|전복|가리비|꼬막|재첩|키조개|소라(?!색)|골뱅이|우렁|석화|굴소스|굴젓|생굴"
-                    + "|(?<![가-힣])굴(?=[이은을과도]?(?![가-힣]))";
+                    + "|(?<![가-힣])굴(?=[이은을과도]?(?![가-힣])|함유|포함|추출|엑기스|농축)";
     private static final String SQUID = "오징어|한치|낙지|문어|[주쭈]꾸미|꼴뚜기|진미채|squid";
     private static final String MACKEREL = "고등어|mackerel";
     private static final String FISH =
@@ -132,7 +132,7 @@ record Allergen(String name, String written) {
                     entry("아황산류", "아황산류 아황산 이산화황 아황산염", SULFITE),
                     entry(
                             "참깨",
-                            "참깨 깨",
+                            "참깨 깨 참기름",
                             "참깨|통깨|검은깨|흰깨|깨소금|볶[은음] ?깨|(?<![가-힣])깨(?![가-힣])|참기름|흑임자|타히니|sesame"),
                     entry("들깨", "들깨 들기름", "들깨|들기름"),
                     entry("카카오", "카카오 코코아 초콜릿 초콜렛 초코", "카카오|코코아|초콜[릿렛]|초코|cacao|cocoa|choco"),
@@ -167,6 +167,8 @@ record Allergen(String name, String written) {
 
     private static final Pattern GLUED =
             Pattern.compile("(" + ASKED + ")(?=" + String.join("|", ALLERGY) + ")");
+
+    private static final Pattern CANNOT = Pattern.compile("(?:먹을|마실) ?수[가는도]? ?없");
 
     private static Entry entry(String name, String asked, String... written) {
         return new Entry(new Allergen(name, String.join("|", written)), List.of(asked.split(" ")));
@@ -206,9 +208,9 @@ record Allergen(String name, String written) {
         return ENDING.matcher(text).matches();
     }
 
-    /** "밀알레르기"처럼 붙여 쓴 것을 띄운다. */
+    /** "밀알레르기"처럼 붙여 쓴 것을 띄우고, "먹을 수 없는"을 "못먹는"으로 바꾼다. */
     static String apart(String sentence) {
-        return GLUED.matcher(sentence).replaceAll("$1 ");
+        return GLUED.matcher(CANNOT.matcher(sentence).replaceAll("못먹")).replaceAll("$1 ");
     }
 
     /** "두유"나 "초콜릿"이 아니라 "우유", "계란"처럼 재료를 부르는 말인지. */
