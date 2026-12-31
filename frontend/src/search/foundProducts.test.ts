@@ -91,12 +91,15 @@ async function renderFound(
     });
   }) as typeof fetch;
 
+  const host = window.document.createElement("div");
+  main.appendChild(host);
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  const root = createRoot(main);
+  const root = createRoot(host);
   t.after(async () => {
     await act(() => root.unmount());
+    host.remove();
     client.clear();
     globalThis.fetch = prevFetch;
   });
@@ -120,7 +123,7 @@ async function renderFound(
       await new Promise((r) => setTimeout(r, 10));
     });
   }
-  return main;
+  return host;
 }
 
 test("T-215-7 못 먹는 재료 때문에 상품과 방송이 없으면 진행 중인 방송 목록을 보이지 않는다", async (t) => {
@@ -141,4 +144,115 @@ test("T-215-7 못 먹는 재료 때문에 상품과 방송이 없으면 진행 �
   assert.match(text, /갑각류가 적힌 상품과 재료를 적지 않은 상품을 빼니/);
   assert.doesNotMatch(text, /지금 방송 중인 새우젓 특가/);
   assert.ok(dom.querySelector('a[href*="/categories/"]'));
+});
+
+test("T-353-11 상품 탭에서는 비슷한 방송 묶음을 만들지 않고 비슷한 상품에 원래 순서대로 남긴다", async (t) => {
+  const searchResult: SearchResult = {
+    id: "00000000-0000-0000-0000-000000000002",
+    match: "SIMILAR",
+    ignored: null,
+    missing: null,
+    caution: null,
+    live: null,
+    products: [
+      {
+        id: 10,
+        name: "비슷한 일반 상품 A",
+        imageUrl: "/a.jpg",
+        price: 10000,
+        soldOut: false,
+        similar: true,
+        opposite: false,
+        reason: "비슷해요.",
+        broadcastId: null,
+      },
+      {
+        id: 20,
+        name: "비슷한 방송 중 상품 B",
+        imageUrl: "/b.jpg",
+        price: 20000,
+        soldOut: false,
+        similar: true,
+        opposite: false,
+        reason: "비슷해요.",
+        broadcastId: 99,
+      },
+      {
+        id: 30,
+        name: "비슷한 일반 상품 C",
+        imageUrl: "/c.jpg",
+        price: 30000,
+        soldOut: false,
+        similar: true,
+        opposite: false,
+        reason: "비슷해요.",
+        broadcastId: null,
+      },
+    ],
+    next: null,
+  };
+
+  const dom = await renderFound(t, {
+    sentence: "패딩",
+    onlyProducts: true,
+    searchResult,
+  });
+  const headings = [...dom.querySelectorAll("section > h2")].map(
+    (el) => el.textContent,
+  );
+  assert.deepEqual(headings, ["비슷한 상품"]);
+  const names = [...dom.querySelectorAll("section > ul > li")].map(
+    (el) => el.textContent ?? "",
+  );
+  assert.equal(names.length, 3);
+  assert.match(names[0], /비슷한 일반 상품 A/);
+  assert.match(names[1], /비슷한 방송 중 상품 B/);
+  assert.match(names[2], /비슷한 일반 상품 C/);
+});
+
+test("T-353-11 상품 탭에서 결과가 없으면 방송 목록 없이 상품 탭 안내만 보이고, 전체 탭은 전과 같다", async (t) => {
+  const emptyResult: SearchResult = {
+    id: "00000000-0000-0000-0000-000000000003",
+    match: "NONE",
+    ignored: null,
+    missing: null,
+    caution: null,
+    live: null,
+    products: [],
+    next: null,
+  };
+
+  const noMore = await renderFound(t, {
+    sentence: "없는물건",
+    onlyProducts: true,
+    searchResult: emptyResult,
+  });
+  assert.match(
+    noMore.textContent ?? "",
+    /검색 결과가 없어요\. 다른 단어로 검색해 보세요\./,
+  );
+  assert.doesNotMatch(noMore.textContent ?? "", /지금 방송 중인 새우젓 특가/);
+
+  const withMore = await renderFound(t, {
+    sentence: "없는물건",
+    more: ["빨간색"],
+    onlyProducts: true,
+    searchResult: emptyResult,
+  });
+  assert.match(
+    withMore.textContent ?? "",
+    /검색 결과가 없어요\. 더한 말을 지워 보세요\./,
+  );
+  assert.doesNotMatch(withMore.textContent ?? "", /지금 방송 중인 새우젓 특가/);
+
+  const allTab = await renderFound(t, {
+    sentence: "없는물건",
+    onlyProducts: false,
+    searchResult: emptyResult,
+  });
+  assert.match(
+    allTab.textContent ?? "",
+    /검색 결과가 없어요\. 다른 단어로 검색하거나 아래 방송을 둘러보세요\./,
+  );
+  assert.match(allTab.textContent ?? "", /지금 방송 중인 새우젓 특가/);
 });

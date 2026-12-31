@@ -93,6 +93,7 @@ export function FoundProducts({
         said={said}
         broadcasts={broadcasts}
         caution={found.caution}
+        onlyProducts={onlyProducts}
       />
     );
   }
@@ -122,7 +123,7 @@ export function FoundProducts({
           <Notice action={<AllPrices />}>이 가격의 상품이 없어요.</Notice>
         </>
       )}
-      {groups(data.pages, isOnAir, !choices.sort).map(
+      {groups(data.pages, isOnAir, !choices.sort, onlyProducts).map(
         ({ title, products }, index) => (
           <section key={title} aria-label={title} className="mb-12">
             <h2 className="mb-5 text-heading-20 font-extrabold md:text-heading-24">
@@ -161,13 +162,21 @@ function NothingFound({
   said,
   broadcasts,
   caution,
+  onlyProducts,
 }: {
   said: Said;
   broadcasts: FoundBroadcast[];
   caution: string | null;
+  onlyProducts: boolean;
 }) {
   const message = caution ? (
     <Caution>{caution}</Caution>
+  ) : onlyProducts ? (
+    said.more.length > 0 ? (
+      "검색 결과가 없어요. 더한 말을 지워 보세요."
+    ) : (
+      "검색 결과가 없어요. 다른 단어로 검색해 보세요."
+    )
   ) : said.more.length > 0 ? (
     "검색 결과가 없어요. 더한 말을 지우거나 아래 방송을 둘러보세요."
   ) : (
@@ -190,7 +199,7 @@ function NothingFound({
       <p className="search-summary" role="status">
         {message}
       </p>
-      {!caution && <LiveBroadcasts />}
+      {!caution && !onlyProducts && <LiveBroadcasts />}
       <CategoryRow />
     </>
   );
@@ -201,20 +210,23 @@ function groups(
   pages: SearchResult[],
   isOnAir: (id: number) => boolean,
   isBestFirst: boolean,
+  onlyProducts: boolean,
 ) {
   // 보는 사이에 방송이 켜지거나 꺼진 상품은 자리가 바뀌어 다음 묶음에 또 올 수 있다.
   const seen = new Set<number>();
   const products = pages
     .flatMap((page) => page.products)
     .filter(({ id }) => !seen.has(id) && seen.add(id));
-  // 이어서 읽은 것까지 올리면 이미 지나온 상품 사이에 끼어든다. 손님이 순서를 골랐으면 올리지 않는다.
-  const onTop = pages[0].products.filter(
-    (product) =>
-      isBestFirst &&
-      product.similar &&
-      !product.opposite &&
-      isLive(product, isOnAir),
-  );
+  // 이어서 읽은 것까지 올리면 이미 지나온 상품 사이에 끼어든다. 손님이 순서를 골랐거나 상품만 볼 때는 올리지 않는다.
+  const onTop = onlyProducts
+    ? []
+    : pages[0].products.filter(
+        (product) =>
+          isBestFirst &&
+          product.similar &&
+          !product.opposite &&
+          isLive(product, isOnAir),
+      );
   return [
     {
       title: "찾은 상품",
