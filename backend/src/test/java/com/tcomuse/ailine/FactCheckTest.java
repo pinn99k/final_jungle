@@ -826,6 +826,36 @@ class FactCheckTest {
         assertThat(check(said, bowl(true)).reason()).as(said).isEqualTo(Reason.MISMATCH);
     }
 
+    private static ProductEvidence chosen(String key, String label, String value) {
+        return new ProductEvidence(
+                17,
+                "들꽃 꾸러미",
+                "꾸러미",
+                12_000,
+                "가볍고 넉넉해요.",
+                List.of(new ProductOption(null, null, 9)),
+                List.of(choice(key, label, value)));
+    }
+
+    @ParameterizedTest(name = "T-365-11 바로 뒤에 걱정이 없다고 해도 말한 값을 견준다: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "하나도 안 매워 걱정 없어요. | spicy | 매운 정도 | 안 매워요 | 매워요",
+                "전혀 안 매우니 염려 없어요. | spicy | 매운 정도 | 안 매워요 | 조금 매워요",
+                "맵지 않아 걱정이 없어요. | spicy | 매운 정도 | 안 매워요 | 매워요",
+                "안 비쳐 걱정 없어요. | sheer | 비침 | 없어요 | 있어요",
+                "비치지 않아 염려 없어요. | sheer | 비침 | 없어요 | 조금 있어요",
+                "조립이 필요 없어 걱정 없어요. | assembly | 조립 | 조립되어 와요 | 직접 조립해요",
+                "조립할 필요 없으니 걱정 없어요. | assembly | 조립 | 조립되어 와요 | 다리만 끼워요"
+            })
+    void deniedThenNoWorry(String said, String key, String label, String right, String wrong) {
+        assertNotBlocked(said, chosen(key, label, right));
+        assertThat(check(said, chosen(key, label, wrong)).reason())
+                .as(said)
+                .isEqualTo(Reason.MISMATCH);
+    }
+
     /** 틀린 수를 말하고 다른 것을 아니라고 하거나, 비기거나, 되묻는다. 그 수를 말한 것이다. */
     @ParameterizedTest(name = "T-365-11 뒷말이 붙어도 견준다: {0}")
     @ValueSource(
