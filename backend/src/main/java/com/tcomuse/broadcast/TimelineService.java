@@ -7,6 +7,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -14,9 +16,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class TimelineService {
+    private static final Logger log = LoggerFactory.getLogger(TimelineService.class);
+
     record Mark(long productId, String topic, long offsetMs) {}
 
-    record Timeline(String availability, List<Mark> marks) {}
+    record Replay(String url, long durationMs) {}
+
+    record Timeline(String availability, List<Mark> marks, Replay replay) {
+        static Timeline none() {
+            return new Timeline("NONE", List.of(), null);
+        }
+    }
 
     record Settings(boolean enabled, boolean autoSwitch, String stopReason) {}
 
@@ -119,7 +129,9 @@ class TimelineService {
                 broadcasts
                         .findById(id)
                         .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        if (!b.publicReplayAt(Instant.now())) return new Timeline("NONE", List.of());
+        if (!b.publicReplayAt(Instant.now())) return Timeline.none();
+        var channel = videos.recordingChannel(id);
+        if (channel.isEmpty()) return Timeline.none();
         boolean live = b.getStatus() == BroadcastStatus.LIVE;
         List<Mark> marks = new ArrayList<>();
         for (CurrentProduct p : products.introductions(id))
@@ -133,27 +145,59 @@ class TimelineService {
                         .param("id", id)
                         .query(Mark.class)
                         .list());
-        var channel = videos.recordingChannel(id);
-        String state = marks.isEmpty() ? "PREPARING" : "READY";
-        if (channel.isEmpty() || (!live && marks.isEmpty())) return new Timeline("NONE", List.of());
-        if (!live) {
-            try {
-                var playlist =
-                        ScenePlaylist.cut(
-                                recordings.findAll(channel.get()),
-                                b.getStartedAt(),
-                                b.getEndedAt());
-                marks.removeIf(
-                        mark -> !playlist.contains(b.getStartedAt().plusMillis(mark.offsetMs())));
-                if (marks.isEmpty()) state = "PREPARING";
-            } catch (RuntimeException failure) {
-                throw new BusinessException(ErrorCode.VIDEO_UNAVAILABLE);
-            }
+        if (live) return new Timeline(marks.isEmpty() ? "PREPARING" : "READY", marks, null);
+
+        ScenePlaylist playlist = recording(b, channel.get());
+        if (!stillPublic(b)) return Timeline.none();
+        long durationMs = playlist.length().toMillis();
+        if (durationMs == 0)
+            return playlist.reachedEnd()
+                    ? Timeline.none()
+                    : new Timeline("PREPARING", List.of(), null);
+        marks.removeIf(mark -> !playlist.contains(b.getStartedAt().plusMillis(mark.offsetMs())));
+        return new Timeline(
+                "READY",
+                marks,
+                new Replay(
+                        "/api/broadcasts/%d/scenes/full/playlist.m3u8".formatted(id), durationMs));
+    }
+
+    String fullPlaylist(long id) {
+        Broadcast b =
+                broadcasts
+                        .findById(id)
+                        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        if (b.getStatus() != BroadcastStatus.ENDED || !b.publicReplayAt(Instant.now()))
+            throw new BusinessException(ErrorCode.INVALID_STATE);
+        String channel =
+                videos.recordingChannel(id)
+                        .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_STATE));
+        ScenePlaylist playlist = recording(b, channel);
+        if (!stillPublic(b)) throw new BusinessException(ErrorCode.INVALID_STATE);
+        if (playlist.length().toMillis() == 0)
+            throw new BusinessException(
+                    playlist.reachedEnd() ? ErrorCode.INVALID_STATE : ErrorCode.SCENE_NOT_READY);
+        return playlist.text();
+    }
+
+    private ScenePlaylist recording(Broadcast b, String channel) {
+        try {
+            return ScenePlaylist.forBroadcast(
+                    recordings.findAll(channel), b.getStartedAt(), b.getEndedAt());
+        } catch (RuntimeException failure) {
+            // 예외 원문에는 녹화 주소나 서명 정보가 들어갈 수 있다.
+            log.warn(
+                    "다시보기 녹화 조회 실패 broadcastId={} type={}",
+                    b.getId(),
+                    failure.getClass().getSimpleName());
+            throw new BusinessException(ErrorCode.VIDEO_UNAVAILABLE);
         }
-        if (!live && broadcasts.existsByIdAndReplayDeletedAtIsNotNull(id)) {
-            return new Timeline("NONE", List.of());
-        }
-        return new Timeline(state, marks);
+    }
+
+    // 녹화 목록을 기다리는 사이에 만료되거나 삭제된 경우도 막는다.
+    private boolean stillPublic(Broadcast b) {
+        return b.publicReplayAt(Instant.now())
+                && !broadcasts.existsByIdAndReplayDeletedAtIsNotNull(b.getId());
     }
 
     @Transactional

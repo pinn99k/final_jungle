@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { fetchScene, type Broadcast, type Scene } from "../api/broadcasts";
+import { fetchScene, type Broadcast, type Playback } from "../api/broadcasts";
 import {
   broadcastQuery,
   liveBroadcastsQuery,
@@ -116,7 +116,7 @@ export function BroadcastPage({ id }: { id: number }) {
   const [inspectedId, inspect] = useState<number>();
   const broadcast = loaded && latest(loaded, started, ended);
   const [selection, setScene] = useState<{
-    scene: Scene;
+    scene: Playback;
     status: Broadcast["status"];
   }>();
   // 채팅을 보고 있어도 끝나는 순간에는 상품을 먼저 연다. 그 뒤에는 다시 고를 수 있다.
@@ -144,17 +144,16 @@ export function BroadcastPage({ id }: { id: number }) {
 
   const [tab, setChosenTab] =
     broadcast?.status === "ENDED" ? endedTab : activeTab;
-  const hasTimeline =
+  const canReplay =
     !!broadcast &&
     broadcast.status !== "SCHEDULED" &&
     (broadcast.status === "LIVE" ||
       broadcast.endReason === "HOST" ||
       broadcast.endReason === "TIME_LIMIT") &&
     broadcast.recorded &&
-    broadcast.products.length > 0;
-  const selected = tab === "timeline" && !hasTimeline ? "products" : tab;
+    (broadcast.status === "ENDED" || broadcast.products.length > 0);
   const timelineVisible =
-    hasTimeline && (selected === "timeline" || broadcast?.status === "ENDED");
+    canReplay && (tab === "timeline" || broadcast?.status === "ENDED");
   const timeline = useQuery({
     ...timelineQuery(id, broadcast?.status ?? "SCHEDULED"),
     enabled: timelineVisible,
@@ -162,14 +161,22 @@ export function BroadcastPage({ id }: { id: number }) {
     refetchInterval: timelineVisible ? 15000 : false,
     gcTime: 0,
   });
+  const archive = canReplay && broadcast.status === "ENDED";
+  const fullReplay =
+    archive && timeline.data?.availability === "READY"
+      ? timeline.data.replay
+      : null;
+  const hasTimeline = canReplay && (!archive || !!timeline.data?.marks.length);
+  const selected = tab === "timeline" && !hasTimeline ? "products" : tab;
   // 다른 창에서 다시보기를 지운 뒤 목차가 갱신되면 재생 중인 장면도 내린다.
-  const scene =
-    hasTimeline &&
+  const playback =
+    canReplay &&
     selection?.status === broadcast?.status &&
     (broadcast?.status === "LIVE" || timeline.data?.availability !== "NONE")
       ? selection?.scene
       : undefined;
-  const hasVideo = !!scene || !!broadcast?.playbackUrl;
+  const scene = playback?.productId === null ? undefined : playback;
+  const hasVideo = !!playback || !!broadcast?.playbackUrl;
   // PC 결제창과 마감 안내는 방송 요소 바깥에 떠서 전체 화면에 가려진다.
   const screen = useFullscreen(hasVideo && !order.payUntil);
   const [wide, setWide] = useState(false);
@@ -261,7 +268,18 @@ export function BroadcastPage({ id }: { id: number }) {
             product={activeProduct}
             sound={sound}
             onInspect={inspect}
-            scene={scene}
+            scene={playback}
+            onPlayFull={
+              fullReplay
+                ? () => {
+                    sceneRequest.current++;
+                    setScene({
+                      scene: { productId: null, url: fullReplay.url },
+                      status: "ENDED",
+                    });
+                  }
+                : undefined
+            }
             onBackToLive={backToLive}
             onSceneEnd={(finished) =>
               setScene((current) =>
@@ -282,17 +300,19 @@ export function BroadcastPage({ id }: { id: number }) {
           hasProducts={broadcast.products.length > 0}
           replaying={isLive && !!scene}
           archive={
-            hasTimeline && broadcast.status === "ENDED"
+            archive
               ? (timeline.data?.availability ??
                 (timeline.error ? "FAILED" : "LOADING"))
               : undefined
           }
+          durationMs={fullReplay?.durationMs}
           onChapters={
-            selected === "timeline"
+            selected === "timeline" ||
+            (!hasTimeline && (timeline.data || !timeline.error))
               ? undefined
               : () => {
                   if (timeline.error) void timeline.refetch();
-                  setChosenTab("timeline");
+                  if (hasTimeline) setChosenTab("timeline");
                 }
           }
           product={barProduct}

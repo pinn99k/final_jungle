@@ -205,7 +205,11 @@ export const fetchScene = (id: number, productId: number, atMs?: number) =>
     `/broadcasts/${id}/scenes/${productId}${atMs === undefined ? "" : "?atMs=" + atMs}`,
   );
 
+export type FullReplay = { url: string; durationMs: number };
+export type Playback = Scene | { productId: null; url: string };
+
 export type Timeline = {
+  replay: FullReplay | null;
   availability: "NONE" | "PREPARING" | "READY";
   marks: { productId: number; topic: string; offsetMs: number }[];
 };
