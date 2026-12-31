@@ -9,12 +9,18 @@ export function unreadAfter(
     first: chats[index]?.id,
   };
 }
-export function sinceChat(now: number, started: string | null, offset: number) {
-  if (!started) return;
-  const seconds = Math.floor((now - Date.parse(started) - offset) / 1000);
-  if (!Number.isFinite(seconds)) return;
-  // 시계는 15초마다 갱신하므로 그 사이 도착한 글은 계산상 몇 초 뒤일 수 있다.
-  if (seconds < 60) return "방금";
-  if (seconds < 3600) return Math.floor(seconds / 60) + "분 전";
-  return Math.floor(seconds / 3600) + "시간 전";
+
+const chatClock = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  hourCycle: "h23",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** 서버가 준 방송 기준 경과 시간을 글을 보낸 한국 시각으로 바꾼다. */
+export function chatTime(startedAt: string | null, offsetMs: number) {
+  if (!startedAt) return;
+  const sentAt = new Date(Date.parse(startedAt) + offsetMs);
+  if (!Number.isFinite(sentAt.getTime())) return;
+  return chatClock.format(sentAt);
 }
