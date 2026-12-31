@@ -636,22 +636,42 @@ HEADING = re.compile(
 )
 
 
+# 질문 자체를 근거로 삼지 않도록 질문과 바로 뒤의 답이 모두 맞을 때만 주어를 보완한다.
+SHORT_REPLIES = (
+    (r"(배송비|택배비|배송료)(?:는|가|도)?(?:얼마)?", r"무료|유료|착불|선불|별도|포함"),
+    (r"(배송|택배)(?:은|는|이|가)?(?:언제)?", r"오늘|내일|모레|당일|익일"),
+    (r"(교환|반품|환불)(?:은|이|도)?(?:가능한가|되나)?", r"가능|불가능|불가|됩니다|안됩니다"),
+)
+
+
+def _reply_subject(question: str, answer: str) -> str:
+    for subject, reply in SHORT_REPLIES:
+        match = re.fullmatch(subject + r"(?:이요|요|예요|에요|인가요)?", question)
+        if match and re.fullmatch(
+            rf"(?:네)?(?:{reply})(?:예요|에요|이에요|이요|요|입니다|해요|합니다)?", answer
+        ):
+            return match[1]
+    return ""
+
+
 def topic_text(line: str, product: str) -> str:
     # '가격이요? 12,900원입니다.'에서 답은 살린다. 15.5cm 같은 소수점은 자르지 않는다.
     name = compact(product)
     statements = []
+    question = ""
     for part in re.split(r"(?<=[?？!！。])|(?<=\.)(?!\d)", line):
         text = compact(part)
-        if (
-            not text
-            or part.endswith(("?", "？"))
-            or QUESTION_END.search(text)
-            or BROADCAST_CHECK.fullmatch(text)
-            or HEADING.fullmatch(text.removeprefix(name))
-            or BRIDGE.fullmatch(text)
-            or ASIDE.fullmatch(text)
-        ):
+        if not text:
             continue
+        subject = text.removeprefix(name)
+        if part.endswith(("?", "？")) or QUESTION_END.search(text) or HEADING.fullmatch(subject):
+            question = subject
+            continue
+        previous, question = question, ""
+        if BROADCAST_CHECK.fullmatch(text) or BRIDGE.fullmatch(text) or ASIDE.fullmatch(text):
+            continue
+        if previous and (noun := _reply_subject(previous, text)):
+            part = f" {noun} {part.lstrip()}"
         statements.append(part)
     return "".join(statements).strip()
 

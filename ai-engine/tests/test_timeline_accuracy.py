@@ -131,6 +131,45 @@ class SellerSelectionTest(unittest.TestCase):
         )
         self.assertEqual(data.lines[1], "가격이요? 12,900원이에요.")
 
+    def test_short_answer_uses_only_its_own_question(self) -> None:
+        """T-441-2 같은 줄의 실제 답에만 생략된 질문 주제를 붙인다."""
+        data = window(
+            [
+                "배송비는요? 무료예요.",
+                "배송비는요?",
+                "무료예요.",
+                "배송비는요? 네.",
+                "배송비는요? 무료인가요?",
+                "배송비는요? 빨간색입니다.",
+                "배송비는요? 색상은요? 무료예요.",
+                "택배비는 얼마예요？ 착불입니다.",
+                "교환은요? 가능해요.",
+                "배송은 언제예요? 내일이요.",
+                "배송비는요. 무료예요.",
+            ],
+            2,
+        )
+        data.automatic = False
+        data.products[:2] = ["감귤", "프테라노돈"]
+        data.assigned = [1, 1] + [2] * (len(data.lines) - 2)
+        expected = [
+            (1, 1, "배송·교환·환불"),
+            (6, 2, "색상"),
+            (8, 2, "배송·교환·환불"),
+            (9, 2, "배송·교환·환불"),
+            (10, 2, "배송·교환·환불"),
+            (11, 2, "배송·교환·환불"),
+        ]
+        self.assertEqual(
+            calculate(data, [(i, 0, 13) for i in (1, 2, 3, 4, 5, 7, 8, 9)]), ([], expected)
+        )
+        self.assertEqual(calculate(data), ([], expected))
+        body = json.loads(model_request(data))["messages"][-1]["content"]
+        lines = json.loads(body)["lines"]
+        self.assertEqual(lines[0], [1, 1, "배송비 무료예요."])
+        self.assertEqual(lines[1], [2, 1, ""])
+        self.assertEqual(lines[5], [6, 2, "빨간색입니다."])
+
     def test_shipping_is_not_a_bundle(self) -> None:
         """T-441-2 배송비 포함과 상품 구성품을 구분한다."""
         data = window(
