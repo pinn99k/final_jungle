@@ -1,11 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { fetchScene, type Broadcast, type Playback } from "../api/broadcasts";
-import {
-  broadcastQuery,
-  liveBroadcastsQuery,
-  timelineQuery,
-} from "../api/queries";
+import { broadcastQuery, timelineQuery } from "../api/queries";
 import { ChatOverlayControls } from "../broadcast/ChatOverlayControls";
 import { useChatOverlay } from "../broadcast/useChatOverlay";
 import { NoticeBar } from "../broadcast/NoticeBar";
@@ -13,6 +9,7 @@ import { ChatArea } from "../broadcast/ChatArea";
 import { CurrentProductBar } from "../broadcast/CurrentProductBar";
 import { LiveTimeline } from "../broadcast/LiveTimeline";
 import { LikeButton } from "../broadcast/LikeButton";
+import { ProfileLinks } from "../broadcast/ProfileLinks";
 import { MoreProducts } from "../broadcast/MoreProducts";
 import { ProductSheet } from "../broadcast/ProductSheet";
 import { ProductArea } from "../broadcast/ProductArea";
@@ -89,13 +86,6 @@ export function BroadcastPage({ id }: { id: number }) {
   const { data, error, refetch } = useQuery(query);
   useReadAgain(live, query.queryKey);
   const loaded = useStocks(data, live);
-  // 상세에는 판매자만 온다. 목록을 거쳤다면 그때 받은 진행자도 함께 보인다.
-  const { data: host } = useQuery({
-    ...liveBroadcastsQuery,
-    enabled: false,
-    select: (rows) => rows.find((row) => row.id === id)?.hostNickname,
-  });
-
   // 소식에 담긴 것으로 먼저 바꾼다.
   const [started, setStarted] =
     useState<Pick<Broadcast, "startedAt" | "playbackUrl">>();
@@ -208,7 +198,10 @@ export function BroadcastPage({ id }: { id: number }) {
   // 보는 중에 끝나면 고르던 사람이 마저 산다(R-504). 언제까지 받을지는 서버가 정한다.
   const canBuy = isLive || ended !== undefined;
   const cover = isLive && !broadcast.playbackUrl && !scene;
-  const presenter = host !== broadcast.companyNickname ? host : undefined;
+  const presenter =
+    broadcast.hostId !== broadcast.companyId
+      ? (broadcast.hostNickname ?? undefined)
+      : undefined;
   const showOthers =
     cover && broadcast.products.length > (activeProduct ? 1 : 0);
   const inspected = broadcast.products.find(({ id }) => id === inspectedId);
@@ -336,7 +329,7 @@ export function BroadcastPage({ id }: { id: number }) {
                 {broadcast.title}
               </h1>
             )}
-            {showOthers ? (
+            {showOthers && (
               <MoreProducts
                 seller={broadcast.companyNickname}
                 products={broadcast.products}
@@ -344,21 +337,8 @@ export function BroadcastPage({ id }: { id: number }) {
                 onInspect={inspect}
                 onList={list}
               />
-            ) : (
-              <p className="flex min-w-0 items-center gap-2 text-caption-13 font-medium text-gray-500 lg:text-body-14">
-                <span className="truncate" title={broadcast.companyNickname}>
-                  {broadcast.companyNickname}
-                </span>
-                {presenter && (
-                  <span
-                    className="max-w-[55%] shrink-0 truncate border-l border-gray-300 pl-2"
-                    title={presenter}
-                  >
-                    진행 {presenter}
-                  </span>
-                )}
-              </p>
             )}
+            <ProfileLinks show={broadcast} />
           </div>
           {broadcast.status !== "SCHEDULED" && (
             <LikeButton broadcastId={id} open={isLive} live={live} />

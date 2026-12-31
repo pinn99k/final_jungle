@@ -26,6 +26,8 @@
 | `POST /api/auth/login`, `POST /api/auth/logout` | 백엔드 | 3장 | 로그인 화면, 모든 화면 위쪽의 로그아웃 버튼 |
 | `GET /api/auth/me` | 백엔드 | 3장 | 모든 화면 |
 | `GET /api/broadcasts` | 백엔드 | 4장 | 첫 화면 |
+| `GET /api/broadcasts/replays` | 백엔드 | 4장 | 홈, 상품 상세 |
+| `GET /api/profiles/{id}` | 백엔드 | 4장 | 판매자와 쇼호스트 공개 프로필 |
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면, 방송 진행 화면, 방송 리포트 |
 | `GET /api/broadcasts/{id}/timeline` | 백엔드 | 4장 | 시청자용 목차 |
 | `GET`, `POST /api/broadcasts/{id}/timeline/settings` | 백엔드 | 4장 | 진행자의 분석 설정 |
@@ -204,9 +206,22 @@
 - 카테고리와 종류로 거르는 것은 화면이 한다. 방송 중인 방송을 이미 모두 받았으므로 다시 묻지 않는다
 - 첫 화면과 카테고리 화면은 열려 있는 동안 10초마다 다시 읽는다
 
+### GET /api/broadcasts/replays (R-105, R-204, R-207)
+
+- 누구나 읽는다. `productId`를 보내면 해당 상품이 편성된 방송만 남긴다. 숫자가 아니면 400이다.
+- 200 응답은 종료 시각이 최근인 순서로 최대 20개인 배열이다. 녹화가 켜져 있고 영상 통로가 있는 방송 중 정상 종료 후 7일 미만인 미삭제 방송을 담는다. 준비 여부는 방송을 열고 목차에서 확인한다.
+- 각 항목은 `id`, `title`, `companyId`, `companyNickname`, `hostId`, `hostNickname`, `startedAt`, `endedAt`, `imageUrl`(첫 상품 사진 또는 `null`), `productCount`(편성 상품 수)로 구성한다.
+
+### GET /api/profiles/{id} (R-823, R-901)
+
+- 누구나 읽는다. 공개 상품이나 공개 방송이 있는 기업과 공개 방송이 있는 쇼호스트만 조회한다. 그 외에는 404다.
+- 200 응답은 `nickname`, `role`(`COMPANY` 또는 `SHOWHOST`), `broadcasts`, `products`, `nextBefore`를 담는다. 방송은 위와 같은 형식으로 진행 중인 방송(`endedAt`은 `null`)부터 최근 다시보기까지 최대 20개다.
+- 기업은 전체 판매 상품, 쇼호스트는 진행 중이거나 다시보기가 공개된 방송에서 실제로 소개한 상품을 중복 없이 준다. 상품은 `id`, `name`, `imageUrl`, `price`, `companyNickname`, `soldOut`을 담는다. 상품 번호 내림차순 30개씩이며 다음 요청에 `before`로 `nextBefore`를 보낸다. 끝이면 `null`이다. 숫자가 아니면 400이다.
+
 ### GET /api/broadcasts/mine : 내가 맡은 방송 목록 (R-503, R-601, R-702) · 됨
 - 누가: 쇼호스트와 기업. 쇼호스트는 자기가 진행하는 방송, 기업은 자기가 만든 방송이 나온다
-- 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null, "endedAt": null, "endReason": null, "endNote": null, "stars": null}]`. 시작 전과 끝난 방송도 나온다
+- 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null, "endedAt": null, "endReason": null, "endNote": null, "stars": null, "replay": "NONE", "replayAvailable": false}]`. 시작 전과 끝난 방송도 나온다
+- `replayAvailable`은 공개 다시보기 대상인지 나타낸다. 준비 중도 포함한다. 삭제 권한은 `replay`로 따로 받는다.
 - `stars`는 기업이 남긴 별점(R-907)이다. 평가가 없으면 `null`이다
 - `hostId`는 켜고 끄는 사람이다. 기업이 직접 하는 방송이면 그 기업의 번호다
 - `endNote`는 운영자가 방송을 끝내며 적은 이유다. 운영자가 끝낸 방송이 아니면 `null`이다. 시청자가 읽는 다른 답과 소식에는 넣지 않는다
@@ -255,7 +270,7 @@
 - 성공: 200
 ```json
 {
-  "id": 1, "title": "겨울 방송", "status": "LIVE", "hostNickname": "수아", "companyNickname": "포근상점",
+  "id": 1, "title": "겨울 방송", "status": "LIVE", "hostId": 1, "hostNickname": "수아", "companyId": 3, "companyNickname": "포근상점",
   "startedAt": "2026-12-26T11:00:00Z", "endsAt": "2026-12-26T13:00:00Z", "endReason": null,
   "playbackUrl": "https://....m3u8", "recorded": true, "speechToText": false,
   "sound": {"off": false, "version": 0, "note": null},
@@ -268,7 +283,7 @@
   ]
 }
 ```
-- `hostNickname`(플로우 1)은 아직 오지 않는다. 나머지는 온다
+- `companyId`, `hostId`, `hostNickname`은 방송 중이거나 공개 다시보기 대상일 때 보낸다. 그 외에는 `null`이다. 기업이 직접 진행하면 두 번호가 같다.
 - `endsAt`은 최대 방송 시간(2시간)이 지나 저절로 끝날 때다. 방송 중이 아니거나 영상을 보내지 않는 서버이면 `null`이다
 - `endReason`은 `HOST`, `OPERATOR`, `TIME_LIMIT` 가운데 하나다. `TIME_LIMIT`은 최대 방송 시간이 지나 서버가 끝낸 것이다. 끝나지 않았으면 `null`이다
 - `products`는 소개할 순서대로 온다. 소개하는 상품을 맨 앞에, 품절된 상품을 뒤에 놓는 일은 화면이 한다. `material`, `care`, `sizeGuide`는 기업이 적지 않았으면 `null`이다
@@ -584,7 +599,7 @@
 ```json
 {
   "id": 2, "name": "설향 딸기 500g", "imageUrl": "...", "extraImageUrls": ["..."], "price": 12900,
-  "companyNickname": "딸기밭", "soldOut": false,
+  "companyId": 3, "companyNickname": "딸기밭", "soldOut": false,
   "origin": {"label": "원산지", "value": "국산(충남 논산)"},
   "description": "아침에 따서 그날 보내요.",
   "features": [{"label": "품종", "value": "설향"}, {"label": "담긴 양", "value": "500g"}],

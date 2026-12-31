@@ -57,6 +57,7 @@ export type Fact = { label: string; value: string };
 
 /** 상품 상세. */
 export type ProductDetail = Omit<ProductSummary, "broadcastId"> & {
+  companyId: number;
   /** 대표 사진(imageUrl) 다음에 보일 순서대로다. */
   extraImageUrls: string[];
   /**

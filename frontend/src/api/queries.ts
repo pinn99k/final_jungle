@@ -1,3 +1,4 @@
+import { fetchProfile, fetchReplays } from "./showcase";
 import { readTimelineKey, readTimelineSettings } from "./timeline";
 import {
   infiniteQueryOptions,
@@ -442,3 +443,33 @@ export const timelineKeyQuery = queryOptions({
   queryFn: readTimelineKey,
   gcTime: 0,
 });
+
+export const showcaseKey = ["showcase"] as const;
+export const replaysQuery = (productId?: number) =>
+  queryOptions({
+    queryKey: [...showcaseKey, "replays", productId],
+    queryFn: () => fetchReplays(productId),
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    refetchInterval: 10_000,
+    gcTime: 0,
+  });
+
+export const profileQuery = (id: number) =>
+  infiniteQueryOptions({
+    queryKey: [...showcaseKey, "profile", id],
+    queryFn: ({ pageParam }) => fetchProfile(id, pageParam),
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) => page.nextBefore,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    // 펼친 상품을 매번 전부 읽지 않도록 첫 화면에서만 자동으로 갱신한다.
+    refetchInterval: ({ state }) => {
+      const pages = state.data?.pages;
+      if (pages?.length !== 1) return false;
+      return pages[0].broadcasts.some((show) => !show.endedAt)
+        ? 10_000
+        : 30_000;
+    },
+    gcTime: 0,
+  });

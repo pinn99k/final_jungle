@@ -41,15 +41,15 @@ class BroadcastVideoStore {
     }
 
     /** 내 방송 목록에서 녹화 중이거나 정리가 끝난 채널을 한 번에 확인한다. */
-    Set<Long> endedWithVideo(long hostId) {
+    Set<Long> endedWithVideo(long memberId) {
         return Set.copyOf(
                 jdbc.sql(
                                 """
                                 SELECT v.broadcast_id FROM broadcast_videos v
                                 JOIN broadcasts b ON b.id = v.broadcast_id
-                                WHERE b.host_id = :host AND b.status = 'ENDED'
+                                WHERE (b.host_id = :member OR b.company_id = :member) AND b.status = 'ENDED'
                                 """)
-                        .param("host", hostId)
+                        .param("member", memberId)
                         .query(Long.class)
                         .list());
     }
