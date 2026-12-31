@@ -5,6 +5,7 @@ import {
   agreeOptionalInfo,
   editOptionalInfo,
   NO_INFO,
+  type OptionalInfo,
   type SavedOptionalInfo,
   withdrawOptionalInfo,
 } from "../api/optionalInfo";
@@ -98,12 +99,19 @@ function Editor({
   const [info, setInfo] = useState(saved ?? NO_INFO);
   const [agreed, setAgreed] = useState(false);
   const [done, setDone] = useState("");
-  const { queryKey } = optionalInfoQuery(memberId);
 
-  const showSaved = async () => {
+  /**
+   * 지금 저장된 것을 읽어 칸에 보인다. 동의한 때만 새로 읽고 칸에 옛 값을 두면, 그사이 다른 탭에서 다시 동의하고 적은 것을 다음 저장이
+   * 덮는다.
+   *
+   * @param sent 방금 저장한 것. 보내는 동안 더 고쳤으면 고친 것을 남긴다
+   */
+  const showSaved = async (sent?: OptionalInfo) => {
     try {
       const now = await queries.fetchQuery(optionalInfoQuery(memberId));
-      setInfo(now ?? NO_INFO);
+      setInfo((written) =>
+        sent && written !== sent ? written : (now ?? NO_INFO),
+      );
       setAgreed(false);
     } catch (failure) {
       onFailure(failure as ApiError);
@@ -111,13 +119,13 @@ function Editor({
   };
 
   const save = useMutation({
-    mutationFn: () =>
+    mutationFn: (sent: OptionalInfo) =>
       saved
-        ? editOptionalInfo(memberId, saved.consentedAt, info)
-        : agreeOptionalInfo(memberId, info),
+        ? editOptionalInfo(memberId, saved.consentedAt, sent)
+        : agreeOptionalInfo(memberId, sent),
     onMutate: () => setDone(""),
-    onSuccess: async () => {
-      await queries.invalidateQueries({ queryKey });
+    onSuccess: async (_, sent) => {
+      await showSaved(sent);
       setDone("저장했어요.");
     },
     onError: async (failure: ApiError) => {
@@ -130,7 +138,7 @@ function Editor({
     mutationFn: () => withdrawOptionalInfo(memberId),
     onMutate: () => setDone(""),
     onSuccess: () => {
-      queries.setQueryData(queryKey, null);
+      queries.setQueryData(optionalInfoQuery(memberId).queryKey, null);
       setInfo(NO_INFO);
       setAgreed(false);
       setDone("동의를 철회하고 모두 지웠어요.");
@@ -146,7 +154,7 @@ function Editor({
       onSubmit={(event) => {
         event.preventDefault();
         withdraw.reset();
-        save.mutate();
+        save.mutate(info);
       }}
     >
       <h2 className="text-heading-20 font-bold">맞춤 추천 정보</h2>

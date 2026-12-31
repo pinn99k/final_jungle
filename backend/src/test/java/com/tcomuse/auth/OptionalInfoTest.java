@@ -290,6 +290,7 @@ class OptionalInfoTest {
                         browser.put(PATH, edited("2026-12-31T00:00:00Z", List.of("뷰티"), null, null))
                                 .status())
                 .isEqualTo(403);
+        assertThat(browser.delete(PATH).status()).isEqualTo(403);
         assertThat(rowsOf(memberId)).isZero();
     }
 
