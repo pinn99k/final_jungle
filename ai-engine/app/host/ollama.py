@@ -1,0 +1,161 @@
+"""솔이의 말을 쓰는 AI를 부른다. 지금은 Ollama Cloud이고, 키는 서버 설정으로만 받는다."""
+
+import asyncio
+import itertools
+import json
+import logging
+import math
+import os
+import re
+import time
+from dataclasses import dataclass
+
+import httpx2
+
+from app.budget import DailyBudget, OverBudget
+from app.host.compat import Obj
+
+log = logging.getLogger("uvicorn.error")
+
+SERVER = "https://ollama.com"
+
+# 백만 토큰에 달러: 넣기, 저장된 넣기, 받기 (2026-12-30 ollama.com/pricing)
+PRICE = {"gemma4:31b": (0.14, 0.05, 0.4), "kimi-k3.1-pro": (2.0, 0.2, 10.0)}
+
+LONGEST = 1200  # 답 하나의 길이 상한(토큰)
+AT_ONCE = 3  # 한꺼번에 부를 수 있는 수 (2026-12-30 ollama.com/pricing)
+SECONDS = 60.0  # 답 하나를 기다리는 시간
+
+
+class HostFailure(Exception):
+    """부르지 못했다. code가 not_granted면 다시 부르지 않고 방송을 멈춘다."""
+
+    def __init__(self, message: str, code: str = "unknown") -> None:
+        super().__init__(message)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class Settings:
+    key: str
+    host_model: str
+    bot_model: str
+    daily_usd: float
+
+
+def settings() -> Settings | None:
+    """키, 모델, 하루 상한이 다 적혀 있어야 진짜로 부른다. 하나라도 없으면 None."""
+    key = os.environ.get("OLLAMA_API_KEY", "")
+    host = os.environ.get("AI_HOST_MODEL", "")
+    bot = os.environ.get("AI_HOST_BOT_MODEL", "") or host
+    try:
+        daily = float(os.environ.get("AI_HOST_DAILY_USD") or 0)
+    except ValueError:
+        daily = 0.0
+    if not key or host not in PRICE or bot not in PRICE or not 0 < daily < math.inf:
+        return None
+    return Settings(key, host, bot, daily)
+
+
+class Ollama:
+    """여러 방송이 하나를 함께 쓴다. 자리와 하루 상한이 서버에 하나이기 때문이다."""
+
+    def __init__(
+        self, given: Settings, client: httpx2.AsyncClient, seconds: float = SECONDS
+    ) -> None:
+        self._given = given
+        self._client = client
+        self._seconds = seconds
+        self._budget = DailyBudget(given.daily_usd)
+        self._seats = asyncio.Semaphore(AT_ONCE)
+
+    async def ask(self, role: str, fixed: str, prompt: str) -> str:
+        """취소하면 연결도 끊는다. 자리를 기다리다 취소되면 부르지 않는다."""
+        model = self._given.host_model if role == "host" else self._given.bot_model
+        async with self._seats:
+            return await self._send(model, role, fixed, prompt)
+
+    async def _send(self, model: str, role: str, fixed: str, prompt: str) -> str:
+        fresh, saved, out = PRICE[model]
+        # 글자 하나를 토큰 하나로 쳐서 넉넉히 잡는다. 값을 모른 채 끝난 부름은 이만큼 나간 것으로 센다.
+        most = ((len(fixed) + len(prompt)) * fresh + LONGEST * out) / 1e6
+        try:
+            day = self._budget.reserve(most)
+        except OverBudget as error:
+            raise HostFailure(f"하루 상한에 닿음: {error}", "not_granted") from error
+        started = time.monotonic()
+        try:
+            async with asyncio.timeout(self._seconds):
+                response = await self._client.post(
+                    f"{SERVER}/api/chat",
+                    headers={"Authorization": f"Bearer {self._given.key}"},
+                    json={
+                        "model": model,
+                        "stream": False,
+                        "think": False,
+                        "options": {"num_predict": LONGEST},
+                        "messages": [
+                            {"role": "system", "content": fixed},
+                            {"role": "user", "content": prompt},
+                        ],
+                    },
+                    timeout=None,
+                )
+        except httpx2.ConnectError as error:
+            self._budget.settle(day, most, 0)  # 서버에 닿지 못해 돈이 나갔을 리 없다
+            raise HostFailure("AI 서버에 닿지 못함") from error
+        except (httpx2.HTTPError, TimeoutError) as error:
+            raise HostFailure(f"AI가 답하지 않음: {type(error).__name__}") from error
+        if response.status_code != 200:
+            code = response.status_code
+            if code < 500:
+                self._budget.settle(day, most, 0)  # 답을 만들기 전에 돌려보낸 것이다
+            again = "rate_limited" if code == 429 else "unknown"
+            raise HostFailure(
+                f"AI의 응답 {code}", again if code in (408, 429) or code >= 500 else "not_granted"
+            )
+        try:
+            body = response.json()
+            text = body["message"]["content"]
+            read = int(body.get("prompt_eval_count") or 0)
+            hit = int(body.get("prompt_eval_cached_count") or 0)
+            wrote = int(body.get("eval_count") or 0)
+        except (ValueError, KeyError, TypeError) as error:
+            raise HostFailure("AI의 답이 약속한 모양이 아님") from error
+        if not isinstance(text, str):
+            raise HostFailure("AI의 답이 약속한 모양이 아님")
+        if read:
+            usd = ((read - hit) * fresh + hit * saved + wrote * out) / 1e6
+            self._budget.settle(day, most, usd)
+        log.info(
+            "솔이의 AI 답: %s, %.1f초, 토큰 %d(저장된 것 %d)/%d",
+            role,
+            time.monotonic() - started,
+            read,
+            hit,
+            wrote,
+        )
+        return text
+
+
+class Pretend:
+    """돈을 쓰지 않는 가짜. 대본의 예시를 돌려 말하고, 채팅은 모두 모르는 물음으로 정리한다."""
+
+    def __init__(self, stories: Obj) -> None:
+        said = [text for story in stories.stories for text in story.examples]
+        self._said = itertools.cycle(said or ["지금은 연습 방송이에요."])
+
+    async def ask(self, role: str, fixed: str, prompt: str) -> str:
+        if role == "host":
+            return json.dumps({"say": [next(self._said)]}, ensure_ascii=False)
+        ids = re.findall(r"^(\S+) .*?: ", prompt.partition("[새 채팅]")[2], re.MULTILINE)
+        return json.dumps(
+            {
+                "chats": [{"id": i, "topic": f"n{i}"} for i in ids],
+                "topics": [
+                    {"id": f"n{i}", "label": "손님의 글", "kind": "사담", "answer": None}
+                    for i in ids
+                ],
+            },
+            ensure_ascii=False,
+        )
