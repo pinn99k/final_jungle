@@ -287,6 +287,10 @@ class SellerOrderTest {
             buy(a);
         }
         buy(b);
+        long preparing = buy(a);
+        assertThat(seller.put(prepare(preparing)).status()).isEqualTo(200);
+        long canceled = buy(a);
+        assertThat(buyer.cancelAll(canceled).status()).isEqualTo(200);
         JsonNode page = seller.get(BASE).data();
         assertThat(page.path("orders").size()).isEqualTo(30);
         long cursor = page.path("nextBefore").asLong();
@@ -295,6 +299,35 @@ class SellerOrderTest {
         assertThat(rest.path("orders").size()).isOne();
         assertThat(rest.at("/orders/0/id").asLong()).isEqualTo(oldest);
         assertThat(rest.path("nextBefore").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-361-7 자사 상품이 모두 취소된 주문만 준비 여부와 관계없이 취소 탭에 나온다")
+    void tabsByCompany() {
+        Product second = fixtures.product(a.companyId(), 1300, 5);
+        long before = buy(a);
+        assertThat(buyer.cancelAll(before).status()).isEqualTo(200);
+        long mixed = buy(a, second, b);
+        var mine = seller.put(prepare(mixed)).data().path("items");
+        assertThat(mine.size()).isEqualTo(2);
+        long firstItem = mine.at("/0/id").asLong();
+        long secondItem = mine.at("/1/id").asLong();
+        assertThat(cancel(mixed, UUID.randomUUID(), part(firstItem, 2)).status()).isEqualTo(200);
+        assertThat(seller.get(BASE + "?status=PREPARING").data().at("/orders/0"))
+                .isEqualTo(seller.get(BASE + "/" + mixed).data());
+        assertThat(seller.get(BASE + "?status=CANCELED").data().at("/orders/0/id").asLong())
+                .isEqualTo(before);
+
+        assertThat(cancel(mixed, UUID.randomUUID(), part(secondItem, 2)).status()).isEqualTo(200);
+        assertThat(seller.get(BASE + "?status=PREPARING").data().path("orders").size()).isZero();
+        var canceled = seller.get(BASE + "?status=CANCELED").data().path("orders");
+        assertThat(canceled.size()).isEqualTo(2);
+        assertThat(canceled.get(0)).isEqualTo(seller.get(BASE + "/" + mixed).data());
+        assertThat(canceled.at("/1/id").asLong()).isEqualTo(before);
+
+        Browser other = Browser.as(port, b.companyId());
+        assertThat(other.get(BASE).data().at("/orders/0/id").asLong()).isEqualTo(mixed);
+        assertThat(other.get(BASE + "?status=CANCELED").data().path("orders").size()).isZero();
     }
 
     private long buy(Product... products) {

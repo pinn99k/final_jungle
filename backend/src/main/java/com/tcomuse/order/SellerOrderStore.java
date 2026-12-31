@@ -65,16 +65,27 @@ class SellerOrderStore {
     }
 
     List<SellerOrder> list(long companyId, Status status, long before, int limit) {
+        // 주문을 묶기 전에 발송 상태로 좁힌다. 전량 취소는 준비 전과 후 모두 가능하다.
+        String shipmentFilter =
+                switch (status) {
+                    case NEW -> " AND s.order_id IS NULL";
+                    case PREPARING -> " AND s.order_id IS NOT NULL AND s.shipped_at IS NULL";
+                    case SHIPPED -> " AND s.shipped_at IS NOT NULL";
+                    case CANCELED -> "";
+                };
         var rows =
                 jdbc.sql(
-                                "SELECT * FROM ("
-                                        + ORDERS
+                                ORDERS
                                         + " AND o.id < :before"
+                                        + shipmentFilter
                                         + GROUP
-                                        + ") mine WHERE status = :status ORDER BY id DESC LIMIT :limit")
+                                        + """
+                                        HAVING bool_and(i.quantity = i.canceled_quantity) = :canceled
+                                        ORDER BY o.id DESC LIMIT :limit
+                                        """)
                         .param("company", companyId)
                         .param("before", before)
-                        .param("status", status.name())
+                        .param("canceled", status == Status.CANCELED)
                         .param("limit", limit)
                         .query(Row.class)
                         .list();
