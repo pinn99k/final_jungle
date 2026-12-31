@@ -27,6 +27,9 @@ interface MemberRepository extends JpaRepository<Member, Long> {
     @Query(nativeQuery = true, value = "SELECT nickname FROM members WHERE id = :id")
     Optional<String> findNickname(long id);
 
+    @Query(nativeQuery = true, value = "SELECT password_hash FROM members WHERE id = :id")
+    Optional<String> findPasswordHash(long id);
+
     /** 다른 회원이 쓰는 닉네임이면 DB가 막아 예외가 난다. */
     @Transactional
     @Modifying

@@ -111,7 +111,8 @@ class AccountService {
                             return true;
                         }));
         if (isChanged) {
-            // 푸는 동안에는 아직 저장되지 않아 전의 비밀번호로 로그인된다. 그사이 들어온 것도 푼다.
+            // 푸는 동안에는 아직 저장되지 않아 전의 비밀번호로 로그인된다. 그사이 들어온 것도 푼다. 이보다 늦게 끝나는 로그인은
+            // SecurityConfig가 비밀번호를 다시 보고 받지 않는다.
             try {
                 logOutOthers(memberId, keptSessionId);
             } catch (RuntimeException e) {

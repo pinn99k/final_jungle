@@ -19,6 +19,9 @@ class LoginMember extends User {
     private final String nickname;
     private final Role role;
 
+    // 로그인하는 동안에만 쓴다. 세션에는 저장하지 않는다.
+    private final transient String checkedHash;
+
     LoginMember(long id, String email, String passwordHash, String nickname, Role role) {
         super(
                 String.valueOf(id),
@@ -28,10 +31,16 @@ class LoginMember extends User {
         this.email = email;
         this.nickname = nickname;
         this.role = role;
+        this.checkedHash = passwordHash;
     }
 
     CurrentMember toCurrentMember() {
         return new CurrentMember(id, email, role);
+    }
+
+    /** 로그인할 때 견준 비밀번호의 해시. 부모의 것은 Spring Security가 견준 뒤에 지운다. 세션에서 꺼낸 회원에게는 없다. */
+    String getCheckedHash() {
+        return checkedHash;
     }
 
     /** 로그인한 때의 닉네임. 그 뒤에 바꿨을 수 있다. */
