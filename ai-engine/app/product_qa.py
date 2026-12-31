@@ -100,7 +100,16 @@ def conflicting(data: Question, rows: list[int]) -> bool:
             claims.add(claim)
             if i in rows:
                 selected.add(claim)
-    return any((subject, not allowed) in claims for subject, allowed in selected)
+
+    # ‘이 제품은 세탁기’와 ‘세탁기’를 함께 보되, ‘유선 충전’과 ‘무선 충전’은 구분한다.
+    def opposite(source: set[tuple[str, bool]], target: set[tuple[str, bool]]) -> bool:
+        return any(
+            (subject[start:], not allowed) in target
+            for subject, allowed in source
+            for start in range(len(subject) - 1)
+        )
+
+    return opposite(selected, claims) or opposite(claims, selected)
 
 
 def grounded(data: Question, rows: list[int]) -> list[int]:

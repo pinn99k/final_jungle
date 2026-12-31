@@ -173,7 +173,12 @@ class ProductQaTest(unittest.IsolatedAsyncioTestCase):
             }
             self.assertEqual(select(data, "bedrock")["rows"], expected)
         data.question = "관리 방법 알려주세요"
+        data.facts[1].value = "이 제품은 세탁기 사용 가능"
+        self.assertEqual(select(data, "mock")["rows"], [])
         data.facts[1].value = "건조기 사용 가능"
+        self.assertEqual(select(data, "mock")["rows"], [1])
+        data.facts[0].value = "무선 충전 미지원"
+        data.facts[1].value = "유선 충전 지원"
         self.assertEqual(select(data, "mock")["rows"], [1])
 
     @patch("app.product_qa.runtime")
