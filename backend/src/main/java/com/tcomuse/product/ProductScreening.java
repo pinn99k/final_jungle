@@ -10,7 +10,6 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,12 +26,14 @@ class ProductScreening {
         MATCH,
         MISMATCH,
         ANIMAL,
+        PROHIBITED,
+        RESTRICTED,
+        QUALITY,
         UNCERTAIN,
         UNAVAILABLE
     }
 
     private static final Logger log = LoggerFactory.getLogger(ProductScreening.class);
-    private static final Pattern ANIMAL_SALE = Pattern.compile("(살아있는|살아있어요|생물분양|호랑이분양|새끼호랑이판매)");
     private static final int GROUP = 5;
     private final ObjectMapper json;
     private final StringRedisTemplate redis;
@@ -61,19 +62,21 @@ class ProductScreening {
         this.token = token;
     }
 
-    Verdict evaluate(ProductToAdd product, String kind, List<MultipartFile> photos) {
-        if (mock) {
-            // 외부 호출이 없는 로컬 시연용이다. 실제 사진 판정으로 쓰지 않는다.
-            String text = (product.name() + " " + product.description()).replaceAll("[^가-힣]", "");
-            return product.name().equals("호랑이") || ANIMAL_SALE.matcher(text).find()
-                    ? Verdict.ANIMAL
-                    : Verdict.MATCH;
-        }
+    Verdict evaluate(
+            ProductToAdd product,
+            String kind,
+            List<MultipartFile> photos,
+            boolean automaticApproval) {
+        var hold = ProductPolicy.hold(product);
+        if (hold.isPresent()) return hold.get();
+        if (kind == null || !automaticApproval) return Verdict.RESTRICTED;
+        // 로컬은 같은 판매 기준을 적용하되 실제 사진 판독과 과금만 생략한다.
+        if (mock) return Verdict.MATCH;
         if (!enabled || url.isBlank() || !token.matches("[!-~]{32,}")) return Verdict.UNAVAILABLE;
         try {
             for (int i = 0; i < photos.size(); i += GROUP) {
                 var part = photos.subList(i, Math.min(photos.size(), i + GROUP));
-                Verdict verdict = inspect(product, kind, part);
+                Verdict verdict = inspect(product, kind, part, i);
                 if (verdict != Verdict.MATCH) return verdict;
             }
             return Verdict.MATCH;
@@ -102,12 +105,14 @@ class ProductScreening {
         return (inputs * 792L + outputs * 6512L + 999) / 1000;
     }
 
-    private Verdict inspect(ProductToAdd p, String kind, List<MultipartFile> photos)
+    private Verdict inspect(
+            ProductToAdd p, String kind, List<MultipartFile> photos, int firstImageIndex)
             throws IOException, InterruptedException {
         var data = json.createObjectNode();
         data.put("name", p.name()).put("kind", kind).put("description", p.description());
+        data.put("firstImageIndex", firstImageIndex);
         // 글의 UTF-8 바이트 수에 지시문과 형식 여유분을 더한다. 실패 시 예약액을 남긴다.
-        int maxInputs = json.writeValueAsBytes(data).length + 2048 + 230 * photos.size();
+        int maxInputs = json.writeValueAsBytes(data).length + 4096 + 230 * photos.size();
         long reserved = cost(maxInputs, 32);
         var images = data.putArray("images");
         for (var photo : photos) images.add(photo.getBytes());
