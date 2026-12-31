@@ -54,6 +54,12 @@ export const notifySessionChanged = session.notify;
 /** 다른 탭에서 로그인이나 로그아웃이 일어나면 콜백을 부른다. */
 export const watchSessionChange = session.watch;
 
+const withdrawal = tabSignal("tcomuse-withdrawn", "tcomuse-withdrawn-at");
+/** 탈퇴한 사실을 다른 탭에 알린다. */
+export const notifyWithdrawn = withdrawal.notify;
+/** 다른 탭에서 탈퇴하면 콜백을 부른다. */
+export const watchWithdrawal = withdrawal.watch;
+
 const nickname = tabSignal("tcomuse-nickname", "tcomuse-nickname-changed");
 /** 닉네임을 바꾼 사실을 모든 탭에 알린다. */
 export const notifyNicknameChanged = nickname.notify;

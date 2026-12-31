@@ -52,12 +52,20 @@ class OrderStore {
      *
      * <p>같은 요청이 처리되는 사이에 다시 오면 앞의 것이 아직 안 보인다. 그대로 가격이나 방송을 살피면, 앞의 것은 주문되는데 나중 것에는 '주문하지 않았다'고 답할
      * 수 있다.
+     *
+     * <p>탈퇴도 같은 줄을 잠근다. 이미 탈퇴했으면 거짓.
      */
-    void waitForEarlierOrderOf(long buyerId) {
-        jdbc.sql("SELECT id FROM members WHERE id = :buyerId FOR NO KEY UPDATE")
+    boolean waitForEarlierOrderOf(long buyerId) {
+        return jdbc.sql(
+                        """
+                        SELECT id FROM members
+                        WHERE id = :buyerId AND withdrawn_at IS NULL
+                        FOR NO KEY UPDATE
+                        """)
                 .param("buyerId", buyerId)
                 .query(Long.class)
-                .single();
+                .optional()
+                .isPresent();
     }
 
     Optional<SavedOrder> find(long buyerId, UUID requestId) {

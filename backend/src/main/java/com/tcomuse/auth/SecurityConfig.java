@@ -193,6 +193,9 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.PUT, "/api/auth/me/nickname", "/api/auth/me/password")
                         .hasRole(Role.BUYER.name())
+                        // 스스로 가입한 소비자만 탈퇴한다. 미리 만든 계정은 서비스가 거절한다.
+                        .requestMatchers(HttpMethod.POST, "/api/auth/me/withdrawal")
+                        .hasRole(Role.BUYER.name())
                         // 가입할 때 묻는 정보라 소비자에게만 있다.
                         .requestMatchers("/api/auth/me/optional-info")
                         .hasRole(Role.BUYER.name())

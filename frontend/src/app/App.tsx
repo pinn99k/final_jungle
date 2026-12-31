@@ -12,6 +12,7 @@ import { CartPage } from "../pages/CartPage";
 import { CategoryPage } from "../pages/CategoryPage";
 import { LivePage } from "../pages/LivePage";
 import { HomePage, ShopPage } from "../pages/HomePage";
+import { PrivacyPage, TermsPage } from "../pages/LegalPages";
 import { LoginPage } from "../pages/LoginPage";
 import { NotificationsPage } from "../pages/NotificationsPage";
 import { MePage } from "../pages/MePage";
@@ -49,6 +50,8 @@ const router = createBrowserRouter([
       { path: "/categories/:name?", element: <CategoryPage /> },
       { path: "/login", element: <LoginPage /> },
       { path: "/signup", element: <SignupPage /> },
+      { path: "/terms", element: <TermsPage /> },
+      { path: "/privacy", element: <PrivacyPage /> },
       {
         path: "/broadcasts/comparison",
         hydrateFallbackElement: <Notice>불러오는 중</Notice>,
@@ -173,6 +176,7 @@ function Layout() {
     return (
       <>
         <Outlet />
+        <Footer />
         <ScrollRestoration />
       </>
     );

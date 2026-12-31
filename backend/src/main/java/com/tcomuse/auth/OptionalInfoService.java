@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** 맞춤 추천에 쓰려고 동의를 받아 모으는 정보(#407). 추천 말고 다른 곳에서 읽으려면 동의를 따로 받아야 한다. */
 @Service
@@ -23,9 +24,11 @@ class OptionalInfoService {
     private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
 
     private final OptionalInfoStore store;
+    private final ActiveMembers activeMembers;
 
-    OptionalInfoService(OptionalInfoStore store) {
+    OptionalInfoService(OptionalInfoStore store, ActiveMembers activeMembers) {
         this.store = store;
+        this.activeMembers = activeMembers;
     }
 
     Optional<OptionalInfoResponse> find(long memberId) {
@@ -33,11 +36,13 @@ class OptionalInfoService {
     }
 
     /** 새로 동의하고 적는다. */
+    @Transactional
     void agree(long memberId, OptionalInfoRequest request) {
         if (!CONSENT_VERSION.equals(request.consent())) {
             throw invalid("동의 내용이 바뀌었습니다. 새로 고친 뒤 다시 확인해 주세요.");
         }
         List<String> interests = checked(request.interests(), request.birthYear());
+        activeMembers.requireActive(memberId);
         if (!store.insert(
                 memberId,
                 interests,

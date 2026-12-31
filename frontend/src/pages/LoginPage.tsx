@@ -9,7 +9,9 @@ import { Button, FOCUS } from "../ui/parts";
 import { Soon } from "../ui/Soon";
 
 export function LoginPage() {
-  const { state } = useLocation();
+  const { state, search } = useLocation();
+  // 탈퇴는 화면을 처음부터 열어 옮겨 오므로 주소로 받는다.
+  const left = new URLSearchParams(search).get("withdrawn");
   const from: unknown = state?.from;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -41,6 +43,13 @@ export function LoginPage() {
       {state?.joined && (
         <p role="status" className="mb-5 text-body-14">
           가입했어요. 적은 이메일과 비밀번호로 로그인해 주세요.
+        </p>
+      )}
+      {left !== null && (
+        <p role="status" className="mb-5 text-body-14 break-keep">
+          {left === "unknown"
+            ? "로그인이 풀렸지만 탈퇴가 됐다는 답은 받지 못했어요. 됐을 수 있어요. 같은 이메일과 비밀번호로 로그인되지 않으면 탈퇴된 거예요."
+            : "탈퇴했어요. 로그인도 풀렸어요."}
         </p>
       )}
       <form onSubmit={submit} className="grid gap-5">

@@ -1,0 +1,72 @@
+package com.tcomuse.auth;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/** 탈퇴가 읽고 지우는 것. 한 트랜잭션에서 {@link #lock}을 먼저 부른다. */
+@Repository
+class WithdrawalStore {
+
+    private final JdbcClient jdbc;
+
+    WithdrawalStore(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /** 회원 줄을 잠근다. 주문을 시작할 때와 같은 잠금이라 주문과 탈퇴가 차례로 된다. 확인한 비밀번호가 그사이 바뀌었거나 이미 탈퇴했으면 거짓. */
+    boolean lock(long memberId, String checkedHash) {
+        return jdbc.sql(
+                        """
+                        SELECT id FROM members
+                        WHERE id = :id AND password_hash = :hash AND withdrawn_at IS NULL
+                        FOR NO KEY UPDATE
+                        """)
+                .param("id", memberId)
+                .param("hash", checkedHash)
+                .query(Long.class)
+                .optional()
+                .isPresent();
+    }
+
+    /** 결제 중인 주문이 있거나, 돌려주지 않은 환불이 있는지. 여러 번 해 보고 그만둔 환불도 돌려주지 않은 것이다. */
+    boolean hasUnfinishedTrade(long memberId) {
+        return jdbc.sql(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1 FROM orders o LEFT JOIN payments p ON p.order_id = o.id
+                            WHERE o.buyer_id = :id
+                              AND (o.status = 'PENDING' OR p.status IN ('READY', 'CONFIRMING'))
+                        ) OR EXISTS (
+                            SELECT 1 FROM refunds r JOIN orders o ON o.id = r.order_id
+                            WHERE o.buyer_id = :id AND r.refunded_at IS NULL
+                        )
+                        """)
+                .param("id", memberId)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /** 회원 줄은 주문 기록이 가리켜 남기고, 누구인지 알 수 있는 값을 지운다. 주문, 결제, 채팅, 좋아요, 방송 기록은 건드리지 않는다. */
+    void erase(long memberId, Instant now) {
+        for (String table :
+                new String[] {
+                    "cart_items WHERE buyer_id",
+                    "notifications WHERE member_id",
+                    "member_optional_info WHERE member_id"
+                }) {
+            jdbc.sql("DELETE FROM " + table + " = :id").param("id", memberId).update();
+        }
+        jdbc.sql(
+                        """
+                        UPDATE members
+                        SET email = NULL, nickname = NULL, password_hash = :locked, withdrawn_at = :now
+                        WHERE id = :id
+                        """)
+                .param("locked", Member.LOCKED_PASSWORD)
+                .param("now", Timestamp.from(now))
+                .param("id", memberId)
+                .update();
+    }
+}

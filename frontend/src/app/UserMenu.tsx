@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { NavLink } from "react-router";
+import { Link, NavLink } from "react-router";
 import type { Member } from "../api/auth";
 import { unreadCountQuery } from "../api/queries";
 import { useNotificationSession } from "../notification/useNotificationSession";
@@ -129,6 +129,23 @@ export function UserMenu({ member }: { member: Member }) {
             member={member}
             className={`${ROW} disabled:text-gray-400`}
           />
+          {/* 방송을 보거나 내보내는 화면에는 맨 아래 안내가 없어 여기에 둔다. 새 창이라 보던 방송이 남는다. */}
+          <p className="flex flex-wrap gap-x-3 border-t border-gray-200 px-3 pt-1 text-caption-13 text-gray-500">
+            {[
+              ["/terms", "이용약관"],
+              ["/privacy", "개인정보 처리방침"],
+            ].map(([to, name]) => (
+              <Link
+                key={to}
+                to={to}
+                target="_blank"
+                rel="noopener"
+                className={`inline-flex min-h-11 items-center underline ${FOCUS}`}
+              >
+                {name}
+              </Link>
+            ))}
+          </p>
         </div>
       )}
     </div>

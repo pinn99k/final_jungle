@@ -47,14 +47,19 @@ class AccountService {
     void changeNickname(CurrentMember me, String written) {
         rejectPremade(me);
         String nickname = written.strip();
-        if (testAccounts.hasNickname(nickname)) {
+        if (testAccounts.hasNickname(nickname) || ActiveMembers.looksWithdrawn(nickname)) {
             throw new BusinessException(ErrorCode.NICKNAME_TAKEN);
         }
+        int changed;
         try {
-            members.changeNickname(me.id(), nickname);
+            changed = members.changeNickname(me.id(), nickname);
         } catch (DataIntegrityViolationException e) {
             // 먼저 찾아보고 바꾸면 동시에 바꿀 때 둘 다 없다고 본다. 이 칸에서 어길 수 있는 것은 겹치는 것뿐이다.
             throw new BusinessException(ErrorCode.NICKNAME_TAKEN);
+        }
+        // 바꾸는 사이에 탈퇴했다.
+        if (changed == 0) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
     }
 
