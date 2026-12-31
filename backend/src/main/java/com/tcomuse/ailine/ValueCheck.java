@@ -49,7 +49,7 @@ final class ValueCheck {
 
     /** "넣어도 벗겨지지 않아요", "망가질 걱정 없어요"처럼 나쁜 일이 없다는 말. "안 매워요, 걱정 없어요"는 아니다 */
     private static final Pattern NO_HARM =
-            Pattern.compile("^[가-힣]{0,2}(?:지[는도]?\\s*않|질\\s*(?:걱정|염려|일)[은이도]?\\s*없)");
+            Pattern.compile("^[가-힣]{0,2}(?:지[는도]?\\s*않|(?:질|지는)\\s*(?:걱정|염려|일)[은이도]?\\s*없)");
 
     private static final Pattern HARMED = Pattern.compile("안\\s*(?:상하|상해|망가|벗겨)$");
     private static final Pattern CARED = Pattern.compile("세탁|돌려|돌리세|가능|쓸\\s*수|써도|권장|추천|괜찮|돼요");
