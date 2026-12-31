@@ -11,10 +11,16 @@ final class Wording {
     // 아니라는 말은 바로 뒤에 있을 때만 그 값의 것이다.
     static final int NEAR = 16;
     static final Pattern LINKED =
-            Pattern.compile("(?:이고|하고|(?<!에)서|라|이며|는데|지만|니까)\\s|,|[.!?~…]\\s");
+            Pattern.compile("(?:이고|하고|(?<!에)서|라|이며|[는한]데|지만|니까)\\s|면\\s(?!안|못|큰일)|,|[.!?~…]\\s");
     static final Pattern NEGATED =
             Pattern.compile(
                     "아니|아녜|아닌|아닙|아님|아닐|않|없|안\\s*(?:돼|되|된|됩|들|나|써|쓰|해|하|맞|있)|(?<![가-힣])안\\s+(?!쪽|에)|못|말고|(?<=지\\s?)말|대신|제외|빼고|불가|마세|마시고|피하|피해|금지|삼가");
+    // "걱정 없어요", "흔치 않아요"의 아니라는 말은 앞에 말한 값의 것이 아니다.
+    private static final Pattern OTHER_DENIED =
+            Pattern.compile(
+                    "(?:(?:걱정|부담|고민|문제|불편|손해|후회|상관|이유|까닭|의심|말할\\s*것|더할\\s*나위)[가-힣]{0,2}\\s*(?:없|안|않|아니)"
+                            + "|이만한\\s*[가-힣]+\\s*없|끄떡\\s*없|(?:안|못)\\s*[가-힣]+\\s*(?:까닭|이유)[가-힣]?\\s*없|아니면\\s[^.!?]*"
+                            + "|(?:흔하지|흔치|비싸지|아깝지|어렵지|나쁘지|늦지|부럽지|망설이지)[는도]?\\s*(?:않|마|말))");
     static final Pattern NOT_SAID =
             Pattern.compile(
                     "인가요|이냐|냐고|[인신]\\s*분|냐는|일까|인지|(?<![끝만신빛어이가]\\s?)나요|까요|는지|물어|물으|여쭤|문의|궁금|찾으시|찾는|원하시|보다|처럼|같은|(?<=\\S)같이|느낌|못지않|라면|으면");
@@ -50,5 +56,10 @@ final class Wording {
         String near = after.substring(0, Math.min(NEAR, after.length()));
         Matcher linked = LINKED.matcher(near);
         return linked.find() ? near.substring(0, linked.end()) : near;
+    }
+
+    /** 앞에 말한 값에 이어지는 말만 남긴다. */
+    static String aboutIt(String after) {
+        return OTHER_DENIED.matcher(after).replaceAll(" ");
     }
 }

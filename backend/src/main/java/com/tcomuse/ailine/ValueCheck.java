@@ -3,13 +3,14 @@ package com.tcomuse.ailine;
 import static com.tcomuse.ailine.Wording.ASKING;
 import static com.tcomuse.ailine.Wording.COLOR_TALK;
 import static com.tcomuse.ailine.Wording.JOSA;
+import static com.tcomuse.ailine.Wording.LINKED;
 import static com.tcomuse.ailine.Wording.NEGATED;
 import static com.tcomuse.ailine.Wording.NOT_SAID;
 import static com.tcomuse.ailine.Wording.SIZE_TALK;
 import static com.tcomuse.ailine.Wording.THERE_IS;
+import static com.tcomuse.ailine.Wording.aboutIt;
 import static com.tcomuse.ailine.Wording.betweenCommas;
 import static com.tcomuse.ailine.Wording.near;
-import static com.tcomuse.ailine.Wording.upToComma;
 
 import com.tcomuse.ailine.FactWords.Choice;
 import com.tcomuse.ailine.FactWords.Group;
@@ -56,6 +57,10 @@ final class ValueCheck {
             Pattern.compile(
                     "까지\\s*(?:다\\s*|모두\\s*)?(?:나갔|팔렸)|품절(?:이에|이라|이고|이네|이죠|인데|입니|됐|되었|된\\s|\\s*상태)|(?:다|모두|전부|완전히?)\\s*(?:팔렸|팔려|나갔|나가서|소진)"
                             + "|완판|동\\s*났|동이\\s*났|매진(?:이에|이라|됐|되었|입니)|솔드\\s?아웃|재고(?:가|는|도)?\\s*(?:하나도\\s*|다\\s*)?(?:없|떨어)|안\\s*남았|남지\\s*않았");
+    // "얼마 안 남았어요"는 아직 있다는 말이고, "하나도 안 남았어요"는 다 팔렸다는 말이다.
+    private static final Pattern LITTLE =
+            Pattern.compile(
+                    "(?:밖에|얼마|많이|별로|몇\\s*[가-힣]{1,2})\\s*(?:안\\s*남|남지\\s*않)[가-힣]*|거의\\s*(?:다\\s*|모두\\s*)?(?:팔|나갔|안\\s*남|남지\\s*않)[가-힣]*");
     private static final Pattern IN_STOCK =
             Pattern.compile(
                     "(?:살|구매하실|주문하실|구입하실|담으실|만나보실|가져가실|받으실)\\s*수\\s*있(?!나|냐|을까|는지|었)|(?:구매|주문|구입)\\s*(?:이|은)?\\s*(?:가능|돼요|됩니다)"
@@ -73,6 +78,8 @@ final class ValueCheck {
                     "(?:하나|한\\s*가지|한\\s*색|단색|단일|한\\s*종류)\\s*(?:색상|색|컬러|사이즈|크기)?\\s*(?:뿐|만|밖에|로만)");
     private static final Pattern EVERY =
             Pattern.compile("빠짐없이|(?:^|\\s)(?:다|모두|전부)\\s*(?:다\\s*)?(?:있|구매|주문|준비|바로|살)");
+    private static final Pattern THERE =
+            Pattern.compile("(?<=있|나와|나오)(?:어서|서|으니까?|는데|고|으면|니까?|면)\\s");
     private static final Pattern NOT_THERE = Pattern.compile("[^,]{0,4}지[는도]?\\s*않");
     private static final Pattern OFFERED =
             Pattern.compile(
@@ -268,7 +275,7 @@ final class ValueCheck {
                             continue;
                         }
                         stated = true;
-                        String after = clause.substring(said.end());
+                        String after = aboutIt(clause.substring(said.end()));
                         // "방수 돼요"의 '돼'까지 찾는 말에 들어 있어, 아니라는 말은 찾은 말 속에서도 본다.
                         if (ASKING.matcher(clause).find()
                                 || WITH_OTHER.matcher(after).lookingAt()
@@ -277,9 +284,9 @@ final class ValueCheck {
                         }
                         boolean denied =
                                 choice.negative()
-                                        ? FAR_DENIED.matcher(upToComma(after)).find()
+                                        ? FAR_DENIED.matcher(upToLink(after)).find()
                                         : NEGATED.matcher(near(after)).find()
-                                                || FAR_DENIED.matcher(upToComma(after)).find()
+                                                || FAR_DENIED.matcher(upToLink(after)).find()
                                                 || NEGATED.matcher(said.group()).find();
                         blocked.add(choice(key, denied ? choice.denied() : choice.means()));
                         return;
@@ -397,9 +404,9 @@ final class ValueCheck {
         return blocked;
     }
 
-    /** "S랑 M은 없어요"처럼 늘어놓은 뒤의 아니라는 말도 본다. */
+    /** "S랑 M은 없어요"처럼 늘어놓은 뒤의 아니라는 말도 본다. "보라색도 있어서 고민 없어요"는 있다는 말이다. */
     private static boolean isOffered(String clause, int end) {
-        String after = clause.substring(end);
+        String after = THERE.split(aboutIt(clause.substring(end)), 2)[0];
         return !ASKING.matcher(clause).find()
                 && !NEGATED.matcher(after).find()
                 && !NOT_SAID.matcher(after).find();
@@ -409,11 +416,12 @@ final class ValueCheck {
         if (ASKING.matcher(clause).find()) {
             return List.of();
         }
-        boolean soldOut = SOLD_OUT.matcher(clause).find();
+        Matcher little = LITTLE.matcher(clause);
+        boolean soldOut = SOLD_OUT.matcher(little.replaceAll("")).find();
         boolean notSoldOut =
                 clause.contains("품절") && NEGATED.matcher(after(clause, "품절")).find()
                         || clause.contains("매진") && NEGATED.matcher(after(clause, "매진")).find();
-        boolean inStock = IN_STOCK.matcher(clause).find() || notSoldOut;
+        boolean inStock = IN_STOCK.matcher(clause).find() || little.reset().find() || notSoldOut;
         stated |= soldOut || inStock;
         if (product == null) {
             return List.of();
@@ -462,10 +470,18 @@ final class ValueCheck {
     }
 
     private static boolean isClaimed(String clause, String after) {
-        String near = near(after);
+        String rest = aboutIt(after);
+        // "일본에서 만든 거라면 믿으시죠"도 일본에서 만들었다는 말이다.
+        String near = near(rest).replaceFirst("라면\\s$", "");
         return !ASKING.matcher(clause).find()
                 && !NEGATED.matcher(near).find()
-                && !FAR_DENIED.matcher(upToComma(after)).find()
+                && !FAR_DENIED.matcher(upToLink(rest)).find()
                 && !NOT_SAID.matcher(near).find();
+    }
+
+    /** 다른 이야기로 이어지기 전까지 */
+    private static String upToLink(String after) {
+        Matcher linked = LINKED.matcher(after);
+        return linked.find() ? after.substring(0, linked.end()) : after;
     }
 }

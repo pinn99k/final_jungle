@@ -88,7 +88,8 @@ final class NumberCheck {
             Pattern.compile("방송|시작|기다|잠시|잠깐|이따|있다가|남았|뒤에|후에|마감|쉬|종료|함께|만나|퀴즈|채팅|댓글");
     // "낮 12시 전에 주문하시면 오늘 보내요"
     private static final Pattern ORDERING = Pattern.compile("주문|결제|발송|출발|출고|보내");
-    private static final Pattern GONE = Pattern.compile("까지\\s*(?:다\\s*|모두\\s*)?(?:나갔|팔렸)");
+    private static final Pattern GONE =
+            Pattern.compile("까지\\s*(?:다\\s*|모두\\s*)?(?:나갔|팔렸)|도\\s*(?:안\\s*남|남지\\s*않)");
     // "열 시간 틀면"
     private static final Pattern SUPPOSED = Pattern.compile("\\s*(?:틀|켜|쓰|돌리)[가-힣]{0,3}면");
     private static final Pattern PAIRED = Pattern.compile("켤레|양쪽|양\\s*발|(?:두|2)\\s*(?:짝|쪽)");
@@ -168,6 +169,7 @@ final class NumberCheck {
     private final Set<String> cited;
     private final Set<String> sizesSaid;
     private final String text;
+    private final List<Measure> read;
     private final List<Known> known = new ArrayList<>();
     private final Sums sums;
     private boolean stated;
@@ -182,6 +184,7 @@ final class NumberCheck {
         this.fields = facts.fields();
         this.cited = cited;
         this.text = text;
+        this.read = Measure.read(text);
         this.sizesSaid = facts.sizesIn(text).stream().map(Said::value).collect(Collectors.toSet());
         fields.forEach(this::readNumbers);
         this.sums = product == null ? null : sums();
@@ -258,8 +261,8 @@ final class NumberCheck {
 
     List<Blocked> numbers() {
         List<Blocked> blocked = new ArrayList<>();
-        for (Measure read : Measure.read(text)) {
-            Measure said = resolve(read);
+        for (Measure each : read) {
+            Measure said = resolve(each);
             // "400g밖에 안 돼요"는 400g이 맞다는 말이다.
             String after = near(ONLY.matcher(text.substring(said.end())).replaceFirst(""));
             boolean below = BELOW.matcher(after).lookingAt();
@@ -290,7 +293,7 @@ final class NumberCheck {
             return false;
         }
         int next =
-                Measure.read(text).stream()
+                read.stream()
                         .mapToInt(Measure::start)
                         .filter(start -> start >= said.end())
                         .findFirst()
@@ -342,7 +345,7 @@ final class NumberCheck {
         if ((said.unit() == Unit.MINUTES && said.value().intValue() == 24 * 60
                         || said.unit() == Unit.MONTHS && said.value().intValue() == 12)
                 && text.substring(said.end()).stripLeading().startsWith("내내")) {
-            return true;
+            return !isCited(said.unit());
         }
         if (said.unit() == Unit.DATE) {
             return known.stream().noneMatch(each -> each.measure.unit() == Unit.DATE);
@@ -358,23 +361,19 @@ final class NumberCheck {
         }
         if (said.unit() == Unit.MINUTES) {
             // 근거로 댄 칸에 시간이 있으면 방송 이야기가 아니다.
-            return WAITING.matcher(clause).find()
-                    && known.stream()
-                            .noneMatch(each ->
-                                    each.measure.unit() == Unit.MINUTES
-                                            && cited.contains(each.field.name()));
+            return WAITING.matcher(clause).find() && !isCited(Unit.MINUTES);
         }
         if ((said.unit() == Unit.WEIGHT || said.unit() == Unit.VOLUME)
                 && said.written().toPlainString().matches("10*")
                 && PER_UNIT.matcher(text.substring(said.end())).lookingAt()
                 // "무게는 100g이면 가볍죠"의 100g은 말한 것이다.
-                && Measure.read(text).stream().anyMatch(each -> each.start() > said.end())) {
+                && read.stream().anyMatch(each -> each.start() > said.end())) {
             return true;
         }
         if (said.unit() == Unit.DAYS && GREETING.matcher(clause).find()) {
             return true;
         }
-        // "마지막 한 켤레까지 나갔어요"는 다 팔렸다는 말이다.
+        // "마지막 한 켤레까지 나갔어요", "한 켤레도 안 남았어요"는 다 팔렸다는 말이다.
         if (said.written().compareTo(BigDecimal.ONE) == 0
                 && GONE.matcher(text.substring(said.end())).lookingAt()) {
             return true;
@@ -499,7 +498,7 @@ final class NumberCheck {
                 && product != null
                 && !REGULAR_TALK.matcher(text).find()
                 && isRegularPrice(said)
-                && Measure.read(text).stream()
+                && read.stream()
                         .noneMatch(each -> each.sameAs(Measure.of(Unit.WON, product.price())))) {
             // 파는 값은 말하지 않고 정가만 말했다.
             return new Blocked(Reason.MISMATCH, facts.nameOf("price"));
@@ -535,7 +534,7 @@ final class NumberCheck {
 
     /** 바로 뒤의 다른 수가 이것의 값인가. "한 알이 30g" */
     private boolean isBase(Measure said) {
-        return Measure.read(text).stream()
+        return read.stream()
                 .anyMatch(each ->
                         each.start() >= said.end()
                                 && each.unit() != null
@@ -597,7 +596,7 @@ final class NumberCheck {
         for (Matcher end = SENTENCE_END.matcher(text); end.find() && end.end() <= said.start(); ) {
             start = end.end();
         }
-        for (Measure each : Measure.read(text)) {
+        for (Measure each : read) {
             if (each.end() <= said.start() && each.end() > start && from.test(each)) {
                 start = each.end();
             }
@@ -610,9 +609,34 @@ final class NumberCheck {
      *
      * <p>더하거나 뺀 수들은 저마다 따로 견주므로, 상품 정보와 다른 수로 계산하면 그 수가 막힌다.
      */
+    /** 근거로 댄 칸에 이 단위의 수가 있다. */
+    private boolean isCited(Unit unit) {
+        return known.stream()
+                .anyMatch(each -> each.measure.unit() == unit && cited.contains(each.field.name()));
+    }
+
+    /** 더해도 되는 수. 재고와 구성, 상품값과 비용이다. 사용 시간이나 무게는 이미 더해서 적었을 수 있어, 더 준다고 적은 것만 더한다. */
+    private boolean isAddable(Measure said, Unit unit) {
+        return unit.counts
+                || unit == Unit.PERCENT
+                || known.stream()
+                        .anyMatch(each ->
+                                each.measure.unit() == unit && MORE.matcher(each.after).find())
+                || unit == Unit.WON
+                        && product != null
+                        && (said.written().compareTo(BigDecimal.valueOf(product.price())) == 0
+                                || known.stream()
+                                        .anyMatch(each ->
+                                                "deliveryCost".equals(each.field.key())
+                                                        && each.measure
+                                                                        .value()
+                                                                        .compareTo(said.value())
+                                                                == 0));
+    }
+
     private boolean isMadeOfSaid(Measure said, String after) {
         List<Measure> before =
-                Measure.read(text).stream()
+                read.stream()
                         .filter(each ->
                                 each.end() <= said.start()
                                         && (each.unit() == said.unit() || each.unit() == null)
@@ -623,7 +647,9 @@ final class NumberCheck {
         }
         String between = text.substring(before.getFirst().end(), said.start());
         if (SUMMED.matcher(between).find()
-                && before.stream().allMatch(each -> isKnown(each, said.unit()))
+                && before.stream()
+                        .allMatch(
+                                each -> isAddable(each, said.unit()) && isKnown(each, said.unit()))
                 && before.stream()
                                 .map(Measure::written)
                                 .reduce(BigDecimal.ZERO, BigDecimal::add)
@@ -717,7 +743,7 @@ final class NumberCheck {
     }
 
     private Stream<Measure> saidBefore(Measure said) {
-        return Measure.read(text).stream().filter(each -> each.end() <= said.start());
+        return read.stream().filter(each -> each.end() <= said.start());
     }
 
     private boolean isWritten(Measure said) {
@@ -937,7 +963,7 @@ final class NumberCheck {
     /** "두 세트 사시면 29,800원"의 두 세트. */
     private Measure countBefore(Measure said) {
         Measure before = null;
-        for (Measure each : Measure.read(text)) {
+        for (Measure each : read) {
             if (each.end() <= said.start() && each.unit() != null) {
                 before = each;
             }
@@ -1097,7 +1123,7 @@ final class NumberCheck {
     /** "그레이는 여섯, 브라운은 여덟 해서 열네 켤레" */
     private boolean isSumOfOptions(Measure said, String clause) {
         List<Measure> before =
-                Measure.read(text).stream()
+                read.stream()
                         .filter(each -> each.end() <= said.start() && isCounted(each))
                         .toList();
         return before.size() > 1

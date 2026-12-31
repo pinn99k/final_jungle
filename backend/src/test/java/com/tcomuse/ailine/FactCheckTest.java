@@ -697,6 +697,80 @@ class FactCheckTest {
         assertThat(check("두 세트에 2만 원이에요.", null).reason()).isEqualTo(Reason.UNSUPPORTED);
     }
 
+    /** 두 시간은 이미 더해서 적은 것이다. */
+    private static final ProductEvidence LAMP =
+            new ProductEvidence(
+                    15,
+                    "달빛 무드등",
+                    "조명",
+                    30_000,
+                    "센 불로 6시간, 약한 불로 20시간 켜져요. 충전함까지 쓰면 모두 26시간이에요.",
+                    List.of(
+                            new ProductOption("아이보리", null, 2),
+                            new ProductOption("민트", null, 0),
+                            new ProductOption("코랄", null, 5)),
+                    List.of(
+                            text("contents", "구성품", "무드등 1개, 전구 3개"),
+                            choice("induction", "인덕션", "쓸 수 없어요"),
+                            text("deliveryCost", "배송비", "배송 3,000원, 설치 20,000원")));
+
+    @ParameterizedTest(name = "T-365-10 더할 수 있는 것만 더한다: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "센 불 6시간에 약한 불 20시간, 충전함 26시간까지 다 합쳐서 52시간이에요. | false",
+                "26시간에 6시간 더해서 32시간 켜져요. | false",
+                "아이보리 두 개, 코랄 다섯 개 합쳐서 일곱 개 남았어요. | true",
+                "배송 3천 원에 설치 2만 원 더해서 2만 3천 원이에요. | true",
+                "3만 원에 배송비 3천 원, 설치비 2만 원 모두 더해서 5만 3천 원이에요. | true",
+                "3만 원에 배송비 3천 원 더해서 5만 원이에요. | false"
+            })
+    void onlyWhatAddsUp(String said, boolean right) {
+        assertThat(check(said, LAMP).reason() == null).as(said).isEqualTo(right);
+    }
+
+    @ParameterizedTest(name = "T-365-5 조금 남은 것과 다 팔린 것: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "아이보리는 얼마 안 남았어요. | true",
+                "아이보리는 두 개밖에 안 남았어요. | true",
+                "아이보리는 얼마 남지 않았어요. | true",
+                "아이보리는 거의 다 팔렸어요. | true",
+                "아이보리는 하나도 안 남았어요. | false",
+                "아이보리는 남지 않았어요. | false",
+                "민트는 얼마 안 남았어요. | false",
+                "민트는 몇 개 안 남았어요. | false",
+                "민트는 하나도 안 남았어요. | true",
+                "민트는 한 개도 안 남았어요. | true",
+                "민트는 남지 않았어요. | true"
+            })
+    void fewLeft(String said, boolean right) {
+        assertThat(check(said, LAMP).reason() == null).as(said).isEqualTo(right);
+    }
+
+    @ParameterizedTest(name = "T-365-11 고르는 값도 그 값을 아니라고 할 때만 건너뛴다: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "인덕션 되니까 걱정 없어요. | false",
+                "인덕션 되면 부담 없으시죠. | false",
+                "인덕션 사용 가능해서 흔치 않은 구성이에요. | false",
+                "인덕션 사용 가능한데 이만한 게 없어요. | false",
+                "인덕션에 올려도 끄떡없어요. | false",
+                "인덕션은 안 돼요. | true",
+                "인덕션에서는 못 쓰세요. | true",
+                "인덕션에 올리면 안 돼요. | true",
+                "인덕션 되냐고 물어보셨는데 안 돼요. | true",
+                "보라색도 있어서 고민 없어요. | false",
+                "보라색도 있으니까 찾는 분 많아요. | false",
+                "보라색은 없어요. | true",
+                "보라색 찾으시는 분 계신데 없어요. | true"
+            })
+    void restAfterValue(String said, boolean right) {
+        assertThat(check(said, LAMP).reason() == null).as(said).isEqualTo(right);
+    }
+
     /** 틀린 수를 말하고 다른 것을 아니라고 하거나, 비기거나, 되묻는다. 그 수를 말한 것이다. */
     @ParameterizedTest(name = "T-365-11 뒷말이 붙어도 견준다: {0}")
     @ValueSource(
