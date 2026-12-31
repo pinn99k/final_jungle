@@ -1,7 +1,6 @@
 import { type RefObject, useRef } from "react";
 import { MAX_CHAT, mention, mentioned } from "./chatMention";
-import { useNow } from "../ui/useNow";
-import { sinceChat, unreadAfter } from "./chatReading";
+import { chatTime, unreadAfter } from "./chatReading";
 import { type FC, type FormEvent, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
@@ -10,7 +9,6 @@ import { useFromHere } from "../auth/useFromHere";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
 import { NoticeBar } from "./NoticeBar";
-import { elapsed } from "../ui/format";
 import { NextIcon, SendIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
 import mascot from "./presenter.webp";
@@ -83,9 +81,6 @@ export const ChatArea: FC<Props> = ({
       field.setSelectionRange(field.value.length, field.value.length),
     );
   }
-  const now = useNow(
-    broadcast.status === "LIVE" && chats.length > 0 ? 15000 : false,
-  );
   const unread = unreadAfter(chats, lastRead);
   const latest = chats.at(-1)?.id;
   const { list, onScroll, followLatest } = useChatScroll<HTMLDivElement>({
@@ -185,14 +180,8 @@ export const ChatArea: FC<Props> = ({
         <ul className={`flex flex-col ${overCamera ? "gap-2" : "gap-3"}`}>
           {chats.map(({ id, nickname, body, offsetMs, mine }) => {
             const own = !!me && me.id === mine;
-            const stamp = elapsed(offsetMs);
-            const time = (
-              <span title={"방송 시각 " + stamp}>
-                {broadcast.status === "LIVE"
-                  ? sinceChat(now, broadcast.startedAt, offsetMs)
-                  : stamp}
-              </span>
-            );
+            const stamp = chatTime(broadcast.startedAt, offsetMs);
+            const time = stamp && <time dateTime={stamp}>{stamp}</time>;
             const name = (
               <>
                 {!own && me && broadcast.status === "LIVE" && !banned ? (

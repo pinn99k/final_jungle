@@ -432,6 +432,46 @@ test("T-443-1 길게 누른 동안만 배속하고 목차 이동 전 실제 위�
   assert.equal(await page.locator(".return-stamp").count(), 0);
 });
 
+test("T-445-1 진행 화면과 종료 뒤에도 같은 글은 같은 한국 시각으로 보인다", async (t) => {
+  for (const screen of ["studio", "ended"] as const) {
+    const { page, live } = await setup(t, screen);
+    live.startedAt = "2026-12-31T14:59:55.000Z";
+    await page.route("**/api/broadcasts/395/chats", (route) =>
+      route.fulfill({
+        json: {
+          success: true,
+          data: [
+            {
+              id: 1,
+              nickname: "단골",
+              body: "반가워요",
+              offsetMs: 1000,
+              clientId: null,
+            },
+            {
+              id: 2,
+              nickname: "단골",
+              body: "자정이에요",
+              offsetMs: 5000,
+              clientId: null,
+            },
+          ],
+          error: null,
+        },
+      }),
+    );
+    await page.reload();
+    if (screen === "ended") {
+      await page.getByRole("tab", { name: /채팅/ }).click();
+    }
+    await page.locator('[data-chat-id="2"] time').waitFor();
+    assert.deepEqual(
+      await page.locator("[data-chat-id] time").allInnerTexts(),
+      ["23:59", "00:00"],
+    );
+  }
+});
+
 test("T-444-1 종료 표지에서 영상을 켜지 않고 소개 상품을 연다", async (t) => {
   const { page, button, video } = await setup(t, "ended");
   await page.setViewportSize({ width: 320, height: 568 });
@@ -445,7 +485,8 @@ test("T-444-1 종료 표지에서 영상을 켜지 않고 소개 상품을 연�
 });
 
 test("T-446-1 라이브에서 다른 사람의 이름을 눌러 답장한다", async (t) => {
-  const { page, button } = await setup(t);
+  const { page, button, live } = await setup(t);
+  live.startedAt = "2026-12-31T07:09:00.000Z";
   await page.route("**/api/broadcasts/395/chats", (route) =>
     route.fulfill({
       json: {
@@ -477,10 +518,10 @@ test("T-446-1 라이브에서 다른 사람의 이름을 눌러 답장한다", a
   assert.equal(await field.inputValue(), "@단골 감사합니다");
   await page.locator("[data-mentioned]").waitFor();
   await page.locator("[data-own]").getByText("나", { exact: true }).waitFor();
-  await page.locator("[data-own]").getByText("방금", { exact: true }).waitFor();
+  assert.equal(await page.locator("[data-own] time").innerText(), "16:11");
   assert.equal(
-    await page.locator("[data-own] span[title]").getAttribute("title"),
-    "방송 시각 2:15",
+    await page.locator("[data-mentioned] time").innerText(),
+    "16:09",
   );
   await field.fill("가".repeat(180));
   await page.getByText("180/200").waitFor();

@@ -1,25 +1,28 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { unreadAfter, sinceChat } from "./chatReading.ts";
+import { unreadAfter, chatTime } from "./chatReading.ts";
 test("T-445-1 도착한 글만 세고 맨 아래로 이동하면 경계가 사라진다", () => {
   const rows = [{ id: 1 }, { id: 4 }, { id: 12 }];
   assert.deepEqual(unreadAfter(rows, 1), { count: 2, first: 4 });
   assert.equal(unreadAfter(rows).count, 0);
   assert.equal(unreadAfter(rows, 12).count, 0);
-  const start = new Date(0).toISOString();
-  assert.equal(sinceChat(92000, start, 40000), "방금");
-  assert.equal(sinceChat(92000, start, 20000), "1분 전");
-  assert.equal(sinceChat(4100000, start, 0), "1시간 전");
 });
 
-test("T-445-1 새 글이 시계보다 앞서도 방송 경과 시간과 상대 시간을 섞지 않는다", () => {
-  const start = new Date(0).toISOString();
-  assert.equal(sinceChat(960000, start, 971000), "방금");
-  assert.equal(sinceChat(971000, start, 971000), "방금");
-  assert.equal(sinceChat(971000 + 59999, start, 971000), "방금");
-  assert.equal(sinceChat(971000 + 60000, start, 971000), "1분 전");
-  assert.equal(sinceChat(3599999, start, 0), "59분 전");
-  assert.equal(sinceChat(3600000, start, 0), "1시간 전");
-  assert.equal(sinceChat(7200000, start, 0), "2시간 전");
-  assert.equal(sinceChat(1, null, 0), undefined);
+test("T-445-1 글을 보낸 시각은 방송이 시작된 지 얼마나 됐든 한국 시각으로 표시한다", () => {
+  const start = "2026-12-31T06:55:00.000Z";
+  assert.equal(chatTime(start, 0), "15:55");
+  assert.equal(chatTime(start, 971000), "16:11");
+  assert.equal(chatTime(start, 3599999), "16:54");
+  assert.equal(chatTime(start, 3600000), "16:55");
+  assert.equal(chatTime(start, 7200000), "17:55");
+});
+
+test("T-445-1 한국 자정과 한 자리 시·분에 0을 붙이고 알 수 없는 시각은 생략한다", () => {
+  const start = "2027-01-01T23:59:59.500+09:00";
+  assert.equal(chatTime(start, 499), "23:59");
+  assert.equal(chatTime(start, 500), "00:00");
+  assert.equal(chatTime(start, 32700500), "09:05");
+  assert.equal(chatTime(null, 0), undefined);
+  assert.equal(chatTime("invalid", 0), undefined);
+  assert.equal(chatTime(start, NaN), undefined);
 });
