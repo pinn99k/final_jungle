@@ -5,7 +5,6 @@ import {
   agreeOptionalInfo,
   editOptionalInfo,
   NO_INFO,
-  type OptionalInfo,
   type SavedOptionalInfo,
   withdrawOptionalInfo,
 } from "../api/optionalInfo";
@@ -102,16 +101,12 @@ function Editor({
 
   /**
    * 지금 저장된 것을 읽어 칸에 보인다. 동의한 때만 새로 읽고 칸에 옛 값을 두면, 그사이 다른 탭에서 다시 동의하고 적은 것을 다음 저장이
-   * 덮는다.
-   *
-   * @param sent 방금 저장한 것. 보내는 동안 더 고쳤으면 고친 것을 남긴다
+   * 덮는다. 그래서 칸은 언제나 함께 바꾸고, 보내는 동안에는 고치지 못하게 잠근다.
    */
-  const showSaved = async (sent?: OptionalInfo) => {
+  const showSaved = async () => {
     try {
       const now = await queries.fetchQuery(optionalInfoQuery(memberId));
-      setInfo((written) =>
-        sent && written !== sent ? written : (now ?? NO_INFO),
-      );
+      setInfo(now ?? NO_INFO);
       setAgreed(false);
     } catch (failure) {
       onFailure(failure as ApiError);
@@ -119,13 +114,13 @@ function Editor({
   };
 
   const save = useMutation({
-    mutationFn: (sent: OptionalInfo) =>
+    mutationFn: () =>
       saved
-        ? editOptionalInfo(memberId, saved.consentedAt, sent)
-        : agreeOptionalInfo(memberId, sent),
+        ? editOptionalInfo(memberId, saved.consentedAt, info)
+        : agreeOptionalInfo(memberId, info),
     onMutate: () => setDone(""),
-    onSuccess: async (_, sent) => {
-      await showSaved(sent);
+    onSuccess: async () => {
+      await showSaved();
       setDone("저장했어요.");
     },
     onError: async (failure: ApiError) => {
@@ -154,57 +149,61 @@ function Editor({
       onSubmit={(event) => {
         event.preventDefault();
         withdraw.reset();
-        save.mutate(info);
+        save.mutate();
       }}
     >
       <h2 className="text-heading-20 font-bold">맞춤 추천 정보</h2>
-      {saved ? (
-        <div>
-          <p className="mb-2 text-body-15 font-bold">
-            {koreanDay(toKoreanInput(new Date(saved.consentedAt)).slice(0, 10))}
-            에 동의했어요
-          </p>
-          <OptionalInfoTerms />
-        </div>
-      ) : (
-        <OptionalInfoConsent agreed={agreed} onAgree={setAgreed} />
-      )}
-      {(saved || agreed) && (
-        <>
-          <OptionalInfoFields
-            value={info}
-            onChange={(next) => {
-              setInfo(next);
-              setDone("");
-            }}
-          />
-          <div className="flex flex-wrap gap-3">
-            <Button type="submit" disabled={isBusy} className="min-h-14">
-              {save.isPending ? "저장하는 중" : "저장하기"}
-            </Button>
-            {saved && (
-              <ConfirmButton
-                tone="plain"
-                isBusy={isBusy}
-                busyLabel={
-                  withdraw.isPending ? "지우는 중" : "동의 철회하고 지우기"
-                }
-                title="동의를 철회할까요?"
-                about="저장한 관심사, 출생연도, 성별을 모두 지워요. 되돌릴 수 없지만 다시 동의하고 적을 수 있어요."
-                cancel="그대로 두기"
-                confirm="철회하고 지우기"
-                confirmTone="danger"
-                onConfirm={() => {
-                  save.reset();
-                  withdraw.mutate();
-                }}
-              >
-                동의 철회하고 지우기
-              </ConfirmButton>
-            )}
+      <fieldset disabled={isBusy} className="contents">
+        {saved ? (
+          <div>
+            <p className="mb-2 text-body-15 font-bold">
+              {koreanDay(
+                toKoreanInput(new Date(saved.consentedAt)).slice(0, 10),
+              )}
+              에 동의했어요
+            </p>
+            <OptionalInfoTerms />
           </div>
-        </>
-      )}
+        ) : (
+          <OptionalInfoConsent agreed={agreed} onAgree={setAgreed} />
+        )}
+        {(saved || agreed) && (
+          <>
+            <OptionalInfoFields
+              value={info}
+              onChange={(next) => {
+                setInfo(next);
+                setDone("");
+              }}
+            />
+            <div className="flex flex-wrap gap-3">
+              <Button type="submit" disabled={isBusy} className="min-h-14">
+                {save.isPending ? "저장하는 중" : "저장하기"}
+              </Button>
+              {saved && (
+                <ConfirmButton
+                  tone="plain"
+                  isBusy={isBusy}
+                  busyLabel={
+                    withdraw.isPending ? "지우는 중" : "동의 철회하고 지우기"
+                  }
+                  title="동의를 철회할까요?"
+                  about="저장한 관심사, 출생연도, 성별을 모두 지워요. 되돌릴 수 없지만 다시 동의하고 적을 수 있어요."
+                  cancel="그대로 두기"
+                  confirm="철회하고 지우기"
+                  confirmTone="danger"
+                  onConfirm={() => {
+                    save.reset();
+                    withdraw.mutate();
+                  }}
+                >
+                  동의 철회하고 지우기
+                </ConfirmButton>
+              )}
+            </div>
+          </>
+        )}
+      </fieldset>
       <p role="status" className="text-body-15 font-medium empty:hidden">
         {done}
       </p>
