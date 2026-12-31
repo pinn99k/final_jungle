@@ -218,8 +218,10 @@
 ### GET /api/profiles/{id} (R-823, R-901)
 
 - 누구나 읽는다. 공개 상품이나 공개 방송이 있는 기업과 공개 방송이 있는 쇼호스트만 조회한다. 그 외에는 404다.
-- 200 응답은 `nickname`, `role`(`COMPANY` 또는 `SHOWHOST`), `broadcasts`, `products`, `nextBefore`를 담는다. 방송은 위와 같은 형식으로 진행 중인 방송(`endedAt`은 `null`)부터 최근 다시보기까지 최대 20개다.
+- 200 응답은 `nickname`, `role`(`COMPANY` 또는 `SHOWHOST`), `broadcasts`, `products`, `nextBefore`, `remainingVersion`을 담는다. 방송은 위와 같은 형식으로 진행 중인 방송(`endedAt`은 `null`)부터 최근 다시보기까지 최대 20개다.
 - 기업은 전체 판매 상품, 쇼호스트는 진행 중이거나 다시보기가 공개된 방송에서 실제로 소개한 상품을 중복 없이 준다. 상품은 `id`, `name`, `imageUrl`, `price`, `companyNickname`, `soldOut`을 담는다. 상품 번호 내림차순 30개씩이며 다음 요청에 `before`로 `nextBefore`를 보낸다. 끝이면 `null`이다. 숫자가 아니면 400이다.
+
+- 첫 페이지에 다음 상품이 있으면 `remainingVersion`은 나머지 공개 상품의 번호·가격·품절 여부·판매자 이름을 비교하기 위한 문자열이다. 그 외에는 `null`이다. 첫 페이지와 이 값이 같으면 펼친 나머지 페이지를 주기적으로 요청하지 않는다.
 
 ### GET /api/broadcasts/mine : 내가 맡은 방송 목록 (R-503, R-601, R-702) · 됨
 - 누가: 쇼호스트와 기업. 쇼호스트는 자기가 진행하는 방송, 기업은 자기가 만든 방송이 나온다
