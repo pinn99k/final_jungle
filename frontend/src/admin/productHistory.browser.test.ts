@@ -1,0 +1,224 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+
+test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계정 전환", async (t) => {
+  const server = await createServer({
+    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false },
+  });
+  t.after(() => server.close());
+  await server.listen();
+  const url = server.resolvedUrls!.local[0];
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  await context.addCookies([
+    { name: "XSRF-TOKEN", value: "history-session", url },
+  ]);
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  const admin = { id: 1, role: "ADMIN", nickname: "운영자" };
+  const ai = {
+    id: 48,
+    productId: 208,
+    name: "저소음 무선 키보드 크림 화이트",
+    seller: "살구문구",
+    reviewer: null,
+    verdict: "MATCH",
+    reason: null,
+    createdAt: "2026-12-31T01:20:00Z",
+    decidedAt: "2026-12-31T01:20:08Z",
+  };
+  const rejection = {
+    ...ai,
+    id: 47,
+    productId: null,
+    name: "손목 받침대 2개 세트",
+    verdict: "MISMATCH",
+    reviewer: "이운영",
+    reason:
+      "두 번째 사진은 다른 상품입니다.\n구성품 두 개가 모두 보이게 촬영해 주세요.",
+    createdAt: "2026-12-30T07:06:00Z",
+    decidedAt: "2026-12-30T08:04:00Z",
+  };
+  const detail = {
+    price: 39500,
+    kind: "키보드",
+    description: "자판과 전용 수신기가 들어 있어요.",
+    tags: ["사무용", "무선"],
+    options: [{ stock: 5, size: null, color: null }],
+    facts: {
+      origin: null,
+      features: [],
+      notices: [{ label: "제조국", value: "대한민국" }],
+    },
+    photoCount: 1,
+  };
+  const history = "/api/admin/product-submissions";
+  const searches: string[] = [];
+  const changes: { decision: string; reason: string; lastActionId: number }[] =
+    [];
+  let conflict = false;
+  const actions = () =>
+    changes
+      .map((a, i) => ({
+        ...a,
+        id: i + 1,
+        reviewer: admin.nickname,
+        createdAt: ai.decidedAt,
+      }))
+      .reverse();
+  await page.routeWebSocket("**/ws", (socket) => socket.onMessage(() => {}));
+  await page.route("**/*", (route) => {
+    const request = route.request();
+    if (!request.url().startsWith(url)) return route.abort();
+    const { pathname, searchParams } = new URL(request.url());
+    if (!pathname.startsWith("/api/")) return route.continue();
+    const respond = (data: unknown) =>
+      route.fulfill({ json: { success: true, data, error: null } });
+    if (pathname === "/api/auth/me") return respond(admin);
+    if (pathname === "/api/broadcasts" || pathname === history)
+      return respond([]);
+    if (pathname === history + "/48/actions") {
+      if (request.method() === "GET")
+        return respond({ items: actions(), nextBefore: null });
+      if (conflict)
+        return route.fulfill({
+          status: 409,
+          json: {
+            success: false,
+            data: null,
+            error: { code: "INVALID_STATE", message: "처리됨" },
+          },
+        });
+      changes.push(request.postDataJSON());
+      return respond(null);
+    }
+    if (pathname === history + "/48/product") return respond(detail);
+    if (pathname === history + "/48/product/images/0")
+      return route.fulfill({
+        path: "public/demo/desk-keyboard.jpg",
+        contentType: "image/jpeg",
+      });
+    if (pathname === history + "/history") {
+      const q = searchParams.get("q") ?? "";
+      searches.push(q);
+      if (q && q !== "#47") return respond({ items: [], nextBefore: null });
+      if (searchParams.get("status") === "REJECTED") {
+        if (searchParams.get("before") === "47")
+          return respond({
+            items: [
+              {
+                ...rejection,
+                id: 9,
+                name: "수납 트레이",
+                reason: "폭".repeat(300),
+              },
+            ],
+            nextBefore: null,
+          });
+        return respond({ items: [rejection], nextBefore: q ? null : 47 });
+      }
+      const lastAction = actions()[0] ?? null;
+      const status = lastAction?.decision === "HOLD" ? "HELD" : "AI";
+      return respond({
+        items:
+          searchParams.get("status") === status ? [{ ...ai, lastAction }] : [],
+        nextBefore: null,
+      });
+    }
+    return route.abort();
+  });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const fits = async () =>
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      true,
+    );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(url + "admin?view=products");
+  await page.getByText("검수를 기다리는 상품이 없어요.").waitFor();
+  await button("반려").click();
+  await page.getByText("이운영 · 반려").waitFor();
+  await page.getByText("2026-12-30 17:04").waitFor();
+  await page
+    .getByText("두 번째 사진은 다른 상품입니다.", { exact: false })
+    .waitFor();
+  assert.equal(await button("상품 확인").count(), 0);
+  await button("검수 내역 더 보기").click();
+  await page.getByText("수납 트레이").waitFor();
+  await fits();
+  const query = page.getByRole("searchbox");
+  await query.fill("  #47  ");
+  await query.press("Enter");
+  await button("검수 내역 더 보기").waitFor({ state: "detached" });
+  await page.getByText(rejection.name).waitFor();
+  assert.equal(searches.at(-1), "#47");
+  await query.fill("없는 판매자");
+  await button("검색").click();
+  await button("검색 초기화").click();
+  await button("AI 승인").click();
+  await page.getByText(ai.name).waitFor();
+  await page.getByText(/접수 #48 · 상품 208/).waitFor();
+  await button("상품 확인").click();
+  await page.getByText(detail.description).waitFor();
+  await page.getByAltText(ai.name + " 사진 1").waitFor();
+  await fits();
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await fits();
+  const stop = button(ai.name + " 판매 중지");
+  await stop.click();
+  const confirm = button("판매 중지 확정");
+  assert.equal(await confirm.isDisabled(), true);
+  await page
+    .getByRole("textbox", { name: "판매 중지 사유" })
+    .fill("  설명과 달라요  ");
+  assert.equal(changes.length, 0);
+  await confirm.click();
+  await page.getByText(/상품을 비공개로 바꾸고 새 주문을 막았어요/).waitFor();
+  assert.deepEqual(changes, [
+    { decision: "HOLD", reason: "설명과 달라요", lastActionId: 0 },
+  ]);
+  await button("판매 중지").click();
+  await page.getByText("설명과 달라요").waitFor();
+  await button("재승인 검토").click();
+  await button("재승인 사유 작성").click();
+  await page
+    .getByRole("textbox", { name: "재승인 사유" })
+    .fill("증빙 확인 완료");
+  await button("재승인하고 공개").click();
+  await page.getByText("재승인해 상품을 다시 공개했어요.").waitFor();
+  assert.deepEqual(changes[1], {
+    decision: "RESTORE",
+    reason: "증빙 확인 완료",
+    lastActionId: 1,
+  });
+  await button("AI 승인").click();
+  await button("상품 확인").click();
+  await page.getByText("증빙 확인 완료").waitFor();
+  await page.getByText("설명과 달라요").waitFor();
+  conflict = true;
+  await stop.click();
+  await page
+    .getByRole("textbox", { name: "판매 중지 사유" })
+    .fill("구성 재확인");
+  await confirm.click();
+  await page.getByText(/다른 운영자가 먼저 처리했어요/).waitFor();
+  assert.equal(changes.length, 2);
+  await button("상품 확인").click();
+  await page.getByText(detail.description).waitFor();
+  const other = await context.newPage();
+  await other.goto(url + "demo/coat.svg");
+  await other.evaluate(() =>
+    localStorage.setItem("tcomuse-auth-changed", "logout"),
+  );
+  await page
+    .getByText("로그인 정보가 바뀌었어요. 새로고침해 주세요.")
+    .waitFor();
+  assert.equal(await page.getByText(detail.description).count(), 0);
+  assert.equal(await page.getByText(ai.name).count(), 0);
+});

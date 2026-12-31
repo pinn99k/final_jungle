@@ -87,13 +87,15 @@ class OrderStore {
                 .list();
     }
 
+    /** 판매 중지와 겹치면 먼저 상품을 잠근 쪽부터 처리한다. 가격 변경은 막지 않도록 중지의 FOR UPDATE와 충돌하는 KEY SHARE로 읽는다. */
     List<OptionPrice> prices(Set<Long> optionIds) {
         return jdbc.sql(
                         """
                         SELECT o.id AS option_id, p.id AS product_id, p.name AS product_name,
                                %s AS option_name, p.price
-                        FROM product_options o JOIN products p ON p.id = o.product_id
+                        FROM product_options o JOIN published_products p ON p.id = o.product_id
                         WHERE o.id IN (:optionIds)
+                        ORDER BY p.id FOR KEY SHARE OF p
                         """
                                 .formatted(ProductOption.NAME))
                 .param("optionIds", optionIds)
@@ -306,7 +308,7 @@ class OrderStore {
         return jdbc.sql(
                         """
                         SELECT b.id AS broadcast_id, o.id AS option_id, o.stock
-                        FROM product_options o
+                        FROM product_options o JOIN published_products p ON p.id = o.product_id
                         JOIN broadcast_products bp ON bp.product_id = o.product_id
                         JOIN broadcasts b ON b.id = bp.broadcast_id
                         WHERE o.id IN (:optionIds)

@@ -121,7 +121,13 @@ function CompanyProducts({
                         : "text-danger"
                     }
                   >
-                    {item.status === "PENDING" ? "검수 중" : "반려"}
+                    {
+                      {
+                        PENDING: "검수 중",
+                        HELD: "판매 중지",
+                        REJECTED: "반려",
+                      }[item.status]
+                    }
                   </strong>
                   <div className="grid gap-1 wrap-anywhere">
                     <b>{item.name}</b>
@@ -132,14 +138,15 @@ function CompanyProducts({
                       )}{" "}
                       접수
                     </span>
-                    {item.status === "REJECTED" ? (
+                    {item.status !== "PENDING" ? (
                       <>
                         <p className="mt-1 text-body-14 break-keep whitespace-pre-wrap">
                           {item.reason}
                         </p>
                         <p className="text-body-14 break-keep text-gray-500">
-                          반려된 상품은 공개되지 않아요. 판매 가능한 상품은
-                          안내에 맞춰 사진과 정보를 다시 올려 주세요.
+                          {item.status === "HELD"
+                            ? "운영자가 다시 승인할 때까지 비공개예요. 새 주문은 받지 않고 기존 주문은 유지돼요."
+                            : "반려된 상품은 공개되지 않아요. 판매 가능한 상품은 안내에 맞춰 사진과 정보를 다시 올려 주세요."}
                         </p>
                       </>
                     ) : (

@@ -121,8 +121,11 @@ class RecruitmentStore {
         int owned =
                 jdbc.sql(
                                 """
-                                SELECT count(*) FROM products
-                                WHERE company_id = :company AND id IN (:ids)
+                                SELECT count(*) FROM (
+                                    SELECT id FROM published_products
+                                    WHERE company_id = :company AND id IN (:ids)
+                                    ORDER BY id FOR SHARE
+                                ) owned
                                 """)
                         .param("company", companyId)
                         .param("ids", productIds)
@@ -277,7 +280,7 @@ class RecruitmentStore {
                                 """
                                 SELECT rp.recruitment_id, p.id, p.name, p.image_url, p.price
                                 FROM recruitment_products rp
-                                JOIN products p ON p.id = rp.product_id
+                                JOIN published_products p ON p.id = rp.product_id
                                 WHERE rp.recruitment_id IN (:recruitments)
                                 ORDER BY rp.recruitment_id, rp.position
                                 """)
@@ -310,7 +313,7 @@ class RecruitmentStore {
                                 row.appliedAt() == null
                                         ? null
                                         : new Application(row.message(), row.appliedAt()),
-                                products.get(row.id())))
+                                products.getOrDefault(row.id(), List.of())))
                 .toList();
     }
 }

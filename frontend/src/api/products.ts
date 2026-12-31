@@ -249,7 +249,7 @@ export function addProduct(
 export type Submission = {
   submissionId: number;
   name: string;
-  status: "PENDING" | "REJECTED";
+  status: "PENDING" | "REJECTED" | "HELD";
   reason: string | null;
   createdAt: string;
 };
@@ -301,8 +301,104 @@ export const fetchSubmissions = (
     companyId,
     options,
   );
-export const fetchPendingProducts = (adminId: number, options: ReadOptions) =>
-  readReviews<PendingProduct[]>("/admin/product-submissions", adminId, options);
+export type ReviewStatus = "PENDING" | "AI" | "HELD" | "MANUAL" | "REJECTED";
+
+export type ReviewedProduct = Pick<
+  PendingProduct,
+  "id" | "name" | "seller" | "createdAt"
+> & {
+  verdict: PendingProduct["verdict"] | "MATCH";
+  decidedAt: string;
+  reviewer: string | null;
+  reason: string | null;
+  productId: number | null;
+  lastAction: ReviewAction | null;
+};
+
+export type ReviewAction = {
+  id: number;
+  reviewer: string;
+  createdAt: string;
+  decision: "HOLD" | "RESTORE";
+  reason: string;
+};
+
+export const fetchReviewActions = (
+  adminId: number,
+  id: number,
+  before: number | null,
+  options: ReadOptions,
+) =>
+  readReviews<{ items: ReviewAction[]; nextBefore: number | null }>(
+    `/admin/product-submissions/${id}/actions` +
+      (before === null ? "" : "?before=" + before),
+    adminId,
+    options,
+  );
+
+export async function changePublication(
+  adminId: number,
+  id: number,
+  decision: ReviewAction["decision"],
+  reason: string,
+  lastActionId: number,
+) {
+  const token = await tokenOf(adminId);
+  return post<null>(
+    `/admin/product-submissions/${id}/actions`,
+    { decision, reason, lastActionId },
+    token,
+  );
+}
+
+export type ReviewDetails = Pick<
+  PendingProduct,
+  "kind" | "price" | "description" | "tags" | "options" | "facts" | "photoCount"
+>;
+
+export const fetchReviewDetails = (
+  adminId: number,
+  id: number,
+  options: ReadOptions,
+) =>
+  readReviews<ReviewDetails>(
+    `/admin/product-submissions/${id}/product`,
+    adminId,
+    options,
+  );
+
+type ReviewPage = {
+  items: (PendingProduct | ReviewedProduct)[];
+  nextBefore: number | null;
+};
+
+export async function fetchProductReviews(
+  adminId: number,
+  status: ReviewStatus,
+  query: string,
+  cursor: number | null,
+  options: ReadOptions,
+): Promise<ReviewPage> {
+  const params = new URLSearchParams();
+  if (query) params.set("q", query);
+  if (status === "PENDING") {
+    if (cursor !== null) params.set("after", String(cursor));
+    const items = await readReviews<PendingProduct[]>(
+      "/admin/product-submissions" + (params.size ? "?" + params : ""),
+      adminId,
+      options,
+    );
+    return { items, nextBefore: items.length === 50 ? items[49].id : null };
+  }
+  params.set("status", status);
+  if (cursor !== null) params.set("before", String(cursor));
+  return readReviews<ReviewPage>(
+    "/admin/product-submissions/history?" + params,
+    adminId,
+    options,
+  );
+}
+
 export async function decideProduct(
   adminId: number,
   id: number,
