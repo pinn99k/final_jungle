@@ -511,6 +511,50 @@ class ProductQaTest(unittest.IsolatedAsyncioTestCase):
         data.facts[1].value = "유선 충전 지원"
         self.assertEqual(select(data, "mock")["rows"], [1])
 
+    def test_washing_temperature(self) -> None:
+        """T-374-1 세탁 수온을 다림질 온도로 대신하지 않는다."""
+        for label, value, expected in (
+            ("관리 방법", "손세탁, 다림질 120도", []),
+            ("세탁 방법", "손세탁, 다림질 120도", []),
+            ("관리 방법", "손세탁 후 다림질 120도", []),
+            ("관리 방법", "손세탁 30도 이하, 다림질 120도", [1]),
+            ("관리 방법", "손세탁, 수온 30℃ 이하", [1]),
+            ("세탁 방법", "30도 이하", [1]),
+        ):
+            with self.subTest(label=label, value=value):
+                data = Question(
+                    question=f"{label} 중 세탁은 몇 도로 하나요?",
+                    facts=[Fact(label=label, value=value)],
+                )
+                self.assertEqual(select(data, "mock")["rows"], expected)
+
+    def test_measurement_conflicts(self) -> None:
+        """T-374-1 고르지 않은 항목도 같은 대상·조건·단위의 수치를 대조한다."""
+        for label, first, second, conflict in (
+            ("무게", "본체 무게 300g", "본체 무게 500g", True),
+            ("무게", "본체 무게 300g", "본체 무게는 500 g", True),
+            ("무게", "300g", "무게 500g", True),
+            ("무게", "본체 300g", "본체의 무게 500g", True),
+            ("무게", "본체 무게 300g", "포장 무게 600g, 본체 무게 500g", True),
+            ("무게", "본체 무게 300g", "본체 무게 300.0 G", False),
+            ("무게", "본체 무게 300g", "포장 무게 500g", False),
+            ("무게", "빈 컵 무게 300g", "가득 채운 컵 무게 500g", False),
+            ("용량", "배터리 용량 3,000mAh", "배터리 용량 5000mAh", True),
+            ("출력", "단독 출력 20W", "동시 출력 10W", False),
+        ):
+            with self.subTest(first=first, second=second):
+                data = Question(
+                    question=label + "는?",
+                    facts=[Fact(label=label, value=first), Fact(label="상품 설명", value=second)],
+                )
+                self.assertEqual(select(data, "mock")["rows"], [] if conflict else [1])
+                if conflict:
+                    self.assertEqual(grounded(data, [2]), [])
+                    self.assertEqual(grounded(data, [1, 2]), [])
+                    data.facts.append(Fact(label="색상", value="검정"))
+                    data.question = "색상은?"
+                    self.assertEqual(grounded(data, [3]), [3])
+
     def test_choice_conflicts(self) -> None:
         """T-374-1 사용 가능 여부를 항목명과 값으로 나눠 등록해도 반대 안내를 확인한다."""
         for value, description in (

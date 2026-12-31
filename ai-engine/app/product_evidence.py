@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+from decimal import Decimal
 
 
 def compact(text: str) -> str:
@@ -69,7 +70,7 @@ TOPICS = (
     (r"색상|색깔|컬러|무슨색|어떤색|색(?:이랑|하고)", r"색상|색깔|컬러"),
     (MATERIAL + r"|섬유(?!유연제)|순면|순모|양모", MATERIAL_PROOF),
     (r"목재|원목|(?<!얼마)(?<!하)나무|수종", r"목재|원목|나무|수종"),
-    (r"세탁(?!기)|관리(?:법|방법|하|해)|빨아|빨면", r"세탁|관리|세척|드라이클리닝"),
+    (r"세탁(?!기)|관리(?:법|방법|하|해)|빨아|빨면", r"세탁|수온|관리|세척|드라이클리닝"),
     (r"무선충전|무선으로충전|qi충전", r"무선충전(?!기)|무선으로충전|qi충전(?!기)"),
     (r"기내|항공기|비행기", r"기내|항공기|비행기"),
     (r"누수|밀폐|새는|새지않|안새", r"누수|밀폐|새는|새지않|안새"),
@@ -140,7 +141,7 @@ MEASUREMENTS = (
         r"가로|세로|높이(?!면|고|려|기)|너비|지름|길이|(?:몇|\d)(?:cm|mm|센티|센치|미터)",
         DISTANCE,
     ),
-    (r"몇도|수온|각도|온도(?:가|는|를|제한)", DEGREES),
+    (r"몇도|수온|각도|온도", DEGREES),
     (r"몇개월|몇년", PERIOD),
     (r"와트(?!시)|(?:몇|\d)w(?![a-z])", POWER),
     (r"전압|볼트|(?:몇|\d)v", r"\d(?:v(?![a-z])|볼트)"),
@@ -182,6 +183,39 @@ def clauses(selected: list[tuple[str, str]]) -> list[str]:
             if segment.strip():
                 parts.append(compact(label) + ":" + compact(segment))
     return parts
+
+
+# 수치 앞의 대상과 조건을 함께 비교한다. 칸에 숫자만 적혀 있으면 칸 이름이 대상이다.
+AMOUNT = re.compile(
+    r"(?<![\d.])(\d+(?:\.\d+)?)"
+    r"((?:kg|g|mg|ml|l|[kmgt]b|m?ah|[km]?wh|w|v|cm|mm|m|db|dpi)(?![a-z])"
+    r"|킬로그램|그램|밀리리터|리터|시간|개월|분|초|일|원|도|°c?|%)"
+    r"(이상|이하|미만|초과)?"
+)
+
+
+def conflicting_amounts(facts: list[tuple[str, str]], rows: list[int]) -> bool:
+    values: dict[tuple[str, str, str], set[Decimal]] = {}
+    selected = set()
+    for index, fact in enumerate(facts, 1):
+        if fact[0] == "상품명":
+            continue
+        for segment in clauses([fact]):
+            label, _, text = segment.partition(":")
+            start = 0
+            for match in AMOUNT.finditer(text):
+                prefix = text[start : match.start()].strip(":=")
+                start = match.end()
+                subject = re.sub(r"(?:은|는|이|가)?(?:약)?$", "", prefix) or label
+                unit = match[2]
+                if unit in {"g", "mg", "kg", "그램", "킬로그램"}:
+                    # ‘본체 300g’과 ‘본체의 무게 500g’은 같은 대상이다.
+                    subject = re.sub(r"(?:의)?(?:무게|중량)$", "", subject) or "본체"
+                key = (subject, unit, match[3] or "")
+                values.setdefault(key, set()).add(Decimal(match[1]))
+                if index in rows:
+                    selected.add(key)
+    return any(len(values[key]) > 1 for key in selected)
 
 
 def measurements(query: str, parts: set[str]) -> list[str]:
@@ -314,6 +348,13 @@ def supports_measurements(query: str, scoped: list[str], measures: list[str]) ->
         if not linked(scoped, WARRANTY, PERIOD):
             return False
     if DEGREES in measures:
+        # ‘세탁 방법’ 칸에도 다림질 온도가 섞인다. 수온은 세탁 구절에서만 찾는다.
+        if re.search(r"세탁(?!기)|수온|빨아|빨면", query):
+            washing = [s for s in scoped if not re.search(r"다림|다리미|건조|표백", s)]
+            if not linked(washing, r"세탁|수온|물온도", DEGREES):
+                return False
+        if re.search(r"다림|다리미", query) and not linked(scoped, r"다림|다리미", DEGREES):
+            return False
         for direction in (r"상하|위아래", r"좌우|양옆"):
             if re.search(direction, query) and not linked(scoped, direction, DEGREES):
                 return False

@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from app.product_evidence import compact, evidence_rows
+from app.product_evidence import compact, conflicting_amounts, evidence_rows
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -95,7 +95,10 @@ def grounded(data: Question, rows: list[int]) -> list[int]:
         return []
     product_name = next((f.value for f in data.facts if f.label == "상품명"), "")
     selected = {i: (data.facts[i - 1].label, data.facts[i - 1].value) for i in rows}
-    return evidence_rows(data.question, selected, product_name)
+    evidence = evidence_rows(data.question, selected, product_name)
+    if evidence and conflicting_amounts([(f.label, f.value) for f in data.facts], evidence):
+        return []
+    return evidence
 
 
 def simulate(data: Question) -> list[int]:
