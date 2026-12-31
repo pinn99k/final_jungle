@@ -84,6 +84,9 @@ app:
     # 비어 있으면 내 컴퓨터에서는 임시 폴더에 두고, 배포한 서버에서는 상품을 올릴 수 없다 (docs/adr.md #167)
     bucket: ${PRODUCT_IMAGE_BUCKET:}
     region: ${AWS_REGION:ap-northeast-2}
+  product-screening:
+    enabled: ${PRODUCT_SCREENING_ENABLED:false}
+    token: ${PRODUCT_SCREENING_TOKEN:}
   timeline:
     enabled: ${TIMELINE_ENABLED:false}
     token: ${TIMELINE_TOKEN:}

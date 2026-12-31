@@ -34,6 +34,8 @@ import {
 } from "./notifications";
 import {
   fetchMyProduct,
+  fetchPendingProducts,
+  fetchSubmissions,
   fetchMyProducts,
   fetchPopularTags,
   fetchProduct,
@@ -335,6 +337,17 @@ export const recruitmentQuery = (id: number) =>
 export const myProductsQuery = queryOptions({
   queryKey: ["myProducts"],
   queryFn: fetchMyProducts,
+});
+
+export const submissionsQuery = queryOptions({
+  queryKey: ["productSubmissions"],
+  queryFn: fetchSubmissions,
+  gcTime: 0,
+});
+export const pendingProductsQuery = queryOptions({
+  queryKey: ["pendingProducts"],
+  queryFn: fetchPendingProducts,
+  gcTime: 0,
 });
 
 export const myProductQuery = (id: number) =>

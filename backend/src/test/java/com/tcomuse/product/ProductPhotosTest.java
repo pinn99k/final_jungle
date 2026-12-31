@@ -53,6 +53,8 @@ class ProductPhotosTest {
     @Autowired private ProductStore products;
     @Autowired private SearchVocabulary vocabulary;
     @Autowired private ProductForms forms;
+    @Autowired private ProductSubmissions submissions;
+    @Autowired private ProductScreening screening;
     @Autowired private PlatformTransactionManager database;
     @Autowired private TransactionTemplate transaction;
 
@@ -178,7 +180,8 @@ class ProductPhotosTest {
                         "service", "02-000-0000")
                 .forEach((key, answer) ->
                         details.put(key, JsonNodeFactory.instance.textNode(answer)));
-        return new ProductService(store, photos, vocabulary, forms, transaction)
+        return new ProductService(
+                        submissions, screening, json, store, photos, vocabulary, forms, transaction)
                 .add(
                         companyId,
                         requestId,
@@ -190,7 +193,8 @@ class ProductPhotosTest {
                                 null,
                                 null,
                                 details),
-                        files);
+                        files)
+                .product();
     }
 
     /** 대표 사진부터 화면에 보이는 순서대로. */

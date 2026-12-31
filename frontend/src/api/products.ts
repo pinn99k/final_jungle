@@ -225,7 +225,41 @@ export function addProduct(
     new Blob([JSON.stringify(product)], { type: "application/json" }),
   );
   images.forEach((image) => parts.append("images", image, "photo.jpg"));
-  return postFiles<MyProduct>("/products", parts, {
+  return postFiles<MyProduct | Submission>("/products", parts, {
     "Idempotency-Key": requestId,
   });
 }
+
+export type Submission = {
+  submissionId: number;
+  name: string;
+  status: "PENDING" | "REJECTED";
+  reason: string | null;
+  createdAt: string;
+};
+
+export type PendingProduct = {
+  id: number;
+  name: string;
+  seller: string;
+  kind: string | null;
+  price: number;
+  description: string | null;
+  tags: string[];
+  options: NewProduct["options"];
+  facts: Pick<ProductDetail, "origin" | "features" | "notices">;
+  photoCount: number;
+  verdict: "ANIMAL" | "MISMATCH" | "UNCERTAIN" | "UNAVAILABLE";
+  createdAt: string;
+};
+export const fetchSubmissions = () =>
+  get<Submission[]>("/products/mine/submissions");
+export const fetchPendingProducts = () =>
+  get<PendingProduct[]>("/admin/product-submissions");
+export const decideProduct = (id: number, reason?: string) =>
+  post<null>(
+    `/admin/product-submissions/${id}`,
+    reason === undefined
+      ? { decision: "APPROVE" }
+      : { decision: "REJECT", reason },
+  );
