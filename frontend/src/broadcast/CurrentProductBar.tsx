@@ -60,7 +60,7 @@ export function CurrentProductBar({
             ? `전체 영상 ${elapsed(durationMs)}`
             : "상품별 설명을 다시 볼 수 있어요.",
         PREPARING: "녹화 영상을 준비하고 있어요.",
-        NONE: "다시 볼 수 있는 장면이 없어요.",
+        NONE: "다시보기가 없어요.",
         LOADING: "다시보기를 확인하고 있어요.",
         FAILED: "다시보기를 확인하지 못했어요.",
       }[archive];

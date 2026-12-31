@@ -380,7 +380,7 @@
 
 - 방송 중에는 목차가 있으면 `READY`다. 녹화가 늦으면 장면 요청 때 준비 중이라는 답을 받을 수 있다.
 - 종료 후에는 재생 가능한 녹화가 있으면 `READY`다. 이때 `replay`는 `{"url":"/api/broadcasts/1/scenes/full/playlist.m3u8","durationMs":60000}`이고 `marks`는 비어 있을 수 있다. 나머지 상태와 방송 중에는 `replay`가 null이다.
-- `PREPARING`은 첫 소개나 녹화를 기다리는 상태다. `NONE`은 볼 수 있는 장면이 없다. 운영자 종료, 종료 후 7일 경과, 녹화 채널 없음도 포함한다.
+- `PREPARING`은 첫 소개나 녹화를 기다리는 상태다. `NONE`은 볼 수 있는 장면이 없다. 운영자 종료, 종료 후 7일 경과, 녹화 채널 없음도 포함한다. 종료 시각까지 녹화가 도착했으나 방송 안에 온전히 들어온 조각이 없을 때도 `NONE`이다.
 - 없는 방송은 404, 녹화 조회 실패는 503이다.
 
 ### GET, POST /api/broadcasts/{id}/timeline/settings (R-206, R-706) · 초안
@@ -400,7 +400,7 @@
 
 ### GET /api/broadcasts/{id}/scenes/full/playlist.m3u8 (R-207, #398)
 
-- 비회원도 목차의 `replay.url`에서 전체 녹화의 HLS 재생 목록을 받는다. 영상은 기존 장면과 같은 경로로 받는다. 재생 길이는 녹화된 조각의 합이다.
+- 비회원도 목차의 `replay.url`에서 전체 녹화의 HLS 재생 목록을 받는다. 영상은 기존 장면과 같은 경로로 받는다. 전체 영상과 상품별 장면은 방송 시작 전이나 종료 후에 걸친 조각을 제외한다. 재생 길이는 남은 조각의 합이다.
 - 재생 목록을 요청할 때 공개 여부를 다시 확인한다. 없는 방송은 404, 방송 중·공개 불가·삭제·만료는 409 `INVALID_STATE`, 녹화 준비 중은 409 `SCENE_NOT_READY`, 녹화 조회 실패는 503 `VIDEO_UNAVAILABLE`이다.
 
 ### GET /api/broadcasts/{id}/scenes/{productId} : 놓친 설명 장면 찾기 (R-201, R-203, R-206, R-207) · 됨

@@ -7,6 +7,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -14,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class TimelineService {
+    private static final Logger log = LoggerFactory.getLogger(TimelineService.class);
+
     record Mark(long productId, String topic, long offsetMs) {}
 
     record Replay(String url, long durationMs) {}
@@ -146,7 +150,10 @@ class TimelineService {
         ScenePlaylist playlist = recording(b, channel.get());
         if (!stillPublic(b)) return Timeline.none();
         long durationMs = playlist.length().toMillis();
-        if (durationMs == 0) return new Timeline("PREPARING", List.of(), null);
+        if (durationMs == 0)
+            return playlist.reachedEnd()
+                    ? Timeline.none()
+                    : new Timeline("PREPARING", List.of(), null);
         marks.removeIf(mark -> !playlist.contains(b.getStartedAt().plusMillis(mark.offsetMs())));
         return new Timeline(
                 "READY",
@@ -167,14 +174,22 @@ class TimelineService {
                         .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_STATE));
         ScenePlaylist playlist = recording(b, channel);
         if (!stillPublic(b)) throw new BusinessException(ErrorCode.INVALID_STATE);
-        if (playlist.length().isZero()) throw new BusinessException(ErrorCode.SCENE_NOT_READY);
+        if (playlist.length().toMillis() == 0)
+            throw new BusinessException(
+                    playlist.reachedEnd() ? ErrorCode.INVALID_STATE : ErrorCode.SCENE_NOT_READY);
         return playlist.text();
     }
 
     private ScenePlaylist recording(Broadcast b, String channel) {
         try {
-            return ScenePlaylist.cut(recordings.findAll(channel), b.getStartedAt(), b.getEndedAt());
+            return ScenePlaylist.forBroadcast(
+                    recordings.findAll(channel), b.getStartedAt(), b.getEndedAt());
         } catch (RuntimeException failure) {
+            // 예외 원문에는 녹화 주소나 서명 정보가 들어갈 수 있다.
+            log.warn(
+                    "다시보기 녹화 조회 실패 broadcastId={} type={}",
+                    b.getId(),
+                    failure.getClass().getSimpleName());
             throw new BusinessException(ErrorCode.VIDEO_UNAVAILABLE);
         }
     }
