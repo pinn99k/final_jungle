@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from app.product_evidence import compact, supported
+from app.product_evidence import compact, evidence_rows
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -93,8 +93,9 @@ def conflicting(data: Question, rows: list[int]) -> bool:
 def grounded(data: Question, rows: list[int]) -> list[int]:
     if not rows or conflicting(data, rows):
         return []
-    selected = [(data.facts[i - 1].label, data.facts[i - 1].value) for i in rows]
-    return rows if supported(data.question, selected) else []
+    product_name = next((f.value for f in data.facts if f.label == "상품명"), "")
+    selected = {i: (data.facts[i - 1].label, data.facts[i - 1].value) for i in rows}
+    return evidence_rows(data.question, selected, product_name)
 
 
 def simulate(data: Question) -> list[int]:

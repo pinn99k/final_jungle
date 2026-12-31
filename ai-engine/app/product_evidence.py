@@ -43,7 +43,8 @@ UNSPECIFIED = re.compile(
 EXPLICIT = re.compile(
     r"냉동|냉장|열탕|삶음|표백제|섬유유연제|방수|방진|겉감|안감|보온|보냉|무상|보증서"
     r"|교환|반품|환불|재구매|추가구매|쿠폰|사은품|할인|선물포장|제주|도서산간|각인|블루투스|usbc"
-    r"|출시|계절|출력|소비전력|배송지역|발수"
+    r"|출시|계절|출력|소비전력|배송지역|발수|수명|수축률|총장|내수압|수심|여분"
+    r"|전기료|전기요금|설치비|결제금액|속도|전자책"
 )
 DELIVERY_FEE = r"배송(?:및)?(?:설치)?비|배송료|택배비|무료배송|배송무료|운송비"
 DELIVERY_TIME = r"배송기간|배송일|며칠걸|배송(?!비|료|설치비).{0,6}(?:걸|소요|며칠|얼마나)"
@@ -55,7 +56,8 @@ WARRANTY = r"보증|사후관리|as기간"
 SIZE = r"크기|치수|사이즈"
 FOLDED = r"접었|접은|접을|접으면|접힌|접이시"
 PACKAGED = (
-    r"포장(?:후|포함|한|상태|까지|무게|크기)|박스|상자(?:의|포함|크기|치수|사이즈|무게|가로|세로)"
+    r"포장(?:후|포함|한|상태|까지|무게|크기)"
+    r"|(?:박스|상자)(?:의|포함|크기|치수|사이즈|무게|가로|세로|몇)"
 )
 UNOPENED = r"미개봉|개봉전|개봉하지않"
 OPENED = r"(?<!미)개봉(?:후|하면|하고|시|일로부터|해서|한(?:뒤|후|날)|이후)"
@@ -66,16 +68,24 @@ TOPICS = (
     (r"모델명|모델번호", r"모델명|모델번호"),
     (r"색상|색깔|컬러|무슨색|어떤색|색(?:이랑|하고)", r"색상|색깔|컬러"),
     (MATERIAL + r"|섬유(?!유연제)|순면|순모|양모", MATERIAL_PROOF),
-    (r"목재|원목|(?<!얼마)나무|수종", r"목재|원목|나무|수종"),
+    (r"목재|원목|(?<!얼마)(?<!하)나무|수종", r"목재|원목|나무|수종"),
     (r"세탁(?!기)|관리(?:법|방법|하|해)|빨아|빨면", r"세탁|관리|세척|드라이클리닝"),
     (r"무선충전|무선으로충전|qi충전", r"무선충전(?!기)|무선으로충전|qi충전(?!기)"),
     (r"기내|항공기|비행기", r"기내|항공기|비행기"),
     (r"누수|밀폐|새는|새지않|안새", r"누수|밀폐|새는|새지않|안새"),
     (r"한손|원터치", r"한손|원터치"),
-    (r"하중|체중|몸무게|버틸|버티|버텨|견디|견딜|지탱|적재", r"하중|체중|버티|지탱|적재"),
+    (
+        r"하중|체중|몸무게|버틸|버티|버텨|견디|견딜|지탱|적재",
+        r"하중|체중|버티|지탱|적재",
+    ),
     (SIZE, SIZE + r"|cm|mm"),
     (FOLDED, FOLDED),
     (r"두께|두껍", r"두께|두꺼|얇"),
+    (r"비용|요금", r"비용|요금|추가.{0,8}\d+원|무료"),
+    (r"출판사", r"출판사"),
+    (r"충격방지|충격흡수", r"충격방지|충격흡수"),
+    (r"충전(?!재|기|량|케이블|선)", r"충전|완충"),
+    (r"몇(?:번|회)(?:쓸|사용)", r"(?:번|회)(?:쓸|사용|분)"),
     (DELIVERY_FEE, DELIVERY_FEE),
     (WARRANTY, WARRANTY),
     (r"동시", r"동시|한번에"),
@@ -88,6 +98,7 @@ TOPICS = (
     (r"원산지|국내산|어느지역", r"원산지|국산|제조국"),
     (r"누가생산|제조사|제조업체", r"생산자|제조자|제조업|제조사"),
     (r"보관(?:법|방법|해야)|어디에놓", r"보관"),
+    (r"바르|바를|발라", r"바르|바를|발라"),
     (r"씻어|씻을|헹굴", r"세척|씻|헹"),
     (r"뭘로채|안에채|무엇으로채", r"충전재|채우|채웠"),
     (r"충전량|잔량", r"충전량|남은배터리|잔량"),
@@ -101,11 +112,15 @@ TOPICS = (
 
 # 칸 이름에 ‘용량이나 중량’이 같이 있어도 실제 수치가 필요하다. 32GB의 G는 그램이 아니다.
 MASS = r"\d(?:k?g(?![a-z])|킬로|그램)"
+ASKS_MASS = r"(?<!몸)무게|중량|무거|그램|(?:몇|\d)(?:k?g(?![a-z])|킬로)"
 VOLUME = r"\d(?:m?l(?![a-z])|리터|밀리리터)"
 CHARGE = r"\d(?:m?ah(?![a-z])|밀리암페어시)"
+ENERGY = r"\d(?:[km]?wh(?![a-z])|와트시)"
+POWER = r"\d(?:w(?![a-z])|와트(?!시))"
+BATTERY = CHARGE + "|" + ENERGY
 STORAGE = r"\d(?:[kmgt]b(?![a-z]|초|매초|퍼초)|(?:기가|테라|메가)(?:바이트)?)"
 DISTANCE = r"\d(?:(?:cm|mm|m)(?![a-z])|센티|센치|미터)"
-TEMPERATURE = r"\d(?:도|°)"
+DEGREES = r"\d(?:도|°)"
 RATIO = r"\d(?:%|퍼센트|프로)|\d+:\d+"
 DURATION = r"\d(?:시간|분|초)"
 # 달력의 연도만으로 개봉·구매 뒤 허용 기간을 판단할 수 없다.
@@ -113,16 +128,21 @@ PERIOD = r"\d(?:일|개월|주)|(?<!\d)\d{1,3}년|당일|평생|영구"
 SHIPPING = r"배송|도착|수령"
 SHIPPING_DURATION = r"\d(?:일|시간|주)|당일|익일|다음날"
 MEASUREMENTS = (
-    (r"(?<!몸)무게|중량|무거|그램|(?:몇|\d)(?:k?g(?![a-z])|킬로)", MASS),
-    (r"용량", VOLUME + "|" + CHARGE + "|" + STORAGE),
+    (ASKS_MASS, MASS),
+    (r"용량", VOLUME + "|" + BATTERY + "|" + STORAGE),
+    (r"(?:배터리|전지).{0,4}용량", BATTERY),
     (r"저장용량|저장공간|메모리용량|(?:몇|\d)(?:[kmgt]b|기가|테라|메가)", STORAGE),
     (r"데시벨|(?:몇|\d)db", r"\d(?:db|데시벨)"),
     (r"밀리리터|몇밀리까지|(?:몇|\d)(?:m?l(?![a-z])|리터)", VOLUME),
-    (r"mah|밀리암페어시", CHARGE),
-    (r"가로|세로|높이|너비|지름|길이|(?:몇|\d)(?:cm|mm|센티|센치|미터)", DISTANCE),
-    (r"몇도|수온|온도(?:가|는|를|제한)", TEMPERATURE),
+    (r"mah|몇ah|밀리암페어시", CHARGE),
+    (r"wh(?![a-z])|와트시", ENERGY),
+    (
+        r"가로|세로|높이(?!면|고|려|기)|너비|지름|길이|(?:몇|\d)(?:cm|mm|센티|센치|미터)",
+        DISTANCE,
+    ),
+    (r"몇도|수온|각도|온도(?:가|는|를|제한)", DEGREES),
     (r"몇개월|몇년", PERIOD),
-    (r"와트|(?:몇|\d)w", r"\d(?:w(?![a-z])|와트)"),
+    (r"와트(?!시)|(?:몇|\d)w(?![a-z])", POWER),
     (r"전압|볼트|(?:몇|\d)v", r"\d(?:v(?![a-z])|볼트)"),
     (r"dpi", r"\ddpi"),
     (r"퍼센트|몇프로|함유량|혼용률|비율|비중|함량|함유율|(?:몇|\d)%", RATIO),
@@ -130,10 +150,11 @@ MEASUREMENTS = (
 )
 
 PART = re.compile(r"충전재|뚜껑|손잡이|밑창|케이스|바퀴|수신기|이어버드|버튼|포트|빨대|받침|패킹")
-PRICE = re.compile(r"판매가|가격|얼마고|얼마에팔|제품금액")
+PRICE = re.compile(r"판매가|가격|얼마고|얼마에팔|제품금액|결제금액")
 QUANTITY = re.compile(r"몇(개(?!월)|장|켤레|알|팩|쌍|대|벌|종|병|봉|세트|번|회)")
 CHARGE_TIME = re.compile(r"(?:충전(?!재)|완충).*(?:시간|걸려|걸리|걸릴|몇분|얼마나)")
 INCLUDED = re.compile(r"(?:같이|함께)(?:오|와|주)|포함|기본으로|제공|들어있|동봉|도오나요")
+INCLUSION = r"구성|포함|제공|들어있|함께|동봉|별매|별도구매|드립|한세트"
 WORD = re.compile(r"[a-z가-힣0-9]{2,}")
 ENDING = re.compile(
     r"(?:으로|까지|만|도|은|는|이|가|을|를|에|과|와|의|인가요|이에요|예요|요|로|이랑|랑)$"
@@ -173,9 +194,12 @@ def measurements(query: str, parts: set[str]) -> list[str]:
         required.append(PERIOD + "|" + DURATION)
     if PRICE.search(query) or (
         re.search(r"얼마(?!나)|몇원", query)
-        and not (required or re.search(DELIVERY_FEE + r"|하중|설치비|요금", query))
+        and not (required or re.search(DELIVERY_FEE + r"|하중|설치비|요금|비용", query))
     ):
-        sale = r"단품|개별|별도판매|따로판매" if parts else r"판매가|가격|제품금액"
+        sale = r"판매가|가격|제품금액|결제금액"
+        if parts:
+            names = "|".join(re.escape(part) for part in sorted(parts))
+            sale = rf"단품|개별|별도판매|따로판매|(?:{names})(?:의|만)?(?:가격|판매가)"
         required.append(rf"(?:{sale}).{{0,24}}\d원")
     if count := QUANTITY.search(query):
         required.append(r"(?:\d|한|하나|두|세|네|다섯|여섯|일곱|여덟|아홉|열)" + count[1])
@@ -192,6 +216,30 @@ def linked(segments: list[str], *patterns: str) -> bool:
     return any(all(re.search(pattern, segment) for pattern in patterns) for segment in segments)
 
 
+def requested_parts(question: str, product_name: str) -> set[str]:
+    # 목록에 없는 부품도 '단추만 따로', '어깨끈 길이'처럼 명시되면 완제품 수치로 대신할 수 없다.
+    parts = set(PART.findall(compact(question)))
+    text = re.sub(r"\s+한\s*(?:장|개|벌|켤레|권)의?\s+", " ", question.casefold())
+    for word in re.findall(
+        r"([가-힣a-z0-9]{2,}?)(?:의|은|는|이|가)?\s*(?=길이|무게|중량|크기|두께|단품|가격|판매가"
+        r"|몇\s*(?:k?g(?![a-z])|그램|킬로)"
+        r"|만\s*(?:따로|분리|떼|사면|주문|별도|구매|얼마|몇|가격|무게))",
+        text,
+    ):
+        if len(word) == 2 and word[-1] in "이가을를은는의":
+            continue
+        name = compact(word)
+        if product_name.endswith(name) or re.fullmatch(
+            r"제품|상품|전체|자체|본체|가로|세로|박스|상자|포장|장당|기본|배송|설치|내용물|상태"
+            r"|높이|각각|접은|하나|어떤|실제|대략|정확한|전자책|종이책|등록된|지금"
+            r"|.+(?:랑|하고|와|과|는|은|면|고|에서|상태|빼고)",
+            name,
+        ):
+            continue
+        parts.add(name)
+    return parts
+
+
 def measurement_scope(query: str, parts: set[str], segments: list[str]) -> list[str]:
     # 부품의 값은 완제품 사양과 구별한다. 동시 출력은 단독 최대 출력과 다르다.
     scoped = [s for s in segments if all(part in s for part in parts)]
@@ -204,6 +252,24 @@ def measurement_scope(query: str, parts: set[str], segments: list[str]) -> list[
         ]
     if re.search(FOLDED, query):
         scoped = [s for s in scoped if re.search(FOLDED, s) and "펼친" not in s]
+    for condition in (r"최대풍속|강풍|풍속.{0,7}(?:가장|최대|제일|높)", r"최저풍속|약풍"):
+        if re.search(condition, query):
+            scoped = [s for s in scoped if re.search(condition, s)]
+    if PRICE.search(query) or "얼마" in query:
+        for offer in re.findall(r"전자책|종이책|결제금액|세탁소|드라이클리닝", query):
+            scoped = [s for s in scoped if offer in s]
+        if re.search(r"추가|합친|더한", query):
+            scoped = [
+                s
+                for s in scoped
+                if re.search(r"포함|합계|추가", s) and not re.search(r"미포함|제외|별매|빼고", s)
+            ]
+    if re.search(r"총무게|총중량|전부.+무게", query):
+        scoped = [s for s in scoped if re.search(r"총무게|총중량|전체|다포함", s)]
+    if re.search(ASKS_MASS, query):
+        for condition in (r"가득|채우|채운|채웠|만수", r"빈|비운|내용물없이|공차"):
+            if re.search(condition, query):
+                scoped = [s for s in scoped if re.search(condition, s)]
     if re.search(UNOPENED, query):
         scoped = [s for s in scoped if re.search(UNOPENED, s)]
     elif re.search(OPENED, query):
@@ -216,6 +282,16 @@ def measurement_scope(query: str, parts: set[str], segments: list[str]) -> list[
 
 
 def supports_measurements(query: str, scoped: list[str], measures: list[str]) -> bool:
+    for role in re.findall(r"(쓰기|읽기)속도", query):
+        # ‘읽기/쓰기 속도’처럼 칸 이름에 둘 다 있으면 실제 값에 적힌 동작을 따른다.
+        other = "읽기" if role == "쓰기" else "쓰기"
+        if not any(
+            role in s
+            and re.search(r"\d(?:[kmgt]?b(?:yte)?s|[kmgt]bps)", s)
+            and (other not in s or role in s.partition(":")[2])
+            for s in scoped
+        ):
+            return False
     if re.search(SIZE, query) and re.search(PACKAGED + "|" + FOLDED, query):
         if not linked(scoped, DISTANCE):
             return False
@@ -237,14 +313,17 @@ def supports_measurements(query: str, scoped: list[str], measures: list[str]) ->
     if re.search(WARRANTY, query) and re.search(r"기간|몇개월|몇년", query):
         if not linked(scoped, WARRANTY, PERIOD):
             return False
-    if TEMPERATURE in measures:
-        if any(not linked(scoped, device, TEMPERATURE) for device in APPLIANCE.findall(query)):
+    if DEGREES in measures:
+        for direction in (r"상하|위아래", r"좌우|양옆"):
+            if re.search(direction, query) and not linked(scoped, direction, DEGREES):
+                return False
+        if any(not linked(scoped, device, DEGREES) for device in APPLIANCE.findall(query)):
             return False
     # 단위가 같은 입력, 출력, 소비전력은 서로 바꿔 쓸 수 없다.
     for role in re.findall(r"출력|소비전력", query):
         if not any(
             role in s
-            and re.search(r"\d(?:w(?![a-z])|와트)", s)
+            and re.search(POWER, s)
             and not (role == "소비전력" and "출력" in s.split(":")[-1])
             for s in scoped
         ):
@@ -279,7 +358,23 @@ def supports_ratio(question: str, scoped: list[str]) -> bool:
     return linked(scoped, name, RATIO)
 
 
-def supported(question: str, selected: list[tuple[str, str]]) -> bool:
+def evidence_rows(
+    question: str, selected: dict[int, tuple[str, str]], product_name: str
+) -> list[int]:
+    name = re.sub(r"[\s-]+[a-zA-Z]+\d[\w-]*$", "", product_name)
+    parts = requested_parts(question, compact(name))
+    if parts and len(selected) > 1 and re.search(ASKS_MASS, compact(question)):
+        # 부품의 무게를 물을 때 모델이 덧붙인 완제품 무게는 빼고 나머지 근거를 검증한다.
+        selected = {
+            i: (label, value)
+            for i, (label, value) in selected.items()
+            if not re.search(MASS, compact(value))
+            or any(part in compact(label + value) for part in parts)
+        }
+    return list(selected) if supported(question, list(selected.values()), parts) else []
+
+
+def supported(question: str, selected: list[tuple[str, str]], parts: set[str]) -> bool:
     query = compact(question)
     if OUT_OF_SCOPE.search(query):
         return False
@@ -290,7 +385,6 @@ def supported(question: str, selected: list[tuple[str, str]]) -> bool:
         return False
     segments = clauses(selected)
     evidence = "\n".join(segments)
-    parts = set(PART.findall(query))
     direct = set(EXPLICIT.findall(query))
     if any(term not in evidence for term in parts | direct):
         return False
@@ -314,12 +408,28 @@ def supported(question: str, selected: list[tuple[str, str]]) -> bool:
             return False
     measures = measurements(query, parts)
     scoped = measurement_scope(query, parts, segments)
+    if PRICE.search(query) or "얼마" in query:
+        for item in re.findall(
+            r"([가-힣a-z0-9]{2,}?)(?:까지|도|을|를)?\s*(?:추가[한하했시해]|더한|합친)",
+            question.casefold(),
+        ):
+            scoped = [s for s in scoped if compact(item) in s]
+    if parts and re.search(SIZE, query) and not linked(scoped, DISTANCE + "|" + SIZE):
+        return False
+    if re.search(r"하중|지탱|적재", query) and not linked(scoped, r"하중|적재|지탱", MASS):
+        return False
+    if re.search(r"여분.*(?:색|컬러)", query) and not linked(segments, "여분", r"색|컬러"):
+        return False
+    if re.search(r"비용|요금", query):
+        for service in re.findall(r"드라이클리닝|세탁소|설치|수선|포장", query):
+            if not linked(segments, service, r"비용|요금|무료"):
+                return False
     if RATIO in measures and not supports_ratio(question, scoped):
         return False
     if not supports_measurements(query, scoped, measures):
         return False
 
-    if not supports_accessories(query, question, evidence):
+    if not supports_accessories(query, question, segments, parts):
         return False
 
     return bool(
@@ -333,11 +443,21 @@ def supported(question: str, selected: list[tuple[str, str]]) -> bool:
     )
 
 
-def supports_accessories(query: str, question: str, evidence: str) -> bool:
-    if INCLUDED.search(query) and not re.search(
-        r"구성|포함|제공|들어|함께|동봉|별매|별도구매|드립|한세트", evidence
+def supports_accessories(query: str, question: str, segments: list[str], parts: set[str]) -> bool:
+    evidence = "\n".join(segments)
+    for noun in re.findall(
+        r"([가-힣a-z0-9]{2,}?)(?:가|이|도)\s*(?:있(?:나|어|죠|습)|들어간)",
+        question.casefold(),
     ):
-        return False
+        if noun not in {"선택지", "내용", "정보", "종류", "안내"} and compact(noun) not in evidence:
+            return False
+    if "들어있" in query and re.search(r"몇(?:k?g|그램|%|퍼센트|프로)", query):
+        return True  # 함량과 무게는 이미 성분·수치와 함께 검증했다.
+    if INCLUDED.search(query):
+        if not linked(segments, INCLUSION) or any(
+            not linked(segments, part, INCLUSION) for part in parts
+        ):
+            return False
     # 부품명은 동봉·분리 안내의 대상과 맞아야 한다.
     if not (INCLUDED.search(query) or "분리" in query):
         return True
@@ -345,7 +465,9 @@ def supports_accessories(query: str, question: str, evidence: str) -> bool:
         r"([가-힣a-z0-9]{2,}?)(?:도|까지|을|를)(?=\s*(?:같이|함께|포함|기본|제공|동봉|들어|오나요|분리))",
         question.casefold(),
     ):
-        if item not in {"도구", "제품", "상품"} and compact(item) not in evidence:
+        if item not in {"도구", "제품", "상품"} and not linked(
+            segments, compact(item), INCLUSION if INCLUDED.search(query) else DETACH
+        ):
             return False
 
     return True
