@@ -16,10 +16,10 @@ def _twin(show: Show) -> Show:
     return twin
 
 
-def _said(show: Show, event: Obj, now: float) -> list[str]:
+def _said(show: Show, event: Obj, now: float, breaking: bool) -> list[str]:
+    """말하고 있던 상품의 일이면(breaking) 하던 말을 끊고 알리느라 여는 말이 빠진다."""
     twin = _twin(show)
-    # 지금 보여 주는 상품의 일은 하던 말을 끊고 알린다. 방금 이름을 댄 상품까지 치면 문장마다 다시 만들게 된다.
-    twin.talking = lambda: {on_air(show): None}  # type: ignore[method-assign]
+    twin.talking = lambda: {event.product: None} if breaking else {}  # type: ignore[method-assign]
     twin.s.flash = []
     twin.s.now = now
     twin.push(Obj(event, t=now))
@@ -46,8 +46,13 @@ def foresee(show: Show, now: float) -> list[str]:
         name, _, size = key.rpartition("|")
         alone = sum(other.startswith(f"{name}|") for other in s.stock.__dict__) == 1
         event = Obj(type="stock", product=name, size=None if alone else size)
-        texts += _said(show, Obj(event, left=0), now)
+        shown = name == on_air(show)
+        texts += _said(show, Obj(event, left=0), now, True)
+        if (
+            not shown
+        ):  # 다른 상품도 방금 이름을 댔으면 끊고 알린다. 다 팔린 말만 두 가지로 만들어 둔다.
+            texts += _said(show, Obj(event, left=0), now, False)
         few = max(1, int((s.base[key] or 0) * 0.1))
         if few < s.stock[key]:
-            texts += _said(show, Obj(event, left=few), now)
+            texts += _said(show, Obj(event, left=few), now, shown)
     return list(dict.fromkeys(texts))[:MOST]

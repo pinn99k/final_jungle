@@ -9,7 +9,8 @@ from unittest.mock import patch
 import httpx2
 
 from app.host.answer import read_bot, read_host
-from app.host.ollama import HostFailure, Ollama, Settings, settings
+from app.host.compat import box
+from app.host.ollama import HostFailure, Ollama, Pretend, Settings, settings
 
 GIVEN = Settings("test-secret", "kimi-k3.1-pro", "gemma4:31b", 1.0)
 
@@ -135,3 +136,28 @@ class AnswerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PretendTest(unittest.TestCase):
+    def said(self, fake: Pretend, prompt: str) -> list[str]:
+        return json.loads(asyncio.run(fake.ask("host", "", prompt)))["say"]
+
+    def test_says_examples_of_the_product_on_screen(self) -> None:
+        def story(product: int | None, when: str, *examples: str) -> dict:
+            return {"productId": product, "when": [when], "examples": list(examples)}
+
+        stories = [
+            story(None, "방송을 켰을 때", "안녕하세요"),
+            story(1, "가격을 물었을 때", "니트 가격", "니트 색"),
+            story(2, "가격을 물었을 때", "코트 가격"),
+            story(None, "채팅이 조용할 때", "물어보세요"),
+            story(None, "방송을 끝낼 때", "고마워요"),
+        ]
+        fake = Pretend(box({"stories": stories}), {"니트": 1, "코트": 2}.get)
+        knit, coat = "[지금] 0:00 / 40:00. 화면에 보이는 상품: 니트\n", "화면에 보이는 상품: 코트\n"
+        self.assertEqual(self.said(fake, knit + "방송을 연다."), ["안녕하세요", "니트 가격"])
+        self.assertEqual(self.said(fake, knit), ["니트 색"])
+        self.assertEqual(self.said(fake, knit), ["물어보세요"])
+        self.assertEqual(self.said(fake, coat), ["코트 가격"])
+        self.assertEqual(self.said(fake, knit), ["니트 가격"])
+        self.assertEqual(self.said(fake, coat + "방송을 마무리한다."), ["고마워요"])

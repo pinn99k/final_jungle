@@ -129,14 +129,32 @@ final class BasicScript {
                 List.of(),
                 List.of(AiMaterial.source(product, fact.label())),
                 List.of("%s 이야기가 나왔을 때".formatted(fact.label())),
-                "상품 정보에 %s %s, 이렇게 적혀 있어요.".formatted(topic(fact.label()), fact.value()));
+                topic(fact.label()) + " " + closed(fact.value()));
     }
 
     /** "무게는", "핏은". 받침이 있으면 '은'이다. */
     private static String topic(String word) {
+        return word + (endsOpen(word) ? "는" : "은");
+    }
+
+    /** "검은색이에요.", "나일론 30%입니다." 읽는 법을 모르는 글자로 끝나면 받침이 없어도 되는 말로 맺는다. */
+    private static String closed(String value) {
+        char last = value.charAt(value.length() - 1);
+        if (".!?~".indexOf(last) >= 0) {
+            return value;
+        }
+        if (last == '요' || value.endsWith("니다")) {
+            return value + ".";
+        }
+        if (last < '가' || last > '힣') {
+            return value + "입니다.";
+        }
+        return value + (endsOpen(value) ? "예요." : "이에요.");
+    }
+
+    private static boolean endsOpen(String word) {
         int last = word.charAt(word.length() - 1);
-        boolean open = last >= '가' && last <= '힣' && (last - '가') % 28 == 0;
-        return word + (open ? "는" : "은");
+        return last >= '가' && last <= '힣' && (last - '가') % 28 == 0;
     }
 
     private void tellAnswer(Question answered) {

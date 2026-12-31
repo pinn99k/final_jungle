@@ -15,6 +15,7 @@ from app.host import voice
 from app.host.compat import Obj
 from app.host.core import Show
 from app.host.foresee import foresee
+from app.host.ollama import HostFailure
 from app.host.readable import halves, readable
 from app.main import app
 from tests.test_host_core import input_, plain
@@ -52,6 +53,15 @@ def prepared() -> dict:
         "worries": given["stories"]["analysis"]["worries"],
         "stories": [{"productId": None, "event": None, **s} for s in given["stories"]["stories"]],
     }
+
+
+class Refused:
+    def __init__(self, code: str) -> None:
+        self.code, self.calls = code, 0
+
+    async def ask(self, role: str, fixed: str, prompt: str) -> str:
+        self.calls += 1
+        raise HostFailure("시험", self.code)
 
 
 class StudioTest(unittest.TestCase):
@@ -191,19 +201,18 @@ class StudioTest(unittest.TestCase):
 
     def test_goes_on_with_approved_examples_when_ai_is_not_allowed(self) -> None:
         """T-315-14 AI가 허락되지 않으면 승인한 예시로 이어 간다."""
-        self.start()
-        stage = host.studio().stages[7]
-        self.client.portal.call(stage.live.pause)
-        self.client.portal.call(stage.error, "not_granted", False)
-        time.sleep(0.2)
-        asked = stage.live.count["host"]
-        # 만들어 둔 말을 다 하고 나면 승인한 예시를 꺼낸다.
-        stage.live.show.s.queue.clear()
-        stage.live.show.s.job = None
-        before = len(self.lines())
-        self.until(lambda b: len(self.lines()) > before + 1, seconds=20)
-        self.assertEqual(stage.live.count["host"], asked)
-        self.assertEqual(self.beat()["state"], "live")
+        for code, most in (("not_granted", 1), ("unknown", 3)):
+            with self.subTest(code), patch.object(host, "AGAIN_SECONDS", 60):
+                self.news.clear()
+                self.seen = 0
+                self.start()
+                before = len(self.lines())
+                host.studio().ollama = refused = Refused(code)
+                self.until(lambda b, before=before: len(self.lines()) > before + 6, seconds=30)
+                self.assertIn(refused.calls, range(1, most + 1))
+                self.assertEqual(self.beat()["state"], "live")
+                self.assertGreater(len({line["text"] for line in self.lines()[-6:]}), 2)
+                host.studio().ollama = None
 
 
 class ForeseeTest(unittest.TestCase):

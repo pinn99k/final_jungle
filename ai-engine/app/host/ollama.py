@@ -1,13 +1,14 @@
 """솔이의 말을 쓰는 AI를 부른다. 지금은 Ollama Cloud이고, 키는 서버 설정으로만 받는다."""
 
 import asyncio
-import itertools
 import json
 import logging
 import math
 import os
 import re
 import time
+from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import httpx2
@@ -139,15 +140,43 @@ class Ollama:
 
 
 class Pretend:
-    """돈을 쓰지 않는 가짜. 대본의 예시를 돌려 말하고, 채팅은 모두 모르는 물음으로 정리한다."""
+    """AI를 부르지 않거나 못 부를 때 대신한다. 화면에 보이는 상품의 예시를 차례로 말하고, 채팅은 모두 모르는 물음으로 정리한다."""
 
-    def __init__(self, stories: Obj) -> None:
-        said = [text for story in stories.stories for text in story.examples]
-        self._said = itertools.cycle(said or ["지금은 연습 방송이에요."])
+    def __init__(self, stories: Obj, product: Callable[[str], int | None]) -> None:
+        self._product = product  # 이름으로 상품 번호를 찾는다
+        self._said: dict[int | None, list[str]] = {}
+        self._first: list[str] = []
+        self._last: list[str] = []
+        for story in stories.stories:
+            when = " ".join(story.when)
+            if "켰을 때" in when:
+                self._first.extend(story.examples)
+            elif "끝낼 때" in when:
+                self._last.extend(story.examples)
+            else:
+                self._said.setdefault(story.productId, []).extend(story.examples)
+        self._turn: Counter[int | str | None] = Counter()
+
+    def _next(self, product: int | None) -> list[str]:
+        """상품의 말을 두 번 할 때마다 상품과 상관없는 말을 한 번 섞는다."""
+        self._turn["모두"] += 1
+        own, shared = self._said.get(product, []), self._said.get(None, [])
+        if not own or shared and self._turn["모두"] % 3 == 0:
+            product, own = None, shared
+        if not own:
+            return ["지금은 연습 방송이에요."]
+        self._turn[product] += 1
+        return [own[(self._turn[product] - 1) % len(own)]]
 
     async def ask(self, role: str, fixed: str, prompt: str) -> str:
         if role == "host":
-            return json.dumps({"say": [next(self._said)]}, ensure_ascii=False)
+            shown = re.search(r"화면에 보이는 상품: (.+)", prompt)
+            say = self._next(self._product(shown[1].strip()) if shown else None)
+            if "방송을 연다" in prompt:
+                say = self._first[:1] + say
+            elif "방송을 마무리한다" in prompt and self._last:
+                say = self._last[:1]
+            return json.dumps({"say": say}, ensure_ascii=False)
         ids = re.findall(r"^(\S+) .*?: ", prompt.partition("[새 채팅]")[2], re.MULTILINE)
         return json.dumps(
             {

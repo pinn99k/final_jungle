@@ -174,10 +174,7 @@ class AiScriptWorkerTest {
         assertThat(written.at("/script/basic").asBoolean()).isTrue();
         String all = written.path("script").toString();
         assertThat(all)
-                .contains(
-                        Fixtures.nicknameOf(companyId),
-                        "덕다운 롱패딩, 가격은 {가격}이에요.",
-                        "두께는 보통, 이렇게 적혀 있어요.")
+                .contains(Fixtures.nicknameOf(companyId), "덕다운 롱패딩, 가격은 {가격}이에요.", "두께는 보통이에요.")
                 .as("금액은 대본에 적지 않는다")
                 .doesNotContain("9,900원", "3만원", "129,000");
         for (long product : List.of(padding, knit)) {

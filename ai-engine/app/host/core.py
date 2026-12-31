@@ -6525,29 +6525,35 @@ class Show:
                 for x in self.materials.stories.stories
                 if not any(p.id == x.productId for p in self.goods())
             ]
-            st = orelse(
-                next(
-                    (
-                        x
-                        for x in left
-                        if x.id
-                        == (
-                            b.forced
-                            if b.forced is not None
-                            else maybe(at(b.menu, 0), lambda v: v.id)
-                            if b.menu is not None
-                            else None
-                        )
-                    ),
-                    None,
+            here = self.slot().product.id
+            order = [b.forced, *[v.id for v in b.menu or []]]
+            left.sort(
+                key=lambda x: (
+                    order.index(x.id) if x.id in order else len(order) + (x.productId != here)
+                )
+            )
+
+            def heard(text: str) -> int:
+                """이 말을 몇 번 했는지. 앞에 이름이 붙기도 하고 문장마다 나뉘기도 한다."""
+                head = text.split("{")[0][:12]
+                return sum(head in ln.text for ln in s.lines)
+
+            # AI가 잇달아 못 쓰면 같은 말만 되풀이하므로, 덜 한 말부터 읽는다.
+            st, line = min(
+                (
+                    (x, text)
+                    for x in left
+                    if x.id in order or x.productId == here
+                    for text in x.examples
                 ),
-                lambda: next((x for x in left if x.productId == self.slot().product.id), None),
+                key=lambda pair: heard(pair[1]),
+                default=(None, ""),
             )
             p = next(
                 (x for x in self.materials.product.products if x.id == get(st, "productId")), None
             )
             price = won(self.price(p) if p else 0)
-            say = [st.examples[0].replace("{가격}", price)] if st else []
+            say = [line.replace("{가격}", price)] if st else []
             calls = 0
             b.why = "AI의 말이 검사를 넘지 못해 승인한 말을 읽음"
         if (

@@ -22,14 +22,14 @@ from app.host.compat import Obj, box
 from app.host.events import FLINCH, OOPS
 from app.host.foresee import foresee
 from app.host.live import Live, Watcher
-from app.host.ollama import Ollama, Pretend, settings
+from app.host.ollama import HostFailure, Ollama, Pretend, settings
 
 log = logging.getLogger("uvicorn.error")
 router = APIRouter()
 
 # 임시. 앱 서버가 이만큼 묻지 않으면 아무도 듣지 않는 방송이다. AI에게 돈을 쓰지 않게 끝낸다.
 DESERTED_SECONDS = 60.0
-# 임시. AI나 목소리가 잇달아 안 되면 이만큼 쉬었다가 다시 불러 본다. 그동안 AI 대신 승인한 예시로 말한다.
+# 임시. AI나 목소리가 잇달아 안 되면 이만큼 지난 뒤에 다시 불러 본다.
 AGAIN_SECONDS = 10.0
 # 임시. 잇달아 이만큼(약 1초) 판단하지 못하면 고장으로 본다.
 MOST_SLIPS = 20
@@ -198,7 +198,7 @@ def materials(given: Prepare) -> Obj:
 
 
 def rehearsal(given: Prepare) -> Obj:
-    """가짜 AI가 돌려 말할 대본. 진짜 AI는 가격을 상품에서 읽지만, 가짜는 예시를 그대로 말하므로 채워 둔다."""
+    """AI 없이 돌려 말할 대본. AI는 가격을 상품에서 읽지만, 여기서는 예시를 그대로 말하므로 채워 둔다."""
     prices = {p.id: f"{p.price:,}원" for p in given.products}
     stories = [s.model_dump() for s in given.stories if not s.event]
     for story in stories:
@@ -227,7 +227,8 @@ class Stage(Watcher):
         self.standing: list[str] = []
         self.foreseen = 0.0
         self.again: float | None = None
-        self.quiet = 0.0
+        self.failed = 0  # AI가 잇달아 답하지 못한 수
+        self.resting = 0.0  # 이때까지 AI 대신 승인한 예시로 말한다
         self.slips = 0
         self.heard = 0
         self.tag = secrets.token_hex(3)
@@ -235,6 +236,8 @@ class Stage(Watcher):
         self.sounds = sounds
         self.throat = voice.Throat(sounds) if sounds else None
         self.live = Live(self.materials, given.minutes, ask, self, seed=seed)
+        # 엔진은 AI에게 상품을 짧은 이름으로 적어 보낸다.
+        self.called = {self.live.show.short[name]: id for name, id in self.ids.items()} | self.ids
         if sounds is None:
             self.broken = "voice"
         self.task = asyncio.get_running_loop().create_task(self.run())
@@ -276,7 +279,6 @@ class Stage(Watcher):
             self.live.set_voice(self.throat)
         else:
             self.live.play(self.throat)
-            self.live.hold = self.live.clock() + self.quiet
 
     @property
     def deserted(self) -> bool:
@@ -411,12 +413,19 @@ class Stage(Watcher):
             self.broken = "voice"  # 소리 없이는 켜지 않는다
         elif not running and not self.opened:
             self.broken = code
-        elif code == "voice":
+        elif code == "voice" or not running:
             self.again = time.monotonic() + AGAIN_SECONDS
-        elif not running:
-            # 허락이 없으면 다시 불러도 같다. 방송은 끝까지 승인한 예시로 잇는다.
-            self.quiet = math.inf if code == "not_granted" else AGAIN_SECONDS * 1000
-            self.again = time.monotonic()
+
+    def rest(self, code: str) -> bool:
+        """AI를 부르지 못했다. 방송 중이면 조용해지기 전에 예시로 갈아탄다."""
+        self.failed += 1
+        if not self.opened or code != "not_granted" and self.failed < 3:
+            return False
+        log.warning("솔이가 AI 대신 예시로 말함: %s", code)
+        self.failed = 0
+        # 허락이 없으면 다시 불러도 같다. 방송은 끝까지 예시로 잇는다.
+        self.resting = math.inf if code == "not_granted" else time.monotonic() + AGAIN_SECONDS
+        return True
 
     def end(self) -> None:
         self.ended = True
@@ -435,11 +444,19 @@ class Studio:
 
     def prepare(self, id: int, given: Prepare) -> None:
         self.drop(id)
-        ai = self.ollama or Pretend(rehearsal(given))
+        spare = Pretend(rehearsal(given), lambda name: stage.called.get(name))
         fixed: dict[str, str] = {}
 
         async def ask(role: str, prompt: str) -> str:
-            return await ai.ask(role, fixed[role], prompt)
+            if self.ollama and time.monotonic() >= stage.resting:
+                try:
+                    text = await self.ollama.ask(role, fixed[role], prompt)
+                    stage.failed = 0
+                    return text
+                except HostFailure as error:
+                    if not stage.rest(error.code):
+                        raise
+            return await spare.ask(role, fixed[role], prompt)
 
         stage = Stage(given, ask, self.sounds)
         if self.watching is None:
