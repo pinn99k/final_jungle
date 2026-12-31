@@ -270,22 +270,67 @@ class ProductReviewActionsTest {
                                                 "특별전"))
                                 .status())
                 .isEqualTo(404);
-        var recruitment =
-                Map.of(
-                        "broadcastOn",
-                        LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(7).toString(),
-                        "pay",
-                        300000,
-                        "description",
-                        "상품 소개",
-                        "productIds",
-                        List.of(product.id()),
-                        "applyUntil",
-                        Instant.now()
-                                .plus(1, ChronoUnit.DAYS)
-                                .truncatedTo(ChronoUnit.SECONDS)
-                                .toString());
-        assertThat(company.post(UUID.randomUUID(), "/api/recruitments", recruitment).status())
+        assertThat(
+                        company.post(
+                                        UUID.randomUUID(),
+                                        "/api/recruitments",
+                                        recruitment(product.id()))
+                                .status())
                 .isEqualTo(404);
+    }
+
+    @Test
+    @DisplayName("T-427-5 모집 글의 마지막 상품을 중지해도 같은 요청은 같은 글을 돌려주고 공개 상품만 보여 준다")
+    void retryRecruitmentAfterHold() {
+        String url = "/api/recruitments";
+        UUID key = UUID.randomUUID();
+        var request = recruitment(product.id());
+        var posted = company.post(key, url, request);
+        assertThat(posted.status()).isEqualTo(201);
+        assertThat(posted.data().path("products")).hasSize(1);
+        long original = posted.data().path("id").asLong();
+        long other = fixtures.product(product.companyId(), 1000, 3).id();
+        UUID pairKey = UUID.randomUUID();
+        var pair = recruitment(product.id(), other);
+        assertThat(company.post(pairKey, url, pair).status()).isEqualTo(201);
+
+        long action = hold();
+        var mine = company.get(url + "/mine").data();
+        assertThat(mine).hasSize(2);
+        assertThat(mine.at("/1/id").asLong()).isEqualTo(original);
+        assertThat(mine.at("/1/products").isArray()).isTrue();
+        assertThat(mine.at("/1/products")).isEmpty();
+        var retry = company.post(key, url, request);
+        assertThat(retry.status()).isEqualTo(201);
+        assertThat(retry.data().path("id").asLong()).isEqualTo(original);
+        assertThat(retry.data().path("products")).isEmpty();
+        var partial = company.post(pairKey, url, pair);
+        assertThat(partial.status()).isEqualTo(201);
+        assertThat(partial.data().path("products")).hasSize(1);
+        assertThat(partial.data().at("/products/0/id").asLong()).isEqualTo(other);
+        var changed = new java.util.HashMap<>(pair);
+        changed.put("productIds", List.of(other));
+        assertThat(company.post(pairKey, url, changed).status()).isEqualTo(409);
+        changed.put("productIds", List.of(other, product.id()));
+        assertThat(company.post(pairKey, url, changed).status()).isEqualTo(409);
+
+        assertThat(admin.post(path, change("RESTORE", action)).status()).isEqualTo(200);
+        assertThat(company.post(pairKey, url, pair).data().path("products"))
+                .extracting(row -> row.path("id").asLong())
+                .containsExactly(product.id(), other);
+    }
+
+    private Map<String, Object> recruitment(long... ids) {
+        return Map.of(
+                "broadcastOn",
+                LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(7).toString(),
+                "pay",
+                300000,
+                "description",
+                "상품 소개",
+                "productIds",
+                ids,
+                "applyUntil",
+                Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS).toString());
     }
 }

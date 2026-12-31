@@ -4,7 +4,7 @@ import type {
   SpeechWarning,
   ReplayManagement,
 } from "./broadcasts";
-import { type ApiError, get, post } from "./client";
+import { ApiError, get, post, put } from "./client";
 
 /** 운영 화면의 끝난 방송 하나. endNote는 운영자가 끝낸 방송이 아니면 null. */
 export type EndedBroadcast = {
@@ -14,6 +14,7 @@ export type EndedBroadcast = {
   endReason: EndReason;
   endNote: string | null;
   replay: ReplayManagement;
+  replayHidden: boolean;
 };
 
 /** 걸린 말 하나. 아직 풀리지 않았으면 releasedAt과 releasedBy가 null. */
@@ -28,7 +29,27 @@ export type WarningRecord = Pick<
 
 /** 볼 수 없는 사람이면 목록 대신 그 까닭이 온다. */
 type OrRefused<T> = T[] | "UNAUTHORIZED" | "FORBIDDEN";
-export type EndedBroadcasts = OrRefused<EndedBroadcast>;
+export type ReplayVisibility = "PUBLIC" | "PRIVATE";
+export type EndedFilters = {
+  q: string;
+  reason: EndReason | "";
+  visibility: ReplayVisibility | "";
+  oldest: boolean;
+};
+
+export const initialFilters: EndedFilters = {
+  q: "",
+  reason: "",
+  visibility: "",
+  oldest: false,
+};
+
+export type EndedPage = {
+  recordingEnabled: boolean;
+  broadcasts: EndedBroadcast[];
+  nextBefore: number | null;
+  warnings: WarningRecord[];
+};
 
 /** 까닭을 오류로 던지지 않는다. 앞서 읽은 이유가 남아 있다가 다음 요청이 연결 문제로 실패할 때 다시 보이기 때문이다. */
 const getOrRefused = <T>(path: string) =>
@@ -39,8 +60,32 @@ const getOrRefused = <T>(path: string) =>
     throw error;
   });
 
-export const fetchEndedBroadcasts = () =>
-  getOrRefused<EndedBroadcast>("/admin/broadcasts/ended");
+export async function fetchEndedBroadcasts(
+  filters: EndedFilters,
+  before: number | null,
+  signal: AbortSignal,
+) {
+  const search = new URLSearchParams({ paged: "true" });
+  if (before !== null) search.set("before", String(before));
+  if (filters.q) search.set("q", filters.q);
+  if (filters.reason) search.set("reason", filters.reason);
+  if (filters.visibility) search.set("visibility", filters.visibility);
+  if (filters.oldest) search.set("oldest", "true");
+  const page = await get<EndedPage>(
+    `/admin/broadcasts/ended?${search}`,
+    signal,
+  );
+  if (Array.isArray(page)) {
+    throw new ApiError(
+      "BAD_RESPONSE",
+      "운영 콘솔을 업데이트하고 있어요. 잠시 뒤 다시 시도해 주세요.",
+    );
+  }
+  return page;
+}
+
+export const setReplayVisibility = (id: number, visibility: ReplayVisibility) =>
+  put<void>(`/admin/broadcasts/${id}/replay-visibility`, { visibility });
 
 /** 방송 중인 방송과 최근에 끝난 방송에서 걸린 말 모두. */
 export const fetchWarningRecords = () =>

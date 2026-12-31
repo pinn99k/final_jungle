@@ -21,7 +21,14 @@ public interface BroadcastRepository extends JpaRepository<Broadcast, Long> {
     @Query("SELECT b.id FROM Broadcast b WHERE b.status = LIVE AND b.startedAt <= :at")
     List<Long> findIdsLiveSince(Instant at);
 
-    boolean existsByIdAndReplayDeletedAtIsNotNull(long id);
+    // 녹화 조회를 기다리는 사이 바뀐 권한은 영속성 컨텍스트에 남은 방송 객체로 판단하지 않는다.
+    @Query(
+            """
+            SELECT COUNT(b) > 0 FROM Broadcast b
+            WHERE b.id = :id AND b.status = :status AND b.replayDeletedAt IS NULL
+              AND (:admin = true OR b.replayHiddenAt IS NULL)
+            """)
+    boolean replayStillVisible(long id, BroadcastStatus status, boolean admin);
 
     Optional<Broadcast> findByIdAndHostId(long id, long hostId);
 

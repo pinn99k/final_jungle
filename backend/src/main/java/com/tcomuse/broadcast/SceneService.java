@@ -48,8 +48,8 @@ class SceneService {
     }
 
     /** 볼 수 없으면 까닭을 알린다. 화면이 빈 영상을 열지 않게 여기서 먼저 확인한다. */
-    Scene find(long id, long productId, Long atMs) {
-        Found found = search(id, productId, atMs);
+    Scene find(long id, long productId, Long atMs, boolean admin) {
+        Found found = search(id, productId, atMs, admin);
         return new Scene(
                 productId,
                 found.introduced().offsetMs(),
@@ -57,11 +57,11 @@ class SceneService {
                         + (atMs == null ? "" : "?atMs=" + atMs));
     }
 
-    String playlist(long id, long productId, Long atMs) {
-        return search(id, productId, atMs).playlist().text();
+    String playlist(long id, long productId, Long atMs, boolean admin) {
+        return search(id, productId, atMs, admin).playlist().text();
     }
 
-    private Found search(long id, long productId, Long atMs) {
+    private Found search(long id, long productId, Long atMs, boolean admin) {
         Broadcast broadcast =
                 broadcasts
                         .findById(id)
@@ -69,7 +69,7 @@ class SceneService {
                                 () -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."));
         if (atMs == null) {
             broadcast.requireLive();
-        } else if (!broadcast.publicReplayAt(Instant.now())) {
+        } else if (!broadcast.canReadReplay(Instant.now(), admin)) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "다시보기가 없는 방송입니다.");
         }
         if (!products.contains(id, productId)) {
@@ -89,9 +89,7 @@ class SceneService {
                                 broadcast.getStartedAt(),
                                 broadcast.getEndedAt())
                         .cut(introduced.startedAt(), introduced.endedAt());
-        // 녹화 목록을 기다리는 동안 삭제됐다면 영상 조각 주소를 새로 주지 않는다.
-        if (broadcast.getStatus() == BroadcastStatus.ENDED
-                && broadcasts.existsByIdAndReplayDeletedAtIsNotNull(id)) {
+        if (!timelines.stillVisible(broadcast, admin)) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "다시보기가 없는 방송입니다.");
         }
         Duration needed = introduced.endedAt() == null ? SHORTEST : Duration.ofMillis(1);

@@ -172,6 +172,63 @@ class TimelineTest {
     }
 
     @Test
+    @DisplayName("T-420-2 분석 도중 비공개로 바꿔도 운영자는 완성된 목차를 보고 재공개하면 시청자도 본다")
+    void hiddenDuringAnalysis() {
+        long id = enable();
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(12), "소재는 면이에요");
+        broadcast.end(EndReason.HOST, Instant.now());
+        broadcasts.save(broadcast);
+        when(recordings.findAll("channel-" + id))
+                .thenReturn(
+                        List.of(
+                                new Recordings.Recording(
+                                        startedAt,
+                                        URI.create("https://cdn.test/entry.m3u8"),
+                                        "#EXTM3U\n" + "#EXTINF:2.0,\nchunk.ts\n".repeat(10))));
+        var admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        var guest = Browser.visit(port);
+        String change = "/api/admin/broadcasts/" + id + "/replay-visibility";
+        String timeline = "/api/broadcasts/" + id + "/timeline";
+        var job = jobs.reserve(id);
+        assertThat(job).isNotNull();
+        assertThat(admin.put(change, Map.of("visibility", "PRIVATE")).status()).isEqualTo(200);
+        jobs.finish(
+                job,
+                new TimelineAnalyzer.Result(
+                        List.of(new TimelineAnalyzer.Hit(1, 1, 7)), 0, 0, 500, 30));
+
+        assertThat(guest.get(timeline).data().path("marks")).isEmpty();
+        assertThat(admin.get(timeline).data().findValuesAsText("topic")).contains("소재·성분");
+        assertThat(admin.put(change, Map.of("visibility", "PUBLIC")).status()).isEqualTo(200);
+        assertThat(guest.get(timeline).data().findValuesAsText("topic")).contains("소재·성분");
+        assertThat(jobs.pending()).doesNotContain(id);
+    }
+
+    @Test
+    @DisplayName("T-420-2 비공개 중에는 새 분석을 보류하고 재공개하면 재개하되 삭제 뒤 도착한 결과는 버린다")
+    void pauseAnalysisWhileHidden() {
+        long id = enable();
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(12), "소재는 면이에요");
+        broadcast.end(EndReason.TIME_LIMIT, Instant.now());
+        broadcasts.save(broadcast);
+        var admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        String change = "/api/admin/broadcasts/" + id + "/replay-visibility";
+        assertThat(admin.put(change, Map.of("visibility", "PRIVATE")).status()).isEqualTo(200);
+        assertThat(jobs.pending()).doesNotContain(id);
+        assertThat(jobs.reserve(id)).isNull();
+        assertThat(admin.put(change, Map.of("visibility", "PUBLIC")).status()).isEqualTo(200);
+        assertThat(jobs.pending()).contains(id);
+        var job = jobs.reserve(id);
+        assertThat(job).isNotNull();
+        assertThat(admin.delete("/api/broadcasts/" + id + "/replay").status()).isEqualTo(200);
+        jobs.finish(
+                job,
+                new TimelineAnalyzer.Result(
+                        List.of(new TimelineAnalyzer.Hit(1, 1, 7)), 0, 0, 500, 30));
+        assertThat(timelines.hasMark(id, knit.id(), 12000)).isFalse();
+    }
+
+    @Test
     @DisplayName("T-391-2 다시보기를 내린 방송은 미처리 자막이 남아도 분석 대기 목록에서 빠진다")
     void deletedReplayNotPending() {
         long id = enable();
@@ -275,7 +332,7 @@ class TimelineTest {
                 .param("id", id)
                 .update();
         assertThat(Browser.visit(port).get(path).errorCode()).isEqualTo("NOT_INTRODUCED");
-        assertThat(timelines.read(id).marks()).allMatch(m -> m.topic().equals("상품 소개"));
+        assertThat(timelines.read(id, false).marks()).allMatch(m -> m.topic().equals("상품 소개"));
         captions.purge();
         assertThat(
                         jdbc.sql("SELECT count(*) FROM timeline_marks WHERE broadcast_id=:id")

@@ -116,6 +116,18 @@ class RecruitmentStore {
                         .param("request", requestId));
     }
 
+    /** 재전송은 공개 상태와 관계없이 처음 저장한 소개 순서로 비교한다. */
+    List<Long> originalProductIds(long recruitmentId) {
+        return jdbc.sql(
+                        """
+                        SELECT product_id FROM recruitment_products
+                        WHERE recruitment_id = :id ORDER BY position
+                        """)
+                .param("id", recruitmentId)
+                .query(Long.class)
+                .list();
+    }
+
     /** 모두 이 기업이 올린 상품인가. {@code productIds}에는 같은 번호가 두 번 없어야 한다. */
     boolean ownsAll(long companyId, List<Long> productIds) {
         int owned =

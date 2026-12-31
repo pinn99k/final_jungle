@@ -89,7 +89,7 @@ class TimelineJobs {
                         JOIN timeline_settings s ON l.broadcast_id=s.broadcast_id AND l.revision=s.revision
                         JOIN broadcasts b ON b.id=l.broadcast_id
                         WHERE s.enabled AND NOT l.processed AND l.expires_at>now()
-                          AND b.replay_deleted_at IS NULL
+                          AND b.replay_deleted_at IS NULL AND b.replay_hidden_at IS NULL
                           AND (b.status='LIVE' OR b.end_reason IN ('HOST','TIME_LIMIT'))
                           AND (b.status='ENDED' OR ((l.offset_ms/15000+1)*15 <= extract(epoch FROM (now()-b.started_at))
                              AND s.next_run_at<=now()))
@@ -224,9 +224,10 @@ class TimelineJobs {
                 .param("day", job.day())
                 .param("amount", refund)
                 .update();
+        // 예약한 자막은 다시 분석하지 않으므로 비공개로 바뀌어도 이미 요청한 결과는 보관한다.
         if (s == null
                 || !s.revision().equals(job.revision())
-                || !b.publicReplayAt(Instant.now())
+                || !b.supportsReplayAt(Instant.now())
                 || keys.active().filter(job.input().keyId()::equals).isEmpty()) return;
         // 사용자가 AI 응답을 기다리는 사이 직접 바꾼 상품은 덮지 않는다.
         if (products.findCurrent(id).map(CurrentProduct::eventId).orElse(0L) != job.eventId()
