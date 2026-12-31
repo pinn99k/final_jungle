@@ -261,6 +261,38 @@ class SceneTest {
         assertThat(response.body())
                 .containsSubsequence("/1.ts", "/30.ts", "#EXT-X-ENDLIST")
                 .doesNotContain("/0.ts", "/31.ts");
+
+        // 첫 조각은 시작 1초 전, 마지막 조각은 종료 1초 뒤까지 걸친다.
+        recordings.startedAt = startedAt.minusSeconds(1);
+        assertThat(guest.get(path + "/timeline").data().at("/replay/durationMs").asLong())
+                .isEqualTo(58_000);
+        assertThat(fetch(url).body())
+                .containsSubsequence("/1.ts", "/29.ts", "#EXT-X-ENDLIST")
+                .doesNotContain("/0.ts", "/30.ts");
+    }
+
+    @Test
+    @DisplayName("T-398-1 녹화가 끝까지 도착해도 온전히 공개할 조각이 없으면 다시보기가 없다")
+    void shortReplay() {
+        Broadcast brief = fixtures.liveBroadcast(startedAt, coat);
+        long id = brief.getId();
+        videos.add(id, new Channel("brief-" + id, "brief-key-" + id, "in", "https://live.test"));
+        brief.end(EndReason.HOST, startedAt.plusSeconds(2));
+        broadcasts.save(brief);
+        videos.markClosed(id);
+        String path = "/api/broadcasts/" + id;
+        String url = path + "/scenes/full/playlist.m3u8";
+        Browser guest = Browser.visit(port);
+        recordings.startedAt = startedAt.minusSeconds(1);
+        recordings.seconds = 2;
+        assertThat(guest.get(path + "/timeline").data().path("availability").asText())
+                .isEqualTo("PREPARING");
+        assertThat(guest.get(url).errorCode()).isEqualTo("SCENE_NOT_READY");
+        recordings.seconds = 4;
+        var timeline = guest.get(path + "/timeline").data();
+        assertThat(timeline.path("availability").asText()).isEqualTo("NONE");
+        assertThat(timeline.path("replay").isObject()).isFalse();
+        assertThat(guest.get(url).errorCode()).isEqualTo("INVALID_STATE");
     }
 
     @Test

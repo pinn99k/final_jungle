@@ -396,7 +396,7 @@ test("T-398-3 종료 표지에서 전체 재생과 상품별 장면을 선택하
   timeline.replay = null;
   for (const [state, notice] of [
     ["PREPARING", "녹화 영상을 준비하고 있어요."],
-    ["NONE", "다시 볼 수 있는 장면이 없어요."],
+    ["NONE", "다시보기가 없어요."],
   ]) {
     timeline.availability = state;
     await page.reload();

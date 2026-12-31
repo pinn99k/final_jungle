@@ -126,6 +126,7 @@ public class SecurityConfig {
                                 "/api/broadcasts/{id}/like",
                                 "/api/broadcasts/{id}/timeline",
                                 "/api/broadcasts/{id}/scenes/{productId}",
+                                "/api/broadcasts/{id}/scenes/full/playlist.m3u8",
                                 "/api/broadcasts/{id}/scenes/{productId}/playlist.m3u8",
                                 "/api/products",
                                 "/api/products/kinds",

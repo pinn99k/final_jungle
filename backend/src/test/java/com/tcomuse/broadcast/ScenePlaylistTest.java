@@ -70,8 +70,8 @@ class ScenePlaylistTest {
     @DisplayName("T-55 아직 소개하는 중이면 지금까지 녹화한 끝까지 나온다")
     void cutsUntilNow() {
         ScenePlaylist scene =
-                ScenePlaylist.cut(
-                        List.of(new Recording(START, AT, FIVE)), START.plusSeconds(6), null);
+                ScenePlaylist.forBroadcast(List.of(new Recording(START, AT, FIVE)), START, null)
+                        .cut(START.plusSeconds(6), null);
 
         assertThat(scene.length()).isEqualTo(Duration.ofSeconds(4));
         assertThat(cut(FIVE, 10, 20).length()).isZero();
@@ -92,12 +92,13 @@ class ScenePlaylistTest {
     void joinsRecordings() {
         URI second = URI.create("https://cdn.test/second/v.m3u8");
         ScenePlaylist scene =
-                ScenePlaylist.cut(
-                        List.of(
-                                new Recording(START, AT, FIVE),
-                                new Recording(START.plusSeconds(60), second, FIVE)),
-                        START.plusSeconds(8),
-                        START.plusSeconds(62));
+                ScenePlaylist.forBroadcast(
+                                List.of(
+                                        new Recording(START, AT, FIVE),
+                                        new Recording(START.plusSeconds(60), second, FIVE)),
+                                START,
+                                null)
+                        .cut(START.plusSeconds(8), START.plusSeconds(62));
 
         assertThat(scene.length()).isEqualTo(Duration.ofSeconds(4));
         assertThat(scene.text())
@@ -105,10 +106,22 @@ class ScenePlaylistTest {
                         "720p30/1.ts\n#EXT-X-DISCONTINUITY\n", "https://cdn.test/second/0.ts\n");
     }
 
+    @Test
+    @DisplayName("T-398-1 공개 경계에 걸친 조각은 상품 장면에도 없고 바이트 위치는 유지된다")
+    void keepsOnlyPublicRanges() {
+        var playlist =
+                ScenePlaylist.forBroadcast(
+                        List.of(new Recording(START, AT, FIVE)),
+                        START.plusMillis(1),
+                        START.plusSeconds(8).minusNanos(1));
+        assertThat(playlist.length()).isEqualTo(Duration.ofSeconds(4));
+        assertThat(playlist.cut(START.plusSeconds(3), null).text())
+                .containsSubsequence("150@100", "200@0")
+                .doesNotContain("100@0", "250@200");
+    }
+
     private static ScenePlaylist cut(String playlist, int from, int to) {
-        return ScenePlaylist.cut(
-                List.of(new Recording(START, AT, playlist)),
-                START.plusSeconds(from),
-                START.plusSeconds(to));
+        return ScenePlaylist.forBroadcast(List.of(new Recording(START, AT, playlist)), START, null)
+                .cut(START.plusSeconds(from), START.plusSeconds(to));
     }
 }
