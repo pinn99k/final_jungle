@@ -22,6 +22,11 @@ import {
   productFormQuery,
   PRODUCTS_KEY,
 } from "../api/queries";
+import { useMember } from "../auth/member";
+import { useNotificationSession } from "../notification/useNotificationSession";
+import type { Member } from "../api/auth";
+import { DemoQualification } from "../products/DemoQualification";
+import { demoRequirement, type DemoProof } from "../products/demoProof";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { type Answer, toDetails } from "../products/answers";
 import { Choices } from "../products/Choices";
@@ -61,13 +66,26 @@ export function NewProductPage() {
     <CompanyOnly>
       <div className="new-product">
         <ListingGuide />
-        <NewProductForm />
+        {import.meta.env.DEV ? <DemoProductForm /> : <NewProductForm />}
       </div>
     </CompanyOnly>
   );
 }
 
-function NewProductForm() {
+function DemoProductForm() {
+  const company = useMember();
+  const { lost } = useNotificationSession();
+  if (lost || !company)
+    return (
+      <Notice onRetry={() => location.reload()}>
+        로그인 정보가 바뀌었어요. 새로고침해 주세요.
+      </Notice>
+    );
+  return <NewProductForm key={company.id} company={company} />;
+}
+
+function NewProductForm({ company }: { company?: Member }) {
+  const [proof, setProof] = useState<DemoProof>();
   const navigate = useNavigate();
   const queries = useQueryClient();
   const [name, setName] = useState("");
@@ -106,6 +124,10 @@ function NewProductForm() {
   // 분야를 바꿔 종류가 비면, 전에 읽은 '목록에 없어요'의 질문이 남아 있어도 보이지 않게 한다.
   const questions = kind ? form.data : undefined;
 
+  const requirement =
+    import.meta.env.DEV && questions && kindId
+      ? demoRequirement(questions, answers)
+      : undefined;
   const stockIssue =
     questions &&
     problemIn(questions, options, [
@@ -122,6 +144,13 @@ function NewProductForm() {
     answers,
   );
 
+  if (requirement)
+    sections.splice(1, 0, {
+      id: "qualification",
+      label: "판매 자격",
+      done: !!proof,
+    });
+
   const noticeEdit = (event: FormEvent<HTMLFormElement>) => {
     setProblem(undefined);
     const { name } = event.target as HTMLInputElement;
@@ -130,6 +159,7 @@ function NewProductForm() {
 
   const changeKind = (changed: string) => {
     setKind(changed);
+    setProof(undefined);
     setProblem(undefined);
     // 찾기나 분야로 바꾸면 폼에 change가 오지 않아, 앞의 종류로 받은 태그 추천이 남는다.
     setEdits((count) => count + 1);
@@ -151,6 +181,11 @@ function NewProductForm() {
       return correct(
         "category",
         "종류에 맞는 질문을 불러온 뒤에 올릴 수 있어요.",
+      );
+    if (requirement && !proof)
+      return correct(
+        "qualification",
+        "이 상품에 사용할 신고증을 확인해 주세요.",
       );
     if (!photos.length) return correct("basic", "사진을 골라 주세요.");
     if (stockIssue) return correct("stock", stockIssue);
@@ -197,7 +232,21 @@ function NewProductForm() {
             </Button>
           </div>
         )}
-        {questions && !questions.automaticApproval && (
+        {import.meta.env.DEV && company && requirement && (
+          <Group anchor="qualification" title="판매 자격" problem={problem}>
+            <DemoQualification
+              key={requirement.key}
+              company={company}
+              requirement={requirement}
+              selected={proof}
+              onUse={(next) => {
+                setProof(next);
+                setProblem(undefined);
+              }}
+            />
+          </Group>
+        )}
+        {questions && !questions.automaticApproval && !requirement && (
           <p
             role="status"
             className="rounded-lg bg-brand-50 px-4 py-3 text-body-14 font-semibold break-keep text-brand-900"
@@ -275,9 +324,16 @@ function NewProductForm() {
           <QuestionFields
             form={questions}
             answers={answers}
-            onAnswer={(slot, answer) =>
-              setAnswers((before) => ({ ...before, [slot]: answer }))
-            }
+            onAnswer={(slot, answer) => {
+              const next = { ...answers, [slot]: answer };
+              if (
+                import.meta.env.DEV &&
+                requirement &&
+                !demoRequirement(questions, next)
+              )
+                setProof(undefined);
+              setAnswers(next);
+            }}
           />
         ) : (
           <Notice onRetry={form.error ? () => form.refetch() : undefined}>
@@ -359,6 +415,11 @@ function NewProductForm() {
           photos={photos}
           kindName={kindName}
           questions={questions}
+          demoProof={
+            import.meta.env.DEV && requirement && proof
+              ? { label: requirement.label, value: proof.number }
+              : undefined
+          }
           uploading={upload.isPending}
           failure={failure}
           onUpload={() =>
