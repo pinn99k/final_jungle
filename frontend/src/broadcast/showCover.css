@@ -150,8 +150,7 @@
 /* 작은 영상에서 '지난 장면' 표시와 '지금 방송으로'가 재생 안내를 가리지 않게 한다. */
 @container (height < 10rem) {
   .viewer-replay-message {
-    padding-top: 2rem;
-    padding-right: 8.5rem;
+    padding-block: 3rem;
   }
 }
 @container (height < 8rem) and (width < 21rem) {

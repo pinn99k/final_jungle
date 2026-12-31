@@ -21,6 +21,8 @@ import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { useNotice } from "../broadcast/useNotice";
 import { useSound } from "../broadcast/useSound";
 import { useStocks } from "../broadcast/useStocks";
+import { useFullscreen } from "../broadcast/useFullscreen";
+import type { ViewerTab } from "../broadcast/usePlayback";
 import { VideoArea } from "../broadcast/VideoArea";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
@@ -36,8 +38,6 @@ const STAGE =
   "viewer-stage @container/stage grid min-h-0 min-w-0 auto-rows-max grid-cols-1 content-start overflow-y-auto lg:gap-3";
 const PANEL =
   "viewer-panel min-w-0 overflow-hidden border-gray-200 bg-white pb-[env(safe-area-inset-bottom)]";
-
-type ViewerTab = "chat" | "products" | "timeline";
 
 function Loading() {
   return (
@@ -169,6 +169,15 @@ export function BroadcastPage({ id }: { id: number }) {
     (broadcast?.status === "LIVE" || timeline.data?.availability !== "NONE")
       ? selection?.scene
       : undefined;
+  const hasVideo = !!scene || !!broadcast?.playbackUrl;
+  const screen = useFullscreen(hasVideo);
+  const [wide, setWide] = useState(false);
+  const [panel, setPanel] = useState(false);
+  const theater = wide && chat.wide && hasVideo && !screen.full;
+  const selectPanel = (next?: ViewerTab) => {
+    if (next) setChosenTab(next);
+    setPanel(!!next);
+  };
   if (!broadcast) {
     if (!error) return <Loading />;
     return (
@@ -182,7 +191,7 @@ export function BroadcastPage({ id }: { id: number }) {
     );
   }
   const isLive = broadcast.status === "LIVE";
-  const canOverlay = isLive && !scene && chat.wide;
+  const canOverlay = isLive && !scene && chat.wide && !screen.full && !theater;
   const overlay = canOverlay && chat.active;
   // 실시간으로 소개가 바뀌면 영상 자리에 놓는 사진도 구매 줄과 함께 바뀐다.
   const activeProduct =
@@ -210,18 +219,39 @@ export function BroadcastPage({ id }: { id: number }) {
   const list = () => {
     inspect(undefined);
     setChosenTab("products");
+    if (screen.full) setPanel(true);
+    setWide(false);
   };
   return (
     <div
+      ref={screen.root}
       className={SCREEN}
       // 토스 창은 이 화면의 바깥에 뜬다. 가려진 버튼이 키보드로 눌리지 않게 한다.
       inert={!!order.payUntil}
+      data-expanded={screen.full || undefined}
+      data-wide={theater || undefined}
+      data-panel={(screen.full && panel) || undefined}
       data-chat-side={overlay ? chat.settings.side : undefined}
       style={chat.style}
     >
       <div className={STAGE}>
         <div className="big-screen relative isolate overflow-hidden bg-gray-900 lg:rounded-xl">
           <VideoArea
+            controls={{
+              id,
+              full: screen.full,
+              wide: theater,
+              canWiden: chat.wide,
+              toggleFull: () => {
+                setPanel(false);
+                screen.toggle();
+              },
+              toggleWide: () => setWide(!wide),
+              panel: panel ? selected : undefined,
+              selectPanel,
+              hasTimeline,
+              isLive,
+            }}
             broadcast={broadcast}
             presenter={showOthers ? presenter : undefined}
             reconnecting={

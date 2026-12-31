@@ -1,4 +1,6 @@
 import type { MediaPlayer } from "amazon-ivs-player";
+import { PlayerControls } from "./PlayerControls";
+import type { ControlOptions } from "./usePlayback";
 import { useViewing } from "./useViewing";
 import wasmBinary from "amazon-ivs-player/dist/assets/amazon-ivs-wasmworker.min.wasm?url";
 import wasmWorker from "amazon-ivs-player/dist/assets/amazon-ivs-wasmworker.min.js?url";
@@ -31,6 +33,7 @@ const MESSAGE: Record<Exclude<State, "playing" | "blocked">, string> = {
 const RETRY_MS = 5_000;
 
 type Props = {
+  controls?: ControlOptions;
   /** 시청자로 셀 방송. 없으면 세지 않는다. */
   broadcastId?: number;
   url: string;
@@ -47,6 +50,7 @@ type Props = {
 
 /** 방송 중인 영상이나 지난 장면을 튼다. 끊기면 이어질 때까지 다시 틀어 본다. */
 export function LivePlayer({
+  controls,
   broadcastId,
   url,
   muted,
@@ -59,12 +63,13 @@ export function LivePlayer({
   const video = useRef<HTMLVideoElement>(null);
   useImperativeHandle(ref, () => video.current!, []);
   const player = useRef<MediaPlayer>(null);
+  const [retryCount, reload] = useState(0);
   const [state, setState] = useState<State>("loading");
   useViewing(video, state === "playing" ? broadcastId : undefined);
   // 바뀔 때마다 영상을 처음부터 다시 틀지 않게, 재생기는 지금 값을 여기서 읽는다.
-  const latest = useRef({ muted, onMute, onEnd });
+  const latest = useRef({ muted, onMute, onEnd, volume: controls?.volume });
   useEffect(() => {
-    latest.current = { muted, onMute, onEnd };
+    latest.current = { muted, onMute, onEnd, volume: controls?.volume };
   });
 
   useEffect(() => {
@@ -85,6 +90,8 @@ export function LivePlayer({
       player.current = created;
       created.attachHTMLVideoElement(video.current);
       created.setMuted(latest.current.muted);
+      if (latest.current.volume !== undefined && latest.current.volume !== 1)
+        created.setVolume(latest.current.volume);
 
       // 화면을 떠나며 지울 때도 '끝남' 소식이 올 수 있다. 지운 재생기를 다시 부르지 않는다.
       const play = () => {
@@ -128,8 +135,10 @@ export function LivePlayer({
     const openOrRetry = () =>
       open().catch((error: Error) => {
         console.error("영상 재생기를 열지 못함:", error.name);
-        mine?.delete();
         if (left) return;
+        mine?.delete();
+        mine = undefined;
+        player.current = null;
         setState("waiting");
         timer = window.setTimeout(openOrRetry, RETRY_MS);
       });
@@ -141,7 +150,7 @@ export function LivePlayer({
       player.current = null;
       mine?.delete();
     };
-  }, [url]);
+  }, [url, retryCount]);
 
   if (preview) {
     return (
@@ -163,7 +172,7 @@ export function LivePlayer({
 
   return (
     <div
-      className={`relative aspect-video max-h-(--viewer-height) w-full overflow-hidden ${onEnd ? "[container-type:size]" : ""} ${overChat ? "bg-brand-50 narrow:overflow-visible" : "bg-gray-900"}`}
+      className={`relative aspect-video ${controls ? "viewer-player" : ""} max-h-(--viewer-height) w-full overflow-hidden ${onEnd ? "[container-type:size]" : ""} ${overChat ? "bg-brand-50 narrow:overflow-visible" : "bg-gray-900"}`}
     >
       <video
         ref={video}
@@ -199,7 +208,22 @@ export function LivePlayer({
           )}
         </div>
       )}
-      {state === "playing" && (
+      {controls && (
+        <PlayerControls
+          layout={controls}
+          player={player}
+          video={video}
+          replay={!!onEnd}
+          state={state}
+          muted={muted}
+          onMute={changeSound}
+          reload={() => {
+            setState("loading");
+            reload((count) => count + 1);
+          }}
+        />
+      )}
+      {!controls && state === "playing" && (
         <Button
           tone="overlay"
           title={muted ? "소리 켜기" : "소리 끄기"}
