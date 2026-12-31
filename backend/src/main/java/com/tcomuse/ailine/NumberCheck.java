@@ -1053,7 +1053,11 @@ final class NumberCheck {
             }
         }
         boolean priced = written;
-        if (fields.stream().anyMatch(field -> isFreeDelivery(field, of, priced))) {
+        // 배송비를 어디든 적었으면, 설명의 "4만 원 이상 무료 배송, 부산 한정"처럼 떼어 적은 조건을 놓칠 수 있어 배송비 칸만 본다.
+        boolean everywhere = of.isEmpty() && costs.isEmpty();
+        if (fields.stream()
+                .filter(field -> everywhere || "deliveryCost".equals(field.key()))
+                .anyMatch(field -> isFreeDelivery(field, of, priced))) {
             costs.add(BigDecimal.ZERO);
         }
         return costs;

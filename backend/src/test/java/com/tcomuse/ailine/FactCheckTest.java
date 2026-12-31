@@ -1202,47 +1202,49 @@ class FactCheckTest {
     @ParameterizedTest(name = "T-365-10 무료 배송이라고 적혀 있어도 이 상품이 그런지 본다: {0}")
     @CsvSource(
             delimiter = '|',
-            // 배송비 3,000원과 함께 적혔을 때, 그 글만 적혔을 때 0원으로 보는가
+            // 배송비 3,000원이 배송비 칸에 있고 글은 설명에 있을 때, 배송비 칸에 함께 있을 때, 그 글만 적혔을 때 0원으로 보는가
             value = {
                 // 금액이나 개수 조건을 못 채운다
-                "5만 원 이상 무료 배송 | false | false",
-                "50,000원 이상 구매 시, 무료 배송이에요. | false | false",
-                "무료 배송 (단, 5만 원 이상 구매 시) | false | false",
-                "무료 배송이에요. 5만 원 이상 구매 시 적용돼요. | false | false",
-                "5만 원이 넘으면 배송비 무료 | false | false",
-                "45,000원이 넘으면 배송비 무료 | false | false",
-                "2개 이상 무료 배송 | false | false",
-                "두 개 사시면 무료로 배송해요. | false | false",
+                "5만 원 이상 무료 배송 | false | false | false",
+                "50,000원 이상 구매 시, 무료 배송이에요. | false | false | false",
+                "무료 배송 (단, 5만 원 이상 구매 시) | false | false | false",
+                "무료 배송이에요. 5만 원 이상 구매 시 적용돼요. | false | false | false",
+                "5만 원이 넘으면 배송비 무료 | false | false | false",
+                "45,000원이 넘으면 배송비 무료 | false | false | false",
+                "2개 이상 무료 배송 | false | false | false",
+                "두 개 사시면 무료로 배송해요. | false | false | false",
                 // 채운다
-                "4만 원 이상 무료 배송 | true | true",
-                "45,000원부터 무료 배송 | true | true",
-                "1개만 사도 무료 배송 | true | true",
+                "4만 원 이상 무료 배송 | false | true | true",
+                "45,000원부터 무료 배송 | false | true | true",
+                "1개만 사도 무료 배송 | false | true | true",
                 // 무료가 아니다
-                "무료 배송이 아니에요. | false | false",
-                "무료 배송은 안 돼요. | false | false",
-                "교환은 무료 배송 | false | false",
-                "무료 반품 배송 | false | false",
+                "무료 배송이 아니에요. | false | false | false",
+                "무료 배송은 안 돼요. | false | false | false",
+                "교환은 무료 배송 | false | false | false",
+                "무료 반품 배송 | false | false | false",
                 // 조건이 없거나, 숫자가 아닌 조건이다. 배송비가 적혀 있으면 어느 쪽인지 알 수 없다
-                "무료 배송 | false | true",
-                "조건 없이 전국 무료 배송이에요. | false | true",
-                "부산은 무료 배송이에요. | false | true",
-                "쿠폰을 쓰시면 무료 배송 | false | true",
-                "지난주까지 무료 배송이었어요. | false | true",
-                "부산은 4만 원 이상 무료 배송 | false | true",
-                "쿠폰을 쓰고 4만 원 이상 결제하시면 무료 배송 | false | true"
+                "무료 배송 | false | false | true",
+                "조건 없이 전국 무료 배송이에요. | false | false | true",
+                "부산은 무료 배송이에요. | false | false | true",
+                "쿠폰을 쓰시면 무료 배송 | false | false | true",
+                "지난주까지 무료 배송이었어요. | false | false | true",
+                "부산은 4만 원 이상 무료 배송 | false | false | true",
+                "쿠폰을 쓰고 4만 원 이상 결제하시면 무료 배송 | false | false | true"
             })
-    void freeDelivery(String written, boolean beside, boolean alone) {
+    void freeDelivery(String written, boolean apart, boolean together, boolean alone) {
         String said = "배송비까지 포함해서 45,000원이에요.";
-        for (ProductEvidence product :
-                List.of(delivered(written, "3,000원"), delivered(null, "3,000원, " + written))) {
-            assertThat(check(said, product).reason() == null)
-                    .as("%s %s", product.description(), product.answers())
-                    .isEqualTo(beside);
-        }
-        assertThat(check(said, delivered(null, written)).reason() == null)
-                .as(written)
-                .isEqualTo(alone);
+        assertThat(check(said, delivered(written, "3,000원")).reason() == null).isEqualTo(apart);
+        assertThat(check(said, delivered(null, "3,000원, " + written)).reason() == null)
+                .isEqualTo(together);
+        assertThat(check(said, delivered(null, written)).reason() == null).isEqualTo(alone);
         assertNotBlocked("배송비까지 더하면 48,000원이에요.", delivered(written, "3,000원"));
+    }
+
+    @ParameterizedTest(name = "T-365-10 배송비를 적었으면 설명에 떼어 적은 무료 조건으로 0원이라 하지 않는다: {0}")
+    @ValueSource(strings = {"4만 원 이상 무료 배송, 부산 한정", "4만 원 이상 구매하시면 무료 배송이에요. 부산만 가능해요."})
+    void freeDeliveryWithFarCondition(String written) {
+        assertThat(check("배송비까지 포함해서 45,000원이에요.", delivered(written, "3,000원")).reason())
+                .isNotNull();
     }
 
     @Test
