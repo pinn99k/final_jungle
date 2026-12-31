@@ -93,9 +93,14 @@ class ProductScreeningTest {
         long id = first.data().path("submissionId").asLong();
         assertThat(send(key, "살아있는 호랑이 분양").data()).isEqualTo(first.data());
         assertThat(send(key, "호랑이 인형").status()).isEqualTo(409);
-        assertThat(company.get(MINE).data()).containsExactly(first.data());
+        assertThat(company.get(MINE).data().path("submissions")).containsExactly(first.data());
         assertThat(company.get("/api/products/mine").data()).isEmpty();
-        assertThat(Browser.as(port, fixtures.member(Role.COMPANY)).get(MINE).data()).isEmpty();
+        assertThat(
+                        Browser.as(port, fixtures.member(Role.COMPANY))
+                                .get(MINE)
+                                .data()
+                                .path("submissions"))
+                .isEmpty();
         var guest = Browser.visit(port);
         String image = ADMIN + "/" + id + "/images/0";
         assertThat(guest.get("/api/products/images/" + photo(id)).status()).isEqualTo(404);
@@ -108,6 +113,37 @@ class ProductScreeningTest {
         assertThat(send(UUID.randomUUID(), "호랑이").status()).isEqualTo(202);
         assertThat(send(UUID.randomUUID(), "호랑이 인형").status()).isEqualTo(201);
         assertThat(send(UUID.randomUUID(), "호랑이 무늬 옷").status()).isEqualTo(201);
+    }
+
+    @Test
+    @DisplayName("T-403-7 기업별 검수 내역은 최신 20건씩 중복 없이 끝까지 읽는다")
+    void submissionPages() {
+        long oldest = send(UUID.randomUUID(), "호랑이 분양").data().path("submissionId").asLong();
+        for (int i = 0; i < 19; i++)
+            assertThat(send(UUID.randomUUID(), "호랑이 분양 " + i).status()).isEqualTo(202);
+        var twenty = company.get(MINE).data();
+        assertThat(twenty.path("submissions")).hasSize(20);
+        assertThat(twenty.path("nextBefore").isNull()).isTrue();
+        long latest = send(UUID.randomUUID(), "호랑이 분양 20").data().path("submissionId").asLong();
+        var first = company.get(MINE).data();
+        var results = first.path("submissions");
+        assertThat(results).hasSize(20);
+        assertThat(results.get(0).path("submissionId").asLong()).isEqualTo(latest);
+        long before = first.path("nextBefore").asLong();
+        assertThat(before).isEqualTo(results.get(19).path("submissionId").asLong());
+        String next = MINE + "?before=" + before;
+        assertThat(
+                        Browser.as(port, fixtures.member(Role.COMPANY))
+                                .get(next)
+                                .data()
+                                .path("submissions"))
+                .isEmpty();
+        assertThat(send(UUID.randomUUID(), "호랑이 분양 21").status()).isEqualTo(202);
+        var last = company.get(next).data();
+        assertThat(last.path("submissions")).hasSize(1);
+        assertThat(last.at("/submissions/0/submissionId").asLong()).isEqualTo(oldest);
+        assertThat(last.path("nextBefore").isNull()).isTrue();
+        assertThat(company.get(MINE + "?before=bad").status()).isEqualTo(400);
     }
 
     @Test
@@ -124,7 +160,7 @@ class ProductScreeningTest {
                 .isEqualTo(400);
         assertThat(admin.post(path, REJECT).status()).isEqualTo(200);
         assertThat(admin.post(path, APPROVE).status()).isEqualTo(409);
-        assertThat(company.get(MINE).data().get(0).path("reason").asText())
+        assertThat(company.get(MINE).data().path("submissions").get(0).path("reason").asText())
                 .isEqualTo(REJECT.get("reason"));
         assertThat(send(key, "호랑이 분양").data().path("status").asText()).isEqualTo("REJECTED");
         assertThat(images.find(image)).isEmpty();

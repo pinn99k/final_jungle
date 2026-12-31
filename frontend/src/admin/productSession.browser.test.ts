@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
-test("T-403-6 다른 탭의 로그아웃과 계정 전환은 열린 검수 자료와 결정을 닫는다", async (t) => {
+test("T-403-6 T-403-7 다른 탭의 로그아웃과 계정 전환은 열린 검수 자료와 결정을 닫는다", async (t) => {
   const server = await createServer({
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false },
   });
@@ -49,19 +49,35 @@ test("T-403-6 다른 탭의 로그아웃과 계정 전환은 열린 검수 자�
         path: "public/demo/coat.svg",
         contentType: "image/svg+xml",
       });
+    const before = new URL(request.url()).searchParams.get("before");
     const data: Record<string, unknown> = {
       "/api/auth/me": member,
       "/api/broadcasts": [],
       "/api/products/mine": [],
-      "/api/products/mine/submissions": [
-        {
-          submissionId: 8,
-          name: "반려 상품",
-          status: "REJECTED",
-          reason: "비공개 사유",
-          createdAt,
-        },
-      ],
+      "/api/products/mine/submissions":
+        before === "2"
+          ? {
+              submissions: [
+                {
+                  submissionId: 1,
+                  name: "반려 상품",
+                  status: "REJECTED",
+                  reason: "비공개 사유",
+                  createdAt,
+                },
+              ],
+              nextBefore: null,
+            }
+          : {
+              submissions: Array.from({ length: 20 }, (_, i) => ({
+                submissionId: 21 - i,
+                name: "신청 상품 " + (21 - i),
+                status: "PENDING",
+                reason: null,
+                createdAt,
+              })),
+              nextBefore: 2,
+            },
       "/api/admin/product-submissions": [product],
       "/api/admin/product-submissions/8": null,
     };
@@ -124,7 +140,16 @@ test("T-403-6 다른 탭의 로그아웃과 계정 전환은 열린 검수 자�
 
   member = { id: 3, role: "COMPANY", nickname: "판매자" };
   await page.goto(url + "products");
+  const more = button("검수 내역 더 보기");
+  await more.waitFor();
+  const rows = page
+    .getByRole("region", { name: "검수 결과" })
+    .getByRole("listitem");
+  assert.equal(await rows.count(), 20);
+  await more.click();
   await page.getByText("비공개 사유").waitFor();
+  assert.equal(await rows.count(), 21);
+  assert.equal(await more.count(), 0);
   member = { ...member, id: 4 };
   await other.evaluate(() => {
     const channel = new BroadcastChannel("tcomuse-auth");

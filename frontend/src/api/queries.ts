@@ -249,6 +249,7 @@ export const loseSession = (
     notificationSessionQuery.queryKey,
     (session) => session && { ...session, lost },
   );
+  void client.cancelQueries({ queryKey: PRODUCT_REVIEWS_KEY });
   client.removeQueries({ queryKey: PRODUCT_REVIEWS_KEY });
 };
 
@@ -343,13 +344,15 @@ export const myProductsQuery = queryOptions({
 
 export const PRODUCT_REVIEWS_KEY = ["productReviews"] as const;
 export const submissionsQuery = (companyId: number, expectedToken?: string) =>
-  queryOptions({
+  infiniteQueryOptions({
     queryKey: [...PRODUCT_REVIEWS_KEY, "mine", companyId, expectedToken],
-    queryFn: ({ client, signal }) =>
+    queryFn: ({ client, signal, pageParam }) =>
       noticeLost(
         client,
-        fetchSubmissions(companyId, { expectedToken, signal }),
+        fetchSubmissions(companyId, pageParam, { expectedToken, signal }),
       ),
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) => page.nextBefore,
     gcTime: 0,
   });
 export const pendingProductsQuery = (adminId: number, expectedToken?: string) =>

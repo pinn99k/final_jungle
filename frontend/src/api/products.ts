@@ -281,8 +281,16 @@ function readReviews<T>(path: string, memberId: number, options: ReadOptions) {
   );
 }
 
-export const fetchSubmissions = (companyId: number, options: ReadOptions) =>
-  readReviews<Submission[]>("/products/mine/submissions", companyId, options);
+export const fetchSubmissions = (
+  companyId: number,
+  before: number | null,
+  options: ReadOptions,
+) =>
+  readReviews<{ submissions: Submission[]; nextBefore: number | null }>(
+    `/products/mine/submissions${before === null ? "" : "?before=" + before}`,
+    companyId,
+    options,
+  );
 export const fetchPendingProducts = (adminId: number, options: ReadOptions) =>
   readReviews<PendingProduct[]>("/admin/product-submissions", adminId, options);
 export async function decideProduct(
