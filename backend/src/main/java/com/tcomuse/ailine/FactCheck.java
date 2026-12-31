@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * 한마디를 상품 하나의 정보와 견준다. AI를 부르지 않는다.
@@ -79,6 +80,7 @@ final class FactCheck {
                             && STATING.matcher(clause).find()
                             && !INVITING.matcher(clause).find();
         }
+        blocked.addAll(check.stockAskedApart());
         boolean said = stated || check.numbers.stated() || check.values.stated();
         // 다른 사실을 먼저 알린다. 고쳐 쓸 때 어느 칸을 볼지 알 수 있다.
         return blocked.stream()
@@ -86,6 +88,26 @@ final class FactCheck {
                 .min((a, b) -> a.reason().compareTo(b.reason()))
                 .map(first -> new Found(first.reason(), first.fact(), true))
                 .orElseGet(() -> new Found(null, null, said));
+    }
+
+    /** "네이비 있나요? L 있나요? 네, 있어요"는 네이비 L이 있다는 말이다. 이어진 물음과 답을 한 번만 묶어 재고만 본다. */
+    private List<Blocked> stockAskedApart() {
+        List<String> split = List.of(CLAUSE_END.split(text));
+        List<Blocked> blocked = new ArrayList<>();
+        for (int from = 0, next; from < split.size(); from = next + 1) {
+            next = from;
+            while (next < split.size() && split.get(next).endsWith("?")) {
+                next++;
+            }
+            if (next - from > 1 && next < split.size()) {
+                String answer =
+                        split.subList(next, Math.min(next + 2, split.size())).stream()
+                                .filter(each -> !each.endsWith("?"))
+                                .collect(Collectors.joining(" "));
+                blocked.addAll(values.stock(String.join(" ", split.subList(from, next)), answer));
+            }
+        }
+        return blocked;
     }
 
     /** 절마다 나눈 글. 묻는 절에는 처음 나오는 답부터 두 절을 붙이되, 나눈 그대로의 글에서만 읽는다. 붙인 글을 다시 붙이지 않는다. */

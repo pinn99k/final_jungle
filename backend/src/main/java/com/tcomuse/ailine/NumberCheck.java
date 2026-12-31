@@ -184,6 +184,12 @@ final class NumberCheck {
             Pattern.compile(
                     "\\s*(?:어치\\s*)?(?:[이을를]\\s*)?(?:(?:함께|같이|한\\s*번에)\\s*)?(?:(?<over>넘|초과)|이상|부터|만|구매|주문|결제|사[면시]|담)");
 
+    /** 금액이나 개수 조건을 뺀 나머지에 다른 조건이 없다. "부산은 4만 원 이상 무료 배송"에는 부산이 남는다. */
+    private static final Pattern NO_OTHER_CONDITION =
+            Pattern.compile(
+                    "(?:[\\s().,:!~]|[0-9,]+원|배송비|배송료|배송|택배비|무료|유료|기본|단|총|합계|금액|상품|제품|전국|전|모든|모두|결제|구매|주문|사셔도|사도|하셔도|해도|하시면|하면|으시면|으면|시면|면|하신|하실|시|경우|때|이상|에는|에|으로|로|입니다|이에요|예요|이죠|해|드려요|드립니다|보내|적용|돼요|됩니다|[은는이가도을를])*+");
+
+    private static final Pattern RETURNED = Pattern.compile("교환|반품");
     private static final Pattern NOT_FREE =
             Pattern.compile(
                     "이상|기준|회원|첫\\s*(?:구매|주문)|(?:교환|반품).*무료|무료\\s*(?:교환|반품)|무료.*(?:아니|아닙|아닌|아님|없(?!이)|않|안\\s*(?:되|돼|됩|해)|불가|제외|못)");
@@ -1034,6 +1040,7 @@ final class NumberCheck {
      */
     private List<BigDecimal> costs(String of) {
         List<BigDecimal> costs = new ArrayList<>();
+        boolean written = false;
         for (Known each : known) {
             boolean delivery = "deliveryCost".equals(each.field.key());
             String label = labelOf(each);
@@ -1041,22 +1048,32 @@ final class NumberCheck {
                     && (delivery || label.contains("배송비"))
                     && kindOf(label).equals(of)) {
                 costs.add(each.measure.value());
+                // "4만 원 이상 무료"의 4만 원과 "반품 5,000원"은 배송비를 적은 것이 아니다.
+                written |= Range.read(each.after) == null && !RETURNED.matcher(label).find();
             }
         }
-        if (fields.stream().anyMatch(field -> isFreeDelivery(field, of))) {
+        boolean priced = written;
+        if (fields.stream().anyMatch(field -> isFreeDelivery(field, of, priced))) {
             costs.add(BigDecimal.ZERO);
         }
         return costs;
     }
 
-    /** 조건 없이 무료라고 적혔거나, 이 상품 하나로 그 조건을 채운다. */
-    private boolean isFreeDelivery(Field field, String of) {
+    /**
+     * 무료라고 적혔고, 이 상품 하나로 그 조건을 채운다.
+     *
+     * @param priced 배송비를 따로 적었는가. 그러면 "부산은 무료 배송"처럼 우리가 모르는 조건일 수 있어, 금액이나 개수 조건만 적혔고 그것을 채울 때만 무료로
+     *     본다
+     */
+    private boolean isFreeDelivery(Field field, String of, boolean priced) {
         for (String part : FREE_END.split(field.text())) {
             String rest = part;
+            boolean known = !priced;
             boolean met = part.contains("배송") || "deliveryCost".equals(field.key());
             for (Measure each : Measure.read(part).reversed()) {
                 Matcher from = FREE_FROM.matcher(part.substring(each.end()));
                 if (from.lookingAt()) {
+                    known = true;
                     int real = each.unit() == Unit.WON ? product.price() : 1;
                     int left = BigDecimal.valueOf(real).compareTo(each.value());
                     met &=
@@ -1067,8 +1084,11 @@ final class NumberCheck {
                                     + rest.substring(each.end() + from.end());
                 }
             }
-            if (met
-                    && !NOT_FREE.matcher(rest).find()
+            if (known
+                    && met
+                    && (priced
+                            ? NO_OTHER_CONDITION.matcher(rest).matches()
+                            : !NOT_FREE.matcher(rest).find())
                     && Stream.of(COST_END.split(rest))
                             .anyMatch(one -> one.contains("무료") && kindOf(one).equals(of))) {
                 return true;

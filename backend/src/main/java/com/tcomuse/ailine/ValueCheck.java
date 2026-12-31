@@ -9,6 +9,7 @@ import static com.tcomuse.ailine.Wording.NEGATED;
 import static com.tcomuse.ailine.Wording.NOT_SAID;
 import static com.tcomuse.ailine.Wording.SIZE_TALK;
 import static com.tcomuse.ailine.Wording.THERE_IS;
+import static com.tcomuse.ailine.Wording.YES;
 import static com.tcomuse.ailine.Wording.aboutIt;
 import static com.tcomuse.ailine.Wording.betweenCommas;
 import static com.tcomuse.ailine.Wording.near;
@@ -88,6 +89,14 @@ final class ValueCheck {
     private static final Pattern ONLY_ONE =
             Pattern.compile(
                     "(?:하나|한\\s*가지|한\\s*색|단색|단일|한\\s*종류)\\s*(?:색상|색|컬러|사이즈|크기)?\\s*(?:뿐|만|밖에|로만)");
+
+    /** "그건 없고 다른 색은 있어요" */
+    private static final Pattern OTHER_ONE =
+            Pattern.compile("다른\\s*(?:색|컬러|사이즈|크기|조합|건|거|것)|없(?:고|지만|는데)");
+
+    /** "있나요?", "있을까요?"의 묻는 꼴 */
+    private static final Pattern ASKED = Pattern.compile("(?:을까|나|까|냐고|죠|세)?요?\\s*\\?+");
+
     private static final Pattern EVERY =
             Pattern.compile("빠짐없이|(?:^|\\s)(?:다|모두|전부)\\s*(?:다\\s*)?(?:있|구매|주문|준비|바로|살)");
     private static final Pattern THERE =
@@ -434,6 +443,33 @@ final class ValueCheck {
     }
 
     List<Blocked> stock(String clause) {
+        if (product != null
+                && !ASKING.matcher(clause).find()
+                && EVERY.matcher(clause).find()
+                && !NEGATED.matcher(clause.replaceAll("(?:상관|빠짐)\\s?없이", "")).find()
+                && !isEveryInStock(clause)) {
+            return List.of(new Blocked(Reason.MISMATCH, facts.nameOf("stock")));
+        }
+        return stockOf(clause, clause);
+    }
+
+    /** 색과 크기를 나눠 묻고 한꺼번에 답했다. 답에서 색이나 크기를 다시 말했으면 그 절에서 본다. */
+    List<Blocked> stock(String asked, String answer) {
+        if (product == null
+                || OTHER_ONE.matcher(answer).find()
+                || !facts.colorsIn(answer).isEmpty()
+                || !facts.sizesIn(answer).isEmpty()) {
+            return List.of();
+        }
+        boolean yes = YES.matcher(answer).lookingAt() && !NEGATED.matcher(answer).find();
+        String claim = yes ? ASKED.matcher(asked).replaceAll("어요 ") + answer : answer;
+        return stockOf(claim, asked);
+    }
+
+    /**
+     * @param about 색과 크기를 말한 글
+     */
+    private List<Blocked> stockOf(String clause, String about) {
         if (ASKING.matcher(clause).find()) {
             return List.of();
         }
@@ -447,7 +483,7 @@ final class ValueCheck {
         if (product == null) {
             return List.of();
         }
-        List<ProductOption> scope = facts.scope(clause);
+        List<ProductOption> scope = facts.scope(about);
         boolean one = scope.size() < product.options().size();
         boolean buyable = scope.stream().anyMatch(option -> option.stock() > 0);
         inStock |= BUY_NOW.matcher(clause).find() && !RESTOCK.matcher(clause).find();
@@ -456,11 +492,6 @@ final class ValueCheck {
                 one
                         && thereIs.find()
                         && !NOT_THERE.matcher(clause.substring(thereIs.end())).lookingAt();
-        if (EVERY.matcher(clause).find()
-                && !NEGATED.matcher(clause.replaceAll("(?:상관|빠짐)\\s?없이", "")).find()
-                && !isEveryInStock(clause)) {
-            return List.of(new Blocked(Reason.MISMATCH, facts.nameOf("stock")));
-        }
         boolean wrong = soldOut && !notSoldOut ? buyable : inStock && !buyable;
         return wrong ? List.of(new Blocked(Reason.MISMATCH, facts.nameOf("stock"))) : List.of();
     }
