@@ -1,5 +1,5 @@
 # ERD
-상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (타임라인 표 6개, 음성 감지 설정 `speech_settings`, 찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`, 알림 `notifications`, 결제 `payments`와 환불 `refunds`)
+상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`, AI가 하려다 막힌 말 `blocked_lines`), 초안 (타임라인 표 6개, 음성 감지 설정 `speech_settings`, 찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`, 알림 `notifications`, 결제 `payments`와 환불 `refunds`)
 
 DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서다. ERD(Entity Relationship Diagram)는 표와 표 사이의 관계를 그린 그림을 말한다. 표를 바꾸는 PR은 이 문서도 함께 고친다.
 
@@ -10,7 +10,7 @@ DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서
 
 ## 1. 전체 그림
 
-첫 화면에서 리포트까지 얇게 한 줄로 잇는 데 필요한 표 9개와, 영상을 보내는 데 필요한 표 하나, 운영자가 방송을 끝낸 이유를 적는 표 하나, 걸린 말을 적는 표 하나, 문장으로 찾는 데 필요한 표 세 개, 좋아요를 적는 표 하나, 시청 구간을 적는 표 하나, 상품 누름과 장면 보기를 적는 표 하나, 쇼호스트를 모집하는 데 필요한 표 세 개, 방송 뒤 평가를 적는 표 하나, 타임라인 표 여섯 개, 결제와 환불을 적는 표 두 개다. 선 끝의 갈라진 쪽이 '여러 개'다.
+첫 화면에서 리포트까지 얇게 한 줄로 잇는 데 필요한 표 9개와, 영상을 보내는 데 필요한 표 하나, 운영자가 방송을 끝낸 이유를 적는 표 하나, 걸린 말을 적는 표 하나, AI가 하려다 막힌 말을 적는 표 하나, 문장으로 찾는 데 필요한 표 세 개, 좋아요를 적는 표 하나, 시청 구간을 적는 표 하나, 상품 누름과 장면 보기를 적는 표 하나, 쇼호스트를 모집하는 데 필요한 표 세 개, 방송 뒤 평가를 적는 표 하나, 타임라인 표 여섯 개, 결제와 환불을 적는 표 두 개다. 선 끝의 갈라진 쪽이 '여러 개'다.
 
 ```mermaid
 erDiagram
@@ -34,6 +34,8 @@ erDiagram
     timeline_keys
     timeline_daily_cost
     broadcasts ||--o{ speech_warnings : "위험한 말이 걸렸다"
+    broadcasts ||--o{ blocked_lines : "AI가 할 말을 막았다"
+    products |o--o{ blocked_lines : "무엇에 대한 말인가"
     members ||--o{ broadcast_incidents : "운영자가 이유를 적는다"
     broadcasts ||--o{ broadcast_products : "순서대로 소개한다"
     products ||--o{ broadcast_products : "여러 방송에 나온다"
@@ -185,6 +187,15 @@ erDiagram
 - `kind`: 지금은 비속어(`PROFANITY`)뿐이다. `word`는 목록에 적힌 모양의 말 하나다. 그 앞뒤에 한 말은 적지 않는다. `spoken_at`은 그 말이 든 줄을 말하기 시작한 때다.
 - `released_by`: 바로잡음(`CORRECTED`), 쇼호스트가 직접 풂(`HOST`), 말을 들을 수 없어 저절로 풀림(`LOST`), 방송이 끝남(`ENDED`).
 - DB가 막는 것: 빈 말, 정하지 않은 종류와 방법, 풀린 때와 방법 가운데 하나만 있는 줄, 한 방송에 풀리지 않은 같은 말이 둘 생기는 것.
+
+### AI가 하려다 막힌 말 `blocked_lines`
+- 왜: AI 진행자가 쓴 말을 소리가 되기 전에 막았을 때, 무엇이 왜 막혔는지 나중에 확인한다 (R-1016, 결정 [#379](adr.md#4-5-ai)).
+- 쓰고 읽기: 막을 때마다 백엔드가 한 줄을 적고 고치지 않는다. 기업은 자기 방송의 것만, 운영자는 모두 읽는다. 통과한 말과 확인하지 못한 말은 적지 않는다.
+- `text`는 AI가 쓴 문장 그대로다. 여기에만 두고, 로그에는 `id`와 `reason`만 적는다.
+- `reason`: 욕설(`PROFANITY`), 상품 정보와 다름(`MISMATCH`), 근거 없음(`UNSUPPORTED`), 과장(`EXAGGERATION`). `stage`는 막은 단계(1~3)다. 지금은 1단계만 있어 과장은 생기지 않는다.
+- `fact`는 어긋난 상품 정보의 이름이다(`p7.충전재`). 상품 정보와 달라 막은 것에만 있다. `product_id`는 상품과 상관없는 말이면 비어 있다.
+- DB가 막는 것: 없는 방송과 상품, 정하지 않은 단계와 까닭, 500자를 넘는 문장.
+- 얼마 동안 남길지는 정하지 않았다.
 
 ### 방송 상품 `broadcast_products`
 - 왜: 방송 하나에 상품이 여럿이고 상품 하나가 여러 방송에 나온다. 소개할 순서도 여기에 적는다 (R-701, R-705).
