@@ -15,8 +15,8 @@ export function QuestionFields({ form, ...rest }: Props) {
   return (
     <div className="grid gap-8">
       <Questions
-        title="꼭 알려야 하는 정보"
-        about={`${form.basis}가 알리라고 정한 정보예요. 모두 적어야 올릴 수 있어요.`}
+        title={`${form.name} 필수 정보`}
+        about="제품이나 포장에 표시된 대로 적어 주세요. 해당하지 않는 항목은 칸 아래에서 선택해 주세요."
         questions={form.notices}
         {...rest}
       />

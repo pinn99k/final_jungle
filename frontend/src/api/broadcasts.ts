@@ -190,12 +190,19 @@ export const startBroadcast = (id: number) =>
   );
 
 /** 소개하는 상품을 바꾼다. 이미 소개하는 상품이면 처음 소개를 시작한 때가 그대로 온다. */
-export const introduceProduct = (id: number, productId: number) =>
-  post<CurrentProduct>(`/broadcasts/${id}/current-product`, { productId });
+export const introduceProduct = (
+  id: number,
+  productId: number,
+  eventId?: number,
+) =>
+  post<CurrentProduct>(`/broadcasts/${id}/current-product`, {
+    productId,
+    eventId,
+  });
 
 /** 다음 상품으로 넘기지 않고 설명을 끝낸다. 이미 끝냈으면 처음 끝낸 때가 그대로 온다. */
-export const finishProduct = (id: number) =>
-  post<CurrentProduct>(`/broadcasts/${id}/current-product/end`);
+export const finishProduct = (id: number, eventId?: number) =>
+  post<CurrentProduct>(`/broadcasts/${id}/current-product/end`, { eventId });
 
 /** 공지를 올린다. 앞의 공지는 내려간다. */
 export const postNotice = (id: number, body: string) =>

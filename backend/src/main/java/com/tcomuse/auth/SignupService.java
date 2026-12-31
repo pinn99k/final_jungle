@@ -3,7 +3,6 @@ package com.tcomuse.auth;
 import com.tcomuse.auth.AttemptLimiter.Rule;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -15,9 +14,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class SignupService {
-
-    // BCrypt는 72바이트까지만 쓴다. 한글은 한 글자가 3바이트라 글자 수로는 잴 수 없다.
-    private static final int MAX_PASSWORD_BYTES = 72;
 
     private final MemberRepository members;
     private final PasswordEncoder encoder;
@@ -64,9 +60,7 @@ class SignupService {
 
     private void save(SignupRequest request) {
         String password = request.password();
-        if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "비밀번호가 너무 깁니다. 더 짧게 적어 주세요.");
-        }
+        PasswordRule.rejectTooLong(password);
         String email = Member.normalizeEmail(request.email());
         String nickname = request.nickname().strip();
         rejectReserved(email, nickname);
@@ -105,13 +99,11 @@ class SignupService {
      * 실패해 서버가 켜지지 않는다.
      */
     private void rejectReserved(String email, String nickname) {
-        for (var account : testAccounts.members()) {
-            if (Member.normalizeEmail(account.email()).equals(email)) {
-                throw new BusinessException(ErrorCode.EMAIL_TAKEN);
-            }
-            if (account.nickname().equalsIgnoreCase(nickname)) {
-                throw new BusinessException(ErrorCode.NICKNAME_TAKEN);
-            }
+        if (testAccounts.hasEmail(email)) {
+            throw new BusinessException(ErrorCode.EMAIL_TAKEN);
+        }
+        if (testAccounts.hasNickname(nickname)) {
+            throw new BusinessException(ErrorCode.NICKNAME_TAKEN);
         }
     }
 }

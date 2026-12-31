@@ -15,7 +15,11 @@ export function OptionFields({
   colors,
   draft,
   onDraft,
+  writing,
+  onWrite,
 }: {
+  writing: { colors: string; sizes: string };
+  onWrite: (next: { colors: string; sizes: string }) => void;
   /** 종류를 고르기 전에는 없다. */
   form: ProductForm | undefined;
   /** 눌러 고를 색. */
@@ -33,6 +37,8 @@ export function OptionFields({
           example="예: 차콜, 오트밀"
           maxLength={30}
           name="newColors"
+          writing={writing.colors}
+          onWrite={(colors) => onWrite({ ...writing, colors })}
           choices={colors}
           chosen={draft.colors}
           onChange={(colors) => onDraft(choose(form, draft, { colors }))}
@@ -46,6 +52,8 @@ export function OptionFields({
           example="예: 95, 100"
           maxLength={30}
           name="newSizes"
+          writing={writing.sizes}
+          onWrite={(sizes) => onWrite({ ...writing, sizes })}
           choices={form.sizes}
           chosen={sizesOf(form, draft)}
           onChange={(sizes) =>

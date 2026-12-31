@@ -5,6 +5,7 @@ import com.tcomuse.global.response.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -79,17 +80,24 @@ class BroadcastController {
         return ApiResponse.ok(hostService.start(id, me.id()));
     }
 
-    record Introduction(@NotNull Long productId) {}
+    record Introduction(@NotNull Long productId, Long eventId) {}
 
     @PostMapping("/{id}/current-product")
     ApiResponse<CurrentProduct> introduce(
             @PathVariable long id, @Valid @RequestBody Introduction request, CurrentMember me) {
-        return ApiResponse.ok(hostService.introduce(id, me.id(), request.productId()));
+        return ApiResponse.ok(
+                hostService.introduce(id, me.id(), request.productId(), request.eventId()));
     }
 
+    record Finish(Long eventId) {}
+
     @PostMapping("/{id}/current-product/end")
-    ApiResponse<CurrentProduct> finish(@PathVariable long id, CurrentMember me) {
-        return ApiResponse.ok(hostService.finish(id, me.id()));
+    ApiResponse<CurrentProduct> finish(
+            @PathVariable long id,
+            CurrentMember me,
+            @RequestBody(required = false) Finish request) {
+        return ApiResponse.ok(
+                hostService.finish(id, me.id(), request == null ? null : request.eventId()));
     }
 
     record NoticeRequest(String body) {}
@@ -129,7 +137,7 @@ class BroadcastController {
     }
 
     @GetMapping("/{id}")
-    ApiResponse<BroadcastResponse> get(@PathVariable long id) {
-        return ApiResponse.ok(service.get(id));
+    ApiResponse<BroadcastResponse> get(@PathVariable long id, Optional<CurrentMember> viewer) {
+        return ApiResponse.ok(service.get(id, ReplayManagement.isAdmin(viewer)));
     }
 }

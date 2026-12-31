@@ -88,12 +88,20 @@ class ProductService {
      */
     Upload add(long companyId, UUID requestId, ProductRequest written, List<MultipartFile> photos) {
         requirePhotos(photos);
-        ProductToAdd product = check(written, photos);
+        vocabulary.requireKind(written.kindId());
+        ProductForm form = forms.of(written.kindId());
+        ProductToAdd product = check(written, photos, form);
         String fingerprint = fingerprint(product);
         var earlier = previous(companyId, requestId, product, fingerprint);
         if (earlier.isPresent()) return earlier.get();
 
-        Verdict verdict = screening.evaluate(product, submissions.kind(product.kindId()), photos);
+        ProductPolicy.validate(product, form);
+        Verdict verdict =
+                screening.evaluate(
+                        product,
+                        submissions.kind(product.kindId()),
+                        photos,
+                        form.automaticApproval());
         List<UUID> saved = saveAll(photos);
         Optional<Upload> added =
                 addOrDelete(companyId, requestId, product, saved, fingerprint, verdict);
@@ -244,13 +252,12 @@ class ProductService {
         }
     }
 
-    private ProductToAdd check(ProductRequest written, List<MultipartFile> photos) {
+    private ProductToAdd check(
+            ProductRequest written, List<MultipartFile> photos, ProductForm form) {
         if ((written.name() + written.description()).indexOf('\0') >= 0) {
             // PostgreSQL의 글자에는 NUL을 담지 못한다.
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "이름이나 설명에 저장할 수 없는 글자가 있습니다.");
         }
-        vocabulary.requireKind(written.kindId());
-        ProductForm form = forms.of(written.kindId());
         form.requireOptions(written.options());
         ProductDetails details = ProductDetails.of(form.tidy(written.details()));
         List<String> colors =

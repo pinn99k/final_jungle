@@ -48,40 +48,74 @@ class BroadcastIncidentStore {
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
-    /** 누가 끝냈든 최근에 끝난 방송이 앞에 온다. */
-    List<EndedBroadcastResponse> findRecentlyEnded(int limit) {
+    List<EndedBroadcastResponse> findEnded(
+            Long before,
+            String term,
+            EndReason reason,
+            AdminBroadcastService.Visibility visibility,
+            boolean oldest,
+            int limit) {
         Instant now = Instant.now();
+        // 방송 번호는 개설 순서다. 같은 시각에 끝난 방송도 누락되지 않게 종료 시각과 함께 비교한다.
+        String order = oldest ? "ASC" : "DESC";
+        String cursor =
+                before == null
+                        ? ""
+                        : """
+                        AND (b.ended_at,b.id) %s (SELECT ended_at,id FROM broadcasts WHERE id=:before AND status='ENDED')
+                        """
+                                .formatted(oldest ? ">" : "<");
+        String scope =
+                visibility == null
+                        ? ""
+                        : """
+                        AND b.end_reason IN ('HOST','TIME_LIMIT') AND b.ended_at > :cutoff
+                        AND b.replay_deleted_at IS NULL AND v.broadcast_id IS NOT NULL
+                        AND (b.replay_hidden_at IS NOT NULL) = :hidden
+                        """;
         return jdbc.sql(
                         """
                         SELECT b.id, b.title, b.ended_at, b.end_reason, i.note,
-                               b.replay_deleted_at, v.broadcast_id AS video_id
+                               b.replay_deleted_at, b.replay_hidden_at, v.broadcast_id AS video_id
                         FROM broadcasts b
                         LEFT JOIN broadcast_incidents i ON i.broadcast_id = b.id
                         LEFT JOIN broadcast_videos v ON v.broadcast_id = b.id
                         WHERE b.status = 'ENDED'
-                        ORDER BY b.ended_at DESC, b.id DESC
+                          AND (:term = '' OR strpos(lower(b.title), lower(:term)) > 0 OR b.id::text = :number)
+                          AND (:reason = '' OR b.end_reason = :reason)
+                          %s %s
+                        ORDER BY b.ended_at %s, b.id %s
                         LIMIT :limit
-                        """)
+                        """
+                                .formatted(cursor, scope, order, order))
+                .param("before", before)
+                .param("term", term)
+                .param("number", term.startsWith("#") ? term.substring(1) : term)
+                .param("reason", reason == null ? "" : reason.name())
+                .param("cutoff", Timestamp.from(now.minus(ReplayManagement.RETENTION)))
+                .param("hidden", visibility == AdminBroadcastService.Visibility.PRIVATE)
                 .param("limit", limit)
                 .query((row, number) -> {
                     Instant end = row.getTimestamp("ended_at").toInstant();
-                    EndReason reason = EndReason.valueOf(row.getString("end_reason"));
+                    EndReason endReason = EndReason.valueOf(row.getString("end_reason"));
                     Timestamp deleted = row.getTimestamp("replay_deleted_at");
                     var replay =
                             row.getObject("video_id") == null
                                     ? ReplayManagement.NONE
                                     : ReplayManagement.of(
                                             end,
-                                            reason,
+                                            endReason,
                                             deleted == null ? null : deleted.toInstant(),
                                             now);
                     return new EndedBroadcastResponse(
                             row.getLong("id"),
                             row.getString("title"),
                             end,
-                            reason,
+                            endReason,
                             row.getString("note"),
-                            replay);
+                            replay,
+                            replay == ReplayManagement.DELETABLE
+                                    && row.getTimestamp("replay_hidden_at") != null);
                 })
                 .list();
     }

@@ -195,6 +195,8 @@ export type ProductQuestion = {
 
 /** 고른 종류에 더 묻는 것. */
 export type ProductForm = {
+  /** 운영자가 반드시 확인해야 하는 종류는 false다. */
+  automaticApproval: boolean;
   /** 묻는 것이 같은 종류를 묶은 이름. '겉옷' */
   name: string;
   /** 알려야 한다고 정한 법의 이름. */
@@ -282,7 +284,14 @@ export type PendingProduct = {
   options: NewProduct["options"];
   facts: Pick<ProductDetail, "origin" | "features" | "notices">;
   photoCount: number;
-  verdict: "ANIMAL" | "MISMATCH" | "UNCERTAIN" | "UNAVAILABLE";
+  verdict:
+    | "ANIMAL"
+    | "MISMATCH"
+    | "UNCERTAIN"
+    | "UNAVAILABLE"
+    | "PROHIBITED"
+    | "RESTRICTED"
+    | "QUALITY";
   createdAt: string;
 };
 // 다른 탭에서 계정이 바뀐 사이 도착한 비공개 목록은 화면에 넘기지 않는다.

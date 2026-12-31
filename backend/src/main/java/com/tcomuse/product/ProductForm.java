@@ -17,6 +17,7 @@ import java.util.stream.Stream;
  * 한 종류의 상품을 올릴 때 더 묻는 것.
  *
  * @param basis 알려야 한다고 정한 법의 이름
+ * @param automaticApproval 자동 검수를 통과하면 바로 공개할 수 있는 종류인지 여부
  * @param color 색으로 나눠 팔 수 있는 종류에 묻는 것. 아니면 {@code null}이다. 답은 {@link ProductOption}에 담는다
  * @param sizes 크기로 나눠 팔 수 있는 종류에서 눌러 고를 크기. 아니면 {@code null}이다. 여기에 없는 크기도 적을 수 있다
  * @param features 손님이 자주 묻는 것. 비워도 된다
@@ -28,6 +29,7 @@ import java.util.stream.Stream;
 record ProductForm(
         String name,
         String basis,
+        boolean automaticApproval,
         ProductQuestion color,
         List<String> sizes,
         List<ProductQuestion> features,

@@ -4,9 +4,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.global.response.ApiResponse;
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -31,6 +33,7 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 public class SecurityConfig {
 
     private static final String INTERNAL_SPEECH = "/internal/speech/*";
+    private static final String WRONG_LOGIN = "이메일 또는 비밀번호가 맞지 않습니다.";
 
     private final ObjectMapper objectMapper;
 
@@ -38,8 +41,10 @@ public class SecurityConfig {
         this.objectMapper = objectMapper;
     }
 
+    // 로그인할 때만 회원을 읽는다. 컨트롤러만 띄우는 시험에는 회원 서비스가 없어 그때 꺼낸다.
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(
+            HttpSecurity http, ObjectProvider<MemberLoginService> logins) throws Exception {
         http.authorizeHttpRequests(requests ->
                 requests.dispatcherTypeMatchers(DispatcherType.ERROR)
                         .permitAll()
@@ -109,13 +114,18 @@ public class SecurityConfig {
                         .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.DELETE, "/api/broadcasts/{id}/replay")
                         .hasAnyRole(Role.ADMIN.name(), Role.SHOWHOST.name(), Role.COMPANY.name())
-                        .requestMatchers(HttpMethod.GET, "/api/broadcasts/{id}/timeline/settings")
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/broadcasts/{id}/timeline/settings",
+                                "/api/broadcasts/{id}/timeline/marks")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
                         // 기업이 직접 진행하는 방송도 있다. 그 방송을 맡은 사람인지는 서비스가 확인한다.
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/broadcasts/{id}/current-product",
                                 "/api/broadcasts/{id}/timeline/settings",
+                                "/api/broadcasts/{id}/timeline/marks",
+                                "/api/broadcasts/{id}/timeline/marks/remove",
                                 "/api/broadcasts/{id}/current-product/end",
                                 "/api/broadcasts/{id}/notice")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
@@ -188,6 +198,9 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me")
                         .authenticated()
+                        .requestMatchers(
+                                HttpMethod.PUT, "/api/auth/me/nickname", "/api/auth/me/password")
+                        .hasRole(Role.BUYER.name())
                         // 가입할 때 묻는 정보라 소비자에게만 있다.
                         .requestMatchers("/api/auth/me/optional-info")
                         .hasRole(Role.BUYER.name())
@@ -206,7 +219,8 @@ public class SecurityConfig {
         http.formLogin(login ->
                 login.loginProcessingUrl("/api/auth/login")
                         .usernameParameter("email")
-                        .successHandler((request, response, auth) -> writeMe(response, auth))
+                        .successHandler((request, response, auth) ->
+                                finishLogin(request, response, auth, logins.getObject()))
                         .failureHandler((request, response, e) -> writeLoginFailure(response, e)));
         http.logout(logout ->
                 logout.logoutUrl("/api/auth/logout")
@@ -239,9 +253,32 @@ public class SecurityConfig {
         return handler;
     }
 
-    private void writeMe(HttpServletResponse response, Authentication auth) throws IOException {
-        CurrentMember me = ((LoginMember) auth.getPrincipal()).toCurrentMember();
-        write(response, HttpStatus.OK, ApiResponse.ok(MeController.MeResponse.from(me)));
+    /**
+     * 비밀번호를 견준 뒤에 다른 기기에서 바꿨으면 로그인을 받지 않는다. 비밀번호를 바꾸면 그때 있는 세션을 지우는데(AccountService), 그 뒤에 생긴 이 세션은
+     * 지우지 못한다. 세션이 Redis에 먼저 있어야 빈틈이 없어, application.yml에서 바로 저장하게 했다.
+     */
+    private void finishLogin(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Authentication auth,
+            MemberLoginService logins)
+            throws IOException {
+        LoginMember member = (LoginMember) auth.getPrincipal();
+        boolean isCurrent = false;
+        try {
+            isCurrent = logins.isPasswordCurrent(member);
+        } finally {
+            // 확인하지 못했을 때도 남기지 않는다.
+            if (!isCurrent) {
+                request.getSession().invalidate();
+            }
+        }
+        if (!isCurrent) {
+            writeError(response, ErrorCode.UNAUTHORIZED, WRONG_LOGIN);
+            return;
+        }
+        var me = MeController.MeResponse.of(member.toCurrentMember(), member.getNickname());
+        write(response, HttpStatus.OK, ApiResponse.ok(me));
     }
 
     private void writeLoginFailure(HttpServletResponse response, AuthenticationException e)
@@ -255,7 +292,7 @@ public class SecurityConfig {
             writeError(response, ErrorCode.TOO_MANY_ATTEMPTS, e.getMessage());
             return;
         }
-        writeError(response, ErrorCode.UNAUTHORIZED, "이메일 또는 비밀번호가 맞지 않습니다.");
+        writeError(response, ErrorCode.UNAUTHORIZED, WRONG_LOGIN);
     }
 
     private void writeError(HttpServletResponse response, ErrorCode code) throws IOException {

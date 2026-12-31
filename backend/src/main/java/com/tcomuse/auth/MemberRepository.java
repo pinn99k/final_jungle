@@ -23,4 +23,28 @@ interface MemberRepository extends JpaRepository<Member, Long> {
                     ON CONFLICT DO NOTHING
                     """)
     int insertIfNew(String email, String passwordHash, String nickname, String role, Instant now);
+
+    @Query(nativeQuery = true, value = "SELECT nickname FROM members WHERE id = :id")
+    Optional<String> findNickname(long id);
+
+    @Query(nativeQuery = true, value = "SELECT password_hash FROM members WHERE id = :id")
+    Optional<String> findPasswordHash(long id);
+
+    /** 다른 회원이 쓰는 닉네임이면 DB가 막아 예외가 난다. */
+    @Transactional
+    @Modifying
+    @Query(nativeQuery = true, value = "UPDATE members SET nickname = :nickname WHERE id = :id")
+    int changeNickname(long id, String nickname);
+
+    /** 확인한 비밀번호가 그사이 바뀌었으면 고치지 않고 0을 준다. */
+    @Transactional
+    @Modifying
+    @Query(
+            nativeQuery = true,
+            value =
+                    """
+                    UPDATE members SET password_hash = :newHash
+                    WHERE id = :id AND password_hash = :checkedHash
+                    """)
+    int changePassword(long id, String checkedHash, String newHash);
 }
