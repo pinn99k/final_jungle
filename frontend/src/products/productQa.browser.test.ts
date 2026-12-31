@@ -128,6 +128,8 @@ test("T-374-5 상품 상세와 라이브에서 질문은 선택한 상품과 본
   );
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(url + "broadcasts/374");
+  await page.getByText(/채팅은 모두에게 보여요/).waitFor();
+  assert.equal(await page.getByText("AI 답변 준비 중").count(), 0);
   await current.getByRole("button", { name: "무선 키보드 AI 질문" }).click();
   await field.fill("어떤 소재인가요?");
   await page.evaluate(() =>

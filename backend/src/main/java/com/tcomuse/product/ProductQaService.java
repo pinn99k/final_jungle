@@ -61,8 +61,10 @@ class ProductQaService {
     }
 
     private static boolean sensitive(String value) {
-        return (value.contains("@") && EMAIL.matcher(value).find())
-                || !PersonalInfo.mask(value).equals(value);
+        String joined = value.replace("\r", "").replace("\n", "");
+        return (joined.contains("@") && EMAIL.matcher(joined).find())
+                || !PersonalInfo.mask(value).equals(value)
+                || (!value.equals(joined) && !PersonalInfo.mask(joined).equals(joined));
     }
 
     /** 공개 상세 중 등록된 항목만 고른다. 회원, 방송, 재고, 사진 주소는 보내지 않는다. */
@@ -72,8 +74,8 @@ class ProductQaService {
         rows.add(new Fact("판매가", String.format(Locale.KOREA, "%,d원", product.price())));
         rows.addAll(product.features());
         rows.addAll(product.notices());
-        if (product.description() != null) {
-            // 설명을 통째로 답하지 않도록 문단 단위로 나눈다.
+        // 여러 줄에 나뉜 연락처를 놓치지 않게 설명 전체를 먼저 검사한다.
+        if (product.description() != null && !sensitive(product.description())) {
             product.description()
                     .lines()
                     .map(String::strip)

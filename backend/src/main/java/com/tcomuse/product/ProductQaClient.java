@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tcomuse.product.ProductFacts.Fact;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -13,6 +14,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +25,8 @@ import org.springframework.stereotype.Component;
 class ProductQaClient {
     record Selection(List<Integer> rows, int inputTokens, int outputTokens) {}
 
+    private static final Duration TIMEOUT = Duration.ofMillis(4500);
+    private static final int MAX_BYTES = 1024;
     private final HttpClient http =
             HttpClient.newBuilder()
                     .version(HttpClient.Version.HTTP_1_1)
@@ -55,16 +62,16 @@ class ProductQaClient {
                         .header("Authorization", "Bearer " + token)
                         .header("X-Product-QA-Mode", mode)
                         .header("Content-Type", "application/json")
-                        .timeout(Duration.ofMillis(4500))
+                        .timeout(TIMEOUT)
                         .POST(HttpRequest.BodyPublishers.ofByteArray(body))
                         .build();
-        var response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
-        if (response.statusCode() != 200 || response.body().length > 1024) throw new IOException();
+        byte[] response = receive(request);
         JsonNode answer =
                 json.reader()
                         .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-                        .readTree(response.body());
-        if (!answer.isObject()
+                        .readTree(response);
+        if (answer == null
+                || !answer.isObject()
                 || answer.size() != 3
                 || !answer.path("rows").isArray()
                 || answer.path("rows").size() > 3) throw new IOException();
@@ -79,6 +86,28 @@ class ProductQaClient {
         int in = usage(answer, "inputTokens", ProductQaBudget.MAX_INPUT);
         int out = usage(answer, "outputTokens", ProductQaBudget.MAX_OUTPUT);
         return new Selection(rows, in, out);
+    }
+
+    private byte[] receive(HttpRequest request) throws IOException, InterruptedException {
+        // Java 21의 요청 시간 제한은 헤더에서 끝난다. 본문을 다 받을 때까지 별도로 제한한다.
+        var bytes = new ByteArrayOutputStream();
+        var handler =
+                HttpResponse.BodyHandlers.ofByteArrayConsumer(part ->
+                        part.ifPresent(chunk -> {
+                            if (chunk.length > MAX_BYTES - bytes.size())
+                                throw new IllegalArgumentException();
+                            bytes.writeBytes(chunk);
+                        }));
+        var pending = http.sendAsync(request, handler);
+        try {
+            var response = pending.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+            if (response.statusCode() != 200) throw new IOException();
+            return bytes.toByteArray();
+        } catch (ExecutionException | TimeoutException | CancellationException ex) {
+            throw new IOException(ex);
+        } finally {
+            if (!pending.isDone()) pending.cancel(true);
+        }
     }
 
     private int usage(JsonNode answer, String field, int max) throws IOException {

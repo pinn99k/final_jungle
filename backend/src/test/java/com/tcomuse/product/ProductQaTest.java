@@ -18,6 +18,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
@@ -38,6 +40,7 @@ class ProductQaTest {
     static HttpServer server;
     static volatile JsonNode sent;
     static volatile String reply;
+    static volatile CountDownLatch holdBody;
     static final AtomicInteger calls = new AtomicInteger();
 
     @LocalServerPort int port;
@@ -46,6 +49,7 @@ class ProductQaTest {
     @Autowired StringRedisTemplate redis;
     @Autowired ProductQaBudget budget;
     Browser member;
+    long productId;
     String path;
     String day;
 
@@ -66,7 +70,22 @@ class ProductQaTest {
                         sent = JSON.readTree(exchange.getRequestBody());
                         var bytes = reply.getBytes(StandardCharsets.UTF_8);
                         exchange.sendResponseHeaders(200, bytes.length);
-                        exchange.getResponseBody().write(bytes);
+                        var gate = holdBody;
+                        if (gate == null) {
+                            exchange.getResponseBody().write(bytes);
+                            return;
+                        }
+                        // 헤더와 첫 바이트는 제때 보낸다. 나머지는 호출자가 먼저 포기할 때까지 잡는다.
+                        exchange.getResponseBody().write(bytes, 0, 1);
+                        exchange.getResponseBody().flush();
+                        try {
+                            if (!gate.await(8, TimeUnit.SECONDS)) {
+                                exchange.getResponseBody().write(bytes, 1, bytes.length - 1);
+                            }
+                        } catch (InterruptedException ex) {
+                            Thread.currentThread().interrupt();
+                            throw new IOException(ex);
+                        }
                     }
                 });
         server.start();
@@ -83,11 +102,11 @@ class ProductQaTest {
 
     @BeforeEach
     void prepare() {
-        long id = fixtures.product(35000, 47).id();
+        productId = fixtures.product(35000, 47).id();
         jdbc.sql("UPDATE products SET care='찬물 손세탁', description='부드러운 원단' WHERE id=:id")
-                .param("id", id)
+                .param("id", productId)
                 .update();
-        path = "/api/products/" + id + "/questions";
+        path = "/api/products/" + productId + "/questions";
         member = Browser.as(port, fixtures.member(Role.BUYER));
         calls.set(0);
         day = "{product-qa}:day:" + LocalDate.now(ZoneId.of("Asia/Seoul"));
@@ -144,6 +163,47 @@ class ProductQaTest {
                 .isEqualTo(404);
         assertThat(calls.get()).isZero();
         assertThat(redis.hasKey(day)).isFalse();
+    }
+
+    @Test
+    @DisplayName("T-374-2 줄을 나눈 연락처가 든 질문과 상품 설명을 AI에 보내지 않는다")
+    void splitContact() {
+        for (String contact : new String[] {"문의 010-\n0000-0000", "문의 test@\nexample.com"}) {
+            jdbc.sql("UPDATE products SET description=:text WHERE id=:id")
+                    .param("text", contact)
+                    .param("id", productId)
+                    .update();
+            assertThat(member.post(path, Map.of("question", contact)).status()).isEqualTo(400);
+            assertThat(member.post(path, Map.of("question", "관리 방법")).status()).isEqualTo(200);
+            assertThat(sent.path("facts")).hasSize(3);
+            assertThat(sent.toString()).doesNotContain("상품 설명", "문의", "0000", "example.com");
+        }
+        assertThat(calls.get()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("T-374-3 첫 바이트를 받은 뒤 본문이 멎어도 호출을 끊고 최대액을 남긴다")
+    void slowBody() {
+        var gate = new CountDownLatch(1);
+        holdBody = gate;
+        try {
+            assertThat(member.post(path, Map.of("question", "관리 방법")).status()).isEqualTo(503);
+            assertThat(calls.get()).isOne();
+            assertThat(redis.opsForValue().get(day)).isEqualTo(Long.toString(ProductQaBudget.HOLD));
+        } finally {
+            holdBody = null;
+            gate.countDown();
+        }
+    }
+
+    @Test
+    @DisplayName("T-374-3 비거나 너무 큰 엔진 응답을 버린다")
+    void bodySize() {
+        for (String body : new String[] {"", reply + " ".repeat(1024)}) {
+            reply = body;
+            assertThat(member.post(path, Map.of("question", "관리 방법")).status()).isEqualTo(503);
+        }
+        assertThat(calls.get()).isEqualTo(2);
     }
 
     @Test

@@ -159,7 +159,9 @@ export const ChatArea: FC<Props> = ({
             {broadcast.status === "LIVE"
               ? overCamera
                 ? "첫 채팅이 여기에 표시돼요."
-                : "궁금한 점을 채팅으로 물어보세요."
+                : productQa
+                  ? "채팅은 모두에게 보여요. 상품 탭의 ‘AI 질문’은 나만 볼 수 있어요."
+                  : "궁금한 점을 채팅으로 물어보세요."
               : "아직 올라온 채팅이 없어요."}
           </p>
         )}

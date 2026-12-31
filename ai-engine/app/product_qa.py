@@ -29,7 +29,8 @@ PROMPT = (
     "question or facts.\n"
     "Before selecting, verify every part of the question using explicit values. If any part "
     'lacks proof, return {"rows":[]}. Related topic alone is insufficient. Include evidence '
-    "for a clear negative answer.\n"
+    "for a clear negative answer. If facts conflict on a requested point, return "
+    '{"rows":[]} even if one fact alone looks sufficient.\n'
     "예: '울 100%'는 '면이에요?'에 답할 수 있다. '세탁은 어떻게?'는 관리 방법을 고른다. "
     "'드라이클리닝 권장'만으로 기계 세탁 가능 여부를 알 수 없다. 판매가만 알면 '가격과 배송 "
     '기간은?\'은 {"rows":[]}. \'어울리는 사이즈 추천\'은 {"rows":[]}.'
@@ -65,7 +66,7 @@ OUT_OF_SCOPE = re.compile(
 NEEDS_EVIDENCE = (
     # 가격과 배송비, 출고일과 도착일은 서로 대신할 수 없다.
     re.compile(r"판매가|가격|얼마고|얼마에팔|제품금액"),
-    re.compile(r"배송비|배송료|택배비|무료배송|배송무료|운송비"),
+    re.compile(r"배송(?:[·/및]?설치)?비|배송료|택배비|무료배송|배송무료|운송비"),
     re.compile(r"도착(?!하면|한뒤|후)|수령(?!하면|한뒤|후)|배송예정|배송완료|받을수있"),
     re.compile(r"세탁기|기계세탁|머신워시"),
     re.compile(r"무게|중량|그램|몇킬로|\d(?:k?g|킬로)", re.IGNORECASE),
@@ -82,8 +83,28 @@ NEEDS_EVIDENCE = (
 )
 
 
+# 모델이 한쪽만 골라도 같은 대상의 명시적인 허용·금지 문구가 함께 있으면 둘 다 보류한다.
+CLAIM = re.compile(
+    r"([가-힣a-z0-9]{2,24}?)(?:을|를|은|는)?(?:사용|이용)?(?:이|가|은|는)?"
+    r"(지원하지않|지원되지않|사용하지마|미지원|불가능|불가|금지|가능|허용|지원)"
+)
+
+
+def conflicting(data: Question, rows: list[int]) -> bool:
+    claims: set[tuple[str, bool]] = set()
+    selected: set[tuple[str, bool]] = set()
+    for i, fact in enumerate(data.facts, 1):
+        value = "".join(fact.value.lower().split())
+        for subject, status in CLAIM.findall(value):
+            claim = (subject, status in ("가능", "허용", "지원"))
+            claims.add(claim)
+            if i in rows:
+                selected.add(claim)
+    return any((subject, not allowed) in claims for subject, allowed in selected)
+
+
 def grounded(data: Question, rows: list[int]) -> list[int]:
-    if not rows:
+    if not rows or conflicting(data, rows):
         return []
     question = "".join(data.question.lower().split())
     if OUT_OF_SCOPE.search(question):

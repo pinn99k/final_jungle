@@ -145,6 +145,37 @@ class ProductQaTest(unittest.IsolatedAsyncioTestCase):
             data = Question(question=question, facts=[Fact(label="상품 설명", value=value)])
             self.assertEqual(select(data, "bedrock")["rows"], [1])
 
+        furniture = Question(
+            question="배송비 얼마예요?",
+            facts=[Fact(label="배송·설치 비용", value="무료, 제주 50,000원")],
+        )
+        self.assertEqual(select(furniture, "bedrock")["rows"], [1])
+
+    @patch("app.product_qa.runtime")
+    def test_conflict(self, runtime: Mock) -> None:
+        """T-374-1 서로 반대인 안내를 하나만 고르거나 모두 골라도 보류한다."""
+        data = Question(
+            question="관리 방법 알려주세요",
+            facts=[
+                Fact(label="관리 방법", value="세탁기 사용 불가"),
+                Fact(label="상품 설명", value="세탁기 사용 가능"),
+                Fact(label="색상", value="검정"),
+            ],
+        )
+        self.assertEqual(select(data, "mock")["rows"], [])
+        for rows, expected in [([1], []), ([2], []), ([1, 2], []), ([3], [3])]:
+            data.question = "색상 알려주세요" if rows == [3] else "세탁 방법이 어떻게 돼요?"
+            block = {"text": json.dumps({"rows": rows})}
+            runtime.return_value.converse.return_value = {
+                "stopReason": "end_turn",
+                "output": {"message": {"content": [block]}},
+                "usage": {"inputTokens": 521, "outputTokens": 8},
+            }
+            self.assertEqual(select(data, "bedrock")["rows"], expected)
+        data.question = "관리 방법 알려주세요"
+        data.facts[1].value = "건조기 사용 가능"
+        self.assertEqual(select(data, "mock")["rows"], [1])
+
     @patch("app.product_qa.runtime")
     async def test_closed(self, runtime: Mock) -> None:
         """T-374-3 너무 큰 입력과 시간 초과를 거절하고 질문 원문을 남기지 않는다."""
