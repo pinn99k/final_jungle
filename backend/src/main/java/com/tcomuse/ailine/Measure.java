@@ -135,7 +135,7 @@ record Measure(Unit unit, BigDecimal value, BigDecimal written, String of, int s
                     scale(Unit.SET, "1", "세트|묶음"),
                     scale(Unit.SERVING, "1", "인분"),
                     scale(Unit.PERSON, "1", "인용|명|분(?=" + PEOPLE + ")"),
-                    scale(Unit.LAYER, "1", "겹|중(?=\\s*(?:바닥|구조|코팅|진공|단열))"),
+                    scale(Unit.LAYER, "1", "겹(?!살)|중(?=\\s*(?:바닥|구조|코팅|진공|단열))"),
                     scale(Unit.STEP, "1", "단계"),
                     scale(
                             Unit.KIND,
@@ -193,9 +193,9 @@ record Measure(Unit unit, BigDecimal value, BigDecimal written, String of, int s
 
     private static final String DIGITS = "[0-9]+(?:,[0-9]{3})*(?:\\.[0-9]+)?";
     private static final String SINO = "[영공일이삼사오육칠팔구십백천만억]";
-    // 앞말의 조사와 헷갈리지 않게, 한글로 적은 수는 띄어쓰기 바로 뒤에서만 시작한다. "가격이 만 원"의 '이'는 수가 아니다.
+    // 앞말의 조사와 헷갈리지 않게, 한글로 적은 수는 띄어쓰기 바로 뒤에서만 시작한다. "가격이 만 원"의 '이'와 "L이 M보다"의 '이'는 수가 아니다.
     private static final String NUMBER =
-            "(?<number>(?:(?<![0-9.])%1$s\\s?[십백천만억]*|(?<![가-힣])%2$s+(?![곱흔])(?:\\s?점\\s?%2$s+)?)(?:(?<=[천만억])\\s?(?:%1$s\\s?[십백천만억]*|%2$s+))*)"
+            "(?<number>(?:(?<![0-9.])%1$s\\s?[십백천만억]*|(?<![가-힣a-zA-Z])%2$s+(?![곱흔])(?:\\s?점\\s?%2$s+)?)(?:(?<=[천만억])\\s?(?:%1$s\\s?[십백천만억]*|%2$s+))*)"
                     .formatted(DIGITS, SINO);
     private static final String COUNTED =
             "(?<![가-힣])(?<native>(?:열|스물|서른|마흔|쉰|예순|일흔|여든|아흔)\\s?(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉)|"
@@ -219,7 +219,7 @@ record Measure(Unit unit, BigDecimal value, BigDecimal written, String of, int s
 
     // 원으로 시작하는 다른 말
     private static final Pattern NOT_WON =
-            Pattern.compile("원(?=하|했|한\\s|래|피스|단|목|형|터치|룸|두|산지|료|인(?!데|\\s|지)|조|플러스|\\+)");
+            Pattern.compile("원(?=하|했|한\\s|래|피스|단|목|형|터치|룸|두|산지|료|인(?!데|\\s|지|가)|조|플러스|\\+)");
     private static final List<Unit> ADDED =
             List.of(Unit.WEIGHT, Unit.VOLUME, Unit.LENGTH, Unit.MINUTES, Unit.MONTHS);
     private static final Pattern HALF =

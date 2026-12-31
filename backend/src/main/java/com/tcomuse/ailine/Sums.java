@@ -120,12 +120,18 @@ final class Sums {
                 && count.value().remainder(inOne).signum() != 0;
     }
 
-    /** "한 잔에 945원"처럼 상품에 든 것 하나의 값인가. */
-    List<BigDecimal> pricesOfOne() {
-        return totals.entrySet().stream()
-                .filter(each -> each.getKey().counts)
-                .map(each -> price.divide(each.getValue(), 4, RoundingMode.HALF_UP))
-                .toList();
+    /**
+     * "한 잔에 945원"처럼 상품에 든 것 하나의 값
+     *
+     * @param unit 세는 말. 모르는 말이면 {@code null}이고, 상품에 든 것을 세는 말이 하나뿐일 때만 안다
+     */
+    BigDecimal priceOfOne(Unit unit) {
+        List<BigDecimal> counts =
+                totals.entrySet().stream()
+                        .filter(each -> unit == null ? each.getKey().counts : each.getKey() == unit)
+                        .map(Map.Entry::getValue)
+                        .toList();
+        return counts.size() == 1 ? price.divide(counts.getFirst(), 4, RoundingMode.HALF_UP) : null;
     }
 
     /** 정가에서 얼마나 내렸나. 정가가 적혀 있지 않으면 {@code null}이다. */

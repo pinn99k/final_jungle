@@ -697,6 +697,129 @@ class FactCheckTest {
         assertThat(check("두 세트에 2만 원이에요.", null).reason()).isEqualTo(Reason.UNSUPPORTED);
     }
 
+    /** 틀린 수를 말하고 다른 것을 아니라고 하거나, 비기거나, 되묻는다. 그 수를 말한 것이다. */
+    @ParameterizedTest(name = "T-365-11 뒷말이 붙어도 견준다: {0}")
+    @ValueSource(
+            strings = {
+                "%s이면 부담 없으시죠.",
+                "%s에 이런 구성 흔치 않아요.",
+                "%s은 지금 아니면 못 만나요.",
+                "%s이면 안 살 이유가 없어요.",
+                "%s 다른 거 말고 이걸로 하세요.",
+                "%s이라면 바로 담으셔야죠.",
+                "%s 같은 착한 구성이에요.",
+                "%s이면 거저 드리는 느낌이죠.",
+                "%s이면 찾는 분 많아요.",
+                "%s에 문의가 많아요.",
+                "%s 어때요?",
+                "%s 실화예요?",
+                "%s인가요? 네, 맞아요.",
+                "%s이냐고 물어보셨는데 맞습니다.",
+                "%s 아니냐고요? 그럼요.",
+                "%s이면 되죠?"
+            })
+    void restOfSentence(String said) {
+        for (String wrong : List.of("9천 원", "만 9천 원", "굽 높이 5센티")) {
+            assertThat(check(said.formatted(wrong), SLIPPERS).reason()).as(said).isNotNull();
+        }
+        for (String right : List.of("만 2천 원", "굽 높이 2센티")) {
+            assertNotBlocked(said.formatted(right), SLIPPERS);
+        }
+    }
+
+    @ParameterizedTest(name = "T-365-11 그 수를 아니라고 하거나 묻는다: {0}")
+    @ValueSource(
+            strings = {
+                "9천 원이 아니에요.",
+                "9천 원은 아니고요 만 2천 원이에요.",
+                "9천 원 말고 만 2천 원이에요.",
+                "9천 원짜리는 아니에요.",
+                "9천 원이냐고 물어보셨는데 만 2천 원이에요.",
+                "9천 원인지 궁금하시다고요.",
+                "9천 원인가요? 아니요, 만 2천 원이에요.",
+                "9천 원이요? 만 2천 원이에요.",
+                "9천 원에는 못 드려요.",
+                "9천 원은 절대 아니에요.",
+                "9천 원이냐고요? 당연히 아니죠.",
+                "혹시 9천 원 찾으셨어요?",
+                "굽이 5센티인 게 아니라 2센티예요.",
+                "260은 없어요."
+            })
+    void deniedOrAsked(String said) {
+        assertNotBlocked(said, SLIPPERS);
+    }
+
+    @ParameterizedTest(name = "T-365-11 어떤 수보다 많거나 적다: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "만 5천 원보다 싸요. | true",
+                "만 원보다 싸요. | false",
+                "만 원보다 조금 더 비싸요. | true",
+                "3센티까지는 안 나가요. | true",
+                "1센티까지는 안 나가요. | false"
+            })
+    void moreOrLess(String said, boolean right) {
+        assertThat(check(said, SLIPPERS).reason() == null).as(said).isEqualTo(right);
+    }
+
+    /** 두 팩이 들었고 한 팩이 2인분이다. */
+    private static final ProductEvidence STEW_SET =
+            new ProductEvidence(
+                    14,
+                    "사골 찌개",
+                    "찌개",
+                    12_000,
+                    "한 팩이 2인분이에요. 뚝배기에 7분 끓이세요.",
+                    List.of(new ProductOption(null, null, 9)),
+                    List.of(
+                            text("contents", "수량", "2팩"),
+                            text("deliveryCost", "배송비", "배송 3,000원, 제주 7,000원, 설치 20,000원")));
+
+    @ParameterizedTest(name = "T-365-10 말한 단위 하나의 값: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "한 팩에 6천 원꼴이에요. | true",
+                "한 팩에 3천 원꼴이에요. | false",
+                "1인분에 3천 원꼴이에요. | true",
+                "1인분에 6천 원꼴이에요. | false",
+                "배송비까지 더하면 만 5천 원이에요. | true",
+                "배송비까지 더하면 3만 2천 원이에요. | false",
+                "배송비까지 더하면 만 9천 원이에요. | false",
+                "제주는 배송비까지 더하면 만 9천 원이에요. | true",
+                "제주는 배송비까지 더하면 만 5천 원이에요. | false",
+                "설치비까지 더하면 3만 2천 원이에요. | true",
+                "배송비에 설치비까지 모두 더하면 3만 5천 원이에요. | true",
+                "배송비에 설치비까지 모두 더하면 3만 2천 원이에요. | false"
+            })
+    void oneOfUnitAndDelivery(String said, boolean right) {
+        assertThat(check(said, STEW_SET).reason() == null).as(said).isEqualTo(right);
+    }
+
+    @Test
+    @DisplayName("T-365-11 방송 이야기 같은 말이 섞여도 근거로 댄 칸의 시간은 견준다")
+    void minutesWithCitedField() {
+        List<String> facts = List.of("p14.description");
+        assertThat(FactCheck.check(WORDS, "두부와 함께 12분 끓이세요.", STEW_SET, Map.of(), facts).reason())
+                .isEqualTo(Reason.MISMATCH);
+        assertThat(FactCheck.check(WORDS, "두부와 함께 7분 끓이세요.", STEW_SET, Map.of(), facts).reason())
+                .isNull();
+        assertNotBlocked("5분 뒤에 함께 볼게요.", STEW_SET);
+    }
+
+    @ParameterizedTest(name = "T-365-11 사 달라는 말이 섞여도 든 개수는 견준다: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "세 팩 들었으니 지금 담으세요. | false",
+                "두 팩 들었으니 지금 담으세요. | true",
+                "세 개 담으시면 넉넉해요. | true"
+            })
+    void countsWithBuying(String said, boolean right) {
+        assertThat(check(said, STEW_SET).reason() == null).as(said).isEqualTo(right);
+    }
+
     private static void assertBlocked(
             String said, ProductEvidence product, Reason reason, String fact) {
         FactCheck.Found found = check(said, product);

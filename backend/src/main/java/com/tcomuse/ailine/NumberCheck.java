@@ -6,9 +6,7 @@ import static com.tcomuse.ailine.Wording.CLAUSE_END;
 import static com.tcomuse.ailine.Wording.JOSA;
 import static com.tcomuse.ailine.Wording.LETTER_SIZE;
 import static com.tcomuse.ailine.Wording.NEAR;
-import static com.tcomuse.ailine.Wording.NOT_SAID;
 import static com.tcomuse.ailine.Wording.THERE_IS;
-import static com.tcomuse.ailine.Wording.YES;
 import static com.tcomuse.ailine.Wording.near;
 
 import com.tcomuse.ailine.FactWords.Word;
@@ -36,14 +34,38 @@ import java.util.stream.Stream;
 final class NumberCheck {
 
     /** 상품 정보에 적힌 수와 그 칸. */
-    private record Known(Field field, Measure measure, boolean discount, String after) {}
+    private record Known(
+            Field field, Measure measure, boolean discount, String before, String after) {}
 
     private static final Pattern PHONE = Pattern.compile("[0-9]{2,4}-[0-9]{3,4}(?:-[0-9]{4})?");
     private static final Pattern SENTENCE_END = Pattern.compile("[.!?~…]\\s+");
 
-    /** 수가 아니라는 말. "3년 동안은 돈 안 받고"의 '안'은 3년이 아니라는 뜻이 아니다. */
+    // 수와 아니라는 말 사이에 올 수 있는 것. "5만 원짜리는 아니에요", "세 팩인 게 아니라"
+    private static final String ATTACHED =
+            "^(?:\\s|정도|쯤|짜리|까지|사이즈|크기|인\\s*(?:게|건|것[은이])|대(?=[는은가])|으?로는|[이가은는도을를])*+";
+
+    /** 바로 앞의 수가 아니라는 말. "5만 원이면 부담 없죠"처럼 다른 것을 아니라고 하면 그 수를 말한 것이다. */
     private static final Pattern NUMBER_DENIED =
-            Pattern.compile("아니|아녜|아닌|아닙|아님|아닐|않|없|안\\s*(?:돼|되|된|됩|나|하|해|맞)|말고|대신|제외|빼고");
+            Pattern.compile(
+                    ATTACHED
+                            + "(?:절대\\s*|전혀\\s*|결코\\s*)?(?:아니(?!면|냐|겠)|아녜|아닌(?!가|지)|아닙|아님|아닐|말고|대신|제외|빼고|없|안\\s*(?:돼|되|된|됩|나|하|해|맞)"
+                            + "|에[는서]*\\s*(?:못\\s*드|안\\s*(?:돼|되|된|됩|맞|팔|드)))");
+
+    /** 바로 앞의 수를 묻거나, 물은 것을 옮기는 말. "5만 원이냐고 물어보셨는데" */
+    private static final Pattern NUMBER_ASKED =
+            Pattern.compile(
+                    ATTACHED
+                            + "(?:인가|일까|이?냐|인지(?!라)|아니냐|아닌가|아닌지|맞(?:냐|나|는지)|물어|물으|여쭤|궁금|찾으[시셨]|찾는|원하시|문의\\s*(?:하신|주신|주셨))");
+
+    // 물은 뒤에 그렇다고 하는 말. "5만 원이냐고요? 네, 맞아요"는 5만 원이라는 말이다.
+    private static final Pattern AFFIRMED =
+            Pattern.compile(
+                    "(?<![가-힣])(?:네|예|넵|그럼요)(?=[\\s,.!]|$)(?![\\s,.]*아니)|(?:물론|당연)(?!.{0,3}아니)|맞아|맞습|그렇습");
+    private static final Pattern ONLY_ASKED =
+            Pattern.compile(ATTACHED + "(?:요|에요|예요|인가요|입니까|맞(?:아요|나요|습니까))?\\s*\\?+");
+    // "2리터 생수 한 병보다 무거워요"의 2리터는 다른 물건의 것이다.
+    private static final Pattern OTHER_THING =
+            Pattern.compile("^(?:짜리)?\\s*[가-힣]{1,6}\\s*(?:한\\s*[가-힣]{1,2})?\\s*(?:보다|만\\s*[한큼])");
 
     private static final Pattern ONLY = Pattern.compile("^\\s*밖에\\s*안?");
     private static final Pattern DISCOUNT =
@@ -54,8 +76,10 @@ final class NumberCheck {
     private static final Pattern BAND = Pattern.compile("\\s*대(?=$|[\\s,.!?]|예|에|로|의|니|라|인|이|면|입)");
     private static final Pattern BELOW =
             Pattern.compile(
-                    "\\s*(?:[도이은는을를]\\s*)?(?:안\\s*(?:되|돼|하|해|넘)|채\\s*안|이하|미만|아래|안쪽|이내|넘지\\s*않|밑)");
-    private static final Pattern ABOVE = Pattern.compile("\\s*(?:[이을를]\\s*)?(?:넘|이상|초과)");
+                    "\\s*(?:까지)?(?:[도이은는을를]\\s*)?(?:안\\s*(?:되|돼|하|해|넘|나가)|(?:하|되|나가)지[는도]?\\s*않|보다\\s*(?:더\\s*|훨씬\\s*|조금\\s*|살짝\\s*|좀\\s*)*(?:싸|싼|저렴|낮|적|가벼|가볍|작|짧|얇)|채\\s*안|이하|미만|아래|안쪽|이내|넘지\\s*않|밑)");
+    private static final Pattern ABOVE =
+            Pattern.compile(
+                    "\\s*(?:[이을를]\\s*)?(?:넘|이상|초과|보다\\s*(?:더\\s*|훨씬\\s*|조금\\s*|살짝\\s*|좀\\s*)*(?:비싸|높|많|무거|무겁|크|커|길|두꺼|두껍))");
     // "30도 아래 물"은 30도가 아니라 그 아래여서, "60도 아래"라고 하면 틀린다.
     private static final Pattern LIMIT = Pattern.compile("\\s*(?:아래|이하|미만|이상|초과|이내|넘)");
     private static final Pattern ABOUT = Pattern.compile("\\s*(?:정도|쯤|가량|남짓|내외)");
@@ -72,9 +96,12 @@ final class NumberCheck {
     private static final Pattern FOR_ONE =
             Pattern.compile("(?:한|1)\\s*[가-힣]{1,3}(?:에|당)\\s*(?:약\\s*)?$|(?:하나|개|장|알)당\\s*$");
     private static final Pattern MORE = Pattern.compile("더|덤|추가|증정|서비스");
-    private static final Pattern GREETING = Pattern.compile("지내|뵙|뵈|만나|인사|오랜만|만에|방송|다시\\s*올|돌아");
+    private static final Pattern GREETING = Pattern.compile("지내|뵙|뵈|만나|인사|오랜만|방송|다시\\s*올|돌아");
+    // "두 상자 담으시면"의 두 상자. "열 개 들었으니 담으세요"의 열 개는 상품의 사실이다.
     private static final Pattern BUYING =
-            Pattern.compile("드시는|드셔|쓰시는|사시|사면|사실|담으|담아|주문|구매|골라|고르|묶어|질문|댓글|채팅|말씀");
+            Pattern.compile(
+                    "^[\\s을를만씩도]*(?:이나\\s*)?(?:[가-힣]{1,3}\\s)?(?:드시는|드셔|쓰시는|사시|사면|사실|담으|담아|주문|구매|골라|고르|묶어)");
+    private static final Pattern CHATTING = Pattern.compile("질문|댓글|채팅|말씀");
 
     /** 판매 기록과 덤. 세는 말이어도 상품 정보에 있어야 한다. */
     private static final Pattern PROMISED =
@@ -96,8 +123,11 @@ final class NumberCheck {
             Pattern.compile("^\\s*(?:정도|쯤|씩|을|를|이|만큼)?\\s*(?:더\\s|차이|커|크|길|늘|작|짧|넓|덜)");
     private static final Pattern MINUS = Pattern.compile("빼|뺀|뺐|빠[져진]|할인|깎|내려|내린|덜");
     private static final Pattern WIDENED = Pattern.compile("늘[리려어]|열[면어]|펼[치쳐친]|펴면|풀면|확장");
+    private static final Pattern FAR_AWAY = Pattern.compile("제주|도서|산간|섬");
+    // "3,000원"의 쉼표에서는 나누지 않는다.
+    private static final Pattern COST_END = Pattern.compile(",(?![0-9])|[.\\n/;]|원(?=\\s|,)");
     private static final Pattern WITH_DELIVERY =
-            Pattern.compile("(?:배송비|배송료|설치비)[^.!?]*(?:합|더하|더해|포함|까지|붙)");
+            Pattern.compile("(?:배송비|배송료|설치비|설치까지)[^.!?]*(?:합|더하|더해|포함|까지|붙)");
 
     /** 상품 하나에 몇 개가 들었는지 적는 칸 */
     private static final Set<String> CONTENTS = Set.of("contents", "pieceSize");
@@ -123,7 +153,8 @@ final class NumberCheck {
                     "사이즈|색상|컬러|색|마지막|아직|지금|이제|현재|남은|각각|딱|약|거의|재고|총|모두|합쳐서?|합치면|둘\\s*다|이랑|랑|하고|그리고|으로|[은는이가을를로도만의와과한호에,\\s]|mm|네,");
     private static final Pattern STILL = Pattern.compile("(?:아직|현재|지금)(?:도|은)?\\s*$");
     private static final Pattern EACH = Pattern.compile("각각|씩");
-    private static final Pattern LEFT = Pattern.compile("남았|남아|재고|한정|보낼\\s*수|준비(?:돼|되|했)");
+    private static final Pattern LEFT =
+            Pattern.compile("남았|남아|재고|한정|(?:보낼|고르실|사실|담으실)\\s*수|준비(?:돼|되|했)");
     private static final Pattern SIZE_LINE =
             Pattern.compile(
                     "\\n|;|[,/·]\\s*(?=(?:(?:xs|s|m|l|xl|2xl|3xl|free)(?![a-z0-9])|슈퍼\\s?싱글|싱글|더블|퀸|킹))");
@@ -213,6 +244,7 @@ final class NumberCheck {
                                 field,
                                 each,
                                 isDiscount(line, each),
+                                line.substring(0, each.start()),
                                 near(line.substring(each.end()))));
             }
         }
@@ -232,9 +264,11 @@ final class NumberCheck {
             String after = near(ONLY.matcher(text.substring(said.end())).replaceFirst(""));
             boolean below = BELOW.matcher(after).lookingAt();
             if (isFree(said)
-                    || isOnlyAsked(said)
-                    // "180ml만 부으면 돼요"의 180ml는 말한 것이다.
-                    || NOT_SAID.matcher(after.replace("으면", "")).find()
+                    || isOnlyAsked(said, after)
+                    || said.unit() != null
+                            && !said.unit().counts
+                            && said.unit() != Unit.WON
+                            && OTHER_THING.matcher(after).find()
                     || !below && isDenied(said, after)) {
                 stated |= said.unit() != null && !said.unit().counts && !isFree(said);
                 continue;
@@ -246,22 +280,22 @@ final class NumberCheck {
 
     /** "4만 원 빼고 드려요"의 '빼고'는 4만 원이 아니라는 말이 아니다. */
     private boolean isDenied(Measure said, String after) {
-        String rest =
-                (isDiscount(text, said) ? DISCOUNT.matcher(after).replaceFirst("") : after)
-                        .replaceFirst("걱정\\s*(?:안|없|마)", "");
+        String rest = isDiscount(text, said) ? DISCOUNT.matcher(after).replaceFirst("") : after;
         return NUMBER_DENIED.matcher(rest).find();
     }
 
-    private boolean isOnlyAsked(Measure said) {
-        String clause = clauseAround(said);
-        int end = text.indexOf(clause) + clause.length();
-        String rest =
-                clause.substring(Math.min(clause.length(), said.end() - (end - clause.length())));
-        // "세 팩에 26,000원, 어디서 드시겠어요?"는 값을 물은 것이 아니다.
-        return rest.endsWith("?")
-                && rest.length() <= NEAR / 2
-                && !rest.matches(".*(?:죠|잖아요)\\?")
-                && !YES.matcher(text.substring(end)).lookingAt();
+    /** 묻기만 하고 답하지 않았다. "5만 원 어때요?"는 값을 말한 것이다. */
+    private boolean isOnlyAsked(Measure said, String after) {
+        if (!ONLY_ASKED.matcher(after).find() && !NUMBER_ASKED.matcher(after).find()) {
+            return false;
+        }
+        int next =
+                Measure.read(text).stream()
+                        .mapToInt(Measure::start)
+                        .filter(start -> start >= said.end())
+                        .findFirst()
+                        .orElse(text.length());
+        return !AFFIRMED.matcher(text.substring(said.end(), next)).find();
     }
 
     private Measure resolve(Measure said) {
@@ -304,7 +338,10 @@ final class NumberCheck {
     /** "3분 뒤에 시작해요", "두 벌 사시면"은 상품의 사실이 아니다. */
     private boolean isFree(Measure said) {
         String clause = clauseAround(said);
-        if (text.substring(said.end()).stripLeading().startsWith("내내")) {
+        // "24시간 내내", "일 년 내내"는 늘 그렇다는 말이다.
+        if ((said.unit() == Unit.MINUTES && said.value().intValue() == 24 * 60
+                        || said.unit() == Unit.MONTHS && said.value().intValue() == 12)
+                && text.substring(said.end()).stripLeading().startsWith("내내")) {
             return true;
         }
         if (said.unit() == Unit.DATE) {
@@ -320,22 +357,31 @@ final class NumberCheck {
             return true;
         }
         if (said.unit() == Unit.MINUTES) {
-            return WAITING.matcher(clause).find();
+            // 근거로 댄 칸에 시간이 있으면 방송 이야기가 아니다.
+            return WAITING.matcher(clause).find()
+                    && known.stream()
+                            .noneMatch(each ->
+                                    each.measure.unit() == Unit.MINUTES
+                                            && cited.contains(each.field.name()));
         }
         if ((said.unit() == Unit.WEIGHT || said.unit() == Unit.VOLUME)
                 && said.written().toPlainString().matches("10*")
-                && PER_UNIT.matcher(text.substring(said.end())).lookingAt()) {
+                && PER_UNIT.matcher(text.substring(said.end())).lookingAt()
+                // "무게는 100g이면 가볍죠"의 100g은 말한 것이다.
+                && Measure.read(text).stream().anyMatch(each -> each.start() > said.end())) {
             return true;
         }
         if (said.unit() == Unit.DAYS && GREETING.matcher(clause).find()) {
             return true;
         }
         // "마지막 한 켤레까지 나갔어요"는 다 팔렸다는 말이다.
-        if (GONE.matcher(text.substring(said.end())).lookingAt()) {
+        if (said.written().compareTo(BigDecimal.ONE) == 0
+                && GONE.matcher(text.substring(said.end())).lookingAt()) {
             return true;
         }
         return isCount(said, clause)
-                && BUYING.matcher(clause).find()
+                && (BUYING.matcher(text.substring(said.end())).find()
+                        || CHATTING.matcher(clause).find())
                 && !LEFT.matcher(clause).find();
     }
 
@@ -777,10 +823,19 @@ final class NumberCheck {
 
     /** "20봉에 18,900원이니까 한 잔에 천 원이 안 돼요" */
     private boolean isPriceOfOne(Measure said, String after) {
-        return said.unit() == Unit.WON
-                && sums != null
-                && FOR_ONE.matcher(text.substring(0, said.start())).find()
-                && sums.pricesOfOne().stream().anyMatch(each -> fitsSum(each, said, after));
+        Matcher one = FOR_ONE.matcher(text.substring(0, said.start()));
+        if (said.unit() != Unit.WON || sums == null || !one.find()) {
+            return false;
+        }
+        // "개당"은 "1개당"이다.
+        Unit unit =
+                Measure.read(one.group().replaceFirst("^(?=[개장알])", "1")).stream()
+                        .map(Measure::unit)
+                        .filter(Objects::nonNull)
+                        .findFirst()
+                        .orElse(null);
+        BigDecimal price = sums.priceOfOne(unit);
+        return price != null && fitsSum(price, said, after);
     }
 
     /** 더하거나 뺀 수도 상품 정보나 재고에 있는 것이어야 한다. */
@@ -798,54 +853,85 @@ final class NumberCheck {
         return sum != null && sum.compareTo(said.value()) == 0;
     }
 
-    /** "배송비까지 더하면 208,000원" */
+    /** "배송비까지 더하면 208,000원", "설치까지 부르시면 배송비 포함해서 35,000원" */
     private Blocked withDelivery(Measure said, String after) {
-        List<Known> costs =
-                known.stream()
-                        .filter(each ->
-                                each.measure.unit() == Unit.WON
-                                        && ("deliveryCost".equals(each.field.key())
-                                                || each.field.text().contains("배송비")))
-                        .toList();
         stated = true;
-        boolean free =
-                costs.isEmpty()
-                        || fields.stream()
-                                .anyMatch(field ->
-                                        "deliveryCost".equals(field.key())
-                                                && field.text().contains("무료"));
-        List<BigDecimal> none = free ? List.of(BigDecimal.ZERO) : List.of();
+        String before = textBefore(said, each -> false);
+        boolean installing = before.contains("설치");
+        boolean delivering = before.contains("배송");
+        List<BigDecimal> extras =
+                !installing
+                        ? deliveryCosts(before)
+                        : !delivering
+                                ? costs("설치")
+                                : deliveryCosts(before).stream()
+                                        .flatMap(one -> costs("설치").stream().map(one::add))
+                                        .toList();
+        BigDecimal price = BigDecimal.valueOf(product.price());
         boolean fits =
-                Stream.concat(none.stream(), costs.stream().map(each -> each.measure.value()))
-                                .map(cost -> cost.add(BigDecimal.valueOf(product.price())))
-                                .anyMatch(sum -> fitsSum(sum, said, after))
-                        // "배송비 포함해서 설치까지 35,000원"
-                        || textBefore(said, each -> false).contains("설치")
-                                && costs.stream()
-                                        .filter(NumberCheck::isInstalling)
-                                        .anyMatch(one ->
-                                                costs.stream()
-                                                        .filter(other -> other != one)
-                                                        .anyMatch(other ->
-                                                                fitsSum(
-                                                                        one.measure
-                                                                                .value()
-                                                                                .add(
-                                                                                        other
-                                                                                                .measure
-                                                                                                .value()),
-                                                                        said,
-                                                                        after)));
+                extras.stream()
+                        .anyMatch(extra ->
+                                fitsSum(price.add(extra), said, after)
+                                        || installing && delivering && fitsSum(extra, said, after));
         return fits
                 ? null
                 : new Blocked(
                         Reason.MISMATCH,
-                        costs.isEmpty() ? facts.nameOf("price") : costs.getFirst().field.name());
+                        known.stream()
+                                .map(Known::field)
+                                .filter(field -> "deliveryCost".equals(field.key()))
+                                .findFirst()
+                                .map(Field::name)
+                                .orElse(facts.nameOf("price")));
     }
 
-    private static boolean isInstalling(Known cost) {
-        int start = cost.measure.start();
-        return cost.field.text().substring(Math.max(0, start - NEAR), start).contains("설치");
+    /** 제주처럼 따로 적은 곳은 그곳을 말했을 때만 본다. */
+    private List<BigDecimal> deliveryCosts(String before) {
+        List<BigDecimal> usual = costs("");
+        if (!FAR_AWAY.matcher(before).find()) {
+            return usual;
+        }
+        // "3,000원, 제주 5,000원 추가"는 8,000원이다.
+        List<BigDecimal> far = costs("제주");
+        return Stream.concat(
+                        far.stream(), far.stream().flatMap(one -> usual.stream().map(one::add)))
+                .toList();
+    }
+
+    /**
+     * @param of "설치", "제주". 비어 있으면 어느 것도 아닌 보통 배송비다
+     */
+    private List<BigDecimal> costs(String of) {
+        List<BigDecimal> costs = new ArrayList<>();
+        for (Known each : known) {
+            boolean delivery = "deliveryCost".equals(each.field.key());
+            String label = labelOf(each);
+            if (each.measure.unit() == Unit.WON
+                    && (delivery || label.contains("배송비"))
+                    && kindOf(label).equals(of)) {
+                costs.add(each.measure.value());
+            }
+        }
+        // 무료이거나 배송비를 적지 않았다.
+        boolean free =
+                fields.stream()
+                        .filter(field -> "deliveryCost".equals(field.key()))
+                        .flatMap(field -> Stream.of(COST_END.split(field.text())))
+                        .anyMatch(part -> part.contains("무료") && kindOf(part).equals(of));
+        if (free || of.isEmpty() && costs.isEmpty()) {
+            costs.add(BigDecimal.ZERO);
+        }
+        return costs;
+    }
+
+    private static String kindOf(String label) {
+        return FAR_AWAY.matcher(label).find() ? "제주" : label.contains("설치") ? "설치" : "";
+    }
+
+    /** 이 값의 앞에 적은 말. "배송 3,000원, 설치 20,000원"의 20,000원이면 "설치"다. */
+    private static String labelOf(Known cost) {
+        String[] parts = COST_END.split(cost.before + "^");
+        return parts[parts.length - 1];
     }
 
     /** "두 세트 사시면 29,800원"의 두 세트. */
@@ -880,7 +966,12 @@ final class NumberCheck {
     private Blocked wrongSum(Measure said, String after, BigDecimal sum) {
         if (said.unit() == Unit.WON) {
             boolean isPriceOfOne = said.value().compareTo(BigDecimal.valueOf(product.price())) == 0;
-            return sum != null && isPriceOfOne
+            // "한 팩에 3천 원꼴"은 한 팩의 값이라고 말한 것이라, 배송비와 같아도 틀리다.
+            boolean claimed =
+                    countBefore(said) != null
+                            && ROUGHLY.matcher(after).lookingAt()
+                            && !REGULAR_TALK.matcher(clauseAround(said)).find();
+            return sum != null && (isPriceOfOne || claimed)
                     ? new Blocked(Reason.MISMATCH, facts.nameOf("price"))
                     : null;
         }
