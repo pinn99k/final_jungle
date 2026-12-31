@@ -403,7 +403,6 @@ export function BroadcastPage({ id }: { id: number }) {
                         broadcast={broadcast}
                         timeline={timeline}
                         currentId={activeProduct?.id}
-                        introduced={introduced}
                         scene={scene}
                         onInspect={inspect}
                         onOpen={openScene}

@@ -30,12 +30,20 @@ export function HostProducts({ products: state, live, monitoring }: Props) {
         id="host-products"
         className="mb-1 text-title-16 font-extrabold lg:mb-2"
       >
-        상품 순서{" "}
-        <span className="ml-1 text-brand-600 tabular-nums">
-          {products.length}
-        </span>
+        {live && !monitoring ? (
+          <span className="sr-only">상품 순서</span>
+        ) : (
+          <>
+            상품 순서{" "}
+            <span className="ml-1 text-brand-600 tabular-nums">
+              {products.length}
+            </span>
+          </>
+        )}
         {live && (
-          <span className="float-right text-caption-13 font-semibold text-gray-500 tabular-nums">
+          <span
+            className={`text-caption-13 font-semibold text-gray-500 tabular-nums ${monitoring ? "float-right" : ""}`}
+          >
             소개한 상품{" "}
             {products.filter((p) => state.introduced.has(p.id)).length}/
             {products.length}
@@ -69,9 +77,7 @@ export function HostProducts({ products: state, live, monitoring }: Props) {
               <span className="min-w-0 flex-1 text-body-15 break-keep wrap-anywhere">
                 <b>{product.name}</b>
                 <span className="flex flex-wrap gap-x-3 text-caption-13 text-gray-500 tabular-nums">
-                  <span className={shown ? "max-lg:hidden" : ""}>
-                    {won(product.price)}
-                  </span>
+                  <span>{won(product.price)}</span>
                   {!shown &&
                     live &&
                     (wasShown ? (

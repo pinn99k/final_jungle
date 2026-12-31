@@ -66,17 +66,27 @@ export function NextProduct({ products }: { products: Introduce }) {
   else if (products.unread) empty = "상품을 불러오지 못했어요";
   else if (!products.products.length) empty = "담은 상품이 없어요";
 
+  const last = !next && introducing;
+  const first = products.products[0];
   let action = "다음 상품";
   if (busy) action = "상품 변경 중";
-  else if (next && !products.current) action = "첫 상품";
-  else if (!next && products.products.length) action = "마지막 상품이에요";
+  else if (next && !products.current) action = "첫 상품 소개";
+  else if (last) action = "설명 끝내기";
+  else if (!first) action = "소개할 상품 없음";
+  else if (!next)
+    action = products.introduced.has(first.id)
+      ? "첫 상품 다시 소개"
+      : "첫 상품 소개";
   return (
     <div className="stage-next grid h-full w-full min-w-0 grid-cols-1 items-center gap-1 max-lg:grid-rows-[2.75rem_1fr] lg:grid-cols-[minmax(0,1fr)_minmax(0,min(38%,20rem))] lg:gap-5">
       <Button
         className="w-full min-w-0 gap-2 px-3! lg:col-start-2 lg:row-start-1 lg:min-h-14"
         title={next?.name}
-        disabled={busy || !next}
-        onClick={() => next && introduce(next.id)}
+        disabled={busy || !first}
+        tone={last ? "plain" : "primary"}
+        onClick={() =>
+          last ? products.finish() : introduce((next ?? first).id)
+        }
       >
         <span className="min-w-0 truncate">
           {action}

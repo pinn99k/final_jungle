@@ -12,7 +12,6 @@ type Props = {
   broadcast: Broadcast;
   timeline: UseQueryResult<Timeline>;
   currentId?: number;
-  introduced: Set<number>;
   scene?: Scene;
   onInspect: (id: number) => void;
   onOpen: (id: number, atMs?: number) => Promise<void>;
@@ -22,7 +21,6 @@ export function LiveTimeline({
   broadcast,
   timeline,
   currentId,
-  introduced,
   scene,
   onInspect,
   onOpen,
@@ -48,12 +46,12 @@ export function LiveTimeline({
           ) : groups.size ? (
             <>
               <b className="mr-2 text-gray-900 tabular-nums">
-                {hasTopics ? "AI 목차" : "상품 목차"} · {groups.size}개 상품
+                {hasTopics ? "주제별 목차" : "상품 목차"} · {groups.size}개 상품
               </b>
               시간을 눌러 재생하세요.
             </>
           ) : (
-            "첫 상품을 소개하면 장면이 표시돼요."
+            "아직 기록된 목차가 없어요."
           )}
         </p>
         <button
@@ -70,96 +68,84 @@ export function LiveTimeline({
         </button>
       </div>
       <ol className="divide-y divide-gray-200">
-        {products
-          .filter((p) => live || groups.has(p.id))
-          .map((product) => {
-            const topics = groups.get(product.id);
-            const watching = scene?.productId === product.id;
-            const current = live && currentId === product.id;
-            return (
-              <li key={product.id} className="pb-2">
-                <div className="sticky top-0 z-10 flex min-h-16 min-w-0 items-center gap-2 bg-white px-4 pt-3 pb-2">
-                  <button
-                    type="button"
-                    aria-haspopup="dialog"
-                    onClick={() => onInspect(product.id)}
-                    className={`group flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left ${FOCUS}`}
-                  >
-                    <span className="work-thumbnail size-11 shrink-0">
-                      <BroadcastThumbnail
-                        image={product.imageUrl}
-                        className="size-full"
-                      />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 text-body-15 font-extrabold break-keep wrap-anywhere group-hover:underline">
-                        {productName(product.name, seller)}
-                      </span>
-                      {current && (
-                        <span className="mr-2 inline-flex items-center gap-1.5 text-caption-12 font-extrabold text-signal">
-                          <span className="size-1.5 rounded-full bg-current" />{" "}
-                          지금 소개 중
-                        </span>
-                      )}
-                      {watching && (
-                        <span className="inline-block text-caption-12 font-bold text-gray-500 tabular-nums">
-                          {elapsed(scene.offsetMs)} 재생 중
-                        </span>
-                      )}
-                    </span>
-                    <span className="sr-only">상품 정보</span>
-                    <NextIcon className="size-4 shrink-0 text-gray-500" />
-                  </button>
-                </div>
-                {topics ? (
-                  <ul className="mx-3">
-                    {[...topics].map(([topic, times]) => {
-                      const active = watching && times.includes(scene.offsetMs);
-                      return (
-                        <li
-                          className={`chapter-row relative flex items-start rounded-xl pl-10 ${active ? "bg-brand-50 text-brand-600" : "has-[button:enabled:hover]:bg-gray-50"}`}
-                          key={topic}
-                        >
-                          {times.length > 1 && (
-                            <span className="flex min-h-11 max-w-[42%] items-center text-body-14 font-semibold break-keep wrap-anywhere">
-                              {topic}
-                            </span>
-                          )}
-                          <div className="flex min-w-0 flex-1 flex-wrap justify-end gap-x-1">
-                            {times.map((at) => (
-                              <SceneButton
-                                key={at}
-                                product={product}
-                                introduced
-                                watching={watching && scene.offsetMs === at}
-                                label={elapsed(at)}
-                                topic={topic}
-                                showTopic={times.length === 1}
-                                onOpen={(id) => onOpen(id, at)}
-                              />
-                            ))}
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <div className="mx-4 mb-1 pl-14">
-                    <SceneButton
-                      product={product}
-                      introduced={introduced.has(product.id)}
-                      watching={watching}
-                      onOpen={onOpen}
+        {products.map((product) => {
+          const topics = groups.get(product.id);
+          if (!topics) return null;
+          const watching = scene?.productId === product.id;
+          const current = live && currentId === product.id;
+          return (
+            <li key={product.id} className="pb-2">
+              <div className="sticky top-0 z-10 flex min-h-16 min-w-0 items-center gap-2 bg-white px-4 pt-3 pb-2">
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => onInspect(product.id)}
+                  className={`group flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left ${FOCUS}`}
+                >
+                  <span className="work-thumbnail size-11 shrink-0">
+                    <BroadcastThumbnail
+                      image={product.imageUrl}
+                      className="size-full"
                     />
-                  </div>
-                )}
-              </li>
-            );
-          })}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 text-body-15 font-extrabold break-keep wrap-anywhere group-hover:underline">
+                      {productName(product.name, seller)}
+                    </span>
+                    {current && (
+                      <span className="mr-2 inline-flex items-center gap-1.5 text-caption-12 font-extrabold text-signal">
+                        <span className="size-1.5 rounded-full bg-current" />{" "}
+                        지금 소개 중
+                      </span>
+                    )}
+                    {watching && (
+                      <span className="inline-block text-caption-12 font-bold text-gray-500 tabular-nums">
+                        {elapsed(scene.offsetMs)} 재생 중
+                      </span>
+                    )}
+                  </span>
+                  <span className="sr-only">상품 정보</span>
+                  <NextIcon className="size-4 shrink-0 text-gray-500" />
+                </button>
+              </div>
+              <ul className="mx-3">
+                {[...topics].map(([topic, times]) => {
+                  const active = watching && times.includes(scene.offsetMs);
+                  return (
+                    <li
+                      className={`chapter-row relative flex items-start rounded-xl pl-10 ${active ? "bg-brand-50 text-brand-600" : "has-[button:enabled:hover]:bg-gray-50"}`}
+                      key={topic}
+                    >
+                      {times.length > 1 && (
+                        <span className="flex min-h-11 max-w-[42%] items-center text-body-14 font-semibold break-keep wrap-anywhere">
+                          {topic}
+                        </span>
+                      )}
+                      <div className="flex min-w-0 flex-1 flex-wrap justify-end gap-x-1">
+                        {times.map((at) => (
+                          <SceneButton
+                            key={at}
+                            product={product}
+                            introduced
+                            watching={watching && scene.offsetMs === at}
+                            label={elapsed(at)}
+                            topic={topic}
+                            showTopic={times.length === 1}
+                            onOpen={(id) => onOpen(id, at)}
+                          />
+                        ))}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          );
+        })}
       </ol>
       {hasTopics && (
         <p className="border-t border-gray-200 px-4 py-3 text-caption-13 text-gray-500">
-          AI가 찾은 주제와 실제 설명이 다를 수 있어요.
+          목차의 주제와 실제 설명이 다를 수 있어요.
         </p>
       )}
     </section>
