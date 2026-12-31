@@ -122,6 +122,8 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/broadcasts",
+                                "/api/profiles/{id}",
+                                "/api/broadcasts/replays",
                                 "/api/broadcasts/{id}",
                                 "/api/broadcasts/{id}/chats",
                                 "/api/broadcasts/{id}/like",

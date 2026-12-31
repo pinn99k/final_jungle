@@ -23,6 +23,7 @@ record ProductDetailResponse(
         String imageUrl,
         List<String> extraImageUrls,
         int price,
+        long companyId,
         String companyNickname,
         boolean soldOut,
         Origin origin,

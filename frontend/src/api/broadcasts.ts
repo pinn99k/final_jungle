@@ -12,6 +12,9 @@ export type Broadcast = {
   status: BroadcastStatus;
   /** 상품을 파는 기업. */
   companyNickname: string;
+  companyId?: number | null;
+  hostId?: number | null;
+  hostNickname?: string | null;
   startedAt: string | null;
   /** 저절로 끝날 때. 방송 중이 아니거나 시간 제한이 없으면 null. */
   endsAt: string | null;
@@ -117,6 +120,7 @@ export type MyBroadcast = {
   /** 운영자가 끝내며 적은 이유. 운영자가 끝낸 방송이 아니면 null. */
   endNote: string | null;
   replay: ReplayManagement;
+  replayAvailable: boolean;
   /** 기업이 남긴 별점 1~5. 평가가 없으면 null. */
   stars: number | null;
 };

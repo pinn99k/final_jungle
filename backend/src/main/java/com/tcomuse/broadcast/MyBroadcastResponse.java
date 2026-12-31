@@ -18,10 +18,15 @@ record MyBroadcastResponse(
         EndReason endReason,
         String endNote,
         Integer stars,
-        ReplayManagement replay) {
+        ReplayManagement replay,
+        boolean replayAvailable) {
 
     static MyBroadcastResponse from(
-            Broadcast broadcast, String endNote, Integer stars, ReplayManagement replay) {
+            Broadcast broadcast,
+            String endNote,
+            Integer stars,
+            ReplayManagement replay,
+            boolean replayAvailable) {
         return new MyBroadcastResponse(
                 broadcast.getId(),
                 broadcast.getTitle(),
@@ -32,6 +37,7 @@ record MyBroadcastResponse(
                 broadcast.getEndReason(),
                 endNote,
                 stars,
-                replay);
+                replay,
+                replayAvailable);
     }
 }

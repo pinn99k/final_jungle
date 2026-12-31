@@ -1,3 +1,4 @@
+import { fetchProfile, fetchReplays } from "./showcase";
 import { readTimelineKey, readTimelineSettings } from "./timeline";
 import {
   infiniteQueryOptions,
@@ -468,3 +469,30 @@ export const timelineKeyQuery = queryOptions({
   queryFn: readTimelineKey,
   gcTime: 0,
 });
+
+export const showcaseKey = ["showcase"] as const;
+export const replaysQuery = (productId?: number) =>
+  queryOptions({
+    queryKey: [...showcaseKey, "replays", productId],
+    queryFn: () => fetchReplays(productId),
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    refetchInterval: 30_000,
+    gcTime: 0,
+  });
+
+export const profileQuery = (id: number) =>
+  infiniteQueryOptions({
+    queryKey: [...showcaseKey, "profile", id],
+    queryFn: ({ pageParam }) => fetchProfile(id, pageParam),
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) => page.nextBefore,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    // 공개 방송은 최근 20개라 그 밖의 방송이 만료돼도 펼친 상품까지 다시 확인해야 한다.
+    refetchInterval: ({ state }) =>
+      state.data?.pages[0]?.broadcasts.some((show) => !show.endedAt)
+        ? 10_000
+        : 30_000,
+    gcTime: 0,
+  });

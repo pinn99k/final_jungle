@@ -103,7 +103,13 @@ li:nth-child(-n + 3) .product-rank {
   padding-top: 0.9rem;
 }
 @media (width >=48rem) and (height >=42rem) {
-  .detail-summary:not(:has(.product-airtime > div + div)) {
+  .detail-summary:not(
+    :has(
+      .product-airtime > div + div,
+      .product-airtime details[open],
+      .product-airtime + .product-airtime
+    )
+  ) {
     position: sticky;
     top: var(--header-space);
   }
