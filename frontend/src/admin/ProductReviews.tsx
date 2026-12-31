@@ -1,7 +1,14 @@
+import { useMember } from "../auth/member";
+import { useNotificationSession } from "../notification/useNotificationSession";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { decideProduct, type PendingProduct } from "../api/products";
-import { pendingProductsQuery, PRODUCTS_KEY } from "../api/queries";
+import {
+  pendingProductsQuery,
+  PRODUCTS_KEY,
+  PRODUCT_REVIEWS_KEY,
+  noticeLost,
+} from "../api/queries";
 import { type ApiError } from "../api/client";
 import { FactTable } from "../products/FactTable";
 import { optionName } from "../products/optionChoice";
@@ -17,7 +24,19 @@ const cause = {
 };
 
 export function ProductReviews() {
-  const queue = useQuery(pendingProductsQuery);
+  const member = useMember();
+  const { lost, token } = useNotificationSession();
+  if (lost || !member)
+    return (
+      <Notice onRetry={() => location.reload()}>
+        로그인 정보가 바뀌었어요. 새로고침해 주세요.
+      </Notice>
+    );
+  return <Queue adminId={member.id} token={token} />;
+}
+
+function Queue({ adminId, token }: { adminId: number; token?: string }) {
+  const queue = useQuery(pendingProductsQuery(adminId, token));
   const [selected, setSelected] = useState<number>();
   const [message, setMessage] = useState("");
   if (queue.error)
@@ -77,6 +96,7 @@ export function ProductReviews() {
               </button>
               {selected === p.id && (
                 <Review
+                  adminId={adminId}
                   product={p}
                   onDone={(notice) => {
                     setSelected(undefined);
@@ -93,9 +113,11 @@ export function ProductReviews() {
 }
 
 function Review({
+  adminId,
   product: p,
   onDone,
 }: {
+  adminId: number;
   product: PendingProduct;
   onDone: (notice: string) => void;
 }) {
@@ -106,7 +128,8 @@ function Review({
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const decision = useMutation<unknown, ApiError, string | undefined>({
-    mutationFn: (note) => decideProduct(p.id, note),
+    mutationFn: (note) =>
+      noticeLost(queries, decideProduct(adminId, p.id, note)),
     onSuccess: (_, note) => {
       void queries.invalidateQueries({ queryKey: PRODUCTS_KEY });
       onDone(
@@ -120,7 +143,7 @@ function Review({
         onDone("다른 운영자가 이미 처리한 상품이에요.");
     },
     onSettled: () =>
-      queries.invalidateQueries({ queryKey: pendingProductsQuery.queryKey }),
+      queries.invalidateQueries({ queryKey: PRODUCT_REVIEWS_KEY }),
   });
   const busy = decision.isPending;
   const ready = loaded.size === p.photoCount && !failed;

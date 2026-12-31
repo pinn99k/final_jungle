@@ -11,7 +11,7 @@ import type { ApiError } from "../api/client";
 import { addProduct, type NewProduct } from "../api/products";
 import {
   myProductsQuery,
-  submissionsQuery,
+  PRODUCT_REVIEWS_KEY,
   popularTagsQuery,
   productChoicesQuery,
   productFormQuery,
@@ -78,7 +78,7 @@ function NewProductForm() {
     networkMode: "always",
     onSuccess: () => {
       queries.invalidateQueries({ queryKey: myProductsQuery.queryKey });
-      queries.invalidateQueries({ queryKey: submissionsQuery.queryKey });
+      queries.invalidateQueries({ queryKey: PRODUCT_REVIEWS_KEY });
       queries.invalidateQueries({ queryKey: PRODUCTS_KEY });
     },
   });

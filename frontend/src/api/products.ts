@@ -1,4 +1,17 @@
-import { get, patch, post, postFiles } from "./client";
+import {
+  ApiError,
+  csrfHeader,
+  get,
+  patch,
+  post,
+  postFiles,
+  readCsrfCookie,
+} from "./client";
+import { fetchMe, tokenOf } from "./auth";
+import {
+  readMyOrdersWithGuard as readWithGuard,
+  type ReadMyOrdersOptions as ReadOptions,
+} from "../order/myOrdersGuard";
 
 /** 누구나 둘러보는 목록의 상품 하나. */
 export type ProductSummary = {
@@ -252,14 +265,37 @@ export type PendingProduct = {
   verdict: "ANIMAL" | "MISMATCH" | "UNCERTAIN" | "UNAVAILABLE";
   createdAt: string;
 };
-export const fetchSubmissions = () =>
-  get<Submission[]>("/products/mine/submissions");
-export const fetchPendingProducts = () =>
-  get<PendingProduct[]>("/admin/product-submissions");
-export const decideProduct = (id: number, reason?: string) =>
-  post<null>(
+// 다른 탭에서 계정이 바뀐 사이 도착한 비공개 목록은 화면에 넘기지 않는다.
+function readReviews<T>(path: string, memberId: number, options: ReadOptions) {
+  return readWithGuard(
+    memberId,
+    {
+      readToken: readCsrfCookie,
+      ensureToken: async () =>
+        (await csrfHeader())["X-XSRF-TOKEN"] || undefined,
+      fetchMe,
+      fetchPage: (signal) => get<T>(path, signal),
+      createError: (code, message) => new ApiError(code, message),
+    },
+    options,
+  );
+}
+
+export const fetchSubmissions = (companyId: number, options: ReadOptions) =>
+  readReviews<Submission[]>("/products/mine/submissions", companyId, options);
+export const fetchPendingProducts = (adminId: number, options: ReadOptions) =>
+  readReviews<PendingProduct[]>("/admin/product-submissions", adminId, options);
+export async function decideProduct(
+  adminId: number,
+  id: number,
+  reason?: string,
+) {
+  const token = await tokenOf(adminId);
+  return post<null>(
     `/admin/product-submissions/${id}`,
     reason === undefined
       ? { decision: "APPROVE" }
       : { decision: "REJECT", reason },
+    token,
   );
+}

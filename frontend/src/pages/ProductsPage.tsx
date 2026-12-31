@@ -1,3 +1,5 @@
+import { useMember } from "../auth/member";
+import { useNotificationSession } from "../notification/useNotificationSession";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -32,8 +34,26 @@ export function ProductsPage() {
 }
 
 function MyProducts() {
+  const member = useMember();
+  const { lost, token } = useNotificationSession();
+  if (lost || !member)
+    return (
+      <Notice onRetry={() => location.reload()}>
+        로그인 정보가 바뀌었어요. 새로고침해 주세요.
+      </Notice>
+    );
+  return <CompanyProducts companyId={member.id} token={token} />;
+}
+
+function CompanyProducts({
+  companyId,
+  token,
+}: {
+  companyId: number;
+  token?: string;
+}) {
   const { data: products, error, refetch } = useQuery(myProductsQuery);
-  const reviews = useQuery(submissionsQuery);
+  const reviews = useQuery(submissionsQuery(companyId, token));
   const [changing, setChanging] = useState<MyProduct>();
 
   if (!products && error) {
