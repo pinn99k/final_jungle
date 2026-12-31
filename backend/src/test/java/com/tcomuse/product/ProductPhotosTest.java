@@ -110,6 +110,35 @@ class ProductPhotosTest {
     }
 
     @Test
+    @DisplayName("T-319-7 사진과 3D가 함께 저장되다가 한 파일이 실패하면 두 종류를 모두 치운다")
+    void cleansModelOnFailure() {
+        photos.broken = 0x46;
+        List<MultipartFile> model =
+                List.of(new MockMultipartFile("model", ProductModelPreviewTest.triangle()));
+        assertThatThrownBy(() -> upload(products, tenPhotos(), model))
+                .isInstanceOf(BusinessException.class);
+        assertThat(photos.saved).isEmpty();
+        assertThat(products.findAll(companyId)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-319-7 같은 등록이 겹쳐도 첫 상품에 연결된 사진과 3D만 남는다")
+    void keepsOnlyWinningModel() throws Exception {
+        List<MultipartFile> model =
+                List.of(new MockMultipartFile("model", ProductModelPreviewTest.triangle()));
+        List<Callable<MyProductResponse>> taps =
+                Collections.nCopies(4, () -> upload(products, tenPhotos(), model));
+        try (ExecutorService threads = Executors.newFixedThreadPool(taps.size())) {
+            for (Future<MyProductResponse> tap : threads.invokeAll(taps)) tap.get();
+        }
+        ProductFile[] saved = photosOfProduct();
+        assertThat(photos.saved)
+                .hasSize(11)
+                .containsKeys(saved)
+                .containsKey(ProductFile.model(saved[0].id()));
+    }
+
+    @Test
     @DisplayName("T-213-9 DB에 저장하지 못하면 사진을 치운다")
     void deletesPhotosWhenProductIsNotAdded() {
         ProductStore broken =
@@ -171,6 +200,11 @@ class ProductPhotosTest {
     }
 
     private MyProductResponse upload(ProductStore store, List<MultipartFile> files) {
+        return upload(store, files, List.of());
+    }
+
+    private MyProductResponse upload(
+            ProductStore store, List<MultipartFile> files, List<MultipartFile> models) {
         Map<String, JsonNode> details = new HashMap<>();
         Map.of(
                         "modelName", "해당 없음",
@@ -195,12 +229,13 @@ class ProductPhotosTest {
                                         .single(),
                                 null,
                                 details),
-                        files)
+                        files,
+                        models)
                 .product();
     }
 
     /** 대표 사진부터 화면에 보이는 순서대로. */
-    private UUID[] photosOfProduct() {
+    private ProductFile[] photosOfProduct() {
         return jdbc
                 .sql(
                         """
@@ -211,8 +246,11 @@ class ProductPhotosTest {
                 .query(String.class)
                 .list()
                 .stream()
-                .map(url -> UUID.fromString(url.substring(url.lastIndexOf('/') + 1)))
-                .toArray(UUID[]::new);
+                .map(url ->
+                        ProductFile.photo(
+                                UUID.fromString(
+                                        url.substring(url.lastIndexOf('/') + 1).split("[?]")[0])))
+                .toArray(ProductFile[]::new);
     }
 
     private static List<MultipartFile> tenPhotos() {
@@ -226,7 +264,7 @@ class ProductPhotosTest {
 
     private static class Photos implements ProductImages {
 
-        private final Map<UUID, byte[]> saved = new ConcurrentHashMap<>();
+        private final Map<ProductFile, byte[]> saved = new ConcurrentHashMap<>();
         private final AtomicInteger now = new AtomicInteger();
         private final AtomicInteger most = new AtomicInteger();
         private final AtomicInteger asked = new AtomicInteger();
@@ -241,7 +279,7 @@ class ProductPhotosTest {
         private int millis = 0;
 
         @Override
-        public void save(UUID id, byte[] jpeg) {
+        public void save(ProductFile id, byte[] jpeg) {
             asked.incrementAndGet();
             most.accumulateAndGet(now.incrementAndGet(), Math::max);
             try {
@@ -259,12 +297,12 @@ class ProductPhotosTest {
         }
 
         @Override
-        public void delete(List<UUID> ids) {
+        public void delete(List<ProductFile> ids) {
             ids.forEach(saved::remove);
         }
 
         @Override
-        public Optional<byte[]> find(UUID id) {
+        public Optional<byte[]> find(ProductFile id) {
             return Optional.ofNullable(saved.get(id));
         }
     }

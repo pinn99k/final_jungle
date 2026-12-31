@@ -92,6 +92,179 @@ class ProductUploadTest {
     }
 
     @Test
+    @DisplayName("T-319-6 검수한 3D는 대표 사진과 함께 등록되고 AI 방송에서 읽는다")
+    void modelUpload() throws Exception {
+        UUID key = UUID.randomUUID();
+        List<byte[]> photos = List.of(PHOTO, photo(10), photo(11));
+        byte[] model = ProductModelPreviewTest.triangle();
+        Answer created = uploadModel(key, photos, model);
+        assertThat(created.status()).isEqualTo(201);
+        String url = created.data().path("imageUrl").asText();
+        assertThat(url).endsWith("?model=1");
+        long productId = created.data().path("id").asLong();
+        Answer booked =
+                company.post(
+                        "/api/broadcasts",
+                        Map.of(
+                                "title",
+                                "상품 3D 보기",
+                                "aiHosted",
+                                true,
+                                "hostId",
+                                companyId,
+                                "productIds",
+                                List.of(productId)));
+        assertThat(booked.status()).isEqualTo(201);
+        String broadcast = "/api/broadcasts/" + booked.data().path("id").asLong();
+        assertThat(company.post(broadcast + "/start").status()).isEqualTo(200);
+        assertThat(
+                        company.post(broadcast + "/current-product", Map.of("productId", productId))
+                                .status())
+                .isEqualTo(200);
+        Browser viewer = Browser.visit(port);
+        JsonNode live = viewer.get(broadcast).data();
+        long current = live.at("/current/productId").asLong();
+        assertThat(current).isEqualTo(productId);
+        assertThat(live.at("/products/0/id").asLong()).isEqualTo(current);
+        assertThat(live.at("/products/0/imageUrl").asText()).isEqualTo(url);
+        JsonNode details = viewer.get("/api/products/" + current).data();
+        assertThat(details.path("extraImageUrls").size()).isEqualTo(2);
+        assertThat(details.path("extraImageUrls").get(0).asText()).doesNotContain("?");
+        assertThat(live.path("aiHosted").asBoolean()).isTrue();
+        assertThat(details.has("modelUrl")).isFalse();
+        String modelUrl = created.data().path("modelUrl").asText();
+        assertThat(modelUrl).isEqualTo(url.replace("?model=1", "?format=glb"));
+        assertThat(image(url).body()).isEqualTo(PHOTO);
+        assertThat(company.get(modelUrl).status()).isEqualTo(200);
+        assertThat(image(modelUrl).statusCode()).isEqualTo(404);
+        String liveUrl = modelUrl + "&broadcastId=" + booked.data().path("id").asLong();
+        HttpResponse<byte[]> glb = image(liveUrl);
+        assertThat(glb.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        assertThat(glb.statusCode()).isEqualTo(200);
+        assertThat(glb.headers().firstValue("Content-Type")).contains("model/gltf-binary");
+        assertThat(glb.body()).isEqualTo(model);
+        assertThat(company.post(broadcast + "/end").status()).isEqualTo(200);
+        assertThat(image(liveUrl).statusCode()).isEqualTo(404);
+        assertThat(uploadModel(key, photos, model).data()).isEqualTo(created.data());
+        byte[] changed = model.clone();
+        changed[changed.length - 20] = 0;
+        assertThat(uploadModel(key, photos, changed).status()).isEqualTo(409);
+        assertThat(upload(company, key, product(), photos).status()).isEqualTo(409);
+        assertThat(company.get("/api/products/mine").data()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("T-319-6 파일이 잘못되면 등록하지 않고 사진만으로 다시 등록할 수 있다")
+    void invalidModel() throws Exception {
+        UUID key = UUID.randomUUID();
+        List<byte[]> photos = List.of(PHOTO, photo(10), photo(11));
+        assertThat(
+                        uploadModel(key, photos.subList(0, 2), ProductModelPreviewTest.triangle())
+                                .status())
+                .isEqualTo(400);
+        assertThat(uploadModel(key, photos, new byte[1024 * 1024 + 1]).status()).isEqualTo(400);
+        assertThat(uploadModel(key, photos, new byte[] {1, 2}).status()).isEqualTo(400);
+        assertThat(uploadModel(key, photos, new byte[0]).status()).isEqualTo(400);
+        Answer created = upload(company, key, product(), photos);
+        assertThat(created.status()).isEqualTo(201);
+        assertThat(uploadModel(key, photos, ProductModelPreviewTest.triangle()).status())
+                .isEqualTo(409);
+        String url = created.data().path("imageUrl").asText();
+        assertThat(url).doesNotContain("?");
+        assertThat(image(url + "?format=glb").statusCode()).isEqualTo(404);
+        JsonNode detail = company.get("/api/products/" + created.data().path("id").asLong()).data();
+        assertThat(detail.has("modelUrl")).isFalse();
+    }
+
+    @Test
+    @DisplayName("T-319-12 일반 방송, 대기·종료, 다른 상품, 다른 기업에는 압축본을 제공하지 않는다")
+    void onlyLiveAi() throws Exception {
+        byte[] model = ProductDracoTest.sample();
+        Answer created = uploadModel(UUID.randomUUID(), List.of(PHOTO), model);
+        assertThat(created.status()).isEqualTo(201);
+        long productId = created.data().path("id").asLong();
+        String url = created.data().path("modelUrl").asText();
+        assertThat(company.get("/api/products/mine").data().get(0).path("modelUrl").asText())
+                .isEqualTo(url);
+        assertThat(company.get(url).status()).isEqualTo(200);
+        assertThat(Browser.as(port, fixtures.member(Role.COMPANY)).get(url).status())
+                .isEqualTo(404);
+        assertThat(image(url).statusCode()).isEqualTo(404);
+        Answer other = uploadModel(UUID.randomUUID(), List.of(PHOTO), model);
+        String otherUrl = other.data().path("modelUrl").asText();
+        for (boolean ai : List.of(false, true)) {
+            Map<String, Object> request =
+                    new HashMap<>(
+                            Map.of(
+                                    "title",
+                                    "AI 쇼호스트",
+                                    "hostId",
+                                    companyId,
+                                    "productIds",
+                                    List.of(productId)));
+            if (ai) request.put("aiHosted", true);
+            Answer booked = company.post("/api/broadcasts", request);
+            assertThat(booked.status()).isEqualTo(201);
+            long id = booked.data().path("id").asLong();
+            String broadcast = "/api/broadcasts/" + id;
+            String suffix = "&broadcastId=" + id;
+            assertThat(image(url + suffix).statusCode()).isEqualTo(404);
+            assertThat(company.post(broadcast + "/start").status()).isEqualTo(200);
+            JsonNode live = Browser.visit(port).get(broadcast).data();
+            assertThat(live.get("aiHosted").asBoolean()).isEqualTo(ai);
+            assertThat(image(otherUrl + suffix).statusCode()).isEqualTo(404);
+            var response = image(url + suffix);
+            assertThat(response.statusCode()).isEqualTo(ai ? 200 : 404);
+            if (ai) assertThat(response.body()).isEqualTo(model);
+            assertThat(company.post(broadcast + "/end").status()).isEqualTo(200);
+            assertThat(image(url + suffix).statusCode()).isEqualTo(404);
+        }
+    }
+
+    @Test
+    @DisplayName("T-319-12 다른 쇼호스트에게 맡기는 방송은 AI로 예약할 수 없다")
+    void requireOwnAiHost() {
+        var data =
+                Map.of(
+                        "title",
+                        "방송",
+                        "aiHosted",
+                        true,
+                        "hostId",
+                        fixtures.member(Role.SHOWHOST),
+                        "productIds",
+                        List.of());
+        assertThat(company.post("/api/broadcasts", data).status()).isEqualTo(400);
+    }
+
+    private Answer uploadModel(UUID key, List<byte[]> photos, byte[] model) {
+        return company.postWithFiles(
+                key, "/api/products", "product", product(), "images", photos, model);
+    }
+
+    @Test
+    @DisplayName("T-319-8 기업만 미리보기를 요청하고 사진 수가 잘못되면 AI 호출 전에 거절한다")
+    void previewOnlyCompany() {
+        assertThat(preview(company).status()).isEqualTo(400);
+        for (Role role : List.of(Role.BUYER, Role.SHOWHOST, Role.ADMIN)) {
+            assertThat(preview(Browser.as(port, fixtures.member(role))).status())
+                    .as("%s", role)
+                    .isEqualTo(403);
+        }
+        assertThat(preview(Browser.visit(port)).status()).isEqualTo(401);
+    }
+
+    private Answer preview(Browser browser) {
+        return browser.postWithFiles(
+                UUID.randomUUID(),
+                "/api/products/model-preview",
+                null,
+                null,
+                "images",
+                List.of(PHOTO));
+    }
+
+    @Test
     @DisplayName("T-38 이름, 사진, 가격, 재고가 없거나 잘못되면 올라가지 않는다")
     void rejectsWrongValues() {
         for (String missing : List.of("name", "price", "options")) {

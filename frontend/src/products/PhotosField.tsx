@@ -60,7 +60,7 @@ export function PhotosField({
       <Field
         label={`사진 (${photos.length}/${MOST})`}
         isFixed={photos.length > 0}
-        hint="첫 장은 상품 전체가 보이는 대표 사진으로 올려 주세요. 추가 사진에는 세부 모습이나 사용 예시를 담아 주세요."
+        hint="첫 장은 상품 전체가 보이는 대표 사진으로 올려 주세요. 추가 사진에는 세부 모습이나 사용 예시를 담아 주세요. 3D를 만들려면 정면, 후면, 왼쪽, 오른쪽 사진을 먼저 올려 주세요. 정면, 측면, 후면 세 장으로도 만들 수 있어요."
       >
         <PhotoPicker
           required={photos.length === 0}

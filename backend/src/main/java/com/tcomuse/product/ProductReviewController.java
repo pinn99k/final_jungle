@@ -51,7 +51,7 @@ class ProductReviewController {
     @GetMapping("/api/admin/product-submissions/{id}/images/{index}")
     ResponseEntity<byte[]> photo(@PathVariable long id, @PathVariable int index) {
         byte[] bytes =
-                images.find(submissions.photo(id, index))
+                images.find(ProductFile.photo(submissions.photo(id, index)))
                         .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())

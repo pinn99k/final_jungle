@@ -6,6 +6,7 @@ import { ChatOverlayControls } from "../broadcast/ChatOverlayControls";
 import { useChatOverlay } from "../broadcast/useChatOverlay";
 import { NoticeBar } from "../broadcast/NoticeBar";
 import { ChatArea } from "../broadcast/ChatArea";
+import { aiModelUrl } from "../broadcast/aiModel";
 import { CurrentProductBar } from "../broadcast/CurrentProductBar";
 import { LiveTimeline } from "../broadcast/LiveTimeline";
 import { LikeButton } from "../broadcast/LikeButton";
@@ -231,7 +232,7 @@ export function BroadcastPage({ id }: { id: number }) {
       inert={!!order.payUntil}
       data-expanded={screen.full || undefined}
       data-wide={theater || undefined}
-      data-panel={(screen.full && panel) || undefined}
+      data-panel={(screen.full && !screen.product && panel) || undefined}
       data-chat-side={overlay ? chat.settings.side : undefined}
       style={chat.style}
     >
@@ -241,6 +242,7 @@ export function BroadcastPage({ id }: { id: number }) {
             controls={{
               id,
               full: screen.full,
+              expandProduct: screen.expandProduct,
               wide: theater,
               canWiden: chat.wide,
               toggleFull: () => {
@@ -420,6 +422,7 @@ export function BroadcastPage({ id }: { id: number }) {
         <ProductSheet
           key={inspected.id}
           product={inspected}
+          modelUrl={!scene ? aiModelUrl(broadcast, inspected) : undefined}
           seller={broadcast.companyNickname}
           order={order}
           canBuy={canBuy}

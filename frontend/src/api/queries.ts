@@ -46,6 +46,7 @@ import {
   fetchProductChoices,
   fetchProductForm,
   fetchProductKinds,
+  fetchProductModel,
   fetchProducts,
   type ProductFilter,
 } from "./products";
@@ -574,3 +575,19 @@ export function refreshReplay(
     void client.invalidateQueries({ queryKey });
   }
 }
+
+export const productModelQuery = (url: string | undefined) =>
+  queryOptions({
+    queryKey: ["productModel", url],
+    queryFn: url
+      ? async ({ signal }) => {
+          // StrictMode가 같은 화면을 바로 다시 열면 취소된 요청은 전송 전에 거른다.
+          await Promise.resolve();
+          signal.throwIfAborted();
+          return fetchProductModel(url, signal);
+        }
+      : skipToken,
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+  });

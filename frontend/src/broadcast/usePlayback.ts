@@ -1,3 +1,4 @@
+import type { ExpandProduct } from "./useFullscreen";
 import type { MediaPlayer } from "amazon-ivs-player";
 import {
   type PointerEvent,
@@ -14,6 +15,7 @@ export type PlayerLayout = {
   wide: boolean;
   canWiden: boolean;
   toggleFull: () => void;
+  expandProduct?: ExpandProduct;
   toggleWide: () => void;
   panel?: ViewerTab;
   selectPanel: (tab?: ViewerTab) => void;

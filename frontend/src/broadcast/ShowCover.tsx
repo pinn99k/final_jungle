@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Broadcast, BroadcastProduct } from "../api/broadcasts";
 import { NextIcon } from "../ui/icons";
 import { Badges } from "../ui/Badges";
@@ -34,7 +34,9 @@ export function ShowCover({
   presenter,
   product,
   onInspect,
+  children,
 }: {
+  children?: ReactNode;
   broadcast: Broadcast;
   presenter?: string;
   product?: BroadcastProduct;
@@ -75,7 +77,11 @@ export function ShowCover({
           </h1>
         </div>
         <p className="cover-label font-semibold">
-          {photo ? "상품 사진 표시 중" : "영상 없이 진행 중"}
+          {children
+            ? "AI 쇼호스트"
+            : photo
+              ? "상품 사진 표시 중"
+              : "영상 없이 진행 중"}
         </p>
       </div>
       {product && photo ? (
@@ -105,6 +111,7 @@ export function ShowCover({
           alt=""
         />
       )}
+      {children}
     </div>
   );
 }

@@ -209,9 +209,10 @@ class ProductSubmissions {
     boolean published(UUID photo) {
         return jdbc.sql(
                         """
-                        SELECT EXISTS(SELECT 1 FROM products WHERE image_url = :url OR extra_image_urls @> ARRAY[:url]::text[])
+                        SELECT EXISTS(SELECT 1 FROM products WHERE image_url IN (:url, :withModel) OR extra_image_urls @> ARRAY[:url]::text[])
                         """)
-                .param("url", "/api/products/images/" + photo)
+                .param("url", ProductFile.photo(photo).photoUrl(false))
+                .param("withModel", ProductFile.photo(photo).photoUrl(true))
                 .query(Boolean.class)
                 .single();
     }

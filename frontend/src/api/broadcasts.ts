@@ -7,6 +7,7 @@ export type BroadcastStatus = "SCHEDULED" | "LIVE" | "ENDED";
 export type EndReason = "HOST" | "OPERATOR" | "TIME_LIMIT";
 
 export type Broadcast = {
+  aiHosted: boolean;
   id: number;
   title: string;
   status: BroadcastStatus;
@@ -148,6 +149,7 @@ export const fetchHosts = () => get<Host[]>("/broadcasts/hosts");
 
 /** hostId가 자기 번호이면 기업이 직접 켠다. productIds의 순서가 소개할 순서다. */
 export const bookBroadcast = (booking: {
+  aiHosted?: boolean;
   title: string;
   hostId: number;
   productIds: number[];

@@ -31,6 +31,7 @@ const PRODUCT_LABEL =
 
 type Props = {
   product: BroadcastProduct;
+  modelUrl?: string;
   seller: string;
   order: ReturnType<typeof useOrder>;
   canBuy: boolean;
@@ -42,6 +43,7 @@ type Props = {
 /** 상품을 보는 일만으로 주문이 시작되지 않는다. 가격과 판매 여부는 방송의 상품을 따른다. */
 export function ProductSheet({
   product,
+  modelUrl,
   seller,
   order,
   canBuy,
@@ -82,7 +84,12 @@ export function ProductSheet({
         <SheetHeader id="product-sheet" title="상품 정보" onClose={onClose} />
         <section className={SHEET_SCROLL} aria-label="상품 상세" tabIndex={0}>
           <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-4 md:gap-6 xl:grid-cols-1 xl:gap-4">
-            <ProductPhotos compact name={product.name} urls={pictures} />
+            <ProductPhotos
+              compact
+              name={product.name}
+              urls={pictures}
+              modelUrl={modelUrl}
+            />
             <div>
               <div className="flex flex-wrap items-center gap-1 text-caption-13 font-bold wrap-anywhere photo-label md:text-body-15">
                 {seller}
