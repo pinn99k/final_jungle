@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { WishItem, WishList } from "../api/wishes";
 import { BuyerOnly } from "../auth/BuyerOnly";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
@@ -19,6 +20,19 @@ export function WishesPage() {
   );
 }
 
+/**
+ * 이번 방문에서 보여 준 카드와 서버 최신 목록을 합친다.
+ * 이미 해제해 둔 카드는 서버 재조회로 사라지지 않게 자리에 남기고, 새로 저장된 상품은 앞에 붙인다.
+ */
+function mergeWishes(previous: WishItem[], server: WishItem[]): WishItem[] {
+  if (previous.length === 0) return server;
+  const byId = new Map(server.map((item) => [item.productId, item]));
+  const seen = new Set(previous.map((item) => item.productId));
+  const added = server.filter((item) => !seen.has(item.productId));
+  const kept = previous.map((item) => byId.get(item.productId) ?? item);
+  return [...added, ...kept];
+}
+
 function Wishes() {
   const buyerId = useMember()!.id;
   const { wishes, error, refetch, lost } = useWishes(buyerId);
@@ -27,6 +41,18 @@ function Wishes() {
   const [unwishedOnce, setUnwishedOnce] = useState<Set<number>>(
     () => new Set(),
   );
+  const [kept, setKept] = useState<{
+    source: WishList | undefined;
+    items: WishItem[];
+  }>({ source: undefined, items: [] });
+
+  const items =
+    wishes && wishes !== kept.source
+      ? mergeWishes(kept.items, wishes.items)
+      : kept.items;
+  if (wishes && wishes !== kept.source) {
+    setKept({ source: wishes, items });
+  }
 
   if (lost === "FORBIDDEN") {
     return (
@@ -44,7 +70,7 @@ function Wishes() {
     if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
     return <Notice>불러오는 중</Notice>;
   }
-  if (wishes.items.length === 0) {
+  if (items.length === 0) {
     return (
       <Notice action={<LinkButton to="/shop">상품 둘러보기</LinkButton>}>
         아직 찜한 상품이 없어요.
@@ -54,7 +80,7 @@ function Wishes() {
 
   return (
     <ul className={CARD_GRID}>
-      {wishes.items.map((item) => {
+      {items.map((item) => {
         const wished = isWished(item.productId, true);
         const drop = unwishedOnce.has(item.productId) ? 0 : item.priceDrop;
         return (

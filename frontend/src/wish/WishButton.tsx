@@ -87,10 +87,11 @@ function BuyerWishButton({
       return;
     }
     const next = !wished;
-    mutate(
-      { productId, wish: next },
-      { onSuccess: () => onWishSettled?.(next) },
-    );
+    mutate({
+      productId,
+      wish: next,
+      onSucceeded: onWishSettled ? () => onWishSettled(next) : undefined,
+    });
   };
 
   return (

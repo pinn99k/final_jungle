@@ -5,6 +5,7 @@ import { act, createElement as h, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import {
   createMemoryRouter,
+  Link,
   Outlet,
   RouterProvider,
   useLocation,
@@ -750,5 +751,254 @@ test("T-354-8 상품 카드를 20개 렌더링해도 세션 리스너(BroadcastC
   assert.ok(
     storageAdds <= 2,
     `storage 리스너가 카드 수만큼 늘면 안 됨 (실제: ${storageAdds})`,
+  );
+});
+
+test("T-354-10 찜 0개에서 찜 클릭 후 PUT 완료 전에 /wishes로 이동해도 저장 완료 뒤 목록이 갱신되고, 해제 카드는 유지된다", async (t) => {
+  const serverItems: WishItem[] = [];
+  let resolvePut!: () => void;
+
+  const unmountEmpty = await mount(t, {
+    member: buyer,
+    initialPath: "/shop",
+    page: h(
+      "div",
+      null,
+      h(Link, { to: "/wishes" }, "찜한 상품으로"),
+      h(ProductCard, {
+        product: {
+          id: 101,
+          name: "캐시미어 니트",
+          imageUrl: "/knit.svg",
+          price: 45_000,
+          soldOut: false,
+        },
+        to: "/products/101",
+        seller: "포근상점",
+      }),
+    ),
+    handlers: {
+      "GET /api/wishes/ids": () =>
+        ok({ productIds: serverItems.map((item) => item.productId) }),
+      "GET /api/wishes": () => ok({ items: [...serverItems] }),
+      "PUT /api/wishes/101": () =>
+        new Promise<Answer>((resolve) => {
+          resolvePut = () => {
+            serverItems.unshift({
+              ...sampleWishes[0],
+              wishedPrice: 45_000,
+              priceDrop: 0,
+            });
+            resolve(ok());
+          };
+        }),
+    },
+  });
+
+  // PUT이 끝나기 전에 /wishes로 진입 -> 빈 목록을 먼저 받는다.
+  await act(async () => heartButton()!.click());
+  await settle(0);
+  const goWishes = main.querySelector('a[href="/wishes"]') as HTMLAnchorElement;
+  await act(async () => goWishes.click());
+  await settle();
+  assert.match(main.textContent!, /아직 찜한 상품이 없어요/);
+
+  // 뒤이어 PUT이 성공하면 /wishes가 자동으로 다시 읽어 새 상품을 보여 준다.
+  await act(async () => resolvePut());
+  await settle();
+  assert.match(main.textContent!, /캐시미어 니트/);
+  assert.equal(heartButton()!.getAttribute("aria-pressed"), "true");
+  await unmountEmpty();
+
+  // /wishes에서 이미 해제해 둔 카드(102)가 있을 때 다른 상품 PUT(101)이 완료돼 재조회돼도 해제 카드는 흐린 채 유지된다.
+  const mixedItems: WishItem[] = [sampleWishes[1]];
+  let resolveSecondPut!: () => void;
+
+  await mount(t, {
+    member: buyer,
+    initialPath: "/shop",
+    page: h(
+      "div",
+      null,
+      h(Link, { to: "/wishes" }, "찜한 상품으로"),
+      h(ProductCard, {
+        product: {
+          id: 101,
+          name: "캐시미어 니트",
+          imageUrl: "/knit.svg",
+          price: 45_000,
+          soldOut: false,
+        },
+        to: "/products/101",
+      }),
+    ),
+    handlers: {
+      "GET /api/wishes/ids": () =>
+        ok({ productIds: mixedItems.map((item) => item.productId) }),
+      "GET /api/wishes": () => ok({ items: [...mixedItems] }),
+      "PUT /api/wishes/101": () =>
+        new Promise<Answer>((resolve) => {
+          resolveSecondPut = () => {
+            mixedItems.unshift({
+              ...sampleWishes[0],
+              wishedPrice: 45_000,
+              priceDrop: 0,
+            });
+            resolve(ok());
+          };
+        }),
+      "DELETE /api/wishes/102": () => {
+        const index = mixedItems.findIndex((item) => item.productId === 102);
+        if (index >= 0) mixedItems.splice(index, 1);
+        return ok();
+      },
+    },
+  });
+
+  await act(async () => heartButton()!.click());
+  await settle(0);
+  await act(async () =>
+    (main.querySelector('a[href="/wishes"]') as HTMLAnchorElement).click(),
+  );
+  await settle();
+  const coatHeart = main.querySelector(
+    'button[aria-label*="울 코트"]',
+  ) as HTMLButtonElement;
+  await act(async () => coatHeart.click());
+  await settle(0);
+
+  await act(async () => resolveSecondPut());
+  await settle();
+
+  assert.match(main.textContent!, /캐시미어 니트/);
+  assert.match(main.textContent!, /울 코트/);
+  assert.equal(
+    main
+      .querySelector('button[aria-label*="캐시미어 니트"]')!
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.equal(
+    main
+      .querySelector('button[aria-label*="울 코트"]')!
+      .getAttribute("aria-pressed"),
+    "false",
+  );
+  assert.match(
+    main.querySelector('a[href="/products/102"]')!.className,
+    /opacity-50/,
+  );
+});
+
+test("T-354-10 /wishes에서 지연 DELETE 응답 전에 다시 찜을 눌러도 성공·실패 모두 이전 가격 인하 문구가 사라진다", async (t) => {
+  // 1) DELETE(지연 성공) -> 응답 전 PUT(지연 성공): 채워진 하트 + 이전 5,000원 인하 문구 제거
+  let currentItem: WishItem | null = { ...sampleWishes[0] };
+  let resolveDelete!: () => void;
+  let resolvePut!: () => void;
+
+  const unmountBothOk = await mount(t, {
+    member: buyer,
+    initialPath: "/wishes",
+    page: h(WishesPage),
+    handlers: {
+      "GET /api/wishes": () => ok({ items: currentItem ? [currentItem] : [] }),
+      "GET /api/wishes/ids": () =>
+        ok({ productIds: currentItem ? [currentItem.productId] : [] }),
+      "DELETE /api/wishes/101": () =>
+        new Promise<Answer>((resolve) => {
+          resolveDelete = () => {
+            currentItem = null;
+            resolve(ok());
+          };
+        }),
+      "PUT /api/wishes/101": () =>
+        new Promise<Answer>((resolve) => {
+          resolvePut = () => {
+            currentItem = {
+              ...sampleWishes[0],
+              wishedPrice: 45_000,
+              priceDrop: 0,
+            };
+            resolve(ok());
+          };
+        }),
+    },
+  });
+
+  assert.match(main.textContent!, /찜한 뒤 5,000원 내렸어요/);
+  const heart = heartButton()!;
+  await act(async () => heart.click());
+  await settle(0);
+  assert.equal(heart.getAttribute("aria-pressed"), "false");
+
+  // DELETE 응답이 오기 전에 즉시 다시 찜(PUT) 클릭
+  await act(async () => heart.click());
+  await settle(0);
+  assert.equal(heart.getAttribute("aria-pressed"), "true");
+
+  await act(async () => resolveDelete());
+  await settle();
+  await act(async () => resolvePut());
+  await settle();
+
+  assert.equal(heart.getAttribute("aria-pressed"), "true");
+  assert.doesNotMatch(
+    main.querySelector('a[href="/products/101"]')!.className,
+    /opacity-50/,
+  );
+  assert.doesNotMatch(
+    main.textContent!,
+    /찜한 뒤 5,000원 내렸어요/,
+    "DELETE 후 재찜이 완료되면 새 기준가(45,000원)로 이전 인하 문구가 사라져야 함",
+  );
+  await unmountBothOk();
+
+  // 2) DELETE(지연 성공) -> 응답 전 PUT(실패 500): 빈 하트(흐린 상태) + 이전 5,000원 인하 문구 제거
+  let failCaseItem: WishItem | null = { ...sampleWishes[0] };
+  let resolveDeleteFailCase!: () => void;
+
+  await mount(t, {
+    member: buyer,
+    initialPath: "/wishes",
+    page: h(WishesPage),
+    handlers: {
+      "GET /api/wishes": () =>
+        ok({ items: failCaseItem ? [failCaseItem] : [] }),
+      "GET /api/wishes/ids": () =>
+        ok({ productIds: failCaseItem ? [failCaseItem.productId] : [] }),
+      "DELETE /api/wishes/101": () =>
+        new Promise<Answer>((resolve) => {
+          resolveDeleteFailCase = () => {
+            failCaseItem = null;
+            resolve(ok());
+          };
+        }),
+      "PUT /api/wishes/101": () => ({
+        status: 500,
+        code: "INTERNAL_ERROR",
+        message: "일시 오류",
+      }),
+    },
+  });
+
+  assert.match(main.textContent!, /찜한 뒤 5,000원 내렸어요/);
+  const heart2 = heartButton()!;
+  await act(async () => heart2.click());
+  await settle(0);
+  await act(async () => heart2.click());
+  await settle(0);
+
+  await act(async () => resolveDeleteFailCase());
+  await settle();
+
+  assert.equal(heart2.getAttribute("aria-pressed"), "false");
+  assert.match(
+    main.querySelector('a[href="/products/101"]')!.className,
+    /opacity-50/,
+  );
+  assert.doesNotMatch(
+    main.textContent!,
+    /찜한 뒤 5,000원 내렸어요/,
+    "DELETE 성공 뒤 PUT이 실패해도 이미 해제됐으므로 이전 인하 문구가 사라져야 함",
   );
 });

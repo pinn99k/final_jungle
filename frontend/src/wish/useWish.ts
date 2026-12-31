@@ -10,6 +10,7 @@ import {
   loseSession,
   notificationSessionQuery,
   WISH_IDS_KEY,
+  WISHES_KEY,
   wishesQuery,
   wishIdsQuery,
   type WishNotice,
@@ -75,6 +76,8 @@ export function useWishes(buyerId: number) {
 type ToggleInput = {
   productId: number;
   wish: boolean;
+  /** 같은 useMutation에서 연달아 호출해도 콜백이 덮어쓰이지 않도록 요청 변수에 실어 보낸다. */
+  onSucceeded?: () => void;
 };
 
 function updateIds(
@@ -126,7 +129,26 @@ export function useToggleWish() {
       }
       return { hadId };
     },
-    onSuccess: () => {
+    onSuccess: (_data, { productId, wish, onSucceeded }) => {
+      onSucceeded?.();
+      const session = client.getQueryData(notificationSessionQuery.queryKey);
+      if (!wish) {
+        // 해제에 성공한 상품은 이후 다시 찜해도 새 가격이 기준이므로 이전 인하 문구를 지운다.
+        client.setQueriesData<WishList>(
+          { queryKey: WISHES_KEY },
+          (list) =>
+            list && {
+              items: list.items.map((item) =>
+                item.productId === productId
+                  ? { ...item, wishedPrice: item.currentPrice, priceDrop: 0 }
+                  : item,
+              ),
+            },
+        );
+      } else if (!session?.lost && member?.role === "BUYER") {
+        // 찜 등록 직후 /wishes로 이동해 빈 목록을 먼저 받은 경우에도 저장 완료 뒤 목록을 다시 읽는다.
+        void client.invalidateQueries({ queryKey: WISHES_KEY });
+      }
       // 연속 클릭 중 앞선 요청이 실패했더라도 마지막 요청이 성공하면 오류 띠를 지운다.
       if (client.isMutating(WISH_WORK) <= 1) {
         setWishNotice(client, null);
