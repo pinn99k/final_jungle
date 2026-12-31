@@ -340,6 +340,8 @@ class AdminBroadcastTest {
                                 .asLong())
                 .isEqualTo(second);
         assertThat(operator.get(query + "&visibility=PRIVATE").data().path("broadcasts")).isEmpty();
+        assertThat(operator.get(PAGED + "&q=" + "a".repeat(200)).status()).isEqualTo(200);
+        assertThat(operator.get(PAGED + "&q=" + "a".repeat(201)).status()).isEqualTo(400);
         assertThat(operator.get(PAGED + "&visibility=OTHER").status()).isEqualTo(400);
         assertThat(operator.get(PAGED + "&before=-1").status()).isEqualTo(400);
     }

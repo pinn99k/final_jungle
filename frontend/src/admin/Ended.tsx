@@ -104,7 +104,7 @@ export function Ended({ history, filters, setFilters }: Props) {
             type="search"
             aria-label="방송 검색"
             placeholder="방송 제목 또는 ID 검색"
-            maxLength={100}
+            maxLength={200}
             value={term}
             onChange={(event) => setTerm(event.target.value)}
           />

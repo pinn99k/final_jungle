@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
-test("T-393-1 운영 업무를 전환하고 최근 종료 기록을 찾아 리포트와 연결한다", async (t) => {
+test("T-393-1 T-420-3 운영 업무를 전환하고 최근 종료 기록을 찾아 리포트와 연결한다", async (t) => {
   const browser = await chromium.launch({ channel: "chrome" });
   t.after(() => browser.close());
   const server = await createServer({
@@ -136,6 +136,13 @@ test("T-393-1 운영 업무를 전환하고 최근 종료 기록을 찾아 리�
     assert.equal(await search.inputValue(), "기획전");
     await search.fill("#823");
     await page.getByText("조건에 맞는 방송이 없어요.").waitFor();
+    const maxTerm = "방송".repeat(100);
+    const searchAtLimit = page.waitForResponse(
+      (response) => new URL(response.url()).searchParams.get("q") === maxTerm,
+    );
+    await search.fill(maxTerm + "끝");
+    await searchAtLimit;
+    assert.equal(await search.inputValue(), maxTerm);
     await page.getByRole("button", { name: "초기화" }).click();
     const searchById = page.waitForResponse(
       (response) => new URL(response.url()).searchParams.get("q") === "#822",

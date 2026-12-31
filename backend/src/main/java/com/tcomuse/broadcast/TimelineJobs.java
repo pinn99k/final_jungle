@@ -224,9 +224,10 @@ class TimelineJobs {
                 .param("day", job.day())
                 .param("amount", refund)
                 .update();
+        // 예약한 자막은 다시 분석하지 않으므로 비공개로 바뀌어도 이미 요청한 결과는 보관한다.
         if (s == null
                 || !s.revision().equals(job.revision())
-                || !b.publicReplayAt(Instant.now())
+                || !b.supportsReplayAt(Instant.now())
                 || keys.active().filter(job.input().keyId()::equals).isEmpty()) return;
         // 사용자가 AI 응답을 기다리는 사이 직접 바꾼 상품은 덮지 않는다.
         if (products.findCurrent(id).map(CurrentProduct::eventId).orElse(0L) != job.eventId()

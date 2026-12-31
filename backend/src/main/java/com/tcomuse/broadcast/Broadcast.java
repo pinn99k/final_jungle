@@ -77,9 +77,12 @@ public class Broadcast {
     }
 
     boolean canReadReplay(Instant now, boolean admin) {
+        return supportsReplayAt(now) && (admin || !replayHidden());
+    }
+
+    boolean supportsReplayAt(Instant now) {
         return status == BroadcastStatus.LIVE
-                || (replayManagement(now) == ReplayManagement.DELETABLE
-                        && (admin || !replayHidden()));
+                || replayManagement(now) == ReplayManagement.DELETABLE;
     }
 
     boolean replayHidden() {

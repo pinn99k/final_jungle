@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef } from "react";
 import { deleteReplay, type ReplayManagement } from "../api/broadcasts";
-import { refreshReplay } from "../api/queries";
+import { noticeLost, refreshReplay } from "../api/queries";
+import { useMember } from "../auth/member";
 import { Button } from "../ui/parts";
 
 export function ReplayDeletion({
@@ -16,11 +17,15 @@ export function ReplayDeletion({
   compact?: boolean;
 }) {
   const client = useQueryClient();
+  const isAdmin = useMember()?.role === "ADMIN";
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
   const description = useId();
   const deletion = useMutation({
-    mutationFn: () => deleteReplay(id),
+    mutationFn: () => {
+      const request = deleteReplay(id);
+      return isAdmin ? noticeLost(client, request) : request;
+    },
     networkMode: "always",
     onSuccess: () => {
       dialog.current?.close();
