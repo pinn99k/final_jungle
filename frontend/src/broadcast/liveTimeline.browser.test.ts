@@ -67,7 +67,10 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
       marks: [
         { productId: 1, topic: "소재·성분", offsetMs: 128000 },
         { productId: 1, topic: "사이즈", offsetMs: 134000 },
+        { productId: 1, topic: "색상", offsetMs: 145000 },
         { productId: 1, topic: "사이즈", offsetMs: 150000 },
+        { productId: 1, topic: "무게", offsetMs: 194000 },
+        { productId: 1, topic: "크기·길이·두께", offsetMs: 195000 },
       ],
     },
     "/api/broadcasts/373/timeline/settings": {
@@ -177,13 +180,33 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
   await panel.getByText(/주제별 목차/).waitFor();
   assert.equal(await panel.getByText("아직 소개 전").count(), 0);
   assert.equal(await panel.getByText("치약").count(), 0);
-  const open = panel.getByRole("button", { name: "비누 소재·성분 2:08 재생" });
-  for (const name of ["비누 사이즈 2:14 재생", "비누 사이즈 2:30 재생"]) {
-    const time = panel.getByRole("button", { name, exact: true });
-    const box = await time.boundingBox();
-    assert.ok(box && box.height >= 44 && box.width >= 44);
-  }
-  await open.getByText("소재·성분").click();
+  const open = panel.getByRole("button", { name: "비누 상품 특징 2:08 재생" });
+  await t.test(
+    "T-439-2 묶인 주제는 첫 시각에 열고 60초를 넘긴 시각은 따로 고른다",
+    async () => {
+      assert.deepEqual(
+        await panel
+          .getByRole("button", { name: /재생$/ })
+          .evaluateAll((buttons) =>
+            buttons.map((button) => button.getAttribute("aria-label")),
+          ),
+        [
+          "비누 상품 특징 2:08 재생",
+          "비누 구성·규격 2:14 재생",
+          "비누 구성·규격 3:15 재생",
+        ],
+      );
+      for (const name of [
+        "비누 구성·규격 2:14 재생",
+        "비누 구성·규격 3:15 재생",
+      ]) {
+        const time = panel.getByRole("button", { name, exact: true });
+        const box = await time.boundingBox();
+        assert.ok(box && box.height >= 44 && box.width >= 44);
+      }
+    },
+  );
+  await open.getByText("상품 특징").click();
   await panel.getByText("잠시 뒤에 볼 수 있어요").waitFor();
   await page.locator('video[data-source="/live.m3u8"]').waitFor();
   ready = true;

@@ -279,7 +279,7 @@ test("T-395-2 지난 장면에서만 탐색·배속을 고르고 실시간으로
   const { page, button, video } = await setup(t);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("tab", { name: "타임라인" }).click();
-  await button("비누 소재 0:20 재생").click();
+  await button("비누 상품 특징 0:20 재생").click();
   const seek = page.getByLabel("재생 위치");
   await seek.waitFor();
   await page.keyboard.press("ArrowLeft");
@@ -380,7 +380,7 @@ test("T-398-3 종료 표지에서 전체 재생과 상품별 장면을 선택하
   await page.keyboard.press("ArrowRight");
   assert.equal(await video.getAttribute("data-at"), "13");
   await chapters.click();
-  await button("비누 소재 0:20 재생").click();
+  await button("비누 상품 특징 0:20 재생").click();
   await page.locator('video[data-source="/scene.m3u8"]').waitFor();
   await button("다시보기 닫기").click();
   await play.waitFor();

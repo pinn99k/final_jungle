@@ -4,7 +4,7 @@ import { productName } from "../products/productCopy";
 import { elapsed } from "../ui/format";
 import { NextIcon, RefreshIcon } from "../ui/icons";
 import { FOCUS, Notice } from "../ui/parts";
-import { liveChapters } from "./liveChapters";
+import { isIntroduction, liveChapters } from "./liveChapters";
 import { BroadcastThumbnail } from "./Poster";
 import { SceneButton } from "./SceneButton";
 
@@ -36,7 +36,7 @@ export function LiveTimeline({
   if (!live && data.availability === "PREPARING")
     return <Notice onRetry={refetch}>녹화 영상을 준비하고 있어요.</Notice>;
   const groups = liveChapters(data.marks);
-  const hasTopics = data.marks.some((mark) => mark.topic !== "상품 소개");
+  const hasTopics = data.marks.some((mark) => !isIntroduction(mark.topic));
   return (
     <section aria-label="상품별 타임라인">
       <div className="flex min-h-11 items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 pl-4 pr-2 text-caption-13 font-medium">
