@@ -58,6 +58,7 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   let ready = false;
+  const changes: unknown[] = [];
   const responses: Record<string, unknown> = {
     "/api/auth/me": { id: 1, nickname: "진행자", role: "SHOWHOST" },
     "/api/broadcasts/373": live,
@@ -73,7 +74,16 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
       enabled: false,
       autoSwitch: false,
       stopReason: null,
+      revision: "current",
+      speechAvailable: true,
+      topics: ["소재·성분", "사이즈"],
+      lastCaptionMs: null,
+      lastAnalysis: null,
+      lastExcludedMs: null,
+      waiting: 0,
+      analyzing: false,
     },
+    "/api/broadcasts/373/timeline/marks": { marks: [], introductions: [] },
     "/api/broadcasts/373/speech-ticket": null,
     "/api/broadcasts/373/speech-warnings": {
       version: 0,
@@ -132,11 +142,11 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
     if (
       pathname.endsWith("/timeline/settings") &&
       route.request().method() === "POST"
-    )
-      Object.assign(
-        responses[pathname] as object,
-        route.request().postDataJSON(),
-      );
+    ) {
+      const update = route.request().postDataJSON();
+      changes.push(update);
+      Object.assign(responses[pathname] as object, update);
+    }
     if (
       pathname.endsWith("/timeline/key") &&
       route.request().method() !== "GET"
@@ -164,7 +174,9 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
   await page.getByRole("tab", { name: "채팅" }).press("End");
   await page.getByRole("tab", { name: "타임라인", selected: true }).waitFor();
   const panel = page.getByRole("tabpanel", { name: "타임라인" });
-  await panel.getByText("아직 소개 전").waitFor();
+  await panel.getByText(/주제별 목차/).waitFor();
+  assert.equal(await panel.getByText("아직 소개 전").count(), 0);
+  assert.equal(await panel.getByText("치약").count(), 0);
   const open = panel.getByRole("button", { name: "비누 소재·성분 2:08 재생" });
   for (const name of ["비누 사이즈 2:14 재생", "비누 사이즈 2:30 재생"]) {
     const time = panel.getByRole("button", { name, exact: true });
@@ -217,10 +229,25 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
   await page
     .getByRole("button", { name: "치약 설명 끝내기" })
     .waitFor({ state: "attached" });
-  await page.locator("summary").filter({ hasText: "AI 타임라인" }).click();
-  await page.getByLabel("주제별 목차 만들기").click();
-  await page.getByLabel("소개 상품 자동 전환").click();
-  await page.getByText(/자동 전환 중/).waitFor();
+  const toggle = page.getByRole("switch", { name: "AI 타임라인" });
+  await toggle.click();
+  await page.getByText(/상품은 직접 선택해 주세요/).waitFor();
+  await page.getByRole("button", { name: "기록 켜기" }).click();
+  await page
+    .getByRole("switch", { name: "AI 타임라인", checked: true })
+    .waitFor();
+  assert.deepEqual(changes, [
+    { enabled: true, autoSwitch: false, revision: "current" },
+  ]);
+  await toggle.click();
+  await page
+    .getByRole("switch", { name: "AI 타임라인", checked: false })
+    .waitFor();
+  assert.deepEqual(changes.at(-1), {
+    enabled: false,
+    autoSwitch: false,
+    revision: "current",
+  });
   Object.assign(live, {
     status: "ENDED",
     endReason: "HOST",

@@ -26,9 +26,16 @@ export function useIntroduce(
     request
       .then(
         (changed) =>
-          queries.setQueryData(
-            query.queryKey,
-            (before) => before && { ...before, current: changed },
+          queries.setQueryData(query.queryKey, (before) =>
+            before && (before.current?.eventId ?? 0) < changed.eventId
+              ? {
+                  ...before,
+                  current: changed,
+                  products: before.products.map((p) =>
+                    p.id === changed.productId ? { ...p, introduced: true } : p,
+                  ),
+                }
+              : before,
           ),
         (failure: ApiError) => {
           setError(failure.message);
@@ -59,8 +66,9 @@ export function useIntroduce(
     ],
     busy,
     error,
-    introduce: (productId: number) => change(introduceProduct(id, productId)),
-    finish: () => change(finishProduct(id)),
+    introduce: (productId: number) =>
+      change(introduceProduct(id, productId, current?.eventId ?? 0)),
+    finish: () => current && change(finishProduct(id, current.eventId)),
   };
 }
 

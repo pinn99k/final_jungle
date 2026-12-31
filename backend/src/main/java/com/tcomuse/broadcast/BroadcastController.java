@@ -80,17 +80,24 @@ class BroadcastController {
         return ApiResponse.ok(hostService.start(id, me.id()));
     }
 
-    record Introduction(@NotNull Long productId) {}
+    record Introduction(@NotNull Long productId, Long eventId) {}
 
     @PostMapping("/{id}/current-product")
     ApiResponse<CurrentProduct> introduce(
             @PathVariable long id, @Valid @RequestBody Introduction request, CurrentMember me) {
-        return ApiResponse.ok(hostService.introduce(id, me.id(), request.productId()));
+        return ApiResponse.ok(
+                hostService.introduce(id, me.id(), request.productId(), request.eventId()));
     }
 
+    record Finish(Long eventId) {}
+
     @PostMapping("/{id}/current-product/end")
-    ApiResponse<CurrentProduct> finish(@PathVariable long id, CurrentMember me) {
-        return ApiResponse.ok(hostService.finish(id, me.id()));
+    ApiResponse<CurrentProduct> finish(
+            @PathVariable long id,
+            CurrentMember me,
+            @RequestBody(required = false) Finish request) {
+        return ApiResponse.ok(
+                hostService.finish(id, me.id(), request == null ? null : request.eventId()));
     }
 
     record NoticeRequest(String body) {}

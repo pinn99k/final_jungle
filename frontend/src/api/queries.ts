@@ -29,6 +29,7 @@ import {
   type LiveBroadcast,
 } from "./broadcasts";
 import { fetchCart } from "./cart";
+import { readChapters } from "./chapters";
 import { clock } from "../live/clock";
 import { type ApiError, readCsrfCookie } from "./client";
 import {
@@ -83,6 +84,12 @@ export const queryClient = new QueryClient({
   },
 });
 
+export const chaptersQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["hostChapters", id],
+    queryFn: () => readChapters(id),
+    gcTime: 0,
+  });
 export const timelineSettingsQuery = (id: number) =>
   queryOptions({
     queryKey: ["timelineSettings", id],
