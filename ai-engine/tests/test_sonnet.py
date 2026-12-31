@@ -1,11 +1,13 @@
 import json
+import tempfile
 import unittest
 from datetime import date
+from pathlib import Path
 
 import httpx2
 from anthropic import AnthropicBedrock, DefaultHttpxClient
 
-from app import sonnet
+from app import claims, sonnet
 from app.budget import DailyBudget, OverBudget
 from app.scripts import Script, WriterFailure
 from app.sonnet import SonnetWriter
@@ -166,7 +168,7 @@ class SonnetTest(unittest.TestCase):
             "마지막 한 벌이에요.",
             "두 벌 남은 코트예요.",
         ):
-            self.assertTrue(sonnet.is_wrong(wrong), wrong)
+            self.assertTrue(claims.is_wrong(wrong), wrong)
         for right in (
             "주머니가 두 개라 손이 남아요.",
             "두 개 먹고 남은 건 얼려 두세요.",
@@ -176,7 +178,7 @@ class SonnetTest(unittest.TestCase):
             "마지막 한 장까지 바삭해요.",
             "{상품}이 {남은 수량}개 남았어요.",
         ):
-            self.assertFalse(sonnet.is_wrong(right), right)
+            self.assertFalse(claims.is_wrong(right), right)
 
     def test_number_with_ground(self) -> None:
         """T-322-22 그 이야기가 근거로 적은 칸에 있는 숫자는 말한다."""
@@ -186,7 +188,7 @@ class SonnetTest(unittest.TestCase):
             written = Script.model_validate(
                 script(story(), story(facts=facts, examples=["1180g이에요."]))
             )
-            got = sonnet.without_wrong_examples(written, material)
+            got = claims.without_wrong_examples(written, material)
             self.assertEqual(len(got.stories) - 1, left)
 
     def test_event_lines(self) -> None:
@@ -235,3 +237,28 @@ class DailyBudgetTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_goes_on_after_restart(self) -> None:
+        """T-322-38 적어 둘 파일을 주면 껐다 켜도 이어서 센다. 날짜가 바뀌면 처음부터 센다."""
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "spent.json"
+
+            def budget() -> DailyBudget:
+                return DailyBudget(1.0, lambda: self.day, file)
+
+            first = budget()
+            first.settle(first.reserve(0.9), 0.9, 0.7)
+            budget().reserve(0.2)
+            with self.assertRaises(OverBudget):
+                budget().reserve(0.2)
+            self.day = date(2026, 12, 30)
+            budget().reserve(1.0)
+            file.write_text("깨짐")
+            with self.assertLogs("uvicorn.error"), self.assertRaises(OverBudget):
+                budget().reserve(0.01)
+
+    def test_does_not_call_when_it_cannot_write_down(self) -> None:
+        """T-322-38 쓴 돈을 적지 못하면 부르지 않는다."""
+        budget = DailyBudget(1.0, lambda: self.day, Path("/없는 폴더/spent.json"))
+        with self.assertRaises(OverBudget):
+            budget.reserve(0.1)

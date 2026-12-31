@@ -1,8 +1,11 @@
-"""돈이 나가는 AI 호출의 하루 상한. 서버를 다시 켜면 처음부터 센다."""
+"""돈이 나가는 AI 호출의 하루 상한. 적어 둘 파일을 주지 않으면 서버를 다시 켤 때 처음부터 센다."""
 
+import json
 import logging
+import math
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from threading import Lock
 
 log = logging.getLogger("uvicorn.error")
@@ -24,12 +27,38 @@ class DailyBudget:
     답이 오지 않은 호출에도 요금이 붙을 수 있다. 그래서 빼 둔 값을 돌려주지 않는다.
     """
 
-    def __init__(self, limit_usd: float, today: Callable[[], date] = korean_day) -> None:
+    def __init__(
+        self,
+        limit_usd: float,
+        today: Callable[[], date] = korean_day,
+        file: Path | None = None,
+    ) -> None:
         self._limit = limit_usd
         self._today = today
         self._day = today()
-        self._spent = 0.0
+        self._file = file
+        self._spent = self._read()
         self._lock = Lock()
+
+    def _read(self) -> float:
+        """껐다 켜도 이어서 센다. 적힌 것을 읽지 못하면 다 쓴 것으로 친다."""
+        if self._file is None or not self._file.exists():
+            return 0.0
+        try:
+            written = json.loads(self._file.read_text())
+            spent = float(written["usd"])
+            return spent if written["day"] == self._day.isoformat() else 0.0
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            log.error("쓴 돈을 읽지 못해 오늘은 부르지 않음: %s", type(error).__name__)
+            return math.inf
+
+    def _write(self) -> None:
+        if self._file is None:
+            return
+        # 쓰다가 꺼져도 앞에 적은 것이 남게 다른 이름으로 쓰고 바꾼다.
+        half = self._file.with_suffix(".half")
+        half.write_text(json.dumps({"day": self._day.isoformat(), "usd": self._spent}))
+        half.replace(self._file)
 
     def reserve(self, most_usd: float) -> date:
         """상한을 넘으면 OverBudget. 돌려준 날짜는 settle에 그대로 넘긴다."""
@@ -40,6 +69,11 @@ class DailyBudget:
             if self._spent + most_usd > self._limit:
                 raise OverBudget(f"오늘 ${self._spent:.2f}, 상한 ${self._limit:.2f}")
             self._spent += most_usd
+            try:
+                self._write()
+            except OSError as error:
+                self._spent -= most_usd
+                raise OverBudget(f"쓴 돈을 적지 못함: {type(error).__name__}") from error
             return day
 
     def settle(self, day: date, reserved_usd: float, actual_usd: float) -> None:
@@ -47,4 +81,8 @@ class DailyBudget:
             # 자정을 넘겨 끝난 호출은 이미 새로 센 날과 상관없다.
             if day == self._day:
                 self._spent += actual_usd - reserved_usd
+                try:
+                    self._write()
+                except OSError:  # 부르기 전에 넉넉히 적어 두었으니 모자라게 세지 않는다
+                    log.warning("쓴 돈을 적지 못함")
             log.info("AI 요금 $%.4f, 오늘 $%.2f/$%.2f", actual_usd, self._spent, self._limit)

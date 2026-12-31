@@ -123,6 +123,10 @@ class Writer(Protocol):
         """기업의 답까지 보고 쓴 대본."""
 
 
+# 화면에서는 가짜인 것이 보여야 하지만, 진행자가 소리 내어 읽지는 않는다(host/voice.py).
+FAKE = "(가짜 대본) "
+
+
 class FakeWriter:
     """돈을 쓰지 않고 화면과 백엔드를 이어 보는 가짜. 받은 정보로 모양만 맞춘다."""
 
@@ -143,7 +147,7 @@ class FakeWriter:
                 must=["ai"],
                 facts=[],
                 when=["방송을 켰을 때"],
-                examples=["(가짜 대본) 저는 AI예요."],
+                examples=[f"{FAKE}저는 AI예요."],
             )
         ]
         for product in material.products:
@@ -154,7 +158,7 @@ class FakeWriter:
                     must=["price"],
                     facts=[f"p{product.id}.price"],
                     when=["이 상품을 처음 꺼낼 때"],
-                    examples=["(가짜 대본) 이건 {가격}이에요."],
+                    examples=[FAKE + "이건 {가격}이에요."],
                 )
             )
         for answered in material.answers:
@@ -166,28 +170,26 @@ class FakeWriter:
                         must=[],
                         facts=[answered.id],
                         when=["채팅으로 물었을 때"],
-                        examples=["(가짜 대본) 사장님이 알려 주셨어요."],
+                        examples=[f"{FAKE}사장님이 알려 주셨어요."],
                     )
                 )
         # 담은 순서와 다르게 주어, 화면이 AI의 순서를 따르는지 보이게 한다.
         order = [product.id for product in reversed(material.products)]
         return Script(
-            plan="(가짜 대본) 담은 순서를 뒤집어 소개해요.",
+            plan=f"{FAKE}담은 순서를 뒤집어 소개해요.",
             order=order,
             worries=[],
             stories=stories,
             events=[
-                EventLines(event="SOLD_OUT", examples=["(가짜 대본) {상품}이 다 팔렸어요."]),
-                EventLines(
-                    event="LOW_STOCK", examples=["(가짜 대본) {상품}이 {남은 수량}개 남았어요."]
-                ),
+                EventLines(event="SOLD_OUT", examples=[FAKE + "{상품}이 다 팔렸어요."]),
+                EventLines(event="LOW_STOCK", examples=[FAKE + "{상품}이 {남은 수량}개 남았어요."]),
             ],
         )
 
 
 @lru_cache(maxsize=1)
 def load_writer() -> Writer:
-    """SCRIPT_WRITER로 고른다. sonnet은 돈이 나간다 (docs/adr.md #322)."""
+    """SCRIPT_WRITER로 고른다. sonnet과 ollama는 돈이 나간다 (docs/adr.md #322)."""
     name = os.environ.get("SCRIPT_WRITER")
     if name == "fake":
         return FakeWriter()
@@ -196,6 +198,10 @@ def load_writer() -> Writer:
         from app import sonnet
 
         return sonnet.load()
+    if name == "ollama":
+        from app import ollama_writer
+
+        return ollama_writer.load()
     raise LookupError(f"SCRIPT_WRITER={name}")
 
 

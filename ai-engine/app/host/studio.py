@@ -22,7 +22,7 @@ from app.host.compat import Obj, box
 from app.host.events import FLINCH, OOPS
 from app.host.foresee import foresee
 from app.host.live import Live, Watcher
-from app.host.ollama import HostFailure, Ollama, Pretend, settings
+from app.host.ollama import HostFailure, Ollama, Pretend, purse, settings
 
 log = logging.getLogger("uvicorn.error")
 router = APIRouter()
@@ -438,7 +438,9 @@ class Studio:
         maker = voice.load()
         self.sounds = voice.Sounds(maker) if maker else None
         given = settings()
-        self.ollama = Ollama(given, httpx2.AsyncClient()) if given else None
+        self.ollama = (
+            Ollama(given, httpx2.AsyncClient(), budget=purse(given.daily_usd)) if given else None
+        )
         if not given:
             log.warning("AI_HOST_MODEL, OLLAMA_API_KEY, AI_HOST_DAILY_USD가 없어 가짜로 답함")
 

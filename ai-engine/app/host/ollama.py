@@ -10,6 +10,8 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 
 import httpx2
 
@@ -58,16 +60,32 @@ def settings() -> Settings | None:
     return Settings(key, host, bot, daily)
 
 
+@lru_cache(maxsize=1)
+def purse(daily_usd: float) -> DailyBudget:
+    """방송과 대본이 함께 쓰는 하루 상한. AI_SPENT_FILE을 적으면 껐다 켜도 이어서 센다."""
+    file = os.environ.get("AI_SPENT_FILE")
+    return DailyBudget(daily_usd, file=Path(file) if file else None)
+
+
+def cost(model: str, read: int, hit: int, wrote: int) -> float:
+    fresh, saved, out = PRICE[model]
+    return ((read - hit) * fresh + hit * saved + wrote * out) / 1e6
+
+
 class Ollama:
     """여러 방송이 하나를 함께 쓴다. 자리와 하루 상한이 서버에 하나이기 때문이다."""
 
     def __init__(
-        self, given: Settings, client: httpx2.AsyncClient, seconds: float = SECONDS
+        self,
+        given: Settings,
+        client: httpx2.AsyncClient,
+        seconds: float = SECONDS,
+        budget: DailyBudget | None = None,
     ) -> None:
         self._given = given
         self._client = client
         self._seconds = seconds
-        self._budget = DailyBudget(given.daily_usd)
+        self._budget = budget or DailyBudget(given.daily_usd)
         self._seats = asyncio.Semaphore(AT_ONCE)
 
     async def ask(self, role: str, fixed: str, prompt: str) -> str:
@@ -77,9 +95,8 @@ class Ollama:
             return await self._send(model, role, fixed, prompt)
 
     async def _send(self, model: str, role: str, fixed: str, prompt: str) -> str:
-        fresh, saved, out = PRICE[model]
         # 글자 하나를 토큰 하나로 쳐서 넉넉히 잡는다. 값을 모른 채 끝난 부름은 이만큼 나간 것으로 센다.
-        most = ((len(fixed) + len(prompt)) * fresh + LONGEST * out) / 1e6
+        most = cost(model, len(fixed) + len(prompt), 0, LONGEST)
         try:
             day = self._budget.reserve(most)
         except OverBudget as error:
@@ -126,8 +143,7 @@ class Ollama:
         if not isinstance(text, str):
             raise HostFailure("AI의 답이 약속한 모양이 아님")
         if read:
-            usd = ((read - hit) * fresh + hit * saved + wrote * out) / 1e6
-            self._budget.settle(day, most, usd)
+            self._budget.settle(day, most, cost(model, read, hit, wrote))
         log.info(
             "솔이의 AI 답: %s, %.1f초, 토큰 %d(저장된 것 %d)/%d",
             role,

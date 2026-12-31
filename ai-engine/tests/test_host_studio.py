@@ -261,6 +261,13 @@ class SoundsTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(sounds.find("하나"))
         self.assertIsNone(sounds.find("둘"))
 
+    async def test_does_not_read_the_fake_mark_aloud(self) -> None:
+        """T-322-17 가짜 대본이라는 표시는 화면에만 보이고 소리로 읽지 않는다."""
+        maker = Quick()
+        with patch.object(voice, "pack", lambda wave, rate: b"mp3"):
+            await voice.Sounds(maker).make("(가짜 대본) 저는 AI예요.")
+        self.assertEqual(maker.made, ["저는 AI예요."])
+
     async def test_long_text_starts_before_its_second_half_is_made(self) -> None:
         text = "이 패딩은 겉감이 아주 부드러운 편이에요, 그래서 안에 니트를 입어도 움직이기 편하고 따뜻해요."
         said: list[float] = []

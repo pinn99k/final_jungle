@@ -10,7 +10,7 @@ from app.host.compat import Obj, text
 _BROKEN = re.compile("[\ud800-\udfff]")
 
 
-def _parse(raw: str) -> dict | None:
+def parse(raw: str) -> dict | None:
     """답 앞뒤에 붙은 말은 떼고 { }만 읽는다."""
     try:
         found = json.loads(raw[raw.index("{") : raw.rindex("}") + 1])
@@ -40,7 +40,7 @@ def _pick(row: dict, *names: str) -> dict[str, str | None]:
 
 def read_host(raw: str) -> Obj | None:
     """솔이의 답."""
-    x = _parse(raw)
+    x = parse(raw)
     if x is None:
         return None
     owner = x.get("owner")
@@ -54,7 +54,7 @@ def read_host(raw: str) -> Obj | None:
 
 def read_bot(raw: str) -> Obj | None:
     """관리봇의 답."""
-    x = _parse(raw)
+    x = parse(raw)
     if x is None:
         return None
     return Obj(

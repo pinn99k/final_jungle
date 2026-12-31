@@ -19,6 +19,7 @@ from typing import Any, Protocol
 import numpy as np
 
 from app.host.readable import halves, readable
+from app.scripts import FAKE
 
 log = logging.getLogger("uvicorn.error")
 
@@ -185,7 +186,7 @@ class Sounds:
 
     async def _make(self, key: str, text: str, hurry: bool) -> Sound:
         def work() -> Sound:
-            wave, rate = self._maker.make(text, hurry)
+            wave, rate = self._maker.make(text.replace(FAKE, ""), hurry)
             wave = trim(wave, rate, text.rstrip()[-1:])
             return Sound(key, pack(wave, rate), len(wave) / rate)
 

@@ -113,6 +113,8 @@ services:
       AI_HOST_MODEL: ${AI_HOST_MODEL:-}
       AI_HOST_BOT_MODEL: ${AI_HOST_BOT_MODEL:-}
       AI_HOST_DAILY_USD: ${AI_HOST_DAILY_USD:-0}
+      # 컨테이너를 다시 만들어도 오늘 쓴 돈을 이어서 센다
+      AI_SPENT_FILE: /spent/today.json
       HOST_VOICE: ${HOST_VOICE:-}
       HOST_VOICE_MODEL: /models/supertonic
       HOST_VOICE_NAME: ${HOST_VOICE_NAME:-F1}
@@ -126,6 +128,7 @@ services:
     volumes:
       # 폴더의 경로를 적으면 그 폴더를, 비우면 빈 볼륨을 쓴다
       - ${HOST_VOICE_FOLDER:-host_voice}:/models/supertonic:ro
+      - ai_spent:/spent
     ports:
       - "127.0.0.1:${AI_ENGINE_PORT:-8000}:8000"
     depends_on:
@@ -136,3 +139,4 @@ volumes:
   postgres_data:
   redis_data:
   host_voice:
+  ai_spent:
