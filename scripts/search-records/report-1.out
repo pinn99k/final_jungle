@@ -1,0 +1,121 @@
+# 보고 1: PR #400 마무리
+
+## 1. 커밋 번호와 제목
+
+브랜치 `fix/search-allergy` (`22f418ee` 위 6개 커밋, push 대상은 `origin/fix/search-allergy-next`):
+
+| 번호 | 커밋 | 제목 |
+|---|---|---|
+| 1 | `bae1f799` | `chore: 최신 main 병합 및 미결제 주문을 인기순에서 제외` |
+| 2 | `4e98cf70` | `fix: 가격을 세 번 이어 말해도 다른 쪽 끝을 남기기` |
+| 3 | `725e282a` | `fix: 못 먹는 재료가 적힌 상품이 방송 찾기나 빈 화면에 다시 나오지 않게 고침` |
+| 4 | `4030078a` | `fix: 상품 탭에서 비슷한 방송 묶음과 빈 화면 방송 목록을 보이지 않기` |
+| 5 | `ffe5644e` | `docs: 검색 임시 결정, 예정 방송, 새로 더한 시나리오 반영` |
+| 6 | `07e0f7f0` | `test: 인기순 미결제 시험의 가격대를 결제 시험과 겹치지 않게 옮기기` |
+
+## 2. 할 일 1~4별 시험·수정·되돌림 검증
+
+### 할 일 1. main 합치기와 미결제 주문 인기순 제외 (`bae1f799`, `07e0f7f0`)
+- **고치기 전 실패한 시험과 실패 글**:
+  - `ProductSortTest.skipsUnpaidOrders` (`T-353-3 결제하지 않은 주문은 인기순에서 세지 않는다`):
+    `org.opentest4j.AssertionFailedError: [TRENDING] Expecting actual: [5L, 4L, 6L, 7L] to contain exactly (and in same order): [6L, 7L, 5L, 4L]`
+  - `NarrowSearchTest.skipsUnpaidOrders` (`T-353-9 결제하지 않은 주문은 문장 검색의 인기순에서도 세지 않는다`):
+    `org.opentest4j.AssertionFailedError: [POPULAR] Expecting actual: [9L, 8L, 10L, 11L] to contain exactly (and in same order): [10L, 11L, 9L, 8L]`
+- **고친 방법**:
+  - `ProductCatalogQuery.java` 병합 충돌에서 우리 쪽 `WITH sold AS MATERIALIZED (%s)`를 남기고, `origin/main`(#397)이 더한 `r.status = 'PAID'` 조건을 `ProductSort.buyers()`의 `WHERE` 절로 옮겨 상품 목록과 문장 검색 두 곳 모두에 적용했다.
+  - `ProductSortTest`와 `NarrowSearchTest`에 `PENDING`·`UNPAID` 주문이 `POPULAR`/`TRENDING`에서 세어지지 않는 시험을 추가했다(전체 실행에서 `PaymentTest`의 `9_700_000` 가격대와 겹쳐 `ProductSortTest` 가격대를 `9_800_000`대로 이동).
+- **되돌렸을 때 실패 여부**: `ProductSort.buyers()`에서 `r.status = 'PAID' AND `를 제거하고 돌리자 `ProductSortTest.skipsUnpaidOrders`와 `NarrowSearchTest.skipsUnpaidOrders` 둘 다 실패 확인 후 원복.
+
+### 할 일 2. 가격을 세 번 말하면 앞의 하한이 사라지는 문제 (`4e98cf70`, T-353-7)
+- **고치기 전 실패한 시험과 실패 글**:
+  - `PriceTest.combinesSequentially` (6개 케이스 중 3개 실패):
+    - `5만원 이하 | 3만원 이상 | 6만원 이하`: `expected: Price[min=30000, max=60000] but was: Price[min=null, max=60000]`
+    - `3만원 이상 | 6만원 이하 | 2만원 이상`: `expected: Price[min=20000, max=60000] but was: Price[min=20000, max=null]`
+    - `5만원대 | 10만원 이하`: `expected: Price[min=50000, max=100000] but was: Price[min=null, max=100000]`
+- **고친 방법**:
+  - `Price.and(Price later)`에서 `later`가 양 끝을 다 말하면 `later`를 따르고, 한쪽 끝만 말하면 그쪽만 바꾸고 다른 끝을 유지하되 `nextMin > nextMax`로 범위가 뒤집히면 `later`만 따르도록 고쳤다.
+  - `Price.and` 호출처를 모두 확인한 결과 `Understood.java:439`(이어 말하기 `more` 합치기) 한 곳뿐이며, 한 문장 안의 가격 읽기(`Price.takeFrom`)는 호출하지 않아 바뀌는 곳이 없다. 기존 `NarrowSearchTest.followsLaterPrice`도 그대로 통과했다.
+- **되돌렸을 때 실패 여부**: `Price.and`를 수정 전 코드로 되돌리고 `PriceTest.combinesSequentially`를 돌리자 위 3개 케이스가 모두 실패 확인 후 원복.
+
+### 할 일 3. 못 먹는 재료로 뺀 상품의 방송이 다시 보이는 문제 (`725e282a`, T-215-7)
+- **원인 확인**: `SentenceParser`가 알레르기 단어를 `notSure` → `unknown`에 넣으므로 `SearchService.broadcasts`의 `canTrust`가 `false`가 되어 `BroadcastSearchQuery.find`에 `wanted = null`이 넘어가고 재료 조건이 함께 사라졌다. 또한 제목·쇼호스트 이름으로 맞은 방송(`named`)은 상품의 재료 조건 없이 대표 상품을 골랐다.
+- **고치기 전 실패한 시험과 실패 글**:
+  - 백엔드 `AllergySearchTest.excludesAllergenFromNamedBroadcasts`:
+    `java.lang.AssertionError: Expecting empty but was: [4L]` (새우젓만 파는 방송이 제목 검색으로 그대로 반환됨)
+  - 프론트 `foundProducts.test.ts` (`T-215-7 못 먹는 재료 때문에 상품과 방송이 없으면 진행 중인 방송 목록을 보이지 않는다`):
+    `AssertionError: The input was expected to not match the regular expression /지금 방송 중인 새우젓 특가/`
+- **고친 방법**:
+  - `ProductSearchQuery.Conditions.without(List<Allergen>, Map<String, Object>)`를 패키지 정적 메서드로 공용화하고, `SearchService.broadcasts`가 `wanted.not().allergens()`를 따로 넘겨 `BroadcastSearchQuery.find`의 `each` CTE `WHERE`에서 걸러 남는 상품이 없으면 방송도 빠지고 다른 상품이 있으면 그 상품이 대표로 나오게 고쳤다.
+  - `FoundProducts.tsx`의 `NothingFound`에서 `caution`이 있으면 `<LiveBroadcasts />`를 그리지 않고 안내와 `<CategoryRow />`만 남기게 고쳤다.
+- **되돌렸을 때 실패 여부**:
+  - 백엔드 `BroadcastSearchQuery.find`의 `allowed`를 `"TRUE"`로 되돌리자 `AllergySearchTest.excludesAllergenFromNamedBroadcasts` 실패 확인 후 원복.
+  - 프론트 `NothingFound`에서 `!caution && `를 제거하자 `foundProducts.test.ts` 1번 시험 실패 확인 후 원복.
+
+### 할 일 4. '상품' 탭에 방송이 나오는 문제 (`4030078a`, T-353-11)
+- **고치기 전 실패한 시험과 실패 글**:
+  - 프론트 `foundProducts.test.ts` 2번 (`T-353-11 상품 탭에서는 비슷한 방송 묶음을 만들지 않고 비슷한 상품에 원래 순서대로 남긴다`):
+    `AssertionError: expected ['비슷한 상품'], actual ['비슷한 방송', '가격', '비슷한 상품']`
+  - 프론트 `foundProducts.test.ts` 3번 (`T-353-11 상품 탭에서 결과가 없으면 방송 목록 없이 상품 탭 안내만 보이고, 전체 탭은 전과 같다`):
+    `AssertionError: The input did not match /검색 결과가 없어요\. 다른 단어로 검색해 보세요\./` (기존 "아래 방송을 둘러보세요." 문구와 진행 중인 방송 목록이 함께 렌더됨)
+- **고친 방법**:
+  - `FoundProducts.tsx`의 `groups`에 `onlyProducts`를 넘겨 `true`일 때 `onTop`을 비워 '비슷한 방송' 묶음을 만들지 않고 '비슷한 상품'에 원래 순서대로 남겼다.
+  - `NothingFound`에도 `onlyProducts`를 넘겨 `true`이면 `<LiveBroadcasts />`를 그리지 않고 더한 말 유무에 따라 "검색 결과가 없어요. 더한 말을 지워 보세요." / "검색 결과가 없어요. 다른 단어로 검색해 보세요."를 보이게 했다. '전체' 탭은 그대로 두었다.
+- **되돌렸을 때 실패 여부**:
+  - `groups`의 `onlyProducts ? [] : ...`를 되돌리자 `foundProducts.test.ts` 2번 시험 실패 확인 후 원복.
+  - `NothingFound`의 `!onlyProducts && `를 되돌리자 `foundProducts.test.ts` 3번 시험 실패 확인 후 원복.
+
+### 할 일 5. 문서 (`ffe5644e`)
+- `docs/adr.md` 2장 14번: 2026-12-31 민구 `임시`(`위임`) 결정과 다시 볼 때 추가.
+- `docs/requirements.md` 640줄: "예정된 방송은 나오지 않는다"를 "곧 시작할 방송은 따로 한 줄로 나온다"로 수정.
+- `docs/test-scenarios.md`: `T-353-7`, `T-353-11`, `T-215-7`에 새로 더한 장면 반영.
+
+## 3. 돌린 명령과 결과
+
+| 영역 | 명령 | 결과 |
+|---|---|---|
+| 백엔드 전체 | `.\gradlew.bat spotlessApply cleanTest check` (`X:\backend`) | 통과 (`77`개 클래스, 시험 `2,618`개 / 실패 `0` / 오류 `0` / 건너뜀 `0`) |
+| 프론트 포맷 | `npx prettier --check .` | 통과 |
+| 프론트 린트 | `npm run lint` (`oxlint`) | 통과 (오류 `0`, 기존 경고 `1`) |
+| 프론트 시험 | `node --test --test-concurrency=1 "src/**/*.test.ts"` | 통과 (시험 `457`개 / 실패 `0` / 건너뜀 `0`) |
+| 프론트 빌드 | `npm run build` (`tsc -b && vite build`) | 통과 |
+| 문서 검사 | `sh scripts/check-docs.sh` | `문서 검사 통과` |
+
+## 4. 되던 문장 회귀 비교
+
+- 기준 DB: `tcomuse_search` (상품 1,003개: 기본 3 + 더미 1,000), 서버 포트 `18080`
+- 견준 문장 수: `8,387`개 (`before.jsonl` vs `after-400.jsonl`, `before.jsonl` 미수정)
+- **달라진 문장**: **0개** (`diff-400.txt`: `총 8387개 중 달라진 문장: 0개`)
+
+## 5. 브라우저 확인 및 속도 전후
+
+### 브라우저 확인 (Playwright Chrome, 폭 1440×900 / 390×844, `frontend/dist` + 백엔드 `18080`)
+저장 경로: `docs/mingu/검색 튜닝/화면 1/` (기록 브랜치 `scripts/search-records/screen-1/`)
+
+| 장면 | URL | 1440 | 390 | 확인 내용 |
+|---|---|---|---|---|
+| 갑각류 알레르기로 상품 없음 | `/?q=갑각류 알레르기 있어요 해산물` | `allergy-empty-1440.png` | `allergy-empty-390.png` | 주의 안내("갑각류가 적힌 상품과 재료를 적지 않은 상품을 빼니 남은 것이 없어요.")와 카테고리만 표시, 진행 중 방송 목록 미표시, 가로 넘침 없음, 콘솔 오류 0 |
+| '상품' 탭 비슷한 상품 방송 중 | `/?q=빨간색 패딩&tab=products` | `products-similar-live-1440.png` | `products-similar-live-390.png` | '비슷한 방송' 묶음 없이 '비슷한 상품' 아래에 방송 중인 '숏 패딩'이 원래 순서대로 표시, 가로 넘침 없음, 콘솔 오류 0 |
+| '상품' 탭 결과 없음(더한 말 없음) | `/?q=없는물건테스트&tab=products` | `products-empty-1440.png` | `products-empty-390.png` | "검색 결과가 없어요. 다른 단어로 검색해 보세요."와 카테고리만 표시, 방송 목록 미표시, 가로 넘침 없음, 콘솔 오류 0 |
+| '상품' 탭 결과 없음(더한 말 있음) | `/?q=없는물건테스트&more=빨간색&tab=products` | `products-empty-more-1440.png` | `products-empty-more-390.png` | "검색 결과가 없어요. 더한 말을 지워 보세요."와 카테고리만 표시, 방송 목록 미표시, 가로 넘침 없음, 콘솔 오류 0 |
+
+### 속도 전후 (`GET /api/search/broadcasts`, 워밍업 후 각 20회 측정)
+
+| 문장 | 고치기 전 가운데값 (최소~최대) | 고친 뒤 가운데값 (최소~최대) | 차이 |
+|---|---|---|---|
+| `갑각류 알레르기 과자` | `12.80ms` (`11.67~38.05ms`) | `23.05ms` (`19.49~38.33ms`) | `+10.25ms` |
+| `견과류 알레르기 빵` | `14.38ms` (`11.17~21.49ms`) | `22.70ms` (`18.06~27.91ms`) | `+8.32ms` |
+| `우유 알레르기 케이크` | `13.81ms` (`11.20~46.86ms`) | `19.49ms` (`13.78~39.89ms`) | `+5.68ms` |
+
+## 6. 지시와 다르게 한 것, 확인하지 못한 것, 하다가 본 다른 문제
+
+- **지시와 다르게 한 것**:
+  1. 사용자 추가 지시에 따라 "push 금지"를 바꿔 코드는 `origin/fix/search-allergy-next`로, 기록은 별도 worktree의 `origin/chore/search-records`(`scripts/search-records/`)로 push한다(`fix/search-allergy`, `main`에는 push하지 않았고 PR도 건드리지 않음).
+  2. `ProductSortTest.skipsUnpaidOrders`가 #397 `PaymentTest`와 `9_700_000` 가격대가 겹쳐 `9_800_000`으로 옮기는 시험 수정 커밋(`07e0f7f0`) 1건이 추가됐다.
+  3. Windows + Java 21 환경에서 한글 폴더 경로(`나만무`)가 Gradle 테스트 워커 `@argfile` 인코딩과 충돌(`ClassNotFoundException`)해 `subst X:`로 ASCII 경로를 매핑해 Gradle을 실행했다.
+  4. Windows `localhost` IPv6(`::1`) 우선 조회로 Redis 1초 타임아웃이 발생해 로컬 백엔드 기동 시 `127.0.0.1`과 `SPRING_DATA_REDIS_TIMEOUT=10s` 환경변수를 사용했다.
+  5. Windows에서 `npm test` 기본 병렬 실행 시 브라우저 시험 5개(`*.browser.test.ts`)가 Vite dev 서버 동시 기동 경합으로 타임아웃이 나 `node --test --test-concurrency=1 "src/**/*.test.ts"`로 전체 457개 통과를 확인했다.
+- **확인하지 못한 것**: 없음.
+- **하다가 본 다른 문제 (고치지 않음)**:
+  - `frontend/src/auth/member.tsx:27`: 기존 `oxlint` 경고 1건(`react(only-export-components)`).
+  - `frontend` `npm test` 기본 병렬 실행 시 Windows 환경에서 `*.browser.test.ts`가 Vite 초기 번들링 경합으로 `page.goto` 6.5~8초 타임아웃 발생(`--test-concurrency=1`에서는 7/7 통과).
+  - `backend` `AttemptLimitTest`가 프론트 브라우저 시험과 CPU를 동시에 쓸 때 Redis 1초 타임아웃으로 500이 1회 발생(단독 전체 실행에서는 2,618/2,618 통과).
