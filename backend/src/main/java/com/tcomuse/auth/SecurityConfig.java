@@ -185,6 +185,9 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me")
                         .authenticated()
+                        .requestMatchers(
+                                HttpMethod.PUT, "/api/auth/me/nickname", "/api/auth/me/password")
+                        .hasRole(Role.BUYER.name())
                         // 가입할 때 묻는 정보라 소비자에게만 있다.
                         .requestMatchers("/api/auth/me/optional-info")
                         .hasRole(Role.BUYER.name())
@@ -237,8 +240,9 @@ public class SecurityConfig {
     }
 
     private void writeMe(HttpServletResponse response, Authentication auth) throws IOException {
-        CurrentMember me = ((LoginMember) auth.getPrincipal()).toCurrentMember();
-        write(response, HttpStatus.OK, ApiResponse.ok(MeController.MeResponse.from(me)));
+        LoginMember member = (LoginMember) auth.getPrincipal();
+        var me = MeController.MeResponse.of(member.toCurrentMember(), member.getNickname());
+        write(response, HttpStatus.OK, ApiResponse.ok(me));
     }
 
     private void writeLoginFailure(HttpServletResponse response, AuthenticationException e)

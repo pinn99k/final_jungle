@@ -110,10 +110,22 @@ public final class Browser {
     }
 
     public Answer put(String path, Object body) {
+        return put(request(path), body);
+    }
+
+    /** 쿠키는 지금의 것이고 토큰만 전에 받은 것이다. 다른 탭에서 로그인한 사람이 바뀐 직후에 옛 탭이 보내는 요청과 같다. */
+    public Answer putWithOldCsrf(String path, Object body, String token) {
+        return put(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                        .header("Cookie", cookieHeader())
+                        .header("X-XSRF-TOKEN", token),
+                body);
+    }
+
+    private Answer put(HttpRequest.Builder request, Object body) {
         try {
             return send(
-                    request(path)
-                            .header("Content-Type", "application/json")
+                    request.header("Content-Type", "application/json")
                             .PUT(
                                     HttpRequest.BodyPublishers.ofString(
                                             JSON.writeValueAsString(body))));

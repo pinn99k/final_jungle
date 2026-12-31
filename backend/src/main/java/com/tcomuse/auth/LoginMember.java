@@ -31,6 +31,11 @@ class LoginMember extends User {
     }
 
     CurrentMember toCurrentMember() {
-        return new CurrentMember(id, email, nickname, role);
+        return new CurrentMember(id, email, role);
+    }
+
+    /** 로그인한 때의 닉네임. 그 뒤에 바꿨을 수 있다. */
+    String getNickname() {
+        return nickname;
     }
 }

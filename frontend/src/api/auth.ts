@@ -1,5 +1,5 @@
 import { notifySessionChanged } from "../auth/sessionSync";
-import { ApiError, csrfHeader, get, post, postForm } from "./client";
+import { ApiError, csrfHeader, get, post, postForm, put } from "./client";
 import type { agreedInfo } from "./optionalInfo";
 
 export type Role = "BUYER" | "SHOWHOST" | "COMPANY" | "ADMIN";
@@ -37,6 +37,16 @@ export function signup(form: {
 }) {
   return post<null>("/auth/signup", form);
 }
+
+/** memberId로 로그인해 있을 때만 바꾼다. 다른 기기에도 바로 새 이름이 보인다. */
+export const changeNickname = async (memberId: number, nickname: string) =>
+  put<null>("/auth/me/nickname", { nickname }, await tokenOf(memberId));
+
+/** memberId로 로그인해 있을 때만 바꾼다. 이 브라우저를 뺀 나머지 로그인은 풀린다. */
+export const changePassword = async (
+  memberId: number,
+  passwords: { currentPassword: string; newPassword: string },
+) => put<null>("/auth/me/password", passwords, await tokenOf(memberId));
 
 export async function logout() {
   const result = await post<null>("/auth/logout");
