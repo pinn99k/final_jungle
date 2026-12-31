@@ -6546,7 +6546,8 @@ class Show:
             p = next(
                 (x for x in self.materials.product.products if x.id == get(st, "productId")), None
             )
-            say = [sub(at(st.examples, 0), "{가격}", won(self.price(p) if p else 0))] if st else []
+            price = won(self.price(p) if p else 0)
+            say = [st.examples[0].replace("{가격}", price)] if st else []
             calls = 0
             b.why = "AI의 말이 검사를 넘지 못해 승인한 말을 읽음"
         if (

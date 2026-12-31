@@ -1,0 +1,248 @@
+"""앱 서버와 방송을 주고받는 부분의 시험. AI와 목소리는 가짜이고, 시계만 진짜다."""
+
+import asyncio
+import json
+import re
+import time
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+from fastapi.testclient import TestClient
+
+from app.host import studio as host
+from app.host import voice
+from app.host.compat import Obj
+from app.host.core import Show
+from app.host.foresee import foresee
+from app.host.readable import halves, readable
+from app.main import app
+from tests.test_host_core import input_, plain
+
+RATE = 1000
+
+
+class Quick:
+    """말마다 0.3초짜리 소리를 바로 만든다. broken에 넣은 말은 못 만든다."""
+
+    name = "quick"
+
+    def __init__(self) -> None:
+        self.made: list[str] = []
+        self.broken = False
+
+    def make(self, text: str, hurry: bool) -> tuple[np.ndarray, int]:
+        if self.broken:
+            raise RuntimeError("소리가 안 됨")
+        self.made.append(text)
+        return np.ones(int(RATE * 0.3)), RATE
+
+
+def prepared() -> dict:
+    """백엔드가 준비시킬 때 보내는 모양."""
+    given = plain(input_("padding"))
+    return {
+        "title": given["product"]["title"],
+        "company": given["product"]["company"],
+        "now": given["product"]["now"],
+        "minutes": 40,
+        "products": given["product"]["products"],
+        "answers": [{"productId": None, "answer": None, **a} for a in given["product"]["answers"]],
+        "order": given["stories"]["analysis"]["order"],
+        "worries": given["stories"]["analysis"]["worries"],
+        "stories": [{"productId": None, "event": None, **s} for s in given["stories"]["stories"]],
+    }
+
+
+class StudioTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.maker = Quick()
+        host.studio.cache_clear()
+        for change in (
+            patch.object(voice, "load", lambda: self.maker),
+            patch.object(voice, "pack", lambda wave, rate: b"mp3"),
+            patch.object(host, "settings", lambda: None),
+        ):
+            change.start()
+            self.addCleanup(change.stop)
+        self.client = TestClient(app)
+        self.client.__enter__()
+        self.addCleanup(host.studio.cache_clear)
+        self.addCleanup(self.client.__exit__, None, None, None)
+        self.seen = 0
+        self.news: list[dict] = []
+
+    def beat(self, open: bool = False, *events: dict) -> dict:
+        given = {"seen": self.seen, "open": open, "events": list(events)}
+        response = self.client.post("/host/7/beat", json=given)
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.news += body["news"]
+        self.seen = max([self.seen, *(n["seq"] for n in body["news"])])
+        return body
+
+    def until(self, what, *events: dict, open: bool = False, seconds: float = 8) -> dict:
+        """what이 참이 될 때까지 묻는다."""
+        limit = time.monotonic() + seconds
+        body = self.beat(open, *events)
+        while not what(body):
+            self.assertLess(time.monotonic(), limit, [x["text"] for x in self.lines()])
+            time.sleep(0.05)
+            body = self.beat()
+        return body
+
+    def lines(self) -> list[dict]:
+        return [n for n in self.news if n["type"] == "line"]
+
+    def put(self) -> None:
+        response = self.client.put("/host/7", json=prepared())
+        self.assertEqual(response.status_code, 202, response.text)
+
+    def start(self) -> None:
+        self.put()
+        self.until(lambda b: b["state"] == "ready")
+        self.until(lambda b: self.lines(), open=True)
+
+    def test_opens_only_when_told_and_ready(self) -> None:
+        self.put()
+        self.beat(open=True)  # 준비가 덜 됐을 때의 켜기는 듣지 않는다
+        self.until(lambda b: b["state"] == "ready")
+        time.sleep(0.4)
+        self.assertEqual(self.beat()["state"], "ready")
+        self.assertEqual(self.news, [])
+        self.assertEqual(self.until(lambda b: self.lines(), open=True)["state"], "live")
+        first = self.lines()[0]
+        self.assertEqual(first["durationMs"], 300)
+        self.assertEqual([s["ms"] for s in first["sounds"]], [300])
+        self.assertEqual(first["faces"][0]["atMs"], 0)
+        self.assertLess(first["agoMs"], 1000)
+
+    def test_gives_every_line_once_with_its_sound(self) -> None:
+        self.start()
+        self.until(lambda b: len(self.lines()) >= 3, seconds=15)
+        ids = [line["id"] for line in self.lines()]
+        self.assertEqual(len(ids), len(set(ids)))
+        for line in self.lines():
+            self.assertNotIn("{", line["text"])
+            for sound in line["sounds"]:
+                got = self.client.get(f"/host/sounds/{sound['key']}")
+                self.assertEqual((got.status_code, got.content), (200, b"mp3"))
+        self.assertEqual(self.client.get("/host/sounds/none").status_code, 404)
+
+    def test_sold_out_is_said_with_a_sound_made_before(self) -> None:
+        self.start()
+        shown = prepared()["products"][0]
+        stage = host.studio().stages[7]
+        self.until(lambda b: stage.standing and stage.throat.made(stage.standing))
+        made = len(self.maker.made)
+        out = re.compile("숏패딩 S.*(다 나갔|다 팔렸|품절|마지막 하나까지|남은 게 없)")
+        gone = [{**o, "stock": 0 if o["size"] == "S" else 9} for o in shown["options"]]
+        self.until(
+            lambda b: any(out.search(x["text"]) for x in self.lines()),
+            {"type": "stock", "productId": shown["id"], "options": gone},
+            seconds=15,
+        )
+        said = next(x for x in self.lines() if out.search(x["text"]))
+        self.assertIn(said["text"], self.maker.made[:made])
+        self.assertEqual(len(said["sounds"]), 1)
+
+    def test_chat_is_answered_with_its_number(self) -> None:
+        self.start()
+        ask = {"type": "chat", "id": 41, "name": "지민", "text": "하이넥 숏패딩 얼마예요?"}
+        self.until(lambda b: any(41 in x["chatIds"] for x in self.lines()), ask, seconds=15)
+        line = next(x for x in self.lines() if 41 in x["chatIds"])
+        self.assertEqual(line["replyTo"], {"nickname": "지민", "text": ask["text"]})
+        self.assertIn("89,900", line["text"])
+
+    def test_does_not_open_without_sound(self) -> None:
+        self.maker.broken = True
+        with patch.object(host.voice, "load", lambda: None):
+            host.studio.cache_clear()
+            self.put()
+            body = self.beat(open=True)
+        self.assertEqual((body["state"], body["trouble"]), ("broken", "voice"))
+
+    def test_forgets_broadcasts_nobody_asks_about(self) -> None:
+        self.start()
+        host.studio().stages[7].touched -= host.DESERTED_SECONDS + 1
+        self.client.portal.call(host.studio().sweep)
+        response = self.client.post("/host/7/beat", json={"seen": 0})
+        self.assertEqual(response.status_code, 404)
+
+    def test_stops(self) -> None:
+        self.start()
+        self.assertEqual(self.client.delete("/host/7").status_code, 204)
+        self.assertEqual(self.client.delete("/host/7").status_code, 204)
+        self.assertEqual(self.client.post("/host/7/beat", json={"seen": 0}).status_code, 404)
+
+    def test_tries_again_after_ai_or_voice_stops(self) -> None:
+        self.start()
+        stage = host.studio().stages[7]
+        with patch.object(host, "AGAIN_SECONDS", 0.2):
+            self.client.portal.call(stage.live.pause)
+            self.client.portal.call(stage.error, "unknown", False)
+            self.assertEqual(self.beat()["state"], "live")
+            before = len(self.lines())
+            self.until(lambda b: len(self.lines()) > before + 1, seconds=15)
+        self.client.portal.call(stage.error, "not_granted", False)
+        self.assertEqual(self.beat()["trouble"], "not_granted")
+
+
+class ForeseeTest(unittest.TestCase):
+    def test_says_exactly_what_the_show_would_say(self) -> None:
+        for name in ("padding", "kitchen"):
+            with self.subTest(name):
+                show = Show(input_(name), Obj(minutes=40, live=True, seed=3))
+                before = json.dumps(plain(show.s), ensure_ascii=False, default=str)
+                texts = foresee(show, 5.0)
+                self.assertEqual(json.dumps(plain(show.s), ensure_ascii=False, default=str), before)
+                product = show.materials.product.products[0]
+                size = product.options[0].size if len(product.options) > 1 else None
+                show.push(Obj(type="stock", product=product.name, size=size, left=0, t=5.0))
+                for text in show.pending(5.0).texts:
+                    self.assertIn(text, texts)
+
+
+class SoundsTest(unittest.IsolatedAsyncioTestCase):
+    async def test_makes_the_same_text_once_and_drops_old_ones(self) -> None:
+        maker = Quick()
+        with patch.object(voice, "pack", lambda wave, rate: b"x" * 10):
+            sounds = voice.Sounds(maker, keep_bytes=20)
+            await asyncio.gather(sounds.make("하나"), sounds.make("하나"))
+            self.assertEqual(maker.made, ["하나"])
+            await sounds.make("둘")
+            sounds.find("하나")
+            await sounds.make("셋")
+        self.assertIsNotNone(sounds.find("하나"))
+        self.assertIsNone(sounds.find("둘"))
+
+    async def test_long_text_starts_before_its_second_half_is_made(self) -> None:
+        text = "이 패딩은 겉감이 아주 부드러운 편이에요, 그래서 안에 니트를 입어도 움직이기 편하고 따뜻해요."
+        said: list[float] = []
+        over = asyncio.Event()
+        with patch.object(voice, "pack", lambda wave, rate: b"mp3"):
+            throat = voice.Throat(voice.Sounds(Quick()))
+            throat.play(text, said.append, over.set, self.fail, 1)
+            while not said:
+                await asyncio.sleep(0.01)
+            self.assertEqual(len(throat.parts), len(halves(text)))
+            await asyncio.wait_for(over.wait(), 3)
+        self.assertEqual(throat.parts, [])
+
+    def test_trim_cuts_silence_around_the_voice(self) -> None:
+        wave = np.concatenate([np.zeros(500), np.ones(1000), np.zeros(2000)])
+        self.assertEqual(len(voice.trim(wave, 1000, ".")), 40 + 999 + 250)
+        self.assertEqual(len(voice.trim(wave, 1000, "요")), 40 + 999 + 120)
+
+
+class ReadableTest(unittest.TestCase):
+    def test_numbers_and_units_become_words(self) -> None:
+        for text, spoken in (
+            ("89,900원이에요.", "팔만 구천구백원이에요."),
+            ("2벌 남았어요", "두 벌 남았어요"),
+        ):
+            self.assertEqual(readable(text), spoken)
+
+
+if __name__ == "__main__":
+    unittest.main()

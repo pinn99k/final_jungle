@@ -6,9 +6,11 @@ import uvicorn
 from fastapi import FastAPI
 
 from app import embeddings, scripts, speech, timeline
+from app.host import studio
 
 app = FastAPI(title="AI 엔진")
 app.include_router(embeddings.router)
+app.include_router(studio.router)
 app.include_router(scripts.router)
 app.include_router(speech.router)
 app.include_router(timeline.router)
