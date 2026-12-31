@@ -6,8 +6,11 @@ import { PlayIcon, StudioIcon } from "../ui/icons";
 import { Button, LinkButton } from "../ui/parts";
 import { CurrentItem } from "./NextProduct";
 import { Stage } from "./Stage";
+import { StageTools, type StageScreen } from "./StageTools";
 
 type Props = {
+  screen: StageScreen;
+  id: number;
   title: string;
   live: boolean;
   playbackUrl?: string | null;
@@ -17,6 +20,8 @@ type Props = {
 
 /** 맡긴 기업은 송출을 건드리지 않고 진행자가 보내는 영상만 본다. */
 export function CompanyStage({
+  screen,
+  id,
   title,
   live,
   playbackUrl,
@@ -28,6 +33,7 @@ export function CompanyStage({
   return (
     <Stage
       monitoring
+      tools={<StageTools id={id} screen={screen} />}
       title={title}
       status="쇼호스트에게 맡긴 방송"
       power={

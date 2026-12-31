@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef } from "react";
 import { deleteReplay, type ReplayManagement } from "../api/broadcasts";
 import {
+  showcaseKey,
   broadcastQuery,
   endedBroadcastsQuery,
   myBroadcastsQuery,
@@ -27,6 +28,7 @@ export function ReplayDeletion({
     networkMode: "always",
     onSuccess: () => {
       dialog.current?.close();
+      void client.invalidateQueries({ queryKey: showcaseKey });
       for (const query of [
         myBroadcastsQuery,
         endedBroadcastsQuery,

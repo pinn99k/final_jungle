@@ -17,7 +17,7 @@ export function ListingPreview({
   const seller = useMember()?.nickname;
   const amount = Number(price);
   return (
-    <aside className="listing-preview" aria-label="상품 목록 미리보기">
+    <section className="listing-preview" aria-label="상품 목록 미리보기">
       <h2>목록 미리보기</h2>
       <div className="listing-example">
         <div className="product-art">
@@ -38,12 +38,12 @@ export function ListingPreview({
             {productName(name.trim(), seller) || "상품 이름"}
           </span>
           <b className="product-price block pt-1 text-title-16 font-extrabold tabular-nums md:text-heading-20">
-            {amount > 0 && amount <= 10_000_000 && Number.isInteger(amount)
+            {amount >= 100 && amount <= 10_000_000 && Number.isInteger(amount)
               ? won(amount)
               : "판매 가격"}
           </b>
         </div>
       </div>
-    </aside>
+    </section>
   );
 }

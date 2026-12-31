@@ -84,8 +84,11 @@ class SceneService {
                 videos.recordingChannel(id)
                         .orElseThrow(() -> new BusinessException(ErrorCode.SCENE_NOT_READY));
         ScenePlaylist playlist =
-                ScenePlaylist.cut(
-                        read(id, channelArn), introduced.startedAt(), introduced.endedAt());
+                ScenePlaylist.forBroadcast(
+                                read(id, channelArn),
+                                broadcast.getStartedAt(),
+                                broadcast.getEndedAt())
+                        .cut(introduced.startedAt(), introduced.endedAt());
         // 녹화 목록을 기다리는 동안 삭제됐다면 영상 조각 주소를 새로 주지 않는다.
         if (broadcast.getStatus() == BroadcastStatus.ENDED
                 && broadcasts.existsByIdAndReplayDeletedAtIsNotNull(id)) {
@@ -135,7 +138,7 @@ class SceneService {
         try {
             return recordings.findAll(channelArn);
         } catch (RuntimeException e) {
-            log.error("녹화 읽기 실패: broadcastId={}", id, e);
+            log.warn("녹화 읽기 실패 broadcastId={} type={}", id, e.getClass().getSimpleName());
             throw new BusinessException(ErrorCode.VIDEO_UNAVAILABLE);
         }
     }

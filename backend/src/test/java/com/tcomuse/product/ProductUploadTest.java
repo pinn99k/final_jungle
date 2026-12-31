@@ -444,9 +444,8 @@ class ProductUploadTest {
         Map<String, Object> product = product();
         product.put("kindId", kind("카시트"));
         product.put("options", List.of(option("검은색", null, 1)));
-        JsonNode form = company.get("/api/products/form?kindId=" + kind("카시트")).data();
-        Map<String, Object> details = new HashMap<>();
-        form.path("notices").forEach(question -> details.put(question.path("key").asText(), "가나다"));
+        Map<String, Object> details = answerAll(kind("카시트"));
+        details.put("certification", "KC-TEST-101");
         product.put("details", details);
         assertThat(upload(company, product, PHOTO).status()).isEqualTo(201);
         details.put("certification", "해당 없음");
@@ -718,6 +717,7 @@ class ProductUploadTest {
     }
 
     private static Object answer(JsonNode question) {
+        if (question.path("key").asText().equals("service")) return "02-000-0000";
         if (!question.path("none").isNull()) {
             return "해당 없음";
         }
@@ -758,8 +758,10 @@ class ProductUploadTest {
         assertThat(answer.errorCode()).as(what).isEqualTo("VALIDATION_ERROR");
     }
 
-    private static Map<String, Object> product() {
+    private Map<String, Object> product() {
         Map<String, Object> product = new HashMap<>();
+        // 목록 밖 상품은 검수 대기다. 즉시 공개를 확인할 때는 등록된 종류를 고른다.
+        product.put("kindId", kind("반려동물옷"));
         product.put("name", " 숏 패딩 ");
         product.put("price", 90_000);
         product.put("options", List.of(option(null, null, 5)));
@@ -767,11 +769,11 @@ class ProductUploadTest {
         return product;
     }
 
-    /** 종류를 고르지 않았을 때 꼭 적을 것과, 비워도 되는 소재와 관리 방법. */
+    /** 반려동물옷의 필수 고시와 비워도 되는 소재. */
     private static Map<String, Object> details() {
         Map<String, Object> details = new HashMap<>();
         details.put("material", " 오리털 ");
-        details.put("care", " ");
+        details.put("petKind", " ");
         details.put("modelName", "해당 없음");
         details.put("certification", "해당 없음");
         details.put("country", "대한민국");

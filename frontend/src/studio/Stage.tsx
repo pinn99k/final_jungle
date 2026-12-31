@@ -9,6 +9,7 @@ type Props = {
   status: ReactNode;
   /** 방송을 켜고 끄는 버튼 자리. */
   power: ReactNode;
+  tools?: ReactNode;
   /** 영상 자리 안에 놓을 것. */
   children: ReactNode;
   /** 영상 위에 겹쳐 알리는 것. 자리를 차지하지 않아 아래가 밀리지 않는다. */
@@ -40,6 +41,7 @@ export function Stage({
   title,
   status,
   power,
+  tools,
   children,
   alerts,
   statusInAlert = false,
@@ -64,6 +66,7 @@ export function Stage({
           </p>
         </div>
         {!monitoring && <GestureControls className="max-lg:hidden" />}
+        {tools}
         {power}
       </div>
       <div className="stage-camera relative col-start-1 row-start-2 h-(--camera) bg-brand-50 has-[video[data-state=playing]]:bg-gray-900">

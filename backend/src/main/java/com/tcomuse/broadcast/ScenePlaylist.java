@@ -29,26 +29,48 @@ class ScenePlaylist {
 
     private final List<List<Piece>> runs;
 
-    private ScenePlaylist(List<List<Piece>> runs) {
+    private final boolean reachedEnd;
+
+    private ScenePlaylist(List<List<Piece>> runs, boolean reachedEnd) {
         this.runs = runs;
+        this.reachedEnd = reachedEnd;
     }
 
-    /** {@code from}부터 {@code to}까지. {@code to}가 {@code null}이면 지금까지 녹화한 끝까지다. */
-    static ScenePlaylist cut(List<Recording> recordings, Instant from, Instant to) {
+    /** 조각은 일부만 재생하게 할 수 없으므로 실제 방송 안에 온전히 들어온 것만 공개한다. */
+    static ScenePlaylist forBroadcast(List<Recording> recordings, Instant start, Instant end) {
         List<List<Piece>> runs = new ArrayList<>();
+        boolean reachedEnd = false;
         for (Recording recording : recordings) {
             for (List<Piece> run : read(recording)) {
-                List<Piece> inside =
-                        run.stream()
-                                .filter(piece -> piece.end().isAfter(from))
-                                .filter(piece -> to == null || piece.start().isBefore(to))
-                                .toList();
-                if (!inside.isEmpty()) {
-                    runs.add(inside);
+                List<Piece> inside = new ArrayList<>();
+                for (Piece piece : run) {
+                    Instant until = piece.end();
+                    if (end != null && !until.isBefore(end)) reachedEnd = true;
+                    if (!piece.start().isBefore(start) && (end == null || !until.isAfter(end)))
+                        inside.add(piece);
                 }
+                if (!inside.isEmpty()) runs.add(inside);
             }
         }
-        return new ScenePlaylist(runs);
+        return new ScenePlaylist(runs, reachedEnd);
+    }
+
+    boolean reachedEnd() {
+        return reachedEnd;
+    }
+
+    /** 방송 공개 범위 안에서는 소개 시작 시각에 걸친 조각도 재생한다. */
+    ScenePlaylist cut(Instant from, Instant to) {
+        List<List<Piece>> selected = new ArrayList<>();
+        for (List<Piece> run : runs) {
+            List<Piece> inside =
+                    run.stream()
+                            .filter(piece -> piece.end().isAfter(from))
+                            .filter(piece -> to == null || piece.start().isBefore(to))
+                            .toList();
+            if (!inside.isEmpty()) selected.add(inside);
+        }
+        return new ScenePlaylist(selected, reachedEnd);
     }
 
     /** 끊긴 구간을 고르면 뒤의 엉뚱한 영상으로 건너뛰지 않는다. */
@@ -69,7 +91,7 @@ class ScenePlaylist {
         long longest =
                 runs.stream()
                         .flatMap(List::stream)
-                        .mapToLong(piece -> piece.length().plusMillis(999).toSeconds())
+                        .mapToLong(piece -> piece.length().plusNanos(999_999_999).toSeconds())
                         .max()
                         .orElse(1);
         StringBuilder text = new StringBuilder();
@@ -149,7 +171,7 @@ class ScenePlaylist {
 
     private static Duration length(String extinf) {
         String seconds = value(extinf).split(",", 2)[0];
-        return Duration.ofMillis(Math.round(Double.parseDouble(seconds) * 1000));
+        return Duration.ofNanos(Math.round(Double.parseDouble(seconds) * 1_000_000_000));
     }
 
     private static String absolute(String map, URI playlistUrl) {

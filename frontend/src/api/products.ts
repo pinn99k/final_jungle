@@ -1,4 +1,17 @@
-import { get, patch, post, postFiles } from "./client";
+import {
+  ApiError,
+  csrfHeader,
+  get,
+  patch,
+  post,
+  postFiles,
+  readCsrfCookie,
+} from "./client";
+import { fetchMe, tokenOf } from "./auth";
+import {
+  readMyOrdersWithGuard as readWithGuard,
+  type ReadMyOrdersOptions as ReadOptions,
+} from "../order/myOrdersGuard";
 
 /** 누구나 둘러보는 목록의 상품 하나. */
 export type ProductSummary = {
@@ -57,6 +70,7 @@ export type Fact = { label: string; value: string };
 
 /** 상품 상세. */
 export type ProductDetail = Omit<ProductSummary, "broadcastId"> & {
+  companyId: number;
   /** 대표 사진(imageUrl) 다음에 보일 순서대로다. */
   extraImageUrls: string[];
   /**
@@ -162,6 +176,8 @@ export type ProductQuestion = {
 
 /** 고른 종류에 더 묻는 것. */
 export type ProductForm = {
+  /** 운영자가 반드시 확인해야 하는 종류는 false다. */
+  automaticApproval: boolean;
   /** 묻는 것이 같은 종류를 묶은 이름. '겉옷' */
   name: string;
   /** 알려야 한다고 정한 법의 이름. */
@@ -225,7 +241,79 @@ export function addProduct(
     new Blob([JSON.stringify(product)], { type: "application/json" }),
   );
   images.forEach((image) => parts.append("images", image, "photo.jpg"));
-  return postFiles<MyProduct>("/products", parts, {
+  return postFiles<MyProduct | Submission>("/products", parts, {
     "Idempotency-Key": requestId,
   });
+}
+
+export type Submission = {
+  submissionId: number;
+  name: string;
+  status: "PENDING" | "REJECTED";
+  reason: string | null;
+  createdAt: string;
+};
+
+export type PendingProduct = {
+  id: number;
+  name: string;
+  seller: string;
+  kind: string | null;
+  price: number;
+  description: string | null;
+  tags: string[];
+  options: NewProduct["options"];
+  facts: Pick<ProductDetail, "origin" | "features" | "notices">;
+  photoCount: number;
+  verdict:
+    | "ANIMAL"
+    | "MISMATCH"
+    | "UNCERTAIN"
+    | "UNAVAILABLE"
+    | "PROHIBITED"
+    | "RESTRICTED"
+    | "QUALITY";
+  createdAt: string;
+};
+// 다른 탭에서 계정이 바뀐 사이 도착한 비공개 목록은 화면에 넘기지 않는다.
+function readReviews<T>(path: string, memberId: number, options: ReadOptions) {
+  return readWithGuard(
+    memberId,
+    {
+      readToken: readCsrfCookie,
+      ensureToken: async () =>
+        (await csrfHeader())["X-XSRF-TOKEN"] || undefined,
+      fetchMe,
+      fetchPage: (signal) => get<T>(path, signal),
+      createError: (code, message) => new ApiError(code, message),
+    },
+    options,
+  );
+}
+
+export const fetchSubmissions = (
+  companyId: number,
+  before: number | null,
+  options: ReadOptions,
+) =>
+  readReviews<{ submissions: Submission[]; nextBefore: number | null }>(
+    `/products/mine/submissions${before === null ? "" : "?before=" + before}`,
+    companyId,
+    options,
+  );
+export const fetchPendingProducts = (adminId: number, options: ReadOptions) =>
+  readReviews<PendingProduct[]>("/admin/product-submissions", adminId, options);
+export async function decideProduct(
+  adminId: number,
+  id: number,
+  reason?: string,
+) {
+  const token = await tokenOf(adminId);
+  return post<null>(
+    `/admin/product-submissions/${id}`,
+    reason === undefined
+      ? { decision: "APPROVE" }
+      : { decision: "REJECT", reason },
+    token,
+  );
 }

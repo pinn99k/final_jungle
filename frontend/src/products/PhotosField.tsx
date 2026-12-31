@@ -60,7 +60,7 @@ export function PhotosField({
       <Field
         label={`사진 (${photos.length}/${MOST})`}
         isFixed={photos.length > 0}
-        hint="첫 번째 사진이 상품 목록에 보여요."
+        hint="첫 장은 상품 전체가 보이는 대표 사진으로 올려 주세요. 추가 사진에는 세부 모습이나 사용 예시를 담아 주세요."
       >
         <PhotoPicker
           required={photos.length === 0}
@@ -124,7 +124,7 @@ function PhotoPicker({
   ...props
 }: ComponentProps<"input"> & { caption: string }) {
   return (
-    <div className="relative mt-2 flex min-h-12 items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white text-body-14 font-bold has-enabled:hover:bg-gray-50 has-disabled:text-gray-500 has-aria-invalid:border-danger focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-gray-900">
+    <div className="relative mt-2 flex min-h-20 items-center justify-center gap-2 rounded-xl border border-dashed border-gray-400 bg-gray-50 text-body-15 font-bold has-enabled:hover:border-brand-600 has-enabled:hover:bg-brand-50 has-disabled:text-gray-500 has-aria-invalid:border-danger focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-gray-900">
       {!props.disabled && (
         <svg
           aria-hidden="true"
