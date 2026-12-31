@@ -42,8 +42,12 @@ export class Live {
     this.mute = 0; // 말을 끊고 이때까지는 무슨 일이 있어도 멈춰 있는다
     this.leaving = false; // 보는 사람이 자리를 비웠는지
     this.aired = false; // 첫 이야기가 준비되어 방송이 켜졌는지
+    this.warm = false; // 목소리가 켜져서 소리가 나기 시작했는지
+    this.lag = 1.5; // 미리 만들어 두지 못한 말을 시켰을 때 소리가 나기까지 요즘 걸리는 시간
+    this.show.voiced = (text) => !this.warm || this.made([text]);
   }
   play(voice) {
+    if (voice !== this.voice) this.warm = false;
     this.voice = voice;
     this.leaving = false;
     this.fails = 0;
@@ -71,11 +75,17 @@ export class Live {
   /** 소리를 켜거나 끈다. 하던 문장은 글자 길이만큼의 시간으로 마저 센다. */
   setVoice(v) {
     if (this.voice && !v) this.voice.stop();
+    if (v !== this.voice) this.warm = false;
     this.voice = v;
     if (this.line) {
       this.shown(this.line);
       this.line.until = Math.max(this.t + 0.5, this.line.end);
     }
+  }
+
+  /** 이 글들의 소리가 다 만들어져 있는지. */
+  made(texts) {
+    return !this.voice?.made || this.voice.made(texts);
   }
 
   push(e) {
@@ -110,6 +120,7 @@ export class Live {
     }
     if (this.line?.until !== undefined && this.t >= this.line.until)
       this.done();
+    if (this.voice && now - (this.readied ?? 0) > 400) this.ready();
     this.breakIn();
     if (this.leaving && !this.line) {
       this.pause();
@@ -128,13 +139,13 @@ export class Live {
     this.think();
     if (!show.s.queue.length) return false;
     this.wrote ??= now;
-    const texts = show.s.queue.map((q) => q.text);
-    if (
-      this.voice?.made &&
-      !this.voice.made(texts) &&
-      now - this.wrote < N.prep * 1000
-    )
-      return false;
+    // 목소리가 켜지는 데 걸리는 시간은 컴퓨터마다 다르다. 다 될 때까지 켜지 않고, 끝내 안 되면 알리고 자막으로 켠다.
+    if (!this.made(show.s.queue.map((q) => q.text))) {
+      if (now - (this.readied ?? 0) > 1000) this.ready(); // 켜지는 동안 못 만든 것을 다시 시킨다
+      if (now - this.wrote < N.prep * 1000) return false;
+      this.setVoice(null);
+      this.on.error("voice");
+    }
     if (this.leaving) return false;
     this.aired = true;
     this.on.air?.();
@@ -147,12 +158,20 @@ export class Live {
     );
   }
 
+  /** 다음 말의 소리가 아직이면 만드는 데 걸리는 만큼 먼저 시킨다. 다 쉬고 나서 시키면 쉰 시간에 만드는 시간이 더해져 길게 조용하다. */
+  early() {
+    const { queue, job } = this.show.s,
+      next = queue[0] ?? job?.lines[0];
+    return this.voice && this.warm && next && !this.made([next.text])
+      ? this.lag
+      : 0;
+  }
   /** 다음 문장을 꺼내 말한다. */
   next() {
     if (this.t < this.mute) return;
     // 한 이야기가 끝나면 쉰다. 답이 준비되거나 일이 생기면 일찍 말한다.
     if (
-      this.t < this.still &&
+      this.t < this.still - this.early() &&
       !(this.inner
         ? this.show.pending(this.t)?.how === "바로"
         : this.show.wake(this.t))
@@ -178,10 +197,20 @@ export class Live {
     this.waiting = false;
     this.line = line;
     line.id ??= ++this.id;
-    if (this.voice) {
+    // 방송 중에 켠 목소리는 첫 소리가 만들어질 때까지 자막으로 잇는다. 기다리면 그동안 방송이 멈춘 것처럼 보인다.
+    const was = this.warm,
+      made = this.made([line.text]),
+      from = performance.now();
+    if (this.voice && (was || made)) {
+      this.warm = true;
       this.voice.play(
         line.text,
         (sec) => {
+          if (!made)
+            this.lag = Math.min(
+              4,
+              mean(this.lag, (performance.now() - from) / 1000),
+            );
           if (this.line === line) this.shown(line, sec);
         },
         () => {
@@ -198,6 +227,7 @@ export class Live {
     } else {
       this.shown(line);
       line.until = line.end;
+      this.ready();
     }
     this.on.change();
   }
@@ -207,8 +237,7 @@ export class Live {
     if (!l?.shown || this.leaving) return;
     if (!this.show.breaking(l, this.t, l.end - this.t)) return;
     const { t, texts } = this.show.cutting(this.t);
-    if (this.voice?.made && !this.voice.made(texts) && this.t - t < N.cutWait)
-      return;
+    if (!this.made(texts) && this.t - t < N.cutWait) return;
     this.voice?.stop();
     this.show.breakOff(l, this.t, (this.t - l.start) / (l.end - l.start));
     l.end = +this.t.toFixed(2);
@@ -228,6 +257,7 @@ export class Live {
   }
   /** 곧 할 말의 소리를 미리 만들어 두게 한다. */
   ready() {
+    this.readied = performance.now();
     this.voice?.ready([
       ...this.show
         .soon(this.t)
@@ -277,6 +307,7 @@ export class Live {
     s.now = this.t;
     show.sort(a);
     s.now = keep;
+    this.ready();
     s.calls.bot++;
     this.busy.bot = false;
     this.on.change();

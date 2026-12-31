@@ -59,15 +59,15 @@ export const N = {
   warm: 20, // 산 직후나 고민에 답한 뒤 사담을 먼저 꺼내지 않는 시간
   fill: 75, // 답이 늦을 때 상품 이야기 한 문장을 끼우는 사이
   method: 60, // 재는 법을 다시 말하기까지
-  prep: 30, // 첫 이야기의 소리를 이만큼 기다려도 안 되면 그냥 켠다
-  // 한 이야기가 끝난 뒤 쉬는 시간의 아래와 위. 3초 넘게 조용하면 방송이 멈춘 줄 안다.
-  pause: { 이야기: [1.5, 2.5], 물음: [1.8, 2.8], 사이: [0.7, 1.2] },
+  prep: 90, // 첫 이야기의 소리를 이만큼 기다려도 안 되면 소리를 못 낸다고 알리고 자막으로 켠다
+  // 한 이야기가 끝난 뒤 쉬는 시간의 아래와 위. 3초 넘게 조용하면 방송이 멈춘 줄 안다. 소리 파일의 앞뒤에도 빈 곳이 있어 3초를 다 쓰지 않는다.
+  pause: { 이야기: [1.2, 2.1], 물음: [1.5, 2.4], 사이: [0.7, 1.2] },
   // 한 이야기 안에서 문장과 문장 사이. 이어지는 말은 붙이고, 뜻이 바뀌거나 물은 뒤에는 띄운다.
   gap: { 잇기: [0.2, 0.4], 문장: [0.35, 0.65], 바뀜: [0.6, 1] },
   stretch: 35, // 이만큼 이어서 말했으면 답이 기다려도 한 번 길게 쉰다
   restAsk: 1.2, // 쉬는 사이 답이 준비되면 이만큼만 쉬고 답한다
   breath: 0.6, // 몰려서 쉬지 않을 때 이야기 사이
-  dead: 2.7, // 말이 끊긴 지 이만큼 됐는데 할 말이 준비되지 않았으면 승인한 이야기를 꺼낸다
+  dead: 2.2, // 말이 끊긴 지 이만큼 됐는데 할 말이 준비되지 않았으면 승인한 이야기를 꺼낸다
   chime: 9, // 사담을 한마디로 받고 다음 사담을 받기까지. 잇달아 받으면 상품 이야기가 끊긴다
   chimeLate: 6, // 사담이 이만큼 기다렸으면 이야기의 첫 문장 뒤나 답하는 가운데에도 받는다
   chimeOld: 20, // 이보다 늦으면 한마디로 받지 않고 보통 차례에 맡긴다
@@ -76,6 +76,7 @@ export const N = {
   finish: 7, // 하던 이야기가 이 안에 끝나면 끝까지 하고 답한다
   cutRest: [0.5, 0.8], // 말을 끊은 뒤 입을 떼기까지 멈추는 시간의 아래와 위. 사람도 놀라면 한 박자 멈춘다
   cutWait: 3, // 끊고 할 말의 소리가 다 만들어지기를 이만큼까지 기다린다. 끊어 놓고 조용해지지 않게 한다
+  soundWait: 4, // 급하지 않은 소식은 소리가 다 만들어지기를 이만큼까지 기다리고, 그동안 하던 이야기를 잇는다
   cutLeft: 1.2, // 하던 문장이 이보다 적게 남았으면 끊지 않고 마저 한다
   cutGap: 20, // 말을 한 번 끊었으면 다시 끊기까지
   newsGap: 8, // 일을 알리고 덜 급한 다음 일을 알리기까지
@@ -2524,6 +2525,29 @@ export class Show {
     s.rests.push({ from: +now.toFixed(2), sec: +sec.toFixed(2), pose });
     return s.rests.at(-1);
   }
+  /** 이 글의 소리가 만들어져 있는지. 소리 없이 돌릴 때는 늘 참이고, 소리를 켜면 live.js가 바꿔 끼운다. */
+  voiced() {
+    return true;
+  }
+  /** 알릴 말의 소리가 아직이라, 그동안 다른 말을 잇는 편이 나은지. 급한 일은 기다리지 않는다. */
+  unvoiced(p) {
+    const s = this.s;
+    return Boolean(
+      p &&
+      p.how !== "바로" &&
+      (s.queue.length || s.job) &&
+      s.now - p.lead.t < N.soundWait &&
+      !this.voiced(p.texts[0]),
+    );
+  }
+  /** 지금 끼울 한마디. 소리가 아직이면 하던 말을 먼저 잇는다. 끼우기로 하고 소리를 기다리면 그만큼 조용해진다. */
+  voicedChime(now) {
+    const x = this.chimes(now),
+      { queue, job } = this.s;
+    return x && (this.voiced(this.chimeText(x)) || !(queue.length || job))
+      ? x
+      : null;
+  }
   /** 쉬다가 일찍 말을 시작할 때인지. */
   wake(now) {
     const s = this.s,
@@ -2533,9 +2557,10 @@ export class Show {
     const gone = now - r.from,
       yes =
         (s.closed && s.job) ||
-        !["이야기", undefined].includes(this.pending(now)?.how) ||
+        (!["이야기", undefined].includes(this.pending(now)?.how) &&
+          !this.unvoiced(this.pending(now))) ||
         (gone >= N.restAsk && (s.job?.topic || s.queue[0]?.about === "값")) ||
-        (gone >= N.breath && this.chimes(now)) ||
+        (gone >= N.breath && this.voicedChime(now)) ||
         (gone >= N.breath && this.rushed(now) && (s.job || s.queue.length));
     if (yes) r.sec = +gone.toFixed(2);
     return Boolean(yes);
@@ -2620,6 +2645,23 @@ export class Show {
         },
       };
     return null;
+  }
+  /** 한가할 때 할 소식의 글. 소리를 미리 만들 수 있게 말할 때까지 같은 글을 준다. */
+  spare(event, values) {
+    const s = this.s,
+      same = JSON.stringify([event, values.상품, values.값]);
+    if (s.spare?.same !== same)
+      s.spare = { same, t: s.now, text: this.phrase(event, values) };
+    return s.spare.text;
+  }
+  /** 한가할 때 할 소식의 소리가 아직이라 다음 틈으로 미룰지. 이을 말이 없으면 미루지 않는다. */
+  wait1() {
+    const s = this.s;
+    return Boolean(
+      (s.queue.length || s.job) &&
+      s.now - s.spare.t < 30 &&
+      !this.voiced(s.spare.text),
+    );
   }
   /** 지금 입에 올린 상품들. 이 상품의 소식이 가장 급하다. */
   talking() {
@@ -2774,6 +2816,7 @@ export class Show {
       one = p?.lead.event === "LOW_STOCK", // 한 번만 하는 말이라, 이야기가 끝나기를 기다리지 않고 하던 문장만 끝내고 알린다
       ok =
         p &&
+        !(!cut && this.unvoiced(p)) &&
         (cut ||
           (last.about !== "받는 말" && // 댓글을 읽었으면 답부터 한다
             (p.how === "바로" ||
@@ -2803,6 +2846,8 @@ export class Show {
     const idle = !mid && !last.event && !this.asked1(),
       x = idle && (!p || p.lead.event === "ORDER") ? this.next1(now) : null;
     if (x) {
+      const text = this.spare(x.event, x.values);
+      if (text && this.wait1()) return;
       if (x.event === "VIEWERS_UP") {
         s.joined = 0;
         s.lastRecap = now;
@@ -2811,7 +2856,7 @@ export class Show {
         s.sold = now;
         s.turns.round = Math.floor(s.orders.length / N.many);
       }
-      const text = this.phrase(x.event, x.values);
+      s.spare = null;
       if (text)
         say(x.event, [text], x.event === "VIEWERS_UP" ? "안내" : "주문");
       return;
@@ -2823,7 +2868,9 @@ export class Show {
       (!ok || p.lead.event === "ORDER") &&
       this.onSale(now);
     if (sale) {
-      const text = this.phrase("SALE_STILL", sale);
+      const text = this.spare("SALE_STILL", sale);
+      if (text && this.wait1()) return;
+      s.spare = null;
       if (text) say("SALE_STILL", [text], "수량");
       return;
     }
@@ -3059,7 +3106,7 @@ export class Show {
   chime() {
     const s = this.s,
       now = s.now,
-      x = this.chimes(now);
+      x = this.voicedChime(now);
     if (!x) return false;
     const { startle, list } = x,
       names = [...new Set(list.flatMap((t) => t.names))],
@@ -3226,12 +3273,18 @@ export class Show {
     const wait = s.queue;
     s.queue = queue;
     const job = s.job?.lines ?? [],
-      x = this.chimes(now);
+      x = this.chimes(now),
+      small = this.next1(now),
+      sale = small ? null : this.onSale(now),
+      idle = small
+        ? this.spare(small.event, small.values)
+        : sale && this.spare("SALE_STILL", sale);
     return [
       ...(this.pending(now)?.texts ?? []).map((text) => ({ text })),
       ...(x ? [{ text: this.chimeText(x) }] : []),
       ...(answer ? job : []),
       ...queue.slice(0, 1),
+      ...(idle ? [{ text: idle }] : []),
       ...wait,
       ...queue.slice(1),
       ...(answer ? [] : job),

@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 // @ts-expect-error 엔진은 JS로 쓴 시제품이라 타입이 없다
-import { Show } from "./core.js";
+import { N, Show } from "./core.js";
 import { fill, settle } from "./events.js";
 import { Live } from "./live.js";
 import { untrue } from "./truth.js";
@@ -1007,10 +1007,10 @@ test("답과 알림 뒤에는 숨만 고르고, 한 줄기가 끝났거나 오�
     ask = rest({ text: "저녁에 뭐 끓이는지 적어 주세요." });
   for (const x of [{ kind: "답" }, { kind: "수량", event: "SALE_ON" }]) {
     assert.ok(rest(x) < 1.3);
-    assert.ok(rest(x, 60) >= 1.5, "오래 말했으면 답 뒤에도 쉰다");
+    assert.ok(rest(x, 60) >= 1.2, "오래 말했으면 답 뒤에도 쉰다");
   }
   // 3초 넘게 조용하면 방송이 멈춘 줄 안다.
-  assert.ok(end >= 1.5 && end < ask && ask < 3, `${[end, ask]}`);
+  assert.ok(end >= 1.2 && end < ask && ask < 2.5, `${[end, ask]}`);
 });
 
 test("하던 이야기 안에서 댓글을 받고, 남은 말은 그 답이 이어서 맺는다", () => {
@@ -1063,7 +1063,7 @@ test("한 이야기가 끝나면 쉬고, 이어지는 말 사이와 몰릴 때�
   assert.equal(show.breathe(show.s.now), null);
   show.speak();
   const rest = show.breathe(show.s.now);
-  assert.ok(rest.sec >= 1.5 && rest.sec < 3);
+  assert.ok(rest.sec >= 1.2 && rest.sec < 2.5);
   assert.equal(rest.pose, "상품 보기");
   assert.equal(show.wake(show.s.now + 2), false);
   show.push({
@@ -1933,6 +1933,134 @@ test("첫 이야기의 소리가 다 만들어질 때까지 방송을 켜지 않
   live.still = 0;
   live.tick();
   assert.deepEqual([live.running, spoken], [true, first.slice(0, 2)]);
+});
+
+/** 소리를 손으로 만들어 주는 방송. made에 넣은 글만 소리가 있다. */
+function voiced(t: TestContext) {
+  t.after(() => live.pause());
+  const made = new Set<string>(),
+    spoken: string[] = [],
+    errors: string[] = [];
+  let begin = (_sec: number) => {},
+    finish = () => {},
+    wanted: string[] = [],
+    aired = 0;
+  const live = new Live(
+    input("padding"),
+    { minutes: 10 },
+    async () =>
+      JSON.stringify({
+        say: [
+          "어서 와요! 오늘은 패딩을 같이 볼 거예요.",
+          "저는 AI 진행자 솔이예요. 천천히 볼게요.",
+          "덕다운 롱패딩부터 볼게요.",
+        ],
+      }),
+    {
+      line() {},
+      idle() {},
+      change() {},
+      end() {},
+      error: (code: string) => errors.push(code),
+      air: () => aired++,
+    },
+  );
+  const voice = {
+    ready: (texts: string[]) => (wanted = texts),
+    made: (texts: string[]) => texts.every((x) => made.has(x)),
+    play: (text: string, start: (sec: number) => void, done: () => void) => {
+      spoken.push(text);
+      begin = start;
+      finish = done;
+    },
+    stop() {},
+  };
+  const wait = () => new Promise((ok) => setTimeout(ok, 5));
+  return {
+    live,
+    voice,
+    made,
+    spoken,
+    errors,
+    wait,
+    begin: (sec: number) => begin(sec),
+    finish: () => finish(),
+    wanted: () => wanted,
+    aired: () => aired,
+  };
+}
+
+test("목소리가 늦게 켜지면 소리 없이 시작하지 않고, 끝내 안 되면 알리고 자막으로 켠다", async (t) => {
+  const { live, voice, wait, wanted, aired, spoken, errors } = voiced(t);
+  live.play(voice);
+  await wait();
+  live.wrote = performance.now() - 40_000;
+  live.readied = 0;
+  live.tick();
+  assert.deepEqual([aired(), live.t, spoken.length], [0, 0, 0]);
+  // 켜지는 동안 못 만든 소리를 다시 시킨다.
+  assert.ok(wanted().includes(live.show.s.queue[0].text));
+  live.wrote = performance.now() - N.prep * 1000 - 1;
+  live.tick();
+  assert.deepEqual([aired(), errors, live.voice], [1, ["voice"], null]);
+  assert.equal(live.show.s.lines.length, 1);
+});
+
+test("방송 중에 소리를 켜면 첫 소리가 만들어질 때까지 멈추지 않고 자막으로 잇는다", async (t) => {
+  const { live, voice, wait, made, spoken } = voiced(t);
+  live.play(null);
+  await wait();
+  live.tick();
+  live.setVoice(voice);
+  const next = () => {
+    live.done();
+    live.still = 0;
+    live.tick();
+  };
+  next();
+  assert.equal(spoken.length, 0);
+  assert.ok(live.line.shown && live.line.until > live.t);
+  made.add(live.show.s.queue[0].text);
+  next();
+  assert.deepEqual(spoken, [live.line.text]);
+});
+
+test("다음 말의 소리가 아직이면, 만드는 데 걸리는 만큼 쉬는 시간에서 미리 뺀다", async (t) => {
+  const { live, voice, wait, made, spoken, begin, finish } = voiced(t);
+  live.play(voice);
+  await wait();
+  live.tick();
+  for (const q of live.show.s.queue) made.add(q.text);
+  live.tick();
+  begin(3);
+  const second = live.show.s.queue[0].text;
+  live.lag = 1.2;
+  finish();
+  live.still = live.t + 2;
+  live.tick();
+  assert.equal(spoken.length, 1, "소리가 되어 있으면 다 쉬고 말한다");
+  made.delete(second);
+  live.tick();
+  assert.equal(spoken.length, 1);
+  live.still = live.t + 1.1;
+  live.tick();
+  assert.deepEqual(spoken.slice(1), [second]);
+});
+
+test("알릴 말의 소리가 아직이면 하던 이야기를 잇고, 되면 알린다", () => {
+  const show = onAir("kitchen", POT);
+  talk(show, 3);
+  let ok = false;
+  show.voiced = () => ok;
+  show.push({
+    t: show.s.now,
+    type: "stock",
+    product: POT,
+    left: 1,
+  });
+  assert.equal(show.say(show.s.now).event, undefined);
+  ok = true;
+  assert.equal(show.say(show.s.now).event, "LOW_STOCK");
 });
 
 /** 가짜 Ollama. 진짜 키, 진짜 장부, 인터넷을 쓰지 않는다. */
