@@ -1,7 +1,7 @@
 import { useMember } from "../auth/member";
 import { useNotificationSession } from "../notification/useNotificationSession";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { MyProduct } from "../api/products";
 import { myProductsQuery, submissionsQuery } from "../api/queries";
@@ -53,6 +53,7 @@ function CompanyProducts({
   token?: string;
 }) {
   const { data: products, error, refetch } = useQuery(myProductsQuery);
+  const { state } = useLocation();
   const reviews = useQuery(submissionsQuery(companyId, token));
   const [changing, setChanging] = useState<MyProduct>();
 
@@ -67,8 +68,23 @@ function CompanyProducts({
       </Notice>
     );
   }
+  // 방문 기록에는 번호만 남긴다. 제출 직후에도 현재 계정의 목록에 있는 경우에만 결과를 표시한다.
+  const published = products.find((p) => p.id === state?.published);
+  const received = reviews.data?.find(
+    (p) => p.submissionId === state?.submitted && p.status === "PENDING",
+  );
   return (
     <>
+      {(published || received) && (
+        <p
+          role="status"
+          className="mb-5 rounded-xl bg-brand-50 px-4 py-4 text-body-15 font-semibold break-keep wrap-anywhere text-brand-900"
+        >
+          {published
+            ? "검수를 통과해 상품이 공개됐어요."
+            : "검수를 요청했어요. 승인 전까지 구매자에게 보이지 않아요."}
+        </p>
+      )}
       {reviews.error ? (
         <Notice onRetry={reviews.refetch}>
           검수 결과를 불러오지 못했어요.
@@ -115,10 +131,21 @@ function CompanyProducts({
                       )}{" "}
                       접수
                     </span>
-                    <p className="text-body-14 break-keep text-gray-500">
-                      {item.reason ??
-                        "운영자가 확인하고 있어요. 승인되면 판매할 수 있어요."}
-                    </p>
+                    {item.status === "REJECTED" ? (
+                      <>
+                        <p className="mt-1 text-body-14 break-keep whitespace-pre-wrap">
+                          {item.reason}
+                        </p>
+                        <p className="text-body-14 break-keep text-gray-500">
+                          반려된 상품은 공개되지 않아요. 판매 가능한 상품은
+                          안내에 맞춰 사진과 정보를 다시 올려 주세요.
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-body-14 break-keep text-gray-500">
+                        운영자가 확인하고 있어요. 승인되면 공개 상품에 표시돼요.
+                      </p>
+                    )}
                   </div>
                 </li>
               ))}

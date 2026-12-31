@@ -325,6 +325,24 @@
   }
 }
 
+/* 입력을 고치러 이동할 때 이름과 도움말도 같이 보이게 한다. */
+.product-form :is(.form-field, .product-group) {
+  scroll-margin-top: 1rem;
+}
+.product-submit {
+  display: grid;
+  gap: 0.75rem;
+}
+.product-form .product-group h2:focus-visible {
+  outline-color: var(--color-focus);
+}
+/* 높이가 낮으면 오른쪽의 제출 버튼까지 문서와 함께 스크롤한다. */
+@media (width >= 56rem) and (height < 49rem) {
+  .product-form .listing-side {
+    position: static;
+  }
+}
+
 /* 방송을 준비하는 동안 현재의 상품 순서와 입력 내용을 나란히 본다. */
 .assignment-form,
 .brief-layout,
@@ -476,19 +494,32 @@ ol .picker-row button {
     grid-template-columns: minmax(0, 1.48fr) minmax(18rem, 1fr);
   }
   .product-form {
-    grid-template-columns: minmax(0, 1fr) minmax(15rem, 27%);
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 29%);
   }
-  .product-form > :not(.listing-preview) {
+  .product-form > .product-group {
     grid-column: 1;
   }
-  .listing-preview {
+  .listing-side {
     grid-column: 2;
-    grid-row: 1 / span 7;
+    grid-row: 1 / span 6;
     position: sticky;
     top: var(--header-space);
+    min-width: 0;
+    display: grid;
+    gap: 1.75rem;
   }
-  .listing-example {
-    grid-template-columns: minmax(0, 1fr);
+  .listing-mobile-progress {
+    display: none;
+  }
+  .listing-steps {
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--color-gray-200);
+  }
+  .listing-steps h2 {
+    margin-bottom: 0.5rem;
+  }
+  .listing-after {
+    text-align: center;
   }
 }
 @media (width < 56rem) {
@@ -508,7 +539,31 @@ ol .picker-row button {
   .assignment-fields :is(textarea, input, select) {
     scroll-margin-bottom: 10rem;
   }
+  .listing-side {
+    display: contents;
+  }
+  .listing-steps,
+  .listing-after {
+    display: none;
+  }
+  .product-submit {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    background: var(--color-white);
+    padding-block: 0.75rem max(0.75rem, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--color-gray-200);
+  }
+  .product-submit [role="alert"] {
+    grid-column: 1 / -1;
+  }
+  .product-form :is(input, select, textarea, button) {
+    scroll-margin-bottom: 7rem;
+  }
   .listing-preview {
+    grid-row: 3;
     padding-top: 0;
     border: 0;
   }

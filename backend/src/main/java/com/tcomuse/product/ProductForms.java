@@ -85,6 +85,7 @@ class ProductForms {
             return new ProductForm(
                     form.name(),
                     form.basis(),
+                    form.automaticApproval(),
                     Stream.concat(notices.stream(), features.stream())
                             .filter(Written::isColor)
                             .findFirst()
@@ -124,6 +125,7 @@ class ProductForms {
     private record WrittenForm(
             String name,
             String basis,
+            boolean automaticApproval,
             List<String> kinds,
             List<String> sizes,
             List<Object> features,

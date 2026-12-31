@@ -101,8 +101,9 @@ export function UploadCheck({
     },
     3: {
       heading: "재고와 상품 정보가 맞나요?",
-      guide:
-        "검수를 통과하면 공개돼요. 등록 후에는 가격과 재고만 바꿀 수 있어요.",
+      guide: questions.automaticApproval
+        ? "검수를 통과하면 공개돼요. 등록 후에는 가격과 재고만 바꿀 수 있어요."
+        : "비공개로 접수돼요. 운영자가 확인한 결과는 내 상품에서 볼 수 있어요.",
       confirm: uploading ? "검수 요청 중" : "검수 요청하기",
       body: (
         <div className="grid gap-6">
