@@ -1,3 +1,5 @@
+import { clearTabMemory } from "../ui/tabMemory";
+
 /** 다른 탭에 무엇이 바뀌었다는 사실만 알린다. 값은 듣는 쪽이 서버에서 다시 읽는다. */
 function tabSignal(channelName: string, storageKey: string) {
   const notify = () => {
@@ -50,7 +52,10 @@ function tabSignal(channelName: string, storageKey: string) {
 
 const session = tabSignal("tcomuse-auth", "tcomuse-auth-changed");
 /** 로그인이나 로그아웃으로 세션이 바뀐 사실을 다른 탭에 알린다. */
-export const notifySessionChanged = session.notify;
+export function notifySessionChanged() {
+  clearTabMemory();
+  session.notify();
+}
 /** 다른 탭에서 로그인이나 로그아웃이 일어나면 콜백을 부른다. */
 export const watchSessionChange = session.watch;
 
