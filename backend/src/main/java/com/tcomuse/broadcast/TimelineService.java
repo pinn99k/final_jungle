@@ -124,12 +124,12 @@ class TimelineService {
         broadcast.deleteReplay(Instant.now());
     }
 
-    Timeline read(long id) {
+    Timeline read(long id, boolean admin) {
         Broadcast b =
                 broadcasts
                         .findById(id)
                         .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        if (!b.publicReplayAt(Instant.now())) return Timeline.none();
+        if (!b.canReadReplay(Instant.now(), admin)) return Timeline.none();
         var channel = videos.recordingChannel(id);
         if (channel.isEmpty()) return Timeline.none();
         boolean live = b.getStatus() == BroadcastStatus.LIVE;
@@ -148,7 +148,7 @@ class TimelineService {
         if (live) return new Timeline(marks.isEmpty() ? "PREPARING" : "READY", marks, null);
 
         ScenePlaylist playlist = recording(b, channel.get());
-        if (!stillPublic(b)) return Timeline.none();
+        if (!stillVisible(b, admin)) return Timeline.none();
         long durationMs = playlist.length().toMillis();
         if (durationMs == 0)
             return playlist.reachedEnd()
@@ -162,18 +162,18 @@ class TimelineService {
                         "/api/broadcasts/%d/scenes/full/playlist.m3u8".formatted(id), durationMs));
     }
 
-    String fullPlaylist(long id) {
+    String fullPlaylist(long id, boolean admin) {
         Broadcast b =
                 broadcasts
                         .findById(id)
                         .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        if (b.getStatus() != BroadcastStatus.ENDED || !b.publicReplayAt(Instant.now()))
+        if (b.getStatus() != BroadcastStatus.ENDED || !b.canReadReplay(Instant.now(), admin))
             throw new BusinessException(ErrorCode.INVALID_STATE);
         String channel =
                 videos.recordingChannel(id)
                         .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_STATE));
         ScenePlaylist playlist = recording(b, channel);
-        if (!stillPublic(b)) throw new BusinessException(ErrorCode.INVALID_STATE);
+        if (!stillVisible(b, admin)) throw new BusinessException(ErrorCode.INVALID_STATE);
         if (playlist.length().toMillis() == 0)
             throw new BusinessException(
                     playlist.reachedEnd() ? ErrorCode.INVALID_STATE : ErrorCode.SCENE_NOT_READY);
@@ -194,10 +194,10 @@ class TimelineService {
         }
     }
 
-    // 녹화 목록을 기다리는 사이에 만료되거나 삭제된 경우도 막는다.
-    private boolean stillPublic(Broadcast b) {
-        return b.publicReplayAt(Instant.now())
-                && !broadcasts.existsByIdAndReplayDeletedAtIsNotNull(b.getId());
+    // 조회 중 방송이 끝나면 종료 경계를 적용하지 않은 목록이다. 강제 종료와 함께 이 경우도 막는다.
+    boolean stillVisible(Broadcast b, boolean admin) {
+        return b.canReadReplay(Instant.now(), admin)
+                && broadcasts.replayStillVisible(b.getId(), b.getStatus(), admin);
     }
 
     @Transactional

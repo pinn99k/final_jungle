@@ -9,6 +9,8 @@ import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.Fixtures.Product;
 import com.tcomuse.support.IntegrationTest;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -97,6 +99,63 @@ class ShowcaseTest {
         assertThat(guest.get(host).status()).isEqualTo(404);
         assertThat(guest.get(seller).data().path("broadcasts").size()).isZero();
         assertThat(guest.get(byProduct).data().size()).isZero();
+    }
+
+    @Test
+    @DisplayName("T-420-1 비공개 영상은 공개 목록, 상품, 양쪽 프로필과 내 방송에서 사라졌다가 재공개하면 돌아온다")
+    void visibility() {
+        events.productChanged(show, item.id(), show.getStartedAt().plusSeconds(1));
+        end(EndReason.HOST);
+        long id = show.getId();
+        var admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        var presenter = Browser.as(port, show.getHostId());
+        var company = Browser.as(port, item.companyId());
+        String change = "/api/admin/broadcasts/" + id + "/replay-visibility";
+        String page = "/api/broadcasts/" + id;
+        String ended = "/api/admin/broadcasts/ended?paged=true&q=%23" + id;
+        assertThat(guest.get(byProduct).data()).hasSize(1);
+        assertThat(admin.get(ended).data().path("recordingEnabled").asBoolean()).isTrue();
+        when(recording.enabled()).thenReturn(false);
+        assertThat(admin.get(ended).data().path("recordingEnabled").asBoolean(true)).isFalse();
+        when(recording.enabled()).thenReturn(true);
+        assertThat(admin.put(change, Map.of("visibility", "PRIVATE")).status()).isEqualTo(200);
+        assertThat(guest.get(byProduct).data()).isEmpty();
+        assertThat(admin.get(byProduct).data()).isEmpty();
+        assertThat(guest.get(host).status()).isEqualTo(404);
+        assertThat(guest.get(seller).data().path("broadcasts")).isEmpty();
+        assertThat(guest.get(seller).data().path("products")).hasSize(2);
+        assertThat(admin.get(page).data().path("recorded").asBoolean()).isTrue();
+        for (var viewer : List.of(presenter, company, guest)) {
+            var detail = viewer.get(page).data();
+            assertThat(detail.path("recorded").asBoolean()).isFalse();
+            assertThat(detail.path("hostId").isNull()).isTrue();
+        }
+        for (var viewer : List.of(presenter, company))
+            assertThat(
+                            viewer.get("/api/broadcasts/mine")
+                                    .data()
+                                    .at("/0/replayAvailable")
+                                    .asBoolean())
+                    .isFalse();
+        assertThat(
+                        admin.get(ended + "&visibility=PRIVATE")
+                                .data()
+                                .at("/broadcasts/0/replayHidden")
+                                .asBoolean())
+                .isTrue();
+        assertThat(admin.get(ended + "&visibility=PUBLIC").data().path("broadcasts")).isEmpty();
+        assertThat(admin.put(change, Map.of("visibility", "PUBLIC")).status()).isEqualTo(200);
+        assertThat(admin.get(ended + "&visibility=PRIVATE").data().path("broadcasts")).isEmpty();
+        assertThat(admin.get(ended + "&visibility=PUBLIC").data().path("broadcasts")).hasSize(1);
+        assertThat(guest.get(byProduct).data()).hasSize(1);
+        assertThat(guest.get(host).data().path("products")).hasSize(1);
+        assertThat(
+                        presenter
+                                .get("/api/broadcasts/mine")
+                                .data()
+                                .at("/0/replayAvailable")
+                                .asBoolean())
+                .isTrue();
     }
 
     @Test

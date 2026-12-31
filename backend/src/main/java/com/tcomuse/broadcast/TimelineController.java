@@ -5,6 +5,7 @@ import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.global.response.ApiResponse;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -58,8 +59,9 @@ class TimelineController {
     }
 
     @GetMapping("/api/broadcasts/{id}/timeline")
-    ApiResponse<TimelineService.Timeline> read(@PathVariable long id) {
-        return ApiResponse.ok(timelines.read(id));
+    ApiResponse<TimelineService.Timeline> read(
+            @PathVariable long id, Optional<CurrentMember> viewer) {
+        return ApiResponse.ok(timelines.read(id, ReplayManagement.isAdmin(viewer)));
     }
 
     record Options(boolean enabled, boolean autoSwitch) {}

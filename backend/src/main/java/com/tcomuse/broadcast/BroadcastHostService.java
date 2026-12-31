@@ -89,7 +89,9 @@ class BroadcastHostService {
                             notes.get(each.getId()),
                             stars.get(each.getId()),
                             each.getHostId() == me.id() ? replay : ReplayManagement.NONE,
-                            recording.enabled() && replay == ReplayManagement.DELETABLE);
+                            recording.enabled()
+                                    && replay == ReplayManagement.DELETABLE
+                                    && !each.replayHidden());
                 })
                 .toList();
     }

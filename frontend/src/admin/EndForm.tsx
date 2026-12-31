@@ -3,7 +3,7 @@ import { type FormEvent, useState } from "react";
 import { endByOperator } from "../api/admin";
 import type { LiveBroadcast } from "../api/broadcasts";
 import type { ApiError } from "../api/client";
-import { endedBroadcastsQuery, liveBroadcastsQuery } from "../api/queries";
+import { endedBroadcastsKey, liveBroadcastsQuery } from "../api/queries";
 import { Field } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { Button } from "../ui/parts";
@@ -45,7 +45,7 @@ export function EndForm({ broadcast: { id, title }, onClose }: Props) {
       // 답을 받지 못했어도 끝났을 수 있다.
       .finally(() => {
         queries.invalidateQueries(liveBroadcastsQuery);
-        queries.invalidateQueries(endedBroadcastsQuery);
+        queries.invalidateQueries({ queryKey: endedBroadcastsKey });
       });
   };
 

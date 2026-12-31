@@ -96,18 +96,35 @@ class SpeechWarningStore {
                         ORDER BY w.id
                         """)
                 .param("limit", endedLimit)
-                .query((row, number) ->
-                        new SpeechWarningRecord(
-                                row.getLong("broadcast_id"),
-                                WarningKind.valueOf(row.getString("kind")),
-                                row.getString("word"),
-                                row.getTimestamp("spoken_at").toInstant(),
-                                Optional.ofNullable(row.getTimestamp("released_at"))
-                                        .map(Timestamp::toInstant)
-                                        .orElse(null),
-                                Optional.ofNullable(row.getString("released_by"))
-                                        .map(ReleasedBy::valueOf)
-                                        .orElse(null)))
+                .query(SpeechWarningStore::readRecord)
                 .list();
+    }
+
+    /** 이전 방송을 펼쳤을 때도 해당 페이지의 걸린 말을 한 번에 읽는다. */
+    List<SpeechWarningRecord> findForBroadcasts(List<Long> ids) {
+        if (ids.isEmpty()) return List.of();
+        return jdbc.sql(
+                        """
+                        SELECT broadcast_id, kind, word, spoken_at, released_at, released_by
+                        FROM speech_warnings WHERE broadcast_id IN (:ids) ORDER BY id
+                        """)
+                .param("ids", ids)
+                .query(SpeechWarningStore::readRecord)
+                .list();
+    }
+
+    private static SpeechWarningRecord readRecord(java.sql.ResultSet row, int index)
+            throws java.sql.SQLException {
+        return new SpeechWarningRecord(
+                row.getLong("broadcast_id"),
+                WarningKind.valueOf(row.getString("kind")),
+                row.getString("word"),
+                row.getTimestamp("spoken_at").toInstant(),
+                Optional.ofNullable(row.getTimestamp("released_at"))
+                        .map(Timestamp::toInstant)
+                        .orElse(null),
+                Optional.ofNullable(row.getString("released_by"))
+                        .map(ReleasedBy::valueOf)
+                        .orElse(null));
     }
 }
