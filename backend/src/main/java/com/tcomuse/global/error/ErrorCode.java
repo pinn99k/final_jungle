@@ -28,6 +28,7 @@ public enum ErrorCode {
     ORDER_CANCELED(HttpStatus.CONFLICT, "이미 취소한 주문입니다."),
     CART_CHANGED(HttpStatus.CONFLICT, "장바구니가 바뀌었습니다."),
     CART_FULL(HttpStatus.CONFLICT, "장바구니에는 20가지까지 담을 수 있습니다."),
+    WISH_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST, "최대 500개까지 찜할 수 있어요. 찜한 상품에서 정리해 주세요."),
     PAYMENT_CONFIRMING(HttpStatus.CONFLICT, "결제됐는지 확인하고 있습니다. 잠시 뒤 다시 확인해 주세요."),
     PAYMENT_FAILED(HttpStatus.CONFLICT, "결제하지 않은 주문입니다."),
     PAYMENT_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "지금은 결제할 수 없습니다. 잠시 뒤 다시 시도해 주세요."),

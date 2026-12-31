@@ -12,6 +12,7 @@ import { unreadCountQuery } from "../api/queries";
 import { useNotificationSession } from "../notification/useNotificationSession";
 import {
   BellIcon,
+  HeartIcon,
   NextIcon,
   NoticeIcon,
   OrdersIcon,
@@ -100,6 +101,12 @@ export function UserMenu({ member }: { member: Member }) {
           {member.role === "BUYER" && (
             <NavLink to="/orders" onClick={close} className={ROW}>
               <OrdersIcon />내 주문
+            </NavLink>
+          )}
+          {member.role === "BUYER" && (
+            <NavLink to="/wishes" onClick={close} className={ROW}>
+              <HeartIcon />
+              찜한 상품
             </NavLink>
           )}
           {member.role === "BUYER" && (

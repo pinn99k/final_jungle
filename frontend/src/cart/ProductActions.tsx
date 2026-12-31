@@ -12,6 +12,7 @@ import {
 import { comma } from "../ui/format";
 import { CartIcon } from "../ui/icons";
 import { Button } from "../ui/parts";
+import { WishButton } from "../wish/WishButton";
 import type { useAddToCart } from "./useAddToCart";
 
 type Props = {
@@ -52,12 +53,17 @@ export function ProductActions({ product, cart }: Props) {
             : `${unpicked(options, picked)} 고르면 담을 수 있어요. 모두 ${comma(left)}개 남음`}
         </p>
       )}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="flex gap-2">
+        <WishButton
+          productId={product.id}
+          productName={name}
+          variant="detail"
+        />
         <Button
           tone="plain"
           disabled={!option?.stock}
           onClick={() => put()}
-          className="min-h-12 gap-1.5 px-2! lg:min-h-14"
+          className="min-h-12 flex-1 gap-1.5 px-2! lg:min-h-14"
         >
           <CartIcon />
           장바구니 담기
@@ -69,7 +75,7 @@ export function ProductActions({ product, cart }: Props) {
           onClick={() =>
             put(() => navigate("/cart", { state: { only: option?.id } }))
           }
-          className="min-h-12 lg:min-h-14"
+          className="min-h-12 flex-1 lg:min-h-14"
         >
           {soldOut || option?.stock === 0 ? "품절" : "구매"}
         </Button>
