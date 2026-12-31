@@ -263,8 +263,10 @@ test("T-354-8 소비자가 카드 하트를 누르면 낙관적으로 바뀌고 
 
   // 빠르게 찜 -> 해제 연속 클릭
   await act(async () => button.click());
+  await settle(0);
   assert.equal(button.getAttribute("aria-pressed"), "true");
   await act(async () => button.click());
+  await settle(0);
   assert.equal(button.getAttribute("aria-pressed"), "false");
 
   // PUT이 끝나기 전에 DELETE가 먼저 나가지 않는다.
@@ -373,15 +375,22 @@ test("T-354-9 비소비자(COMPANY, SHOWHOST, ADMIN)에게는 하트 버튼을 �
 });
 
 test("T-354-10 찜 목록에서 가격 인하와 품절을 보이고, 하트를 풀어도 흐린 채 남았다가 다시 누르면 복구된다", async (t) => {
+  const serverIds = new Set([101, 102]);
   await mount(t, {
     member: buyer,
     initialPath: "/wishes",
     page: h(WishesPage),
     handlers: {
       "GET /api/wishes": () => ok({ items: sampleWishes }),
-      "GET /api/wishes/ids": () => ok({ productIds: [101, 102] }),
-      "DELETE /api/wishes/101": () => ok(),
-      "PUT /api/wishes/101": () => ok(),
+      "GET /api/wishes/ids": () => ok({ productIds: [...serverIds] }),
+      "DELETE /api/wishes/101": () => {
+        serverIds.delete(101);
+        return ok();
+      },
+      "PUT /api/wishes/101": () => {
+        serverIds.add(101);
+        return ok();
+      },
     },
   });
 
@@ -451,4 +460,295 @@ test("T-354-10 찜 목록이 비면 빈 상태 안내를 보이고, 다른 탭�
 
   assert.doesNotMatch(main.textContent!, /캐시미어 니트|울 코트/);
   assert.match(main.textContent!, /로그인한 계정이 바뀌었어요/);
+});
+
+test("T-354-8 초기 찜 ID 조회가 끝나기 전에 하트를 눌러도 기존 찜 ID가 유실되지 않는다", async (t) => {
+  let getIdsCalls = 0;
+  const serverIds = new Set([200]);
+
+  await mount(t, {
+    member: buyer,
+    initialPath: "/shop",
+    page: h(
+      "div",
+      null,
+      h(ProductCard, {
+        product: {
+          id: 101,
+          name: "캐시미어 니트",
+          imageUrl: "/knit.svg",
+          price: 45_000,
+          soldOut: false,
+        },
+        to: "/products/101",
+      }),
+      h(ProductCard, {
+        product: {
+          id: 200,
+          name: "울 코트",
+          imageUrl: "/coat.svg",
+          price: 120_000,
+          soldOut: false,
+        },
+        to: "/products/200",
+      }),
+    ),
+    handlers: {
+      "GET /api/wishes/ids": () => {
+        getIdsCalls++;
+        if (getIdsCalls === 1) {
+          // 첫 초기 조회는 클릭 전까지 응답이 도착하지 않는 느린 상태를 흉내 낸다.
+          return new Promise<Answer>(() => {});
+        }
+        return ok({ productIds: [...serverIds] });
+      },
+      "PUT /api/wishes/101": () => {
+        serverIds.add(101);
+        return ok();
+      },
+    },
+  });
+
+  const knitHeart = main.querySelector(
+    'button[aria-label*="캐시미어 니트"]',
+  ) as HTMLButtonElement;
+  const coatHeart = main.querySelector(
+    'button[aria-label*="울 코트"]',
+  ) as HTMLButtonElement;
+
+  await act(async () => knitHeart.click());
+  await settle();
+
+  assert.equal(knitHeart.getAttribute("aria-pressed"), "true");
+  assert.equal(
+    coatHeart.getAttribute("aria-pressed"),
+    "true",
+    "초기 조회 중 클릭 뒤에도 기존 찜 ID(200)가 서버와 동기화되어야 함",
+  );
+});
+
+test("T-354-8 3연타 중 첫 요청이 실패해도 마지막 요청이 성공하면 서버 상태와 일치한다", async (t) => {
+  const serverIds = new Set<number>();
+  let putCount = 0;
+  let resolveFirstPut!: (answer: Answer) => void;
+
+  await mount(t, {
+    member: buyer,
+    initialPath: "/shop",
+    page: h(ProductCard, {
+      product: {
+        id: 101,
+        name: "캐시미어 니트",
+        imageUrl: "/knit.svg",
+        price: 45_000,
+        soldOut: false,
+      },
+      to: "/products/101",
+    }),
+    handlers: {
+      "GET /api/wishes/ids": () => ok({ productIds: [...serverIds] }),
+      "PUT /api/wishes/101": () => {
+        putCount++;
+        if (putCount === 1) {
+          return new Promise<Answer>((resolve) => {
+            resolveFirstPut = resolve;
+          });
+        }
+        serverIds.add(101);
+        return ok();
+      },
+      "DELETE /api/wishes/101": () => {
+        serverIds.delete(101);
+        return ok();
+      },
+    },
+  });
+
+  const button = heartButton()!;
+  // 첫 PUT이 진행 중일 때 DELETE -> PUT을 연타한다. TanStack Query notifyManager 배치가 반영되도록 틱을 비운다.
+  await act(async () => button.click());
+  await settle(0);
+  assert.equal(button.getAttribute("aria-pressed"), "true");
+  await act(async () => button.click());
+  await settle(0);
+  assert.equal(button.getAttribute("aria-pressed"), "false");
+  await act(async () => button.click());
+  await settle(0);
+  assert.equal(button.getAttribute("aria-pressed"), "true");
+
+  // 첫 PUT이 500으로 실패해도 뒤이은 DELETE -> PUT 완료 뒤 서버 상태(true)와 일치한다.
+  await act(async () =>
+    resolveFirstPut({
+      status: 500,
+      code: "INTERNAL_ERROR",
+      message: "일시 오류",
+    }),
+  );
+  await settle(100);
+
+  assert.equal(
+    button.getAttribute("aria-pressed"),
+    "true",
+    "3번째 PUT이 성공했으므로 최종 하트는 채워진 상태여야 함",
+  );
+  assert.doesNotMatch(
+    main.textContent!,
+    /찜을 반영하지 못했어요/,
+    "마지막 요청이 성공하면 이전 실패 오류 띠가 남지 않아야 함",
+  );
+});
+
+test("T-354-10 세션이 끝난 상태(FORBIDDEN/UNAUTHORIZED)에서 하트를 누르면 서버 요청 없이 안내 바를 띄운다", async (t) => {
+  const unmountForbidden = await mount(t, {
+    member: buyer,
+    initialPath: "/shop",
+    page: h(ProductCard, {
+      product: {
+        id: 101,
+        name: "캐시미어 니트",
+        imageUrl: "/knit.svg",
+        price: 45_000,
+        soldOut: false,
+      },
+      to: "/products/101",
+    }),
+    handlers: {
+      "GET /api/wishes/ids": () => ok({ productIds: [101] }),
+    },
+  });
+
+  // 다른 탭에서 계정이 바뀜(FORBIDDEN) -> 하트 클릭 시 PUT/DELETE 미호출 + 안내 바
+  loggedIn = otherBuyer;
+  window.document.cookie = "XSRF-TOKEN=tok2";
+  await act(async () => notifySessionChanged());
+  await settle();
+  calls = [];
+
+  await act(async () => heartButton()!.click());
+  await settle();
+  assert.equal(
+    calls.some(({ path }) => path.startsWith("/api/wishes/101")),
+    false,
+    "FORBIDDEN lost 상태에서 찜 변경 요청을 보내면 안 됨",
+  );
+  assert.match(
+    main.textContent!,
+    /다른 탭에서 계정이 바뀌어 반영하지 않았어요/,
+  );
+  await unmountForbidden();
+
+  // 세션이 로그아웃으로 풀린 상태(UNAUTHORIZED) -> 하트 클릭 시 PUT/DELETE 미호출 + 로그인 바
+  await mount(t, {
+    member: buyer,
+    initialPath: "/shop",
+    page: h(ProductCard, {
+      product: {
+        id: 101,
+        name: "캐시미어 니트",
+        imageUrl: "/knit.svg",
+        price: 45_000,
+        soldOut: false,
+      },
+      to: "/products/101",
+    }),
+    handlers: {
+      "GET /api/wishes/ids": () => ok({ productIds: [101] }),
+    },
+  });
+  loggedIn = null;
+  await act(async () =>
+    window.dispatchEvent(new window.Event("visibilitychange")),
+  );
+  await settle();
+  calls = [];
+
+  await act(async () => heartButton()!.click());
+  await settle();
+  assert.equal(
+    calls.some(({ path }) => path.startsWith("/api/wishes/101")),
+    false,
+    "UNAUTHORIZED lost 상태에서 찜 변경 요청을 보내면 안 됨",
+  );
+  assert.match(main.textContent!, /로그인하면 찜할 수 있어요/);
+});
+
+test("T-354-8 상품 카드를 20개 렌더링해도 세션 리스너(BroadcastChannel/storage)가 카드 수만큼 늘지 않는다", async (t) => {
+  let channelOpens = 0;
+  let storageAdds = 0;
+  const originalBC = globalThis.BroadcastChannel;
+  const originalAdd = window.addEventListener.bind(window);
+
+  class CountingChannel {
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    constructor(name: string) {
+      if (name === "tcomuse-auth") channelOpens++;
+    }
+    postMessage() {}
+    close() {}
+  }
+
+  Object.defineProperty(globalThis, "BroadcastChannel", {
+    value: CountingChannel,
+    configurable: true,
+    writable: true,
+  });
+  t.after(() => {
+    Object.defineProperty(globalThis, "BroadcastChannel", {
+      value: originalBC,
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  t.mock.method(
+    window,
+    "addEventListener",
+    (
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      if (type === "storage") storageAdds++;
+      return originalAdd(type, listener, options);
+    },
+  );
+
+  const cards = Array.from({ length: 20 }, (_, i) =>
+    h(ProductCard, {
+      key: i + 1,
+      product: {
+        id: i + 1,
+        name: `상품 ${i + 1}`,
+        imageUrl: "/a.svg",
+        price: 10_000,
+        soldOut: false,
+      },
+      to: `/products/${i + 1}`,
+    }),
+  );
+
+  await mount(t, {
+    member: buyer,
+    initialPath: "/shop",
+    page: h("div", null, ...cards),
+    handlers: {
+      "GET /api/wishes/ids": () => ok({ productIds: [1, 2] }),
+    },
+  });
+
+  assert.equal(
+    main.querySelectorAll('button[aria-label*="찜"]').length,
+    20,
+    "20개 카드 모두 하트 버튼이 렌더링되어야 함",
+  );
+  assert.equal(
+    channelOpens,
+    1,
+    "BroadcastChannel은 WishBar 1곳에서만 열려야 함",
+  );
+  // MemberProvider(nickname) 1개 + WishBar(session) 1개 = 최대 2개
+  assert.ok(
+    storageAdds <= 2,
+    `storage 리스너가 카드 수만큼 늘면 안 됨 (실제: ${storageAdds})`,
+  );
 });

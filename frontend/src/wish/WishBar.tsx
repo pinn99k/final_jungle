@@ -4,11 +4,13 @@ import { Link, useLocation } from "react-router";
 import type { ApiError } from "../api/client";
 import { wishNoticeQuery } from "../api/queries";
 import { useFromHere } from "../auth/useFromHere";
+import { useNotificationSession } from "../notification/useNotificationSession";
 import { BAR_ACTION, Bar } from "../ui/Bar";
 import { setWishNotice } from "./useWish";
 
-/** 비로그인 찜 안내와 찜 실패 안내를 화면 아래 띠로 보여 준다. */
+/** 비로그인 찜 안내와 찜 실패 안내를 화면 아래 띠로 보여 준다. 화면당 1회만 세션 변경을 구독한다. */
 export function WishBar() {
+  useNotificationSession();
   const client = useQueryClient();
   const { pathname, search } = useLocation();
   const fromHere = useFromHere();

@@ -8,6 +8,7 @@ import { tokenOf } from "../api/auth";
 import type { ApiError } from "../api/client";
 import {
   loseSession,
+  notificationSessionQuery,
   WISH_IDS_KEY,
   wishesQuery,
   wishIdsQuery,
@@ -37,10 +38,15 @@ export const setWishNotice = (
   client.setQueryData(wishNoticeQuery.queryKey, notice);
 };
 
+/** 카드마다 BroadcastChannel·storage 리스너를 늘리지 않도록 세션 상태만 읽는다. 구독은 WishBar·useWishes·UserMenu가 맡는다. */
+function useSessionState() {
+  return useQuery(notificationSessionQuery).data;
+}
+
 /** 내가 찜한 상품 번호 집합. 비로그인이나 비소비자, 세션이 끝난 상태에서는 비어 있다. */
 export function useWishIds() {
   const member = useMember();
-  const { token, lost } = useNotificationSession();
+  const { token, lost } = useSessionState();
   const isBuyer = member?.role === "BUYER";
   const { data } = useQuery({
     ...wishIdsQuery(member?.id ?? 0, token),
@@ -83,7 +89,7 @@ function updateIds(
 export function useToggleWish() {
   const client = useQueryClient();
   const member = useMember();
-  const { token } = useNotificationSession();
+  const { token } = useSessionState();
 
   return useMutation<void, ApiError, ToggleInput, { hadId: boolean }>({
     ...WISH_WORK,
@@ -97,9 +103,10 @@ export function useToggleWish() {
         await removeWish(productId, csrf);
       }
     },
-    onMutate: async ({ productId, wish }) => {
+    onMutate: ({ productId, wish }) => {
       setWishNotice(client, null);
-      await client.cancelQueries({ queryKey: WISH_IDS_KEY });
+      // cancelQueries는 호출 즉시 AbortSignal을 중단한다. await로 미루지 않아 연타 시 클릭 간 캐시 경합이 생기지 않는다.
+      void client.cancelQueries({ queryKey: WISH_IDS_KEY });
       const key =
         member?.role === "BUYER"
           ? wishIdsQuery(member.id, token).queryKey
@@ -119,10 +126,21 @@ export function useToggleWish() {
       }
       return { hadId };
     },
+    onSuccess: () => {
+      // 연속 클릭 중 앞선 요청이 실패했더라도 마지막 요청이 성공하면 오류 띠를 지운다.
+      if (client.isMutating(WISH_WORK) <= 1) {
+        setWishNotice(client, null);
+      }
+    },
     onError: (error, { productId }, context) => {
       if (error.code === "UNAUTHORIZED" || error.code === "FORBIDDEN") {
         loseSession(client, error.code);
-      } else if (context && member?.role === "BUYER") {
+      } else if (
+        context &&
+        member?.role === "BUYER" &&
+        client.isMutating(WISH_WORK) <= 1
+      ) {
+        // 뒤에 대기 중인 토글이 있으면 그 낙관적 상태를 덮어쓰지 않고 최종 동기화에 맡긴다.
         const key = wishIdsQuery(member.id, token).queryKey;
         client.setQueryData<WishIds>(key, (data) =>
           updateIds(data?.productIds ?? [], productId, context.hadId),
@@ -134,6 +152,17 @@ export function useToggleWish() {
           ? { kind: "login" }
           : { kind: "error", error },
       );
+    },
+    onSettled: () => {
+      // 초기 조회 중 취소된 기존 ID나 연타 중 부분 실패가 있어도 마지막 요청 뒤 서버 ID 목록과 맞춘다.
+      const session = client.getQueryData(notificationSessionQuery.queryKey);
+      if (
+        client.isMutating(WISH_WORK) <= 1 &&
+        !session?.lost &&
+        member?.role === "BUYER"
+      ) {
+        void client.invalidateQueries({ queryKey: WISH_IDS_KEY });
+      }
     },
   });
 }

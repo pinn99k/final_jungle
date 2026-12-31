@@ -73,9 +73,9 @@ class WishStore {
                 .optional();
     }
 
-    /** 같은 회원이 여러 기기나 탭에서 동시에 찜해도 500개 상한을 넘지 않게 회원 행을 잠근다. */
+    /** 같은 회원이 여러 기기나 탭에서 동시에 찜해도 500개 상한을 넘지 않게 회원 행을 잠근다. 키를 바꾸지 않아 FK INSERT는 막지 않는다. */
     void lockMember(long memberId) {
-        jdbc.sql("SELECT id FROM members WHERE id = :memberId FOR UPDATE")
+        jdbc.sql("SELECT id FROM members WHERE id = :memberId FOR NO KEY UPDATE")
                 .param("memberId", memberId)
                 .query(Long.class)
                 .single();
