@@ -40,6 +40,8 @@ public class Broadcast {
 
     private Instant replayDeletedAt;
 
+    private Instant replayHiddenAt;
+
     @Enumerated(EnumType.STRING)
     private EndReason endReason;
 
@@ -71,8 +73,23 @@ public class Broadcast {
 
     /** 강제 종료 사유는 시청자에게 구분해 알리지 않는다. */
     boolean publicReplayAt(Instant now) {
+        return canReadReplay(now, false);
+    }
+
+    boolean canReadReplay(Instant now, boolean admin) {
         return status == BroadcastStatus.LIVE
-                || replayManagement(now) == ReplayManagement.DELETABLE;
+                || (replayManagement(now) == ReplayManagement.DELETABLE
+                        && (admin || !replayHidden()));
+    }
+
+    boolean replayHidden() {
+        return replayHiddenAt != null;
+    }
+
+    void setReplayHidden(boolean hidden, Instant now) {
+        if (replayManagement(now) != ReplayManagement.DELETABLE)
+            throw new BusinessException(ErrorCode.INVALID_STATE, "공개 상태를 바꿀 수 없는 방송입니다.");
+        if (replayHidden() != hidden) replayHiddenAt = hidden ? now : null;
     }
 
     ReplayManagement replayManagement(Instant now) {
@@ -88,6 +105,7 @@ public class Broadcast {
         if (replayManagement(now) != ReplayManagement.DELETABLE) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "삭제할 수 있는 다시보기가 없습니다.");
         }
+        replayHiddenAt = null;
         replayDeletedAt = now;
     }
 

@@ -89,7 +89,7 @@ class TimelineJobs {
                         JOIN timeline_settings s ON l.broadcast_id=s.broadcast_id AND l.revision=s.revision
                         JOIN broadcasts b ON b.id=l.broadcast_id
                         WHERE s.enabled AND NOT l.processed AND l.expires_at>now()
-                          AND b.replay_deleted_at IS NULL
+                          AND b.replay_deleted_at IS NULL AND b.replay_hidden_at IS NULL
                           AND (b.status='LIVE' OR b.end_reason IN ('HOST','TIME_LIMIT'))
                           AND (b.status='ENDED' OR ((l.offset_ms/15000+1)*15 <= extract(epoch FROM (now()-b.started_at))
                              AND s.next_run_at<=now()))

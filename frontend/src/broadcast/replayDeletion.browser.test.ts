@@ -66,7 +66,12 @@ test("T-391-3 내 방송과 운영 화면에서 확인해야 삭제하고 실패
       },
       "/api/broadcasts/mine": [item],
       "/api/broadcasts": [],
-      "/api/admin/broadcasts/ended": [item],
+      "/api/admin/broadcasts/ended": {
+        recordingEnabled: true,
+        broadcasts: [{ ...item, replayHidden: false }],
+        nextBefore: null,
+        warnings: [],
+      },
       "/api/admin/speech-settings": {
         enabled: true,
         serverEnabled: true,

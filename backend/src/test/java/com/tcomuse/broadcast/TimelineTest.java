@@ -275,7 +275,7 @@ class TimelineTest {
                 .param("id", id)
                 .update();
         assertThat(Browser.visit(port).get(path).errorCode()).isEqualTo("NOT_INTRODUCED");
-        assertThat(timelines.read(id).marks()).allMatch(m -> m.topic().equals("상품 소개"));
+        assertThat(timelines.read(id, false).marks()).allMatch(m -> m.topic().equals("상품 소개"));
         captions.purge();
         assertThat(
                         jdbc.sql("SELECT count(*) FROM timeline_marks WHERE broadcast_id=:id")
