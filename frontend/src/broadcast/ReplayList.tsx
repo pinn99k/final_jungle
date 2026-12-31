@@ -124,7 +124,7 @@ export function ReplayItems({
                 className="absolute inset-0 size-full motion-safe:transition-transform motion-safe:group-hover:scale-105"
               />
               <span
-                className={`absolute top-3 left-3 flex items-center gap-1 rounded-md px-2 py-1 text-caption-12 font-bold text-white ${show.endedAt ? "bg-gray-900/80" : "bg-danger"}`}
+                className={`absolute top-3 left-3 flex items-center gap-1 rounded-md px-2 py-1 text-caption-12 font-bold text-white ${show.endedAt ? "bg-gray-900/80" : "bg-signal"}`}
               >
                 {show.endedAt ? (
                   <>

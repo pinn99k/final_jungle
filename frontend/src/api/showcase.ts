@@ -24,8 +24,10 @@ type PublicProfile = {
 
 export const fetchReplays = (productId?: number) =>
   get<PublicShow[]>(
-    `/broadcasts/replays${productId ? "?productId=" + productId : ""}`,
+    `/broadcasts/replays${productId !== undefined ? "?productId=" + productId : ""}`,
   );
 
 export const fetchProfile = (id: number, before: number | null) =>
-  get<PublicProfile>(`/profiles/${id}${before ? "?before=" + before : ""}`);
+  get<PublicProfile>(
+    `/profiles/${id}${before !== null ? "?before=" + before : ""}`,
+  );

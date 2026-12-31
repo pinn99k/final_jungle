@@ -1,4 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { profileQuery } from "../api/queries";
 import { Link, useSearchParams } from "react-router";
 import presenter from "../broadcast/presenter.webp";
@@ -14,15 +15,31 @@ export function ProfilePage({ id }: { id: number }) {
     error,
     refetch,
     hasNextPage,
+    isFetching,
     isFetchingNextPage,
     fetchNextPage,
     isFetchNextPageError,
   } = useInfiniteQuery(profileQuery(id));
   const [params] = useSearchParams();
-  const profile = data?.pages[0];
+  const profile = data?.pages.at(-1);
+  // 다음 페이지를 받는 사이 방송이 삭제되면 앞 페이지의 상품도 공개 대상이 달라진다.
+  const changed =
+    profile &&
+    data?.pages.some(
+      ({ broadcasts }) =>
+        broadcasts.length !== profile.broadcasts.length ||
+        broadcasts.some(
+          (show, i) =>
+            show.id !== profile.broadcasts[i].id ||
+            show.endedAt !== profile.broadcasts[i].endedAt,
+        ),
+    );
+  useEffect(() => {
+    if (changed) void refetch({ cancelRefetch: false });
+  }, [changed, refetch]);
   if (error?.code === "NOT_FOUND")
     return <Missing>지금 볼 수 있는 프로필이 없어요.</Missing>;
-  if (!profile || !data)
+  if (!profile || !data || changed)
     return error ? (
       <Notice onRetry={refetch}>{error.message}</Notice>
     ) : (
@@ -154,7 +171,7 @@ export function ProfilePage({ id }: { id: number }) {
             <div className="mt-6 text-center">
               <Button
                 tone="plain"
-                disabled={isFetchingNextPage}
+                disabled={isFetching}
                 onClick={() => void fetchNextPage()}
               >
                 {isFetchNextPageError

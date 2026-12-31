@@ -52,16 +52,21 @@ export function ShowCover({
       >
         <LiveStamp startedAt={broadcast.startedAt} />
         <div className="min-w-0 w-full pr-3">
-          <p className="cover-shop flex min-w-0 gap-2 font-bold">
-            <span className="truncate" title={broadcast.companyNickname}>
-              {broadcast.companyNickname}
-            </span>
-            {presenter && (
-              <span className="max-w-[60%] shrink-0 truncate" title={presenter}>
-                진행 {presenter}
+          {!broadcast.companyId && (
+            <p className="cover-shop flex min-w-0 gap-2 font-bold">
+              <span className="truncate" title={broadcast.companyNickname}>
+                {broadcast.companyNickname}
               </span>
-            )}
-          </p>
+              {presenter && (
+                <span
+                  className="max-w-[60%] shrink-0 truncate"
+                  title={presenter}
+                >
+                  진행 {presenter}
+                </span>
+              )}
+            </p>
+          )}
           <h1
             className="cover-title mt-2 line-clamp-3 font-extrabold text-balance break-keep wrap-anywhere"
             title={broadcast.title}

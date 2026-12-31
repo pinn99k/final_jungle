@@ -254,5 +254,75 @@ test("T-399-3 홈과 프로필, 상품, 내 방송에서 종료 화면으로 이
   await page.getByText("지금 볼 수 있는 다시보기가 없어요.").waitFor();
   await tabs.getByRole("link", { name: "판매 상품" }).click();
   await page.getByText(product.name).waitFor();
+
+  responses["/api/broadcasts/501"] = {
+    ...show,
+    status: "LIVE",
+    endedAt: null,
+    endReason: null,
+    playbackUrl: null,
+    sound: { off: false, version: 0, note: null },
+    current: null,
+    products: [product],
+  };
+  await page.goto(url + "broadcasts/501");
+  await page.getByText("영상 없이 진행 중", { exact: true }).waitFor();
+  await link("판매자 살구상점 프로필").waitFor();
+  assert.equal(
+    await page
+      .locator(".viewer-stage")
+      .getByText("살구상점", { exact: true })
+      .count(),
+    1,
+  );
+  await fits();
+
+  // 다른 기기에서 첫 방송을 삭제한 다음 상품을 더 보고, 두 번째 방송은 탭을 열어 둔 채 만료된다.
+  await page.clock.install();
+  let removed = 0;
+  const shows = [
+    show,
+    { ...show, id: 502, title: "만료될 방송" },
+    { ...show, id: 503, title: "남은 방송" },
+  ];
+  const items = Array.from({ length: 33 }, (_, index) => ({
+    ...product,
+    id: 33 - index,
+    name: `소개 상품 ${33 - index}`,
+  }));
+  await page.route("**/api/profiles/4*", (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    const products = items
+      .slice(removed)
+      .filter((item) => before === null || item.id < Number(before));
+    return route.fulfill({
+      json: {
+        success: true,
+        error: null,
+        data: {
+          nickname: show.hostNickname,
+          role: "SHOWHOST",
+          broadcasts: shows.slice(removed),
+          products: products.slice(0, 30),
+          nextBefore: products.length > 30 ? products[29].id : null,
+        },
+      },
+    });
+  });
+  await page.goto(url + "profiles/4");
+  const item = (id: number) => page.locator(`a[href="/products/${id}"]`);
+  await item(33).waitFor();
+  removed = 1;
+  await page.getByRole("button", { name: "상품 더 보기" }).click();
+  await item(1).waitFor();
+  await item(33).waitFor({ state: "detached" });
+  assert.equal(await page.locator('a[href="/broadcasts/501"]').count(), 0);
+  assert.equal(await page.locator(".product-card").count(), 32);
+  removed = 2;
+  await page.clock.fastForward(31000);
+  await item(32).waitFor({ state: "detached" });
+  assert.equal(await page.locator('a[href="/broadcasts/502"]').count(), 0);
+  assert.equal(await page.locator(".product-card").count(), 31);
+  assert.equal(await item(1).count(), 1);
   assert.deepEqual(errors, []);
 });

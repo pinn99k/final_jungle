@@ -451,7 +451,7 @@ export const replaysQuery = (productId?: number) =>
     queryFn: () => fetchReplays(productId),
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
-    refetchInterval: 10_000,
+    refetchInterval: 30_000,
     gcTime: 0,
   });
 
@@ -463,13 +463,10 @@ export const profileQuery = (id: number) =>
     getNextPageParam: (page) => page.nextBefore,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
-    // 펼친 상품을 매번 전부 읽지 않도록 첫 화면에서만 자동으로 갱신한다.
-    refetchInterval: ({ state }) => {
-      const pages = state.data?.pages;
-      if (pages?.length !== 1) return false;
-      return pages[0].broadcasts.some((show) => !show.endedAt)
+    // 공개 방송은 최근 20개라 그 밖의 방송이 만료돼도 펼친 상품까지 다시 확인해야 한다.
+    refetchInterval: ({ state }) =>
+      state.data?.pages[0]?.broadcasts.some((show) => !show.endedAt)
         ? 10_000
-        : 30_000;
-    },
+        : 30_000,
     gcTime: 0,
   });
