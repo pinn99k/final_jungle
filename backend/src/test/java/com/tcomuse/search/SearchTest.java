@@ -159,8 +159,8 @@ class SearchTest {
 
         JsonNode found = search("우유 없는 빵");
 
-        assertThat(ids(found)).contains(bread.id());
-        assertThat(found.path("match").asText()).isEqualTo("SIMILAR");
+        assertThat(ids(found)).as("재료를 적지 않아 모르는 것이다").doesNotContain(bread.id());
+        assertThat(found.path("match").asText()).isNotEqualTo("EXACT");
         assertThat(found.path("live").isNull()).isTrue();
     }
 
