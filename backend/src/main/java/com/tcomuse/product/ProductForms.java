@@ -65,6 +65,12 @@ class ProductForms {
         return byKey.values();
     }
 
+    ProductFacts readWithKind(
+            String kind, Map<String, JsonNode> answers, List<ProductOption> options) {
+        var form = kind == null ? other : formsByKind.getOrDefault(kind, other);
+        return ProductFacts.of(form, questions, answers, options);
+    }
+
     Map<String, ProductForm> byKind() {
         return Map.copyOf(formsByKind);
     }

@@ -49,7 +49,7 @@ class BroadcastService {
                 .map(broadcast ->
                         BroadcastResponse.from(
                                 broadcast,
-                                products.findCompanyNickname(id),
+                                products.participants(id),
                                 timeLimit.endsAt(broadcast),
                                 playbackUrl(broadcast),
                                 recording.enabled() && !broadcast.replayDeleted(),

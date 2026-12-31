@@ -1,8 +1,11 @@
 package com.tcomuse.product;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
-import com.tcomuse.product.ProductStore.AddedBefore;
+import com.tcomuse.product.ProductScreening.Verdict;
+import com.tcomuse.product.ProductSubmissions.Receipt;
 import com.tcomuse.search.SearchVocabulary;
 import java.io.IOException;
 import java.io.InputStream;
@@ -51,18 +54,30 @@ class ProductService {
     private final ProductForms forms;
     private final TransactionTemplate transaction;
 
+    private final ProductSubmissions submissions;
+    private final ProductScreening screening;
+    private final ObjectMapper json;
+
     ProductService(
+            ProductSubmissions submissions,
+            ProductScreening screening,
+            ObjectMapper json,
             ProductStore products,
             ProductImages images,
             SearchVocabulary vocabulary,
             ProductForms forms,
             TransactionTemplate transaction) {
+        this.submissions = submissions;
+        this.screening = screening;
+        this.json = json;
         this.products = products;
         this.images = images;
         this.vocabulary = vocabulary;
         this.forms = forms;
         this.transaction = transaction;
     }
+
+    record Upload(MyProductResponse product, Receipt receipt) {}
 
     /**
      * 사진을 먼저 저장한다. 거꾸로 하면 사진 없는 상품이 생길 수 있다. 상품을 저장하지 못하면 사진을 치운다. S3를 기다리는 동안 DB 커넥션을 잡지 않게 트랜잭션은
@@ -71,22 +86,87 @@ class ProductService {
      * @param requestId 화면이 만든 번호. 답을 못 받아 같은 번호로 다시 보내면 새로 만들지 않고 처음의 답을 준다
      * @param photos 첫 장이 목록에 보이는 대표 사진이다
      */
-    MyProductResponse add(
-            long companyId, UUID requestId, ProductRequest written, List<MultipartFile> photos) {
+    Upload add(long companyId, UUID requestId, ProductRequest written, List<MultipartFile> photos) {
         requirePhotos(photos);
         ProductToAdd product = check(written, photos);
-        Optional<AddedBefore> earlier = products.findAdded(companyId, requestId, product);
-        if (earlier.isPresent()) {
-            return sameAnswer(earlier.get());
-        }
+        String fingerprint = fingerprint(product);
+        var earlier = previous(companyId, requestId, product, fingerprint);
+        if (earlier.isPresent()) return earlier.get();
+
+        Verdict verdict = screening.evaluate(product, submissions.kind(product.kindId()), photos);
         List<UUID> saved = saveAll(photos);
-        Optional<MyProductResponse> added = addOrDelete(companyId, requestId, product, saved);
+        Optional<Upload> added =
+                addOrDelete(companyId, requestId, product, saved, fingerprint, verdict);
         if (added.isEmpty()) {
             images.delete(saved);
-            return sameAnswer(products.findAdded(companyId, requestId, product).orElseThrow());
+            return previous(companyId, requestId, product, fingerprint).orElseThrow();
         }
-        learn(product.tags());
+        if (added.get().product() != null) learn(product.tags());
         return added.get();
+    }
+
+    private String fingerprint(ProductToAdd product) {
+        try {
+            byte[] serialized =
+                    json.writer()
+                            .with(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+                            .writeValueAsBytes(product);
+            return HexFormat.of().formatHex(sha256().digest(serialized));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private Optional<Upload> previous(
+            long companyId, UUID requestId, ProductToAdd product, String fingerprint) {
+        var receipt = submissions.find(companyId, requestId, fingerprint);
+        if (receipt.isPresent() && !receipt.get().status().equals("APPROVED"))
+            return Optional.of(new Upload(null, receipt.get()));
+        // 검수 도입 전에 올린 상품도 기존 재전송 규칙을 지킨다.
+        return products.findAdded(companyId, requestId, product)
+                .map(earlier -> {
+                    if (!earlier.same())
+                        throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED);
+                    return new Upload(earlier.product(), null);
+                });
+    }
+
+    void decide(long id, long reviewer, boolean approve, String reason) {
+        if (!approve && (reason == null || reason.isBlank() || reason.indexOf(0) >= 0))
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "반려 사유를 적어 주세요.");
+        var pending =
+                transaction.execute(status -> {
+                    var row = submissions.lock(id);
+                    if (approve)
+                        publish(
+                                row.id(),
+                                row.companyId(),
+                                row.requestId(),
+                                row.product(),
+                                row.photos(),
+                                reviewer);
+                    else submissions.finish(id, reviewer, null, reason.strip());
+                    return row;
+                });
+        if (approve) learn(pending.product().tags());
+        else images.delete(pending.photos());
+    }
+
+    private MyProductResponse publish(
+            long id,
+            long company,
+            UUID requestId,
+            ProductToAdd product,
+            List<UUID> photos,
+            Long reviewer) {
+        List<String> urls = photos.stream().map(photo -> "/api/products/images/" + photo).toList();
+        var added = products.add(company, requestId, product, urls).orElseThrow();
+        submissions.finish(id, reviewer, added.id(), null);
+        return added;
+    }
+
+    boolean published(UUID photo) {
+        return submissions.published(photo);
     }
 
     private List<UUID> saveAll(List<MultipartFile> photos) {
@@ -126,14 +206,31 @@ class ProductService {
      * 저장하지 못하면 사진을 치운다. COMMIT을 보낸 뒤에 실패했으면 저장됐을 수도 있어 사진을 남긴다. 그때 상품이 있는지 다시 묻는 것으로는 모자란다. COMMIT이
      * 아직 끝나지 않았으면 없다고 나오고, 그 뒤에 저장되면 사진 없는 상품이 보인다.
      */
-    private Optional<MyProductResponse> addOrDelete(
-            long companyId, UUID requestId, ProductToAdd product, List<UUID> saved) {
-        List<String> urls = saved.stream().map(id -> "/api/products/images/" + id).toList();
+    private Optional<Upload> addOrDelete(
+            long companyId,
+            UUID requestId,
+            ProductToAdd product,
+            List<UUID> saved,
+            String fingerprint,
+            Verdict verdict) {
         AtomicBoolean committing = new AtomicBoolean();
         try {
             return transaction.execute(status -> {
-                Optional<MyProductResponse> added =
-                        products.add(companyId, requestId, product, urls);
+                var added =
+                        submissions
+                                .submit(companyId, requestId, product, saved, fingerprint, verdict)
+                                .map(receipt ->
+                                        verdict == Verdict.MATCH
+                                                ? new Upload(
+                                                        publish(
+                                                                receipt.submissionId(),
+                                                                companyId,
+                                                                requestId,
+                                                                product,
+                                                                saved,
+                                                                null),
+                                                        null)
+                                                : new Upload(null, receipt));
                 committing.set(true);
                 return added;
             });
@@ -165,13 +262,6 @@ class ProductService {
                                 .toList());
         return ProductToAdd.of(
                 written, details, colors, vocabulary.tidyTags(written.tags()), hashOf(photos));
-    }
-
-    private static MyProductResponse sameAnswer(AddedBefore earlier) {
-        if (!earlier.same()) {
-            throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED);
-        }
-        return earlier.product();
     }
 
     private static void requirePhotos(List<MultipartFile> photos) {

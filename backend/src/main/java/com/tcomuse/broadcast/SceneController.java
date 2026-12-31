@@ -10,16 +10,19 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/broadcasts/{id}/scenes/{productId}")
+@RequestMapping("/api/broadcasts/{id}/scenes")
 class SceneController {
 
     private final SceneService service;
 
-    SceneController(SceneService service) {
+    private final TimelineService timelines;
+
+    SceneController(SceneService service, TimelineService timelines) {
+        this.timelines = timelines;
         this.service = service;
     }
 
-    @GetMapping
+    @GetMapping("/{productId}")
     ApiResponse<SceneService.Scene> find(
             @PathVariable long id,
             @PathVariable long productId,
@@ -27,15 +30,24 @@ class SceneController {
         return ApiResponse.ok(service.find(id, productId, atMs));
     }
 
-    /** 재생기가 읽는 것이라 봉투에 담지 않는다. */
-    @GetMapping("/playlist.m3u8")
+    @GetMapping("/full/playlist.m3u8")
+    ResponseEntity<String> fullPlaylist(@PathVariable long id) {
+        return hls(timelines.fullPlaylist(id));
+    }
+
+    @GetMapping("/{productId}/playlist.m3u8")
     ResponseEntity<String> playlist(
             @PathVariable long id,
             @PathVariable long productId,
             @RequestParam(required = false) Long atMs) {
+        return hls(service.playlist(id, productId, atMs));
+    }
+
+    /** 재생기가 읽는 것이라 봉투에 담지 않는다. */
+    private ResponseEntity<String> hls(String playlist) {
         return ResponseEntity.ok()
                 .header("Content-Type", "application/vnd.apple.mpegurl")
                 .cacheControl(CacheControl.noStore())
-                .body(service.playlist(id, productId, atMs));
+                .body(playlist);
     }
 }

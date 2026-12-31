@@ -1,12 +1,14 @@
+import { useMember } from "../auth/member";
+import { useNotificationSession } from "../notification/useNotificationSession";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { MyProduct } from "../api/products";
-import { myProductsQuery } from "../api/queries";
+import { myProductsQuery, submissionsQuery } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { ChangeSheet } from "../products/ChangeSheet";
 import { Badges } from "../ui/Badges";
-import { comma, won } from "../ui/format";
+import { comma, won, toKoreanInput } from "../ui/format";
 import { ListFilter } from "../ui/ListFilter";
 import { NextIcon } from "../ui/icons";
 import { Button, FOCUS, LinkButton, Notice, PageTitle } from "../ui/parts";
@@ -32,14 +34,33 @@ export function ProductsPage() {
 }
 
 function MyProducts() {
+  const member = useMember();
+  const { lost, token } = useNotificationSession();
+  if (lost || !member)
+    return (
+      <Notice onRetry={() => location.reload()}>
+        로그인 정보가 바뀌었어요. 새로고침해 주세요.
+      </Notice>
+    );
+  return <CompanyProducts companyId={member.id} token={token} />;
+}
+
+function CompanyProducts({
+  companyId,
+  token,
+}: {
+  companyId: number;
+  token?: string;
+}) {
   const { data: products, error, refetch } = useQuery(myProductsQuery);
+  const reviews = useQuery(submissionsQuery(companyId, token));
   const [changing, setChanging] = useState<MyProduct>();
 
   if (!products && error) {
     return <Notice onRetry={refetch}>{error.message}</Notice>;
   }
   if (!products) return <Notice>불러오는 중</Notice>;
-  if (products.length === 0) {
+  if (products.length === 0 && reviews.data?.length === 0) {
     return (
       <Notice>
         올린 상품이 없어요. 상품을 올리면 첫 화면과 방송에서 보여 줄 수 있어요.
@@ -48,51 +69,119 @@ function MyProducts() {
   }
   return (
     <>
-      <ListFilter
-        items={products}
-        label="상품 재고"
-        filters={[
-          { key: "stocked", name: "재고 있음", accepts: (p) => p.stock > 0 },
-          { key: "soldout", name: "품절", accepts: (p) => p.stock === 0 },
-        ]}
-      >
-        {(visible) => (
-          <ul className="work-list inventory-list">
-            {visible.map((product) => {
-              const { id, name, imageUrl, price, stock } = product;
-              return (
-                <li key={id}>
-                  <Link
-                    to={`/products/${id}`}
-                    className={`inventory-row ${FOCUS}`}
+      {reviews.error ? (
+        <Notice onRetry={reviews.refetch}>
+          검수 결과를 불러오지 못했어요.
+        </Notice>
+      ) : !reviews.data ? (
+        <Notice>검수 결과를 불러오는 중이에요.</Notice>
+      ) : (
+        reviews.data.length > 0 && (
+          <section aria-label="검수 결과" className="mb-8">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-title-16 font-bold">검수 결과</h2>
+              <Button
+                tone="plain"
+                disabled={reviews.isFetching}
+                onClick={() => {
+                  void reviews.refetch();
+                  void refetch();
+                }}
+              >
+                새로고침
+              </Button>
+            </div>
+            <ul className="divide-y divide-gray-200">
+              {reviews.data.map((item) => (
+                <li
+                  key={item.submissionId}
+                  className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-2 py-4 text-body-15"
+                >
+                  <strong
+                    className={
+                      item.status === "PENDING"
+                        ? "text-gray-500"
+                        : "text-danger"
+                    }
                   >
-                    <span className="work-thumbnail">
-                      <img loading="lazy" src={imageUrl} alt="" />
+                    {item.status === "PENDING" ? "검수 중" : "반려"}
+                  </strong>
+                  <div className="grid gap-1 wrap-anywhere">
+                    <b>{item.name}</b>
+                    <span className="text-caption-13 text-gray-500">
+                      {toKoreanInput(new Date(item.createdAt)).replace(
+                        "T",
+                        " ",
+                      )}{" "}
+                      접수
                     </span>
-                    <b className="inventory-name">{name}</b>
-                    <b className="inventory-price">{won(price)}</b>
-                    <span className="inventory-stock">
-                      {stock > 0 ? (
-                        `재고 ${comma(stock)}개`
-                      ) : (
-                        <Badges soldOut />
-                      )}
-                    </span>
-                    <NextIcon className="size-4 text-gray-500" />
-                  </Link>
-                  <Button
-                    tone="plain"
-                    aria-label={`${name} 가격·재고 바꾸기`}
-                    onClick={() => setChanging(product)}
-                  >
-                    가격·재고 바꾸기
-                  </Button>
+                    <p className="text-body-14 break-keep text-gray-500">
+                      {item.reason ??
+                        "운영자가 확인하고 있어요. 승인되면 판매할 수 있어요."}
+                    </p>
+                  </div>
                 </li>
-              );
-            })}
-          </ul>
-        )}
-      </ListFilter>
+              ))}
+            </ul>
+          </section>
+        )
+      )}
+      {products.length > 0 && (
+        <>
+          {!!reviews.data?.length && (
+            <h2 className="mb-3 text-title-16 font-bold">공개 상품</h2>
+          )}
+          <ListFilter
+            items={products}
+            label="상품 재고"
+            filters={[
+              {
+                key: "stocked",
+                name: "재고 있음",
+                accepts: (p) => p.stock > 0,
+              },
+              { key: "soldout", name: "품절", accepts: (p) => p.stock === 0 },
+            ]}
+          >
+            {(visible) => (
+              <ul className="work-list inventory-list">
+                {visible.map((product) => {
+                  const { id, name, imageUrl, price, stock } = product;
+                  return (
+                    <li key={id}>
+                      <Link
+                        to={`/products/${id}`}
+                        className={`inventory-row ${FOCUS}`}
+                      >
+                        <span className="work-thumbnail">
+                          <img loading="lazy" src={imageUrl} alt="" />
+                        </span>
+                        <b className="inventory-name">{name}</b>
+                        <b className="inventory-price">{won(price)}</b>
+                        <span className="inventory-stock">
+                          {stock > 0 ? (
+                            `재고 ${comma(stock)}개`
+                          ) : (
+                            <Badges soldOut />
+                          )}
+                        </span>
+                        <NextIcon className="size-4 text-gray-500" />
+                      </Link>
+                      <Button
+                        tone="plain"
+                        aria-label={`${name} 가격·재고 바꾸기`}
+                        onClick={() => setChanging(product)}
+                      >
+                        가격·재고 바꾸기
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </ListFilter>
+        </>
+      )}
       {changing && (
         <ChangeSheet
           product={changing}
