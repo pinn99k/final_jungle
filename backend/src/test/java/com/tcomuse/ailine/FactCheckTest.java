@@ -1248,6 +1248,13 @@ class FactCheckTest {
     }
 
     @Test
+    @DisplayName("T-365-10 제주 배송비도 설명에 떼어 적은 무료 조건으로 0원이라 하지 않는다")
+    void freeDeliveryToFarAway() {
+        ProductEvidence product = delivered("제주 무료 배송, 5만 원 이상", "3,000원");
+        assertThat(check("제주 배송비까지 포함해서 45,000원이에요.", product).reason()).isNotNull();
+    }
+
+    @Test
     @DisplayName("T-365-10 교환할 때의 배송비만 적은 것은 배송비를 적은 것이 아니다")
     void freeButExchange() {
         assertNotBlocked("배송비까지 포함해서 45,000원이에요.", delivered(null, "무료 (교환·반품 5,000원)"));
