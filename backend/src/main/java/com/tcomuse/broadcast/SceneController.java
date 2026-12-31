@@ -1,6 +1,8 @@
 package com.tcomuse.broadcast;
 
+import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.global.response.ApiResponse;
+import java.util.Optional;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,21 +28,23 @@ class SceneController {
     ApiResponse<SceneService.Scene> find(
             @PathVariable long id,
             @PathVariable long productId,
-            @RequestParam(required = false) Long atMs) {
-        return ApiResponse.ok(service.find(id, productId, atMs));
+            @RequestParam(required = false) Long atMs,
+            Optional<CurrentMember> viewer) {
+        return ApiResponse.ok(service.find(id, productId, atMs, ReplayManagement.isAdmin(viewer)));
     }
 
     @GetMapping("/full/playlist.m3u8")
-    ResponseEntity<String> fullPlaylist(@PathVariable long id) {
-        return hls(timelines.fullPlaylist(id));
+    ResponseEntity<String> fullPlaylist(@PathVariable long id, Optional<CurrentMember> viewer) {
+        return hls(timelines.fullPlaylist(id, ReplayManagement.isAdmin(viewer)));
     }
 
     @GetMapping("/{productId}/playlist.m3u8")
     ResponseEntity<String> playlist(
             @PathVariable long id,
             @PathVariable long productId,
-            @RequestParam(required = false) Long atMs) {
-        return hls(service.playlist(id, productId, atMs));
+            @RequestParam(required = false) Long atMs,
+            Optional<CurrentMember> viewer) {
+        return hls(service.playlist(id, productId, atMs, ReplayManagement.isAdmin(viewer)));
     }
 
     /** 재생기가 읽는 것이라 봉투에 담지 않는다. */

@@ -48,7 +48,7 @@
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면, 로그아웃 버튼 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면. `/end`는 로그아웃 버튼도 쓴다 |
-| `GET /api/admin/broadcasts/ended`, `/speech-warnings`, `POST /api/admin/broadcasts/{id}/end` | 백엔드 | 4장 | 운영 화면 |
+| `GET /api/admin/broadcasts/ended`, `/speech-warnings`, `POST /api/admin/broadcasts/{id}/end`, `PUT /api/admin/broadcasts/{id}/replay-visibility` | 백엔드 | 4장 | 운영 화면 |
 | `GET /api/broadcasts/{id}/speech-warnings`, `POST /api/broadcasts/{id}/speech-warnings/release` | 백엔드 | 4장 | 방송 진행 화면 |
 | `GET`, `POST /api/recruitments`, `GET /api/recruitments/mine`, `GET /api/recruitments/{id}`, `POST /api/recruitments/{id}/close` | 백엔드 | 4장 | 모집 글 화면 |
 | `GET`, `POST /api/recruitments/{id}/applications`, `GET /api/recruitments/applied` | 백엔드 | 4장 | 모집 글 화면의 지원 |
@@ -250,7 +250,7 @@
 ### GET /api/broadcasts/replays (R-105, R-204, R-207)
 
 - 누구나 읽는다. `productId`를 보내면 해당 상품이 편성된 방송만 남긴다. 숫자가 아니면 400이다.
-- 200 응답은 종료 시각이 최근인 순서로 최대 20개인 배열이다. 녹화가 켜져 있고 영상 통로가 있는 방송 중 정상 종료 후 7일 미만인 미삭제 방송을 담는다. 준비 여부는 방송을 열고 목차에서 확인한다.
+- 200 응답은 종료 시각이 최근인 순서로 최대 20개인 배열이다. 녹화가 켜져 있고 영상 통로가 있는 방송 중 정상 종료 후 7일 미만인 미삭제 공개 방송을 담는다. 운영자가 읽더라도 비공개 방송은 여기와 공개 프로필에서 제외한다. 준비 여부는 방송을 열고 목차에서 확인한다.
 - 각 항목은 `id`, `title`, `companyId`, `companyNickname`, `hostId`, `hostNickname`, `startedAt`, `endedAt`, `imageUrl`(첫 상품 사진 또는 `null`), `productCount`(편성 상품 수)로 구성한다.
 
 ### GET /api/profiles/{id} (R-823, R-901)
@@ -264,7 +264,7 @@
 ### GET /api/broadcasts/mine : 내가 맡은 방송 목록 (R-503, R-601, R-702) · 됨
 - 누가: 쇼호스트와 기업. 쇼호스트는 자기가 진행하는 방송, 기업은 자기가 만든 방송이 나온다
 - 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null, "endedAt": null, "endReason": null, "endNote": null, "stars": null, "replay": "NONE", "replayAvailable": false}]`. 시작 전과 끝난 방송도 나온다
-- `replayAvailable`은 공개 다시보기 대상인지 나타낸다. 준비 중도 포함한다. 삭제 권한은 `replay`로 따로 받는다.
+- `replayAvailable`은 공개 다시보기 대상인지 나타낸다. 준비 중도 포함한다. 비공개면 실제 진행자에게도 거짓이다. 삭제 권한은 `replay`로 따로 받는다.
 - `stars`는 기업이 남긴 별점(R-907)이다. 평가가 없으면 `null`이다
 - `hostId`는 켜고 끄는 사람이다. 기업이 직접 하는 방송이면 그 기업의 번호다
 - `endNote`는 운영자가 방송을 끝내며 적은 이유다. 운영자가 끝낸 방송이 아니면 `null`이다. 시청자가 읽는 다른 답과 소식에는 넣지 않는다
@@ -334,7 +334,7 @@
 - 끝난 때와 운영자가 적은 이유는 시청자 화면이 쓰지 않아 넣지 않는다. 진행한 사람과 맡긴 기업은 `GET /api/broadcasts/mine`에서 본다
 - `playbackUrl`은 IVS 플레이어로 틀 주소다. 방송 중이 아니거나 영상 없이 켠 방송이면 `null`이다
 - `current`는 마지막으로 소개한 상품이고, 아직 없으면 `null`이다. `endedMs`가 `null`이면 지금 소개하는 중이고, 숫자이면 다음 상품으로 넘기지 않고 설명을 끝낸 방송 시각이다
-- `recorded`는 이 서버가 방송을 녹화하는지, `introduced`는 한 번이라도 소개한 상품인지다. 둘 다 참일 때 '설명 장면 보기'를 보인다
+- `recorded`는 이 서버가 방송을 녹화하는지, `introduced`는 한 번이라도 소개한 상품인지다. 둘 다 참일 때 '설명 장면 보기'를 보인다. 삭제된 방송은 누구에게나, 비공개 방송은 운영자를 제외한 모두에게 `recorded`가 거짓이다.
 - `speechToText`는 서버와 전체 감지 설정이 모두 켜져 있는지다. 진행 화면이 켜기 전에 알리고, 소리를 보낼지 정하는 데 쓴다
 - `sound`는 위험한 말이 나와 소리가 꺼져 있는지다(결정 [#225](adr.md#4-2-영상과-소리)). 소식 `SOUND_CHANGED`와 같은 모양이고, `version`이 큰 쪽이 새것이다. `note`는 소식에만 있고 여기서는 늘 `null`이다
 - 색과 크기로 나누지 않은 상품은 `options`가 하나이고 `color`와 `size`가 `null`이다. 화면은 하나뿐이면 고르는 칸을 보이지 않고, 둘부터는 하나를 골라야 주문을 보낸다. 재고가 0인 조합은 고를 수 없다
@@ -421,6 +421,7 @@
 
 누구나 읽는다. 성공하면 `{"availability":"READY","marks":[{"productId":2,"topic":"소재·성분","offsetMs":128000}],"replay":null}`을 받는다. 시각은 방송 시작 후 밀리초다. 상품을 다시 소개하면 '상품 소개'가 여러 번 나온다. '소개 시작'은 AI가 판단한 첫 발화다. 자막은 포함하지 않는다.
 
+- 비공개이면 운영자 세션만 목차와 영상을 읽는다. 그 외에는 `{"availability":"NONE","marks":[],"replay":null}`이 온다. 전체 재생 목록과 상품별 장면 조회·재생 목록은 기존 주소로 요청해도 409 `INVALID_STATE`다. 삭제·만료·운영자 종료에는 운영자도 예외가 없다.
 - 방송 중에는 목차가 있으면 `READY`다. 녹화가 늦으면 장면 요청 때 준비 중이라는 답을 받을 수 있다.
 - 종료 후에는 재생 가능한 녹화가 있으면 `READY`다. 이때 `replay`는 `{"url":"/api/broadcasts/1/scenes/full/playlist.m3u8","durationMs":60000}`이고 `marks`는 비어 있을 수 있다. 나머지 상태와 방송 중에는 `replay`가 null이다.
 - `PREPARING`은 첫 소개나 녹화를 기다리는 상태다. `NONE`은 볼 수 있는 장면이 없다. 운영자 종료, 종료 후 7일 경과, 녹화 채널 없음도 포함한다. 종료 시각까지 녹화가 도착했으나 방송 안에 온전히 들어온 조각이 없을 때도 `NONE`이다.
@@ -443,11 +444,11 @@
 
 ### GET /api/broadcasts/{id}/scenes/full/playlist.m3u8 (R-207, #398)
 
-- 비회원도 목차의 `replay.url`에서 전체 녹화의 HLS 재생 목록을 받는다. 영상은 기존 장면과 같은 경로로 받는다. 전체 영상과 상품별 장면은 방송 시작 전이나 종료 후에 걸친 조각을 제외한다. 재생 길이는 남은 조각의 합이다.
+- 공개된 방송은 비회원도 목차의 `replay.url`에서 전체 녹화의 HLS 재생 목록을 받는다. 영상은 기존 장면과 같은 경로로 받는다. 전체 영상과 상품별 장면은 방송 시작 전이나 종료 후에 걸친 조각을 제외한다. 재생 길이는 남은 조각의 합이다.
 - 재생 목록을 요청할 때 공개 여부를 다시 확인한다. 없는 방송은 404, 방송 중·공개 불가·삭제·만료는 409 `INVALID_STATE`, 녹화 준비 중은 409 `SCENE_NOT_READY`, 녹화 조회 실패는 503 `VIDEO_UNAVAILABLE`이다.
 
 ### GET /api/broadcasts/{id}/scenes/{productId} : 놓친 설명 장면 찾기 (R-201, R-203, R-206, R-207) · 됨
-- 누가: 누구나. 시각을 빼면 방송 중에만 된다. 목차에서 고른 장면은 `?atMs=128000`처럼 보낸다. 진행자 종료와 시간 만료 후 7일 안에도 된다. 응답의 재생 목록 주소에도 같은 값이 붙는다. 두 요청 모두 공개 여부와 해당 상품에 기록된 시각을 확인한다.
+- 누가: 누구나. 시각을 빼면 방송 중에만 된다. 목차에서 고른 장면은 `?atMs=128000`처럼 보낸다. 진행자 종료와 시간 만료 후 7일 안에도 목차와 같은 공개 조건으로 볼 수 있다. 응답의 재생 목록 주소에도 같은 값이 붙는다. 두 요청 모두 공개 여부와 해당 상품에 기록된 시각을 확인한다.
 - 성공: 200 `{"productId": 2, "offsetMs": 200000, "url": "/api/broadcasts/1/scenes/2/playlist.m3u8"}`. 시각을 빼고 여러 번 소개했으면 가장 길게 소개한 장면이다
 - `url`은 IVS 플레이어로 틀 재생 목록이다. 봉투에 담지 않고 HLS(영상을 조각내 보내는 형식) 그대로 온다. 영상 조각은 CloudFront의 주소다
 - 실패: 404 `NOT_FOUND` 없는 방송이거나 이 방송에 없는 상품, 409 `NOT_INTRODUCED` 소개하지 않은 상품, 409 `SCENE_NOT_READY` 진행 중인 장면이 6초 미만이거나 요청한 부분에 녹화가 없을 때, 409 `INVALID_STATE` 공개 대상이 아닐 때, 503 `VIDEO_UNAVAILABLE` S3가 답하지 않을 때
@@ -459,11 +460,18 @@
 - 이미 끝난 방송이면 처음 끝난 때와 종류를 그대로 주고 `endedNow`가 `false`다. 이때 `note`는 저장하지 않는다
 - 실패: 400 `VALIDATION_ERROR` 이유가 비었거나 200자를 넘을 때, 401, 403 운영자가 아닐 때, 404 없는 방송, 409 `INVALID_STATE` 켠 적 없는 방송
 
-### GET /api/admin/broadcasts/ended : 최근에 끝난 방송과 이유 (R-503) · 됨
-- 누가: 운영자
-- 성공: 200 `[{"id": 1, "title": "겨울 방송", "endedAt": "2026-12-26T12:00:00Z", "endReason": "OPERATOR", "endNote": "위험한 말을 되풀이함"}]`. 최근에 끝난 것부터 20개다
-- `endNote`는 운영자가 끝낸 방송이 아니면 `null`이다
-- 실패: 401, 403 운영자가 아닐 때
+### GET /api/admin/broadcasts/ended (R-503, R-207, #420)
+
+- 운영자만 읽는다. 매개변수 없이 호출하면 기존과 같이 최근 20건을 배열로 준다. 새 콘솔은 `paged=true`를 붙여 20건씩 읽는다. 로그인하지 않으면 401, 운영자가 아니면 403이다.
+- `paged=true`의 200 응답 예시는 `{"broadcasts":[{"id":12,"title":"겨울 방송","endedAt":"2026-12-31T06:00:00Z","endReason":"HOST","endNote":null,"replay":"DELETABLE","replayHidden":true}],"nextBefore":null,"warnings":[],"recordingEnabled":true}`이다.
+- `endNote`는 운영자가 끝낸 방송에만 있다. `warnings`는 이 페이지 방송의 걸린 말을 아래와 같은 형식으로 담는다. `replay`는 위의 다시보기 삭제 API와 같은 구분을 쓴다. `replayHidden`은 관리 가능한 비공개 영상에서만 참이다. 서버 녹화가 꺼져 있으면 `recordingEnabled`가 거짓이다. 개별 녹화의 준비 여부는 시청 화면에서 확인한다.
+- `q`는 최대 200자로 제목 일부(대소문자 무시)나 방송 번호(`12`, `#12`)를 찾는다. `reason`은 `HOST`, `TIME_LIMIT`, `OPERATOR` 중 하나다. `visibility`는 `PUBLIC` 또는 `PRIVATE`로 관리 가능한 방송만 고른다. 생략하면 삭제·만료 등도 포함한다.
+- 종료 시각, 방송 번호 순으로 최신부터 준다. `oldest=true`이면 오래된 순이다. 다음 요청의 `before`에 마지막 방송 번호인 `nextBefore`를 보내고 검색·정렬 조건을 유지한다. 끝이면 `null`이다. 0 이하의 번호나 잘못된 필터 값은 400이다.
+
+### PUT /api/admin/broadcasts/{id}/replay-visibility (R-207, R-503, #420)
+
+- 운영자 세션과 CSRF 토큰이 필요하다. 본문은 `{"visibility":"PRIVATE"}` 또는 `{"visibility":"PUBLIC"}`이다. 준비 중에도 변경할 수 있다. 같은 값을 다시 보내도 200과 빈 데이터를 주며 처음 기록한 시각은 유지한다.
+- 잘못된 값이나 누락은 400, 로그인하지 않으면 401, 권한 또는 CSRF 검증 실패는 403, 방송이 없으면 404다. 정상 종료 전, 운영자 종료, 영상 통로 없음, 삭제, 종료 후 7일 경과는 409 `INVALID_STATE`다.
 
 ### GET /api/admin/broadcasts/speech-warnings : 방송마다 걸린 말 (R-503) · 됨
 - 누가: 운영자
