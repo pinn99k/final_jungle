@@ -55,6 +55,7 @@ import {
 } from "./recruitments";
 import { searchBySentence } from "./search";
 import { fetchLikes } from "./likes";
+import { fetchOptionalInfo } from "./optionalInfo";
 import { fetchMyOrders } from "./orders";
 
 declare module "@tanstack/react-query" {
@@ -426,6 +427,16 @@ export const productKindsQuery = queryOptions({
   queryFn: fetchProductKinds,
   staleTime: 60_000,
 });
+
+export const OPTIONAL_INFO_KEY = ["optionalInfo"];
+
+export const optionalInfoQuery = (memberId: number) =>
+  queryOptions({
+    queryKey: [...OPTIONAL_INFO_KEY, memberId],
+    queryFn: ({ signal }) => fetchOptionalInfo(memberId, signal),
+    // 개인정보라 화면을 떠나면 남겨 두지 않는다.
+    gcTime: 0,
+  });
 
 export const myOrdersQuery = (buyerId: number, sessionToken?: string) =>
   infiniteQueryOptions({

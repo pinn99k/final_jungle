@@ -185,6 +185,9 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me")
                         .authenticated()
+                        // 가입할 때 묻는 정보라 소비자에게만 있다.
+                        .requestMatchers("/api/auth/me/optional-info")
+                        .hasRole(Role.BUYER.name())
                         // 운영자 API는 이 주소 아래에 만든다.
                         .requestMatchers("/api/admin/**")
                         .hasRole(Role.ADMIN.name())

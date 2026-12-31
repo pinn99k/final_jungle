@@ -8,8 +8,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.lang.Nullable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class SignupService {
@@ -21,6 +23,8 @@ class SignupService {
     private final PasswordEncoder encoder;
     private final TestAccountProperties testAccounts;
     private final AttemptLimiter limiter;
+    private final OptionalInfoService optionalInfo;
+    private final TransactionTemplate transaction;
     private final Rule rule;
 
     SignupService(
@@ -28,11 +32,15 @@ class SignupService {
             PasswordEncoder encoder,
             TestAccountProperties testAccounts,
             AttemptLimiter limiter,
+            OptionalInfoService optionalInfo,
+            TransactionTemplate transaction,
             @Value("${app.signup.limit-per-ip}") int limitPerIp) {
         this.members = members;
         this.encoder = encoder;
         this.testAccounts = testAccounts;
         this.limiter = limiter;
+        this.optionalInfo = optionalInfo;
+        this.transaction = transaction;
         this.rule = new Rule("signup", limitPerIp, Duration.ofMinutes(10), false);
     }
 
@@ -62,19 +70,34 @@ class SignupService {
         String email = Member.normalizeEmail(request.email());
         String nickname = request.nickname().strip();
         rejectReserved(email, nickname);
-        int saved =
-                members.insertIfNew(
-                        email,
-                        encoder.encode(password),
-                        nickname,
-                        Role.BUYER.name(),
-                        Instant.now());
-        if (saved == 0) {
+        // 비밀번호를 해시로 바꾸는 데 시간이 걸려, DB 연결을 잡기 전에 한다.
+        String passwordHash = encoder.encode(password);
+        boolean saved =
+                Boolean.TRUE.equals(
+                        transaction.execute(status ->
+                                insert(email, passwordHash, nickname, request.optionalInfo())));
+        if (!saved) {
             throw new BusinessException(
                     members.findByEmail(email).isPresent()
                             ? ErrorCode.EMAIL_TAKEN
                             : ErrorCode.NICKNAME_TAKEN);
         }
+    }
+
+    /** 선택 정보를 저장하지 못하면 회원도 만들지 않는다. 회원만 남으면 고쳐서 다시 가입할 때 이미 가입한 이메일이라고 나온다. */
+    private boolean insert(
+            String email,
+            String passwordHash,
+            String nickname,
+            @Nullable OptionalInfoRequest agreed) {
+        if (members.insertIfNew(email, passwordHash, nickname, Role.BUYER.name(), Instant.now())
+                == 0) {
+            return false;
+        }
+        if (agreed != null) {
+            optionalInfo.agree(members.findByEmail(email).orElseThrow().getId(), agreed);
+        }
+        return true;
     }
 
     /**
