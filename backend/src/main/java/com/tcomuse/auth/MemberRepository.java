@@ -40,7 +40,10 @@ interface MemberRepository extends JpaRepository<Member, Long> {
     @Query(nativeQuery = true, value = "SELECT nickname FROM members WHERE id = :id")
     Optional<String> findNickname(long id);
 
-    @Query(nativeQuery = true, value = "SELECT password_hash FROM members WHERE id = :id")
+    /** 탈퇴하는 중이면 끝날 때까지 기다렸다가 본다. 주문이나 비밀번호 바꾸기는 기다리지 않는 가장 약한 잠금이다. */
+    @Query(
+            nativeQuery = true,
+            value = "SELECT password_hash FROM members WHERE id = :id FOR KEY SHARE")
     Optional<String> findPasswordHash(long id);
 
     /** 다른 회원이 쓰는 닉네임이면 DB가 막아 예외가 난다. 탈퇴한 회원이면 고치지 않고 0을 준다. */

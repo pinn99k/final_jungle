@@ -15,13 +15,16 @@ class WithdrawalStore {
         this.jdbc = jdbc;
     }
 
-    /** 회원 줄을 잠근다. 주문을 시작할 때와 같은 잠금이라 주문과 탈퇴가 차례로 된다. 확인한 비밀번호가 그사이 바뀌었거나 이미 탈퇴했으면 거짓. */
+    /**
+     * 회원 줄을 잠근다. 주문은 물론이고, 로그인이 마지막에 회원을 다시 보는 것({@link MemberRepository#findPasswordHash})까지 기다리게
+     * 하는 가장 강한 잠금이다. 확인한 비밀번호가 그사이 바뀌었거나 이미 탈퇴했으면 거짓.
+     */
     boolean lock(long memberId, String checkedHash) {
         return jdbc.sql(
                         """
                         SELECT id FROM members
                         WHERE id = :id AND password_hash = :hash AND withdrawn_at IS NULL
-                        FOR NO KEY UPDATE
+                        FOR UPDATE
                         """)
                 .param("id", memberId)
                 .param("hash", checkedHash)

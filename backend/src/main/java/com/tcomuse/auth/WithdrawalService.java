@@ -4,8 +4,6 @@ import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import java.time.Instant;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.stereotype.Service;
@@ -14,8 +12,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** 회원 탈퇴(R-021, docs/adr.md #435). */
 @Service
 class WithdrawalService {
-
-    private static final Logger log = LoggerFactory.getLogger(WithdrawalService.class);
 
     private final MemberRepository members;
     private final WithdrawalStore store;
@@ -81,6 +77,9 @@ class WithdrawalService {
 
     /**
      * 지우기와 로그인 풀기를 한 트랜잭션에서 한다. 풀지 못하면 탈퇴도 되돌려, 같은 비밀번호로 다시 할 수 있다. 탈퇴만 남으면 살아 있는 로그인을 풀 방법이 없다.
+     *
+     * <p>지우는 사이에 새로 들어온 로그인은 남지 않는다. 로그인은 세션을 저장한 뒤 회원 줄을 다시 보는데, 여기서 건 잠금이 풀릴 때까지 기다렸다가 탈퇴한 것을 보고
+     * 받지 않는다. 잠그기 전에 본 로그인은 세션이 이미 있어 아래에서 지운다.
      */
     private void erase(
             long memberId, String checkedHash, String thisSessionId, Runnable logOutThis) {
@@ -97,14 +96,6 @@ class WithdrawalService {
             logOutAll(memberId, thisSessionId);
             logOutThis.run();
         });
-        // 푸는 동안에는 아직 저장되지 않아 로그인된다. 그사이 들어온 것도 푼다. 이보다 늦게 끝나는 로그인은 SecurityConfig가 비밀번호를 다시 보고 받지
-        // 않는다.
-        try {
-            logOutAll(memberId, thisSessionId);
-        } catch (RuntimeException e) {
-            // 탈퇴는 이미 끝났고, 그 전의 로그인은 위에서 풀었다.
-            log.warn("탈퇴하는 사이에 들어온 로그인이 있는지 보지 못함: 회원 {}", memberId, e);
-        }
     }
 
     // 이 요청의 로그인은 logOutThis가 푼다. 여기서 지우면 요청이 끝날 때 지운 세션을 다시 저장하려 한다.

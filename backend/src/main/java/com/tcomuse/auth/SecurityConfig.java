@@ -249,8 +249,8 @@ public class SecurityConfig {
     }
 
     /**
-     * 비밀번호를 견준 뒤에 다른 기기에서 바꿨으면 로그인을 받지 않는다. 비밀번호를 바꾸면 그때 있는 세션을 지우는데(AccountService), 그 뒤에 생긴 이 세션은
-     * 지우지 못한다. 세션이 Redis에 먼저 있어야 빈틈이 없어, application.yml에서 바로 저장하게 했다.
+     * 비밀번호를 견준 뒤에 다른 기기에서 바꿨거나 탈퇴했으면 로그인을 받지 않는다. 비밀번호를 바꾸면 그때 있는 세션을 지우는데(AccountService), 그 뒤에 생긴
+     * 이 세션은 지우지 못한다. 세션이 Redis에 먼저 있어야 빈틈이 없어, application.yml에서 바로 저장하게 했다.
      */
     private void finishLogin(
             HttpServletRequest request,

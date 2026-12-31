@@ -475,32 +475,40 @@ class WithdrawalTest {
     }
 
     @Test
-    @DisplayName("T-435-11 로그인을 푸는 사이에 들어온 로그인도 저장한 뒤에 푼다")
-    void removesLoginMadeWhileWithdrawing() {
+    @DisplayName("T-435-11 탈퇴를 저장하기 직전에 들어온 로그인은, 그 뒤로 세션 저장소가 멈췄다 돌아와도 쓸 수 없다")
+    void rejectsLoginMadeWhileWithdrawing() throws Exception {
         signup();
         Browser mine = Browser.login(port, email, PASSWORD);
-        Browser.login(port, email, PASSWORD);
         long id = memberId();
-        FindByIndexNameSessionRepository<?> slow =
+        Browser late = Browser.visit(port);
+        List<Future<Answer>> logins = new CopyOnWriteArrayList<>();
+        FindByIndexNameSessionRepository<?> stopping =
                 mock(FindByIndexNameSessionRepository.class, delegatesTo(sessions));
-        List<Browser> late = new CopyOnWriteArrayList<>();
-        doAnswer(
-                        call -> {
-                            if (late.isEmpty()) {
-                                late.add(Browser.login(port, email, PASSWORD));
-                            }
-                            sessions.deleteById(call.getArgument(0));
-                            return null;
-                        })
-                .when(slow)
-                .deleteById(anyString());
 
-        serviceWith(slow)
-                .withdraw(new CurrentMember(id, email, Role.BUYER), PASSWORD, "none", () -> {});
+        try (ExecutorService threads = Executors.newCachedThreadPool()) {
+            doAnswer(
+                            call -> {
+                                if (!logins.isEmpty()) {
+                                    throw new RedisConnectionFailureException("멈춤");
+                                }
+                                var found = sessions.findByPrincipalName(String.valueOf(id));
+                                // 지울 세션을 이미 읽은 뒤라 이 로그인은 거기에 없다.
+                                logins.add(threads.submit(() -> late.tryLogin(email, PASSWORD)));
+                                untilDoneOrWaiting(logins.getFirst());
+                                return found;
+                            })
+                    .when(stopping)
+                    .findByPrincipalName(anyString());
 
-        assertThat(late).hasSize(1);
-        assertThat(late.getFirst().get("/api/cart").status()).isEqualTo(401);
-        assertThat(mine.get("/api/cart").status()).isEqualTo(401);
+            serviceWith(stopping)
+                    .withdraw(new CurrentMember(id, email, Role.BUYER), PASSWORD, "none", () -> {});
+
+            assertThat(late.get("/api/orders").status()).isEqualTo(401);
+            assertThat(logins.getFirst().get(10, TimeUnit.SECONDS).status()).isEqualTo(401);
+        }
+        assertThat(late.get("/api/orders").status()).isEqualTo(401);
+        assertThat(mine.get("/api/orders").status()).isEqualTo(401);
+        assertThat(sessions.findByPrincipalName(String.valueOf(id))).isEmpty();
     }
 
     @Test
@@ -760,6 +768,17 @@ class WithdrawalTest {
                 .param("client", UUID.randomUUID())
                 .param("body", body)
                 .update();
+    }
+
+    /** 로그인이 끝났거나 탈퇴를 기다리며 멈출 때까지. */
+    private void untilDoneOrWaiting(Future<Answer> login) {
+        for (int i = 0; i < 200 && !login.isDone(); i++) {
+            if (count("pg_stat_activity WHERE wait_event_type = 'Lock'") > 0) {
+                return;
+            }
+            LiveSocket.pause(50);
+        }
+        assertThat(login.isDone()).isTrue();
     }
 
     private void waitingForLock(int waiters) {
