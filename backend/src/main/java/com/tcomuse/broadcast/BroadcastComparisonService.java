@@ -75,6 +75,7 @@ class BroadcastComparisonService {
                             SELECT i.broadcast_id, count(DISTINCT i.order_id) AS orders,
                                    sum(i.unit_price::bigint * (i.quantity - i.canceled_quantity)) AS amount
                             FROM order_items i JOIN visible b ON b.id = i.broadcast_id
+                            JOIN orders o ON o.id = i.order_id AND o.status = 'PAID'
                             WHERE i.canceled_quantity < i.quantity
                             GROUP BY i.broadcast_id
                         )
@@ -102,6 +103,7 @@ class BroadcastComparisonService {
                                    sum(i.quantity - i.canceled_quantity) AS quantity,
                                    sum(i.unit_price::bigint * (i.quantity - i.canceled_quantity)) AS amount
                             FROM visible b JOIN order_items i ON i.broadcast_id = b.id
+                            JOIN orders o ON o.id = i.order_id AND o.status = 'PAID'
                             JOIN product_options opt ON opt.id = i.option_id
                             WHERE i.canceled_quantity < i.quantity
                             GROUP BY i.broadcast_id, opt.product_id

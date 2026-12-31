@@ -10,6 +10,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.EnabledIfDockerAvailable;
@@ -24,7 +25,12 @@ import org.testcontainers.junit.jupiter.EnabledIfDockerAvailable;
 @EnabledIfDockerAvailable
 @SpringBootTest(
         webEnvironment = WebEnvironment.RANDOM_PORT,
-        properties = "management.server.port=0")
+        properties = {
+            "management.server.port=0",
+            // .env에 진짜 테스트 키가 있어도 시험은 가짜 토스만 부른다.
+            "app.toss.client-key=" + FakeToss.CLIENT_KEY,
+            "app.toss.secret-key=" + FakeToss.SECRET_KEY
+        })
 @Import({IntegrationTest.Containers.class, Fixtures.class})
 public @interface IntegrationTest {
 
@@ -44,6 +50,11 @@ public @interface IntegrationTest {
             return new GenericContainer<>("redis:7-alpine")
                     .withCommand("redis-server", "--notify-keyspace-events", "Egx")
                     .withExposedPorts(6379);
+        }
+
+        @Bean
+        DynamicPropertyRegistrar toss() {
+            return registry -> registry.add("app.toss.url", FakeToss::url);
         }
     }
 }

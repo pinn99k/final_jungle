@@ -10,6 +10,7 @@ import { keptSent } from "../cart/sentOrder";
 import { useCart } from "../cart/useCart";
 import { useCartEdit } from "../cart/useCartEdit";
 import { useCartOrder } from "../cart/useCartOrder";
+import { PayDeadline } from "../payment/PayDeadline";
 import { Bar } from "../ui/Bar";
 import { Button, LinkButton, Notice, PageTitle } from "../ui/parts";
 import { useDoublePress } from "../ui/useDoublePress";
@@ -112,6 +113,7 @@ function Items({ cart, error, refetch }: ReturnType<typeof useCart>) {
   );
   return (
     <div className="max-w-180">
+      {order.payUntil && <PayDeadline until={order.payUntil} />}
       {groups.length === 0 ? (
         <>
           <Notice action={<LinkButton to="/">첫 화면으로</LinkButton>}>

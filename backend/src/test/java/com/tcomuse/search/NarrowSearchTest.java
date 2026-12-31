@@ -323,6 +323,26 @@ class NarrowSearchTest {
     }
 
     @Test
+    @DisplayName("T-353-9 결제하지 않은 주문은 문장 검색의 인기순에서도 세지 않는다")
+    void skipsUnpaidOrders() {
+        Product pending = fixtures.searchable("토스터", null, 30_000, 1);
+        Product unpaid = fixtures.searchable("토스터", null, 30_000, 1);
+        Product paid = fixtures.searchable("토스터", null, 30_000, 1);
+        Product newestUnsold = fixtures.searchable("토스터", null, 30_000, 1);
+        buyWithStatus(pending, "PENDING");
+        buyWithStatus(pending, "PENDING");
+        buyWithStatus(unpaid, "UNPAID");
+        buyWithStatus(unpaid, "UNPAID");
+        buyWithStatus(paid, "PAID");
+
+        for (String sort : List.of("POPULAR", "TRENDING")) {
+            assertThat(all("토스터", "&sort=" + sort))
+                    .as(sort)
+                    .containsExactly(paid.id(), newestUnsold.id(), unpaid.id(), pending.id());
+        }
+    }
+
+    @Test
     @DisplayName("T-353-9 버튼으로 고른 가격은 맞는 것이 없어도 풀지 않고, 기록하지 않는다")
     void neverLoosensChosenPrice() {
         Product blue = fixtures.searchable("헬멧", "파란색", 20_000, 1);
@@ -448,6 +468,30 @@ class NarrowSearchTest {
                         .param("buyer", fixtures.member(Role.BUYER))
                         .param("request", UUID.randomUUID())
                         .param("ago", ago)
+                        .query(Long.class)
+                        .single();
+        jdbc.sql(
+                        """
+                        INSERT INTO order_items (order_id, option_id, product_name, unit_price, quantity)
+                        VALUES (:order, :option, '시험 상품', 1, 1)
+                        """)
+                .param("order", order)
+                .param("option", product.optionId())
+                .update();
+    }
+
+    private void buyWithStatus(Product product, String status) {
+        long order =
+                jdbc.sql(
+                                """
+                                INSERT INTO orders (buyer_id, request_id, total_amount, ordered_at, status, pay_until)
+                                VALUES (:buyer, :request, 1, now() - INTERVAL '1 hour', :status,
+                                        CASE WHEN :status = 'PENDING' THEN now() + INTERVAL '10 minutes' END)
+                                RETURNING id
+                                """)
+                        .param("buyer", fixtures.member(Role.BUYER))
+                        .param("request", UUID.randomUUID())
+                        .param("status", status)
                         .query(Long.class)
                         .single();
         jdbc.sql(

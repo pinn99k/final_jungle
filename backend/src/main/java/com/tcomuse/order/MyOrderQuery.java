@@ -10,7 +10,7 @@ import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** 산 사람이 자기 주문을 읽는다(R-807). 모든 조회에 산 사람의 번호가 들어가 남의 주문은 없는 주문과 같다. */
+/** 산 사람이 자기 주문을 읽는다(R-807). 결제가 끝난 것만 나온다. 모든 조회에 산 사람의 번호가 들어가 남의 주문은 없는 주문과 같다. */
 @Repository
 class MyOrderQuery {
 
@@ -18,12 +18,15 @@ class MyOrderQuery {
             """
             SELECT o.id, o.ordered_at, o.total_amount,
                    (SELECT max(c.canceled_at) FROM order_cancellations c WHERE c.order_id = o.id)
-                       AS canceled_at
+                       AS canceled_at,
+                   (SELECT coalesce(sum(r.amount), 0) FROM refunds r
+                    WHERE r.order_id = o.id AND r.refunded_at IS NULL) AS refunding_amount
             FROM orders o
-            WHERE o.buyer_id = :buyer
+            WHERE o.buyer_id = :buyer AND o.status = 'PAID'
             """;
 
-    private record OrderRow(long id, Instant orderedAt, Instant canceledAt, int totalAmount) {}
+    private record OrderRow(
+            long id, Instant orderedAt, Instant canceledAt, int refundingAmount, int totalAmount) {}
 
     private record ItemRow(
             long orderId,
@@ -117,6 +120,7 @@ class MyOrderQuery {
                                 row.canceledAt(),
                                 row.totalAmount(),
                                 canceledAmount(items.get(row.id())),
+                                row.refundingAmount(),
                                 items.get(row.id())))
                 .toList();
     }

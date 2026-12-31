@@ -90,7 +90,8 @@ export function CancelButton({ order }: { order: MyOrder }) {
           />
           <div className="border-t border-gray-200 px-6 pt-4">
             <p className="text-body-14 break-keep text-gray-500">
-              다시 사려면 새로 주문해야 하고, 그사이 품절될 수 있어요.
+              취소한 만큼 환불돼요. 다시 사려면 새로 주문해야 하고, 그사이
+              품절될 수 있어요.
             </p>
             {problem && (
               <p

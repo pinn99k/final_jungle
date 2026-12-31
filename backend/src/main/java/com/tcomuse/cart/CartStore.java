@@ -102,6 +102,19 @@ class CartStore {
                 == 1;
     }
 
+    boolean contains(long buyerId, long optionId) {
+        return jdbc.sql(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1 FROM cart_items
+                            WHERE buyer_id = :buyerId AND option_id = :optionId)
+                        """)
+                .param("buyerId", buyerId)
+                .param("optionId", optionId)
+                .query(Boolean.class)
+                .single();
+    }
+
     /** 담겨 있지 않으면 거짓. */
     boolean change(long buyerId, long optionId, int quantity) {
         return jdbc.sql(
@@ -120,6 +133,21 @@ class CartStore {
         jdbc.sql("DELETE FROM cart_items WHERE buyer_id = :buyerId AND option_id = :optionId")
                 .param("buyerId", buyerId)
                 .param("optionId", optionId)
+                .update();
+    }
+
+    /** 산 뒤에 다시 담은 것이 있으면 손님이 나중에 고른 그대로 둔다. */
+    void putBack(long buyerId, long optionId, Long broadcastId, int quantity) {
+        jdbc.sql(
+                        """
+                        INSERT INTO cart_items (buyer_id, option_id, broadcast_id, quantity)
+                        VALUES (:buyerId, :optionId, :broadcastId, :quantity)
+                        ON CONFLICT (buyer_id, option_id) DO NOTHING
+                        """)
+                .param("buyerId", buyerId)
+                .param("optionId", optionId)
+                .param("broadcastId", broadcastId, Types.BIGINT)
+                .param("quantity", quantity)
                 .update();
     }
 

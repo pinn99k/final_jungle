@@ -20,7 +20,7 @@ record ProductRequest(
         @NotBlank(message = "이름을 적어 주세요.") @Size(max = 100, message = "이름은 100자까지 쓸 수 있습니다.")
                 String name,
         @NotNull(message = "가격을 적어 주세요.")
-                @Min(value = 1, message = "가격은 1원부터 적을 수 있습니다.")
+                @Min(value = 100, message = "가격은 100원부터 적을 수 있습니다.")
                 @Max(value = 10_000_000, message = "가격은 1,000만 원까지 적을 수 있습니다.")
                 Integer price,
         @NotNull(message = "재고를 적어 주세요.") @Size(max = 100, message = "색과 크기의 조합은 100개까지 만들 수 있습니다.")

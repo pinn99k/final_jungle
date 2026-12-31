@@ -28,11 +28,13 @@ public class CartService {
 
     @Transactional
     CartResponse add(long buyerId, CartRequest.Add request) {
+        boolean alreadyIn = store.contains(buyerId, request.optionId());
         if (!store.add(buyerId, request.optionId(), request.broadcastId(), request.quantity())) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "상품을 찾을 수 없습니다.");
         }
         CartResponse cart = get(buyerId);
-        if (cart.items().size() > MAX_ITEMS) {
+        // 결제하지 않은 주문이 돌아오면 끝을 넘을 수 있다(putBack). 그때도 이미 담은 것은 다시 담을 수 있다.
+        if (!alreadyIn && cart.items().size() > MAX_ITEMS) {
             throw new BusinessException(ErrorCode.CART_FULL);
         }
         return cart;
@@ -58,5 +60,11 @@ public class CartService {
         if (!store.take(buyerId, optionId, quantity)) {
             throw new BusinessException(ErrorCode.CART_CHANGED);
         }
+    }
+
+    /** 결제하지 않고 끝난 주문의 상품을 다시 담는다. 담을 수 있는 가짓수를 넘어도 잃지 않게 모두 담는다. 재고를 돌려놓는 트랜잭션 안에서 부른다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void putBack(long buyerId, long optionId, Long broadcastId, int quantity) {
+        store.putBack(buyerId, optionId, broadcastId, quantity);
     }
 }

@@ -15,6 +15,7 @@ import { HomePage, ShopPage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
 import { NotificationsPage } from "../pages/NotificationsPage";
 import { OrdersPage } from "../pages/OrdersPage";
+import { PaymentPage } from "../pages/PaymentPage";
 import { ProductPage } from "../pages/ProductPage";
 import { ProductsPage } from "../pages/ProductsPage";
 import { NewRecruitmentPage } from "../pages/NewRecruitmentPage";
@@ -65,6 +66,7 @@ const router = createBrowserRouter([
       },
       { path: "/cart", element: <CartPage /> },
       { path: "/orders", element: <OrdersPage /> },
+      { path: "/payment", element: <PaymentPage /> },
       { path: "/notifications", element: <NotificationsPage /> },
       { path: "/studio", element: <StudioPage /> },
       { path: "/studio/live", element: <GoLivePage /> },

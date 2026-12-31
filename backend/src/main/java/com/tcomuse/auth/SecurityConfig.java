@@ -157,7 +157,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, INTERNAL_SPEECH)
                         .permitAll()
                         // 자기 주문인지는 서비스가 확인한다.
-                        .requestMatchers(HttpMethod.POST, "/api/orders/{id}/cancel")
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/orders/{id}/cancel",
+                                "/api/payments/{id}/confirm",
+                                "/api/payments/{id}/abandon")
                         .hasRole(Role.BUYER.name())
                         .requestMatchers(HttpMethod.GET, "/api/orders", "/api/orders/{id}")
                         .hasRole(Role.BUYER.name())

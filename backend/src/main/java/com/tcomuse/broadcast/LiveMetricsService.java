@@ -40,10 +40,12 @@ class LiveMetricsService {
                                 WHERE broadcast_id = :id AND left_at IS NULL
                                   AND last_seen_at >= now() - :grace * interval '1 second') AS viewers,
                                (SELECT count(*) FROM broadcast_likes WHERE broadcast_id = :id) AS likes,
-                               count(DISTINCT order_id) AS orders,
-                               coalesce(sum(unit_price::bigint * (quantity - canceled_quantity)), 0) AS sales
-                        FROM order_items
-                        WHERE broadcast_id = :id AND canceled_quantity < quantity
+                               count(DISTINCT i.order_id) AS orders,
+                               coalesce(sum(i.unit_price::bigint * (i.quantity - i.canceled_quantity)), 0)
+                                   AS sales
+                        FROM order_items i
+                        JOIN orders o ON o.id = i.order_id AND o.status = 'PAID'
+                        WHERE i.broadcast_id = :id AND i.canceled_quantity < i.quantity
                         """)
                 .param("id", id)
                 .param("grace", ViewingService.GRACE.toSeconds())

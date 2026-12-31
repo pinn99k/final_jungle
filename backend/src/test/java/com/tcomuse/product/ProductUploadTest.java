@@ -114,6 +114,7 @@ class ProductUploadTest {
             product.put(name, value);
             assertRejected(upload(company, product, PHOTO), name);
         });
+        assertRejected(upload(company, with(product(), "price", 99), PHOTO), "T-336-32 99원");
         assertRejected(upload(company, product(), List.of()), "사진 없음");
         assertRejected(upload(company, product(), Collections.nCopies(11, PHOTO)), "사진 열한 장");
         assertRejected(upload(company, product(), new byte[0]), "빈 사진");
