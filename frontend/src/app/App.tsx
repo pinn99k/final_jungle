@@ -26,6 +26,7 @@ import { RecruitmentsPage } from "../pages/RecruitmentsPage";
 import { SignupPage } from "../pages/SignupPage";
 import { StudioPage } from "../pages/StudioPage";
 import { Missing, Notice } from "../ui/parts";
+import { usePageTitle, useRouteTitle } from "./usePageTitle";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
 import "../studio/desk.css";
@@ -151,6 +152,7 @@ export function App() {
 
 /** 화면을 그리다 난 오류. 없으면 React Router의 영어 화면이 나온다. */
 function Broken() {
+  usePageTitle("화면 오류");
   return (
     <Notice onRetry={() => location.reload()}>화면을 열지 못했어요.</Notice>
   );
@@ -158,6 +160,7 @@ function Broken() {
 
 /** 방송을 보거나 진행하는 틀. 영상이 늘 보이게 화면 높이에 맞추고 채팅과 상품만 안에서 넘긴다. */
 function BroadcastLayout() {
+  useRouteTitle();
   return (
     <div className="broadcast-layout flex h-dvh flex-col bg-white text-gray-900">
       <Header />
@@ -169,6 +172,7 @@ function BroadcastLayout() {
 }
 
 function Layout() {
+  useRouteTitle();
   if (useMatch("/admin")) {
     return (
       <>
@@ -200,5 +204,6 @@ function ById({ page: Page }: { page: ComponentType<{ id: number }> }) {
 }
 
 function NotFound() {
+  usePageTitle("없는 화면");
   return <Missing>없는 화면이에요.</Missing>;
 }
