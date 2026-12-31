@@ -3,6 +3,7 @@ package com.tcomuse.search;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.tcomuse.broadcast.Broadcast;
 import com.tcomuse.support.Browser;
 import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
@@ -192,6 +193,62 @@ class AllergySearchTest {
         }
     }
 
+    @Test
+    @DisplayName("T-215-7 제목이나 쇼호스트 이름으로 찾은 방송에서도 못 먹는 재료가 적힌 상품은 빼고, 남는 상품이 없으면 방송도 뺀다")
+    void excludesAllergenFromNamedBroadcasts() {
+        Product shrimp = food("반찬", "새우젓", "새우 80%, 소금", "새우 함유", null);
+        Product pollack = food("반찬", "명란젓", "명란 80%, 소금", "해당 없음", null);
+        jdbc.sql("UPDATE products SET company_id = :company WHERE id = :id")
+                .param("company", shrimp.companyId())
+                .param("id", pollack.id())
+                .update();
+        Product sameCompanyPollack =
+                new Product(pollack.id(), pollack.optionId(), pollack.price(), shrimp.companyId());
+        Broadcast onlyShrimp = fixtures.liveBroadcast(Instant.now(), shrimp);
+        jdbc.sql("UPDATE broadcasts SET title = :title WHERE id = :id")
+                .param("title", "새우 없는 포구잔치")
+                .param("id", onlyShrimp.getId())
+                .update();
+        Broadcast mixed = fixtures.liveBroadcast(Instant.now(), shrimp, sameCompanyPollack);
+        jdbc.sql("UPDATE broadcasts SET title = :title WHERE id = :id")
+                .param("title", "새우 없는 모둠잔치")
+                .param("id", mixed.getId())
+                .update();
+        String onlyHost = "새우호스트" + onlyShrimp.getId();
+        String mixedHost = "모둠호스트" + mixed.getId();
+        jdbc.sql(
+                        "UPDATE members SET nickname = :name WHERE id = (SELECT host_id FROM broadcasts WHERE id = :id)")
+                .param("name", onlyHost)
+                .param("id", onlyShrimp.getId())
+                .update();
+        jdbc.sql(
+                        "UPDATE members SET nickname = :name WHERE id = (SELECT host_id FROM broadcasts WHERE id = :id)")
+                .param("name", mixedHost)
+                .param("id", mixed.getId())
+                .update();
+
+        // 1. 새우젓만 파는 방송을 제목으로 찾기: 못 먹는 재료가 걸리면 방송도 빠진다.
+        assertThat(broadcastIds(broadcasts("새우 없는 포구잔치"))).isEmpty();
+        // 2. 새우젓과 명란젓을 함께 파는 방송을 제목으로 찾기: 명란젓을 대표 상품으로 보인다.
+        JsonNode mixedByTitle = broadcasts("새우 없는 모둠잔치");
+        assertThat(broadcastIds(mixedByTitle)).containsExactly(mixed.getId());
+        assertThat(mixedByTitle.at("/0/product/name").asText()).isEqualTo("명란젓");
+        // 3. 쇼호스트 이름으로 찾기: 새우젓만 파는 방송은 빠지고, 함께 파는 방송은 명란젓으로 보인다.
+        assertThat(broadcastIds(broadcasts("새우 알레르기 " + onlyHost))).isEmpty();
+        JsonNode mixedByHost = broadcasts("새우 알레르기 " + mixedHost);
+        assertThat(broadcastIds(mixedByHost)).containsExactly(mixed.getId());
+        assertThat(mixedByHost.at("/0/product/name").asText()).isEqualTo("명란젓");
+        // 4. 재료를 말하지 않으면 전과 같다.
+        JsonNode plainOnly = broadcasts("포구잔치");
+        assertThat(broadcastIds(plainOnly)).containsExactly(onlyShrimp.getId());
+        assertThat(plainOnly.at("/0/product/name").asText()).isEqualTo("새우젓");
+        JsonNode plainMixed = broadcasts("모둠잔치");
+        assertThat(broadcastIds(plainMixed)).containsExactly(mixed.getId());
+        assertThat(plainMixed.at("/0/product/name").asText()).isEqualTo("새우젓");
+        assertThat(broadcastIds(broadcasts(onlyHost))).containsExactly(onlyShrimp.getId());
+        assertThat(broadcasts(mixedHost).at("/0/product/name").asText()).isEqualTo("새우젓");
+    }
+
     /** 원재료와 알레르기 칸을 적은 상품. */
     private Product food(
             String kind, String name, String ingredients, String safety, String description) {
@@ -237,6 +294,12 @@ class AllergySearchTest {
 
     private static List<Long> ids(JsonNode found) {
         return StreamSupport.stream(found.path("products").spliterator(), false)
+                .map(each -> each.path("id").asLong())
+                .toList();
+    }
+
+    private static List<Long> broadcastIds(JsonNode found) {
+        return StreamSupport.stream(found.spliterator(), false)
                 .map(each -> each.path("id").asLong())
                 .toList();
     }

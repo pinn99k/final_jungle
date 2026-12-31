@@ -86,7 +86,7 @@ class SearchService {
     List<FoundBroadcast> broadcasts(Said said) {
         Understood wanted = read(said).withoutPrice();
         boolean canTrust = wanted.unknown().isEmpty() && canFind(wanted);
-        return broadcasts.find(canTrust ? wanted : null, said);
+        return broadcasts.find(canTrust ? wanted : null, wanted.not().allergens(), said);
     }
 
     /** 처음에 찾은 방법으로만 이어서 찾는다. 그사이 남은 상품이 품절되거나 사라졌다고 다음 방법으로 넘어가면, 앞에서 본 상품이 비슷한 것으로 또 나온다. */

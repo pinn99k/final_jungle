@@ -590,7 +590,7 @@ class ProductSearchQuery {
                 filters.add(notNarrow(wanted));
             }
             if (!wanted.not().allergens().isEmpty()) {
-                filters.add(without(wanted.not().allergens()));
+                filters.add(without(wanted.not().allergens(), params));
             }
             if (!wanted.not().price().equals(Price.ANY)) {
                 filters.add("p.price NOT BETWEEN :notMinPrice AND :notMaxPrice");
@@ -605,7 +605,7 @@ class ProductSearchQuery {
          *
          * <p>재료를 아예 적지 않은 상품은 들어 있는지 알 수 없어 함께 뺀다.
          */
-        private String without(List<Allergen> allergens) {
+        static String without(List<Allergen> allergens, Map<String, Object> params) {
             params.put(
                     "allergens",
                     allergens.stream().map(Allergen::written).collect(Collectors.joining("|")));

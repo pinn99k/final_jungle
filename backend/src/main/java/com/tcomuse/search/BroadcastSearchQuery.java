@@ -32,8 +32,10 @@ class BroadcastSearchQuery {
      * <p>"민준 쇼호스트"나 "ha.neul_kim"처럼 빈칸과 부호가 든 이름과 제목도 찾게, 양쪽 모두 글자와 숫자만 남겨 견준다.
      *
      * @param wanted 찾는 상품. 상품으로 찾을 말이 아니면 {@code null}이고, 제목과 쇼호스트의 이름만 본다
+     * @param allergens 먹으면 안 되는 재료. {@code wanted}가 {@code null}이어도 그 재료가 적힌 상품은 빼고, 남는 상품이 없는 방송도
+     *     뺀다
      */
-    List<FoundBroadcast> find(Understood wanted, Said said) {
+    List<FoundBroadcast> find(Understood wanted, List<Allergen> allergens, Said said) {
         Map<String, Object> params = new HashMap<>();
         String ofProduct = "FALSE";
         if (wanted != null) {
@@ -41,6 +43,7 @@ class BroadcastSearchQuery {
             params.putAll(conditions.params);
             ofProduct = conditions.where + " AND " + conditions.fits;
         }
+        String allowed = allergens.isEmpty() ? "TRUE" : Conditions.without(allergens, params);
         String written =
                 SentenceParser.tidy(said.joined()).replaceAll("[^0-9a-z가-힣]+", " ").strip();
         params.put("written", written);
@@ -67,7 +70,8 @@ class BroadcastSearchQuery {
                             SELECT s.*, p.name, p.image_url, p.price, bp.position, (%s) IS TRUE AS fits
                             FROM shown s
                             JOIN broadcast_products bp ON bp.broadcast_id = s.id
-                            JOIN products p ON p.id = bp.product_id),
+                            JOIN products p ON p.id = bp.product_id
+                            WHERE %s),
                         found AS (
                             SELECT DISTINCT ON (id) * FROM each WHERE fits OR named
                             ORDER BY id, fits DESC, position),
@@ -78,7 +82,7 @@ class BroadcastSearchQuery {
                         SELECT * FROM ranked WHERE number <= :each
                         ORDER BY array_position(ARRAY['LIVE', 'SCHEDULED', 'ENDED'], status::text), number
                         """
-                                .formatted(ofProduct))
+                                .formatted(ofProduct, allowed))
                 .params(params)
                 .query((row, number) ->
                         new FoundBroadcast(

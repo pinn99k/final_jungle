@@ -190,7 +190,7 @@ function NothingFound({
       <p className="search-summary" role="status">
         {message}
       </p>
-      <LiveBroadcasts />
+      {!caution && <LiveBroadcasts />}
       <CategoryRow />
     </>
   );
