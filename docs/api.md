@@ -37,6 +37,7 @@
 | `GET /api/broadcasts/comparison` | 백엔드 | 4장 | 방송 성과 비교 |
 | `POST /api/broadcasts/{id}/entries` | 백엔드 | 4장 | 시청 시작·유지·퇴장 |
 | `POST /api/broadcasts/{id}/clicks` (초안) | 백엔드 | 4장 | 방송 화면의 상품 누름과 설명 장면 보기 |
+| `GET /api/broadcasts/{id}/host-sounds/{key}` (초안) | 백엔드 | 소리 그대로. 4장 | AI 방송의 방송 화면 |
 | `GET /api/broadcasts/{id}/chats` | 백엔드 | 4장 | 방송 화면과 방송 진행 화면의 채팅 |
 | `GET`, `PUT`, `DELETE /api/broadcasts/{id}/like` | 백엔드 | 4장 | 방송 화면의 좋아요 |
 | `DELETE /api/broadcasts/{id}/replay` | 백엔드 | 4장 | 내 방송, 운영 화면 |
@@ -69,6 +70,7 @@
 | `POST /internal/timeline` | AI 엔진 | 7장 | 백엔드만 부른다 |
 | `POST /internal/speech/check`, `POST /internal/speech/lines` | 백엔드 | 7장 | AI 엔진만 부른다. 로드밸런서에 길이 없다 |
 | `POST /scripts/questions`, `POST /scripts` (초안) | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
+| `PUT`, `DELETE /host/{id}`, `POST /host/{id}/beat`, `GET /host/sounds/{key}` (초안) | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
 | `/ws` | 백엔드 | 6장 | 방송 화면, 방송 진행 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다. 지웠으면 404 `NOT_FOUND` |
 
@@ -267,9 +269,11 @@
     {"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000,
      "material": "오리털", "care": null, "sizeGuide": null, "introduced": true,
      "options": [{"id": 2, "color": null, "size": null, "stock": 5}]}
-  ]
+  ],
+  "host": null
 }
 ```
+- `host`는 AI에게 맡긴 방송에만 있고, 사람이 하는 방송이면 `null`이다. `{"line": {...}, "sounds": ["/api/broadcasts/1/host-sounds/0f…"], "replies": [{...}]}`. `line`은 지금 하는 말로 6장의 `HOST_LINE`과 같고, 말하지 않는 동안은 `null`이다. `sounds`는 미리 받아 둘 소리, `replies`는 AI가 채팅에 한 답 최근 50개로 6장의 `HOST_REPLY`와 같다. 서버의 메모리에만 있어 백엔드를 다시 켜면 비워진다 (초안, 임시)
 - `hostNickname`(플로우 1)은 아직 오지 않는다. 나머지는 온다
 - `endsAt`은 최대 방송 시간(2시간)이 지나 저절로 끝날 때다. 방송 중이 아니거나 영상을 보내지 않는 서버이면 `null`이다
 - `endReason`은 `HOST`, `OPERATOR`, `TIME_LIMIT` 가운데 하나다. `TIME_LIMIT`은 최대 방송 시간이 지나 서버가 끝낸 것이다. 끝나지 않았으면 `null`이다
@@ -306,6 +310,12 @@
 - `streamKey`를 아는 사람은 누구나 이 방송에 영상을 보낼 수 있다. 화면, 로그, DB에 남기지 않는다
 - 화면은 영상이 이어진 뒤에 아래의 `start`를 부른다. 들어온 시청자가 빈 화면을 보지 않게 하려는 것이다
 - 실패: 401, 403 쇼호스트도 기업도 아닐 때, 404 진행하지 않는 방송, 409 `INVALID_STATE` 끝난 방송, 503 `VIDEO_UNAVAILABLE` AWS가 답하지 않을 때
+
+### GET /api/broadcasts/{id}/host-sounds/{key} : AI 진행자의 소리 받기 (R-1005) · 초안
+- 누가: 누구나. AI가 진행하고 있는 방송의 소리만 열린다
+- 성공: 200 소리 파일(MP3). `key`는 말과 목소리로 정해져 내용이 바뀌지 않는다. 브라우저가 1시간 동안 다시 받지 않는다
+- 아직 만드는 중인 소리이면 다 될 때까지 기다렸다가 준다(최대 10초, 임시). 긴 말의 뒤쪽은 앞쪽을 말하는 동안 만든다
+- 실패: 404 `NOT_FOUND`
 
 ### POST /api/broadcasts/{id}/start : 방송 켜기 (R-702) · 됨
 - 누가: 이 방송을 진행하는 쇼호스트나 기업
@@ -919,6 +929,10 @@
 | `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "CHAT_REPEATED", "retryAfterSeconds": 10, "warning": {"count": 2, "limit": 3, "nextRestSeconds": 60}}`. `retryAfterSeconds`와 `warning`은 도배해서 쉬는 동안에만 있고 나머지는 `null`이다. 다른 방송에서 도배해 쉬는 중이고 이 방송에서는 경고가 없으면 `warning`만 `null`이다. 이 방송에서 받은 경고가 `count`번이고, `limit`번을 넘으면 `nextRestSeconds`초씩 쉰다. `nextRestSeconds`가 `null`이면 방송이 끝날 때까지다 | 5 |
 | `LIKES_CHANGED` | 좋아요를 누르거나 취소한 사람이 있었다. 몇 명이 눌러도 1초에 한 번만 간다 | 모두 | `{"count": 12}`. 늘어난 만큼이 아니라 지금의 수다 | 5 |
 | `NOTICE_CHANGED` | 새 공지가 올라왔다. 앞의 공지는 내려간다 | 모두 | `{"body": "오늘만 20% 할인", "postedAt": "..."}` | 5 |
+| `HOST_LINE` | AI 진행자가 한마디를 한다 (초안) | 모두 | `{"id": "9f2c1a-12", "text": "모자는 없어요.", "sounds": [{"url": "/api/broadcasts/1/host-sounds/0f…", "ms": 2100}], "startsInMs": 950, "durationMs": 2100, "faces": [{"atMs": 0, "emotion": "relaxed"}], "energy": 1.0, "gesture": "nod", "productId": 2, "replyTo": {"nickname": "지민", "text": "모자 있어요?"}}`. 받은 때부터 `startsInMs` 뒤에 말을 시작한다. 두 시계가 다를 수 있어 시각을 보내지 않는다. 들어왔을 때 이미 하고 있던 말이면 음수다. `sounds`는 이어서 트는 소리이고, 비어 있으면 자막만 보이고 입은 움직이지 않는다. `faces`는 말하는 동안의 표정으로 `neutral`, `relaxed`, `happy`, `surprised`, `sad` 가운데 하나다. `gesture`는 `idle`, `greet`, `show`, `nod`, `think`, `bow` 가운데 하나다. `energy`는 평소가 1이고 0.4까지 내려간다. 답하는 말이 아니면 `replyTo`가 `null`이다 | AI 방송 |
+| `HOST_CUT` | AI 진행자가 하던 말을 끊었다 (초안) | 모두 | `{"lineId": "9f2c1a-12", "stopAfterMs": 970}`. 그 말을 시작한 때부터 세어 이 자리에서 소리, 입, 자막을 함께 멈춘다 | AI 방송 |
+| `HOST_REPLY` | AI가 손님의 글에 답했다 (초안) | 모두 | `{"id": "9f2c1a-12", "after": 340, "nicknames": ["지민"], "body": "모자는 없어요.", "by": "HOST"}`. `after`번 채팅 바로 뒤에 놓는다. 같은 `id`가 다시 오면 길어진 답이라 바꿔 놓는다. `by`는 말로 답한 진행자(`HOST`)이거나 글로만 답한 관리봇(`MANAGER`)이다 | AI 방송 |
+| `HOST_SOUNDS` | 곧 쓸 소리를 만들어 두었다 (초안) | 모두 | `{"urls": ["/api/broadcasts/1/host-sounds/0f…"]}`. 화면은 미리 받아 둔다. 곧 할 말과, 다 팔렸을 때처럼 갑자기 할 말이다 | AI 방송 |
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었거나 설명이 끝났다 | 모두 | 4장의 `current`와 같다 | 7 |
 | `STOCK_CHANGED` | 이 방송에 나오는 상품이 팔렸거나, 주문이 취소됐거나, 기업이 재고를 바꿨다. 다른 방송에서 팔리거나 취소됐을 때도 간다. 끝난 방송에는 그 방송의 주문일 때와, 끝난 지 5분이 안 됐는데 기업이 재고를 바꿨을 때만 간다. 몇 명이 사도 1초에 한 번만 간다 | 모두 | `{"stocks": [{"optionId": 2, "stock": 4}]}`. 바뀐 옵션만 오고, `stock`은 바뀐 만큼이 아니라 지금 재고다 | 4 |
 
@@ -964,6 +978,36 @@ AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔
 - 답의 모양과 말투 예시는 AI 엔진이, 상품과 맞는지는 백엔드가 확인한다. AI 엔진은 근거에 없는 숫자, 남은 수량, 하면 안 되는 말이 든 예시를 빼고 준다. `order`에 방송에 없는 번호나 겹친 번호가 있으면 백엔드가 그것만 빼고, 빠진 상품은 담은 순서로 뒤에 붙인다. 이야기에 방송에 없는 상품, 상품 정보에 없는 근거, 숫자로 적은 가격이 있거나, AI라고 밝히는 이야기나 어느 상품의 가격 이야기가 빠졌으면 백엔드가 버리고 다시 시킨다. `events`가 틀리거나 빠진 것으로는 버리지 않는다. 틀린 말만 빼고 앞의 다섯 개를 쓰며, 남은 말이 없는 일은 정해 둔 말로 채운다
 - 실패: 위와 같다. 백엔드는 5분까지 기다린다(임시)
 - 서버 설정 `SCRIPT_WRITER`로 쓸 모델을 고른다. `fake`이면 돈을 쓰지 않고 '(가짜 대본)'이라고 적힌 답이 온다. `sonnet`이면 AWS로 Claude Sonnet 5.6을 부르고 돈이 나간다. 하루 상한은 $2다(임시)
+
+### PUT /host/{id} : AI 진행자를 준비시키기 (R-1005) · 초안
+- 언제: 시작 5분 전(임시). 방송 중에 AI 엔진이 다시 켜졌으면 남은 시간으로 다시 보낸다
+- 보내는 것: `{"title": "겨울 패딩 모음", "company": "포근상점", "now": "2026-12-31 목요일 20:00 (방송 시작)", "minutes": 40, "products": [...], "answers": [...], "order": [2, 1], "worries": [...], "stories": [...]}`. `products`는 위의 `POST /scripts`와 같고, 지금의 가격과 `"options": [{"color": "검은색", "size": "S", "stock": 4}]`이 더 있다. `stories`는 승인한 대본에서 기업이 뺀 이야기를 뺀 것이다
+- 성공: 202 `{"state": "preparing"}`. 같은 방송을 이미 준비했으면 버리고 처음부터 한다
+- 실패: 422 보낸 모양이 다를 때
+
+### POST /host/{id}/beat : 생긴 일을 알리고 한 말 가져오기 (R-1005, R-1006) · 초안
+- 백엔드가 0.5초마다 부른다(임시). 부르는 쪽은 늘 백엔드이고 AI 엔진은 백엔드를 부르지 않는다. 1분 동안 부르지 않으면 AI 엔진이 그 방송을 버린다
+- 보내는 것: `{"seen": 41, "open": true, "events": [...]}`. `seen`은 마지막으로 받은 소식의 번호, `open`은 방송이 켜졌는지다. `events`는 지난번 뒤에 생긴 일이다
+
+| `type` | 나머지 칸 |
+|---|---|
+| `chat` | `id`, `name`, `text`. 이미 올라간 글이라 욕설과 전화번호는 걸러져 있다. 같은 `id`가 다시 오면 버린다 |
+| `join` | `count`. 새로 들어온 사람 수 |
+| `order` | `productId`. 결제까지 끝난 것만 보낸다. 산 사람은 보내지 않는다 |
+| `stock` | `productId`, `options`. 바뀐 상품의 모든 칸을 보낸다 |
+| `price` | `productId`, `price`. 준비할 때보다 싸면 할인이라고 알린다 |
+
+- 성공: 200 `{"state": "live", "trouble": null, "news": [...], "preload": ["0f…"]}`. `state`는 `preparing`, `ready`(첫 이야기의 소리까지 있어 켜도 된다), `live`, `ended`(마지막 인사를 마쳤다), `broken` 가운데 하나다. `broken`이면 `trouble`에 까닭이 있고, 백엔드가 30초 뒤에 처음부터 준비시킨다(임시)
+- `news`: `seen`보다 뒤에 생긴 것. 모두 `seq`, `type`, `agoMs`(몇 ms 전의 일인지)가 있다. `line`은 `HOST_LINE`의 칸에 `chatIds`가 더 있고 소리가 주소 대신 `{"key": "0f…", "ms": 2100}`이다. `cut`은 `id`와 `afterMs`, `reply`는 `id`, `to`, `text`, `chatIds`다
+- 실패: 404 준비한 적이 없거나 AI 엔진이 다시 켜져 잊었을 때
+
+### DELETE /host/{id} : AI 진행자 멈추기 · 초안
+- 방송이 끝났거나 취소됐을 때 부른다. 성공: 204. 없는 방송이어도 같다
+
+### GET /host/sounds/{key} : 만든 소리 받기 · 초안
+- 성공: 200 소리 파일(MP3). 만드는 중이면 다 될 때까지 기다린다. 메모리에 80MB까지 두고 오래 안 쓴 것부터 버린다(임시)
+- 실패: 404 만든 적이 없거나 버린 소리일 때
+- 서버 설정 `HOST_VOICE`로 목소리를 고른다. `supertonic`이면 이 서버의 CPU로 만들고, `fake`이면 흥얼거리는 가짜 소리다. 비우면 소리가 없어 AI 방송이 켜지지 않는다. 말을 쓰는 AI는 `OLLAMA_API_KEY`, `AI_HOST_MODEL`, `AI_HOST_DAILY_USD`가 다 있을 때만 부르고 돈이 나간다. 하나라도 비면 대본의 예시를 돌려 말한다
 
 ### /stt-ws : 말소리 보내기 (R-706) · 됨
 - 누가: 방송 진행 화면. 웹소켓으로 잇는다. 방송마다 한 연결만 듣고, 새로 이으면 앞의 연결을 닫는다

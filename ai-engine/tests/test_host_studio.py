@@ -104,6 +104,7 @@ class StudioTest(unittest.TestCase):
         self.until(lambda b: self.lines(), open=True)
 
     def test_opens_only_when_told_and_ready(self) -> None:
+        """T-315-14 준비된 뒤에 켜라고 해야 말을 시작한다."""
         self.put()
         self.beat(open=True)  # 준비가 덜 됐을 때의 켜기는 듣지 않는다
         self.until(lambda b: b["state"] == "ready")
@@ -118,6 +119,7 @@ class StudioTest(unittest.TestCase):
         self.assertLess(first["agoMs"], 1000)
 
     def test_gives_every_line_once_with_its_sound(self) -> None:
+        """T-315-14 말마다 한 번씩, 소리와 함께 온다."""
         self.start()
         self.until(lambda b: len(self.lines()) >= 3, seconds=15)
         ids = [line["id"] for line in self.lines()]
@@ -130,6 +132,7 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(self.client.get("/host/sounds/none").status_code, 404)
 
     def test_sold_out_is_said_with_a_sound_made_before(self) -> None:
+        """T-315-14 품절은 미리 만들어 둔 소리로 말한다."""
         self.start()
         shown = prepared()["products"][0]
         stage = host.studio().stages[7]
@@ -163,6 +166,7 @@ class StudioTest(unittest.TestCase):
         self.assertEqual((body["state"], body["trouble"]), ("broken", "voice"))
 
     def test_forgets_broadcasts_nobody_asks_about(self) -> None:
+        """T-315-14 묻지 않는 방송은 버린다."""
         self.start()
         host.studio().stages[7].touched -= host.DESERTED_SECONDS + 1
         self.client.portal.call(host.studio().sweep)
@@ -184,8 +188,22 @@ class StudioTest(unittest.TestCase):
             self.assertEqual(self.beat()["state"], "live")
             before = len(self.lines())
             self.until(lambda b: len(self.lines()) > before + 1, seconds=15)
+
+    def test_goes_on_with_approved_examples_when_ai_is_not_allowed(self) -> None:
+        """T-315-14 AI가 허락되지 않으면 승인한 예시로 이어 간다."""
+        self.start()
+        stage = host.studio().stages[7]
+        self.client.portal.call(stage.live.pause)
         self.client.portal.call(stage.error, "not_granted", False)
-        self.assertEqual(self.beat()["trouble"], "not_granted")
+        time.sleep(0.2)
+        asked = stage.live.count["host"]
+        # 만들어 둔 말을 다 하고 나면 승인한 예시를 꺼낸다.
+        stage.live.show.s.queue.clear()
+        stage.live.show.s.job = None
+        before = len(self.lines())
+        self.until(lambda b: len(self.lines()) > before + 1, seconds=20)
+        self.assertEqual(stage.live.count["host"], asked)
+        self.assertEqual(self.beat()["state"], "live")
 
 
 class ForeseeTest(unittest.TestCase):

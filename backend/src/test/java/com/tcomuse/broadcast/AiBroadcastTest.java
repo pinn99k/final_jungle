@@ -340,8 +340,12 @@ class AiBroadcastTest {
         long missed = approvedAt(AiBroadcastStarter.LATEST.plusSeconds(5).negated());
         long unapproved = written();
         startsAt(unapproved, Duration.ofSeconds(-1));
-        AiBroadcastStarter starter = new AiBroadcastStarter(store, hosts);
+        AiHostStage stage = new AiHostStage();
+        AiBroadcastStarter starter = new AiBroadcastStarter(store, hosts, stage);
 
+        starter.startDue();
+        assertThat(status(due)).as("진행자가 아직 준비하지 못했다").isEqualTo("SCHEDULED");
+        List.of(due, early, missed, unapproved).forEach(id -> stage.setReady(id, true));
         starter.startDue();
         starter.startDue();
 
@@ -400,7 +404,9 @@ class AiBroadcastTest {
 
         assertThat(cancel(company, reading).status()).isEqualTo(200);
         assertThat(cancel(company, due).status()).as("찾은 결과에서 고른 사람이 있어도").isEqualTo(200);
-        new AiBroadcastStarter(store, hosts).startDue();
+        AiHostStage stage = new AiHostStage();
+        stage.setReady(due, true);
+        new AiBroadcastStarter(store, hosts, stage).startDue();
 
         assertThat(company.get(PATH + "/" + due).status()).isEqualTo(404);
         assertThat(Browser.visit(port).get("/api/broadcasts/" + due).status()).isEqualTo(404);

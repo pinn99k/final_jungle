@@ -1,0 +1,493 @@
+package com.tcomuse.broadcast;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import com.tcomuse.auth.Role;
+import com.tcomuse.global.realtime.RealtimePublisher;
+import com.tcomuse.support.Browser;
+import com.tcomuse.support.Fixtures;
+import com.tcomuse.support.Fixtures.Product;
+import com.tcomuse.support.IntegrationTest;
+import com.tcomuse.support.LiveSocket;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/** 진짜 ai-engine 대신, 정해 둔 답을 주는 서버로 본다. */
+@IntegrationTest
+class AiHostRunnerTest {
+
+    private static final String KEY = "0123456789abcdef0123456789abcdef";
+
+    private static final String QUIET =
+            "{\"state\": \"%s\", \"trouble\": null, \"news\": [], \"preload\": []}";
+
+    @LocalServerPort private int port;
+    @Autowired private Fixtures fixtures;
+    @Autowired private JdbcClient jdbc;
+    @Autowired private ObjectMapper json;
+    @Autowired private AiBroadcastStore store;
+    @Autowired private BroadcastProductStore products;
+    @Autowired private AiHostBriefing briefing;
+    @Autowired private BroadcastHostService hosts;
+    @Autowired private AiHostStage stage;
+    @Autowired private RealtimePublisher publisher;
+
+    private final List<JsonNode> prepared = new CopyOnWriteArrayList<>();
+    private final List<JsonNode> beats = new CopyOnWriteArrayList<>();
+    private final List<String> sounds = new CopyOnWriteArrayList<>();
+    private volatile String answer = QUIET.formatted("preparing");
+    private volatile int status = 200;
+
+    private HttpServer server;
+    private AiHostRunner runner;
+    private AiHostEngine engine;
+    private Browser viewer;
+    private Product padding;
+    private Product knit;
+    private long companyId;
+    private long id;
+
+    @BeforeEach
+    void start() throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/host", this::reply);
+        server.start();
+        engine = new AiHostEngine("http://127.0.0.1:" + server.getAddress().getPort());
+        runner = newRunner();
+        // 다른 시험이 남긴 방송을 진행하지 않게 한다.
+        jdbc.sql(
+                        """
+                        UPDATE broadcasts SET status = 'ENDED', ended_at = now(), end_reason = 'HOST'
+                        WHERE status = 'LIVE' AND id IN (SELECT broadcast_id FROM ai_broadcasts)
+                        """)
+                .update();
+        jdbc.sql("UPDATE ai_broadcasts SET starts_at = now() + interval '1 day'").update();
+
+        companyId = fixtures.member(Role.COMPANY);
+        padding = fixtures.product(companyId, 129_000, 10);
+        knit = fixtures.product(companyId, 39_900, 5);
+        viewer = Browser.visit(port);
+        id = approved(Duration.ofMinutes(4));
+    }
+
+    @AfterEach
+    void stop() {
+        stage.clear(id);
+        server.stop(0);
+    }
+
+    @Test
+    @DisplayName("T-315-1 시작 전에 승인한 대본과 지금 가격, 재고로 준비하고, 첫 이야기의 소리가 있어야 켠다")
+    void opensOnlyWhenReady() {
+        startsAt(Duration.ofMinutes(6));
+        runner.run();
+        assertThat(prepared).as("아직 이르다").isEmpty();
+
+        startsAt(Duration.ofSeconds(-1));
+        AiBroadcastStarter starter = new AiBroadcastStarter(store, hosts, stage);
+        runner.run();
+        runner.run();
+        starter.startDue();
+
+        assertThat(prepared).as("한 번만 준비시킨다").hasSize(1);
+        JsonNode sent = prepared.getFirst();
+        assertThat(sent.path("company").asText()).isEqualTo(Fixtures.nicknameOf(companyId));
+        assertThat(sent.path("minutes").asDouble()).isEqualTo(40);
+        assertThat(sent.at("/products/0/price").asInt()).isEqualTo(129_000);
+        assertThat(sent.at("/products/0/options/0/stock").asInt()).isEqualTo(10);
+        assertThat(sent.path("stories").findValuesAsText("id"))
+                .as("기업이 뺀 이야기는 보내지 않는다")
+                .containsExactly("s1", "s4");
+        assertThat(sent.at("/stories/1/event").asText()).isEqualTo("LOW_STOCK");
+        assertThat(isLive()).isFalse();
+
+        answer = QUIET.formatted("ready");
+        runner.run();
+        starter.startDue();
+        assertThat(isLive()).isTrue();
+        assertThat(beats.getLast().path("open").asBoolean()).isFalse();
+        runner.run();
+        assertThat(beats.getLast().path("open").asBoolean()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-315-2 진행자의 말은 소리의 주소와 함께 모두에게 가고, 나중에 들어온 사람도 하던 말부터 본다")
+    void relaysLines() {
+        open();
+        BlockingQueue<JsonNode> news = viewer.connect().listenBroadcast(id);
+        answer =
+                """
+                {"state": "live", "trouble": null, "preload": ["%s"], "news": [
+                  {"seq": 1, "type": "line", "agoMs": 200, "id": "1", "text": "이건 무릎을 덮어요.",
+                   "sounds": [{"key": "%s", "ms": 9000}], "durationMs": 9000,
+                   "faces": [{"atMs": 0, "emotion": "happy"}], "energy": 1.0, "gesture": "show",
+                   "productId": %d, "replyTo": null, "chatIds": []}]}
+                """
+                        .formatted(KEY, KEY, padding.id());
+
+        runner.run();
+
+        String url = "/api/broadcasts/" + id + "/host-sounds/" + KEY;
+        JsonNode preload = LiveSocket.next(news);
+        assertThat(preload.path("type").asText()).isEqualTo("HOST_SOUNDS");
+        assertThat(preload.at("/data/urls/0").asText()).isEqualTo(url);
+        JsonNode line = LiveSocket.next(news);
+        assertThat(line.path("type").asText()).isEqualTo("HOST_LINE");
+        assertThat(line.at("/data/sounds/0/url").asText()).isEqualTo(url);
+        assertThat(line.at("/data/startsInMs").asLong()).isEqualTo(AiHostRunner.LEAD_MS - 200);
+        assertThat(line.at("/data/faces/0/emotion").asText()).isEqualTo("happy");
+        assertThat(LiveSocket.next(news).at("/data/productId").asLong())
+                .as("보여 주는 상품이 소개하는 상품이 된다")
+                .isEqualTo(padding.id());
+
+        JsonNode host = viewer.get("/api/broadcasts/" + id).data().path("host");
+        assertThat(host.at("/line/id").asText()).isEqualTo("1");
+        assertThat(host.at("/line/startsInMs").asLong()).isLessThan(AiHostRunner.LEAD_MS - 200);
+        assertThat(host.at("/sounds/0").asText()).isEqualTo(url);
+
+        answer =
+                """
+                {"state": "live", "trouble": null, "preload": ["%s"], "news": [
+                  {"seq": 2, "type": "cut", "agoMs": 0, "id": "1", "afterMs": 0}]}
+                """
+                        .formatted(KEY);
+        runner.run();
+        assertThat(beats.getLast().path("seen").asLong()).isEqualTo(1);
+        JsonNode cut = LiveSocket.next(news);
+        assertThat(cut.path("type").asText()).isEqualTo("HOST_CUT");
+        assertThat(cut.at("/data/lineId").asText()).isEqualTo("1");
+        long human = fixtures.liveBroadcast(Instant.now()).getId();
+        assertThat(viewer.get("/api/broadcasts/" + human).data().path("host").isNull())
+                .as("사람이 하는 방송")
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("T-315-3 채팅, 입장, 주문, 재고, 가격이 바뀐 것을 한 번씩 알리고, 못 알렸으면 다시 알린다")
+    void tellsWhatHappened() {
+        open();
+        long buyer = fixtures.member(Role.BUYER);
+        long chat = chat(buyer, "모자 있어요?");
+        enter();
+        enter();
+        order(buyer, padding, "PAID");
+        order(buyer, knit, "PENDING");
+        jdbc.sql("UPDATE product_options SET stock = 0 WHERE id = :id")
+                .param("id", knit.optionId())
+                .update();
+        fixtures.changePrice(padding, 99_000);
+
+        status = 503;
+        runner.run();
+        status = 200;
+        runner.run();
+
+        JsonNode events = beats.getLast().path("events");
+        assertThat(events.findValuesAsText("type"))
+                .containsExactlyInAnyOrder("chat", "join", "order", "stock", "price");
+        for (JsonNode event : events) {
+            switch (event.path("type").asText()) {
+                case "chat" -> {
+                    assertThat(event.path("id").asLong()).isEqualTo(chat);
+                    assertThat(event.path("text").asText()).isEqualTo("모자 있어요?");
+                    assertThat(event.path("name").asText()).isEqualTo(Fixtures.nicknameOf(buyer));
+                }
+                case "join" -> assertThat(event.path("count").asInt()).isEqualTo(2);
+                case "order" -> {
+                    assertThat(event.path("productId").asLong()).isEqualTo(padding.id());
+                    assertThat(event.has("name")).as("산 사람은 알리지 않는다").isFalse();
+                }
+                case "stock" -> {
+                    assertThat(event.path("productId").asLong()).isEqualTo(knit.id());
+                    assertThat(event.at("/options/0/stock").asInt()).isZero();
+                }
+                default -> assertThat(event.path("price").asInt()).isEqualTo(99_000);
+            }
+        }
+        runner.run();
+        assertThat(beats.getLast().path("events")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-315-4 손님에게 한 답은 물은 글 뒤에 놓이고, 이어서 한 답은 한 글로 합친다")
+    void putsRepliesInChat() {
+        open();
+        long chat = chat(fixtures.member(Role.BUYER), "모자 있어요?");
+        String line =
+                """
+                {"seq": %d, "type": "line", "agoMs": 0, "id": "%d", "text": "%s", "sounds": [],
+                 "durationMs": 1000, "faces": [], "energy": 1.0, "gesture": "nod",
+                 "productId": null, "replyTo": {"nickname": "지민", "text": "모자 있어요?"},
+                 "chatIds": [%d]}
+                """;
+        answer =
+                "{\"state\": \"live\", \"trouble\": null, \"preload\": [], \"news\": [%s, %s, %s]}"
+                        .formatted(
+                                line.formatted(1, 1, "모자는 없어요.", chat),
+                                line.formatted(2, 2, "대신 깃이 높아요.", chat),
+                                """
+                                {"seq": 3, "type": "reply", "agoMs": 0, "id": "n3", "to": ["지민", "수아"],
+                                 "text": "배송은 화면 아래에 있어요.", "chatIds": [%d]}
+                                """
+                                        .formatted(chat));
+        runner.run();
+
+        JsonNode replies = viewer.get("/api/broadcasts/" + id).data().at("/host/replies");
+        assertThat(replies).hasSize(2);
+        assertThat(replies.at("/0/body").asText()).isEqualTo("모자는 없어요. 대신 깃이 높아요.");
+        assertThat(replies.at("/0/after").asLong()).isEqualTo(chat);
+        assertThat(replies.at("/0/by").asText()).isEqualTo("HOST");
+        assertThat(replies.at("/1/nicknames")).hasSize(2);
+        assertThat(replies.at("/1/by").asText()).isEqualTo("MANAGER");
+    }
+
+    @Test
+    @DisplayName("T-315-5 ai-engine이 꺼졌다 켜지면 남은 시간으로 다시 준비하고, 앞의 글에는 답하지 않는다")
+    void preparesAgain() {
+        open();
+        jdbc.sql("UPDATE broadcasts SET started_at = now() - interval '30 minutes' WHERE id = :id")
+                .param("id", id)
+                .update();
+        chat(fixtures.member(Role.BUYER), "아까 한 말");
+        status = 404;
+        runner.run();
+        status = 200;
+        runner.run();
+
+        assertThat(prepared).hasSize(2);
+        assertThat(prepared.getLast().path("minutes").asDouble()).isBetween(9.8, 10.0);
+        assertThat(beats.getLast().path("seen").asLong()).isZero();
+        assertThat(beats.getLast().path("events").findValuesAsText("type")).doesNotContain("chat");
+
+        answer = "{\"state\": \"broken\", \"trouble\": \"voice\", \"news\": [], \"preload\": []}";
+        runner.run();
+        runner.run();
+        assertThat(prepared).as("고장이면 쉬었다가 다시 준비시킨다").hasSize(2);
+        assertThat(isLive()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-315-6 진행자가 마지막 인사를 마치면 방송을 끝내고 잊는다")
+    void endsAfterGoodbye() {
+        open();
+        answer =
+                """
+                {"state": "ended", "trouble": null, "preload": [], "news": [
+                  {"seq": 1, "type": "line", "agoMs": 1100, "id": "1", "text": "안녕히 가세요.",
+                   "sounds": [], "durationMs": 300, "faces": [], "energy": 1.0, "gesture": "bow",
+                   "productId": null, "replyTo": null, "chatIds": []}]}
+                """;
+        runner.run();
+        assertThat(isLive()).as("인사가 아직 들리는 중이다").isTrue();
+
+        answer = QUIET.formatted("ended");
+        LiveSocket.pause(500);
+        runner.run();
+        assertThat(isLive()).isFalse();
+        runner.run();
+        assertThat(sounds).containsExactly("DELETE");
+        assertThat(viewer.get("/api/broadcasts/" + id).data().at("/host/line").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-315-7 소리는 로그인하지 않아도 받고, 여럿이 한꺼번에 받아도 ai-engine에는 한 번 묻는다")
+    void sharesSounds() {
+        open();
+        answer = answer.replace("[]}", "[\"" + KEY + "\"]}");
+        runner.run();
+        AiHostSounds shared = new AiHostSounds(engine, stage);
+
+        List<CompletableFuture<byte[]>> all =
+                IntStream.range(0, 8)
+                        .mapToObj(i -> CompletableFuture.supplyAsync(() -> shared.get(id, KEY)))
+                        .toList();
+        all.forEach(each -> assertThat(each.join()).isEqualTo("mp3".getBytes()));
+        assertThat(sounds).containsExactly("/host/sounds/" + KEY);
+
+        String path = "/api/broadcasts/" + id + "/host-sounds/";
+        assertThat(viewer.get(path + "..%2Fhealth").status()).isNotEqualTo(200);
+        assertThat(viewer.get(path + "abc").status()).isEqualTo(404);
+        long human = fixtures.liveBroadcast(Instant.now()).getId();
+        assertThat(viewer.get("/api/broadcasts/" + human + "/host-sounds/" + KEY).status())
+                .isEqualTo(404);
+    }
+
+    private AiHostRunner newRunner() {
+        return new AiHostRunner(store, products, briefing, engine, hosts, stage, publisher);
+    }
+
+    private void reply(HttpExchange exchange) throws IOException {
+        String path = exchange.getRequestURI().getPath();
+        byte[] sent = exchange.getRequestBody().readAllBytes();
+        byte[] body = new byte[0];
+        int code = status;
+        if (path.startsWith("/host/sounds/")) {
+            sounds.add(path);
+            LiveSocket.pause(200);
+            body = "mp3".getBytes(StandardCharsets.UTF_8);
+        } else if (exchange.getRequestMethod().equals("DELETE")) {
+            sounds.add("DELETE");
+            code = 204;
+        } else if (path.endsWith("/beat")) {
+            beats.add(json.readTree(sent));
+            body = code == 200 ? answer.getBytes(StandardCharsets.UTF_8) : body;
+        } else {
+            prepared.add(json.readTree(sent));
+            code = 202;
+        }
+        exchange.getResponseHeaders()
+                .add(
+                        "Content-Type",
+                        path.startsWith("/host/sounds/") ? "audio/mpeg" : "application/json");
+        exchange.sendResponseHeaders(code, body.length == 0 ? -1 : body.length);
+        exchange.getResponseBody().write(body);
+        exchange.close();
+    }
+
+    /** 준비를 마치고 방송 중으로 만든다. */
+    private void open() {
+        startsAt(Duration.ofSeconds(-1));
+        answer = QUIET.formatted("ready");
+        runner.run();
+        new AiBroadcastStarter(store, hosts, stage).startDue();
+        answer = QUIET.formatted("live");
+        runner.run();
+        assertThat(isLive()).isTrue();
+    }
+
+    private boolean isLive() {
+        return viewer.get("/api/broadcasts/" + id).data().path("status").asText().equals("LIVE");
+    }
+
+    private long approved(Duration fromNow) {
+        long made =
+                Browser.as(port, companyId)
+                        .post(
+                                UUID.randomUUID(),
+                                "/api/ai-broadcasts",
+                                Map.of(
+                                        "title",
+                                        "겨울 옷",
+                                        "productIds",
+                                        List.of(padding.id(), knit.id()),
+                                        "startsAt",
+                                        Instant.now().plus(Duration.ofHours(25)).toString()))
+                        .data()
+                        .path("id")
+                        .asLong();
+        jdbc.sql(
+                        """
+                        UPDATE ai_broadcasts SET approved_at = now(), answered_at = now(),
+                          starts_at = :at, questions = '[]', script = CAST(:script AS jsonb)
+                        WHERE broadcast_id = :id
+                        """)
+                .param("at", Timestamp.from(Instant.now().plus(fromNow)))
+                .param("script", script())
+                .param("id", made)
+                .update();
+        return made;
+    }
+
+    private String script() {
+        String story =
+                """
+                {"id": "%s", "productId": null, "topic": "인사", "must": [], "facts": [], "when": [],
+                 "examples": ["저는 AI예요."], "edited": false, "removed": %s, "event": %s}
+                """;
+        return """
+        {"basic": false,
+         "analysis": {"now": [], "plan": "싼 것부터", "order": [%d, %d], "worries": []},
+         "stories": [%s, %s, %s]}
+        """
+                .formatted(
+                        padding.id(),
+                        knit.id(),
+                        story.formatted("s1", "false", "null"),
+                        story.formatted("s2", "true", "null"),
+                        story.formatted("s4", "false", "\"LOW_STOCK\""));
+    }
+
+    private void startsAt(Duration fromNow) {
+        jdbc.sql("UPDATE ai_broadcasts SET starts_at = :at WHERE broadcast_id = :id")
+                .param("at", Timestamp.from(Instant.now().plus(fromNow)))
+                .param("id", id)
+                .update();
+    }
+
+    private long chat(long memberId, String body) {
+        return jdbc.sql(
+                        """
+                        INSERT INTO chat_messages
+                            (broadcast_id, member_id, client_id, body, sent_at, offset_ms)
+                        VALUES (:id, :member, :client, :body, now(), 0) RETURNING id
+                        """)
+                .param("id", id)
+                .param("member", memberId)
+                .param("client", UUID.randomUUID())
+                .param("body", body)
+                .query(Long.class)
+                .single();
+    }
+
+    private void enter() {
+        jdbc.sql(
+                        """
+                        INSERT INTO broadcast_events
+                            (broadcast_id, type, occurred_at, offset_ms, visitor_id)
+                        VALUES (:id, 'ENTERED', now(), 0, :visitor)
+                        """)
+                .param("id", id)
+                .param("visitor", UUID.randomUUID())
+                .update();
+    }
+
+    private void order(long buyer, Product product, String paid) {
+        long order =
+                jdbc.sql(
+                                """
+                                INSERT INTO orders (buyer_id, request_id, total_amount, ordered_at,
+                                                    status, pay_until)
+                                VALUES (:buyer, :request, :price, now(), :status, now())
+                                RETURNING id
+                                """)
+                        .param("buyer", buyer)
+                        .param("request", UUID.randomUUID())
+                        .param("price", product.price())
+                        .param("status", paid)
+                        .query(Long.class)
+                        .single();
+        jdbc.sql(
+                        """
+                        INSERT INTO order_items (order_id, option_id, product_name, unit_price,
+                                                 quantity, broadcast_id, offset_ms)
+                        VALUES (:order, :option, '상품', :price, 1, :id, 0)
+                        """)
+                .param("order", order)
+                .param("option", product.optionId())
+                .param("price", product.price())
+                .param("id", id)
+                .update();
+    }
+}

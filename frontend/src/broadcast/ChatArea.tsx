@@ -1,7 +1,16 @@
-import { type FC, type FormEvent, useId, useState } from "react";
+import {
+  type FC,
+  type FormEvent,
+  Fragment,
+  useId,
+  useMemo,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import type { Broadcast, BroadcastNotice } from "../api/broadcasts";
+import type { Chat } from "../api/chats";
+import type { HostReply as Reply } from "../api/hostLines";
 import { useFromHere } from "../auth/useFromHere";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
@@ -61,14 +70,13 @@ export const ChatArea: FC<Props> = ({
   overlay,
   overlaySize,
 }) => {
-  const { chats, draft, banned, error, reload, write, submit } = useChat(
-    broadcast.id,
-    live,
-  );
+  const { chats, replies, draft, banned, error, reload, write, submit } =
+    useChat(broadcast.id, live, broadcast.host?.replies);
   const [lastRead, setLastRead] = useState<number>();
   const latest = chats.at(-1)?.id;
+  const messages = useMemo(() => [chats, replies], [chats, replies]);
   const { list, onScroll, followLatest } = useChatScroll<HTMLDivElement>({
-    messages: chats,
+    messages,
     overlay,
     size: overlaySize,
     threshold: NEAR_BOTTOM_PX,
@@ -112,7 +120,7 @@ export const ChatArea: FC<Props> = ({
               채팅은 지금 방송과 함께 이어져요.
             </p>
           ) : (
-            <AiManager host={overCamera} />
+            !broadcast.host && <AiManager host={overCamera} />
           )}
         </div>
       )}
@@ -162,43 +170,16 @@ export const ChatArea: FC<Props> = ({
           </p>
         )}
         <ul className={`flex flex-col ${overCamera ? "gap-2" : "gap-3"}`}>
-          {chats.map(({ id, nickname, body, offsetMs }) =>
-            overCamera ? (
-              <li
-                key={id}
-                data-chat-id={id}
-                className="stage-chat-message flow-root wrap-anywhere"
-              >
-                <span className="float-right ml-2 text-caption-12 leading-6 text-gray-500 tabular-nums narrow:hidden">
-                  {elapsed(offsetMs)}
-                </span>
-                <b className="mr-2 font-extrabold text-brand-600 narrow:on-camera:text-brand-400">
-                  {nickname}
-                </b>
-                {body}
-              </li>
-            ) : (
-              <li
-                key={id}
-                data-chat-id={id}
-                className="flex items-start gap-2.5"
-              >
-                <span
-                  aria-hidden="true"
-                  className={`chat-avatar grid size-6 shrink-0 place-items-center rounded-full text-caption-12 font-extrabold text-white ${INITIALS[Array.from(nickname).reduce((key, c) => (key * 31 + c.charCodeAt(0)) % INITIALS.length, 0)]}`}
-                >
-                  {Array.from(nickname)[0]}
-                </span>
-                <p className="min-w-0 flex-1 leading-6 wrap-anywhere lg:text-body-15 lg:leading-6">
-                  <b className="mr-2">{nickname}</b>
-                  {body}
-                </p>
-                <span className="shrink-0 text-caption-12 leading-6 text-gray-500 tabular-nums">
-                  {elapsed(offsetMs)}
-                </span>
-              </li>
-            ),
-          )}
+          {chats.map((chat) => (
+            <Fragment key={chat.id}>
+              <Message chat={chat} overCamera={overCamera} />
+              {replies
+                .filter(({ after }) => after === chat.id)
+                .map((reply) => (
+                  <HostReply key={reply.id} reply={reply} />
+                ))}
+            </Fragment>
+          ))}
         </ul>
       </div>
       {lastRead !== undefined && latest !== undefined && latest > lastRead && (
@@ -229,6 +210,66 @@ export const ChatArea: FC<Props> = ({
   );
   return overlay ? createPortal(content, overlay) : content;
 };
+
+function Message({
+  chat: { id, nickname, body, offsetMs },
+  overCamera,
+}: {
+  chat: Chat;
+  overCamera: boolean;
+}) {
+  return overCamera ? (
+    <li
+      data-chat-id={id}
+      className="stage-chat-message flow-root wrap-anywhere"
+    >
+      <span className="float-right ml-2 text-caption-12 leading-6 text-gray-500 tabular-nums narrow:hidden">
+        {elapsed(offsetMs)}
+      </span>
+      <b className="mr-2 font-extrabold text-brand-600 narrow:on-camera:text-brand-400">
+        {nickname}
+      </b>
+      {body}
+    </li>
+  ) : (
+    <li data-chat-id={id} className="flex items-start gap-2.5">
+      <span
+        aria-hidden="true"
+        className={`chat-avatar grid size-6 shrink-0 place-items-center rounded-full text-caption-12 font-extrabold text-white ${INITIALS[Array.from(nickname).reduce((key, c) => (key * 31 + c.charCodeAt(0)) % INITIALS.length, 0)]}`}
+      >
+        {Array.from(nickname)[0]}
+      </span>
+      <p className="min-w-0 flex-1 leading-6 wrap-anywhere lg:text-body-15 lg:leading-6">
+        <b className="mr-2">{nickname}</b>
+        {body}
+      </p>
+      <span className="shrink-0 text-caption-12 leading-6 text-gray-500 tabular-nums">
+        {elapsed(offsetMs)}
+      </span>
+    </li>
+  );
+}
+
+/** AI가 누구에게 무엇이라고 답했는지. */
+function HostReply({ reply: { id, nicknames, body, by } }: { reply: Reply }) {
+  return (
+    <li
+      data-chat-id={id}
+      className="flex items-start gap-2 rounded-xl bg-brand-50 px-3 py-2 text-gray-900"
+    >
+      <img src={mascot} alt="" className="size-6 shrink-0 object-contain" />
+      <p className="min-w-0 flex-1 leading-6 wrap-anywhere lg:text-body-15 lg:leading-6">
+        <b className="mr-2 text-brand-600">
+          {by === "HOST" ? "AI 진행자" : "AI 매니저"}
+        </b>
+        <span className="text-caption-12 text-gray-500">
+          {nicknames.join(", ")}님에게
+        </span>
+        <span className="block">{body}</span>
+      </p>
+    </li>
+  );
+}
 
 function problem({ state, code }: Draft) {
   if (state !== "failed") return;

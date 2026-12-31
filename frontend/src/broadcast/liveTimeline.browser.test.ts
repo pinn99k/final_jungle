@@ -17,6 +17,7 @@ function broadcast(): Broadcast {
     recorded: true,
     speechToText: true,
     sound: { off: false, version: 0, note: null },
+    host: null,
     notice: null,
     current: { productId: 2, eventId: 2, offsetMs: 200_000, endedMs: null },
     products: ["비누", "치약", "생활세트"].map((name, index) => ({

@@ -191,7 +191,7 @@ export function BroadcastPage({ id }: { id: number }) {
       : undefined;
   // 보는 중에 끝나면 고르던 사람이 마저 산다(R-504). 언제까지 받을지는 서버가 정한다.
   const canBuy = isLive || ended !== undefined;
-  const cover = isLive && !broadcast.playbackUrl && !scene;
+  const cover = isLive && !broadcast.playbackUrl && !broadcast.host && !scene;
   const presenter = host !== broadcast.companyNickname ? host : undefined;
   const showOthers =
     cover && broadcast.products.length > (activeProduct ? 1 : 0);
@@ -223,6 +223,7 @@ export function BroadcastPage({ id }: { id: number }) {
         <div className="big-screen relative isolate overflow-hidden bg-gray-900 lg:rounded-xl">
           <VideoArea
             broadcast={broadcast}
+            live={live}
             presenter={showOthers ? presenter : undefined}
             reconnecting={
               live.connection === "lost" && broadcast.status !== "ENDED"

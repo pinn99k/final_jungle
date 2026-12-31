@@ -1,4 +1,5 @@
 import type { AiStep } from "./aiBroadcasts";
+import type { HostScene } from "./hostLines";
 import { get, post, remove } from "./client";
 import type { OptionOnSale } from "./products";
 
@@ -25,6 +26,8 @@ export type Broadcast = {
   /** 서버와 운영자가 모두 음성 감지를 켰는가. */
   speechToText: boolean;
   sound: Sound;
+  /** AI 진행자가 지금 하는 말. 사람이 진행하는 방송이면 null. */
+  host: HostScene | null;
   /** 올린 공지가 없으면 null. */
   notice: BroadcastNotice | null;
   /** 아직 소개한 상품이 없으면 null. */

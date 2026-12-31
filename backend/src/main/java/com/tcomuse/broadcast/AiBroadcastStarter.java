@@ -8,7 +8,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** 승인한 AI 방송을 정한 시각에 켠다(#322). 화면을 보내는 서버(#317)가 없으면 영상 없는 방송이 되므로, 있는 곳에서만 켠다. */
+/** 승인한 AI 방송을 정한 시각에 켠다(#322). 진행자의 첫 이야기가 소리까지 준비된 방송만 켠다(#315). 손님이 말 없는 화면을 기다리지 않게 한다. */
 @Component
 @ConditionalOnProperty("app.ai-broadcast.auto-start")
 class AiBroadcastStarter {
@@ -20,16 +20,20 @@ class AiBroadcastStarter {
 
     private final AiBroadcastStore store;
     private final BroadcastHostService hosts;
+    private final AiHostStage stage;
 
-    AiBroadcastStarter(AiBroadcastStore store, BroadcastHostService hosts) {
+    AiBroadcastStarter(AiBroadcastStore store, BroadcastHostService hosts, AiHostStage stage) {
         this.store = store;
         this.hosts = hosts;
+        this.stage = stage;
     }
 
-    @Scheduled(fixedDelay = 5_000)
+    @Scheduled(fixedDelay = 1_000)
     void startDue() {
         Instant now = Instant.now();
-        store.findDue(now.minus(LATEST), now).forEach(this::start);
+        store.findDue(now.minus(LATEST), now).stream()
+                .filter(due -> stage.isReady(due.broadcastId()))
+                .forEach(this::start);
     }
 
     private void start(AiBroadcastStore.Due due) {

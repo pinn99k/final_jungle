@@ -5,6 +5,8 @@
 
 import asyncio
 import logging
+import math
+import secrets
 import time
 import traceback
 from collections import Counter
@@ -17,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from app.host import voice
 from app.host.compat import Obj, box
+from app.host.events import FLINCH, OOPS
 from app.host.foresee import foresee
 from app.host.live import Live, Watcher
 from app.host.ollama import Ollama, Pretend, settings
@@ -26,7 +29,7 @@ router = APIRouter()
 
 # 임시. 앱 서버가 이만큼 묻지 않으면 아무도 듣지 않는 방송이다. AI에게 돈을 쓰지 않게 끝낸다.
 DESERTED_SECONDS = 60.0
-# 임시. AI나 목소리가 잇달아 안 되면 이만큼 쉬었다가 다시 해 본다. 그동안 진행자는 가만히 있는다.
+# 임시. AI나 목소리가 잇달아 안 되면 이만큼 쉬었다가 다시 불러 본다. 그동안 AI 대신 승인한 예시로 말한다.
 AGAIN_SECONDS = 10.0
 # 임시. 잇달아 이만큼(약 1초) 판단하지 못하면 고장으로 본다.
 MOST_SLIPS = 20
@@ -138,6 +141,7 @@ class Beat(BaseModel):
 
 # 엔진의 얼굴 → 화면이 그리는 표정(#315)
 FACE = {"편안": "relaxed", "웃음": "happy", "신남": "happy", "진지": "neutral", "미안": "sad"}
+STARTLED = {*OOPS, *(text for texts in FLINCH.__dict__.values() for text in texts)}
 GESTURE = {"인사": "greet", "끝인사": "bow", "상품": "show", "답": "nod", "사담": "idle"}
 
 
@@ -223,7 +227,10 @@ class Stage(Watcher):
         self.standing: list[str] = []
         self.foreseen = 0.0
         self.again: float | None = None
+        self.quiet = 0.0
         self.slips = 0
+        self.heard = 0
+        self.tag = secrets.token_hex(3)
         self.touched = time.monotonic()
         self.sounds = sounds
         self.throat = voice.Throat(sounds) if sounds else None
@@ -269,6 +276,7 @@ class Stage(Watcher):
             self.live.set_voice(self.throat)
         else:
             self.live.play(self.throat)
+            self.live.hold = self.live.clock() + self.quiet
 
     @property
     def deserted(self) -> bool:
@@ -321,6 +329,9 @@ class Stage(Watcher):
     def hear(self, event: Event) -> None:
         live = self.live
         if isinstance(event, Chat):
+            if event.id <= self.heard:
+                return  # 앱 서버가 답을 못 받아 다시 보낸 글이다
+            self.heard = event.id
             before = len(live.show.s.chats)
             live.push(Obj(type="chat", name=event.name, text=event.text))
             chats = live.show.s.chats
@@ -352,6 +363,10 @@ class Stage(Watcher):
 
     # ── 엔진이 알리는 일 ──
 
+    def name(self, id: object) -> str:
+        """서버가 꺼졌다 켜져 다시 준비한 방송의 말이 앞에서 한 말과 같은 번호를 갖지 않게 한다."""
+        return f"{self.tag}-{id}"
+
     def tell(self, type: str, **body: object) -> None:
         self.seq += 1
         # 몇 ms 전의 일인지는 가져갈 때 센다. 두 서버의 시계가 달라도 맞게 하려는 것이다.
@@ -360,14 +375,16 @@ class Stage(Watcher):
 
     def line(self, line: Obj) -> None:
         parts = self.throat.parts if self.throat and self.live.voice else []
+        # 말을 끊고 놀라는 짧은 말에서만 놀란 얼굴을 한다.
+        face = "surprised" if line.text in STARTLED else FACE.get(line.face, "relaxed")
         asked = next((self.chats[id] for id in line.replyTo or [] if id in self.chats), None)
         self.tell(
             "line",
-            id=str(line.id),
+            id=self.name(line.id),
             text=line.text,
             sounds=[{"key": key, "ms": round(sec * 1000)} for key, sec in parts],
             durationMs=round((line.end - line.start) * 1000),
-            faces=[{"atMs": 0, "emotion": FACE.get(line.face, "relaxed")}],
+            faces=[{"atMs": 0, "emotion": face}],
             energy=round(line.energy if line.energy is not None else 1, 2),
             gesture=GESTURE.get(line.kind, "idle"),
             productId=self.ids.get(line.product),
@@ -376,24 +393,30 @@ class Stage(Watcher):
         )
 
     def cut(self, line: Obj) -> None:
-        self.tell("cut", id=str(line.id), afterMs=round((line.end - line.start) * 1000))
+        self.tell("cut", id=self.name(line.id), afterMs=round((line.end - line.start) * 1000))
 
     def change(self) -> None:
         posts = self.live.show.s.botPosts
         for post in posts[self.posted :]:
             topic = next((t for t in self.live.show.s.topics if t.id == post.topic), None)
             ids = [self.chats[id][0] for id in (topic.chats if topic else []) if id in self.chats]
-            self.tell("reply", to=list(post.to), text=post.text, chatIds=ids)
+            self.tell(
+                "reply", id=self.name(f"n{self.seq}"), to=list(post.to), text=post.text, chatIds=ids
+            )
         self.posted = len(posts)
 
     def error(self, code: str, running: bool) -> None:
         log.warning("솔이가 막힘: %s, 도는 중=%s", code, running)
         if code == "voice" and not self.live.aired:
             self.broken = "voice"  # 소리 없이는 켜지 않는다
-        elif code == "not_granted" or not self.opened and not running:
-            self.broken = code  # 허락이 없으면 다시 불러도 같다
-        elif not running or code == "voice":
+        elif not running and not self.opened:
+            self.broken = code
+        elif code == "voice":
             self.again = time.monotonic() + AGAIN_SECONDS
+        elif not running:
+            # 허락이 없으면 다시 불러도 같다. 방송은 끝까지 승인한 예시로 잇는다.
+            self.quiet = math.inf if code == "not_granted" else AGAIN_SECONDS * 1000
+            self.again = time.monotonic()
 
     def end(self) -> None:
         self.ended = True

@@ -29,6 +29,15 @@ class AiBroadcastStore {
     /** 켤 때가 된 방송. */
     record Due(long broadcastId, long companyId) {}
 
+    /** AI가 진행하고 있거나 곧 진행할 방송. 아직 켜지 않았으면 {@code startedAt}이 {@code null}이다. */
+    record Hosted(long broadcastId, long companyId, Instant startedAt) {}
+
+    /** 방송에 올라온 글. */
+    record Said(long id, String nickname, String body) {}
+
+    /** 방송에서 팔린 것. 한 상품의 두 옵션을 사면 두 줄이다. */
+    record Sold(long itemId, long productId) {}
+
     private final JdbcClient jdbc;
     private final ObjectMapper json;
 
@@ -217,6 +226,88 @@ class AiBroadcastStore {
                 .param("since", Timestamp.from(since))
                 .param("now", Timestamp.from(now))
                 .query(Due.class)
+                .list();
+    }
+
+    /** 진행 중이거나 {@code until} 전에 켤 방송. {@code since}보다 앞에 켰어야 할 것은 놓친 것이라 뺀다. */
+    List<Hosted> findHosted(Instant since, Instant until) {
+        return jdbc.sql(
+                        """
+                        SELECT a.broadcast_id, a.company_id, b.started_at
+                        FROM ai_broadcasts a JOIN broadcasts b ON b.id = a.broadcast_id
+                        WHERE b.status = 'LIVE' AND a.script IS NOT NULL
+                           OR b.status = 'SCHEDULED' AND a.approved_at IS NOT NULL
+                              AND a.starts_at BETWEEN :since AND :until
+                        ORDER BY a.broadcast_id
+                        """)
+                .param("since", Timestamp.from(since))
+                .param("until", Timestamp.from(until))
+                .query((row, number) ->
+                        new Hosted(
+                                row.getLong("broadcast_id"),
+                                row.getLong("company_id"),
+                                instant(row, "started_at")))
+                .list();
+    }
+
+    boolean isAi(long broadcastId) {
+        return jdbc.sql(
+                        "SELECT EXISTS (SELECT 1 FROM ai_broadcasts WHERE broadcast_id = :broadcast)")
+                .param("broadcast", broadcastId)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /** {@code after}번 뒤에 올라온 글. 먼저 온 것이 앞에 온다. */
+    List<Said> findChats(long broadcastId, long after) {
+        return jdbc.sql(
+                        """
+                        SELECT c.id, m.nickname, c.body
+                        FROM chat_messages c JOIN members m ON m.id = c.member_id
+                        WHERE c.broadcast_id = :broadcast AND c.id > :after
+                        ORDER BY c.id
+                        """)
+                .param("broadcast", broadcastId)
+                .param("after", after)
+                .query(Said.class)
+                .list();
+    }
+
+    long findLastChatId(long broadcastId) {
+        return jdbc.sql(
+                        "SELECT COALESCE(max(id), 0) FROM chat_messages WHERE broadcast_id = :broadcast")
+                .param("broadcast", broadcastId)
+                .query(Long.class)
+                .single();
+    }
+
+    int countEntered(long broadcastId) {
+        return jdbc.sql(
+                        """
+                        SELECT count(*) FROM broadcast_events
+                        WHERE broadcast_id = :broadcast AND type = 'ENTERED'
+                        """)
+                .param("broadcast", broadcastId)
+                .query(Integer.class)
+                .single();
+    }
+
+    /** {@code since} 뒤에 결제까지 끝난 것. */
+    List<Sold> findSold(long broadcastId, Instant since) {
+        return jdbc.sql(
+                        """
+                        SELECT i.id AS item_id, p.product_id
+                        FROM order_items i
+                        JOIN orders o ON o.id = i.order_id AND o.status = 'PAID'
+                        JOIN product_options p ON p.id = i.option_id
+                        LEFT JOIN payments pay ON pay.order_id = o.id
+                        WHERE i.broadcast_id = :broadcast
+                          AND COALESCE(pay.paid_at, o.ordered_at) >= :since
+                        ORDER BY i.id
+                        """)
+                .param("broadcast", broadcastId)
+                .param("since", Timestamp.from(since))
+                .query(Sold.class)
                 .list();
     }
 

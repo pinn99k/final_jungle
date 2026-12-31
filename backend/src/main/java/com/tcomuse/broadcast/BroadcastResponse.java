@@ -16,6 +16,7 @@ import java.util.List;
  * @param notice 마지막에 올린 공지. 없으면 {@code null}이다
  * @param current 지금 소개하는 상품. 아직 소개한 상품이 없으면 {@code null}이다
  * @param products 소개할 순서대로 온다
+ * @param host AI 진행자가 지금 하는 말. 사람이 진행하는 방송이면 {@code null}이다
  */
 record BroadcastResponse(
         long id,
@@ -31,7 +32,8 @@ record BroadcastResponse(
         SpeechWarnings.Sound sound,
         BroadcastNotice notice,
         CurrentProduct current,
-        List<BroadcastProduct> products) {
+        List<BroadcastProduct> products,
+        AiHostStage.Scene host) {
 
     static BroadcastResponse from(
             Broadcast broadcast,
@@ -42,7 +44,8 @@ record BroadcastResponse(
             boolean speechToText,
             SpeechWarnings.Sound sound,
             CurrentProduct current,
-            List<BroadcastProduct> products) {
+            List<BroadcastProduct> products,
+            AiHostStage.Scene host) {
         return new BroadcastResponse(
                 broadcast.getId(),
                 broadcast.getTitle(),
@@ -57,6 +60,7 @@ record BroadcastResponse(
                 sound,
                 broadcast.getNotice(),
                 current,
-                products);
+                products,
+                host);
     }
 }
