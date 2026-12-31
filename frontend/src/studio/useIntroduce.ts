@@ -1,3 +1,4 @@
+import { tapFeedback } from "../ui/feedback";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -25,8 +26,9 @@ export function useIntroduce(
     setError(undefined);
     request
       .then(
-        (changed) =>
-          queries.setQueryData(query.queryKey, (before) =>
+        (changed) => {
+          if (changed.endedMs === null) tapFeedback();
+          return queries.setQueryData(query.queryKey, (before) =>
             before && (before.current?.eventId ?? 0) < changed.eventId
               ? {
                   ...before,
@@ -36,7 +38,8 @@ export function useIntroduce(
                   ),
                 }
               : before,
-          ),
+          );
+        },
         (failure: ApiError) => {
           setError(failure.message);
           // 소식이 끊긴 사이에 방송이 끝났을 수 있다. 다시 읽어 끝난 화면으로 바꾼다.

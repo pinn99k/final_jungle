@@ -404,3 +404,84 @@ test("T-398-3 종료 표지에서 전체 재생과 상품별 장면을 선택하
     assert.equal(await play.count(), 0);
   }
 });
+
+test("T-443-1 길게 누른 동안만 배속하고 목차 이동 전 실제 위치로 돌아간다", async (t) => {
+  const { page, button, video } = await setup(t, "ended");
+  await button("전체 다시보기").click();
+  const surface = page.locator(".player-surface");
+  await surface.hover();
+  await page.mouse.down();
+  await page.getByText("2배속", { exact: true }).waitFor();
+  assert.equal(
+    await video.evaluate((v) => (v as HTMLVideoElement).playbackRate),
+    2,
+  );
+  await page.mouse.up();
+  assert.equal(
+    await video.evaluate((v) => (v as HTMLVideoElement).playbackRate),
+    1,
+  );
+  const bar = page.getByLabel("재생 위치");
+  await bar.hover();
+  await page.locator(".seek-preview").getByText("비누").waitFor();
+  await page.keyboard.press("ArrowRight");
+  await button("장면 고르기").click();
+  await button("비누 소재 0:20 재생").click();
+  await page.getByRole("button", { name: /0:13로 돌아가기/ }).click();
+  await page.locator('video[data-at="13"]').waitFor();
+  assert.equal(await page.locator(".return-stamp").count(), 0);
+});
+
+test("T-444-1 종료 표지에서 영상을 켜지 않고 소개 상품을 연다", async (t) => {
+  const { page, button, video } = await setup(t, "ended");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await button("장면 고르기").click();
+  await button("상품 1개 보기").click();
+  assert.equal(
+    await page.getByRole("tab", { name: /상품/ }).getAttribute("aria-selected"),
+    "true",
+  );
+  assert.equal(await video.count(), 0);
+});
+
+test("T-446-1 라이브에서 다른 사람의 이름을 눌러 답장한다", async (t) => {
+  const { page, button } = await setup(t);
+  await page.route("**/api/broadcasts/395/chats", (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: [
+          {
+            id: 10,
+            nickname: "단골",
+            body: "@시청자 안녕",
+            offsetMs: 1000,
+            clientId: null,
+          },
+          {
+            id: 12,
+            nickname: "시청자",
+            body: "반가워요",
+            offsetMs: 135000,
+            clientId: "sent",
+          },
+        ],
+        error: null,
+      },
+    }),
+  );
+  await page.reload();
+  const field = page.getByLabel("채팅 쓰기");
+  await field.fill("감사합니다");
+  await button("단골님에게 답장").click();
+  assert.equal(await field.inputValue(), "@단골 감사합니다");
+  await page.locator("[data-mentioned]").waitFor();
+  await page.locator("[data-own]").getByText("나", { exact: true }).waitFor();
+  await page.locator("[data-own]").getByText("방금", { exact: true }).waitFor();
+  assert.equal(
+    await page.locator("[data-own] span[title]").getAttribute("title"),
+    "방송 시각 2:15",
+  );
+  await field.fill("가".repeat(180));
+  await page.getByText("180/200").waitFor();
+});
