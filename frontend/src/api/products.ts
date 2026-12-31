@@ -8,6 +8,7 @@ import {
   readCsrfCookie,
 } from "./client";
 import { fetchMe, tokenOf } from "./auth";
+import { readInSameSession } from "../notification/sameSession";
 import {
   readMyOrdersWithGuard as readWithGuard,
   type ReadMyOrdersOptions as ReadOptions,
@@ -95,8 +96,21 @@ export const fetchProduct = (id: number) =>
 
 export const productQaEnabled = () => get<boolean>("/product-qa");
 
-export const askProduct = (id: number, question: string) =>
-  post<{ facts: Fact[] }>(`/products/${id}/questions`, { question });
+export async function askProduct(
+  id: number,
+  question: string,
+  memberId: number,
+) {
+  // 다른 탭에서 계정이 바뀌면 이전 사람이 적은 질문을 보내거나 뒤늦게 받은 답을 열지 않는다.
+  const token = await tokenOf(memberId);
+  return readInSameSession(
+    token["X-XSRF-TOKEN"],
+    readCsrfCookie,
+    () =>
+      post<{ facts: Fact[] }>(`/products/${id}/questions`, { question }, token),
+    () => new ApiError("FORBIDDEN", "로그인한 계정이 바뀌었어요."),
+  );
+}
 
 /** 내가 올린 상품 하나. */
 export type MyProduct = {

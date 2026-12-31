@@ -14,6 +14,9 @@ test("T-374-5 상품 상세와 라이브에서 질문은 선택한 상품과 본
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(8000);
+  await page
+    .context()
+    .addCookies([{ name: "XSRF-TOKEN", value: crypto.randomUUID(), url }]);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const goods = ["무선 키보드", "무선 마우스"].map((name, index) => ({
@@ -37,6 +40,8 @@ test("T-374-5 상품 상세와 라이브에서 질문은 선택한 상품과 본
   }));
   const data: Record<string, unknown> = {
     "/api/product-qa": true,
+    "/api/notifications/unread-count": { count: 0 },
+    "/api/cart": { items: [] },
     "/api/auth/me": { id: 2, role: "BUYER", nickname: "시청자" },
     "/api/products/1": goods[0],
     "/api/products/2": goods[1],
@@ -58,6 +63,7 @@ test("T-374-5 상품 상세와 라이브에서 질문은 선택한 상품과 본
   };
   const sent: unknown[] = [];
   let failure = "";
+  let changeOnReply = false;
   await page.route("**/*", (route) => {
     const req = route.request();
     if (!req.url().startsWith(url)) return route.abort();
@@ -82,6 +88,17 @@ test("T-374-5 상품 상세와 라이브에서 질문은 선택한 상품과 본
           json: {
             success: false,
             error: { code: failure, message: "답을 받을 수 없어요." },
+          },
+        });
+      if (changeOnReply)
+        return route.fulfill({
+          headers: {
+            "Set-Cookie": `XSRF-TOKEN=${crypto.randomUUID()}; Path=/`,
+          },
+          json: {
+            success: true,
+            data: { facts: goods[0].features },
+            error: null,
           },
         });
       return ok({ facts: pathname.includes("/1/") ? goods[0].features : [] });
@@ -170,6 +187,50 @@ test("T-374-5 상품 상세와 라이브에서 질문은 선택한 상품과 본
   await first.click();
   assert.equal(await field.inputValue(), "");
   assert.equal(sent.length, 5);
+  failure = "";
+  data["/api/auth/me"] = { id: 3, role: "BUYER", nickname: "다른 사람" };
+  await field.fill("다른 계정으로 보내지 않기");
+  await send.click();
+  await dialog.getByText(/로그인이 만료/).waitFor();
+  assert.equal(sent.length, 5);
+  await page.reload();
+  await first.click();
+  await field.fill("소재");
+  await send.click();
+  await dialog.getByText("알루미늄", { exact: true }).waitFor();
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: "tcomuse-auth-changed" }),
+    );
+  });
+  await dialog.getByText(/로그인이 만료/).waitFor();
+  assert.equal(await dialog.getByText("알루미늄", { exact: true }).count(), 0);
+  assert.equal(sent.length, 6);
+  await page.reload();
+  await first.click();
+  changeOnReply = true;
+  await field.fill("뒤늦은 답을 노출하지 않기");
+  // 뒤늦게 세션 만료 안내로 바뀌더라도 그 전에 잠시 보인 답을 놓치지 않는다.
+  const shown = await dialog.evaluateHandle((box) => {
+    const seen: string[] = [];
+    new MutationObserver((changes) => {
+      for (const change of changes) {
+        for (const node of change.addedNodes) {
+          if (node.textContent?.includes("알루미늄")) seen.push("답 노출");
+        }
+      }
+    }).observe(box, { childList: true, subtree: true });
+    return seen;
+  });
+  await send.click();
+  await dialog
+    .getByText(/로그인이 만료|알루미늄/)
+    .first()
+    .waitFor();
+  assert.deepEqual(await shown.jsonValue(), []);
+  await dialog.getByText(/로그인이 만료/).waitFor();
+  assert.equal(await dialog.getByText("알루미늄", { exact: true }).count(), 0);
+  assert.equal(sent.length, 7);
   data["/api/product-qa"] = false;
   await page.reload();
   await page.getByRole("heading", { name: "무선 키보드" }).waitFor();

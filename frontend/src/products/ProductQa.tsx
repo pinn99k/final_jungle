@@ -12,6 +12,7 @@ import { productQuery } from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
 import { BroadcastThumbnail } from "../broadcast/Poster";
+import { useNotificationSession } from "../notification/useNotificationSession";
 import { Field } from "../ui/Field";
 import { AiIcon, NextIcon, SendIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
@@ -67,6 +68,7 @@ export function ProductQa({
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   const member = useMember();
+  const { lost } = useNotificationSession();
   useLayoutEffect(() => {
     const box = ref.current!;
     box.showModal();
@@ -101,8 +103,14 @@ export function ProductQa({
           </p>
           {member === undefined ? (
             <p role="status">로그인을 확인하고 있어요.</p>
+          ) : lost ? (
+            <SignIn expired />
           ) : member ? (
-            <QuestionForm key={`${member.id}-${product.id}`} id={product.id} />
+            <QuestionForm
+              key={`${member.id}-${product.id}`}
+              id={product.id}
+              memberId={member.id}
+            />
           ) : (
             <SignIn />
           )}
@@ -135,7 +143,7 @@ function suggestions(product?: ProductDetail) {
 
 type Response = { question: string; facts: Fact[] };
 
-function QuestionForm({ id }: { id: number }) {
+function QuestionForm({ id, memberId }: { id: number; memberId: number }) {
   const input = useRef<HTMLInputElement>(null);
   const result = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState("");
@@ -161,10 +169,15 @@ function QuestionForm({ id }: { id: number }) {
     setAnswer(undefined);
     setError(undefined);
     try {
-      const response = await askProduct(id, question);
+      const response = await askProduct(id, question, memberId);
       setAnswer({ question, facts: response.facts });
       setDraft("");
     } catch (e) {
+      if (
+        e instanceof ApiError &&
+        (e.code === "UNAUTHORIZED" || e.code === "FORBIDDEN")
+      )
+        setDraft("");
       setError(
         e instanceof ApiError
           ? e

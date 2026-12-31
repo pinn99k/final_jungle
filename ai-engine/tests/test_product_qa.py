@@ -120,6 +120,14 @@ class ProductQaTest(unittest.IsolatedAsyncioTestCase):
             ("크림색 구매 대기자 수는?", "색상", "크림"),
             ("몇 kg까지 버틸 수 있나요?", "무게", "4.5kg"),
             ("사용한 목재 종류는?", "색상", "월넛"),
+            ("도착일은?", "출고일", "수요일"),
+            ("지금 검정 남아 있나요?", "색상", "검정"),
+            ("무선 충전도 돼요?", "충전 방법", "유선 충전을 지원합니다."),
+            ("비행기에 들고 타도 돼요?", "크기", "가로 20cm"),
+            ("제 키에 적당할까요?", "크기", "가로 20cm"),
+            ("가격과 무게는?", "중량", "180g"),
+            ("무게랑 크기가 궁금해요", "무게", "180g"),
+            ("용량 알려줘", "높이", "18cm"),
         ):
             data = Question(question=question, facts=[Fact(label=label, value=value)])
             self.assertEqual(
@@ -131,6 +139,8 @@ class ProductQaTest(unittest.IsolatedAsyncioTestCase):
             ("무게가 얼마죠?", "약 1.5 kg"),
             ("몇 kg까지 버텨요?", "허용 하중 100kg"),
             ("어떤 원목인가요?", "너도밤나무"),
+            ("기내 반입 가능?", "기내 반입 금지"),
+            ("무선 충전 되나요?", "무선 충전 미지원"),
         ):
             data = Question(question=question, facts=[Fact(label="상품 설명", value=value)])
             self.assertEqual(select(data, "bedrock")["rows"], [1])
