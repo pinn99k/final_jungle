@@ -9,6 +9,7 @@ import { elapsed } from "../ui/format";
 import { Button } from "../ui/parts";
 import { LiveStamp, ShowCover } from "./ShowCover";
 import storefront from "./salgu.webp";
+import type { PlayerLayout } from "./usePlayback";
 import { LivePlayer } from "./LivePlayer";
 
 const MESSAGE: Record<BroadcastStatus, string> = {
@@ -24,6 +25,7 @@ function message({ status, endReason }: Broadcast) {
 }
 
 type Props = {
+  controls: PlayerLayout;
   broadcast: Broadcast;
   presenter?: string;
   reconnecting: boolean;
@@ -39,6 +41,7 @@ type Props = {
 
 /** 영상 자리. */
 export function VideoArea({
+  controls,
   broadcast,
   presenter,
   reconnecting,
@@ -51,6 +54,8 @@ export function VideoArea({
 }: Props) {
   // 지금 방송과 지난 장면을 오가도 소리를 꺼 둔 것이 풀리지 않게 여기서 기억한다.
   const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const playerControls = { ...controls, volume, setVolume };
   const area = useRef<HTMLElement>(null);
   const sceneUrl = scene?.url;
   useEffect(() => {
@@ -64,6 +69,7 @@ export function VideoArea({
         <>
           <LivePlayer
             broadcastId={broadcast.status === "LIVE" ? broadcast.id : undefined}
+            controls={playerControls}
             key={scene.url}
             url={scene.url}
             muted={muted}
@@ -72,7 +78,7 @@ export function VideoArea({
           />
           <p
             role="status"
-            className={`absolute top-2 left-2 truncate rounded-md bg-white/95 px-2 text-caption-12 leading-6 text-gray-900 tabular-nums lg:top-4 lg:left-4 ${reconnecting ? "max-w-[calc(100%-10rem)]" : "max-w-[calc(100%-2rem)]"}`}
+            className={`scene-stamp pointer-events-none absolute top-2 left-2 truncate rounded-md bg-white/95 px-2 text-caption-12 leading-6 text-gray-900 tabular-nums lg:top-4 lg:left-4 ${reconnecting ? "max-w-[calc(100%-10rem)]" : "max-w-[calc(100%-2rem)]"}`}
           >
             <b className="mr-2 font-extrabold">
               지난 장면 {elapsed(scene.offsetMs)}
@@ -81,7 +87,7 @@ export function VideoArea({
           </p>
           <Button
             tone="overlay"
-            className="absolute right-2 bottom-2 gap-2 rounded-full! px-3! text-body-14! lg:right-4 lg:bottom-4 lg:px-4!"
+            className="scene-return absolute right-2 top-1 gap-2 rounded-full! px-3! text-body-14! lg:right-4 lg:top-3 lg:px-4!"
             onClick={onBackToLive}
           >
             {broadcast.status === "LIVE" ? (
@@ -97,6 +103,7 @@ export function VideoArea({
       ) : broadcast.playbackUrl ? (
         <LivePlayer
           broadcastId={broadcast.status === "LIVE" ? broadcast.id : undefined}
+          controls={playerControls}
           key={broadcast.playbackUrl}
           url={broadcast.playbackUrl}
           muted={muted}

@@ -45,6 +45,8 @@ import { CurrentItem, NextProduct } from "./NextProduct";
 import { NoticeForm } from "./NoticeForm";
 import { RecordingNotice } from "./RecordingNotice";
 import { SpeechWarningBox } from "./SpeechWarningBox";
+import { useFullscreen } from "../broadcast/useFullscreen";
+import { StageTools, type StageScreen } from "./StageTools";
 import { Stage, STAGE_GRID } from "./Stage";
 import {
   type LocalStatus,
@@ -170,9 +172,12 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
     !!started,
     !!ended,
   );
+  const screen = useFullscreen(now !== "ENDED");
   const lastProduct = seen?.products.find((p) => p.id === current?.productId);
   return (
     <div
+      ref={screen.root}
+      data-expanded={screen.full || undefined}
       className={STAGE_GRID}
       data-status={now}
       data-monitoring={monitoring || undefined}
@@ -188,6 +193,8 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
         />
       ) : monitoring ? (
         <CompanyStage
+          screen={screen}
+          id={id}
           title={title}
           live={now === "LIVE"}
           playbackUrl={seen?.playbackUrl ?? (started ?? seen)?.playbackUrl}
@@ -196,6 +203,7 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
         />
       ) : (
         <OnAir
+          screen={screen}
           id={id}
           title={title}
           live={now === "LIVE"}
@@ -250,6 +258,7 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
 }
 
 type OnAirProps = {
+  screen: StageScreen;
   id: number;
   title: string;
   live: boolean;
@@ -351,6 +360,7 @@ function OperatorNote({ id }: { id: number }) {
 }
 
 function OnAir({
+  screen,
   id,
   title,
   live,
@@ -366,6 +376,13 @@ function OnAir({
   const [camera, retry] = useCamera(!otherTab);
   const stream = !otherTab && camera.state === "on" ? camera.stream : null;
   const devices = useDevices(stream);
+  const [mirror, flip] = useState(false);
+  const [micOff, setMicOff] = useState(false);
+  // 음성 인식과 송출은 같은 입력 트랙을 쓴다. 재연결 때도 두 연결이 열리기 전에 직접 끈 상태를 복원한다.
+  useLayoutEffect(() => {
+    if (!stream) return;
+    for (const track of stream.getAudioTracks()) track.enabled = !micOff;
+  }, [stream, micOff]);
   // 켜기를 누르면 영상부터 잇고, 이어진 뒤에 방송을 켠다. 들어온 시청자가 빈 화면을 보지 않게 하려는 것이다.
   // 마이크를 바꾸거나 기기를 다시 연결하면 새 스트림에서 직접 켜기를 눌러야 한다.
   const [requested, setRequested] = useState<string>();
@@ -409,7 +426,7 @@ function OnAir({
     wanted: (pressed || live) && !otherTab && !serverLate,
     live,
     changingCamera: camera.state === "on" && camera.changing === "camera",
-    silent: live && warnings.soundOff,
+    silent: live && (warnings.soundOff || micOff),
     onVideo: (joined) => {
       const now = clock();
       setVideo(({ lost, rejoinedAt }) => ({
@@ -495,6 +512,20 @@ function OnAir({
       title={title}
       disconnected={disconnected}
       statusInAlert={statusInAlert}
+      tools={
+        <StageTools
+          screen={screen}
+          id={id}
+          mic={
+            live && !otherTab && stream
+              ? { active: micOff, toggle: () => setMicOff(!micOff) }
+              : undefined
+          }
+          mirror={
+            stream ? { active: mirror, toggle: () => flip(!mirror) } : undefined
+          }
+        />
+      }
       status={
         !live ? (
           "시작 전 · 시청자에게 보이지 않아요"
@@ -530,7 +561,7 @@ function OnAir({
       }
       alerts={
         <>
-          {live && <SpeechWarningBox {...warnings} />}
+          {live && <SpeechWarningBox {...warnings} micOff={micOff} />}
           {live && endsAt && serverLate && (
             <p role="alert" className="text-danger">
               최대 방송 시간이 지나 영상을 멈췄어요. 서버와 다시 이어지면 방송이
@@ -547,12 +578,15 @@ function OnAir({
               )}
             </div>
           )}
-          {live && sending.state === "on" && sending.soundBlocked && (
-            <div role="alert" className="flex items-center gap-3">
-              <p>소리가 나가지 않고 있어요.</p>
-              <Button onClick={unblockSound}>소리 보내기</Button>
-            </div>
-          )}
+          {live &&
+            !micOff &&
+            sending.state === "on" &&
+            sending.soundBlocked && (
+              <div role="alert" className="flex items-center gap-3">
+                <p>소리가 나가지 않고 있어요.</p>
+                <Button onClick={unblockSound}>소리 보내기</Button>
+              </div>
+            )}
           {live && !otherTab && captureHelp}
           {!otherTab && camera.state === "on" && camera.message && (
             <div className="flex items-center justify-between gap-2">
@@ -622,7 +656,7 @@ function OnAir({
           다른 창에서 방송을 시작했어요.
         </p>
       ) : (
-        <Preview camera={camera} live={live} />
+        <Preview camera={camera} live={live} mirror={mirror} />
       )}
       <div
         className={`absolute top-2 left-2 flex flex-wrap items-center gap-2 text-caption-12 lg:top-4 lg:left-4 ${statusInAlert ? "narrow:hidden" : ""}`}
@@ -635,15 +669,17 @@ function OnAir({
                 role="status"
                 className="rounded-md bg-white/95 px-2 font-bold text-gray-900"
               >
-                {detection.error
-                  ? "욕설 감지 설정 확인 실패"
-                  : !settings
-                    ? "욕설 감지 확인 중"
-                    : !speechToText
-                      ? "욕설 감지 꺼짐"
-                      : hears
-                        ? "욕설 감지 중"
-                        : "욕설 감지 대기"}
+                {micOff
+                  ? "마이크 꺼짐 · 음성 인식 정지"
+                  : detection.error
+                    ? "욕설 감지 설정 확인 실패"
+                    : !settings
+                      ? "욕설 감지 확인 중"
+                      : !speechToText
+                        ? "욕설 감지 꺼짐"
+                        : hears
+                          ? "욕설 감지 중"
+                          : "욕설 감지 대기"}
               </span>
             )}
             {!otherTab && camera.state !== "off" && !serverLate && (
@@ -674,7 +710,15 @@ function OnAir({
   );
 }
 
-function Preview({ camera, live }: { camera: Camera; live: boolean }) {
+function Preview({
+  camera,
+  live,
+  mirror,
+}: {
+  camera: Camera;
+  live: boolean;
+  mirror: boolean;
+}) {
   const video = useRef<HTMLVideoElement>(null);
   const track = camera.state === "on" ? camera.video : null;
 
@@ -693,6 +737,7 @@ function Preview({ camera, live }: { camera: Camera; live: boolean }) {
       <video
         ref={video}
         aria-label="내 카메라"
+        style={mirror ? { transform: "scaleX(-1)" } : undefined}
         data-state={track ? "playing" : undefined}
         autoPlay
         muted
