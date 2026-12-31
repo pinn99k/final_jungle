@@ -72,6 +72,7 @@ public class SecurityConfig {
                                 HttpMethod.GET,
                                 "/api/broadcasts/hosts",
                                 "/api/products/mine",
+                                "/api/products/mine/submissions",
                                 "/api/products/mine/{id}",
                                 "/api/products/choices",
                                 "/api/products/form",

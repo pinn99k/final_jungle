@@ -34,6 +34,8 @@ import {
 } from "./notifications";
 import {
   fetchMyProduct,
+  fetchPendingProducts,
+  fetchSubmissions,
   fetchMyProducts,
   fetchPopularTags,
   fetchProduct,
@@ -242,11 +244,13 @@ export const notificationSessionQuery = queryOptions({
 export const loseSession = (
   client: QueryClient,
   lost: NonNullable<NotificationSession["lost"]>,
-) =>
+) => {
   client.setQueryData(
     notificationSessionQuery.queryKey,
     (session) => session && { ...session, lost },
   );
+  client.removeQueries({ queryKey: PRODUCT_REVIEWS_KEY });
+};
 
 /**
  * 알림이나 장바구니를 묻거나 읽음을 보내다가 로그인이 풀렸거나 계정이 바뀐 것을 알면 적어 둔다. 하나만 알아도 앞서 받은 목록과
@@ -336,6 +340,28 @@ export const myProductsQuery = queryOptions({
   queryKey: ["myProducts"],
   queryFn: fetchMyProducts,
 });
+
+export const PRODUCT_REVIEWS_KEY = ["productReviews"] as const;
+export const submissionsQuery = (companyId: number, expectedToken?: string) =>
+  queryOptions({
+    queryKey: [...PRODUCT_REVIEWS_KEY, "mine", companyId, expectedToken],
+    queryFn: ({ client, signal }) =>
+      noticeLost(
+        client,
+        fetchSubmissions(companyId, { expectedToken, signal }),
+      ),
+    gcTime: 0,
+  });
+export const pendingProductsQuery = (adminId: number, expectedToken?: string) =>
+  queryOptions({
+    queryKey: [...PRODUCT_REVIEWS_KEY, "pending", adminId, expectedToken],
+    queryFn: ({ client, signal }) =>
+      noticeLost(
+        client,
+        fetchPendingProducts(adminId, { expectedToken, signal }),
+      ),
+    gcTime: 0,
+  });
 
 export const myProductQuery = (id: number) =>
   queryOptions({
