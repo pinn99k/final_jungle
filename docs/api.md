@@ -25,7 +25,7 @@
 | `POST /api/auth/signup` | 백엔드 | 3장 | 가입 화면 |
 | `POST /api/auth/login`, `POST /api/auth/logout` | 백엔드 | 3장 | 로그인 화면, 모든 화면 위쪽의 로그아웃 버튼 |
 | `GET /api/auth/me` | 백엔드 | 3장 | 모든 화면 |
-| `GET`, `PUT`, `DELETE /api/auth/me/optional-info` | 백엔드 | 3장 | 내 정보 화면 |
+| `GET`, `POST`, `PUT`, `DELETE /api/auth/me/optional-info` | 백엔드 | 3장 | 내 정보 화면 |
 | `GET /api/broadcasts` | 백엔드 | 4장 | 첫 화면 |
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면, 방송 진행 화면, 방송 리포트 |
 | `GET /api/broadcasts/{id}/timeline` | 백엔드 | 4장 | 시청자용 목차 |
@@ -125,7 +125,7 @@
 - 보내는 것: `{"email": "name@example.com", "password": "...", "nickname": "지민"}`. 이메일은 254자, 닉네임은 30자까지다. 닉네임에는 완성된 한글, 영문, 숫자, `_`, `.`, `-`와 한 칸짜리 빈칸만 쓴다. 비밀번호는 8자 이상, 72바이트 이하(한글은 한 글자가 3바이트)다
 - 성공: 201 `null`. 가입만 되고 로그인은 되지 않는다. 화면은 로그인 화면으로 보낸다
 - 가입한 사람은 모두 소비자다. `role`을 적어 보내도 쓰지 않는다
-- 선택 정보에 동의한 사람은 `optionalInfo`도 보낸다. 모양은 아래 `PUT /api/auth/me/optional-info`와 같다. 동의하지 않았으면 빼거나 `null`로 보낸다. 이 안의 값이 틀리면 400이고 회원도 생기지 않는다
+- 선택 정보에 동의한 사람은 `optionalInfo`도 보낸다. 모양은 아래 `POST /api/auth/me/optional-info`와 같다. 동의하지 않았으면 빼거나 `null`로 보낸다. 이 안의 값이 틀리면 400이고 회원도 생기지 않는다
 - 실패: 400 `VALIDATION_ERROR` 비었거나 맞지 않을 때, 409 `EMAIL_TAKEN` 이미 가입한 이메일일 때. 409 `NICKNAME_TAKEN` 이미 쓰는 닉네임일 때. 둘 다 대소문자만 다른 것도 같은 것으로 본다
 - 한 IP에서 10분에 30번까지만 가입한다. 넘으면 429 `TOO_MANY_ATTEMPTS`이고, 처음 가입한 때부터 10분이 지나면 풀린다. 실패한 가입은 세지 않는다. 횟수는 서버 설정 `SIGNUP_LIMIT_PER_IP`로 바꾼다
 - 409를 보면 그 이메일이 가입돼 있는지 알 수 있다. 로그인은 이것을 숨기지만, 가입은 확인 메일을 보내지 않는 한 알려 줄 수밖에 없다
@@ -150,11 +150,17 @@
 - 성공: 200 `{"interests": ["뷰티", "식품"], "birthYear": 1999, "gender": "FEMALE", "consentedAt": "..."}`. 고르지 않은 `birthYear`와 `gender`는 `null`, `interests`는 빈 목록이다. 동의하지 않았으면 `data`가 `null`이다
 - 실패: 401 `UNAUTHORIZED`, 403 `FORBIDDEN` 소비자가 아닐 때
 
-### PUT /api/auth/me/optional-info : 선택 정보에 동의하고 적기 (R-023) · 됨
+### POST /api/auth/me/optional-info : 선택 정보에 동의하고 적기 (R-023) · 됨
 - 누가: 소비자
-- 보내는 것: `{"consent": "2026-12-31", "interests": ["뷰티", "식품"], "birthYear": 1999, "gender": "FEMALE"}`. `consent`는 보고 동의한 문구의 버전이고 꼭 있어야 한다. `interests`는 카테고리 이름, `gender`는 `FEMALE`이나 `MALE`이다. 셋 다 비워 둘 수 있다. 보낸 것으로 모두 바뀐다
-- 성공: 200 `null`. 같은 문구에 이미 동의했으면 동의한 때는 그대로다
-- 실패: 400 `VALIDATION_ERROR` 동의가 없거나 문구가 바뀌었을 때, 없는 카테고리일 때, 출생연도가 1900년보다 앞이거나 올해 만 14세가 되지 않는 해일 때. 401과 403은 위와 같다
+- 보내는 것: `{"consent": "2026-12-31", "interests": ["뷰티", "식품"], "birthYear": 1999, "gender": "FEMALE"}`. `consent`는 보고 동의한 문구의 버전이고 꼭 있어야 한다. `interests`는 카테고리 이름, `gender`는 `FEMALE`이나 `MALE`이다. 셋 다 비워 둘 수 있다
+- 성공: 200 `null`
+- 실패: 400 `VALIDATION_ERROR` 동의가 없거나 문구가 바뀌었을 때, 없는 카테고리일 때, 출생연도가 1900년보다 앞이거나 올해 만 14세가 되지 않는 해일 때. 409 `INVALID_STATE` 이미 동의했을 때이고, 저장된 것은 그대로다. 401과 403은 위와 같다
+
+### PUT /api/auth/me/optional-info : 동의한 선택 정보 고치기 (R-023) · 됨
+- 누가: 소비자
+- 보내는 것: `{"consentedAt": "...", "interests": ["식품"], "birthYear": null, "gender": null}`. `consentedAt`은 화면이 `GET`으로 읽은 것을 그대로 보낸다. 나머지 셋은 보낸 것으로 모두 바뀐다
+- 성공: 200 `null`. 동의한 때와 문구의 버전은 그대로다
+- 실패: 409 `INVALID_STATE` 그사이 동의를 철회했거나 철회하고 다시 동의했을 때. 아무것도 저장하지 않는다. 화면은 다시 읽어 지금 저장된 것을 보인다. 400은 위에서 동의만 뺀 것과 같다. 401과 403은 위와 같다
 
 ### DELETE /api/auth/me/optional-info : 동의 철회 (R-023) · 됨
 - 누가: 소비자

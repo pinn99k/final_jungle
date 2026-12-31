@@ -1,6 +1,6 @@
 import { readInSameSession } from "../notification/sameSession";
 import { tokenOf } from "./auth";
-import { ApiError, get, put, readCsrfCookie, remove } from "./client";
+import { ApiError, get, post, put, readCsrfCookie, remove } from "./client";
 
 /** 화면에 보이는 동의 문구의 버전. 문구를 바꾸면 서버의 OptionalInfoService와 함께 바꾼다. 다르면 서버가 받지 않는다. */
 export const CONSENT_VERSION = "2026-12-31";
@@ -44,8 +44,26 @@ export async function fetchOptionalInfo(memberId: number, signal: AbortSignal) {
   );
 }
 
-export const saveOptionalInfo = async (memberId: number, info: OptionalInfo) =>
-  put<null>(PATH, agreedInfo(info), await tokenOf(memberId));
+/** 새로 동의하고 적는다. 그사이 다른 탭에서 동의했으면 덮지 않고 INVALID_STATE로 실패한다. */
+export const agreeOptionalInfo = async (memberId: number, info: OptionalInfo) =>
+  post<null>(PATH, agreedInfo(info), await tokenOf(memberId));
+
+/**
+ * 동의한 것을 고친다. 그사이 다른 탭에서 철회했으면 INVALID_STATE로 실패한다. 동의 문구의 버전을 여기서 붙이면 철회한 것이
+ * 새 동의 없이 되살아난다.
+ *
+ * @param consentedAt 이 화면이 읽은 동의한 때
+ */
+export const editOptionalInfo = async (
+  memberId: number,
+  consentedAt: string,
+  { interests, birthYear, gender }: OptionalInfo,
+) =>
+  put<null>(
+    PATH,
+    { consentedAt, interests, birthYear, gender },
+    await tokenOf(memberId),
+  );
 
 /** 동의를 철회한다. 저장한 것이 모두 지워진다. */
 export const withdrawOptionalInfo = async (memberId: number) =>

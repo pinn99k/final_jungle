@@ -27,35 +27,51 @@ class OptionalInfoStore {
                 .set();
     }
 
-    /** 이미 있으면 바꾼다. 같은 문구에 다시 동의한 것이면 처음 동의한 때를 그대로 둔다. */
-    void save(
+    /** 새로 동의한 것을 적는다. 이미 동의했으면 건드리지 않고 거짓을 준다. */
+    boolean insert(
             long memberId,
             List<String> interests,
             @Nullable Integer birthYear,
             @Nullable Gender gender,
             String consentVersion,
             Instant now) {
-        jdbc.sql(
-                        """
-                        INSERT INTO member_optional_info AS saved
-                            (member_id, interests, birth_year, gender, consent_version, consented_at)
-                        VALUES (:memberId, :interests::text[], :birthYear, :gender, :version, :now)
-                        ON CONFLICT (member_id) DO UPDATE SET
-                            interests = EXCLUDED.interests,
-                            birth_year = EXCLUDED.birth_year,
-                            gender = EXCLUDED.gender,
-                            consent_version = EXCLUDED.consent_version,
-                            consented_at = CASE
-                                WHEN saved.consent_version = EXCLUDED.consent_version
-                                THEN saved.consented_at ELSE EXCLUDED.consented_at END
-                        """)
-                .param("memberId", memberId)
-                .param("interests", interests.toArray(String[]::new))
-                .param("birthYear", birthYear, Types.INTEGER)
-                .param("gender", gender == null ? null : gender.name(), Types.VARCHAR)
-                .param("version", consentVersion)
-                .param("now", Timestamp.from(now))
-                .update();
+        return jdbc.sql(
+                                """
+                                INSERT INTO member_optional_info
+                                    (member_id, interests, birth_year, gender, consent_version, consented_at)
+                                VALUES (:memberId, :interests::text[], :birthYear, :gender, :version, :now)
+                                ON CONFLICT (member_id) DO NOTHING
+                                """)
+                        .param("memberId", memberId)
+                        .param("interests", interests.toArray(String[]::new))
+                        .param("birthYear", birthYear, Types.INTEGER)
+                        .param("gender", gender == null ? null : gender.name(), Types.VARCHAR)
+                        .param("version", consentVersion)
+                        .param("now", Timestamp.from(now))
+                        .update()
+                == 1;
+    }
+
+    /** 그때 한 동의가 아직 있을 때만 고치고, 없으면 거짓을 준다. 먼저 읽어 보고 고치면 그사이 철회한 것이 되살아날 수 있어 한 문장으로 한다. */
+    boolean update(
+            long memberId,
+            Instant consentedAt,
+            List<String> interests,
+            @Nullable Integer birthYear,
+            @Nullable Gender gender) {
+        return jdbc.sql(
+                                """
+                                UPDATE member_optional_info
+                                SET interests = :interests::text[], birth_year = :birthYear, gender = :gender
+                                WHERE member_id = :memberId AND consented_at = :consentedAt
+                                """)
+                        .param("memberId", memberId)
+                        .param("consentedAt", Timestamp.from(consentedAt))
+                        .param("interests", interests.toArray(String[]::new))
+                        .param("birthYear", birthYear, Types.INTEGER)
+                        .param("gender", gender == null ? null : gender.name(), Types.VARCHAR)
+                        .update()
+                == 1;
     }
 
     Optional<OptionalInfoResponse> find(long memberId) {

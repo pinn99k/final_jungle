@@ -16,6 +16,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -74,11 +79,12 @@ class OptionalInfoTest {
     void acceptsEveryCategoryAndBlanks() {
         Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
 
-        assertThat(buyer.put(PATH, info(CONSENT, CATEGORIES, null, null)).status()).isEqualTo(200);
+        assertThat(buyer.post(PATH, info(CONSENT, CATEGORIES, null, null)).status()).isEqualTo(200);
         assertThat(texts(buyer.get(PATH).data().path("interests")))
                 .containsExactlyElementsOf(CATEGORIES);
 
-        assertThat(buyer.put(PATH, info(CONSENT, null, null, null)).status()).isEqualTo(200);
+        assertThat(buyer.put(PATH, edited(consentedAt(buyer), null, null, null)).status())
+                .isEqualTo(200);
         JsonNode blank = buyer.get(PATH).data();
         assertThat(texts(blank.path("interests"))).isEmpty();
         assertThat(blank.path("birthYear").isNull()).isTrue();
@@ -133,10 +139,10 @@ class OptionalInfoTest {
     void changesAndWithdraws() {
         long buyerId = fixtures.member(Role.BUYER);
         Browser buyer = Browser.as(port, buyerId);
-        buyer.put(PATH, info(CONSENT, List.of("뷰티"), 1999, "FEMALE"));
-        String consentedAt = buyer.get(PATH).data().path("consentedAt").asText();
+        buyer.post(PATH, info(CONSENT, List.of("뷰티"), 1999, "FEMALE"));
+        String consentedAt = consentedAt(buyer);
 
-        assertThat(buyer.put(PATH, info(CONSENT, List.of("식품"), null, "MALE")).status())
+        assertThat(buyer.put(PATH, edited(consentedAt, List.of("식품"), null, "MALE")).status())
                 .isEqualTo(200);
 
         JsonNode changed = buyer.get(PATH).data();
@@ -151,8 +157,89 @@ class OptionalInfoTest {
         // 답을 못 받아 다시 눌러도 된다.
         assertThat(buyer.delete(PATH).status()).isEqualTo(200);
 
-        assertThat(buyer.put(PATH, info(CONSENT, List.of(), 1999, null)).status()).isEqualTo(200);
+        assertThat(buyer.post(PATH, info(CONSENT, List.of(), 1999, null)).status()).isEqualTo(200);
         assertThat(rowsOf(buyerId)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("T-407-3 고칠 때도 맞지 않는 값이면 전의 것이 남는다")
+    void rejectsWrongEdit() {
+        Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
+        buyer.post(PATH, info(CONSENT, List.of("뷰티"), 1999, "FEMALE"));
+        String consentedAt = consentedAt(buyer);
+
+        for (Map<String, Object> wrong :
+                List.of(
+                        edited(null, List.of("식품"), 1980, "MALE"),
+                        edited(consentedAt, List.of("없는 카테고리"), 1980, "MALE"),
+                        edited(consentedAt, List.of("식품"), THIS_YEAR - 13, "MALE"),
+                        edited(consentedAt, List.of("식품"), 1980, "OTHER"))) {
+            Answer rejected = buyer.put(PATH, wrong);
+            assertThat(rejected.status()).isEqualTo(400);
+            assertThat(rejected.errorCode()).isEqualTo("VALIDATION_ERROR");
+        }
+
+        assertThat(buyer.get(PATH).data().path("birthYear").asInt()).isEqualTo(1999);
+    }
+
+    @Test
+    @DisplayName("T-407-8 한 탭에서 철회한 뒤 옛 화면이 남은 탭에서 저장해도 되살아나지 않는다")
+    void doesNotReviveWithdrawn() {
+        long buyerId = fixtures.member(Role.BUYER);
+        Browser buyer = Browser.as(port, buyerId);
+        buyer.post(PATH, info(CONSENT, List.of("뷰티"), 1999, "FEMALE"));
+        String seenByOldTab = consentedAt(buyer);
+        buyer.delete(PATH);
+
+        assertStale(buyer.put(PATH, edited(seenByOldTab, List.of("뷰티"), 1999, "FEMALE")));
+
+        assertThat(rowsOf(buyerId)).isZero();
+        assertThat(buyer.get(PATH).data().isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-407-8 철회하고 다시 동의했으면 옛 화면의 저장이나 동의가 새로 적은 것을 덮지 않는다")
+    void keepsNewConsent() {
+        Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
+        buyer.post(PATH, info(CONSENT, List.of("뷰티"), 1999, "FEMALE"));
+        String seenByOldTab = consentedAt(buyer);
+        buyer.delete(PATH);
+        buyer.post(PATH, info(CONSENT, List.of("식품"), null, null));
+
+        assertStale(buyer.put(PATH, edited(seenByOldTab, List.of("뷰티"), 1999, "FEMALE")));
+        assertStale(buyer.post(PATH, info(CONSENT, List.of("뷰티"), 1999, "FEMALE")));
+
+        JsonNode saved = buyer.get(PATH).data();
+        assertThat(texts(saved.path("interests"))).containsExactly("식품");
+        assertThat(saved.path("birthYear").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-407-8 두 탭에서 고치기와 철회를 한꺼번에 해도 철회한 것이 남지 않는다")
+    void withdrawalWinsTogether() throws Exception {
+        long buyerId = fixtures.member(Role.BUYER);
+        Browser buyer = Browser.as(port, buyerId);
+        try (ExecutorService tabs = Executors.newFixedThreadPool(2)) {
+            for (int i = 0; i < 20; i++) {
+                buyer.post(PATH, info(CONSENT, List.of("뷰티"), 1999, "FEMALE"));
+                var edit = edited(consentedAt(buyer), List.of("식품"), 1980, "MALE");
+                CyclicBarrier both = new CyclicBarrier(2);
+                Future<Integer> edited =
+                        tabs.submit(() -> {
+                            both.await(10, TimeUnit.SECONDS);
+                            return buyer.put(PATH, edit).status();
+                        });
+                Future<Integer> withdrawn =
+                        tabs.submit(() -> {
+                            both.await(10, TimeUnit.SECONDS);
+                            return buyer.delete(PATH).status();
+                        });
+
+                assertThat(edited.get()).isIn(200, 409);
+                assertThat(withdrawn.get()).isEqualTo(200);
+                assertThat(rowsOf(buyerId)).isZero();
+            }
+        }
     }
 
     @Test
@@ -160,10 +247,11 @@ class OptionalInfoTest {
     void touchesOnlyMine() {
         Browser mine = Browser.as(port, fixtures.member(Role.BUYER));
         Browser other = Browser.as(port, fixtures.member(Role.BUYER));
-        mine.put(PATH, info(CONSENT, List.of("뷰티"), 1999, "FEMALE"));
+        mine.post(PATH, info(CONSENT, List.of("뷰티"), 1999, "FEMALE"));
 
         assertThat(other.get(PATH).data().isNull()).isTrue();
-        other.put(PATH, info(CONSENT, List.of("식품"), 1980, "MALE"));
+        assertStale(other.put(PATH, edited(consentedAt(mine), List.of("식품"), 1980, "MALE")));
+        other.post(PATH, info(CONSENT, List.of("식품"), 1980, "MALE"));
         other.delete(PATH);
 
         assertThat(mine.get(PATH).data().path("birthYear").asInt()).isEqualTo(1999);
@@ -175,11 +263,12 @@ class OptionalInfoTest {
         Browser visitor = Browser.visit(port);
         Object info = info(CONSENT, List.of("뷰티"), null, null);
         assertThat(visitor.get(PATH).status()).isEqualTo(401);
+        assertThat(visitor.post(PATH, info).status()).isEqualTo(401);
         assertThat(visitor.put(PATH, info).status()).isEqualTo(401);
         assertThat(visitor.delete(PATH).status()).isEqualTo(401);
 
         Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
-        buyer.put(PATH, info);
+        buyer.post(PATH, info);
         assertThat(buyer.deleteWithoutCsrf(PATH).status()).isEqualTo(403);
         assertThat(buyer.get(PATH).data().isNull()).isFalse();
     }
@@ -195,7 +284,11 @@ class OptionalInfoTest {
         Browser browser = Browser.as(port, memberId);
 
         assertThat(browser.get(PATH).status()).isEqualTo(403);
-        assertThat(browser.put(PATH, info(CONSENT, List.of("뷰티"), null, null)).status())
+        assertThat(browser.post(PATH, info(CONSENT, List.of("뷰티"), null, null)).status())
+                .isEqualTo(403);
+        assertThat(
+                        browser.put(PATH, edited("2026-12-31T00:00:00Z", List.of("뷰티"), null, null))
+                                .status())
                 .isEqualTo(403);
         assertThat(rowsOf(memberId)).isZero();
     }
@@ -217,6 +310,23 @@ class OptionalInfoTest {
         info.put("birthYear", birthYear);
         info.put("gender", gender);
         return info;
+    }
+
+    private static Map<String, Object> edited(
+            String consentedAt, List<String> interests, Integer birthYear, String gender) {
+        Map<String, Object> edited = info(null, interests, birthYear, gender);
+        edited.remove("consent");
+        edited.put("consentedAt", consentedAt);
+        return edited;
+    }
+
+    private static String consentedAt(Browser browser) {
+        return browser.get(PATH).data().path("consentedAt").asText();
+    }
+
+    private static void assertStale(Answer answer) {
+        assertThat(answer.status()).isEqualTo(409);
+        assertThat(answer.errorCode()).isEqualTo("INVALID_STATE");
     }
 
     private static List<String> texts(JsonNode array) {

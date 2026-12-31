@@ -95,7 +95,7 @@ class SignupService {
             return false;
         }
         if (agreed != null) {
-            optionalInfo.save(members.findByEmail(email).orElseThrow().getId(), agreed);
+            optionalInfo.agree(members.findByEmail(email).orElseThrow().getId(), agreed);
         }
         return true;
     }

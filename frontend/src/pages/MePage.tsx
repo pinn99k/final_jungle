@@ -2,9 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { ApiError } from "../api/client";
 import {
+  agreeOptionalInfo,
+  editOptionalInfo,
   NO_INFO,
   type SavedOptionalInfo,
-  saveOptionalInfo,
   withdrawOptionalInfo,
 } from "../api/optionalInfo";
 import { OPTIONAL_INFO_KEY, optionalInfoQuery } from "../api/queries";
@@ -99,14 +100,31 @@ function Editor({
   const [done, setDone] = useState("");
   const { queryKey } = optionalInfoQuery(memberId);
 
+  const showSaved = async () => {
+    try {
+      const now = await queries.fetchQuery(optionalInfoQuery(memberId));
+      setInfo(now ?? NO_INFO);
+      setAgreed(false);
+    } catch (failure) {
+      onFailure(failure as ApiError);
+    }
+  };
+
   const save = useMutation({
-    mutationFn: () => saveOptionalInfo(memberId, info),
+    mutationFn: () =>
+      saved
+        ? editOptionalInfo(memberId, saved.consentedAt, info)
+        : agreeOptionalInfo(memberId, info),
     onMutate: () => setDone(""),
     onSuccess: async () => {
       await queries.invalidateQueries({ queryKey });
       setDone("저장했어요.");
     },
-    onError: onFailure,
+    onError: async (failure: ApiError) => {
+      onFailure(failure);
+      // 다른 탭에서 철회했거나 먼저 동의했다. 지운 것이 화면에 남지 않게 지금 저장된 것으로 바꾼다.
+      if (failure.code === "INVALID_STATE") await showSaved();
+    },
   });
   const withdraw = useMutation({
     mutationFn: () => withdrawOptionalInfo(memberId),

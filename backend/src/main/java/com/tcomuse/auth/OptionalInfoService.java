@@ -7,6 +7,7 @@ import java.time.Year;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
 /** 맞춤 추천에 쓰려고 동의를 받아 모으는 정보(#407). 추천 말고 다른 곳에서 읽으려면 동의를 따로 받아야 한다. */
@@ -31,24 +32,44 @@ class OptionalInfoService {
         return store.find(memberId);
     }
 
-    void save(long memberId, OptionalInfoRequest request) {
+    /** 새로 동의하고 적는다. */
+    void agree(long memberId, OptionalInfoRequest request) {
         if (!CONSENT_VERSION.equals(request.consent())) {
             throw invalid("동의 내용이 바뀌었습니다. 새로 고친 뒤 다시 확인해 주세요.");
         }
-        Integer birthYear = request.birthYear();
+        List<String> interests = checked(request.interests(), request.birthYear());
+        if (!store.insert(
+                memberId,
+                interests,
+                request.birthYear(),
+                request.gender(),
+                CONSENT_VERSION,
+                Instant.now())) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "이미 동의했습니다. 저장된 내용을 확인해 주세요.");
+        }
+    }
+
+    /** 동의한 것을 고친다. 옛 화면에서 보낸 것이 그사이 철회한 동의를 되살리지 못한다. */
+    void edit(long memberId, OptionalInfoEdit edit) {
+        List<String> interests = checked(edit.interests(), edit.birthYear());
+        if (!store.update(
+                memberId, edit.consentedAt(), interests, edit.birthYear(), edit.gender())) {
+            throw new BusinessException(
+                    ErrorCode.INVALID_STATE, "그사이 동의를 철회했거나 다시 동의했습니다. 저장된 내용을 확인해 주세요.");
+        }
+    }
+
+    /** 적은 값이 맞는지 보고, 겹친 것을 뺀 관심사를 준다. */
+    private List<String> checked(@Nullable List<String> written, @Nullable Integer birthYear) {
         if (birthYear != null
                 && (birthYear < FIRST_YEAR || birthYear > Year.now(KOREA).getValue() - MIN_AGE)) {
             throw invalid("출생연도를 다시 골라 주세요.");
         }
-        List<String> interests =
-                request.interests() == null
-                        ? List.of()
-                        : request.interests().stream().distinct().toList();
+        List<String> interests = written == null ? List.of() : written.stream().distinct().toList();
         if (!interests.isEmpty() && !store.categories().containsAll(interests)) {
             throw invalid("관심사를 다시 골라 주세요.");
         }
-        store.save(
-                memberId, interests, birthYear, request.gender(), CONSENT_VERSION, Instant.now());
+        return interests;
     }
 
     /** 동의를 철회한다. 동의한 때까지 모두 지운다. */
