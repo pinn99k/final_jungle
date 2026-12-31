@@ -176,15 +176,23 @@ class BroadcastProductStore {
                 .optional();
     }
 
-    /** 이 방송의 상품을 파는 기업의 이름. */
-    String findCompanyNickname(long broadcastId) {
+    record Participants(
+            long companyId,
+            String companyNickname,
+            long hostId,
+            String hostNickname,
+            boolean hasVideo) {}
+
+    Participants participants(long broadcastId) {
         return jdbc.sql(
                         """
-                        SELECT m.nickname FROM broadcasts b JOIN members m ON m.id = b.company_id
+                        SELECT b.company_id, c.nickname AS company_nickname, b.host_id, h.nickname AS host_nickname,
+                          EXISTS (SELECT 1 FROM broadcast_videos v WHERE v.broadcast_id = b.id) AS has_video
+                        FROM broadcasts b JOIN members c ON c.id = b.company_id JOIN members h ON h.id = b.host_id
                         WHERE b.id = :broadcast
                         """)
                 .param("broadcast", broadcastId)
-                .query(String.class)
+                .query(Participants.class)
                 .single();
     }
 }

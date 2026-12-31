@@ -102,6 +102,11 @@ export function UserMenu({ member }: { member: Member }) {
               <OrdersIcon />내 주문
             </NavLink>
           )}
+          {member.role === "BUYER" && (
+            <NavLink to="/me" onClick={close} className={ROW}>
+              <UserIcon />내 정보
+            </NavLink>
+          )}
           {(member.role === "COMPANY" || member.role === "SHOWHOST") && (
             <NavLink to="/recruitments" onClick={close} className={ROW}>
               <NoticeIcon />

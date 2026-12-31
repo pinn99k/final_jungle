@@ -76,7 +76,10 @@ test("T-411-4 판매 기준, 입력 수정과 접수 결과를 확인하고 운�
       "/api/products/popular-tags": [],
       "/api/products": listed ? published : submission,
       "/api/products/mine": listed ? [published] : [],
-      "/api/products/mine/submissions": listed ? [] : [submission],
+      "/api/products/mine/submissions": {
+        submissions: listed ? [] : [submission],
+        nextBefore: null,
+      },
       "/api/admin/product-submissions": [
         {
           id: 8,

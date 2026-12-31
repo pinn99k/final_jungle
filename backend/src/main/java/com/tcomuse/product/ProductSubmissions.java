@@ -74,15 +74,25 @@ class ProductSubmissions {
                 .optional();
     }
 
-    List<Receipt> mine(long company) {
-        return jdbc.sql(
-                        """
-                        SELECT id AS submission_id, name, status, reason, created_at FROM product_submissions
-                        WHERE company_id = :company AND status <> 'APPROVED' ORDER BY id DESC
-                        """)
-                .param("company", company)
-                .query(Receipt.class)
-                .list();
+    record Receipts(List<Receipt> submissions, Long nextBefore) {}
+
+    private static final int PAGE_SIZE = 20;
+
+    Receipts mine(long company, Long before) {
+        List<Receipt> rows =
+                jdbc.sql(
+                                """
+                                SELECT id AS submission_id, name, status, reason, created_at FROM product_submissions
+                                WHERE company_id = :company AND status <> 'APPROVED' AND id < :before
+                                ORDER BY id DESC LIMIT :size
+                                """)
+                        .param("company", company)
+                        .param("before", before == null ? Long.MAX_VALUE : before)
+                        .param("size", PAGE_SIZE + 1)
+                        .query(Receipt.class)
+                        .list();
+        if (rows.size() <= PAGE_SIZE) return new Receipts(rows, null);
+        return new Receipts(rows.subList(0, PAGE_SIZE), rows.get(PAGE_SIZE - 1).submissionId());
     }
 
     Optional<Receipt> submit(

@@ -2,7 +2,12 @@ import { type FormEvent, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { signup } from "../api/auth";
 import type { ApiError } from "../api/client";
+import { agreedInfo, NO_INFO } from "../api/optionalInfo";
 import { FormBox } from "../auth/FormBox";
+import {
+  OptionalInfoConsent,
+  OptionalInfoFields,
+} from "../auth/OptionalInfoFields";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { Button, FOCUS } from "../ui/parts";
@@ -15,6 +20,8 @@ export function SignupPage() {
   const [password, setPassword] = useState("");
   const [passwordAgain, setPasswordAgain] = useState("");
   const [nickname, setNickname] = useState("");
+  const [agreed, setAgreed] = useState(false);
+  const [info, setInfo] = useState(NO_INFO);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<ApiError>();
 
@@ -29,7 +36,13 @@ export function SignupPage() {
     event.preventDefault();
     setSending(true);
     setError(undefined);
-    signup({ email, password, nickname }).then(
+    signup({
+      email,
+      password,
+      nickname,
+      // 골랐다가 동의를 끈 것은 보내지 않는다.
+      optionalInfo: agreed ? agreedInfo(info) : null,
+    }).then(
       // 뒤로 가기로 돌아와 또 가입하지 않게 이 화면을 기록에서 바꾼다.
       () =>
         navigate("/login", { replace: true, state: { from, joined: true } }),
@@ -106,6 +119,8 @@ export function SignupPage() {
             className={INPUT}
           />
         </Field>
+        <OptionalInfoConsent agreed={agreed} onAgree={setAgreed} />
+        {agreed && <OptionalInfoFields value={info} onChange={setInfo} />}
         <Button type="submit" disabled={sending} className="min-h-14">
           {sending ? "가입하는 중" : "가입하기"}
         </Button>

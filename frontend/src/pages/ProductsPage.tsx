@@ -2,7 +2,7 @@ import { useMember } from "../auth/member";
 import { useNotificationSession } from "../notification/useNotificationSession";
 import { useState } from "react";
 import { Link, useLocation } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { MyProduct } from "../api/products";
 import { myProductsQuery, submissionsQuery } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
@@ -54,14 +54,15 @@ function CompanyProducts({
 }) {
   const { data: products, error, refetch } = useQuery(myProductsQuery);
   const { state } = useLocation();
-  const reviews = useQuery(submissionsQuery(companyId, token));
+  const reviews = useInfiniteQuery(submissionsQuery(companyId, token));
+  const submissions = reviews.data?.pages.flatMap((page) => page.submissions);
   const [changing, setChanging] = useState<MyProduct>();
 
   if (!products && error) {
     return <Notice onRetry={refetch}>{error.message}</Notice>;
   }
   if (!products) return <Notice>불러오는 중</Notice>;
-  if (products.length === 0 && reviews.data?.length === 0) {
+  if (products.length === 0 && submissions?.length === 0) {
     return (
       <Notice>
         올린 상품이 없어요. 상품을 올리면 첫 화면과 방송에서 보여 줄 수 있어요.
@@ -70,7 +71,7 @@ function CompanyProducts({
   }
   // 방문 기록에는 번호만 남긴다. 제출 직후에도 현재 계정의 목록에 있는 경우에만 결과를 표시한다.
   const published = products.find((p) => p.id === state?.published);
-  const received = reviews.data?.find(
+  const received = submissions?.find(
     (p) => p.submissionId === state?.submitted && p.status === "PENDING",
   );
   return (
@@ -85,14 +86,14 @@ function CompanyProducts({
             : "검수를 요청했어요. 승인 전까지 구매자에게 보이지 않아요."}
         </p>
       )}
-      {reviews.error ? (
+      {reviews.error && !reviews.isFetchNextPageError ? (
         <Notice onRetry={reviews.refetch}>
           검수 결과를 불러오지 못했어요.
         </Notice>
-      ) : !reviews.data ? (
+      ) : !submissions ? (
         <Notice>검수 결과를 불러오는 중이에요.</Notice>
       ) : (
-        reviews.data.length > 0 && (
+        submissions.length > 0 && (
           <section aria-label="검수 결과" className="mb-8">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-title-16 font-bold">검수 결과</h2>
@@ -108,7 +109,7 @@ function CompanyProducts({
               </Button>
             </div>
             <ul className="divide-y divide-gray-200">
-              {reviews.data.map((item) => (
+              {submissions.map((item) => (
                 <li
                   key={item.submissionId}
                   className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-2 py-4 text-body-15"
@@ -150,12 +151,26 @@ function CompanyProducts({
                 </li>
               ))}
             </ul>
+            {reviews.hasNextPage && (
+              <Button
+                className="w-full"
+                tone="plain"
+                disabled={reviews.isFetching}
+                onClick={() => void reviews.fetchNextPage()}
+              >
+                {reviews.isFetchingNextPage
+                  ? "불러오는 중…"
+                  : reviews.isFetchNextPageError
+                    ? "이전 검수 내역 다시 불러오기"
+                    : "검수 내역 더 보기"}
+              </Button>
+            )}
           </section>
         )
       )}
       {products.length > 0 && (
         <>
-          {!!reviews.data?.length && (
+          {!!submissions?.length && (
             <h2 className="mb-3 text-title-16 font-bold">공개 상품</h2>
           )}
           <ListFilter

@@ -25,7 +25,10 @@
 | `POST /api/auth/signup` | 백엔드 | 3장 | 가입 화면 |
 | `POST /api/auth/login`, `POST /api/auth/logout` | 백엔드 | 3장 | 로그인 화면, 모든 화면 위쪽의 로그아웃 버튼 |
 | `GET /api/auth/me` | 백엔드 | 3장 | 모든 화면 |
+| `GET`, `POST`, `PUT`, `DELETE /api/auth/me/optional-info` | 백엔드 | 3장 | 내 정보 화면 |
 | `GET /api/broadcasts` | 백엔드 | 4장 | 첫 화면 |
+| `GET /api/broadcasts/replays` | 백엔드 | 4장 | 홈, 상품 상세 |
+| `GET /api/profiles/{id}` | 백엔드 | 4장 | 판매자와 쇼호스트 공개 프로필 |
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면, 방송 진행 화면, 방송 리포트 |
 | `GET /api/broadcasts/{id}/timeline` | 백엔드 | 4장 | 시청자용 목차 |
 | `GET`, `POST /api/broadcasts/{id}/timeline/settings` | 백엔드 | 4장 | 진행자의 분석 설정 |
@@ -128,6 +131,7 @@
 - 보내는 것: `{"email": "name@example.com", "password": "...", "nickname": "지민"}`. 이메일은 254자, 닉네임은 30자까지다. 닉네임에는 완성된 한글, 영문, 숫자, `_`, `.`, `-`와 한 칸짜리 빈칸만 쓴다. 비밀번호는 8자 이상, 72바이트 이하(한글은 한 글자가 3바이트)다
 - 성공: 201 `null`. 가입만 되고 로그인은 되지 않는다. 화면은 로그인 화면으로 보낸다
 - 가입한 사람은 모두 소비자다. `role`을 적어 보내도 쓰지 않는다
+- 선택 정보에 동의한 사람은 `optionalInfo`도 보낸다. 모양은 아래 `POST /api/auth/me/optional-info`와 같다. 동의하지 않았으면 빼거나 `null`로 보낸다. 이 안의 값이 틀리면 400이고 회원도 생기지 않는다
 - 실패: 400 `VALIDATION_ERROR` 비었거나 맞지 않을 때, 409 `EMAIL_TAKEN` 이미 가입한 이메일일 때. 409 `NICKNAME_TAKEN` 이미 쓰는 닉네임일 때. 둘 다 대소문자만 다른 것도 같은 것으로 본다
 - 한 IP에서 10분에 30번까지만 가입한다. 넘으면 429 `TOO_MANY_ATTEMPTS`이고, 처음 가입한 때부터 10분이 지나면 풀린다. 실패한 가입은 세지 않는다. 횟수는 서버 설정 `SIGNUP_LIMIT_PER_IP`로 바꾼다
 - 409를 보면 그 이메일이 가입돼 있는지 알 수 있다. 로그인은 이것을 숨기지만, 가입은 확인 메일을 보내지 않는 한 알려 줄 수밖에 없다
@@ -146,6 +150,27 @@
 - 누가: 로그인한 사람
 - 성공: 200 `{"id": 2, "email": "buyer@tcomuse.test", "nickname": "지민", "role": "BUYER"}`
 - 실패: 401 `UNAUTHORIZED`
+
+### GET /api/auth/me/optional-info : 내 선택 정보 (R-023) · 됨
+- 누가: 소비자. 자기 것만 온다
+- 성공: 200 `{"interests": ["뷰티", "식품"], "birthYear": 1999, "gender": "FEMALE", "consentedAt": "..."}`. 고르지 않은 `birthYear`와 `gender`는 `null`, `interests`는 빈 목록이다. 동의하지 않았으면 `data`가 `null`이다
+- 실패: 401 `UNAUTHORIZED`, 403 `FORBIDDEN` 소비자가 아닐 때
+
+### POST /api/auth/me/optional-info : 선택 정보에 동의하고 적기 (R-023) · 됨
+- 누가: 소비자
+- 보내는 것: `{"consent": "2026-12-31", "interests": ["뷰티", "식품"], "birthYear": 1999, "gender": "FEMALE"}`. `consent`는 보고 동의한 문구의 버전이고 꼭 있어야 한다. `interests`는 카테고리 이름, `gender`는 `FEMALE`이나 `MALE`이다. 셋 다 비워 둘 수 있다
+- 성공: 200 `null`
+- 실패: 400 `VALIDATION_ERROR` 동의가 없거나 문구가 바뀌었을 때, 없는 카테고리일 때, 출생연도가 1900년보다 앞이거나 올해 만 14세가 되지 않는 해일 때. 409 `INVALID_STATE` 이미 동의했을 때이고, 저장된 것은 그대로다. 401과 403은 위와 같다
+
+### PUT /api/auth/me/optional-info : 동의한 선택 정보 고치기 (R-023) · 됨
+- 누가: 소비자
+- 보내는 것: `{"consentedAt": "...", "interests": ["식품"], "birthYear": null, "gender": null}`. `consentedAt`은 화면이 `GET`으로 읽은 것을 그대로 보낸다. 나머지 셋은 보낸 것으로 모두 바뀐다
+- 성공: 200 `null`. 동의한 때와 문구의 버전은 그대로다
+- 실패: 409 `INVALID_STATE` 그사이 동의를 철회했거나 철회하고 다시 동의했을 때. 아무것도 저장하지 않는다. 화면은 다시 읽어 지금 저장된 것을 보인다. 400은 위에서 동의만 뺀 것과 같다. 401과 403은 위와 같다
+
+### DELETE /api/auth/me/optional-info : 동의 철회 (R-023) · 됨
+- 누가: 소비자
+- 성공: 200 `null`. 저장한 것이 모두 지워진다. 이미 없어도 200이다
 
 ### GET /api/notifications?before=번호 : 내 알림 (R-009) · 됨
 - 누가: 로그인한 사람. 자기 알림만 온다
@@ -207,9 +232,24 @@
 - 카테고리와 종류로 거르는 것은 화면이 한다. 방송 중인 방송을 이미 모두 받았으므로 다시 묻지 않는다
 - 첫 화면과 카테고리 화면은 열려 있는 동안 10초마다 다시 읽는다
 
+### GET /api/broadcasts/replays (R-105, R-204, R-207)
+
+- 누구나 읽는다. `productId`를 보내면 해당 상품이 편성된 방송만 남긴다. 숫자가 아니면 400이다.
+- 200 응답은 종료 시각이 최근인 순서로 최대 20개인 배열이다. 녹화가 켜져 있고 영상 통로가 있는 방송 중 정상 종료 후 7일 미만인 미삭제 방송을 담는다. 준비 여부는 방송을 열고 목차에서 확인한다.
+- 각 항목은 `id`, `title`, `companyId`, `companyNickname`, `hostId`, `hostNickname`, `startedAt`, `endedAt`, `imageUrl`(첫 상품 사진 또는 `null`), `productCount`(편성 상품 수)로 구성한다.
+
+### GET /api/profiles/{id} (R-823, R-901)
+
+- 누구나 읽는다. 공개 상품이나 공개 방송이 있는 기업과 공개 방송이 있는 쇼호스트만 조회한다. 그 외에는 404다.
+- 200 응답은 `nickname`, `role`(`COMPANY` 또는 `SHOWHOST`), `broadcasts`, `products`, `nextBefore`, `remainingVersion`을 담는다. 방송은 위와 같은 형식으로 진행 중인 방송(`endedAt`은 `null`)부터 최근 다시보기까지 최대 20개다.
+- 기업은 전체 판매 상품, 쇼호스트는 진행 중이거나 다시보기가 공개된 방송에서 실제로 소개한 상품을 중복 없이 준다. 상품은 `id`, `name`, `imageUrl`, `price`, `companyNickname`, `soldOut`을 담는다. 상품 번호 내림차순 30개씩이며 다음 요청에 `before`로 `nextBefore`를 보낸다. 끝이면 `null`이다. 숫자가 아니면 400이다.
+
+- 첫 페이지에 다음 상품이 있으면 `remainingVersion`은 나머지 공개 상품의 번호·가격·품절 여부·판매자 이름을 비교하기 위한 문자열이다. 그 외에는 `null`이다. 첫 페이지와 이 값이 같으면 펼친 나머지 페이지를 주기적으로 요청하지 않는다.
+
 ### GET /api/broadcasts/mine : 내가 맡은 방송 목록 (R-503, R-601, R-702) · 됨
 - 누가: 쇼호스트와 기업. 쇼호스트는 자기가 진행하는 방송, 기업은 자기가 만든 방송이 나온다
-- 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null, "endedAt": null, "endReason": null, "endNote": null, "stars": null}]`. 시작 전과 끝난 방송도 나온다
+- 성공: 200 `[{"id": 1, "title": "겨울 방송", "status": "SCHEDULED", "hostId": 1, "startedAt": null, "endedAt": null, "endReason": null, "endNote": null, "stars": null, "replay": "NONE", "replayAvailable": false}]`. 시작 전과 끝난 방송도 나온다
+- `replayAvailable`은 공개 다시보기 대상인지 나타낸다. 준비 중도 포함한다. 삭제 권한은 `replay`로 따로 받는다.
 - `stars`는 기업이 남긴 별점(R-907)이다. 평가가 없으면 `null`이다
 - `hostId`는 켜고 끄는 사람이다. 기업이 직접 하는 방송이면 그 기업의 번호다
 - `endNote`는 운영자가 방송을 끝내며 적은 이유다. 운영자가 끝낸 방송이 아니면 `null`이다. 시청자가 읽는 다른 답과 소식에는 넣지 않는다
@@ -258,7 +298,7 @@
 - 성공: 200
 ```json
 {
-  "id": 1, "title": "겨울 방송", "status": "LIVE", "hostNickname": "수아", "companyNickname": "포근상점",
+  "id": 1, "title": "겨울 방송", "status": "LIVE", "hostId": 1, "hostNickname": "수아", "companyId": 3, "companyNickname": "포근상점",
   "startedAt": "2026-12-26T11:00:00Z", "endsAt": "2026-12-26T13:00:00Z", "endReason": null,
   "playbackUrl": "https://....m3u8", "recorded": true, "speechToText": false,
   "sound": {"off": false, "version": 0, "note": null},
@@ -271,7 +311,7 @@
   ]
 }
 ```
-- `hostNickname`(플로우 1)은 아직 오지 않는다. 나머지는 온다
+- `companyId`, `hostId`, `hostNickname`은 방송 중이거나 공개 다시보기 대상일 때 보낸다. 그 외에는 `null`이다. 기업이 직접 진행하면 두 번호가 같다.
 - `endsAt`은 최대 방송 시간(2시간)이 지나 저절로 끝날 때다. 방송 중이 아니거나 영상을 보내지 않는 서버이면 `null`이다
 - `endReason`은 `HOST`, `OPERATOR`, `TIME_LIMIT` 가운데 하나다. `TIME_LIMIT`은 최대 방송 시간이 지나 서버가 끝낸 것이다. 끝나지 않았으면 `null`이다
 - `products`는 소개할 순서대로 온다. 소개하는 상품을 맨 앞에, 품절된 상품을 뒤에 놓는 일은 화면이 한다. `material`, `care`, `sizeGuide`는 기업이 적지 않았으면 `null`이다
@@ -587,7 +627,7 @@
 ```json
 {
   "id": 2, "name": "설향 딸기 500g", "imageUrl": "...", "extraImageUrls": ["..."], "price": 12900,
-  "companyNickname": "딸기밭", "soldOut": false,
+  "companyId": 3, "companyNickname": "딸기밭", "soldOut": false,
   "origin": {"label": "원산지", "value": "국산(충남 논산)"},
   "description": "아침에 따서 그날 보내요.",
   "features": [{"label": "품종", "value": "설향"}, {"label": "담긴 양", "value": "500g"}],
@@ -684,7 +724,7 @@
 
 - 빈칸을 대신하는 임시 문구나 반복 문자로 채운 상품명·주요 고시값, 전화번호 형식이 없는 상담처는 400 `VALIDATION_ERROR`와 수정할 내용을 준다. 보류 사유는 운영자 응답에만 넣는다.
 - `POST /api/products`의 공개 성공은 기존 201이다. 비공개 접수는 202와 `{submissionId, name, status, reason, createdAt}`을 준다. 상태는 PENDING 또는 REJECTED, 사유는 반려 때만 있다. 같은 번호로 다시 보내면 현재 결과를 준다.
-- `GET /api/products/mine/submissions`는 기업 본인의 대기·반려만 최신순으로 준다. 기존 상품 목록에는 공개된 것만 있다.
+- `GET /api/products/mine/submissions`는 기업 본인의 대기·반려를 접수 번호 내림차순으로 최대 20건씩 `{submissions, nextBefore}`로 준다. 다음 요청은 `?before=nextBefore`로 해당 번호보다 작은 내역을 받는다. 마지막이면 `nextBefore`는 null이다. 기존 상품 목록에는 공개된 것만 있다.
 - `GET /api/admin/product-submissions`는 운영자에게 대기 중인 신청을 오래된 순으로 최대 50건 준다. 판매자 닉네임, 종류, 가격, 옵션, 설명, 태그, 고시 정보, 검사 결과와 사진 수를 포함한다. `GET /api/admin/product-submissions/{id}/images/{index}`는 0부터 세고 대기 중에만 JPEG를 준다.
 - `POST /api/admin/product-submissions/{id}`는 `{"decision":"APPROVE"}` 또는 `{"decision":"REJECT","reason":"판매할 상품의 사진을 올려 주세요."}`다. 사유는 반려 때 1~300자다. 성공 200, 입력 오류 400, 미로그인 401, 다른 역할 403, 없는 신청·사진 404, 이미 결정했으면 409다.
 - 내부 전용 `POST /internal/product-screening`은 별도 Bearer 인증을 쓴다. `{name, kind, description, images, firstImageIndex}`의 사진은 JPEG를 Base64로 담은 1~5장이다. `firstImageIndex`는 0(대표 사진부터) 또는 5(추가 사진만)다. `{verdict, inputTokens, outputTokens}`에서 모든 묶음이 MATCH여야 통과한다.

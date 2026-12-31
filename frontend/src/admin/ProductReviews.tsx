@@ -258,7 +258,7 @@ function Review({
         <div className="grid gap-3">
           {action === "approve" ? (
             <p className="font-bold break-keep wrap-anywhere">
-              ‘{p.name}’을 승인하면 바로 공개돼요.
+              승인하면 ‘{p.name}’ 상품이 바로 공개돼요.
             </p>
           ) : (
             <label className="text-body-15 font-bold">

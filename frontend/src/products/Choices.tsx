@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useId } from "react";
-import { INPUT } from "../ui/input";
+import { CHOICE, INPUT } from "../ui/input";
 import { Button } from "../ui/parts";
 import { splitWritten } from "./tags";
 
@@ -56,10 +56,7 @@ export function Choices({
       <p className="mt-1 text-caption-13 text-gray-500">{hint}</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {all.map((name) => (
-          <label
-            key={name}
-            className="relative flex min-h-11 cursor-pointer items-center max-w-full rounded-xl border border-gray-200 px-4 text-body-14 font-semibold wrap-anywhere hover:bg-gray-100 has-checked:border-apricot has-checked:bg-brand-50 has-checked:font-bold has-checked:text-brand-600 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-gray-900"
-          >
+          <label key={name} className={CHOICE}>
             <input
               type="checkbox"
               checked={chosen.includes(name)}

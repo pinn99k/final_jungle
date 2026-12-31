@@ -1,5 +1,6 @@
 import { notifySessionChanged } from "../auth/sessionSync";
 import { ApiError, csrfHeader, get, post, postForm } from "./client";
+import type { agreedInfo } from "./optionalInfo";
 
 export type Role = "BUYER" | "SHOWHOST" | "COMPANY" | "ADMIN";
 
@@ -31,6 +32,8 @@ export function signup(form: {
   email: string;
   password: string;
   nickname: string;
+  /** 선택 정보를 모으는 데 동의하지 않았으면 null. */
+  optionalInfo: ReturnType<typeof agreedInfo> | null;
 }) {
   return post<null>("/auth/signup", form);
 }
