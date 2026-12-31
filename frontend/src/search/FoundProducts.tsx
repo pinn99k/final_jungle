@@ -88,11 +88,18 @@ export function FoundProducts({
     if (!onlyProducts && !shows.data && shows.error) {
       return <Notice onRetry={shows.refetch}>{shows.error.message}</Notice>;
     }
-    return <NothingFound said={said} broadcasts={broadcasts} />;
+    return (
+      <NothingFound
+        said={said}
+        broadcasts={broadcasts}
+        caution={found.caution}
+      />
+    );
   }
   return (
     <div aria-busy={isOld} className="aria-busy:opacity-50">
       <p role="status" className="search-summary">
+        {found.caution && <Caution>{found.caution}</Caution>}
         {!isNone &&
           (onlyProducts
             ? [found.ignored, found.missing].filter(Boolean)
@@ -142,21 +149,46 @@ export function FoundProducts({
   );
 }
 
+/** 못 먹는 재료를 말한 손님이 놓치면 안 되는 글이라 다른 안내보다 먼저, 진하게 보인다. */
+function Caution({ children }: { children: string }) {
+  return (
+    <strong className="mb-1 block font-bold text-gray-900">{children}</strong>
+  );
+}
+
 /** 맞는 상품이 없을 때. 쇼호스트의 이름이나 방송 제목으로 찾은 것이면 그 방송을 보여 준다. */
 function NothingFound({
   said,
   broadcasts,
+  caution,
 }: {
   said: Said;
   broadcasts: FoundBroadcast[];
+  caution: string | null;
 }) {
-  if (broadcasts.length > 0) return <FoundBroadcasts said={said} />;
+  const message = caution ? (
+    <Caution>{caution}</Caution>
+  ) : said.more.length > 0 ? (
+    "검색 결과가 없어요. 더한 말을 지우거나 아래 방송을 둘러보세요."
+  ) : (
+    "검색 결과가 없어요. 다른 단어로 검색하거나 아래 방송을 둘러보세요."
+  );
+  if (broadcasts.length > 0) {
+    return (
+      <>
+        {caution && (
+          <p className="search-summary" role="status">
+            {message}
+          </p>
+        )}
+        <FoundBroadcasts said={said} />
+      </>
+    );
+  }
   return (
     <>
       <p className="search-summary" role="status">
-        {said.more.length > 0
-          ? "검색 결과가 없어요. 더한 말을 지우거나 아래 방송을 둘러보세요."
-          : "검색 결과가 없어요. 다른 단어로 검색하거나 아래 방송을 둘러보세요."}
+        {message}
       </p>
       <LiveBroadcasts />
       <CategoryRow />

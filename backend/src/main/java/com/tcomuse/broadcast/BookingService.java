@@ -34,7 +34,7 @@ class BookingService {
         if (new HashSet<>(productIds).size() != productIds.size()) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "같은 상품을 두 번 담을 수 없습니다.");
         }
-        if (!store.ownsAll(companyId, productIds)) {
+        if (!store.lockProducts(companyId, productIds)) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "상품을 찾을 수 없습니다.");
         }
         if (!store.lockHost(companyId, request.hostId())) {
@@ -46,6 +46,6 @@ class BookingService {
         Broadcast broadcast =
                 broadcasts.save(new Broadcast(title, companyId, request.hostId(), now));
         store.addProducts(broadcast.getId(), productIds);
-        return MyBroadcastResponse.from(broadcast, null, null);
+        return MyBroadcastResponse.from(broadcast, null, null, ReplayManagement.NONE);
     }
 }

@@ -47,6 +47,17 @@ export function RecruitmentBadge({ open }: { open: boolean }) {
   );
 }
 
+/** 주문이나 산 상품 하나의 상태. */
+export function OrderBadge({ canceled }: { canceled: boolean }) {
+  return (
+    <span
+      className={`${BADGE} shrink-0 ${canceled ? "bg-gray-100 text-gray-900" : "bg-success-soft text-success"}`}
+    >
+      {canceled ? "취소됨" : "주문 완료"}
+    </span>
+  );
+}
+
 /** 이미 지원한 모집 글. */
 export function AppliedBadge() {
   return <span className={`${BADGE} bg-gray-100 text-gray-900`}>지원함</span>;

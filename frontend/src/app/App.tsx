@@ -3,10 +3,12 @@ import {
   createBrowserRouter,
   Outlet,
   ScrollRestoration,
+  useMatch,
   useParams,
 } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { BookingPage, GoLivePage } from "../pages/BookingPage";
+import { CartPage } from "../pages/CartPage";
 import { CategoryPage } from "../pages/CategoryPage";
 import { LivePage } from "../pages/LivePage";
 import { HomePage, ShopPage } from "../pages/HomePage";
@@ -61,6 +63,7 @@ const router = createBrowserRouter([
           ),
         }),
       },
+      { path: "/cart", element: <CartPage /> },
       { path: "/orders", element: <OrdersPage /> },
       { path: "/notifications", element: <NotificationsPage /> },
       { path: "/studio", element: <StudioPage /> },
@@ -160,6 +163,14 @@ function BroadcastLayout() {
 }
 
 function Layout() {
+  if (useMatch("/admin")) {
+    return (
+      <>
+        <Outlet />
+        <ScrollRestoration />
+      </>
+    );
+  }
   return (
     <div className="salgu-site flex min-h-dvh flex-col bg-white text-gray-900">
       <Header browsing />

@@ -2,6 +2,7 @@ package com.tcomuse.speech;
 
 import com.tcomuse.broadcast.BroadcastRepository;
 import com.tcomuse.broadcast.SpeechWarnings;
+import com.tcomuse.broadcast.TimelineCaptions;
 import com.tcomuse.broadcast.WarningKind;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
@@ -17,11 +18,13 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
-/** 쇼호스트가 한 말을 AI 엔진에서 글자로 받아, 위험한 말이면 소리를 끄고 바로잡는 말이면 켠다. 걸린 말만 저장한다 (docs/adr.md #206, #225). */
+/**
+ * 쇼호스트가 한 말을 AI 엔진에서 글자로 받아, 위험한 말이면 소리를 끄고 바로잡는 말이면 켠다. 타임라인은 별도로 동의한 방송에만 쓴다 (docs/adr.md #206,
+ * #225, #373).
+ */
 @Service
 class SpeechService {
 
@@ -57,19 +60,22 @@ class SpeechService {
     private final SpeechWarnings warnings;
     private final SpeechProfanity profanity;
     private final StringRedisTemplate redis;
-    private final boolean enabled;
+    private final TimelineCaptions captions;
+    private final SpeechSettings settings;
 
     SpeechService(
             BroadcastRepository broadcasts,
             SpeechWarnings warnings,
             SpeechProfanity profanity,
             StringRedisTemplate redis,
-            @Value("${app.speech.enabled}") boolean enabled) {
+            TimelineCaptions captions,
+            SpeechSettings settings) {
         this.broadcasts = broadcasts;
         this.warnings = warnings;
         this.profanity = profanity;
         this.redis = redis;
-        this.enabled = enabled;
+        this.captions = captions;
+        this.settings = settings;
     }
 
     /** 방송마다 마지막에 준 표만 쓸 수 있다. 말을 듣지 않는 서버이면 비어 있다. */
@@ -80,11 +86,12 @@ class SpeechService {
                 .requireLive();
         // 앞의 표를 못 쓰게 되므로, 새 표로 듣기 시작할 때까지는 아무도 듣지 않는다.
         redis.delete(listeningKey(broadcastId));
-        if (!enabled) {
+        var state = settings.current();
+        if (!state.active()) {
             return Optional.empty();
         }
         // UUID.randomUUID는 추측할 수 없는 난수 122비트다.
-        String ticket = broadcastId + "." + UUID.randomUUID();
+        String ticket = broadcastId + "." + UUID.randomUUID() + "." + state.revision();
         redis.opsForValue().set(ticketKey(broadcastId), ticket, TICKET_LIFE);
         return Optional.of(new Ticket(ticket));
     }
@@ -95,6 +102,11 @@ class SpeechService {
         if (!ticket.equals(redis.opsForValue().get(ticketKey(broadcastId)))) {
             throw refused();
         }
+        var state = settings.current();
+        // 두 확인 사이에 껐다 켠 경우에도 이전 연결에서 늦게 도착한 말을 받지 않는다.
+        if (!state.active() || !ticket.endsWith("." + state.revision())) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "음성 감지 설정이 바뀌었습니다.");
+        }
         broadcasts.findById(broadcastId).orElseThrow(SpeechService::refused).requireLive();
         return broadcastId;
     }
@@ -102,16 +114,27 @@ class SpeechService {
     /** 이 표로 지금 듣고 있다. 표가 옛것이면 거절하므로 앞의 창은 듣는 것으로 치지 않는다. */
     long stillListening(String ticket) {
         long broadcastId = check(ticket);
-        redis.opsForValue().set(listeningKey(broadcastId), "", LISTENING_LIFE);
+        redis.opsForValue()
+                .set(
+                        listeningKey(broadcastId),
+                        ticket.substring(ticket.lastIndexOf('.') + 1),
+                        LISTENING_LIFE);
         return broadcastId;
     }
 
     /** 어느 창에서든 이 방송의 말을 듣고 있는가. 듣지 않는 창은 이것으로만 안다. */
-    boolean isListening(long broadcastId, long hostId) {
+    record Listening(boolean listening, boolean speechToText, long revision) {}
+
+    Listening listening(long broadcastId, long hostId) {
         broadcasts
                 .findByIdAndHostId(broadcastId, hostId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."));
-        return Boolean.TRUE.equals(redis.hasKey(listeningKey(broadcastId)));
+        var state = settings.current();
+        boolean hears =
+                state.active()
+                        && Long.toString(state.revision())
+                                .equals(redis.opsForValue().get(listeningKey(broadcastId)));
+        return new Listening(hears, state.active(), state.revision());
     }
 
     /** 답을 못 받은 줄은 AI 엔진이 다시 보낸다. 받았다고 먼저 표시하면 소리를 끄다 실패한 말을 버리게 되므로 마지막에 표시한다. */
@@ -135,6 +158,8 @@ class SpeechService {
         tails.put(broadcastId, tail);
         LATER.execute(() -> tails.remove(broadcastId, tail));
         redis.opsForValue().set(heard, "", LINE_LIFE);
+        // 경고에 걸린 발화는 해당 구간의 분석과 자막에서 함께 제외한다.
+        captions.accept(broadcastId, lineId, spokenAt, words.isEmpty() ? text : null);
         log.info("말을 글자로 받음: broadcastId={}, 1줄, {}자", broadcastId, text.length());
     }
 

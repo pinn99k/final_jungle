@@ -72,6 +72,7 @@ public class SecurityConfig {
                                 HttpMethod.GET,
                                 "/api/broadcasts/hosts",
                                 "/api/products/mine",
+                                "/api/products/mine/{id}",
                                 "/api/products/choices",
                                 "/api/products/form",
                                 "/api/products/popular-tags")
@@ -82,6 +83,9 @@ public class SecurityConfig {
                                 "/api/broadcasts/{id}/review",
                                 "/api/products",
                                 "/api/products/tag-suggestions")
+                        .hasRole(Role.COMPANY.name())
+                        // 자기가 올린 상품인지는 서비스가 확인한다.
+                        .requestMatchers(HttpMethod.PATCH, "/api/products/mine/{id}")
                         .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.GET, "/api/recruitments")
                         .hasRole(Role.SHOWHOST.name())
@@ -102,10 +106,15 @@ public class SecurityConfig {
                                 "/api/recruitments",
                                 "/api/recruitments/{id}/close")
                         .hasRole(Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.DELETE, "/api/broadcasts/{id}/replay")
+                        .hasAnyRole(Role.ADMIN.name(), Role.SHOWHOST.name(), Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.GET, "/api/broadcasts/{id}/timeline/settings")
+                        .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
                         // 기업이 직접 진행하는 방송도 있다. 그 방송을 맡은 사람인지는 서비스가 확인한다.
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/broadcasts/{id}/current-product",
+                                "/api/broadcasts/{id}/timeline/settings",
                                 "/api/broadcasts/{id}/current-product/end",
                                 "/api/broadcasts/{id}/notice")
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
@@ -115,6 +124,7 @@ public class SecurityConfig {
                                 "/api/broadcasts/{id}",
                                 "/api/broadcasts/{id}/chats",
                                 "/api/broadcasts/{id}/like",
+                                "/api/broadcasts/{id}/timeline",
                                 "/api/broadcasts/{id}/scenes/{productId}",
                                 "/api/broadcasts/{id}/scenes/{productId}/playlist.m3u8",
                                 "/api/products",
@@ -147,7 +157,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, INTERNAL_SPEECH)
                         .permitAll()
                         // 자기 주문인지는 서비스가 확인한다.
+                        .requestMatchers(HttpMethod.POST, "/api/orders/{id}/cancel")
+                        .hasRole(Role.BUYER.name())
                         .requestMatchers(HttpMethod.GET, "/api/orders", "/api/orders/{id}")
+                        .hasRole(Role.BUYER.name())
+                        .requestMatchers("/api/cart", "/api/cart/{optionId}")
                         .hasRole(Role.BUYER.name())
                         // 알림은 역할을 가리지 않는다. 자기 알림만 읽는지는 서비스가 확인한다.
                         .requestMatchers(

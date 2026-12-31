@@ -4,6 +4,7 @@ import { comma } from "../ui/format";
 type Tab<Name extends string> = {
   name: Name;
   label: string;
+  icon: ReactNode;
   count?: number;
   children: ReactNode;
 };
@@ -29,9 +30,9 @@ export function Tabs<Name extends string>({
       <div
         role="tablist"
         aria-label="방송"
-        className="broadcast-tabs flex shrink-0 border-b border-gray-200"
+        className="broadcast-tabs relative flex shrink-0 border-b border-gray-200"
       >
-        {tabs.map(({ name, label, count }, index) => (
+        {tabs.map(({ name, label, count, icon }, index) => (
           <button
             key={name}
             id={`${id}-tab-${name}`}
@@ -54,16 +55,27 @@ export function Tabs<Name extends string>({
               onSelect(next);
               document.getElementById(`${id}-tab-${next}`)?.focus();
             }}
-            className={`flex min-h-11 flex-1 items-center justify-center gap-2 border-b-2 text-body-15 font-bold motion-safe:transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gray-900 lg:min-h-13 lg:text-title-16 ${name === selected ? "border-gray-900 font-extrabold text-gray-900" : "border-transparent text-gray-500 hover:text-brand-600 hover:bg-gray-50"}`}
+            className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap text-body-15 font-bold motion-safe:transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gray-900 lg:min-h-13 lg:text-title-16 ${name === selected ? "font-extrabold text-brand-600" : "text-gray-500 hover:text-gray-900 hover:bg-gray-50"}`}
           >
+            {icon}
             {label}
             {count !== undefined && (
-              <span className="text-body-14 font-bold text-brand-600 tabular-nums">
+              <span className="text-caption-13 font-bold tabular-nums">
                 {comma(count)}
               </span>
             )}
           </button>
         ))}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-px left-0 flex justify-center motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out"
+          style={{
+            width: `${100 / tabs.length}%`,
+            transform: `translateX(${100 * tabs.findIndex(({ name }) => name === selected)}%)`,
+          }}
+        >
+          <span className="h-[3px] w-[72%] rounded-t-full bg-brand-600" />
+        </span>
       </div>
       <div className="relative min-h-0 flex-1">
         {tabs.map(({ name, children }) => (
@@ -72,7 +84,7 @@ export function Tabs<Name extends string>({
             id={`${id}-panel-${name}`}
             role="tabpanel"
             aria-labelledby={`${id}-tab-${name}`}
-            className={`absolute inset-0 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 ${name === selected ? "" : "invisible"}`}
+            className={`absolute inset-0 overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 ${name === selected ? "" : "invisible"}`}
           >
             {children}
           </div>

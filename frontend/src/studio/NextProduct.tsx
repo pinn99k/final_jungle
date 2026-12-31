@@ -1,5 +1,5 @@
 import type { BroadcastProduct } from "../api/broadcasts";
-import { won } from "../ui/format";
+import { elapsed, won } from "../ui/format";
 import { NextIcon } from "../ui/icons";
 import { Button } from "../ui/parts";
 import type { Introduce } from "./useIntroduce";
@@ -47,7 +47,7 @@ export function CurrentItem({
           title={product?.name}
           className={
             product
-              ? "line-clamp-1 text-title-16 font-extrabold break-keep wrap-anywhere lg:line-clamp-2 lg:text-heading-24"
+              ? "line-clamp-1 text-title-16 font-extrabold break-keep wrap-anywhere lg:line-clamp-2 lg:text-heading-24 xl:text-heading-28"
               : "truncate text-title-16 font-bold"
           }
         >
@@ -68,9 +68,10 @@ export function NextProduct({ products }: { products: Introduce }) {
 
   let action = "다음 상품";
   if (busy) action = "상품 변경 중";
+  else if (next && !products.current) action = "첫 상품";
   else if (!next && products.products.length) action = "마지막 상품이에요";
   return (
-    <div className="stage-next grid h-full w-full min-w-0 grid-cols-1 items-center gap-1 max-lg:grid-rows-[2.75rem_1fr] lg:grid-cols-[minmax(0,1fr)_minmax(0,40%)] lg:gap-6">
+    <div className="stage-next grid h-full w-full min-w-0 grid-cols-1 items-center gap-1 max-lg:grid-rows-[2.75rem_1fr] lg:grid-cols-[minmax(0,1fr)_minmax(0,min(38%,20rem))] lg:gap-5">
       <Button
         className="w-full min-w-0 gap-2 px-3! lg:col-start-2 lg:row-start-1 lg:min-h-14"
         title={next?.name}
@@ -88,7 +89,16 @@ export function NextProduct({ products }: { products: Introduce }) {
         </span>
         {next && <NextIcon className="size-5" />}
       </Button>
-      <CurrentItem product={introducing} empty={empty} error={error} />
+      <CurrentItem
+        product={introducing}
+        label={
+          products.current
+            ? `소개 중 · ${elapsed(products.current.offsetMs)}부터`
+            : undefined
+        }
+        empty={empty}
+        error={error}
+      />
     </div>
   );
 }

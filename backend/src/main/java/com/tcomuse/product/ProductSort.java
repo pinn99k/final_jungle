@@ -11,15 +11,15 @@ public enum ProductSort {
     PRICE_HIGH;
 
     /**
-     * 산 상품과 산 사람 수({@code product_id}, {@code buyers})를 세는 SQL. 한 사람이 여러 번, 여러 개를 사도 한 번으로 센다. 인기순이
-     * 아니면 셀 것이 없어 {@code null}이다.
+     * 산 상품과 산 사람 수({@code product_id}, {@code buyers})를 세는 SQL. 한 사람이 여러 번, 여러 개를 사도 한 번으로 세고, 산 것을 모두
+     * 취소했으면 세지 않는다. 인기순이 아니면 셀 것이 없어 {@code null}이다.
      *
      * <p>볼 때마다 주문에서 센다. 언제 표로 옮길지는 docs/adr.md #353에 있다.
      */
     public String buyers() {
         String since =
                 switch (this) {
-                    case TRENDING -> "WHERE r.ordered_at > now() - INTERVAL '7 days'";
+                    case TRENDING -> "AND r.ordered_at > now() - INTERVAL '7 days'";
                     case POPULAR -> "";
                     case NEWEST, PRICE_LOW, PRICE_HIGH -> null;
                 };
@@ -31,7 +31,7 @@ public enum ProductSort {
         FROM orders r
         JOIN order_items i ON i.order_id = r.id
         JOIN product_options o ON o.id = i.option_id
-        %s
+        WHERE i.canceled_quantity < i.quantity %s
         GROUP BY o.product_id
         """
                 .formatted(since);

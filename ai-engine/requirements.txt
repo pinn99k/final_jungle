@@ -33,3 +33,11 @@ tqdm==4.70.2
 truststore==0.10.5
 typing-inspection==0.4.5
 typing_extensions==4.16.0
+# 타임라인 분석 키 조회
+boto3==1.45.10
+botocore==1.45.10
+jmespath==1.1.0
+python-dateutil==4.0.0
+s3transfer==0.19.5
+tzdata==2026.6
+urllib3==2.8.1

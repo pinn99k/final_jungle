@@ -1,0 +1,30 @@
+/* 대화가 짧아도 최신 글과 쓰는 칸이 떨어지지 않는다. */
+.viewer-log > ul:only-child:not(:empty),
+.stage-chat [role="log"] > ul:only-child:not(:empty) {
+  min-height: 100%;
+  justify-content: flex-end;
+}
+
+/* 영상에 겹치는 채팅은 배경과 보내기 버튼이 각각 대비를 확보해야 한다. */
+:is(.viewer-panel, .stage-chat) .chat-compose {
+  align-items: center;
+  padding-inline: 0.75rem;
+  gap: 0;
+}
+:is(.viewer-panel, .stage-chat) .chat-compose input {
+  border-radius: 0.75rem;
+  min-height: 3rem;
+  padding-right: 3.25rem;
+}
+:is(.viewer-panel, .stage-chat) .chat-compose button {
+  margin-left: -3rem;
+  margin-right: 0.25rem;
+  z-index: 1;
+}
+:is(.viewer-panel, .stage-chat) .chat-compose input:focus {
+  background: white;
+  outline-color: var(--color-focus);
+}
+:is(.viewer-panel, .stage-chat) .chat-compose button:disabled {
+  background: transparent;
+}

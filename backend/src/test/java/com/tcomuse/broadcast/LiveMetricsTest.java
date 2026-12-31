@@ -70,9 +70,9 @@ class LiveMetricsTest {
         buyer.put(like);
         var items =
                 List.of(
-                        Map.of("optionId", first.optionId(), "quantity", 2, "unitPrice", 10000),
-                        Map.of("optionId", second.optionId(), "quantity", 1, "unitPrice", 15000));
-        var body = Map.of("broadcastId", id, "items", items);
+                        item(id, first.optionId(), 2, 10000),
+                        item(id, second.optionId(), 1, 15000));
+        var body = Map.of("items", items);
         UUID request = UUID.randomUUID();
         assertThat(buyer.order(request, body).status()).isEqualTo(201);
         buyer.order(request, body);
@@ -83,6 +83,38 @@ class LiveMetricsTest {
         assertThat(buyer.order(UUID.randomUUID(), body).status()).isEqualTo(201);
         expect(host, id, 0, 0, 2, 70000);
         expect(company, id, 0, 0, 2, 70000);
+    }
+
+    @Test
+    @DisplayName("T-205-24 방송 중 성과에서도 취소한 만큼 빠지고, 남은 것이 없는 주문은 세지 않는다")
+    void leavesOutWhatWasCanceled() {
+        var product = fixtures.product(10000, 20);
+        var show = fixtures.liveBroadcast(Instant.now(), product);
+        var host = Browser.as(port, show.getHostId());
+        var buyer = Browser.as(port, fixtures.member(Role.BUYER));
+        var body = Map.of("items", List.of(item(show.getId(), product.optionId(), 2, 10000)));
+        long order = buyer.order(UUID.randomUUID(), body).data().path("orderId").asLong();
+
+        cancelOne(buyer, order);
+        expect(host, show.getId(), 0, 0, 1, 10000);
+
+        cancelOne(buyer, order);
+        expect(host, show.getId(), 0, 0, 0, 0);
+    }
+
+    private static void cancelOne(Browser buyer, long order) {
+        long line = buyer.get("/api/orders/" + order).data().at("/items/0/id").asLong();
+        var one = Map.of("items", List.of(Map.of("orderItemId", line, "quantity", 1)));
+        String path = "/api/orders/" + order + "/cancel";
+        assertThat(buyer.post(UUID.randomUUID(), path, one).status()).isEqualTo(200);
+    }
+
+    private static Map<String, Object> item(long broadcast, long option, int quantity, int price) {
+        return Map.of(
+                "optionId", option,
+                "broadcastId", broadcast,
+                "quantity", quantity,
+                "unitPrice", price);
     }
 
     @Test

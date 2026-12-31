@@ -63,7 +63,7 @@ class BroadcastComparisonService {
     }
 
     private List<Host> hosts(CurrentMember me) {
-        // 첫 입장 기록이 없는 방송은 시청자 평균에서만 뺀다. 주문 없는 방송은 0건으로 포함한다.
+        // 첫 입장 기록이 없는 방송은 시청자 평균에서만 뺀다. 주문이 없거나 모두 취소된 방송은 0건으로 포함한다.
         return scoped(
                         me,
                         """
@@ -72,9 +72,11 @@ class BroadcastComparisonService {
                             FROM broadcast_events e JOIN visible b ON b.id = e.broadcast_id
                             WHERE e.type = 'ENTERED' GROUP BY e.broadcast_id
                         ), sales AS (
-                            SELECT o.broadcast_id, count(*) AS orders, sum(o.total_amount) AS amount
-                            FROM orders o JOIN visible b ON b.id = o.broadcast_id
-                            GROUP BY o.broadcast_id
+                            SELECT i.broadcast_id, count(DISTINCT i.order_id) AS orders,
+                                   sum(i.unit_price::bigint * (i.quantity - i.canceled_quantity)) AS amount
+                            FROM order_items i JOIN visible b ON b.id = i.broadcast_id
+                            WHERE i.canceled_quantity < i.quantity
+                            GROUP BY i.broadcast_id
                         )
                         SELECT m.nickname AS name, m.role = 'COMPANY' AS self_hosted,
                                count(*) AS broadcast_count, count(a.visitors) AS recorded_count,
@@ -96,12 +98,13 @@ class BroadcastComparisonService {
                         me,
                         """
                         , sales AS (
-                            SELECT o.broadcast_id, opt.product_id, count(DISTINCT o.id) AS orders,
-                                   sum(i.quantity) AS quantity, sum(i.unit_price::bigint * i.quantity) AS amount
-                            FROM visible b JOIN orders o ON o.broadcast_id = b.id
-                            JOIN order_items i ON i.order_id = o.id
+                            SELECT i.broadcast_id, opt.product_id, count(DISTINCT i.order_id) AS orders,
+                                   sum(i.quantity - i.canceled_quantity) AS quantity,
+                                   sum(i.unit_price::bigint * (i.quantity - i.canceled_quantity)) AS amount
+                            FROM visible b JOIN order_items i ON i.broadcast_id = b.id
                             JOIN product_options opt ON opt.id = i.option_id
-                            GROUP BY o.broadcast_id, opt.product_id
+                            WHERE i.canceled_quantity < i.quantity
+                            GROUP BY i.broadcast_id, opt.product_id
                         )
                         SELECT p.id AS product_id, p.name, count(*) AS broadcast_count,
                                round(avg(coalesce(s.quantity, 0)), 1) AS average_quantity,

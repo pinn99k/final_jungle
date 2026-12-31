@@ -13,6 +13,8 @@ services:
     environment:
       TZ: Asia/Seoul
       AI_ENGINE_PORT: 8000
+      TIMELINE_ENABLED: ${TIMELINE_ENABLED:-false}
+      TIMELINE_TOKEN: ${TIMELINE_TOKEN:-}
       REDIS_HOST: ${REDIS_HOST:-}
       REDIS_PORT: ${REDIS_PORT:-6379}
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}

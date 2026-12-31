@@ -30,15 +30,28 @@ export function HostProducts({ products: state, live, monitoring }: Props) {
         id="host-products"
         className="mb-1 text-title-16 font-extrabold lg:mb-2"
       >
-        소개할 상품{" "}
+        상품 순서{" "}
         <span className="ml-1 text-brand-600 tabular-nums">
           {products.length}
         </span>
+        {live && (
+          <span className="float-right text-caption-13 font-semibold text-gray-500 tabular-nums">
+            소개한 상품{" "}
+            {products.filter((p) => state.introduced.has(p.id)).length}/
+            {products.length}
+          </span>
+        )}
       </h2>
       <ol className="divide-y divide-gray-200">
         {products.map((product, index) => {
           const shown = product.id === current?.productId ? current : null;
           const isCurrent = shown?.endedMs === null;
+          const wasShown = state.introduced.has(product.id);
+          const action = isCurrent
+            ? "설명 끝내기"
+            : wasShown
+              ? "다시 소개"
+              : "소개하기";
           return (
             <li
               key={product.id}
@@ -59,6 +72,15 @@ export function HostProducts({ products: state, live, monitoring }: Props) {
                   <span className={shown ? "max-lg:hidden" : ""}>
                     {won(product.price)}
                   </span>
+                  {!shown &&
+                    live &&
+                    (wasShown ? (
+                      <span>소개 완료</span>
+                    ) : state.next?.id === product.id ? (
+                      <b className="text-brand-600">다음 상품</b>
+                    ) : (
+                      <span>소개 전</span>
+                    ))}
                   {isCurrent && (
                     <b className="text-brand-600">
                       {live ? "소개 중" : "마지막에 소개"} ·{" "}
@@ -77,13 +99,11 @@ export function HostProducts({ products: state, live, monitoring }: Props) {
                 <Button
                   tone="plain"
                   className="w-24 shrink-0 px-2! lg:w-28"
-                  aria-label={
-                    isCurrent ? undefined : `${product.name} 소개하기`
-                  }
+                  aria-label={`${product.name} ${action}`}
                   disabled={busy}
                   onClick={() => (isCurrent ? finish() : introduce(product.id))}
                 >
-                  {isCurrent ? "설명 끝내기" : "소개하기"}
+                  {action}
                 </Button>
               )}
             </li>

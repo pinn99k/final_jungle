@@ -1,12 +1,18 @@
+import { readTimelineKey, readTimelineSettings } from "./timeline";
 import {
   infiniteQueryOptions,
   QueryClient,
   queryOptions,
   skipToken,
 } from "@tanstack/react-query";
-import { fetchEndedBroadcasts, fetchWarningRecords } from "./admin";
+import {
+  fetchSpeechSettings,
+  fetchEndedBroadcasts,
+  fetchWarningRecords,
+} from "./admin";
 import {
   fetchBroadcast,
+  fetchTimeline,
   fetchBroadcastComparison,
   fetchBroadcastReport,
   fetchHosts,
@@ -18,6 +24,7 @@ import {
   fetchSpeechWarnings,
   type LiveBroadcast,
 } from "./broadcasts";
+import { fetchCart } from "./cart";
 import { clock } from "../live/clock";
 import { type ApiError, readCsrfCookie } from "./client";
 import {
@@ -26,6 +33,7 @@ import {
   fetchUnreadCountAgain,
 } from "./notifications";
 import {
+  fetchMyProduct,
   fetchMyProducts,
   fetchPopularTags,
   fetchProduct,
@@ -72,6 +80,18 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+export const timelineSettingsQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["timelineSettings", id],
+    queryFn: () => readTimelineSettings(id),
+    gcTime: 0,
+  });
+export const timelineQuery = (id: number, status: string) =>
+  queryOptions({
+    queryKey: ["timeline", id, status],
+    queryFn: () => fetchTimeline(id),
+  });
 
 export const broadcastQuery = (id: number) =>
   queryOptions({
@@ -167,6 +187,15 @@ export const warningRecordsQuery = queryOptions({
   queryFn: fetchWarningRecords,
 });
 
+export const speechSettingsQuery = queryOptions({
+  queryKey: ["speechSettings"],
+  queryFn: ({ signal }) => fetchSpeechSettings(signal),
+  refetchInterval: 5000,
+  refetchOnWindowFocus: true,
+  refetchOnReconnect: true,
+  gcTime: 0,
+});
+
 export const speechListeningQuery = (id: number) =>
   queryOptions({
     queryKey: ["speechListening", id],
@@ -205,7 +234,7 @@ type NotificationSession = {
 };
 
 /**
- * 이 탭이 알림을 읽는 세션. 서버에 묻지 않는다. 처음 쓸 때의 토큰을 새로 고칠 때까지 함께 쓴다. 화면마다 따로 기억하면, 다른 탭에서
+ * 이 탭이 알림과 장바구니를 읽는 세션. 서버에 묻지 않는다. 처음 쓸 때의 토큰을 새로 고칠 때까지 함께 쓴다. 화면마다 따로 기억하면, 다른 탭에서
  * 다시 로그인한 뒤에 연 목록은 읽히는데 상단 바는 끝난 세션으로 남아 새 알림을 묻지 않는다.
  */
 export const notificationSessionQuery = queryOptions({
@@ -225,8 +254,8 @@ export const loseSession = (
   );
 
 /**
- * 알림을 묻거나 읽음을 보내다가 로그인이 풀렸거나 계정이 바뀐 것을 알면 적어 둔다. 셋 중 하나만 알아도 앞서 받은 목록과 수를 함께
- * 숨긴다. 다른 탭의 소식은 못 받을 수 있고, 서버에서 로그인이 풀린 것은 소식이 없다.
+ * 알림이나 장바구니를 묻거나 읽음을 보내다가 로그인이 풀렸거나 계정이 바뀐 것을 알면 적어 둔다. 하나만 알아도 앞서 받은 목록과
+ * 수를 함께 숨긴다. 다른 탭의 소식은 못 받을 수 있고, 서버에서 로그인이 풀린 것은 소식이 없다.
  */
 export async function noticeLost<T>(client: QueryClient, work: Promise<T>) {
   try {
@@ -313,6 +342,14 @@ export const myProductsQuery = queryOptions({
   queryFn: fetchMyProducts,
 });
 
+export const myProductQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...myProductsQuery.queryKey, id],
+    queryFn: () => fetchMyProduct(id),
+    // 재고는 본 값에서 늘리거나 줄인 만큼만 바뀐다. 창을 다시 열 때 읽지 못하면 옛 재고를 보이지 않고 오류를 보인다.
+    gcTime: 0,
+  });
+
 export const productChoicesQuery = queryOptions({
   queryKey: ["productChoices"],
   queryFn: fetchProductChoices,
@@ -393,8 +430,30 @@ export const myOrdersQuery = (buyerId: number, sessionToken?: string) =>
     gcTime: 0,
   });
 
+/** 뒤에 회원과 세션을 붙인다. 한 탭에서는 새로 고칠 때까지 하나뿐이라, 바꾸거나 버릴 때는 이 이름표만 쓴다. */
+export const CART_KEY = ["cart"];
+
+export const cartQuery = (buyerId: number, sessionToken?: string) =>
+  queryOptions({
+    queryKey: [...CART_KEY, buyerId, sessionToken],
+    queryFn: ({ client, signal }) =>
+      noticeLost(
+        client,
+        fetchCart(buyerId, { expectedToken: sessionToken, signal }),
+      ),
+    // 방송을 보는 창에서 담고 이 창으로 돌아오면 바로 보이게 한다.
+    refetchOnWindowFocus: true,
+    gcTime: 0,
+  });
+
 export const productQuery = (id: number) =>
   queryOptions({
     queryKey: ["product", id],
     queryFn: () => fetchProduct(id),
   });
+
+export const timelineKeyQuery = queryOptions({
+  queryKey: ["admin", "timelineKey"],
+  queryFn: readTimelineKey,
+  gcTime: 0,
+});

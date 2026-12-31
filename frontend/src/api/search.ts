@@ -36,6 +36,8 @@ export type SearchResult = {
   ignored: string | null;
   /** 찾는 것이 하나도 없어 다른 것을 준다고 알리는 글. */
   missing: string | null;
+  /** 못 먹는 재료를 말했을 때 꼭 알릴 글. */
+  caution: string | null;
   live: FoundLive | null;
   products: FoundProduct[];
   /** 이어서 볼 때 그대로 돌려보내는 자리. 더 없으면 null. */

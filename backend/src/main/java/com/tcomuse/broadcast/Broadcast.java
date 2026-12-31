@@ -17,7 +17,7 @@ import java.time.Instant;
 public class Broadcast {
 
     /** 방송이 끝난 뒤에도 사던 사람이 마칠 수 있는 시간(R-504, 결정 #187). */
-    private static final Duration ORDERS_AFTER_END = Duration.ofMinutes(5);
+    public static final Duration ORDERS_AFTER_END = Duration.ofMinutes(5);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -37,6 +37,8 @@ public class Broadcast {
     private Instant startedAt;
 
     private Instant endedAt;
+
+    private Instant replayDeletedAt;
 
     @Enumerated(EnumType.STRING)
     private EndReason endReason;
@@ -67,6 +69,28 @@ public class Broadcast {
         return Math.max(0, Duration.between(startedAt, now).toMillis());
     }
 
+    /** 강제 종료 사유는 시청자에게 구분해 알리지 않는다. */
+    boolean publicReplayAt(Instant now) {
+        return status == BroadcastStatus.LIVE
+                || replayManagement(now) == ReplayManagement.DELETABLE;
+    }
+
+    ReplayManagement replayManagement(Instant now) {
+        return ReplayManagement.of(endedAt, endReason, replayDeletedAt, now);
+    }
+
+    boolean replayDeleted() {
+        return replayDeletedAt != null;
+    }
+
+    void deleteReplay(Instant now) {
+        if (replayDeleted()) return;
+        if (replayManagement(now) != ReplayManagement.DELETABLE) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "삭제할 수 있는 다시보기가 없습니다.");
+        }
+        replayDeletedAt = now;
+    }
+
     /** 방송 중일 때만 되는 일 앞에서 부른다. */
     public void requireLive() {
         if (status != BroadcastStatus.LIVE) {
@@ -83,6 +107,11 @@ public class Broadcast {
             throw new BusinessException(
                     ErrorCode.INVALID_STATE, "방송이 끝난 지 5분이 지나 이 방송에서는 살 수 없습니다.");
         }
+    }
+
+    /** 이때나 그 뒤에 끝난 방송이면 아직 주문을 받는다. 방송 여럿을 SQL 하나로 읽을 때 쓴다. */
+    public static Instant ordersOpenIfEndedSince(Instant now) {
+        return now.minus(ORDERS_AFTER_END);
     }
 
     /** 이미 켜져 있으면 처음 켠 때를 그대로 두고 {@code false}를 돌려준다. */

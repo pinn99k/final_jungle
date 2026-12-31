@@ -57,22 +57,29 @@ class BookingStore {
                 .single();
     }
 
-    /** 모두 이 기업이 올린 상품인가. {@code productIds}에는 같은 번호가 두 번 없어야 한다. */
-    boolean ownsAll(long companyId, List<Long> productIds) {
+    /**
+     * 모두 이 기업이 올린 상품이 아니면 {@code false}. {@code productIds}에는 같은 번호가 두 번 없어야 한다.
+     *
+     * <p>방송이 저장될 때까지 가격을 바꾸지 못하게 잠근다. 잠그지 않으면 가격을 바꾸는 쪽이 아직 저장되지 않은 이 방송을 못 보고, 방송이 켜진 뒤에 가격이
+     * 바뀐다(결정 #380).
+     */
+    boolean lockProducts(long companyId, List<Long> productIds) {
         if (productIds.isEmpty()) {
             return true;
         }
-        int owned =
+        List<Long> owned =
                 jdbc.sql(
                                 """
-                                SELECT count(*) FROM products
+                                SELECT id FROM products
                                 WHERE company_id = :company AND id IN (:ids)
+                                ORDER BY id
+                                FOR SHARE
                                 """)
                         .param("company", companyId)
                         .param("ids", productIds)
-                        .query(Integer.class)
-                        .single();
-        return owned == productIds.size();
+                        .query(Long.class)
+                        .list();
+        return owned.size() == productIds.size();
     }
 
     void addProducts(long broadcastId, List<Long> productIds) {

@@ -61,7 +61,8 @@ class BroadcastSearchQuery {
                                        btrim(regexp_replace(lower(host.nickname), '[^0-9a-z가-힣]+', ' ', 'g')) AS host) tidy
                             WHERE b.status = 'LIVE'
                                OR (b.status = 'SCHEDULED' AND b.created_at > now() - INTERVAL '7 days')
-                               OR (b.status = 'ENDED' AND b.end_reason <> 'OPERATOR')),
+                               OR (b.status = 'ENDED' AND b.end_reason <> 'OPERATOR'
+                                   AND b.replay_deleted_at IS NULL)),
                         each AS (
                             SELECT s.*, p.name, p.image_url, p.price, bp.position, (%s) IS TRUE AS fits
                             FROM shown s

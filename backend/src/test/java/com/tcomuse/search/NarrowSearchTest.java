@@ -359,6 +359,10 @@ class NarrowSearchTest {
         long newer = broadcast("나중에 만든 방송", "SCHEDULED", "1 day", null, wanted("향수"));
         long live = broadcast("켜진 방송", "LIVE", "1 hour", null, other, wanted("향수"));
         long byAdmin = broadcast("운영자가 끝낸 방송", "ENDED", "1 hour", "OPERATOR", wanted("향수"));
+        long deleted = broadcast("다시보기를 지운 방송", "ENDED", "1 hour", "HOST", wanted("향수"));
+        jdbc.sql("UPDATE broadcasts SET replay_deleted_at = now() WHERE id = :id")
+                .param("id", deleted)
+                .update();
         long forgotten = broadcast("잊은 방송", "SCHEDULED", "8 days", null, wanted("향수"));
         long another = broadcast("다른 것을 파는 방송", "LIVE", "1 hour", null, wanted("난로"));
 
@@ -366,7 +370,7 @@ class NarrowSearchTest {
 
         assertThat(idsOf(found))
                 .containsExactly(live, newer, older, ended)
-                .doesNotContain(byAdmin, forgotten, another);
+                .doesNotContain(byAdmin, deleted, forgotten, another);
         assertThat(found.at("/0/status").asText()).isEqualTo("LIVE");
         assertThat(found.at("/0/product/name").asText()).isEqualTo("시험 향수");
         assertThat(found.at("/0/hostId").asLong()).isPositive();

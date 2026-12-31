@@ -1,19 +1,23 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import type {
   Broadcast,
   BroadcastProduct,
   CurrentProduct,
   Scene,
 } from "../api/broadcasts";
+import { AddedBar } from "../cart/AddedBar";
+import { CartSheet } from "../cart/CartSheet";
+import { useAddToCart } from "../cart/useAddToCart";
 import { BuyButton } from "../order/BuyButton";
 import { isSoldOut, type useOrder } from "../order/useOrder";
 import bag from "../products/pictures/fashion.webp";
+import { optionName, withOption } from "../products/optionChoice";
 import { ProductFacts } from "../products/ProductFacts";
 import { productName } from "../products/productCopy";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
-import { NextIcon } from "../ui/icons";
-import { FOCUS } from "../ui/parts";
+import { CartIcon, NextIcon } from "../ui/icons";
+import { Button, FOCUS } from "../ui/parts";
 import { BroadcastThumbnail } from "./Poster";
 import { SceneButton } from "./SceneButton";
 import { StockLeft } from "./StockLeft";
@@ -26,19 +30,21 @@ type Props = {
   /** 지금 보고 있는 지난 장면. */
   scene: Scene | undefined;
   onInspect: (id: number) => void;
-  onOpenScene: (productId: number) => Promise<void>;
+  onOpenScene: (productId: number, atMs?: number) => Promise<void>;
+  replayStarts: Map<number, number>;
   order: ReturnType<typeof useOrder>;
   /** 이 방송에서 살 수 있는 때인가. 시작 전이거나 이미 끝난 방송이면 아니다. */
   canBuy: boolean;
 };
 
-/** 상품 자리. 소개하는 상품이 맨 앞에, 품절된 상품은 뒤에 온다. */
+/** 상품 자리. 소개하는 상품이 맨 앞에, 화면을 열 때 품절이던 상품은 뒤에 온다. */
 export function ProductArea({
   broadcast,
   current,
   introduced,
   scene,
   onOpenScene,
+  replayStarts,
   onInspect,
   order,
   canBuy,
@@ -48,11 +54,27 @@ export function ProductArea({
     broadcast.status === "LIVE" && current?.endedMs === null
       ? current.productId
       : undefined;
-  const place = (product: BroadcastProduct) => {
-    if (product.id === currentId) return 0;
-    return isSoldOut(product) ? 2 : 1;
+  const liveScenes = broadcast.status === "LIVE" && broadcast.recorded;
+  // 보는 사이에 품절된 것은 뒤로 보내지 않는다. 아래의 상품이 올라와, 누르려던 것과 다른 것을 누르게 된다.
+  const [soldOutAtFirst] = useState(
+    () => new Set(broadcast.products.filter(isSoldOut).map(({ id }) => id)),
+  );
+  const place = ({ id }: BroadcastProduct) => {
+    if (id === currentId) return 0;
+    return soldOutAtFirst.has(id) ? 2 : 1;
   };
   const products = broadcast.products.toSorted((a, b) => place(a) - place(b));
+  const cart = useAddToCart();
+  const put = ({ name, options }: BroadcastProduct, optionId: number) => {
+    const option = options.find(({ id }) => id === optionId);
+    cart.add(
+      { optionId, broadcastId: broadcast.id },
+      withOption(name, option ? optionName(option) : null),
+    );
+  };
+  /** 색과 크기를 골라 담으려는 상품. */
+  const [choosingId, setChoosing] = useState<number>();
+  const choosing = products.find(({ id }) => id === choosingId);
 
   return (
     <section aria-label="상품" className="viewer-goods h-full">
@@ -73,32 +95,65 @@ export function ProductArea({
               onInspect={onInspect}
               product={product}
               seller={broadcast.companyNickname}
-              recorded={broadcast.status === "LIVE" && broadcast.recorded}
+              recorded={liveScenes || replayStarts.has(product.id)}
               isCurrent={product.id === currentId}
             >
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 empty:hidden">
-                {broadcast.status === "LIVE" && broadcast.recorded && (
+                {(liveScenes || replayStarts.has(product.id)) && (
                   <SceneButton
                     product={product}
-                    introduced={introduced.has(product.id)}
+                    introduced={
+                      replayStarts.has(product.id) || introduced.has(product.id)
+                    }
                     watching={scene?.productId === product.id}
-                    onOpen={onOpenScene}
+                    onOpen={(id) => onOpenScene(id, replayStarts.get(id))}
                   />
                 )}
                 {/* 답을 못 받은 주문은 살 수 없게 된 뒤에도 물어볼 수 있어야 한다. */}
                 {(canBuy || order.isUnknown(product.id)) && (
-                  <BuyButton
-                    product={product}
-                    order={order}
-                    // 칠한 버튼은 영상 아래의 '구매' 하나다.
-                    tone="plain"
-                    className={`ml-auto min-w-14 px-3! text-body-14! enabled:hover:border-gray-900 ${broadcast.recorded ? "mt-2" : ""}`}
-                  />
+                  <div
+                    className={`ml-auto flex shrink-0 gap-2 ${broadcast.recorded ? "mt-2" : ""}`}
+                  >
+                    <Button
+                      tone="plain"
+                      title="장바구니 담기"
+                      aria-label={`${product.name} 장바구니 담기`}
+                      aria-haspopup={
+                        product.options.length > 1 ? "dialog" : undefined
+                      }
+                      disabled={isSoldOut(product)}
+                      onClick={() => {
+                        const [only, ...others] = product.options;
+                        if (others.length > 0) setChoosing(product.id);
+                        else put(product, only.id);
+                      }}
+                      className="w-11 px-0!"
+                    >
+                      <CartIcon />
+                    </Button>
+                    <BuyButton
+                      product={product}
+                      order={order}
+                      // 칠한 버튼은 영상 아래의 '구매' 하나다.
+                      tone="plain"
+                      className="min-w-14 px-3! text-body-14! enabled:hover:border-gray-900"
+                    />
+                  </div>
                 )}
               </div>
             </Item>
           ))}
         </ul>
+      )}
+      <AddedBar added={cart} newTab className="mx-3" />
+      {choosing && (
+        <CartSheet
+          key={choosing.id}
+          product={choosing}
+          seller={broadcast.companyNickname}
+          onPut={(optionId) => put(choosing, optionId)}
+          onClose={() => setChoosing(undefined)}
+        />
       )}
     </section>
   );

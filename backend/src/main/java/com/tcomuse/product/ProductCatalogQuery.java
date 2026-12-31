@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tcomuse.product.ProductDetailResponse.LiveBroadcast;
+import com.tcomuse.product.ProductDetailResponse.Option;
 import java.io.UncheckedIOException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -277,8 +278,16 @@ class ProductCatalogQuery {
     }
 
     private ProductDetailResponse describe(ProductRow row) {
+        List<Option> options = findOptions(row.id());
         ProductFacts facts =
-                forms.read(row.kindId(), row.details().answers(), findOptions(row.id()));
+                forms.read(
+                        row.kindId(),
+                        row.details().answers(),
+                        options.stream()
+                                .map(option ->
+                                        new ProductOption(
+                                                option.color(), option.size(), option.stock()))
+                                .toList());
         return new ProductDetailResponse(
                 row.id(),
                 row.name(),
@@ -291,18 +300,19 @@ class ProductCatalogQuery {
                 row.description(),
                 facts.features(),
                 facts.notices(),
+                options,
                 findLiveBroadcasts(row.id()));
     }
 
     /** 기업이 적은 순서대로. */
-    private List<ProductOption> findOptions(long productId) {
+    private List<Option> findOptions(long productId) {
         return jdbc.sql(
                         """
-                        SELECT color, size, stock FROM product_options
+                        SELECT id, color, size, stock FROM product_options
                         WHERE product_id = :product ORDER BY id
                         """)
                 .param("product", productId)
-                .query(ProductOption.class)
+                .query(Option.class)
                 .list();
     }
 

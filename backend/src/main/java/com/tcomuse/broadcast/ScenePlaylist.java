@@ -51,6 +51,13 @@ class ScenePlaylist {
         return new ScenePlaylist(runs);
     }
 
+    /** 끊긴 구간을 고르면 뒤의 엉뚱한 영상으로 건너뛰지 않는다. */
+    boolean contains(Instant at) {
+        return runs.stream()
+                .flatMap(List::stream)
+                .anyMatch(piece -> !at.isBefore(piece.start()) && at.isBefore(piece.end()));
+    }
+
     Duration length() {
         return runs.stream()
                 .flatMap(List::stream)
