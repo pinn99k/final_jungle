@@ -278,6 +278,13 @@ class OrderStore {
                             UPDATE order_items SET canceled_quantity = canceled_quantity + :quantity
                             WHERE id = :itemId AND order_id = :orderId
                               AND canceled_quantity + :quantity <= quantity
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM product_options opt
+                                  JOIN products p ON p.id = opt.product_id
+                                  JOIN order_shipments s ON s.company_id = p.company_id
+                                  WHERE opt.id = order_items.option_id
+                                    AND s.order_id = order_items.order_id AND s.shipped_at IS NOT NULL
+                              )
                             RETURNING id, option_id
                         ), recorded AS (
                             INSERT INTO order_cancellation_items

@@ -186,7 +186,7 @@ class OrderService {
                             .orElseThrow(() ->
                                     new BusinessException(
                                             ErrorCode.INVALID_STATE,
-                                            "남은 것보다 많이 취소할 수 없습니다. 주문을 다시 확인해 주세요."));
+                                            "이미 보냈거나 취소할 수량이 부족합니다. 주문을 다시 확인해 주세요."));
             returned.merge(optionId, item.quantity(), Integer::sum);
         }
         returned.forEach(orders::returnStock);

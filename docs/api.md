@@ -854,6 +854,22 @@
 - 성공: 200 `null`. 재고가 바로 풀리고, 장바구니에서 산 것이면 다시 담긴다. 이미 끝난 것을 또 그만둬도 200이다
 - 실패: 409 `PAYMENT_CONFIRMING` 승인을 부탁한 뒤라 그만둘 수 없을 때, 409 `INVALID_STATE` 이미 결제했을 때. 이 둘은 결제하지 않은 것이 아니다. 화면은 앞의 것이면 알 때까지 다시 묻고, 뒤의 것이면 같은 번호로 주문을 물어 결과를 보인다. 그리고 401, 403 소비자가 아닐 때, 404 `NOT_FOUND` 없는 결제이거나 남의 결제
 
+### 기업 주문함과 송장 등록 (R-834, R-825, #361)
+
+기업 로그인과 본인 상품이 필요하다. 로그인 전 401, 다른 역할 403, 자사 상품이 없거나 승인 기록 없는 주문은 없는 번호와 같은 404다. 주문과 결제 양쪽이 `PAID`여야 한다. 쓰기에는 기존 CSRF 토큰이 필요하다.
+
+- `GET /api/seller/orders?status=NEW&before=번호`는 해당 상태의 주문을 번호 내림차순으로 30건씩 준다. 첫 조회는 `before`를 뺀다. 답은 `{orders, nextBefore}`다. 끝이면 `nextBefore`는 null이다.
+- `GET /api/seller/orders/{id}`는 목록의 주문 하나와 같은 답이다. 주문 번호 `id`, 주문 시각 `orderedAt`, `status`, 자사 상품 합계 `subtotal`, 자사 취소액 `canceledAmount`, `items`, `preparedAt`, `carrier`, `trackingNumber`, `shippedAt`을 준다. 아직 정해지지 않은 값은 null이다.
+- `items`에는 자사 주문 상품의 `id`, `name`, `optionName`, `unitPrice`, `quantity`, `canceledQuantity`만 있다. 모두 취소하면 `CANCELED`, 남은 수량이 있으면 새 주문 `NEW`, 보낼 것 `PREPARING`, 보낸 것 `SHIPPED` 중 하나다.
+- `PUT /api/seller/orders/{id}/prepare`는 본문 없이 준비를 시작한다. `PUT /api/seller/orders/{id}/shipment`는 아래처럼 남은 모든 품목과 수량을 함께 보낸다. 둘 다 성공하면 200과 갱신한 주문을 준다. 같은 내용으로 다시 보내도 덮어쓰지 않는다.
+
+```json
+{"carrier":"살구택배","trackingNumber":"001234567890","items":[{"orderItemId":7,"quantity":2}]}
+```
+
+- 택배사명은 한글·영문·숫자·공백 1~30자로 글자가 필요하다. 송장은 숫자를 포함한 영문·숫자·중간 붙임표 6~40자다. 형식 오류는 400 `VALIDATION_ERROR`다. 실제 운송장 여부는 조회하지 않는다.
+- 전부 취소, 준비 전 발송, 남은 품목이나 수량 변경, 다른 송장 재등록은 409 `INVALID_STATE`다. 다시 읽고 확인한다.
+
 ### GET /api/orders?before=번호 : 내 주문 목록 (R-807, R-808) · 됨
 - 누가: 로그인한 소비자. 자기 주문만 온다
 - 보내는 것: `before`는 이어서 읽을 때만 보낸다. 앞 답의 `nextBefore`를 그대로 넣는다
@@ -865,6 +881,7 @@
      "totalAmount": 270000, "canceledAmount": 90000, "refundingAmount": 0,
      "items": [{"id": 77, "productId": 2, "name": "패딩", "optionName": "아이보리 / M",
                 "imageUrl": "...", "unitPrice": 90000, "quantity": 3, "canceledQuantity": 1,
+                "shipping": {"status": "PREPARING", "carrier": null, "trackingNumber": null},
                 "broadcast": {"id": 1, "title": "겨울 방송", "hostNickname": "수아"}}]}
   ],
   "nextBefore": null
@@ -875,6 +892,7 @@
 - 방송과 상관없이 산 상품은 `broadcast`가 `null`이다
 - 취소해도 `quantity`와 `totalAmount`는 산 그대로다. 취소한 만큼은 `canceledQuantity`와 `canceledAmount`에 따로 온다. 두 금액이 같으면 모두 취소한 주문이다
 - 결제한 주문만 온다. `refundingAmount`는 취소한 금액 가운데 아직 돌려받지 못한 것이다
+- 상품마다 `shipping`이 추가된다. 준비 전부터 `{"status":"PREPARING","carrier":null,"trackingNumber":null}`이고, 송장을 등록하면 `status`가 `SHIPPED`로 바뀌고 나머지 두 값이 채워진다. 전량 취소한 품목과 승인 기록 없는 옛 주문은 null이다. 상세와 취소 응답에도 같다
 - `canceledAt`은 마지막으로 취소한 때다. 취소한 것이 없으면 `null`이다
 - 실패: 400 `before`가 숫자가 아닐 때, 401, 403 소비자가 아닐 때
 
@@ -889,7 +907,7 @@
 - 보내는 것: `{"items": [{"orderItemId": 77, "quantity": 1}]}`. `orderItemId`는 상품 번호가 아니라 내 주문의 `items[].id`다
 - 성공: 200 목록의 주문 하나와 같은 답
 - 실패: 409 `INVALID_STATE` 남은 것보다 많이 취소하거나 이 주문에 없는 상품일 때, 409 `IDEMPOTENCY_KEY_REUSED` 같은 번호로 다른 것을 취소할 때, 400 `VALIDATION_ERROR` 요청 번호가 없거나 고른 것이 없거나 수량이 1~99가 아니거나 같은 상품을 두 번 적었을 때, 401, 403 소비자가 아닐 때, 404 `NOT_FOUND` 없는 주문이거나 남의 주문
-- 고른 것 가운데 하나라도 취소할 수 없으면 아무것도 취소되지 않는다. 취소한 만큼 재고를 돌려놓는다. 배송을 만들기 전이라 언제든 된다
+- 고른 것 가운데 하나라도 취소할 수 없으면 아무것도 취소되지 않는다. 취소한 만큼 재고를 돌려놓는다. 준비 중까지 가능하다. 이미 보낸 상품이 있으면 해당 상품을 포함한 새 요청 전체를 409 `INVALID_STATE`로 거절한다. 앞서 성공한 요청을 그대로 다시 보내면 지금 주문을 돌려준다
 - 취소한 만큼 토스에 환불을 부탁한다. 토스가 답하지 않아도 취소는 끝나 200이고, 돌려줄 돈은 `refundingAmount`로 온다. 서버가 다섯 번까지 다시 부탁한다 (결정 [#336](adr.md#4-3-데이터와-주문))
 - 두 번 눌렀을 때: 같은 번호면 한 번만 취소되고 환불도 한 번만 부탁한다. 앞의 것이 환불의 답을 기다리는 중이면 뒤의 것은 기다리지 않고 답하므로 `refundingAmount`만 다를 수 있다. 번호가 없으면 3개 가운데 하나를 취소하려다 둘이 취소된다
 - 취소하고 1초쯤 뒤, 살 때와 같은 방송들에 `STOCK_CHANGED`가 간다(6장)

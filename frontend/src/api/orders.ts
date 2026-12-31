@@ -57,6 +57,11 @@ export type MyOrderItem = {
   /** 산 수. 취소해도 그대로다. */
   quantity: number;
   canceledQuantity: number;
+  /** 전량 취소했거나 승인 기록이 없는 옛 주문이면 null이다. */
+  shipping:
+    | { status: "PREPARING"; carrier: null; trackingNumber: null }
+    | { status: "SHIPPED"; carrier: string; trackingNumber: string }
+    | null;
   /** 이 상품을 산 방송. 방송과 상관없이 샀으면 null. */
   broadcast: { id: number; title: string; hostNickname: string } | null;
 };

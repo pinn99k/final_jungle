@@ -18,6 +18,7 @@ const MENU: Record<Role, [string, string, typeof UserIcon?][]> = {
   COMPANY: [
     ["/studio", "내 방송", StudioIcon],
     ["/products", "내 상품", ProductsIcon],
+    ["/seller/orders", "주문함"],
   ],
   ADMIN: [["/admin", "방송 관리", StudioIcon]],
 };
@@ -65,6 +66,11 @@ function StudioMenu({ company }: { company: boolean }) {
           상품
         </NavLink>
       )}
+      {company && (
+        <NavLink className={FOCUS} to="/seller/orders">
+          주문함
+        </NavLink>
+      )}
       <NavLink className={FOCUS} to="/recruitments">
         모집 글
       </NavLink>
@@ -88,6 +94,7 @@ export function Header({ browsing = false }: { browsing?: boolean }) {
     (pathname.startsWith("/studio") ||
       pathname.startsWith("/recruitments") ||
       pathname.startsWith("/broadcasts/") ||
+      pathname === "/seller/orders" ||
       pathname === "/products" ||
       pathname === "/products/new");
   const isShopper = !member || member.role === "BUYER";

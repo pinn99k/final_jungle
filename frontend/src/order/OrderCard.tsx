@@ -51,6 +51,20 @@ export function OrderCard({ order }: { order: MyOrder }) {
                 {!fromOne && <BoughtIn broadcast={item.broadcast} />}
               </span>
             </Link>
+            {item.shipping && (
+              <p className="mt-2 ml-24 text-body-14 break-keep wrap-anywhere text-gray-700 tabular-nums">
+                {item.shipping.status === "SHIPPED" ? (
+                  <>
+                    배송 중 · {item.shipping.carrier}{" "}
+                    <span className="select-all">
+                      {item.shipping.trackingNumber}
+                    </span>
+                  </>
+                ) : (
+                  "준비 중"
+                )}
+              </p>
+            )}
           </li>
         ))}
       </ul>
@@ -71,7 +85,14 @@ export function OrderCard({ order }: { order: MyOrder }) {
             </span>
           )}
         </div>
-        <CancelButton order={order} />
+        {/* 한 상품이 발송되면 다른 상품 하나가 자동 선택될 수 있어 열린 취소 창을 닫는다. */}
+        <CancelButton
+          key={items
+            .filter((item) => item.shipping?.status === "SHIPPED")
+            .map((item) => item.id)
+            .join()}
+          order={order}
+        />
       </div>
     </article>
   );

@@ -1,5 +1,5 @@
 # ERD
-상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (타임라인 표 6개, 음성 감지 설정 `speech_settings`, 찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`, 알림 `notifications`, 결제 `payments`와 환불 `refunds`)
+상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (타임라인 표 6개, 음성 감지 설정 `speech_settings`, 찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`, 알림 `notifications`, 결제 `payments`와 환불 `refunds`, 기업별 발송 `order_shipments`)
 
 DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서다. ERD(Entity Relationship Diagram)는 표와 표 사이의 관계를 그린 그림을 말한다. 표를 바꾸는 PR은 이 문서도 함께 고친다.
 
@@ -58,6 +58,8 @@ erDiagram
     broadcasts |o--o{ order_items : "여기서 팔렸다"
     orders ||--|{ order_items : "담는다"
     orders ||--o| payments : "토스로 결제한다"
+    orders ||--o{ order_shipments : "기업별로 나눠 보낸다"
+    members ||--o{ order_shipments : "판매 기업이 보낸다"
     payments ||--o{ refunds : "취소한 만큼 돌려준다"
     order_cancellations ||--o| refunds : "이 취소의 환불이다"
     orders ||--o{ order_cancellations : "나눠 취소한다"
@@ -302,7 +304,7 @@ erDiagram
 
 ### 주문 `orders`
 - 왜: 방송 화면에서 사고, 어느 방송에서 샀는지 남긴다 (R-803, R-805, R-808).
-- 쓰고 읽기: 산 사람과 그 방송의 기업이 읽는다. 리포트의 구매 수와 금액은 이 표와 주문 상품에서 취소하지 않은 만큼을 직접 센다.
+- 쓰고 읽기: 산 사람은 자기 주문을 읽고 판매 기업은 자기 상품만 읽는다. 리포트의 구매 수와 금액은 이 표와 주문 상품에서 취소하지 않은 만큼을 직접 센다.
 - DB가 막는 것: 같은 사람이 같은 요청 번호로 두 번 주문하는 것. 버튼을 두 번 눌러도 주문은 하나다.
 - `broadcast_id`와 `offset_ms`는 이제 쓰지 않는다. 산 방송은 주문 상품에 적는다(결정 [#270](adr.md)). 배포한 뒤 되돌릴 수 있게 한동안 남겨 둔다.
 - 주문 저장, 재고 줄이기, 주문 상품 저장은 한 트랜잭션으로 묶는다. 모두 되거나 하나도 안 된다.
@@ -335,6 +337,13 @@ erDiagram
 - 이름과 색, 크기, 가격은 살 때 옮겨 적는다. 한 곳에만 적는다는 규칙의 예외가 아니다. '지금 가격'과 '그때 낸 가격'은 다른 사실이다.
 - `canceled_quantity`는 지금까지 취소한 수다. 아래의 기록을 더한 값과 늘 같다.
 - DB가 막는 것: 팔린 적 있는 옵션을 지우는 것, 산 것보다 많이 취소하는 것.
+
+### 기업별 발송 `order_shipments` (결정 [#361](adr.md#4-3-데이터와-주문))
+
+- `order_id`는 `orders.id`, `company_id`는 기업의 `members.id`를 가리킨다. 두 칸을 합친 기본 키로 주문마다 한 기업이 한 번만 보낸다.
+- 판매 기업은 주문 상품 → 옵션 → 상품의 `company_id`로 확인한다. 주문과 결제 기록이 모두 `PAID`인 주문만 대상으로 한다. 구매자 정보와 금액은 이 표에 복사하지 않는다.
+- 준비를 시작하면 `prepared_at`을 기록한다. 발송할 때 택배사 `carrier`, 송장 번호 `tracking_number`, 발송 시각 `shipped_at`을 함께 적는다. DB는 세 칸이 모두 비었거나 모두 채워졌는지 검사한다. 두 시각은 `TIMESTAMPTZ`다.
+- 준비 전에는 행이 없다. 취소한 수는 주문 상품에서 읽고, 기업의 남은 수량이 없으면 준비 기록이 있어도 취소로 본다. 발송한 상품은 이후 주문 취소 대상에서 빠진다.
 
 ### 주문 취소 `order_cancellations`, `order_cancellation_items`
 - 왜: 한 주문을 여러 번 나눠 취소할 수 있다 (R-819, 결정 [#142](adr.md)). 취소할 때마다 한 줄이고, 무엇을 몇 개 취소했는지가 그 아래에 붙는다.
