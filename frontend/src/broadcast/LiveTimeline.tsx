@@ -1,10 +1,11 @@
 import type { UseQueryResult } from "@tanstack/react-query";
+import { useId, useMemo, useState } from "react";
 import type { Broadcast, Scene, Timeline } from "../api/broadcasts";
 import { productName } from "../products/productCopy";
 import { elapsed } from "../ui/format";
 import { NextIcon, RefreshIcon } from "../ui/icons";
 import { FOCUS, Notice } from "../ui/parts";
-import { isIntroduction, liveChapters } from "./liveChapters";
+import { isIntroduction, liveChapters, viewerTopic } from "./liveChapters";
 import { BroadcastThumbnail } from "./Poster";
 import { SceneButton } from "./SceneButton";
 
@@ -28,6 +29,20 @@ export function LiveTimeline({
   const { companyNickname: seller, products, status } = broadcast;
   const live = status === "LIVE";
   const { data, error, refetch, isFetching } = timeline;
+  const id = useId();
+  const [expanded, setExpanded] = useState(() => new Set<number>());
+  const groups = useMemo(
+    () => liveChapters(data?.marks ?? [], expanded),
+    [data?.marks, expanded],
+  );
+  const toggleDetails = (productId: number) => {
+    setExpanded((before) => {
+      const next = new Set(before);
+      if (next.has(productId)) next.delete(productId);
+      else next.add(productId);
+      return next;
+    });
+  };
   if (!data && error)
     return <Notice onRetry={refetch}>타임라인을 불러오지 못했어요.</Notice>;
   if (!data) return <Notice>장면을 찾고 있어요.</Notice>;
@@ -35,8 +50,19 @@ export function LiveTimeline({
     return <Notice>다시 볼 수 있는 장면이 없어요.</Notice>;
   if (!live && data.availability === "PREPARING")
     return <Notice onRetry={refetch}>녹화 영상을 준비하고 있어요.</Notice>;
-  const groups = liveChapters(data.marks);
   const hasTopics = data.marks.some((mark) => !isIntroduction(mark.topic));
+  // 세부 시각을 접어도 해당 주제를 표시하되 첫 시각을 재생 중으로 바꾸지는 않는다.
+  const playing = scene
+    ? data.marks.filter(
+        (mark) =>
+          mark.productId === scene.productId &&
+          mark.offsetMs === scene.offsetMs,
+      )
+    : [];
+  const playingTitle = playing
+    .filter((mark) => !isIntroduction(mark.topic))
+    .map((mark) => mark.topic)
+    .join(", ");
   return (
     <section aria-label="상품별 타임라인">
       <div className="flex min-h-11 items-center justify-between gap-2 border-b border-gray-200 bg-gray-50 pl-4 pr-2 text-caption-13 font-medium">
@@ -73,6 +99,8 @@ export function LiveTimeline({
           if (!topics) return null;
           const watching = scene?.productId === product.id;
           const current = live && currentId === product.id;
+          const detailed = expanded.has(product.id);
+          const listId = `${id}-topics-${product.id}`;
           return (
             <li key={product.id} className="pb-2">
               <div className="sticky top-0 z-10 flex min-h-16 min-w-0 items-center gap-2 bg-white px-4 pt-3 pb-2">
@@ -89,8 +117,11 @@ export function LiveTimeline({
                     />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="line-clamp-2 text-body-15 font-extrabold break-keep wrap-anywhere group-hover:underline">
-                      {productName(product.name, seller)}
+                    <span className="flex items-center gap-1">
+                      <span className="line-clamp-2 text-body-15 font-extrabold break-keep wrap-anywhere group-hover:underline">
+                        {productName(product.name, seller)}
+                      </span>
+                      <NextIcon className="size-4 text-gray-500" />
                     </span>
                     {current && (
                       <span className="mr-2 inline-flex items-center gap-1.5 text-caption-12 font-extrabold text-signal">
@@ -99,21 +130,46 @@ export function LiveTimeline({
                       </span>
                     )}
                     {watching && (
-                      <span className="inline-block text-caption-12 font-bold text-gray-500 tabular-nums">
-                        {elapsed(scene.offsetMs)} 재생 중
+                      <span className="inline-flex max-w-full items-baseline gap-1 align-middle text-caption-12 font-bold text-brand-600 tabular-nums">
+                        {playingTitle && (
+                          <span className="truncate">{playingTitle}</span>
+                        )}
+                        <span className="shrink-0">
+                          {elapsed(scene.offsetMs)} 재생 중
+                        </span>
                       </span>
                     )}
                   </span>
                   <span className="sr-only">상품 정보</span>
-                  <NextIcon className="size-4 shrink-0 text-gray-500" />
                 </button>
+                {(topics.size > 1 || !topics.has("상품 소개")) && (
+                  <button
+                    type="button"
+                    aria-expanded={detailed}
+                    aria-controls={listId}
+                    onClick={() => toggleDetails(product.id)}
+                    className={`flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-1 text-caption-13 font-bold text-gray-500 hover:text-brand-600 aria-expanded:text-brand-600 ${FOCUS}`}
+                  >
+                    <span className="sr-only">{product.name} </span>
+                    {detailed ? "요약 목차" : "세부 목차"}
+                    <NextIcon
+                      className={`size-4 ${detailed ? "-rotate-90" : "rotate-90"}`}
+                    />
+                  </button>
+                )}
               </div>
-              <ul className="mx-3">
+              <ul className="mx-3" id={listId}>
                 {[...topics].map(([topic, times]) => {
-                  const active = watching && times.includes(scene.offsetMs);
+                  const active =
+                    watching &&
+                    playing.some(
+                      (mark) => viewerTopic(mark.topic, detailed) === topic,
+                    );
+                  const exact = watching && times.includes(scene.offsetMs);
                   return (
                     <li
-                      className={`chapter-row relative flex items-start rounded-xl pl-10 ${active ? "bg-brand-50 text-brand-600" : "has-[button:enabled:hover]:bg-gray-50"}`}
+                      data-active={active || undefined}
+                      className={`chapter-row relative flex items-start rounded-xl pl-10 ${exact ? "bg-brand-50 text-brand-600" : "has-[button:enabled:hover]:bg-gray-50"}`}
                       key={topic}
                     >
                       {times.length > 1 && (

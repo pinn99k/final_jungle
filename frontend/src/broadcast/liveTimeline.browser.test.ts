@@ -58,6 +58,7 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   let ready = false;
+  let expectedMs = 128000;
   const changes: unknown[] = [];
   const responses: Record<string, unknown> = {
     "/api/auth/me": { id: 1, nickname: "진행자", role: "SHOWHOST" },
@@ -67,7 +68,7 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
       marks: [
         { productId: 1, topic: "소재·성분", offsetMs: 128000 },
         { productId: 1, topic: "사이즈", offsetMs: 134000 },
-        { productId: 1, topic: "색상", offsetMs: 145000 },
+        { productId: 1, topic: "색상", offsetMs: 145347 },
         { productId: 1, topic: "사이즈", offsetMs: 150000 },
         { productId: 1, topic: "무게", offsetMs: 194000 },
         { productId: 1, topic: "크기·길이·두께", offsetMs: 195000 },
@@ -155,8 +156,10 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
       route.request().method() !== "GET"
     )
       responses[pathname] = route.request().method() === "POST";
-    if (pathname.endsWith("/scenes/1"))
-      assert.equal(new URL(address).search, "?atMs=128000");
+    if (pathname.endsWith("/scenes/1")) {
+      assert.equal(new URL(address).search, `?atMs=${expectedMs}`);
+      Object.assign(responses[pathname] as object, { offsetMs: expectedMs });
+    }
     if (!ready && pathname.endsWith("/scenes/1"))
       return route.fulfill({
         status: 409,
@@ -181,6 +184,44 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
   assert.equal(await panel.getByText("아직 소개 전").count(), 0);
   assert.equal(await panel.getByText("치약").count(), 0);
   const open = panel.getByRole("button", { name: "비누 상품 특징 2:08 재생" });
+  const showDetails = panel.getByRole("button", { name: "비누 세부 목차" });
+  const color = panel.getByRole("button", {
+    name: /^비누 색상 2:25 재생( 중)?$/,
+  });
+  const playColor = async () => {
+    assert.equal(await color.count(), 0);
+    const box = await showDetails.boundingBox();
+    assert.ok(box && box.width >= 44 && box.height >= 44);
+    await showDetails.press("Enter");
+    const collapse = panel.getByRole("button", {
+      name: "비누 요약 목차",
+      expanded: true,
+    });
+    await collapse.waitFor();
+    assert.equal(
+      await panel.getByRole("button", { name: /재생( 중)?$/ }).count(),
+      6,
+    );
+    expectedMs = 145347;
+    await color.click();
+    await panel
+      .getByRole("button", { name: "비누 색상 2:25 재생 중", exact: true })
+      .waitFor();
+    assert.equal(await color.getAttribute("aria-current"), "time");
+    await collapse.click();
+    await showDetails.waitFor();
+    assert.equal(await showDetails.getAttribute("aria-expanded"), "false");
+    await panel.getByText("2:25 재생 중", { exact: true }).waitFor();
+    await panel
+      .getByRole("button", { name: /비누 색상 2:25 재생 중 상품 정보/ })
+      .waitFor();
+    assert.equal(await panel.locator(".chapter-row[data-active]").count(), 1);
+    assert.equal(await open.getAttribute("aria-current"), null);
+    assert.ok(await open.isEnabled());
+    await showDetails.click();
+    assert.equal(await color.getAttribute("aria-current"), "time");
+    expectedMs = 128000;
+  };
   await t.test(
     "T-439-2 묶인 주제는 첫 시각에 열고 60초를 넘긴 시각은 따로 고른다",
     async () => {
@@ -213,6 +254,10 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
   await open.click();
   await page.locator('video[data-source="/scene.m3u8"]').waitFor();
   assert.equal(await open.getAttribute("aria-current"), "time");
+  await t.test(
+    "T-439-3 라이브에서 세부 시각을 고르고 접어도 그 시각을 표시한다",
+    playColor,
+  );
   await page.getByRole("button", { name: /실시간 방송 상품 치약/ }).waitFor();
   await page.getByRole("tab", { name: "채팅" }).click();
   assert.equal(await chat.inputValue(), "성분도 알려주세요");
@@ -287,6 +332,10 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
   await page.getByRole("button", { name: "다시보기 닫기" }).click();
   await page.getByRole("button", { name: "장면 고르기" }).click();
   await open.click();
+  await t.test(
+    "T-439-3 다시보기에서도 묶인 색상 설명을 원래 시각으로 연다",
+    playColor,
+  );
   await page.getByRole("button", { name: "다시보기 닫기" }).click();
   responses["/api/broadcasts/mine"] = [
     { id: 373, hostId: 1, title: live.title, status: "ENDED" },

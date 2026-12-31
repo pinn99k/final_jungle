@@ -4,8 +4,9 @@ export function isIntroduction(topic: string) {
   return topic === "상품 소개" || topic === "소개 시작";
 }
 
-function viewerTopic(topic: string) {
+export function viewerTopic(topic: string, detailed = false) {
   if (isIntroduction(topic)) return "상품 소개";
+  if (detailed) return topic;
   switch (topic) {
     case "가격·할인":
       return "가격·혜택";
@@ -29,17 +30,21 @@ function viewerTopic(topic: string) {
   }
 }
 
-export function liveChapters(marks: Mark[]) {
+export function liveChapters(
+  marks: Mark[],
+  expanded: ReadonlySet<number> = new Set(),
+) {
   const groups = new Map<number, Map<string, number[]>>();
   for (const { productId, topic, offsetMs } of marks.toSorted(
     (a, b) => a.offsetMs - b.offsetMs,
   )) {
     const topics = groups.get(productId) ?? new Map<string, number[]>();
-    const label = viewerTopic(topic);
+    const detailed = expanded.has(productId);
+    const label = viewerTopic(topic, detailed);
     const times = topics.get(label) ?? [];
     // 숨긴 발언으로 60초를 연장하지 않는다. 재소개는 매번 따로 볼 수 있다.
     const lastShown = times.at(-1);
-    const interval = label === "상품 소개" ? 0 : 60_000;
+    const interval = detailed || isIntroduction(topic) ? 0 : 60_000;
     if (lastShown === undefined || offsetMs - lastShown > interval) {
       times.push(offsetMs);
     }

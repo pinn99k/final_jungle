@@ -83,6 +83,31 @@ test("T-439-1 같은 상품과 주제에서 마지막으로 표시한 시각부�
   assert.deepEqual(marks, original);
 });
 
+test("T-439-3 펼친 상품만 세부 이름과 묶기 전의 시각을 모두 고를 수 있다", () => {
+  const marks = [
+    { productId: 1, topic: "무게", offsetMs: 60_347 },
+    { productId: 2, topic: "색상", offsetMs: 3_000 },
+    { productId: 1, topic: "구성품·수량", offsetMs: 347 },
+    { productId: 1, topic: "무게", offsetMs: 347 },
+    { productId: 1, topic: "무게", offsetMs: 347 },
+    { productId: 2, topic: "성능·효과", offsetMs: 4_000 },
+    { productId: 1, topic: "소개 시작", offsetMs: 0 },
+  ];
+  const original = structuredClone(marks);
+  const chapters = liveChapters(marks, new Set([1]));
+  assert.deepEqual(
+    [...chapters.get(1)!],
+    [
+      ["상품 소개", [0]],
+      ["구성품·수량", [347]],
+      ["무게", [347, 60_347]],
+    ],
+  );
+  assert.deepEqual([...chapters.get(2)!], [["상품 특징", [3_000]]]);
+  assert.deepEqual(liveChapters(marks).get(1)?.get("구성·규격"), [347]);
+  assert.deepEqual(marks, original);
+});
+
 test("T-439-1 이전 소개 시작과 재소개는 60초 안에도 각각 선택한다", () => {
   const chapters = liveChapters([
     { productId: 1, topic: "소개 시작", offsetMs: 0 },
