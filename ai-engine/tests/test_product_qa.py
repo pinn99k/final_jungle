@@ -566,6 +566,8 @@ class ProductQaTest(unittest.IsolatedAsyncioTestCase):
             ("무게", "빈 컵 무게 300g", "가득 채운 컵 무게 500g", False),
             ("용량", "배터리 용량 3,000mAh", "배터리 용량 5000mAh", True),
             ("출력", "단독 출력 20W", "동시 출력 10W", False),
+            ("세탁 수온", "세탁 수온 30도", "다림질 온도 120℃", False),
+            ("충전 시간", "충전 시간 1시간", "사용 시간 90분", False),
         ):
             with self.subTest(first=first, second=second):
                 data = Question(
@@ -579,6 +581,39 @@ class ProductQaTest(unittest.IsolatedAsyncioTestCase):
                     data.facts.append(Fact(label="색상", value="검정"))
                     data.question = "색상은?"
                     self.assertEqual(grounded(data, [3]), [3])
+
+    def test_temperature_and_duration_conflicts(self) -> None:
+        """T-374-1 같은 대상의 온도와 시간을 단위가 달라도 대조하고 원문을 보존한다."""
+        washing = "세탁 수온은 몇 도인가요?"
+        charging = "충전 시간은 얼마나 걸리나요?"
+        playing = "재생 시간은 몇 분인가요?"
+        for question, first, second, conflict in (
+            (washing, "세탁 수온 30도", "세탁 수온 60℃", True),
+            (washing, "세탁 수온 30도", "세탁 수온 30℃", False),
+            (washing, "세탁 수온 30 °C 이하", "세탁 수온 60도 이하", True),
+            (washing, "세탁 수온 30°", "세탁 수온 40도", True),
+            (washing, "세탁 수온 30도 이하", "세탁 수온 10℃ 이상", False),
+            (charging, "충전 시간 1시간", "충전 시간 90분", True),
+            (charging, "충전 시간 1시간", "충전 시간 60분", False),
+            (charging, "충전 시간 1.5시간", "충전 시간 90분", False),
+            (charging, "충전 시간 1시간 30분", "충전 시간 90분", False),
+            (charging, "충전 시간 1시간 30분", "충전 시간 60분", True),
+            (charging, "충전 시간 1시간 30분 이하", "충전 시간 60분 이하", True),
+            (charging, "충전 시간 1시간 30분 이하", "충전 시간 60분 이상", False),
+            (playing, "재생 시간 1분 30초", "재생 시간 90초", False),
+            (playing, "재생 시간 1분 30초", "재생 시간 91초", True),
+        ):
+            with self.subTest(first=first, second=second):
+                data = Question(
+                    question=question,
+                    facts=[
+                        Fact(label="관리 방법", value=first),
+                        Fact(label="상품 설명", value=second),
+                    ],
+                )
+                for rows in ([1], [2], [1, 2]):
+                    self.assertEqual(grounded(data, rows), [] if conflict else rows)
+                self.assertEqual([fact.value for fact in data.facts], [first, second])
 
     def test_choice_conflicts(self) -> None:
         """T-374-1 사용 가능 여부를 항목명과 값으로 나눠 등록해도 반대 안내를 확인한다."""

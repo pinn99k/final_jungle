@@ -2,7 +2,7 @@
 
 import re
 import unicodedata
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 
 def compact(text: str) -> str:
@@ -188,10 +188,13 @@ def clauses(selected: list[tuple[str, str]]) -> list[str]:
 
 
 # 수치 앞의 대상과 조건을 함께 비교한다. 칸에 숫자만 적혀 있으면 칸 이름이 대상이다.
+NUMBER = r"\d+(?:\.\d+)?"
+SECONDS = {"시간": 3600, "분": 60, "초": 1}
 AMOUNT = re.compile(
-    r"(?<![\d.])(\d+(?:\.\d+)?)"
+    rf"(?<![\d.])({NUMBER})"
     r"((?:kg|g|mg|ml|l|[kmgt]b|m?ah|[km]?wh|w|v|cm|mm|m|db|dpi)(?![a-z])"
-    r"|킬로그램|밀리그램|그램|밀리리터|리터|시간|개월|분|초|일|원|도|°c?|%)"
+    rf"|시간(?:{NUMBER}분)?(?:{NUMBER}초)?|분(?:{NUMBER}초)?|초"
+    r"|킬로그램|밀리그램|그램|밀리리터|리터|개월|일|원|도|°[cf]?|%)"
     r"(이상|이하|미만|초과)?"
 )
 
@@ -210,7 +213,22 @@ UNIT_SCALE = {
     "mah": ("ah", -3),
     "mwh": ("wh", -3),
     "kwh": ("wh", 3),
+    "°": ("도", 0),
+    "°c": ("도", 0),
 }
+
+
+def comparable_amount(number: str, unit: str) -> tuple[str, Decimal]:
+    # ‘1시간 30분 이하’는 조건이 하나인 90분이다. 원문을 바꾸지 않고 초로만 대조한다.
+    if unit.endswith(("시간", "분", "초")):
+        with localcontext() as context:
+            context.prec = len(number) + len(unit) + 4
+            total = Decimal(0)
+            for value, part in re.findall(rf"({NUMBER})(시간|분|초)", number + unit):
+                total += Decimal(value) * SECONDS[part]
+            return "초", total
+    base, exponent = UNIT_SCALE.get(unit, (unit, 0))
+    return base, Decimal(f"{number}e{exponent}")
 
 
 def conflicting_amounts(facts: list[tuple[str, str]], rows: list[int]) -> bool:
@@ -227,12 +245,12 @@ def conflicting_amounts(facts: list[tuple[str, str]], rows: list[int]) -> bool:
                 prefix = text[start : match.start()].strip(":=")
                 start = match.end()
                 subject = re.sub(r"(?:은|는|이|가)?(?:약)?$", "", prefix) or label
-                unit, exponent = UNIT_SCALE.get(match[2], (match[2], 0))
+                unit, amount = comparable_amount(match[1], match[2])
                 if unit == "g":
                     # ‘본체 300g’과 ‘본체의 무게 500g’은 같은 대상이다.
                     subject = re.sub(r"(?:의)?(?:무게|중량)$", "", subject) or "본체"
                 key = (subject, unit, match[3] or "")
-                values.setdefault(key, set()).add(Decimal(f"{match[1]}e{exponent}"))
+                values.setdefault(key, set()).add(amount)
                 if index in rows:
                     selected.add(key)
     return any(len(values[key]) > 1 for key in selected)
