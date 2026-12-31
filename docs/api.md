@@ -679,6 +679,8 @@
 - 실패: 401, 403 기업이 아닐 때
 
 ### GET /api/products/form?kindId=번호 : 고른 종류에 더 묻는 것 (R-801) · 됨
+
+- `automaticApproval`은 이 종류가 자동 공개 후보인지를 나타낸다. 꺼져 있으면 운영자가 확인한다. 실제 공개 여부는 검수 결과에 따른다.
 - 누가: 기업
 - 보내는 것: 종류의 번호. 목록에 없는 상품이면 보내지 않고, 그때는 어느 상품에나 묻는 것이 온다
 - 성공: 200 `{"name": "겉옷", "basis": "상품정보제공고시(의류)", "color": {"key": "color", "label": "색상", "type": "COLOR", "required": true, "options": [], "units": [], "none": null, "hint": null}, "sizes": ["XS", "S", "M"], "features": [{"key": "weight", "label": "무게", "type": "NUMBER", "required": false, "options": [], "units": ["g", "kg"], "none": null, "hint": null}], "notices": [{"key": "madeOn", "label": "제조연월", "type": "TEXT", "required": true, "options": [], "units": [], "none": null, "hint": "예: 2026년 9월"}]}`
@@ -720,11 +722,13 @@
 
 ### 상품 검수 (#403)
 
+- 빈칸을 대신하는 임시 문구나 반복 문자로 채운 상품명·주요 고시값, 전화번호 형식이 없는 상담처는 400 `VALIDATION_ERROR`와 수정할 내용을 준다. 보류 사유는 운영자 응답에만 넣는다.
 - `POST /api/products`의 공개 성공은 기존 201이다. 비공개 접수는 202와 `{submissionId, name, status, reason, createdAt}`을 준다. 상태는 PENDING 또는 REJECTED, 사유는 반려 때만 있다. 같은 번호로 다시 보내면 현재 결과를 준다.
 - `GET /api/products/mine/submissions`는 기업 본인의 대기·반려를 접수 번호 내림차순으로 최대 20건씩 `{submissions, nextBefore}`로 준다. 다음 요청은 `?before=nextBefore`로 해당 번호보다 작은 내역을 받는다. 마지막이면 `nextBefore`는 null이다. 기존 상품 목록에는 공개된 것만 있다.
 - `GET /api/admin/product-submissions`는 운영자에게 대기 중인 신청을 오래된 순으로 최대 50건 준다. 판매자 닉네임, 종류, 가격, 옵션, 설명, 태그, 고시 정보, 검사 결과와 사진 수를 포함한다. `GET /api/admin/product-submissions/{id}/images/{index}`는 0부터 세고 대기 중에만 JPEG를 준다.
 - `POST /api/admin/product-submissions/{id}`는 `{"decision":"APPROVE"}` 또는 `{"decision":"REJECT","reason":"판매할 상품의 사진을 올려 주세요."}`다. 사유는 반려 때 1~300자다. 성공 200, 입력 오류 400, 미로그인 401, 다른 역할 403, 없는 신청·사진 404, 이미 결정했으면 409다.
-- 내부 전용 `POST /internal/product-screening`은 별도 Bearer 인증을 쓴다. `{name, kind, description, images}`의 사진은 JPEG를 Base64로 담은 1~5장이다. `{verdict, inputTokens, outputTokens}`에서 MATCH만 통과하며 ANIMAL, MISMATCH, UNCERTAIN 또는 검사 실패는 운영자에게 보낸다.
+- 내부 전용 `POST /internal/product-screening`은 별도 Bearer 인증을 쓴다. `{name, kind, description, images, firstImageIndex}`의 사진은 JPEG를 Base64로 담은 1~5장이다. `firstImageIndex`는 0(대표 사진부터) 또는 5(추가 사진만)다. `{verdict, inputTokens, outputTokens}`에서 모든 묶음이 MATCH여야 통과한다.
+- `ANIMAL` 생체 거래 의심, `PROHIBITED` 판매 금지 의심, `RESTRICTED` 품목·자격·상태 확인, `QUALITY` 정보 부실 또는 오해 소지, `MISMATCH` 상품 불일치, `UNCERTAIN` 판단 곤란은 운영자에게 보낸다. 자동 검수 꺼짐이나 실패는 백엔드에서 `UNAVAILABLE`로 처리한다.
 
 ### GET /api/products/images/{id} : 상품 사진 보기 (R-801) · 됨
 - 누가: 누구나. 상품의 `imageUrl`이 이 주소다

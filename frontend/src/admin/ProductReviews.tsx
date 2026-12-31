@@ -16,12 +16,56 @@ import { toKoreanInput, won } from "../ui/format";
 import { INPUT } from "../ui/input";
 import { Button, FOCUS, Notice } from "../ui/parts";
 
-const cause = {
-  ANIMAL: "살아있는 동물 거래 의심",
-  MISMATCH: "사진과 상품 정보 불일치",
-  UNCERTAIN: "판매 대상 확인 필요",
-  UNAVAILABLE: "자동 검수 미완료",
-};
+const reviewGuide = {
+  ANIMAL: {
+    label: "살아있는 동물 거래 의심",
+    check:
+      "판매 대상이 실제 동물인지, 무늬·인형이나 반려동물 용품인지 확인해 주세요.",
+    example:
+      "살아있는 동물은 판매할 수 없어요. 용품이라면 물건이 보이는 사진과 제품명을 올려 주세요.",
+  },
+  PROHIBITED: {
+    label: "판매 금지 의심",
+    check:
+      "금지 품목을 실제로 판매하거나 외부 결제를 유도하는지 확인해 주세요. 관련 용품이나 단순 언급과 구별해 주세요.",
+    example:
+      "판매할 수 없는 품목이나 문제가 된 거래 조건을 구체적으로 알려 주세요.",
+  },
+  RESTRICTED: {
+    label: "판매 조건 확인",
+    check:
+      "종류가 맞는지, 중고·리퍼 상태와 필요한 판매 자격이나 인증을 확인할 수 있는지 살펴봐 주세요.",
+    example: "중고 상품은 사용 기간과 하자가 드러나는 사진을 함께 올려 주세요.",
+  },
+  QUALITY: {
+    label: "표시 정보 확인",
+    check:
+      "상품을 알아보기 어려운 사진, 과장한 효능이나 부정확한 정보가 있는지 확인해 주세요.",
+    example: "제품 포장에 있는 제조자와 실제 구성 수량을 적어 주세요.",
+  },
+  MISMATCH: {
+    label: "사진과 상품 정보 불일치",
+    check:
+      "대표 사진부터 마지막 사진까지 이름, 종류, 수량과 같은 상품인지 대조해 주세요.",
+    example:
+      "두 번째 사진에 다른 상품이 보여요. 판매할 상품 사진으로 바꿔 주세요.",
+  },
+  UNCERTAIN: {
+    label: "판매 대상 확인 필요",
+    check:
+      "사진과 상품 정보로 구매자가 받는 물건을 알 수 있는지 확인해 주세요.",
+    example: "대표 사진에 실제 판매할 상품 전체가 보이도록 올려 주세요.",
+  },
+  UNAVAILABLE: {
+    label: "자동 검수 미완료",
+    check:
+      "자동 판정이 없어요. 금지 품목, 판매 조건, 사진과 고시정보를 모두 확인해 주세요.",
+    example: "고쳐야 하는 사진이나 정보와 수정 방법을 알려 주세요.",
+  },
+} satisfies Record<
+  PendingProduct["verdict"],
+  { label: string; check: string; example: string }
+>;
 
 export function ProductReviews() {
   const member = useMember();
@@ -87,7 +131,7 @@ function Queue({ adminId, token }: { adminId: number; token?: string }) {
                     {toKoreanInput(new Date(p.createdAt)).replace("T", " ")}
                   </span>
                   <span className="text-body-14 font-semibold text-warning">
-                    {cause[p.verdict]}
+                    {reviewGuide[p.verdict].label}
                   </span>
                 </span>
                 <span className="text-body-14 font-bold underline">
@@ -148,8 +192,12 @@ function Review({
   const busy = decision.isPending;
   const ready = loaded.size === p.photoCount && !failed;
   const { origin, features, notices } = p.facts;
+  const guide = reviewGuide[p.verdict];
   return (
     <div className="grid gap-5 pb-6">
+      <p className="rounded-xl bg-gray-50 px-4 py-3 text-body-15 break-keep">
+        {guide.check}
+      </p>
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <div className="grid gap-3">
           <h3 className="text-body-15 font-bold">상품 사진 {p.photoCount}장</h3>
@@ -221,10 +269,11 @@ function Review({
                 onChange={(e) => setReason(e.target.value)}
                 maxLength={300}
                 disabled={busy}
-                placeholder="판매자가 고칠 부분을 알려 주세요."
+                placeholder={guide.example}
               />
               <span className="text-body-14 font-normal text-gray-500">
-                반려하면 사진은 삭제되고 판매자에게 사유가 보여요.
+                반려하면 사진이 삭제돼요. 판매자가 볼 사유를 적어 주세요. (
+                {reason.length}/300)
               </span>
             </label>
           )}

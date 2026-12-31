@@ -190,7 +190,9 @@ class ProductPhotosTest {
                                 90_000,
                                 List.of(new ProductOption(null, null, 5)),
                                 null,
-                                null,
+                                jdbc.sql("SELECT id FROM product_kinds WHERE name='반려동물옷'")
+                                        .query(Long.class)
+                                        .single(),
                                 null,
                                 details),
                         files)
