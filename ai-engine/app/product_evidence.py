@@ -55,6 +55,8 @@ NAME = r"상품명|제품명|상품이름|제품이름"
 DETACH = r"분리|탈착|따로뺄"
 WARRANTY = r"보증|사후관리|as기간"
 SIZE = r"크기|치수|사이즈"
+WASHING = r"세탁(?!기)|수온|빨래|빨아|빨면"
+WASHING_PROOF = r"세탁|수온|물온도|빨래"
 FOLDED = r"접었|접은|접을|접으면|접힌|접이시"
 PACKAGED = (
     r"포장(?:후|포함|한|상태|까지|무게|크기)"
@@ -70,7 +72,7 @@ TOPICS = (
     (r"색상|색깔|컬러|무슨색|어떤색|색(?:이랑|하고)", r"색상|색깔|컬러"),
     (MATERIAL + r"|섬유(?!유연제)|순면|순모|양모", MATERIAL_PROOF),
     (r"목재|원목|(?<!얼마)(?<!하)나무|수종", r"목재|원목|나무|수종"),
-    (r"세탁(?!기)|관리(?:법|방법|하|해)|빨아|빨면", r"세탁|수온|관리|세척|드라이클리닝"),
+    (WASHING + r"|관리(?:법|방법|하|해)", WASHING_PROOF + r"|관리|세척|드라이클리닝"),
     (r"무선충전|무선으로충전|qi충전", r"무선충전(?!기)|무선으로충전|qi충전(?!기)"),
     (r"기내|항공기|비행기", r"기내|항공기|비행기"),
     (r"누수|밀폐|새는|새지않|안새", r"누수|밀폐|새는|새지않|안새"),
@@ -112,7 +114,7 @@ TOPICS = (
 )
 
 # 칸 이름에 ‘용량이나 중량’이 같이 있어도 실제 수치가 필요하다. 32GB의 G는 그램이 아니다.
-MASS = r"\d(?:k?g(?![a-z])|킬로|그램)"
+MASS = r"\d(?:[km]?g(?![a-z])|킬로|밀리그램|그램)"
 ASKS_MASS = r"(?<!몸)무게|중량|무거|그램|(?:몇|\d)(?:k?g(?![a-z])|킬로)"
 VOLUME = r"\d(?:m?l(?![a-z])|리터|밀리리터)"
 CHARGE = r"\d(?:m?ah(?![a-z])|밀리암페어시)"
@@ -189,16 +191,34 @@ def clauses(selected: list[tuple[str, str]]) -> list[str]:
 AMOUNT = re.compile(
     r"(?<![\d.])(\d+(?:\.\d+)?)"
     r"((?:kg|g|mg|ml|l|[kmgt]b|m?ah|[km]?wh|w|v|cm|mm|m|db|dpi)(?![a-z])"
-    r"|킬로그램|그램|밀리리터|리터|시간|개월|분|초|일|원|도|°c?|%)"
+    r"|킬로그램|밀리그램|그램|밀리리터|리터|시간|개월|분|초|일|원|도|°c?|%)"
     r"(이상|이하|미만|초과)?"
 )
+
+# 비교에만 기준 단위와 10의 지수를 적용하고 답변에는 등록 원문을 쓴다.
+UNIT_SCALE = {
+    "kg": ("g", 3),
+    "킬로그램": ("g", 3),
+    "그램": ("g", 0),
+    "mg": ("g", -3),
+    "밀리그램": ("g", -3),
+    "리터": ("l", 0),
+    "ml": ("l", -3),
+    "밀리리터": ("l", -3),
+    "cm": ("m", -2),
+    "mm": ("m", -3),
+    "mah": ("ah", -3),
+    "mwh": ("wh", -3),
+    "kwh": ("wh", 3),
+}
 
 
 def conflicting_amounts(facts: list[tuple[str, str]], rows: list[int]) -> bool:
     values: dict[tuple[str, str, str], set[Decimal]] = {}
     selected = set()
     for index, fact in enumerate(facts, 1):
-        if fact[0] == "상품명":
+        # 판매 크기에는 서로 다른 옵션의 규격이 한 칸에 나열된다.
+        if fact[0] in {"상품명", "파는 크기"}:
             continue
         for segment in clauses([fact]):
             label, _, text = segment.partition(":")
@@ -207,12 +227,12 @@ def conflicting_amounts(facts: list[tuple[str, str]], rows: list[int]) -> bool:
                 prefix = text[start : match.start()].strip(":=")
                 start = match.end()
                 subject = re.sub(r"(?:은|는|이|가)?(?:약)?$", "", prefix) or label
-                unit = match[2]
-                if unit in {"g", "mg", "kg", "그램", "킬로그램"}:
+                unit, exponent = UNIT_SCALE.get(match[2], (match[2], 0))
+                if unit == "g":
                     # ‘본체 300g’과 ‘본체의 무게 500g’은 같은 대상이다.
                     subject = re.sub(r"(?:의)?(?:무게|중량)$", "", subject) or "본체"
                 key = (subject, unit, match[3] or "")
-                values.setdefault(key, set()).add(Decimal(match[1]))
+                values.setdefault(key, set()).add(Decimal(f"{match[1]}e{exponent}"))
                 if index in rows:
                     selected.add(key)
     return any(len(values[key]) > 1 for key in selected)
@@ -349,9 +369,9 @@ def supports_measurements(query: str, scoped: list[str], measures: list[str]) ->
             return False
     if DEGREES in measures:
         # ‘세탁 방법’ 칸에도 다림질 온도가 섞인다. 수온은 세탁 구절에서만 찾는다.
-        if re.search(r"세탁(?!기)|수온|빨아|빨면", query):
+        if re.search(WASHING, query):
             washing = [s for s in scoped if not re.search(r"다림|다리미|건조|표백", s)]
-            if not linked(washing, r"세탁|수온|물온도", DEGREES):
+            if not linked(washing, WASHING_PROOF, DEGREES):
                 return False
         if re.search(r"다림|다리미", query) and not linked(scoped, r"다림|다리미", DEGREES):
             return False

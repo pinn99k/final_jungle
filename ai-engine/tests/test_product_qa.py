@@ -518,19 +518,44 @@ class ProductQaTest(unittest.IsolatedAsyncioTestCase):
             ("세탁 방법", "손세탁, 다림질 120도", []),
             ("관리 방법", "손세탁 후 다림질 120도", []),
             ("관리 방법", "손세탁 30도 이하, 다림질 120도", [1]),
+            ("관리 방법", "빨래 30도 이하, 다림질 120도", [1]),
             ("관리 방법", "손세탁, 수온 30℃ 이하", [1]),
             ("세탁 방법", "30도 이하", [1]),
         ):
-            with self.subTest(label=label, value=value):
-                data = Question(
-                    question=f"{label} 중 세탁은 몇 도로 하나요?",
-                    facts=[Fact(label=label, value=value)],
-                )
-                self.assertEqual(select(data, "mock")["rows"], expected)
+            for topic in ("세탁은", "빨래는"):
+                with self.subTest(label=label, value=value, topic=topic):
+                    data = Question(
+                        question=f"{label} 중 {topic} 몇 도로 하나요?",
+                        facts=[Fact(label=label, value=value)],
+                    )
+                    self.assertEqual(select(data, "mock")["rows"], expected)
+
+    def test_size_options(self) -> None:
+        """T-374-1 여러 판매 규격은 서로 다른 선택지다."""
+        data = Question(
+            question="파는 크기 알려주세요",
+            facts=[Fact(label="파는 크기", value="250ml, 500ml")],
+        )
+        self.assertEqual(select(data, "mock")["rows"], [1])
 
     def test_measurement_conflicts(self) -> None:
-        """T-374-1 고르지 않은 항목도 같은 대상·조건·단위의 수치를 대조한다."""
+        """T-374-1 고르지 않은 항목도 같은 대상과 조건이면 단위를 맞춰 대조한다."""
         for label, first, second, conflict in (
+            ("무게", "본체 무게 1kg", "본체 무게 900g", True),
+            ("무게", "본체 무게 1kg", "본체 무게 1000g", False),
+            ("무게", "0.5킬로그램", "본체의 무게 500그램", False),
+            ("무게", "0.5킬로그램", "본체의 무게 400그램", True),
+            ("무게", "본체 500mg", "본체 0.5g", False),
+            ("무게", "본체 500밀리그램", "본체 0.6g", True),
+            ("무게", "1kg", "포장 무게 900g", False),
+            ("무게", "1kg 이하", "무게 900g 이상", False),
+            ("용량", "용량 1L", "용량 900ml", True),
+            ("용량", "용량 1리터", "용량 1,000밀리리터", False),
+            ("가로", "가로 1m", "가로 100cm", False),
+            ("가로", "가로 10cm", "가로 90mm", True),
+            ("용량", "배터리 용량 3Ah", "배터리 용량 2500mAh", True),
+            ("용량", "배터리 용량 0.5kWh", "배터리 용량 500Wh", False),
+            ("용량", "배터리 용량 1Wh", "배터리 용량 900mWh", True),
             ("무게", "본체 무게 300g", "본체 무게 500g", True),
             ("무게", "본체 무게 300g", "본체 무게는 500 g", True),
             ("무게", "300g", "무게 500g", True),
