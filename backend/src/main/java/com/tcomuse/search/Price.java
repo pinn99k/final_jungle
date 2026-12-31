@@ -12,18 +12,20 @@ record Price(Integer min, Integer max) {
 
     static final Price ANY = new Price(null, null);
 
-    /** 나중에 말한 것을 따른다. "5만원 이상" 뒤에 "10만원 아래"처럼 서로 다른 쪽만 말했으면 그 사이다. */
+    /** 나중 말이 한쪽 끝만 말하면 그쪽만 바꾸고 다른 끝은 남긴다. 범위가 뒤집히거나 양 끝을 다 말하면 나중 것을 따른다. */
     Price and(Price later) {
         if (later.equals(ANY)) {
             return this;
         }
-        if (min != null && max == null && later.min == null && min <= later.max) {
-            return new Price(min, later.max);
+        if (later.min != null && later.max != null) {
+            return later;
         }
-        if (max != null && min == null && later.max == null && later.min <= max) {
-            return new Price(later.min, max);
+        Integer nextMin = later.min != null ? later.min : min;
+        Integer nextMax = later.max != null ? later.max : max;
+        if (nextMin != null && nextMax != null && nextMin > nextMax) {
+            return later;
         }
-        return later;
+        return new Price(nextMin, nextMax);
     }
 
     /** {@code other}가 모두 이 안에 드는지. 한쪽이라도 끝이 없으면 아니다. */
