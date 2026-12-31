@@ -800,6 +800,8 @@ class FactCheckTest {
                 "식기세척기에 돌려도 안 망가져요.",
                 "식기세척기에 넣으셔도 망가질 걱정 없어요.",
                 "식기세척기에 넣어도 망가지는 일 없어요.",
+                "식기세척기에 넣어도 상하는 일이 없어요.",
+                "식기세척기에 넣고 망가진 일이 없어요.",
                 "식기세척기에 넣어도 흠집이 안 나요.",
                 "전자레인지에 고민할 필요 없이 돌리셔도 돼요.",
                 "전자레인지에 고민 말고 돌리셔도 돼요.",
@@ -838,19 +840,24 @@ class FactCheckTest {
                 List.of(choice(key, label, value)));
     }
 
-    @ParameterizedTest(name = "T-365-11 바로 뒤에 걱정이 없다고 해도 말한 값을 견준다: {0}")
+    @ParameterizedTest(name = "T-365-11 아니라고 한 값을 견준다: {0}")
     @CsvSource(
             delimiter = '|',
             value = {
                 "하나도 안 매워 걱정 없어요. | spicy | 매운 정도 | 안 매워요 | 매워요",
                 "전혀 안 매우니 염려 없어요. | spicy | 매운 정도 | 안 매워요 | 조금 매워요",
                 "맵지 않아 걱정이 없어요. | spicy | 매운 정도 | 안 매워요 | 매워요",
+                "전혀 맵지 않아요. | spicy | 매운 정도 | 안 매워요 | 매워요",
+                "하나도 맵지 않습니다. | spicy | 매운 정도 | 안 매워요 | 조금 매워요",
+                "전혀 비치지 않아요. | sheer | 비침 | 없어요 | 있어요",
+                "하나도 비치지 않아요. | sheer | 비침 | 없어요 | 조금 있어요",
+                "물이 새는 일이 없어요. | waterproof | 방수 | 생활 방수 | 안 돼요",
                 "안 비쳐 걱정 없어요. | sheer | 비침 | 없어요 | 있어요",
                 "비치지 않아 염려 없어요. | sheer | 비침 | 없어요 | 조금 있어요",
                 "조립이 필요 없어 걱정 없어요. | assembly | 조립 | 조립되어 와요 | 직접 조립해요",
                 "조립할 필요 없으니 걱정 없어요. | assembly | 조립 | 조립되어 와요 | 다리만 끼워요"
             })
-    void deniedThenNoWorry(String said, String key, String label, String right, String wrong) {
+    void deniedValue(String said, String key, String label, String right, String wrong) {
         assertNotBlocked(said, chosen(key, label, right));
         assertThat(check(said, chosen(key, label, wrong)).reason())
                 .as(said)

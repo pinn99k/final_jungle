@@ -47,9 +47,9 @@ final class ValueCheck {
             Pattern.compile(
                     "(?:셔도|해도|려도|써도|어도|워도)\\s*(?!안\\s*(?:돼|되|된|됩|좋)|(?:되|좋|괜찮)지[는도]?\\s*않|되는\\s*(?:건|게|것[은이])\\s*아니|못)[가-힣]");
 
-    /** "넣어도 벗겨지지 않아요", "망가질 걱정 없어요"처럼 나쁜 일이 없다는 말. "안 매워요, 걱정 없어요"는 아니다 */
+    /** "넣어도 벗겨지지 않아요", "망가질 걱정 없어요"처럼 나쁜 일이 없다는 말. 아니라고 했을 때의 답이 있는 값에만 쓴다 */
     private static final Pattern NO_HARM =
-            Pattern.compile("^[가-힣]{0,2}(?:지[는도]?\\s*않|(?:질|지는)\\s*(?:걱정|염려|일)[은이도]?\\s*없)");
+            Pattern.compile("^[가-힣]{0,2}(?:지[는도]?\\s*않|질?\\s*(?:걱정|염려|일)[은이도]?\\s*없)");
 
     private static final Pattern HARMED = Pattern.compile("안\\s*(?:상하|상해|망가|벗겨)$");
     private static final Pattern CARED = Pattern.compile("세탁|돌려|돌리세|가능|쓸\\s*수|써도|권장|추천|괜찮|돼요");
@@ -299,8 +299,9 @@ final class ValueCheck {
                         boolean denied =
                                 FAR_DENIED.matcher(upToLink(after)).find()
                                         || (choice.negative()
-                                                ? NO_HARM.matcher(rest).find()
-                                                        || HARMED.matcher(within).find()
+                                                ? !choice.denied().isEmpty()
+                                                        && (NO_HARM.matcher(rest).find()
+                                                                || HARMED.matcher(within).find())
                                                 : !ALLOWED.matcher(within + after).find()
                                                         && (NEGATED.matcher(near(after)).find()
                                                                 || NEGATED.matcher(within).find()));
