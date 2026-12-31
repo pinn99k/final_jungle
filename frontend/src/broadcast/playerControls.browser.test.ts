@@ -29,7 +29,10 @@ const playback = `
  }
 `;
 
-async function setup(t: TestContext, screen: "live" | "studio" = "live") {
+async function setup(
+  t: TestContext,
+  screen: "live" | "studio" | "ended" = "live",
+) {
   const server = await createServer({
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false },
   });
@@ -77,10 +80,24 @@ async function setup(t: TestContext, screen: "live" | "studio" = "live") {
       },
     ],
   };
+  const ended = screen === "ended";
   const timeline = {
     availability: "READY",
     marks: [{ productId: 1, topic: "소재", offsetMs: 20000 }],
+    replay: ended
+      ? {
+          url: "/api/broadcasts/395/scenes/full/playlist.m3u8",
+          durationMs: 45000,
+        }
+      : null,
   };
+  if (ended)
+    Object.assign(live, {
+      status: "ENDED",
+      endReason: "HOST",
+      current: null,
+      playbackUrl: null,
+    });
   const data: Record<string, unknown> = {
     "/api/auth/me": { id: 1, role: "SHOWHOST", nickname: "진행자" },
     "/api/broadcasts/395": live,
@@ -153,8 +170,8 @@ async function setup(t: TestContext, screen: "live" | "studio" = "live") {
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const video = page.locator("video[data-state=playing]").first();
-  await video.waitFor();
-  return { page, button, video };
+  if (!ended) await video.waitFor();
+  return { page, button, video, live, timeline };
 }
 
 test("T-395-1 전체 화면과 창 안의 대체 화면에서 채팅·상품과 입력을 유지한다", async (t) => {
@@ -270,4 +287,59 @@ test("T-395-3 진행 화면의 마이크·좌우 반전은 자동 제재와 송�
   await button("마이크 켜기").click();
   assert.deepEqual(await input(), [true, true, true, "true"]);
   await button("전체 화면 종료").click();
+});
+
+test("T-398-3 종료 표지에서 전체 재생과 상품별 장면을 선택하고 다시 닫는다", async (t) => {
+  const { page, button, video, live, timeline } = await setup(t, "ended");
+  const play = button("전체 다시보기");
+  const chapters = button("장면 고르기");
+  await page.getByText("전체 영상 0:45").waitFor();
+  for (const [width, height] of [
+    [1440, 900],
+    [844, 390],
+    [320, 568],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    for (const action of [play, chapters]) {
+      const rect = await action.boundingBox();
+      assert.ok(
+        rect &&
+          rect.height >= 44 &&
+          rect.x >= 0 &&
+          rect.x + rect.width <= width &&
+          rect.y + rect.height <= height,
+      );
+    }
+  }
+  assert.equal(await video.count(), 0);
+  await play.tap();
+  await page.getByLabel("재생 위치").waitFor();
+  assert.equal(await video.getAttribute("data-source"), timeline.replay?.url);
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await video.getAttribute("data-at"), "13");
+  await chapters.click();
+  await button("비누 소재 0:20 재생").click();
+  await page.locator('video[data-source="/scene.m3u8"]').waitFor();
+  await button("다시보기 닫기").click();
+  await play.waitFor();
+  live.products = [];
+  timeline.marks = [];
+  await page.reload();
+  await play.click();
+  await video.waitFor();
+  assert.equal(await chapters.count(), 0);
+  assert.equal(await page.getByRole("tab", { name: "타임라인" }).count(), 0);
+  await button("다시보기 닫기").click();
+  await play.waitFor();
+  timeline.replay = null;
+  for (const [state, notice] of [
+    ["PREPARING", "녹화 영상을 준비하고 있어요."],
+    ["NONE", "다시 볼 수 있는 장면이 없어요."],
+  ]) {
+    timeline.availability = state;
+    await page.reload();
+    await page.getByText(notice).waitFor();
+    assert.equal(await play.count(), 0);
+  }
 });

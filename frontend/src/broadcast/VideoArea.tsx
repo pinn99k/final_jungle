@@ -3,9 +3,10 @@ import type {
   Broadcast,
   BroadcastProduct,
   BroadcastStatus,
-  Scene,
+  Playback,
 } from "../api/broadcasts";
 import { elapsed } from "../ui/format";
+import { PlayIcon } from "../ui/icons";
 import { Button } from "../ui/parts";
 import { LiveStamp, ShowCover } from "./ShowCover";
 import storefront from "./salgu.webp";
@@ -34,9 +35,10 @@ type Props = {
   sound: string | null;
   onInspect: (id: number) => void;
   /** 있으면 지금 방송 대신 이 장면을 튼다. */
-  scene: Scene | undefined;
+  scene: Playback | undefined;
+  onPlayFull?: () => void;
   onBackToLive: () => void;
-  onSceneEnd: (scene: Scene) => void;
+  onSceneEnd: (scene: Playback) => void;
 };
 
 /** 영상 자리. */
@@ -49,6 +51,7 @@ export function VideoArea({
   sound,
   onInspect,
   scene,
+  onPlayFull,
   onBackToLive,
   onSceneEnd,
 }: Props) {
@@ -80,10 +83,19 @@ export function VideoArea({
             role="status"
             className={`scene-stamp pointer-events-none absolute top-2 left-2 truncate rounded-md bg-white/95 px-2 text-caption-12 leading-6 text-gray-900 tabular-nums lg:top-4 lg:left-4 ${reconnecting ? "max-w-[calc(100%-10rem)]" : "max-w-[calc(100%-2rem)]"}`}
           >
-            <b className="mr-2 font-extrabold">
-              지난 장면 {elapsed(scene.offsetMs)}
-            </b>
-            {broadcast.products.find(({ id }) => id === scene.productId)?.name}
+            {scene.productId === null ? (
+              <b className="font-extrabold">전체 다시보기</b>
+            ) : (
+              <>
+                <b className="mr-2 font-extrabold">
+                  지난 장면 {elapsed(scene.offsetMs)}
+                </b>
+                {
+                  broadcast.products.find(({ id }) => id === scene.productId)
+                    ?.name
+                }
+              </>
+            )}
           </p>
           <Button
             tone="overlay"
@@ -118,16 +130,29 @@ export function VideoArea({
         />
       ) : (
         <div className="show-cover flex bg-brand-50 w-full items-center justify-center overflow-hidden">
-          <p
-            role={broadcast.status === "ENDED" ? "alert" : "status"}
-            className="cover-title w-1/2 pl-[6cqw] font-extrabold text-balance break-keep text-gray-900"
+          <div
+            className={`flex flex-col items-start gap-[clamp(0.5rem,5cqh,2rem)] pl-[6cqw] ${onPlayFull ? "w-[55%]" : "w-1/2"}`}
           >
-            {message(broadcast)}
-          </p>
+            <p
+              role={broadcast.status === "ENDED" ? "alert" : "status"}
+              className="cover-title font-extrabold text-balance break-keep text-gray-900"
+            >
+              {message(broadcast)}
+            </p>
+            {onPlayFull && (
+              <Button
+                onClick={onPlayFull}
+                className="min-w-[min(100%,13rem)] gap-2 px-3! whitespace-nowrap @min-[360px]:min-h-12 @min-[500px]:min-h-14 @min-[500px]:text-title-16!"
+              >
+                <PlayIcon className="size-5 fill-current" />
+                전체 다시보기
+              </Button>
+            )}
+          </div>
           <img
             src={storefront}
             alt=""
-            className="h-full w-1/2 object-contain"
+            className="h-full min-w-0 flex-1 object-contain"
           />
         </div>
       )}

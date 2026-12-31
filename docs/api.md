@@ -30,6 +30,7 @@
 | `GET /api/broadcasts/{id}/timeline` | 백엔드 | 4장 | 시청자용 목차 |
 | `GET`, `POST /api/broadcasts/{id}/timeline/settings` | 백엔드 | 4장 | 진행자의 분석 설정 |
 | `GET`, `POST`, `DELETE /api/admin/timeline/key`, `POST /api/admin/timeline/{id}/captions` | 백엔드 | 4장 | 운영자의 키 관리와 자막 조회 |
+| `GET /api/broadcasts/{id}/scenes/full/playlist.m3u8` | 백엔드 | 4장 | 종료 방송 전체 다시보기 |
 | `GET /api/broadcasts/{id}/scenes/{productId}`, 뒤에 `/playlist.m3u8`을 붙인 주소 | 백엔드 | 4장 | 방송 화면의 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/report` | 백엔드 | 4장 | 방송 리포트 |
 | `GET`, `POST /api/broadcasts/{id}/review` | 백엔드 | 4장 | 방송 리포트의 평가 |
@@ -360,9 +361,10 @@
 
 ### GET /api/broadcasts/{id}/timeline (R-201, R-206, R-207) · 초안
 
-누구나 읽는다. 성공하면 `{"availability":"READY","marks":[{"productId":2,"topic":"소재·성분","offsetMs":128000}]}`을 받는다. 시각은 방송 시작 후 밀리초다. 상품을 다시 소개하면 '상품 소개'가 여러 번 나온다. '소개 시작'은 AI가 판단한 첫 발화다. 자막은 포함하지 않는다.
+누구나 읽는다. 성공하면 `{"availability":"READY","marks":[{"productId":2,"topic":"소재·성분","offsetMs":128000}],"replay":null}`을 받는다. 시각은 방송 시작 후 밀리초다. 상품을 다시 소개하면 '상품 소개'가 여러 번 나온다. '소개 시작'은 AI가 판단한 첫 발화다. 자막은 포함하지 않는다.
 
-- `READY`는 고를 항목이 있다. 방송 중에는 녹화가 늦으면 장면 요청 때 준비 중이라는 답을 받을 수 있다.
+- 방송 중에는 목차가 있으면 `READY`다. 녹화가 늦으면 장면 요청 때 준비 중이라는 답을 받을 수 있다.
+- 종료 후에는 재생 가능한 녹화가 있으면 `READY`다. 이때 `replay`는 `{"url":"/api/broadcasts/1/scenes/full/playlist.m3u8","durationMs":60000}`이고 `marks`는 비어 있을 수 있다. 나머지 상태와 방송 중에는 `replay`가 null이다.
 - `PREPARING`은 첫 소개나 녹화를 기다리는 상태다. `NONE`은 볼 수 있는 장면이 없다. 운영자 종료, 종료 후 7일 경과, 녹화 채널 없음도 포함한다.
 - 없는 방송은 404, 녹화 조회 실패는 503이다.
 
@@ -380,6 +382,11 @@
 - `GET /key`는 키 등록 여부만 참·거짓으로 보낸다. `POST /key`는 본문의 `value`에 공백 없는 출력용 ASCII 16~480자를 받는다. AWS에 등록한 뒤 이전 키를 비활성화한다. 값이 잘못되면 400, 저장에 실패하면 500이다.
 - `DELETE /key`는 사용 중인 키를 끊고 방송별 분석을 끈다. 교체와 삭제는 200과 빈 데이터를 돌려준다. 원문은 다시 주지 않는다.
 - `POST /{id}/captions`는 방송 번호와 `{"reason":"REPORT"}`를 받는다. 신고 확인 `REPORT`, 분쟁 처리 `DISPUTE`, 장애 복구 `RECOVERY` 외에는 400이다. 조회를 기록하고 기한 안의 `offsetMs`, `maskedText` 목록을 보낸다.
+
+### GET /api/broadcasts/{id}/scenes/full/playlist.m3u8 (R-207, #398)
+
+- 비회원도 목차의 `replay.url`에서 전체 녹화의 HLS 재생 목록을 받는다. 영상은 기존 장면과 같은 경로로 받는다. 재생 길이는 녹화된 조각의 합이다.
+- 재생 목록을 요청할 때 공개 여부를 다시 확인한다. 없는 방송은 404, 방송 중·공개 불가·삭제·만료는 409 `INVALID_STATE`, 녹화 준비 중은 409 `SCENE_NOT_READY`, 녹화 조회 실패는 503 `VIDEO_UNAVAILABLE`이다.
 
 ### GET /api/broadcasts/{id}/scenes/{productId} : 놓친 설명 장면 찾기 (R-201, R-203, R-206, R-207) · 됨
 - 누가: 누구나. 시각을 빼면 방송 중에만 된다. 목차에서 고른 장면은 `?atMs=128000`처럼 보낸다. 진행자 종료와 시간 만료 후 7일 안에도 된다. 응답의 재생 목록 주소에도 같은 값이 붙는다. 두 요청 모두 공개 여부와 해당 상품에 기록된 시각을 확인한다.

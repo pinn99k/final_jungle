@@ -238,6 +238,56 @@ class SceneTest {
     }
 
     @Test
+    @DisplayName("T-398-1 소개가 없어도 비회원이 시작부터 종료까지 녹화된 부분만 본다")
+    void fullReplayWithoutMarks() throws Exception {
+        Broadcast unmarked = fixtures.liveBroadcast(startedAt, coat);
+        long id = unmarked.getId();
+        videos.add(id, new Channel("full-" + id, "full-key-" + id, "in", "https://live.test"));
+        unmarked.end(EndReason.HOST, startedAt.plusSeconds(60));
+        broadcasts.save(unmarked);
+        videos.markClosed(id);
+        String path = "/api/broadcasts/" + id;
+        Browser guest = Browser.visit(port);
+        recordings.startedAt = startedAt.minusSeconds(2);
+        var timeline = guest.get(path + "/timeline").data();
+        assertThat(timeline.path("marks")).isEmpty();
+        assertThat(timeline.path("availability").asText()).isEqualTo("READY");
+        assertThat(timeline.at("/replay/durationMs").asLong()).isEqualTo(60_000);
+        String url = timeline.at("/replay/url").asText();
+        assertThat(url).isEqualTo(path + "/scenes/full/playlist.m3u8");
+        var response = fetch(url);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(response.body())
+                .containsSubsequence("/1.ts", "/30.ts", "#EXT-X-ENDLIST")
+                .doesNotContain("/0.ts", "/31.ts");
+    }
+
+    @Test
+    @DisplayName("T-398-2 라이브는 차단하고 시간 만료 뒤 준비·실패·삭제를 구별한다")
+    void fullReplayAvailability() throws Exception {
+        String path = "/api/broadcasts/" + broadcast.getId();
+        String url = path + "/scenes/full/playlist.m3u8";
+        Browser guest = Browser.visit(port);
+        assertThat(guest.get(path + "/timeline").data().path("replay").isObject()).isFalse();
+        assertThat(fetch(url).statusCode()).isEqualTo(409);
+        broadcast.end(EndReason.TIME_LIMIT, Instant.now());
+        broadcasts.save(broadcast);
+        recordings.seconds = 0;
+        assertThat(guest.get(url).errorCode()).isEqualTo("SCENE_NOT_READY");
+        recordings.broken = true;
+        assertThat(guest.get(url).errorCode()).isEqualTo("VIDEO_UNAVAILABLE");
+        recordings.broken = false;
+        recordings.seconds = 1190;
+        assertThat(guest.get(path + "/timeline").data().at("/replay/url").asText()).isEqualTo(url);
+        assertThat(fetch(url).body()).containsSubsequence("/0.ts", "/100.ts", "/594.ts");
+        assertThat(Browser.as(port, broadcast.getHostId()).delete(path + "/replay").status())
+                .isEqualTo(200);
+        assertThat(fetch(url).statusCode()).isEqualTo(409);
+        assertThat(guest.get(path + "/timeline").data().path("replay").isObject()).isFalse();
+    }
+
+    @Test
     @DisplayName("T-391-1 진행자만 자기 방송을 지우고, 앞서 받아 둔 재생 목록도 닫는다")
     void deleteOwnReplay() throws Exception {
         long id = broadcast.getId();
@@ -361,6 +411,14 @@ class SceneTest {
         broadcast.end(EndReason.OPERATOR, Instant.now());
         broadcasts.save(broadcast);
         assertThat(admin.delete(path).status()).isEqualTo(409);
+        assertThat(
+                        Browser.visit(port)
+                                .get(
+                                        "/api/broadcasts/"
+                                                + broadcast.getId()
+                                                + "/scenes/full/playlist.m3u8")
+                                .errorCode())
+                .isEqualTo("INVALID_STATE");
         var scheduled =
                 fixtures.scheduledBroadcast(knit.companyId(), broadcast.getHostId(), startedAt);
         String waiting = "/api/broadcasts/" + scheduled.getId() + "/replay";
@@ -379,6 +437,14 @@ class SceneTest {
                         "https://live.test"));
         expired.end(EndReason.HOST, Instant.now().minus(7, ChronoUnit.DAYS));
         broadcasts.save(expired);
+        assertThat(
+                        Browser.visit(port)
+                                .get(
+                                        "/api/broadcasts/"
+                                                + expired.getId()
+                                                + "/scenes/full/playlist.m3u8")
+                                .errorCode())
+                .isEqualTo("INVALID_STATE");
         assertThat(admin.delete("/api/broadcasts/" + expired.getId() + "/replay").status())
                 .isEqualTo(409);
     }

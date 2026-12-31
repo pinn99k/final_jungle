@@ -5,10 +5,11 @@ import type {
 } from "../api/broadcasts";
 import { BuyButton } from "../order/BuyButton";
 import type { useOrder } from "../order/useOrder";
-import { won } from "../ui/format";
+import { elapsed, won } from "../ui/format";
 import { productName } from "../products/productCopy";
 import { NextIcon, ProductsIcon } from "../ui/icons";
 import { Button, LinkButton } from "../ui/parts";
+import { ChaptersIcon } from "./BroadcastIcons";
 import { BroadcastThumbnail } from "./Poster";
 import { StockLeft } from "./StockLeft";
 
@@ -24,6 +25,7 @@ type Props = {
   hasProducts: boolean;
   replaying?: boolean;
   archive?: Timeline["availability"] | "LOADING" | "FAILED";
+  durationMs?: number;
   onChapters?: () => void;
   product: BroadcastProduct | undefined;
   order: ReturnType<typeof useOrder>;
@@ -37,6 +39,7 @@ export function CurrentProductBar({
   hasProducts,
   replaying,
   archive,
+  durationMs,
   onChapters,
   product,
   order,
@@ -52,7 +55,10 @@ export function CurrentProductBar({
     const hint =
       archive &&
       {
-        READY: "상품별 설명을 다시 볼 수 있어요.",
+        READY:
+          durationMs !== undefined
+            ? `전체 영상 ${elapsed(durationMs)}`
+            : "상품별 설명을 다시 볼 수 있어요.",
         PREPARING: "녹화 영상을 준비하고 있어요.",
         NONE: "다시 볼 수 있는 장면이 없어요.",
         LOADING: "다시보기를 확인하고 있어요.",
@@ -62,18 +68,23 @@ export function CurrentProductBar({
     return (
       <div className="now-selling flex h-20 items-center gap-3 border-b border-gray-200 bg-white px-3 text-body-14 font-semibold break-keep text-gray-500 @min-[400px]/stage:px-4 lg:rounded-xl lg:border lg:text-body-15">
         <span className="hidden size-14 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600 lg:grid">
-          <ProductsIcon />
+          {durationMs !== undefined ? <ChaptersIcon /> : <ProductsIcon />}
         </span>
-        <p className="flex-1">
+        <p className="flex-1 tabular-nums" role="status">
           {hint ?? (hasProducts ? EMPTY[status] : "이 방송에는 상품이 없어요.")}
         </p>
         {onChapters && (archive === "READY" || archive === "FAILED") ? (
-          <Button onClick={onChapters} className="shrink-0 gap-1 max-sm:px-3!">
+          <Button
+            tone={durationMs !== undefined ? "plain" : "primary"}
+            onClick={onChapters}
+            className="shrink-0 gap-1 max-sm:px-3!"
+          >
             {archive === "FAILED" ? "다시 확인" : "장면 고르기"}{" "}
             <NextIcon className="size-4" />
           </Button>
         ) : (
-          status === "ENDED" && (
+          status === "ENDED" &&
+          durationMs === undefined && (
             <LinkButton to="/" className="shrink-0 gap-1 max-sm:px-3!">
               다른 방송 보기 <NextIcon className="size-4" />
             </LinkButton>
