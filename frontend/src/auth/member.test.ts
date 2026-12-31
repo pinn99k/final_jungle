@@ -113,6 +113,16 @@ test("T-369-7 개발 모드에서 처음에 두 번 물어도 늦은 답이 새 
   assert.equal(shown(), "7 jimin@example.com 새 이름");
 });
 
+test("T-369-7 개발 모드에서 먼저 물은 것이 실패해도 로그인한 사람이 보인다", async (t) => {
+  await open(t, StrictMode);
+  assert.equal(questions.length, 2);
+
+  await questions[0]("broken");
+  await questions[1](jimin("지민"));
+
+  assert.equal(shown(), "7 jimin@example.com 지민");
+});
+
 test("T-369-7 처음 여는 탭에 답이 물은 순서대로 와도 새 닉네임이 보인다", async (t) => {
   await open(t);
   await changeInOtherTab();

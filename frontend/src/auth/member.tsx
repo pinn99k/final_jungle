@@ -23,26 +23,31 @@ export function MemberProvider({ children }: { children: ReactNode }) {
     let shown = 0;
     const read = (onFailure: () => void) => {
       const turn = ++asked;
-      fetchMe().then((now) => {
-        // 탭을 여는 사이나 잇달아 바꿀 때 먼저 물은 답이 늦게 올 수 있다. 나중에 물은 것을 이미 보였으면 버린다.
-        if (turn < shown) return;
-        shown = turn;
-        setMember((old) => {
-          if (old === undefined) return now;
-          // 계정이 바뀐 것은 세션을 지켜보는 화면이 다룬다. 여기서는 같은 사람의 이름만 맞춘다.
-          return old && old.id === now?.id
-            ? { ...old, nickname: now.nickname }
-            : old;
-        });
-      }, onFailure);
+      fetchMe().then(
+        (now) => {
+          // 탭을 여는 사이나 잇달아 바꿀 때 먼저 물은 답이 늦게 올 수 있다. 나중에 물은 것을 이미 보였으면 버린다.
+          if (turn < shown) return;
+          shown = turn;
+          setMember((old) => {
+            if (old === undefined) return now;
+            // 계정이 바뀐 것은 세션을 지켜보는 화면이 다룬다. 여기서는 같은 사람의 이름만 맞춘다.
+            return old && old.id === now?.id
+              ? { ...old, nickname: now.nickname }
+              : old;
+          });
+        },
+        () => {
+          if (turn >= shown) onFailure();
+        },
+      );
     };
-    // 확인하지 못해도 방송은 로그인 없이 볼 수 있으므로 비로그인으로 시작한다. 그사이 다시 읽은 것이 있으면 둔다.
+    // 확인하지 못해도 방송은 로그인 없이 볼 수 있으므로 비로그인으로 시작한다.
     read(() => setMember((old) => old ?? null));
     // 읽지 못하면 전의 이름이 남고, 새로 고치면 맞는다. 저장할 때는 서버가 다시 확인한다.
     const stop = watchNicknameChange(() => read(() => {}));
     return () => {
       stop();
-      // 개발 모드에서는 이 효과가 두 번 돈다. 먼저 돈 쪽이 물은 답이 늦게 와도 쓰지 않는다.
+      // 개발 모드에서는 이 효과가 두 번 돈다. 먼저 돈 쪽이 물은 것은 답이 와도, 실패해도 쓰지 않는다.
       shown = Infinity;
     };
   }, []);
