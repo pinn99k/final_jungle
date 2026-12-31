@@ -63,6 +63,20 @@ test("T-452-1 검색을 확정한 문장만 같은 탭에서 다시 쓰고 삭�
     await input.press("Enter");
     await page.waitForURL((u) => u.searchParams.get("q") === value);
   }
+  // 같은 탭에서 직전 검색어로 곧바로 돌아가도 마지막으로 제출한 값이 남는다.
+  await page.getByRole("heading", { name: "니트 검색 결과" }).waitFor();
+  await page.evaluate(() => {
+    for (const value of ["가디건", "니트"]) {
+      const box = document.querySelector<HTMLInputElement>(
+        'input[type="search"]',
+      )!;
+      box.value = value;
+      box.form!.requestSubmit();
+    }
+  });
+  assert.equal(new URL(page.url()).searchParams.get("q"), "니트");
+  await page.getByRole("heading", { name: "니트 검색 결과" }).waitFor();
+  assert.equal(await input.inputValue(), "니트");
   await input.focus();
   assert.deepEqual(await recent.locator("li").allInnerTexts(), [
     "니트",

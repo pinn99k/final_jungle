@@ -41,7 +41,10 @@ export function SearchBox({ className = "" }: { className?: string }) {
     if (next === sentence) {
       // 주소가 같아도 결과를 다시 확인한다.
       void queries.invalidateQueries({ queryKey: searchQuery(next).queryKey });
-    } else navigate(searchPath(next));
+    } else {
+      // 연달아 검색하면 주소만 먼저 바뀐 사이에 이전 입력칸이 마지막 문장을 덮을 수 있다.
+      void navigate(searchPath(next), { flushSync: true });
+    }
     close();
   }
 
