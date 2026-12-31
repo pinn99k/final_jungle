@@ -15,6 +15,7 @@ from app.host import voice
 from app.host.compat import Obj
 from app.host.core import Show
 from app.host.foresee import foresee
+from app.host.live import Watcher
 from app.host.ollama import HostFailure
 from app.host.readable import halves, readable
 from app.main import app
@@ -55,13 +56,17 @@ def prepared() -> dict:
     }
 
 
-class Refused:
-    def __init__(self, code: str) -> None:
+class Server:
+    """code를 적으면 그 까닭으로 답하지 않고, 비우면 답한다."""
+
+    def __init__(self, code: str | None) -> None:
         self.code, self.calls = code, 0
 
     async def ask(self, role: str, fixed: str, prompt: str) -> str:
         self.calls += 1
-        raise HostFailure("시험", self.code)
+        if self.code:
+            raise HostFailure("시험", self.code)
+        return json.dumps({"say": [f"{self.calls}번째로 걸어 보는 겨울 길이에요."]})
 
 
 class StudioTest(unittest.TestCase):
@@ -199,6 +204,19 @@ class StudioTest(unittest.TestCase):
             before = len(self.lines())
             self.until(lambda b: len(self.lines()) > before + 1, seconds=15)
 
+    def test_keeps_asking_ai_while_it_answers(self) -> None:
+        """T-315-14 AI가 답하는 동안은 예시로 갈아타지 않는다."""
+        self.start()
+        host.studio().ollama = Server(None)
+        self.until(lambda b: len(self.lines()) > 6, seconds=20)
+        self.assertGreater(host.studio().ollama.calls, 1)
+        self.assertEqual(host.studio().stages[7].resting, 0)
+
+    def test_listens_only_to_what_it_means_to(self) -> None:
+        """엔진이 부르는 이름과 우연히 겹친 함수가 있으면 엉뚱한 때 불린다."""
+        heard = {name for name in vars(host.Stage) if name in vars(Watcher) and name[0] != "_"}
+        self.assertEqual(heard, {"line", "cut", "change", "error", "end"})
+
     def test_goes_on_with_approved_examples_when_ai_is_not_allowed(self) -> None:
         """T-315-14 AI가 허락되지 않으면 승인한 예시로 이어 간다."""
         for code, most in (("not_granted", 1), ("unknown", 3)):
@@ -207,7 +225,7 @@ class StudioTest(unittest.TestCase):
                 self.seen = 0
                 self.start()
                 before = len(self.lines())
-                host.studio().ollama = refused = Refused(code)
+                host.studio().ollama = refused = Server(code)
                 self.until(lambda b, before=before: len(self.lines()) > before + 6, seconds=30)
                 self.assertIn(refused.calls, range(1, most + 1))
                 self.assertEqual(self.beat()["state"], "live")

@@ -416,7 +416,7 @@ class Stage(Watcher):
         elif code == "voice" or not running:
             self.again = time.monotonic() + AGAIN_SECONDS
 
-    def rest(self, code: str) -> bool:
+    def switched(self, code: str) -> bool:
         """AI를 부르지 못했다. 방송 중이면 조용해지기 전에 예시로 갈아탄다."""
         self.failed += 1
         if not self.opened or code != "not_granted" and self.failed < 3:
@@ -454,7 +454,7 @@ class Studio:
                     stage.failed = 0
                     return text
                 except HostFailure as error:
-                    if not stage.rest(error.code):
+                    if not stage.switched(error.code):
                         raise
             return await spare.ask(role, fixed[role], prompt)
 
