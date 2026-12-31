@@ -48,7 +48,7 @@ class ShowcaseService {
     private static final String REPLAY =
             """
             (:recording AND b.status = 'ENDED' AND b.end_reason IN ('HOST','TIME_LIMIT')
-             AND b.ended_at > :cutoff AND b.replay_deleted_at IS NULL
+             AND b.ended_at > :cutoff AND b.replay_deleted_at IS NULL AND b.replay_hidden_at IS NULL
              AND EXISTS (SELECT 1 FROM broadcast_videos v WHERE v.broadcast_id = b.id))
             """;
     private static final String PUBLIC_SHOW = "(b.status = 'LIVE' OR " + REPLAY + ")";

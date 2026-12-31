@@ -42,7 +42,7 @@ class BroadcastService {
         return liveBroadcasts.findAll();
     }
 
-    BroadcastResponse get(long id) {
+    BroadcastResponse get(long id, boolean admin) {
         return broadcasts
                 .findById(id)
                 .map(broadcast ->
@@ -51,7 +51,9 @@ class BroadcastService {
                                 products.participants(id),
                                 timeLimit.endsAt(broadcast),
                                 playbackUrl(broadcast),
-                                recording.enabled() && !broadcast.replayDeleted(),
+                                recording.enabled()
+                                        && !broadcast.replayDeleted()
+                                        && (admin || !broadcast.replayHidden()),
                                 speech.active(),
                                 warnings.sound(id),
                                 products.findCurrent(id).orElse(null),

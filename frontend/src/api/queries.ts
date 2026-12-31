@@ -1,6 +1,7 @@
 import { fetchProfile, fetchReplays, type PublicProfile } from "./showcase";
 import { readTimelineKey, readTimelineSettings } from "./timeline";
 import {
+  type InfiniteData,
   infiniteQueryOptions,
   QueryClient,
   queryOptions,
@@ -9,6 +10,8 @@ import {
 import {
   fetchSpeechSettings,
   fetchEndedBroadcasts,
+  type EndedFilters,
+  type EndedPage,
   fetchWarningRecords,
 } from "./admin";
 import {
@@ -176,10 +179,16 @@ export const myBroadcastsQuery = queryOptions({
   queryFn: fetchMyBroadcasts,
 });
 
-export const endedBroadcastsQuery = queryOptions({
-  queryKey: ["endedBroadcasts"],
-  queryFn: fetchEndedBroadcasts,
-});
+export const endedBroadcastsKey = ["endedBroadcasts"] as const;
+export const endedBroadcastsQuery = (filters: EndedFilters) =>
+  infiniteQueryOptions({
+    queryKey: [...endedBroadcastsKey, filters],
+    queryFn: ({ client, pageParam, signal }) =>
+      noticeLost(client, fetchEndedBroadcasts(filters, pageParam, signal)),
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) => page.nextBefore,
+    gcTime: 0,
+  });
 
 export const warningRecordsQuery = queryOptions({
   queryKey: ["warningRecords"],
@@ -251,8 +260,10 @@ export const loseSession = (
     notificationSessionQuery.queryKey,
     (session) => session && { ...session, lost },
   );
-  void client.cancelQueries({ queryKey: PRODUCT_REVIEWS_KEY });
-  client.removeQueries({ queryKey: PRODUCT_REVIEWS_KEY });
+  for (const queryKey of [PRODUCT_REVIEWS_KEY, endedBroadcastsKey]) {
+    void client.cancelQueries({ queryKey });
+    client.removeQueries({ queryKey });
+  }
 };
 
 /**
@@ -526,3 +537,40 @@ export const profileCheckQuery = (id: number, expanded: boolean) =>
     refetchInterval: ({ state }) => profileInterval(state.data),
     gcTime: 0,
   });
+
+/** 공개 상태 변경과 삭제는 같은 목록과 시청 주소에 영향을 준다. */
+export function refreshReplay(
+  client: QueryClient,
+  id: number,
+  state: "PRIVATE" | "PUBLIC" | "DELETED",
+) {
+  // 저장 직후 목록 재조회가 지연돼도 방금 처리한 방송에 이전 동작을 표시하지 않는다.
+  client.setQueriesData<InfiniteData<EndedPage>>(
+    { queryKey: endedBroadcastsKey },
+    (data) =>
+      data && {
+        ...data,
+        pages: data.pages.map((page) => ({
+          ...page,
+          broadcasts: page.broadcasts.map((item) =>
+            item.id !== id
+              ? item
+              : {
+                  ...item,
+                  replayHidden: state === "PRIVATE",
+                  replay: state === "DELETED" ? "DELETED" : item.replay,
+                },
+          ),
+        })),
+      },
+  );
+  for (const queryKey of [
+    showcaseKey,
+    endedBroadcastsKey,
+    myBroadcastsQuery.queryKey,
+    broadcastQuery(id).queryKey,
+    timelineQuery(id, "ENDED").queryKey,
+  ]) {
+    void client.invalidateQueries({ queryKey });
+  }
+}
