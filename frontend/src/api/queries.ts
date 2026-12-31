@@ -1,4 +1,4 @@
-import { fetchProfile, fetchReplays } from "./showcase";
+import { fetchProfile, fetchReplays, type PublicProfile } from "./showcase";
 import { readTimelineKey, readTimelineSettings } from "./timeline";
 import {
   infiniteQueryOptions,
@@ -55,6 +55,7 @@ import {
 } from "./recruitments";
 import { searchBySentence } from "./search";
 import { fetchLikes } from "./likes";
+import { fetchOptionalInfo } from "./optionalInfo";
 import { fetchMyOrders } from "./orders";
 
 declare module "@tanstack/react-query" {
@@ -250,6 +251,7 @@ export const loseSession = (
     notificationSessionQuery.queryKey,
     (session) => session && { ...session, lost },
   );
+  void client.cancelQueries({ queryKey: PRODUCT_REVIEWS_KEY });
   client.removeQueries({ queryKey: PRODUCT_REVIEWS_KEY });
 };
 
@@ -344,13 +346,15 @@ export const myProductsQuery = queryOptions({
 
 export const PRODUCT_REVIEWS_KEY = ["productReviews"] as const;
 export const submissionsQuery = (companyId: number, expectedToken?: string) =>
-  queryOptions({
+  infiniteQueryOptions({
     queryKey: [...PRODUCT_REVIEWS_KEY, "mine", companyId, expectedToken],
-    queryFn: ({ client, signal }) =>
+    queryFn: ({ client, signal, pageParam }) =>
       noticeLost(
         client,
-        fetchSubmissions(companyId, { expectedToken, signal }),
+        fetchSubmissions(companyId, pageParam, { expectedToken, signal }),
       ),
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) => page.nextBefore,
     gcTime: 0,
   });
 export const pendingProductsQuery = (adminId: number, expectedToken?: string) =>
@@ -427,6 +431,16 @@ export const productKindsQuery = queryOptions({
   staleTime: 60_000,
 });
 
+export const OPTIONAL_INFO_KEY = ["optionalInfo"];
+
+export const optionalInfoQuery = (memberId: number) =>
+  queryOptions({
+    queryKey: [...OPTIONAL_INFO_KEY, memberId],
+    queryFn: ({ signal }) => fetchOptionalInfo(memberId, signal),
+    // 개인정보라 화면을 떠나면 남겨 두지 않는다.
+    gcTime: 0,
+  });
+
 export const myOrdersQuery = (buyerId: number, sessionToken?: string) =>
   infiniteQueryOptions({
     queryKey: ["myOrders", buyerId],
@@ -481,18 +495,34 @@ export const replaysQuery = (productId?: number) =>
     gcTime: 0,
   });
 
+const profileInterval = (profile?: PublicProfile) =>
+  profile?.broadcasts.some((show) => !show.endedAt) ? 10_000 : 30_000;
+
 export const profileQuery = (id: number) =>
   infiniteQueryOptions({
     queryKey: [...showcaseKey, "profile", id],
     queryFn: ({ pageParam }) => fetchProfile(id, pageParam),
     initialPageParam: null as number | null,
     getNextPageParam: (page) => page.nextBefore,
+    refetchOnWindowFocus: ({ state }) =>
+      !state.data || state.data.pages.length === 1,
+    refetchOnReconnect: ({ state }) =>
+      !state.data || state.data.pages.length === 1,
+    refetchInterval: ({ state }) =>
+      state.data && state.data.pages.length > 1
+        ? false
+        : profileInterval(state.data?.pages[0]),
+    gcTime: 0,
+  });
+
+// 펼친 목록을 주기적으로 다시 읽으면 페이지 수만큼 요청이 나간다.
+export const profileCheckQuery = (id: number, expanded: boolean) =>
+  queryOptions({
+    queryKey: [...showcaseKey, "profileCheck", id],
+    queryFn: () => fetchProfile(id, null),
+    enabled: expanded,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
-    // 공개 방송은 최근 20개라 그 밖의 방송이 만료돼도 펼친 상품까지 다시 확인해야 한다.
-    refetchInterval: ({ state }) =>
-      state.data?.pages[0]?.broadcasts.some((show) => !show.endedAt)
-        ? 10_000
-        : 30_000,
+    refetchInterval: ({ state }) => profileInterval(state.data),
     gcTime: 0,
   });

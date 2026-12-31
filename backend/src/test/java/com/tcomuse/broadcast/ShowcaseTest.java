@@ -14,12 +14,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @IntegrationTest
 class ShowcaseTest {
     @LocalServerPort private int port;
     @Autowired private Fixtures fixtures;
+    @Autowired private JdbcClient jdbc;
     @Autowired private BroadcastEventStore events;
     @Autowired private BroadcastVideoStore videos;
     @Autowired private BroadcastRepository broadcasts;
@@ -124,5 +126,18 @@ class ShowcaseTest {
         assertThat(last.path("products").size()).isOne();
         assertThat(last.path("products").get(0).path("id").asLong()).isEqualTo(item.id());
         assertThat(last.path("nextBefore").isNull()).isTrue();
+        assertThat(last.path("remainingVersion").isNull()).isTrue();
+        var version = first.path("remainingVersion");
+        assertThat(version.isTextual()).isTrue();
+        assertThat(guest.get(seller).data().path("remainingVersion")).isEqualTo(version);
+        jdbc.sql("UPDATE products SET price=10000 WHERE id=:id").param("id", item.id()).update();
+        var changed = guest.get(seller).data();
+        assertThat(changed.path("products")).isEqualTo(first.path("products"));
+        assertThat(changed.path("remainingVersion")).isNotEqualTo(version);
+        jdbc.sql("UPDATE product_options SET stock=0 WHERE product_id=:id")
+                .param("id", item.id())
+                .update();
+        assertThat(guest.get(seller).data().path("remainingVersion"))
+                .isNotEqualTo(changed.path("remainingVersion"));
     }
 }

@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -37,8 +38,9 @@ class ProductReviewController {
     }
 
     @GetMapping("/api/products/mine/submissions")
-    ApiResponse<List<ProductSubmissions.Receipt>> mine(CurrentMember me) {
-        return ApiResponse.ok(submissions.mine(me.id()));
+    ApiResponse<ProductSubmissions.Receipts> mine(
+            CurrentMember me, @RequestParam(required = false) Long before) {
+        return ApiResponse.ok(submissions.mine(me.id(), before));
     }
 
     @GetMapping("/api/admin/product-submissions")

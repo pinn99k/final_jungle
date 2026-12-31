@@ -280,6 +280,8 @@ test("T-399-3 홈과 프로필, 상품, 내 방송에서 종료 화면으로 이
   // 다른 기기에서 첫 방송을 삭제한 다음 상품을 더 보고, 두 번째 방송은 탭을 열어 둔 채 만료된다.
   await page.clock.install();
   let removed = 0;
+  let tailRequests = 0;
+  let hiddenLast = false;
   const shows = [
     show,
     { ...show, id: 502, title: "만료될 방송" },
@@ -292,8 +294,9 @@ test("T-399-3 홈과 프로필, 상품, 내 방송에서 종료 화면으로 이
   }));
   await page.route("**/api/profiles/4*", (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
+    if (before !== null) tailRequests++;
     const products = items
-      .slice(removed)
+      .slice(removed, hiddenLast ? -1 : undefined)
       .filter((item) => before === null || item.id < Number(before));
     return route.fulfill({
       json: {
@@ -303,6 +306,7 @@ test("T-399-3 홈과 프로필, 상품, 내 방송에서 종료 화면으로 이
           nickname: show.hostNickname,
           role: "SHOWHOST",
           broadcasts: shows.slice(removed),
+          remainingVersion: before === null ? String(hiddenLast) : null,
           products: products.slice(0, 30),
           nextBefore: products.length > 30 ? products[29].id : null,
         },
@@ -318,6 +322,26 @@ test("T-399-3 홈과 프로필, 상품, 내 방송에서 종료 화면으로 이
   await item(33).waitFor({ state: "detached" });
   assert.equal(await page.locator('a[href="/broadcasts/501"]').count(), 0);
   assert.equal(await page.locator(".product-card").count(), 32);
+  const poll = async () => {
+    const first = page.waitForResponse(
+      (response) => response.url() === url + "api/profiles/4",
+    );
+    await page.clock.fastForward(31000);
+    await (await first).finished();
+  };
+  const loaded = tailRequests;
+  await poll();
+  await poll();
+  assert.equal(tailRequests, loaded);
+  // 최근 방송과 앞 30개가 그대로여도 오래된 방송에만 있던 상품을 내린다.
+  hiddenLast = true;
+  await poll();
+  await item(1).waitFor({ state: "detached" });
+  assert.equal(await page.locator(".product-card").count(), 31);
+  assert.equal(tailRequests, loaded + 1);
+  hiddenLast = false;
+  await poll();
+  await item(1).waitFor();
   removed = 2;
   await page.clock.fastForward(31000);
   await item(32).waitFor({ state: "detached" });

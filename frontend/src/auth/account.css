@@ -32,7 +32,7 @@
   font-weight: 835;
   margin-bottom: 1.85rem;
 }
-.account-form input {
+.account-form input:not([type="checkbox"]) {
   min-height: 3.35rem;
 }
 .account-form [type="submit"] {
@@ -93,7 +93,7 @@
     padding-right: 4.25rem;
     margin-bottom: 1.4rem;
   }
-  .account-form input {
+  .account-form input:not([type="checkbox"]) {
     min-height: 3.125rem;
   }
 }

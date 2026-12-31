@@ -33,6 +33,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 
 @IntegrationTest
@@ -135,11 +137,13 @@ class SignupTest {
                         new BCryptPasswordEncoder(4),
                         new TestAccountProperties(List.of(admin)),
                         mock(AttemptLimiter.class),
+                        mock(OptionalInfoService.class),
+                        new TransactionTemplate(mock(PlatformTransactionManager.class)),
                         30);
 
-        service.signup(new SignupRequest(email, PASSWORD, nickname), "203.0.113.1");
+        service.signup(new SignupRequest(email, PASSWORD, nickname, null), "203.0.113.1");
 
-        var reserved = new SignupRequest(reservedEmail, PASSWORD, reservedNickname);
+        var reserved = new SignupRequest(reservedEmail, PASSWORD, reservedNickname, null);
         assertThatThrownBy(() -> service.signup(reserved, "203.0.113.1"))
                 .isInstanceOfSatisfying(
                         BusinessException.class, e -> assertThat(e.errorCode()).isEqualTo(code));

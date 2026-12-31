@@ -1,6 +1,6 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { profileQuery } from "../api/queries";
+import { profileCheckQuery, profileQuery } from "../api/queries";
 import { Link, useSearchParams } from "react-router";
 import presenter from "../broadcast/presenter.webp";
 import storefront from "../broadcast/salgu.webp";
@@ -12,6 +12,7 @@ import { Button, CARD_GRID, FOCUS, Missing, Notice } from "../ui/parts";
 export function ProfilePage({ id }: { id: number }) {
   const {
     data,
+    dataUpdatedAt,
     error,
     refetch,
     hasNextPage,
@@ -20,6 +21,13 @@ export function ProfilePage({ id }: { id: number }) {
     fetchNextPage,
     isFetchNextPageError,
   } = useInfiniteQuery(profileQuery(id));
+  const expanded = !!data && data.pages.length > 1;
+  const check = useQuery(profileCheckQuery(id, expanded));
+  // 더 보기나 수동 새로고침보다 오래된 확인 결과는 무시한다.
+  const updated =
+    expanded &&
+    check.dataUpdatedAt > dataUpdatedAt &&
+    JSON.stringify(check.data) !== JSON.stringify(data.pages[0]);
   const [params] = useSearchParams();
   const profile = data?.pages.at(-1);
   // 다음 페이지를 받는 사이 방송이 삭제되면 앞 페이지의 상품도 공개 대상이 달라진다.
@@ -35,11 +43,14 @@ export function ProfilePage({ id }: { id: number }) {
         ),
     );
   useEffect(() => {
-    if (changed) void refetch({ cancelRefetch: false });
-  }, [changed, refetch]);
-  if (error?.code === "NOT_FOUND")
+    if (changed || updated) void refetch({ cancelRefetch: false });
+  }, [changed, updated, check.dataUpdatedAt, refetch]);
+  if (
+    error?.code === "NOT_FOUND" ||
+    (expanded && check.error?.code === "NOT_FOUND")
+  )
     return <Missing>지금 볼 수 있는 프로필이 없어요.</Missing>;
-  if (!profile || !data || changed)
+  if (!profile || !data || changed || (updated && error))
     return error ? (
       <Notice onRetry={refetch}>{error.message}</Notice>
     ) : (
