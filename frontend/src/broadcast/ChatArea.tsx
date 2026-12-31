@@ -1,7 +1,6 @@
 import { type RefObject, useRef } from "react";
 import { MAX_CHAT, mention, mentioned } from "./chatMention";
-import { useNow } from "../ui/useNow";
-import { sinceChat, unreadAfter } from "./chatReading";
+import { chatTime, unreadAfter } from "./chatReading";
 import { type FC, type FormEvent, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
@@ -10,7 +9,6 @@ import { useFromHere } from "../auth/useFromHere";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
 import { NoticeBar } from "./NoticeBar";
-import { elapsed } from "../ui/format";
 import { NextIcon, SendIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
 import mascot from "./presenter.webp";
@@ -83,9 +81,6 @@ export const ChatArea: FC<Props> = ({
       field.setSelectionRange(field.value.length, field.value.length),
     );
   }
-  const now = useNow(
-    broadcast.status === "LIVE" && chats.length > 0 ? 15000 : false,
-  );
   const unread = unreadAfter(chats, lastRead);
   const latest = chats.at(-1)?.id;
   const { list, onScroll, followLatest } = useChatScroll<HTMLDivElement>({
@@ -185,14 +180,8 @@ export const ChatArea: FC<Props> = ({
         <ul className={`flex flex-col ${overCamera ? "gap-2" : "gap-3"}`}>
           {chats.map(({ id, nickname, body, offsetMs, mine }) => {
             const own = !!me && me.id === mine;
-            const stamp = elapsed(offsetMs);
-            const time = (
-              <span title={"방송 시각 " + stamp}>
-                {broadcast.status === "LIVE"
-                  ? sinceChat(now, broadcast.startedAt, offsetMs)
-                  : stamp}
-              </span>
-            );
+            const stamp = chatTime(broadcast.startedAt, offsetMs);
+            const time = stamp && <time dateTime={stamp}>{stamp}</time>;
             const name = (
               <>
                 {!own && me && broadcast.status === "LIVE" && !banned ? (
@@ -223,10 +212,25 @@ export const ChatArea: FC<Props> = ({
                 )}
               </>
             );
+            const addressed = mentioned(body, me?.nickname);
+            const message = addressed
+              ? body.split(/(\s+)/u).map((part, index) =>
+                  mentioned(part, me?.nickname) ? (
+                    <span
+                      key={index}
+                      className="chat-mention text-brand-600 narrow:on-camera:text-brand-400"
+                    >
+                      {part}
+                    </span>
+                  ) : (
+                    part
+                  ),
+                )
+              : body;
             const flags = {
               "data-unread": id === unread.first || undefined,
               "data-own": own || undefined,
-              "data-mentioned": mentioned(body, me?.nickname) || undefined,
+              "data-mentioned": addressed || undefined,
             };
             return overCamera ? (
               <li
@@ -241,7 +245,7 @@ export const ChatArea: FC<Props> = ({
                 <b className="mr-2 font-extrabold text-brand-600 narrow:on-camera:text-brand-400">
                   {name}
                 </b>
-                {body}
+                {message}
               </li>
             ) : (
               <li
@@ -258,7 +262,7 @@ export const ChatArea: FC<Props> = ({
                 </span>
                 <p className="min-w-0 flex-1 leading-6 wrap-anywhere lg:text-body-15 lg:leading-6">
                   <b className="mr-2">{name}</b>
-                  {body}
+                  {message}
                 </p>
                 <span className="shrink-0 text-caption-12 leading-6 text-gray-500 tabular-nums">
                   {time}

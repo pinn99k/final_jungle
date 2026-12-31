@@ -80,13 +80,8 @@
   input[data-counting] {
   padding-right: 7rem;
 }
-[data-chat-id][data-mentioned] {
-  border-inline-start: 3px solid var(--color-brand-500);
-  padding-inline-start: 0.5rem;
-}
-[data-chat-id][data-mentioned] b {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.screen-chat .chat-mention {
+  color: var(--color-brand-400);
 }
 .screen-chat [data-chat-id][data-own] {
   background: none;
