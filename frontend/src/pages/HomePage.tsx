@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { RecentReplays } from "../broadcast/ReplayList";
 import { DemoLineup } from "../broadcast/DemoLineup";
 import { LiveBroadcasts } from "../broadcast/LiveBroadcasts";
 import { FULL_LIST } from "../broadcast/StageParts";
@@ -46,6 +47,7 @@ export function HomePage() {
         </nav>
       )}
       <LiveBroadcasts />
+      <RecentReplays />
       <CategoryRow />
       <PopularProducts />
       <Demos />

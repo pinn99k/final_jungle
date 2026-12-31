@@ -17,6 +17,7 @@ import { NotificationsPage } from "../pages/NotificationsPage";
 import { MePage } from "../pages/MePage";
 import { OrdersPage } from "../pages/OrdersPage";
 import { PaymentPage } from "../pages/PaymentPage";
+import { ProfilePage } from "../pages/ProfilePage";
 import { ProductPage } from "../pages/ProductPage";
 import { ProductsPage } from "../pages/ProductsPage";
 import { NewRecruitmentPage } from "../pages/NewRecruitmentPage";
@@ -81,6 +82,7 @@ const router = createBrowserRouter([
           Component: (await import("../pages/NewProductPage")).NewProductPage,
         }),
       },
+      { path: "/profiles/:id", element: <ById page={ProfilePage} /> },
       { path: "/products/:id", element: <ById page={ProductPage} /> },
       { path: "/recruitments", element: <RecruitmentsPage /> },
       { path: "/recruitments/new", element: <NewRecruitmentPage /> },

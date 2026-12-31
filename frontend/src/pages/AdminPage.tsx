@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import type { Member } from "../api/auth";
 import { endedBroadcastsQuery, warningRecordsQuery } from "../api/queries";
 import { UserMenu } from "../app/UserMenu";
+import { ProductReviews } from "../admin/ProductReviews";
 import { Ended } from "../admin/Ended";
 import { LiveMonitor } from "../admin/LiveMonitor";
 import { SpeechControl } from "../admin/SpeechControl";
@@ -15,6 +16,7 @@ import {
   AiIcon,
   AllIcon,
   RefreshIcon,
+  ProductsIcon,
   SpeakerIcon,
   StudioIcon,
 } from "../ui/icons";
@@ -54,6 +56,7 @@ const tasks = [
   { id: "ended", label: "끝난 방송", icon: AllIcon },
   { id: "speech", label: "STT 설정", icon: SpeakerIcon },
   { id: "timeline", label: "AI 타임라인", icon: AiIcon },
+  { id: "products", label: "상품 검수", icon: ProductsIcon },
 ];
 
 function Console({ member }: { member: Member }) {
@@ -209,6 +212,7 @@ function Console({ member }: { member: Member }) {
           </WarningContext>
           {view === "speech" && <SpeechControl />}
           {view === "timeline" && <TimelineAdmin />}
+          {view === "products" && <ProductReviews />}
         </main>
       </div>
     </div>

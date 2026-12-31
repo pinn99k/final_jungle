@@ -1,11 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { fetchScene, type Broadcast, type Scene } from "../api/broadcasts";
-import {
-  broadcastQuery,
-  liveBroadcastsQuery,
-  timelineQuery,
-} from "../api/queries";
+import { fetchScene, type Broadcast, type Playback } from "../api/broadcasts";
+import { broadcastQuery, timelineQuery } from "../api/queries";
 import { ChatOverlayControls } from "../broadcast/ChatOverlayControls";
 import { useChatOverlay } from "../broadcast/useChatOverlay";
 import { NoticeBar } from "../broadcast/NoticeBar";
@@ -13,6 +9,7 @@ import { ChatArea } from "../broadcast/ChatArea";
 import { CurrentProductBar } from "../broadcast/CurrentProductBar";
 import { LiveTimeline } from "../broadcast/LiveTimeline";
 import { LikeButton } from "../broadcast/LikeButton";
+import { ProfileLinks } from "../broadcast/ProfileLinks";
 import { MoreProducts } from "../broadcast/MoreProducts";
 import { ProductSheet } from "../broadcast/ProductSheet";
 import { ProductArea } from "../broadcast/ProductArea";
@@ -89,13 +86,6 @@ export function BroadcastPage({ id }: { id: number }) {
   const { data, error, refetch } = useQuery(query);
   useReadAgain(live, query.queryKey);
   const loaded = useStocks(data, live);
-  // 상세에는 판매자만 온다. 목록을 거쳤다면 그때 받은 진행자도 함께 보인다.
-  const { data: host } = useQuery({
-    ...liveBroadcastsQuery,
-    enabled: false,
-    select: (rows) => rows.find((row) => row.id === id)?.hostNickname,
-  });
-
   // 소식에 담긴 것으로 먼저 바꾼다.
   const [started, setStarted] =
     useState<Pick<Broadcast, "startedAt" | "playbackUrl">>();
@@ -116,7 +106,7 @@ export function BroadcastPage({ id }: { id: number }) {
   const [inspectedId, inspect] = useState<number>();
   const broadcast = loaded && latest(loaded, started, ended);
   const [selection, setScene] = useState<{
-    scene: Scene;
+    scene: Playback;
     status: Broadcast["status"];
   }>();
   // 채팅을 보고 있어도 끝나는 순간에는 상품을 먼저 연다. 그 뒤에는 다시 고를 수 있다.
@@ -144,17 +134,16 @@ export function BroadcastPage({ id }: { id: number }) {
 
   const [tab, setChosenTab] =
     broadcast?.status === "ENDED" ? endedTab : activeTab;
-  const hasTimeline =
+  const canReplay =
     !!broadcast &&
     broadcast.status !== "SCHEDULED" &&
     (broadcast.status === "LIVE" ||
       broadcast.endReason === "HOST" ||
       broadcast.endReason === "TIME_LIMIT") &&
     broadcast.recorded &&
-    broadcast.products.length > 0;
-  const selected = tab === "timeline" && !hasTimeline ? "products" : tab;
+    (broadcast.status === "ENDED" || broadcast.products.length > 0);
   const timelineVisible =
-    hasTimeline && (selected === "timeline" || broadcast?.status === "ENDED");
+    canReplay && (tab === "timeline" || broadcast?.status === "ENDED");
   const timeline = useQuery({
     ...timelineQuery(id, broadcast?.status ?? "SCHEDULED"),
     enabled: timelineVisible,
@@ -162,14 +151,22 @@ export function BroadcastPage({ id }: { id: number }) {
     refetchInterval: timelineVisible ? 15000 : false,
     gcTime: 0,
   });
+  const archive = canReplay && broadcast.status === "ENDED";
+  const fullReplay =
+    archive && timeline.data?.availability === "READY"
+      ? timeline.data.replay
+      : null;
+  const hasTimeline = canReplay && (!archive || !!timeline.data?.marks.length);
+  const selected = tab === "timeline" && !hasTimeline ? "products" : tab;
   // 다른 창에서 다시보기를 지운 뒤 목차가 갱신되면 재생 중인 장면도 내린다.
-  const scene =
-    hasTimeline &&
+  const playback =
+    canReplay &&
     selection?.status === broadcast?.status &&
     (broadcast?.status === "LIVE" || timeline.data?.availability !== "NONE")
       ? selection?.scene
       : undefined;
-  const hasVideo = !!scene || !!broadcast?.playbackUrl;
+  const scene = playback?.productId === null ? undefined : playback;
+  const hasVideo = !!playback || !!broadcast?.playbackUrl;
   // PC 결제창과 마감 안내는 방송 요소 바깥에 떠서 전체 화면에 가려진다.
   const screen = useFullscreen(hasVideo && !order.payUntil);
   const [wide, setWide] = useState(false);
@@ -202,7 +199,10 @@ export function BroadcastPage({ id }: { id: number }) {
   // 보는 중에 끝나면 고르던 사람이 마저 산다(R-504). 언제까지 받을지는 서버가 정한다.
   const canBuy = isLive || ended !== undefined;
   const cover = isLive && !broadcast.playbackUrl && !scene;
-  const presenter = host !== broadcast.companyNickname ? host : undefined;
+  const presenter =
+    broadcast.hostId !== broadcast.companyId
+      ? (broadcast.hostNickname ?? undefined)
+      : undefined;
   const showOthers =
     cover && broadcast.products.length > (activeProduct ? 1 : 0);
   const inspected = broadcast.products.find(({ id }) => id === inspectedId);
@@ -261,7 +261,18 @@ export function BroadcastPage({ id }: { id: number }) {
             product={activeProduct}
             sound={sound}
             onInspect={inspect}
-            scene={scene}
+            scene={playback}
+            onPlayFull={
+              fullReplay
+                ? () => {
+                    sceneRequest.current++;
+                    setScene({
+                      scene: { productId: null, url: fullReplay.url },
+                      status: "ENDED",
+                    });
+                  }
+                : undefined
+            }
             onBackToLive={backToLive}
             onSceneEnd={(finished) =>
               setScene((current) =>
@@ -282,17 +293,19 @@ export function BroadcastPage({ id }: { id: number }) {
           hasProducts={broadcast.products.length > 0}
           replaying={isLive && !!scene}
           archive={
-            hasTimeline && broadcast.status === "ENDED"
+            archive
               ? (timeline.data?.availability ??
                 (timeline.error ? "FAILED" : "LOADING"))
               : undefined
           }
+          durationMs={fullReplay?.durationMs}
           onChapters={
-            selected === "timeline"
+            selected === "timeline" ||
+            (!hasTimeline && (timeline.data || !timeline.error))
               ? undefined
               : () => {
                   if (timeline.error) void timeline.refetch();
-                  setChosenTab("timeline");
+                  if (hasTimeline) setChosenTab("timeline");
                 }
           }
           product={barProduct}
@@ -317,7 +330,7 @@ export function BroadcastPage({ id }: { id: number }) {
                 {broadcast.title}
               </h1>
             )}
-            {showOthers ? (
+            {showOthers && (
               <MoreProducts
                 seller={broadcast.companyNickname}
                 products={broadcast.products}
@@ -325,21 +338,8 @@ export function BroadcastPage({ id }: { id: number }) {
                 onInspect={inspect}
                 onList={list}
               />
-            ) : (
-              <p className="flex min-w-0 items-center gap-2 text-caption-13 font-medium text-gray-500 lg:text-body-14">
-                <span className="truncate" title={broadcast.companyNickname}>
-                  {broadcast.companyNickname}
-                </span>
-                {presenter && (
-                  <span
-                    className="max-w-[55%] shrink-0 truncate border-l border-gray-300 pl-2"
-                    title={presenter}
-                  >
-                    진행 {presenter}
-                  </span>
-                )}
-              </p>
             )}
+            <ProfileLinks show={broadcast} />
           </div>
           {broadcast.status !== "SCHEDULED" && (
             <LikeButton broadcastId={id} open={isLive} live={live} />

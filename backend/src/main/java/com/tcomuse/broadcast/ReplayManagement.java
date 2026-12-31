@@ -9,11 +9,13 @@ enum ReplayManagement {
     DELETABLE,
     DELETED;
 
+    static final Duration RETENTION = Duration.ofDays(7);
+
     static ReplayManagement of(Instant endedAt, EndReason reason, Instant deletedAt, Instant now) {
         if (deletedAt != null) return DELETED;
         if (endedAt != null
                 && (reason == EndReason.HOST || reason == EndReason.TIME_LIMIT)
-                && now.isBefore(endedAt.plus(Duration.ofDays(7)))) {
+                && now.isBefore(endedAt.plus(RETENTION))) {
             return DELETABLE;
         }
         return NONE;

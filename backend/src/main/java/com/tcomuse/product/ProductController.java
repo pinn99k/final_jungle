@@ -22,7 +22,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -125,13 +124,15 @@ class ProductController {
     }
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    ApiResponse<MyProductResponse> add(
+    ResponseEntity<ApiResponse<?>> add(
             @RequestHeader("Idempotency-Key") UUID requestId,
             @Valid @RequestPart("product") ProductRequest product,
             @RequestPart("images") List<MultipartFile> images,
             CurrentMember me) {
-        return ApiResponse.ok(service.add(me.id(), requestId, product, images));
+        var upload = service.add(me.id(), requestId, product, images);
+        if (upload.receipt() != null)
+            return ResponseEntity.accepted().body(ApiResponse.ok(upload.receipt()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(upload.product()));
     }
 
     /** 저장하는 것이 없다. 올리기 전에 몇 번이든 물을 수 있다. */
@@ -143,6 +144,7 @@ class ProductController {
     /** 봉투에 담지 않고 사진 그대로 준다. 번호마다 사진이 바뀌지 않아 브라우저가 1년 동안 다시 묻지 않게 한다. */
     @GetMapping("/images/{id}")
     ResponseEntity<byte[]> image(@PathVariable UUID id) {
+        if (!service.published(id)) throw new BusinessException(ErrorCode.NOT_FOUND);
         byte[] jpeg =
                 images.find(id)
                         .orElseThrow(

@@ -1,3 +1,4 @@
+import { fetchProfile, fetchReplays } from "./showcase";
 import { readTimelineKey, readTimelineSettings } from "./timeline";
 import {
   infiniteQueryOptions,
@@ -34,6 +35,8 @@ import {
 } from "./notifications";
 import {
   fetchMyProduct,
+  fetchPendingProducts,
+  fetchSubmissions,
   fetchMyProducts,
   fetchPopularTags,
   fetchProduct,
@@ -243,11 +246,13 @@ export const notificationSessionQuery = queryOptions({
 export const loseSession = (
   client: QueryClient,
   lost: NonNullable<NotificationSession["lost"]>,
-) =>
+) => {
   client.setQueryData(
     notificationSessionQuery.queryKey,
     (session) => session && { ...session, lost },
   );
+  client.removeQueries({ queryKey: PRODUCT_REVIEWS_KEY });
+};
 
 /**
  * 알림이나 장바구니를 묻거나 읽음을 보내다가 로그인이 풀렸거나 계정이 바뀐 것을 알면 적어 둔다. 하나만 알아도 앞서 받은 목록과
@@ -337,6 +342,28 @@ export const myProductsQuery = queryOptions({
   queryKey: ["myProducts"],
   queryFn: fetchMyProducts,
 });
+
+export const PRODUCT_REVIEWS_KEY = ["productReviews"] as const;
+export const submissionsQuery = (companyId: number, expectedToken?: string) =>
+  queryOptions({
+    queryKey: [...PRODUCT_REVIEWS_KEY, "mine", companyId, expectedToken],
+    queryFn: ({ client, signal }) =>
+      noticeLost(
+        client,
+        fetchSubmissions(companyId, { expectedToken, signal }),
+      ),
+    gcTime: 0,
+  });
+export const pendingProductsQuery = (adminId: number, expectedToken?: string) =>
+  queryOptions({
+    queryKey: [...PRODUCT_REVIEWS_KEY, "pending", adminId, expectedToken],
+    queryFn: ({ client, signal }) =>
+      noticeLost(
+        client,
+        fetchPendingProducts(adminId, { expectedToken, signal }),
+      ),
+    gcTime: 0,
+  });
 
 export const myProductQuery = (id: number) =>
   queryOptions({
@@ -453,3 +480,30 @@ export const timelineKeyQuery = queryOptions({
   queryFn: readTimelineKey,
   gcTime: 0,
 });
+
+export const showcaseKey = ["showcase"] as const;
+export const replaysQuery = (productId?: number) =>
+  queryOptions({
+    queryKey: [...showcaseKey, "replays", productId],
+    queryFn: () => fetchReplays(productId),
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    refetchInterval: 30_000,
+    gcTime: 0,
+  });
+
+export const profileQuery = (id: number) =>
+  infiniteQueryOptions({
+    queryKey: [...showcaseKey, "profile", id],
+    queryFn: ({ pageParam }) => fetchProfile(id, pageParam),
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) => page.nextBefore,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    // 공개 방송은 최근 20개라 그 밖의 방송이 만료돼도 펼친 상품까지 다시 확인해야 한다.
+    refetchInterval: ({ state }) =>
+      state.data?.pages[0]?.broadcasts.some((show) => !show.endedAt)
+        ? 10_000
+        : 30_000,
+    gcTime: 0,
+  });

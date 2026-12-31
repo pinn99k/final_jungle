@@ -11,6 +11,7 @@ import type { ApiError } from "../api/client";
 import { addProduct, type NewProduct } from "../api/products";
 import {
   myProductsQuery,
+  PRODUCT_REVIEWS_KEY,
   popularTagsQuery,
   productChoicesQuery,
   productFormQuery,
@@ -77,6 +78,7 @@ function NewProductForm() {
     networkMode: "always",
     onSuccess: () => {
       queries.invalidateQueries({ queryKey: myProductsQuery.queryKey });
+      queries.invalidateQueries({ queryKey: PRODUCT_REVIEWS_KEY });
       queries.invalidateQueries({ queryKey: PRODUCTS_KEY });
     },
   });
@@ -161,6 +163,10 @@ function NewProductForm() {
         )}
       </Group>
       <Group title="사진과 가격">
+        <p className="text-body-14 leading-relaxed break-keep text-gray-500">
+          상품명과 종류, 설명에 맞는 사진을 올려 주세요. AI 검수 시 이 정보와
+          사진이 해외에서 처리될 수 있어요. 개인정보는 빼 주세요.
+        </p>
         <PhotosField
           photos={photos}
           onChange={setPhotos}

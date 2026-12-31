@@ -39,6 +39,7 @@ class BroadcastHostService {
     private final BroadcastEventStore events;
     private final RealtimePublisher publisher;
     private final BroadcastVideoStore videos;
+    private final RecordingSettings recording;
     private final BroadcastEnder ender;
     private final BroadcastProductStore products;
     private final BroadcastIncidentStore incidents;
@@ -49,6 +50,7 @@ class BroadcastHostService {
             BroadcastEventStore events,
             RealtimePublisher publisher,
             BroadcastVideoStore videos,
+            RecordingSettings recording,
             BroadcastEnder ender,
             BroadcastProductStore products,
             BroadcastIncidentStore incidents,
@@ -57,6 +59,7 @@ class BroadcastHostService {
         this.events = events;
         this.publisher = publisher;
         this.videos = videos;
+        this.recording = recording;
         this.ender = ender;
         this.products = products;
         this.incidents = incidents;
@@ -75,14 +78,19 @@ class BroadcastHostService {
         Instant at = now();
         return mine.stream()
                 .sorted(BY_NEED)
-                .map(each ->
-                        MyBroadcastResponse.from(
-                                each,
-                                notes.get(each.getId()),
-                                stars.get(each.getId()),
-                                recorded.contains(each.getId())
-                                        ? each.replayManagement(at)
-                                        : ReplayManagement.NONE))
+                .map(each -> {
+                    ReplayManagement replay =
+                            recorded.contains(each.getId())
+                                    ? each.replayManagement(at)
+                                    : ReplayManagement.NONE;
+                    // 맡긴 기업도 공개 영상을 볼 수 있지만 삭제는 직접 진행한 사람만 한다.
+                    return MyBroadcastResponse.from(
+                            each,
+                            notes.get(each.getId()),
+                            stars.get(each.getId()),
+                            each.getHostId() == me.id() ? replay : ReplayManagement.NONE,
+                            recording.enabled() && replay == ReplayManagement.DELETABLE);
+                })
                 .toList();
     }
 
