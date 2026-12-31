@@ -1,4 +1,4 @@
-import { fetchProfile, fetchReplays } from "./showcase";
+import { fetchProfile, fetchReplays, type PublicProfile } from "./showcase";
 import { readTimelineKey, readTimelineSettings } from "./timeline";
 import {
   infiniteQueryOptions,
@@ -495,18 +495,34 @@ export const replaysQuery = (productId?: number) =>
     gcTime: 0,
   });
 
+const profileInterval = (profile?: PublicProfile) =>
+  profile?.broadcasts.some((show) => !show.endedAt) ? 10_000 : 30_000;
+
 export const profileQuery = (id: number) =>
   infiniteQueryOptions({
     queryKey: [...showcaseKey, "profile", id],
     queryFn: ({ pageParam }) => fetchProfile(id, pageParam),
     initialPageParam: null as number | null,
     getNextPageParam: (page) => page.nextBefore,
+    refetchOnWindowFocus: ({ state }) =>
+      !state.data || state.data.pages.length === 1,
+    refetchOnReconnect: ({ state }) =>
+      !state.data || state.data.pages.length === 1,
+    refetchInterval: ({ state }) =>
+      state.data && state.data.pages.length > 1
+        ? false
+        : profileInterval(state.data?.pages[0]),
+    gcTime: 0,
+  });
+
+// 펼친 목록을 주기적으로 다시 읽으면 페이지 수만큼 요청이 나간다.
+export const profileCheckQuery = (id: number, expanded: boolean) =>
+  queryOptions({
+    queryKey: [...showcaseKey, "profileCheck", id],
+    queryFn: () => fetchProfile(id, null),
+    enabled: expanded,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
-    // 공개 방송은 최근 20개라 그 밖의 방송이 만료돼도 펼친 상품까지 다시 확인해야 한다.
-    refetchInterval: ({ state }) =>
-      state.data?.pages[0]?.broadcasts.some((show) => !show.endedAt)
-        ? 10_000
-        : 30_000,
+    refetchInterval: ({ state }) => profileInterval(state.data),
     gcTime: 0,
   });

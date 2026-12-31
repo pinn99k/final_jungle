@@ -14,12 +14,13 @@ export type PublicShow = {
   productCount: number;
 };
 
-type PublicProfile = {
+export type PublicProfile = {
   nickname: string;
   role: "COMPANY" | "SHOWHOST";
   broadcasts: PublicShow[];
   products: Omit<ProductSummary, "broadcastId">[];
   nextBefore: number | null;
+  remainingVersion: string | null;
 };
 
 export const fetchReplays = (productId?: number) =>
