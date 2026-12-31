@@ -154,12 +154,12 @@ test("사실에 없는 숫자를 말하면 되돌린다", () => {
   );
 });
 
-test("남은 수는 말하기 직전의 수로 고쳐 쓴다", () => {
+test("남은 수를 적은 글은 달기 직전의 형편으로 고쳐 쓴다", () => {
   const show = standing("kitchen", POT);
   show.push({ t: 5, type: "stock", product: PAN, left: 2 });
   assert.equal(
     show.recount("프라이팬은 아직 남아 있어요."),
-    "프라이팬은 지금 2개 남았어요.",
+    "프라이팬은 거의 다 나갔어요. 남은 수는 화면에서 봐 주세요.",
   );
   show.push({ t: 6, type: "stock", product: PAN, left: 0 });
   assert.equal(
@@ -334,7 +334,7 @@ test("벌써 받았던 손님이 돌려 말하면 정해 둔 말을 되풀이하
   assert.equal(show.s.queue.length, 4);
 });
 
-test("준비해 둔 말 속의 남은 수는 말하기 직전에 지금 수로 고친다", () => {
+test("준비해 둔 말 속의 남은 수는 말하기 직전에 숫자 없는 지금 형편으로 고친다", () => {
   const show = standing("kitchen", POT);
   const left = (n: number) =>
     show.push({ type: "stock", t: 1, product: POT, size: null, left: n });
@@ -346,12 +346,17 @@ test("준비해 둔 말 속의 남은 수는 말하기 직전에 지금 수로 �
   };
   assert.equal(
     spoken("전골냄비는 아까 답한 대로 2개예요."),
-    "전골냄비는 지금 1개 남았어요.",
+    "전골냄비는 거의 다 나갔어요. 남은 수는 화면에서 봐 주세요.",
   );
   assert.equal(spoken("냄비 2개 사셨네요."), "냄비 2개 사셨네요.");
   left(0);
   assert.equal(
     spoken("전골냄비는 1개 남았어요."),
+    "전골냄비는 방금 다 나갔어요.",
+  );
+  // 거의 다 나갔다고 준비한 사이에 다 나갔다.
+  assert.equal(
+    spoken("전골냄비는 거의 다 나갔어요."),
     "전골냄비는 방금 다 나갔어요.",
   );
 });
@@ -661,7 +666,10 @@ test("키와 몸무게만 적은 손님에게는 사이즈를 하나 찍지 않�
   const always = hear("연근", "구스 M이 맞을까요 평소 M");
   assert.deepEqual(untrue("평소 M이면 구스 M이요!", show, always), []);
   const stock = hear("하마", "구스 XL 있어요?");
-  assert.deepEqual(untrue("구스 XL이요? 두 개 남았어요.", show, stock), []);
+  assert.match(
+    untrue("구스 XL이요? 두 개 남았어요.", show, stock).join(),
+    /숫자로 말하지 않는다/,
+  );
   const usual = hear("유과", "55 입는데 뭐 사야되나");
   assert.deepEqual(untrue("55면 구스 S요!", show, usual), []);
   assert.doesNotMatch(show.hostTurn(usual), /사이즈를 하나 찍지 않는다/);
@@ -1062,7 +1070,7 @@ test("한 이야기가 끝나면 쉬고, 이어지는 말 사이와 몰릴 때�
     t: show.s.now,
     type: "stock",
     product: POT,
-    left: 2,
+    left: 1,
   });
   assert.equal(show.wake(show.s.now + 2), true);
   assert.ok(show.breathe(show.s.now).sec < 1);
@@ -1214,18 +1222,100 @@ test("할인하는 동안 1분마다 특별 할인이라고 다시 알리고, �
   assert.equal(show.onSale(200), null);
 });
 
-test("세 개 남았다고 한 바로 뒤에도 하나가 되면 하던 문장만 끝내고 알린다", () => {
+const LONG = "덕다운 롱패딩";
+/** 처음 수량을 정하고 남은 수를 차례로 바꾸면서, 알린 말과 그때 남은 수를 모은다. */
+function sell(base: number, lefts: number[], size = false) {
+  const show = onAir(size ? "padding" : "kitchen", size ? LONG : POT),
+    key = Object.keys(show.s.stock).find((k) =>
+      k.startsWith(size ? `${LONG}|L` : `${POT}|`),
+    ) as string;
+  show.s.stock[key] = show.s.base[key] = base;
+  const told: [number, string][] = [];
+  let t = 20;
+  for (const left of lefts) {
+    show.push({
+      t: ++t,
+      type: "stock",
+      product: size ? LONG : POT,
+      size: size ? "L" : null,
+      left,
+    });
+    const news = show.pending(t);
+    if (news) told.push([left, news.texts[0]]);
+    show.s.flash = [];
+  }
+  return told;
+}
+const down = (from: number, to = 1) =>
+  Array.from({ length: from - to }, (_, i) => from - 1 - i);
+
+for (const [base, at] of [
+  [100, 10],
+  [50, 5],
+  [29, 2],
+  [10, 2],
+  [9, 1],
+  [6, 1],
+  [5, 1],
+])
+  test(`${base}개로 시작하면 ${at}개 남았을 때 한 번만 "거의 다 나갔어요"라고 한다`, () => {
+    const told = sell(base, down(base));
+    assert.deepEqual(
+      told.map(([left]) => left),
+      [at],
+    );
+    assert.match(told[0][1], /거의 다 나갔어요/);
+    assert.match(told[0][1], /화면/);
+    assert.doesNotMatch(told[0][1], /\d/);
+  });
+
+test("서너 개로 시작한 것은 하나 남아도 거의 다 나갔다고 부풀리지 않는다", () => {
+  for (const base of [2, 3, 4]) {
+    const told = sell(base, down(base), true);
+    assert.equal(told.length, 1);
+    assert.match(told[0][1], /덕다운 L.*얼마 안 남았어요/);
+  }
+});
+
+test("취소로 돌아온 뒤에는 다시 말하지 않고, 새로 채워 넣으면 거기서부터 다시 센다", () => {
+  assert.deepEqual(
+    sell(50, [6, 5, 6, 5, 4, 7, 5]).map(([left]) => left),
+    [5],
+  );
+  assert.deepEqual(
+    sell(50, [5, 40, 6, 5]).map(([left]) => left),
+    [5, 5],
+  );
+  assert.deepEqual(
+    sell(50, [100, 11, 10]).map(([left]) => left),
+    [10],
+  );
+  // 말하기 전에 도로 늘었으면 말하지 않는다.
   const show = onAir("kitchen", POT);
-  show.push({ t: 20, type: "stock", product: POT, left: 3 });
-  show.s.flash = [];
-  show.push({ t: 30, type: "stock", product: POT, left: 2 });
-  assert.equal(show.s.flash.length, 0);
+  show.push({ t: 20, type: "stock", product: POT, left: 1 });
+  show.push({ t: 21, type: "stock", product: POT, left: 2 });
+  assert.equal(show.pending(22), null);
+  show.push({ t: 23, type: "stock", product: POT, left: 1 });
+  assert.match(show.pending(24)?.texts[0] ?? "", /거의 다 나갔어요/);
+});
+
+test("거의 다 나갔다는 말은 하던 문장만 끝내고 하고, 남은 정도와 다르면 막는다", () => {
+  const show = onAir("kitchen", POT);
   talk(show, 2); // 곧 끝날 이야기라도 다 하지 않는다
   show.s.newsAt = show.s.now;
+  assert.match(untrue("이 냄비 거의 다 나갔어요.", show).join(), /아니다/);
   show.push({ t: show.s.now, type: "stock", product: POT, left: 1 });
   assert.equal(show.say(show.s.now).event, "LOW_STOCK");
-  show.push({ t: show.s.now, type: "stock", product: POT, left: 1 });
-  assert.equal(show.s.flash.length, 0);
+  assert.deepEqual(untrue("이 냄비 거의 다 나갔어요.", show), []);
+  assert.match(untrue("프라이팬 거의 다 나갔어요.", show).join(), /아니다/);
+  assert.match(
+    untrue("전골냄비요? 한 개 남았어요.", show).join(),
+    /숫자로 말하지 않는다/,
+  );
+  assert.match(show.left(), /전골냄비.*거의 다 나감/);
+  assert.doesNotMatch(show.left(), /\d+개/);
+  show.push({ t: show.s.now, type: "stock", product: POT, left: 0 });
+  assert.notDeepEqual(untrue("이 냄비 거의 다 나갔어요.", show), []);
 });
 
 test("주문은 한 이야기가 끝난 뒤에, 1분에 한 번만 알린다", () => {
@@ -1249,22 +1339,17 @@ test("일이 생겼을 때 하는 말은 승인한 말을 쓰고, 채울 값이 
     productId: null,
     topic: "재고 적음",
     event: "LOW_STOCK",
-    examples: [
-      "{없는 칸} 남았어요.",
-      "승인한 말이에요. {상품}이 {남은 수량}개요.",
-    ],
+    examples: ["{없는 칸} 남았어요.", "승인한 말이에요. {상품}은 {남음}."],
   });
   const show = new Show(data, { minutes: 10, live: true });
   assert.ok(
     !show.in.stories.stories.some((x: { id: string }) => x.id === "e1"),
   );
-  for (const t of [100, 200]) {
-    show.push({ t, type: "stock", product: PAN, left: 2 });
-    assert.equal(
-      show.pending(t)?.texts[0],
-      "승인한 말이에요. 프라이팬이 2개요.",
-    );
-  }
+  show.push({ t: 100, type: "stock", product: PAN, left: 2 });
+  assert.equal(
+    show.pending(100)?.texts[0],
+    "승인한 말이에요. 프라이팬은 거의 다 나갔어요.",
+  );
   assert.equal(
     fill("{상품}은 {값}이에요", { 상품: "냄비", 값: "9원" }),
     "냄비는 9원이에요",

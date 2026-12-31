@@ -37,7 +37,9 @@ export const N = {
   quiet: 35, // 이만큼 채팅이 없으면 조용한 것
   talkGap: 100, // 먼저 꺼내는 사담 사이
   recap: 150, // 새로 온 손님에게 안내하는 사이
-  low: 3, // 이만큼 남으면 수를 말한다
+  // 처음 수량의 이만큼(part)이 남으면 "거의 다 나갔어요"라고 한 번 말한다. 개수로 정하면 10개 가운데 5개도 적다고 하게 된다.
+  // many개보다 적게 시작한 것은 10%가 하나도 안 되니 하나 남았을 때 말하고, 그보다 많으면 적어도 least개부터 말한다.
+  scant: { part: 0.1, many: 10, least: 2, gone: 0.8 },
   name: 45, // 이름을 부르는 사이
   buy: 110, // "사세요"로 끝내는 말 사이
   asked: 420, // 솔이가 물은 것에 손님이 답했다고 보는 시간
@@ -81,8 +83,7 @@ export const N = {
   rushAsk: 2, // 기다리는 물음이 이만큼이면 쉬지 않는다
   rushChat: 6, // 15초 사이 채팅이 이만큼이면 쉬지 않는다
   rushOrder: 3, // 1분 사이 주문이 이만큼이면 몰린 것으로 보고 쉬지 않는다
-  few: 5, // 보여 주는 상품이 이만큼만 남았으면 쉬지 않는다
-  stockTell: 60, // 같은 상품의 남은 수를 다시 알리기까지
+  stockTell: 60, // 다 나갔다가 취소로 돌아온 것이 또 나갔을 때 다시 알리기까지
   orderTell: 60, // 주문 이야기 사이
   saleTell: 60, // 할인하는 동안 할인값을 다시 알리기까지
   many: 100, // 이만큼 팔릴 때마다 알린다
@@ -362,7 +363,7 @@ const HANDS = {
 };
 /** 물음이 와도 접거나 미루지 않는 말. 새 상품을 처음 보이는 말은 화면과 같이 나가야 한다. */
 /** 다 나갔다고 알리는 말. */
-const OUT = /다 (나갔|나간|팔렸|팔린)|품절|매진|남은 (게|것이) 없/;
+const OUT = /(?<!거의 )다 (나갔|나간|팔렸|팔린)|품절|매진|남은 (게|것이) 없/;
 const firm = (b) => b.do === "다음 상품";
 /** 맨 마지막 말. 모두에게 하는 인사로 끝난다. */
 const BYES = [
@@ -563,6 +564,7 @@ export class Show {
       people: {},
       lines: [],
       stock: {},
+      base: {}, // 방송을 켤 때의 수량. 거의 다 나갔는지는 여기에 견준다
       news: [],
       flash: [],
       joins: [],
@@ -633,6 +635,7 @@ export class Show {
     for (const p of input.product.products)
       for (const o of p.options ?? [])
         this.s.stock[`${p.name}|${o.size ?? o.color ?? ""}`] = o.stock;
+    this.s.base = { ...this.s.stock };
     for (const [name, past] of Object.entries(input.regulars?.users ?? {}))
       // 적어 둔 말이 없는 이름은 아는 손님이 아니다. 빈 목록을 그대로 두면 처음 온 손님을 다시 왔다고 반긴다.
       if (past.length) this.s.people[name] = { past, notes: [], met: false };
@@ -732,6 +735,33 @@ export class Show {
       x.startsWith(`${p.name}|`),
     );
     return k.length > 0 && k.every((x) => this.s.stock[x] === 0);
+  }
+  /** 처음 수량에 견줘 적게 남았으면 그것을 이르는 말, 아니면 null. 수는 말하지 않는다. 목소리가 화면보다 늦어서 들릴 때는 벌써 틀린 수일 수 있다. */
+  scant(keys) {
+    const sum = (o) => keys.reduce((n, k) => n + (o[k] ?? 0), 0),
+      left = sum(this.s.stock),
+      base = sum(this.s.base),
+      { part, many, least, gone } = N.scant,
+      line = base < many ? 1 : Math.max(least, Math.floor(base * part + 1e-9));
+    if (!left || left >= base || left > line) return null;
+    // 세 개로 시작해 하나 남은 것을 "거의 다 나갔다"고 하면 부풀린 말이다.
+    return base - left >= base * gone ? "거의 다 나갔어요" : "얼마 안 남았어요";
+  }
+  /** 그 상품(사이즈를 주면 그 사이즈)의 재고 칸들. */
+  stockOf(name, size) {
+    const all = Object.keys(this.s.stock).filter((k) =>
+      k.startsWith(`${name}|`),
+    );
+    return size && all.length > 1
+      ? all.filter((k) => k.endsWith(`|${size}`))
+      : all;
+  }
+  /** 남은 수를 물었을 때의 답. 숫자 대신 화면을 보게 한다. */
+  remains(what, keys) {
+    const topic = what + (closed(what) ? "은" : "는");
+    return keys.every((k) => this.s.stock[k] === 0)
+      ? `${topic} 방금 다 나갔어요.`
+      : `${topic} ${this.scant(keys) ?? "아직 있어요"}. 남은 수는 화면에서 봐 주세요.`;
   }
   /** 다 나간 상품들. */
   goods() {
@@ -847,8 +877,17 @@ export class Show {
         : keys.length === 1
           ? keys[0]
           : `${e.product}|`;
-      ((s.was ??= {})[key] ??= []).push(s.stock[key]);
+      const was = s.stock[key];
+      ((s.was ??= {})[key] ??= []).push(was);
       s.stock[key] = e.left;
+      // 취소로 한두 개 돌아온 것은 같은 물량이고, 처음의 반을 넘게 늘면 새로 들어온 것이다. 그때부터 다시 센다.
+      if (e.left > (was ?? 0) && e.left * 2 > (s.base[key] ?? 0)) {
+        s.base[key] = Math.max(s.base[key] ?? 0, e.left);
+        delete s.turns[`적음|${key}`];
+      }
+      const few = e.left < (was ?? 0) && this.scant([key]),
+        news = e.left === 0 || (few && !s.turns[`적음|${key}`]);
+      if (few) s.turns[`적음|${key}`] = true;
       // 다 나간 것을 사라고 하는 말이 이미 준비돼 있으면 뺀다.
       if (e.left === 0) {
         const p = this.prod(e.product),
@@ -868,14 +907,15 @@ export class Show {
         this.keep(gone);
         if (all) this.forget(p);
       }
-      if (this.live) this.scarce(e);
-      else if (e.left <= N.low)
+      if (this.live) this.scarce(e, few, news, key);
+      else if (news)
         s.news.push({
           kind: "수량",
           t: e.t,
           product: e.product,
           size: e.size,
           left: e.left,
+          few,
         });
       return;
     }
@@ -2287,10 +2327,7 @@ export class Show {
   }
   /** 쉬지 않고 이어 갈 때인지: 물음, 채팅, 주문이 몰리거나 보여 주는 상품이 얼마 안 남았다. */
   rushed(now) {
-    const s = this.s,
-      left = Object.entries(s.stock)
-        .filter(([k]) => k.startsWith(`${s.shown?.name ?? s.product}|`))
-        .reduce((n, [, x]) => n + x, 0);
+    const s = this.s;
     return (
       this.open().filter((t) => this.asks(t)).length +
         this.fresh().filter((c) => ASK.test(c.text)).length >=
@@ -2298,7 +2335,7 @@ export class Show {
       s.chats.filter((c) => now - c.t < 15 && c.state !== "가림").length >=
         N.rushChat ||
       this.ordered(now) >= N.rushOrder ||
-      (left > 0 && left <= N.few)
+      Boolean(this.scant(this.stockOf(s.shown?.name ?? s.product)))
     );
   }
   /** 이번 이야기로 풀 망설임을 고르게 한다. 채팅에 나온 것이 먼저고, 없으면 대본에 적힌 흔한 걱정이다. */
@@ -2507,12 +2544,12 @@ export class Show {
   phrase(event, values) {
     const s = this.s,
       own = this.eventLines[event] ?? [],
-      list = own.length ? own : EVENTS[event].say,
       k = (s.turns[event] = (s.turns[event] ?? s.seed0) + 1);
-    for (let i = 0; i < list.length; i++) {
-      const text = fill(list[(k + i) % list.length], values);
-      if (text) return text;
-    }
+    for (const list of [own, EVENTS[event].say])
+      for (let i = 0; i < list.length; i++) {
+        const text = fill(list[(k + i) % list.length], values);
+        if (text) return text;
+      }
     return null;
   }
   /** 알릴 일을 적어 둔다. 같은 일이 또 오면 새것만 남긴다. */
@@ -2521,30 +2558,33 @@ export class Show {
     s.flash = s.flash.filter((e) => e.key !== key);
     s.flash.push({ event, key, t, values, ...info });
   }
-  /** 남은 수가 바뀌었을 때. 다 나갔거나 얼마 안 남았으면 알린다. */
-  scarce(e) {
+  /** 남은 수가 바뀌었을 때. 다 나갔으면 알리고, 거의 다 나갔으면 상품과 사이즈마다 한 번만 알린다. */
+  scarce(e, few, news, slot) {
     const s = this.s,
       p = this.prod(e.product),
       key = `남은 수|${e.product}|${e.size ?? ""}`,
       all = p && this.soldOut(p),
       name = `${p ? this.short[p.name] : e.product}${e.size && !all ? ` ${e.size}` : ""}`;
-    if (e.left > N.low) return;
+    // 아직 말하지 않았는데 취소로 도로 늘었으면 말할 까닭이 없다.
+    if (e.left && !few && s.flash.some((x) => x.key === key)) {
+      s.flash = s.flash.filter((x) => x.key !== key);
+      // 말한 적이 없으니 다시 줄면 그때 말한다.
+      delete s.turns[`적음|${slot}`];
+      delete s.turns[key];
+    }
+    if (!news) return;
     // 사이즈마다 다 나갔다고 하지 않고 상품이 다 나갔다고 한 번만 말한다.
     if (all)
       s.flash = s.flash.filter(
         (x) => !x.key.startsWith(`남은 수|${e.product}|`),
       );
-    // 세 개 남았다고 한 지 얼마 안 됐어도 하나가 되면 다시 알린다.
-    const last = e.left === 1 && s.turns[`${key}|수`] !== 1;
-    if (e.left > 0 && !last && e.t - (s.turns[key] ?? -999) < N.stockTell)
-      return;
-    s.turns[key] = e.t;
-    s.turns[`${key}|수`] = e.left;
+    if (!e.left && e.t - (s.turns[key] ?? -999) < N.stockTell) return;
+    if (!e.left) s.turns[key] = e.t;
     this.flash(
       e.left ? "LOW_STOCK" : "SOLD_OUT",
       key,
       e.t,
-      { 상품: name, "남은 수량": e.left },
+      { 상품: name, 남음: few || null },
       { product: e.product, size: all ? null : e.size, left: e.left, all },
     );
   }
@@ -2652,7 +2692,7 @@ export class Show {
       sale
         ? this.phrase(sale.event, sale.values)
         : low.length
-          ? `${low.map((e) => fill("{사이즈}은 {수}개", { 사이즈: e.size ?? n, 수: e.left })).join(", ")} 남았어요.`
+          ? `${low.map((e) => e.size ?? n).join(", ")}도 ${low.every((e) => /거의/.test(e.values.남음)) ? "거의 다 나갔어요" : "얼마 안 남았어요"}.`
           : null,
     ].filter(Boolean);
   }
@@ -2731,7 +2771,7 @@ export class Show {
       rest = s.queue.filter((q) => q.unit === told),
       mid = rest.length > 0,
       p = this.pending(now),
-      one = p?.lead.event === "LOW_STOCK" && p.lead.left === 1, // 하나 남은 것은 하던 문장만 끝내고 알린다
+      one = p?.lead.event === "LOW_STOCK", // 한 번만 하는 말이라, 이야기가 끝나기를 기다리지 않고 하던 문장만 끝내고 알린다
       ok =
         p &&
         (cut ||
@@ -3555,12 +3595,12 @@ export class Show {
     return a;
   }
 
-  /** 남은 수. 많이 남은 것은 수를 말하지 않는다. */
+  /** AI에게 알려 주는 남은 정도. 수를 주면 말해 버리니 주지 않는다. */
   left() {
     return Object.entries(this.s.stock)
       .map(
         ([k, v]) =>
-          `${k.replace("|", " ").trim()} ${v === 0 ? "다 나감" : v <= N.low ? `${v}개` : "있음"}`,
+          `${k.replace("|", " ").trim()} ${v === 0 ? "다 나감" : ({ "거의 다 나갔어요": "거의 다 나감", "얼마 안 남았어요": "얼마 안 남음" }[this.scant([k])] ?? "있음")}`,
       )
       .join(", ");
   }
@@ -3931,24 +3971,23 @@ export class Show {
       .filter((k) => k.startsWith(`${p.name}|`))
       .find((k, _, all) => all.length === 1 || k.endsWith(`|${size[0]}`));
     if (!key) return text;
-    const n = this.s.stock[key],
-      what = `${this.short[p.name]}${size[0] ? ` ${size[0]}` : ""}`,
-      topic = what + (closed(what) ? "은" : "는");
-    return n === 0
-      ? `${topic} 방금 다 나갔어요.`
-      : n <= N.low
-        ? `${topic} 지금 ${n}개 남았어요.`
-        : `${topic} 아직 있어요.`;
+    return this.remains(
+      `${this.short[p.name]}${size[0] ? ` ${size[0]}` : ""}`,
+      [key],
+    );
   }
-  /** 준비해 둔 말 속의 남은 수가 그사이에 옛 수가 됐으면 말하기 직전에 지금 수로 고친다. */
+  /** 남은 수를 숫자로 적었거나, 거의 다 나갔다고 적어 둔 사이에 다 나갔으면 말하기 직전에 지금 형편으로 고친다. */
   counted(q) {
     const was = this.s.was;
     if (!was) return q.text;
     const m = q.text.match(
       /(\d+|한|두|세|네|다섯) ?개(?= ?(예요|이에요|남|있어요|뿐|밖에))/,
     );
-    if (!m) return q.text;
-    const said = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5 }[m[1]] ?? Number(m[1]),
+    const near = /거의 다 (나갔|팔렸)|얼마 안 남/.test(q.text);
+    if ((!m && !near) || q.event) return q.text;
+    const said = m
+        ? ({ 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5 }[m[1]] ?? Number(m[1]))
+        : null,
       P = this.in.product.products,
       named = P.filter((p) => this.called(p).some((w) => q.text.includes(w)));
     const p =
@@ -3966,15 +4005,13 @@ export class Show {
         keys.length === 1
           ? keys[0]
           : keys.find((k) => size[0] && k.endsWith(`|${size[0]}`));
-    if (!key || this.s.stock[key] === said || !was[key]?.includes(said))
-      return q.text;
-    const n = this.s.stock[key],
-      what = `${this.short[p.name]}${size[0] ? ` ${size[0]}` : ""}`,
-      topic = what + (closed(what) ? "은" : "는");
-    if (n === 0) return `${topic} 방금 다 나갔어요.`;
-    return /아까|방금|말한|답한/.test(q.text)
-      ? `${topic} 지금 ${n}개 남았어요.`
-      : q.text.replace(m[0], `${n}개`);
+    if (!key) return q.text;
+    const n = this.s.stock[key];
+    if (near ? n !== 0 : n !== said && !was[key]?.includes(said)) return q.text;
+    return this.remains(
+      `${this.short[p.name]}${size[0] ? ` ${size[0]}` : ""}`,
+      [key],
+    );
   }
   /** 사람마다 답이 다른 물음(평소 사이즈, 키)은 그 손님에게 따로 글을 단다. */
   each(t, ids) {
@@ -4745,7 +4782,7 @@ export class Show {
       job.push(
         ...b.list.map((x) =>
           x.left > 0
-            ? `${x.product} ${x.size ?? ""}: ${x.left}개 남았다. 사실대로 짧게 알리고, 그것을 보던 손님이 지금 할 일 하나를 말한다.`
+            ? `${x.product} ${x.size ?? ""}: ${x.few}. 이 말 그대로 짧게 알리고, 남은 수는 숫자로 말하지 않고 화면에서 보라고 한다. 그것을 보던 손님이 지금 할 일 하나를 말한다.`
             : `${x.product} ${x.size ?? ""}: 다 나갔다. 알리고, 그것을 찾던 손님이 대신 볼 것을 사실로 하나 말한다. 마지막 것을 산 사람도 듣고 있으니 아쉬워하기 전에 나갔다고 반긴다.`,
         ),
         "어느 상품인지 첫 칸이나 둘째 칸에 이름이 들린다. 겁주지 않는다.",
@@ -5369,7 +5406,7 @@ export class Show {
     o.splice(
       1,
       0,
-      `[남은 것] ${this.left()} (묻거나 도움이 될 때만 말한다. "있음"은 수를 말하지 않고, "다 나감"은 권하지 않는다)`,
+      `[남은 것] ${this.left()} (묻거나 도움이 될 때만 말한다. 몇 개 남았는지 물어도 숫자로 답하지 않는다. "거의 다 나감"이면 거의 다 나갔다고, "얼마 안 남음"이면 얼마 안 남았다고, "있음"이면 아직 있다고 하고, 남은 수는 화면에서 봐 달라고 한다. "있음"인 것을 거의 다 나갔다고 하지 않는다. "다 나감"은 권하지 않는다)`,
       ...(this.goods().length
         ? [
             `[다 나간 상품] ${this.goods()
@@ -5620,7 +5657,6 @@ export class Show {
           s.chats.map((c) => c.text).join(" ") +
           s.news.map((n) => n.text ?? "").join(" ") +
           JSON.stringify(s.draft?.beat ?? "") +
-          Object.values(s.stock).join(" ") +
           [...this.today(), ...(b?.size ?? [])].join(" ") +
           factsText(this.in.product, this.in.talk),
       );

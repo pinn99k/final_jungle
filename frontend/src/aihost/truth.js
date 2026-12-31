@@ -18,8 +18,10 @@ const SOLD =
 const MANY =
   /(한|두|세|네|다섯|여러|많은|\d+|하나|둘|셋|넷) ?(개|벌|장|분|명)?(이|가|도|씩)? ?[^.!?]{0,6}(나갔|팔렸|팔려|가져가|샀|사셨|주문하셨)/;
 const GONE =
-  /다 (나갔|팔렸)|품절(이에요|됐|이라|입니다)|매진(이에요|됐|이라|입니다)/;
-const OUT = /다 (나갔|나간|팔렸|팔린)|품절|매진|남은 (게|것이) 없/;
+  /(?<!거의 )다 (나갔|팔렸)|품절(이에요|됐|이라|입니다)|매진(이에요|됐|이라|입니다)/;
+const OUT = /(?<!거의 )다 (나갔|나간|팔렸|팔린)|품절|매진|남은 (게|것이) 없/;
+const NEARLY = /거의 다 (나갔|나간|팔렸|팔린)/,
+  SCANT = /얼마 (안 남|없)|몇 (개|벌|장) (안 남|없)/;
 /** 사라고 하거나 지금 파는 값으로 말하는 모양. */
 const SELL =
   /구매|주문하|고르(세요|시면)|누르|담아|추천|가세요|사세요|\d원(이에요|이요|이고|이라|인데)/;
@@ -70,7 +72,12 @@ export function untrue(x, show, b = {}) {
     sizes = x.match(SIZE) ?? [];
 
   for (const y of x.split(/(?<=[.!?])\s+/)) {
-    if (!SOLD.test(y) || GONE.test(y) || /나갔(으면|다면|을)|[?？]/.test(y))
+    if (
+      !SOLD.test(y) ||
+      GONE.test(y) ||
+      NEARLY.test(y) ||
+      /나갔(으면|다면|을)|[?？]/.test(y)
+    )
       continue;
     // 썰 속에서 사람이 문을 나간 것은 상품이 팔린 것이 아니다.
     if (b.do === "썰" && !named.length && !/팔|주문|샀|사셨|개|벌/.test(y))
@@ -138,22 +145,48 @@ export function untrue(x, show, b = {}) {
   }
   if (GONE.test(x) && !stock.some(([, n]) => n === 0))
     bad.push("아직 남아 있다. 다 나갔다고 말하지 않는다");
-  const left = x.match(
-    /(\d+|한|두|세|하나|둘|셋) ?(개|벌|장|병)?(만|밖에|뿐)? ?(안 )?남(았|아)/,
-  );
+  // 거의 다 나갔다는 말은 처음 수량에 견줘 정말 그럴 때만 한다. 이름을 안 대면 화면의 상품 이야기로 듣는다.
+  // "구스 XL이요? 두 개 남았어요."처럼 물음을 되받은 뒤에 하는 말도 본다.
+  const flat = x
+    .split(/(?<=[.!?？])\s+/)
+    .filter((y) => !/[?？]/.test(y))
+    .join(" ");
   if (
-    left &&
-    !/[?？]/.test(x) &&
-    !(b.do === "썰" && !left[2] && !named.length) // "식탁에 둘만 남았죠"는 재고가 아니다
+    b.do !== "썰" &&
+    (NEARLY.test(flat) || (named.length && SCANT.test(flat)))
   ) {
-    const n = num(left[1]);
+    const now = named.length ? named : [show.prod(s.shown?.name ?? s.product)],
+      real = now
+        .filter(Boolean)
+        .flatMap((p) =>
+          (sizes.length ? sizes : [null]).map((z) =>
+            show.scant(show.stockOf(p.name, z)),
+          ),
+        );
     if (
-      !stock.some(([, v]) => v === n) &&
-      stock.reduce((a, [, v]) => a + v, 0) !== n
+      !real.length ||
+      real.some((w) => !w || (NEARLY.test(flat) && !/거의/.test(w)))
     )
       bad.push(
-        `남은 수가 다르다. 지금은 ${stock.map(([k, v]) => `${k.replace("|", " ").trim()} ${v}개`).join(", ")}`,
+        `거의 다 나간 것이 아니다. [남은 것]은 ${show.left()}이다. 거기 적힌 만큼만 말한다`,
       );
+  }
+  const left = flat.match(
+      /(\d+|한|두|세|하나|둘|셋) ?(개|벌|장|병)?(만|밖에|뿐)? ?(안 )?남(았|아)/,
+    ),
+    asked = s.topics.find((t) => t.id === b.topic),
+    count =
+      /남았|남은|남아|재고|몇 ?(개|벌)/.test(asked?.label ?? "") &&
+      /(\d+|한|두|세|네|다섯) ?(개|벌|장|병)(예요|이에요|요|밖에|뿐| 있)/.test(
+        flat,
+      );
+  if (
+    count ||
+    (left && !(b.do === "썰" && !left[2] && !named.length)) // "식탁에 둘만 남았죠"는 재고가 아니다
+  ) {
+    bad.push(
+      "남은 수를 숫자로 말하지 않는다. 목소리가 화면보다 늦다. [남은 것]에 적힌 말로 하고 남은 수는 화면에서 봐 달라고 한다",
+    );
   }
 
   const up =
@@ -235,7 +268,7 @@ export function untrue(x, show, b = {}) {
         !s.chats.some((c) => c.name.endsWith(n))
       )
         bad.push(`${n}님은 이 방송에 없는 손님이다`);
-    const flat = facts.replace(/[\s,]/g, "");
+    const own = facts.replace(/[\s,]/g, "");
     for (const [m, n, unit] of x.matchAll(MEASURE)) {
       const same =
           { 킬로: "kg", 그램: "g", 센티: "cm", 리터: "L", 퍼센트: "%" }[unit] ??
@@ -244,7 +277,7 @@ export function untrue(x, show, b = {}) {
       if (
         !new RegExp(
           `(^|[^\\d.])${num1.replace(".", "\\.")}(${unit}|${same})`,
-        ).test(flat)
+        ).test(own)
       )
         bad.push(
           `"${m}"은 자료에 없는 숫자다. 장면 속이라도 상품의 크기나 무게로 들린다`,
