@@ -518,6 +518,17 @@ test("T-446-1 라이브에서 다른 사람의 이름을 눌러 답장한다", a
   assert.equal(await field.inputValue(), "@단골 감사합니다");
   await page.locator("[data-mentioned]").waitFor();
   await page.locator("[data-own]").getByText("나", { exact: true }).waitFor();
+  assert.equal(await page.locator(".chat-mention").innerText(), "@시청자");
+  const alignments = await page
+    .locator("[data-chat-id]")
+    .evaluateAll((rows) =>
+      rows.map((row) => [
+        row.querySelector(".chat-avatar")!.getBoundingClientRect().left,
+        row.querySelector("p")!.getBoundingClientRect().left,
+        row.querySelector("time")!.getBoundingClientRect().right,
+      ]),
+    );
+  assert.deepEqual(alignments[0], alignments[1]);
   assert.equal(await page.locator("[data-own] time").innerText(), "16:11");
   assert.equal(
     await page.locator("[data-mentioned] time").innerText(),

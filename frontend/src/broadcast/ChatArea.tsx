@@ -212,10 +212,25 @@ export const ChatArea: FC<Props> = ({
                 )}
               </>
             );
+            const addressed = mentioned(body, me?.nickname);
+            const message = addressed
+              ? body.split(/(\s+)/u).map((part, index) =>
+                  mentioned(part, me?.nickname) ? (
+                    <span
+                      key={index}
+                      className="chat-mention text-brand-600 narrow:on-camera:text-brand-400"
+                    >
+                      {part}
+                    </span>
+                  ) : (
+                    part
+                  ),
+                )
+              : body;
             const flags = {
               "data-unread": id === unread.first || undefined,
               "data-own": own || undefined,
-              "data-mentioned": mentioned(body, me?.nickname) || undefined,
+              "data-mentioned": addressed || undefined,
             };
             return overCamera ? (
               <li
@@ -230,7 +245,7 @@ export const ChatArea: FC<Props> = ({
                 <b className="mr-2 font-extrabold text-brand-600 narrow:on-camera:text-brand-400">
                   {name}
                 </b>
-                {body}
+                {message}
               </li>
             ) : (
               <li
@@ -247,7 +262,7 @@ export const ChatArea: FC<Props> = ({
                 </span>
                 <p className="min-w-0 flex-1 leading-6 wrap-anywhere lg:text-body-15 lg:leading-6">
                   <b className="mr-2">{name}</b>
-                  {body}
+                  {message}
                 </p>
                 <span className="shrink-0 text-caption-12 leading-6 text-gray-500 tabular-nums">
                   {time}
