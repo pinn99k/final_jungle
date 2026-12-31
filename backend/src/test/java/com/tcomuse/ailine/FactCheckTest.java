@@ -764,6 +764,7 @@ class FactCheckTest {
                 "인덕션 되냐고 물어보셨는데 안 돼요. | true",
                 "보라색도 있어서 고민 없어요. | false",
                 "보라색도 있으니까 찾는 분 많아요. | false",
+                "보라색도 나와서 고르는 재미가 없을 수 없죠. | false",
                 "보라색은 없어요. | true",
                 "보라색 찾으시는 분 계신데 없어요. | true"
             })
@@ -880,6 +881,12 @@ class FactCheckTest {
         assertThat(FactCheck.check(WORDS, "두부와 함께 7분 끓이세요.", STEW_SET, Map.of(), facts).reason())
                 .isNull();
         assertNotBlocked("5분 뒤에 함께 볼게요.", STEW_SET);
+        String always = "24시간 내내 켜져요.";
+        assertThat(
+                        FactCheck.check(WORDS, always, LAMP, Map.of(), List.of("p15.description"))
+                                .reason())
+                .isEqualTo(Reason.MISMATCH);
+        assertNotBlocked("24시간 내내 주문 받아요.", LAMP);
     }
 
     @ParameterizedTest(name = "T-365-11 사 달라는 말이 섞여도 든 개수는 견준다: {0}")
