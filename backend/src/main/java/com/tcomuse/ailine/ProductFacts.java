@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.LongPredicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -132,17 +133,19 @@ final class ProductFacts {
                 .collect(Collectors.joining(", "));
     }
 
-    /** "색은 네 가지예요" */
-    Blocked kinds(Measure said, String clause) {
+    /**
+     * "색은 네 가지예요"
+     *
+     * @param fits 말한 수에 맞는 개수인가
+     */
+    Blocked kinds(String clause, LongPredicate fits) {
         if (COLOR_TALK.matcher(clause).find()) {
-            return kinds(ProductOption::color, "색상", said.written().longValue());
+            return kinds(ProductOption::color, "색상", fits);
         }
-        return SIZE_TALK.matcher(clause).find()
-                ? kinds(ProductOption::size, "파는 크기", said.written().longValue())
-                : null;
+        return SIZE_TALK.matcher(clause).find() ? kinds(ProductOption::size, "파는 크기", fits) : null;
     }
 
-    Blocked kinds(Function<ProductOption, String> name, String field, long said) {
+    Blocked kinds(Function<ProductOption, String> name, String field, LongPredicate fits) {
         long all = product.options().stream().map(name).filter(Objects::nonNull).distinct().count();
         long left =
                 product.options().stream()
@@ -151,7 +154,7 @@ final class ProductFacts {
                         .filter(Objects::nonNull)
                         .distinct()
                         .count();
-        return all == 0 || all == said || left == said
+        return all == 0 || fits.test(all) || fits.test(left)
                 ? null
                 : new Blocked(Reason.MISMATCH, nameOf(product, field));
     }

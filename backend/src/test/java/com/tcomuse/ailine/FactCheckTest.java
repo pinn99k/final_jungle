@@ -251,6 +251,25 @@ class FactCheckTest {
         assertNotBlocked(said, VEST);
     }
 
+    /** 색을 나누지 않고, L만 다 팔렸다. */
+    private static final ProductEvidence APRON =
+            new ProductEvidence(
+                    16,
+                    "리넨 앞치마",
+                    "앞치마",
+                    20_000,
+                    null,
+                    List.of(new ProductOption(null, "M", 3), new ProductOption(null, "L", 0)),
+                    List.of());
+
+    @ParameterizedTest(name = "T-365-5 모두 있다고 하면 하나하나 살 수 있어야 한다: {0}")
+    @ValueSource(strings = {"사이즈 모두 주문 가능해요.", "사이즈 상관없이 다 주문돼요.", "M이랑 L 모두 있어요."})
+    void everySize(String said) {
+        assertBlocked(said, APRON, Reason.MISMATCH, "p16.stock");
+        // 네이비 L은 없지만 베이지 L은 있다.
+        assertNotBlocked(said, VEST);
+    }
+
     @Test
     @DisplayName("T-365-5 다 팔린 상품을 품절이라고 말하는 것은 막지 않는다")
     void soldOut() {
@@ -742,6 +761,8 @@ class FactCheckTest {
                 "민트는 얼마 안 남았어요. | false",
                 "민트는 몇 개 안 남았어요. | false",
                 "민트는 하나도 안 남았어요. | true",
+                "아이보리랑 코랄 모두 주문 가능해요. | true",
+                "아이보리랑 민트 모두 주문 가능해요. | false",
                 "민트는 한 개도 안 남았어요. | true",
                 "민트는 남지 않았어요. | true"
             })
@@ -932,6 +953,111 @@ class FactCheckTest {
         assertThat(check(said, SLIPPERS).reason() == null).as(said).isEqualTo(right);
     }
 
+    @ParameterizedTest(name = "T-365-11 이하와 미만, 이상과 초과는 다르다: {0} {1}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                // 가격, 재고, 할인율, 무게, 색의 수
+                "VEST | 45,000원 %s이에요.",
+                "VEST | 베이지 M은 네 벌 %s 남았어요.",
+                "VEST | 무게는 420g %s이에요.",
+                "VEST | 색은 두 가지 %s이에요.",
+                "NOODLES | 정가에서 20%% %s 할인했어요.",
+                // 적힌 수로 계산한 값
+                "NOODLES | 한 봉지에 4천 원 %s이에요.",
+                "NOODLES | 국수가 전부 1.8킬로 %s이에요.",
+                "NOODLES | 배송비까지 더하면 만 9천 원 %s이에요.",
+                "STEW_SET | 제주는 배송비까지 더하면 만 9천 원 %s이에요.",
+                "MITTENS | 두 켤레 담으시면 2천 원 빼서 이만 팔천 원 %s이에요.",
+                "MITTENS | 한 짝에 40그램이니까 한 켤레면 80그램 %s이에요.",
+                "TEA | 한 봉에 10그램, 서른 봉이면 300그램 %s이에요.",
+                "SLIPPERS | 그레이 250은 여섯, 브라운 250은 여덟 해서 열네 켤레 %s이에요."
+            })
+    void onTheLine(String product, String said) {
+        ProductEvidence evidence =
+                Map.of(
+                                "VEST", VEST,
+                                "NOODLES", NOODLES,
+                                "MITTENS", MITTENS,
+                                "TEA", TEA,
+                                "STEW_SET", STEW_SET,
+                                "SLIPPERS", SLIPPERS)
+                        .get(product);
+        for (String even : List.of("이하", "이상")) {
+            assertNotBlocked(said.formatted(even), evidence);
+        }
+        for (String over : List.of("미만", "초과")) {
+            String line = said.formatted(over);
+            assertThat(check(line, evidence).reason()).as(line).isEqualTo(Reason.MISMATCH);
+        }
+    }
+
+    @ParameterizedTest(name = "T-365-11 그 값을 넘는지, 못 미치는지: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "46,000원 미만이에요. | true",
+                "44,000원 초과예요. | true",
+                "46,000원 이상이에요. | false",
+                "44,000원 이하예요. | false",
+                "45,000원이 안 돼요. | false",
+                "45,000원보다 싸요. | false",
+                "45,000원이 넘어요. | false",
+                "45,000원은 안 넘어요. | true",
+                "45,000원을 넘지는 않아요. | true",
+                "45,000원을 초과하지 않아요. | true",
+                "45,000원 미만은 아니에요. | true",
+                "45,000원 초과는 아니에요. | true",
+                "45,000원 이하는 아니에요. | false",
+                "45,000원 이상은 아니에요. | false",
+                "45,000원 미만으로는 못 드려요. | true",
+                "45,000원 이상은 안 받아요. | true",
+                "색은 두 가지보다 많아요. | false",
+                "색은 한 가지 초과예요. | true",
+                "무게가 420g이 조금 넘어요. | false",
+                "무게가 400g이 조금 넘어요. | true",
+                "총장은 M이 60cm가 안 돼요. | false",
+                "총장은 M이 60cm가 넘어요. | false"
+            })
+    void overAndUnder(String said, boolean right) {
+        assertThat(check(said, VEST).reason() == null).as(said).isEqualTo(right);
+    }
+
+    @ParameterizedTest(name = "T-365-11 그 수까지는 괜찮다고 알려 주는 말은 막지 않는다: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "10kg이 넘는 물건은 올리지 마세요. | true",
+                "10kg 넘게는 올리지 마세요. | true",
+                "10kg이 넘으면 휘어질 수 있어요. | true",
+                "10kg보다 무거운 물건은 피해 주세요. | true",
+                "10kg보다 무거운 물건은 절대로 올리지 마세요. | true",
+                "10kg 넘게 올라가요. | false",
+                "10kg이 넘어도 괜찮아요. | false",
+                "10kg 넘게 올라가니 놓치지 마세요. | false",
+                "10kg 넘게 올라가니까 다른 건 사지 마세요. | false",
+                "15kg이 넘는 물건은 올리지 마세요. | false"
+            })
+    void warned(String said, boolean right) {
+        ProductEvidence rack =
+                new ProductEvidence(
+                        19,
+                        "참나무 받침",
+                        "선반",
+                        30_000,
+                        "한 칸에 10kg까지 올릴 수 있어요.",
+                        List.of(new ProductOption(null, null, 9)),
+                        List.of());
+        assertThat(check(said, rack).reason() == null).as(said).isEqualTo(right);
+    }
+
+    @Test
+    @DisplayName("T-365-11 정가나 전에 팔던 것보다 낮다는 말은 그 수와 같다는 말이 아니다")
+    void lowerThanBefore() {
+        assertNotBlocked("정가 2만 원보다 훨씬 저렴해요.", NOODLES);
+        assertNotBlocked("정가 2만 원 미만이에요.", NOODLES);
+    }
+
     /** 두 팩이 들었고 한 팩이 2인분이다. */
     private static final ProductEvidence STEW_SET =
             new ProductEvidence(
@@ -967,6 +1093,17 @@ class FactCheckTest {
     }
 
     @Test
+    @DisplayName("T-365-11 물음이 이어져도 글이 불어나지 않는다")
+    void questionsInARow() {
+        String asking = "가격이요? 배송이요? 색상이요? ";
+        String longest = asking.repeat(500 / asking.length()) + "네, 맞아요.";
+
+        // 절마다 바로 뒤의 두 절까지만 붙는다.
+        assertThat(FactCheck.clauses(longest).stream().mapToInt(String::length).sum())
+                .isLessThan(3 * longest.length());
+    }
+
+    @Test
     @DisplayName("T-365-11 방송 이야기 같은 말이 섞여도 근거로 댄 칸의 시간은 견준다")
     void minutesWithCitedField() {
         List<String> facts = List.of("p14.description");
@@ -981,6 +1118,30 @@ class FactCheckTest {
                                 .reason())
                 .isEqualTo(Reason.MISMATCH);
         assertNotBlocked("24시간 내내 주문 받아요.", LAMP);
+    }
+
+    @Test
+    @DisplayName("T-365-10 배송비를 적지 않은 상품은 배송비를 더한 값을 알 수 없다")
+    void deliveryNobodyWrote() {
+        for (String said : List.of("배송비까지 포함해서 45,000원이에요.", "배송비까지 더하면 48,000원이에요.")) {
+            assertBlocked(said, VEST, Reason.UNSUPPORTED, null);
+        }
+        ProductEvidence free =
+                new ProductEvidence(
+                        17, "주머니", "주머니", 45_000, "전국 무료 배송이에요.", VEST.options(), List.of());
+        ProductEvidence freeAnswer =
+                new ProductEvidence(
+                        18,
+                        "주머니",
+                        "주머니",
+                        45_000,
+                        null,
+                        VEST.options(),
+                        List.of(text("deliveryCost", "배송비", "무료, 제주 5,000원")));
+        for (ProductEvidence product : List.of(free, freeAnswer)) {
+            assertNotBlocked("배송비까지 포함해서 45,000원이에요.", product);
+            assertThat(check("배송비까지 더하면 48,000원이에요.", product).reason()).isEqualTo(Reason.MISMATCH);
+        }
     }
 
     @ParameterizedTest(name = "T-365-11 사 달라는 말이 섞여도 든 개수는 견준다: {0}")

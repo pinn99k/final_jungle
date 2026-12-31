@@ -1,5 +1,6 @@
 package com.tcomuse.ailine;
 
+import static com.tcomuse.ailine.ProductFacts.sizeOf;
 import static com.tcomuse.ailine.Wording.ASKING;
 import static com.tcomuse.ailine.Wording.COLOR_TALK;
 import static com.tcomuse.ailine.Wording.JOSA;
@@ -26,8 +27,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /** 정해진 값(소재, 원산지, 방수처럼 고르는 값), 파는 색과 크기, 품절인지를 한 문장씩 견준다. */
 final class ValueCheck {
@@ -384,9 +388,9 @@ final class ValueCheck {
         List<Blocked> blocked = new ArrayList<>();
         if (ONLY_ONE.matcher(clause).find() && !ASKING.matcher(clause).find()) {
             if (COLOR_TALK.matcher(clause).find()) {
-                blocked.add(facts.kinds(ProductOption::color, "색상", 1));
+                blocked.add(facts.kinds(ProductOption::color, "색상", count -> count == 1));
             } else if (SIZE_TALK.matcher(clause).find()) {
-                blocked.add(facts.kinds(ProductOption::size, "파는 크기", 1));
+                blocked.add(facts.kinds(ProductOption::size, "파는 크기", count -> count == 1));
             }
         }
         String colors = facts.optionNames(ProductOption::color).toLowerCase(Locale.ROOT);
@@ -461,25 +465,38 @@ final class ValueCheck {
         return wrong ? List.of(new Blocked(Reason.MISMATCH, facts.nameOf("stock"))) : List.of();
     }
 
-    /** "연청은 사이즈마다 다 있어요", "네 가지 색 모두 바로 보내요" */
+    /** "연청은 사이즈마다 다 있어요", "네 가지 색 모두 바로 보내요", "사이즈 모두 주문 가능해요" */
     private boolean isEveryInStock(String clause) {
         Set<String> colors = facts.colorsIn(clause);
-        if (colors.isEmpty()) {
-            return !COLOR_TALK.matcher(clause).find()
-                    || product.options().stream()
-                            .map(ProductOption::color)
-                            .filter(Objects::nonNull)
-                            .distinct()
-                            .allMatch(color ->
-                                    product.options().stream()
-                                            .anyMatch(option ->
-                                                    color.equals(option.color())
-                                                            && option.stock() > 0));
+        Set<String> sizes =
+                facts.sizesIn(clause).stream().map(Said::value).collect(Collectors.toSet());
+        boolean bySize = !sizes.isEmpty() || SIZE_TALK.matcher(clause).find();
+        if (!colors.isEmpty() && bySize) {
+            return product.options().stream()
+                    .filter(option -> colors.contains(option.color()))
+                    .allMatch(option -> option.stock() > 0);
         }
-        return !SIZE_TALK.matcher(clause).find() && facts.sizesIn(clause).isEmpty()
-                || product.options().stream()
-                        .filter(option -> colors.contains(option.color()))
-                        .allMatch(option -> option.stock() > 0);
+        boolean byColor = !colors.isEmpty() || COLOR_TALK.matcher(clause).find();
+        return (!byColor
+                        || isEachInStock(
+                                ProductOption::color,
+                                color -> colors.isEmpty() || colors.contains(color)))
+                && (!bySize
+                        || isEachInStock(
+                                ProductOption::size,
+                                size -> sizes.isEmpty() || sizes.contains(sizeOf(size))));
+    }
+
+    /** 말한 색이나 크기마다 살 수 있는 조합이 하나라도 있는가. */
+    private boolean isEachInStock(Function<ProductOption, String> name, Predicate<String> said) {
+        return product.options().stream()
+                .map(name)
+                .filter(Objects::nonNull)
+                .filter(said)
+                .allMatch(each ->
+                        product.options().stream()
+                                .anyMatch(option ->
+                                        each.equals(name.apply(option)) && option.stock() > 0));
     }
 
     private static String after(String clause, String word) {

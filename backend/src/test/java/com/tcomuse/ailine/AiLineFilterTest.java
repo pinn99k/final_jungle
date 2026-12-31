@@ -133,6 +133,13 @@ class AiLineFilterTest {
                         "이 방송에 담지 않은 상품",
                         (t, l) -> t.line(t.fixtures.product(1_000, 1).id(), "live", "반가워요.")),
                 new Named(
+                        "다른 방송에만 담은 상품과 막을 말",
+                        (t, l) -> {
+                            Product other = t.fixtures.product(1_000, 1);
+                            t.fixtures.liveBroadcast(Instant.now(), other);
+                            return t.line(other.id(), "live", "뿡빵 여러분");
+                        }),
+                new Named(
                         "없는 방송",
                         (t, l) -> new AiLine(Long.MAX_VALUE, null, "live", "반가워요.", null, null)),
                 new Named("모르는 근거", (t, l) -> t.line(l, "live", "반가워요.", "p" + l + ".없는 칸")),

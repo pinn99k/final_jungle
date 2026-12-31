@@ -68,9 +68,7 @@ public class AiLineFilter {
                 || !blocked.canStore(line.broadcastId())) {
             return LineResult.UNCHECKED;
         }
-        if (profanity.matches(text)) {
-            return LineResult.blocked(Reason.PROFANITY, null);
-        }
+        // 욕설보다 먼저 본다. 이 방송에 담지 않은 상품의 번호를 막은 기록에 남기지 않는다.
         ProductEvidence product = null;
         if (line.productId() != null) {
             Optional<ProductEvidence> found = products.find(line.broadcastId(), line.productId());
@@ -78,6 +76,9 @@ public class AiLineFilter {
                 return LineResult.UNCHECKED;
             }
             product = found.get();
+        }
+        if (profanity.matches(text)) {
+            return LineResult.blocked(Reason.PROFANITY, null);
         }
         List<String> facts = Objects.requireNonNullElse(line.facts(), List.of());
         Map<String, String> answers = Objects.requireNonNullElse(line.answers(), Map.of());

@@ -68,7 +68,7 @@ final class FactCheck {
         List<Blocked> blocked = new ArrayList<>();
         boolean stated = check.text.contains("{가격}");
         blocked.addAll(check.numbers.numbers());
-        for (String clause : check.clauses()) {
+        for (String clause : clauses(check.text)) {
             blocked.addAll(check.values.values(clause));
             blocked.addAll(check.values.choices(clause));
             blocked.addAll(check.values.cares(clause));
@@ -88,12 +88,13 @@ final class FactCheck {
                 .orElseGet(() -> new Found(null, null, said));
     }
 
-    private List<String> clauses() {
-        List<String> clauses = new ArrayList<>(List.of(CLAUSE_END.split(text)));
-        for (int i = clauses.size() - 2; i >= 0; i--) {
-            String asked = clauses.get(i);
-            String answer =
-                    String.join(" ", clauses.subList(i + 1, Math.min(i + 3, clauses.size())));
+    /** 절마다 나눈 글. 묻는 절에는 바로 뒤의 두 절을 붙이되, 나눈 그대로의 글에서만 읽는다. 물음이 이어져도 글이 불어나지 않는다. */
+    static List<String> clauses(String text) {
+        List<String> split = List.of(CLAUSE_END.split(text));
+        List<String> clauses = new ArrayList<>(split);
+        for (int i = 0; i < split.size() - 1; i++) {
+            String asked = split.get(i);
+            String answer = String.join(" ", split.subList(i + 1, Math.min(i + 3, split.size())));
             if (TOPIC.matcher(asked).find()) {
                 // "두께요? 아주 두꺼워요", "XL이요? 재고 있어요"
                 String said = YES_FIRST.matcher(answer).replaceFirst("");
