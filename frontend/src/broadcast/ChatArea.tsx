@@ -25,6 +25,7 @@ type Props = {
    * 좁은 화면에서 목록을 카메라 위에 글자만 띄우고, 쓰는 칸은 그 아래에 둔다. 바깥이 Stage의 격자여야 한다. 넓은
    * 화면에서는 늘 오른쪽 칸이다.
    */
+  productQa?: boolean;
   overCamera?: boolean;
   replaying?: boolean;
   /** 시청자가 PC에서 영상 위에 띄우기로 선택한 채팅의 자리. */
@@ -56,6 +57,7 @@ export const ChatArea: FC<Props> = ({
   broadcast,
   notice,
   live,
+  productQa,
   overCamera = false,
   replaying = false,
   overlay,
@@ -112,7 +114,7 @@ export const ChatArea: FC<Props> = ({
               채팅은 지금 방송과 함께 이어져요.
             </p>
           ) : (
-            <AiManager host={overCamera} />
+            !productQa && <AiManager host={overCamera} />
           )}
         </div>
       )}

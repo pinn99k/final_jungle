@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { Link } from "react-router";
 import type { ProductDetail } from "../api/products";
 import { StoreIcon } from "../ui/StoreIcon";
 import { koreanTime } from "../ui/format";
 import type { PublicShow } from "../api/showcase";
-import { replaysQuery, productQuery } from "../api/queries";
+import { replaysQuery, productQuery, productQaQuery } from "../api/queries";
+import { AskButton, ProductQa } from "../products/ProductQa";
 import { AddedBar } from "../cart/AddedBar";
 import { ProductActions } from "../cart/ProductActions";
 import { useAddToCart } from "../cart/useAddToCart";
@@ -39,6 +40,8 @@ export function ProductPage({ id }: { id: number }) {
 
   const replays = useQuery(replaysQuery(id));
   const cart = useAddToCart();
+  const qa = useQuery(productQaQuery);
+  const [askingId, ask] = useState<number>();
   if (!product) {
     if (error?.code === "NOT_FOUND") {
       return <Missing>없는 상품이에요.</Missing>;
@@ -84,6 +87,9 @@ export function ProductPage({ id }: { id: number }) {
         <p className="detail-price mt-4 font-extrabold tabular-nums">
           {won(price)}
         </p>
+        {qa.data === true && (
+          <AskButton product={product} onAsk={() => ask(id)} />
+        )}
         {intro && (
           <p className="detail-intro mt-5 text-body-15 leading-relaxed break-keep wrap-anywhere md:text-title-16 md:leading-relaxed">
             {intro}
@@ -108,6 +114,9 @@ export function ProductPage({ id }: { id: number }) {
         <AddedBar added={cart} />
       </div>
       <Details product={product} body={body} />
+      {askingId === id && (
+        <ProductQa product={product} onClose={() => ask(undefined)} />
+      )}
     </article>
   );
 }

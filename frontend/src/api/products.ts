@@ -93,6 +93,11 @@ export type ProductDetail = Omit<ProductSummary, "broadcastId"> & {
 export const fetchProduct = (id: number) =>
   get<ProductDetail>(`/products/${id}`);
 
+export const productQaEnabled = () => get<boolean>("/product-qa");
+
+export const askProduct = (id: number, question: string) =>
+  post<{ facts: Fact[] }>(`/products/${id}/questions`, { question });
+
 /** 내가 올린 상품 하나. */
 export type MyProduct = {
   id: number;

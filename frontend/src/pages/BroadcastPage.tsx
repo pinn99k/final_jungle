@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { fetchScene, type Broadcast, type Playback } from "../api/broadcasts";
-import { broadcastQuery, timelineQuery } from "../api/queries";
+import { broadcastQuery, productQaQuery, timelineQuery } from "../api/queries";
 import { ChatOverlayControls } from "../broadcast/ChatOverlayControls";
 import { useChatOverlay } from "../broadcast/useChatOverlay";
 import { NoticeBar } from "../broadcast/NoticeBar";
@@ -11,6 +11,7 @@ import { LiveTimeline } from "../broadcast/LiveTimeline";
 import { LikeButton } from "../broadcast/LikeButton";
 import { ProfileLinks } from "../broadcast/ProfileLinks";
 import { MoreProducts } from "../broadcast/MoreProducts";
+import { ProductQa, type QuestionProduct } from "../products/ProductQa";
 import { ProductSheet } from "../broadcast/ProductSheet";
 import { ProductArea } from "../broadcast/ProductArea";
 import { Tabs } from "../broadcast/Tabs";
@@ -104,6 +105,8 @@ export function BroadcastPage({ id }: { id: number }) {
   const sound = useSound(loaded, live);
   // 방송에서 다른 상품을 소개해도 손님이 열어 둔 상품은 바꾸지 않는다.
   const [inspectedId, inspect] = useState<number>();
+  const qa = useQuery(productQaQuery);
+  const [asking, ask] = useState<QuestionProduct>();
   const broadcast = loaded && latest(loaded, started, ended);
   const [selection, setScene] = useState<{
     scene: Playback;
@@ -189,6 +192,7 @@ export function BroadcastPage({ id }: { id: number }) {
     );
   }
   const isLive = broadcast.status === "LIVE";
+  const onAsk = qa.data === true && isLive ? ask : undefined;
   const canOverlay = isLive && !scene && chat.wide && !screen.full && !theater;
   const overlay = canOverlay && chat.active;
   // 실시간으로 소개가 바뀌면 영상 자리에 놓는 사진도 구매 줄과 함께 바뀐다.
@@ -288,6 +292,7 @@ export function BroadcastPage({ id }: { id: number }) {
           )}
         </div>
         <CurrentProductBar
+          onAsk={onAsk}
           seller={broadcast.companyNickname}
           status={broadcast.status}
           hasProducts={broadcast.products.length > 0}
@@ -361,6 +366,7 @@ export function BroadcastPage({ id }: { id: number }) {
               icon: <ChatIcon />,
               children: (
                 <ChatArea
+                  productQa={!!onAsk}
                   broadcast={broadcast}
                   notice={notice}
                   live={live}
@@ -379,6 +385,7 @@ export function BroadcastPage({ id }: { id: number }) {
                 <>
                   {overlay && <NoticeBar notice={notice} viewer />}
                   <ProductArea
+                    onAsk={onAsk}
                     broadcast={broadcast}
                     current={current}
                     onInspect={inspect}
@@ -416,6 +423,9 @@ export function BroadcastPage({ id }: { id: number }) {
         />
       </div>
       {order.payUntil && <PayDeadline until={order.payUntil} />}
+      {asking && !order.sheet && !order.payUntil && (
+        <ProductQa live product={asking} onClose={() => ask(undefined)} />
+      )}
       {inspected && !order.sheet && !order.payUntil && (
         <ProductSheet
           key={inspected.id}
