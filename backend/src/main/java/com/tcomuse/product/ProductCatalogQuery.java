@@ -182,7 +182,7 @@ class ProductCatalogQuery {
             FROM orders r
             JOIN order_items i ON i.order_id = r.id
             JOIN product_options o ON o.id = i.option_id
-            WHERE i.canceled_quantity < i.quantity %s
+            WHERE r.status = 'PAID' AND i.canceled_quantity < i.quantity %s
             GROUP BY o.product_id)
         SELECT * FROM (
             (SELECT p.id, p.name, p.image_url, p.price, p.company_id, sold.buyers AS key

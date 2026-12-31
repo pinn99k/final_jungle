@@ -25,6 +25,15 @@ export function wonInWords(amount: number) {
 /** 보는 사람이 어디에 있든 한국 시각으로. "12월 26일 오후 8:00" */
 export const koreanTime = (iso: string) => KST.format(new Date(iso));
 
+const KST_CLOCK = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+/** 곧 다가올 시각이라 날짜를 뺀다. "오후 8:00" */
+export const koreanClock = (iso: string) => KST_CLOCK.format(new Date(iso));
+
 const KOREAN_DAY = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "UTC",
   year: "numeric",

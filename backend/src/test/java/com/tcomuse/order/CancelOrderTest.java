@@ -3,6 +3,7 @@ package com.tcomuse.order;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tcomuse.auth.Role;
 import com.tcomuse.support.Browser;
 import com.tcomuse.support.Browser.Answer;
@@ -100,8 +101,17 @@ class CancelOrderTest {
         List<Answer> answers = together(20, () -> cancel(buyer, orderId, requestId, one));
 
         assertThat(answers).allMatch(answer -> answer.status() == 200);
-        assertThat(answers.stream().map(Answer::data).distinct()).hasSize(1);
+        // 토스에는 한 요청만 환불을 부탁한다. 그 답이 오기 전에 답한 것은 돌려받을 돈만 다르다.
+        assertThat(answers.stream().map(CancelOrderTest::withoutRefunding).distinct()).hasSize(1);
+        assertThat(buyer.get("/api/orders/" + orderId).data().path("refundingAmount").asInt(-1))
+                .isZero();
         assertThat(fixtures.stock(product)).isEqualTo(8);
+    }
+
+    private static JsonNode withoutRefunding(Answer answer) {
+        ObjectNode order = answer.data().deepCopy();
+        order.remove("refundingAmount");
+        return order;
     }
 
     @Test

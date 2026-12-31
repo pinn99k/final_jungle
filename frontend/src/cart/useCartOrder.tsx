@@ -12,6 +12,8 @@ import { type Order, placeOrder } from "../api/orders";
 import { CART_KEY } from "../api/queries";
 import { useMember } from "../auth/member";
 import { useFromHere } from "../auth/useFromHere";
+import { isLeftOpen } from "../payment/opened";
+import { orderAndPay } from "../payment/pay";
 import { BAR_ACTION } from "../ui/Bar";
 import { won } from "../ui/format";
 import {
@@ -44,23 +46,37 @@ const REFUSED: Record<Refused, string> = {
   INVALID_STATE:
     "주문하지 않았어요. 방송이 끝나서, 다시 누르면 방송과 상관없이 주문돼요",
   ORDER_CANCELED: "내 주문에서 이미 취소한 주문이에요",
+  PAYMENT_CANCELED: "주문하지 않았어요. 결제를 그만뒀어요",
+  PAYMENT_FAILED: "주문하지 않았어요. 결제하지 못했어요",
+  PAYMENT_UNAVAILABLE: "주문하지 않았어요. 지금은 결제할 수 없어요",
   NOT_FOUND: "주문하지 않았어요. 지금은 살 수 없는 상품이 있어요",
   VALIDATION_ERROR:
     "주문하지 않았어요. 한 번에 주문할 수 있는 금액이나 가짓수를 넘었어요",
 };
 
-/** 장바구니에서 고른 것을 한 번에 사고 결과를 알린다. */
+/** 까닭이 여럿이라 서버가 적어 준 것을 보이는 답. */
+const TOLD_BY_SERVER: Refused[] = ["PAYMENT_FAILED", "VALIDATION_ERROR"];
+
+/** 장바구니에서 고른 것을 한 번에 주문하고 결제한 뒤 결과를 알린다. */
 export function useCartOrder(setNews: (news: News | undefined) => void) {
   const client = useQueryClient();
   const buyerId = useMember()!.id;
   const fromHere = useFromHere();
+
+  /** 토스 창이 떠 있으면 결제를 마쳐야 하는 때. */
+  const [payUntil, setPayUntil] = useState<string | null>(null);
 
   const { mutate } = useMutation<Order, ApiError, ToSend>({
     ...ORDER,
     // 화면을 떠나 있는 동안에 온 답도 돌아와서 알린다.
     gcTime: Infinity,
     mutationFn: ({ requestId, items }) =>
-      placeOrder(buyerId, requestId, { items, fromCart: true }),
+      orderAndPay({
+        buyerId,
+        requestId,
+        place: () => placeOrder(buyerId, requestId, { items, fromCart: true }),
+        onWindow: setPayUntil,
+      }),
     onSuccess: async (_, { items }) => {
       await client.cancelQueries({ queryKey: CART_KEY });
       client.setQueriesData<Cart>(
@@ -112,6 +128,13 @@ export function useCartOrder(setNews: (news: News | undefined) => void) {
     setKept(order);
   };
 
+  // 결제하러 갔다가 결제하지 않고 뒤로 왔으면, 창을 닫은 것처럼 바로 정리한다.
+  const resume = useEffectEvent(() => {
+    if (kept && !result && isLeftOpen(kept.requestId))
+      mutate({ ...kept, again: true });
+  });
+  useEffect(() => resume(), []);
+
   const actionFor = (code: string, order: SentOrder): ReactNode => {
     // 바꾼 것이 다른 창에서 한 주문일 수 있다.
     if (code === "CART_CHANGED") return ORDERS;
@@ -138,14 +161,16 @@ export function useCartOrder(setNews: (news: News | undefined) => void) {
   const newsOf = (order: SentOrder): News => {
     if (result?.status === "success") {
       return {
-        text: `${won(result.data!.totalAmount)} 주문했어요`,
+        text: `${won(result.data!.totalAmount)} 결제했어요`,
         action: ORDERS,
       };
     }
-    const code = result?.error?.code ?? "";
+    const { code = "", message = "" } = result?.error ?? {};
     return {
       text: isRefused(code)
-        ? REFUSED[code]
+        ? message && TOLD_BY_SERVER.includes(code)
+          ? `주문하지 않았어요. ${message}`
+          : REFUSED[code]
         : unknownOrBlocked(code, result?.variables?.again ?? false),
       action: actionFor(code, order),
     };
@@ -173,6 +198,7 @@ export function useCartOrder(setNews: (news: News | undefined) => void) {
         },
         false,
       ),
+    payUntil,
     sending: state === "sending",
     isUnsure: state === "unsure",
     /** 보내고 답을 기다리거나 모르는 것에 들었는가. 그런 주문이 없으면 undefined. */

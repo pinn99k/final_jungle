@@ -185,7 +185,7 @@ function NewProductForm() {
             onChange={(event) => setPrice(event.target.value)}
             inputMode="numeric"
             required
-            min={1}
+            min={100}
             max={10_000_000}
             className={INPUT}
           />

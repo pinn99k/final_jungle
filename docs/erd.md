@@ -1,5 +1,5 @@
 # ERD
-상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (타임라인 표 6개, 음성 감지 설정 `speech_settings`, 찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`, 알림 `notifications`)
+상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (타임라인 표 6개, 음성 감지 설정 `speech_settings`, 찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`, 알림 `notifications`, 결제 `payments`와 환불 `refunds`)
 
 DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서다. ERD(Entity Relationship Diagram)는 표와 표 사이의 관계를 그린 그림을 말한다. 표를 바꾸는 PR은 이 문서도 함께 고친다.
 
@@ -10,7 +10,7 @@ DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서
 
 ## 1. 전체 그림
 
-첫 화면에서 리포트까지 얇게 한 줄로 잇는 데 필요한 표 9개와, 영상을 보내는 데 필요한 표 하나, 운영자가 방송을 끝낸 이유를 적는 표 하나, 걸린 말을 적는 표 하나, 문장으로 찾는 데 필요한 표 세 개, 좋아요를 적는 표 하나, 시청 구간을 적는 표 하나, 상품 누름과 장면 보기를 적는 표 하나, 쇼호스트를 모집하는 데 필요한 표 세 개, 방송 뒤 평가를 적는 표 하나, 타임라인 표 여섯 개다. 선 끝의 갈라진 쪽이 '여러 개'다.
+첫 화면에서 리포트까지 얇게 한 줄로 잇는 데 필요한 표 9개와, 영상을 보내는 데 필요한 표 하나, 운영자가 방송을 끝낸 이유를 적는 표 하나, 걸린 말을 적는 표 하나, 문장으로 찾는 데 필요한 표 세 개, 좋아요를 적는 표 하나, 시청 구간을 적는 표 하나, 상품 누름과 장면 보기를 적는 표 하나, 쇼호스트를 모집하는 데 필요한 표 세 개, 방송 뒤 평가를 적는 표 하나, 타임라인 표 여섯 개, 결제와 환불을 적는 표 두 개다. 선 끝의 갈라진 쪽이 '여러 개'다.
 
 ```mermaid
 erDiagram
@@ -53,6 +53,9 @@ erDiagram
     members ||--o{ orders : "산다"
     broadcasts |o--o{ order_items : "여기서 팔렸다"
     orders ||--|{ order_items : "담는다"
+    orders ||--o| payments : "토스로 결제한다"
+    payments ||--o{ refunds : "취소한 만큼 돌려준다"
+    order_cancellations ||--o| refunds : "이 취소의 환불이다"
     orders ||--o{ order_cancellations : "나눠 취소한다"
     order_cancellations ||--|{ order_cancellation_items : "무엇을 몇 개"
     order_items ||--o{ order_cancellation_items : "취소된다"
@@ -284,7 +287,25 @@ erDiagram
 - `broadcast_id`와 `offset_ms`는 이제 쓰지 않는다. 산 방송은 주문 상품에 적는다(결정 [#270](adr.md)). 배포한 뒤 되돌릴 수 있게 한동안 남겨 둔다.
 - 주문 저장, 재고 줄이기, 주문 상품 저장은 한 트랜잭션으로 묶는다. 모두 되거나 하나도 안 된다.
 - 취소해도 이 줄은 고치지 않는다. 무엇을 취소했는지는 아래의 주문 취소에 더한다.
-- 상태 칸은 아직 없다. 처음에는 누르면 바로 주문이 끝난다. 결제(R-815)를 만들 때 더한다.
+- `status`는 셋이다. 결제를 기다리면 `PENDING`, 결제했으면 `PAID`, 결제하지 않고 끝났으면 `UNPAID`다 (결정 [#336](adr.md#4-3-데이터와-주문)). 산 것으로 세는 곳은 모두 `PAID`만 읽는다. 이 칸이 생기기 전의 주문은 `PAID`다.
+- `PENDING`이어도 재고는 이미 줄어 있다. `UNPAID`로 바꿀 때 한 번만 돌려놓는다.
+- `pay_until`은 재고를 잡아 두는 때까지다. `from_cart`가 참이면 결제하지 않고 끝날 때 장바구니에도 다시 담는다.
+
+### 결제 `payments` (초안, 결정 [#336](adr.md#4-3-데이터와-주문))
+- 왜: 토스에 무엇을 부탁했고 답을 들었는지 남긴다. 답을 못 듣거나 서버가 꺼져도 이어서 묻는다 (R-815).
+- 주문 하나에 한 줄이다. 결제가 생기기 전의 주문에는 없다.
+- `status`는 넷이다. 손님이 창에서 확인하기 전이면 `READY`, 토스에 승인을 부탁했으면 `CONFIRMING`, 답을 들었으면 `PAID`나 `FAILED`다. `CONFIRMING`인 동안은 돈이 나갔는지 모르므로 재고를 풀지 않는다.
+- `toss_order_id`는 토스에 주문 번호로 보내는 값이다. 주문 번호는 1씩 늘어 남의 것을 맞힐 수 있어, 맞힐 수 없는 값을 따로 만든다.
+- 금액은 적지 않는다. 주문의 합계를 쓴다. 카드 번호는 우리 서버에 오지 않는다.
+- DB가 막는 것: 결제 번호(`payment_key`) 하나를 주문 두 건에 쓰는 것.
+
+### 환불 `refunds` (초안, 결정 [#336](adr.md#4-3-데이터와-주문))
+- 왜: 취소한 돈을 돌려줬는지 남긴다. 못 돌려줬으면 다시 부탁한다 (R-819).
+- 취소 한 번에 한 줄이다. `refunded_at`이 비어 있으면 아직 돌려주지 못한 것이다.
+- `attempts`는 부탁했다가 돌려주지 못한 횟수, `next_ask_at`은 다음에 부탁할 때다. 1분, 5분, 15분, 1시간 뒤로 늘어난다. 부탁하기 전에 `next_ask_at`을 65초 뒤로 미뤄, 여럿이 함께 부탁하지 않게 한다.
+- `failure`는 더 부탁하지 않기로 한 까닭이다. 다섯 번 안 됐거나 토스가 돌려줄 수 없다고 했을 때 적는다. 손님에게는 여전히 돌려받지 못한 돈으로 보인다. 고친 뒤 다시 부탁하려면 `failure`를 비우고 `attempts`를 0, `next_ask_at`을 지금으로 바꾼다.
+- DB가 막는 것: 돌려줬으면서 그만둔 것.
+- 취소와 같은 트랜잭션에서 적는다. 취소는 됐는데 환불할 것이 남지 않는 일이 없다.
 
 ### 주문 상품 `order_items`
 - 왜: 주문 하나에 상품이 여럿일 수 있고, 살 때의 이름과 가격을 남겨야 한다.

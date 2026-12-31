@@ -227,7 +227,7 @@ test("T-205-31 주문됐는지 모르는 채 로그인이 풀리면, 샀는지 �
     [CART]: () => JIMINS,
     [ORDER]: () => ({ status: 500, code: "INTERNAL_ERROR" }),
   });
-  await press(/주문하기/);
+  await press(/결제하기/);
   await settle();
   assert.match(main.textContent!, /주문됐는지 확인하지 못했어요/);
 
@@ -242,7 +242,7 @@ test("T-205-31 주문하는 사이에 숨겨지면, 알리지 못한 답을 잊�
     [CART]: () => JIMINS,
     [ORDER]: () => new Promise((resolve) => (reply = resolve)),
   });
-  await press(/주문하기/);
+  await press(/결제하기/);
   await settle();
   logIn(hajun, "hajun1");
   await act(async () => notifySessionChanged());

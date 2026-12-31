@@ -65,6 +65,11 @@ export function dropAttempt(attempt: Attempt) {
   write(without(attempt));
 }
 
+/** 다른 화면에서 결과를 봤다. 돌아와서 다시 묻지 않는다. */
+export function forgetAttempt(requestId: string) {
+  write(read().filter((kept) => kept.requestId !== requestId));
+}
+
 /** 이 방송에서 이 사람이 사려던 것. 마지막에 남긴 것이 뒤에 온다. 다른 사람이 보낸 것은 뺀다. */
 export function keptAttempts(broadcastId: number, memberId: number | null) {
   return read().filter(

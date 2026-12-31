@@ -93,7 +93,7 @@ class ProductChangeTest {
     @DisplayName("T-380-2 남의 상품은 없는 상품과 똑같이 답하고 바뀌지 않는다")
     void hidesOthers() {
         Browser other = Browser.as(port, fixtures.member(Role.COMPANY));
-        Map<String, Object> cheaper = Map.of("price", price(90_000, 1), "stocks", stock(10, 0));
+        Map<String, Object> cheaper = Map.of("price", price(90_000, 100), "stocks", stock(10, 0));
 
         Answer others = other.patch(UUID.randomUUID(), mine(padding), cheaper);
         Answer missing = other.patch(UUID.randomUUID(), "/api/products/mine/0", cheaper);
@@ -109,7 +109,7 @@ class ProductChangeTest {
     @Test
     @DisplayName("T-380-2 소비자, 쇼호스트, 로그인하지 않은 사람은 보지도 바꾸지도 못한다")
     void onlyCompany() {
-        Map<String, Object> cheaper = Map.of("price", price(90_000, 1));
+        Map<String, Object> cheaper = Map.of("price", price(90_000, 100));
         for (Role role : List.of(Role.BUYER, Role.SHOWHOST)) {
             Browser someone = Browser.as(port, fixtures.member(role));
             assertThat(someone.get(mine(padding)).status()).isEqualTo(403);
@@ -411,6 +411,7 @@ class ProductChangeTest {
         List<Map<String, Object>> wrong =
                 List.of(
                         Map.of("price", price(90_000, 0), "stocks", stocks),
+                        Map.of("price", price(90_000, 99), "stocks", stocks),
                         Map.of("price", price(90_000, 10_000_001), "stocks", stocks),
                         Map.of("price", newPrice, "stocks", stock(10, -1)),
                         Map.of("price", newPrice, "stocks", stock(10, 100_001)),

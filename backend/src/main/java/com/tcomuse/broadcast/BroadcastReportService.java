@@ -188,7 +188,7 @@ class BroadcastReportService {
                                 count(DISTINCT o.id) AS orders,
                                 sum(i.unit_price::bigint * (i.quantity - i.canceled_quantity)) AS amount
                             FROM order_items i
-                            JOIN orders o ON o.id = i.order_id
+                            JOIN orders o ON o.id = i.order_id AND o.status = 'PAID'
                             JOIN product_options opt ON opt.id = i.option_id
                             WHERE i.broadcast_id = :id AND i.canceled_quantity < i.quantity
                             GROUP BY opt.product_id
@@ -237,6 +237,7 @@ class BroadcastReportService {
                                string_agg(DISTINCT i.product_name, ', ' ORDER BY i.product_name),
                                sum(i.unit_price * (i.quantity - i.canceled_quantity))::int, 2, i.order_id
                         FROM order_items i
+                        JOIN orders o ON o.id = i.order_id AND o.status = 'PAID'
                         WHERE i.broadcast_id = :id AND i.canceled_quantity < i.quantity
                         GROUP BY i.order_id
                         ORDER BY offset_ms, priority, id

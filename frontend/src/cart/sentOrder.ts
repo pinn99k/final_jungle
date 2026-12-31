@@ -27,6 +27,9 @@ const REFUSED = [
   "CART_CHANGED",
   "INVALID_STATE",
   "ORDER_CANCELED",
+  "PAYMENT_CANCELED",
+  "PAYMENT_FAILED",
+  "PAYMENT_UNAVAILABLE",
   "NOT_FOUND",
   "VALIDATION_ERROR",
 ] as const;
@@ -84,12 +87,13 @@ function write(next: SentOrder[]) {
   }
 }
 
-const without = ({ requestId }: SentOrder) =>
+const without = ({ requestId }: Pick<SentOrder, "requestId">) =>
   read().filter((order) => order.requestId !== requestId);
 
 export const keepSent = (order: SentOrder) => write([...without(order), order]);
 
-export const dropSent = (order: SentOrder) => write(without(order));
+export const dropSent = (order: Pick<SentOrder, "requestId">) =>
+  write(without(order));
 
 /** 이 사람이 보내고 아직 답을 보지 못한 주문. 다른 사람이 보낸 것은 그 사람이 돌아올 때까지 남겨 둔다. */
 export const keptSent = (buyerId: number) =>

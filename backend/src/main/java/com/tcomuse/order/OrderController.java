@@ -20,9 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 class OrderController {
 
     private final OrderService service;
+    private final PaymentService payments;
 
-    OrderController(OrderService service) {
+    OrderController(OrderService service, PaymentService payments) {
         this.service = service;
+        this.payments = payments;
     }
 
     /** {@code before}를 보내지 않으면 가장 최근 것부터다. */
@@ -52,6 +54,6 @@ class OrderController {
             @RequestHeader("Idempotency-Key") UUID requestId,
             @Valid @RequestBody CancelRequest request,
             CurrentMember me) {
-        return ApiResponse.ok(service.cancel(me.id(), id, requestId, request));
+        return ApiResponse.ok(payments.cancel(me.id(), id, requestId, request));
     }
 }

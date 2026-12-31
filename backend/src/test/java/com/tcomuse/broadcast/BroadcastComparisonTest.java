@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.tcomuse.auth.Role;
 import com.tcomuse.support.Browser;
+import com.tcomuse.support.FakeToss;
 import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.Fixtures.Product;
 import com.tcomuse.support.IntegrationTest;
@@ -221,6 +222,29 @@ class BroadcastComparisonTest {
 
         cancelOne(buyer, id);
         assertSales(company, shown, 0, 0);
+    }
+
+    @Test
+    @DisplayName("T-336-1 결제를 마치기 전의 주문은 리포트와 성과 비교에 들어가지 않는다")
+    void leavesOutWhatIsNotPaid() {
+        long company = fixtures.member(Role.COMPANY);
+        Product knit = fixtures.product(company, 10_000, 9);
+        Broadcast shown = introduce(company, fixtures.member(Role.SHOWHOST), knit);
+        Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
+        var order = Map.of("items", List.of(item(shown, knit.optionId(), 1, 10_000)));
+        var placed = buyer.place(UUID.randomUUID(), order);
+        end(shown);
+        assertSales(company, shown, 0, 0);
+        assertThat(
+                        Browser.as(port, company)
+                                .get("/api/broadcasts/" + shown.getId() + "/report")
+                                .data()
+                                .path("timeline"))
+                .noneMatch(entry -> entry.path("type").asText().equals("PURCHASED"));
+
+        buyer.pay(placed, FakeToss.authenticate(Browser.paymentId(placed), 10_000));
+
+        assertSales(company, shown, 1, 10_000);
     }
 
     private static void cancelOne(Browser buyer, long order) {
