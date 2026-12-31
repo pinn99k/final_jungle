@@ -39,6 +39,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.authentication.WebAuthenticationDetails;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 시험마다 다른 IP를 쓴다. 서버 하나를 함께 쓰므로 같은 IP면 앞 시험의 횟수가 섞인다. */
 @IntegrationTest
@@ -195,8 +197,10 @@ class AttemptLimitTest {
                         new BCryptPasswordEncoder(4),
                         new TestAccountProperties(List.of()),
                         limiter,
+                        mock(OptionalInfoService.class),
+                        new TransactionTemplate(mock(PlatformTransactionManager.class)),
                         3);
-        var request = new SignupRequest(email, PASSWORD, "손님");
+        var request = new SignupRequest(email, PASSWORD, "손님", null);
 
         List<Boolean> joined =
                 together(

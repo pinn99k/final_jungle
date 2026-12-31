@@ -14,6 +14,7 @@ import { LivePage } from "../pages/LivePage";
 import { HomePage, ShopPage } from "../pages/HomePage";
 import { LoginPage } from "../pages/LoginPage";
 import { NotificationsPage } from "../pages/NotificationsPage";
+import { MePage } from "../pages/MePage";
 import { OrdersPage } from "../pages/OrdersPage";
 import { PaymentPage } from "../pages/PaymentPage";
 import { ProductPage } from "../pages/ProductPage";
@@ -66,6 +67,7 @@ const router = createBrowserRouter([
       },
       { path: "/cart", element: <CartPage /> },
       { path: "/orders", element: <OrdersPage /> },
+      { path: "/me", element: <MePage /> },
       { path: "/payment", element: <PaymentPage /> },
       { path: "/notifications", element: <NotificationsPage /> },
       { path: "/studio", element: <StudioPage /> },

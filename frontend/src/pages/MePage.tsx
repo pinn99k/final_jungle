@@ -1,0 +1,188 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import type { ApiError } from "../api/client";
+import {
+  NO_INFO,
+  type SavedOptionalInfo,
+  saveOptionalInfo,
+  withdrawOptionalInfo,
+} from "../api/optionalInfo";
+import { OPTIONAL_INFO_KEY, optionalInfoQuery } from "../api/queries";
+import { BuyerOnly } from "../auth/BuyerOnly";
+import { LoginLink } from "../auth/LoginLink";
+import { useMember } from "../auth/member";
+import {
+  OptionalInfoConsent,
+  OptionalInfoFields,
+  OptionalInfoTerms,
+} from "../auth/OptionalInfoFields";
+import { watchSessionChange } from "../auth/sessionSync";
+import { ConfirmButton } from "../ui/ConfirmButton";
+import { FieldError } from "../ui/Field";
+import { koreanDay, toKoreanInput } from "../ui/format";
+import { Button, Notice, PageTitle } from "../ui/parts";
+
+export function MePage() {
+  const member = useMember();
+  return (
+    <div className="mx-auto max-w-2xl">
+      <PageTitle>내 정보</PageTitle>
+      <BuyerOnly>{member && <MyOptionalInfo memberId={member.id} />}</BuyerOnly>
+    </div>
+  );
+}
+
+/** 맞춤 추천에 쓰려고 동의를 받은 정보. 보고, 바꾸고, 동의를 철회한다. */
+function MyOptionalInfo({ memberId }: { memberId: number }) {
+  const queries = useQueryClient();
+  const [lost, setLost] = useState<string>();
+  const { data, error, refetch } = useQuery({
+    ...optionalInfoQuery(memberId),
+    enabled: !lost,
+  });
+
+  // 다른 탭에서 계정이 바뀌면 앞사람의 정보를 숨긴다.
+  useEffect(
+    () =>
+      watchSessionChange(() => {
+        setLost("FORBIDDEN");
+        void queries.cancelQueries({ queryKey: OPTIONAL_INFO_KEY });
+        queries.removeQueries({ queryKey: OPTIONAL_INFO_KEY });
+      }),
+    [queries],
+  );
+
+  const why = lost ?? error?.code;
+  if (why === "UNAUTHORIZED") {
+    return <Notice action={<LoginLink />}>다시 로그인해 주세요.</Notice>;
+  }
+  if (why === "FORBIDDEN") {
+    return (
+      <Notice
+        action={<Button onClick={() => location.reload()}>새로 고치기</Button>}
+      >
+        로그인한 계정이 바뀌었어요.
+      </Notice>
+    );
+  }
+  if (data === undefined) {
+    return error ? (
+      <Notice onRetry={refetch}>{error.message}</Notice>
+    ) : (
+      <Notice>불러오는 중</Notice>
+    );
+  }
+  return (
+    <Editor
+      memberId={memberId}
+      saved={data}
+      onFailure={({ code }) => {
+        if (code === "UNAUTHORIZED" || code === "FORBIDDEN") setLost(code);
+      }}
+    />
+  );
+}
+
+function Editor({
+  memberId,
+  saved,
+  onFailure,
+}: {
+  memberId: number;
+  /** 동의하지 않았으면 null. */
+  saved: SavedOptionalInfo | null;
+  onFailure: (failure: ApiError) => void;
+}) {
+  const queries = useQueryClient();
+  const [info, setInfo] = useState(saved ?? NO_INFO);
+  const [agreed, setAgreed] = useState(false);
+  const [done, setDone] = useState("");
+  const { queryKey } = optionalInfoQuery(memberId);
+
+  const save = useMutation({
+    mutationFn: () => saveOptionalInfo(memberId, info),
+    onMutate: () => setDone(""),
+    onSuccess: async () => {
+      await queries.invalidateQueries({ queryKey });
+      setDone("저장했어요.");
+    },
+    onError: onFailure,
+  });
+  const withdraw = useMutation({
+    mutationFn: () => withdrawOptionalInfo(memberId),
+    onMutate: () => setDone(""),
+    onSuccess: () => {
+      queries.setQueryData(queryKey, null);
+      setInfo(NO_INFO);
+      setAgreed(false);
+      setDone("동의를 철회하고 모두 지웠어요.");
+    },
+    onError: onFailure,
+  });
+  const isBusy = save.isPending || withdraw.isPending;
+  const failure = save.error ?? withdraw.error;
+
+  return (
+    <form
+      className="grid gap-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        withdraw.reset();
+        save.mutate();
+      }}
+    >
+      <h2 className="text-heading-20 font-bold">맞춤 추천 정보</h2>
+      {saved ? (
+        <div>
+          <p className="mb-2 text-body-15 font-bold">
+            {koreanDay(toKoreanInput(new Date(saved.consentedAt)).slice(0, 10))}
+            에 동의했어요
+          </p>
+          <OptionalInfoTerms />
+        </div>
+      ) : (
+        <OptionalInfoConsent agreed={agreed} onAgree={setAgreed} />
+      )}
+      {(saved || agreed) && (
+        <>
+          <OptionalInfoFields
+            value={info}
+            onChange={(next) => {
+              setInfo(next);
+              setDone("");
+            }}
+          />
+          <div className="flex flex-wrap gap-3">
+            <Button type="submit" disabled={isBusy} className="min-h-14">
+              {save.isPending ? "저장하는 중" : "저장하기"}
+            </Button>
+            {saved && (
+              <ConfirmButton
+                tone="plain"
+                isBusy={isBusy}
+                busyLabel={
+                  withdraw.isPending ? "지우는 중" : "동의 철회하고 지우기"
+                }
+                title="동의를 철회할까요?"
+                about="저장한 관심사, 출생연도, 성별을 모두 지워요. 되돌릴 수 없지만 다시 동의하고 적을 수 있어요."
+                cancel="그대로 두기"
+                confirm="철회하고 지우기"
+                confirmTone="danger"
+                onConfirm={() => {
+                  save.reset();
+                  withdraw.mutate();
+                }}
+              >
+                동의 철회하고 지우기
+              </ConfirmButton>
+            )}
+          </div>
+        </>
+      )}
+      <p role="status" className="text-body-15 font-medium empty:hidden">
+        {done}
+      </p>
+      {failure && <FieldError>{failure.message}</FieldError>}
+    </form>
+  );
+}
