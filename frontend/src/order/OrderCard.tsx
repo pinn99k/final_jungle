@@ -1,3 +1,5 @@
+import { CopyNumber } from "./CopyNumber";
+import { trackingLabels } from "./orderLabels";
 import { Link } from "react-router";
 import type { MyOrder, MyOrderItem } from "../api/orders";
 import { OrderBadge } from "../ui/Badges";
@@ -18,6 +20,14 @@ export function OrderCard({ order }: { order: MyOrder }) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-body-15 font-bold">{koreanTime(orderedAt)}</h2>
+          <CopyNumber label="주문번호" value={String(order.id)} />
+          {trackingLabels(items).map(({ carrier, code }) => (
+            <CopyNumber
+              key={carrier + "/" + code}
+              label={carrier + " 송장번호"}
+              value={code}
+            />
+          ))}
           {fromOne && <BoughtIn broadcast={broadcast} />}
         </div>
         <OrderBadge canceled={allCanceled} />

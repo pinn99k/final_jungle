@@ -1,3 +1,4 @@
+import { ChangeSignal } from "../ui/ChangeSignal";
 import {
   type MouseEvent,
   type ReactNode,
@@ -193,7 +194,7 @@ export function OrderSheet({
                   </p>
                 )}
                 <b className="mt-1 block text-heading-24 font-extrabold tabular-nums md:text-heading-28">
-                  {won(price)}
+                  <ChangeSignal value={price}>{won(price)}</ChangeSignal>
                 </b>
               </div>
             </div>
@@ -221,6 +222,11 @@ export function OrderSheet({
           aria-live="polite"
           className={`min-h-13 shrink-0 border-t border-gray-200 px-4 pt-3 text-body-14 font-medium break-keep md:px-6 ${["unknown", "priceChanged", "soldOut", "optionSoldOut", "memberChanged", "closed", "unavailable", "unpaid", "cannotPay"].includes(step) ? "text-danger" : step === "done" ? "text-success" : "text-gray-500"}`}
         >
+          {step === "ask" && option && optionName(option) && (
+            <b className="block truncate text-gray-900">
+              {optionName(option)} · {won(price)}
+            </b>
+          )}
           {step === "choose"
             ? `${unpicked(product.options, picked)} 고르면 주문할 수 있어요.`
             : guide(step, product, seenPrice, ordered, problem)}

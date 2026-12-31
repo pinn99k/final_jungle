@@ -1,3 +1,4 @@
+import { ChangeSignal } from "../ui/ChangeSignal";
 import { Link } from "react-router";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
@@ -58,11 +59,14 @@ export function ProductCard({
           {seller}
         </span>
       )}
-      <span className="product-name line-clamp-2 text-body-15 font-semibold break-keep wrap-anywhere">
+      <span
+        title={displayName}
+        className="product-name line-clamp-2 text-body-15 font-semibold break-keep wrap-anywhere"
+      >
         {displayName}
       </span>
       <b className="product-price mt-auto block pt-1 text-title-16 font-extrabold tabular-nums md:text-heading-20">
-        {won(price)}
+        <ChangeSignal value={price}>{won(price)}</ChangeSignal>
       </b>
       {note && (
         <span className="mt-1 block text-caption-13 wrap-anywhere text-gray-500">

@@ -1,6 +1,11 @@
 import { useId } from "react";
 import type { OptionOnSale } from "../api/products";
-import { findOption, namesOf, type Picked } from "./optionChoice";
+import {
+  availableInstead,
+  findOption,
+  namesOf,
+  type Picked,
+} from "./optionChoice";
 
 type Props = {
   options: OptionOnSale[];
@@ -14,6 +19,7 @@ type Props = {
  */
 export function OptionPicker({ options, picked, onPick }: Props) {
   const colors = namesOf(options, "color");
+  const alternatives = availableInstead(options, picked);
   const sizes = namesOf(options, "size");
   /** 고를 수 없으면 그 까닭. */
   const problemOf = (color: string | null, size: string | null) => {
@@ -46,6 +52,21 @@ export function OptionPicker({ options, picked, onPick }: Props) {
         problemOf={(size) => problemOf(picked.color, size)}
         onChoose={(size) => onPick({ ...picked, size })}
       />
+      {alternatives.length > 0 && (
+        <div
+          role="status"
+          className="rounded-xl bg-brand-50 px-3 py-2 text-body-14 break-keep wrap-anywhere text-gray-900"
+        >
+          {alternatives.slice(0, 3).map(({ size, colors }) => (
+            <p key={size}>
+              <b>
+                {picked.color} {size}
+              </b>{" "}
+              품절 · {colors.slice(0, 3).join(", ")} 색상으로 고를 수 있어요.
+            </p>
+          ))}
+        </div>
+      )}
     </>
   );
 }

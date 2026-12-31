@@ -1,3 +1,4 @@
+import { ChangeSignal } from "../ui/ChangeSignal";
 import { type ReactNode, useState } from "react";
 import type {
   Broadcast,
@@ -208,12 +209,17 @@ function Item({
                 소개 중
               </span>
             )}
-            <span className="line-clamp-3 font-bold break-keep group-hover:underline underline-offset-4">
+            <span
+              title={product.name}
+              className="line-clamp-3 font-bold break-keep group-hover:underline underline-offset-4"
+            >
               {productName(product.name, seller)}
             </span>
             <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
               <b className="text-title-16 font-extrabold tabular-nums">
-                {won(product.price)}
+                <ChangeSignal value={product.price}>
+                  {won(product.price)}
+                </ChangeSignal>
               </b>
               {isSoldOut(product) ? (
                 <Badges soldOut />
