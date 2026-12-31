@@ -99,7 +99,10 @@ async function setup(
       playbackUrl: null,
     });
   const data: Record<string, unknown> = {
-    "/api/auth/me": { id: 1, role: "SHOWHOST", nickname: "진행자" },
+    "/api/auth/me":
+      screen === "studio"
+        ? { id: 1, role: "SHOWHOST", nickname: "진행자" }
+        : { id: 2, role: "BUYER", nickname: "시청자" },
     "/api/broadcasts/395": live,
     "/api/broadcasts/mine": [
       { id: 395, hostId: 1, title: live.title, status: "LIVE" },
@@ -212,6 +215,64 @@ test("T-395-1 전체 화면과 창 안의 대체 화면에서 채팅·상품과 
   await page.keyboard.press("Escape");
   await button("전체 화면").waitFor();
   assert.equal(await page.getByLabel("재생 위치").count(), 0);
+});
+
+test("T-395-4 전체 화면에서 결제하면 방송 밖의 결제창과 마감 안내가 보인다", async (t) => {
+  const { page, button, video } = await setup(t);
+  const original = await video.elementHandle();
+  const id = "00000000-0000-4000-8000-000000000395";
+  await page.route("**/api/orders", (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          orderId: 1,
+          totalAmount: 6500,
+          orderedAt: new Date().toISOString(),
+          payment: {
+            id,
+            orderName: "비누",
+            payUntil: new Date(Date.now() + 600000).toISOString(),
+          },
+        },
+        error: null,
+      },
+    }),
+  );
+  await page.route(`**/api/payments/${id}/abandon`, (route) =>
+    route.fulfill({
+      json: { success: true, data: null, error: null },
+    }),
+  );
+  // PC의 토스 창은 방송 요소 밖에 붙는다. 실제 결제 없이 같은 위치에서 취소한다.
+  await page.route("**/src/payment/toss.ts*", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: `export function openToss() {
+      return new Promise((_, reject) => {
+        const cancel = document.createElement("button");
+        cancel.textContent = "모의 결제 취소";
+        cancel.style.cssText = "position:fixed; inset:40%; z-index:9999999";
+        cancel.onclick = () => { cancel.remove(); reject({code:"USER_CANCEL"}); };
+        document.body.append(cancel);
+      });
+    }`,
+    }),
+  );
+  await button("전체 화면").click();
+  await page.waitForFunction(() => !!document.fullscreenElement);
+  await button("상품 열기").click();
+  await button("비누 구매").click();
+  // 주문 확인 직후 0.5초 동안은 연속 클릭으로 간주한다.
+  await button("6,500원 결제하기").click({ delay: 550 });
+  const deadline = page.getByText(/까지 결제하지 않으면 주문이 취소돼요/);
+  await deadline.waitFor();
+  await page.waitForFunction(() => !document.fullscreenElement);
+  assert.equal(await page.locator("[data-expanded]").count(), 0);
+  await button("모의 결제 취소").click();
+  await deadline.waitFor({ state: "hidden" });
+  await page.getByRole("dialog").waitFor();
+  assert.ok(await original.evaluate((node) => node.isConnected));
 });
 
 test("T-395-2 지난 장면에서만 탐색·배속을 고르고 실시간으로 복귀한다", async (t) => {
