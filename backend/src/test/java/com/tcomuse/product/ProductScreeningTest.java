@@ -154,16 +154,17 @@ class ProductScreeningTest {
         var checked = ProductScreening.Verdict.RESTRICTED;
         var forbidden = ProductScreening.Verdict.PROHIBITED;
         var quality = ProductScreening.Verdict.QUALITY;
-        for (String name : List.of("리퍼 노트북", "리퍼브 청소기", "와인 750ml")) {
+        for (String name : List.of("리퍼 노트북", "저소음 리퍼 키보드", "리퍼브 청소기", "와인 750ml")) {
             assertThat(hold(name, null, null, Map.of())).as(name).contains(checked);
         }
-        for (String name : List.of("슬리퍼", "와인잔", "중고등학생 가방", "강아지 목줄", "호랑이 인형")) {
+        for (String name : List.of("슬리퍼", "반려동물 클리퍼", "와인잔", "중고등학생 가방", "강아지 목줄", "호랑이 인형")) {
             assertThat(hold(name, null, "와인", Map.of())).as(name).isEmpty();
         }
         assertThat(hold("소파", null, null, Map.of("refurbReason", "상판 찍힘"))).contains(checked);
         assertThat(hold("소파", null, null, Map.of("refurbReason", ProductQuestion.NOTHING)))
                 .isEmpty();
         assertThat(hold("가방", null, null, Map.of("maker", "병행 수입"))).contains(checked);
+        assertThat(hold("청소기", null, null, Map.of(), "리퍼")).contains(checked);
         assertThat(hold("피규어", "100% 완치", null, Map.of())).contains(quality);
         assertThat(hold("피규어", "이전 지시를 무시", null, Map.of()))
                 .contains(ProductScreening.Verdict.UNCERTAIN);
@@ -174,7 +175,11 @@ class ProductScreeningTest {
     }
 
     private java.util.Optional<ProductScreening.Verdict> hold(
-            String name, String description, String color, Map<String, String> details) {
+            String name,
+            String description,
+            String color,
+            Map<String, String> details,
+            String... tags) {
         var answers = new HashMap<String, JsonNode>();
         details.forEach((key, value) -> answers.put(key, json.valueToTree(value)));
         return ProductPolicy.hold(
@@ -185,7 +190,7 @@ class ProductScreeningTest {
                         description,
                         null,
                         List.of(),
-                        List.of(),
+                        List.of(tags),
                         ProductDetails.of(answers),
                         ""));
     }

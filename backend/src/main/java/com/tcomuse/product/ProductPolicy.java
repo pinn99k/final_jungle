@@ -117,6 +117,9 @@ final class ProductPolicy {
                     "전자담배|니코틴액상|연초담배|담배판매|마약판매|처방약|수면제판매|실탄판매|총기판매|폭발물|"
                             + "(?:가품|짝퉁|레플리카)(?:판매|가방|시계|신발)|계정(?:거래|판매|양도)|개인정보판매|직거래유도|계좌이체만|카톡으로결제");
     private static final Set<String> ALCOHOL_NAMES = Set.of("주류", "와인", "소주", "위스키", "맥주", "막걸리");
+    // 공백을 지우기 전의 낱말도 확인한다. '저소음 리퍼 키보드'는 보류하고 '슬리퍼'는 제외한다.
+    private static final Pattern REFURB =
+            Pattern.compile("(?<![\\p{L}\\p{N}])리퍼(?![\\p{L}\\p{N}])");
     private static final Pattern RESTRICTED =
             Pattern.compile(
                     "중고(?!등|생)|리퍼비시|리퍼상품|리퍼제품|리퍼브|전시상품|사용감있|건강기능식품|의료기기|전통주|주류판매|명품가방|병행수입|"
@@ -136,7 +139,7 @@ final class ProductPolicy {
         var options =
                 product.options().stream()
                         .flatMap(option -> Stream.of(option.color(), option.size()));
-        List<String> fields =
+        List<String> written =
                 Stream.of(
                                 Stream.of(product.name(), product.description()),
                                 product.tags().stream(),
@@ -144,8 +147,8 @@ final class ProductPolicy {
                                 options)
                         .flatMap(stream -> stream)
                         .filter(Objects::nonNull)
-                        .map(ProductPolicy::compact)
                         .toList();
+        List<String> fields = written.stream().map(ProductPolicy::compact).toList();
         if (ANIMAL_NAME.matcher(name).matches() || fields.stream().anyMatch(ANIMAL.asPredicate()))
             return Optional.of(Verdict.ANIMAL);
         if (BANNED_NAMES.contains(name) || fields.stream().anyMatch(PROHIBITED.asPredicate()))
@@ -153,6 +156,7 @@ final class ProductPolicy {
         var refurb = product.details().others().get("refurbReason");
         if ((refurb != null && !ProductQuestion.NOTHING.equals(refurb.asText()))
                 || name.startsWith("리퍼")
+                || written.stream().anyMatch(REFURB.asPredicate())
                 || ALCOHOL_NAMES.contains(name)
                 || fields.stream().anyMatch(RESTRICTED.asPredicate()))
             return Optional.of(Verdict.RESTRICTED);
