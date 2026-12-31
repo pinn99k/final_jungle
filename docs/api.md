@@ -25,6 +25,7 @@
 | `POST /api/auth/signup` | 백엔드 | 3장 | 가입 화면 |
 | `POST /api/auth/login`, `POST /api/auth/logout` | 백엔드 | 3장 | 로그인 화면, 모든 화면 위쪽의 로그아웃 버튼 |
 | `GET /api/auth/me` | 백엔드 | 3장 | 모든 화면 |
+| `PUT /api/auth/me/nickname`, `PUT /api/auth/me/password` | 백엔드 | 3장 | 내 정보 화면 |
 | `GET`, `POST`, `PUT`, `DELETE /api/auth/me/optional-info` | 백엔드 | 3장 | 내 정보 화면 |
 | `GET /api/broadcasts` | 백엔드 | 4장 | 첫 화면 |
 | `GET /api/broadcasts/replays` | 백엔드 | 4장 | 홈, 상품 상세 |
@@ -140,7 +141,7 @@
 - 누가: 누구나
 - 보내는 것: `email`, `password`. 이 요청만 JSON이 아니라 폼 형식이다
 - 성공: 200 `GET /api/auth/me`와 같은 답
-- 실패: 401 `UNAUTHORIZED`. 이메일과 비밀번호 가운데 무엇이 틀렸는지는 알려 주지 않는다. 같은 IP에서 같은 이메일로 다섯 번 틀리면 429 `TOO_MANY_ATTEMPTS`
+- 실패: 401 `UNAUTHORIZED`. 이메일과 비밀번호 가운데 무엇이 틀렸는지는 알려 주지 않는다. 로그인하는 사이에 다른 기기에서 비밀번호를 바꿔도 같은 답이다. 같은 IP에서 같은 이메일로 다섯 번 틀리면 429 `TOO_MANY_ATTEMPTS`
 - 막히면 맞는 비밀번호도 5분 동안 받지 않는다. 없는 이메일도 똑같이 막는다. 로그인에 성공하면 처음부터 센다
 
 ### POST /api/auth/logout : 로그아웃 (R-002) · 됨
@@ -150,6 +151,20 @@
 - 누가: 로그인한 사람
 - 성공: 200 `{"id": 2, "email": "buyer@tcomuse.test", "nickname": "지민", "role": "BUYER"}`
 - 실패: 401 `UNAUTHORIZED`
+
+### PUT /api/auth/me/nickname : 닉네임 바꾸기 (R-014) · 됨
+- 누가: 소비자. 미리 만든 계정은 바꾸지 못한다
+- 보내는 것: `{"nickname": "하준"}`. 쓸 수 있는 글자는 가입할 때와 같다
+- 성공: 200 `null`. 로그인해 둔 다른 기기의 `GET /api/auth/me`와 전에 쓴 채팅에도 새 이름이 온다
+- 실패: 400 `VALIDATION_ERROR` 쓸 수 없는 글자일 때, 409 `NICKNAME_TAKEN` 이미 쓰는 닉네임일 때, 409 `INVALID_STATE` 미리 만든 계정일 때, 401 `UNAUTHORIZED`, 403 `FORBIDDEN` 소비자가 아닐 때
+
+### PUT /api/auth/me/password : 비밀번호 바꾸기 (R-020) · 됨
+- 누가: 소비자. 미리 만든 계정은 바꾸지 못한다
+- 보내는 것: `{"currentPassword": "...", "newPassword": "..."}`. 새 비밀번호의 길이는 가입할 때와 같다
+- 성공: 200 `null`. 이 요청을 보낸 브라우저의 로그인만 남고, 나머지는 다음 요청부터 401이며 이어 둔 웹소켓도 끊긴다
+- 실패: 400 `VALIDATION_ERROR` 지금 비밀번호가 틀리거나 새 비밀번호가 맞지 않을 때. 다섯 번 틀리면 5분 동안 맞는 것도 429 `TOO_MANY_ATTEMPTS`다. 409와 401, 403은 위와 같다. 다른 기기의 로그인을 풀지 못하면 500이고 비밀번호도 바뀌지 않는다. 다만 몇 대는 이미 풀렸을 수 있다
+- 바꾸는 사이에 전의 비밀번호로 들어온 로그인도 푼다. 비밀번호를 저장한 뒤에 한 번 더 푸는 것이라, 이것만 실패하면 비밀번호는 바뀐 채 200이고 서버에 경고 로그만 남는다
+- 비밀번호를 잊었을 때 찾는 것은 아직 없다
 
 ### GET /api/auth/me/optional-info : 내 선택 정보 (R-023) · 됨
 - 누가: 소비자. 자기 것만 온다
