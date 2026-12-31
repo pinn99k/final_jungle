@@ -170,7 +170,8 @@ export function BroadcastPage({ id }: { id: number }) {
       ? selection?.scene
       : undefined;
   const hasVideo = !!scene || !!broadcast?.playbackUrl;
-  const screen = useFullscreen(hasVideo);
+  // PC 결제창과 마감 안내는 방송 요소 바깥에 떠서 전체 화면에 가려진다.
+  const screen = useFullscreen(hasVideo && !order.payUntil);
   const [wide, setWide] = useState(false);
   const [panel, setPanel] = useState(false);
   const theater = wide && chat.wide && hasVideo && !screen.full;
