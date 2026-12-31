@@ -65,7 +65,10 @@ function Result() {
 
   const code = error instanceof ApiError ? error.code : "";
   const unpaid = UNPAID.includes(code);
-  const known = !!data || (unpaid && !held);
+  /** 다른 창에서 이미 결제해 그만둘 수 없었다. */
+  const paidElsewhere = code === "INVALID_STATE";
+  const isPaid = !!data || paidElsewhere;
+  const known = isPaid || (unpaid && !held);
   useEffect(() => {
     // 돌아왔으니 떠난 화면이 결제를 그만둔 것으로 보지 않게 한다.
     if (isAsking && opened) markReturned(opened);
@@ -79,7 +82,7 @@ function Result() {
   }, [known, opened]);
 
   const back = (
-    <LinkButton to={opened?.from ?? "/"} tone={data ? "plain" : "primary"}>
+    <LinkButton to={opened?.from ?? "/"} tone={isPaid ? "plain" : "primary"}>
       {opened ? "보던 화면으로" : "첫 화면으로"}
     </LinkButton>
   );
@@ -87,7 +90,7 @@ function Result() {
   if (isForged) {
     return <Notice action={back}>주소가 잘못돼 결제하지 않았어요.</Notice>;
   }
-  if (data) {
+  if (isPaid) {
     return (
       <Notice
         action={
@@ -99,7 +102,9 @@ function Result() {
           </div>
         }
       >
-        {won(data.totalAmount)} 결제했어요.
+        {data
+          ? `${won(data.totalAmount)} 결제했어요.`
+          : "다른 창에서 이미 결제한 주문이에요."}
       </Notice>
     );
   }

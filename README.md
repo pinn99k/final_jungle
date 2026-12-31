@@ -51,7 +51,7 @@ docker compose -f infra/docker-compose.yml up -d
 
 화면을 열면 첫 화면에서 시연 방송으로 들어갈 수 있습니다. 로그인하려면 `.env`의 `TEST_ACCOUNT_PASSWORD`와 `TEST_ADMIN_PASSWORD`에 서로 다른 비밀번호를 정하고 백엔드를 켭니다. 계정은 [API 명세서](docs/api.md) 3장에 있습니다.
 
-주문까지 해 보려면 `.env`에 토스페이먼츠의 테스트 키(`TOSS_CLIENT_KEY`, `TOSS_SECRET_KEY`)도 적습니다. 없으면 나머지는 그대로 되고 주문만 막힙니다. 받는 곳은 `.env.example`에 있습니다.
+주문까지 해 보려면 `.env`에 토스페이먼츠의 테스트 키 두 개도 적습니다. 없으면 나머지는 그대로 되고 주문만 막힙니다. 이름과 받는 곳은 `.env.example`에 있습니다.
 
 내 컴퓨터에서 켠 앱은 크롬에서 `http://localhost`나 `http://127.0.0.1`로 열어야 로그인됩니다. 로그인 쿠키는 HTTPS에서만 저장되고 이 두 주소만 예외입니다. 휴대폰에서 `http://192.168.0.5:5173`처럼 내 컴퓨터의 IP로 열면 로그인, 실시간 소식, 카메라가 되지 않습니다. 휴대폰은 배포된 HTTPS 주소로 확인합니다.
 

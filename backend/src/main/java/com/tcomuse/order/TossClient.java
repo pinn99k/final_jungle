@@ -47,6 +47,11 @@ class TossClient {
     /** 서버에 넣은 키가 잘못됐다는 답. 손님의 카드와 상관없다. */
     private static final Set<String> WRONG_KEY = Set.of("UNAUTHORIZED_KEY", "INVALID_API_KEY");
 
+    /**
+     * 카드 창에서 고를 수 있는 것. 카카오페이 같은 것은 카드로 내도 '간편결제'로 온다. 화면을 고치면 다른 수단으로도 창을 열 수 있어, 승인된 뒤에 여기서 가린다.
+     */
+    private static final Set<String> ALLOWED_METHODS = Set.of("카드", "간편결제");
+
     enum Outcome {
         PAID,
         /** 돈이 나가지 않은 것을 안다. */
@@ -244,10 +249,13 @@ class TossClient {
         }
         String status = found.path("status").asText();
         return switch (status) {
-            case "DONE" -> new Result(Outcome.PAID, "");
+            case "DONE" ->
+                    ALLOWED_METHODS.contains(found.path("method").asText())
+                            ? new Result(Outcome.PAID, "")
+                            : refuseMethod(payment, found);
             case "ABORTED", "CANCELED" -> new Result(Outcome.REJECTED, "결제가 승인되지 않았습니다.");
             case "EXPIRED" -> new Result(Outcome.REJECTED, "결제 시간이 지났습니다.");
-            case "WAITING_FOR_DEPOSIT" -> refuseDeposit(payment);
+            case "WAITING_FOR_DEPOSIT" -> refuseMethod(payment, found);
             case "PARTIAL_CANCELED" -> {
                 log.error("산 것으로 적기 전에 일부가 환불된 결제다. 사람이 봐야 한다: orderId={}", payment.orderId());
                 yield new Result(Outcome.UNKNOWN, status);
@@ -256,17 +264,28 @@ class TossClient {
         };
     }
 
-    /** 화면을 고쳐 가상계좌로 열면 돈을 내기 전인데도 승인된다. 계좌를 없앤 뒤에만 끝낸다. 없애지 못한 채 끝내면, 재고를 푼 뒤에 돈이 들어올 수 있다. */
-    private Result refuseDeposit(Payment payment) {
+    /**
+     * 받지 않는 수단으로 승인됐다. 토스에서 취소한 뒤에만 끝낸다. 취소하지 못한 채 끝내면 받은 돈을 돌려주지 않거나, 재고를 푼 뒤에 가상계좌로 돈이 들어올 수 있다.
+     * 이미 입금된 가상계좌는 돌려받을 계좌를 알아야 해서 여기서 취소되지 않는다. 사람이 토스의 관리 화면에서 돌려주면 끝난다.
+     */
+    private Result refuseMethod(Payment payment, JsonNode found) {
+        String status = found.path("status").asText();
+        String method = found.path("method").asText();
         try {
             cancel(
                     payment.paymentKey(),
-                    "reject-" + payment.tossOrderId(),
+                    // 입금 전에 못 한 취소의 답이 입금된 뒤에 부탁한 취소에 다시 오지 않게 한다.
+                    "reject-" + status + "-" + payment.tossOrderId(),
                     Map.of("cancelReason", "지원하지 않는 결제 수단"));
         } catch (RestClientException e) {
             if (!codeOf(e).equals("ALREADY_CANCELED_PAYMENT")) {
-                log.error("가상계좌를 없애지 못함: orderId={}, {}", payment.orderId(), describe(e));
-                return new Result(Outcome.UNKNOWN, "WAITING_FOR_DEPOSIT");
+                log.error(
+                        "받지 않는 수단의 결제를 취소하지 못함. 이어지면 사람이 토스에서 돌려줘야 한다: orderId={}, {}, {}, {}",
+                        payment.orderId(),
+                        method,
+                        status,
+                        describe(e));
+                return new Result(Outcome.UNKNOWN, status);
             }
         }
         return new Result(Outcome.REJECTED, "카드 결제만 이용할 수 있습니다.");

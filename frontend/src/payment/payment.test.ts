@@ -339,6 +339,96 @@ test("T-336-15 창을 닫으면 재고를 풀고 까닭을 알리고, 다시 누
   assert.notEqual(sent[0].requestId, sent[2].requestId);
 });
 
+test("T-336-8 창을 닫았는데 다른 창에서 이미 결제했거나 승인을 기다리면, 새로 주문하지 않고 그 결과를 묻는다", async (t) => {
+  /** 다른 창이 승인을 부탁했고, 이만큼 물은 뒤에 결과가 나온다. */
+  const goingOn = (asks: number, end: Answer) => {
+    let placed = 0;
+    let asked = 0;
+    return {
+      ...cartOf(KNIT),
+      [ORDER]: () => ({ data: ++placed === 1 ? PENDING : PAID }),
+      [ABANDON]: () => (++asked > asks ? end : { code: "PAYMENT_CONFIRMING" }),
+    };
+  };
+  const paid = { code: "INVALID_STATE" };
+  const close: Window = () => failWith("USER_CANCEL");
+  /** 모두 같은 주문을 물었는가. */
+  const isSameOrder = () =>
+    new Set(sent.filter(({ path }) => path === ORDER).map((s) => s.requestId))
+      .size === 1;
+  const screens = {
+    "/cart": { open: [/결제하기/], done: /39,000원 결제했어요/ },
+    "/broadcasts/3": { open: [/구매/, /결제하기/], done: /단계 done/ },
+  };
+  for (const [path, { open, done }] of Object.entries(screens)) {
+    await t.test(`${path} 이미 결제했다`, async (t) => {
+      await show(t, path, goingOn(0, paid), close);
+      for (const label of open) await press(label);
+      assert.match(main.textContent!, done);
+      assert.deepEqual(paths(), [ORDER, ABANDON, ORDER]);
+      assert.ok(isSameOrder());
+    });
+    await t.test(`${path} 기다리니 결제됐다`, async (t) => {
+      hurry(t, 2_000, 20);
+      const answers = goingOn(2, paid);
+      const seen: string[] = [];
+      const abandon = answers[ABANDON];
+      answers[ABANDON] = () => {
+        seen.push(page());
+        return abandon();
+      };
+      await show(t, path, answers, close);
+      for (const label of open) await press(label);
+      assert.match(main.textContent!, done);
+      assert.deepEqual(paths(), [ORDER, ABANDON, ABANDON, ABANDON, ORDER]);
+      assert.ok(isSameOrder());
+      // 토스 창은 이미 닫혔다.
+      assert.doesNotMatch(seen.at(-1)!, /주문이 취소돼요|단계 undefined/);
+    });
+    await t.test(`${path} 기다리니 거절됐다`, async (t) => {
+      hurry(t, 2_000, 20);
+      await show(t, path, goingOn(1, { data: null }), close);
+      for (const label of open) await press(label);
+      assert.match(main.textContent!, /주문하지 않았어요|단계 unpaid/);
+      assert.deepEqual(paths(), [ORDER, ABANDON, ABANDON]);
+    });
+    await t.test(`${path} 끝내 모른다`, async (t) => {
+      hurry(t, 2_000, 0);
+      await show(t, path, goingOn(Infinity, paid), close);
+      for (const label of open) await press(label);
+      await settle(300);
+      assert.match(main.textContent!, /확인하지 못했어요|단계 unknown/);
+      assert.equal(paths().length, 13);
+
+      await press(/다시 시도하기|결제하기/);
+      assert.match(main.textContent!, done);
+      assert.ok(isSameOrder());
+    });
+  }
+
+  const back = "/payment?code=PAY_PROCESS_CANCELED";
+  await t.test("휴대폰에서 돌아오니 이미 결제했다", async (t) => {
+    leave();
+    await show(t, back, goingOn(0, paid));
+    assert.match(main.textContent!, /다른 창에서 이미 결제한 주문이에요/);
+    assert.doesNotMatch(main.textContent!, /결제하지 않았어요/);
+    assert.ok(main.querySelector('a[href="/orders"]'));
+    assert.equal(saved(), null);
+  });
+  await t.test("휴대폰에서 돌아왔는데 아직 모른다", async (t) => {
+    hurry(t, 2_000, 0);
+    leave();
+    await show(t, back, goingOn(12, paid));
+    await settle(300);
+    assert.match(main.textContent!, /결제됐는지 확인하지 못했어요/);
+    assert.ok(saved());
+
+    await press(/다시/);
+    assert.match(main.textContent!, /다른 창에서 이미 결제한 주문이에요/);
+    assert.equal(saved(), null);
+  });
+});
+
 test("T-336-16 휴대폰에서는 토스로 넘어가고, 결제하지 않고 뒤로 오면 창을 닫은 것과 같다", async (t) => {
   const asked: Record<string, unknown>[] = [];
   const answers = {

@@ -32,6 +32,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationEventPublisher;
@@ -619,6 +621,76 @@ class PaymentTest {
         assertThat(FakeToss.status(open)).isEqualTo("CANCELED");
         assertThat(fixtures.stock(product)).isEqualTo(5);
         assertThat(cart()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("T-336-28 가상계좌를 없애지 못한 사이에 돈이 들어오면, 돌려준 것을 볼 때까지 사지도 풀지도 않는다")
+    void depositedBeforeRefused() {
+        Product product = fixtures.product(90_000, 5);
+        putInCart(product, null, 1);
+        Answer placed = buyer.place(UUID.randomUUID(), fromCart(null, product, 1));
+        String key = FakeToss.authenticateDeposit(Browser.paymentId(placed), 90_000);
+        FakeToss.next(key, Accident.CANCEL_BROKEN);
+        assertThat(buyer.pay(placed, key).errorCode()).isEqualTo("PAYMENT_CONFIRMING");
+        FakeToss.deposit(key);
+
+        // 돌려받을 계좌를 몰라 우리가 취소할 수 없다.
+        for (int i = 0; i < 2; i++) {
+            askAgain();
+
+            assertThat(buyer.pay(placed, key).errorCode()).isEqualTo("PAYMENT_CONFIRMING");
+            assertThat(buyer.get("/api/orders/" + orderId(placed)).status()).isEqualTo(404);
+            assertThat(fixtures.stock(product)).isEqualTo(4);
+            assertThat(cart()).isEmpty();
+        }
+
+        FakeToss.refundElsewhere(key, 90_000);
+        askAgain();
+
+        assertThat(buyer.pay(placed, key).errorCode()).isEqualTo("PAYMENT_FAILED");
+        assertThat(fixtures.stock(product)).isEqualTo(5);
+        assertThat(cart()).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @DisplayName("T-336-28 화면을 고쳐 받지 않는 수단으로 승인되면, 돌려준 뒤에 거절한다")
+    @ValueSource(strings = {"계좌이체", "휴대폰", "문화상품권"})
+    void otherMethodsRefunded(String method) {
+        Product product = fixtures.product(90_000, 5);
+        Answer placed = buyer.place(UUID.randomUUID(), buy(null, product, 1));
+        String key = FakeToss.authenticateWith(method, Browser.paymentId(placed), 90_000);
+
+        Answer refused = buyer.pay(placed, key);
+
+        assertThat(refused.errorCode()).isEqualTo("PAYMENT_FAILED");
+        assertThat(message(refused)).isEqualTo("카드 결제만 이용할 수 있습니다.");
+        assertThat(FakeToss.refunds(key)).containsExactly(90_000);
+        assertThat(fixtures.stock(product)).isEqualTo(5);
+
+        Answer next = buyer.place(UUID.randomUUID(), buy(null, product, 1));
+        String held = FakeToss.authenticateWith(method, Browser.paymentId(next), 90_000);
+        FakeToss.next(held, Accident.CANCEL_BROKEN);
+        assertThat(buyer.pay(next, held).errorCode()).isEqualTo("PAYMENT_CONFIRMING");
+        assertThat(FakeToss.refunds(held)).isEmpty();
+        assertThat(fixtures.stock(product)).isEqualTo(4);
+
+        askAgain();
+
+        assertThat(buyer.pay(next, held).errorCode()).isEqualTo("PAYMENT_FAILED");
+        assertThat(FakeToss.refunds(held)).containsExactly(90_000);
+        assertThat(fixtures.stock(product)).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("T-336-28 카드 창에서 고른 간편결제는 산 것이 된다")
+    void easyPayAccepted() {
+        Product product = fixtures.product(90_000, 5);
+        Answer placed = buyer.place(UUID.randomUUID(), buy(null, product, 1));
+        String key = FakeToss.authenticateWith("간편결제", Browser.paymentId(placed), 90_000);
+
+        assertThat(buyer.pay(placed, key).status()).isEqualTo(200);
+        assertThat(FakeToss.refunds(key)).isEmpty();
+        assertThat(fixtures.stock(product)).isEqualTo(4);
     }
 
     @Test

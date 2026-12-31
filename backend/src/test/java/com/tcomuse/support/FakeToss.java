@@ -13,6 +13,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -58,7 +59,7 @@ public final class FakeToss {
         private volatile String status = "IN_PROGRESS";
         private Accident next;
         private Answer refusal;
-        private boolean isDeposit;
+        private String method = "카드";
         private volatile int cancelRequests;
         private final CountDownLatch held = new CountDownLatch(1);
 
@@ -86,11 +87,21 @@ public final class FakeToss {
         return paymentKey;
     }
 
-    /** 화면을 고쳐 카드 대신 가상계좌를 고른다. 승인해도 돈은 아직 들어오지 않는다. */
-    public static String authenticateDeposit(String tossOrderId, int amount) {
+    /** 카드가 아닌 수단으로 확인한다. '간편결제' 말고는 화면을 고쳐야 고를 수 있다. */
+    public static String authenticateWith(String method, String tossOrderId, int amount) {
         String paymentKey = authenticate(tossOrderId, amount);
-        PAYMENTS.get(paymentKey).isDeposit = true;
+        PAYMENTS.get(paymentKey).method = method;
         return paymentKey;
+    }
+
+    /** 가상계좌로 확인한다. 승인해도 {@link #deposit}을 부를 때까지 돈이 들어오지 않는다. */
+    public static String authenticateDeposit(String tossOrderId, int amount) {
+        return authenticateWith("가상계좌", tossOrderId, amount);
+    }
+
+    /** 손님이 가상계좌에 돈을 넣는다. */
+    public static void deposit(String paymentKey) {
+        PAYMENTS.get(paymentKey).status = "DONE";
     }
 
     /** 우리가 모르는 다른 주문에서 이미 돈이 나간 결제의 번호. */
@@ -252,13 +263,18 @@ public final class FakeToss {
             payment.status = "ABORTED";
             return error(403, "REJECT_CARD_PAYMENT", "한도초과 혹은 잔액부족으로 결제에 실패했습니다.");
         }
-        payment.status = payment.isDeposit ? "WAITING_FOR_DEPOSIT" : "DONE";
+        payment.status = payment.method.equals("가상계좌") ? "WAITING_FOR_DEPOSIT" : "DONE";
         return found(payment);
     }
 
     private static Answer refund(Payment payment, JsonNode body) {
         if (payment.status.equals("CANCELED")) {
             return error(400, "ALREADY_CANCELED_PAYMENT", "이미 취소된 결제 입니다.");
+        }
+        if (payment.method.equals("가상계좌")
+                && payment.status.equals("DONE")
+                && body.path("refundReceiveAccount").isMissingNode()) {
+            return error(400, "INVALID_REQUEST", "잘못된 요청입니다.");
         }
         int left = leftOf(payment);
         int amount = body.path("cancelAmount").asInt(left);
@@ -279,17 +295,15 @@ public final class FakeToss {
     }
 
     private static Answer found(Payment payment) {
-        return new Answer(
-                200,
-                Map.of(
-                        "orderId",
-                        payment.orderId,
-                        "totalAmount",
-                        payment.amount,
-                        "balanceAmount",
-                        leftOf(payment),
-                        "status",
-                        payment.status));
+        Map<String, Object> body = new HashMap<>();
+        body.put("orderId", payment.orderId);
+        body.put("totalAmount", payment.amount);
+        body.put("balanceAmount", leftOf(payment));
+        body.put("status", payment.status);
+        // 진짜 토스도 승인하기 전과 시간이 지난 것에는 수단을 비워 준다.
+        boolean isApproved = !Set.of("IN_PROGRESS", "EXPIRED", "ABORTED").contains(payment.status);
+        body.put("method", isApproved ? payment.method : null);
+        return new Answer(200, body);
     }
 
     private static Answer error(int status, String code, String message) {
