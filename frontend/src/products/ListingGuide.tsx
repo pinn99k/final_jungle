@@ -3,7 +3,7 @@ import { NextIcon } from "../ui/icons";
 import { FOCUS, PageTitle } from "../ui/parts";
 import { goToGroup, type sectionsReady } from "./listingRules";
 
-export function ListingGuide() {
+export function ListingGuide({ appeal = false }: { appeal?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -26,7 +26,7 @@ export function ListingGuide() {
           </button>
         }
       >
-        상품 올리기
+        {appeal ? "상품 반려 이의제기" : "상품 올리기"}
       </PageTitle>
       <div
         hidden={!open}

@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { type CartItem, canOrder } from "../api/cart";
-import { payGuide } from "../payment/payGuide";
 import { won } from "../ui/format";
 import { Button } from "../ui/parts";
 
@@ -18,7 +17,7 @@ type Props = {
 /** 한 번에 주문할 수 있는 가짓수. 결제하지 않은 주문이 장바구니로 돌아오면 이보다 많이 담겨 있을 수 있다. */
 const MAX_KINDS = 20;
 
-/** 낼 돈과 결제하기. 담은 것이 많아도 보이게 화면 아래에 붙어 있다. */
+/** 낼 돈과 주문서로 가기. 담은 것이 많아도 보이게 화면 아래에 붙어 있다. */
 export function CartOrderBar({
   items,
   buying,
@@ -30,7 +29,6 @@ export function CartOrderBar({
   return (
     <div className="sticky bottom-0 z-10 border-t border-gray-200 bg-white pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div className="mb-3 *:mt-0! empty:hidden">{children}</div>
-      <p className="text-body-14 break-keep text-gray-500">{payGuide()}</p>
       <Button
         disabled={locked || buying.length === 0 || buying.length > MAX_KINDS}
         onClick={onOrder}
@@ -58,11 +56,11 @@ function label(
   }
   if (buying.length === 0) return "주문할 상품을 골라 주세요";
   if (buying.length > MAX_KINDS) {
-    return `한 번에 ${MAX_KINDS}가지까지 결제할 수 있어요`;
+    return `한 번에 ${MAX_KINDS}가지까지 주문할 수 있어요`;
   }
   const total = buying.reduce(
     (sum, { price, quantity }) => sum + price * quantity,
     0,
   );
-  return `${buying.length}가지 ${won(total)} 결제하기`;
+  return `${buying.length}가지 ${won(total)} 주문하기`;
 }

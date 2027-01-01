@@ -42,6 +42,7 @@ export function AddedBar({ added, newTab = false, className }: Props) {
         (!error || error.code === "CART_FULL") && (
           <Link
             to="/cart"
+            data-cart-target={newTab || undefined}
             target={newTab ? "_blank" : undefined}
             className={BAR_ACTION}
           >
@@ -52,7 +53,9 @@ export function AddedBar({ added, newTab = false, className }: Props) {
     >
       {error
         ? failure(error, notBuyer)
-        : `장바구니에 담았어요 · ${name} ${quantity}개`}
+        : added.existing
+          ? `이미 장바구니에 있어요 · ${name} ${quantity}개`
+          : `장바구니에 담았어요 · ${name} ${quantity}개`}
     </Bar>
   );
 }

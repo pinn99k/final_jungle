@@ -1,5 +1,6 @@
 package com.tcomuse.chat;
 
+import com.tcomuse.auth.ActiveMembers;
 import com.tcomuse.broadcast.Broadcast;
 import com.tcomuse.broadcast.BroadcastEventStore;
 import com.tcomuse.broadcast.BroadcastRepository;
@@ -26,16 +27,19 @@ class ChatService {
     private final BroadcastEventStore events;
     private final ProfanityFilter profanity;
     private final ChatStore chats;
+    private final ActiveMembers activeMembers;
 
     ChatService(
             BroadcastRepository broadcasts,
             BroadcastEventStore events,
             ProfanityFilter profanity,
-            ChatStore chats) {
+            ChatStore chats,
+            ActiveMembers activeMembers) {
         this.broadcasts = broadcasts;
         this.events = events;
         this.profanity = profanity;
         this.chats = chats;
+        this.activeMembers = activeMembers;
     }
 
     List<RecentChatResponse> recent(long broadcastId, Optional<Long> readerId) {
@@ -59,6 +63,7 @@ class ChatService {
         }
         Broadcast broadcast = find(broadcastId);
         broadcast.requireLive();
+        activeMembers.requireActive(memberId);
         Instant now = Instant.now();
         if (profanity.matches(text)
                 || profanity.matches(

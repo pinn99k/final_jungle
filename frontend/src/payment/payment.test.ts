@@ -9,6 +9,7 @@ import type { Member } from "../api/auth";
 import type { BroadcastProduct } from "../api/broadcasts";
 import type { CartItem } from "../api/cart";
 import type * as OrdersApi from "../api/orders";
+import type * as Checkouts from "../cart/checkout";
 import type * as PaymentsApi from "../api/payments";
 import type * as SentOrders from "../cart/sentOrder";
 import type * as Attempts from "../order/attempts";
@@ -85,6 +86,7 @@ let sent: Sent[] = [];
 let openWindow: Window | undefined;
 let payments: typeof PaymentsApi;
 let orders: typeof OrdersApi;
+let checkouts: typeof Checkouts;
 let sentOrders: typeof SentOrders;
 let attempts: typeof Attempts;
 
@@ -114,11 +116,15 @@ before(async () => {
   const { queryClient } = await vite.ssrLoadModule("/src/api/queries.ts");
   const { MemberProvider } = await vite.ssrLoadModule("/src/auth/member.tsx");
   const { CartPage } = await vite.ssrLoadModule("/src/pages/CartPage.tsx");
+  const { CheckoutPage } = await vite.ssrLoadModule(
+    "/src/pages/CheckoutPage.tsx",
+  );
   const { PaymentPage } = await vite.ssrLoadModule(
     "/src/pages/PaymentPage.tsx",
   );
   const load = async <T>(path: string) => (await vite.ssrLoadModule(path)) as T;
   payments = await load("/src/api/payments.ts");
+  checkouts = await load("/src/cart/checkout.ts");
   orders = await load("/src/api/orders.ts");
   sentOrders = await load("/src/cart/sentOrder.ts");
   attempts = await load("/src/order/attempts.ts");
@@ -132,12 +138,18 @@ before(async () => {
       "div",
       null,
       h("button", { onClick: () => order.open(PADDING) }, "구매"),
-      h("button", { onClick: order.confirm }, "결제하기"),
+      h(
+        "button",
+        { onClick: () => order.confirm({ addressId: 5, version: 1 }) },
+        "결제하기",
+      ),
       `단계 ${order.sheet?.step}`,
     );
   };
   show = async (t, path, answers, toss) => {
     window.document.cookie = "XSRF-TOKEN=jimin1";
+    // 앞의 시험이 고른 것이 남지 않게 한다.
+    checkouts.dropCheckout();
     sent = [];
     openWindow = toss;
     t.mock.method(console, "warn", () => {});
@@ -156,7 +168,9 @@ before(async () => {
         const answer: () => Answer =
           url === ME
             ? (answers[ME] ?? (() => ({ data: jimin })))
-            : answers[url];
+            : url === ADDRESSES
+              ? () => ({ data: [HOME] })
+              : answers[url];
         const { data, code } = answer();
         return code
           ? Response.json(
@@ -169,6 +183,7 @@ before(async () => {
     const router = createMemoryRouter(
       [
         { path: "/cart", element: h(CartPage) },
+        { path: "/checkout", element: h(CheckoutPage) },
         { path: "/payment", element: h(PaymentPage) },
         { path: "/broadcasts/3", element: h(Shop) },
       ],
@@ -212,6 +227,17 @@ const paths = () => sent.map(({ path }) => path);
 
 const ME = "/api/auth/me";
 const ORDER = "/api/orders";
+const ADDRESSES = "/api/addresses";
+const HOME = {
+  id: 5,
+  recipient: "시험",
+  phone: "01000000000",
+  zonecode: "00000",
+  address: "시험시 가짜로 1",
+  detail: "",
+  isDefault: true,
+  version: 1,
+};
 const CONFIRM = `/api/payments/${ID}/confirm`;
 const ABANDON = `/api/payments/${ID}/abandon`;
 const cartOf = (...items: CartItem[]) => ({
@@ -254,6 +280,7 @@ test("T-336-14 토스 창에서 확인하면 승인까지 마친 뒤에 결제�
       return new Promise((resolve) => (approve = resolve));
     },
   );
+  await press(/주문하기/);
   await press(/결제하기/);
   assert.deepEqual(asked, {
     method: "CARD",
@@ -293,6 +320,7 @@ test("T-336-21 토스 창이 떠 있는 동안에만 언제까지 결제해야 �
       }),
   );
   assert.doesNotMatch(page(), /주문이 취소돼요/);
+  await press(/주문하기/);
   await press(/결제하기/);
   assert.match(page(), DEADLINE);
 
@@ -312,6 +340,7 @@ test("T-336-22 창 없이 토스로 넘어가는 휴대폰에서만, 누르기 �
     await t.test(device, async (t) => {
       t.mock.getter(navigator, "userAgent", () => userAgent);
       await show(t, "/cart", cartOf(KNIT));
+      await press(/주문하기/);
       assert.match(main.textContent!, /누르면 결제 창이 열려요/);
       assert.equal(GUIDE.test(main.textContent!), device !== "PC");
     });
@@ -330,6 +359,7 @@ test("T-336-15 창을 닫으면 재고를 풀고 까닭을 알리고, 다시 누
     () =>
       Promise.reject(Object.assign(new Error("x"), { code: "USER_CANCEL" })),
   );
+  await press(/주문하기/);
   await press(/결제하기/);
   assert.match(main.textContent!, /주문하지 않았어요. 결제를 그만뒀어요/);
   assert.deepEqual(paths(), [ORDER, ABANDON]);
@@ -368,7 +398,7 @@ test("T-336-8 창을 닫았는데 다른 창에서 이미 결제했거나 승인
     "엉뚱한 답이 왔다": () => ({ code: "BAD_RESPONSE" }),
   };
   const screens = {
-    "/cart": { open: [/결제하기/], done: /39,000원 결제했어요/ },
+    "/cart": { open: [/주문하기/, /결제하기/], done: /39,000원 결제했어요/ },
     "/broadcasts/3": { open: [/구매/, /결제하기/], done: /단계 done/ },
   };
   for (const [path, { open, done }] of Object.entries(screens)) {
@@ -550,6 +580,7 @@ test("T-336-16 휴대폰에서는 토스로 넘어가고, 결제하지 않고 �
             Object.assign(new Error("x"), { code: "INVALID_PARAMETERS" }),
           );
     });
+    await press(/주문하기/);
     await press(/결제하기/);
     assert.equal(asked.length, 2);
     assert.equal(asked[1].successUrl, "http://localhost/payment");
@@ -794,6 +825,7 @@ test("T-336-37 휴대폰에서 토스로 넘어가지 못하면 다시 누를 �
         ? Promise.resolve(go(tab))
         : failWith("INVALID_PARAMETERS"),
     );
+    await press(/주문하기/);
     await press(/결제하기/);
     assert.doesNotMatch(page(), /주문이 취소돼요/);
     return () => {
@@ -866,10 +898,10 @@ test("T-336-32 장바구니에 20가지가 넘게 돌아와 있으면, 줄여야
     optionId: i + 1,
   }));
   await show(t, "/cart", cartOf(...items));
-  const label = /한 번에 20가지까지 결제할 수 있어요/;
+  const label = /한 번에 20가지까지 주문할 수 있어요/;
   const button = () =>
     [...main.querySelectorAll("button")].find(({ textContent }) =>
-      /결제/.test(textContent!),
+      /주문/.test(textContent!),
     )!;
   assert.match(button().textContent!, label);
   assert.ok(button().disabled);
@@ -877,6 +909,6 @@ test("T-336-32 장바구니에 20가지가 넘게 돌아와 있으면, 줄여야
   await act(async () =>
     main.querySelector<HTMLInputElement>("input[type=checkbox]")!.click(),
   );
-  assert.match(button().textContent!, /20가지 780,000원 결제하기/);
+  assert.match(button().textContent!, /20가지 780,000원 주문하기/);
   assert.ok(!button().disabled);
 });

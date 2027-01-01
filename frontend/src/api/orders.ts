@@ -1,3 +1,4 @@
+import type { Delivery } from "./addresses";
 import { fetchMe, tokenOf } from "./auth";
 import {
   ApiError,
@@ -125,6 +126,8 @@ export async function placeOrder(
       quantity: number;
       unitPrice: number;
     }[];
+    /** 화면에서 본 받는 곳. 배포 전에 남긴 것을 다시 물을 때만 없다. */
+    delivery?: Delivery;
     /** 장바구니에 담긴 것을 산다. 산 것은 장바구니에서 빠지고, 이미 빠졌으면 주문되지 않는다. */
     fromCart?: boolean;
   },

@@ -91,34 +91,44 @@ class ProductService {
         vocabulary.requireKind(written.kindId());
         ProductForm form = forms.of(written.kindId());
         ProductToAdd product = check(written, photos, form);
-        String fingerprint = fingerprint(product);
+        var appeal = written.appeal();
+        String fingerprint = fingerprint(product, appeal);
         var earlier = previous(companyId, requestId, product, fingerprint);
         if (earlier.isPresent()) return earlier.get();
 
         ProductPolicy.validate(product, form);
+        if (appeal != null) {
+            if (appeal.explanation().indexOf(0) >= 0)
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR);
+            submissions.requireRejected(companyId, appeal.originalId());
+        }
         Verdict verdict =
-                screening.evaluate(
-                        product,
-                        submissions.kind(product.kindId()),
-                        photos,
-                        form.automaticApproval());
+                appeal != null
+                        ? Verdict.UNCERTAIN
+                        : screening.evaluate(
+                                product,
+                                submissions.kind(product.kindId()),
+                                photos,
+                                form.automaticApproval());
         List<UUID> saved = saveAll(photos);
         Optional<Upload> added =
-                addOrDelete(companyId, requestId, product, saved, fingerprint, verdict);
+                addOrDelete(companyId, requestId, product, saved, fingerprint, verdict, appeal);
         if (added.isEmpty()) {
             images.delete(saved);
-            return previous(companyId, requestId, product, fingerprint).orElseThrow();
+            return previous(companyId, requestId, product, fingerprint)
+                    .orElseThrow(() ->
+                            new BusinessException(ErrorCode.INVALID_STATE, "이미 이의제기를 접수한 신청입니다."));
         }
         if (added.get().product() != null) learn(product.tags());
         return added.get();
     }
 
-    private String fingerprint(ProductToAdd product) {
+    private String fingerprint(ProductToAdd product, ProductRequest.Appeal appeal) {
         try {
             byte[] serialized =
                     json.writer()
                             .with(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
-                            .writeValueAsBytes(product);
+                            .writeValueAsBytes(appeal == null ? product : List.of(product, appeal));
             return HexFormat.of().formatHex(sha256().digest(serialized));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -140,11 +150,14 @@ class ProductService {
     }
 
     void decide(long id, long reviewer, boolean approve, String reason) {
-        if (!approve && (reason == null || reason.isBlank() || reason.indexOf(0) >= 0))
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "반려 사유를 적어 주세요.");
         var pending =
                 transaction.execute(status -> {
                     var row = submissions.lock(id);
+                    if ((!approve || row.appeal())
+                            && (reason == null || reason.isBlank() || reason.indexOf(0) >= 0))
+                        throw new BusinessException(
+                                ErrorCode.VALIDATION_ERROR,
+                                row.appeal() ? "재심사 사유를 적어 주세요." : "반려 사유를 적어 주세요.");
                     if (approve)
                         publish(
                                 row.id(),
@@ -152,7 +165,8 @@ class ProductService {
                                 row.requestId(),
                                 row.product(),
                                 row.photos(),
-                                reviewer);
+                                reviewer,
+                                row.appeal() ? reason.strip() : null);
                     else submissions.finish(id, reviewer, null, reason.strip());
                     return row;
                 });
@@ -166,15 +180,24 @@ class ProductService {
             UUID requestId,
             ProductToAdd product,
             List<UUID> photos,
-            Long reviewer) {
+            Long reviewer,
+            String reason) {
         List<String> urls = photos.stream().map(photo -> "/api/products/images/" + photo).toList();
         var added = products.add(company, requestId, product, urls).orElseThrow();
-        submissions.finish(id, reviewer, added.id(), null);
+        submissions.finish(id, reviewer, added.id(), reason);
         return added;
     }
 
     boolean published(UUID photo) {
         return submissions.published(photo);
+    }
+
+    List<UUID> saveEvidence(List<MultipartFile> photos) {
+        if (photos.isEmpty()) return List.of();
+        if (photos.size() > 3)
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "증빙 사진은 3장까지 올릴 수 있습니다.");
+        requirePhotos(photos);
+        return saveAll(photos);
     }
 
     private List<UUID> saveAll(List<MultipartFile> photos) {
@@ -220,13 +243,21 @@ class ProductService {
             ProductToAdd product,
             List<UUID> saved,
             String fingerprint,
-            Verdict verdict) {
+            Verdict verdict,
+            ProductRequest.Appeal appeal) {
         AtomicBoolean committing = new AtomicBoolean();
         try {
             return transaction.execute(status -> {
                 var added =
                         submissions
-                                .submit(companyId, requestId, product, saved, fingerprint, verdict)
+                                .submit(
+                                        companyId,
+                                        requestId,
+                                        product,
+                                        saved,
+                                        fingerprint,
+                                        verdict,
+                                        appeal)
                                 .map(receipt ->
                                         verdict == Verdict.MATCH
                                                 ? new Upload(
@@ -236,6 +267,7 @@ class ProductService {
                                                                 requestId,
                                                                 product,
                                                                 saved,
+                                                                null,
                                                                 null),
                                                         null)
                                                 : new Upload(null, receipt));

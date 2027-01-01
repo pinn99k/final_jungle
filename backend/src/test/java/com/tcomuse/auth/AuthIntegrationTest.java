@@ -491,7 +491,7 @@ class AuthIntegrationTest {
         String email = "late-" + UUID.randomUUID() + "@example.com";
         String nickname = "늦은" + UUID.randomUUID().toString().substring(0, 8);
         members.insertIfNew(
-                email, encoder.encode(PASSWORD), nickname, Role.BUYER.name(), Instant.now());
+                email, encoder.encode(PASSWORD), nickname, Role.BUYER.name(), null, Instant.now());
         return email;
     }
 

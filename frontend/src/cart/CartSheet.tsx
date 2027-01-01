@@ -2,7 +2,12 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { BroadcastProduct } from "../api/broadcasts";
 import { StockLeft } from "../broadcast/StockLeft";
 import { OptionPicker } from "../products/OptionPicker";
-import { findOption, pickedAtFirst, unpicked } from "../products/optionChoice";
+import {
+  optionName,
+  findOption,
+  pickedAtFirst,
+  unpicked,
+} from "../products/optionChoice";
 import { productName } from "../products/productCopy";
 import {
   SHEET,
@@ -84,7 +89,13 @@ export function CartSheet({ product, seller, onPut, onClose }: Props) {
             aria-live="polite"
             className="min-h-6 text-body-14 font-medium text-brand-600"
           >
-            {missing && `${missing} 고르면 담을 수 있어요.`}
+            {missing
+              ? `${missing} 고르면 담을 수 있어요.`
+              : option && (
+                  <span className="block truncate">
+                    {optionName(option)} · {won(product.price)}
+                  </span>
+                )}
           </p>
           <Button
             disabled={!option?.stock}

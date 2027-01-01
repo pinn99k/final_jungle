@@ -1,7 +1,23 @@
+import type { Role } from "../api/auth";
 import type { BroadcastStatus } from "../api/broadcasts";
 
 const BADGE =
   "inline-flex w-fit shrink-0 items-center whitespace-nowrap rounded-md px-2 text-caption-12 leading-6 font-extrabold";
+
+const ROLE_NAMES: Record<Role, string> = {
+  BUYER: "소비자",
+  SHOWHOST: "쇼호스트",
+  COMPANY: "기업",
+  ADMIN: "운영자",
+};
+
+export function RoleBadge({ role }: { role: Role }) {
+  return (
+    <span className={`${BADGE} bg-brand-50 text-brand-600`}>
+      {ROLE_NAMES[role]}
+    </span>
+  );
+}
 
 /** 방송 중, 품절 배지. 둘 다 아니면 자리를 차지하지 않는다. */
 export function Badges({

@@ -1,3 +1,4 @@
+import { tapFeedback } from "../ui/feedback";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -25,11 +26,20 @@ export function useIntroduce(
     setError(undefined);
     request
       .then(
-        (changed) =>
-          queries.setQueryData(
-            query.queryKey,
-            (before) => before && { ...before, current: changed },
-          ),
+        (changed) => {
+          if (changed.endedMs === null) tapFeedback();
+          return queries.setQueryData(query.queryKey, (before) =>
+            before && (before.current?.eventId ?? 0) < changed.eventId
+              ? {
+                  ...before,
+                  current: changed,
+                  products: before.products.map((p) =>
+                    p.id === changed.productId ? { ...p, introduced: true } : p,
+                  ),
+                }
+              : before,
+          );
+        },
         (failure: ApiError) => {
           setError(failure.message);
           // 소식이 끊긴 사이에 방송이 끝났을 수 있다. 다시 읽어 끝난 화면으로 바꾼다.
@@ -59,8 +69,9 @@ export function useIntroduce(
     ],
     busy,
     error,
-    introduce: (productId: number) => change(introduceProduct(id, productId)),
-    finish: () => change(finishProduct(id)),
+    introduce: (productId: number) =>
+      change(introduceProduct(id, productId, current?.eventId ?? 0)),
+    finish: () => current && change(finishProduct(id, current.eventId)),
   };
 }
 

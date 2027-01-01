@@ -12,6 +12,8 @@ import { LiveStamp, ShowCover } from "./ShowCover";
 import storefront from "./salgu.webp";
 import type { PlayerLayout } from "./usePlayback";
 import { LivePlayer } from "./LivePlayer";
+import type { Live } from "../live/useLive";
+import { ViewerCount } from "./ViewerCount";
 
 const MESSAGE: Record<BroadcastStatus, string> = {
   SCHEDULED: "아직 시작하지 않았어요",
@@ -26,6 +28,7 @@ function message({ status, endReason }: Broadcast) {
 }
 
 type Props = {
+  live: Live;
   controls: PlayerLayout;
   broadcast: Broadcast;
   presenter?: string;
@@ -37,12 +40,14 @@ type Props = {
   /** 있으면 지금 방송 대신 이 장면을 튼다. */
   scene: Playback | undefined;
   onPlayFull?: () => void;
+  onProducts: () => void;
   onBackToLive: () => void;
   onSceneEnd: (scene: Playback) => void;
 };
 
 /** 영상 자리. */
 export function VideoArea({
+  live,
   controls,
   broadcast,
   presenter,
@@ -52,6 +57,7 @@ export function VideoArea({
   onInspect,
   scene,
   onPlayFull,
+  onProducts,
   onBackToLive,
   onSceneEnd,
 }: Props) {
@@ -123,6 +129,7 @@ export function VideoArea({
         />
       ) : broadcast.status === "LIVE" ? (
         <ShowCover
+          live={live}
           broadcast={broadcast}
           presenter={presenter}
           product={product}
@@ -149,16 +156,37 @@ export function VideoArea({
               </Button>
             )}
           </div>
-          <img
-            src={storefront}
-            alt=""
-            className="h-full min-w-0 flex-1 object-contain"
-          />
+          {broadcast.status === "ENDED" && broadcast.products.length > 0 ? (
+            <button
+              type="button"
+              onClick={onProducts}
+              className="mr-3 flex min-h-11 min-w-0 flex-1 flex-col items-center gap-2 rounded-xl py-1 text-body-14 font-bold text-brand-900 focus-visible:outline-brand-600"
+            >
+              <span className="flex -space-x-4" aria-hidden>
+                {broadcast.products.slice(0, 3).map((p) => (
+                  <img
+                    key={p.id}
+                    alt=""
+                    src={p.imageUrl}
+                    className="size-[clamp(2.75rem,13cqw,5rem)] rounded-xl border-2 border-brand-50 object-cover"
+                  />
+                ))}
+              </span>
+              <span>상품 {broadcast.products.length}개 보기</span>
+            </button>
+          ) : (
+            <img
+              src={storefront}
+              alt=""
+              className="h-full min-w-0 flex-1 object-contain"
+            />
+          )}
         </div>
       )}
       {!scene && broadcast.playbackUrl && broadcast.status === "LIVE" && (
-        <div className="viewer-live absolute top-2 left-2 flex lg:top-4 lg:left-4">
+        <div className="viewer-live absolute top-2 left-2 flex gap-1 lg:top-4 lg:left-4">
           <LiveStamp startedAt={broadcast.startedAt} />
+          <ViewerCount key={live.listening} live={live} />
         </div>
       )}
       {!scene && broadcast.status === "LIVE" && (

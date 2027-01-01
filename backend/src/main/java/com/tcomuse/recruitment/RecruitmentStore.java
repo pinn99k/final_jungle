@@ -116,13 +116,28 @@ class RecruitmentStore {
                         .param("request", requestId));
     }
 
+    /** 재전송은 공개 상태와 관계없이 처음 저장한 소개 순서로 비교한다. */
+    List<Long> originalProductIds(long recruitmentId) {
+        return jdbc.sql(
+                        """
+                        SELECT product_id FROM recruitment_products
+                        WHERE recruitment_id = :id ORDER BY position
+                        """)
+                .param("id", recruitmentId)
+                .query(Long.class)
+                .list();
+    }
+
     /** 모두 이 기업이 올린 상품인가. {@code productIds}에는 같은 번호가 두 번 없어야 한다. */
     boolean ownsAll(long companyId, List<Long> productIds) {
         int owned =
                 jdbc.sql(
                                 """
-                                SELECT count(*) FROM products
-                                WHERE company_id = :company AND id IN (:ids)
+                                SELECT count(*) FROM (
+                                    SELECT id FROM published_products
+                                    WHERE company_id = :company AND id IN (:ids)
+                                    ORDER BY id FOR SHARE
+                                ) owned
                                 """)
                         .param("company", companyId)
                         .param("ids", productIds)
@@ -277,7 +292,7 @@ class RecruitmentStore {
                                 """
                                 SELECT rp.recruitment_id, p.id, p.name, p.image_url, p.price
                                 FROM recruitment_products rp
-                                JOIN products p ON p.id = rp.product_id
+                                JOIN published_products p ON p.id = rp.product_id
                                 WHERE rp.recruitment_id IN (:recruitments)
                                 ORDER BY rp.recruitment_id, rp.position
                                 """)
@@ -310,7 +325,7 @@ class RecruitmentStore {
                                 row.appliedAt() == null
                                         ? null
                                         : new Application(row.message(), row.appliedAt()),
-                                products.get(row.id())))
+                                products.getOrDefault(row.id(), List.of())))
                 .toList();
     }
 }

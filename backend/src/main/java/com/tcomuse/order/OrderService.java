@@ -1,5 +1,8 @@
 package com.tcomuse.order;
 
+import com.tcomuse.address.AddressResponse;
+import com.tcomuse.address.AddressService;
+import com.tcomuse.auth.ActiveMembers;
 import com.tcomuse.broadcast.Broadcast;
 import com.tcomuse.broadcast.BroadcastRepository;
 import com.tcomuse.cart.CartService;
@@ -51,6 +54,8 @@ class OrderService {
     private final BroadcastRepository broadcasts;
     private final CartService cart;
     private final ApplicationEventPublisher events;
+    private final ActiveMembers activeMembers;
+    private final AddressService addresses;
 
     OrderService(
             OrderStore orders,
@@ -59,7 +64,9 @@ class OrderService {
             MyOrderQuery myOrders,
             BroadcastRepository broadcasts,
             CartService cart,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            ActiveMembers activeMembers,
+            AddressService addresses) {
         this.orders = orders;
         this.payments = payments;
         this.toss = toss;
@@ -67,6 +74,8 @@ class OrderService {
         this.broadcasts = broadcasts;
         this.cart = cart;
         this.events = events;
+        this.activeMembers = activeMembers;
+        this.addresses = addresses;
     }
 
     /** 주문과 상품을 따로 읽는 사이에 취소돼도 금액과 취소한 때가 어긋나지 않게, 같은 시점의 것을 읽는다. */
@@ -88,12 +97,21 @@ class OrderService {
      */
     @Transactional
     OrderResponse create(long buyerId, UUID requestId, OrderRequest request) {
-        orders.waitForEarlierOrderOf(buyerId);
-        // 답을 못 받아 다시 온 요청이면, 그사이 가격이 바뀌었거나 다 팔렸어도 처음의 답을 준다.
+        if (!orders.waitForEarlierOrderOf(buyerId)) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        // 답을 못 받아 다시 온 요청이면, 그사이 가격이 바뀌었거나 다 팔렸거나 배송지를 고쳤어도 처음의 답을 준다.
         Optional<SavedOrder> earlier = orders.find(buyerId, requestId);
         if (earlier.isPresent()) {
             return sameAnswer(earlier.get(), request);
         }
+
+        if (request.delivery() == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "받는 곳을 골라 주세요.");
+        }
+        AddressResponse delivery =
+                addresses.requireSeen(
+                        buyerId, request.delivery().addressId(), request.delivery().version());
 
         if (!toss.isReady()) {
             throw new BusinessException(ErrorCode.PAYMENT_UNAVAILABLE);
@@ -124,6 +142,7 @@ class OrderService {
                 cart.take(buyerId, item.optionId(), item.quantity());
             }
         }
+        addresses.copyToOrder(orderId, delivery);
         // 재고를 빼면 그 상품의 재고 행이 트랜잭션이 끝날 때까지 잠겨, 같은 상품을 사는 다음 사람이 기다린다.
         // 잠기는 시간을 줄이려고 맨 마지막에 뺀다.
         for (OrderRequest.Item item : items) {
@@ -166,6 +185,8 @@ class OrderService {
         if (different != request.items().size()) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "같은 상품은 한 번만 적을 수 있습니다.");
         }
+        // 탈퇴가 환불을 살핀 뒤에 새 환불이 생기지 않게 한다.
+        activeMembers.requireActive(buyerId);
         if (!orders.waitForEarlierCancellationOf(buyerId, orderId)) {
             throw noSuchOrder();
         }
@@ -310,6 +331,17 @@ class OrderService {
                                 new SavedItem(item.optionId(), item.broadcastId(), item.quantity()))
                         .collect(Collectors.toSet());
         if (!requested.equals(Set.copyOf(orders.items(order.orderId())))) {
+            throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED);
+        }
+        // 받는 곳이 없는 주문(전에 산 것, 결제하지 않고 끝난 것)은 견줄 것이 없다.
+        OrderRequest.Delivery sent = request.delivery();
+        if (sent != null
+                && addresses
+                        .seenBy(order.orderId())
+                        .filter(seen ->
+                                seen.addressId() != sent.addressId()
+                                        || seen.version() != sent.version())
+                        .isPresent()) {
             throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED);
         }
         if (order.canceled()) {

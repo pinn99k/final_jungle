@@ -28,7 +28,11 @@ record ProductRequest(
         @Size(max = 5000, message = "설명은 5,000자까지 쓸 수 있습니다.") String description,
         Long kindId,
         @Size(max = 10, message = "태그는 10개까지 달 수 있습니다.") List<@NotNull String> tags,
-        Map<String, JsonNode> details) {
+        Map<String, JsonNode> details,
+        @Valid Appeal appeal) {
+
+    record Appeal(
+            @NotNull @Min(1) Long originalId, @NotBlank @Size(max = 1000) String explanation) {}
 
     ProductRequest {
         tags = tags == null ? List.of() : tags;

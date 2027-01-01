@@ -38,6 +38,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class AdminBroadcastTest {
 
     private static final String ENDED = "/api/admin/broadcasts/ended";
+    private static final String PAGED = ENDED + "?paged=true";
     private static final String NOTE = "위험한 말을 되풀이함";
 
     @LocalServerPort private int port;
@@ -208,10 +209,12 @@ class AdminBroadcastTest {
     void onlyOperators() {
         long id = live();
         assertThat(Browser.visit(port).get(ENDED).status()).isEqualTo(401);
+        assertThat(Browser.visit(port).get(PAGED).status()).isEqualTo(401);
         assertThat(end(Browser.visit(port), id, NOTE).status()).isEqualTo(401);
         for (Role role : List.of(Role.BUYER, Role.SHOWHOST, Role.COMPANY)) {
             Browser other = Browser.as(port, fixtures.member(role));
             assertThat(other.get(ENDED).status()).as(role.name()).isEqualTo(403);
+            assertThat(other.get(PAGED).status()).as(role.name()).isEqualTo(403);
             assertThat(end(other, id, NOTE).status()).as(role.name()).isEqualTo(403);
         }
         assertThat(end(Browser.as(port, hostId), id, NOTE).status()).isEqualTo(403);
@@ -276,17 +279,86 @@ class AdminBroadcastTest {
         Answer answer = operator.get(ENDED);
 
         assertThat(answer.status()).isEqualTo(200);
-        assertThat(answer.data()).hasSize(20);
-        JsonNode first = answer.data().path(0);
+        JsonNode rows = answer.data();
+        assertThat(rows).hasSize(20);
+        JsonNode first = rows.path(0);
         assertThat(first.path("id").asLong()).isEqualTo(last);
         assertThat(first.path("title").asText()).isEqualTo("시험 방송");
         assertThat(Instant.parse(first.path("endedAt").asText())).isEqualTo(now.plusMillis(21));
         assertThat(first.path("endReason").asText()).isEqualTo("OPERATOR");
         assertThat(first.path("endNote").asText()).isEqualTo(NOTE);
-        assertThat(answer.data().path(1).path("id").asLong()).isEqualTo(ids.get(20));
-        assertThat(answer.data().path(1).path("endReason").asText()).isEqualTo("HOST");
-        assertThat(answer.data().path(1).path("endNote").isNull()).isTrue();
-        assertThat(answer.data().path(19).path("id").asLong()).isEqualTo(ids.get(2));
+        assertThat(rows.path(1).path("id").asLong()).isEqualTo(ids.get(20));
+        assertThat(rows.path(1).path("endReason").asText()).isEqualTo("HOST");
+        assertThat(rows.path(1).path("endNote").isNull()).isTrue();
+        assertThat(rows.path(19).path("id").asLong()).isEqualTo(ids.get(2));
+        assertThat(operator.get(PAGED).data().path("nextBefore").asLong()).isEqualTo(ids.get(2));
+    }
+
+    @Test
+    @DisplayName("T-420-3 끝난 방송은 종료 시각이 같아도 중복 없이 20개씩 찾고 이전 방송의 경고도 읽는다")
+    void endedPages() {
+        long first = ended(now, "TIME_LIMIT");
+        jdbc.sql(
+                        """
+                        INSERT INTO speech_warnings (broadcast_id, kind, word, spoken_at)
+                        VALUES (:id, 'PROFANITY', '시험', :at)
+                        """)
+                .param("id", first)
+                .param("at", Timestamp.from(now))
+                .update();
+        long second = ended(now, "HOST");
+        for (int i = 0; i < 19; i++) ended(now, "HOST");
+        var query = PAGED + "&q=batch420-" + companyId;
+        jdbc.sql("UPDATE broadcasts SET title=:title WHERE company_id=:company")
+                .param("title", "Batch420-" + companyId)
+                .param("company", companyId)
+                .update();
+        var page = operator.get(query).data();
+        assertThat(page.path("broadcasts")).hasSize(20);
+        assertThat(page.path("nextBefore").asLong()).isEqualTo(second);
+        // T-469-1 종료 시각이 같아도 마지막 페이지와 그 방송의 경고만 읽는다.
+        assertThat(page.has("pagination")).isFalse();
+        var numbered = operator.get(query + "&page=2").data();
+        assertThat(numbered.at("/pagination/totalCount").asInt()).isEqualTo(21);
+        assertThat(numbered.at("/pagination/pageSize").asInt()).isEqualTo(20);
+        assertThat(numbered.at("/pagination/page").asInt()).isEqualTo(2);
+        assertThat(numbered.path("broadcasts")).hasSize(1);
+        assertThat(numbered.at("/broadcasts/0/id").asLong()).isEqualTo(first);
+        assertThat(numbered.at("/warnings/0/broadcastId").asLong()).isEqualTo(first);
+        var hosts = operator.get(query + "&reason=HOST&page=2").data();
+        assertThat(hosts.at("/pagination/totalCount").asInt()).isEqualTo(20);
+        assertThat(hosts.at("/pagination/page").asInt()).isEqualTo(1);
+        assertThat(hosts.path("broadcasts")).hasSize(20);
+        assertThat(operator.get(query + "&page=0").status()).isEqualTo(400);
+        assertThat(operator.get(query + "&page=1&before=" + second).status()).isEqualTo(400);
+        long newer = ended(now.plusSeconds(1), "HOST");
+        jdbc.sql("UPDATE broadcasts SET title=:title WHERE id=:id")
+                .param("title", "Batch420-" + companyId)
+                .param("id", newer)
+                .update();
+        var last = operator.get(query + "&before=" + second).data();
+        assertThat(last.path("broadcasts")).hasSize(1);
+        assertThat(last.at("/broadcasts/0/id").asLong()).isEqualTo(first);
+        assertThat(last.at("/warnings/0/broadcastId").asLong()).isEqualTo(first);
+        assertThat(last.path("nextBefore").isNull()).isTrue();
+        assertThat(
+                        operator.get(PAGED + "&reason=TIME_LIMIT&q=%23" + first)
+                                .data()
+                                .path("broadcasts"))
+                .hasSize(1);
+        assertThat(operator.get(query + "&oldest=true").data().at("/broadcasts/0/id").asLong())
+                .isEqualTo(first);
+        assertThat(
+                        operator.get(query + "&oldest=true&before=" + first)
+                                .data()
+                                .at("/broadcasts/0/id")
+                                .asLong())
+                .isEqualTo(second);
+        assertThat(operator.get(query + "&visibility=PRIVATE").data().path("broadcasts")).isEmpty();
+        assertThat(operator.get(PAGED + "&q=" + "a".repeat(200)).status()).isEqualTo(200);
+        assertThat(operator.get(PAGED + "&q=" + "a".repeat(201)).status()).isEqualTo(400);
+        assertThat(operator.get(PAGED + "&visibility=OTHER").status()).isEqualTo(400);
+        assertThat(operator.get(PAGED + "&before=-1").status()).isEqualTo(400);
     }
 
     private long live() {

@@ -1,3 +1,5 @@
+import type { Delivery } from "../api/addresses";
+
 /** 사려던 것 하나. */
 export type Attempt = {
   /** 다시 보낼 때도 바꾸지 않는다. 그래야 두 번 주문되지 않는다. */
@@ -10,6 +12,8 @@ export type Attempt = {
   price: number;
   /** 보냈는데 주문됐는지 답을 듣지 못했으면 보낸 사람. 아직 보내지 않았거나 안 된 것을 알면 null. */
   buyerId: number | null;
+  /** 보낼 때 본 받는 곳. 다시 물을 때도 이것을 보낸다. */
+  delivery?: Delivery;
 };
 
 const KEY = "orderAttempts";

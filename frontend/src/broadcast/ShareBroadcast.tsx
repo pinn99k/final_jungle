@@ -4,8 +4,9 @@ import { PlayerIcon } from "./PlayerIcons";
 /** 재생 목록이나 진행자 화면의 주소를 공유하지 않는다. */
 export function ShareBroadcast({ id }: { id: number }) {
   const [result, setResult] = useState<"copied" | "manual">();
-  const url = new URL("/broadcasts/" + id, location.origin).href;
+  const url = new URL("/api/broadcasts/" + id + "/share", location.origin).href;
   async function share() {
+    setResult(undefined);
     if (navigator.share) {
       try {
         await navigator.share({ url });
