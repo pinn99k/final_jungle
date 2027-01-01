@@ -295,6 +295,15 @@ class ForeseeTest(unittest.TestCase):
                 for text in show.pending(5.0).texts:
                     self.assertIn(text, texts)
 
+    def test_makes_what_is_on_screen_first(self) -> None:
+        """T-315-22 목소리가 느려도 지금 보여 주는 상품이 다 팔린 말부터 만들어 둔다."""
+        show = Show(input_("kitchen"), Obj(minutes=40, live=True, seed=3))
+        product = show.materials.product.products[0]
+        show.s.shown = Obj(name=product.name, t=0)
+        texts = foresee(show, 5.0)
+        show.push(Obj(type="stock", product=product.name, size=None, left=0, t=5.0))
+        self.assertEqual(texts[:2], show.pending(5.0).texts)
+
 
 class SoundsTest(unittest.IsolatedAsyncioTestCase):
     async def test_makes_the_same_text_once_and_drops_old_ones(self) -> None:
@@ -308,6 +317,26 @@ class SoundsTest(unittest.IsolatedAsyncioTestCase):
             await sounds.make("셋")
         self.assertIsNotNone(sounds.find("하나"))
         self.assertIsNone(sounds.find("둘"))
+
+    async def test_urgent_words_go_before_what_is_being_prepared(self) -> None:
+        """T-315-22 급한 말은 줄 서 있는 말을 앞질러 만든다."""
+        go = threading.Event()
+        maker = Quick()
+        quick = maker.make
+        maker.make = lambda text, hurry: (hurry or go.wait(5)) and quick(text, hurry)
+        with patch.object(voice, "pack", lambda wave, rate: b"mp3"):
+            throat = voice.Throat(voice.Sounds(maker))
+            throat.ready(["다음 이야기예요."])
+            await asyncio.sleep(0.05)
+            throat.rush(["다 나갔어요."])
+            throat.rush(["다 나갔어요."])
+            while not throat.made(["다 나갔어요."]):
+                await asyncio.sleep(0.01)
+            self.assertEqual(maker.made, ["다 나갔어요."])
+            go.set()
+            while not throat.made(["다음 이야기예요."]):
+                await asyncio.sleep(0.01)
+        throat.close()
 
     async def test_does_not_read_the_fake_mark_aloud(self) -> None:
         """T-322-17 가짜 대본이라는 표시는 화면에만 보이고 소리로 읽지 않는다."""

@@ -24,6 +24,7 @@ class Mouth:
         self.have: set[str] = set()
         self.spoken: list[str] = []
         self.wanted: list[str] = []
+        self.rushed: list[str] = []
         self.stopped = 0
         self.begin: Callable[[float], None] = lambda sec: None
         self.finish: Callable[[], None] = lambda: None
@@ -32,6 +33,9 @@ class Mouth:
 
     def ready(self, texts: list[str]) -> None:
         self.wanted = texts
+
+    def rush(self, texts: list[str]) -> None:
+        self.rushed = texts
 
     def made(self, texts: list[str]) -> bool:
         return self.judge(texts)
@@ -107,6 +111,7 @@ class LiveTest(unittest.IsolatedAsyncioTestCase):
         live.push(Obj(type="stock", product=product, size=size, left=0))
         live.tick()
         self.assertEqual(mouth.stopped, 0, "알릴 말의 소리가 되기 전에는 끊지 않는다")
+        self.assertEqual(len(mouth.rushed), 2, "놀라는 말과 알릴 말을 먼저 만들게 한다")
         mouth.judge = lambda texts: True
         live.tick()
         self.assertEqual((mouth.stopped, len(self.log.cuts)), (1, 1))

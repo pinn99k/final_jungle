@@ -34,6 +34,9 @@ class Voice(Protocol):
     def ready(self, texts: list[str]) -> None:
         """곧 할 말들. 앞에 있는 것부터 미리 만든다."""
 
+    def rush(self, texts: list[str]) -> None:
+        """끊고 바로 할 말들. 만들던 것보다 먼저 만든다."""
+
     def made(self, texts: list[str]) -> bool:
         """이 글들의 소리가 모두 만들어져 있는지."""
 
@@ -346,6 +349,7 @@ class Live:
             return
         cutting = self.show.cutting(self.t)
         if not self.made(cutting.texts) and self.t - cutting.t < N.cutWait:
+            self.voice.rush(cutting.texts)
             return
         if self.voice:
             self.voice.stop()

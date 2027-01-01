@@ -219,6 +219,7 @@ class Throat:
         self._worker: asyncio.Task | None = None
         self._speaking: asyncio.Task | None = None
         self._bad: set[str] = set()
+        self._rushing: dict[str, asyncio.Task] = {}
         self._missed = 0
         self.parts: list[tuple[str, float]] = []  # 지금 말하는 소리들의 이름과 길이(초)
 
@@ -233,6 +234,20 @@ class Throat:
         """품절처럼 언제 할지 모르는 말. 곧 할 말을 다 만든 뒤에 만든다."""
         self._standing = texts
         self._work()
+
+    def rush(self, texts: list[str]) -> None:
+        """급한 일이 생겼는데 미리 만들지 못한 말. 만들던 것을 앞질러 만든다."""
+        for text in texts:
+            if text not in self._bad and text not in self._rushing and not self._sounds.find(text):
+                self._rushing[text] = asyncio.get_running_loop().create_task(self._hurry(text))
+
+    async def _hurry(self, text: str) -> None:
+        try:
+            await self._sounds.make(text, hurry=True)
+        except Exception:
+            self._bad.add(text)
+        finally:
+            del self._rushing[text]
 
     def _work(self) -> None:
         if self._worker is None or self._worker.done():

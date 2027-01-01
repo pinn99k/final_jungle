@@ -36,7 +36,8 @@ def foresee(show: Show, now: float) -> list[str]:
 
     같은 일도 차례마다 다른 문장으로 말하므로, 하나를 말하고 나면 다시 부른다.
     """
-    texts: list[str] = [*OOPS, *(line for lines in FLINCH.__dict__.values() for line in lines)]
+    texts: list[str] = []
+    calls = [*OOPS, *(line for lines in FLINCH.__dict__.values() for line in lines)]
     s = show.s
     keys = sorted(
         (key for key, left in s.stock.__dict__.items() if left),
@@ -47,6 +48,8 @@ def foresee(show: Show, now: float) -> list[str]:
         alone = sum(other.startswith(f"{name}|") for other in s.stock.__dict__) == 1
         event = Obj(type="stock", product=name, size=None if alone else size)
         shown = name == on_air(show)
+        if not shown:
+            texts += calls
         texts += _said(show, Obj(event, left=0), now, True)
         if (
             not shown
@@ -55,4 +58,4 @@ def foresee(show: Show, now: float) -> list[str]:
         few = max(1, int((s.base[key] or 0) * 0.1))
         if few < s.stock[key]:
             texts += _said(show, Obj(event, left=few), now, shown)
-    return list(dict.fromkeys(texts))[:MOST]
+    return list(dict.fromkeys([*texts, *calls]))[:MOST]
