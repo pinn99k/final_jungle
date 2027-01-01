@@ -7,7 +7,12 @@ import {
   useState,
 } from "react";
 import { fetchMe, type Member } from "../api/auth";
-import { notifyNicknameChanged, watchNicknameChange } from "./sessionSync";
+import { isLeaving, isOnAir, leaveWithoutAsking } from "../app/leaving";
+import {
+  notifyNicknameChanged,
+  watchNicknameChange,
+  watchWithdrawal,
+} from "./sessionSync";
 
 /** undefined는 아직 확인하는 중, null은 로그인하지 않은 사람. */
 type MemberState = Member | null | undefined;
@@ -45,8 +50,15 @@ export function MemberProvider({ children }: { children: ReactNode }) {
     read(() => setMember((old) => old ?? null));
     // 읽지 못하면 전의 이름이 남고, 새로 고치면 맞는다. 저장할 때는 서버가 다시 확인한다.
     const stop = watchNicknameChange(() => read(() => {}));
+    // 탈퇴한 사람의 이름과 읽어 둔 것이 남지 않게 다른 탭을 처음부터 연다. 탈퇴한 탭은 이미 옮겨 가는 중이고,
+    // 영상을 보내는 탭은 끊지 않는다.
+    const stopWithdrawal = watchWithdrawal(() => {
+      if (isLeaving() || isOnAir()) return;
+      leaveWithoutAsking(() => location.reload());
+    });
     return () => {
       stop();
+      stopWithdrawal();
       // 개발 모드에서는 이 효과가 두 번 돈다. 먼저 돈 쪽이 물은 것은 답이 와도, 실패해도 쓰지 않는다.
       shown = Infinity;
     };

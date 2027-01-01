@@ -1,4 +1,6 @@
-import { Link } from "react-router";
+import { ChangeSignal } from "../ui/ChangeSignal";
+import { LongName } from "../products/LongName";
+
 import { type CartItem, canOrder } from "../api/cart";
 import { withOption } from "../products/optionChoice";
 import { Badges } from "../ui/Badges";
@@ -47,12 +49,11 @@ export function CartLine({
         className="size-20 shrink-0 rounded-lg bg-gray-100 object-cover"
       />
       <div className="ml-3 min-w-0 flex-1">
-        <Link
+        <LongName
           to={`/products/${item.productId}`}
-          className={`line-clamp-2 text-body-15 wrap-anywhere hover:underline ${FOCUS}`}
-        >
-          {name}
-        </Link>
+          text={name}
+          className="text-body-15 wrap-anywhere"
+        />
         {optionName && (
           <p className="text-body-14 wrap-anywhere text-gray-500">
             {optionName}
@@ -60,7 +61,7 @@ export function CartLine({
         )}
         <div className="flex min-h-6 flex-wrap items-center gap-x-2">
           <b className="text-title-16 font-extrabold tabular-nums">
-            {won(price)}
+            <ChangeSignal value={price}>{won(price)}</ChangeSignal>
           </b>
           <Left item={item} />
         </div>

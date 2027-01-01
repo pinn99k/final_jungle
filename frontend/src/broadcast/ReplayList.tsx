@@ -11,6 +11,16 @@ import { ChannelProfileLink } from "./ChannelProfileLink";
 import { ProfileLinks } from "./ProfileLinks";
 import { SolidPlay } from "./StageParts";
 
+function replayDeadline(end: string) {
+  const until = Date.parse(end) + 7 * 24 * 60 * 60 * 1000;
+  if (!Number.isFinite(until) || until <= Date.now()) return null;
+  return (
+    <span className="block text-caption-12 font-semibold text-gray-500">
+      {koreanTime(new Date(until).toISOString())}까지 공개 예정
+    </span>
+  );
+}
+
 export function RecentReplays() {
   const { data, error, refetch } = useQuery(replaysQuery());
   if (!data && error)
@@ -148,6 +158,7 @@ export function ReplayItems({
             >
               {show.title}
             </b>
+            {show.endedAt && replayDeadline(show.endedAt)}
           </Link>
           {profileId === undefined ? (
             <ProfileLinks show={show} />

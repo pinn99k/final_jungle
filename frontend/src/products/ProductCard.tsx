@@ -1,7 +1,9 @@
+import { ChangeSignal } from "../ui/ChangeSignal";
 import { Link } from "react-router";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
 import { productName } from "./productCopy";
+import { useProductName } from "./useProductName";
 import { FOCUS } from "../ui/parts";
 import { WishButton } from "../wish/WishButton";
 
@@ -49,12 +51,13 @@ export function ProductCard({
 }: Props) {
   const { id, name, imageUrl, price, soldOut } = product;
   const displayName = productName(name, seller);
+  const { ref, expanded, toggle } = useProductName(displayName);
   return (
-    <div className="relative flex h-full flex-col">
+    <div className="relative flex h-full min-w-0 flex-col items-start">
       <Link
         to={to}
         onClick={onClick}
-        className={`product-card group flex h-full flex-col rounded-xl ${dimmed ? "opacity-50 motion-safe:transition-opacity" : ""} ${FOCUS}`}
+        className={`product-card group flex w-full flex-1 flex-col rounded-xl ${dimmed ? "opacity-50 motion-safe:transition-opacity" : ""} ${FOCUS}`}
       >
         {/* 배지를 사진 위에 얹어, 배지가 있는 카드와 없는 카드의 이름과 가격이 같은 줄에 온다. */}
         <span className="product-art relative mb-3 block shrink-0 overflow-hidden bg-gray-100">
@@ -78,11 +81,15 @@ export function ProductCard({
             {seller}
           </span>
         )}
-        <span className="product-name line-clamp-2 text-body-15 font-semibold break-keep wrap-anywhere">
+        <span
+          title={displayName}
+          ref={ref}
+          className={`product-name ${expanded ? "" : "line-clamp-2"} text-body-15 font-semibold break-keep wrap-anywhere`}
+        >
           {displayName}
         </span>
         <b className="product-price mt-auto block pt-1 text-title-16 font-extrabold tabular-nums md:text-heading-20">
-          {won(price)}
+          <ChangeSignal value={price}>{won(price)}</ChangeSignal>
         </b>
         {highlightNote && (
           <span className="mt-1 block text-caption-13 font-bold break-keep wrap-anywhere text-brand-600">
@@ -95,6 +102,7 @@ export function ProductCard({
           </span>
         )}
       </Link>
+      {toggle}
       {/* Link 안에 button을 중첩하지 않도록 사진과 같은 정사각 영역의 형제로 하트를 둔다. */}
       <div className="pointer-events-none absolute top-0 right-0 left-0 aspect-square">
         <WishButton

@@ -97,6 +97,15 @@ class SceneTest {
         show(knit, 10);
         show(padding, 200);
         show(knit, 600);
+        // T-373-11, T-391-2는 기존 공개 목차가 있는 다시보기로 검사한다.
+        jdbc.sql(
+                        """
+                        INSERT INTO timeline_marks(broadcast_id,product_id,offset_ms,topic,expires_at,manual)
+                        SELECT broadcast_id,product_id,offset_ms,'상품 소개',occurred_at+interval '7 days',true
+                        FROM broadcast_events WHERE broadcast_id=:id AND type='PRODUCT_CHANGED' AND product_id IS NOT NULL
+                        """)
+                .param("id", id)
+                .update();
         recordings.startedAt = startedAt;
         recordings.seconds = 1190;
         recordings.broken = false;
@@ -660,6 +669,90 @@ class SceneTest {
         assertThat(admin.put(visibility(0), HIDE).status()).isEqualTo(404);
         assertThat(admin.delete("/api/broadcasts/" + expired.getId() + "/replay").status())
                 .isEqualTo(409);
+    }
+
+    @Test
+    @DisplayName("T-401-79 꺼진 동안의 소개 시각이나 삭제한 목차로 장면과 재생 목록을 열 수 없다")
+    void requiresRecordedMark() throws Exception {
+        long id = broadcast.getId();
+        String root = "/api/broadcasts/" + id + "/scenes/";
+        String scene = root + knit.id() + "?atMs=10000";
+        var guest = Browser.visit(port);
+        var url = guest.get(scene).data().path("url").asText();
+        assertThat(fetch(url).statusCode()).isEqualTo(200);
+        jdbc.sql("DELETE FROM timeline_marks WHERE broadcast_id=:id AND offset_ms=10000")
+                .param("id", id)
+                .update();
+        assertThat(guest.get(scene).errorCode()).isEqualTo("NOT_INTRODUCED");
+        assertThat(fetch(url).statusCode()).isEqualTo(409);
+        show(coat, 800);
+        // 상품 탭은 방송 중에 실제 소개 이력으로 설명을 열 수 있다.
+        assertThat(scene(coat).status()).isEqualTo(200);
+        String off = root + coat.id() + "?atMs=800000";
+        assertThat(guest.get(off).errorCode()).isEqualTo("NOT_INTRODUCED");
+        broadcast.end(EndReason.HOST, Instant.now());
+        broadcasts.save(broadcast);
+        assertThat(guest.get(off).errorCode()).isEqualTo("NOT_INTRODUCED");
+        assertThat(fetch(url).statusCode()).isEqualTo(409);
+        assertThat(guest.get(root + knit.id() + "?atMs=600000").status()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("T-401-84 녹화 조회 도중 삭제하거나 교정한 목차로 장면과 재생 목록을 받지 못한다")
+    void chapterChangesWhileLoading() throws Exception {
+        long id = broadcast.getId();
+        String root = "/api/broadcasts/" + id + "/scenes/" + knit.id();
+        var guest = Browser.visit(port);
+        var url = guest.get(root + "?atMs=10000").data().path("url").asText();
+        recordings.duringRead =
+                () ->
+                        jdbc.sql(
+                                        "DELETE FROM timeline_marks WHERE broadcast_id=:id AND offset_ms=10000")
+                                .param("id", id)
+                                .update();
+        assertThat(fetch(url).statusCode()).isEqualTo(409);
+        recordings.duringRead =
+                () ->
+                        jdbc.sql(
+                                        "UPDATE timeline_marks SET product_id=:product WHERE broadcast_id=:id AND offset_ms=600000")
+                                .param("product", coat.id())
+                                .param("id", id)
+                                .update();
+        assertThat(guest.get(root + "?atMs=600000").errorCode()).isEqualTo("NOT_INTRODUCED");
+    }
+
+    @Test
+    @DisplayName("T-401-84 녹화 조회 중 강제 종료되면 장면을 더 주지 않는다")
+    void sceneClosedWhileLoading() throws Exception {
+        var root = "/api/broadcasts/" + broadcast.getId() + "/scenes/" + knit.id();
+        var url = Browser.visit(port).get(root + "?atMs=10000").data().path("url").asText();
+        recordings.duringRead =
+                () -> {
+                    broadcast.end(EndReason.OPERATOR, Instant.now());
+                    broadcasts.save(broadcast);
+                };
+        assertThat(fetch(url).statusCode()).isEqualTo(409);
+    }
+
+    @Test
+    @DisplayName("T-401-84 녹화 조회 중 정상 종료하면 라이브 전용 장면은 닫고 만료된 주제도 숨긴다")
+    void liveEndsWhileLoading() {
+        long id = broadcast.getId();
+        recordings.duringRead =
+                () -> {
+                    broadcast.end(EndReason.HOST, Instant.now());
+                    broadcasts.save(broadcast);
+                };
+        assertThat(scene(knit).errorCode()).isEqualTo("INVALID_STATE");
+        recordings.duringRead =
+                () ->
+                        jdbc.sql(
+                                        "UPDATE timeline_marks SET expires_at=now() WHERE broadcast_id=:id AND offset_ms=600000")
+                                .param("id", id)
+                                .update();
+        var timeline = Browser.visit(port).get("/api/broadcasts/" + id + "/timeline").data();
+        assertThat(timeline.path("marks").size()).isEqualTo(2);
+        assertThat(timeline.at("/replay/durationMs").asLong()).isPositive();
     }
 
     private void show(Product product, int seconds) {
