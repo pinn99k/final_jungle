@@ -591,6 +591,9 @@ class ProductQaTest(unittest.IsolatedAsyncioTestCase):
         for question, first, second, conflict in (
             (washing, "세탁 수온 30도", "세탁 수온 60℃", True),
             (storage, "보관 온도 -18℃", "보관 온도 18도", True),
+            (storage, "보관 온도 -18℃", "보관 온도 +18℃", True),
+            (storage, "보관 온도 18도", "보관 온도 +18℃", False),
+            (storage, "보관 온도 −18.5 °C", "보관 온도 ＋18.5도", True),
             (storage, "보관 온도 -18℃", "보관 온도 -18도", False),
             (storage, "보관 온도 −18.5 °C", "보관 온도 18.5도", True),
             (washing, "세탁 수온 30도", "세탁 수온 30℃", False),
