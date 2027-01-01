@@ -861,12 +861,13 @@
 ```json
 {
   "items": [
-    {"optionId": 2, "productId": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "stock": 5, "quantity": 1,
-     "broadcast": {"id": 1, "title": "겨울 방송", "onAir": true}}
+    {"optionId": 2, "productId": 2, "name": "패딩", "companyNickname": "살구상점", "imageUrl": "...", "price": 90000, "stock": 5, "quantity": 1,
+     "broadcast": {"id": 1, "title": "겨울 방송", "onAir": true, "hostNickname": "민지"}}
   ]
 }
 ```
 - 이름, 가격, 재고는 지금 상품의 것이다. 담을 때의 가격은 남기지 않는다. 담아도 재고를 잡아 두지 않는다
+- `companyNickname`은 파는 기업이다. `broadcast.hostNickname`은 진행한 쇼호스트이고, 파는 기업이 직접 진행한 방송이면 `null`이다(R-820)
 - `broadcast`는 이 방송에서 산 것으로 주문할 수 있을 때만 온다. 상품 화면에서 담았거나, 방송이 끝난 지 5분이 지났으면 `null`이다
 - 같은 방송에서 담은 것끼리 이어지고, 방송이 없는 것이 맨 뒤다. 담은 때가 아니라 번호 순서라, 뺐다가 되돌리면 같은 자리로 온다
 - 실패: 401, 403 소비자가 아닐 때
