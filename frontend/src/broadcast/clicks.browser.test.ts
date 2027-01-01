@@ -90,6 +90,7 @@ async function setup(t: TestContext, change: Partial<Broadcast> = {}) {
   const errors: string[] = [];
   const warnings: string[] = [];
   const sockets: ((type: string, data: object) => void)[] = [];
+  let drop = async () => {};
   // keepalive는 요청을 가로채서는 알 수 없어 보내는 자리에서 적는다.
   await context.addInitScript(() => {
     const original = window.fetch;
@@ -128,6 +129,7 @@ async function setup(t: TestContext, change: Partial<Broadcast> = {}) {
   };
   await context.routeWebSocket("**/ws", (socket) => {
     let subscription = "";
+    drop = () => socket.close();
     socket.onMessage((message) => {
       const frame = String(message);
       if (frame.startsWith("CONNECT"))
@@ -227,6 +229,19 @@ async function setup(t: TestContext, change: Partial<Broadcast> = {}) {
     news: (type: string, data: object) =>
       sockets.forEach((send) => send(type, data)),
     listening: () => until(() => sockets.length > 0),
+    /** 연결이 끊긴 사이에 방송이 끝난다. 종료 소식 없이, 다시 이어진 화면이 읽어서 안다. */
+    endWhileDisconnected: async () => {
+      Object.assign(show, {
+        status: "ENDED",
+        endReason: "HOST",
+        playbackUrl: null,
+      });
+      responses["/api/broadcasts/278"] = show;
+      await drop();
+      await page
+        .getByRole("button", { name: "전체 다시보기", exact: true })
+        .waitFor();
+    },
   };
 }
 
@@ -511,6 +526,38 @@ test("T-278-16 이미 끝났거나 시작 전인 방송에서는 보내지 않�
     await closeSheet(page);
     await sent(clicks, []);
   });
+  await t.test(
+    "방송 중에 봤다가 나가고 끝난 뒤 다시 들어온 방송",
+    async (t) => {
+      const { page, button, products, summary, show, clicks, listening } =
+        await setup(t);
+      await listening();
+      await page.locator("video[data-state=playing]").waitFor();
+      // 화면을 새로 열지 않고 옮겨 가야 읽어 둔 LIVE 답이 남는다.
+      await page.evaluate(() => {
+        history.pushState({}, "", "/terms");
+        dispatchEvent(new PopStateEvent("popstate"));
+      });
+      await page
+        .getByRole("tab", { name: /상품/ })
+        .waitFor({ state: "detached" });
+      Object.assign(show, {
+        status: "ENDED",
+        endReason: "HOST",
+        playbackUrl: null,
+      });
+      await page.goBack();
+      await button("전체 다시보기").waitFor();
+      await products();
+      await summary("비누").click();
+      await button(/^비누.*상세 보기$/).click();
+      await closeSheet(page);
+      await button("비누 설명 장면 보기").click();
+      await fire(page, "/scene1.m3u8");
+      await page.locator("video[data-state=playing]").waitFor();
+      await sent(clicks, []);
+    },
+  );
 });
 
 test("T-278-17 보던 중에 끝난 방송의 누름과 장면 보기는 보내고 전체 다시보기는 보내지 않는다", async (t) => {
@@ -606,4 +653,56 @@ test("T-278-20 저장소가 막히면 보내지 않고 누른 일은 그대로 �
   await closeSheet(page);
   await sent(clicks, []);
   assert.ok(warnings.some((w) => w.startsWith("브라우저 번호를 만들지 못해")));
+});
+
+test("T-278-17 끊긴 사이에 끝나 종료 소식을 놓쳐도 보던 사람의 것은 보낸다", async (t) => {
+  for (const scheduled of [false, true]) {
+    await t.test(
+      scheduled ? "시작 전에 들어온 사람" : "방송 중에 들어온 사람",
+      async (t) => {
+        const {
+          page,
+          button,
+          products,
+          clicks,
+          news,
+          listening,
+          responses,
+          endWhileDisconnected,
+        } = await setup(
+          t,
+          scheduled
+            ? {
+                status: "SCHEDULED",
+                startedAt: null,
+                playbackUrl: null,
+                current: null,
+              }
+            : {},
+        );
+        await listening();
+        if (scheduled) {
+          // 시작한 뒤의 읽기가 실패해 소식만으로 방송 중이 된다.
+          delete responses["/api/broadcasts/278"];
+          news("BROADCAST_STARTED", {
+            startedAt: new Date().toISOString(),
+            playbackUrl: "/live.m3u8",
+          });
+        }
+        await page.locator("video[data-state=playing]").waitFor();
+        await endWhileDisconnected();
+        await products();
+        // 종료 소식을 받지 못해 살 수는 없다.
+        assert.equal(await button("비누 구매").count(), 0);
+        await button(/^비누.*상세 보기$/).click();
+        await closeSheet(page);
+        await button("비누 설명 장면 보기").click();
+        await fire(page, "/scene1.m3u8");
+        await sent(clicks, [
+          [P, 1],
+          [S, 1],
+        ]);
+      },
+    );
+  }
 });
