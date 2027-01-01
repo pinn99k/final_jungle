@@ -88,6 +88,7 @@ public class SecurityConfig {
                                 "/api/broadcasts",
                                 "/api/broadcasts/{id}/review",
                                 "/api/products",
+                                "/api/products/mine/holds/{actionId}/appeal",
                                 "/api/products/tag-suggestions")
                         .hasRole(Role.COMPANY.name())
                         // 자기가 올린 상품인지는 서비스가 확인한다.

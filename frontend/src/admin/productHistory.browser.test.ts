@@ -316,10 +316,17 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
     .getByRole("textbox", { name: "판매 중지 사유" })
     .fill("  설명과 달라요  ");
   assert.equal(changes.length, 0);
+  assert.ok(await confirm.isDisabled());
+  await page.getByLabel("중지 사유 분류").selectOption("IMAGE_MISMATCH");
   await confirm.click();
   await page.getByText(/상품을 비공개로 바꾸고 새 주문을 막았어요/).waitFor();
   assert.deepEqual(changes, [
-    { decision: "HOLD", reason: "설명과 달라요", lastActionId: 0 },
+    {
+      decision: "HOLD",
+      category: "IMAGE_MISMATCH",
+      reason: "설명과 달라요",
+      lastActionId: 0,
+    },
   ]);
   await button("판매 중지").click();
   await page.getByText("설명과 달라요").waitFor();
@@ -344,6 +351,7 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
   await page
     .getByRole("textbox", { name: "판매 중지 사유" })
     .fill("구성 재확인");
+  await page.getByLabel("중지 사유 분류").selectOption("OTHER");
   await confirm.click();
   await page.getByText(/다른 운영자가 먼저 처리했어요/).waitFor();
   assert.equal(changes.length, 2);

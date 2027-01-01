@@ -192,6 +192,14 @@ class ProductService {
         return submissions.published(photo);
     }
 
+    List<UUID> saveEvidence(List<MultipartFile> photos) {
+        if (photos.isEmpty()) return List.of();
+        if (photos.size() > 3)
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "증빙 사진은 3장까지 올릴 수 있습니다.");
+        requirePhotos(photos);
+        return saveAll(photos);
+    }
+
     private List<UUID> saveAll(List<MultipartFile> photos) {
         List<UUID> ids = photos.stream().map(photo -> UUID.randomUUID()).toList();
         AtomicBoolean failed = new AtomicBoolean();
