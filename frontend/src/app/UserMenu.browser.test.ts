@@ -53,7 +53,7 @@ test("T-474-1 상단과 내 정보 메뉴에서 현재 계정의 역할을 확�
     await badge.waitFor();
     if (key !== "ADMIN") await opener.getByText("99+").waitFor();
     await page.evaluate(() => document.fonts.ready);
-    for (const width of [1024, 1280]) {
+    for (const width of [768, 1024, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       const search = await header.locator("search").boundingBox();
       const tools = await header
@@ -63,6 +63,22 @@ test("T-474-1 상단과 내 정보 메뉴에서 현재 계정의 역할을 확�
         search && tools && search.x + search.width <= tools.x,
         `${name} ${width}px ${search && tools && tools.x - search.x - search.width}`,
       );
+      if (key === "COMPANY") {
+        const links = header.locator(".header-tools > .header-link");
+        assert.equal(await links.count(), 3);
+        assert.equal(
+          await header
+            .getByRole("link", { name: "주문함", exact: true })
+            .getAttribute("href"),
+          "/seller/orders",
+        );
+        assert.ok(
+          await links.evaluateAll((items) =>
+            items.every((item) => item.scrollWidth <= item.clientWidth),
+          ),
+          `기업 메뉴 글자와 아이콘 ${width}px`,
+        );
+      }
     }
     await opener.click();
     const inside = menu.getByText(name, { exact: true });
