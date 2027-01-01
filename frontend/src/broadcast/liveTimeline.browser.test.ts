@@ -212,8 +212,13 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
       await stamp.waitFor();
       assert.doesNotMatch(await stamp.innerText(), /명/);
       const audience = await subscribed;
-      audience(0);
-      await stamp.getByText(/현재 시청자 0명/).waitFor();
+      // 소켓 구독이 영상보다 먼저 끝날 수도 있어 서버처럼 같은 인원을 다시 보낸다.
+      const tick = setInterval(() => audience(0), 200);
+      try {
+        await stamp.getByText(/현재 시청자 0명/).waitFor();
+      } finally {
+        clearInterval(tick);
+      }
       audience(10500);
       audience(999, 404);
       await stamp.getByText(/현재 시청자 10,500명/).waitFor();
