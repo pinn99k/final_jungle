@@ -8,9 +8,14 @@ import {
 } from "../api/queries";
 import { comma, won } from "../ui/format";
 
-type Props = { id: number; status: BroadcastStatus };
+type Props = {
+  id: number;
+  status: BroadcastStatus;
+  monitoring: boolean;
+  viewerCount: number | undefined;
+};
 
-export function LiveMetricsRow({ id, status }: Props) {
+export function LiveMetricsRow({ id, status, monitoring, viewerCount }: Props) {
   const queries = useQueryClient();
   const live = status === "LIVE";
   const { data, error, isFetchedAfterMount, isStale } = useQuery({
@@ -25,8 +30,15 @@ export function LiveMetricsRow({ id, status }: Props) {
 
   const hidden = metricsUnavailable(error);
   const values = live && isFetchedAfterMount && !hidden ? data : undefined;
+  // 진행자는 영상 위와 같은 집계를 쓰고, 위탁 기업은 기존 실적 조회를 유지한다.
+  const viewers = monitoring ? values?.viewerCount : viewerCount;
   const items = [
-    ["현재 시청자", values && comma(values.viewerCount) + "명"],
+    [
+      "현재 시청자",
+      live && !hidden && viewers !== undefined
+        ? comma(viewers) + "명"
+        : undefined,
+    ],
     ["좋아요", values && comma(values.likeCount) + "개"],
     ["주문 건수", values && comma(values.orderCount) + "건"],
     ["판매 금액", values && won(values.salesAmount)],

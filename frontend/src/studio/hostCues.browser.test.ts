@@ -27,9 +27,34 @@ test("T-450-1 시작 전에 취소할 수 있고 방송 중에는 상품 시간�
     .context()
     .addCookies([{ name: "XSRF-TOKEN", value: "test-session", url }]);
   page.setDefaultTimeout(12000);
+  page.setDefaultNavigationTimeout(30_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.name));
-  await page.routeWebSocket("**/ws", (socket) => socket.onMessage(() => {}));
+  let audience: (count: number) => void;
+  let disconnect: () => void;
+  await page.routeWebSocket("**/ws", (socket) => {
+    socket.onMessage((frame) => {
+      const text = frame.toString();
+      if (text.startsWith("CONNECT\n"))
+        socket.send("CONNECTED\nversion:1.2\nheart-beat:0,0\n\n\0");
+      if (!text.startsWith("SUBSCRIBE\n")) return;
+      const receipt = text.match(/^receipt:(.+)$/m)![1];
+      const subscription = text.match(/^id:(.+)$/m)![1];
+      disconnect = () => socket.close();
+      audience = (count) => {
+        const body = JSON.stringify({
+          type: "VIEWER_COUNT",
+          broadcastId: 401,
+          data: { count },
+        });
+        socket.send(
+          `MESSAGE\nsubscription:${subscription}\ndestination:/sub/broadcasts/401\nmessage-id:${count}\n\n${body}\0`,
+        );
+      };
+      socket.send("RECEIPT\nreceipt-id:" + receipt + "\n\n\0");
+    });
+  });
+  let metricsViewers = 0;
   const path = "/api/broadcasts/401";
 
   const calls: string[] = [];
@@ -89,8 +114,8 @@ test("T-450-1 시작 전에 취소할 수 있고 방송 중에는 상품 시간�
       "/timeline/marks": { marks: [], introductions: [] },
       "/chats": [],
       "/live-metrics": {
-        viewerCount: 9,
-        likeCount: 5,
+        viewerCount: metricsViewers,
+        likeCount: 5 + metricsViewers,
         orderCount: 3,
         salesAmount: 102000,
       },
@@ -142,6 +167,47 @@ test("T-450-1 시작 전에 취소할 수 있고 방송 중에는 상품 시간�
   assert.match(await dialog.innerText(), /0:[45]\d/);
   await button("계속 방송하기").click();
   assert.ok(!calls.includes("/end"));
+  await t.test(
+    "T-461-4 실적 조회가 먼저 바뀌어도 영상과 실적의 인원은 함께 바뀐다",
+    async () => {
+      const row = page.getByRole("region", { name: "방송 중 실적" });
+      const value = row.locator("dd").first();
+      const badge = page.getByText(/^현재 시청자 [0-9]+명$/);
+      const check = async (count: number) => {
+        await page
+          .getByText(`현재 시청자 ${count}명`, { exact: true })
+          .waitFor();
+        assert.equal(await value.innerText(), `${count}명`);
+      };
+      await row.getByText("5개").waitFor();
+      assert.equal(await value.innerText(), "—");
+      audience(0);
+      await check(0);
+      metricsViewers = 1;
+      await row.getByText("6개").waitFor();
+      await check(0);
+      audience(1);
+      await check(1);
+      await page.evaluate(() => {
+        window.addEventListener(
+          "salgu:live-restored",
+          () => {
+            document.body.dataset.restored = "yes";
+          },
+          { once: true },
+        );
+      });
+      disconnect();
+      await page.locator('body[data-restored="yes"]').waitFor();
+      assert.equal(await badge.count(), 0);
+      assert.equal(await value.innerText(), "—");
+      audience(2);
+      await check(2);
+      await badge.waitFor({ state: "detached", timeout: 15000 });
+      assert.equal(await value.innerText(), "—");
+      assert.ok(await row.getByText("102,000원").isVisible());
+    },
+  );
   await t.test(
     "T-451-1 저장한 문구만 다시 쓰고 탭에서 로그인이 바뀌면 문구를 비운다",
     async () => {

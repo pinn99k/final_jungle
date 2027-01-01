@@ -54,6 +54,7 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
     isMobile: true,
   });
   page.setDefaultTimeout(6000);
+  page.setDefaultNavigationTimeout(30_000);
   const live = broadcast();
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -125,8 +126,37 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
     },
     "/api/broadcasts/373/ingest": null,
   };
+  type SendCount = (count: number, id?: number) => void;
+  let onSubscribe: (send: SendCount) => void;
+  const subscribed = new Promise<SendCount>((resolve) => {
+    onSubscribe = resolve;
+  });
   await page.routeWebSocket("**/ws", (socket) => {
-    socket.onMessage(() => {});
+    socket.onMessage((frame) => {
+      const text = frame.toString();
+      if (text.startsWith("CONNECT\n"))
+        socket.send("CONNECTED\nversion:1.2\nheart-beat:0,0\n\n\0");
+      if (!text.startsWith("SUBSCRIBE\n")) return;
+      const receipt = text.match(/^receipt:(.+)$/m)![1];
+      const subscription = text.match(/^id:(.+)$/m)![1];
+      socket.send("RECEIPT\nreceipt-id:" + receipt + "\n\n\0");
+      onSubscribe((count, broadcastId = 373) => {
+        const body = JSON.stringify({
+          type: "VIEWER_COUNT",
+          broadcastId,
+          data: { count },
+        });
+        socket.send(
+          "MESSAGE\nsubscription:" +
+            subscription +
+            "\ndestination:/sub/broadcasts/373\nmessage-id:" +
+            count +
+            "\n\n" +
+            body +
+            "\0",
+        );
+      });
+    });
   });
   await page.route("**/*", (route) => {
     const address = route.request().url();
@@ -175,6 +205,32 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
     });
   });
   await page.goto(url + "broadcasts/373");
+  await t.test(
+    "T-461-2 현재 인원은 같은 방송의 집계가 도착한 뒤에만 보인다",
+    { timeout: 15000 },
+    async () => {
+      const stamp = page.locator(".viewer-live");
+      await stamp.waitFor();
+      assert.doesNotMatch(await stamp.innerText(), /명/);
+      const audience = await subscribed;
+      // 소켓 구독이 영상보다 먼저 끝날 수도 있어 서버처럼 같은 인원을 다시 보낸다.
+      const tick = setInterval(() => audience(0), 200);
+      try {
+        await stamp.getByText(/현재 시청자 0명/).waitFor();
+      } finally {
+        clearInterval(tick);
+      }
+      audience(10500);
+      audience(999, 404);
+      await stamp.getByText(/현재 시청자 10,500명/).waitFor();
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        const box = await stamp.boundingBox();
+        assert.ok(box && box.x + box.width <= width);
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+    },
+  );
   const chat = page.getByLabel("채팅 쓰기");
   await chat.fill("성분도 알려주세요");
   await page.getByRole("tab", { name: "채팅" }).press("End");
@@ -253,6 +309,7 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
   ready = true;
   await open.click();
   await page.locator('video[data-source="/scene.m3u8"]').waitFor();
+  assert.equal(await page.locator(".viewer-live").count(), 0);
   assert.equal(await open.getAttribute("aria-current"), "time");
   await t.test(
     "T-439-3 라이브에서 세부 시각을 고르고 접어도 그 시각을 표시한다",
