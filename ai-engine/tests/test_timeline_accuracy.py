@@ -55,6 +55,190 @@ def calculate(
 
 
 class SellerSelectionTest(unittest.TestCase):
+    def test_only_announcements_and_checks(self) -> None:
+        """T-441-1 주제 예고, 질문과 방송 점검만 있으면 분석을 요청하지 않는다."""
+        data = window(
+            [
+                "감귤 가격부터 설명드릴게요.",
+                "배송은요?",
+                "몇 개 들어가요",
+                "무게는 얼마예요",
+                "제 목소리 잘 들리세요",
+                "방송 연결이 끊겼네요.",
+                "마이크 소리가 너무 작나요",
+                "소재는요",
+                "교환 절차부터 안내해 드릴게요",
+                "가격 확인 부탁드려요",
+                "배터리부터 소개해 드릴게요",
+                "다음은 연결 방법을 설명하겠습니다.",
+                "먼저 구성품부터 볼게요.",
+            ],
+            1,
+        )
+        data.automatic = False
+        data.products[0] = "감귤"
+        data.assigned = [1] * len(data.lines)
+        data.topics += ["연결·호환", "무게"]
+        with (
+            patch.dict(os.environ, TIMELINE_FAKE="false"),
+            patch("app.timeline.boto3.session.Session") as session,
+            patch("app.timeline.http.client.HTTPSConnection") as connect,
+        ):
+            result = analyze(data)
+        self.assertEqual(result["marks"], [])
+        self.assertEqual((result["inputTokens"], result["outputTokens"]), (0, 0))
+        session.assert_not_called()
+        connect.assert_not_called()
+        self.assertEqual(calculate(data, [(1, 0, 1), (5, 0, 10)]), ([], []))
+
+    def test_answers_keep_their_line_and_product(self) -> None:
+        """T-441-2 한 줄에서 질문을 빼도 답의 원래 줄과 판매 상품은 유지한다."""
+        data = window(
+            [
+                "가격부터 알려드릴게요.",
+                "가격이요? 12,900원이에요.",
+                "색이 뭔가요？ 가로 15.5cm이고 소재는 고무예요.",
+                "내일 무료 배송입니다. 크기는요?",
+                "배송되나요? 네.",
+            ],
+            2,
+        )
+        data.automatic = False
+        data.products[:2] = ["감귤", "프테라노돈"]
+        data.assigned = [1, 1, 2, 2, 2]
+        self.assertEqual(
+            calculate(data, [(1, 0, 1), (5, 0, 13)]),
+            (
+                [],
+                [
+                    (2, 1, "가격·할인"),
+                    (3, 2, "소재·성분"),
+                    (3, 2, "크기·길이·두께"),
+                    (4, 2, "배송·교환·환불"),
+                ],
+            ),
+        )
+        body = json.loads(model_request(data))["messages"][-1]["content"]
+        self.assertEqual(
+            json.loads(body)["lines"],
+            [
+                [1, 1, ""],
+                [2, 1, "12,900원이에요."],
+                [3, 2, "가로 15.5cm이고 소재는 고무예요."],
+                [4, 2, "내일 무료 배송입니다."],
+                [5, 2, ""],
+            ],
+        )
+        self.assertEqual(data.lines[1], "가격이요? 12,900원이에요.")
+
+    def test_short_answer_uses_only_its_own_question(self) -> None:
+        """T-441-2 같은 줄의 실제 답에만 생략된 질문 주제를 붙인다."""
+        data = window(
+            [
+                "배송비는요? 무료예요.",
+                "배송비는요?",
+                "무료예요.",
+                "배송비는요? 네.",
+                "배송비는요? 무료인가요?",
+                "배송비는요? 빨간색입니다.",
+                "배송비는요? 색상은요? 무료예요.",
+                "택배비는 얼마예요？ 착불입니다.",
+                "교환은요? 가능해요.",
+                "배송은 언제예요? 내일이요.",
+                "배송비는요. 무료예요.",
+                "배송비는요? 공짜예요.",
+                "배송비는요? 3천 원입니다.",
+            ],
+            2,
+        )
+        data.automatic = False
+        data.products[:2] = ["감귤", "프테라노돈"]
+        data.assigned = [1, 1] + [2] * (len(data.lines) - 2)
+        expected = [
+            (1, 1, "배송·교환·환불"),
+            (6, 2, "색상"),
+            (8, 2, "배송·교환·환불"),
+            (9, 2, "배송·교환·환불"),
+            (10, 2, "배송·교환·환불"),
+            (11, 2, "배송·교환·환불"),
+            (12, 2, "배송·교환·환불"),
+            (13, 2, "가격·할인"),
+            (13, 2, "배송·교환·환불"),
+        ]
+        self.assertEqual(
+            calculate(data, [(i, 0, 13) for i in (1, 2, 3, 4, 5, 7, 8, 9, 12)]), ([], expected)
+        )
+        self.assertEqual(calculate(data), ([], expected))
+        body = json.loads(model_request(data))["messages"][-1]["content"]
+        lines = json.loads(body)["lines"]
+        self.assertEqual(lines[0], [1, 1, "배송비 무료예요."])
+        self.assertEqual(lines[1], [2, 1, ""])
+        self.assertEqual(lines[5], [6, 2, "빨간색입니다."])
+
+    def test_shipping_is_not_a_bundle(self) -> None:
+        """T-441-2 배송비 포함과 상품 구성품을 구분한다."""
+        data = window(
+            [
+                "지금 소개할 상품은 방수 가방입니다",
+                "12900원에 배송비가 포함됩니다.",
+                "택배비도 포함이고 파우치도 포함된 구성입니다.",
+            ],
+            1,
+        )
+        data.automatic = False
+        data.assigned = [1, 1, 1]
+        self.assertEqual(
+            calculate(data, [(1, 0, 7)]),
+            (
+                [],
+                [
+                    (2, 1, "가격·할인"),
+                    (2, 1, "배송·교환·환불"),
+                    (3, 1, "구성품·수량"),
+                    (3, 1, "배송·교환·환불"),
+                ],
+            ),
+        )
+
+    def test_real_feature_is_not_an_announcement(self) -> None:
+        """T-441-2 짧은 설명, 실제 제품 소리, 모델이 알아본 간접 근거를 살린다."""
+        data = window(
+            [
+                "내일 배송",
+                "색상은 빨간색입니다.",
+                "키보드 소리가 작아요.",
+                "빗방울이 또르르 굴러 떨어져요.",
+                "향이 나요.",
+                "길이가 15cm인 것도 보여드릴게요.",
+                "세탁은 손빨래로 부탁드려요.",
+                "소리가 잘 들리는 무선 이어폰입니다.",
+                "언제나 무료 배송이에요.",
+                "몇 번씩 세탁해도 색상이 선명해요.",
+            ],
+            1,
+        )
+        data.automatic = False
+        data.assigned = [1] * len(data.lines)
+        self.assertEqual(
+            calculate(data, [(4, 0, 7)]),
+            (
+                [],
+                [
+                    (1, 1, "배송·교환·환불"),
+                    (2, 1, "색상"),
+                    (3, 1, "소리·소음"),
+                    (4, 1, "밀폐·방수"),
+                    (5, 1, "맛·향·식감"),
+                    (6, 1, "크기·길이·두께"),
+                    (7, 1, "세척·세탁·관리"),
+                    (8, 1, "소리·소음"),
+                    (9, 1, "배송·교환·환불"),
+                    (10, 1, "색상"),
+                    (10, 1, "세척·세탁·관리"),
+                ],
+            ),
+        )
+
     def test_fixed_products(self) -> None:
         """T-401-72 소개 순서가 바뀌어도 각 줄의 판매자가 선택한 상품에만 기록한다."""
         data = window(

@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from starlette.concurrency import run_in_threadpool
 
-from app.timeline_evidence import Detail, Evidence, evidence
+from app.timeline_evidence import Detail, Evidence, evidence, topic_text
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -83,6 +83,14 @@ class Window(BaseModel):
         return not self.automatic and bool(self.assigned)
 
     @cached_property
+    def topic_lines(self) -> list[str]:
+        # 빈 줄도 남겨야 모델의 줄 번호가 원래 발화의 시각과 판매 상품을 가리킨다.
+        return [
+            topic_text(line, self.products[owner - 1])
+            for line, owner in zip(self.lines, self.assigned, strict=True)
+        ]
+
+    @cached_property
     def clues(self) -> list[Evidence]:
         if self.details is None:
             return []
@@ -100,7 +108,7 @@ class Window(BaseModel):
                     evidence(
                         [self.products[product - 1]],
                         [self.details[product - 1]],
-                        self.lines[start:end],
+                        self.topic_lines[start:end],
                         self.topics,
                         self.context if not start else [],
                         self.background if not start else [],
@@ -151,7 +159,9 @@ def model_request(window: Window) -> bytes:
         payload = {
             "topics": payload["topics"],
             "products": [(i, name) for i, name in payload["products"] if i in owners],
-            "lines": [(i, window.assigned[i - 1], text) for i, text in payload["lines"]],
+            "lines": [
+                (i, window.assigned[i - 1], text) for i, text in enumerate(window.topic_lines, 1)
+            ],
         }
     elif window.details is not None:
         if window.assigned:
