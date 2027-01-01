@@ -194,7 +194,7 @@ final class NumberCheck {
     /** "5만 원부터 무료 배송", "5만 원 주문하시면"의 5만 원 뒤. "3,000원 주문 시 결제"는 배송비다. "이상"은 {@link Range}가 읽는다. */
     private static final Pattern FREE_ORDER =
             Pattern.compile(
-                    "\\s*(?:어치\\s*)?(?:[이을를]\\s*)?(?:(?:부터|구매|주문|결제|사[면시]|담)[^0-9./;\\n]*무료|(?:구매|주문|사[면시]|담)[가-힣\\s]*(?:시,|면\\s*$))");
+                    "\\s*(?:어치\\s*)?(?:[이을를]\\s*)?(?:부터|구매|주문|결제|사[면시]|담)(?:[^0-9./;\\n]*무료|[가-힣\\s]*(?:시,|면\\s*$))");
 
     private static final Pattern NOT_FREE =
             Pattern.compile(

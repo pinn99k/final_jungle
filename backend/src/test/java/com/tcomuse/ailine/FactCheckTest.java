@@ -1310,6 +1310,7 @@ class FactCheckTest {
                 "3,000원, 5만 원 구매 시 무료 배송 | 48,000원 | true",
                 "3,000원, 5만 원부터 무료 배송 | 95,000원 | false",
                 "3,000원, 5만 원어치 사시면 무료 | 95,000원 | false",
+                "3,000원, 5만 원 결제하시면 무료 배송 | 95,000원 | false",
                 "3,000원 주문 시 함께 결제, 5만 원 주문 시, 무료 | 95,000원 | false",
                 "3,000원 주문 시 함께 결제, 5만 원 주문 시, 무료 | 48,000원 | true",
                 "무료, 반품 편도 3,000원, 왕복 6,000원 | 51,000원 | false",
@@ -1320,6 +1321,13 @@ class FactCheckTest {
     void costsThatAreNotDelivery(String written, String total, boolean right) {
         String said = "배송비까지 포함해서 " + total + "이에요.";
         assertThat(check(said, delivered(null, written)).reason() == null).isEqualTo(right);
+    }
+
+    @ParameterizedTest(name = "T-365-10 배송비 칸에 더할 금액이 없어도 설명에 떼어 적은 무료 조건으로 0원이라 하지 않는다: {0}")
+    @ValueSource(strings = {"반품 5,000원", "5만 원 이상 무료 배송"})
+    void noCostInDeliveryField(String written) {
+        ProductEvidence product = delivered("4만 원 이상 무료 배송, 부산 한정", written);
+        assertThat(check("배송비까지 포함해서 45,000원이에요.", product).reason()).isNotNull();
     }
 
     @ParameterizedTest(name = "T-365-10 제주와 설치도 무료 기준액은 더하지 않는다: {0}")
