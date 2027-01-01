@@ -190,6 +190,7 @@ def clauses(selected: list[tuple[str, str]]) -> list[str]:
 
 # 수치 앞의 대상과 조건을 함께 비교한다. 칸에 숫자만 적혀 있으면 칸 이름이 대상이다.
 NUMBER = r"\d+(?:\.\d+)?"
+TEMPERATURE_SIGN = re.compile(rf"(영하|영상)(?={NUMBER}[도°])")
 SECONDS = {"시간": 3600, "분": 60, "초": 1}
 AMOUNT = re.compile(
     rf"(?<![\d.])([+-]?{NUMBER})"
@@ -241,6 +242,8 @@ def conflicting_amounts(facts: list[tuple[str, str]], rows: list[int]) -> bool:
             continue
         for segment in clauses([fact]):
             label, _, text = segment.partition(":")
+            # ‘영상 30초’의 영상은 대상 이름이므로 온도 바로 앞에서만 부호로 읽는다.
+            text = TEMPERATURE_SIGN.sub(lambda m: "-" if m[1] == "영하" else "+", text)
             start = 0
             for match in AMOUNT.finditer(text):
                 prefix = text[start : match.start()].strip(":=")
