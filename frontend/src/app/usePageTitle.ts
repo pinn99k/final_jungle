@@ -12,6 +12,7 @@ const screens: Record<string, string> = {
   "/cart": "장바구니",
   "/checkout": "주문서",
   "/orders": "내 주문",
+  "/wishes": "찜한 상품",
   "/me": "내 정보",
   "/payment": "결제",
   "/notifications": "알림",

@@ -39,7 +39,7 @@ class ProductChangeStore {
     Optional<MyProductDetailResponse> find(long companyId, long productId, Instant now) {
         return jdbc.sql(
                         """
-                        SELECT id, name, price FROM products
+                        SELECT id, name, price FROM published_products
                         WHERE id = :product AND company_id = :company
                         """)
                 .param("product", productId)
@@ -75,7 +75,7 @@ class ProductChangeStore {
     Optional<Integer> lockPrice(long companyId, long productId) {
         return jdbc.sql(
                         """
-                        SELECT price FROM products
+                        SELECT price FROM published_products
                         WHERE id = :product AND company_id = :company
                         FOR NO KEY UPDATE
                         """)

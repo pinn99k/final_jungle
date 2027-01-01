@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.multipart.MultipartFile;
 
 @RestController
@@ -141,17 +142,20 @@ class ProductController {
         return ApiResponse.ok(suggestions.readFrom(product));
     }
 
-    /** 봉투에 담지 않고 사진 그대로 준다. 번호마다 사진이 바뀌지 않아 브라우저가 1년 동안 다시 묻지 않게 한다. */
+    /** 중지된 사진에는 304도 주지 않는다. 공개 상태를 확인한 뒤에만 브라우저가 보관한 사진을 재사용한다. */
     @GetMapping("/images/{id}")
-    ResponseEntity<byte[]> image(@PathVariable UUID id) {
+    ResponseEntity<byte[]> image(@PathVariable UUID id, WebRequest request) {
         if (!service.published(id)) throw new BusinessException(ErrorCode.NOT_FOUND);
+        String tag = "\"" + id + "\"";
+        if (request.checkNotModified(tag)) return null;
         byte[] jpeg =
                 images.find(id)
                         .orElseThrow(
                                 () -> new BusinessException(ErrorCode.NOT_FOUND, "사진을 찾을 수 없습니다."));
         return ResponseEntity.ok()
                 .contentType(MediaType.IMAGE_JPEG)
-                .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable())
+                .cacheControl(CacheControl.maxAge(Duration.ZERO).cachePrivate().mustRevalidate())
+                .eTag(tag)
                 .body(jpeg);
     }
 }

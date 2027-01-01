@@ -29,7 +29,7 @@ class ProductStore {
                         SELECT p.id, p.name, p.image_url, p.price,
                                (SELECT COALESCE(sum(o.stock), 0) FROM product_options o
                                 WHERE o.product_id = p.id) AS stock
-                        FROM products p
+                        FROM published_products p
                         WHERE p.company_id = :company
                         ORDER BY p.id DESC
                         """)
