@@ -324,13 +324,26 @@ public final class Browser {
         return request;
     }
 
+    public HttpResponse<String> getHtml(String path) {
+        return sendRaw(request(path).GET().header("Accept", "text/html"));
+    }
+
+    public HttpResponse<String> head(String path) {
+        return sendRaw(request(path).method("HEAD", HttpRequest.BodyPublishers.noBody()));
+    }
+
     private Answer send(HttpRequest.Builder request) {
+        HttpResponse<String> response = sendRaw(request);
+        return new Answer(response.statusCode(), parse(response.body()));
+    }
+
+    private HttpResponse<String> sendRaw(HttpRequest.Builder request) {
         try {
             HttpResponse<String> response = HTTP.send(request.build(), BodyHandlers.ofString());
             response.headers()
                     .allValues("Set-Cookie")
                     .forEach(line -> HttpCookie.parse(line).forEach(this::remember));
-            return new Answer(response.statusCode(), parse(response.body()));
+            return response;
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

@@ -31,6 +31,7 @@
 | `GET /api/broadcasts/replays` | 백엔드 | 4장 | 홈, 상품 상세 |
 | `GET /api/profiles/{id}` | 백엔드 | 4장 | 판매자와 쇼호스트 공개 프로필 |
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면, 방송 진행 화면, 방송 리포트 |
+| `GET /api/broadcasts/{id}/share` | 백엔드 | 4장 | 방송 공유 미리보기와 시청 화면 이동 |
 | `GET /api/broadcasts/{id}/timeline` | 백엔드 | 4장 | 시청자용 목차 |
 | `GET`, `POST /api/broadcasts/{id}/timeline/settings` | 백엔드 | 4장 | 진행자의 분석 설정 |
 | `GET`, `POST`, `DELETE /api/admin/timeline/key`, `POST /api/admin/timeline/{id}/captions` | 백엔드 | 4장 | 운영자의 키 관리와 자막 조회 |
@@ -307,6 +308,13 @@
 - 시각은 받지 않는다. 켤 때 시작한다
 - 실패: 400 `VALIDATION_ERROR` 빈 칸, 100자가 넘는 제목, 같은 상품 두 번, 상품 50개 초과. 401, 403 기업이 아닐 때, 404 자기 상품이 아니거나 `hostId`가 쇼호스트도 자기도 아닐 때, 409 `BROADCAST_EXISTS` 같은 사람이 켤 같은 제목의 방송이 아직 시작 전일 때
 - 두 번 눌렀을 때: 방송은 하나만 생기고 두 번째는 409 `BROADCAST_EXISTS`다
+
+### GET /api/broadcasts/{id}/share · 방송 공유 (R-703, R-719)
+
+- 로그인 없이 연다. 로그인한 사람과 운영자도 같은 공개 자료만 받는다.
+- 공유 앱이 읽을 수 있도록 JSON 대신 `text/html; charset=UTF-8`로 답한다. `HEAD`는 본문 없이 같은 상태만 돌려준다. 응답은 캐시하지 않는다.
+- 진행 중인 방송 또는 공개 기한 안에 숨기거나 삭제하지 않은 녹화 방송이면 200이다. `og:title`에 방송 제목을 담는다. 마지막으로 소개한 상품이나 첫 상품의 공개 사진이 있으면 `og:image`에 절대 주소를 넣는다. 브라우저는 같은 사이트의 `/broadcasts/{id}`로 이동한다.
+- 시작 전, 운영자 종료, 공개 불가, 기한 경과, 없는 방송은 404다. 방송 정보 없이 라이브 목록으로 가는 링크만 제공한다.
 
 ### GET /api/broadcasts/{id} : 방송 화면 열기 (R-703, R-705) · 일부 됨
 - 누가: 누구나. 끝난 방송과 시작 전인 방송도 열린다

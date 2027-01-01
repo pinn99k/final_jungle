@@ -1,3 +1,4 @@
+import { ListLoading } from "../ui/Loading";
 import { ConfirmButton } from "../ui/ConfirmButton";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
@@ -87,7 +88,7 @@ function Items({ cart, error, refetch }: ReturnType<typeof useCart>) {
 
   if (!cart) {
     if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
-    return <Notice>불러오는 중</Notice>;
+    return <ListLoading label="장바구니" />;
   }
   // 떠났다 돌아오면 무엇을 골랐는지 잊는다. 답을 모르는 동안에는 보낸 것을 고른 것으로 보인다.
   const isChosen = (item: CartItem) =>

@@ -1,3 +1,4 @@
+import { usePageTitle } from "../app/usePageTitle";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { fetchScene, type Broadcast, type Playback } from "../api/broadcasts";
@@ -105,6 +106,15 @@ export function BroadcastPage({ id }: { id: number }) {
   // 방송에서 다른 상품을 소개해도 손님이 열어 둔 상품은 바꾸지 않는다.
   const [inspectedId, inspect] = useState<number>();
   const broadcast = loaded && latest(loaded, started, ended);
+  usePageTitle(
+    broadcast
+      ? (broadcast.status === "LIVE"
+          ? "🔴 LIVE · "
+          : broadcast.status === "ENDED"
+            ? "종료 · "
+            : "방송 전 · ") + broadcast.title
+      : "방송 시청",
+  );
   const lastPosition = useRef(0);
   const [selection, setScene] = useState<{
     scene: Playback;

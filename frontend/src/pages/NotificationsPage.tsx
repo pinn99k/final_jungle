@@ -1,3 +1,6 @@
+import { ListLoading } from "../ui/Loading";
+import { byDay } from "../notification/days";
+import { useNow } from "../ui/useNow";
 import {
   useInfiniteQuery,
   useMutation,
@@ -17,7 +20,7 @@ import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
 import { useNotificationSession } from "../notification/useNotificationSession";
 import { NewNotificationBadge } from "../ui/Badges";
-import { koreanTime } from "../ui/format";
+import { koreanTime, koreanDay } from "../ui/format";
 import { MoreButton } from "../ui/MoreButton";
 import { Button, FOCUS, Notice, PageTitle } from "../ui/parts";
 
@@ -29,7 +32,7 @@ export function NotificationsPage() {
     <>
       <PageTitle>알림</PageTitle>
       {member === undefined ? (
-        <Notice>불러오는 중</Notice>
+        <ListLoading label="알림" photo={false} />
       ) : (
         <div className="text-center">
           <Notice>로그인해야 볼 수 있어요.</Notice>
@@ -107,7 +110,7 @@ function Received({ member }: { member: Member }) {
       ) : error ? (
         <Notice onRetry={refetch}>{error.message}</Notice>
       ) : (
-        <Notice>불러오는 중</Notice>
+        <ListLoading label="알림" photo={false} />
       )}
       <MoreButton {...list} what="알림" />
     </>
@@ -135,17 +138,27 @@ function Lost({ loggedOut }: { loggedOut: boolean }) {
 }
 
 function List({ notifications }: { notifications: Notification[] }) {
+  const now = useNow(60000);
   if (notifications.length === 0) {
     return <Notice>아직 온 알림이 없어요.</Notice>;
   }
   return (
-    <ul className="divide-y divide-gray-200 border-y border-gray-200">
-      {notifications.map((notification) => (
-        <li key={notification.id}>
-          <Row notification={notification} />
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-7">
+      {byDay(notifications, now).map(({ date, label, items }) => (
+        <section key={date} aria-labelledby={"day-" + date}>
+          <h2 id={"day-" + date} className="mb-2 text-title-16 font-extrabold">
+            <time dateTime={date}>{label ?? koreanDay(date)}</time>
+          </h2>
+          <ul className="divide-y divide-gray-200 border-y border-gray-200">
+            {items.map((notification) => (
+              <li key={notification.id}>
+                <Row notification={notification} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}{" "}
+    </div>
   );
 }
 
@@ -159,7 +172,7 @@ function Row({ notification }: { notification: Notification }) {
       {!read && <NewNotificationBadge />}
       <span className="mt-1 block text-body-15 font-medium">{message}</span>
       <span className="mt-1 block text-caption-13 text-gray-500">
-        {koreanTime(createdAt)}
+        <time dateTime={createdAt}>{koreanTime(createdAt)}</time>
       </span>
     </>
   );
