@@ -35,17 +35,29 @@ public class TimelineCaptions {
     private static final Pattern NAME =
             Pattern.compile(
                     "(?<![가-힣A-Za-z0-9_])[가-힣A-Za-z0-9_]{1,24}\\s*(님|씨)(?=\\s|\\p{P}|$|은|는|이|가|께|도)");
+
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
-    private final boolean enabled;
+    private final boolean configured;
+    private final TimelineAnalyzer analyzer;
+    private final TimelineProgress progress;
 
     TimelineCaptions(
             JdbcClient jdbc,
             TransactionTemplate tx,
-            @Value("${app.timeline.enabled:false}") boolean enabled) {
+            TimelineProgress progress,
+            TimelineAnalyzer analyzer,
+            @Value("${app.timeline.enabled:false}") boolean enabled,
+            @Value("${app.speech.enabled}") boolean speech) {
         this.tx = tx;
-        this.enabled = enabled;
+        this.progress = progress;
+        this.configured = enabled && speech;
+        this.analyzer = analyzer;
         this.jdbc = jdbc;
+    }
+
+    boolean available() {
+        return configured && analyzer.ready();
     }
 
     static String masked(String input) {
@@ -61,7 +73,7 @@ public class TimelineCaptions {
     }
 
     public void accept(long broadcastId, UUID lineId, Instant spokenAt, String text) {
-        if (!enabled) return;
+        if (!available()) return;
         try {
             tx.executeWithoutResult(status -> store(broadcastId, lineId, spokenAt, masked(text)));
         } catch (RuntimeException failure) {
@@ -72,7 +84,7 @@ public class TimelineCaptions {
 
     private void store(long broadcastId, UUID lineId, Instant spokenAt, String safe) {
         if (jdbc.sql(
-                        "SELECT revision FROM timeline_settings WHERE broadcast_id=:id AND enabled FOR UPDATE")
+                        "SELECT revision FROM timeline_settings WHERE broadcast_id=:id AND enabled AND EXISTS(SELECT 1 FROM speech_settings WHERE id=1 AND enabled) AND EXISTS(SELECT 1 FROM timeline_keys WHERE active) FOR UPDATE")
                 .param("id", broadcastId)
                 .query(UUID.class)
                 .optional()
@@ -95,6 +107,9 @@ public class TimelineCaptions {
                                 FROM broadcasts b JOIN timeline_settings s ON b.id=s.broadcast_id
                                 WHERE b.id=:id AND b.status='LIVE' AND s.enabled AND :at>=b.started_at AND :at>=s.changed_at
                                   AND :at<=now() AND :at>now()-interval '7 days'
+                                  AND (SELECT product_id FROM broadcast_events
+                                       WHERE broadcast_id=b.id AND type='PRODUCT_CHANGED' AND occurred_at<=:at
+                                       ORDER BY id DESC LIMIT 1) IS NOT NULL
                                 ON CONFLICT DO NOTHING RETURNING offset_ms/15000
                                 """)
                         .param("id", broadcastId)
@@ -128,17 +143,29 @@ public class TimelineCaptions {
         var before = parts.getOrDefault(window - 1, List.of());
         var current = parts.get(window);
         var after = parts.getOrDefault(window + 1, List.of());
-        boolean left = splitName(before, current);
-        boolean right = splitName(current, after);
+        boolean left = splitPrivate(before, current);
+        boolean right = splitPrivate(current, after);
         if (left || right || !safeTogether(current)) {
             exclude(broadcastId, left ? window - 1 : window, right ? window + 1 : window);
         }
     }
 
-    private static boolean splitName(List<String> left, List<String> right) {
-        return !left.isEmpty()
-                && !right.isEmpty()
-                && NAME.matcher(left.getLast() + " " + right.getFirst()).find();
+    private static boolean splitPrivate(List<String> left, List<String> right) {
+        if (left.isEmpty() || right.isEmpty()) return false;
+        // 이미 제외한 구간의 빈 줄을 넘어 새 구간까지 연쇄로 지우지 않는다.
+        String before = String.join(" ", left);
+        String after = String.join(" ", right);
+        if (NAME.matcher(left.getLast() + " " + right.getFirst()).find()) return true;
+        if (left.contains("")
+                || right.contains("")
+                || masked(before) == null
+                || masked(after) == null) return false;
+        // 500자 제한은 요청 길이 제한이다. 두 구간을 합치기 전에 경계의 양쪽만 확인한다.
+        return masked(
+                        before.substring(Math.max(0, before.length() - 80))
+                                + " "
+                                + after.substring(0, Math.min(80, after.length())))
+                == null;
     }
 
     // 합쳤을 때 새로 치환할 부분이 있으면 이미 나눈 줄을 그대로 보관하거나 전송할 수 없다.
@@ -152,11 +179,12 @@ public class TimelineCaptions {
         long start = first * 15000;
         long end = (last + 1) * 15000;
         jdbc.sql(
-                        "DELETE FROM timeline_marks WHERE broadcast_id=:id AND offset_ms>=:start AND offset_ms<:end")
+                        "DELETE FROM timeline_marks WHERE broadcast_id=:id AND offset_ms>=:start AND offset_ms<:end AND NOT manual")
                 .param("id", broadcastId)
                 .param("start", start)
                 .param("end", end)
                 .update();
+        progress.exclude(broadcastId, start, end);
         // 빈 표시는 같은 구간에 뒤늦게 들어온 줄도 제외하는 데 쓴다.
         jdbc.sql(
                         """
@@ -173,5 +201,6 @@ public class TimelineCaptions {
     public void purge() {
         jdbc.sql("DELETE FROM timeline_lines WHERE expires_at<=now()").update();
         jdbc.sql("DELETE FROM timeline_marks WHERE expires_at<=now()").update();
+        progress.purge();
     }
 }

@@ -6,7 +6,7 @@ import {
   useState,
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import type { ApiError } from "../api/client";
 import {
   addProduct,
@@ -15,6 +15,7 @@ import {
   type Submission,
 } from "../api/products";
 import {
+  appealSourceQuery,
   myProductsQuery,
   PRODUCT_REVIEWS_KEY,
   popularTagsQuery,
@@ -22,6 +23,11 @@ import {
   productFormQuery,
   PRODUCTS_KEY,
 } from "../api/queries";
+import { useMember } from "../auth/member";
+import { useNotificationSession } from "../notification/useNotificationSession";
+import type { Member } from "../api/auth";
+import { DemoQualification } from "../products/DemoQualification";
+import { demoRequirement, type DemoProof } from "../products/demoProof";
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { type Answer, toDetails } from "../products/answers";
 import { Choices } from "../products/Choices";
@@ -57,20 +63,88 @@ const FAILURES: Record<string, string> = {
 
 /** 기업이 상품을 올리는 화면. */
 export function NewProductPage() {
+  const [params] = useSearchParams();
+  const id = params.get("appeal");
   return (
     <CompanyOnly>
       <div className="new-product">
-        <ListingGuide />
-        <NewProductForm />
+        <ListingGuide appeal={id !== null} />
+        {id !== null ? (
+          <AppealForm id={Number(id)} />
+        ) : import.meta.env.DEV ? (
+          <DemoProductForm />
+        ) : (
+          <NewProductForm />
+        )}
       </div>
     </CompanyOnly>
   );
 }
 
-function NewProductForm() {
+function AppealForm({ id }: { id: number }) {
+  const company = useMember();
+  const { lost, token } = useNotificationSession();
+  const valid = Number.isSafeInteger(id) && id > 0;
+  const source = useQuery({
+    ...appealSourceQuery(company?.id ?? 0, id, token),
+    enabled: valid && !!company && !lost,
+  });
+  if (!company || lost)
+    return (
+      <Notice onRetry={() => location.reload()}>
+        로그인 정보가 바뀌었어요. 새로고침해 주세요.
+      </Notice>
+    );
+  if (source.error)
+    return (
+      <Notice onRetry={() => source.refetch()}>
+        반려 내역을 불러오지 못했어요.
+      </Notice>
+    );
+  if (valid && !source.isFetchedAfterMount)
+    return <Notice>반려 내역을 확인하고 있어요.</Notice>;
+  if (!valid || !source.data)
+    return (
+      <Notice>
+        이의를 제기할 수 없는 신청이에요.{" "}
+        <Link className="underline" to="/products">
+          내 상품 보기
+        </Link>
+      </Notice>
+    );
+  return (
+    <NewProductForm
+      key={company.id + "-" + id}
+      company={company}
+      original={{ id, name: source.data.name, reason: source.data.reason }}
+    />
+  );
+}
+
+function DemoProductForm() {
+  const company = useMember();
+  const { lost } = useNotificationSession();
+  if (lost || !company)
+    return (
+      <Notice onRetry={() => location.reload()}>
+        로그인 정보가 바뀌었어요. 새로고침해 주세요.
+      </Notice>
+    );
+  return <NewProductForm key={company.id} company={company} />;
+}
+
+function NewProductForm({
+  company,
+  original,
+}: {
+  company?: Member;
+  original?: { id: number; name: string; reason: string | null };
+}) {
+  const [proof, setProof] = useState<DemoProof>();
   const navigate = useNavigate();
   const queries = useQueryClient();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(original?.name ?? "");
+  const [explanation, setExplanation] = useState("");
   const [price, setPrice] = useState("");
   const [photos, setPhotos] = useState<Blob[]>([]);
   const [shrinking, setShrinking] = useState(false);
@@ -106,6 +180,10 @@ function NewProductForm() {
   // 분야를 바꿔 종류가 비면, 전에 읽은 '목록에 없어요'의 질문이 남아 있어도 보이지 않게 한다.
   const questions = kind ? form.data : undefined;
 
+  const requirement =
+    import.meta.env.DEV && questions && kindId
+      ? demoRequirement(questions, answers)
+      : undefined;
   const stockIssue =
     questions &&
     problemIn(questions, options, [
@@ -122,6 +200,20 @@ function NewProductForm() {
     answers,
   );
 
+  if (requirement)
+    sections.splice(1, 0, {
+      id: "qualification",
+      label: "판매 자격",
+      done: !!proof,
+    });
+
+  if (original)
+    sections.unshift({
+      id: "appeal",
+      label: "이의제기 사유",
+      done: !!explanation.trim(),
+    });
+
   const noticeEdit = (event: FormEvent<HTMLFormElement>) => {
     setProblem(undefined);
     const { name } = event.target as HTMLInputElement;
@@ -130,6 +222,7 @@ function NewProductForm() {
 
   const changeKind = (changed: string) => {
     setKind(changed);
+    setProof(undefined);
     setProblem(undefined);
     // 찾기나 분야로 바꾸면 폼에 change가 오지 않아, 앞의 종류로 받은 태그 추천이 남는다.
     setEdits((count) => count + 1);
@@ -152,12 +245,20 @@ function NewProductForm() {
         "category",
         "종류에 맞는 질문을 불러온 뒤에 올릴 수 있어요.",
       );
+    if (requirement && !proof)
+      return correct(
+        "qualification",
+        "이 상품에 사용할 신고증을 확인해 주세요.",
+      );
     if (!photos.length) return correct("basic", "사진을 골라 주세요.");
     if (stockIssue) return correct("stock", stockIssue);
     if (allTags.length > MOST_TAGS)
       return correct("tags", `태그는 ${MOST_TAGS}개까지 달 수 있어요.`);
     setProblem(undefined);
     setChecking({
+      appeal: original
+        ? { originalId: original.id, explanation: explanation.trim() }
+        : undefined,
       name: text("name").trim(),
       price: Number(text("price")),
       options: toOptions(questions, options),
@@ -178,6 +279,31 @@ function NewProductForm() {
       onWheel={keepNumber}
       className="product-form"
     >
+      {original && (
+        <Group
+          anchor="appeal"
+          title={`원래 접수 #${original.id} · ${original.name}`}
+        >
+          <p className="rounded-xl bg-gray-50 p-4 text-body-15 whitespace-pre-wrap wrap-anywhere">
+            반려 사유 · {original.reason}
+          </p>
+          <Field
+            label="이의제기 사유"
+            hint="반려 시 사진과 입력 정보가 삭제돼요. 같은 상품의 사진과 정보를 다시 올려 주세요. 신청당 한 번만 이의를 제기할 수 있어요."
+          >
+            <textarea
+              name="explanation"
+              value={explanation}
+              onChange={(e) => setExplanation(e.target.value)}
+              className={INPUT + " py-3"}
+              rows={4}
+              required
+              maxLength={1000}
+              placeholder="운영자가 다시 확인할 내용을 적어 주세요. (최대 1,000자)"
+            />
+          </Field>
+        </Group>
+      )}
       {/* 아래에서 묻는 것이 모두 종류를 따라 바뀌어 맨 먼저 고른다. */}
       <Group anchor="category" problem={problem} title="상품 종류">
         <KindField
@@ -197,7 +323,21 @@ function NewProductForm() {
             </Button>
           </div>
         )}
-        {questions && !questions.automaticApproval && (
+        {import.meta.env.DEV && company && requirement && (
+          <Group anchor="qualification" title="판매 자격" problem={problem}>
+            <DemoQualification
+              key={requirement.key}
+              company={company}
+              requirement={requirement}
+              selected={proof}
+              onUse={(next) => {
+                setProof(next);
+                setProblem(undefined);
+              }}
+            />
+          </Group>
+        )}
+        {questions && !questions.automaticApproval && !requirement && (
           <p
             role="status"
             className="rounded-lg bg-brand-50 px-4 py-3 text-body-14 font-semibold break-keep text-brand-900"
@@ -226,6 +366,7 @@ function NewProductForm() {
         >
           <input
             name="name"
+            defaultValue={original?.name}
             required
             maxLength={100}
             placeholder="예: 포근상점 경량 패딩 재킷"
@@ -275,9 +416,16 @@ function NewProductForm() {
           <QuestionFields
             form={questions}
             answers={answers}
-            onAnswer={(slot, answer) =>
-              setAnswers((before) => ({ ...before, [slot]: answer }))
-            }
+            onAnswer={(slot, answer) => {
+              const next = { ...answers, [slot]: answer };
+              if (
+                import.meta.env.DEV &&
+                requirement &&
+                !demoRequirement(questions, next)
+              )
+                setProof(undefined);
+              setAnswers(next);
+            }}
           />
         ) : (
           <Notice onRetry={form.error ? () => form.refetch() : undefined}>
@@ -345,7 +493,9 @@ function NewProductForm() {
               ? "올리는 중"
               : shrinking
                 ? "사진 줄이는 중"
-                : "상품 올리기"}
+                : original
+                  ? "이의제기 내용 확인"
+                  : "상품 올리기"}
           </Button>
           {failure && <FieldError>{failure}</FieldError>}
           <p className="listing-after text-body-14 break-keep text-gray-500">
@@ -359,6 +509,11 @@ function NewProductForm() {
           photos={photos}
           kindName={kindName}
           questions={questions}
+          demoProof={
+            import.meta.env.DEV && requirement && proof
+              ? { label: requirement.label, value: proof.number }
+              : undefined
+          }
           uploading={upload.isPending}
           failure={failure}
           onUpload={() =>

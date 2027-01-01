@@ -194,7 +194,8 @@ class ProductPhotosTest {
                                         .query(Long.class)
                                         .single(),
                                 null,
-                                details),
+                                details,
+                                null),
                         files)
                 .product();
     }

@@ -6,10 +6,11 @@ import {
 } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { Link } from "react-router";
+import type { Delivery } from "../api/addresses";
 import type { Cart, CartItem } from "../api/cart";
 import type { ApiError } from "../api/client";
 import { type Order, placeOrder } from "../api/orders";
-import { CART_KEY } from "../api/queries";
+import { ADDRESSES_KEY, CART_KEY } from "../api/queries";
 import { useMember } from "../auth/member";
 import { useFromHere } from "../auth/useFromHere";
 import { isLeftOpen } from "../payment/opened";
@@ -43,6 +44,8 @@ const REFUSED: Record<Refused, string> = {
   PRICE_CHANGED:
     "주문하지 않았어요. 가격이 바뀌었으니 확인하고 다시 눌러 주세요",
   CART_CHANGED: "주문하지 않았어요. 다른 창에서 장바구니가 바뀌었어요",
+  ADDRESS_CHANGED:
+    "주문하지 않았어요. 배송지가 바뀌었으니 받는 곳을 확인하고 다시 눌러 주세요",
   INVALID_STATE:
     "주문하지 않았어요. 방송이 끝나서, 다시 누르면 방송과 상관없이 주문돼요",
   ORDER_CANCELED: "내 주문에서 이미 취소한 주문이에요",
@@ -70,11 +73,12 @@ export function useCartOrder(setNews: (news: News | undefined) => void) {
     ...ORDER,
     // 화면을 떠나 있는 동안에 온 답도 돌아와서 알린다.
     gcTime: Infinity,
-    mutationFn: ({ requestId, items }) =>
+    mutationFn: ({ requestId, items, delivery }) =>
       orderAndPay({
         buyerId,
         requestId,
-        place: () => placeOrder(buyerId, requestId, { items, fromCart: true }),
+        place: () =>
+          placeOrder(buyerId, requestId, { items, delivery, fromCart: true }),
         onWindow: setPayUntil,
       }),
     onSuccess: async (_, { items }) => {
@@ -93,6 +97,9 @@ export function useCartOrder(setNews: (news: News | undefined) => void) {
       void client.invalidateQueries({ queryKey: CART_KEY });
     },
     onError: async ({ code }) => {
+      // 바뀐 주소를 읽어 보인 다음에 다시 누를 수 있게 한다.
+      if (code === "ADDRESS_CHANGED")
+        await client.invalidateQueries({ queryKey: ADDRESSES_KEY });
       // 바뀐 가격, 재고, 수량을 읽을 때까지 '주문하는 중'으로 둔다. 주문됐는지 모를 때 읽으면 산 것이 사라져, 무엇을
       // 확인하는 중인지 알 수 없다.
       if (isRefused(code))
@@ -184,11 +191,12 @@ export function useCartOrder(setNews: (news: News | undefined) => void) {
   useEffect(() => tell(), [kept, result]);
 
   return {
-    buy: (items: CartItem[]) =>
+    buy: (items: CartItem[], delivery: Delivery) =>
       send(
         {
           requestId: crypto.randomUUID(),
           buyerId,
+          delivery,
           items: items.map(({ optionId, broadcast, quantity, price }) => ({
             optionId,
             broadcastId: broadcast?.id ?? null,
@@ -200,6 +208,11 @@ export function useCartOrder(setNews: (news: News | undefined) => void) {
       ),
     payUntil,
     sending: state === "sending",
+    paid: result?.status === "success",
+    /** 보냈는데 아직 결과를 모르는 주문의 상품. 다시 물을 때도 이대로 보낸다. */
+    sentItems: state !== "known" ? kept?.items : undefined,
+    /** 보냈는데 아직 결과를 모르는 주문의 받는 곳. */
+    sentDelivery: state !== "known" ? kept?.delivery : undefined,
     isUnsure: state === "unsure",
     /** 보내고 답을 기다리거나 모르는 것에 들었는가. 그런 주문이 없으면 undefined. */
     isAsked: (optionId: number) =>

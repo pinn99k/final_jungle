@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from starlette.concurrency import run_in_threadpool
 
-from app.product_policy import Verdict, instructions
+from app.product_policy import Verdict, instructions, output_format
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -36,14 +36,16 @@ class Report(BaseModel):
 
 
 def examine(item: Listing) -> Report:
-    content = []
-    for encoded in item.images:
+    text = json.dumps(item.model_dump(exclude={"images", "firstImageIndex"}), ensure_ascii=False)
+    content = [{"text": text}]
+    for index, encoded in enumerate(item.images, start=1):
         photo = base64.b64decode(encoded, validate=True)
         if not photo.startswith(b"\xff\xd8\xff") or len(photo) > 1024 * 1024:
             raise ValueError()
+        if len(item.images) > 1:
+            content.append({"text": f"사진 {index}"})
         content.append({"image": {"format": "jpeg", "source": {"bytes": photo}}})
-    text = json.dumps(item.model_dump(exclude={"images", "firstImageIndex"}), ensure_ascii=False)
-    content.append({"text": text})
+    content.append({"text": output_format(len(item.images))})
     client = boto3.session.Session().client(
         "bedrock-runtime",
         region_name="ap-northeast-2",
@@ -61,8 +63,12 @@ def examine(item: Listing) -> Report:
     (block,) = message["content"]
     if set(block) != {"text"}:
         raise ValueError()
+    codes = block["text"].split(",")
+    if len(codes) != len(item.images):
+        raise ValueError()
+    verdicts = TypeAdapter(list[Verdict]).validate_python([code.strip() for code in codes])
     return Report(
-        verdict=TypeAdapter(Verdict).validate_python(block["text"].strip()),
+        verdict=next((v for v in verdicts if v != "MATCH"), "MATCH"),
         inputTokens=result["usage"]["inputTokens"],
         outputTokens=result["usage"]["outputTokens"],
     )

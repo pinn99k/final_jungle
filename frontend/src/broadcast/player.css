@@ -325,3 +325,25 @@ button.player-option:hover {
     transition: none;
   }
 }
+
+.player-controls[data-rest] .return-stamp:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
+.player-surface {
+  -webkit-touch-callout: none;
+}
+.player-controls:has(.seek-preview) :is(.return-stamp, .player-panels) {
+  visibility: hidden;
+}
+@container media (height < 15rem) {
+  .return-stamp {
+    top: 1.95rem;
+    left: 0.5rem;
+    padding-inline: 0.5rem;
+  }
+  .player-controls:has(.return-stamp) .player-panels {
+    bottom: auto;
+    top: 1.95rem;
+  }
+}

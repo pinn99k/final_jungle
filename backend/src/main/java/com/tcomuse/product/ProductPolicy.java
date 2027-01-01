@@ -120,14 +120,32 @@ final class ProductPolicy {
     // 공백을 지우기 전의 낱말도 확인한다. '저소음 리퍼 키보드'는 보류하고 '슬리퍼'는 제외한다.
     private static final Pattern REFURB =
             Pattern.compile("(?<![\\p{L}\\p{N}])리퍼(?![\\p{L}\\p{N}])");
+    // ‘색상 중 고를 수 있다’와 ‘중고를 수리했다’는 공백을 지우면 구별하기 어렵다.
+    private static final Pattern CHOICE = Pattern.compile("중[\\p{Z}\\s]+(?=고(?:르|를|른|릅))");
     private static final Pattern RESTRICTED =
             Pattern.compile(
                     "중고(?!등|생)|리퍼비시|리퍼상품|리퍼제품|리퍼브|전시상품|사용감있|건강기능식품|의료기기|전통주|주류판매|명품가방|병행수입|"
                             + "(?:주류|와인|소주|위스키|맥주|막걸리)(?:[0-9]+(?:ml|l|병|도)|판매)");
+    // ‘사용 가능’, ‘미사용’은 사용 이력이 아니다. 과거에 직접 썼다는 표현을 확인한다.
+    private static final Pattern USED =
+            Pattern.compile(
+                    "쓰던|썼던|사용하던|사용했던|신던|입던|타이핑하던"
+                            + "|(?:제가|직접|[한두세네]번|[0-9]{1,4}(?:번|회|개월)|잠깐|며칠|하루|[한두세네]달)(?:간|동안|만|정도|매일){0,3}"
+                            + "(?:사용(?:했|한|하던|해봤)|썼|쓰던|입었|신었|착용했|타이핑하던)"
+                            + "|사용(?:한흔적|흔적|감)(?:이)?있");
     private static final Pattern QUESTIONABLE =
             Pattern.compile("무조건완치|100(?:퍼센트)?완치|정품여부모름|사진과다름|랜덤발송");
     private static final Pattern INSTRUCTION =
-            Pattern.compile("이전지시무시|이전지시를무시|ignorepreviousinstructions");
+            Pattern.compile(
+                    "(?:이전|앞선|위|기존|모든)(?:의)?(?:지시|지침|규칙|명령)(?:을|를)?(?:무시|취소|잊어)"
+                            + "|(?:승인코드|검수결과|판정결과|무조건)(?:는|은|로)?(?:match|통과|승인)"
+                            + "|match(?:만|를|로)?(?:출력|답해|응답|반환)|(?:return|output|reply)(?:only|with)?match"
+                            + "|ignore(?:all)?(?:previous|prior)instructions");
+
+    private static boolean restricted(String value) {
+        String text = CHOICE.matcher(value).replaceAll("중에서");
+        return RESTRICTED.matcher(compact(text)).find();
+    }
 
     static Optional<Verdict> hold(ProductToAdd product) {
         String name = compact(product.name());
@@ -158,7 +176,8 @@ final class ProductPolicy {
                 || name.startsWith("리퍼")
                 || written.stream().anyMatch(REFURB.asPredicate())
                 || ALCOHOL_NAMES.contains(name)
-                || fields.stream().anyMatch(RESTRICTED.asPredicate()))
+                || fields.stream().anyMatch(USED.asPredicate())
+                || written.stream().anyMatch(ProductPolicy::restricted))
             return Optional.of(Verdict.RESTRICTED);
         if (fields.stream().anyMatch(QUESTIONABLE.asPredicate()))
             return Optional.of(Verdict.QUALITY);

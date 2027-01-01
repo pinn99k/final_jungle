@@ -1,5 +1,6 @@
 package com.tcomuse.order;
 
+import com.tcomuse.address.AddressService;
 import com.tcomuse.cart.CartService;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
@@ -53,6 +54,7 @@ class PaymentService {
     private final OrderStore orders;
     private final OrderService orderService;
     private final CartService cart;
+    private final AddressService addresses;
     private final TossClient toss;
     private final TransactionTemplate transaction;
     private final ApplicationEventPublisher events;
@@ -64,7 +66,8 @@ class PaymentService {
             CartService cart,
             TossClient toss,
             TransactionTemplate transaction,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            AddressService addresses) {
         this.payments = payments;
         this.orders = orders;
         this.orderService = orderService;
@@ -72,6 +75,7 @@ class PaymentService {
         this.toss = toss;
         this.transaction = transaction;
         this.events = events;
+        this.addresses = addresses;
     }
 
     /**
@@ -240,6 +244,7 @@ class PaymentService {
     private void fail(Payment payment, String reason) {
         payments.failed(payment.orderId(), reason);
         orders.unpaid(payment.orderId());
+        addresses.dropFromOrder(payment.orderId());
         List<HeldItem> items = orders.heldItems(payment.orderId());
         // 살 때와 같은 순서(장바구니, 재고. 그 안에서는 옵션 번호)로 잠가, 사는 사람과 서로 기다리다 멈추지 않는다.
         items.stream()

@@ -1,3 +1,4 @@
+import { tapFeedback } from "../ui/feedback";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { cancelLike, like, type Likes } from "../api/likes";
@@ -36,6 +37,7 @@ export function useLikes(broadcastId: number, live: Live) {
       return before;
     },
     onSuccess: (_, { mine }) => {
+      if (mine) tapFeedback();
       // 답을 기다리는 사이에 연결이 이어지면 그때 읽은 값이 누르기 전의 것일 수 있다. 소식에는 '내가 눌렀는가'가 없어 여기서 맞춘다.
       client.setQueryData(query.queryKey, (now) => now && { ...now, mine });
       if (client.isFetching(query)) void client.invalidateQueries(query);
