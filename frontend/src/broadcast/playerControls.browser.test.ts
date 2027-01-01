@@ -611,7 +611,14 @@ test("T-319-14 AI 라이브에서 터치로 상품을 돌리고 확대해도 영
   await present(video, "3D · 후면");
   assert.ok(Math.abs(Number(await canvas.getAttribute("data-yaw")) - 210) < 1);
   await button("AI 설명으로").tap();
+  // 버튼 탭과 다음 두 손가락 입력 사이에 직접 보기가 끝났는지 확인한다.
+  await page
+    .locator(".stage-product[data-manual]")
+    .waitFor({ state: "detached" });
+  await button("끌어 돌리기").waitFor();
   await touch("touchStart", at(0.4), at(0.6, 1));
+  await page.locator(".stage-product[data-manual]").waitFor();
+  assert.equal(await canvas.getAttribute("data-yaw"), "180");
   await touch("touchMove", at(0.25), at(0.75, 1));
   await touch("touchEnd");
   await page.waitForFunction(
