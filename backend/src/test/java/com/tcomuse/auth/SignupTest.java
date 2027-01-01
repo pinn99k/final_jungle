@@ -129,7 +129,7 @@ class SignupTest {
     @DisplayName("T-264-3 T-264-7 미리 만드는 계정의 이메일과 닉네임은 그 계정이 아직 없어도 쓸 수 없다")
     void rejectsReserved(String reservedEmail, String reservedNickname, ErrorCode code) {
         MemberRepository members = mock(MemberRepository.class);
-        when(members.insertIfNew(any(), any(), any(), any(), any())).thenReturn(1);
+        when(members.insertIfNew(any(), any(), any(), any(), any(), any())).thenReturn(1);
         var admin = new TestAccountProperties.Account("Admin@example.com", "Admin", Role.ADMIN, "");
         var service =
                 new SignupService(
@@ -141,14 +141,14 @@ class SignupTest {
                         new TransactionTemplate(mock(PlatformTransactionManager.class)),
                         30);
 
-        service.signup(new SignupRequest(email, PASSWORD, nickname, null), "203.0.113.1");
+        service.signup(request(email, nickname), "203.0.113.1");
 
-        var reserved = new SignupRequest(reservedEmail, PASSWORD, reservedNickname, null);
+        var reserved = request(reservedEmail, reservedNickname);
         assertThatThrownBy(() -> service.signup(reserved, "203.0.113.1"))
                 .isInstanceOfSatisfying(
                         BusinessException.class, e -> assertThat(e.errorCode()).isEqualTo(code));
         // 처음의 한 번만 저장한다.
-        verify(members, times(1)).insertIfNew(any(), any(), any(), any(), any());
+        verify(members, times(1)).insertIfNew(any(), any(), any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -250,6 +250,11 @@ class SignupTest {
         assertThat(status).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
+    private static SignupRequest request(String email, String nickname) {
+        return new SignupRequest(
+                email, PASSWORD, nickname, null, SignupService.TERMS_VERSION, true);
+    }
+
     private static String newEmail() {
         return "new-" + UUID.randomUUID() + "@example.com";
     }
@@ -276,6 +281,8 @@ class SignupTest {
         body.put("email", email);
         body.put("password", password);
         body.put("nickname", nickname);
+        body.put("termsVersion", SignupService.TERMS_VERSION);
+        body.put("over14", true);
         return body;
     }
 

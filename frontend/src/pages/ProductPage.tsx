@@ -1,3 +1,5 @@
+import { DetailLoading } from "../ui/Loading";
+import { usePageTitle } from "../app/usePageTitle";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId, useState } from "react";
 import { Link } from "react-router";
@@ -38,6 +40,7 @@ export function ProductPage({ id }: { id: number }) {
     refetchOnReconnect: true,
   });
 
+  usePageTitle(product?.name ?? "상품 상세");
   const replays = useQuery(replaysQuery(id));
   const cart = useAddToCart();
   const qa = useQuery(productQaQuery);
@@ -47,7 +50,7 @@ export function ProductPage({ id }: { id: number }) {
       return <Missing>없는 상품이에요.</Missing>;
     }
     if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
-    return <Notice>불러오는 중</Notice>;
+    return <DetailLoading />;
   }
   const { name, imageUrl, extraImageUrls, price, origin, broadcasts } = product;
   const { intro, body } = descriptionParts(product.description);

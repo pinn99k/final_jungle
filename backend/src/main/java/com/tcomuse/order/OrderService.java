@@ -1,5 +1,6 @@
 package com.tcomuse.order;
 
+import com.tcomuse.auth.ActiveMembers;
 import com.tcomuse.broadcast.Broadcast;
 import com.tcomuse.broadcast.BroadcastRepository;
 import com.tcomuse.cart.CartService;
@@ -51,6 +52,7 @@ class OrderService {
     private final BroadcastRepository broadcasts;
     private final CartService cart;
     private final ApplicationEventPublisher events;
+    private final ActiveMembers activeMembers;
 
     OrderService(
             OrderStore orders,
@@ -59,7 +61,8 @@ class OrderService {
             MyOrderQuery myOrders,
             BroadcastRepository broadcasts,
             CartService cart,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            ActiveMembers activeMembers) {
         this.orders = orders;
         this.payments = payments;
         this.toss = toss;
@@ -67,6 +70,7 @@ class OrderService {
         this.broadcasts = broadcasts;
         this.cart = cart;
         this.events = events;
+        this.activeMembers = activeMembers;
     }
 
     /** 주문과 상품을 따로 읽는 사이에 취소돼도 금액과 취소한 때가 어긋나지 않게, 같은 시점의 것을 읽는다. */
@@ -88,7 +92,9 @@ class OrderService {
      */
     @Transactional
     OrderResponse create(long buyerId, UUID requestId, OrderRequest request) {
-        orders.waitForEarlierOrderOf(buyerId);
+        if (!orders.waitForEarlierOrderOf(buyerId)) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
         // 답을 못 받아 다시 온 요청이면, 그사이 가격이 바뀌었거나 다 팔렸어도 처음의 답을 준다.
         Optional<SavedOrder> earlier = orders.find(buyerId, requestId);
         if (earlier.isPresent()) {
@@ -166,6 +172,8 @@ class OrderService {
         if (different != request.items().size()) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "같은 상품은 한 번만 적을 수 있습니다.");
         }
+        // 탈퇴가 환불을 살핀 뒤에 새 환불이 생기지 않게 한다.
+        activeMembers.requireActive(buyerId);
         if (!orders.waitForEarlierCancellationOf(buyerId, orderId)) {
             throw noSuchOrder();
         }

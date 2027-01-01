@@ -2,12 +2,16 @@ package com.tcomuse.broadcast;
 
 import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.global.response.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -134,6 +138,15 @@ class BroadcastController {
     @GetMapping("/{id}/report")
     ApiResponse<BroadcastReportService.Report> report(@PathVariable long id, CurrentMember me) {
         return ApiResponse.ok(reports.get(id, me));
+    }
+
+    @GetMapping(value = "/{id}/share", produces = "text/html;charset=UTF-8")
+    ResponseEntity<String> share(@PathVariable long id, HttpServletRequest request) {
+        var preview = service.share(id);
+        return ResponseEntity.status(preview.isPresent() ? HttpStatus.OK : HttpStatus.NOT_FOUND)
+                .cacheControl(CacheControl.noStore())
+                .contentType(MediaType.parseMediaType("text/html;charset=UTF-8"))
+                .body(preview.map(page -> page.html(request)).orElse(BroadcastShare.MISSING));
     }
 
     @GetMapping("/{id}")

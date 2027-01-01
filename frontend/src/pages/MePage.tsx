@@ -10,6 +10,7 @@ import {
   withdrawOptionalInfo,
 } from "../api/optionalInfo";
 import { OPTIONAL_INFO_KEY, optionalInfoQuery } from "../api/queries";
+import { isLeaving } from "../app/leaving";
 import { NicknameForm, PasswordForm } from "../auth/AccountForms";
 import { BuyerOnly } from "../auth/BuyerOnly";
 import { LoginLink } from "../auth/LoginLink";
@@ -20,6 +21,7 @@ import {
   OptionalInfoTerms,
 } from "../auth/OptionalInfoFields";
 import { watchSessionChange } from "../auth/sessionSync";
+import { WithdrawalForm } from "../auth/WithdrawalForm";
 import { ConfirmButton } from "../ui/ConfirmButton";
 import { FieldError } from "../ui/Field";
 import { koreanDay, toKoreanInput } from "../ui/format";
@@ -47,6 +49,8 @@ function MyInfo({ member }: { member: Member }) {
   useEffect(
     () =>
       watchSessionChange(() => {
+        // 이 탭에서 탈퇴해 옮겨 가는 중이다.
+        if (isLeaving()) return;
         setLost("FORBIDDEN");
         void queries.cancelQueries({ queryKey: OPTIONAL_INFO_KEY });
         queries.removeQueries({ queryKey: OPTIONAL_INFO_KEY });
@@ -87,6 +91,7 @@ function MyInfo({ member }: { member: Member }) {
           onFailure={onFailure}
         />
       )}
+      <WithdrawalForm member={member} onFailure={onFailure} />
     </div>
   );
 }

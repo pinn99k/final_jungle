@@ -1,3 +1,4 @@
+import { ChangeSignal } from "../ui/ChangeSignal";
 import type {
   BroadcastProduct,
   BroadcastStatus,
@@ -114,7 +115,12 @@ export function CurrentProductBar({
             {label}
           </span>
           <span className="col-start-1 truncate text-body-14 font-bold group-hover:underline underline-offset-4 @min-[540px]/stage:text-title-16 @min-[800px]/stage:text-heading-20">
-            {productName(product.name, seller)}
+            <ChangeSignal
+              className="max-w-full truncate align-middle"
+              value={product.id}
+            >
+              {productName(product.name, seller)}
+            </ChangeSignal>
           </span>
           <span className="flex items-center gap-2 @min-[620px]/stage:col-start-2 @min-[620px]/stage:row-span-2 @min-[620px]/stage:row-start-1 @min-[620px]/stage:flex-col @min-[620px]/stage:items-end @min-[620px]/stage:gap-0.5">
             <b className="shrink-0 whitespace-nowrap text-title-16 font-extrabold tabular-nums @min-[540px]/stage:text-heading-20 @max-[360px]/stage:text-body-14">

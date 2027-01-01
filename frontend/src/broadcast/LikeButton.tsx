@@ -1,3 +1,4 @@
+import { ChangeSignal } from "../ui/ChangeSignal";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useFromHere } from "../auth/useFromHere";
@@ -39,7 +40,9 @@ export function LikeButton({ broadcastId, open, live }: Props) {
       <p className="flex items-center gap-1.5 text-body-14 font-semibold text-gray-500 tabular-nums">
         <HeartIcon className="size-5" />
         <span className="max-lg:sr-only">좋아요</span>
-        {likes && comma(likes.count)}
+        {likes && (
+          <ChangeSignal value={likes.count}>{comma(likes.count)}</ChangeSignal>
+        )}
       </p>
     );
   }
@@ -72,7 +75,9 @@ export function LikeButton({ broadcastId, open, live }: Props) {
         {likes?.mine ? <HeartFilledIcon /> : <HeartIcon />}
         {/* 휴대폰에서는 방송 제목이 잘리지 않게 하트와 수만 보인다. */}
         <span className="max-lg:sr-only">좋아요</span>
-        {likes && comma(likes.count)}
+        {likes && (
+          <ChangeSignal value={likes.count}>{comma(likes.count)}</ChangeSignal>
+        )}
       </Button>
       {failure && (
         <p role="alert" className="w-full text-right text-body-14 text-danger">

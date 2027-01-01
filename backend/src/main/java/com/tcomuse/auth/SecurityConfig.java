@@ -135,6 +135,7 @@ public class SecurityConfig {
                                 "/api/profiles/{id}",
                                 "/api/broadcasts/replays",
                                 "/api/broadcasts/{id}",
+                                "/api/broadcasts/{id}/share",
                                 "/api/broadcasts/{id}/chats",
                                 "/api/broadcasts/{id}/like",
                                 "/api/broadcasts/{id}/timeline",
@@ -147,6 +148,8 @@ public class SecurityConfig {
                                 "/api/products/{id}",
                                 "/api/products/images/{id}",
                                 "/api/search")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/api/broadcasts/{id}/share")
                         .permitAll()
                         // 찾은 결과에서 무엇을 골랐는지 남긴다. 로그인하지 않고 찾은 사람도 보낸다.
                         .requestMatchers(HttpMethod.POST, "/api/search/{id}/choice")
@@ -201,6 +204,9 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.PUT, "/api/auth/me/nickname", "/api/auth/me/password")
                         .hasRole(Role.BUYER.name())
+                        // 스스로 가입한 소비자만 탈퇴한다. 미리 만든 계정은 서비스가 거절한다.
+                        .requestMatchers(HttpMethod.POST, "/api/auth/me/withdrawal")
+                        .hasRole(Role.BUYER.name())
                         // 가입할 때 묻는 정보라 소비자에게만 있다.
                         .requestMatchers("/api/auth/me/optional-info")
                         .hasRole(Role.BUYER.name())
@@ -254,8 +260,8 @@ public class SecurityConfig {
     }
 
     /**
-     * 비밀번호를 견준 뒤에 다른 기기에서 바꿨으면 로그인을 받지 않는다. 비밀번호를 바꾸면 그때 있는 세션을 지우는데(AccountService), 그 뒤에 생긴 이 세션은
-     * 지우지 못한다. 세션이 Redis에 먼저 있어야 빈틈이 없어, application.yml에서 바로 저장하게 했다.
+     * 비밀번호를 견준 뒤에 다른 기기에서 바꿨거나 탈퇴했으면 로그인을 받지 않는다. 비밀번호를 바꾸면 그때 있는 세션을 지우는데(AccountService), 그 뒤에 생긴
+     * 이 세션은 지우지 못한다. 세션이 Redis에 먼저 있어야 빈틈이 없어, application.yml에서 바로 저장하게 했다.
      */
     private void finishLogin(
             HttpServletRequest request,

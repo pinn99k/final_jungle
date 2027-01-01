@@ -40,3 +40,25 @@ export function unpicked(options: OptionOnSale[], picked: Picked) {
   if (size) return color ? "색상과 크기를" : "크기를";
   return color ? "색상을" : "";
 }
+
+export function availableInstead(options: OptionOnSale[], picked: Picked) {
+  return options
+    .filter(
+      (o) =>
+        o.color &&
+        (!picked.color || o.color === picked.color) &&
+        o.size &&
+        o.stock === 0 &&
+        (!picked.size || o.size === picked.size),
+    )
+    .flatMap((o) => {
+      const colors = options
+        .filter(
+          (other) =>
+            other.size === o.size && other.stock > 0 && other.color !== o.color,
+        )
+        .map((other) => other.color)
+        .filter(Boolean);
+      return colors.length ? [{ color: o.color, size: o.size, colors }] : [];
+    });
+}

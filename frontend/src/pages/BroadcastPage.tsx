@@ -1,3 +1,4 @@
+import { usePageTitle } from "../app/usePageTitle";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { fetchScene, type Broadcast, type Playback } from "../api/broadcasts";
@@ -108,9 +109,21 @@ export function BroadcastPage({ id }: { id: number }) {
   const qa = useQuery(productQaQuery);
   const [asking, ask] = useState<QuestionProduct>();
   const broadcast = loaded && latest(loaded, started, ended);
+  usePageTitle(
+    broadcast
+      ? (broadcast.status === "LIVE"
+          ? "🔴 LIVE · "
+          : broadcast.status === "ENDED"
+            ? "종료 · "
+            : "방송 전 · ") + broadcast.title
+      : "방송 시청",
+  );
+  const lastPosition = useRef(0);
   const [selection, setScene] = useState<{
     scene: Playback;
     status: Broadcast["status"];
+    resume?: number;
+    previous?: { scene: Playback; position: number };
   }>();
   // 채팅을 보고 있어도 끝나는 순간에는 상품을 먼저 연다. 그 뒤에는 다시 고를 수 있다.
   const activeTab = useState<ViewerTab>("chat");
@@ -124,7 +137,14 @@ export function BroadcastPage({ id }: { id: number }) {
     try {
       const next = await fetchScene(id, productId, atMs);
       if (request === sceneRequest.current && broadcast)
-        setScene({ scene: next, status: broadcast.status });
+        setScene({
+          scene: next,
+          status: broadcast.status,
+          previous:
+            playback && playback.url !== next.url
+              ? { scene: playback, position: lastPosition.current }
+              : undefined,
+        });
     } catch (error) {
       if (request === sceneRequest.current) throw error;
     }
@@ -256,6 +276,37 @@ export function BroadcastPage({ id }: { id: number }) {
               selectPanel,
               hasTimeline,
               isLive,
+              guide: playback
+                ? {
+                    startedAt: broadcast.startedAt,
+                    products: broadcast.products,
+                    marks: timeline.data?.marks ?? [],
+                    offsetMs:
+                      playback.productId === null ? 0 : playback.offsetMs,
+                    productId: playback.productId,
+                    remember: (seconds) => {
+                      lastPosition.current = seconds;
+                    },
+                    initial: selection?.resume,
+                    undo: selection?.previous && {
+                      at:
+                        (selection.previous.scene.productId === null
+                          ? 0
+                          : selection.previous.scene.offsetMs) +
+                        selection.previous.position * 1000,
+                      go: () => {
+                        const back = selection.previous;
+                        if (!back) return;
+                        sceneRequest.current++;
+                        setScene({
+                          scene: back.scene,
+                          status: broadcast.status,
+                          resume: back.position,
+                        });
+                      },
+                    },
+                  }
+                : undefined,
             }}
             broadcast={broadcast}
             presenter={showOthers ? presenter : undefined}
@@ -277,6 +328,7 @@ export function BroadcastPage({ id }: { id: number }) {
                   }
                 : undefined
             }
+            onProducts={list}
             onBackToLive={backToLive}
             onSceneEnd={(finished) =>
               setScene((current) =>
