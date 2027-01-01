@@ -131,7 +131,7 @@ class ProductCatalogQuery {
         if (!filter.hasKinds()) {
             return """
             SELECT id, name, image_url, price, company_id, 0 AS key
-            FROM products
+            FROM published_products
             WHERE %s%s
             ORDER BY id DESC
             LIMIT :limit
@@ -142,7 +142,7 @@ class ProductCatalogQuery {
         SELECT each.*
         FROM (%s) k CROSS JOIN LATERAL (
             SELECT id, name, image_url, price, company_id, 0 AS key
-            FROM products
+            FROM published_products
             WHERE kind_id = k.id AND %s%s
             ORDER BY id DESC
             LIMIT :limit) each
@@ -160,7 +160,7 @@ class ProductCatalogQuery {
             String where, String order, ProductFilter filter, Map<String, Object> params) {
         return """
         SELECT p.id, p.name, p.image_url, p.price, p.company_id, p.price AS key
-        FROM products p
+        FROM published_products p
         WHERE %s%s%s
         ORDER BY %s
         LIMIT :limit
@@ -187,7 +187,7 @@ class ProductCatalogQuery {
             GROUP BY o.product_id)
         SELECT * FROM (
             (SELECT p.id, p.name, p.image_url, p.price, p.company_id, sold.buyers AS key
-             FROM sold JOIN products p ON p.id = sold.product_id
+             FROM sold JOIN published_products p ON p.id = sold.product_id
              WHERE (sold.buyers, p.id) < (:key, :id)%s%s
              ORDER BY sold.buyers DESC, p.id DESC
              LIMIT :limit)
@@ -243,7 +243,7 @@ class ProductCatalogQuery {
                         """
                         SELECT k.id, %s AS category, k.domain, k.name
                         FROM product_kinds k
-                        WHERE EXISTS (SELECT 1 FROM products p WHERE p.kind_id = k.id)
+                        WHERE EXISTS (SELECT 1 FROM published_products p WHERE p.kind_id = k.id)
                         ORDER BY k.domain, k.name
                         """
                                 .formatted(ProductCategory.OF_KIND))
@@ -260,13 +260,51 @@ class ProductCatalogQuery {
                                            WHERE o.product_id = p.id AND o.stock > 0) AS sold_out,
                                p.kind_id, p.description, p.material, p.care, p.size_guide,
                                p.details
-                        FROM products p JOIN members c ON c.id = p.company_id
+                        FROM published_products p JOIN members c ON c.id = p.company_id
                         WHERE p.id = :id
                         """)
                 .param("id", id)
                 .query(this::readRow)
                 .optional()
                 .map(this::describe);
+    }
+
+    record Inspection(
+            String kind,
+            int price,
+            String description,
+            List<String> tags,
+            List<ProductOption> options,
+            ProductFacts facts,
+            int photoCount) {}
+
+    /** 판매가 중지돼도 운영자는 승인한 때와 같은 사진과 고시 정보를 대조할 수 있다. */
+    Optional<Inspection> inspect(long submissionId) {
+        return jdbc.sql(
+                        """
+                        SELECT p.id, 1 + cardinality(p.extra_image_urls) AS photo_count, p.price,
+                               k.name AS kind, p.tags, p.description, p.material, p.care, p.size_guide, p.details
+                        FROM product_submissions s JOIN products p ON p.id = s.product_id
+                        LEFT JOIN product_kinds k ON k.id = p.kind_id
+                        WHERE s.id = :id AND s.status = 'APPROVED'
+                        """)
+                .param("id", submissionId)
+                .query((rs, n) -> {
+                    var options =
+                            findOptions(rs.getLong("id")).stream()
+                                    .map(o -> new ProductOption(o.color(), o.size(), o.stock()))
+                                    .toList();
+                    String kind = rs.getString("kind");
+                    return new Inspection(
+                            kind,
+                            rs.getInt("price"),
+                            rs.getString("description"),
+                            List.of((String[]) rs.getArray("tags").getArray()),
+                            options,
+                            forms.readWithKind(kind, readDetails(rs).answers(), options),
+                            rs.getInt("photo_count"));
+                })
+                .optional();
     }
 
     private ProductRow readRow(ResultSet row, int number) throws SQLException {
@@ -281,11 +319,15 @@ class ProductCatalogQuery {
                 row.getBoolean("sold_out"),
                 row.getObject("kind_id", Long.class),
                 row.getString("description"),
-                new ProductDetails(
-                        row.getString("material"),
-                        row.getString("care"),
-                        row.getString("size_guide"),
-                        readAnswers(row.getString("details"))));
+                readDetails(row));
+    }
+
+    private ProductDetails readDetails(ResultSet row) throws SQLException {
+        return new ProductDetails(
+                row.getString("material"),
+                row.getString("care"),
+                row.getString("size_guide"),
+                readAnswers(row.getString("details")));
     }
 
     private Map<String, JsonNode> readAnswers(String details) {

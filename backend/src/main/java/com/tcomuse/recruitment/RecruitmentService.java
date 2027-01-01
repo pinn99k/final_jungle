@@ -150,17 +150,14 @@ class RecruitmentService {
         }
     }
 
-    private static RecruitmentResponse sameAnswer(
+    private RecruitmentResponse sameAnswer(
             RecruitmentResponse earlier, RecruitmentRequest written) {
         boolean same =
                 earlier.broadcastOn().equals(written.broadcastOn())
                         && earlier.pay() == written.pay()
                         && earlier.description().equals(written.description())
                         && earlier.applyUntil().equals(written.applyUntil())
-                        && earlier.products().stream()
-                                .map(RecruitmentResponse.Product::id)
-                                .toList()
-                                .equals(written.productIds());
+                        && store.originalProductIds(earlier.id()).equals(written.productIds());
         if (!same) {
             throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED);
         }

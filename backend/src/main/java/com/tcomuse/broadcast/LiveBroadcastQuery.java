@@ -26,22 +26,22 @@ class LiveBroadcastQuery {
                                p.name AS product_name, p.image_url, p.price,
                                ARRAY(SELECT DISTINCT %s
                                      FROM broadcast_products bp
-                                     JOIN products each ON each.id = bp.product_id
+                                     JOIN published_products each ON each.id = bp.product_id
                                      JOIN product_kinds k ON k.id = each.kind_id
                                      WHERE bp.broadcast_id = b.id
                                      ORDER BY 1) AS categories,
                                ARRAY(SELECT DISTINCT each.kind_id
                                      FROM broadcast_products bp
-                                     JOIN products each ON each.id = bp.product_id
+                                     JOIN published_products each ON each.id = bp.product_id
                                      WHERE bp.broadcast_id = b.id AND each.kind_id IS NOT NULL
                                      ORDER BY 1) AS kind_ids
                         FROM broadcasts b
                         JOIN members host ON host.id = b.host_id
-                        LEFT JOIN products p ON p.id = COALESCE(
+                        LEFT JOIN published_products p ON p.id = COALESCE(
                             (SELECT e.product_id FROM broadcast_events e
                              WHERE e.broadcast_id = b.id AND e.product_id IS NOT NULL
                              ORDER BY e.id DESC LIMIT 1),
-                            (SELECT bp.product_id FROM broadcast_products bp
+                            (SELECT bp.product_id FROM broadcast_products bp JOIN published_products first_product ON first_product.id = bp.product_id
                              WHERE bp.broadcast_id = b.id
                              ORDER BY bp.position LIMIT 1))
                         WHERE b.status = 'LIVE'

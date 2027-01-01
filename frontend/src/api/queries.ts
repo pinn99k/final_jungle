@@ -39,7 +39,10 @@ import {
 } from "./notifications";
 import {
   fetchMyProduct,
-  fetchPendingProducts,
+  fetchProductReviews,
+  fetchReviewDetails,
+  fetchReviewActions,
+  type ReviewStatus,
   fetchSubmissions,
   fetchMyProducts,
   fetchPopularTags,
@@ -375,13 +378,62 @@ export const submissionsQuery = (companyId: number, expectedToken?: string) =>
     getNextPageParam: (page) => page.nextBefore,
     gcTime: 0,
   });
-export const pendingProductsQuery = (adminId: number, expectedToken?: string) =>
+export const productReviewsQuery = (
+  adminId: number,
+  status: ReviewStatus,
+  query: string,
+  expectedToken?: string,
+) =>
+  infiniteQueryOptions({
+    queryKey: [
+      ...PRODUCT_REVIEWS_KEY,
+      "admin",
+      adminId,
+      expectedToken,
+      status,
+      query,
+    ],
+    queryFn: ({ client, signal, pageParam }) =>
+      noticeLost(
+        client,
+        fetchProductReviews(adminId, status, query, pageParam, {
+          expectedToken,
+          signal,
+        }),
+      ),
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) => page.nextBefore,
+    gcTime: 0,
+  });
+
+export const reviewActionsQuery = (
+  adminId: number,
+  id: number,
+  expectedToken?: string,
+) =>
+  infiniteQueryOptions({
+    queryKey: [...PRODUCT_REVIEWS_KEY, "actions", adminId, expectedToken, id],
+    queryFn: ({ client, signal, pageParam }) =>
+      noticeLost(
+        client,
+        fetchReviewActions(adminId, id, pageParam, { expectedToken, signal }),
+      ),
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) => page.nextBefore,
+    gcTime: 0,
+  });
+
+export const reviewDetailsQuery = (
+  adminId: number,
+  id: number,
+  expectedToken?: string,
+) =>
   queryOptions({
-    queryKey: [...PRODUCT_REVIEWS_KEY, "pending", adminId, expectedToken],
+    queryKey: [...PRODUCT_REVIEWS_KEY, "detail", adminId, expectedToken, id],
     queryFn: ({ client, signal }) =>
       noticeLost(
         client,
-        fetchPendingProducts(adminId, { expectedToken, signal }),
+        fetchReviewDetails(adminId, id, { expectedToken, signal }),
       ),
     gcTime: 0,
   });
