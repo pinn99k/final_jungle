@@ -24,7 +24,7 @@ erDiagram
     members ||--o{ product_submissions : "기업이 검수를 요청한다"
     members |o--o{ product_submissions : "운영자가 결정한다"
     products |o--o| product_submissions : "승인하면 공개된다"
-    product_submissions ||--o{ product_review_actions : "승인 이후 조치다"
+    products ||--o{ product_review_actions : "공개 이후 조치다"
     members ||--o{ product_review_actions : "조치한 운영자다"
     members ||--o{ broadcasts : "기업이 열고, 쇼호스트나 그 기업이 진행한다"
     products ||--|{ product_options : "색과 크기로 나뉜다"
@@ -109,10 +109,10 @@ erDiagram
 - 상품명, 신청 시각, [검수 사유](api.md#상품-검수-403)(#411에서 금지 의심·추가 확인·정보 부실을 허용값에 추가)와 상태를 남긴다. 대기(`PENDING`) 중에만 검증한 입력(JSONB)과 사진 번호 목록(UUID 배열)을 저장한다. 사진 자체는 #167의 저장소에 두고 공개 상품에 연결되지 않은 사진은 공개 주소로 열 수 없다.
 - 자동 통과 또는 운영자 승인(`APPROVED`) 때만 같은 트랜잭션에서 상품과 옵션을 만들고 상품 번호(`product_id` → products, 유일)를 연결한다. 운영자의 결정은 대기 행을 잠가 먼저 처리한 것만 받는다. 결정한 운영자(`reviewer_id` → members), 시각, 반려(`REJECTED`) 시 사유를 남긴다. 승인·반려 후 임시 입력과 사진 번호를 비우고 반려한 사진은 커밋 뒤 삭제한다. 기존 상품은 이 표에 없어도 된다.
 
-### AI 승인 이후 조치 `product_review_actions` (초안, #427)
+### 상품 공개 이후 조치 `product_review_actions` (초안, #462)
 
-- 신청(`submission_id` → product_submissions)과 운영자(`reviewer_id` → members), 조치, 사유, 시각(`created_at`)을 새 행에 남긴다. 최초 판정과 승인 기록은 덮어쓰지 않는다. 신청별로 조치 번호(`id`)가 가장 큰 것이 최신이다.
-- 판매 중지(`HOLD`)와 재승인(`RESTORE`) 모두 사유를 적는다. AI가 승인한 신청에만 허용한다. 중지하면 기업에게 마지막 중지 사유를 보여 준다. 재승인해도 앞선 조치는 지우지 않는다.
+- 상품(`product_id` → products)과 운영자(`reviewer_id` → members), 조치, 사유, 시각(`created_at`)을 새 행에 남긴다. 최초 판정과 승인 기록은 덮어쓰지 않는다. 상품별로 조치 번호(`id`)가 가장 큰 것이 최신이다.
+- 판매 중지(`HOLD`)와 재승인(`RESTORE`) 모두 사유를 적는다. 검수 도입 전 상품도 포함한다. 기존 조치는 신청에 연결된 상품 번호로 이관한다. 중지하면 기업에게 마지막 중지 사유를 보여 준다. 재승인해도 앞선 조치는 지우지 않는다.
 - 공개 여부는 상품의 `review_held`에 둔다. 기존 상품은 모두 false다. 판매 가능한 상품만 읽는 뷰 `published_products`를 둔다. 주문 내역, 이전 방송 리포트와 운영자 검수에서는 원래 상품을 읽는다.
 - 운영자는 상품 행을 `FOR UPDATE`로 잠근 뒤 마지막으로 본 조치 번호(최초 0)와 실제 최신 번호가 같을 때만 조치를 추가한다. 공개 상태와 기록을 한 트랜잭션에서 바꾼다. 새 주문은 같은 상품을 번호순으로 `FOR KEY SHARE`로 잠근 뒤 가격과 재고를 처리한다. 먼저 잠근 쪽을 따른다.
 

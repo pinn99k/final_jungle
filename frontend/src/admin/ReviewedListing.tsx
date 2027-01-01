@@ -49,7 +49,6 @@ export function ReviewedListing({
   const [stopping, setStopping] = useState(false);
   const last = item.lastAction;
   const held = last?.decision === "HOLD";
-  const automatic = item.productId !== null && item.reviewer === null;
   const reason = item.reason ?? (held ? last.reason : null);
   return (
     <div className="grid gap-3 py-4">
@@ -57,16 +56,21 @@ export function ReviewedListing({
         {summary}
         <span className="flex flex-wrap items-center gap-2 text-body-14 break-keep wrap-anywhere md:max-w-xs md:flex-col md:items-end md:gap-1 md:text-right">
           <strong>
-            {last?.reviewer ?? item.reviewer ?? "AI"} ·{" "}
+            {last?.reviewer ??
+              item.reviewer ??
+              (item.id === null ? "기존 상품" : "AI")}{" "}
+            ·{" "}
             {last
               ? held
                 ? "판매 중지"
                 : "재승인"
               : item.productId === null
                 ? "반려"
-                : "승인"}
+                : item.id === null
+                  ? "공개"
+                  : "승인"}
           </strong>
-          <Time iso={last?.createdAt ?? item.decidedAt} />
+          <Time iso={last?.createdAt ?? item.decidedAt ?? item.createdAt} />
         </span>
         {item.productId !== null && (
           <div className="flex flex-wrap gap-2">
@@ -84,7 +88,7 @@ export function ReviewedListing({
                 className={expanded ? "size-4 -rotate-90" : "size-4 rotate-90"}
               />
             </Button>
-            {automatic && !held && !(stopping && expanded) && (
+            {!held && !(stopping && expanded) && (
               <Button
                 tone="plain"
                 aria-label={`${item.name} 판매 중지`}
@@ -110,7 +114,7 @@ export function ReviewedListing({
       )}
       {expanded && item.productId !== null && (
         <>
-          {automatic && !held && stopping && (
+          {!held && stopping && (
             <PublicationForm
               item={item}
               adminId={adminId}
@@ -132,7 +136,9 @@ export function ReviewedListing({
 }
 
 function Actions({ item, adminId, token }: Omit<Props, "onDone">) {
-  const actions = useInfiniteQuery(reviewActionsQuery(adminId, item.id, token));
+  const actions = useInfiniteQuery(
+    reviewActionsQuery(adminId, item.productId!, token),
+  );
   if (!actions.data || !actions.isFetchedAfterMount)
     return actions.error ? (
       <Notice onRetry={actions.refetch}>이전 조치를 불러오지 못했어요.</Notice>
@@ -143,7 +149,13 @@ function Actions({ item, adminId, token }: Omit<Props, "onDone">) {
     <section className="grid gap-2 py-2 text-body-14" aria-label="조치 이력">
       <h3 className="text-title-16 font-bold">조치 이력</h3>
       <p>
-        최초 AI 승인 · <Time iso={item.decidedAt} />
+        {item.decidedAt ? (
+          <>
+            최초 {item.reviewer ?? "AI"} 승인 · <Time iso={item.decidedAt} />
+          </>
+        ) : (
+          "검수 도입 전 등록 상품"
+        )}
       </p>
       <ol className="divide-y divide-gray-200">
         {actions.data.pages
@@ -179,7 +191,7 @@ function Actions({ item, adminId, token }: Omit<Props, "onDone">) {
 }
 
 function Inspection({ item, adminId, token, onDone }: Props) {
-  const detail = useQuery(reviewDetailsQuery(adminId, item.id, token));
+  const detail = useQuery(reviewDetailsQuery(adminId, item.productId!, token));
   const [restoring, setRestoring] = useState(false);
   if (detail.error)
     return (
@@ -192,7 +204,7 @@ function Inspection({ item, adminId, token, onDone }: Props) {
       <ReviewEvidence
         p={detail.data}
         name={item.name}
-        photoBase={`/api/admin/product-submissions/${item.id}/product`}
+        photoBase={`/api/admin/products/${item.productId}`}
       >
         {(ready) =>
           item.lastAction?.decision === "HOLD" &&
@@ -236,7 +248,7 @@ function PublicationForm({
         queries,
         changePublication(
           adminId,
-          item.id,
+          item.productId!,
           restore ? "RESTORE" : "HOLD",
           reason.trim(),
           item.lastAction?.id ?? 0,

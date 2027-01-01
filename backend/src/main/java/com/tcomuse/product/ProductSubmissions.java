@@ -1,5 +1,6 @@
 package com.tcomuse.product;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tcomuse.global.error.BusinessException;
@@ -59,7 +60,7 @@ class ProductSubmissions {
             SELECT s.id AS submission_id, s.name, s.created_at, s.fingerprint,
                    CASE WHEN p.review_held THEN 'HELD' ELSE s.status END AS status,
                    CASE WHEN p.review_held THEN (
-                       SELECT a.reason FROM product_review_actions a WHERE a.submission_id = s.id
+                       SELECT a.reason FROM product_review_actions a WHERE a.product_id = s.product_id
                        ORDER BY a.id DESC LIMIT 1
                    ) ELSE s.reason END AS reason
             FROM product_submissions s LEFT JOIN products p ON p.id = s.product_id
@@ -83,25 +84,50 @@ class ProductSubmissions {
                 .optional();
     }
 
-    record Receipts(List<Receipt> submissions, Long nextBefore) {}
+    record MyReceipt(
+            Long submissionId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long productId,
+            String name,
+            String status,
+            String reason,
+            Instant createdAt) {}
+
+    record Receipts(List<MyReceipt> submissions, Long nextBefore) {}
 
     private static final int PAGE_SIZE = 20;
 
     Receipts mine(long company, Long before) {
-        List<Receipt> rows =
+        // 양수는 접수 번호, 음수는 접수 내역이 없는 기존 상품의 페이지 위치다.
+        var rows =
                 jdbc.sql(
-                                RECEIPT
-                                        + """
-                                        AND (s.status <> 'APPROVED' OR p.review_held) AND s.id < :before
-                                        ORDER BY s.id DESC LIMIT :size
-                                        """)
+                                """
+                                SELECT * FROM (
+                                    SELECT s.id AS submission_id, s.product_id, s.name, s.created_at,
+                                           CASE WHEN p.review_held THEN 'HELD' ELSE s.status END AS status,
+                                           CASE WHEN p.review_held THEN (
+                                               SELECT reason FROM product_review_actions WHERE product_id = p.id
+                                               ORDER BY id DESC LIMIT 1
+                                           ) ELSE s.reason END AS reason, s.id AS position
+                                    FROM product_submissions s LEFT JOIN products p ON p.id = s.product_id
+                                    WHERE s.company_id = :company AND (s.status <> 'APPROVED' OR p.review_held)
+                                    UNION ALL
+                                    SELECT NULL, p.id, p.name, p.created_at, 'HELD',
+                                           (SELECT reason FROM product_review_actions WHERE product_id = p.id
+                                            ORDER BY id DESC LIMIT 1), -p.id
+                                    FROM products p WHERE p.company_id = :company AND p.review_held
+                                    AND NOT EXISTS (SELECT 1 FROM product_submissions WHERE product_id = p.id)
+                                ) records WHERE position < :before ORDER BY position DESC LIMIT :size
+                                """)
                         .param("company", company)
                         .param("before", before == null ? Long.MAX_VALUE : before)
                         .param("size", PAGE_SIZE + 1)
-                        .query(Receipt.class)
+                        .query(MyReceipt.class)
                         .list();
         if (rows.size() <= PAGE_SIZE) return new Receipts(rows, null);
-        return new Receipts(rows.subList(0, PAGE_SIZE), rows.get(PAGE_SIZE - 1).submissionId());
+        var last = rows.get(PAGE_SIZE - 1);
+        return new Receipts(
+                rows.subList(0, PAGE_SIZE),
+                last.submissionId() == null ? -last.productId() : last.submissionId());
     }
 
     Optional<Receipt> submit(
@@ -177,6 +203,7 @@ class ProductSubmissions {
     }
 
     enum Result {
+        PUBLISHED,
         AI,
         HELD,
         MANUAL,
@@ -184,7 +211,7 @@ class ProductSubmissions {
     }
 
     record Decision(
-            long id,
+            Long id,
             String name,
             String seller,
             String verdict,
@@ -200,35 +227,41 @@ class ProductSubmissions {
     History history(Result status, String query, Long before) {
         String filter =
                 switch (status) {
+                    case PUBLISHED -> "NOT p.review_held";
                     case AI ->
                             "s.status = 'APPROVED' AND s.reviewer_id IS NULL AND NOT p.review_held";
                     case HELD -> "p.review_held";
-                    case MANUAL -> "s.status = 'APPROVED' AND s.reviewer_id IS NOT NULL";
+                    case MANUAL ->
+                            "s.status = 'APPROVED' AND s.reviewer_id IS NOT NULL AND NOT p.review_held";
                     case REJECTED -> "s.status = 'REJECTED'";
                 };
         boolean held = status == Result.HELD;
+        boolean published = status == Result.PUBLISHED;
+        boolean fromProducts = held || published;
         String cursor =
                 before == null
                         ? ""
                         : held
                                 ? " AND a.id < :before"
-                                : """
-                                AND (s.decided_at, s.id) < (SELECT decided_at, id FROM product_submissions WHERE id = :before)
-                                """;
+                                : published
+                                        ? " AND p.id < :before"
+                                        : """
+                                        AND (s.decided_at, s.id) < (SELECT decided_at, id FROM product_submissions WHERE id = :before)
+                                        """;
         var statement =
                 search(
                         """
-                        SELECT s.id, s.name, m.nickname AS seller, s.verdict, s.created_at, s.decided_at,
-                               r.nickname AS reviewer, s.reason, s.product_id,
+                        SELECT s.id, coalesce(s.name, p.name) AS name, m.nickname AS seller, s.verdict,
+                               coalesce(s.created_at, p.created_at) AS created_at, s.decided_at,
+                               r.nickname AS reviewer, s.reason, p.id AS product_id,
                                a.id AS action_id, a.decision, u.nickname AS actor,
                                a.reason AS action_reason, a.created_at AS action_at
-                        FROM product_submissions s
-                        JOIN members m ON m.id = s.company_id
+                        FROM %s
+                        JOIN members m ON m.id = coalesce(s.company_id, p.company_id)
                         LEFT JOIN members r ON r.id = s.reviewer_id
-                        LEFT JOIN products p ON p.id = s.product_id
                         LEFT JOIN LATERAL (
                             SELECT id, reviewer_id, decision, reason, created_at
-                            FROM product_review_actions WHERE submission_id = s.id
+                            FROM product_review_actions WHERE product_id = p.id
                             ORDER BY id DESC LIMIT 1
                         ) a ON true
                         LEFT JOIN members u ON u.id = a.reviewer_id
@@ -238,10 +271,21 @@ class ProductSubmissions {
                         ORDER BY %s LIMIT :size
                         """
                                 .formatted(
+                                        fromProducts
+                                                ? "products p LEFT JOIN product_submissions s ON s.product_id = p.id"
+                                                : "product_submissions s LEFT JOIN products p ON p.id = s.product_id",
                                         filter,
-                                        MATCH_SEARCH,
+                                        """
+                                        AND (:q = '' OR strpos(lower(coalesce(s.name, p.name)), lower(:q)) > 0
+                                            OR strpos(lower(m.nickname), lower(:q)) > 0
+                                            OR s.id::text = :number OR p.id::text = :q)
+                                        """,
                                         cursor,
-                                        held ? "a.id DESC" : "s.decided_at DESC, s.id DESC"),
+                                        held
+                                                ? "a.id DESC"
+                                                : published
+                                                        ? "p.id DESC"
+                                                        : "s.decided_at DESC, s.id DESC"),
                         query);
         if (before != null) statement.param("before", before);
         var rows =
@@ -259,12 +303,14 @@ class ProductSubmissions {
                                                     r.getString("action_reason"),
                                                     r.getTimestamp("action_at").toInstant());
                             return new Decision(
-                                    r.getLong("id"),
+                                    r.getObject("id", Long.class),
                                     r.getString("name"),
                                     r.getString("seller"),
                                     r.getString("verdict"),
                                     r.getTimestamp("created_at").toInstant(),
-                                    r.getTimestamp("decided_at").toInstant(),
+                                    r.getTimestamp("decided_at") == null
+                                            ? null
+                                            : r.getTimestamp("decided_at").toInstant(),
                                     r.getString("reviewer"),
                                     r.getString("reason"),
                                     r.getObject("product_id", Long.class),
@@ -273,7 +319,9 @@ class ProductSubmissions {
                         .list();
         if (rows.size() <= PAGE_SIZE) return new History(rows, null);
         var end = rows.get(PAGE_SIZE - 1);
-        return new History(rows.subList(0, PAGE_SIZE), held ? end.lastAction().id() : end.id());
+        return new History(
+                rows.subList(0, PAGE_SIZE),
+                held ? end.lastAction().id() : published ? end.productId() : end.id());
     }
 
     private ProductToAdd parse(String payload) {
@@ -333,13 +381,33 @@ class ProductSubmissions {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 
+    long productForAction(long id) {
+        var result =
+                jdbc.sql("SELECT coalesce(product_id, 0) FROM product_submissions WHERE id = :id")
+                        .param("id", id)
+                        .query(Long.class)
+                        .optional()
+                        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        if (result == 0)
+            throw new BusinessException(ErrorCode.INVALID_STATE, "승인된 상품만 처리할 수 있습니다.");
+        return result;
+    }
+
+    long approvedProduct(long submissionId) {
+        return jdbc.sql(
+                        "SELECT product_id FROM product_submissions WHERE id = :id AND status = 'APPROVED'")
+                .param("id", submissionId)
+                .query(Long.class)
+                .optional()
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    }
+
     UUID approvedPhoto(long id, int index) {
         String prefix = "/api/products/images/";
         return jdbc.sql(
                         """
                         SELECT (ARRAY[p.image_url] || p.extra_image_urls)[(:pos)]
-                        FROM product_submissions s JOIN products p ON p.id = s.product_id
-                        WHERE s.id = :id AND s.status = 'APPROVED'
+                        FROM products p WHERE p.id = :id
                           AND :pos BETWEEN 1 AND 1 + cardinality(p.extra_image_urls)
                         """)
                 .param("pos", index + 1)

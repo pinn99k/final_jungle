@@ -95,6 +95,7 @@ const filters: { key: ReviewStatus; label: string; empty: string }[] = [
     label: "검수 대기",
     empty: "검수를 기다리는 상품이 없어요.",
   },
+  { key: "PUBLISHED", label: "공개 상품", empty: "공개한 상품이 없어요." },
   { key: "AI", label: "AI 승인", empty: "AI가 승인한 공개 상품이 없어요." },
   { key: "HELD", label: "판매 중지", empty: "판매를 중지한 상품이 없어요." },
   {
@@ -112,7 +113,7 @@ function Queue({ adminId, token }: { adminId: number; token?: string }) {
   const queue = useInfiniteQuery(
     productReviewsQuery(adminId, filter.key, query, token),
   );
-  const [selected, setSelected] = useState<number>();
+  const [selected, setSelected] = useState<string>();
   const [message, setMessage] = useState("");
   const items = queue.isFetchedAfterMount
     ? queue.data?.pages.flatMap((page) => page.items)
@@ -210,9 +211,11 @@ function Queue({ adminId, token }: { adminId: number; token?: string }) {
           <span>
             {filter.key === "PENDING"
               ? "오래 기다린 순"
-              : filter.key === "AI"
-                ? "최근 AI 승인 순"
-                : "최근 처리한 순"}
+              : filter.key === "PUBLISHED"
+                ? "최근 상품 등록 순"
+                : filter.key === "AI"
+                  ? "최근 AI 승인 순"
+                  : "최근 처리한 순"}
           </span>
         </div>
       )}
@@ -242,9 +245,13 @@ function Queue({ adminId, token }: { adminId: number; token?: string }) {
         <ul className="divide-y divide-gray-200 border-y border-gray-200">
           {items.map((p) => {
             const pending = "photoCount" in p;
-            const expanded = selected === p.id;
+            const key =
+              pending || p.productId === null
+                ? "submission-" + p.id
+                : "product-" + p.productId;
+            const expanded = selected === key;
             return (
-              <li key={p.id} className="py-1">
+              <li key={key} className="py-1">
                 {pending ? (
                   <>
                     <button
@@ -252,7 +259,7 @@ function Queue({ adminId, token }: { adminId: number; token?: string }) {
                       aria-expanded={expanded}
                       onClick={() => {
                         setMessage("");
-                        setSelected(expanded ? undefined : p.id);
+                        setSelected(expanded ? undefined : key);
                       }}
                       className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg py-4 text-left hover:bg-gray-50 ${FOCUS}`}
                     >
@@ -280,7 +287,7 @@ function Queue({ adminId, token }: { adminId: number; token?: string }) {
                     token={token}
                     onToggle={() => {
                       setMessage("");
-                      setSelected(expanded ? undefined : p.id);
+                      setSelected(expanded ? undefined : key);
                     }}
                     onDone={close}
                   />
@@ -318,7 +325,7 @@ function Summary({ item }: { item: PendingProduct | ReviewedProduct }) {
   return (
     <span className="grid min-w-0 gap-1 wrap-anywhere">
       <span className="text-body-14 text-gray-500">
-        접수 #{item.id} ·{" "}
+        {item.id !== null && `접수 #${item.id} · `}
         {"productId" in item &&
           item.productId !== null &&
           `상품 ${item.productId} · `}
@@ -335,10 +342,13 @@ function Summary({ item }: { item: PendingProduct | ReviewedProduct }) {
         >
           {item.verdict === "MATCH"
             ? "사진과 상품 정보 일치"
-            : reviewGuide[item.verdict].label}
+            : item.verdict === null
+              ? "검수 이력 없음"
+              : reviewGuide[item.verdict].label}
         </span>
         <span>
-          접수 <time dateTime={item.createdAt}>{time(item.createdAt)}</time>
+          {item.id === null ? "등록" : "접수"}{" "}
+          <time dateTime={item.createdAt}>{time(item.createdAt)}</time>
         </span>
       </span>
     </span>

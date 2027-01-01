@@ -419,7 +419,25 @@ class ProductScreeningTest {
         assertThat(company.get(inspection + "/images/0").status()).isEqualTo(403);
         var hold = Map.of("decision", "HOLD", "lastActionId", 0, "reason", "추가 사진 확인");
         assertThat(admin.post(ADMIN + "/" + rejected + "/actions", hold).status()).isEqualTo(409);
-        assertThat(admin.post(ADMIN + "/" + manual + "/actions", hold).status()).isEqualTo(409);
+        // T-462-2 운영자가 승인한 상품도 중지하고 최초 승인 기록을 유지한다.
+        String manualActions = ADMIN + "/" + manual + "/actions";
+        assertThat(admin.post(manualActions, hold).status()).isEqualTo(200);
+        assertThat(admin.get(history + "MANUAL&q=%23" + manual).data().path("items")).isEmpty();
+        var stopped = admin.get(history + "HELD&q=%23" + manual).data().at("/items/0");
+        assertThat(stopped.path("reviewer").asText()).isNotBlank();
+        long previous = stopped.at("/lastAction/id").asLong();
+        assertThat(
+                        admin.post(
+                                        manualActions,
+                                        Map.of(
+                                                "decision",
+                                                "RESTORE",
+                                                "lastActionId",
+                                                previous,
+                                                "reason",
+                                                "확인 완료"))
+                                .status())
+                .isEqualTo(200);
         assertThat(admin.get(ADMIN + "/" + rejected + "/product").status()).isEqualTo(404);
         var accepted = admin.get(history + "MANUAL&q=%23" + manual).data().at("/items/0");
         assertThat(accepted.path("reviewer").asText()).isNotBlank();
