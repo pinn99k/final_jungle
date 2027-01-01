@@ -530,6 +530,42 @@ class ProductQaTest(unittest.IsolatedAsyncioTestCase):
                     )
                     self.assertEqual(select(data, "mock")["rows"], expected)
 
+    def test_storage_temperature(self) -> None:
+        """T-374-1 보관 조건과 온도가 같은 구절에 있어야 한다."""
+        for label, value, expected in (
+            ("상품 설명", "조리 온도 180℃", []),
+            ("상품 설명", "보관 시 주의, 조리 온도 180℃", []),
+            ("상품 설명", "냉동 보관 후 180℃에서 조리", []),
+            ("보관 방법", "직사광선 주의, 가열 온도 180도", []),
+            ("상품 설명", "보관 온도 영하 18도", [1]),
+            ("상품 설명", "조리 후 4℃ 이하로 냉장 보관", [1]),
+            ("상품 설명", "180℃로 조리 후 냉장 보관", []),
+            ("상품 설명", "조리 온도 180℃, 영하 18도 이하로 보관", [1]),
+            ("보관 온도", "-18℃ 이하", [1]),
+        ):
+            with self.subTest(label=label, value=value):
+                data = Question(
+                    question=f"{label}에 적힌 보관 온도는 몇 도인가요?",
+                    facts=[Fact(label=label, value=value)],
+                )
+                self.assertEqual(select(data, "mock")["rows"], expected)
+                self.assertEqual(data.facts[0].value, value)
+
+        data = Question(
+            question="냉동 보관은 몇 도로 하나요?",
+            facts=[
+                Fact(label="상품 설명", value="냉동 보관 권장"),
+                Fact(label="관리 방법", value="냉장 보관 온도 4℃"),
+            ],
+        )
+        self.assertEqual(grounded(data, [1, 2]), [])
+        data.facts[1].value = "냉동 보관 온도 -18℃"
+        self.assertEqual(grounded(data, [1, 2]), [1, 2])
+        data.question = "냉장과 냉동 보관 온도는 몇 도인가요?"
+        self.assertEqual(grounded(data, [1, 2]), [])
+        data.facts[0].value = "냉장 보관 온도 4℃"
+        self.assertEqual(grounded(data, [1, 2]), [1, 2])
+
     def test_size_options(self) -> None:
         """T-374-1 여러 판매 규격은 서로 다른 선택지다."""
         data = Question(
