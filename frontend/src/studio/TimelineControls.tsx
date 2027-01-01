@@ -50,7 +50,8 @@ function analysisStatus(
   if (!live) return "방송 시작 대기";
   if (data.analyzing) return "AI 분석 중";
   if (data.waiting) return `분석 대기 · 자막 ${data.waiting}개`;
-  if (!selected) return "소개할 상품을 선택하면 기록을 시작해요.";
+  if (!selected)
+    return "자유 토크 중 · 소개할 상품을 선택하면 기록을 시작해요.";
   if (muted) return "마이크 꺼짐 · 새 음성이 들어오지 않아요.";
   if (!hears) return "음성 연결 대기";
   return data.lastCaptionMs === null ? "첫 발화 대기" : "다음 발화 대기";

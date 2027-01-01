@@ -133,6 +133,17 @@
   width: 5.375rem;
   padding-inline: 0.125rem !important;
 }
+.stage-selection {
+  container-type: inline-size;
+}
+@container (width < 18rem) {
+  .stage-selection:has(> button) .stage-current .work-thumbnail {
+    display: none;
+  }
+  .stage-selection:has(> button) .stage-current-label {
+    display: none;
+  }
+}
 .host-tools {
   padding-block: 1rem;
 }
