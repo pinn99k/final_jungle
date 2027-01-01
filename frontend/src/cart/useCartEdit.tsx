@@ -1,5 +1,8 @@
+import { useMember } from "../auth/member";
+import { clearSoldOut } from "./clearSoldOut";
 import { type ReactNode, useState } from "react";
 import {
+  fetchCart,
   addToCart,
   type CartItem,
   changeQuantity,
@@ -19,6 +22,8 @@ const MEMBER_CHANGED: News = {
 
 /** 장바구니 화면에서 수량을 바꾸고, 빼고, 되돌린다. */
 export function useCartEdit() {
+  const me = useMember();
+  const [clearing, setClearing] = useState(false);
   const { mutateAsync } = useCartChange();
   const [news, setNews] = useState<News>();
 
@@ -64,6 +69,42 @@ export function useCartEdit() {
   return {
     news,
     setNews,
+    clearing,
+    clearUnavailable: async (shown: CartItem[]) => {
+      if (!me || clearing) return;
+      setClearing(true);
+      setNews(undefined);
+      let removed = 0;
+      try {
+        await mutateAsync({
+          send: async (token) => {
+            const latest = await fetchCart(me.id, {
+              expectedToken: token["X-XSRF-TOKEN"],
+            });
+            const result = await clearSoldOut(shown, latest, (id) =>
+              removeFromCart(id, token),
+            );
+            removed = result.count;
+            return result.cart;
+          },
+        });
+        setNews({
+          text: removed
+            ? `품절 상품 ${removed}가지를 뺐어요.`
+            : "품절 상품이 바뀌어 장바구니를 다시 확인했어요.",
+        });
+      } catch (error) {
+        setNews(
+          (error as ApiError).code === "FORBIDDEN"
+            ? MEMBER_CHANGED
+            : {
+                text: "품절 상품 정리를 마치지 못했어요. 남은 목록을 확인해 주세요.",
+              },
+        );
+      } finally {
+        setClearing(false);
+      }
+    },
     changeQuantity: ({ optionId }: CartItem, quantity: number) =>
       send({
         send: (token) => changeQuantity(optionId, quantity, token),

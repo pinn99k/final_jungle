@@ -33,7 +33,7 @@ export function CompanyStage({
   return (
     <Stage
       monitoring
-      tools={<StageTools id={id} screen={screen} />}
+      tools={<StageTools id={id} screen={screen} live={live} />}
       title={title}
       status="쇼호스트에게 맡긴 방송"
       power={

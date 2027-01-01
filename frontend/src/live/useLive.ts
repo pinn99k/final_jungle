@@ -30,15 +30,24 @@ export function useLive(broadcastId: number): Live {
   const realtime = useRef<ReturnType<typeof openRealtime>>(null);
 
   useEffect(() => {
+    let lost = false;
     const opened = openRealtime(broadcastId, {
       onNews: ({ type, data }: News) =>
         handlers.current.get(type)?.forEach((handler) => handler(data)),
-      onChange: setConnection,
-      onListening: () =>
+      onChange: (state) => {
+        if (state === "lost") lost = true;
+        setConnection(state);
+      },
+      onListening: () => {
+        if (lost) {
+          lost = false;
+          window.dispatchEvent(new window.Event("salgu:live-restored"));
+        }
         setListening((before) => ({
           listening: before.listening + 1,
           listeningAt: clock(),
-        })),
+        }));
+      },
     });
     realtime.current = opened;
     return opened.close;

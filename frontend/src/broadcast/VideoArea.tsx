@@ -40,6 +40,7 @@ type Props = {
   /** 있으면 지금 방송 대신 이 장면을 튼다. */
   scene: Playback | undefined;
   onPlayFull?: () => void;
+  onProducts: () => void;
   onBackToLive: () => void;
   onSceneEnd: (scene: Playback) => void;
 };
@@ -55,6 +56,7 @@ export function VideoArea({
   onInspect,
   scene,
   onPlayFull,
+  onProducts,
   onBackToLive,
   onSceneEnd,
 }: Props) {
@@ -182,11 +184,31 @@ export function VideoArea({
               </Button>
             )}
           </div>
-          <img
-            src={storefront}
-            alt=""
-            className="h-full min-w-0 flex-1 object-contain"
-          />
+          {broadcast.status === "ENDED" && broadcast.products.length > 0 ? (
+            <button
+              type="button"
+              onClick={onProducts}
+              className="mr-3 flex min-h-11 min-w-0 flex-1 flex-col items-center gap-2 rounded-xl py-1 text-body-14 font-bold text-brand-900 focus-visible:outline-brand-600"
+            >
+              <span className="flex -space-x-4" aria-hidden>
+                {broadcast.products.slice(0, 3).map((p) => (
+                  <img
+                    key={p.id}
+                    alt=""
+                    src={p.imageUrl}
+                    className="size-[clamp(2.75rem,13cqw,5rem)] rounded-xl border-2 border-brand-50 object-cover"
+                  />
+                ))}
+              </span>
+              <span>상품 {broadcast.products.length}개 보기</span>
+            </button>
+          ) : (
+            <img
+              src={storefront}
+              alt=""
+              className="h-full min-w-0 flex-1 object-contain"
+            />
+          )}
         </div>
       )}
       {!scene && broadcast.playbackUrl && broadcast.status === "LIVE" && (

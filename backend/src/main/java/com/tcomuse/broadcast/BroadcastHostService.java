@@ -44,6 +44,7 @@ class BroadcastHostService {
     private final BroadcastProductStore products;
     private final BroadcastIncidentStore incidents;
     private final BroadcastReviewStore reviews;
+    private final TimelineChapters chapters;
 
     BroadcastHostService(
             BroadcastRepository broadcasts,
@@ -54,7 +55,9 @@ class BroadcastHostService {
             BroadcastEnder ender,
             BroadcastProductStore products,
             BroadcastIncidentStore incidents,
-            BroadcastReviewStore reviews) {
+            BroadcastReviewStore reviews,
+            TimelineChapters chapters) {
+        this.chapters = chapters;
         this.broadcasts = broadcasts;
         this.events = events;
         this.publisher = publisher;
@@ -114,6 +117,10 @@ class BroadcastHostService {
 
     /** 소개하는 상품을 바꾼다. 이때의 방송 시각이 그 상품의 설명 장면이 시작하는 곳이다. */
     CurrentProduct introduce(long id, long hostId, long productId) {
+        return introduce(id, hostId, productId, null);
+    }
+
+    CurrentProduct introduce(long id, long hostId, long productId, Long expectedEvent) {
         Broadcast broadcast = lockMine(id, hostId);
         broadcast.requireLive();
         if (!products.contains(id, productId)) {
@@ -126,8 +133,12 @@ class BroadcastHostService {
                 && !current.get().ended()) {
             return current.get();
         }
+        if (expectedEvent != null
+                && !current.map(CurrentProduct::eventId).orElse(0L).equals(expectedEvent))
+            throw new BusinessException(ErrorCode.INVALID_STATE, "소개 상품이 바뀌었어요. 다시 확인해 주세요.");
         Instant at = now();
         long eventId = events.productChanged(broadcast, productId, at);
+        chapters.start(broadcast, productId, at);
         CurrentProduct next =
                 new CurrentProduct(productId, eventId, broadcast.offsetMsAt(at), null);
         publisher.toBroadcast(new RealtimeMessage("PRODUCT_CHANGED", id, next));
@@ -136,6 +147,10 @@ class BroadcastHostService {
 
     /** 다음 상품으로 넘기지 않고 설명을 끝낸다. 이때의 방송 시각에서 설명 장면도 끝난다. */
     CurrentProduct finish(long id, long hostId) {
+        return finish(id, hostId, null);
+    }
+
+    CurrentProduct finish(long id, long hostId, Long expectedEvent) {
         Broadcast broadcast = lockMine(id, hostId);
         broadcast.requireLive();
         CurrentProduct current =
@@ -144,6 +159,9 @@ class BroadcastHostService {
         if (current.ended()) {
             return current;
         }
+        // 누른 뒤 새 상품으로 넘어갔으면 화면에서 본 적 없는 소개를 끝내면 안 된다.
+        if (expectedEvent != null && current.eventId() != expectedEvent)
+            throw new BusinessException(ErrorCode.INVALID_STATE, "소개 상품이 바뀌었어요. 다시 확인해 주세요.");
         Instant at = now();
         long eventId = events.productCleared(broadcast, at);
         CurrentProduct finished =

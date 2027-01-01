@@ -18,6 +18,7 @@ function Mine({ buyerId }: { buyerId: number }) {
 function ToCart({ count }: { count: number }) {
   return (
     <NavLink
+      data-cart-target
       to="/cart"
       title="장바구니"
       aria-label={count > 0 ? `장바구니, ${count}가지 담음` : "장바구니"}
