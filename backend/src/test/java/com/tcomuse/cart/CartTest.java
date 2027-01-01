@@ -212,6 +212,57 @@ class CartTest {
     }
 
     @Test
+    @DisplayName("T-370-1 상품마다 파는 기업이 오고, 진행자는 기업과 다른 사람이 진행한 방송에만 온다")
+    void sellerAndHost() {
+        Product hosted = fixtures.product(90_000, 5);
+        Product direct = fixtures.product(39_000, 5);
+        Product none = fixtures.product(10_000, 5);
+        Broadcast byShowhost = fixtures.liveBroadcast(Instant.now(), hosted);
+        Broadcast byCompany = fixtures.liveBroadcast(Instant.now(), direct);
+        jdbc.sql("UPDATE broadcasts SET host_id = company_id WHERE id = :id")
+                .param("id", byCompany.getId())
+                .update();
+        add(buyer, hosted, byShowhost.getId(), 1);
+        add(buyer, direct, byCompany.getId(), 1);
+
+        JsonNode items = items(add(buyer, none, null, 1));
+
+        for (Product product : List.of(hosted, direct, none)) {
+            assertThat(itemOf(items, product).path("companyNickname").asText())
+                    .isEqualTo(Fixtures.nicknameOf(product.companyId()));
+        }
+        JsonNode broadcast = broadcastOf(items, hosted);
+        assertThat(broadcast.path("hostNickname").asText())
+                .isEqualTo(fixtures.hostNicknameOf(byShowhost));
+        assertThat(broadcast.fieldNames())
+                .toIterable()
+                .containsExactlyInAnyOrder("id", "title", "onAir", "hostNickname");
+        assertThat(broadcastOf(items, direct).path("hostNickname").isNull()).isTrue();
+        assertThat(broadcastOf(items, none).isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-370-2 끝난 지 5분이 지난 방송에서 담은 것은 파는 기업만 온다")
+    void sellerStaysAfterBroadcast() {
+        Product product = fixtures.product(90_000, 5);
+        Broadcast live = fixtures.liveBroadcast(Instant.now(), product);
+        add(buyer, product, live.getId(), 1);
+
+        end(live, Duration.ofMinutes(4));
+        assertThat(
+                        broadcastOf(items(buyer.get("/api/cart")), product)
+                                .path("hostNickname")
+                                .asText())
+                .isEqualTo(fixtures.hostNicknameOf(live));
+
+        end(live, Duration.ofMinutes(6));
+        JsonNode item = itemOf(items(buyer.get("/api/cart")), product);
+        assertThat(item.path("broadcast").isNull()).isTrue();
+        assertThat(item.path("companyNickname").asText())
+                .isEqualTo(Fixtures.nicknameOf(product.companyId()));
+    }
+
+    @Test
     @DisplayName("T-205-14 20가지까지 담고, 수량은 1부터 99까지다. 없는 상품은 담기지 않는다")
     void limits() {
         Product product = fixtures.product(1_000, 5);
@@ -407,9 +458,13 @@ class CartTest {
     }
 
     private static JsonNode broadcastOf(JsonNode items, Product product) {
+        return itemOf(items, product).path("broadcast");
+    }
+
+    private static JsonNode itemOf(JsonNode items, Product product) {
         for (JsonNode item : items) {
             if (item.path("optionId").asLong() == product.optionId()) {
-                return item.path("broadcast");
+                return item;
             }
         }
         throw new AssertionError("장바구니에 없음: " + product);

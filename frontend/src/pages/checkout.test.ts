@@ -819,3 +819,96 @@ test("T-459-42 삭제를 묻는 사이에 다른 탭이 고치면 지우지 않�
   assert.match(text(), /시험시 새길 9/);
   assert.match(alerts(), /막힘/);
 });
+
+/** 니트를 방송에서 담은 것. */
+const fromLive = (hostNickname: string | null, id = 3): CartItem => ({
+  ...KNIT,
+  companyNickname: "살구상점",
+  broadcast: { id, title: "겨울 방송", onAir: true, hostNickname },
+});
+/** 주문서의 상품 줄마다 적힌 글. */
+const lines = () =>
+  [...main.querySelectorAll('section[aria-label="주문할 상품"] li')].map((li) =>
+    [...li.querySelectorAll("p")].map(({ textContent }) => textContent),
+  );
+const PRICE = "1개 · 39,000원";
+
+async function checkoutWith(t: TestContext, ...cart: CartItem[]) {
+  server.member = jimin;
+  server.addresses = [HOME];
+  server.cart = cart;
+  server.orderAnswers = [];
+  checkouts.keepCheckout({
+    buyerId: jimin.id,
+    items: cart.map(({ optionId, quantity, price }) => ({
+      optionId,
+      quantity,
+      price,
+    })),
+  });
+  await show(t, "/checkout");
+}
+
+test("T-370-3 상품 줄마다 파는 기업을 보이고, 방송에서 담은 것은 진행자를 나눠 보인다", async (t) => {
+  await checkoutWith(
+    t,
+    { ...KNIT, companyNickname: "살구상점" },
+    {
+      ...fromLive("민지"),
+      optionId: 2,
+      companyNickname: "감귤상회",
+      name: "감귤상회 숏 패딩",
+      optionName: "아이보리",
+    },
+    // 기업이 직접 진행한 방송.
+    { ...fromLive(null, 4), optionId: 3 },
+  );
+  assert.deepEqual(lines(), [
+    ["판매자 살구상점", "소프트 니트", PRICE],
+    ["판매자 감귤상회", "진행 민지", "숏 패딩, 아이보리", PRICE],
+    ["판매자 살구상점", "소프트 니트", PRICE],
+  ]);
+  // '판매자'는 스크린 리더에만 읽힌다.
+  assert.equal(main.querySelector("li .sr-only")!.textContent, "판매자 ");
+});
+
+test("T-370-4 판매자와 진행자 칸이 없는 옛 응답도 주문서를 보인다", async (t) => {
+  await checkoutWith(t, KNIT, {
+    ...KNIT,
+    optionId: 2,
+    broadcast: { id: 3, title: "겨울 방송", onAir: true },
+  });
+  assert.deepEqual(lines(), [
+    ["소프트 니트", PRICE],
+    ["소프트 니트", PRICE],
+  ]);
+  assert.equal(buttons(/2가지 78,000원 결제하기/).length, 1);
+});
+
+test("T-370-5 다른 탭에서 방송을 바꿔 담거나 방송이 끝나면 다시 읽은 것을 보인다", async (t) => {
+  await checkoutWith(t, fromLive("민지"));
+  server.cart = [fromLive("서연", 4)];
+  await comeBack();
+  assert.deepEqual(lines(), [
+    ["판매자 살구상점", "진행 서연", "소프트 니트", PRICE],
+  ]);
+
+  server.cart = [{ ...fromLive("서연", 4), broadcast: null }];
+  await comeBack();
+  assert.deepEqual(lines(), [["판매자 살구상점", "소프트 니트", PRICE]]);
+});
+
+test("T-370-6 답을 모르는 동안에도 보이고, 다른 방송으로 바꿔 담으면 그 진행자는 보이지 않는다", async (t) => {
+  await checkoutWith(t, fromLive("민지"));
+  server.orderAnswers = ["lost"];
+  await press(PAY);
+  const sentLine = ["판매자 살구상점", "진행 민지", "소프트 니트", PRICE];
+  assert.deepEqual(lines(), [sentLine]);
+
+  await comeBack();
+  assert.deepEqual(lines(), [sentLine]);
+
+  server.cart = [fromLive("서연", 4)];
+  await comeBack();
+  assert.deepEqual(lines(), [["판매자 살구상점", "소프트 니트", PRICE]]);
+});

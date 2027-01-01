@@ -31,7 +31,7 @@ export function additionalFeatures(
 }
 
 /** 판매자 이름을 따로 보여 주는 자리에서 한 번만 읽히게 한다. */
-export function productName(name: string, seller?: string) {
+export function productName(name: string, seller?: string | null) {
   return seller && name.startsWith(seller + " ")
     ? name.slice(seller.length).trim() || name
     : name;
