@@ -296,19 +296,27 @@ export const fetchSubmissions = (
   before: number | null,
   options: ReadOptions,
 ) =>
-  readReviews<{ submissions: Submission[]; nextBefore: number | null }>(
+  readReviews<{
+    submissions: (Omit<Submission, "submissionId"> & {
+      submissionId: number | null;
+      productId?: number | null;
+    })[];
+    nextBefore: number | null;
+  }>(
     `/products/mine/submissions${before === null ? "" : "?before=" + before}`,
     companyId,
     options,
   );
-export type ReviewStatus = "PENDING" | "AI" | "HELD" | "MANUAL" | "REJECTED";
+export type ReviewStatus =
+  "PUBLISHED" | "PENDING" | "AI" | "HELD" | "MANUAL" | "REJECTED";
 
 export type ReviewedProduct = Pick<
   PendingProduct,
-  "id" | "name" | "seller" | "createdAt"
+  "name" | "seller" | "createdAt"
 > & {
-  verdict: PendingProduct["verdict"] | "MATCH";
-  decidedAt: string;
+  id: number | null;
+  verdict: PendingProduct["verdict"] | "MATCH" | null;
+  decidedAt: string | null;
   reviewer: string | null;
   reason: string | null;
   productId: number | null;
@@ -330,7 +338,7 @@ export const fetchReviewActions = (
   options: ReadOptions,
 ) =>
   readReviews<{ items: ReviewAction[]; nextBefore: number | null }>(
-    `/admin/product-submissions/${id}/actions` +
+    `/admin/products/${id}/actions` +
       (before === null ? "" : "?before=" + before),
     adminId,
     options,
@@ -345,7 +353,7 @@ export async function changePublication(
 ) {
   const token = await tokenOf(adminId);
   return post<null>(
-    `/admin/product-submissions/${id}/actions`,
+    `/admin/products/${id}/actions`,
     { decision, reason, lastActionId },
     token,
   );
@@ -354,18 +362,13 @@ export async function changePublication(
 export type ReviewDetails = Pick<
   PendingProduct,
   "kind" | "price" | "description" | "tags" | "options" | "facts" | "photoCount"
->;
+> & { photoUrls?: string[] };
 
 export const fetchReviewDetails = (
   adminId: number,
   id: number,
   options: ReadOptions,
-) =>
-  readReviews<ReviewDetails>(
-    `/admin/product-submissions/${id}/product`,
-    adminId,
-    options,
-  );
+) => readReviews<ReviewDetails>(`/admin/products/${id}`, adminId, options);
 
 type ReviewPage = {
   items: (PendingProduct | ReviewedProduct)[];

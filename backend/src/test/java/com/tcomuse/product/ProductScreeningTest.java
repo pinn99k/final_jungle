@@ -419,9 +419,50 @@ class ProductScreeningTest {
         assertThat(company.get(inspection + "/images/0").status()).isEqualTo(403);
         var hold = Map.of("decision", "HOLD", "lastActionId", 0, "reason", "추가 사진 확인");
         assertThat(admin.post(ADMIN + "/" + rejected + "/actions", hold).status()).isEqualTo(409);
-        assertThat(admin.post(ADMIN + "/" + manual + "/actions", hold).status()).isEqualTo(409);
+        // T-462-2 운영자가 승인한 상품도 중지하고 최초 승인 기록을 유지한다.
+        var buyer = Browser.as(port, fixtures.member(Role.BUYER));
+        var original = admin.get(history + "MANUAL&q=%23" + manual).data().at("/items/0");
+        long productId = original.path("productId").asLong();
+        var detail = buyer.get("/api/products/" + productId).data();
+        var order =
+                Map.of(
+                        "items",
+                        List.of(
+                                Map.of(
+                                        "optionId",
+                                        detail.at("/options/0/id").asLong(),
+                                        "quantity",
+                                        1,
+                                        "unitPrice",
+                                        detail.path("price").asInt())));
+        String manualActions = ADMIN + "/" + manual + "/actions";
+        var otherAdmin = Browser.as(port, fixtures.member(Role.ADMIN));
+        assertThat(otherAdmin.post(manualActions, hold).status()).isEqualTo(200);
+        assertThat(buyer.place(UUID.randomUUID(), order).status()).isEqualTo(404);
+        assertThat(admin.get(history + "MANUAL&q=%23" + manual).data().path("items")).isEmpty();
+        var stopped = admin.get(history + "HELD&q=%23" + manual).data().at("/items/0");
+        assertThat(stopped.path("reviewer").asText()).isNotBlank();
+        assertThat(stopped.path("reviewer")).isEqualTo(original.path("reviewer"));
+        assertThat(stopped.at("/lastAction/reviewer")).isNotEqualTo(original.path("reviewer"));
+        long previous = stopped.at("/lastAction/id").asLong();
+        assertThat(
+                        admin.post(
+                                        manualActions,
+                                        Map.of(
+                                                "decision",
+                                                "RESTORE",
+                                                "lastActionId",
+                                                previous,
+                                                "reason",
+                                                "확인 완료"))
+                                .status())
+                .isEqualTo(200);
         assertThat(admin.get(ADMIN + "/" + rejected + "/product").status()).isEqualTo(404);
         var accepted = admin.get(history + "MANUAL&q=%23" + manual).data().at("/items/0");
+        assertThat(accepted.path("reviewer")).isEqualTo(original.path("reviewer"));
+        assertThat(accepted.path("decidedAt")).isEqualTo(original.path("decidedAt"));
+        assertThat(accepted.path("productId").asLong()).isEqualTo(productId);
+        assertThat(buyer.place(UUID.randomUUID(), order).status()).isEqualTo(201);
         assertThat(accepted.path("reviewer").asText()).isNotBlank();
         assertThat(accepted.path("productId").asLong()).isPositive();
         assertThat(accepted.path("reason").isNull()).isTrue();

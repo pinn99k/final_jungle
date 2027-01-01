@@ -75,6 +75,42 @@ class ProductReviewActionsTest {
                 last);
     }
 
+    @Test
+    @DisplayName("T-462-1 검수 전 상품도 공개 목록에서 찾아 판매를 중지하고 사유와 이력을 남겨 복구한다")
+    void legacyProduct() {
+        var old = fixtures.searchable("구형 코트", "파랑", 5000, 7);
+        var seller = Browser.as(port, old.companyId());
+        String route = "/api/admin/products/" + old.id();
+        String list = ADMIN + "history?status=PUBLISHED&q=" + old.id();
+        var items = admin.get(list).data().path("items");
+        assertThat(items)
+                .anyMatch(item ->
+                        item.path("productId").asLong() == old.id()
+                                && item.path("id").isNull()
+                                && item.path("verdict").isNull());
+        assertThat(admin.get(route).status()).isEqualTo(200);
+        assertThat(buyer.get(route).status()).isEqualTo(403);
+        assertThat(seller.post(route + "/actions", HOLD).status()).isEqualTo(403);
+        assertThat(admin.post(route + "/actions", HOLD).status()).isEqualTo(200);
+        assertThat(admin.post(route + "/actions", HOLD).status()).isEqualTo(409);
+        assertThat(admin.get(list).data().path("items"))
+                .noneMatch(item -> item.path("productId").asLong() == old.id());
+        assertThat(buyer.get("/api/products/" + old.id()).status()).isEqualTo(404);
+        assertThat(buyer.place(UUID.randomUUID(), order(old)).status()).isEqualTo(404);
+        assertThat(fixtures.stock(old)).isEqualTo(7);
+        assertThat(seller.get("/api/products/mine/submissions").data().path("submissions"))
+                .anyMatch(item ->
+                        item.path("productId").asLong() == old.id()
+                                && item.path("reason").asText().equals(REASON));
+        var held = admin.get(ADMIN + "history?status=HELD&q=" + old.id()).data().at("/items/0");
+        assertThat(held.path("productId").asLong()).isEqualTo(old.id());
+        long last = held.at("/lastAction/id").asLong();
+        assertThat(admin.post(route + "/actions", change("RESTORE", last)).status()).isEqualTo(200);
+        assertThat(buyer.get("/api/products/" + old.id()).status()).isEqualTo(200);
+        assertThat(buyer.place(UUID.randomUUID(), order(old)).status()).isEqualTo(201);
+        assertThat(admin.get(route + "/actions").data().path("items")).hasSize(2);
+    }
+
     private long hold() {
         assertThat(admin.post(path, HOLD).status()).isEqualTo(200);
         var held = admin.get(ADMIN + "history?status=HELD&q=%23" + id).data().at("/items/0");
@@ -151,8 +187,8 @@ class ProductReviewActionsTest {
     void olderActions() {
         long last = 0;
         for (int i = 0; i < 21; i++) {
-            actions.change(id, reviewer, i % 2 == 0, "확인 " + i, last);
-            last = actions.history(id, null).items().getFirst().id();
+            actions.change(product.id(), reviewer, i % 2 == 0, "확인 " + i, last);
+            last = actions.history(product.id(), null).items().getFirst().id();
         }
         var first = admin.get(path).data();
         assertThat(first.path("items")).hasSize(20);
@@ -165,16 +201,20 @@ class ProductReviewActionsTest {
     }
 
     private Map<String, ?> order() {
+        return order(product);
+    }
+
+    private Map<String, ?> order(Product item) {
         return Map.of(
                 "items",
                 List.of(
                         Map.of(
                                 "optionId",
-                                product.optionId(),
+                                item.optionId(),
                                 "quantity",
                                 1,
                                 "unitPrice",
-                                product.price())));
+                                item.price())));
     }
 
     @Test
@@ -211,7 +251,7 @@ class ProductReviewActionsTest {
         try (var pool = Executors.newSingleThreadExecutor()) {
             var result =
                     transaction.execute(tx -> {
-                        actions.change(id, reviewer, true, REASON, 0);
+                        actions.change(product.id(), reviewer, true, REASON, 0);
                         var attempt = pool.submit(() -> buyer.place(UUID.randomUUID(), order()));
                         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(6);
                         while (System.nanoTime() < deadline && !attempt.isDone()) {

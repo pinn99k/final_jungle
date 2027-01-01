@@ -276,19 +276,20 @@ class ProductCatalogQuery {
             List<String> tags,
             List<ProductOption> options,
             ProductFacts facts,
-            int photoCount) {}
+            int photoCount,
+            List<String> photoUrls) {}
 
     /** 판매가 중지돼도 운영자는 승인한 때와 같은 사진과 고시 정보를 대조할 수 있다. */
-    Optional<Inspection> inspect(long submissionId) {
+    Optional<Inspection> inspect(long productId) {
         return jdbc.sql(
                         """
-                        SELECT p.id, 1 + cardinality(p.extra_image_urls) AS photo_count, p.price,
+                        SELECT p.id, 1 + cardinality(p.extra_image_urls) AS photo_count, p.price, ARRAY[p.image_url] || p.extra_image_urls AS urls,
                                k.name AS kind, p.tags, p.description, p.material, p.care, p.size_guide, p.details
-                        FROM product_submissions s JOIN products p ON p.id = s.product_id
+                        FROM products p
                         LEFT JOIN product_kinds k ON k.id = p.kind_id
-                        WHERE s.id = :id AND s.status = 'APPROVED'
+                        WHERE p.id = :id
                         """)
-                .param("id", submissionId)
+                .param("id", productId)
                 .query((rs, n) -> {
                     var options =
                             findOptions(rs.getLong("id")).stream()
@@ -302,7 +303,10 @@ class ProductCatalogQuery {
                             List.of((String[]) rs.getArray("tags").getArray()),
                             options,
                             forms.readWithKind(kind, readDetails(rs).answers(), options),
-                            rs.getInt("photo_count"));
+                            rs.getInt("photo_count"),
+                            java.util.Arrays.stream((String[]) rs.getArray("urls").getArray())
+                                    .map(url -> url.startsWith("/api/products/images/") ? "" : url)
+                                    .toList());
                 })
                 .optional();
     }

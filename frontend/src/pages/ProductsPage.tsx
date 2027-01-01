@@ -111,7 +111,7 @@ function CompanyProducts({
             <ul className="divide-y divide-gray-200">
               {submissions.map((item) => (
                 <li
-                  key={item.submissionId}
+                  key={item.submissionId ?? `product-${item.productId}`}
                   className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-2 py-4 text-body-15"
                 >
                   <strong
@@ -136,7 +136,7 @@ function CompanyProducts({
                         "T",
                         " ",
                       )}{" "}
-                      접수
+                      {item.submissionId === null ? "등록" : "접수"}
                     </span>
                     {item.status !== "PENDING" ? (
                       <>

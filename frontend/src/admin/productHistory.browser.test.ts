@@ -80,7 +80,7 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
     if (pathname === "/api/auth/me") return respond(admin);
     if (pathname === "/api/broadcasts" || pathname === history)
       return respond([]);
-    if (pathname === history + "/48/actions") {
+    if (pathname === "/api/admin/products/208/actions") {
       if (request.method() === "GET")
         return respond({ items: actions(), nextBefore: null });
       if (conflict)
@@ -95,8 +95,8 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
       changes.push(request.postDataJSON());
       return respond(null);
     }
-    if (pathname === history + "/48/product") return respond(detail);
-    if (pathname === history + "/48/product/images/0")
+    if (pathname === "/api/admin/products/208") return respond(detail);
+    if (pathname === "/api/admin/products/208/images/0")
       return route.fulfill({
         path: "public/demo/desk-keyboard.jpg",
         contentType: "image/jpeg",
@@ -120,6 +120,29 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
           });
         return respond({ items: [rejection], nextBefore: q ? null : 47 });
       }
+      if (searchParams.get("status") === "PUBLISHED")
+        return respond({
+          items: [
+            {
+              ...ai,
+              id: null,
+              productId: 305,
+              verdict: null,
+              decidedAt: null,
+              name: "기존 코트",
+              lastAction: null,
+            },
+            {
+              ...ai,
+              id: 99,
+              productId: 400,
+              reviewer: "이운영",
+              name: "직접 승인한 셔츠",
+              lastAction: null,
+            },
+          ],
+          nextBefore: null,
+        });
       const lastAction = actions()[0] ?? null;
       const status = lastAction?.decision === "HOLD" ? "HELD" : "AI";
       return respond({
@@ -142,6 +165,16 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(url + "admin?view=products");
   await page.getByText("검수를 기다리는 상품이 없어요.").waitFor();
+  await t.test(
+    "T-462-3 공개 상품에서 기존 상품과 직접 승인한 상품 모두 바로 중지할 수 있다",
+    async () => {
+      await button("공개 상품").click();
+      await page.getByText("검수 이력 없음").waitFor();
+      assert.ok(await button("기존 코트 판매 중지").isEnabled());
+      assert.ok(await button("직접 승인한 셔츠 판매 중지").isEnabled());
+      await fits();
+    },
+  );
   await button("반려").click();
   await page.getByText("이운영 · 반려").waitFor();
   await page.getByText("2026-12-30 17:04").waitFor();

@@ -30,7 +30,7 @@ export function ReviewEvidence({
             {Array.from({ length: p.photoCount }, (_, i) => (
               <img
                 key={i + "-" + attempt}
-                src={`${photoBase}/images/${i}`}
+                src={p.photoUrls?.[i] || `${photoBase}/images/${i}`}
                 alt={`${name} 사진 ${i + 1}`}
                 className="aspect-square w-full rounded-lg bg-gray-100 object-contain first:col-span-2"
                 onLoad={() => setLoaded((prev) => new Set(prev).add(i))}

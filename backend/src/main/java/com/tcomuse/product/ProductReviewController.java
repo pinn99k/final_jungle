@@ -77,11 +77,23 @@ class ProductReviewController {
     @GetMapping("/api/admin/product-submissions/{id}/actions")
     ApiResponse<ProductReviewActions.Page> actions(
             @PathVariable long id, @RequestParam(required = false) Long before) {
+        return productActions(submissions.approvedProduct(id), before);
+    }
+
+    @GetMapping("/api/admin/products/{id}/actions")
+    ApiResponse<ProductReviewActions.Page> productActions(
+            @PathVariable long id, @RequestParam(required = false) Long before) {
         return ApiResponse.ok(actions.history(id, before));
     }
 
     @PostMapping("/api/admin/product-submissions/{id}/actions")
     ApiResponse<Void> change(
+            @PathVariable long id, @RequestBody @Valid ActionRequest request, CurrentMember me) {
+        return changeProduct(submissions.productForAction(id), request, me);
+    }
+
+    @PostMapping("/api/admin/products/{id}/actions")
+    ApiResponse<Void> changeProduct(
             @PathVariable long id, @RequestBody @Valid ActionRequest request, CurrentMember me) {
         actions.change(
                 id,
@@ -99,12 +111,22 @@ class ProductReviewController {
 
     @GetMapping("/api/admin/product-submissions/{id}/product")
     ApiResponse<ProductCatalogQuery.Inspection> inspect(@PathVariable long id) {
+        return inspectProduct(submissions.approvedProduct(id));
+    }
+
+    @GetMapping("/api/admin/products/{id}")
+    ApiResponse<ProductCatalogQuery.Inspection> inspectProduct(@PathVariable long id) {
         return ApiResponse.ok(
                 catalog.inspect(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND)));
     }
 
     @GetMapping("/api/admin/product-submissions/{id}/product/images/{index}")
     ResponseEntity<byte[]> approvedPhoto(@PathVariable long id, @PathVariable int index) {
+        return productPhoto(submissions.approvedProduct(id), index);
+    }
+
+    @GetMapping("/api/admin/products/{id}/images/{index}")
+    ResponseEntity<byte[]> productPhoto(@PathVariable long id, @PathVariable int index) {
         return image(submissions.approvedPhoto(id, index));
     }
 
