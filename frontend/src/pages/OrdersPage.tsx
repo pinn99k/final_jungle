@@ -1,3 +1,4 @@
+import { ListLoading } from "../ui/Loading";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { readCsrfCookie } from "../api/client";
@@ -19,7 +20,7 @@ export function OrdersPage() {
 
 function Orders() {
   const member = useMember();
-  if (member === undefined) return <Notice>불러오는 중</Notice>;
+  if (member === undefined) return <ListLoading label="내 주문" />;
   if (!member)
     return <Notice action={<LoginLink />}>로그인해야 볼 수 있어요.</Notice>;
   if (member.role !== "BUYER")
@@ -84,7 +85,7 @@ function MyOrders({ buyerId }: { buyerId: number }) {
   const orders = data?.pages.flatMap((page) => page.orders);
   if (!orders?.length) {
     if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
-    if (!orders) return <Notice>불러오는 중</Notice>;
+    if (!orders) return <ListLoading label="내 주문" />;
     return (
       <Notice action={<LinkButton to="/">방송 보러 가기</LinkButton>}>
         아직 주문한 상품이 없어요.

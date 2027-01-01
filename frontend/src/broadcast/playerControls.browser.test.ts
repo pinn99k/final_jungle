@@ -32,6 +32,7 @@ const playback = `
 async function setup(
   t: TestContext,
   screen: "live" | "studio" | "ended" = "live",
+  scheduled = false,
 ) {
   const server = await createServer({
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false },
@@ -81,6 +82,13 @@ async function setup(
     ],
   };
   const ended = screen === "ended";
+  if (scheduled)
+    Object.assign(live, {
+      status: "SCHEDULED",
+      startedAt: null,
+      current: null,
+      playbackUrl: null,
+    });
   const timeline = {
     availability: "READY",
     marks: [{ productId: 1, topic: "소재", offsetMs: 20000 }],
@@ -105,7 +113,7 @@ async function setup(
         : { id: 2, role: "BUYER", nickname: "시청자" },
     "/api/broadcasts/395": live,
     "/api/broadcasts/mine": [
-      { id: 395, hostId: 1, title: live.title, status: "LIVE" },
+      { id: 395, hostId: 1, title: live.title, status: live.status },
     ],
     "/api/broadcasts/395/like": { mine: false, count: 3 },
     "/api/broadcasts/395/chats": [],
@@ -173,7 +181,7 @@ async function setup(
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const video = page.locator("video[data-state=playing]").first();
-  if (!ended) await video.waitFor();
+  if (!ended && !scheduled) await video.waitFor();
   return { page, button, video, live, timeline };
 }
 
@@ -536,4 +544,39 @@ test("T-446-1 라이브에서 다른 사람의 이름을 눌러 답장한다", a
   );
   await field.fill("가".repeat(180));
   await page.getByText("180/200").waitFor();
+});
+
+test("T-453-1 방송 시작 전에는 진행자가 공유할 수 없다", async (t) => {
+  const { button } = await setup(t, "studio", true);
+  await button("방송 화면 설정").click();
+  assert.ok(await button("방송 공유").isDisabled());
+  assert.match(await button("방송 공유").innerText(), /방송 시작 후/);
+});
+
+test("T-453-1 방송 탭에 제목이 보이고 진행·시청 화면은 같은 공개 주소만 공유한다", async (t) => {
+  for (const studio of [false, true]) {
+    const { page, button, live } = await setup(
+      t,
+      studio ? "studio" : undefined,
+    );
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: ({ url }: { url: string }) => {
+          document.body.dataset.shared = url;
+          return Promise.resolve();
+        },
+      });
+    });
+    await button(studio ? "방송 화면 설정" : "재생 설정").click();
+    assert.equal(
+      await page.title(),
+      studio ? "방송 진행 | SALGU" : "🔴 LIVE · " + live.title + " | SALGU",
+    );
+    await button("방송 공유").click();
+    assert.equal(
+      await page.locator("body").getAttribute("data-shared"),
+      new URL("/api/broadcasts/395/share", page.url()).href,
+    );
+  }
 });

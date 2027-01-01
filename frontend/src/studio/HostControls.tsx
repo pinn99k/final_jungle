@@ -567,6 +567,7 @@ function OnAir({
       tools={
         <StageTools
           screen={screen}
+          live={live}
           id={id}
           mic={
             live && !otherTab && stream

@@ -1,3 +1,4 @@
+import { ProductLoading } from "../ui/Loading";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { liveBroadcastsQuery, searchQuery } from "../api/queries";
@@ -36,7 +37,10 @@ export function SearchResults({ sentence }: { sentence: string }) {
     return error ? (
       <Notice onRetry={refetch}>{error.message}</Notice>
     ) : (
-      <Notice>찾는 중</Notice>
+      <div className="search-page">
+        <SearchTitle sentence={sentence} />
+        <ProductLoading label="상품을 찾는 중" />
+      </div>
     );
   }
   if (found.match === "NONE") {
