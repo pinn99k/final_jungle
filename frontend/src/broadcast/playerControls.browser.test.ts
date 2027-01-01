@@ -546,6 +546,47 @@ test("T-446-1 라이브에서 다른 사람의 이름을 눌러 답장한다", a
   await page.getByText("180/200").waitFor();
 });
 
+test("T-446-1 공백이 든 이름으로 보낸 답장은 해당 시청자에게만 강조된다", async (t) => {
+  const { page, button } = await setup(t);
+  let nickname = "시청자";
+  const chat = {
+    id: 10,
+    nickname: "노란 살구",
+    body: "반가워요",
+    offsetMs: 1000,
+    clientId: null,
+  };
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: { id: 2, role: "BUYER", nickname },
+        error: null,
+      },
+    }),
+  );
+  await page.route("**/api/broadcasts/395/chats", (route) =>
+    route.fulfill({
+      json: { success: true, data: [chat], error: null },
+    }),
+  );
+  await page.reload();
+  const field = page.getByLabel("채팅 쓰기");
+  await field.fill("안녕");
+  await button("노란 살구님에게 답장").click();
+  chat.body = await field.inputValue();
+  assert.equal(chat.body, '@"노란 살구" 안녕');
+  chat.nickname = "작성자";
+  nickname = "노란 살구";
+  await page.reload();
+  assert.equal(await page.locator(".chat-mention").innerText(), '@"노란 살구"');
+  nickname = "노란";
+  await page.reload();
+  await button("작성자님에게 답장").waitFor();
+  assert.equal(await page.locator("[data-mentioned]").count(), 0);
+  assert.equal(await page.locator(".chat-mention").count(), 0);
+});
+
 test("T-453-1 방송 시작 전에는 진행자가 공유할 수 없다", async (t) => {
   const { button } = await setup(t, "studio", true);
   await button("방송 화면 설정").click();
