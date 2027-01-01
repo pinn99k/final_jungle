@@ -45,7 +45,7 @@ def read_host(raw: str) -> Obj | None:
         return None
     owner = x.get("owner")
     return Obj(
-        _pick(x, "block", "pick", "show", "face"),
+        _pick(x, "block", "pick", "show", "face", "recommend"),
         say=_words(x.get("say")),
         did=_words(x.get("did")),
         owner=Obj(_pick(owner, "kind", "push", "stop")) if isinstance(owner, dict) else None,

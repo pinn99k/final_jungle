@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+from app.host.answer import read_host
 from app.host.compat import (
     Obj,
     assign,
@@ -1451,6 +1452,45 @@ class HostTest(unittest.TestCase):
         for cut in [False, False, True]:
             show.s.lines.append(shift(show.s.queue))
             self.assertEqual(show.breaking(at(show.s.lines, -1), 22, 3), cut)
+
+    def test_keeps_what_it_recommended(self):
+        """T-315-19 견주다 권한 상품을 기억하고, 그 손님이 다른 것을 두고 망설여도 말을 뒤집지 않는다"""
+        show = standing("padding", "하이넥 숏패딩")
+        show.s.now = 100
+
+        def hear(text_, kind):
+            show.push(Obj(type="chat", t=show.s.now - 1, name="지민", text=text_))
+            id_ = at(show.s.chats, -1).id
+            show.sort(
+                Obj(
+                    topics=[
+                        Obj(id="n1", label=text_, kind=kind, known=True, answer="숏패딩은 짧다")
+                    ],
+                    chats=[Obj(id=id_, topic="n1")],
+                )
+            )
+            return Obj(do="답", kind="답", topic=at(show.s.topics, -1).id, also=[], cap=90)
+
+        def prompt():
+            return show.host_turn(hear("아 숏패딩 살까 말까 고민되네", "고민"))
+
+        beat = hear("숏패딩이랑 덕다운 중에 뭐가 따뜻해요?", "질문")
+        self.assertIn('"recommend"', show.fixed().host)
+        show.s.draft = Obj(asked=100, calls=1, beat=beat)
+        say = ["숏패딩이랑 덕다운이 많이 달라요.", "오래 걸으시면 덕다운이요."]
+        show.take(read_host(dumps(Obj(say=say, recommend="덕다운"))))
+        self.assertEqual(show.s.recs["지민"].name, "덕다운")
+
+        show.s.now = 130
+        told = prompt()
+        self.assertIn("이 손님에게 덕다운을(를) 권했다", told)
+        self.assertIn("바꿀 때는", told)
+        self.assertNotIn("망설이는 것도 숏패딩이다", told)
+
+        for option in show.prod("덕다운").options:
+            show.push(Obj(type="stock", t=131, product="덕다운 롱패딩", size=option.size, left=0))
+        show.s.now = 140
+        self.assertIn("권했던 것이 다 나가서 바꾼다", prompt())
 
     def test_069(self):
         """사담은 하던 문장 뒤에 한마디로 받고, 하던 이야기를 그대로 잇는다"""

@@ -4286,6 +4286,21 @@ class Show:
     def open(self) -> list:
         return [t for t in self.s.topics if not t.done]
 
+    def keep_word(self, rec: str, asked: str | None) -> str:
+        """앞에서 권한 것이 있는 손님이 망설일 때 AI에게 적어 주는 말. asked는 그 손님이 물어본 상품이다."""
+        told = f"네가 앞에서 이 손님에게 {rec}을(를) 권했다."
+        if self.sold_out(self.prod(rec)):
+            return (
+                f"{told} 이제 다 나갔다. 다른 것을 권하면서 권했던 것이 다 나가서 바꾼다고 말한다."
+            )
+        if asked in (None, rec):
+            return f"{told} 그대로 {rec}을(를) 권한다."
+        return (
+            f"{told} 이 손님이 물어본 것은 {asked}이다. 아무 말 없이 {asked}(으)로 바꾸면 말이 뒤집힌 것으로 들린다."
+            f" {rec}을(를) 그대로 권하고, 이 손님이 쓴 글에 {asked}이(가) 더 맞는 까닭이 있을 때만 바꾼다."
+            f" 바꿀 때는 앞에서 {rec}(이)라고 한 것과 왜 바꾸는지를 한 칸에 말한다."
+        )
+
     def asks(self, t: Obj) -> bool:
         return t.kind in ("질문", "고민", "살래요", "속마음")
 
@@ -5382,7 +5397,12 @@ class Show:
                 if n == 1 and last
                 else []
             )
-            if (
+            rec = get(s.recs[at(t.names, 0)], "name")
+            kept = n == 1 and rec and t.lean and not s.bought[at(t.names, 0)]
+            if kept:
+                asked = either(self.only(get(last, "text") or ""), at(at(wants, 0), 0))
+                job.append(self.keep_word(rec, asked and self.short[asked]))
+            elif (
                 n == 1
                 and get(last, "on")
                 and t.kind in ("질문", "고민", "살래요")
@@ -5450,7 +5470,7 @@ class Show:
                         w.append(
                             f"네가 아까 {x}에게 한 말. 찾아 둔 사실과 다르면 이것이 맞다: {', '.join([f'"{ln.text}"' for ln in mine[-5:]])}"
                         )
-                    if s.recs[x] and not mine and self.asks(t):
+                    if s.recs[x] and not mine and self.asks(t) and not kept:
                         w.append(
                             f"네가 이 손님에게 권한 것: {s.recs[x].name}({mm(s.recs[x].t)}). 사정이 달라지지 않았으면 그대로 지킨다."
                         )
@@ -6594,10 +6614,14 @@ class Show:
                 )
                 if quote and quote in all_ or len([y for y in w if y in all_]) >= min(4, len(w)):
                     s.talked[x.id] = s.now
+        talks = (
+            b.topic and len(T(b.topic).names) <= 2 and T(b.topic).kind in ("고민", "살래요", "질문")
+        )
+        # 견주는 답에는 상품이 둘 나와, 글만 보고는 어느 것을 권했는지 모른다. AI가 적어 주면 그것을 믿는다.
+        one = self.prod(get(a, "recommend")) if talks and calls else None
         if (
-            b.topic
-            and len(T(b.topic).names) <= 2
-            and T(b.topic).kind in ("고민", "살래요", "질문")
+            not one
+            and talks
             and (
                 T(b.topic).lean
                 or rx(r"추천|뭐가|뭐 ?사|나아|나을|골라|어느|어떤 ?게|좋을까|어울").test(
@@ -6623,12 +6647,12 @@ class Show:
                 ),
                 lambda v: at(v, 0),
             )
-            if one:
-                for n in T(b.topic).names:
-                    s.recs[n] = Obj(name=self.short[one.name], t=s.now)
-                if T(b.topic).lean:
-                    if s.one is None:
-                        s.one = self.short[one.name]
+        if one:
+            for n in T(b.topic).names:
+                s.recs[n] = Obj(name=self.short[one.name], t=s.now)
+            if T(b.topic).lean:
+                if s.one is None:
+                    s.one = self.short[one.name]
         named = b.topic and next((n for n in T(b.topic).names if any(n in x for x in say)), None)
         if named:
             s.lastName = s.now
