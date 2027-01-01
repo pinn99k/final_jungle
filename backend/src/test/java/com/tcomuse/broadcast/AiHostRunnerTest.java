@@ -59,6 +59,8 @@ class AiHostRunnerTest {
     private final List<String> sounds = new CopyOnWriteArrayList<>();
     private volatile String answer = QUIET.formatted("preparing");
     private volatile int status = 200;
+    private volatile int prepareStatus = 202;
+    private volatile int prepareDelay;
 
     private HttpServer server;
     private AiHostRunner runner;
@@ -334,6 +336,24 @@ class AiHostRunnerTest {
                 .isEqualTo(404);
     }
 
+    @Test
+    @DisplayName("T-315-16 준비시킨 답을 못 받으면 아는지 먼저 묻고, 목소리를 여는 중이면 바로 다시 시킨다")
+    void doesNotPrepareTwice() {
+        startsAt(Duration.ofSeconds(-1));
+        prepareStatus = 503;
+        runner.run();
+        prepareStatus = 202;
+        prepareDelay = 2_500;
+        runner.run();
+        assertThat(prepared).as("503이면 쉬지 않고 다음 차례에 다시 시킨다").hasSize(2);
+
+        prepareDelay = 0;
+        runner.run();
+        runner.run();
+        assertThat(beats).isNotEmpty();
+        assertThat(prepared).as("답만 늦은 것이라 또 시키지 않는다").hasSize(2);
+    }
+
     private AiHostRunner newRunner() {
         return new AiHostRunner(store, products, briefing, engine, hosts, stage, publisher);
     }
@@ -355,7 +375,8 @@ class AiHostRunnerTest {
             body = code == 200 ? answer.getBytes(StandardCharsets.UTF_8) : body;
         } else {
             prepared.add(json.readTree(sent));
-            code = 202;
+            LiveSocket.pause(prepareDelay);
+            code = prepareStatus;
         }
         exchange.getResponseHeaders()
                 .add(

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import re
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -72,7 +73,6 @@ class Server:
 class StudioTest(unittest.TestCase):
     def setUp(self) -> None:
         self.maker = Quick()
-        host.studio.cache_clear()
         for change in (
             patch.object(voice, "load", lambda: self.maker),
             patch.object(voice, "pack", lambda wave, rate: b"mp3"),
@@ -82,10 +82,18 @@ class StudioTest(unittest.TestCase):
             self.addCleanup(change.stop)
         self.client = TestClient(app)
         self.client.__enter__()
-        self.addCleanup(host.studio.cache_clear)
         self.addCleanup(self.client.__exit__, None, None, None)
+        self.wait_open()
         self.seen = 0
         self.news: list[dict] = []
+
+    def wait_open(self) -> None:
+        while self.client.get("/host/sounds/none").status_code == 503:
+            time.sleep(0.01)
+
+    @property
+    def studio(self) -> host.Studio:
+        return app.state.studio.result()
 
     def beat(self, open: bool = False, *events: dict) -> dict:
         given = {"seen": self.seen, "open": open, "events": list(events)}
@@ -150,7 +158,7 @@ class StudioTest(unittest.TestCase):
         """T-315-14 품절은 미리 만들어 둔 소리로 말한다."""
         self.start()
         shown = prepared()["products"][0]
-        stage = host.studio().stages[7]
+        stage = self.studio.stages[7]
         self.until(lambda b: stage.standing and stage.throat.made(stage.standing))
         made = len(self.maker.made)
         out = re.compile("숏패딩 S.*(다 나갔|다 팔렸|품절|마지막 하나까지|남은 게 없)")
@@ -173,18 +181,30 @@ class StudioTest(unittest.TestCase):
         self.assertIn("89,900", line["text"])
 
     def test_does_not_open_without_sound(self) -> None:
-        self.maker.broken = True
-        with patch.object(host.voice, "load", lambda: None):
-            host.studio.cache_clear()
-            self.put()
-            body = self.beat(open=True)
+        self.studio.sounds = None
+        self.put()
+        body = self.beat(open=True)
         self.assertEqual((body["state"], body["trouble"]), ("broken", "voice"))
+
+    def test_answers_while_the_voice_opens(self) -> None:
+        """T-315-16 목소리를 여는 동안에도 다른 요청에 답하고, 방송 준비는 바로 돌려보낸다."""
+        go = threading.Event()
+        with patch.object(voice, "load", lambda: go.wait(5) and self.maker), TestClient(app) as new:
+            began = time.monotonic()
+            self.assertEqual(new.get("/stt-health").status_code, 200)
+            self.assertEqual(new.put("/host/7", json=prepared()).status_code, 503)
+            self.assertLess(time.monotonic() - began, 1)
+            go.set()
+            while new.put("/host/7", json=prepared()).status_code == 503:
+                time.sleep(0.01)
+            self.assertLess(time.monotonic() - began, 3)
+            self.assertEqual(new.post("/host/7/beat", json={"seen": 0}).status_code, 200)
 
     def test_forgets_broadcasts_nobody_asks_about(self) -> None:
         """T-315-14 묻지 않는 방송은 버린다."""
         self.start()
-        host.studio().stages[7].touched -= host.DESERTED_SECONDS + 1
-        self.client.portal.call(host.studio().sweep)
+        self.studio.stages[7].touched -= host.DESERTED_SECONDS + 1
+        self.client.portal.call(self.studio.sweep)
         response = self.client.post("/host/7/beat", json={"seen": 0})
         self.assertEqual(response.status_code, 404)
 
@@ -196,7 +216,7 @@ class StudioTest(unittest.TestCase):
 
     def test_tries_again_after_ai_or_voice_stops(self) -> None:
         self.start()
-        stage = host.studio().stages[7]
+        stage = self.studio.stages[7]
         with patch.object(host, "AGAIN_SECONDS", 0.2):
             self.client.portal.call(stage.live.pause)
             self.client.portal.call(stage.error, "unknown", False)
@@ -207,10 +227,10 @@ class StudioTest(unittest.TestCase):
     def test_keeps_asking_ai_while_it_answers(self) -> None:
         """T-315-14 AI가 답하는 동안은 예시로 갈아타지 않는다."""
         self.start()
-        host.studio().ollama = Server(None)
+        self.studio.ollama = Server(None)
         self.until(lambda b: len(self.lines()) > 6, seconds=20)
-        self.assertGreater(host.studio().ollama.calls, 1)
-        self.assertEqual(host.studio().stages[7].resting, 0)
+        self.assertGreater(self.studio.ollama.calls, 1)
+        self.assertEqual(self.studio.stages[7].resting, 0)
 
     def test_listens_only_to_what_it_means_to(self) -> None:
         """엔진이 부르는 이름과 우연히 겹친 함수가 있으면 엉뚱한 때 불린다."""
@@ -225,12 +245,12 @@ class StudioTest(unittest.TestCase):
                 self.seen = 0
                 self.start()
                 before = len(self.lines())
-                host.studio().ollama = refused = Server(code)
+                self.studio.ollama = refused = Server(code)
                 self.until(lambda b, before=before: len(self.lines()) > before + 6, seconds=30)
                 self.assertIn(refused.calls, range(1, most + 1))
                 self.assertEqual(self.beat()["state"], "live")
                 self.assertGreater(len({line["text"] for line in self.lines()[-6:]}), 2)
-                host.studio().ollama = None
+                self.studio.ollama = None
 
 
 class ForeseeTest(unittest.TestCase):

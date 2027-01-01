@@ -7,6 +7,7 @@ import com.tcomuse.broadcast.AiHostEngine.Beat;
 import com.tcomuse.broadcast.AiHostEngine.Event;
 import com.tcomuse.broadcast.AiHostEngine.News;
 import com.tcomuse.broadcast.AiHostEngine.Option;
+import com.tcomuse.broadcast.AiHostEngine.Prepare;
 import com.tcomuse.broadcast.AiHostEngine.Pulse;
 import com.tcomuse.broadcast.AiHostEngine.State;
 import com.tcomuse.global.realtime.RealtimeMessage;
@@ -26,6 +27,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.RestClientResponseException;
 
 /**
  * 방송과 AI 진행자(ai-engine)를 잇는다. 0.5초마다 방송에서 생긴 일을 알려 주고, 그사이 진행자가 한 말을 보는 모두에게 보낸다. 무엇을 말할지는
@@ -184,9 +187,7 @@ class AiHostRunner {
         Duration left = startedAt == null ? SHOW : SHOW.minus(Duration.between(startedAt, now));
         // 받아 주지 않아도 0.5초마다 다시 보내지 않는다.
         show.prepareAt = now.plus(AGAIN);
-        engine.prepare(
-                id, briefing.write(id, onSale, left.compareTo(SHORTEST) < 0 ? SHORTEST : left));
-        show.prepared = true;
+        Prepare given = briefing.write(id, onSale, left.compareTo(SHORTEST) < 0 ? SHORTEST : left);
         show.seen = 0;
         show.soldSince = now;
         remember(show, onSale);
@@ -194,6 +195,17 @@ class AiHostRunner {
         boolean resumed = startedAt != null && startedAt.plusSeconds(60).isBefore(now);
         show.lastChatId = resumed ? store.findLastChatId(id) : 0;
         show.entered = resumed ? store.countEntered(id) : 0;
+        // 답을 못 받아도 준비는 시작됐을 수 있다. 또 시키면 AI를 처음부터 다시 부르므로, 다음 차례에 이 방송을 아는지부터 묻는다.
+        show.prepared = true;
+        try {
+            engine.prepare(id, given);
+        } catch (RestClientResponseException e) {
+            show.prepared = false;
+            if (e instanceof HttpServerErrorException.ServiceUnavailable) {
+                show.prepareAt = now; // 목소리를 여는 중이다. 몇 초면 된다
+            }
+            throw e;
+        }
         log.info("AI 진행자를 준비시킴: broadcastId={}", id);
     }
 

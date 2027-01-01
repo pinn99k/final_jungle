@@ -10,11 +10,12 @@ import secrets
 import time
 import traceback
 from collections import Counter
-from functools import lru_cache
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
 import httpx2
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from app.host import voice
@@ -25,7 +26,6 @@ from app.host.live import Live, Watcher
 from app.host.ollama import HostFailure, Ollama, Pretend, purse, settings
 
 log = logging.getLogger("uvicorn.error")
-router = APIRouter()
 
 # 임시. 앱 서버가 이만큼 묻지 않으면 아무도 듣지 않는 방송이다. AI에게 돈을 쓰지 않게 끝낸다.
 DESERTED_SECONDS = 60.0
@@ -483,22 +483,38 @@ class Studio:
             stage.close()
 
 
-@lru_cache(maxsize=1)
-def studio() -> Studio:
-    return Studio()
+@asynccontextmanager
+async def opening(app: FastAPI) -> AsyncIterator[None]:
+    """목소리를 여는 데 몇 초가 걸린다. 서버가 켜질 때 따로 열어, 그동안 다른 요청을 막지 않는다."""
+    app.state.studio = asyncio.create_task(asyncio.to_thread(Studio))
+    yield
+
+
+router = APIRouter(lifespan=opening)
+
+
+def opened(request: Request) -> Studio:
+    """아직 여는 중이면 503. 기다리게 하면 앱 서버가 답을 못 받고, 준비를 두 번 시켜 돈도 두 번 나간다."""
+    task: asyncio.Task[Studio] = request.app.state.studio
+    if not task.done():
+        raise HTTPException(503, "목소리를 여는 중")
+    return task.result()
+
+
+Opened = Annotated[Studio, Depends(opened)]
 
 
 @router.put("/host/{id}", status_code=202)
-async def prepare(id: int, given: Prepare) -> dict[str, str]:
+async def prepare(id: int, given: Prepare, studio: Opened) -> dict[str, str]:
     """준비를 시작한다. 이미 있으면 버리고 처음부터 한다."""
-    studio().prepare(id, given)
-    return {"state": studio().stages[id].state}
+    studio.prepare(id, given)
+    return {"state": studio.stages[id].state}
 
 
 @router.post("/host/{id}/beat")
-async def beat(id: int, given: Beat) -> dict:
+async def beat(id: int, given: Beat, studio: Opened) -> dict:
     """생긴 일을 넣고, seen 뒤의 소식을 준다. 모르는 방송이면 404라 앱 서버가 다시 준비시킨다."""
-    stage = studio().stages.get(id)
+    stage = studio.stages.get(id)
     if stage is None:
         raise HTTPException(404, "준비한 적이 없거나 버린 방송")
     stage.touched = time.monotonic()
@@ -520,14 +536,14 @@ async def beat(id: int, given: Beat) -> dict:
 
 
 @router.delete("/host/{id}", status_code=204)
-async def stop(id: int) -> None:
-    studio().drop(id)
+async def stop(id: int, studio: Opened) -> None:
+    studio.drop(id)
 
 
 @router.get("/host/sounds/{key}")
-async def sound(key: str) -> Response:
+async def sound(key: str, studio: Opened) -> Response:
     """만드는 중이면 다 될 때까지 기다린다. 긴 말의 뒤쪽은 앞쪽을 말하는 동안 만든다."""
-    sounds = studio().sounds
+    sounds = studio.sounds
     found = await sounds.wait(key) if sounds else None
     if found is None:
         raise HTTPException(404, "없는 소리")
