@@ -138,6 +138,7 @@ export const changeProduct = (
   });
 
 export type NewProduct = {
+  appeal?: { originalId: number; explanation: string };
   name: string;
   price: number;
   /** 나누지 않고 팔면 하나고, 그때 color와 size는 null이다. */
@@ -250,12 +251,21 @@ export function addProduct(
 export type Submission = {
   submissionId: number;
   name: string;
-  status: "PENDING" | "REJECTED" | "HELD";
+  status: "PENDING" | "REJECTED" | "HELD" | "APPROVED";
+  originalId?: number;
+  originalReason?: string;
+  approvalReason?: string;
   reason: string | null;
   createdAt: string;
 };
 
 export type PendingProduct = {
+  appeal?: {
+    originalId: number;
+    originalName: string;
+    originalReason: string;
+    explanation: string;
+  } | null;
   id: number;
   name: string;
   seller: string;
@@ -321,6 +331,8 @@ export type ReviewedProduct = Pick<
   reviewer: string | null;
   reason: string | null;
   productId: number | null;
+  originalId?: number;
+  approvalReason?: string;
   lastAction: ReviewAction | null;
 };
 
@@ -406,14 +418,13 @@ export async function fetchProductReviews(
 export async function decideProduct(
   adminId: number,
   id: number,
+  decision: "APPROVE" | "REJECT",
   reason?: string,
 ) {
   const token = await tokenOf(adminId);
   return post<null>(
     `/admin/product-submissions/${id}`,
-    reason === undefined
-      ? { decision: "APPROVE" }
-      : { decision: "REJECT", reason },
+    { decision, reason },
     token,
   );
 }

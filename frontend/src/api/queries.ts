@@ -370,6 +370,29 @@ export const myProductsQuery = queryOptions({
 });
 
 export const PRODUCT_REVIEWS_KEY = ["productReviews"] as const;
+export const appealSourceQuery = (
+  companyId: number,
+  id: number,
+  expectedToken?: string,
+) =>
+  queryOptions({
+    queryKey: [...PRODUCT_REVIEWS_KEY, "appeal", companyId, id, expectedToken],
+    queryFn: async ({ client, signal }) => {
+      // 이전 내역의 기준 번호는 제외되므로 바로 다음 번호부터 거꾸로 읽는다.
+      const page = await noticeLost(
+        client,
+        fetchSubmissions(companyId, id + 1, { expectedToken, signal }),
+      );
+      return (
+        page.submissions.find(
+          (s) =>
+            s.submissionId === id && s.status === "REJECTED" && !s.originalId,
+        ) ?? null
+      );
+    },
+    gcTime: 0,
+  });
+
 export const submissionsQuery = (companyId: number, expectedToken?: string) =>
   infiniteQueryOptions({
     queryKey: [...PRODUCT_REVIEWS_KEY, "mine", companyId, expectedToken],

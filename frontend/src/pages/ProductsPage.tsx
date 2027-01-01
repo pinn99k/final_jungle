@@ -83,7 +83,9 @@ function CompanyProducts({
         >
           {published
             ? "검수를 통과해 상품이 공개됐어요."
-            : "검수를 요청했어요. 승인 전까지 구매자에게 보이지 않아요."}
+            : received?.originalId
+              ? "이의제기를 접수했어요. 재심사 결과는 여기서 확인할 수 있어요."
+              : "검수를 요청했어요. 승인 전까지 구매자에게 보이지 않아요."}
         </p>
       )}
       {reviews.error && !reviews.isFetchNextPageError ? (
@@ -116,16 +118,19 @@ function CompanyProducts({
                 >
                   <strong
                     className={
-                      item.status === "PENDING"
-                        ? "text-gray-500"
-                        : "text-danger"
+                      item.status === "APPROVED"
+                        ? "text-success"
+                        : item.status === "PENDING"
+                          ? "text-gray-500"
+                          : "text-danger"
                     }
                   >
                     {
                       {
-                        PENDING: "검수 중",
+                        APPROVED: "승인",
+                        PENDING: item.originalId ? "재심사 중" : "검수 중",
                         HELD: "판매 중지",
-                        REJECTED: "반려",
+                        REJECTED: item.originalId ? "반려 유지" : "반려",
                       }[item.status]
                     }
                   </strong>
@@ -138,9 +143,24 @@ function CompanyProducts({
                       )}{" "}
                       {item.submissionId === null ? "등록" : "접수"}
                     </span>
-                    {item.status !== "PENDING" ? (
+                    {item.originalId && (
+                      <div className="grid gap-1 text-body-14 whitespace-pre-wrap">
+                        <strong>이의제기 · 원래 접수 #{item.originalId}</strong>
+                        <p className="text-gray-500">
+                          최초 반려 사유 · {item.originalReason}
+                        </p>
+                        {item.approvalReason && (
+                          <p>재심사 승인 사유 · {item.approvalReason}</p>
+                        )}
+                      </div>
+                    )}
+                    {item.status === "APPROVED" ? null : item.status !==
+                      "PENDING" ? (
                       <>
                         <p className="mt-1 text-body-14 break-keep whitespace-pre-wrap">
+                          {item.originalId &&
+                            item.status === "REJECTED" &&
+                            "재심사 반려 사유 · "}
                           {item.reason}
                         </p>
                         <p className="text-body-14 break-keep text-gray-500">
@@ -148,6 +168,16 @@ function CompanyProducts({
                             ? "운영자가 다시 승인할 때까지 비공개예요. 새 주문은 받지 않고 기존 주문은 유지돼요."
                             : "반려된 상품은 공개되지 않아요. 판매 가능한 상품은 안내에 맞춰 사진과 정보를 다시 올려 주세요."}
                         </p>
+                        {item.status === "REJECTED" &&
+                          !item.originalId &&
+                          item.submissionId && (
+                            <LinkButton
+                              className="mt-2 justify-self-start"
+                              to={`/products/new?appeal=${item.submissionId}`}
+                            >
+                              이의제기
+                            </LinkButton>
+                          )}
                       </>
                     ) : (
                       <p className="text-body-14 break-keep text-gray-500">

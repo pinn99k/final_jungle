@@ -22,7 +22,15 @@ class ProductSubmissions {
             long submissionId, String name, String status, String reason, Instant createdAt) {}
 
     record Pending(
-            long id, long companyId, UUID requestId, ProductToAdd product, List<UUID> photos) {}
+            long id,
+            long companyId,
+            UUID requestId,
+            ProductToAdd product,
+            List<UUID> photos,
+            boolean appeal) {}
+
+    record Appeal(
+            long originalId, String originalName, String originalReason, String explanation) {}
 
     record Review(
             long id,
@@ -36,7 +44,8 @@ class ProductSubmissions {
             ProductFacts facts,
             int photoCount,
             String verdict,
-            Instant createdAt) {}
+            Instant createdAt,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Appeal appeal) {}
 
     private final JdbcClient jdbc;
     private final ObjectMapper json;
@@ -93,7 +102,10 @@ class ProductSubmissions {
             String name,
             String status,
             String reason,
-            Instant createdAt) {}
+            Instant createdAt,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long originalId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String originalReason,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String approvalReason) {}
 
     record Receipts(List<MyReceipt> submissions, Long nextBefore) {}
 
@@ -110,13 +122,18 @@ class ProductSubmissions {
                                            CASE WHEN p.review_held THEN (
                                                SELECT reason FROM product_review_actions WHERE product_id = p.id
                                                ORDER BY id DESC LIMIT 1
-                                           ) ELSE s.reason END AS reason, s.id AS position
+                                           ) ELSE s.reason END AS reason, s.id AS position,
+                                           s.appeal_of AS original_id, original.reason AS original_reason,
+                                           s.appeal_decision_reason AS approval_reason
                                     FROM product_submissions s LEFT JOIN products p ON p.id = s.product_id
-                                    WHERE s.company_id = :company AND (s.status <> 'APPROVED' OR p.review_held)
+                                    LEFT JOIN product_submissions original ON original.id = s.appeal_of
+                                    WHERE s.company_id = :company
+                                      AND (s.status <> 'APPROVED' OR p.review_held OR s.appeal_of IS NOT NULL)
+                                      AND NOT EXISTS (SELECT 1 FROM product_submissions a WHERE a.appeal_of = s.id)
                                     UNION ALL
                                     SELECT NULL, p.id, p.name, p.created_at, 'HELD',
                                            (SELECT reason FROM product_review_actions WHERE product_id = p.id
-                                            ORDER BY id DESC LIMIT 1), -p.id
+                                            ORDER BY id DESC LIMIT 1), -p.id, NULL, NULL, NULL
                                     FROM products p WHERE p.company_id = :company AND p.review_held
                                     AND NOT EXISTS (SELECT 1 FROM product_submissions WHERE product_id = p.id)
                                 ) records WHERE position < :before ORDER BY position DESC LIMIT :size
@@ -133,18 +150,35 @@ class ProductSubmissions {
                 last.submissionId() == null ? -last.productId() : last.submissionId());
     }
 
+    void requireRejected(long company, long id) {
+        boolean eligible =
+                jdbc.sql(
+                                """
+                                SELECT status = 'REJECTED' AND appeal_of IS NULL FROM product_submissions
+                                WHERE id = :id AND company_id = :company
+                                """)
+                        .param("id", id)
+                        .param("company", company)
+                        .query(Boolean.class)
+                        .optional()
+                        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        if (!eligible)
+            throw new BusinessException(ErrorCode.INVALID_STATE, "최초 반려 건에만 이의를 제기할 수 있습니다.");
+    }
+
     Optional<Receipt> submit(
             long company,
             UUID request,
             ProductToAdd product,
             List<UUID> photos,
             String fingerprint,
-            ProductScreening.Verdict verdict) {
+            ProductScreening.Verdict verdict,
+            ProductRequest.Appeal appeal) {
         return jdbc.sql(
                         """
-                        INSERT INTO product_submissions(company_id, request_id, name, fingerprint, payload, photos, verdict)
-                        VALUES (:company, :request, :name, :fingerprint, :payload::jsonb, :photos::uuid[], :verdict)
-                        ON CONFLICT (company_id, request_id) DO NOTHING
+                        INSERT INTO product_submissions(company_id, request_id, name, fingerprint, payload, photos, verdict, appeal_of, appeal_text)
+                        VALUES (:company, :request, :name, :fingerprint, :payload::jsonb, :photos::uuid[], :verdict, :original, :explanation)
+                        ON CONFLICT DO NOTHING
                         RETURNING id AS submission_id, name, status, reason, created_at
                         """)
                 .param("company", company)
@@ -154,6 +188,11 @@ class ProductSubmissions {
                 .param("payload", json.valueToTree(product).toString())
                 .param("photos", photos.toArray(UUID[]::new))
                 .param("verdict", verdict.name())
+                .param("original", appeal == null ? null : appeal.originalId(), Types.BIGINT)
+                .param(
+                        "explanation",
+                        appeal == null ? null : appeal.explanation().strip(),
+                        Types.VARCHAR)
                 .query(Receipt.class)
                 .optional();
     }
@@ -200,12 +239,13 @@ class ProductSubmissions {
     private List<Review> waiting(String query, long after, long offset) {
         return search(
                         """
-                        SELECT s.*, k.name AS kind FROM (
+                        SELECT s.*, k.name AS kind, original.name AS original_name, original.reason AS original_reason FROM (
                             SELECT s.id, s.payload, s.verdict, s.created_at, m.nickname,
-                                   cardinality(s.photos) AS photo_count
+                                   cardinality(s.photos) AS photo_count, s.appeal_of, s.appeal_text
                             %s
                             ORDER BY s.id LIMIT :size OFFSET :offset
                         ) s
+                        LEFT JOIN product_submissions original ON original.id = s.appeal_of
                         LEFT JOIN product_kinds k ON k.id = (s.payload->>'kindId')::bigint
                         ORDER BY s.id
                         """
@@ -229,7 +269,14 @@ class ProductSubmissions {
                             forms.readWithKind(kind, p.details().answers(), p.options()),
                             row.getInt("photo_count"),
                             row.getString("verdict"),
-                            row.getTimestamp("created_at").toInstant());
+                            row.getTimestamp("created_at").toInstant(),
+                            row.getObject("appeal_of") == null
+                                    ? null
+                                    : new Appeal(
+                                            row.getLong("appeal_of"),
+                                            row.getString("original_name"),
+                                            row.getString("original_reason"),
+                                            row.getString("appeal_text")));
                 })
                 .list();
     }
@@ -252,7 +299,9 @@ class ProductSubmissions {
             String reviewer,
             String reason,
             Long productId,
-            ProductReviewActions.Action lastAction) {}
+            ProductReviewActions.Action lastAction,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long originalId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String approvalReason) {}
 
     record History(
             List<Decision> items,
@@ -313,7 +362,7 @@ class ProductSubmissions {
                                 """
                                 SELECT s.id, coalesce(s.name, p.name) AS name, m.nickname AS seller, s.verdict,
                                        coalesce(s.created_at, p.created_at) AS created_at, s.decided_at,
-                                       r.nickname AS reviewer, s.reason, p.id AS product_id,
+                                       r.nickname AS reviewer, s.reason, p.id AS product_id, s.appeal_of, s.appeal_decision_reason,
                                        a.id AS action_id, a.decision, u.nickname AS actor,
                                        a.reason AS action_reason, a.created_at AS action_at
                                 %s
@@ -366,7 +415,9 @@ class ProductSubmissions {
                                     r.getString("reviewer"),
                                     r.getString("reason"),
                                     r.getObject("product_id", Long.class),
-                                    last);
+                                    last,
+                                    r.getObject("appeal_of", Long.class),
+                                    r.getString("appeal_decision_reason"));
                         })
                         .list();
         if (rows.size() <= PAGE_SIZE) return new History(rows, null, pagination);
@@ -388,7 +439,7 @@ class ProductSubmissions {
     Pending lock(long id) {
         return jdbc.sql(
                         """
-                        SELECT id, company_id, request_id, payload, photos, status FROM product_submissions
+                        SELECT id, company_id, request_id, payload, photos, status, appeal_of FROM product_submissions
                         WHERE id = :id FOR UPDATE
                         """)
                 .param("id", id)
@@ -400,7 +451,8 @@ class ProductSubmissions {
                             row.getLong("company_id"),
                             row.getObject("request_id", UUID.class),
                             parse(row.getString("payload")),
-                            List.of((UUID[]) row.getArray("photos").getArray()));
+                            List.of((UUID[]) row.getArray("photos").getArray()),
+                            row.getObject("appeal_of") != null);
                 })
                 .optional()
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
@@ -410,13 +462,14 @@ class ProductSubmissions {
         jdbc.sql(
                         """
                         UPDATE product_submissions SET status = :status, reviewer_id = :reviewer, product_id = :product,
-                            reason = :reason, payload = NULL, photos = NULL, decided_at = now()
+                            reason = :reason, appeal_decision_reason = :approval, payload = NULL, photos = NULL, decided_at = now()
                         WHERE id = :id AND status = 'PENDING'
                         """)
                 .param("status", product == null ? "REJECTED" : "APPROVED")
                 .param("reviewer", reviewer, Types.BIGINT)
                 .param("product", product, Types.BIGINT)
-                .param("reason", reason, Types.VARCHAR)
+                .param("reason", product == null ? reason : null, Types.VARCHAR)
+                .param("approval", product == null ? null : reason, Types.VARCHAR)
                 .param("id", id)
                 .update();
     }
