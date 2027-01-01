@@ -40,7 +40,10 @@ class MyOrderQuery {
             int canceledQuantity,
             Long broadcastId,
             String broadcastTitle,
-            String hostNickname) {}
+            String hostNickname,
+            boolean paid,
+            String carrier,
+            String trackingNumber) {}
 
     private final JdbcClient jdbc;
 
@@ -82,10 +85,13 @@ class MyOrderQuery {
                                        i.option_name, p.image_url, i.unit_price, i.quantity,
                                        i.canceled_quantity,
                                        b.id AS broadcast_id, b.title AS broadcast_title,
-                                       host.nickname AS host_nickname
+                                       host.nickname AS host_nickname,
+                                       pay.order_id IS NOT NULL AS paid, s.carrier, s.tracking_number
                                 FROM order_items i
                                 JOIN product_options o ON o.id = i.option_id
                                 JOIN products p ON p.id = o.product_id
+                                LEFT JOIN payments pay ON pay.order_id = i.order_id AND pay.status = 'PAID'
+                                LEFT JOIN order_shipments s ON s.order_id = i.order_id AND s.company_id = p.company_id
                                 LEFT JOIN broadcasts b ON b.id = i.broadcast_id
                                 LEFT JOIN members host ON host.id = b.host_id
                                 WHERE i.order_id IN (:orders)
@@ -110,7 +116,8 @@ class MyOrderQuery {
                                                                 row.unitPrice(),
                                                                 row.quantity(),
                                                                 row.canceledQuantity(),
-                                                                broadcastOf(row)),
+                                                                broadcastOf(row),
+                                                                shippingOf(row)),
                                                 Collectors.toList())));
         return orders.stream()
                 .map(row ->
@@ -123,6 +130,16 @@ class MyOrderQuery {
                                 row.refundingAmount(),
                                 items.get(row.id())))
                 .toList();
+    }
+
+    private static MyOrderResponse.Shipping shippingOf(ItemRow row) {
+        if (!row.paid() || row.canceledQuantity() == row.quantity()) {
+            return null;
+        }
+        return new MyOrderResponse.Shipping(
+                row.trackingNumber() == null ? "PREPARING" : "SHIPPED",
+                row.carrier(),
+                row.trackingNumber());
     }
 
     private static Broadcast broadcastOf(ItemRow row) {

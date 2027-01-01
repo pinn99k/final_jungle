@@ -65,6 +65,7 @@ import { searchBySentence } from "./search";
 import { fetchLikes } from "./likes";
 import { fetchOptionalInfo } from "./optionalInfo";
 import { fetchMyOrders } from "./orders";
+import { fetchSellerOrders, type SellerStatus } from "./sellerOrders";
 
 declare module "@tanstack/react-query" {
   interface Register {
@@ -547,6 +548,21 @@ export const optionalInfoQuery = (memberId: number) =>
     queryKey: [...OPTIONAL_INFO_KEY, memberId],
     queryFn: ({ signal }) => fetchOptionalInfo(memberId, signal),
     // 개인정보라 화면을 떠나면 남겨 두지 않는다.
+    gcTime: 0,
+  });
+
+export const sellerOrdersQuery = (
+  companyId: number,
+  session: string | undefined,
+  status: SellerStatus,
+) =>
+  infiniteQueryOptions({
+    queryKey: ["sellerOrders", companyId, session, status],
+    queryFn: ({ pageParam, signal }) =>
+      fetchSellerOrders(companyId, session, status, pageParam, signal),
+    initialPageParam: null as number | null,
+    getNextPageParam: ({ nextBefore }) => nextBefore,
+    refetchOnWindowFocus: true,
     gcTime: 0,
   });
 
