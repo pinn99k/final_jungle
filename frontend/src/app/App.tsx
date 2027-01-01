@@ -26,7 +26,9 @@ import { RecruitmentPage } from "../pages/RecruitmentPage";
 import { RecruitmentsPage } from "../pages/RecruitmentsPage";
 import { SignupPage } from "../pages/SignupPage";
 import { StudioPage } from "../pages/StudioPage";
+import { WishesPage } from "../pages/WishesPage";
 import { Missing, Notice } from "../ui/parts";
+import { WishBar } from "../wish/WishBar";
 import { usePageTitle, useRouteTitle } from "./usePageTitle";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
@@ -72,6 +74,7 @@ const router = createBrowserRouter([
       },
       { path: "/cart", element: <CartPage /> },
       { path: "/orders", element: <OrdersPage /> },
+      { path: "/wishes", element: <WishesPage /> },
       { path: "/me", element: <MePage /> },
       { path: "/payment", element: <PaymentPage /> },
       { path: "/notifications", element: <NotificationsPage /> },
@@ -190,6 +193,7 @@ function Layout() {
       <Header browsing />
       <main className="shop-page mx-auto min-w-0 flex-1 pb-16 md:pb-24">
         <Outlet />
+        <WishBar />
       </main>
       <Footer />
       <ScrollRestoration />

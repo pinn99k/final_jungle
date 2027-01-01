@@ -66,6 +66,7 @@
 | `GET /api/products/choices`, `GET /api/products/form`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
 | `GET /api/search`, `POST /api/search/{id}/choice` | 백엔드 | 5장 | 첫 화면의 찾기 |
 | `GET /api/cart`, `POST /api/cart`, `PUT /api/cart/{optionId}`, `DELETE /api/cart/{optionId}` | 백엔드 | 5장 | 장바구니 화면, 상단 바, 상품 상세 화면, 방송 화면의 상품 자리 |
+| `GET /api/wishes`, `GET /api/wishes/ids`, `PUT /api/wishes/{productId}`, `DELETE /api/wishes/{productId}` | 백엔드 | 5장 | 찜한 상품 화면, 상품 카드, 상품 상세 화면 |
 | `POST /api/orders` | 백엔드 | 5장 | 방송 화면의 구매 창, 장바구니 화면 |
 | `POST /api/payments/{id}/confirm`, `/abandon` | 백엔드 | 5장 | 구매 창, 장바구니 화면, 결제에서 돌아온 화면 |
 | `GET /api/orders` | 백엔드 | 5장 | 내 주문 화면 |
@@ -864,6 +865,46 @@
 ### DELETE /api/cart/{optionId} : 빼기 (R-812) · 됨
 - 누가: 로그인한 소비자
 - 실패: 401, 403 소비자가 아닐 때. 이미 뺀 것을 또 빼도 200이다
+
+### GET /api/wishes/ids : 내가 찜한 상품 번호 목록 (R-828) · 됨
+- 누가: 로그인한 소비자. 자기 것만 온다
+- 성공: 200 `{"productIds": [12, 5]}`. 최근 찜한 순(`wished_at DESC, product_id DESC`)이다
+- 실패: 401, 403 소비자가 아닐 때
+
+### GET /api/wishes : 내 찜 목록 (R-828) · 됨
+- 누가: 로그인한 소비자. 자기 것만 온다
+- 성공: 200
+```json
+{
+  "items": [
+    {
+      "productId": 12,
+      "name": "캐시미어 니트",
+      "imageUrl": "...",
+      "companyNickname": "포근상점",
+      "currentPrice": 45000,
+      "wishedPrice": 50000,
+      "priceDrop": 5000,
+      "soldOut": false,
+      "wishedAt": "2026-12-31T02:00:00Z"
+    }
+  ]
+}
+```
+- 최근 찜한 순(`wished_at DESC, product_id DESC`)으로 온다
+- `priceDrop`은 `wishedPrice > currentPrice`일 때만 내린 금액이고, 같거나 올랐으면 `0`이다
+- 품절된 상품도 목록에 남고 `soldOut`이 `true`다
+- 실패: 401, 403 소비자가 아닐 때
+
+### PUT /api/wishes/{productId} : 상품 찜하기 (R-828) · 됨
+- 누가: 로그인한 소비자
+- 성공: 200 `null`. 이미 찜한 상품에 다시 보내도 200이며 처음 찜한 가격(`wished_price`)과 시각(`wished_at`)을 덮어쓰지 않는다. 500개가 꽉 찬 상태에서도 이미 찜한 상품의 중복 요청은 200이다
+- 실패: 400 `WISH_LIMIT_EXCEEDED` 새로 찜해 500개를 넘을 때, 401, 403 소비자가 아닐 때, 404 `NOT_FOUND` 없는 상품
+
+### DELETE /api/wishes/{productId} : 상품 찜 해제 (R-828) · 됨
+- 누가: 로그인한 소비자
+- 성공: 200 `null`. 찜하지 않은 상품이나 이미 해제한 상품에 보내도 200이다. 해제 후 다시 찜하면 그때의 현재 가격이 새 `wished_price`가 된다
+- 실패: 401, 403 소비자가 아닐 때
 
 ### POST /api/orders : 주문하기 (R-803, R-804, R-805, R-808, R-813) · 됨
 - 누가: 로그인한 소비자

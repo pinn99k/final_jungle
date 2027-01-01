@@ -56,6 +56,7 @@ class WithdrawalStore {
         for (String table :
                 new String[] {
                     "cart_items WHERE buyer_id",
+                    "product_wishes WHERE member_id",
                     "notifications WHERE member_id",
                     "member_optional_info WHERE member_id"
                 }) {
