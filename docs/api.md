@@ -1112,7 +1112,7 @@ AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔
 | `price` | `productId`, `price`. 준비할 때보다 싸면 할인이라고 알린다 |
 
 - 성공: 200 `{"state": "live", "trouble": null, "news": [...], "preload": ["0f…"]}`. `state`는 `preparing`, `ready`(첫 이야기의 소리까지 있어 켜도 된다), `live`, `ended`(마지막 인사를 마쳤다), `broken` 가운데 하나다. `broken`이면 `trouble`에 까닭이 있고, 백엔드가 30초 뒤에 처음부터 준비시킨다(임시)
-- `news`: `seen`보다 뒤에 생긴 것. 모두 `seq`, `type`, `agoMs`(몇 ms 전의 일인지)가 있다. `line`은 `HOST_LINE`의 칸에 `chatIds`가 더 있고 소리가 주소 대신 `{"key": "0f…", "ms": 2100}`이다. `cut`은 `id`와 `afterMs`, `reply`는 `id`, `to`, `text`, `chatIds`다
+- `news`: `seen`보다 뒤에 생긴 것. 모두 `seq`, `type`, `agoMs`(몇 ms 전의 일인지)가 있다. `line`은 `HOST_LINE`의 칸에 `chatIds`(이 문장이 답하는 글의 번호. 답이 여러 문장이면 문장마다 있다)가 더 있고 소리가 주소 대신 `{"key": "0f…", "ms": 2100}`이다. `cut`은 `id`와 `afterMs`, `reply`는 `id`, `to`, `text`, `chatIds`다
 - 실패: 404 준비한 적이 없거나 AI 엔진이 다시 켜져 잊었을 때
 
 ### DELETE /host/{id} : AI 진행자 멈추기 · 초안

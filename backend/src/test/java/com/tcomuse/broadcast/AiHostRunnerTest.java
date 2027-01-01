@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -337,6 +338,35 @@ class AiHostRunnerTest {
     }
 
     @Test
+    @DisplayName("T-315-4 답하는 사이에 다른 말이 끼거나 끊겼다 다시 말해도 한 답은 한 번씩만 이어 적는다")
+    void keepsOneReplyTogether() {
+        open();
+        long ask = chat(fixtures.member(Role.BUYER), "택배는 어디 거로 와요?");
+        long small = chat(fixtures.member(Role.BUYER), "저 오늘 생일이에요");
+        // ai-engine이 실제로 보낸 차례다(test_host_studio.py). 글을 읽어 주는 첫 문장에는 번호가 없다.
+        answer =
+                "{\"state\": \"live\", \"trouble\": null, \"preload\": [], \"news\": [%s]}"
+                        .formatted(
+                                String.join(
+                                        ",",
+                                        said(1, "택배는 어디 거로 와요? 지민님이 물어보셨네요."),
+                                        said(2, "첫째, 택배 회사는 제가 몰라요.", ask),
+                                        said(3, "생일 축하해요!", small),
+                                        said(4, "둘째, 택배 도착은 주문 화면에 나와요.", ask),
+                                        "{\"seq\": 5, \"type\": \"cut\", \"id\": \"4\", \"afterMs\": 300}",
+                                        said(6, "앗, 잠시만요."),
+                                        said(7, "둘째, 택배 도착은 주문 화면에 나와요.", ask),
+                                        said(8, "셋째, 늦으면 고객센터로 전화 주세요.", ask)));
+        runner.run();
+
+        JsonNode replies = viewer.get("/api/broadcasts/" + id).data().at("/host/replies");
+        assertThat(replies.findValuesAsText("body"))
+                .containsExactlyInAnyOrder(
+                        "첫째, 택배 회사는 제가 몰라요. 둘째, 택배 도착은 주문 화면에 나와요. 셋째, 늦으면 고객센터로 전화 주세요.",
+                        "생일 축하해요!");
+    }
+
+    @Test
     @DisplayName("T-315-16 준비시킨 답을 못 받으면 아는지 먼저 묻고, 목소리를 여는 중이면 바로 다시 시킨다")
     void doesNotPrepareTwice() {
         startsAt(Duration.ofSeconds(-1));
@@ -470,6 +500,16 @@ class AiHostRunnerTest {
                 .param("body", body)
                 .query(Long.class)
                 .single();
+    }
+
+    private String said(int number, String text, long... chats) {
+        String replyTo = chats.length == 0 ? "null" : "{\"nickname\": \"손님\", \"text\": \"글\"}";
+        return """
+        {"seq": %d, "type": "line", "agoMs": 0, "id": "%d", "text": "%s", "sounds": [],
+         "durationMs": 1000, "faces": [], "energy": 1.0, "gesture": "nod",
+         "productId": null, "replyTo": %s, "chatIds": %s}
+        """
+                .formatted(number, number, text, replyTo, Arrays.toString(chats));
     }
 
     private void enter() {

@@ -17,7 +17,7 @@ from app.host.compat import Obj
 from app.host.core import Show
 from app.host.foresee import foresee
 from app.host.live import Watcher
-from app.host.ollama import HostFailure
+from app.host.ollama import HostFailure, Pretend
 from app.host.readable import halves, readable
 from app.main import app
 from tests.test_host_core import input_, plain
@@ -68,6 +68,22 @@ class Server:
         if self.code:
             raise HostFailure("시험", self.code)
         return json.dumps({"say": [f"{self.calls}번째로 걸어 보는 겨울 길이에요."]})
+
+
+class Helper:
+    """손님의 글을 모두 질문으로 정리하고, 두 문장으로 답한다."""
+
+    async def ask(self, role: str, fixed: str, prompt: str) -> str:
+        if role == "host":
+            return json.dumps(
+                {"say": ["첫째, 택배 회사는 제가 몰라요.", "둘째, 택배 도착은 주문 화면에 나와요."]}
+            )
+        sorted_ = json.loads(
+            await Pretend(Obj(stories=[]), lambda name: None).ask(role, fixed, prompt)
+        )
+        for topic in sorted_["topics"]:
+            topic.update(kind="질문", label="택배 회사")
+        return json.dumps(sorted_)
 
 
 class StudioTest(unittest.TestCase):
@@ -199,6 +215,18 @@ class StudioTest(unittest.TestCase):
                 time.sleep(0.01)
             self.assertLess(time.monotonic() - began, 3)
             self.assertEqual(new.post("/host/7/beat", json={"seen": 0}).status_code, 200)
+
+    def test_every_sentence_of_an_answer_says_whose_it_is(self) -> None:
+        """T-315-4 답이 여러 문장이면 모두 어느 글의 답인지 적고, 끼어든 말과 섞이지 않는다."""
+        self.start()
+        self.studio.ollama = Helper()
+        ask = {"type": "chat", "id": 41, "name": "지민", "text": "택배는 어디 거로 와요?"}
+        self.until(lambda b: any("둘째" in x["text"] for x in self.lines()), ask, seconds=20)
+        told = [x for x in self.lines() if "째, " in x["text"]]
+        self.assertGreaterEqual(len(told), 2, [x["text"] for x in self.lines()])
+        for line in told:
+            self.assertEqual(line["chatIds"], [41], line["text"])
+            self.assertEqual(line["replyTo"]["nickname"], "지민")
 
     def test_forgets_broadcasts_nobody_asks_about(self) -> None:
         """T-315-14 묻지 않는 방송은 버린다."""

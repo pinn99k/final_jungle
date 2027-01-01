@@ -2311,6 +2311,7 @@ class Show:
         return Obj(
             q,
             text=nth(RETURN.썰, k % len(RETURN.썰)),
+            replyTo=[],
             beat=False,
             about="돌아오기",
             why="하던 이야기로 돌아옴",
@@ -3070,7 +3071,7 @@ class Show:
             else rx(r"\d원").test(text_)
         )
         if not wrong:
-            s.queue.insert(0, Obj(line, id=None, shown=None, until=None, replyTo=[], again=True))
+            s.queue.insert(0, Obj(line, id=None, shown=None, until=None, again=True))
         line.text = f"{text_[: max(2, math.floor(len(text_) * part))].strip()}…"
         line.broken = True
         s.brokeAt = s.now = now
@@ -6719,7 +6720,7 @@ class Show:
                 else Obj(),
                 Obj(
                     kind=b.kind,
-                    replyTo=[] if i else reply,
+                    replyTo=reply,
                     product=b.show if b.show is not None else s.product,
                     askedAt=to(-10 if b.do == "시작" else d.asked, 2),
                     aiCalls=calls,

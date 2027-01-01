@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -78,8 +79,10 @@ class AiHostRunner {
         final Set<Long> sold = new HashSet<>();
         Map<Long, List<Option>> options = Map.of();
         Map<Long, Integer> prices = Map.of();
-        HostReply reply;
-        List<Long> answering = List.of();
+
+        /** 손님의 글 번호마다 그 글에 한 답. */
+        final Map<Long, HostReply> answers = new HashMap<>();
+
         boolean toldSounds;
         boolean lost;
     }
@@ -291,8 +294,6 @@ class AiHostRunner {
         publisher.toBroadcast(new RealtimeMessage("HOST_LINE", id, line));
         if (news.replyTo() != null) {
             answer(id, show, news);
-        } else {
-            show.answering = List.of();
         }
         if (news.gesture() == HostLine.Gesture.SHOW && news.productId() != null) {
             hosts.introduce(id, broadcast.companyId(), news.productId());
@@ -305,25 +306,34 @@ class AiHostRunner {
         publisher.toBroadcast(new RealtimeMessage("HOST_CUT", id, cut));
     }
 
-    /** 말로 한 답을 채팅에도 놓는다. 같은 글에 이어서 답하는 문장은 앞의 답에 붙인다. */
+    /** 말로 한 답을 채팅에도 놓는다. 사이에 다른 말이 끼어도 같은 글에 한 답은 하나로 잇는다. */
     private void answer(long id, Show show, News news) {
-        boolean more = !news.chatIds().isEmpty() && news.chatIds().equals(show.answering);
-        show.answering = news.chatIds();
-        show.reply =
-                more
+        HostReply before =
+                news.chatIds().stream()
+                        .map(show.answers::get)
+                        .filter(Objects::nonNull)
+                        .findFirst()
+                        .orElse(null);
+        // 끊긴 문장은 처음부터 다시 말한다. 채팅에는 이미 다 적혀 있다.
+        if (before != null && before.body().contains(news.text())) {
+            return;
+        }
+        HostReply reply =
+                before == null
                         ? new HostReply(
-                                show.reply.id(),
-                                show.reply.after(),
-                                show.reply.nicknames(),
-                                show.reply.body() + " " + news.text(),
-                                HostReply.By.HOST)
-                        : new HostReply(
                                 news.id(),
                                 lastOf(news, show),
                                 List.of(news.replyTo().nickname()),
                                 news.text(),
+                                HostReply.By.HOST)
+                        : new HostReply(
+                                before.id(),
+                                before.after(),
+                                before.nicknames(),
+                                before.body() + " " + news.text(),
                                 HostReply.By.HOST);
-        reply(id, show.reply);
+        news.chatIds().forEach(chatId -> show.answers.put(chatId, reply));
+        reply(id, reply);
     }
 
     private void write(long id, Show show, News news) {
