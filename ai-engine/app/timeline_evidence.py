@@ -73,7 +73,7 @@ CONTENTS = re.compile(
 QUANTITY = re.compile(r"(?:[한두세네]|\d+)(?:개|종|통|장)(?:씩|와|가|를|입|예요|에|이|과|으로)")
 INTRO_ONLY = re.compile(r"반갑|안녕|어서오|감사합|잠시만|기다려|시작해|소개해|설명해|말씀드릴")
 NAME_ONLY = re.compile(
-    r"(?:자|그럼|이제|다음|이번|오늘|먼저|으로|보여드릴|소개할|소개드릴|상품|제품|순서|이건|이게|에|은|는)*"
+    r"(?:자|그럼|이제|지금|다음|이번|오늘|먼저|으로|보여드릴|소개할|소개드릴|상품|제품|순서|이건|이게|에|은|는)*"
     r"(?:입니다|이에요|예요|인데요|이고요|이죠|이구요|고요)?"
 )
 # 표준 주제 중 말만으로 뚜렷한 단서만 보완한다. 상품명에 든 형용사는 제외한다.
@@ -612,6 +612,73 @@ ASIDE = re.compile(
     r"반갑습니다|어서오세요|감사합니다|보시면|보이시죠|바로여기|인사드릴게요|"
     r"(?:채팅|댓글)(?:을|하나|한개|좀){0,2}(?:볼게요|보고올게요|읽어볼게요|확인할게요))"
 )
+
+# 받아쓰기에 물음표가 없기도 한다. '향이 나요'처럼 설명에도 붙는 어미만으로 거르지 않는다.
+QUESTION_END = re.compile(
+    r"(?:인가|한가|건가|하나|되나|있나|없나|맞나|않나|걸리나|어때|궁금해)요$"
+    r"|(?:얼마|몇(?!번씩)|어떤|어떻게|어느정도|언제(?!나|든)).{0,10}(?:예요|에요|해요|가요|나요|죠)$"
+    r"|(?:알려주세요|보여주세요|확인부탁드려요|궁금합니다|질문이.{0,6})$"
+)
+BROADCAST_CHECK = re.compile(
+    r"(?:지금|네|자|저희|제){0,3}(?:(?:목)?소리(?:가|는)?(?:잘)?들리(?:세요|시죠|시나요|나요)"
+    r"|(?:마이크|방송|화면|인터넷|와이파이)(?:소리|음성|연결).{0,6}"
+    r"(?:끊겼|끊기|불안정하|작|들리|나오|확인|테스트|괜찮)"
+    r"(?:네요|나요|아요|어요|세요|시죠|시나요|할게요|하겠습니다)?)"
+)
+# '내일 배송'처럼 짧은 설명도 있으므로 주제명과 진행 멘트만 있는 문장에 한한다.
+TOPIC_WORDS = "|".join(compact(word) for label in TOPIC_PATTERNS for word in label.split("·"))
+HEADING = re.compile(
+    r"(?:자|그럼|먼저|이제|이번엔|일단|우선|오늘|그리고|상품|제품|지금|다음은){0,3}"
+    rf"(?:{TOPIC_WORDS}|기타특징|판매가|쿠폰|특가|구성|배송비|색깔|컬러|사용)(?:법|방법|절차)?"
+    r"(?:은|는|도|을|를|부터|먼저|한번|잠깐|좀|에대해서){0,3}"
+    r"(?:(?:설명|안내|공개|소개|알려|보여|말씀)(?:해|을)?"
+    r"(?:드릴게요|드리겠습니다|드리죠|할게요|하겠습니다)|볼게요|보겠습니다|요)?"
+)
+
+
+# 질문 자체를 근거로 삼지 않도록 질문과 바로 뒤의 답이 모두 맞을 때만 주어를 보완한다.
+SHORT_REPLIES = (
+    (
+        r"(배송비|택배비|배송료)(?:는|가|도)?(?:얼마)?",
+        r"무료|공짜|유료|착불|선불|별도|포함|\d+(?:[만천백]\d*){0,3}원",
+    ),
+    (r"(배송|택배)(?:은|는|이|가)?(?:언제)?", r"오늘|내일|모레|당일|익일"),
+    (r"(교환|반품|환불)(?:은|이|도)?(?:가능한가|되나)?", r"가능|불가능|불가|됩니다|안됩니다"),
+)
+
+
+def _reply_subject(question: str, answer: str) -> str:
+    for subject, reply in SHORT_REPLIES:
+        match = re.fullmatch(subject + r"(?:이요|요|예요|에요|인가요)?", question)
+        if match and re.fullmatch(
+            rf"(?:네)?(?:{reply})(?:예요|에요|이에요|이요|요|입니다|해요|합니다)?", answer
+        ):
+            return match[1]
+    return ""
+
+
+def topic_text(line: str, product: str) -> str:
+    # '가격이요? 12,900원입니다.'에서 답은 살린다. 15.5cm 같은 소수점은 자르지 않는다.
+    name = compact(product)
+    statements = []
+    question = ""
+    for part in re.split(r"(?<=[?？!！。])|(?<=\.)(?!\d)", line):
+        text = compact(part)
+        if not text:
+            continue
+        subject = text.removeprefix(name)
+        if part.endswith(("?", "？")) or QUESTION_END.search(text) or HEADING.fullmatch(subject):
+            question = subject
+            continue
+        previous, question = question, ""
+        if BROADCAST_CHECK.fullmatch(text) or BRIDGE.fullmatch(text) or ASIDE.fullmatch(text):
+            continue
+        if previous and (noun := _reply_subject(previous, text)):
+            part = f" {noun} {part.lstrip()}"
+        statements.append(part)
+    return "".join(statements).strip()
+
+
 BREAK = re.compile(
     r"다른걸|다른거|다른상품|다른제품|다음(?:상품|제품|아이템)|구매했|예전에|사용했|"
     r"가능하면|있다면|같아요|말씀하신|전용|케이스|커버|대신|여기까지|마무리|끝났|치워|"
@@ -816,9 +883,13 @@ def evidence(
         if len(items) == 1 and items[0].name and FIRST_ONLY.fullmatch(text):
             candidate = 1
         # 세트 속 낱개를 세는 동안 그 낱개로 구매 대상을 바꾸지 않는다.
-        bundle = bool(
-            CONTENTS.search(description if catalog else text) or (ambiguous and "들어있" in text)
+        # 배송비가 가격에 포함된다는 말만으로는 구성품을 설명한 것이 아니다.
+        contents = (
+            re.sub(r"(?:배송비|택배비|배송료)(?:가|를|는|도)?포함", "", description)
+            if catalog
+            else text
         )
+        bundle = bool(CONTENTS.search(contents) or (ambiguous and "들어있" in text))
         if (
             SET.search(text)
             and len(sets) == 1
