@@ -1093,12 +1093,18 @@ final class NumberCheck {
                     && (priced
                             ? NO_OTHER_CONDITION.matcher(rest).matches()
                             : !NOT_FREE.matcher(rest).find())
-                    && Stream.of(COST_END.split(rest))
-                            .anyMatch(one -> one.contains("무료") && kindOf(one).equals(of))) {
+                    // 조건을 지우면 "제주 제외 3만 원 이상 무료 배송"이 제주의 무료로 읽혀, 지우기 전의 글도 본다.
+                    && isFreeFor(of, rest)
+                    && isFreeFor(of, part)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean isFreeFor(String of, String text) {
+        return Stream.of(COST_END.split(text))
+                .anyMatch(one -> one.contains("무료") && kindOf(one).equals(of));
     }
 
     private static String kindOf(String label) {

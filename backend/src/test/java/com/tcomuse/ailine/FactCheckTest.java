@@ -1222,6 +1222,8 @@ class FactCheckTest {
                 "무료 배송은 안 돼요. | false | false | false",
                 "교환은 무료 배송 | false | false | false",
                 "무료 반품 배송 | false | false | false",
+                // 제주만 무료다
+                "제주만 3만 원 이상 무료 배송 | false | false | false",
                 // 조건이 없거나, 숫자가 아닌 조건이다. 배송비가 적혀 있으면 어느 쪽인지 알 수 없다
                 "무료 배송 | false | false | true",
                 "조건 없이 전국 무료 배송이에요. | false | false | true",
@@ -1252,6 +1254,13 @@ class FactCheckTest {
     void freeDeliveryToFarAway() {
         ProductEvidence product = delivered("제주 무료 배송, 5만 원 이상", "3,000원");
         assertThat(check("제주 배송비까지 포함해서 45,000원이에요.", product).reason()).isNotNull();
+    }
+
+    @ParameterizedTest(name = "T-365-10 배송비 칸의 금액 조건을 채워도 제주까지 0원이라 하지 않는다: {0}")
+    @ValueSource(strings = {"제주 제외 3만 원 이상 무료 배송", "제주는 쿠폰을 쓰고 3만 원 이상 결제하시면 무료 배송"})
+    void freeDeliveryButFarAway(String written) {
+        ProductEvidence product = delivered(null, "3,000원, " + written);
+        assertThat(check("제주는 배송비까지 포함해서 45,000원이에요.", product).reason()).isNotNull();
     }
 
     @Test
