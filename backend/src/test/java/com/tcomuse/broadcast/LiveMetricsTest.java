@@ -10,11 +10,18 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 @IntegrationTest
 class LiveMetricsTest {
@@ -23,6 +30,80 @@ class LiveMetricsTest {
     @Autowired private BroadcastRepository broadcasts;
     @Autowired private ViewingService viewing;
     @Autowired private JdbcClient jdbc;
+    @Autowired private ViewerCountBroadcaster counts;
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class DefaultScheduler {
+        @Bean
+        TaskScheduler taskScheduler() {
+            return new ThreadPoolTaskScheduler();
+        }
+    }
+
+    @Autowired
+    @Qualifier("taskScheduler")
+    private TaskScheduler defaultScheduler;
+
+    @Test
+    @DisplayName("T-461-3 시청자 수 전송은 AWS 정리 작업과 기본 스케줄러를 공유하지 않는다")
+    void publishesOnDedicatedScheduler() throws Exception {
+        var blocked = new CompletableFuture<Void>();
+        var release = new CompletableFuture<Void>();
+        // AWS를 직접 부르지 않고 기본 스케줄러의 한 스레드를 점유한다.
+        defaultScheduler.schedule(
+                () -> {
+                    blocked.complete(null);
+                    release.join();
+                },
+                Instant.now());
+        try {
+            blocked.get(5, TimeUnit.SECONDS);
+            long id = fixtures.liveBroadcast(Instant.now().minusSeconds(60)).getId();
+            var guest = Browser.visit(port).connect();
+            guest.listenBroadcast(id);
+            var tick = guest.viewerCounts.poll(9, TimeUnit.SECONDS);
+            assertThat(tick).isNotNull();
+            assertThat(tick.path("broadcastId").asLong()).isEqualTo(id);
+        } finally {
+            release.complete(null);
+        }
+    }
+
+    @Test
+    @DisplayName("T-461-1 비회원에게 방송별 현재 인원만 전송하며 중복 탭과 퇴장, 만료를 반영한다")
+    void publicCounts() throws InterruptedException {
+        long id = fixtures.liveBroadcast(Instant.now().minusSeconds(60)).getId();
+        long other = fixtures.liveBroadcast(Instant.now().minusSeconds(60)).getId();
+        UUID visitor = UUID.randomUUID();
+        UUID tab = UUID.randomUUID();
+        viewing.signal(id, visitor, tab, true);
+        viewing.signal(id, visitor, UUID.randomUUID(), true);
+        viewing.signal(id, UUID.randomUUID(), UUID.randomUUID(), true);
+        viewing.signal(other, UUID.randomUUID(), UUID.randomUUID(), true);
+        var guest = Browser.visit(port).connect();
+        guest.listenBroadcast(id);
+        var tick = guest.viewerCounts.poll(12, TimeUnit.SECONDS);
+        assertThat(tick).isNotNull();
+        assertThat(tick.path("broadcastId").asLong()).isEqualTo(id);
+        assertThat(tick.path("data").size()).isEqualTo(1);
+        assertThat(tick.at("/data/count").asLong()).isEqualTo(2);
+        viewing.signal(id, visitor, tab, false);
+        jdbc.sql(
+                        """
+                        UPDATE viewing_intervals SET started_at = now() - interval '30 seconds',
+                            last_seen_at = now() - interval '11 seconds'
+                        WHERE broadcast_id = :id AND left_at IS NULL
+                        """)
+                .param("id", id)
+                .update();
+        guest.viewerCounts.clear();
+        counts.publish();
+        assertThat(
+                        com.tcomuse.support.LiveSocket.next(guest.viewerCounts)
+                                .at("/data/count")
+                                .asLong(-1))
+                .isZero();
+    }
 
     @Test
     @DisplayName("T-287-1 겹친 탭은 한 명이고 퇴장하거나 마지막 신호가 만료되면 빠진다")

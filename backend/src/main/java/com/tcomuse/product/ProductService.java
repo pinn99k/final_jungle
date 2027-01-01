@@ -210,6 +210,14 @@ class ProductService {
         return submissions.published(photo);
     }
 
+    List<ProductFile> saveEvidence(List<MultipartFile> photos) {
+        if (photos.isEmpty()) return List.of();
+        if (photos.size() > 3)
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "증빙 사진은 3장까지 올릴 수 있습니다.");
+        requirePhotos(photos);
+        return saveAll(photos, null);
+    }
+
     byte[] model(UUID id, Long broadcastId, Long memberId) {
         if (!products.canReadModel(ProductFile.photo(id).photoUrl(true), broadcastId, memberId)) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "3D 파일을 찾을 수 없습니다.");

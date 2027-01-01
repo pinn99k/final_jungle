@@ -810,12 +810,20 @@
 - 운영자 전용 `GET /api/admin/products/{id}`, `GET /api/admin/products/{id}/images/{index}`, `GET·POST /api/admin/products/{id}/actions`는 아래 상세·사진·조치와 같고 상품 번호로 요청한다. 정적 사진은 상세의 photoUrls를 쓰고 빈 항목은 운영자 사진 주소로 읽는다.
 - `GET /api/admin/product-submissions/{id}/product`는 운영자에게 승인한 상품의 현재 가격·옵션, 사진 수, 고시 정보와 태그를 준다. 사진은 `GET /api/admin/product-submissions/{id}/product/images/{index}`에서 캐시 없이 읽는다. 승인하지 않은 신청에는 404다.
 - 운영자 전용 `GET /api/admin/product-submissions/{id}/actions`는 승인 이후 조치를 최근 순으로 20건씩 `{items, nextBefore}`로 준다. 각 항목과 lastAction은 `{id, decision, reviewer, reason, createdAt}`이다. 다음 요청의 `before`에 마지막 조치 번호를 보낸다.
-- 운영자 전용 `POST /api/admin/product-submissions/{id}/actions`는 `{"decision":"HOLD","reason":"사진에 다른 상품이 있습니다.","lastActionId":0}`으로 중지하고 `RESTORE`로 재승인한다. 사유는 두 경우 모두 1~300자, lastActionId는 마지막으로 본 조치 번호(없으면 0)다. 성공 200, 입력 오류 400, 미로그인 401, 다른 역할 403, 없는 신청 404, 승인 전이거나 반려된 신청, 상태·번호가 달라졌다면 409다.
+- 운영자 전용 `POST /api/admin/product-submissions/{id}/actions`는 `{"decision":"HOLD","category":"IMAGE_MISMATCH","reason":"사진에 다른 상품이 있습니다.","lastActionId":0}`으로 중지하고 `RESTORE`로 재승인한다. 사유는 두 경우 모두 1~300자, lastActionId는 마지막으로 본 조치 번호(없으면 0)다. 성공 200, 입력 오류 400, 미로그인 401, 다른 역할 403, 없는 신청 404, 승인 전이거나 반려된 신청, 상태·번호가 달라졌다면 409다.
 - 중지된 상품은 공개 목록, 검색, 방송 상품, 모집 상품과 장바구니에서 빠진다. 공개 상세와 사진, 기업의 가격·재고 변경은 없는 상품처럼 처리한다. 장바구니, 주문, 방송 예약과 모집을 새로 만들 때도 없는 상품처럼 처리한다. 접수된 주문의 조회·결제·취소는 유지한다.
 - 내부 전용 `POST /internal/product-screening`은 별도 Bearer 인증을 쓴다. `{name, kind, description, images, firstImageIndex}`의 사진은 JPEG를 Base64로 담은 1~5장이다. `firstImageIndex`는 0(대표 사진부터) 또는 5(추가 사진만)다. `{verdict, inputTokens, outputTokens}`에서 모든 묶음이 MATCH여야 통과한다.
 - `ANIMAL` 생체 거래 의심, `PROHIBITED` 판매 금지 의심, `RESTRICTED` 품목·자격·상태 확인, `QUALITY` 정보 부실 또는 오해 소지, `MISMATCH` 상품 불일치, `UNCERTAIN` 판단 곤란은 운영자에게 보낸다. 자동 검수 꺼짐이나 실패는 백엔드에서 `UNAVAILABLE`로 처리한다.
 
-#### 이의제기와 재심사 (#470)
+#### 판매 중지 이의제기 (#476)
+
+- 중지할 때만 `category`를 보낸다. 허위 정보 MISLEADING, 이미지 불일치 IMAGE_MISMATCH, 판매 금지 PROHIBITED, 기타 OTHER 중 하나가 필수다. 기존 조치에 분류가 없으면 미분류다.
+- 내 신청 목록의 HELD에는 `holdActionId`와 중지 사유 `reason`, 분류가 있으면 `category`가 온다. 신청 후에는 `holdAppealStatus`(PENDING, KEPT, RESTORED), 결정 후에는 `holdAppealReason`이 붙는다. 재개 후에는 APPROVED로 최근 중지 건의 결과를 보여 준다.
+- 기업은 `POST /api/products/mine/holds/{actionId}/appeal`에 multipart로 `appeal` JSON `{"explanation":"같은 상품의 뒷면입니다."}`과 선택한 `images`(JPEG 최대 3장, 각 1MB 이하)를 보낸다. 소명은 1~1,000자이며 공백만 보낼 수 없다. 접수 202, 입력 오류 400, 다른 역할 403, 다른 기업 또는 없는 중지 건 404, 이미 접수했거나 현재 중지 건이 아니면 409다.
+- 운영자 조치 이력과 lastAction의 중지 건에 분류와 신청이 있으면 각각 `category`, `appeal: {status, explanation, photoCount, createdAt, reviewer, decidedAt, reason}`을 더한다. 대기 중에는 결정자, 결정 시각과 결정 사유가 null이다. 운영자만 대기 중 `GET /api/admin/product-holds/{actionId}/images/{index}`로 증빙을 0부터 캐시 없이 읽는다. 결정 후에는 404다.
+- 운영자는 같은 조치 API로 현재 중지 번호 `lastActionId`와 결정 사유(1~300자), `decision`에 LIFT(재승인) 또는 KEEP(중지 유지)을 보낸다. 대기 중 일반 RESTORE 요청과 이미 결정한 신청의 재처리는 409다.
+
+#### 등록 반려 이의제기와 재심사 (#470)
 
 - 기업은 기존 `POST /api/products`의 product에 `"appeal":{"originalId":17,"explanation":"수신기는 키보드 뒷면에 있습니다."}`를 추가하고 상품 정보와 사진을 다시 보낸다. 원본 번호와 소명(공백 제외 내용 필수, 최대 1,000자)도 재전송 비교에 쓴다. 자동 판정에 보내지 않고 202로 비공개 접수한다. 다른 기업 또는 없는 원본은 404, 최초 반려가 아니거나 이미 다른 요청으로 접수했으면 409, 입력 오류는 400이다.
 - 내 신청 목록은 원본과 재심사를 한 줄로 묶어 새 접수 번호 순서로 보여 준다. 재심사에는 `originalId, originalReason`이 붙는다. 승인 후에도 APPROVED와 `approvalReason`을 표시한다. 재반려 때는 REJECTED와 `reason`을 준다. 판매 중지 때는 HELD와 중지 사유를 우선한다.
@@ -874,12 +882,13 @@
 ```json
 {
   "items": [
-    {"optionId": 2, "productId": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "stock": 5, "quantity": 1,
-     "broadcast": {"id": 1, "title": "겨울 방송", "onAir": true}}
+    {"optionId": 2, "productId": 2, "name": "패딩", "companyNickname": "살구상점", "imageUrl": "...", "price": 90000, "stock": 5, "quantity": 1,
+     "broadcast": {"id": 1, "title": "겨울 방송", "onAir": true, "hostNickname": "민지"}}
   ]
 }
 ```
 - 이름, 가격, 재고는 지금 상품의 것이다. 담을 때의 가격은 남기지 않는다. 담아도 재고를 잡아 두지 않는다
+- `companyNickname`은 파는 기업이다. `broadcast.hostNickname`은 진행한 쇼호스트이고, 파는 기업이 직접 진행한 방송이면 `null`이다(R-820)
 - `broadcast`는 이 방송에서 산 것으로 주문할 수 있을 때만 온다. 상품 화면에서 담았거나, 방송이 끝난 지 5분이 지났으면 `null`이다
 - 같은 방송에서 담은 것끼리 이어지고, 방송이 없는 것이 맨 뒤다. 담은 때가 아니라 번호 순서라, 뺐다가 되돌리면 같은 자리로 온다
 - 실패: 401, 403 소비자가 아닐 때
@@ -1060,6 +1069,7 @@
 | `CHAT_MESSAGES` | 새 글이 올라왔다. 조용한 방송의 글은 바로, 이어서 올라온 글은 0.2초마다 묶어서 간다 | 모두 | `{"chats": [{"id": 121, "nickname": "지민", "body": "세탁기 돌려도 돼요?", "offsetMs": 240000}]}`. 화면은 `id` 순서로 놓는다 | 5 |
 | `CHAT_ACCEPTED` | 내 글이 올라갔다. `CHAT_MESSAGES`보다 먼저 올 수도, 늦게 올 수도 있다 | 본인 | `{"clientId": "<UUID>", "chat": {"id": 121, …}}`. `chat`은 `CHAT_MESSAGES`의 글과 같다 | 5 |
 | `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "CHAT_REPEATED", "retryAfterSeconds": 10, "warning": {"count": 2, "limit": 3, "nextRestSeconds": 60}}`. `retryAfterSeconds`와 `warning`은 도배해서 쉬는 동안에만 있고 나머지는 `null`이다. 다른 방송에서 도배해 쉬는 중이고 이 방송에서는 경고가 없으면 `warning`만 `null`이다. 이 방송에서 받은 경고가 `count`번이고, `limit`번을 넘으면 `nextRestSeconds`초씩 쉰다. `nextRestSeconds`가 `null`이면 방송이 끝날 때까지다 | 5 |
+| `VIEWER_COUNT` | 방송 중 5초마다 현재 시청자 수를 보낸다. 같은 브라우저는 한 명으로 센다 | 모두 | `{"count": 12}`. 인원이 변하지 않거나 0명이어도 보낸다 | 5 |
 | `LIKES_CHANGED` | 좋아요를 누르거나 취소한 사람이 있었다. 몇 명이 눌러도 1초에 한 번만 간다 | 모두 | `{"count": 12}`. 늘어난 만큼이 아니라 지금의 수다 | 5 |
 | `NOTICE_CHANGED` | 새 공지가 올라왔다. 앞의 공지는 내려간다 | 모두 | `{"body": "오늘만 20% 할인", "postedAt": "..."}` | 5 |
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었거나 설명이 끝났다 | 모두 | 4장의 `current`와 같다 | 7 |

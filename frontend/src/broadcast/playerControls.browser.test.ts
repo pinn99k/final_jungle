@@ -197,10 +197,16 @@ async function setup(
     if (pathname === "/src/broadcast/ivsPlayer.ts") return script(playback);
     if (switching && pathname === "/src/live/realtime.ts")
       return script(`
-        export function openRealtime(id,{onNews}){
+        export function openRealtime(id,{onNews,onChange}){
           const receive=event=>onNews({broadcastId:id,type:"PRODUCT_CHANGED",data:event.detail});
+          const count=event=>onNews({broadcastId:id,type:"VIEWER_COUNT",data:{count:event.detail}});
           window.addEventListener("test-product",receive);
-          return {send(){return true},close(){window.removeEventListener("test-product",receive)}}
+          window.addEventListener("test-count",count);
+          onChange("open");
+          return {send(){return true},close(){
+            window.removeEventListener("test-product",receive);
+            window.removeEventListener("test-count",count);
+          }}
         }`);
     if (pathname === "/src/studio/useSender.ts")
       return script(`
@@ -1254,10 +1260,23 @@ test("T-319-25 부분 확대 중 다른 상품으로 바뀌면 지난 모델과 
   await present(video, "3D · 정면");
   const player = await video.elementHandle();
   const first = await canvas.elementHandle();
+  const audience = async (count: number) => {
+    await page.evaluate((detail) => {
+      window.dispatchEvent(new CustomEvent("test-count", { detail }));
+    }, count);
+    await page
+      .locator(".viewer-live")
+      .getByText(`현재 시청자 ${count}명`)
+      .waitFor({ state: "attached" });
+  };
+  await audience(7);
   const pinch = await touchZoom(page, canvas);
   await pinch(true);
   await button("부분 확대").tap();
   assert.equal(await canvas.getAttribute("data-detail"), "1.75");
+  await audience(8);
+  assert.equal(await canvas.getAttribute("data-detail"), "1.75");
+  assert.ok(await first!.evaluate((node) => node.isConnected));
   const introduce = (eventId: number, productId: number) =>
     page.evaluate(
       ({ eventId, productId }) => {
@@ -1285,6 +1304,8 @@ test("T-319-25 부분 확대 중 다른 상품으로 바뀌면 지난 모델과 
   await page
     .locator(".broadcast-viewer[data-expanded]")
     .waitFor({ state: "detached" });
+  await audience(9);
+  await page.locator(".viewer-live").getByText("현재 시청자 9명").waitFor();
   await introduce(2, 1);
   await settled(canvas);
   assert.equal(await canvas.getAttribute("aria-label"), "컵 3D 돌려 보기");

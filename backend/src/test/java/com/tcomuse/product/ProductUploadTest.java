@@ -154,6 +154,8 @@ class ProductUploadTest {
                                         Map.of(
                                                 "decision",
                                                 "HOLD",
+                                                "category",
+                                                "IMAGE_MISMATCH",
                                                 "lastActionId",
                                                 0,
                                                 "reason",
@@ -177,6 +179,52 @@ class ProductUploadTest {
                                                 "구성 확인 완료"))
                                 .status())
                 .isEqualTo(200);
+        assertThat(image(url).body()).isEqualTo(PHOTO);
+        assertThat(image(liveUrl).body()).isEqualTo(model);
+
+        // 소명용 증빙은 대표 사진·모델과 별개다. 재심사가 끝났을 때 증빙만 사라져야 한다.
+        long restored = admin.get(actions).data().at("/items/0/id").asLong();
+        assertThat(
+                        admin.post(
+                                        actions,
+                                        Map.of(
+                                                "decision",
+                                                "HOLD",
+                                                "category",
+                                                "IMAGE_MISMATCH",
+                                                "lastActionId",
+                                                restored,
+                                                "reason",
+                                                "사진 대조"))
+                                .status())
+                .isEqualTo(200);
+        long held = admin.get(actions).data().at("/items/0/id").asLong();
+        var appeal =
+                company.postWithFiles(
+                        UUID.randomUUID(),
+                        "/api/products/mine/holds/" + held + "/appeal",
+                        "appeal",
+                        Map.of("explanation", "상품 구성을 확인해 주세요."),
+                        "images",
+                        List.of(photo(12)));
+        assertThat(appeal.status()).isEqualTo(202);
+        String evidence = "/api/admin/product-holds/" + held + "/images/0";
+        assertThat(admin.get(evidence).status()).isEqualTo(200);
+        assertThat(image(liveUrl).statusCode()).isEqualTo(404);
+        assertThat(company.get(modelUrl).status()).isEqualTo(404);
+        assertThat(
+                        admin.post(
+                                        actions,
+                                        Map.of(
+                                                "decision",
+                                                "LIFT",
+                                                "lastActionId",
+                                                held,
+                                                "reason",
+                                                "증빙 대조 완료"))
+                                .status())
+                .isEqualTo(200);
+        assertThat(admin.get(evidence).status()).isEqualTo(404);
         assertThat(image(url).body()).isEqualTo(PHOTO);
         assertThat(image(liveUrl).body()).isEqualTo(model);
         assertThat(company.post(broadcast + "/end").status()).isEqualTo(200);

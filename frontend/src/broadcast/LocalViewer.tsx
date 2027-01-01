@@ -4,15 +4,19 @@ import { Button } from "../ui/parts";
 import { LiveProduct } from "./LiveProduct";
 import { localPresentation } from "./localPresentation";
 import { LiveStamp } from "./ShowCover";
+import type { Live } from "../live/useLive";
+import { ViewerCount } from "./ViewerCount";
 
 /** 진행 창과 동시에 열어 둔다. 소리를 두 번 재생하지 않게 시청 창은 무음으로 시작한다. */
 export function LocalViewer({
   id,
+  live,
   startedAt,
   aiHosted,
   children,
 }: {
   id: number;
+  live: Live;
   startedAt: string | null;
   aiHosted: boolean;
   children: ReactNode;
@@ -52,6 +56,9 @@ export function LocalViewer({
         muted={muted}
         className="block aspect-video max-h-[calc(var(--viewer-height)-3.25rem)] w-full object-contain"
       />
+      <div className="pointer-events-none absolute top-2 left-2 flex">
+        <ViewerCount key={live.listening} live={live} />
+      </div>
       <div className="flex h-13 items-center justify-between gap-1 px-2 @2xl:gap-3 @2xl:px-4">
         <LiveStamp startedAt={startedAt} />
         <span

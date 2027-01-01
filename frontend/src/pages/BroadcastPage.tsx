@@ -259,6 +259,7 @@ export function BroadcastPage({ id }: { id: number }) {
       <div className={STAGE}>
         <div className="big-screen relative isolate overflow-hidden bg-gray-900 lg:rounded-xl">
           <VideoArea
+            live={live}
             controls={{
               id,
               full: screen.full,

@@ -505,6 +505,8 @@ class ProductScreeningTest {
                                         Map.of(
                                                 "decision",
                                                 "HOLD",
+                                                "category",
+                                                "OTHER",
                                                 "lastActionId",
                                                 0,
                                                 "reason",
@@ -574,7 +576,16 @@ class ProductScreeningTest {
         assertThat(admin.get(inspection + "/images/2").status()).isEqualTo(404);
         assertThat(company.get(inspection).status()).isEqualTo(403);
         assertThat(company.get(inspection + "/images/0").status()).isEqualTo(403);
-        var hold = Map.of("decision", "HOLD", "lastActionId", 0, "reason", "추가 사진 확인");
+        var hold =
+                Map.of(
+                        "decision",
+                        "HOLD",
+                        "category",
+                        "OTHER",
+                        "lastActionId",
+                        0,
+                        "reason",
+                        "추가 사진 확인");
         assertThat(admin.post(ADMIN + "/" + rejected + "/actions", hold).status()).isEqualTo(409);
         // T-462-2 운영자가 승인한 상품도 중지하고 최초 승인 기록을 유지한다.
         var buyer = Browser.as(port, fixtures.member(Role.BUYER));

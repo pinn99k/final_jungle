@@ -8,29 +8,29 @@ import { Field, FieldError } from "../ui/Field";
 import { FOCUS } from "../ui/parts";
 import { shrinkPhoto } from "./shrinkPhoto";
 
-/** 서버도 이보다 많으면 받지 않는다. */
-const MOST = 10;
-
 /** 여러 장을 골라 줄여서 보여 준다. 올라갈 사진 그대로이고, 첫 장이 대표 사진이다. */
 export function PhotosField({
+  evidence = false,
   photos,
   onChange,
   shrinking,
   onShrinking,
 }: {
+  evidence?: boolean;
   photos: Blob[];
   onChange: (change: (photos: Blob[]) => Blob[]) => void;
   /** 고른 사진을 줄이는 중. 그동안은 더 고르지도 올리지도 못한다. */
   shrinking: boolean;
   onShrinking: (shrinking: boolean) => void;
 }) {
+  const limit = evidence ? 3 : 10;
   const [problem, setProblem] = useState<string>();
 
   const pick = async ({ target }: ChangeEvent<HTMLInputElement>) => {
     const files = [...(target.files ?? [])];
     // 파일 이름과 개수는 아래 목록에서 관리한다. 뺀 사진도 바로 다시 고를 수 있다.
     target.value = "";
-    const room = MOST - photos.length;
+    const room = limit - photos.length;
     let broken = 0;
     onShrinking(true);
     setProblem(undefined);
@@ -50,7 +50,7 @@ export function PhotosField({
       );
     } else if (files.length > room) {
       setProblem(
-        `사진은 ${MOST}장까지 올릴 수 있어요. ${files.length - room}장은 넣지 않았어요.`,
+        `사진은 ${limit}장까지 올릴 수 있어요. ${files.length - room}장은 넣지 않았어요.`,
       );
     }
   };
@@ -58,18 +58,23 @@ export function PhotosField({
   return (
     <div className="photo-input">
       <Field
-        label={`사진 (${photos.length}/${MOST})`}
+        optional={evidence}
+        label={`${evidence ? "증빙 사진" : "사진"} (${photos.length}/${limit})`}
         isFixed={photos.length > 0}
-        hint="첫 장은 상품 전체가 보이는 대표 사진으로 올려 주세요. 추가 사진에는 세부 모습이나 사용 예시를 담아 주세요. 3D를 만들려면 정면, 후면, 왼쪽, 오른쪽 사진을 먼저 올려 주세요. 정면, 측면, 후면 세 장으로도 만들 수 있어요."
+        hint={
+          evidence
+            ? "운영자만 확인하고 결정 후 삭제해요. 개인정보가 담긴 사진은 올리지 마세요."
+            : "첫 장은 상품 전체가 보이는 대표 사진으로 올려 주세요. 추가 사진에는 세부 모습이나 사용 예시를 담아 주세요. 3D를 만들려면 정면, 후면, 왼쪽, 오른쪽 사진을 먼저 올려 주세요. 정면, 측면, 후면 세 장으로도 만들 수 있어요."
+        }
       >
         <PhotoPicker
-          required={photos.length === 0}
-          disabled={shrinking || photos.length >= MOST}
+          required={!evidence && photos.length === 0}
+          disabled={shrinking || photos.length >= limit}
           onChange={pick}
           caption={
             shrinking
               ? "사진 줄이는 중"
-              : photos.length >= MOST
+              : photos.length >= limit
                 ? "사진을 모두 골랐어요"
                 : "사진 추가"
           }
@@ -82,7 +87,7 @@ export function PhotosField({
             <li key={index}>
               <PhotoPreview photo={photo} alt={`고른 사진 ${index + 1}`} />
               <div className="flex justify-between">
-                {index === 0 ? (
+                {evidence ? null : index === 0 ? (
                   <span className="flex min-h-11 items-center text-body-14 font-bold">
                     대표
                   </span>

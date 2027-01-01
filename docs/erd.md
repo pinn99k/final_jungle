@@ -28,6 +28,8 @@ erDiagram
     products |o--o| product_submissions : "승인하면 공개된다"
     products ||--o{ product_review_actions : "공개 이후 조치다"
     members ||--o{ product_review_actions : "조치한 운영자다"
+    product_review_actions ||--o| product_hold_appeals : "중지 건당 한 번 소명한다"
+    members |o--o{ product_hold_appeals : "재심사한 운영자다"
     members ||--o{ broadcasts : "기업이 열고, 쇼호스트나 그 기업이 진행한다"
     products ||--|{ product_options : "색과 크기로 나뉜다"
     products ||--o{ product_changes : "가격과 재고를 바꾼 기록이다"
@@ -120,6 +122,12 @@ erDiagram
 - 같은 `product_submissions`에 재심사를 새 신청으로 기록한다. 원래 신청의 상태, 반려 사유와 처리자는 보존한다.
 - 재심사 행의 `appeal_of`(BIGINT, 같은 표의 id 참조)는 같은 기업의 최초 반려 번호다. 유일 제약으로 원본 한 건에 한 번만 접수한다. `appeal_text`(TEXT)는 판매자의 소명이다. 일반 신청은 둘 다 비운다.
 - `appeal_decision_reason`(TEXT)은 재심사 승인 근거다. 기존 반려 사유(`reason`)는 반려일 때만 채운다. 재심사는 운영자가 처리하고 기존 대기 행 잠금과 공개 절차를 쓴다. [결정 #470](adr.md#470-반려된-상품을-판매자가-다시-심사해-달라고-요청한다)을 따른다.
+
+### 판매 중지 이의제기 `product_hold_appeals` (#476)
+
+- 판매 중지 조치 번호(`action_id` → product_review_actions)를 기본키로 쓴다. 해당 상품의 기업만 소명(`explanation`)과 선택 증빙(`photos`, 비공개 사진 번호 최대 3개)을 접수한다. 같은 상품을 다시 중지하면 조치 번호가 달라진다.
+- 대기(PENDING) 중에만 사진 번호를 둔다. 판매 재개(RESTORED) 또는 중지 유지(KEPT) 시 처리자, 처리 시각과 사유를 기록하고 사진 번호를 비운다. 재개 시 같은 트랜잭션에서 기존 상품에 RESTORE를 기록한다.
+- 새 중지 행에는 `category`와 상세 사유가 필요하다. 분류가 없는 옛 행은 미분류로 보인다. [결정 #476](adr.md#476-판매-중지-건마다-한-번-이의를-제기한다)을 따른다.
 
 ### 상품 공개 이후 조치 `product_review_actions` (초안, #462)
 

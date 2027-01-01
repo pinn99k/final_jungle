@@ -15,6 +15,8 @@ import { LivePlayer } from "./LivePlayer";
 import { LocalViewer } from "./LocalViewer";
 import { aiModelUrl } from "./aiModel";
 import { BroadcastModel, StageModel } from "./BroadcastModel";
+import type { Live } from "../live/useLive";
+import { ViewerCount } from "./ViewerCount";
 
 const MESSAGE: Record<BroadcastStatus, string> = {
   SCHEDULED: "아직 시작하지 않았어요",
@@ -29,6 +31,7 @@ function message({ status, endReason }: Broadcast) {
 }
 
 type Props = {
+  live: Live;
   controls: PlayerLayout;
   broadcast: Broadcast;
   presenter?: string;
@@ -47,6 +50,7 @@ type Props = {
 
 /** 영상 자리. */
 export function VideoArea({
+  live,
   controls,
   broadcast,
   presenter,
@@ -149,12 +153,14 @@ export function VideoArea({
         </LivePlayer>
       ) : broadcast.status === "LIVE" ? (
         <LocalViewer
+          live={live}
           key={broadcast.id}
           id={broadcast.id}
           startedAt={broadcast.startedAt}
           aiHosted={broadcast.aiHosted}
         >
           <ShowCover
+            live={live}
             broadcast={broadcast}
             presenter={presenter}
             product={product}
@@ -212,8 +218,9 @@ export function VideoArea({
         </div>
       )}
       {!scene && broadcast.playbackUrl && broadcast.status === "LIVE" && (
-        <div className="viewer-live absolute top-2 left-2 flex lg:top-4 lg:left-4">
+        <div className="viewer-live absolute top-2 left-2 flex gap-1 lg:top-4 lg:left-4">
           <LiveStamp startedAt={broadcast.startedAt} />
+          <ViewerCount key={live.listening} live={live} />
         </div>
       )}
       {!scene && broadcast.status === "LIVE" && (

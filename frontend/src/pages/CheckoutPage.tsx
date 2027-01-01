@@ -19,6 +19,7 @@ import { useCartOrder } from "../cart/useCartOrder";
 import { PayDeadline } from "../payment/PayDeadline";
 import { payGuide } from "../payment/payGuide";
 import { withOption } from "../products/optionChoice";
+import { productName } from "../products/productCopy";
 import { Bar } from "../ui/Bar";
 import { won } from "../ui/format";
 import { ListLoading } from "../ui/Loading";
@@ -114,9 +115,12 @@ function Order({
     : sentItems
       ? cart.items.flatMap((item) => {
           const sent = sentItems.find((s) => s.optionId === item.optionId);
-          return sent
-            ? [{ ...item, quantity: sent.quantity, price: sent.unitPrice }]
-            : [];
+          if (!sent) return [];
+          const { quantity, unitPrice: price, broadcastId } = sent;
+          // 다른 탭에서 다시 담아 방송이 바뀌었으면 그 진행자는 보낸 주문의 것이 아니다.
+          const broadcast =
+            item.broadcast?.id === broadcastId ? item.broadcast : null;
+          return [{ ...item, quantity, price, broadcast }];
         })
       : cart.items.filter((item) =>
           checkout?.items.some(({ optionId }) => optionId === item.optionId),
@@ -300,7 +304,10 @@ function Order({
   );
 }
 
+/** 파는 기업과 진행자를 나눠 적는다(R-820). */
 function Line({ item }: { item: CartItem }) {
+  const seller = item.companyNickname;
+  const host = item.broadcast?.hostNickname;
   return (
     <li className="flex items-center gap-4">
       <img
@@ -309,7 +316,16 @@ function Line({ item }: { item: CartItem }) {
         className="size-20 shrink-0 rounded-xl bg-gray-50 object-contain"
       />
       <div className="min-w-0 text-body-14 wrap-anywhere">
-        <p className="font-bold">{withOption(item.name, item.optionName)}</p>
+        {seller && (
+          <p className="text-caption-13 font-bold text-gray-500">
+            <span className="sr-only">판매자 </span>
+            {seller}
+          </p>
+        )}
+        {host && <p className="text-caption-13 text-gray-500">진행 {host}</p>}
+        <p className="font-bold">
+          {withOption(productName(item.name, seller), item.optionName)}
+        </p>
         <p>
           {item.quantity}개 ·{" "}
           <b className="tabular-nums">{won(item.price * item.quantity)}</b>
