@@ -8,12 +8,18 @@ type Shippable = Omit<MyOrderItem, "shipping"> & {
 };
 
 export function trackingLabels(items: readonly Shippable[]) {
-  const codes = new Map<string, { carrier: string; code: string }>();
-  for (const { shipping } of items) {
+  const codes = new Map<
+    string,
+    { carrier: string; code: string; itemIds: number[] }
+  >();
+  for (const { id, shipping } of items) {
     if (shipping?.status !== "SHIPPED" || !shipping.trackingNumber) continue;
     const carrier = shipping.carrier ?? "택배";
     const code = shipping.trackingNumber;
-    codes.set(carrier + "/" + code, { carrier, code });
+    const key = carrier + "/" + code;
+    const label = codes.get(key);
+    if (label) label.itemIds.push(id);
+    else codes.set(key, { carrier, code, itemIds: [id] });
   }
   return [...codes.values()];
 }

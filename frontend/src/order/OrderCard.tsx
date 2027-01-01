@@ -13,6 +13,14 @@ export function OrderCard({ order }: { order: MyOrder }) {
     order;
   const allCanceled = canceledAmount === totalAmount;
   const [{ broadcast }] = items;
+  const shipments = new Map<number, Shipment>();
+  let group = 0;
+  for (const { carrier, code, itemIds } of trackingLabels(items)) {
+    const bundle = itemIds.length > 1 ? ++group : null;
+    for (const id of itemIds) {
+      shipments.set(id, { carrier, code, bundle, first: id === itemIds[0] });
+    }
+  }
   /** 모두 한 방송에서 샀으면 상품마다 되풀이하지 않고 위에 한 번 적는다. */
   const fromOne = items.every((item) => item.broadcast?.id === broadcast?.id);
   return (
@@ -21,13 +29,6 @@ export function OrderCard({ order }: { order: MyOrder }) {
         <div className="min-w-0">
           <h2 className="text-body-15 font-bold">{koreanTime(orderedAt)}</h2>
           <CopyNumber label="주문번호" value={String(order.id)} />
-          {trackingLabels(items).map(({ carrier, code }) => (
-            <CopyNumber
-              key={carrier + "/" + code}
-              label={carrier + " 송장번호"}
-              value={code}
-            />
-          ))}
           {fromOne && <BoughtIn broadcast={broadcast} />}
         </div>
         <OrderBadge canceled={allCanceled} />
@@ -62,18 +63,13 @@ export function OrderCard({ order }: { order: MyOrder }) {
               </span>
             </Link>
             {item.shipping && (
-              <p className="mt-2 ml-24 text-body-14 break-keep wrap-anywhere text-gray-700 tabular-nums">
+              <div className="mt-2 ml-24 text-body-14 break-keep wrap-anywhere text-gray-700 tabular-nums">
                 {item.shipping.status === "SHIPPED" ? (
-                  <>
-                    배송 중 · {item.shipping.carrier}{" "}
-                    <span className="select-all">
-                      {item.shipping.trackingNumber}
-                    </span>
-                  </>
+                  <ShipmentInfo shipment={shipments.get(item.id)} />
                 ) : (
                   "준비 중"
                 )}
-              </p>
+              </div>
             )}
           </li>
         ))}
@@ -105,6 +101,29 @@ export function OrderCard({ order }: { order: MyOrder }) {
         />
       </div>
     </article>
+  );
+}
+
+type Shipment = {
+  carrier: string;
+  code: string;
+  bundle: number | null;
+  first: boolean;
+};
+
+function ShipmentInfo({ shipment }: { shipment?: Shipment }) {
+  if (!shipment) return "배송 중";
+  const { carrier, code, bundle, first } = shipment;
+  if (!first) return `배송 중 · 묶음 ${bundle}에 함께 보냈어요`;
+  return (
+    <>
+      배송 중{bundle && ` · 묶음 ${bundle}`}
+      <CopyNumber
+        key={carrier + "/" + code}
+        label={carrier + " 송장번호"}
+        value={code}
+      />
+    </>
   );
 }
 

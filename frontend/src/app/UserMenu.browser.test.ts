@@ -53,7 +53,7 @@ test("T-474-1 상단과 내 정보 메뉴에서 현재 계정의 역할을 확�
     await badge.waitFor();
     if (key !== "ADMIN") await opener.getByText("99+").waitFor();
     await page.evaluate(() => document.fonts.ready);
-    for (const width of [768, 1024, 1280]) {
+    for (const width of [768, 1024, 1280, 1440]) {
       await page.setViewportSize({ width, height: 800 });
       const search = await header.locator("search").boundingBox();
       const tools = await header

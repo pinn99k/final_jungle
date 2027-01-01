@@ -27,7 +27,7 @@ test("T-449-1 마감까지 남은 초와 앞자리 0을 포함한 실제 송장�
     },
   } satisfies MyOrderItem;
   assert.deepEqual(trackingLabels([row]), [
-    { carrier: "택배사", code: "000123" },
+    { carrier: "택배사", code: "000123", itemIds: [1] },
   ]);
   assert.deepEqual(
     trackingLabels([
@@ -40,7 +40,7 @@ test("T-449-1 마감까지 남은 초와 앞자리 0을 포함한 실제 송장�
     [],
   );
   assert.deepEqual(
-    trackingLabels([base, row, row, { ...base, shipping: null }]),
-    [{ carrier: "택배사", code: "000123" }],
+    trackingLabels([base, row, { ...row, id: 2 }, { ...base, shipping: null }]),
+    [{ carrier: "택배사", code: "000123", itemIds: [1, 2] }],
   );
 });

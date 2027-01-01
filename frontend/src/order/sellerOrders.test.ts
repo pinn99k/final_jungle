@@ -234,6 +234,55 @@ test("T-361-8 발송된 품목은 취소 선택에서 빠지고 모두 보내도
   assert.match(dialog.textContent!, /보내기 전 상품/);
 });
 
+test("T-361-9 같은 주문의 첫 상품에서만 송장을 복사하고 나머지는 묶음으로 안내한다", async (t) => {
+  const shipped = (id: number, carrier: string, trackingNumber: string) => ({
+    ...order.items[0],
+    id,
+    productId: id,
+    imageUrl: "/1",
+    broadcast: null,
+    canceledQuantity: 0,
+    shipping: { status: "SHIPPED", carrier, trackingNumber },
+  });
+  const first = {
+    ...order,
+    totalAmount: 24000,
+    canceledAmount: 0,
+    refundingAmount: 0,
+    canceledAt: null,
+    items: [
+      shipped(1, "살구택배", "001234"),
+      shipped(2, "다른택배", "001234"),
+      shipped(3, "살구택배", "001234"),
+      shipped(4, "살구택배", "002345"),
+    ],
+  };
+  await render(t, "BUYER", () => ({
+    orders: [
+      first,
+      { ...first, id: 18, totalAmount: 6000, items: [first.items[0]] },
+    ],
+    nextBefore: null,
+  }));
+  const [card, other] = main.querySelectorAll("article");
+  const buttons = 'button[aria-label$="송장번호 복사"]';
+  const rows = card.querySelectorAll("ul > li");
+  assert.equal(card.querySelectorAll(buttons).length, 3);
+  assert.equal(
+    card.querySelectorAll('button[aria-label="주문번호 복사"]').length,
+    1,
+  );
+  assert.equal(card.textContent!.split("001234").length - 1, 2);
+  assert.match(rows[0].textContent!, /배송 중.*묶음 1.*살구택배.*001234/);
+  assert.match(rows[1].textContent!, /다른택배.*001234/);
+  assert.match(rows[2].textContent!, /묶음 1.*함께/);
+  assert.doesNotMatch(rows[2].textContent!, /001234|송장번호/);
+  assert.equal(rows[2].querySelector(buttons), null);
+  assert.match(rows[3].textContent!, /살구택배.*002345/);
+  assert.equal(other.querySelectorAll(buttons).length, 1);
+  assert.equal(other.textContent!.split("001234").length - 1, 1);
+});
+
 test("T-361-8 취소 창을 연 뒤 일부가 발송되면 다른 상품으로 선택을 넘기지 않는다", async (t) => {
   const item = {
     ...order.items[0],
