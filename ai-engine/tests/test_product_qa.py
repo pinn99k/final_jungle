@@ -585,10 +585,14 @@ class ProductQaTest(unittest.IsolatedAsyncioTestCase):
     def test_temperature_and_duration_conflicts(self) -> None:
         """T-374-1 같은 대상의 온도와 시간을 단위가 달라도 대조하고 원문을 보존한다."""
         washing = "세탁 수온은 몇 도인가요?"
+        storage = "보관 온도는 몇 도인가요?"
         charging = "충전 시간은 얼마나 걸리나요?"
         playing = "재생 시간은 몇 분인가요?"
         for question, first, second, conflict in (
             (washing, "세탁 수온 30도", "세탁 수온 60℃", True),
+            (storage, "보관 온도 -18℃", "보관 온도 18도", True),
+            (storage, "보관 온도 -18℃", "보관 온도 -18도", False),
+            (storage, "보관 온도 −18.5 °C", "보관 온도 18.5도", True),
             (washing, "세탁 수온 30도", "세탁 수온 30℃", False),
             (washing, "세탁 수온 30 °C 이하", "세탁 수온 60도 이하", True),
             (washing, "세탁 수온 30°", "세탁 수온 40도", True),

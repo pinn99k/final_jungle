@@ -6,7 +6,8 @@ from decimal import Decimal, localcontext
 
 
 def compact(text: str) -> str:
-    text = re.sub(r"[\s·,/_-]+", "", unicodedata.normalize("NFKC", text).casefold())
+    text = unicodedata.normalize("NFKC", text).casefold().replace("−", "-")
+    text = re.sub(r"[\s·,/_]+|-(?!\s*\d+(?:\.\d+)?\s*[도°])", "", text)
     return (
         text.replace("전자렌지", "전자레인지")
         .replace("식세기", "식기세척기")
@@ -191,7 +192,7 @@ def clauses(selected: list[tuple[str, str]]) -> list[str]:
 NUMBER = r"\d+(?:\.\d+)?"
 SECONDS = {"시간": 3600, "분": 60, "초": 1}
 AMOUNT = re.compile(
-    rf"(?<![\d.])({NUMBER})"
+    rf"(?<![\d.])(-?{NUMBER})"
     r"((?:kg|g|mg|ml|l|[kmgt]b|m?ah|[km]?wh|w|v|cm|mm|m|db|dpi)(?![a-z])"
     rf"|시간(?:{NUMBER}분)?(?:{NUMBER}초)?|분(?:{NUMBER}초)?|초"
     r"|킬로그램|밀리그램|그램|밀리리터|리터|개월|일|원|도|°[cf]?|%)"
