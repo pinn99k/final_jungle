@@ -13,6 +13,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -254,6 +255,40 @@ class WishTest {
                     .as("%s", role)
                     .containsOnly(403);
         }
+    }
+
+    @Test
+    @DisplayName("T-354-7 탈퇴하면 찜 기록이 지워지고, 탈퇴한 회원의 잔류 세션 찜 요청도 401로 거절된다")
+    void withdrawnMemberWishesAreErasedAndBlocked() {
+        Product product = fixtures.product(30_000, 5);
+        assertThat(buyer.put("/api/wishes/" + product.id()).status()).isEqualTo(200);
+        assertThat(wishCount(buyerId)).isEqualTo(1);
+
+        // 탈퇴 시 product_wishes가 함께 지워지고, 이후 모든 찜 API는 401이다.
+        assertThat(
+                        buyer.post(
+                                        "/api/auth/me/withdrawal",
+                                        Map.of("password", "only-for-this-test"))
+                                .status())
+                .isEqualTo(200);
+        assertThat(wishCount(buyerId)).isZero();
+        assertThat(statuses(buyer, product)).containsOnly(401);
+
+        // 세션이 아직 남아 있는 상태에서 탈퇴 처리된 회원도 ActiveMembers 검사로 401 거절된다.
+        long residualId = fixtures.member(Role.BUYER);
+        Browser residual = Browser.as(port, residualId);
+        jdbc.sql(
+                        """
+                        UPDATE members
+                        SET email = NULL, nickname = NULL, password_hash = '!withdrawn', withdrawn_at = now()
+                        WHERE id = :id
+                        """)
+                .param("id", residualId)
+                .update();
+        Answer rejected = residual.put("/api/wishes/" + product.id());
+        assertThat(rejected.status()).isEqualTo(401);
+        assertThat(rejected.errorCode()).isEqualTo("UNAUTHORIZED");
+        assertThat(wishCount(residualId)).isZero();
     }
 
     private List<Integer> statuses(Browser browser, Product product) {

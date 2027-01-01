@@ -129,7 +129,7 @@ export function useToggleWish() {
       }
       return { hadId };
     },
-    onSuccess: (_data, { productId, wish, onSucceeded }) => {
+    onSuccess: async (_data, { productId, wish, onSucceeded }) => {
       onSucceeded?.();
       const session = client.getQueryData(notificationSessionQuery.queryKey);
       if (!wish) {
@@ -146,7 +146,8 @@ export function useToggleWish() {
             },
         );
       } else if (!session?.lost && member?.role === "BUYER") {
-        // 찜 등록 직후 /wishes로 이동해 빈 목록을 먼저 받은 경우에도 저장 완료 뒤 목록을 다시 읽는다.
+        // 캐시가 비어 있는 첫 목록 조회가 진행 중이면 invalidateQueries가 그 요청을 재사용하므로 먼저 취소한 뒤 새로 읽는다.
+        await client.cancelQueries({ queryKey: WISHES_KEY });
         void client.invalidateQueries({ queryKey: WISHES_KEY });
       }
       // 연속 클릭 중 앞선 요청이 실패했더라도 마지막 요청이 성공하면 오류 띠를 지운다.

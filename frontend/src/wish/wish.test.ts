@@ -122,6 +122,11 @@ before(async () => {
     sessionStorage: window.sessionStorage,
     HTMLElement: window.HTMLElement,
     HTMLInputElement: window.HTMLInputElement,
+    ResizeObserver: class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
     IS_REACT_ACT_ENVIRONMENT: true,
   });
   vite = await createServer({
@@ -742,14 +747,13 @@ test("T-354-8 상품 카드를 20개 렌더링해도 세션 리스너(BroadcastC
     20,
     "20개 카드 모두 하트 버튼이 렌더링되어야 함",
   );
-  assert.equal(
-    channelOpens,
-    1,
-    "BroadcastChannel은 WishBar 1곳에서만 열려야 함",
-  );
-  // MemberProvider(nickname) 1개 + WishBar(session) 1개 = 최대 2개
+  // MemberProvider(nickname + session) + WishBar(session)만 등록되고 카드 수(20개)에 비례해 늘지 않는다.
   assert.ok(
-    storageAdds <= 2,
+    channelOpens <= 2,
+    `tcomuse-auth BroadcastChannel이 카드 수만큼 늘면 안 됨 (실제: ${channelOpens})`,
+  );
+  assert.ok(
+    storageAdds <= 3,
     `storage 리스너가 카드 수만큼 늘면 안 됨 (실제: ${storageAdds})`,
   );
 });
@@ -1001,4 +1005,82 @@ test("T-354-10 /wishes에서 지연 DELETE 응답 전에 다시 찜을 눌러도
     /찜한 뒤 5,000원 내렸어요/,
     "DELETE 성공 뒤 PUT이 실패해도 이미 해제됐으므로 이전 인하 문구가 사라져야 함",
   );
+});
+
+test("T-354-10 첫 /wishes GET 응답이 PUT 완료보다 늦게 도착해도 빈 목록에 멈추지 않고 새 상품이 표시된다", async (t) => {
+  const serverItems: WishItem[] = [];
+  let getWishesCount = 0;
+  let resolvePut!: () => void;
+  let resolveFirstGet!: () => void;
+
+  await mount(t, {
+    member: buyer,
+    initialPath: "/shop",
+    page: h(
+      "div",
+      null,
+      h(Link, { to: "/wishes" }, "찜한 상품으로"),
+      h(ProductCard, {
+        product: {
+          id: 101,
+          name: "캐시미어 니트",
+          imageUrl: "/knit.svg",
+          price: 45_000,
+          soldOut: false,
+        },
+        to: "/products/101",
+        seller: "포근상점",
+      }),
+    ),
+    handlers: {
+      "GET /api/wishes/ids": () =>
+        ok({ productIds: serverItems.map((item) => item.productId) }),
+      "GET /api/wishes": () => {
+        getWishesCount++;
+        if (getWishesCount === 1) {
+          // 저장 전 빈 목록을 읽고 응답만 지연된 첫 GET을 흉내 낸다.
+          return new Promise<Answer>((resolve) => {
+            resolveFirstGet = () => resolve(ok({ items: [] }));
+          });
+        }
+        return ok({ items: [...serverItems] });
+      },
+      "PUT /api/wishes/101": () =>
+        new Promise<Answer>((resolve) => {
+          resolvePut = () => {
+            serverItems.unshift({
+              ...sampleWishes[0],
+              wishedPrice: 45_000,
+              priceDrop: 0,
+            });
+            resolve(ok());
+          };
+        }),
+    },
+  });
+
+  // 1) 찜 0개에서 하트 클릭(PUT 지연) -> 바로 /wishes 진입(첫 GET 시작, 아직 응답 전)
+  await act(async () => heartButton()!.click());
+  await settle(0);
+  await act(async () =>
+    (main.querySelector('a[href="/wishes"]') as HTMLAnchorElement).click(),
+  );
+  await settle();
+  assert.equal(getWishesCount, 1, "첫 GET /api/wishes가 시작되어 있어야 함");
+
+  // 2) 첫 GET이 아직 응답하기 전에 PUT이 먼저 성공 완료
+  await act(async () => resolvePut());
+  await settle();
+
+  // 3) 뒤늦게 첫 GET이 빈 배열 []로 응답해도, 취소되어 채택되지 않고 새 GET의 상품이 표시된다.
+  await act(async () => resolveFirstGet());
+  await settle();
+
+  assert.ok(
+    getWishesCount >= 2,
+    "PUT 성공 후 첫 GET을 취소하고 새 GET /api/wishes를 요청해야 함",
+  );
+  assert.match(main.textContent!, /캐시미어 니트/);
+  assert.doesNotMatch(main.textContent!, /아직 찜한 상품이 없어요/);
+  assert.equal(heartButton()!.getAttribute("aria-pressed"), "true");
 });

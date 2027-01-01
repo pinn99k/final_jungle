@@ -11,6 +11,7 @@ const screens: Record<string, string> = {
   "/broadcasts/comparison": "방송 성과 비교",
   "/cart": "장바구니",
   "/orders": "내 주문",
+  "/wishes": "찜한 상품",
   "/me": "내 정보",
   "/payment": "결제",
   "/notifications": "알림",
