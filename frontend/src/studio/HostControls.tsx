@@ -25,6 +25,7 @@ import { useNow } from "../ui/useNow";
 import { CameraTransition } from "./CameraTransition";
 import { LoginLink } from "../auth/LoginLink";
 import { ChatArea } from "../broadcast/ChatArea";
+import { ViewerCount } from "../broadcast/ViewerCount";
 import { NoticeBar } from "../broadcast/NoticeBar";
 import presenter from "../broadcast/presenter.webp";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
@@ -754,6 +755,7 @@ function OnAir({
         {live ? (
           <>
             <StatusBadge status="LIVE" />
+            <ViewerCount key={connection.listening} live={connection} />
             {!otherTab && (
               <span
                 role="status"

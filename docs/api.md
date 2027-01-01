@@ -1009,6 +1009,7 @@
 | `CHAT_MESSAGES` | 새 글이 올라왔다. 조용한 방송의 글은 바로, 이어서 올라온 글은 0.2초마다 묶어서 간다 | 모두 | `{"chats": [{"id": 121, "nickname": "지민", "body": "세탁기 돌려도 돼요?", "offsetMs": 240000}]}`. 화면은 `id` 순서로 놓는다 | 5 |
 | `CHAT_ACCEPTED` | 내 글이 올라갔다. `CHAT_MESSAGES`보다 먼저 올 수도, 늦게 올 수도 있다 | 본인 | `{"clientId": "<UUID>", "chat": {"id": 121, …}}`. `chat`은 `CHAT_MESSAGES`의 글과 같다 | 5 |
 | `CHAT_REJECTED` | 내 글이 올라가지 않았다 | 본인 | `{"clientId": "<UUID>", "code": "CHAT_REPEATED", "retryAfterSeconds": 10, "warning": {"count": 2, "limit": 3, "nextRestSeconds": 60}}`. `retryAfterSeconds`와 `warning`은 도배해서 쉬는 동안에만 있고 나머지는 `null`이다. 다른 방송에서 도배해 쉬는 중이고 이 방송에서는 경고가 없으면 `warning`만 `null`이다. 이 방송에서 받은 경고가 `count`번이고, `limit`번을 넘으면 `nextRestSeconds`초씩 쉰다. `nextRestSeconds`가 `null`이면 방송이 끝날 때까지다 | 5 |
+| `VIEWER_COUNT` | 방송 중 5초마다 현재 시청자 수를 보낸다. 같은 브라우저는 한 명으로 센다 | 모두 | `{"count": 12}`. 인원이 변하지 않거나 0명이어도 보낸다 | 5 |
 | `LIKES_CHANGED` | 좋아요를 누르거나 취소한 사람이 있었다. 몇 명이 눌러도 1초에 한 번만 간다 | 모두 | `{"count": 12}`. 늘어난 만큼이 아니라 지금의 수다 | 5 |
 | `NOTICE_CHANGED` | 새 공지가 올라왔다. 앞의 공지는 내려간다 | 모두 | `{"body": "오늘만 20% 할인", "postedAt": "..."}` | 5 |
 | `PRODUCT_CHANGED` | 소개하는 상품이 바뀌었거나 설명이 끝났다 | 모두 | 4장의 `current`와 같다 | 7 |
