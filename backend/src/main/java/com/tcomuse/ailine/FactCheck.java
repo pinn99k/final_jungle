@@ -15,6 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -35,6 +36,12 @@ final class FactCheck {
 
     private static final Pattern YES_FIRST =
             Pattern.compile("^(?:네|예|넵|그럼요|물론이죠|당연하죠|아니요|아뇨)[\\s,.!]+");
+
+    /** 물은 것이 있다고 먼저 답한 말. "있는데"는 다른 이야기로 이어진다. */
+    private static final Pattern THERE_FIRST =
+            Pattern.compile(
+                    "(?:(?:네|예|넵|그럼요|물론이죠)[\\s,.!]*)?(?:(?:둘\\s*다|아직|지금|재고)\\s*)*있(?:어요|습니다|고요?|죠)(?=[\\s,.!~…]|$)");
+
     private static final Pattern TOPIC =
             Pattern.compile("(?:이|은|는)?(?<![까나가세래아어해데네고되돼죠려])요\\s*\\?+$");
     private static final Pattern QUESTION_END =
@@ -105,7 +112,12 @@ final class FactCheck {
                         split.subList(next, Math.min(next + 2, split.size())).stream()
                                 .filter(each -> !each.endsWith("?"))
                                 .collect(Collectors.joining(" "));
-                blocked.addAll(values.stock(String.join(" ", split.subList(from, next)), answer));
+                // "네, 있어요. 베이지도 있어요"의 뒤는 물은 것에 답한 다음에 덧붙인 말이다.
+                Matcher there = THERE_FIRST.matcher(answer);
+                blocked.addAll(
+                        values.stock(
+                                String.join(" ", split.subList(from, next)),
+                                there.lookingAt() ? there.group() : answer));
             }
         }
         return blocked;

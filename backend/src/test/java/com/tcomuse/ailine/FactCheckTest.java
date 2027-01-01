@@ -1149,7 +1149,14 @@ class FactCheckTest {
                 "네이비 있나요? L 있나요? 네이비 L은 없고 베이지 L은 있어요. | true",
                 "네이비 있나요? L 있나요? 그 조합은 없고 다른 색은 있어요. | true",
                 "네이비 있나요? L 있나요? 네, 베이지는 있어요. | true",
-                "네이비 있나요? L 있나요? 네, M은 있어요. | true"
+                "네이비 있나요? L 있나요? 네, M은 있어요. | true",
+                // 물은 것에 답한 뒤에 다른 색이나 사이즈를 덧붙인다
+                "L 있나요? 네이비 있나요? 네, 있어요. 다른 색도 있어요. | false",
+                "네이비 있나요? L 있나요? 네, 있어요. 베이지도 있어요. | false",
+                "네이비 있나요? L 있나요? 네, 있고 M도 있어요. | false",
+                "L 있나요? 네이비 있나요? 그 조합은 없고 다른 색은 있어요. | true",
+                "M 있나요? 네이비 있나요? 네, 있어요. 다른 색도 있어요. | true",
+                "네이비 있나요? L 있나요? 네, 있는데 베이지만 있어요. | true"
             })
     void askedApart(String said, boolean right) {
         assertThat(check(said, VEST).reason() == null).as(said).isEqualTo(right);
@@ -1289,6 +1296,44 @@ class FactCheckTest {
     @DisplayName("T-365-10 교환할 때의 배송비만 적은 것은 배송비를 적은 것이 아니다")
     void freeButExchange() {
         assertNotBlocked("배송비까지 포함해서 45,000원이에요.", delivered(null, "무료 (교환·반품 5,000원)"));
+    }
+
+    @ParameterizedTest(name = "T-365-10 무료 기준액과 교환, 반품 비용은 배송비로 더하지 않는다: {0}, {1}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "3,000원, 5만 원 이상 무료 배송 | 95,000원 | false",
+                "3,000원, 5만 원 이상 무료 배송 | 48,000원 | true",
+                "무료 (교환·반품 5,000원) | 50,000원 | false",
+                "무료 (교환·반품 5,000원) | 45,000원 | true",
+                "3,000원, 5만 원 구매 시 무료 배송 | 95,000원 | false",
+                "3,000원, 5만 원 구매 시 무료 배송 | 48,000원 | true",
+                "3,000원, 5만 원부터 무료 배송 | 95,000원 | false",
+                "3,000원, 5만 원어치 사시면 무료 | 95,000원 | false",
+                "3,000원 주문 시 함께 결제, 5만 원 주문 시, 무료 | 95,000원 | false",
+                "3,000원 주문 시 함께 결제, 5만 원 주문 시, 무료 | 48,000원 | true",
+                "무료, 반품 편도 3,000원, 왕복 6,000원 | 51,000원 | false",
+                "무료, 반품 편도 3,000원, 왕복 6,000원 | 45,000원 | true",
+                "5만 원 미만 3,000원 | 95,000원 | false",
+                "5만 원 미만 3,000원 | 48,000원 | true"
+            })
+    void costsThatAreNotDelivery(String written, String total, boolean right) {
+        String said = "배송비까지 포함해서 " + total + "이에요.";
+        assertThat(check(said, delivered(null, written)).reason() == null).isEqualTo(right);
+    }
+
+    @ParameterizedTest(name = "T-365-10 제주와 설치도 무료 기준액은 더하지 않는다: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "제주는 배송비까지 포함해서 105,000원이에요. | false",
+                "제주는 배송비까지 포함해서 53,000원이에요. | true",
+                "설치비까지 포함해서 145,000원이에요. | false",
+                "설치비까지 포함해서 65,000원이에요. | true"
+            })
+    void farAndInstallCosts(String said, boolean right) {
+        String written = "3,000원, 제주 5,000원 추가, 제주 6만 원 이상 무료, 설치 20,000원, 설치 10만 원 이상 무료";
+        assertThat(check(said, delivered(null, written)).reason() == null).isEqualTo(right);
     }
 
     private static ProductEvidence delivered(String description, String deliveryCost) {

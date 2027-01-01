@@ -189,7 +189,13 @@ final class NumberCheck {
             Pattern.compile(
                     "(?:[\\s().,:!~]|[0-9,]+원|배송비|배송료|배송|택배비|무료|유료|기본|단|총|합계|금액|상품|제품|전국|전|모든|모두|결제|구매|주문|사셔도|사도|하셔도|해도|하시면|하면|으시면|으면|시면|면|하신|하실|시|경우|때|이상|에는|에|으로|로|입니다|이에요|예요|이죠|해|드려요|드립니다|보내|적용|돼요|됩니다|[은는이가도을를])*+");
 
-    private static final Pattern RETURNED = Pattern.compile("교환|반품");
+    private static final Pattern RETURNED = Pattern.compile("교환|반품|왕복");
+
+    /** "5만 원부터 무료 배송", "5만 원 주문하시면"의 5만 원 뒤. "3,000원 주문 시 결제"는 배송비다. "이상"은 {@link Range}가 읽는다. */
+    private static final Pattern FREE_ORDER =
+            Pattern.compile(
+                    "\\s*(?:어치\\s*)?(?:[이을를]\\s*)?(?:(?:부터|구매|주문|결제|사[면시]|담)[^0-9./;\\n]*무료|(?:구매|주문|사[면시]|담)[가-힣\\s]*(?:시,|면\\s*$))");
+
     private static final Pattern NOT_FREE =
             Pattern.compile(
                     "이상|기준|회원|첫\\s*(?:구매|주문)|(?:교환|반품).*무료|무료\\s*(?:교환|반품)|무료.*(?:아니|아닙|아닌|아님|없(?!이)|않|안\\s*(?:되|돼|됩|해)|불가|제외|못)");
@@ -1040,6 +1046,7 @@ final class NumberCheck {
      */
     private List<BigDecimal> costs(String of) {
         List<BigDecimal> costs = new ArrayList<>();
+        boolean mentioned = false;
         boolean written = false;
         for (Known each : known) {
             boolean delivery = "deliveryCost".equals(each.field.key());
@@ -1047,14 +1054,19 @@ final class NumberCheck {
             if (each.measure.unit() == Unit.WON
                     && (delivery || label.contains("배송비"))
                     && kindOf(label).equals(of)) {
-                costs.add(each.measure.value());
+                mentioned = true;
                 // "4만 원 이상 무료"의 4만 원과 "반품 5,000원"은 배송비를 적은 것이 아니다.
-                written |= Range.read(each.after) == null && !RETURNED.matcher(label).find();
+                if (Range.read(each.after) == null && !RETURNED.matcher(label).find()) {
+                    written = true;
+                    if (!FREE_ORDER.matcher(each.after).lookingAt()) {
+                        costs.add(each.measure.value());
+                    }
+                }
             }
         }
         boolean priced = written;
         // 배송비를 어디든 적었으면, 설명의 "4만 원 이상 무료 배송, 부산 한정"처럼 떼어 적은 조건을 놓칠 수 있어 배송비 칸만 본다.
-        boolean everywhere = of.isEmpty() && costs.isEmpty();
+        boolean everywhere = of.isEmpty() && !mentioned;
         if (fields.stream()
                 .filter(field -> everywhere || "deliveryCost".equals(field.key()))
                 .anyMatch(field -> isFreeDelivery(field, of, priced))) {
