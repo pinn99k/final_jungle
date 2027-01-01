@@ -102,10 +102,10 @@ export function BroadcastPage({ id }: { id: number }) {
   const [ended, setEnded] = useState<Pick<Broadcast, "endReason">>();
   useNews(live, "BROADCAST_ENDED", setEnded);
   // 끊긴 사이에 끝나면 종료 소식 없이 ENDED를 읽는다. 누름을 남기려고 이 화면에서 방송 중인 것을 봤는지 기억한다.
-  // 보관해 둔 옛 LIVE 답은 본 것이 아니라서, 화면을 연 뒤에 물은 답만 친다.
+  // 보관해 둔 옛 LIVE 답은 본 것이 아니라서, 화면을 연 뒤에 물은 답만 친다. 시계가 거칠면 두 때가 같을 수 있다.
   const [openedAt] = useState(() => performance.now());
   const [seenLive, setSeenLive] = useState(false);
-  const readLive = data?.status === "LIVE" && data.askedAt > openedAt;
+  const readLive = data?.status === "LIVE" && data.askedAt >= openedAt;
   if (!seenLive && (started || readLive)) setSeenLive(true);
   const { current, introduced } = useCurrentProduct(loaded, live);
   const notice = useNotice(loaded, live);
@@ -225,8 +225,8 @@ export function BroadcastPage({ id }: { id: number }) {
       : undefined;
   // 보는 중에 끝나면 고르던 사람이 마저 산다(R-504). 언제까지 받을지는 서버가 정한다.
   const canBuy = isLive || ended !== undefined;
-  // 서버는 누름을 방송 중과 끝난 뒤 5분까지만 받는다. 이미 끝난 뒤에 들어온 사람의 것은 보내지 않는다.
-  const records = canBuy || seenLive;
+  // 서버는 누름을 방송 중과 끝난 뒤 5분까지만 받는다. 이번 방문에서 방송 중인 것이나 끝나는 소식을 확인한 사람의 것만 보낸다.
+  const records = seenLive || ended !== undefined;
   const clicked = (productId: number) => {
     if (records) sendProductClick(id, productId);
   };

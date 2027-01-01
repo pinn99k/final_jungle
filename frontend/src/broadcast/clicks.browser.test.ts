@@ -86,7 +86,12 @@ async function setup(t: TestContext, change: Partial<Broadcast> = {}) {
   const show = { ...broadcast(), ...change };
   const clicks: Click[] = [];
   const replies: Reply[] = [];
-  const state = { sceneReady: true, reply: "ok" as Reply };
+  const state = {
+    sceneReady: true,
+    reply: "ok" as Reply,
+    /** 있으면 방송 읽기에 답하지 않고 여기에 붙잡아 둔다. */
+    held: undefined as (() => Promise<void>)[] | undefined,
+  };
   const errors: string[] = [];
   const warnings: string[] = [];
   const sockets: ((type: string, data: object) => void)[] = [];
@@ -189,9 +194,15 @@ async function setup(t: TestContext, change: Partial<Broadcast> = {}) {
         },
       });
     if (!(pathname in responses)) return route.abort();
-    return route.fulfill({
-      json: { success: true, data: responses[pathname], error: null },
-    });
+    const answer = () =>
+      route.fulfill({
+        json: { success: true, data: responses[pathname], error: null },
+      });
+    if (state.held && pathname === "/api/broadcasts/278") {
+      state.held.push(answer);
+      return;
+    }
+    return answer();
   });
   const open = async () => {
     const page = await context.newPage();
@@ -229,6 +240,29 @@ async function setup(t: TestContext, change: Partial<Broadcast> = {}) {
     news: (type: string, data: object) =>
       sockets.forEach((send) => send(type, data)),
     listening: () => until(() => sockets.length > 0),
+    /** 방송 화면을 나갔다가 같은 창에서 돌아온다. 돌아온 화면의 읽기는 release까지 답이 없다. */
+    returnHeld: async (whileAway: () => void = () => {}) => {
+      await until(() => sockets.length > 0);
+      // 화면을 새로 열지 않고 옮겨 가야 읽어 둔 LIVE 답이 남는다.
+      await page.evaluate(() => {
+        history.pushState({}, "", "/terms");
+        dispatchEvent(new PopStateEvent("popstate"));
+      });
+      await page
+        .getByRole("tab", { name: /상품/ })
+        .waitFor({ state: "detached" });
+      whileAway();
+      const held: (() => Promise<void>)[] = [];
+      state.held = held;
+      const before = sockets.length;
+      await page.goBack();
+      await until(() => sockets.length > before && held.length > 0);
+      return async () => {
+        state.held = undefined;
+        // 듣기를 시작하며 버린 앞 요청에는 답이 닿지 않아도 된다.
+        await Promise.all(held.map((answer) => answer().catch(() => {})));
+      };
+    },
     /** 연결이 끊긴 사이에 방송이 끝난다. 종료 소식 없이, 다시 이어진 화면이 읽어서 안다. */
     endWhileDisconnected: async () => {
       Object.assign(show, {
@@ -529,25 +563,17 @@ test("T-278-16 이미 끝났거나 시작 전인 방송에서는 보내지 않�
   await t.test(
     "방송 중에 봤다가 나가고 끝난 뒤 다시 들어온 방송",
     async (t) => {
-      const { page, button, products, summary, show, clicks, listening } =
+      const { page, button, products, summary, show, clicks, returnHeld } =
         await setup(t);
-      await listening();
-      await page.locator("video[data-state=playing]").waitFor();
-      // 화면을 새로 열지 않고 옮겨 가야 읽어 둔 LIVE 답이 남는다.
-      await page.evaluate(() => {
-        history.pushState({}, "", "/terms");
-        dispatchEvent(new PopStateEvent("popstate"));
-      });
-      await page
-        .getByRole("tab", { name: /상품/ })
-        .waitFor({ state: "detached" });
-      Object.assign(show, {
-        status: "ENDED",
-        endReason: "HOST",
-        playbackUrl: null,
-      });
-      await page.goBack();
-      await button("전체 다시보기").waitFor();
+      const release = await returnHeld(() =>
+        Object.assign(show, {
+          status: "ENDED",
+          endReason: "HOST",
+          playbackUrl: null,
+        }),
+      );
+      // 답이 오기 전에는 읽어 둔 답으로 방송 중처럼 보인다.
+      await button("치약 구매").first().waitFor();
       await products();
       await summary("비누").click();
       await button(/^비누.*상세 보기$/).click();
@@ -556,8 +582,38 @@ test("T-278-16 이미 끝났거나 시작 전인 방송에서는 보내지 않�
       await fire(page, "/scene1.m3u8");
       await page.locator("video[data-state=playing]").waitFor();
       await sent(clicks, []);
+      await release();
+      await button("전체 다시보기").waitFor();
+      await button(/^비누.*상세 보기$/).click();
+      await closeSheet(page);
+      await sent(clicks, []);
     },
   );
+});
+
+test("T-278-16 나갔다 돌아와도 방송 중이면 다시 읽은 답이 온 뒤의 누름은 보낸다", async (t) => {
+  const { page, button, products, show, clicks, returnHeld } = await setup(t);
+  const release = await returnHeld(() =>
+    Object.assign(show, { title: "다시 읽은 방송" }),
+  );
+  await release();
+  await page.getByRole("heading", { name: "다시 읽은 방송" }).waitFor();
+  await products();
+  await button(/^비누.*상세 보기$/).click();
+  await closeSheet(page);
+  await sent(clicks, [[P, 1]]);
+});
+
+test("T-278-17 다시 읽은 답보다 종료 소식이 먼저 와도 보낸다", async (t) => {
+  const { page, button, products, clicks, news, returnHeld } = await setup(t);
+  const release = await returnHeld();
+  news("BROADCAST_ENDED", { endReason: "HOST" });
+  await button("전체 다시보기").waitFor();
+  await products();
+  await button(/^비누.*상세 보기$/).click();
+  await closeSheet(page);
+  await sent(clicks, [[P, 1]]);
+  await release();
 });
 
 test("T-278-17 보던 중에 끝난 방송의 누름과 장면 보기는 보내고 전체 다시보기는 보내지 않는다", async (t) => {
