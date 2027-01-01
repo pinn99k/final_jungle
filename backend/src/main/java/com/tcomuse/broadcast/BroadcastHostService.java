@@ -39,26 +39,32 @@ class BroadcastHostService {
     private final BroadcastEventStore events;
     private final RealtimePublisher publisher;
     private final BroadcastVideoStore videos;
+    private final RecordingSettings recording;
     private final BroadcastEnder ender;
     private final BroadcastProductStore products;
     private final BroadcastIncidentStore incidents;
     private final AiBroadcastStore aiBroadcasts;
     private final BroadcastReviewStore reviews;
+    private final TimelineChapters chapters;
 
     BroadcastHostService(
             BroadcastRepository broadcasts,
             BroadcastEventStore events,
             RealtimePublisher publisher,
             BroadcastVideoStore videos,
+            RecordingSettings recording,
             BroadcastEnder ender,
             BroadcastProductStore products,
             BroadcastIncidentStore incidents,
             AiBroadcastStore aiBroadcasts,
-            BroadcastReviewStore reviews) {
+            BroadcastReviewStore reviews,
+            TimelineChapters chapters) {
+        this.chapters = chapters;
         this.broadcasts = broadcasts;
         this.events = events;
         this.publisher = publisher;
         this.videos = videos;
+        this.recording = recording;
         this.ender = ender;
         this.products = products;
         this.incidents = incidents;
@@ -78,15 +84,22 @@ class BroadcastHostService {
         Instant at = now();
         return mine.stream()
                 .sorted(BY_NEED)
-                .map(each ->
-                        MyBroadcastResponse.from(
-                                each,
-                                notes.get(each.getId()),
-                                ai.get(each.getId()),
-                                stars.get(each.getId()),
-                                recorded.contains(each.getId())
-                                        ? each.replayManagement(at)
-                                        : ReplayManagement.NONE))
+                .map(each -> {
+                    ReplayManagement replay =
+                            recorded.contains(each.getId())
+                                    ? each.replayManagement(at)
+                                    : ReplayManagement.NONE;
+                    // 맡긴 기업도 공개 영상을 볼 수 있지만 삭제는 직접 진행한 사람만 한다.
+                    return MyBroadcastResponse.from(
+                            each,
+                            notes.get(each.getId()),
+                            ai.get(each.getId()),
+                            stars.get(each.getId()),
+                            each.getHostId() == me.id() ? replay : ReplayManagement.NONE,
+                            recording.enabled()
+                                    && replay == ReplayManagement.DELETABLE
+                                    && !each.replayHidden());
+                })
                 .toList();
     }
 
@@ -127,6 +140,10 @@ class BroadcastHostService {
 
     /** 소개하는 상품을 바꾼다. 이때의 방송 시각이 그 상품의 설명 장면이 시작하는 곳이다. */
     CurrentProduct introduce(long id, long hostId, long productId) {
+        return introduce(id, hostId, productId, null);
+    }
+
+    CurrentProduct introduce(long id, long hostId, long productId, Long expectedEvent) {
         Broadcast broadcast = lockMine(id, hostId);
         broadcast.requireLive();
         if (!products.contains(id, productId)) {
@@ -139,8 +156,12 @@ class BroadcastHostService {
                 && !current.get().ended()) {
             return current.get();
         }
+        if (expectedEvent != null
+                && !current.map(CurrentProduct::eventId).orElse(0L).equals(expectedEvent))
+            throw new BusinessException(ErrorCode.INVALID_STATE, "소개 상품이 바뀌었어요. 다시 확인해 주세요.");
         Instant at = now();
         long eventId = events.productChanged(broadcast, productId, at);
+        chapters.start(broadcast, productId, at);
         CurrentProduct next =
                 new CurrentProduct(productId, eventId, broadcast.offsetMsAt(at), null);
         publisher.toBroadcast(new RealtimeMessage("PRODUCT_CHANGED", id, next));
@@ -149,6 +170,10 @@ class BroadcastHostService {
 
     /** 다음 상품으로 넘기지 않고 설명을 끝낸다. 이때의 방송 시각에서 설명 장면도 끝난다. */
     CurrentProduct finish(long id, long hostId) {
+        return finish(id, hostId, null);
+    }
+
+    CurrentProduct finish(long id, long hostId, Long expectedEvent) {
         Broadcast broadcast = lockMine(id, hostId);
         broadcast.requireLive();
         CurrentProduct current =
@@ -157,6 +182,9 @@ class BroadcastHostService {
         if (current.ended()) {
             return current;
         }
+        // 누른 뒤 새 상품으로 넘어갔으면 화면에서 본 적 없는 소개를 끝내면 안 된다.
+        if (expectedEvent != null && current.eventId() != expectedEvent)
+            throw new BusinessException(ErrorCode.INVALID_STATE, "소개 상품이 바뀌었어요. 다시 확인해 주세요.");
         Instant at = now();
         long eventId = events.productCleared(broadcast, at);
         CurrentProduct finished =

@@ -19,6 +19,7 @@ import {
 import { endBroadcast } from "../api/broadcasts";
 import type { ApiError } from "../api/client";
 import {
+  broadcastQuery,
   aiAvailabilityQuery,
   aiBroadcastQuery,
   myBroadcastsQuery,
@@ -421,6 +422,7 @@ function Started({
   broadcast: AiBroadcast;
   onEnd: () => void;
 }) {
+  const { data } = useQuery(broadcastQuery(id));
   const end = useMutation<unknown, ApiError>({
     mutationFn: () => endBroadcast(id),
     networkMode: "always",
@@ -439,7 +441,12 @@ function Started({
               {live ? "방송 보기" : "리포트 보기"}
             </LinkButton>
             {live && (
-              <EndButton busy={end.isPending} onEnd={() => end.mutate()} />
+              <EndButton
+                id={id}
+                startedAt={data?.startedAt ?? null}
+                busy={end.isPending}
+                onEnd={() => end.mutate()}
+              />
             )}
           </div>
         }

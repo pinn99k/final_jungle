@@ -3,14 +3,16 @@ import type {
   Broadcast,
   BroadcastProduct,
   BroadcastStatus,
-  Scene,
+  Playback,
 } from "../api/broadcasts";
 import { elapsed } from "../ui/format";
+import { PlayIcon } from "../ui/icons";
 import { Button } from "../ui/parts";
 import type { Live } from "../live/useLive";
 import { AiHostStage } from "./AiHostStage";
 import { LiveStamp, ShowCover } from "./ShowCover";
 import storefront from "./salgu.webp";
+import type { PlayerLayout } from "./usePlayback";
 import { LivePlayer } from "./LivePlayer";
 
 const MESSAGE: Record<BroadcastStatus, string> = {
@@ -26,6 +28,7 @@ function message({ status, endReason }: Broadcast) {
 }
 
 type Props = {
+  controls: PlayerLayout;
   broadcast: Broadcast;
   live: Live;
   presenter?: string;
@@ -35,13 +38,16 @@ type Props = {
   sound: string | null;
   onInspect: (id: number) => void;
   /** 있으면 지금 방송 대신 이 장면을 튼다. */
-  scene: Scene | undefined;
+  scene: Playback | undefined;
+  onPlayFull?: () => void;
+  onProducts: () => void;
   onBackToLive: () => void;
-  onSceneEnd: (scene: Scene) => void;
+  onSceneEnd: (scene: Playback) => void;
 };
 
 /** 영상 자리. */
 export function VideoArea({
+  controls,
   broadcast,
   live,
   presenter,
@@ -50,11 +56,15 @@ export function VideoArea({
   sound,
   onInspect,
   scene,
+  onPlayFull,
+  onProducts,
   onBackToLive,
   onSceneEnd,
 }: Props) {
   // 지금 방송과 지난 장면을 오가도 소리를 꺼 둔 것이 풀리지 않게 여기서 기억한다.
   const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const playerControls = { ...controls, volume, setVolume };
   const area = useRef<HTMLElement>(null);
   const sceneUrl = scene?.url;
   useEffect(() => {
@@ -68,6 +78,7 @@ export function VideoArea({
         <>
           <LivePlayer
             broadcastId={broadcast.status === "LIVE" ? broadcast.id : undefined}
+            controls={playerControls}
             key={scene.url}
             url={scene.url}
             muted={muted}
@@ -76,16 +87,25 @@ export function VideoArea({
           />
           <p
             role="status"
-            className={`absolute top-2 left-2 truncate rounded-md bg-white/95 px-2 text-caption-12 leading-6 text-gray-900 tabular-nums lg:top-4 lg:left-4 ${reconnecting ? "max-w-[calc(100%-10rem)]" : "max-w-[calc(100%-2rem)]"}`}
+            className={`scene-stamp pointer-events-none absolute top-2 left-2 truncate rounded-md bg-white/95 px-2 text-caption-12 leading-6 text-gray-900 tabular-nums lg:top-4 lg:left-4 ${reconnecting ? "max-w-[calc(100%-10rem)]" : "max-w-[calc(100%-2rem)]"}`}
           >
-            <b className="mr-2 font-extrabold">
-              지난 장면 {elapsed(scene.offsetMs)}
-            </b>
-            {broadcast.products.find(({ id }) => id === scene.productId)?.name}
+            {scene.productId === null ? (
+              <b className="font-extrabold">전체 다시보기</b>
+            ) : (
+              <>
+                <b className="mr-2 font-extrabold">
+                  지난 장면 {elapsed(scene.offsetMs)}
+                </b>
+                {
+                  broadcast.products.find(({ id }) => id === scene.productId)
+                    ?.name
+                }
+              </>
+            )}
           </p>
           <Button
             tone="overlay"
-            className="absolute right-2 bottom-2 gap-2 rounded-full! px-3! text-body-14! lg:right-4 lg:bottom-4 lg:px-4!"
+            className="scene-return absolute right-2 top-1 gap-2 rounded-full! px-3! text-body-14! lg:right-4 lg:top-3 lg:px-4!"
             onClick={onBackToLive}
           >
             {broadcast.status === "LIVE" ? (
@@ -101,6 +121,7 @@ export function VideoArea({
       ) : broadcast.playbackUrl ? (
         <LivePlayer
           broadcastId={broadcast.status === "LIVE" ? broadcast.id : undefined}
+          controls={playerControls}
           key={broadcast.playbackUrl}
           url={broadcast.playbackUrl}
           muted={muted}
@@ -124,17 +145,50 @@ export function VideoArea({
         />
       ) : (
         <div className="show-cover flex bg-brand-50 w-full items-center justify-center overflow-hidden">
-          <p
-            role={broadcast.status === "ENDED" ? "alert" : "status"}
-            className="cover-title w-1/2 pl-[6cqw] font-extrabold text-balance break-keep text-gray-900"
+          <div
+            className={`flex flex-col items-start gap-[clamp(0.5rem,5cqh,2rem)] pl-[6cqw] ${onPlayFull ? "w-[55%]" : "w-1/2"}`}
           >
-            {message(broadcast)}
-          </p>
-          <img
-            src={storefront}
-            alt=""
-            className="h-full w-1/2 object-contain"
-          />
+            <p
+              role={broadcast.status === "ENDED" ? "alert" : "status"}
+              className="cover-title font-extrabold text-balance break-keep text-gray-900"
+            >
+              {message(broadcast)}
+            </p>
+            {onPlayFull && (
+              <Button
+                onClick={onPlayFull}
+                className="min-w-[min(100%,13rem)] gap-2 px-3! whitespace-nowrap @min-[360px]:min-h-12 @min-[500px]:min-h-14 @min-[500px]:text-title-16!"
+              >
+                <PlayIcon className="size-5 fill-current" />
+                전체 다시보기
+              </Button>
+            )}
+          </div>
+          {broadcast.status === "ENDED" && broadcast.products.length > 0 ? (
+            <button
+              type="button"
+              onClick={onProducts}
+              className="mr-3 flex min-h-11 min-w-0 flex-1 flex-col items-center gap-2 rounded-xl py-1 text-body-14 font-bold text-brand-900 focus-visible:outline-brand-600"
+            >
+              <span className="flex -space-x-4" aria-hidden>
+                {broadcast.products.slice(0, 3).map((p) => (
+                  <img
+                    key={p.id}
+                    alt=""
+                    src={p.imageUrl}
+                    className="size-[clamp(2.75rem,13cqw,5rem)] rounded-xl border-2 border-brand-50 object-cover"
+                  />
+                ))}
+              </span>
+              <span>상품 {broadcast.products.length}개 보기</span>
+            </button>
+          ) : (
+            <img
+              src={storefront}
+              alt=""
+              className="h-full min-w-0 flex-1 object-contain"
+            />
+          )}
         </div>
       )}
       {!scene && broadcast.playbackUrl && broadcast.status === "LIVE" && (

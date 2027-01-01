@@ -1,40 +1,35 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef } from "react";
 import { deleteReplay, type ReplayManagement } from "../api/broadcasts";
-import {
-  broadcastQuery,
-  endedBroadcastsQuery,
-  myBroadcastsQuery,
-  timelineQuery,
-} from "../api/queries";
+import { noticeLost, refreshReplay } from "../api/queries";
+import { useMember } from "../auth/member";
 import { Button } from "../ui/parts";
 
 export function ReplayDeletion({
   id,
   title,
   replay,
+  compact = false,
 }: {
   id: number;
   title: string;
   replay: ReplayManagement;
+  compact?: boolean;
 }) {
   const client = useQueryClient();
+  const isAdmin = useMember()?.role === "ADMIN";
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
   const description = useId();
   const deletion = useMutation({
-    mutationFn: () => deleteReplay(id),
+    mutationFn: () => {
+      const request = deleteReplay(id);
+      return isAdmin ? noticeLost(client, request) : request;
+    },
     networkMode: "always",
     onSuccess: () => {
       dialog.current?.close();
-      for (const query of [
-        myBroadcastsQuery,
-        endedBroadcastsQuery,
-        broadcastQuery(id),
-        timelineQuery(id, "ENDED"),
-      ]) {
-        void client.invalidateQueries({ queryKey: query.queryKey });
-      }
+      refreshReplay(client, id, "DELETED");
     },
   });
 
@@ -56,7 +51,12 @@ export function ReplayDeletion({
     <>
       <Button
         tone="plain"
-        className="shrink-0 px-3! text-body-14!"
+        className={
+          compact
+            ? "min-w-11 shrink-0 border-transparent! bg-transparent! px-2! text-body-14! text-gray-500! hover:bg-gray-100! hover:text-danger!"
+            : "shrink-0 px-3! text-body-14!"
+        }
+        title={compact ? "다시보기 삭제" : undefined}
         aria-label={title + " 다시보기 삭제"}
         aria-haspopup="dialog"
         onClick={() => {
@@ -64,7 +64,7 @@ export function ReplayDeletion({
           dialog.current?.showModal();
         }}
       >
-        다시보기 삭제
+        {compact ? "삭제" : "다시보기 삭제"}
       </Button>
       <dialog
         ref={dialog}

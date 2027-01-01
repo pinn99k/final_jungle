@@ -23,6 +23,9 @@ record BroadcastResponse(
         String title,
         BroadcastStatus status,
         String companyNickname,
+        Long companyId,
+        Long hostId,
+        String hostNickname,
         Instant startedAt,
         Instant endsAt,
         EndReason endReason,
@@ -37,7 +40,7 @@ record BroadcastResponse(
 
     static BroadcastResponse from(
             Broadcast broadcast,
-            String companyNickname,
+            BroadcastProductStore.Participants people,
             Instant endsAt,
             String playbackUrl,
             boolean recorded,
@@ -46,11 +49,19 @@ record BroadcastResponse(
             CurrentProduct current,
             List<BroadcastProduct> products,
             AiHostStage.Scene host) {
+        boolean visible =
+                broadcast.getStatus() == BroadcastStatus.LIVE
+                        || (recorded
+                                && people.hasVideo()
+                                && broadcast.publicReplayAt(Instant.now()));
         return new BroadcastResponse(
                 broadcast.getId(),
                 broadcast.getTitle(),
                 broadcast.getStatus(),
-                companyNickname,
+                people.companyNickname(),
+                visible ? people.companyId() : null,
+                visible ? people.hostId() : null,
+                visible ? people.hostNickname() : null,
                 broadcast.getStartedAt(),
                 endsAt,
                 broadcast.getEndReason(),

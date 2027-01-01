@@ -44,6 +44,9 @@ function Uploaded({ id }: { id: number }) {
   return (
     <>
       <PageTitle>상품을 올렸어요</PageTitle>
+      <p className="mb-4 text-body-14 text-gray-500" role="status">
+        검수를 통과해 상품이 공개됐어요.
+      </p>
       <div className="mb-8 flex items-center gap-4">
         <img
           src={product.imageUrl}

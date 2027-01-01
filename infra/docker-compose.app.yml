@@ -60,6 +60,8 @@ services:
       # 상품 사진을 두는 S3 버킷. 비어 있으면 상품을 올릴 수 없다
       PRODUCT_IMAGE_BUCKET: ${PRODUCT_IMAGE_BUCKET:-}
       # EC2 2번의 내부 주소(http://10.x.x.x:8000). 비우면 비슷한 말 찾기만 꺼진다
+      PRODUCT_SCREENING_ENABLED: ${PRODUCT_SCREENING_ENABLED:-false}
+      PRODUCT_SCREENING_TOKEN: ${PRODUCT_SCREENING_TOKEN:-}
       TIMELINE_ENABLED: ${TIMELINE_ENABLED:-false}
       TIMELINE_TOKEN: ${TIMELINE_TOKEN:-}
       AI_ENGINE_URL: ${AI_ENGINE_URL:-}

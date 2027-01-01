@@ -1,8 +1,13 @@
+import { DetailLoading } from "../ui/Loading";
+import { usePageTitle } from "../app/usePageTitle";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId } from "react";
 import { Link } from "react-router";
 import type { ProductDetail } from "../api/products";
-import { productQuery } from "../api/queries";
+import { StoreIcon } from "../ui/StoreIcon";
+import { koreanTime } from "../ui/format";
+import type { PublicShow } from "../api/showcase";
+import { replaysQuery, productQuery } from "../api/queries";
 import { AddedBar } from "../cart/AddedBar";
 import { ProductActions } from "../cart/ProductActions";
 import { useAddToCart } from "../cart/useAddToCart";
@@ -34,13 +39,15 @@ export function ProductPage({ id }: { id: number }) {
     refetchOnReconnect: true,
   });
 
+  usePageTitle(product?.name ?? "상품 상세");
+  const replays = useQuery(replaysQuery(id));
   const cart = useAddToCart();
   if (!product) {
     if (error?.code === "NOT_FOUND") {
       return <Missing>없는 상품이에요.</Missing>;
     }
     if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
-    return <Notice>불러오는 중</Notice>;
+    return <DetailLoading />;
   }
   const { name, imageUrl, extraImageUrls, price, origin, broadcasts } = product;
   const { intro, body } = descriptionParts(product.description);
@@ -50,9 +57,27 @@ export function ProductPage({ id }: { id: number }) {
       <ProductPhotos name={name} urls={[imageUrl, ...extraImageUrls]} />
       <div className="detail-summary min-w-0">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <p className="text-body-14 font-bold wrap-anywhere text-gray-500 md:text-body-15">
-            {product.companyNickname}
-          </p>
+          {product.companyId ? (
+            <Link
+              to={`/profiles/${product.companyId}`}
+              title={product.companyNickname}
+              className={`group inline-flex min-h-11 min-w-0 max-w-full items-center gap-2 rounded-xl bg-brand-50 px-3 text-body-14 font-bold text-brand-600 hover:bg-brand-100 motion-safe:transition-colors sm:px-4 ${FOCUS}`}
+            >
+              <StoreIcon />
+              <span className="truncate font-extrabold text-gray-900 md:text-body-15">
+                {product.companyNickname}
+              </span>
+              <span aria-hidden className="h-3.5 w-px shrink-0 bg-brand-400" />
+              <span className="inline-flex shrink-0 items-center gap-1 group-hover:underline">
+                판매자 페이지로 가기
+                <NextIcon className="size-4" />
+              </span>
+            </Link>
+          ) : (
+            <span className="text-body-14 font-bold wrap-anywhere text-gray-500 md:text-body-15">
+              {product.companyNickname}
+            </span>
+          )}
           <Badges onAir={broadcasts.length > 0} soldOut={product.soldOut} />
         </div>
         <h1 className={`mt-3 font-extrabold ${NAME}`}>
@@ -67,7 +92,21 @@ export function ProductPage({ id }: { id: number }) {
             {intro}
           </p>
         )}
-        <Broadcasts broadcasts={broadcasts} outdated={error !== null} />
+        {(broadcasts.length > 0 || !replays.data?.length) && (
+          <Broadcasts broadcasts={broadcasts} outdated={error !== null} />
+        )}
+        {replays.data?.length ? (
+          <ProductReplays key={`replays-${id}`} shows={replays.data} />
+        ) : (
+          replays.error && (
+            <button
+              className={`min-h-11 text-body-14 text-gray-500 hover:underline ${FOCUS}`}
+              onClick={() => void replays.refetch()}
+            >
+              다시보기 목록 다시 불러오기
+            </button>
+          )
+        )}
         <ProductActions key={id} product={product} cart={cart} />
         <AddedBar added={cart} />
       </div>
@@ -209,5 +248,55 @@ function Program({
         {broadcast.hostNickname}
       </span>
     </div>
+  );
+}
+
+function ProductReplays({ shows }: { shows: PublicShow[] }) {
+  function row(show: PublicShow) {
+    return (
+      <Link
+        key={show.id}
+        to={`/broadcasts/${show.id}`}
+        className={`group flex min-h-14 items-center gap-3 rounded-lg py-2 ${FOCUS}`}
+      >
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-600 group-hover:bg-brand-100">
+          <SolidPlay />
+        </span>
+        <span className="min-w-0 flex-1">
+          <b className="block truncate text-body-15 group-hover:underline">
+            {show.title}
+          </b>
+          <span className="block truncate text-caption-13 text-gray-500">
+            {show.hostNickname} · {koreanTime(show.startedAt)}
+          </span>
+        </span>
+        <NextIcon className="size-4 shrink-0" />
+      </Link>
+    );
+  }
+  return (
+    <section aria-label="이 상품 방송 다시보기" className="product-airtime">
+      <h2 className="mb-1 text-title-16 font-extrabold">
+        이 상품 방송 다시보기
+      </h2>
+      {row(shows[0])}
+      {shows.length > 1 && (
+        <details className="group/replays">
+          <summary
+            className={`flex min-h-11 cursor-pointer items-center justify-center rounded-lg bg-gray-100 text-body-14 font-bold hover:bg-gray-200 ${FOCUS}`}
+          >
+            <span className="group-open/replays:hidden">
+              지난 방송 {shows.length - 1}개 더 보기
+            </span>
+            <span className="hidden group-open/replays:inline">
+              지난 방송 접기
+            </span>
+          </summary>
+          <div className="max-h-56 overflow-y-auto px-1 py-1">
+            {shows.slice(1).map(row)}
+          </div>
+        </details>
+      )}
+    </section>
   );
 }

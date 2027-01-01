@@ -1,11 +1,8 @@
+import { usePageTitle } from "../app/usePageTitle";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { fetchScene, type Broadcast, type Scene } from "../api/broadcasts";
-import {
-  broadcastQuery,
-  liveBroadcastsQuery,
-  timelineQuery,
-} from "../api/queries";
+import { fetchScene, type Broadcast, type Playback } from "../api/broadcasts";
+import { broadcastQuery, timelineQuery } from "../api/queries";
 import { ChatOverlayControls } from "../broadcast/ChatOverlayControls";
 import { useChatOverlay } from "../broadcast/useChatOverlay";
 import { NoticeBar } from "../broadcast/NoticeBar";
@@ -13,6 +10,7 @@ import { ChatArea } from "../broadcast/ChatArea";
 import { CurrentProductBar } from "../broadcast/CurrentProductBar";
 import { LiveTimeline } from "../broadcast/LiveTimeline";
 import { LikeButton } from "../broadcast/LikeButton";
+import { ProfileLinks } from "../broadcast/ProfileLinks";
 import { MoreProducts } from "../broadcast/MoreProducts";
 import { ProductSheet } from "../broadcast/ProductSheet";
 import { ProductArea } from "../broadcast/ProductArea";
@@ -21,6 +19,8 @@ import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { useNotice } from "../broadcast/useNotice";
 import { useSound } from "../broadcast/useSound";
 import { useStocks } from "../broadcast/useStocks";
+import { useFullscreen } from "../broadcast/useFullscreen";
+import type { ViewerTab } from "../broadcast/usePlayback";
 import { VideoArea } from "../broadcast/VideoArea";
 import { useLive, useNews } from "../live/useLive";
 import { useReadAgain } from "../live/useReadAgain";
@@ -36,8 +36,6 @@ const STAGE =
   "viewer-stage @container/stage grid min-h-0 min-w-0 auto-rows-max grid-cols-1 content-start overflow-y-auto lg:gap-3";
 const PANEL =
   "viewer-panel min-w-0 overflow-hidden border-gray-200 bg-white pb-[env(safe-area-inset-bottom)]";
-
-type ViewerTab = "chat" | "products" | "timeline";
 
 function Loading() {
   return (
@@ -89,13 +87,6 @@ export function BroadcastPage({ id }: { id: number }) {
   const { data, error, refetch } = useQuery(query);
   useReadAgain(live, query.queryKey);
   const loaded = useStocks(data, live);
-  // 상세에는 판매자만 온다. 목록을 거쳤다면 그때 받은 진행자도 함께 보인다.
-  const { data: host } = useQuery({
-    ...liveBroadcastsQuery,
-    enabled: false,
-    select: (rows) => rows.find((row) => row.id === id)?.hostNickname,
-  });
-
   // 소식에 담긴 것으로 먼저 바꾼다.
   const [started, setStarted] =
     useState<Pick<Broadcast, "startedAt" | "playbackUrl">>();
@@ -115,9 +106,21 @@ export function BroadcastPage({ id }: { id: number }) {
   // 방송에서 다른 상품을 소개해도 손님이 열어 둔 상품은 바꾸지 않는다.
   const [inspectedId, inspect] = useState<number>();
   const broadcast = loaded && latest(loaded, started, ended);
+  usePageTitle(
+    broadcast
+      ? (broadcast.status === "LIVE"
+          ? "🔴 LIVE · "
+          : broadcast.status === "ENDED"
+            ? "종료 · "
+            : "방송 전 · ") + broadcast.title
+      : "방송 시청",
+  );
+  const lastPosition = useRef(0);
   const [selection, setScene] = useState<{
-    scene: Scene;
+    scene: Playback;
     status: Broadcast["status"];
+    resume?: number;
+    previous?: { scene: Playback; position: number };
   }>();
   // 채팅을 보고 있어도 끝나는 순간에는 상품을 먼저 연다. 그 뒤에는 다시 고를 수 있다.
   const activeTab = useState<ViewerTab>("chat");
@@ -131,7 +134,14 @@ export function BroadcastPage({ id }: { id: number }) {
     try {
       const next = await fetchScene(id, productId, atMs);
       if (request === sceneRequest.current && broadcast)
-        setScene({ scene: next, status: broadcast.status });
+        setScene({
+          scene: next,
+          status: broadcast.status,
+          previous:
+            playback && playback.url !== next.url
+              ? { scene: playback, position: lastPosition.current }
+              : undefined,
+        });
     } catch (error) {
       if (request === sceneRequest.current) throw error;
     }
@@ -144,17 +154,16 @@ export function BroadcastPage({ id }: { id: number }) {
 
   const [tab, setChosenTab] =
     broadcast?.status === "ENDED" ? endedTab : activeTab;
-  const hasTimeline =
+  const canReplay =
     !!broadcast &&
     broadcast.status !== "SCHEDULED" &&
     (broadcast.status === "LIVE" ||
       broadcast.endReason === "HOST" ||
       broadcast.endReason === "TIME_LIMIT") &&
     broadcast.recorded &&
-    broadcast.products.length > 0;
-  const selected = tab === "timeline" && !hasTimeline ? "products" : tab;
+    (broadcast.status === "ENDED" || broadcast.products.length > 0);
   const timelineVisible =
-    hasTimeline && (selected === "timeline" || broadcast?.status === "ENDED");
+    canReplay && (tab === "timeline" || broadcast?.status === "ENDED");
   const timeline = useQuery({
     ...timelineQuery(id, broadcast?.status ?? "SCHEDULED"),
     enabled: timelineVisible,
@@ -162,13 +171,31 @@ export function BroadcastPage({ id }: { id: number }) {
     refetchInterval: timelineVisible ? 15000 : false,
     gcTime: 0,
   });
+  const archive = canReplay && broadcast.status === "ENDED";
+  const fullReplay =
+    archive && timeline.data?.availability === "READY"
+      ? timeline.data.replay
+      : null;
+  const hasTimeline = canReplay && (!archive || !!timeline.data?.marks.length);
+  const selected = tab === "timeline" && !hasTimeline ? "products" : tab;
   // 다른 창에서 다시보기를 지운 뒤 목차가 갱신되면 재생 중인 장면도 내린다.
-  const scene =
-    hasTimeline &&
+  const playback =
+    canReplay &&
     selection?.status === broadcast?.status &&
     (broadcast?.status === "LIVE" || timeline.data?.availability !== "NONE")
       ? selection?.scene
       : undefined;
+  const scene = playback?.productId === null ? undefined : playback;
+  const hasVideo = !!playback || !!broadcast?.playbackUrl;
+  // PC 결제창과 마감 안내는 방송 요소 바깥에 떠서 전체 화면에 가려진다.
+  const screen = useFullscreen(hasVideo && !order.payUntil);
+  const [wide, setWide] = useState(false);
+  const [panel, setPanel] = useState(false);
+  const theater = wide && chat.wide && hasVideo && !screen.full;
+  const selectPanel = (next?: ViewerTab) => {
+    if (next) setChosenTab(next);
+    setPanel(!!next);
+  };
   if (!broadcast) {
     if (!error) return <Loading />;
     return (
@@ -182,7 +209,7 @@ export function BroadcastPage({ id }: { id: number }) {
     );
   }
   const isLive = broadcast.status === "LIVE";
-  const canOverlay = isLive && !scene && chat.wide;
+  const canOverlay = isLive && !scene && chat.wide && !screen.full && !theater;
   const overlay = canOverlay && chat.active;
   // 실시간으로 소개가 바뀌면 영상 자리에 놓는 사진도 구매 줄과 함께 바뀐다.
   const activeProduct =
@@ -192,7 +219,10 @@ export function BroadcastPage({ id }: { id: number }) {
   // 보는 중에 끝나면 고르던 사람이 마저 산다(R-504). 언제까지 받을지는 서버가 정한다.
   const canBuy = isLive || ended !== undefined;
   const cover = isLive && !broadcast.playbackUrl && !broadcast.host && !scene;
-  const presenter = host !== broadcast.companyNickname ? host : undefined;
+  const presenter =
+    broadcast.hostId !== broadcast.companyId
+      ? (broadcast.hostNickname ?? undefined)
+      : undefined;
   const showOthers =
     cover && broadcast.products.length > (activeProduct ? 1 : 0);
   const inspected = broadcast.products.find(({ id }) => id === inspectedId);
@@ -210,18 +240,70 @@ export function BroadcastPage({ id }: { id: number }) {
   const list = () => {
     inspect(undefined);
     setChosenTab("products");
+    if (screen.full) setPanel(true);
+    setWide(false);
   };
   return (
     <div
+      ref={screen.root}
       className={SCREEN}
       // 토스 창은 이 화면의 바깥에 뜬다. 가려진 버튼이 키보드로 눌리지 않게 한다.
       inert={!!order.payUntil}
+      data-expanded={screen.full || undefined}
+      data-wide={theater || undefined}
+      data-panel={(screen.full && panel) || undefined}
       data-chat-side={overlay ? chat.settings.side : undefined}
       style={chat.style}
     >
       <div className={STAGE}>
         <div className="big-screen relative isolate overflow-hidden bg-gray-900 lg:rounded-xl">
           <VideoArea
+            controls={{
+              id,
+              full: screen.full,
+              wide: theater,
+              canWiden: chat.wide,
+              toggleFull: () => {
+                setPanel(false);
+                screen.toggle();
+              },
+              toggleWide: () => setWide(!wide),
+              panel: panel ? selected : undefined,
+              selectPanel,
+              hasTimeline,
+              isLive,
+              guide: playback
+                ? {
+                    startedAt: broadcast.startedAt,
+                    products: broadcast.products,
+                    marks: timeline.data?.marks ?? [],
+                    offsetMs:
+                      playback.productId === null ? 0 : playback.offsetMs,
+                    productId: playback.productId,
+                    remember: (seconds) => {
+                      lastPosition.current = seconds;
+                    },
+                    initial: selection?.resume,
+                    undo: selection?.previous && {
+                      at:
+                        (selection.previous.scene.productId === null
+                          ? 0
+                          : selection.previous.scene.offsetMs) +
+                        selection.previous.position * 1000,
+                      go: () => {
+                        const back = selection.previous;
+                        if (!back) return;
+                        sceneRequest.current++;
+                        setScene({
+                          scene: back.scene,
+                          status: broadcast.status,
+                          resume: back.position,
+                        });
+                      },
+                    },
+                  }
+                : undefined,
+            }}
             broadcast={broadcast}
             live={live}
             presenter={showOthers ? presenter : undefined}
@@ -231,7 +313,19 @@ export function BroadcastPage({ id }: { id: number }) {
             product={activeProduct}
             sound={sound}
             onInspect={inspect}
-            scene={scene}
+            scene={playback}
+            onPlayFull={
+              fullReplay
+                ? () => {
+                    sceneRequest.current++;
+                    setScene({
+                      scene: { productId: null, url: fullReplay.url },
+                      status: "ENDED",
+                    });
+                  }
+                : undefined
+            }
+            onProducts={list}
             onBackToLive={backToLive}
             onSceneEnd={(finished) =>
               setScene((current) =>
@@ -252,17 +346,19 @@ export function BroadcastPage({ id }: { id: number }) {
           hasProducts={broadcast.products.length > 0}
           replaying={isLive && !!scene}
           archive={
-            hasTimeline && broadcast.status === "ENDED"
+            archive
               ? (timeline.data?.availability ??
                 (timeline.error ? "FAILED" : "LOADING"))
               : undefined
           }
+          durationMs={fullReplay?.durationMs}
           onChapters={
-            selected === "timeline"
+            selected === "timeline" ||
+            (!hasTimeline && (timeline.data || !timeline.error))
               ? undefined
               : () => {
                   if (timeline.error) void timeline.refetch();
-                  setChosenTab("timeline");
+                  if (hasTimeline) setChosenTab("timeline");
                 }
           }
           product={barProduct}
@@ -287,7 +383,7 @@ export function BroadcastPage({ id }: { id: number }) {
                 {broadcast.title}
               </h1>
             )}
-            {showOthers ? (
+            {showOthers && (
               <MoreProducts
                 seller={broadcast.companyNickname}
                 products={broadcast.products}
@@ -295,21 +391,8 @@ export function BroadcastPage({ id }: { id: number }) {
                 onInspect={inspect}
                 onList={list}
               />
-            ) : (
-              <p className="flex min-w-0 items-center gap-2 text-caption-13 font-medium text-gray-500 lg:text-body-14">
-                <span className="truncate" title={broadcast.companyNickname}>
-                  {broadcast.companyNickname}
-                </span>
-                {presenter && (
-                  <span
-                    className="max-w-[55%] shrink-0 truncate border-l border-gray-300 pl-2"
-                    title={presenter}
-                  >
-                    진행 {presenter}
-                  </span>
-                )}
-              </p>
             )}
+            <ProfileLinks show={broadcast} />
           </div>
           {broadcast.status !== "SCHEDULED" && (
             <LikeButton broadcastId={id} open={isLive} live={live} />
@@ -373,7 +456,6 @@ export function BroadcastPage({ id }: { id: number }) {
                         broadcast={broadcast}
                         timeline={timeline}
                         currentId={activeProduct?.id}
-                        introduced={introduced}
                         scene={scene}
                         onInspect={inspect}
                         onOpen={openScene}

@@ -8,6 +8,7 @@ type Props = {
   /** 하는 중이면 누를 수 없고 busyLabel로 바뀐다. */
   isBusy: boolean;
   busyLabel: string;
+  /** 아직 누를 수 없을 때. */
   disabled?: boolean;
   title: string;
   /** 되돌릴 수 없다는 것과 함께 일어나는 일. */

@@ -5,6 +5,7 @@ import type { MyBroadcast } from "../api/broadcasts";
 import { aiAvailabilityQuery, myBroadcastsQuery } from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
+import { SolidPlay } from "../broadcast/StageParts";
 import { ReplayDeletion } from "../broadcast/ReplayDeletion";
 import { ListFilter } from "../ui/ListFilter";
 import { StatusBadge } from "../ui/Badges";
@@ -133,15 +134,28 @@ function MyBroadcasts() {
                 company={member.role === "COMPANY"}
               />
               {broadcast.status === "ENDED" &&
-                broadcast.hostId === member.id &&
-                (broadcast.replay === "DELETABLE" ||
-                  broadcast.replay === "DELETED") && (
-                  <div className="ml-auto px-3 max-sm:pb-3">
-                    <ReplayDeletion
-                      id={broadcast.id}
-                      title={broadcast.title}
-                      replay={broadcast.replay}
-                    />
+                (broadcast.replayAvailable ||
+                  (broadcast.hostId === member.id &&
+                    broadcast.replay !== "NONE")) && (
+                  <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2 px-3 max-sm:pb-3">
+                    {broadcast.replayAvailable && (
+                      <LinkButton
+                        className="gap-1.5 border-brand-100! bg-brand-50! px-3! text-body-14! text-brand-600! hover:bg-brand-100!"
+                        tone="plain"
+                        to={`/broadcasts/${broadcast.id}`}
+                        aria-label={broadcast.title + " 다시보기"}
+                      >
+                        <SolidPlay />
+                        다시보기
+                      </LinkButton>
+                    )}
+                    {broadcast.hostId === member.id && (
+                      <ReplayDeletion
+                        id={broadcast.id}
+                        title={broadcast.title}
+                        replay={broadcast.replay}
+                      />
+                    )}
                   </div>
                 )}
             </li>

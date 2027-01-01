@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { GestureControls } from "./GestureControls";
 import "./controlRoom.css";
 
 type Props = {
@@ -9,6 +8,7 @@ type Props = {
   status: ReactNode;
   /** 방송을 켜고 끄는 버튼 자리. */
   power: ReactNode;
+  tools?: ReactNode;
   /** 영상 자리 안에 놓을 것. */
   children: ReactNode;
   /** 영상 위에 겹쳐 알리는 것. 자리를 차지하지 않아 아래가 밀리지 않는다. */
@@ -40,6 +40,7 @@ export function Stage({
   title,
   status,
   power,
+  tools,
   children,
   alerts,
   statusInAlert = false,
@@ -63,7 +64,7 @@ export function Stage({
             {status}
           </p>
         </div>
-        {!monitoring && <GestureControls className="max-lg:hidden" />}
+        {tools}
         {power}
       </div>
       <div className="stage-camera relative col-start-1 row-start-2 h-(--camera) bg-brand-50 has-[video[data-state=playing]]:bg-gray-900">
@@ -80,7 +81,7 @@ export function Stage({
           {alerts}
         </div>
       </div>
-      <div className="col-start-1 min-w-0 narrow:row-start-4 wide:row-start-3">
+      <div className="stage-actions col-start-1 min-w-0 narrow:row-start-4 wide:row-start-3">
         {!monitoring && (
           <div className="flex min-h-14 items-center px-4 wide:mt-2 wide:px-0 lg:pointer-fine:hidden">
             {cameraControls}

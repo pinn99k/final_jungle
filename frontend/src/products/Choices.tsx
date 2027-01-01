@@ -1,5 +1,5 @@
-import { type KeyboardEvent, useId, useState } from "react";
-import { INPUT } from "../ui/input";
+import { type KeyboardEvent, useId } from "react";
+import { CHOICE, INPUT } from "../ui/input";
 import { Button } from "../ui/parts";
 import { splitWritten } from "./tags";
 
@@ -11,6 +11,8 @@ export function Choices({
   example,
   maxLength,
   name,
+  writing,
+  onWrite,
   choices,
   chosen,
   onChange,
@@ -21,14 +23,15 @@ export function Choices({
   example: string;
   /** 직접 적는 칸의 글자 수. */
   maxLength: number;
-  /** 넣기를 누르지 않은 말을 올릴 때 폼에서 읽을 이름. */
   name: string;
+  /** 아직 넣지 않은 옵션이 있으면 필수 정보 작성이 끝나지 않았다. */
+  writing: string;
+  onWrite: (next: string) => void;
   choices: string[];
   chosen: string[];
   onChange: (chosen: string[]) => void;
 }) {
   const id = useId();
-  const [writing, setWriting] = useState("");
 
   const all = [...new Set([...choices, ...chosen])];
   // 누른 순서가 아니라 보이는 순서로 둔다. 손님에게도 S, M, L 순서로 나온다.
@@ -40,7 +43,7 @@ export function Choices({
   const add = () => {
     const written = splitWritten(writing);
     if (!written.length) return;
-    setWriting("");
+    onWrite("");
     onChange([...new Set([...chosen, ...written])]);
   };
 
@@ -53,10 +56,7 @@ export function Choices({
       <p className="mt-1 text-caption-13 text-gray-500">{hint}</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {all.map((name) => (
-          <label
-            key={name}
-            className="relative flex min-h-11 cursor-pointer items-center max-w-full rounded-xl border border-gray-200 px-4 text-body-14 font-semibold wrap-anywhere hover:bg-gray-100 has-checked:border-apricot has-checked:bg-brand-50 has-checked:font-bold has-checked:text-brand-600 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-gray-900"
-          >
+          <label key={name} className={CHOICE}>
             <input
               type="checkbox"
               checked={chosen.includes(name)}
@@ -74,7 +74,7 @@ export function Choices({
           value={writing}
           maxLength={maxLength}
           placeholder={`직접 적기 ${example}`}
-          onChange={({ target }) => setWriting(target.value)}
+          onChange={({ target }) => onWrite(target.value)}
           onKeyDown={(event: KeyboardEvent) => {
             if (event.key === "Enter" && !event.nativeEvent.isComposing) add();
           }}

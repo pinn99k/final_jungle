@@ -21,4 +21,11 @@ class MemberLoginService implements UserDetailsService {
                 .map(Member::toLoginMember)
                 .orElseThrow(() -> new UsernameNotFoundException("없는 계정"));
     }
+
+    /** 로그인할 때 견준 비밀번호가 아직 그 회원의 것인지. */
+    boolean isPasswordCurrent(LoginMember member) {
+        return members.findPasswordHash(member.toCurrentMember().id())
+                .filter(hash -> hash.equals(member.getCheckedHash()))
+                .isPresent();
+    }
 }

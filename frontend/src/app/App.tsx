@@ -12,10 +12,13 @@ import { CartPage } from "../pages/CartPage";
 import { CategoryPage } from "../pages/CategoryPage";
 import { LivePage } from "../pages/LivePage";
 import { HomePage, ShopPage } from "../pages/HomePage";
+import { PrivacyPage, TermsPage } from "../pages/LegalPages";
 import { LoginPage } from "../pages/LoginPage";
 import { NotificationsPage } from "../pages/NotificationsPage";
+import { MePage } from "../pages/MePage";
 import { OrdersPage } from "../pages/OrdersPage";
 import { PaymentPage } from "../pages/PaymentPage";
+import { ProfilePage } from "../pages/ProfilePage";
 import { ProductPage } from "../pages/ProductPage";
 import { ProductsPage } from "../pages/ProductsPage";
 import { NewRecruitmentPage } from "../pages/NewRecruitmentPage";
@@ -27,6 +30,7 @@ import { AiBroadcastPage } from "../pages/AiBroadcastPage";
 import { EntrustPage } from "../pages/EntrustPage";
 import { StudioPage } from "../pages/StudioPage";
 import { Missing, Notice } from "../ui/parts";
+import { usePageTitle, useRouteTitle } from "./usePageTitle";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
 import "../studio/desk.css";
@@ -50,6 +54,8 @@ const router = createBrowserRouter([
       { path: "/categories/:name?", element: <CategoryPage /> },
       { path: "/login", element: <LoginPage /> },
       { path: "/signup", element: <SignupPage /> },
+      { path: "/terms", element: <TermsPage /> },
+      { path: "/privacy", element: <PrivacyPage /> },
       {
         path: "/broadcasts/comparison",
         hydrateFallbackElement: <Notice>불러오는 중</Notice>,
@@ -69,6 +75,7 @@ const router = createBrowserRouter([
       },
       { path: "/cart", element: <CartPage /> },
       { path: "/orders", element: <OrdersPage /> },
+      { path: "/me", element: <MePage /> },
       { path: "/payment", element: <PaymentPage /> },
       { path: "/notifications", element: <NotificationsPage /> },
       { path: "/studio", element: <StudioPage /> },
@@ -88,6 +95,7 @@ const router = createBrowserRouter([
         path: "/products/:id/uploaded",
         element: <ById page={ProductUploadedPage} />,
       },
+      { path: "/profiles/:id", element: <ById page={ProfilePage} /> },
       { path: "/products/:id", element: <ById page={ProductPage} /> },
       { path: "/recruitments", element: <RecruitmentsPage /> },
       { path: "/recruitments/new", element: <NewRecruitmentPage /> },
@@ -156,6 +164,7 @@ export function App() {
 
 /** 화면을 그리다 난 오류. 없으면 React Router의 영어 화면이 나온다. */
 function Broken() {
+  usePageTitle("화면 오류");
   return (
     <Notice onRetry={() => location.reload()}>화면을 열지 못했어요.</Notice>
   );
@@ -163,6 +172,7 @@ function Broken() {
 
 /** 방송을 보거나 진행하는 틀. 영상이 늘 보이게 화면 높이에 맞추고 채팅과 상품만 안에서 넘긴다. */
 function BroadcastLayout() {
+  useRouteTitle();
   return (
     <div className="broadcast-layout flex h-dvh flex-col bg-white text-gray-900">
       <Header />
@@ -174,10 +184,12 @@ function BroadcastLayout() {
 }
 
 function Layout() {
+  useRouteTitle();
   if (useMatch("/admin")) {
     return (
       <>
         <Outlet />
+        <Footer />
         <ScrollRestoration />
       </>
     );
@@ -205,5 +217,6 @@ function ById({ page: Page }: { page: ComponentType<{ id: number }> }) {
 }
 
 function NotFound() {
+  usePageTitle("없는 화면");
   return <Missing>없는 화면이에요.</Missing>;
 }

@@ -20,7 +20,8 @@ record MyBroadcastResponse(
         String endNote,
         Ai ai,
         Integer stars,
-        ReplayManagement replay) {
+        ReplayManagement replay,
+        boolean replayAvailable) {
 
     record Ai(AiBroadcast.Step step, Instant startsAt) {}
 
@@ -29,7 +30,8 @@ record MyBroadcastResponse(
             String endNote,
             AiBroadcast ai,
             Integer stars,
-            ReplayManagement replay) {
+            ReplayManagement replay,
+            boolean replayAvailable) {
         return new MyBroadcastResponse(
                 broadcast.getId(),
                 broadcast.getTitle(),
@@ -41,6 +43,7 @@ record MyBroadcastResponse(
                 endNote,
                 ai == null ? null : new Ai(ai.step(), ai.startsAt()),
                 stars,
-                replay);
+                replay,
+                replayAvailable);
     }
 }

@@ -6,7 +6,7 @@ import os
 import uvicorn
 from fastapi import FastAPI
 
-from app import embeddings, scripts, speech, timeline
+from app import embeddings, product_screening, scripts, speech, timeline
 from app.host import studio
 
 # 백엔드가 방송마다 1초에 두 번 물어, 그대로 두면 다른 로그가 묻힌다.
@@ -14,6 +14,7 @@ logging.getLogger("uvicorn.access").addFilter(lambda line: "/beat " not in line.
 
 app = FastAPI(title="AI 엔진")
 app.include_router(embeddings.router)
+app.include_router(product_screening.router)
 app.include_router(studio.router)
 app.include_router(scripts.router)
 app.include_router(speech.router)

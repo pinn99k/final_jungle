@@ -58,6 +58,12 @@ class ProductForms {
         return ProductFacts.of(of(kindId), questions, answers, options);
     }
 
+    ProductFacts readWithKind(
+            String kind, Map<String, JsonNode> answers, List<ProductOption> options) {
+        var form = kind == null ? other : formsByKind.getOrDefault(kind, other);
+        return ProductFacts.of(form, questions, answers, options);
+    }
+
     Map<String, ProductForm> byKind() {
         return Map.copyOf(formsByKind);
     }
@@ -82,6 +88,7 @@ class ProductForms {
             return new ProductForm(
                     form.name(),
                     form.basis(),
+                    form.automaticApproval(),
                     Stream.concat(notices.stream(), features.stream())
                             .filter(Written::isColor)
                             .findFirst()
@@ -121,6 +128,7 @@ class ProductForms {
     private record WrittenForm(
             String name,
             String basis,
+            boolean automaticApproval,
             List<String> kinds,
             List<String> sizes,
             List<Object> features,

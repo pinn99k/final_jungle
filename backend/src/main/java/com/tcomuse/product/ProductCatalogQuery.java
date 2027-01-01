@@ -30,6 +30,7 @@ public class ProductCatalogQuery {
             String imageUrl,
             List<String> extraImageUrls,
             int price,
+            long companyId,
             String companyNickname,
             boolean soldOut,
             Long kindId,
@@ -280,7 +281,7 @@ public class ProductCatalogQuery {
     private Optional<ProductRow> findRow(long id) {
         return jdbc.sql(
                         """
-                        SELECT p.id, p.name, p.image_url, p.extra_image_urls, p.price,
+                        SELECT p.id, p.name, p.image_url, p.extra_image_urls, p.price, p.company_id,
                                c.nickname AS company_nickname,
                                NOT EXISTS (SELECT 1 FROM product_options o
                                            WHERE o.product_id = p.id AND o.stock > 0) AS sold_out,
@@ -301,6 +302,7 @@ public class ProductCatalogQuery {
                 row.getString("image_url"),
                 List.of((String[]) row.getArray("extra_image_urls").getArray()),
                 row.getInt("price"),
+                row.getLong("company_id"),
                 row.getString("company_nickname"),
                 row.getBoolean("sold_out"),
                 row.getObject("kind_id", Long.class),
@@ -329,6 +331,7 @@ public class ProductCatalogQuery {
                 row.imageUrl(),
                 row.extraImageUrls(),
                 row.price(),
+                row.companyId(),
                 row.companyNickname(),
                 row.soldOut(),
                 facts.origin(),

@@ -116,7 +116,7 @@ class AiScriptWorker {
         List<Long> productIds = sheets.stream().map(ProductSheet::id).toList();
         return new AiMaterial(
                 title,
-                products.findCompanyNickname(id),
+                products.participants(id).companyNickname(),
                 sheets,
                 trends.find(productIds, Instant.now()),
                 ai.questions() == null ? answered(ai.companyId(), productIds) : ai.questions());

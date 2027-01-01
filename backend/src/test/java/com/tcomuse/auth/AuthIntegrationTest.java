@@ -2,6 +2,7 @@ package com.tcomuse.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -10,10 +11,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.tcomuse.support.Browser;
+import com.tcomuse.support.Browser.Answer;
 import jakarta.servlet.http.Cookie;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,6 +40,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalManagementPort;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
@@ -82,6 +96,7 @@ class AuthIntegrationTest {
     @Autowired private TestAccountInitializer testAccounts;
     @MockitoSpyBean private MemberRepository members;
     @LocalManagementPort private int managementPort;
+    @LocalServerPort private int port;
 
     @ParameterizedTest
     @CsvSource({
@@ -368,6 +383,116 @@ class AuthIntegrationTest {
 
         mockMvc.perform(get("/api/auth/me").cookie(session)).andExpect(status().isUnauthorized());
         login(BUYER, PASSWORD).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("T-369-9 로그인하는 사이에 비밀번호가 바뀌면 로그인이 늦게 끝나도 받지 않고, 바꾼 기기는 남는다")
+    void rejectsLoginOvertakenByPasswordChange() throws Exception {
+        String email = newBuyer();
+        Browser phone = Browser.login(port, email, PASSWORD);
+        Optional<Member> before = members.findByEmail(email);
+        CountDownLatch isRead = new CountDownLatch(1);
+        CountDownLatch isChanged = new CountDownLatch(1);
+        doAnswer(
+                        call -> {
+                            isRead.countDown();
+                            assertThat(isChanged.await(10, TimeUnit.SECONDS)).isTrue();
+                            return before;
+                        })
+                .when(members)
+                .findByEmail(email);
+        Browser late = Browser.visit(port);
+
+        Answer login = loginWhileChanging(late, phone, email, isRead, isChanged);
+
+        assertThat(login.status()).isEqualTo(401);
+        assertThat(late.get("/api/auth/me").status()).isEqualTo(401);
+        assertThat(phone.get("/api/auth/me").status()).isEqualTo(200);
+        assertThat(sessions.findByPrincipalName(before.orElseThrow().getId().toString()))
+                .hasSize(1);
+    }
+
+    @Test
+    @DisplayName("T-369-9 비밀번호가 그대로인 것을 본 뒤에 바뀌면, 로그인이 끝나도 다음 요청부터 쓸 수 없다")
+    void removesLoginFinishedAfterPasswordChange() throws Exception {
+        String email = newBuyer();
+        Browser phone = Browser.login(port, email, PASSWORD);
+        long memberId = members.findByEmail(email).orElseThrow().getId();
+        Optional<String> before = members.findPasswordHash(memberId);
+        CountDownLatch isRead = new CountDownLatch(1);
+        CountDownLatch isChanged = new CountDownLatch(1);
+        doAnswer(
+                        call -> {
+                            isRead.countDown();
+                            assertThat(isChanged.await(10, TimeUnit.SECONDS)).isTrue();
+                            return before;
+                        })
+                .when(members)
+                .findPasswordHash(memberId);
+        Browser late = Browser.visit(port);
+
+        loginWhileChanging(late, phone, email, isRead, isChanged);
+
+        assertThat(late.get("/api/auth/me").status()).isEqualTo(401);
+        assertThat(phone.get("/api/auth/me").status()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("T-369-9 비밀번호가 그대로인지 보지 못하면 로그인을 남기지 않는다")
+    void leavesNoSessionWhenPasswordCannotBeChecked() {
+        String email = newBuyer();
+        long memberId = members.findByEmail(email).orElseThrow().getId();
+        doThrow(new DataAccessResourceFailureException("db down"))
+                .when(members)
+                .findPasswordHash(memberId);
+        Browser browser = Browser.visit(port);
+
+        assertThat(browser.tryLogin(email, PASSWORD).status()).isEqualTo(500);
+
+        assertThat(browser.get("/api/auth/me").status()).isEqualTo(401);
+        assertThat(sessions.findByPrincipalName(String.valueOf(memberId))).isEmpty();
+    }
+
+    /** 로그인이 멈춘 사이에 다른 기기에서 비밀번호를 끝까지 바꾸고, 로그인을 마저 보낸다. */
+    private static Answer loginWhileChanging(
+            Browser late,
+            Browser phone,
+            String email,
+            CountDownLatch isStopped,
+            CountDownLatch isChanged)
+            throws Exception {
+        try (ExecutorService thread = Executors.newSingleThreadExecutor()) {
+            Future<Answer> login = thread.submit(() -> late.tryLogin(email, PASSWORD));
+            try {
+                assertThat(isStopped.await(10, TimeUnit.SECONDS)).isTrue();
+                Answer changed =
+                        phone.put(
+                                "/api/auth/me/password",
+                                Map.of(
+                                        "currentPassword",
+                                        PASSWORD,
+                                        "newPassword",
+                                        "changed-password"));
+                assertThat(changed.status()).isEqualTo(200);
+            } finally {
+                isChanged.countDown();
+            }
+            return login.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    @AfterEach
+    void removeNewBuyers() {
+        // 회원 수를 세는 시험이 있다.
+        jdbc.update("DELETE FROM members WHERE email LIKE 'late-%'");
+    }
+
+    private String newBuyer() {
+        String email = "late-" + UUID.randomUUID() + "@example.com";
+        String nickname = "늦은" + UUID.randomUUID().toString().substring(0, 8);
+        members.insertIfNew(
+                email, encoder.encode(PASSWORD), nickname, Role.BUYER.name(), null, Instant.now());
+        return email;
     }
 
     @Test

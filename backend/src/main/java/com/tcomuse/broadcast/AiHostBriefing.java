@@ -48,7 +48,7 @@ class AiHostBriefing {
                 broadcast.getStartedAt() == null ? ai.startsAt() : broadcast.getStartedAt();
         return new Prepare(
                 broadcast.getTitle(),
-                products.findCompanyNickname(broadcastId),
+                products.participants(broadcastId).companyNickname(),
                 WHEN.format(startsAt),
                 left.toSeconds() / 60.0,
                 onSale.stream().map(this::describe).toList(),

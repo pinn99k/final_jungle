@@ -1,3 +1,4 @@
+import { ProductLoading } from "../ui/Loading";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { productsQuery } from "../api/queries";
@@ -40,7 +41,7 @@ export function ProductList({ filter, empty, emptyAction }: Props) {
         (error ? (
           <Notice onRetry={refetch}>{error.message}</Notice>
         ) : (
-          <Notice>불러오는 중</Notice>
+          <ProductLoading />
         ))}
       {products?.length === 0 && <Notice action={emptyAction}>{empty}</Notice>}
       {products && products.length > 0 && (

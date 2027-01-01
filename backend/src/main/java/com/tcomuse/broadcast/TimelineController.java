@@ -4,17 +4,22 @@ import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.global.response.ApiResponse;
+import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 class TimelineController {
     private final TimelineKeys keys;
     private final TimelineService timelines;
+    private final TimelineChapters chapters;
 
-    TimelineController(TimelineKeys keys, TimelineService timelines) {
+    TimelineController(TimelineKeys keys, TimelineService timelines, TimelineChapters chapters) {
         this.keys = keys;
         this.timelines = timelines;
+        this.chapters = chapters;
     }
 
     record NewKey(String value) {
@@ -58,11 +63,34 @@ class TimelineController {
     }
 
     @GetMapping("/api/broadcasts/{id}/timeline")
-    ApiResponse<TimelineService.Timeline> read(@PathVariable long id) {
-        return ApiResponse.ok(timelines.read(id));
+    ApiResponse<TimelineService.Timeline> read(
+            @PathVariable long id, Optional<CurrentMember> viewer) {
+        return ApiResponse.ok(timelines.read(id, ReplayManagement.isAdmin(viewer)));
     }
 
-    record Options(boolean enabled, boolean autoSwitch) {}
+    @GetMapping("/api/broadcasts/{id}/timeline/marks")
+    ApiResponse<TimelineChapters.History> marks(@PathVariable long id, CurrentMember me) {
+        return ApiResponse.ok(chapters.read(id, me.id()));
+    }
+
+    @PostMapping("/api/broadcasts/{id}/timeline/marks")
+    ApiResponse<TimelineChapters.Chapter> save(
+            @PathVariable long id,
+            CurrentMember me,
+            @Valid @RequestBody TimelineChapters.Edit edit) {
+        return ApiResponse.ok(chapters.save(id, me.id(), edit));
+    }
+
+    @PostMapping("/api/broadcasts/{id}/timeline/marks/remove")
+    ApiResponse<Void> remove(
+            @PathVariable long id,
+            CurrentMember me,
+            @Valid @RequestBody TimelineChapters.Chapter chapter) {
+        chapters.delete(id, me.id(), chapter);
+        return ApiResponse.ok();
+    }
+
+    record Options(boolean enabled, boolean autoSwitch, UUID revision) {}
 
     @GetMapping("/api/broadcasts/{id}/timeline/settings")
     ApiResponse<TimelineService.Settings> status(@PathVariable long id, CurrentMember me) {
@@ -72,7 +100,8 @@ class TimelineController {
     @PostMapping("/api/broadcasts/{id}/timeline/settings")
     ApiResponse<Void> settings(
             @PathVariable long id, CurrentMember me, @RequestBody Options options) {
-        timelines.configure(id, me.id(), options.enabled(), options.autoSwitch());
+        timelines.configure(
+                id, me.id(), options.enabled(), options.autoSwitch(), options.revision());
         return ApiResponse.ok();
     }
 }

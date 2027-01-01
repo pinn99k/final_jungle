@@ -234,10 +234,6 @@ class DailyBudgetTest(unittest.TestCase):
         with self.assertRaises(OverBudget):
             self.budget.reserve(0.01)
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_goes_on_after_restart(self) -> None:
         """T-322-38 적어 둘 파일을 주면 껐다 켜도 이어서 센다. 날짜가 바뀌면 처음부터 센다."""
         with tempfile.TemporaryDirectory() as folder:
@@ -262,3 +258,7 @@ if __name__ == "__main__":
         budget = DailyBudget(1.0, lambda: self.day, Path("/없는 폴더/spent.json"))
         with self.assertRaises(OverBudget):
             budget.reserve(0.1)
+
+
+if __name__ == "__main__":
+    unittest.main()

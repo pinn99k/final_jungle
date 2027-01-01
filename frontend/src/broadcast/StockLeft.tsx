@@ -1,3 +1,4 @@
+import { ChangeSignal } from "../ui/ChangeSignal";
 import type { BroadcastProduct } from "../api/broadcasts";
 import { comma } from "../ui/format";
 
@@ -7,7 +8,7 @@ export function StockLeft({ product }: { product: BroadcastProduct }) {
   if (left === 0) return null;
   return (
     <span className="min-w-0 truncate text-caption-13 font-normal text-gray-500 tabular-nums">
-      {comma(left)}개 남음
+      <ChangeSignal value={left}>{comma(left)}개 남음</ChangeSignal>
     </span>
   );
 }

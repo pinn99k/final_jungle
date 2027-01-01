@@ -14,6 +14,9 @@ export type Broadcast = {
   status: BroadcastStatus;
   /** 상품을 파는 기업. */
   companyNickname: string;
+  companyId?: number | null;
+  hostId?: number | null;
+  hostNickname?: string | null;
   startedAt: string | null;
   /** 저절로 끝날 때. 방송 중이 아니거나 시간 제한이 없으면 null. */
   endsAt: string | null;
@@ -123,6 +126,7 @@ export type MyBroadcast = {
   /** AI에게 맡긴 방송이 아니면 null. startsAt은 승인하면 저절로 켜지는 때다. */
   ai: { step: AiStep; startsAt: string } | null;
   replay: ReplayManagement;
+  replayAvailable: boolean;
   /** 기업이 남긴 별점 1~5. 평가가 없으면 null. */
   stars: number | null;
 };
@@ -192,12 +196,19 @@ export const startBroadcast = (id: number) =>
   );
 
 /** 소개하는 상품을 바꾼다. 이미 소개하는 상품이면 처음 소개를 시작한 때가 그대로 온다. */
-export const introduceProduct = (id: number, productId: number) =>
-  post<CurrentProduct>(`/broadcasts/${id}/current-product`, { productId });
+export const introduceProduct = (
+  id: number,
+  productId: number,
+  eventId?: number,
+) =>
+  post<CurrentProduct>(`/broadcasts/${id}/current-product`, {
+    productId,
+    eventId,
+  });
 
 /** 다음 상품으로 넘기지 않고 설명을 끝낸다. 이미 끝냈으면 처음 끝낸 때가 그대로 온다. */
-export const finishProduct = (id: number) =>
-  post<CurrentProduct>(`/broadcasts/${id}/current-product/end`);
+export const finishProduct = (id: number, eventId?: number) =>
+  post<CurrentProduct>(`/broadcasts/${id}/current-product/end`, { eventId });
 
 /** 공지를 올린다. 앞의 공지는 내려간다. */
 export const postNotice = (id: number, body: string) =>
@@ -211,7 +222,11 @@ export const fetchScene = (id: number, productId: number, atMs?: number) =>
     `/broadcasts/${id}/scenes/${productId}${atMs === undefined ? "" : "?atMs=" + atMs}`,
   );
 
+export type FullReplay = { url: string; durationMs: number };
+export type Playback = Scene | { productId: null; url: string };
+
 export type Timeline = {
+  replay: FullReplay | null;
   availability: "NONE" | "PREPARING" | "READY";
   marks: { productId: number; topic: string; offsetMs: number }[];
 };

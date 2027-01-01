@@ -39,6 +39,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.authentication.WebAuthenticationDetails;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 시험마다 다른 IP를 쓴다. 서버 하나를 함께 쓰므로 같은 IP면 앞 시험의 횟수가 섞인다. */
 @IntegrationTest
@@ -188,15 +190,18 @@ class AttemptLimitTest {
     @DisplayName("T-273-2 한꺼번에 가입해도 정한 횟수만 되고, 그 횟수는 설정으로 바꾼다")
     void countsSignupsTogether() throws Exception {
         MemberRepository members = mock(MemberRepository.class);
-        when(members.insertIfNew(any(), any(), any(), any(), any())).thenReturn(1);
+        when(members.insertIfNew(any(), any(), any(), any(), any(), any())).thenReturn(1);
         var service =
                 new SignupService(
                         members,
                         new BCryptPasswordEncoder(4),
                         new TestAccountProperties(List.of()),
                         limiter,
+                        mock(OptionalInfoService.class),
+                        new TransactionTemplate(mock(PlatformTransactionManager.class)),
                         3);
-        var request = new SignupRequest(email, PASSWORD, "손님");
+        var request =
+                new SignupRequest(email, PASSWORD, "손님", null, SignupService.TERMS_VERSION, true);
 
         List<Boolean> joined =
                 together(
@@ -369,7 +374,17 @@ class AttemptLimitTest {
     private static Answer signup(Browser browser, String email, String nickname) {
         return browser.post(
                 "/api/auth/signup",
-                Map.of("email", email, "password", PASSWORD, "nickname", nickname));
+                Map.of(
+                        "email",
+                        email,
+                        "password",
+                        PASSWORD,
+                        "nickname",
+                        nickname,
+                        "termsVersion",
+                        SignupService.TERMS_VERSION,
+                        "over14",
+                        true));
     }
 
     private static String newEmail() {

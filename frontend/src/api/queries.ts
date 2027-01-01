@@ -1,5 +1,7 @@
+import { fetchProfile, fetchReplays, type PublicProfile } from "./showcase";
 import { readTimelineKey, readTimelineSettings } from "./timeline";
 import {
+  type InfiniteData,
   infiniteQueryOptions,
   QueryClient,
   queryOptions,
@@ -8,6 +10,8 @@ import {
 import {
   fetchSpeechSettings,
   fetchEndedBroadcasts,
+  type EndedFilters,
+  type EndedPage,
   fetchWarningRecords,
 } from "./admin";
 import { fetchAiAvailability, fetchAiBroadcast } from "./aiBroadcasts";
@@ -26,6 +30,7 @@ import {
   type LiveBroadcast,
 } from "./broadcasts";
 import { fetchCart } from "./cart";
+import { readChapters } from "./chapters";
 import { clock } from "../live/clock";
 import { lookAgain } from "../studio/lookAgain";
 import { type ApiError, readCsrfCookie } from "./client";
@@ -36,6 +41,8 @@ import {
 } from "./notifications";
 import {
   fetchMyProduct,
+  fetchPendingProducts,
+  fetchSubmissions,
   fetchMyProducts,
   fetchPopularTags,
   fetchProduct,
@@ -54,6 +61,7 @@ import {
 } from "./recruitments";
 import { searchBySentence } from "./search";
 import { fetchLikes } from "./likes";
+import { fetchOptionalInfo } from "./optionalInfo";
 import { fetchMyOrders } from "./orders";
 
 declare module "@tanstack/react-query" {
@@ -78,6 +86,12 @@ export const queryClient = new QueryClient({
   },
 });
 
+export const chaptersQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["hostChapters", id],
+    queryFn: () => readChapters(id),
+    gcTime: 0,
+  });
 export const timelineSettingsQuery = (id: number) =>
   queryOptions({
     queryKey: ["timelineSettings", id],
@@ -189,10 +203,16 @@ export const aiBroadcastQuery = (id: number) =>
     refetchInterval: ({ state: { data } }) => lookAgain(data, Date.now()),
   });
 
-export const endedBroadcastsQuery = queryOptions({
-  queryKey: ["endedBroadcasts"],
-  queryFn: fetchEndedBroadcasts,
-});
+export const endedBroadcastsKey = ["endedBroadcasts"] as const;
+export const endedBroadcastsQuery = (filters: EndedFilters) =>
+  infiniteQueryOptions({
+    queryKey: [...endedBroadcastsKey, filters],
+    queryFn: ({ client, pageParam, signal }) =>
+      noticeLost(client, fetchEndedBroadcasts(filters, pageParam, signal)),
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) => page.nextBefore,
+    gcTime: 0,
+  });
 
 export const warningRecordsQuery = queryOptions({
   queryKey: ["warningRecords"],
@@ -259,11 +279,16 @@ export const notificationSessionQuery = queryOptions({
 export const loseSession = (
   client: QueryClient,
   lost: NonNullable<NotificationSession["lost"]>,
-) =>
+) => {
   client.setQueryData(
     notificationSessionQuery.queryKey,
     (session) => session && { ...session, lost },
   );
+  for (const queryKey of [PRODUCT_REVIEWS_KEY, endedBroadcastsKey]) {
+    void client.cancelQueries({ queryKey });
+    client.removeQueries({ queryKey });
+  }
+};
 
 /**
  * 알림이나 장바구니를 묻거나 읽음을 보내다가 로그인이 풀렸거나 계정이 바뀐 것을 알면 적어 둔다. 하나만 알아도 앞서 받은 목록과
@@ -354,6 +379,30 @@ export const myProductsQuery = queryOptions({
   queryFn: fetchMyProducts,
 });
 
+export const PRODUCT_REVIEWS_KEY = ["productReviews"] as const;
+export const submissionsQuery = (companyId: number, expectedToken?: string) =>
+  infiniteQueryOptions({
+    queryKey: [...PRODUCT_REVIEWS_KEY, "mine", companyId, expectedToken],
+    queryFn: ({ client, signal, pageParam }) =>
+      noticeLost(
+        client,
+        fetchSubmissions(companyId, pageParam, { expectedToken, signal }),
+      ),
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) => page.nextBefore,
+    gcTime: 0,
+  });
+export const pendingProductsQuery = (adminId: number, expectedToken?: string) =>
+  queryOptions({
+    queryKey: [...PRODUCT_REVIEWS_KEY, "pending", adminId, expectedToken],
+    queryFn: ({ client, signal }) =>
+      noticeLost(
+        client,
+        fetchPendingProducts(adminId, { expectedToken, signal }),
+      ),
+    gcTime: 0,
+  });
+
 export const myProductQuery = (id: number) =>
   queryOptions({
     queryKey: [...myProductsQuery.queryKey, id],
@@ -417,6 +466,16 @@ export const productKindsQuery = queryOptions({
   staleTime: 60_000,
 });
 
+export const OPTIONAL_INFO_KEY = ["optionalInfo"];
+
+export const optionalInfoQuery = (memberId: number) =>
+  queryOptions({
+    queryKey: [...OPTIONAL_INFO_KEY, memberId],
+    queryFn: ({ signal }) => fetchOptionalInfo(memberId, signal),
+    // 개인정보라 화면을 떠나면 남겨 두지 않는다.
+    gcTime: 0,
+  });
+
 export const myOrdersQuery = (buyerId: number, sessionToken?: string) =>
   infiniteQueryOptions({
     queryKey: ["myOrders", buyerId],
@@ -459,3 +518,83 @@ export const timelineKeyQuery = queryOptions({
   queryFn: readTimelineKey,
   gcTime: 0,
 });
+
+export const showcaseKey = ["showcase"] as const;
+export const replaysQuery = (productId?: number) =>
+  queryOptions({
+    queryKey: [...showcaseKey, "replays", productId],
+    queryFn: () => fetchReplays(productId),
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    refetchInterval: 30_000,
+    gcTime: 0,
+  });
+
+const profileInterval = (profile?: PublicProfile) =>
+  profile?.broadcasts.some((show) => !show.endedAt) ? 10_000 : 30_000;
+
+export const profileQuery = (id: number) =>
+  infiniteQueryOptions({
+    queryKey: [...showcaseKey, "profile", id],
+    queryFn: ({ pageParam }) => fetchProfile(id, pageParam),
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) => page.nextBefore,
+    refetchOnWindowFocus: ({ state }) =>
+      !state.data || state.data.pages.length === 1,
+    refetchOnReconnect: ({ state }) =>
+      !state.data || state.data.pages.length === 1,
+    refetchInterval: ({ state }) =>
+      state.data && state.data.pages.length > 1
+        ? false
+        : profileInterval(state.data?.pages[0]),
+    gcTime: 0,
+  });
+
+// 펼친 목록을 주기적으로 다시 읽으면 페이지 수만큼 요청이 나간다.
+export const profileCheckQuery = (id: number, expanded: boolean) =>
+  queryOptions({
+    queryKey: [...showcaseKey, "profileCheck", id],
+    queryFn: () => fetchProfile(id, null),
+    enabled: expanded,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    refetchInterval: ({ state }) => profileInterval(state.data),
+    gcTime: 0,
+  });
+
+/** 공개 상태 변경과 삭제는 같은 목록과 시청 주소에 영향을 준다. */
+export function refreshReplay(
+  client: QueryClient,
+  id: number,
+  state: "PRIVATE" | "PUBLIC" | "DELETED",
+) {
+  // 저장 직후 목록 재조회가 지연돼도 방금 처리한 방송에 이전 동작을 표시하지 않는다.
+  client.setQueriesData<InfiniteData<EndedPage>>(
+    { queryKey: endedBroadcastsKey },
+    (data) =>
+      data && {
+        ...data,
+        pages: data.pages.map((page) => ({
+          ...page,
+          broadcasts: page.broadcasts.map((item) =>
+            item.id !== id
+              ? item
+              : {
+                  ...item,
+                  replayHidden: state === "PRIVATE",
+                  replay: state === "DELETED" ? "DELETED" : item.replay,
+                },
+          ),
+        })),
+      },
+  );
+  for (const queryKey of [
+    showcaseKey,
+    endedBroadcastsKey,
+    myBroadcastsQuery.queryKey,
+    broadcastQuery(id).queryKey,
+    timelineQuery(id, "ENDED").queryKey,
+  ]) {
+    void client.invalidateQueries({ queryKey });
+  }
+}
