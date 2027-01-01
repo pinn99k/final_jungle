@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Broadcast, BroadcastProduct } from "../api/broadcasts";
 import { NextIcon } from "../ui/icons";
 import { Badges } from "../ui/Badges";
+import type { Live } from "../live/useLive";
+import { ViewerCount } from "./ViewerCount";
 import { elapsed } from "../ui/format";
 import storefront from "./salgu.webp";
 import "./stage.css";
@@ -30,11 +32,15 @@ export function LiveStamp({ startedAt }: { startedAt: string | null }) {
 
 /** 영상을 송출하지 않는 방송의 표지. 소개 상품이 바뀌어도 제목과 구매 자리는 움직이지 않는다. */
 export function ShowCover({
+  live,
   broadcast,
   presenter,
   product,
   onInspect,
+  children,
 }: {
+  live: Live;
+  children?: ReactNode;
   broadcast: Broadcast;
   presenter?: string;
   product?: BroadcastProduct;
@@ -50,7 +56,10 @@ export function ShowCover({
       <div
         className={`cover-identity flex min-w-0 flex-col items-start justify-between py-[7cqh] pl-[5cqw] ${photo ? "flex-1" : "w-[46%]"}`}
       >
-        <LiveStamp startedAt={broadcast.startedAt} />
+        <div className="relative z-10 flex items-center gap-1 pointer-events-none">
+          <LiveStamp startedAt={broadcast.startedAt} />
+          <ViewerCount key={live.listening} live={live} />
+        </div>
         <div className="min-w-0 w-full pr-3">
           {!broadcast.companyId && (
             <p className="cover-shop flex min-w-0 gap-2 font-bold">
@@ -75,7 +84,11 @@ export function ShowCover({
           </h1>
         </div>
         <p className="cover-label font-semibold">
-          {photo ? "상품 사진 표시 중" : "영상 없이 진행 중"}
+          {children
+            ? "AI 쇼호스트"
+            : photo
+              ? "상품 사진 표시 중"
+              : "영상 없이 진행 중"}
         </p>
       </div>
       {product && photo ? (
@@ -105,6 +118,7 @@ export function ShowCover({
           alt=""
         />
       )}
+      {children}
     </div>
   );
 }

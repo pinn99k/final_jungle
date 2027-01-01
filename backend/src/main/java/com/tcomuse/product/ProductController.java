@@ -8,6 +8,7 @@ import com.tcomuse.search.SearchVocabulary;
 import jakarta.validation.Valid;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -37,6 +38,7 @@ class ProductController {
     private final ProductCatalogQuery catalog;
     private final ProductService service;
     private final ProductImages images;
+    private final ProductModelPreview preview;
     private final SearchVocabulary vocabulary;
     private final TagSuggestionService suggestions;
     private final ProductForms forms;
@@ -47,6 +49,7 @@ class ProductController {
             ProductCatalogQuery catalog,
             ProductService service,
             ProductImages images,
+            ProductModelPreview preview,
             SearchVocabulary vocabulary,
             TagSuggestionService suggestions,
             ProductForms forms,
@@ -55,6 +58,7 @@ class ProductController {
         this.catalog = catalog;
         this.service = service;
         this.images = images;
+        this.preview = preview;
         this.vocabulary = vocabulary;
         this.suggestions = suggestions;
         this.forms = forms;
@@ -129,11 +133,20 @@ class ProductController {
             @RequestHeader("Idempotency-Key") UUID requestId,
             @Valid @RequestPart("product") ProductRequest product,
             @RequestPart("images") List<MultipartFile> images,
+            @RequestPart(value = "model", required = false) List<MultipartFile> models,
             CurrentMember me) {
-        var upload = service.add(me.id(), requestId, product, images);
+        var upload =
+                service.add(
+                        me.id(), requestId, product, images, models == null ? List.of() : models);
         if (upload.receipt() != null)
             return ResponseEntity.accepted().body(ApiResponse.ok(upload.receipt()));
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(upload.product()));
+    }
+
+    @PostMapping("/model-preview")
+    ApiResponse<ProductModelPreview.Result> preview(
+            @RequestPart("images") List<MultipartFile> photos) {
+        return ApiResponse.ok(preview.generate(photos));
     }
 
     /** 저장하는 것이 없다. 올리기 전에 몇 번이든 물을 수 있다. */
@@ -142,14 +155,26 @@ class ProductController {
         return ApiResponse.ok(suggestions.readFrom(product));
     }
 
-    /** 중지된 사진에는 304도 주지 않는다. 공개 상태를 확인한 뒤에만 브라우저가 보관한 사진을 재사용한다. */
+    /** 사진도 공개 상태를 확인한 뒤에만 재사용하고, 3D는 방송 종료 뒤 재사용하지 않는다. */
     @GetMapping("/images/{id}")
-    ResponseEntity<byte[]> image(@PathVariable UUID id, WebRequest request) {
+    ResponseEntity<byte[]> image(
+            @PathVariable UUID id,
+            @RequestParam(required = false) String format,
+            @RequestParam(required = false) Long broadcastId,
+            Optional<CurrentMember> me,
+            WebRequest request) {
+        if ("glb".equals(format)) {
+            byte[] model = service.model(id, broadcastId, me.map(CurrentMember::id).orElse(null));
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType(ProductFile.model(id).contentType()))
+                    .cacheControl(CacheControl.noStore())
+                    .body(model);
+        }
         if (!service.published(id)) throw new BusinessException(ErrorCode.NOT_FOUND);
         String tag = "\"" + id + "\"";
         if (request.checkNotModified(tag)) return null;
         byte[] jpeg =
-                images.find(id)
+                images.find(ProductFile.photo(id))
                         .orElseThrow(
                                 () -> new BusinessException(ErrorCode.NOT_FOUND, "사진을 찾을 수 없습니다."));
         return ResponseEntity.ok()

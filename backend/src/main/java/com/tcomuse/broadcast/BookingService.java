@@ -31,6 +31,9 @@ class BookingService {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         String title = request.title().strip();
         List<Long> productIds = request.productIds();
+        if (request.aiHosted() && companyId != request.hostId()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "AI 방송은 기업이 직접 진행해 주세요.");
+        }
         if (new HashSet<>(productIds).size() != productIds.size()) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "같은 상품을 두 번 담을 수 없습니다.");
         }
@@ -44,7 +47,8 @@ class BookingService {
             throw new BusinessException(ErrorCode.BROADCAST_EXISTS);
         }
         Broadcast broadcast =
-                broadcasts.save(new Broadcast(title, companyId, request.hostId(), now));
+                broadcasts.save(
+                        new Broadcast(title, companyId, request.hostId(), now, request.aiHosted()));
         store.addProducts(broadcast.getId(), productIds);
         return MyBroadcastResponse.from(broadcast, null, null, ReplayManagement.NONE, false);
     }

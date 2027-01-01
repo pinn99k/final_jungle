@@ -17,6 +17,7 @@ class CartStore {
             long optionId,
             long productId,
             String name,
+            String companyNickname,
             String optionName,
             String imageUrl,
             int price,
@@ -24,7 +25,8 @@ class CartStore {
             int quantity,
             Long broadcastId,
             String broadcastTitle,
-            boolean onAir) {}
+            boolean onAir,
+            String hostNickname) {}
 
     private final JdbcClient jdbc;
 
@@ -41,14 +43,18 @@ class CartStore {
         return jdbc
                 .sql(
                         """
-                        SELECT c.option_id, p.id AS product_id, p.name, %s AS option_name,
+                        SELECT c.option_id, p.id AS product_id, p.name, company.nickname AS company_nickname,
+                               %s AS option_name,
                                p.image_url, p.price, o.stock, c.quantity, b.id AS broadcast_id, b.title AS broadcast_title,
-                               COALESCE(b.status = 'LIVE', false) AS on_air
+                               COALESCE(b.status = 'LIVE', false) AS on_air, host.nickname AS host_nickname
                         FROM cart_items c
                         JOIN product_options o ON o.id = c.option_id
                         JOIN published_products p ON p.id = o.product_id
+                        JOIN members company ON company.id = p.company_id
                         LEFT JOIN broadcasts b ON b.id = c.broadcast_id
                             AND (b.status = 'LIVE' OR b.ended_at >= :endedSince)
+                        -- 기업이 직접 진행한 방송은 진행자를 따로 주지 않는다. 이름이 아니라 번호로 가린다.
+                        LEFT JOIN members host ON host.id = b.host_id AND b.host_id <> b.company_id
                         WHERE c.buyer_id = :buyerId
                         ORDER BY b.id DESC NULLS LAST, c.option_id DESC
                         """
@@ -63,6 +69,7 @@ class CartStore {
                                 row.optionId(),
                                 row.productId(),
                                 row.name(),
+                                row.companyNickname(),
                                 row.optionName(),
                                 row.imageUrl(),
                                 row.price(),
@@ -73,7 +80,8 @@ class CartStore {
                                         : new CartBroadcast(
                                                 row.broadcastId(),
                                                 row.broadcastTitle(),
-                                                row.onAir())))
+                                                row.onAir(),
+                                                row.hostNickname())))
                 .toList();
     }
 

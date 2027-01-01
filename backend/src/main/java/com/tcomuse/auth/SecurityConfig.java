@@ -91,6 +91,8 @@ public class SecurityConfig {
                                 "/api/broadcasts",
                                 "/api/broadcasts/{id}/review",
                                 "/api/products",
+                                "/api/products/model-preview",
+                                "/api/products/mine/holds/{actionId}/appeal",
                                 "/api/products/tag-suggestions")
                         .hasRole(Role.COMPANY.name())
                         // 자기가 올린 상품인지는 서비스가 확인한다.
@@ -170,6 +172,14 @@ public class SecurityConfig {
                         .authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/broadcasts/{id}/like")
                         .authenticated()
+                        .requestMatchers(
+                                HttpMethod.GET, "/api/seller/orders", "/api/seller/orders/{id}")
+                        .hasRole(Role.COMPANY.name())
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/seller/orders/{id}/prepare",
+                                "/api/seller/orders/{id}/shipment")
+                        .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.POST, "/api/orders")
                         .hasRole(Role.BUYER.name())
                         // AI 엔진이 부른다. 로그인 대신 요청에 든 표를 서비스가 확인한다.

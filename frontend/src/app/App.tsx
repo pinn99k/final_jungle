@@ -76,6 +76,14 @@ const router = createBrowserRouter([
       { path: "/cart", element: <CartPage /> },
       { path: "/checkout", element: <CheckoutPage /> },
       { path: "/orders", element: <OrdersPage /> },
+      {
+        path: "/seller/orders",
+        hydrateFallbackElement: <Notice>불러오는 중</Notice>,
+        lazy: async () => ({
+          Component: (await import("../pages/SellerOrdersPage"))
+            .SellerOrdersPage,
+        }),
+      },
       { path: "/wishes", element: <WishesPage /> },
       { path: "/me", element: <MePage /> },
       { path: "/payment", element: <PaymentPage /> },

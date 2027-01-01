@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { chromium } from "playwright-core";
+import { chromium, type Locator, type Page } from "playwright-core";
 import { createServer } from "vite";
+import { sample } from "../products/sampleModel.ts";
 
 // 영상 파일이나 외부 송출 없이도 재생기에 들어간 값과 실제 화면의 조작을 함께 확인한다.
 const playback = `
@@ -31,8 +32,16 @@ const playback = `
 
 async function setup(
   t: TestContext,
-  screen: "live" | "studio" | "ended" = "live",
-  scheduled = false,
+  screen: "live" | "studio" | "ended" | "ai" = "live",
+  {
+    waitForModel,
+    switching = false,
+    scheduled = false,
+  }: {
+    waitForModel?: Promise<void>;
+    switching?: boolean;
+    scheduled?: boolean;
+  } = {},
 ) {
   const server = await createServer({
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false },
@@ -52,12 +61,17 @@ async function setup(
     viewport: { width: 1440, height: 900 },
     hasTouch: true,
   });
-  page.setDefaultTimeout(6000);
   const errors: string[] = [];
+  const modelRequests: string[] = [];
+  page.on("request", (req) => {
+    if (new URL(req.url()).searchParams.get("format") === "glb")
+      modelRequests.push(req.url());
+  });
   page.on("pageerror", (e) => errors.push(e.message));
   t.after(() => assert.deepEqual(errors, []));
   const live = {
     id: 395,
+    aiHosted: screen === "ai",
     title: "생활용품 소개",
     companyNickname: "살구",
     status: "LIVE",
@@ -76,11 +90,33 @@ async function setup(
         name: "비누",
         price: 6500,
         introduced: true,
-        imageUrl: "/demo/soap.jpg",
+        imageUrl:
+          screen === "ai"
+            ? "/api/products/images/00000000-0000-4000-8000-000000000001?model=1"
+            : "/demo/soap.jpg",
         options: [{ id: 1, color: null, size: null, stock: 5 }],
       },
     ],
   };
+  if (switching) {
+    const first = live.products[0]!;
+    live.products.push(
+      {
+        ...first,
+        id: 2,
+        name: "컵",
+        introduced: false,
+        imageUrl: first.imageUrl.replace("1?model", "2?model"),
+      },
+      {
+        ...first,
+        id: 3,
+        name: "수건",
+        introduced: false,
+        imageUrl: "/demo/soap.jpg",
+      },
+    );
+  }
   const ended = screen === "ended";
   if (scheduled)
     Object.assign(live, {
@@ -152,13 +188,26 @@ async function setup(
   await page.routeWebSocket("**/ws", (socket) => {
     socket.onMessage(() => {});
   });
-  await page.route("**/*", (route) => {
+  await page.route("**/*", async (route) => {
     const address = route.request().url();
     if (!address.startsWith(url)) return route.abort();
     const { pathname } = new URL(address);
     const script = (body: string) =>
       route.fulfill({ contentType: "application/javascript", body });
     if (pathname === "/src/broadcast/ivsPlayer.ts") return script(playback);
+    if (switching && pathname === "/src/live/realtime.ts")
+      return script(`
+        export function openRealtime(id,{onNews,onChange}){
+          const receive=event=>onNews({broadcastId:id,type:"PRODUCT_CHANGED",data:event.detail});
+          const count=event=>onNews({broadcastId:id,type:"VIEWER_COUNT",data:{count:event.detail}});
+          window.addEventListener("test-product",receive);
+          window.addEventListener("test-count",count);
+          onChange("open");
+          return {send(){return true},close(){
+            window.removeEventListener("test-product",receive);
+            window.removeEventListener("test-count",count);
+          }}
+        }`);
     if (pathname === "/src/studio/useSender.ts")
       return script(`
      export function useSender({stream,silent}){
@@ -169,6 +218,24 @@ async function setup(
       return script(`
      export function useSpeech(id,stream){window.speech=stream;return [undefined,true]}
    `);
+    if (
+      screen === "ai" &&
+      live.products.some(
+        ({ imageUrl }) =>
+          imageUrl.endsWith("?model=1") &&
+          address ===
+            url +
+              imageUrl
+                .slice(1)
+                .replace("?model=1", "?format=glb&broadcastId=395"),
+      )
+    ) {
+      await waitForModel;
+      return route.fulfill({
+        contentType: "model/gltf-binary",
+        body: Buffer.from(sample()),
+      });
+    }
     if (!pathname.startsWith("/api/")) return route.continue();
     if (!(pathname in data)) return route.abort();
     return route.fulfill({
@@ -178,11 +245,13 @@ async function setup(
   await page.goto(
     url + (screen === "studio" ? "studio/395" : "broadcasts/395"),
   );
+  // 첫 접속은 Vite의 모듈 변환을 포함하므로 브라우저 기본 대기 시간을 쓴다.
+  page.setDefaultTimeout(6000);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const video = page.locator("video[data-state=playing]").first();
   if (!ended && !scheduled) await video.waitFor();
-  return { page, button, video, live, timeline };
+  return { page, button, video, live, timeline, modelRequests };
 }
 
 test("T-395-1 전체 화면과 창 안의 대체 화면에서 채팅·상품과 입력을 유지한다", async (t) => {
@@ -437,6 +506,816 @@ test("T-398-3 종료 표지에서 전체 재생과 상품별 장면을 선택하
   }
 });
 
+const present = async (video: Locator, label: string, lines: string[] = []) =>
+  video.evaluate(
+    async (element, { label, lines }) => {
+      const player = element as HTMLVideoElement;
+      // IVS에서 받아 보는 480p 프레임처럼 합성한 720p 화면을 줄여서 재생한다.
+      const source = document.createElement("canvas");
+      source.width = 1280;
+      source.height = 720;
+      const ctx = source.getContext("2d")!;
+      ctx.fillStyle = "#fafafa";
+      ctx.fillRect(0, 0, 1280, 720);
+      ctx.fillStyle = "#c53819";
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "center";
+      ctx.font = '800 32px "SUIT Variable", sans-serif';
+      await document.fonts.load(ctx.font, label);
+      ctx.fillText(label, 865, 66);
+      if (lines.length) {
+        const h = lines.length * 48 + 22;
+        ctx.fillStyle = "#2b1d17";
+        ctx.fillRect(24, 704 - h, 1232, h);
+        ctx.fillStyle = "white";
+        ctx.font = '700 39px "SUIT Variable", sans-serif';
+        lines.forEach((line, i) =>
+          ctx.fillText(line, 640, 704 - h + 35 + i * 48),
+        );
+      }
+      const frame = document.createElement("canvas");
+      frame.width = 852;
+      frame.height = 480;
+      frame.getContext("2d")!.drawImage(source, 0, 0, 852, 480);
+      (player.srcObject as MediaStream | null)
+        ?.getTracks()
+        .forEach((track) => track.stop());
+      player.srcObject = frame.captureStream(10);
+      await player.play();
+    },
+    { label, lines },
+  );
+
+// 캔버스의 실제 위치와 크기는 확대·축소 이동이 끝난 뒤 확인한다.
+async function settled(canvas: Locator) {
+  await canvas.evaluate(async (el) => {
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    await Promise.allSettled(
+      el.getAnimations().map((animation) => animation.finished),
+    );
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => resolve()),
+    );
+  });
+}
+
+test("T-319-14 AI 라이브에서 터치로 상품을 돌리고 확대해도 영상과 채팅은 유지한다", async (t) => {
+  const { page, button, video, modelRequests } = await setup(t, "ai");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const original = await video.elementHandle();
+  const chat = page.getByLabel("채팅 쓰기");
+  await chat.fill("옆모습");
+  await chat.blur();
+  const canvas = page.getByLabel("비누 3D 돌려 보기");
+  await canvas.waitFor();
+  const videoBox = await video.boundingBox();
+  assert.ok(videoBox);
+  await page.locator(".stage-product canvas[data-ready=true]").waitFor();
+  assert.equal(modelRequests.length, 1);
+  assert.equal(
+    await canvas.evaluate((el) => getComputedStyle(el).opacity),
+    "0",
+  );
+  assert.equal(await page.locator(".stage-product[data-manual]").count(), 0);
+  const box = await canvas.boundingBox();
+  assert.ok(box);
+  assert.ok(
+    Math.abs(
+      box.x + box.width / 2 - videoBox.x - (videoBox.width * 865) / 1280,
+    ) < 2,
+  );
+  assert.ok(box.y + box.height < videoBox.y + videoBox.height * 0.75);
+  const session = await page.context().newCDPSession(page);
+  const at = (x: number, id = 0) => ({
+    x: box.x + x * box.width,
+    y: box.y + box.height / 2,
+    id,
+  });
+  const touch = (
+    type: "touchStart" | "touchMove" | "touchEnd",
+    ...touchPoints: ReturnType<typeof at>[]
+  ) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await present(video, "3D · 측면");
+  await touch("touchStart", at(0.2));
+  assert.equal(await canvas.getAttribute("data-yaw"), "90");
+  assert.equal(
+    await canvas.evaluate((el) => getComputedStyle(el).opacity),
+    "1",
+  );
+  assert.equal(await page.getByText("3D 준비 중").count(), 0);
+  await touch("touchMove", at(0.7));
+  await touch("touchEnd");
+  await page.waitForFunction(
+    () =>
+      Math.abs(Number(document.querySelector("canvas")?.dataset.yaw) - 210) < 1,
+  );
+  await page
+    .locator(".stage-product[data-manual] canvas[data-ready=true]")
+    .waitFor();
+  await present(video, "3D · 후면");
+  assert.ok(Math.abs(Number(await canvas.getAttribute("data-yaw")) - 210) < 1);
+  await button("AI 설명으로").tap();
+  // 버튼 탭과 다음 두 손가락 입력 사이에 직접 보기가 끝났는지 확인한다.
+  await page
+    .locator(".stage-product[data-manual]")
+    .waitFor({ state: "detached" });
+  await button("끌어 돌리기").waitFor();
+  await touch("touchStart", at(0.4), at(0.6, 1));
+  await page.locator(".stage-product[data-manual]").waitFor();
+  assert.equal(await canvas.getAttribute("data-yaw"), "180");
+  await touch("touchMove", at(0.25), at(0.75, 1));
+  await touch("touchEnd");
+  await page.waitForFunction(
+    () => Number(document.querySelector("canvas")?.dataset.zoom) > 1.3,
+  );
+  assert.equal(await canvas.getAttribute("data-yaw"), "180");
+  await settled(canvas);
+  const enlarged = await canvas.boundingBox();
+  const expandedVideo = await video.boundingBox();
+  assert.ok(enlarged && expandedVideo && enlarged.height > videoBox.height);
+  assert.equal(enlarged.height, 844);
+  assert.deepEqual(enlarged, expandedVideo);
+  assert.equal(enlarged.width, videoBox.width);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await button("정면으로 돌아가기").tap();
+  await page
+    .locator(".broadcast-viewer[data-expanded]")
+    .waitFor({ state: "hidden" });
+  assert.equal(await canvas.getAttribute("data-zoom"), "1");
+  assert.equal(await canvas.getAttribute("data-yaw"), "0");
+  await button("AI 설명으로").tap();
+  assert.equal(await page.locator(".stage-product[data-manual]").count(), 0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await present(video, "대표 사진");
+  await button("끌어 돌리기").click();
+  assert.equal(await page.locator(".stage-product[data-manual]").count(), 0);
+  await present(video, "3D · 정면");
+  await button("3D 다시 시도").click();
+  assert.equal(await canvas.getAttribute("data-yaw"), "0");
+  await button("정면으로 돌아가기").click();
+  await button("AI 설명으로").tap();
+  assert.equal(modelRequests.length, 1);
+  assert.equal(await chat.inputValue(), "옆모습");
+  assert.ok(
+    await original.evaluate(
+      (node) =>
+        node.isConnected && node.getAttribute("data-state") === "playing",
+    ),
+  );
+});
+
+test("T-319-15 미리 받는 중에 시작한 손동작은 처음 만진 방송 각도에 이어진다", async (t) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  t.after(() => release());
+  const { page, video, modelRequests } = await setup(t, "ai", {
+    waitForModel: pending,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await present(video, "3D · 후면");
+  const canvas = page.getByLabel("비누 3D 돌려 보기");
+  const box = await canvas.boundingBox();
+  assert.ok(box);
+  assert.equal(modelRequests.length, 1);
+  assert.equal(await canvas.getAttribute("data-ready"), null);
+  const session = await page.context().newCDPSession(page);
+  const point = (fraction: number) => ({
+    x: box.x + box.width * fraction,
+    y: box.y + box.height / 2,
+  });
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [point(0.5)],
+  });
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [point(0.625)],
+  });
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await page.getByText("3D 준비 중").waitFor();
+  assert.equal(
+    await canvas.evaluate((el) => getComputedStyle(el).opacity),
+    "0",
+  );
+  await present(video, "3D · 정면");
+  release();
+  await page
+    .locator(".stage-product[data-manual] canvas[data-ready=true]")
+    .waitFor();
+  assert.ok(Math.abs(Number(await canvas.getAttribute("data-yaw")) - 210) < 1);
+  assert.equal(modelRequests.length, 1);
+});
+
+test("T-319-16 확대할 때만 같은 3D 캔버스가 방송 화면 전체를 쓴다", async (t) => {
+  const { page, button, video, modelRequests } = await setup(t, "ai");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await present(video, "3D · 측면");
+  const canvas = page.locator(".stage-product canvas[data-ready=true]");
+  await canvas.waitFor();
+  const original = await canvas.elementHandle();
+  const player = page.locator(".viewer-player");
+  const small = await canvas.boundingBox();
+  assert.ok(small);
+  const full = async () => {
+    await settled(canvas);
+    const area = await player.boundingBox();
+    const actual = await canvas.boundingBox();
+    assert.ok(area && actual);
+    assert.ok(
+      Math.abs(actual.y - area.y) < 1 && Math.abs(actual.x - area.x) < 1,
+    );
+    assert.ok(
+      Math.abs(actual.height - area.height) < 1 &&
+        Math.abs(actual.width - area.width) < 1,
+    );
+    assert.ok(await original!.evaluate((el) => el.isConnected));
+  };
+  await canvas.press("=");
+  await full();
+  assert.equal(await canvas.getAttribute("data-yaw"), "90");
+  await canvas.press("ArrowRight");
+  assert.equal(await canvas.getAttribute("data-yaw"), "100");
+  await canvas.press("-");
+  await settled(canvas);
+  assert.deepEqual(await canvas.boundingBox(), small);
+  assert.equal(await canvas.getAttribute("data-yaw"), "100");
+  await canvas.hover();
+  await page.mouse.wheel(0, -460);
+  await page.waitForFunction(
+    () =>
+      Number(
+        document.querySelector(".stage-item canvas")?.getAttribute("data-zoom"),
+      ) > 1.3,
+  );
+  await full();
+  assert.equal(await canvas.getAttribute("data-zoom"), "2");
+  await button("원래 크기로").click();
+  await settled(canvas);
+  assert.deepEqual(await canvas.boundingBox(), small);
+  assert.equal(await canvas.getAttribute("data-yaw"), "100");
+  await canvas.press("=");
+  await page.setViewportSize({ width: 844, height: 390 });
+  await full();
+  await button("AI 설명으로").tap();
+  assert.equal(await page.locator(".stage-product[data-manual]").count(), 0);
+  const normal = await canvas.boundingBox();
+  const playerBox = await player.boundingBox();
+  assert.ok(normal && playerBox && normal.height < playerBox.height * 0.6);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button("전체 화면").press("Enter");
+  await button("전체 화면 종료").waitFor();
+  await button("전체 화면 종료").focus();
+  await canvas.hover();
+  await page.mouse.wheel(0, -460);
+  await page.locator(".stage-product[data-zoomed]").waitFor();
+  await full();
+  assert.equal((await canvas.boundingBox())?.height, 844);
+  await page.waitForFunction(() =>
+    [".player-bar", ".player-panels"].every((selector) => {
+      const control = document.querySelector(selector);
+      return (
+        control &&
+        getComputedStyle(control).opacity === "0" &&
+        getComputedStyle(control).pointerEvents === "none"
+      );
+    }),
+  );
+  await button("원래 크기로").tap();
+  await settled(canvas);
+  await button("전체 화면 종료").press("Enter");
+  await button("전체 화면").waitFor();
+  assert.equal(modelRequests.length, 1);
+});
+
+async function touchZoom(page: Page, canvas: Locator) {
+  const session = await page.context().newCDPSession(page);
+  return async (out: boolean) => {
+    const box = await canvas.boundingBox();
+    assert.ok(box);
+    const pair = (delta: number) =>
+      [0, 1].map((id) => ({
+        id,
+        x: box.x + box.width * (0.5 + (id ? delta : -delta)),
+        y: box.y + box.height / 2,
+      }));
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: pair(out ? 0.09 : 0.23),
+    });
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: pair(out ? 0.23 : 0.09),
+    });
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await settled(canvas);
+  };
+}
+
+test("T-319-17 휴대폰에서 두 손가락으로 켠 세로 전체 화면만 자동으로 복귀한다", async (t) => {
+  const { page, video, button, modelRequests } = await setup(t, "ai");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await present(video, "3D · 측면");
+  const canvas = page.locator(".stage-item canvas[data-ready=true]");
+  await canvas.waitFor();
+  const initial = await canvas.boundingBox();
+  const node = await canvas.elementHandle();
+  const full = page.locator(".broadcast-viewer[data-expanded]");
+  const pinch = await touchZoom(page, canvas);
+  const restored = async () => {
+    await full.waitFor({ state: "hidden" });
+    await page.waitForFunction(() => !document.fullscreenElement);
+    assert.deepEqual(await canvas.boundingBox(), initial);
+    assert.equal(await canvas.getAttribute("data-zoom"), "1");
+    assert.ok(await node!.evaluate((el) => el.isConnected));
+  };
+  await page.evaluate(() => {
+    Object.defineProperty(screen.orientation, "lock", {
+      value: async (direction: string) => {
+        document.body.dataset.orientation = direction;
+      },
+    });
+  });
+  await pinch(true);
+  await full.waitFor();
+  await page.waitForFunction(
+    () =>
+      document.fullscreenElement &&
+      document.body.dataset.orientation === "portrait",
+  );
+  assert.equal(await canvas.getAttribute("data-yaw"), "90");
+  await canvas.press("ArrowRight");
+  await pinch(false);
+  await restored();
+  assert.equal(await canvas.getAttribute("data-yaw"), "100");
+
+  await pinch(true);
+  await page.waitForFunction(() => !!document.fullscreenElement);
+  await page.evaluate(() => document.exitFullscreen());
+  await restored();
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, "fullscreenEnabled", { value: false });
+  });
+  await pinch(true);
+  await full.waitFor();
+  assert.equal((await canvas.boundingBox())?.height, 844);
+  await page.keyboard.press("Escape");
+  await restored();
+  await pinch(true);
+  await button("원래 크기로").tap();
+  await restored();
+  await pinch(true);
+  await button("AI 설명으로").tap();
+  await full.waitFor({ state: "hidden" });
+  assert.equal(await canvas.getAttribute("data-zoom"), "1");
+
+  await button("전체 화면").press("Enter");
+  await full.waitFor();
+  await pinch(true);
+  await page.locator(".stage-product[data-zoomed]").waitFor();
+  await pinch(false);
+  assert.equal(await canvas.getAttribute("data-zoom"), "1");
+  assert.equal(await full.count(), 1);
+  await button("전체 화면 종료").press("Enter");
+  await restored();
+  assert.equal(modelRequests.length, 1);
+});
+
+test("T-319-17 준비 중에 확대하고 손을 떼도 모델이 보일 때만 창을 채운다", async (t) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  t.after(() => release());
+  const { page, video, button, modelRequests } = await setup(t, "ai", {
+    waitForModel: pending,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await present(video, "3D · 후면");
+  const canvas = page.locator(".stage-item canvas");
+  const full = page.locator(".broadcast-viewer[data-expanded]");
+  await page.evaluate(() => {
+    Object.defineProperty(Element.prototype, "requestFullscreen", {
+      value: async () => {
+        document.body.dataset.attempt = "yes";
+        throw new Error("시험에서 전체 화면을 차단했어요.");
+      },
+    });
+  });
+  const pinch = await touchZoom(page, canvas);
+  await pinch(true);
+  await page.getByText("3D 준비 중").waitFor();
+  assert.equal(await full.count(), 0);
+  await present(video, "3D · 정면");
+  release();
+  await full.waitFor();
+  await settled(canvas);
+  assert.equal(await canvas.getAttribute("data-yaw"), "180");
+  assert.equal((await canvas.boundingBox())?.height, 844);
+  assert.equal(await page.locator("body").getAttribute("data-attempt"), "yes");
+  await button("원래 크기로").tap();
+  await full.waitFor({ state: "hidden" });
+  assert.equal(await canvas.getAttribute("data-yaw"), "180");
+  assert.equal(modelRequests.length, 1);
+});
+
+test("T-319-18 첫 조작 안내, 두 번 탭 이동과 세 방향 선택이 같은 모델에서 이어진다", async (t) => {
+  const { page, video, button, modelRequests } = await setup(t, "ai");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await present(video, "3D · 측면");
+  const canvas = page.locator(".stage-item canvas[data-ready=true]");
+  await canvas.waitFor();
+  await page.getByText("두 번 눌러 확대").waitFor();
+  const session = await page.context().newCDPSession(page);
+  const tapTwice = async () => {
+    const box = await canvas.boundingBox();
+    assert.ok(box);
+    const pt = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    for (let i = 0; i < 2; i++) {
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [pt],
+      });
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    }
+    await settled(canvas);
+  };
+  await canvas.evaluate((el) => {
+    const animate = el.animate.bind(el);
+    el.animate = (frames, options) => {
+      const motion = animate(frames, options);
+      el.dataset.motions =
+        (el.dataset.motions ?? "") + motion.effect?.getTiming().direction;
+      return motion;
+    };
+  });
+  await tapTwice();
+  await page.waitForFunction(() => !!document.fullscreenElement);
+  assert.equal(await page.locator(".stage-hint").count(), 0);
+  assert.equal(await canvas.getAttribute("data-yaw"), "90");
+  assert.equal(await canvas.getAttribute("data-zoom"), "2");
+  assert.equal(await canvas.getAttribute("data-motions"), "normal");
+  for (const [index, label] of ["정면", "측면", "후면"].entries()) {
+    await button(label).tap();
+    assert.equal(await canvas.getAttribute("data-yaw"), String(index * 90));
+    assert.equal(await button(label).getAttribute("aria-pressed"), "true");
+    assert.equal(await canvas.getAttribute("data-zoom"), "2");
+  }
+  await tapTwice();
+  await page.waitForFunction(() => !document.fullscreenElement);
+  assert.equal(await canvas.getAttribute("data-motions"), "normalreverse");
+  assert.equal(await canvas.getAttribute("data-zoom"), "1");
+  assert.equal(await canvas.getAttribute("data-yaw"), "180");
+  await button("정면").tap();
+  assert.equal(await canvas.getAttribute("data-yaw"), "0");
+  await button("AI 설명으로").tap();
+  assert.equal(await page.locator(".stage-hint").count(), 0);
+  assert.equal(modelRequests.length, 1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await present(video, "3D · 정면");
+  await tapTwice();
+  assert.equal(await canvas.getAttribute("data-zoom"), "2");
+  assert.equal(await canvas.getAttribute("data-motions"), "normalreverse");
+  await tapTwice();
+  assert.equal(await canvas.getAttribute("data-zoom"), "1");
+});
+
+test("T-319-19 빠르게 돌린 뒤 관성으로 움직이고 다시 만지면 멈춘다", async (t) => {
+  const { page, video, button } = await setup(t, "ai");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await present(video, "3D · 정면");
+  const canvas = page.locator(".stage-item canvas[data-ready=true]");
+  await canvas.waitFor();
+  const box = await canvas.boundingBox();
+  assert.ok(box);
+  const session = await page.context().newCDPSession(page);
+  const gesture = (
+    type: "touchStart" | "touchMove" | "touchEnd",
+    fraction?: number,
+  ) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints:
+        fraction === undefined
+          ? []
+          : [{ x: box.x + box.width * fraction, y: box.y + box.height * 0.5 }],
+    });
+  const flick = async () => {
+    await gesture("touchStart", 0.3);
+    for (const f of [0.4, 0.5, 0.6]) await gesture("touchMove", f);
+    await gesture("touchEnd");
+  };
+  const angle = async () => Number(await canvas.getAttribute("data-yaw"));
+  await flick();
+  await page.waitForFunction(
+    () =>
+      Number(
+        document.querySelector(".stage-item canvas")?.getAttribute("data-yaw"),
+      ) > 74,
+  );
+  await gesture("touchStart", 0.5);
+  const at = await angle();
+  assert.ok(at > 72 && at < 140);
+  await page.waitForTimeout(180);
+  assert.equal(await angle(), at);
+  await gesture("touchEnd");
+  assert.equal(await canvas.getAttribute("data-zoom"), "1");
+  await button("정면").tap();
+  await flick();
+  await button("후면").tap();
+  await page.waitForTimeout(160);
+  assert.equal(await angle(), 180);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await button("정면").tap();
+  await flick();
+  await page.waitForTimeout(150);
+  assert.ok(Math.abs((await angle()) - 72) < 1);
+  assert.equal(await canvas.getAttribute("data-zoom"), "1");
+});
+
+test("T-319-20 확대 중 재생하는 자막이 바뀌어도 상품과 겹치지 않는다", async (t) => {
+  const { page, video, button, modelRequests } = await setup(t, "ai");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const canvas = page.locator(".stage-item canvas[data-ready=true]");
+  await canvas.waitFor();
+  await present(video, "3D · 정면", ["정면을 보여 드려요"]);
+  const pinch = await touchZoom(page, canvas);
+  await pinch(true);
+  const caption = page.locator(".stage-caption");
+  await caption.waitFor();
+  const check = async () => {
+    const item = await canvas.boundingBox(),
+      sub = await caption.boundingBox(),
+      frame = await video.boundingBox();
+    assert.ok(item && sub && frame);
+    assert.ok(
+      item.y + item.height <= sub.y + 1 &&
+        sub.y + sub.height <= frame.y + frame.height + 1,
+    );
+    assert.ok(item.width <= frame.width + 1 && sub.width <= frame.width);
+    assert.equal(await canvas.getAttribute("data-detail"), null);
+    return sub.height;
+  };
+  const one = await check();
+  await present(video, "3D · 측면", [
+    "측면도 보여 드릴게요",
+    "상품을 돌려 보세요",
+  ]);
+  await page.waitForFunction(
+    () =>
+      Number(
+        document.querySelector<HTMLCanvasElement>(".stage-caption")?.height,
+      ) > 100,
+  );
+  assert.ok((await check()) > one);
+  await present(video, "3D · 후면");
+  await caption.waitFor({ state: "hidden" });
+  assert.equal(await canvas.getAttribute("data-yaw"), "0");
+  await button("AI 설명으로").tap();
+  assert.equal(await caption.count(), 0);
+  assert.equal(modelRequests.length, 1);
+});
+
+test("T-319-21 부분 확대를 직접 선택한 경우에만 세부를 옮기고 확대한다", async (t) => {
+  const { page, video, button, modelRequests } = await setup(t, "ai");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const canvas = page.locator(".stage-item canvas[data-ready=true]");
+  await canvas.waitFor();
+  const node = await canvas.elementHandle();
+  // 한 면짜리 시험 삼각형은 정면에서 가로로 이동할 때 그림의 중심이 바뀐다.
+  await present(video, "3D · 정면", ["정면을 볼게요"]);
+  const pinch = await touchZoom(page, canvas);
+  await pinch(true);
+  await pinch(true);
+  assert.equal(await canvas.getAttribute("data-detail"), null);
+  assert.equal(await canvas.getAttribute("data-zoom"), "2");
+  assert.ok(
+    ["bright", "dark", "neutral"].includes(
+      (await canvas.getAttribute("data-light"))!,
+    ),
+  );
+  await button("부분 확대").tap();
+  assert.equal(await canvas.getAttribute("data-detail"), "1.75");
+  const session = await page.context().newCDPSession(page);
+  const box = await canvas.boundingBox();
+  assert.ok(box);
+  const drag = async () => {
+    for (const x of [0.4, 0.5, 0.63]) {
+      await session.send("Input.dispatchTouchEvent", {
+        type: x === 0.4 ? "touchStart" : "touchMove",
+        touchPoints: [{ x: box.x + box.width * x, y: box.y + box.height / 2 }],
+      });
+    }
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await settled(canvas);
+  };
+  const center = () =>
+    canvas.evaluate((el) => {
+      const c = el as HTMLCanvasElement;
+      const pixels = c
+        .getContext("2d")!
+        .getImageData(0, 0, c.width, c.height).data;
+      let sum = 0,
+        count = 0;
+      for (let i = 3; i < pixels.length; i += 4)
+        if (pixels[i]) {
+          sum += Math.floor(i / 4) % c.width;
+          count++;
+        }
+      return sum / count;
+    });
+  await settled(canvas);
+  const start = await center();
+  await drag();
+  assert.ok((await center()) > start);
+  // 끌기 직후 브라우저가 click을 생략해도 탭 한 번에 한 단계만 바뀐다.
+  const more = button("부분 더 확대");
+  await more.evaluate((el) =>
+    el.addEventListener("click", (e) => e.stopPropagation(), { once: true }),
+  );
+  await more.tap();
+  assert.equal(await canvas.getAttribute("data-detail"), "2");
+  await more.tap();
+  assert.equal(await canvas.getAttribute("data-detail"), "2.25");
+  await more.press("Enter");
+  assert.equal(await canvas.getAttribute("data-detail"), "2.5");
+  assert.equal(await canvas.getAttribute("data-yaw"), "0");
+  assert.equal(await canvas.getAttribute("data-pitch"), "0");
+  await pinch(true);
+  assert.equal(await canvas.getAttribute("data-detail"), "3");
+  await button("부분 축소").tap();
+  assert.equal(await canvas.getAttribute("data-detail"), "2.75");
+  await button("후면").tap();
+  assert.equal(await canvas.getAttribute("data-detail"), "2.75");
+  await button("전체 보기").tap();
+  assert.equal(await canvas.getAttribute("data-detail"), null);
+  assert.equal(await canvas.getAttribute("data-yaw"), "180");
+  assert.equal(await canvas.getAttribute("data-zoom"), "2");
+  await button("부분 확대").tap();
+  await button("원래 크기로").tap();
+  await settled(canvas);
+  assert.equal(await canvas.getAttribute("data-zoom"), "1");
+  assert.equal(await canvas.getAttribute("data-detail"), null);
+  assert.ok(await node!.evaluate((el) => el.isConnected));
+  assert.equal(modelRequests.length, 1);
+});
+
+test("T-319-23 터치 화면에서 느릴 때만 해상도를 낮추고 멈추면 원래 각도와 선명도를 복구한다", async (t) => {
+  const { page, video, modelRequests } = await setup(t, "ai");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const canvas = page.locator(".stage-item canvas[data-ready=true]");
+  await canvas.waitFor();
+  await present(video, "3D · 정면");
+  const pinch = await touchZoom(page, canvas);
+  await pinch(true);
+  const session = await page.context().newCDPSession(page);
+  const box = await canvas.boundingBox();
+  assert.ok(box);
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+  });
+  const result = await canvas.evaluate(async (node) => {
+    const el = node as HTMLCanvasElement;
+    const ctx = el.getContext("2d")!;
+    // 실제로 브라우저를 멈추지 않고 3D 한 프레임에만 그리기 비용을 더한다.
+    const now = performance.now.bind(performance);
+    const put = ctx.putImageData.bind(ctx);
+    let cost = 0;
+    performance.now = () => now() + cost;
+    ctx.putImageData = (...args: unknown[]) => {
+      Reflect.apply(put, ctx, args);
+      cost += 50;
+    };
+    const widths = [el.width];
+    const bounds = el.getBoundingClientRect();
+    try {
+      for (let i = 0; i < 9; i++) {
+        el.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+        );
+        await new Promise((r) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => requestAnimationFrame(r)),
+          ),
+        );
+        widths.push(el.width);
+      }
+      return {
+        widths,
+        yaw: el.dataset.yaw,
+        stable: el.getBoundingClientRect().width === bounds.width,
+      };
+    } finally {
+      performance.now = now;
+      ctx.putImageData = put;
+    }
+  });
+  assert(result.stable);
+  assert.ok(Math.min(...result.widths) < result.widths[0]!);
+  // 손을 대고 있을 때는 복원 대기 시간보다 오래 걸리는 프레임도 같은 동작에 포함한다.
+  await page.waitForTimeout(420);
+  assert.equal(
+    await canvas.evaluate((n) => (n as HTMLCanvasElement).width),
+    result.widths.at(-1),
+  );
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await page.waitForFunction(
+    (w) =>
+      document.querySelector<HTMLCanvasElement>(".stage-item canvas")?.width ===
+      w,
+    result.widths[0],
+  );
+  assert.equal(await canvas.getAttribute("data-yaw"), result.yaw);
+  assert.equal(await canvas.getAttribute("data-zoom"), "2");
+  assert.equal(modelRequests.length, 1);
+});
+test("T-319-25 부분 확대 중 다른 상품으로 바뀌면 지난 모델과 배율을 지우고 영상은 유지한다", async (t) => {
+  const { page, video, button, modelRequests } = await setup(t, "ai", {
+    switching: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const canvas = page.locator(".stage-item canvas[data-ready=true]");
+  await canvas.waitFor();
+  await present(video, "3D · 정면");
+  const player = await video.elementHandle();
+  const first = await canvas.elementHandle();
+  const audience = async (count: number) => {
+    await page.evaluate((detail) => {
+      window.dispatchEvent(new CustomEvent("test-count", { detail }));
+    }, count);
+    await page
+      .locator(".viewer-live")
+      .getByText(`현재 시청자 ${count}명`)
+      .waitFor({ state: "attached" });
+  };
+  await audience(7);
+  const pinch = await touchZoom(page, canvas);
+  await pinch(true);
+  await button("부분 확대").tap();
+  assert.equal(await canvas.getAttribute("data-detail"), "1.75");
+  await audience(8);
+  assert.equal(await canvas.getAttribute("data-detail"), "1.75");
+  assert.ok(await first!.evaluate((node) => node.isConnected));
+  const introduce = (eventId: number, productId: number) =>
+    page.evaluate(
+      ({ eventId, productId }) => {
+        window.dispatchEvent(
+          new CustomEvent("test-product", {
+            detail: { eventId, productId, offsetMs: 5000, endedMs: null },
+          }),
+        );
+      },
+      { eventId, productId },
+    );
+  await page.keyboard.press("k");
+  await button("재생").waitFor();
+  await canvas.waitFor({ state: "hidden" });
+  await introduce(3, 2);
+  const cup = page.getByLabel("컵 3D 돌려 보기");
+  await cup.waitFor({ state: "attached" });
+  assert.equal(await cup.isVisible(), false);
+  await button("재생").tap();
+  await cup.waitFor();
+  await canvas.waitFor();
+  assert.equal(await first!.evaluate((n) => n.isConnected), false);
+  assert.equal(await canvas.getAttribute("data-zoom"), "1");
+  assert.equal(await canvas.getAttribute("data-detail"), null);
+  await page
+    .locator(".broadcast-viewer[data-expanded]")
+    .waitFor({ state: "detached" });
+  await audience(9);
+  await page.locator(".viewer-live").getByText("현재 시청자 9명").waitFor();
+  await introduce(2, 1);
+  await settled(canvas);
+  assert.equal(await canvas.getAttribute("aria-label"), "컵 3D 돌려 보기");
+  await introduce(4, 3);
+  await page.locator(".stage-product").waitFor({ state: "detached" });
+  assert.equal(modelRequests.length, 2);
+  assert.ok(await player!.evaluate((n) => n.isConnected));
+  assert.equal(await video.getAttribute("data-state"), "playing");
+});
+
 test("T-443-1 길게 누른 동안만 배속하고 목차 이동 전 실제 위치로 돌아간다", async (t) => {
   const { page, button, video } = await setup(t, "ended");
   await button("전체 다시보기").click();
@@ -612,7 +1491,7 @@ test("T-446-1 공백이 든 이름으로 보낸 답장은 해당 시청자에게
 });
 
 test("T-453-1 방송 시작 전에는 진행자가 공유할 수 없다", async (t) => {
-  const { button } = await setup(t, "studio", true);
+  const { button } = await setup(t, "studio", { scheduled: true });
   await button("방송 화면 설정").click();
   assert.ok(await button("방송 공유").isDisabled());
   assert.match(await button("방송 공유").innerText(), /방송 시작 후/);

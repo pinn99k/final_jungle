@@ -1,3 +1,4 @@
+import type { ExpandProduct } from "./useFullscreen";
 import type { ReplayGuide } from "./ReplaySeek";
 import type { MediaPlayer } from "amazon-ivs-player";
 import {
@@ -15,6 +16,7 @@ export type PlayerLayout = {
   wide: boolean;
   canWiden: boolean;
   toggleFull: () => void;
+  expandProduct?: ExpandProduct;
   toggleWide: () => void;
   panel?: ViewerTab;
   selectPanel: (tab?: ViewerTab) => void;

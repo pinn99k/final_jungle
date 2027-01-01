@@ -12,6 +12,11 @@ import { LiveStamp, ShowCover } from "./ShowCover";
 import storefront from "./salgu.webp";
 import type { PlayerLayout } from "./usePlayback";
 import { LivePlayer } from "./LivePlayer";
+import { LocalViewer } from "./LocalViewer";
+import { aiModelUrl } from "./aiModel";
+import { BroadcastModel, StageModel } from "./BroadcastModel";
+import type { Live } from "../live/useLive";
+import { ViewerCount } from "./ViewerCount";
 
 const MESSAGE: Record<BroadcastStatus, string> = {
   SCHEDULED: "아직 시작하지 않았어요",
@@ -26,6 +31,7 @@ function message({ status, endReason }: Broadcast) {
 }
 
 type Props = {
+  live: Live;
   controls: PlayerLayout;
   broadcast: Broadcast;
   presenter?: string;
@@ -40,10 +46,13 @@ type Props = {
   onProducts: () => void;
   onBackToLive: () => void;
   onSceneEnd: (scene: Playback) => void;
+  /** 지난 장면이 실제로 재생될 때마다. */
+  onScenePlay: (scene: Playback) => void;
 };
 
 /** 영상 자리. */
 export function VideoArea({
+  live,
   controls,
   broadcast,
   presenter,
@@ -56,13 +65,24 @@ export function VideoArea({
   onProducts,
   onBackToLive,
   onSceneEnd,
+  onScenePlay,
 }: Props) {
   // 지금 방송과 지난 장면을 오가도 소리를 꺼 둔 것이 풀리지 않게 여기서 기억한다.
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
   const playerControls = { ...controls, volume, setVolume };
   const area = useRef<HTMLElement>(null);
+  const liveVideo = useRef<HTMLVideoElement>(null);
   const sceneUrl = scene?.url;
+  const url = aiModelUrl(broadcast, product);
+  const model = url && product && !scene && !broadcast.playbackUrl && (
+    <BroadcastModel
+      key={url}
+      url={url}
+      name={product.name}
+      photo={product.imageUrl}
+    />
+  );
   useEffect(() => {
     // 휴대폰에서는 상품이 영상 아래에 있어, 누른 뒤 영상이 화면 밖에 있을 수 있다.
     if (sceneUrl) area.current?.scrollIntoView({ block: "start" });
@@ -80,6 +100,7 @@ export function VideoArea({
             muted={muted}
             onMute={setMuted}
             onEnd={() => onSceneEnd(scene)}
+            onPlaying={() => onScenePlay(scene)}
           />
           <p
             role="status"
@@ -119,17 +140,39 @@ export function VideoArea({
           broadcastId={broadcast.status === "LIVE" ? broadcast.id : undefined}
           controls={playerControls}
           key={broadcast.playbackUrl}
+          ref={liveVideo}
           url={broadcast.playbackUrl}
           muted={muted}
           onMute={setMuted}
-        />
+        >
+          {url && product && (
+            <StageModel
+              key={url}
+              url={url}
+              name={product.name}
+              video={liveVideo}
+              expandProduct={controls.expandProduct}
+            />
+          )}
+        </LivePlayer>
       ) : broadcast.status === "LIVE" ? (
-        <ShowCover
-          broadcast={broadcast}
-          presenter={presenter}
-          product={product}
-          onInspect={onInspect}
-        />
+        <LocalViewer
+          live={live}
+          key={broadcast.id}
+          id={broadcast.id}
+          startedAt={broadcast.startedAt}
+          aiHosted={broadcast.aiHosted}
+        >
+          <ShowCover
+            live={live}
+            broadcast={broadcast}
+            presenter={presenter}
+            product={product}
+            onInspect={onInspect}
+          >
+            {model}
+          </ShowCover>
+        </LocalViewer>
       ) : (
         <div className="show-cover flex bg-brand-50 w-full items-center justify-center overflow-hidden">
           <div
@@ -179,8 +222,9 @@ export function VideoArea({
         </div>
       )}
       {!scene && broadcast.playbackUrl && broadcast.status === "LIVE" && (
-        <div className="viewer-live absolute top-2 left-2 flex lg:top-4 lg:left-4">
+        <div className="viewer-live absolute top-2 left-2 flex gap-1 lg:top-4 lg:left-4">
           <LiveStamp startedAt={broadcast.startedAt} />
+          <ViewerCount key={live.listening} live={live} />
         </div>
       )}
       {!scene && broadcast.status === "LIVE" && (
@@ -192,6 +236,7 @@ export function VideoArea({
           {sound}
         </p>
       )}
+
       {reconnecting && (
         <p
           role="status"

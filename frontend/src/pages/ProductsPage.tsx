@@ -6,6 +6,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { MyProduct } from "../api/products";
 import { myProductsQuery, submissionsQuery } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
+import { HoldAppeal } from "../products/HoldAppeal";
 import { ChangeSheet } from "../products/ChangeSheet";
 import { Badges } from "../ui/Badges";
 import { comma, won, toKoreanInput } from "../ui/format";
@@ -42,7 +43,9 @@ function MyProducts() {
         로그인 정보가 바뀌었어요. 새로고침해 주세요.
       </Notice>
     );
-  return <CompanyProducts companyId={member.id} token={token} />;
+  return (
+    <CompanyProducts key={member.id} companyId={member.id} token={token} />
+  );
 }
 
 function CompanyProducts({
@@ -127,7 +130,7 @@ function CompanyProducts({
                   >
                     {
                       {
-                        APPROVED: "승인",
+                        APPROVED: item.holdAppealStatus ? "판매 재개" : "승인",
                         PENDING: item.originalId ? "재심사 중" : "검수 중",
                         HELD: "판매 중지",
                         REJECTED: item.originalId ? "반려 유지" : "반려",
@@ -154,32 +157,32 @@ function CompanyProducts({
                         )}
                       </div>
                     )}
-                    {item.status === "APPROVED" ? null : item.status !==
-                      "PENDING" ? (
+                    {item.status === "HELD" || item.holdAppealStatus ? (
+                      <HoldAppeal
+                        key={item.holdActionId}
+                        item={item}
+                        companyId={companyId}
+                      />
+                    ) : item.status === "REJECTED" ? (
                       <>
                         <p className="mt-1 text-body-14 break-keep whitespace-pre-wrap">
-                          {item.originalId &&
-                            item.status === "REJECTED" &&
-                            "재심사 반려 사유 · "}
+                          {item.originalId && "재심사 반려 사유 · "}
                           {item.reason}
                         </p>
                         <p className="text-body-14 break-keep text-gray-500">
-                          {item.status === "HELD"
-                            ? "운영자가 다시 승인할 때까지 비공개예요. 새 주문은 받지 않고 기존 주문은 유지돼요."
-                            : "반려된 상품은 공개되지 않아요. 판매 가능한 상품은 안내에 맞춰 사진과 정보를 다시 올려 주세요."}
+                          반려된 상품은 공개되지 않아요. 판매 가능한 상품은
+                          안내에 맞춰 사진과 정보를 다시 올려 주세요.
                         </p>
-                        {item.status === "REJECTED" &&
-                          !item.originalId &&
-                          item.submissionId && (
-                            <LinkButton
-                              className="mt-2 justify-self-start"
-                              to={`/products/new?appeal=${item.submissionId}`}
-                            >
-                              이의제기
-                            </LinkButton>
-                          )}
+                        {!item.originalId && item.submissionId && (
+                          <LinkButton
+                            className="mt-2 justify-self-start"
+                            to={`/products/new?appeal=${item.submissionId}`}
+                          >
+                            이의제기
+                          </LinkButton>
+                        )}
                       </>
-                    ) : (
+                    ) : item.status === "APPROVED" ? null : (
                       <p className="text-body-14 break-keep text-gray-500">
                         운영자가 확인하고 있어요. 승인되면 공개 상품에 표시돼요.
                       </p>

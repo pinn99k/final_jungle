@@ -105,7 +105,11 @@ class ProductSubmissions {
             Instant createdAt,
             @JsonInclude(JsonInclude.Include.NON_NULL) Long originalId,
             @JsonInclude(JsonInclude.Include.NON_NULL) String originalReason,
-            @JsonInclude(JsonInclude.Include.NON_NULL) String approvalReason) {}
+            @JsonInclude(JsonInclude.Include.NON_NULL) String approvalReason,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long holdActionId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String category,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String holdAppealStatus,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String holdAppealReason) {}
 
     record Receipts(List<MyReceipt> submissions, Long nextBefore) {}
 
@@ -116,27 +120,36 @@ class ProductSubmissions {
         var rows =
                 jdbc.sql(
                                 """
-                                SELECT * FROM (
+                                SELECT records.*, a.id AS hold_action_id, a.category, h.status AS hold_appeal_status,
+                                       h.reason AS hold_appeal_reason,
+                                       CASE WHEN records.status = 'HELD' OR h.status IS NOT NULL THEN a.reason
+                                            ELSE records.original_decision END AS reason
+                                FROM (
                                     SELECT s.id AS submission_id, s.product_id, s.name, s.created_at,
                                            CASE WHEN p.review_held THEN 'HELD' ELSE s.status END AS status,
-                                           CASE WHEN p.review_held THEN (
-                                               SELECT reason FROM product_review_actions WHERE product_id = p.id
-                                               ORDER BY id DESC LIMIT 1
-                                           ) ELSE s.reason END AS reason, s.id AS position,
+                                           s.reason AS original_decision, s.id AS position,
                                            s.appeal_of AS original_id, original.reason AS original_reason,
                                            s.appeal_decision_reason AS approval_reason
                                     FROM product_submissions s LEFT JOIN products p ON p.id = s.product_id
                                     LEFT JOIN product_submissions original ON original.id = s.appeal_of
                                     WHERE s.company_id = :company
-                                      AND (s.status <> 'APPROVED' OR p.review_held OR s.appeal_of IS NOT NULL)
                                       AND NOT EXISTS (SELECT 1 FROM product_submissions a WHERE a.appeal_of = s.id)
                                     UNION ALL
-                                    SELECT NULL, p.id, p.name, p.created_at, 'HELD',
-                                           (SELECT reason FROM product_review_actions WHERE product_id = p.id
-                                            ORDER BY id DESC LIMIT 1), -p.id, NULL, NULL, NULL
-                                    FROM products p WHERE p.company_id = :company AND p.review_held
+                                    SELECT NULL, p.id, p.name, p.created_at,
+                                           CASE WHEN p.review_held THEN 'HELD' ELSE 'APPROVED' END,
+                                           NULL, -p.id, NULL, NULL, NULL
+                                    FROM products p WHERE p.company_id = :company
                                     AND NOT EXISTS (SELECT 1 FROM product_submissions WHERE product_id = p.id)
-                                ) records WHERE position < :before ORDER BY position DESC LIMIT :size
+                                ) records
+                                LEFT JOIN LATERAL (
+                                    SELECT id, category, reason FROM product_review_actions
+                                    WHERE product_id = records.product_id AND decision = 'HOLD'
+                                    ORDER BY id DESC LIMIT 1
+                                ) a ON true
+                                LEFT JOIN product_hold_appeals h ON h.action_id = a.id
+                                WHERE position < :before AND (records.status <> 'APPROVED'
+                                    OR records.original_id IS NOT NULL OR h.status IS NOT NULL)
+                                ORDER BY position DESC LIMIT :size
                                 """)
                         .param("company", company)
                         .param("before", before == null ? Long.MAX_VALUE : before)
@@ -363,22 +376,23 @@ class ProductSubmissions {
                                 SELECT s.id, coalesce(s.name, p.name) AS name, m.nickname AS seller, s.verdict,
                                        coalesce(s.created_at, p.created_at) AS created_at, s.decided_at,
                                        r.nickname AS reviewer, s.reason, p.id AS product_id, s.appeal_of, s.appeal_decision_reason,
-                                       a.id AS action_id, a.decision, u.nickname AS actor,
-                                       a.reason AS action_reason, a.created_at AS action_at
+                                       %s
                                 %s
                                 LEFT JOIN members r ON r.id = s.reviewer_id
                                 LEFT JOIN LATERAL (
-                                    SELECT id, reviewer_id, decision, reason, created_at
+                                    SELECT id, reviewer_id, decision, category, reason, created_at
                                     FROM product_review_actions WHERE product_id = p.id
                                     ORDER BY id DESC LIMIT 1
                                 ) a ON true
-                                LEFT JOIN members u ON u.id = a.reviewer_id
+                                %s
                                 %s
                                 %s
                                 ORDER BY %s LIMIT :size OFFSET :offset
                                 """
                                         .formatted(
+                                                ProductReviewActions.ACTION_FIELDS,
                                                 matching,
+                                                ProductReviewActions.ACTION_JOINS,
                                                 conditions,
                                                 cursor,
                                                 held
@@ -393,16 +407,7 @@ class ProductSubmissions {
                 statement
                         .param("size", PAGE_SIZE + 1)
                         .query((r, n) -> {
-                            Long actionId = r.getObject("action_id", Long.class);
-                            var last =
-                                    actionId == null
-                                            ? null
-                                            : new ProductReviewActions.Action(
-                                                    actionId,
-                                                    r.getString("decision"),
-                                                    r.getString("actor"),
-                                                    r.getString("action_reason"),
-                                                    r.getTimestamp("action_at").toInstant());
+                            var last = ProductReviewActions.action(r);
                             return new Decision(
                                     r.getObject("id", Long.class),
                                     r.getString("name"),
@@ -520,6 +525,7 @@ class ProductSubmissions {
                 .param("id", id)
                 .query(String.class)
                 .optional()
+                .map(ProductFile::photoPath)
                 .filter(url -> url.startsWith(prefix))
                 .map(url -> UUID.fromString(url.substring(prefix.length())))
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
@@ -528,9 +534,10 @@ class ProductSubmissions {
     boolean published(UUID photo) {
         return jdbc.sql(
                         """
-                        SELECT EXISTS(SELECT 1 FROM published_products WHERE image_url = :url OR extra_image_urls @> ARRAY[:url]::text[])
+                        SELECT EXISTS(SELECT 1 FROM published_products WHERE image_url IN (:url, :withModel) OR extra_image_urls @> ARRAY[:url]::text[])
                         """)
-                .param("url", "/api/products/images/" + photo)
+                .param("url", ProductFile.photo(photo).photoUrl(false))
+                .param("withModel", ProductFile.photo(photo).photoUrl(true))
                 .query(Boolean.class)
                 .single();
     }

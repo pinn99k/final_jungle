@@ -13,6 +13,11 @@ import {
   readMyOrdersWithGuard as readWithGuard,
   type ReadMyOrdersOptions as ReadOptions,
 } from "../order/myOrdersGuard";
+import {
+  decodePreview,
+  MAX_DRACO_BYTES,
+  readProductModel,
+} from "../products/model";
 
 /** 누구나 둘러보는 목록의 상품 하나. */
 export type ProductSummary = {
@@ -96,6 +101,7 @@ export const fetchProduct = (id: number) =>
 
 /** 내가 올린 상품 하나. */
 export type MyProduct = {
+  modelUrl?: string;
   id: number;
   name: string;
   imageUrl: string;
@@ -236,6 +242,7 @@ export function addProduct(
   requestId: string,
   product: NewProduct,
   images: Blob[],
+  model?: Blob,
 ) {
   const parts = new FormData();
   parts.append(
@@ -243,12 +250,46 @@ export function addProduct(
     new Blob([JSON.stringify(product)], { type: "application/json" }),
   );
   images.forEach((image) => parts.append("images", image, "photo.jpg"));
+  if (model) parts.append("model", model, "product.glb");
   return postFiles<MyProduct | Submission>("/products", parts, {
     "Idempotency-Key": requestId,
   });
 }
 
+export const holdCategories = {
+  MISLEADING: "허위 정보",
+  IMAGE_MISMATCH: "이미지 불일치",
+  PROHIBITED: "판매 금지",
+  OTHER: "기타",
+} as const;
+export type HoldCategory = keyof typeof holdCategories;
+type HoldStatus = "PENDING" | "KEPT" | "RESTORED";
+
+export async function appealHold(
+  companyId: number,
+  actionId: number,
+  explanation: string,
+  photos: Blob[],
+) {
+  const token = await tokenOf(companyId);
+  const parts = new FormData();
+  parts.append(
+    "appeal",
+    new Blob([JSON.stringify({ explanation })], { type: "application/json" }),
+  );
+  photos.forEach((photo) => parts.append("images", photo, "evidence.jpg"));
+  return postFiles<null>(
+    `/products/mine/holds/${actionId}/appeal`,
+    parts,
+    token,
+  );
+}
+
 export type Submission = {
+  holdActionId?: number;
+  category?: HoldCategory;
+  holdAppealStatus?: HoldStatus;
+  holdAppealReason?: string;
   submissionId: number;
   name: string;
   status: "PENDING" | "REJECTED" | "HELD" | "APPROVED";
@@ -337,6 +378,16 @@ export type ReviewedProduct = Pick<
 };
 
 export type ReviewAction = {
+  category?: HoldCategory;
+  appeal?: {
+    status: HoldStatus;
+    explanation: string;
+    photoCount: number;
+    createdAt: string;
+    reason: string | null;
+    reviewer: string | null;
+    decidedAt: string | null;
+  };
   id: number;
   reviewer: string;
   createdAt: string;
@@ -360,14 +411,15 @@ export const fetchReviewActions = (
 export async function changePublication(
   adminId: number,
   id: number,
-  decision: ReviewAction["decision"],
+  decision: ReviewAction["decision"] | "KEEP" | "LIFT",
   reason: string,
   lastActionId: number,
+  category?: HoldCategory,
 ) {
   const token = await tokenOf(adminId);
   return post<null>(
     `/admin/products/${id}/actions`,
-    { decision, reason, lastActionId },
+    { decision, reason, lastActionId, category },
     token,
   );
 }
@@ -427,4 +479,40 @@ export async function decideProduct(
     { decision, reason },
     token,
   );
+}
+
+export async function previewModel(photos: Blob[], signal: AbortSignal) {
+  const form = new FormData();
+  photos
+    .slice(0, 4)
+    .forEach((photo) => form.append("images", photo, "photo.jpg"));
+  const { model } = await postFiles<{ model: string }>(
+    "/products/model-preview",
+    form,
+    {},
+    AbortSignal.any([signal, AbortSignal.timeout(210_000)]),
+  );
+  return decodePreview(model);
+}
+
+/** 사진처럼 JSON 봉투 없이 파일을 받는다. */
+export async function fetchProductModel(url: string, signal: AbortSignal) {
+  if (
+    !/^\/api\/products\/images\/[0-9a-f-]+\?format=glb(&broadcastId=\d+)?$/i.test(
+      url,
+    )
+  )
+    throw new Error("3D 주소를 확인해 주세요.");
+  const response = await fetch(url, {
+    mode: "same-origin",
+    redirect: "error",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+  });
+  if (
+    !response.ok ||
+    Number(response.headers.get("Content-Length")) > MAX_DRACO_BYTES
+  ) {
+    throw new Error("상품 3D를 불러오지 못했어요.");
+  }
+  return readProductModel(await response.arrayBuffer());
 }

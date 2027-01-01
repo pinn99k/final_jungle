@@ -21,7 +21,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 class ProductReviewController {
@@ -31,7 +33,8 @@ class ProductReviewController {
             @Size(max = 300) String reason) {}
 
     record ActionRequest(
-            @NotNull @Pattern(regexp = "HOLD|RESTORE") String decision,
+            @NotNull @Pattern(regexp = "HOLD|RESTORE|LIFT|KEEP") String decision,
+            @Pattern(regexp = "MISLEADING|IMAGE_MISMATCH|PROHIBITED|OTHER") String category,
             @NotBlank @Size(max = 300) String reason,
             @NotNull @PositiveOrZero Long lastActionId) {}
 
@@ -52,6 +55,24 @@ class ProductReviewController {
         this.submissions = submissions;
         this.images = images;
         this.catalog = catalog;
+    }
+
+    record HoldAppeal(@NotBlank @Size(max = 1000) String explanation) {}
+
+    @PostMapping("/api/products/mine/holds/{actionId}/appeal")
+    ResponseEntity<ApiResponse<Void>> appeal(
+            @PathVariable long actionId,
+            @Valid @RequestPart("appeal") HoldAppeal appeal,
+            @RequestPart(value = "images", required = false) List<MultipartFile> photos,
+            CurrentMember me) {
+        actions.appeal(
+                actionId, me.id(), appeal.explanation(), photos == null ? List.of() : photos);
+        return ResponseEntity.accepted().body(ApiResponse.ok());
+    }
+
+    @GetMapping("/api/admin/product-holds/{actionId}/images/{index}")
+    ResponseEntity<byte[]> evidence(@PathVariable long actionId, @PathVariable int index) {
+        return image(actions.evidence(actionId, index));
     }
 
     @GetMapping("/api/products/mine/submissions")
@@ -110,7 +131,8 @@ class ProductReviewController {
         actions.change(
                 id,
                 me.id(),
-                "HOLD".equals(request.decision()),
+                request.decision(),
+                request.category(),
                 request.reason(),
                 request.lastActionId());
         return ApiResponse.ok();
@@ -144,7 +166,8 @@ class ProductReviewController {
 
     private ResponseEntity<byte[]> image(UUID photo) {
         byte[] bytes =
-                images.find(photo).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+                images.find(ProductFile.photo(photo))
+                        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .contentType(MediaType.IMAGE_JPEG)

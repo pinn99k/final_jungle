@@ -1,5 +1,5 @@
 # ERD
-상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`, AI가 하려다 막힌 말 `blocked_lines`), 초안 (타임라인 표 6개, 음성 감지 설정 `speech_settings`, 찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`, 알림 `notifications`, 결제 `payments`와 환불 `refunds`)
+상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`, AI가 하려다 막힌 말 `blocked_lines`), 초안 (타임라인 표 6개, 음성 감지 설정 `speech_settings`, 찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`, 알림 `notifications`, 결제 `payments`와 환불 `refunds`, 기업별 발송 `order_shipments`)
 
 DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서다. ERD(Entity Relationship Diagram)는 표와 표 사이의 관계를 그린 그림을 말한다. 표를 바꾸는 PR은 이 문서도 함께 고친다.
 
@@ -28,6 +28,8 @@ erDiagram
     products |o--o| product_submissions : "승인하면 공개된다"
     products ||--o{ product_review_actions : "공개 이후 조치다"
     members ||--o{ product_review_actions : "조치한 운영자다"
+    product_review_actions ||--o| product_hold_appeals : "중지 건당 한 번 소명한다"
+    members |o--o{ product_hold_appeals : "재심사한 운영자다"
     members ||--o{ broadcasts : "기업이 열고, 쇼호스트나 그 기업이 진행한다"
     products ||--|{ product_options : "색과 크기로 나뉜다"
     products ||--o{ product_changes : "가격과 재고를 바꾼 기록이다"
@@ -66,6 +68,8 @@ erDiagram
     broadcasts |o--o{ order_items : "여기서 팔렸다"
     orders ||--|{ order_items : "담는다"
     orders ||--o| payments : "토스로 결제한다"
+    orders ||--o{ order_shipments : "기업별로 나눠 보낸다"
+    members ||--o{ order_shipments : "판매 기업이 보낸다"
     payments ||--o{ refunds : "취소한 만큼 돌려준다"
     order_cancellations ||--o| refunds : "이 취소의 환불이다"
     orders ||--o{ order_cancellations : "나눠 취소한다"
@@ -123,6 +127,12 @@ erDiagram
 - 재심사 행의 `appeal_of`(BIGINT, 같은 표의 id 참조)는 같은 기업의 최초 반려 번호다. 유일 제약으로 원본 한 건에 한 번만 접수한다. `appeal_text`(TEXT)는 판매자의 소명이다. 일반 신청은 둘 다 비운다.
 - `appeal_decision_reason`(TEXT)은 재심사 승인 근거다. 기존 반려 사유(`reason`)는 반려일 때만 채운다. 재심사는 운영자가 처리하고 기존 대기 행 잠금과 공개 절차를 쓴다. [결정 #470](adr.md#470-반려된-상품을-판매자가-다시-심사해-달라고-요청한다)을 따른다.
 
+### 판매 중지 이의제기 `product_hold_appeals` (#476)
+
+- 판매 중지 조치 번호(`action_id` → product_review_actions)를 기본키로 쓴다. 해당 상품의 기업만 소명(`explanation`)과 선택 증빙(`photos`, 비공개 사진 번호 최대 3개)을 접수한다. 같은 상품을 다시 중지하면 조치 번호가 달라진다.
+- 대기(PENDING) 중에만 사진 번호를 둔다. 판매 재개(RESTORED) 또는 중지 유지(KEPT) 시 처리자, 처리 시각과 사유를 기록하고 사진 번호를 비운다. 재개 시 같은 트랜잭션에서 기존 상품에 RESTORE를 기록한다.
+- 새 중지 행에는 `category`와 상세 사유가 필요하다. 분류가 없는 옛 행은 미분류로 보인다. [결정 #476](adr.md#476-판매-중지-건마다-한-번-이의를-제기한다)을 따른다.
+
 ### 상품 공개 이후 조치 `product_review_actions` (초안, #462)
 
 - 상품(`product_id` → products)과 운영자(`reviewer_id` → members), 조치, 사유, 시각(`created_at`)을 새 행에 남긴다. 최초 판정과 승인 기록은 덮어쓰지 않는다. 상품별로 조치 번호(`id`)가 가장 큰 것이 최신이다.
@@ -137,6 +147,7 @@ erDiagram
 - 종류마다 다른 정보(무게, 원산지, KC 인증번호)는 `details` 한 칸에 이름과 값으로 담는다 (결정 [#213](adr.md#4-3-데이터와-주문)). 이름의 뜻과 꼭 적을 것은 `backend/src/main/resources/product/questions.yml`에 있다. 숫자는 `{"value": 0.5, "unit": "kg", "g": 500}`처럼 적은 값, 적은 단위, 작은 단위로 바꾼 값을 함께 남긴다. 화면에는 적은 대로 보이고, 찾거나 견줄 때는 `g`, `ml`처럼 단위 이름이 붙은 값을 본다. 그래야 500g과 0.5kg이 같은 무게로 걸린다. 적을 것이 없다고 고른 것은 `"해당 없음"`으로 남는다. 소재, 관리 방법, 사이즈표는 따로 칸이 있고 색은 옵션에 적어 `details`에 넣지 않는다.
 - `image_url`은 목록에 보이는 대표 사진, `extra_image_urls`는 그다음 사진 아홉 장까지다. `description`은 기업이 쓴 설명 글이다.
 - 사진은 S3에 있고 여기에는 화면이 부를 주소만 적는다 (결정 [#167](adr.md#4-3-데이터와-주문)).
+- 3D도 저장한 상품의 대표 사진 주소에는 `?model=1`이 붙는다. 같은 저장소에서 대표 사진과 같은 식별자에 확장자만 `.glb`로 바꿔 찾는다. 기존 사진 주소와 표는 바꾸지 않는다 (결정 [#319](adr.md#4-5-ai)).
 - 찾는 데 쓰는 칸은 종류, 색(`colors`), 태그, 이름(`name_words`), `details`의 답이다 (결정 [#181](adr.md#4-5-ai), [#277](adr.md#4-5-ai)). 크기와 품절은 옵션에서 본다. 답은 태그로 옮겨 적지 않고 그대로 보며, 색인 `ix_products_details`가 있다. `colors`는 옵션에 적은 색을 손님이 찾는 색으로 바꿔 모은 것이다. '차콜'과 '크림'으로 팔면 '회색'과 '베이지색'이다 (결정 [#281](adr.md#4-3-데이터와-주문)). 앞 모양인 `color`는 배포를 되돌릴 때만 쓰려고 잠시 남긴 것이라, 새 코드는 첫 색을 적기만 하고 읽지 않는다. 되돌린 사이에 `color`만 적힌 상품은 서버를 켤 때 `afterMigrate__copy_colors.sql`이 옮긴다. 옵션을 고치면 함께 고쳐야 한다. 태그는 표를 따로 두지 않고 이 표의 한 칸에 기업이 적은 그대로 목록으로 둔다. 같은 뜻의 말은 찾을 때 `search_words`로 넓힌다 (결정 [#276](adr.md#4-5-ai)). 셋 다 비어 있어도 되고, 전에 올린 상품은 비어 있다.
 - `name_words`는 이름을 띄어쓰기로 나눈 것이다. 이름을 고치면 DB가 함께 고친다.
 - `request_id`는 화면이 만든 요청 번호다. 답을 못 받아 다시 온 요청인지 알아본다. 전에 올린 상품은 비어 있다.
@@ -186,6 +197,7 @@ erDiagram
 - `replay_deleted_at` (#391, 초안): 다시보기를 처음 삭제한 시각(UTC)이다. 기본은 비어 있다. 진행자 종료나 시간 만료로 끝난 행에만 기록한다. 방송 상태와 끝난 이유는 바뀌지 않는다. 서버가 같은 행을 잠그고 두 번째 삭제는 무시한다.
 - `replay_hidden_at` (#420, 초안)은 비공개 전환 시각(`TIMESTAMPTZ`, UTC)이다. 기존 방송과 새 방송은 기본값 `NULL`로 공개한다. 진행자 종료나 시간 만료로 끝났고 삭제되지 않은 행에만 기록한다. 같은 상태를 다시 요청하면 시각을 유지하고 재공개하거나 삭제하면 비운다. 기한은 `ended_at`으로 계산한다. 종료 목록에는 끝난 행의 `(ended_at DESC, id DESC)` 인덱스를 쓴다.
 - `host_id`: 켜고 끄는 사람이다. 맡은 쇼호스트이거나, 직접 하는 기업이면 `company_id`와 같다.
+- `ai_hosted` (BOOLEAN NOT NULL DEFAULT FALSE) — 기업이 AI 쇼호스트로 예약한 방송만 참이다. 기존 방송과 일반 예약은 거짓이다. 라이브 중인 AI 방송에 담긴 상품만 시청자에게 3D를 제공한다 ([#319](adr.md#4-5-ai)).
 - `scheduled_at`: 전에 예약 시각을 적던 칸이다. 이제 시각을 정하지 않아 만든 때를 넣고, 읽는 곳은 없다.
 - `notice`, `notice_at`: 채팅 맨 위에 붙는 공지와 올린 때다 (R-713, 결정 [#209](adr.md#4-3-데이터와-주문)). 새 공지가 앞의 것을 대신해 마지막 하나만 남는다. DB는 둘 가운데 하나만 있는 것과 빈 공지를 막는다.
 - '지금 소개하는 상품'은 여기에 적지 않는다. 방송 기록의 마지막 '상품 변경'에서 읽는다.
@@ -344,7 +356,7 @@ erDiagram
 
 ### 주문 `orders`
 - 왜: 방송 화면에서 사고, 어느 방송에서 샀는지 남긴다 (R-803, R-805, R-808).
-- 쓰고 읽기: 산 사람과 그 방송의 기업이 읽는다. 리포트의 구매 수와 금액은 이 표와 주문 상품에서 취소하지 않은 만큼을 직접 센다.
+- 쓰고 읽기: 산 사람은 자기 주문을 읽고 판매 기업은 자기 상품만 읽는다. 리포트의 구매 수와 금액은 이 표와 주문 상품에서 취소하지 않은 만큼을 직접 센다.
 - DB가 막는 것: 같은 사람이 같은 요청 번호로 두 번 주문하는 것. 버튼을 두 번 눌러도 주문은 하나다.
 - `broadcast_id`와 `offset_ms`는 이제 쓰지 않는다. 산 방송은 주문 상품에 적는다(결정 [#270](adr.md)). 배포한 뒤 되돌릴 수 있게 한동안 남겨 둔다.
 - 주문 저장, 재고 줄이기, 주문 상품 저장은 한 트랜잭션으로 묶는다. 모두 되거나 하나도 안 된다.
@@ -377,6 +389,13 @@ erDiagram
 - 이름과 색, 크기, 가격은 살 때 옮겨 적는다. 한 곳에만 적는다는 규칙의 예외가 아니다. '지금 가격'과 '그때 낸 가격'은 다른 사실이다.
 - `canceled_quantity`는 지금까지 취소한 수다. 아래의 기록을 더한 값과 늘 같다.
 - DB가 막는 것: 팔린 적 있는 옵션을 지우는 것, 산 것보다 많이 취소하는 것.
+
+### 기업별 발송 `order_shipments` (결정 [#361](adr.md#4-3-데이터와-주문))
+
+- `order_id`는 `orders.id`, `company_id`는 기업의 `members.id`를 가리킨다. 두 칸을 합친 기본 키로 주문마다 한 기업이 한 번만 보낸다.
+- 판매 기업은 주문 상품 → 옵션 → 상품의 `company_id`로 확인한다. 주문과 결제 기록이 모두 `PAID`인 주문만 대상으로 한다. 구매자 정보와 금액은 이 표에 복사하지 않는다.
+- 준비를 시작하면 `prepared_at`을 기록한다. 발송할 때 택배사 `carrier`, 송장 번호 `tracking_number`, 발송 시각 `shipped_at`을 함께 적는다. DB는 세 칸이 모두 비었거나 모두 채워졌는지 검사한다. 두 시각은 `TIMESTAMPTZ`다.
+- 준비 전에는 행이 없다. 취소한 수는 주문 상품에서 읽고, 기업의 남은 수량이 없으면 준비 기록이 있어도 취소로 본다. 발송한 상품은 이후 주문 취소 대상에서 빠진다.
 
 ### 배송지 `delivery_addresses` (초안, 결정 [#459](adr.md#4-3-데이터와-주문))
 - 왜: 받는 곳을 저장해 두고 골라 쓴다 (R-818).

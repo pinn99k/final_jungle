@@ -76,6 +76,17 @@ class ProductScreeningTest {
             String kind,
             Map<String, String> changes,
             Map<String, Object> appeal) {
+        return submit(seller, key, name, kind, changes, appeal, null);
+    }
+
+    private Browser.Answer submit(
+            Browser seller,
+            UUID key,
+            String name,
+            String kind,
+            Map<String, String> changes,
+            Map<String, Object> appeal,
+            byte[] model) {
         var details =
                 new HashMap<>(
                         Map.of(
@@ -98,7 +109,40 @@ class ProductScreeningTest {
         if (kind != null) data.put("kindId", kind(kind));
         if (appeal != null) data.put("appeal", appeal);
         return seller.postWithFiles(
-                key, "/api/products", "product", data, "images", List.of(PHOTO, PHOTO));
+                key, "/api/products", "product", data, "images", List.of(PHOTO, PHOTO), model);
+    }
+
+    @Test
+    @DisplayName("T-319-13 상품 검수 중 압축본은 열리지 않고 승인하면 연결되며 반려하면 지운다")
+    void reviewModel() throws Exception {
+        var guest = Browser.visit(port);
+        for (boolean accept : List.of(false, true)) {
+            var key = UUID.randomUUID();
+            byte[] model = ProductDracoTest.sample();
+            var pending = submit(company, key, "호랑이 분양", "피규어", Map.of(), null, model);
+            assertThat(pending.status()).isEqualTo(202);
+            long id = pending.data().path("submissionId").asLong();
+            UUID photoId = photo(id);
+            String url = "/api/products/images/" + photoId;
+            String glb = url + "?format=glb";
+            assertThat(company.get(glb).status()).isEqualTo(404);
+            assertThat(guest.get(url + "?model=1").status()).isEqualTo(404);
+            assertThat(images.find(ProductFile.model(photoId))).isPresent();
+            assertThat(send(key, "호랑이 분양").status()).isEqualTo(409);
+            assertThat(admin.post(ADMIN + "/" + id, accept ? APPROVE : REJECT).status())
+                    .isEqualTo(200);
+            assertThat(guest.get(glb).status()).isEqualTo(404);
+            assertThat(guest.get(url + "?model=1").status()).isEqualTo(accept ? 200 : 404);
+            assertThat(company.get(glb).status()).isEqualTo(accept ? 200 : 404);
+            assertThat(images.find(ProductFile.model(photoId)).isPresent()).isEqualTo(accept);
+            if (accept)
+                assertThat(
+                                submit(company, key, "호랑이 분양", "피규어", Map.of(), null, model)
+                                        .data()
+                                        .path("modelUrl")
+                                        .asText())
+                        .isEqualTo(glb);
+        }
     }
 
     private Browser.Answer appeal(Browser seller, UUID key, long original, String text) {
@@ -168,7 +212,7 @@ class ProductScreeningTest {
             assertThat(appeal(company, UUID.randomUUID(), original, "다시 요청").status())
                     .isEqualTo(409);
             assertThat(appeal(company, UUID.randomUUID(), id, "다시 요청").status()).isEqualTo(409);
-            if (!approve) assertThat(images.find(image)).isEmpty();
+            if (!approve) assertThat(images.find(ProductFile.photo(image))).isEmpty();
         }
         assertThat(company.get("/api/products/mine").data()).hasSize(1);
     }
@@ -347,7 +391,8 @@ class ProductScreeningTest {
                         List.of(),
                         List.of(tags),
                         ProductDetails.of(answers),
-                        ""));
+                        "",
+                        false));
     }
 
     @Test
@@ -460,6 +505,8 @@ class ProductScreeningTest {
                                         Map.of(
                                                 "decision",
                                                 "HOLD",
+                                                "category",
+                                                "OTHER",
                                                 "lastActionId",
                                                 0,
                                                 "reason",
@@ -529,7 +576,16 @@ class ProductScreeningTest {
         assertThat(admin.get(inspection + "/images/2").status()).isEqualTo(404);
         assertThat(company.get(inspection).status()).isEqualTo(403);
         assertThat(company.get(inspection + "/images/0").status()).isEqualTo(403);
-        var hold = Map.of("decision", "HOLD", "lastActionId", 0, "reason", "추가 사진 확인");
+        var hold =
+                Map.of(
+                        "decision",
+                        "HOLD",
+                        "category",
+                        "OTHER",
+                        "lastActionId",
+                        0,
+                        "reason",
+                        "추가 사진 확인");
         assertThat(admin.post(ADMIN + "/" + rejected + "/actions", hold).status()).isEqualTo(409);
         // T-462-2 운영자가 승인한 상품도 중지하고 최초 승인 기록을 유지한다.
         var buyer = Browser.as(port, fixtures.member(Role.BUYER));
@@ -705,7 +761,7 @@ class ProductScreeningTest {
         assertThat(company.get(MINE).data().path("submissions").get(0).path("reason").asText())
                 .isEqualTo(REJECT.get("reason"));
         assertThat(send(key, "호랑이 분양").data().path("status").asText()).isEqualTo("REJECTED");
-        assertThat(images.find(image)).isEmpty();
+        assertThat(images.find(ProductFile.photo(image))).isEmpty();
         assertThat(company.get("/api/products/mine").data()).isEmpty();
         key = UUID.randomUUID();
         id = send(key, "호랑이 분양").data().path("submissionId").asLong();
@@ -752,7 +808,8 @@ class ProductScreeningTest {
                         List.of(),
                         List.of(),
                         ProductDetails.of(Map.of()),
-                        "");
+                        "",
+                        false);
         List<MultipartFile> photos =
                 Collections.nCopies(10, new MockMultipartFile("images", PHOTO));
         server.createContext(
