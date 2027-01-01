@@ -5,8 +5,8 @@ import {
   DeliveryPicker,
 } from "../address/DeliveryPicker";
 import { useAddresses } from "../address/useAddresses";
-import { useChoice } from "../address/useChoice";
-import type { Address } from "../api/addresses";
+import { deliveryOf, useChoice } from "../address/useChoice";
+import type { Address, Delivery } from "../api/addresses";
 import { type CartItem, canOrder } from "../api/cart";
 import { BuyerOnly } from "../auth/BuyerOnly";
 import { LoginLink } from "../auth/LoginLink";
@@ -80,14 +80,22 @@ function Order({
   const order = useCartOrder(setNews);
   const [checkout, setCheckout] = useState(() => keptCheckout(buyerId));
   const [form, setForm] = useState<"add" | Address>();
-  const choose = (addressId: number) => {
-    const next = { buyerId, items: [], ...checkout, addressId };
+  const choose = ({ addressId, version }: Delivery) => {
+    const next = {
+      buyerId,
+      items: [],
+      ...checkout,
+      addressId,
+      addressVersion: version,
+    };
     keepCheckout(next);
     setCheckout(next);
   };
-  const { selected, isGone } = useChoice(
+  const { selected, isGone, isChanged } = useChoice(
     delivery.addresses,
-    checkout?.addressId,
+    checkout?.addressId === undefined
+      ? undefined
+      : { addressId: checkout.addressId, version: checkout.addressVersion },
     choose,
   );
   const { changed, tooSoon } = useDoublePress();
@@ -195,20 +203,20 @@ function Order({
             ? "받는 곳을 저장해 주세요"
             : !selected
               ? "받는 곳을 골라 주세요"
-              : `${items.length}가지 ${won(total)} 결제하기`;
+              : isChanged
+                ? "바뀐 받는 곳을 확인해 주세요"
+                : `${items.length}가지 ${won(total)} 결제하기`;
   const ready =
     !pending &&
     !short &&
     !form &&
     !!selected &&
+    !isChanged &&
     items.length > 0 &&
     items.length <= MAX_KINDS;
   const pay = () => {
     if (tooSoon() || !selected) return;
-    order.buy(items, {
-      addressId: selected.id,
-      version: selected.version,
-    });
+    order.buy(items, deliveryOf(selected));
   };
   const sent = order.sentDelivery;
   const sentTo = delivery.addresses?.find(
@@ -263,6 +271,7 @@ function Order({
           addresses={delivery.addresses}
           selected={selected}
           isGone={isGone}
+          isChanged={isChanged}
           form={form}
           onForm={setForm}
           onChoose={choose}

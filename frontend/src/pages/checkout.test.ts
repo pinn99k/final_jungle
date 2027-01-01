@@ -126,6 +126,9 @@ before(async () => {
   const { CheckoutPage } = await load<Record<string, Screen>>(
     "/src/pages/CheckoutPage.tsx",
   );
+  const { AddressBook } = await load<Record<string, Screen>>(
+    "/src/address/AddressBook.tsx",
+  );
   const { OrderSheet } = await load<Record<string, Screen>>(
     "/src/order/OrderSheet.tsx",
   );
@@ -199,6 +202,14 @@ before(async () => {
           );
           return ok(next);
         }
+        const gone = /^\/api\/addresses\/(\d+)\?version=(\d+)$/.exec(url);
+        if (gone && method === "DELETE") {
+          const [, at, version] = gone.map(Number);
+          const now = server.addresses.find((a) => a.id === at);
+          if (now && now.version !== version) return fail("ADDRESS_CHANGED");
+          server.addresses = server.addresses.filter((a) => a !== now);
+          return ok(null);
+        }
         if (url === "/api/orders") {
           const answer = server.orderAnswers.shift();
           if (answer === "lost") throw new TypeError("fetch failed");
@@ -225,6 +236,13 @@ before(async () => {
           children: [
             { path: "/cart", element: h(CartPage) },
             { path: "/checkout", element: h(CheckoutPage) },
+            {
+              path: "/me",
+              element: h(AddressBook, {
+                memberId: jimin.id,
+                onFailure: () => {},
+              }),
+            },
             { path: "/broadcasts/3", element: h(Shop) },
           ],
         },
@@ -315,7 +333,9 @@ test("T-459-16 다른 탭에서 고친 배송지로는 주문되지 않고, 바�
   assert.match(text(), /주문하지 않았어요. 배송지가 바뀌었으니/);
   assert.match(text(), /시험시 새길 9/);
   assert.equal(orders().length, 1);
+  assert.equal(buttons(PAY).length, 0);
 
+  await press(/이 주소 확인/);
   await press(PAY);
   assert.deepEqual(orders()[1].body.delivery, { addressId: 5, version: 2 });
   assert.match(text(), /39,000원 결제했어요/);
@@ -355,6 +375,9 @@ test("T-459-19 눈앞에서 받는 곳의 글이 바뀌면 바로 이어 누른 
   server.addresses = [editedHome, WORK];
   await comeBack();
   assert.match(text(), /시험시 새길 9/);
+  assert.equal(buttons(PAY).length, 0);
+  // 확인을 눌러도 바뀐 지 0.5초 안에 이어 누른 것은 보내지 않는다.
+  await act(async () => buttons(/이 주소 확인/)[0].click());
   await act(async () => buttons(PAY)[0].click());
   await settle();
   assert.equal(orders().length, 0);
@@ -459,6 +482,7 @@ test("T-459-25 주문서에서 로그인이 풀렸다가 다시 들어와도 고
     buyerId: 2,
     items: [{ optionId: 1, quantity: 1, price: 39_000 }],
     addressId: 6,
+    addressVersion: 1,
   });
   const stored = JSON.stringify({ ...window.sessionStorage });
   assert.doesNotMatch(stored, /가짜|01000000000|00000000000/);
@@ -674,4 +698,124 @@ test("T-459-37 구매 창에서 다른 탭이 로그아웃하면 로그인이 �
   await settle();
   assert.match(text(), /로그인이 풀렸어요/);
   assert.doesNotMatch(text(), /로그인한 계정이 바뀌었어요|가짜집|시험시/);
+});
+
+const alerts = () =>
+  [...main.querySelectorAll("[role=alert]")]
+    .map(({ textContent }) => textContent)
+    .join(" ");
+
+test("T-459-38 주문서에서 다른 탭이 고친 주소는 확인하기 전에는 보내지 않는다", async (t) => {
+  await checkout(t);
+  server.addresses = [editedHome, WORK];
+  await comeBack();
+  await settle(600);
+  assert.match(alerts(), /받는 곳이 바뀌었어요/);
+  assert.match(text(), /시험시 새길 9/);
+  const blocked = buttons(/바뀐 받는 곳을 확인해 주세요/)[0];
+  assert.ok(blocked.disabled);
+  await act(async () => blocked.click());
+  assert.equal(orders().length, 0);
+
+  await press(/이 주소 확인/);
+  assert.equal(alerts(), "");
+  await press(PAY);
+  assert.deepEqual(orders()[0].body.delivery, { addressId: 5, version: 2 });
+});
+
+test("T-459-39 구매 창에서도 다른 탭이 고친 주소는 확인하기 전에는 보내지 않는다", async (t) => {
+  server.member = jimin;
+  server.addresses = [HOME, WORK];
+  server.cart = [];
+  server.orderAnswers = [];
+  await show(t, "/broadcasts/3");
+  await press(/^구매$/);
+  server.addresses = [editedHome, WORK];
+  await comeBack();
+  await settle(600);
+  assert.match(alerts(), /받는 곳이 바뀌었어요/);
+  assert.match(
+    main.querySelector("#order-guide")!.textContent!,
+    /받는 곳이 바뀌었어요. 확인해야 주문할 수 있어요/,
+  );
+  const pay = buttons(/39,000원 결제하기/)[0];
+  assert.ok(pay.disabled);
+  await act(async () => pay.click());
+  assert.equal(orders().length, 0);
+
+  await press(/이 주소 확인/);
+  await press(/39,000원 결제하기/);
+  assert.deepEqual(orders()[0].body.delivery, { addressId: 5, version: 2 });
+});
+
+test("T-459-40 주문서를 새로 고친 사이에 고친 주소도 확인받고, 버전 없이 남은 것도 확인받는다", async (t) => {
+  const seen = {
+    buyerId: 2,
+    items: [{ optionId: 1, quantity: 1, price: 39_000 }],
+  };
+  await t.test("처음 본다", async (t) => {
+    await checkout(t);
+    assert.deepEqual(JSON.parse(window.sessionStorage.getItem("checkout")!), {
+      ...seen,
+      addressId: 5,
+      addressVersion: 1,
+    });
+    assert.doesNotMatch(
+      JSON.stringify({ ...window.sessionStorage }),
+      /가짜|01000000000/,
+    );
+  });
+  for (const [name, addressVersion] of [
+    ["새로 고친다", 1],
+    ["버전 없이 남았다", undefined],
+  ] as const) {
+    await t.test(name, async (t) => {
+      server.addresses = [editedHome, WORK];
+      checkouts.keepCheckout({ ...seen, addressId: 5, addressVersion });
+      await show(t, "/checkout");
+      assert.match(alerts(), /받는 곳이 바뀌었어요/);
+      assert.ok(buttons(/바뀐 받는 곳을 확인해 주세요/)[0].disabled);
+      await press(/이 주소 확인/);
+      await press(PAY);
+      assert.deepEqual(orders()[0].body.delivery, { addressId: 5, version: 2 });
+    });
+  }
+});
+
+test("T-459-41 이 탭에서 고쳐 저장하면 다시 묻지 않고 새 버전으로 보낸다", async (t) => {
+  await checkout(t);
+  await press(/^고치기$/);
+  await write("detail", "내가 적은 203호");
+  const seen: string[] = [];
+  const watcher = new window.MutationObserver(() => seen.push(alerts()));
+  watcher.observe(main, { subtree: true, childList: true });
+  await press(/배송지 저장하기/);
+  watcher.disconnect();
+  assert.doesNotMatch(seen.join(" "), /바뀌었어요/);
+  await press(PAY);
+  assert.deepEqual(orders()[0].body.delivery, { addressId: 5, version: 2 });
+});
+
+test("T-459-42 삭제를 묻는 사이에 다른 탭이 고치면 지우지 않고 까닭을 알린다", async (t) => {
+  server.member = jimin;
+  server.addresses = [HOME];
+  server.cart = [];
+  await show(t, "/me");
+  await press(/^지우기$/);
+  server.addresses = [editedHome];
+  await comeBack();
+  // 연 창의 지우기를 누른다.
+  await act(async () =>
+    [...main.querySelectorAll<HTMLButtonElement>("dialog[open] button")]
+      .find(({ textContent }) => textContent === "지우기")!
+      .click(),
+  );
+  await settle();
+  assert.equal(
+    sent.find(({ method }) => method === "DELETE")!.path,
+    "/api/addresses/5?version=1",
+  );
+  assert.equal(server.addresses.length, 1);
+  assert.match(text(), /시험시 새길 9/);
+  assert.match(alerts(), /막힘/);
 });

@@ -12,7 +12,7 @@ import {
   DeliveryPicker,
 } from "../address/DeliveryPicker";
 import { useAddresses } from "../address/useAddresses";
-import { useChoice } from "../address/useChoice";
+import { deliveryOf, useChoice } from "../address/useChoice";
 import type { Address, Delivery } from "../api/addresses";
 import type { BroadcastProduct } from "../api/broadcasts";
 import type { Order } from "../api/orders";
@@ -54,12 +54,12 @@ type Props = {
   ordered: Order | undefined;
   /** 거절된 까닭. */
   problem: string | undefined;
-  /** 고른 배송지. 아직 고른 적이 없으면 undefined. */
-  addressId: number | undefined;
+  /** 고른 배송지와 확인한 버전. 아직 고른 적이 없으면 undefined. */
+  chosen: Delivery | undefined;
   /** 보낸 받는 곳. 보내지 않았으면 undefined. */
   sentDelivery: Delivery | undefined;
   onChoose: (optionId: number | null) => void;
-  onChooseAddress: (addressId: number) => void;
+  onChooseAddress: (delivery: Delivery) => void;
   onConfirm: (delivery?: Delivery) => void;
   /** 로그인하러 떠난다. */
   onLeave: () => void;
@@ -125,7 +125,7 @@ export function OrderSheet({
   seenPrice,
   ordered,
   problem,
-  addressId,
+  chosen,
   sentDelivery,
   onChoose,
   onChooseAddress,
@@ -150,16 +150,19 @@ export function OrderSheet({
   const member = useMember();
   const buyerId = member?.role === "BUYER" ? member.id : null;
   const delivery = useAddresses(buyerId);
-  const { selected, isGone } = useChoice(
+  const { selected, isGone, isChanged } = useChoice(
     delivery.addresses,
-    addressId,
+    chosen,
     onChooseAddress,
   );
   const [form, setForm] = useState<"add" | Address>();
   const delivering = DELIVERING.includes(step) && !asked && buyerId !== null;
   /** 받는 곳이 있어야 보낼 수 있다. 답을 모르는 주문은 처음 보낸 곳으로 다시 묻는다. */
   const needsAddress =
-    delivering && (!selected || !!form || delivery.lost !== undefined);
+    delivering &&
+    (!selected || !!form || isChanged || delivery.lost !== undefined);
+  /** 받는 곳이 화면 밖이어도 까닭을 알 수 있게 버튼 위에 적는다. */
+  const unconfirmed = delivering && !form && isChanged;
   const sentTo = delivery.addresses?.find(
     ({ id, version }) =>
       id === sentDelivery?.addressId && version === sentDelivery.version,
@@ -270,6 +273,7 @@ export function OrderSheet({
                     addresses={delivery.addresses}
                     selected={selected}
                     isGone={isGone}
+                    isChanged={isChanged}
                     form={form}
                     onForm={setForm}
                     onChoose={onChooseAddress}
@@ -303,7 +307,7 @@ export function OrderSheet({
         <p
           id="order-guide"
           aria-live="polite"
-          className={`min-h-13 shrink-0 border-t border-gray-200 px-4 pt-3 text-body-14 font-medium break-keep md:px-6 ${["unknown", "priceChanged", "soldOut", "optionSoldOut", "memberChanged", "closed", "unavailable", "unpaid", "cannotPay", "addressChanged"].includes(step) ? "text-danger" : step === "done" ? "text-success" : "text-gray-500"}`}
+          className={`min-h-13 shrink-0 border-t border-gray-200 px-4 pt-3 text-body-14 font-medium break-keep md:px-6 ${unconfirmed || ["unknown", "priceChanged", "soldOut", "optionSoldOut", "memberChanged", "closed", "unavailable", "unpaid", "cannotPay", "addressChanged"].includes(step) ? "text-danger" : step === "done" ? "text-success" : "text-gray-500"}`}
         >
           {step === "ask" && option && optionName(option) && (
             <b className="block truncate text-gray-900">
@@ -312,9 +316,11 @@ export function OrderSheet({
           )}
           {step === "choose"
             ? `${unpicked(product.options, picked)} 고르면 주문할 수 있어요.`
-            : needsAddress && step === "ask"
-              ? "받는 곳을 저장하거나 고르면 주문할 수 있어요."
-              : guide(step, product, seenPrice, ordered, problem)}
+            : unconfirmed
+              ? "받는 곳이 바뀌었어요. 확인해야 주문할 수 있어요."
+              : needsAddress && step === "ask"
+                ? "받는 곳을 저장하거나 고르면 주문할 수 있어요."
+                : guide(step, product, seenPrice, ordered, problem)}
         </p>
         <div className="mt-3 flex shrink-0 gap-2 px-4 md:px-6">
           <Button
@@ -330,14 +336,7 @@ export function OrderSheet({
             price={price}
             stale={step === "priceChanged" && product.price === seenPrice}
             blocked={needsAddress}
-            onConfirm={press(() =>
-              onConfirm(
-                selected && {
-                  addressId: selected.id,
-                  version: selected.version,
-                },
-              ),
-            )}
+            onConfirm={press(() => onConfirm(selected && deliveryOf(selected)))}
             onReload={press(onReload)}
             onRefresh={press(() => location.reload())}
             onOrders={(event) => {

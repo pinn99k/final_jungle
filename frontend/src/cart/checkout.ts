@@ -5,6 +5,8 @@ export type Checkout = {
   items: { optionId: number; quantity: number; price: number }[];
   /** 주문서에서 고른 배송지. 아직 고르지 않았으면 없다. */
   addressId?: number;
+  /** 고른 배송지에서 확인한 버전. */
+  addressVersion?: number;
 };
 
 const KEY = "checkout";

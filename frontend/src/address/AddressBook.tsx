@@ -89,24 +89,16 @@ export function AddressBook({
                       기본으로 정하기
                     </Button>
                   )}
-                  <ConfirmButton
-                    tone="plain"
+                  <RemoveButton
+                    address={address}
                     isBusy={change.isPending}
-                    busyLabel="지우기"
-                    title="배송지를 지울까요?"
-                    about={`${address.recipient}님의 배송지를 지워요. 되돌릴 수 없어요. 이미 한 주문의 받는 곳은 남아요.`}
-                    cancel="그대로 두기"
-                    confirm="지우기"
-                    confirmTone="danger"
-                    onConfirm={() => {
+                    onRemove={(version) =>
                       // 확인을 묻는 사이에 고쳤으면 서버가 거절한다.
                       change.mutate(() =>
-                        removeAddress(memberId, address.id, address.version),
-                      );
-                    }}
-                  >
-                    지우기
-                  </ConfirmButton>
+                        removeAddress(memberId, address.id, version),
+                      )
+                    }
+                  />
                 </div>
               </li>
             ))}
@@ -131,5 +123,41 @@ export function AddressBook({
         </>
       )}
     </section>
+  );
+}
+
+/** 지우기. 묻는 창을 연 때의 배송지를 보이고 그 버전을 보낸다. */
+function RemoveButton({
+  address,
+  isBusy,
+  onRemove,
+}: {
+  address: Address;
+  isBusy: boolean;
+  onRemove: (version: number) => void;
+}) {
+  const [seen, setSeen] = useState(address);
+  return (
+    <div
+      className="contents"
+      onClickCapture={({ currentTarget }) => {
+        // 창 안에서 누른 것은 여는 것이 아니다.
+        if (!currentTarget.querySelector("dialog")?.open) setSeen(address);
+      }}
+    >
+      <ConfirmButton
+        tone="plain"
+        isBusy={isBusy}
+        busyLabel="지우기"
+        title="배송지를 지울까요?"
+        about={`${seen.recipient}님의 배송지를 지워요. 되돌릴 수 없어요. 이미 한 주문의 받는 곳은 남아요.`}
+        cancel="그대로 두기"
+        confirm="지우기"
+        confirmTone="danger"
+        onConfirm={() => onRemove(seen.version)}
+      >
+        지우기
+      </ConfirmButton>
+    </div>
   );
 }

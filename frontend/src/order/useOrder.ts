@@ -136,7 +136,7 @@ export function useOrder(
   const [payUntil, setPayUntil] = useState<string | null>(null);
 
   /** 구매 창에서 고른 배송지. 토스 창이 떠 있는 동안 창이 없어졌다 다시 생겨도 남는다. */
-  const [addressId, setAddressId] = useState<number>();
+  const [chosen, setChosen] = useState<Delivery>();
 
   // 결과를 보여 준 다음에 지운다. 보지 못하고 떠난 사람은 돌아와서 같은 번호로 다시 물어야 두 번 사지 않는다.
   const told = step && isAnswered(result) ? attempt : undefined;
@@ -200,7 +200,7 @@ export function useOrder(
             optionId: attempt.optionId,
             asked,
             seenPrice: attempt.price,
-            addressId: addressId ?? attempt.delivery?.addressId,
+            chosen: chosen ?? attempt.delivery,
             sentDelivery: attempt.delivery,
             ordered: result?.data,
             problem: result?.error?.message,
@@ -209,9 +209,9 @@ export function useOrder(
     payUntil,
     /** 답을 못 받은 주문이 있는가. 품절이어도 다시 물어볼 수 있어야 한다. */
     isUnknown: (productId: number) => unanswered(productId) !== undefined,
-    chooseAddress: setAddressId,
+    chooseAddress: setChosen,
     open: ({ id, price, options }: BroadcastProduct) => {
-      setAddressId(undefined);
+      setChosen(undefined);
       setOpened({
         requestId: crypto.randomUUID(),
         broadcastId,

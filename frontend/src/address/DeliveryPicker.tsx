@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import type { Address } from "../api/addresses";
+import type { Address, Delivery } from "../api/addresses";
 import { Button, Notice } from "../ui/parts";
 import { CHOICE } from "../ui/input";
 import { AddressForm } from "./AddressForm";
 import { formatPhone } from "./format";
+import { deliveryOf } from "./useChoice";
 
 export function AddressText({ address }: { address: Address }) {
   return (
@@ -24,6 +25,7 @@ export function DeliveryPicker({
   addresses,
   selected,
   isGone,
+  isChanged,
   form,
   onForm,
   onChoose,
@@ -32,10 +34,12 @@ export function DeliveryPicker({
   addresses: Address[];
   selected: Address | undefined;
   isGone: boolean;
+  /** 확인한 뒤에 내용이 바뀌었다. */
+  isChanged: boolean;
   /** 열어 둔 주소 칸. "add"이거나 고치는 배송지. */
   form: "add" | Address | undefined;
   onForm: (form: "add" | Address | undefined) => void;
-  onChoose: (id: number) => void;
+  onChoose: (delivery: Delivery) => void;
 }) {
   const [choosing, setChoosing] = useState(false);
   const opened = form ?? (addresses.length === 0 ? "add" : undefined);
@@ -44,8 +48,8 @@ export function DeliveryPicker({
   useEffect(() => {
     if (empty && !form) onForm("add");
   }, [empty, form, onForm]);
-  const saved = ({ id }: Address) => {
-    onChoose(id);
+  const saved = (address: Address) => {
+    onChoose(deliveryOf(address));
     onForm(undefined);
     setChoosing(false);
   };
@@ -68,6 +72,11 @@ export function DeliveryPicker({
         />
       ) : (
         <>
+          {isChanged && (
+            <p role="alert" className="text-body-14 break-keep text-danger">
+              받는 곳이 바뀌었어요. 주소를 확인해 주세요.
+            </p>
+          )}
           {choosing || !selected ? (
             <ul className="grid gap-2">
               {addresses.map((address) => (
@@ -79,7 +88,7 @@ export function DeliveryPicker({
                       className="shrink-0"
                       checked={selected?.id === address.id}
                       onChange={() => {
-                        onChoose(address.id);
+                        onChoose(deliveryOf(address));
                         setChoosing(false);
                       }}
                     />
@@ -94,6 +103,11 @@ export function DeliveryPicker({
             </div>
           )}
           <div className="flex flex-wrap gap-2">
+            {isChanged && selected && (
+              <Button onClick={() => onChoose(deliveryOf(selected))}>
+                이 주소 확인
+              </Button>
+            )}
             {selected && addresses.length > 1 && (
               <Button tone="plain" onClick={() => setChoosing(!choosing)}>
                 {choosing ? "접기" : "다른 곳 고르기"}
