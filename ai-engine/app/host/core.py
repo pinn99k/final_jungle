@@ -1,4 +1,5 @@
 import math
+import re
 from functools import cmp_to_key, reduce
 from typing import Any
 
@@ -215,6 +216,23 @@ BACK = rx(r"아까|저번|지난번|지난 ?방송|기억|또 ?왔|다시 ?왔|�
 ASK = rx(
     r"[?？]|나요|까요|가요|는지|돼요|되나|되요|됨|있어요|얼마|가격|뭐가|추천|사이즈|언제|어디|어떻|줄래|좀요"
 )
+# 기장이 긴 옷에나 하는 말. 짧은 옷이면 무릎 아래까지 온다는 말도 틀리고, 보통이면 길다고만 안 하면 된다.
+LENGTHY = re.compile(
+    r"(기장|길이)(이|가|도|은|는)? ?((꽤|좀|제법|조금|아주|더|많이) )?(긴|길)|길게 (쭉 )?내려|긴 (?=기장)"
+)
+BELOW = re.compile(
+    r"(무릎|종아리|발목)(을|까지| ?(바로 )?(아래|밑)까지) ?((다|푹|살짝) )?(덮|내려|와|오|온)"
+)
+# 함께 입는 다른 옷이나 옷의 한 부분. "무릎까지 내려오는 치마"와 "소매 기장이 길어요"는 파는 옷의 기장이 아니다.
+BESIDE = "치마|스커트|원피스|바지|레깅스|부츠|장화|양말|니트|스웨터|셔츠|가디건|목도리|머플러|머리|소매|끈|지퍼"
+# 꾸미는 말("길게 내려오는") 뒤에서 파는 옷을 가리키는 낱말과, 그 옷이 그렇다고 끝맺는 꼴.
+# "길게 내려오는 옷이에요"는 이 옷이 길다는 말이고, "기장이 긴 옷은 걸리적거리죠"는 아니다.
+SUCH = re.compile(
+    r"(이 |(\S+ )?(옷|외투|패딩|코트|점퍼|재킷|자켓|아우터|디자인|스타일|기장|길이|편|쪽|거|것|게)"
+    r"(이?(에요|예요|거든|라(?!면)|고|죠|니까|네|지만|잖|어서|여서)|인데|입니| (장점|매력|특징)|(에|으로) ))"
+)
+# 표준 완성형 2,350자에는 없지만 방송에서 말로 쓰는 글자. 대개 소리나 모양을 흉내 낸 말이다.
+SOUNDS = set("촥챡챱촵쫜쫩쨕뾱쀽뺙똭띡쌰쓩뀨퐉쉑똠샾")
 FORBID = [
     [rx(r"최저가|마지막 기회|무조건|오늘만|역대급|완판 ?임박"), "근거 없는 재촉이나 자랑"],
     [
@@ -2420,6 +2438,7 @@ class Show:
             Obj(who=q.who) if q.who else Obj(),
             Obj(word=q.word) if q.word else Obj(),
             Obj(looking=q.looking) if q.looking is not None else Obj(),
+            Obj(read=q.read) if q.read else Obj(),
         )
         s.lines.append(line)
         if q.about == "놀람" and q.why.startswith("욕설"):
@@ -3782,8 +3801,9 @@ class Show:
                     why="AI가 늦어서 승인한 말을 읽음",
                     face="편안",
                     about=x.id,
+                    read=None if i else x.text,
                 )
-                for text_ in x.say
+                for i, text_ in enumerate(x.say)
             ]
         )
         return True
@@ -6239,6 +6259,60 @@ class Show:
             else [*self.nick(p), w]
         )
 
+    def too_long(self, x: str, about: Obj | None) -> Obj | None:
+        """상품 정보에 기장이 길지 않다고 적힌 옷을 길다고 하면 그 상품. 기장 칸이 비었으면 알 수 없다.
+
+        about은 이 문장에 이름이 없을 때 손님이 떠올릴 상품이다.
+        """
+        P = self.materials.product.products
+
+        def named(text_: str) -> list:
+            """이름이 나온 차례대로. "숏패딩보다"처럼 견주려고 부른 상품은 그 문장의 주인이 아니다."""
+            found = {}
+            for p in P:
+                for w in self.called(p):
+                    for m in re.finditer(re.escape(w), text_):
+                        if not re.match(r"\S*(보다|말고)|\S* (대신|달리|다르게)", text_[m.end() :]):
+                            found[m.start()] = p
+            return [found[i] for i in sorted(found)]
+
+        for below, m in [
+            *((False, m) for m in LENGTHY.finditer(x)),
+            *((True, m) for m in BELOW.finditer(x)),
+        ]:
+            before = x[: m.start()]
+            # 잡힌 말의 마지막 낱말부터 이 절이 끝나는 데까지.
+            verb, _, rest = (m[0].split(" ")[-1] + x[m.end() :]).partition(" ")
+            if m[0] == "긴 ":
+                verb, rest = "긴", x[m.end() :]
+            clause = re.match(r"[^.!?]*[.!?]?", f"{verb} {rest}")[0]
+            owner = None
+            if verb == "긴" or re.search(r"(는|은|온)$", verb):
+                head = named(" ".join(rest.split(" ")[:2]))
+                if head:
+                    owner = head[0]
+                elif re.match(BESIDE, rest) or not SUCH.match(rest):
+                    continue
+            elif (
+                re.match(r"\S*(지|진)(는|도|를)? ?(않|못|말)|길 줄", clause)
+                or re.search(r"(면|든지),?$", verb)
+                or clause.endswith("?")
+            ):
+                continue
+            own = owner or next(reversed(named(before)), None) or next(iter(named(x)), about)
+            size = get(
+                next((f for f in get(own, "features") or [] if f.label == "기장"), None), "value"
+            )
+            if size not in (("짧아요",) if below else ("짧아요", "보통")):
+                continue
+            beside = "|".join(w for w in BESIDE.split("|") if w not in own.name)
+            if not owner and re.search(rf"({beside})(이|가|은|는|도)? ?(\S+ )?$", before):
+                continue
+            # 상품 설명에 같은 말이 있으면 그 말이 맞다.
+            if not (BELOW if below else LENGTHY).search(own.description or ""):
+                return own
+        return None
+
     def check(self, a: Obj | None, b: Obj) -> list:
         s = self.s
         bad = []
@@ -6265,6 +6339,21 @@ class Show:
         a.keep = False
         a.lonely = None
         hard = 0
+        # 이름 없이 말하면 손님은 지금 차례인 상품으로 듣는다. 물음에 답할 때는 화면에 띄우는 상품, 손님이 물은 상품 차례다.
+        asked = [
+            c.on
+            for t in s.topics
+            if b.topic and t.id == b.topic
+            for c in s.chats
+            if c.id in (t.chats or [])
+        ]
+        about = mine = (
+            self.prod(b.product)
+            if b.kind == "상품"
+            else self.prod(b.show or get(a, "show") or at(asked, -1) or s.product)
+            if b.kind == "답"
+            else None
+        )
         slow = []
         for i, x in enumerate(say):
             why = []
@@ -6320,6 +6409,30 @@ class Show:
                 ):
                     why.append(f"{n}% 할인은 자료에 없다")
             why.extend(untrue(x, self, b))
+            long = self.too_long(x, about)
+            if long:
+                why.append(
+                    f"{self.short[long.name]}은(는) 기장이 길지 않다. 다른 상품 이야기면 그 이름을 넣는다"
+                )
+            # 이름이 없는 다음 문장은 이 문장의 상품 이야기로 들린다. 여럿을 불렀으면 지금 차례인 상품으로 돌아온다.
+            spoken = [
+                p for p in self.materials.product.products if any(w in x for w in self.called(p))
+            ]
+            if spoken:
+                about = at(spoken, 0) if len(spoken) == 1 else mine if mine in spoken else None
+            # AI가 가끔 글자를 잘못 만든다("오륂"). 상품 정보나 채팅에 있는 글자는 그대로 읽는다.
+            odd = [
+                c
+                for c in x
+                if "가" <= c <= "힣" and c not in SOUNDS and len(c.encode("euc_kr")) > 2
+            ]
+            if odd:
+                known = dumps([self.materials.product, self.materials.stories]) + "".join(
+                    c.name + c.text for c in s.chats
+                )
+                odd = [c for c in odd if c not in known]
+            if odd:
+                why.append(f'"{at(odd, 0)}"은(는) 잘못 쓴 글자다. 낱말을 바르게 쓴다')
             if len(x) > 95:
                 why.append("한 칸이 너무 길다. 나눈다")
             elif any(len(y) > N.long for y in parts(x)):
@@ -6543,6 +6656,7 @@ class Show:
             for n in t.names:
                 if s.people[n]:
                     s.people[n].met = True
+        read = None
         if not say:
             left = [
                 x
@@ -6557,12 +6671,34 @@ class Show:
                 )
             )
 
-            def heard(text: str) -> int:
-                """이 말을 몇 번 했는지. 앞에 이름이 붙기도 하고 문장마다 나뉘기도 한다."""
-                head = text.split("{")[0][:12]
-                return sum(head in ln.text for ln in s.lines)
+            P = self.materials.product.products
+            names = "|".join(flat(entries(self.short)))
 
-            # AI가 잇달아 못 쓰면 같은 말만 되풀이하므로, 덜 한 말부터 읽는다.
+            def bare(text: str) -> dict:
+                return tri(sub(text, rx(names, "g"), ""))
+
+            # 이미 한 말과 곧 할 말.
+            near = [
+                (ln, bare(ln.text)) for ln in [*s.lines, *s.queue, *(get(s.after, "lines") or [])]
+            ]
+
+            def priced(text: str, p: Obj | None) -> str:
+                return text.replace("{가격}", won(self.price(p) if p else 0))
+
+            def heard(x: Obj, text: str) -> tuple[int, int]:
+                """이 말을 몇 번 했고 마지막이 어디쯤인지. 읽은 예시는 줄에 적힌 것으로 세고, AI가 제 말로 한 것은 첫 문장이 얼마나 담겼는지로 센다."""
+                p = next((p for p in P if p.id == x.productId), None)
+                head = bare(at(parts(priced(text, p)), 0))
+                times = [
+                    i
+                    for i, (ln, said) in enumerate(near)
+                    if ln.read == text
+                    or (not p or ln.product == p.name)
+                    and sum(t in said for t in head) >= 0.6 * max(1, len(head))
+                ]
+                return len(times), max(times, default=-1)
+
+            # AI가 잇달아 못 쓰면 같은 말만 되풀이하므로, 덜 한 말부터 읽는다. 다 했으면 가장 오래전에 한 말이다.
             st, line = min(
                 (
                     (x, text)
@@ -6570,14 +6706,14 @@ class Show:
                     if x.id in order or x.productId == here
                     for text in x.examples
                 ),
-                key=lambda pair: heard(pair[1]),
+                key=lambda pair: heard(*pair),
                 default=(None, ""),
             )
-            p = next(
-                (x for x in self.materials.product.products if x.id == get(st, "productId")), None
-            )
-            price = won(self.price(p) if p else 0)
-            say = [line.replace("{가격}", price)] if st else []
+            p = next((x for x in P if x.id == get(st, "productId")), None)
+            say = [priced(line, p)] if st else []
+            read = line
+            # 버린 답이 고른 이야기와 화면이 아니라, 이제 읽을 이야기로 적는다. 끊기면 이 이야기를 안 한 것으로 돌린다.
+            a = Obj(a, pick=get(st, "id"), show=None, block=None, face=None)
             calls = 0
             b.why = "AI의 말이 검사를 넘지 못해 승인한 말을 읽음"
         if (
@@ -6765,6 +6901,7 @@ class Show:
                     else None,
                 ),
                 Obj(closes=closes) if i == len(say) - 1 and closes else Obj(),
+                Obj(read=read) if read and i == 0 else Obj(),
             )
             for i, text_ in enumerate(say)
         ]

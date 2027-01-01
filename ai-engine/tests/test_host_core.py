@@ -1752,6 +1752,190 @@ class HostTest(unittest.TestCase):
         ok = True
         self.assertEqual(show.say(show.s.now).event, "LOW_STOCK")
 
+    def test_reads_another_approved_line_instead_of_the_one_just_said(self):
+        """T-315-23 AI가 잇달아 틀려도 방금 읽은 승인한 말을 바로 또 읽지 않는다. 값만 말하는 예시도 마찬가지다"""
+        # 대본은 온이름으로 적혀 있고 값은 비어 있다. 입으로는 이름을 줄이고 값을 채워 말한다.
+        for first, said in (
+            ("하이넥 숏패딩은 허리까지 와요. 안에 니트를 입어도 돼요.", "허리까지"),
+            ("하이넥 숏패딩은 {가격}이에요.", "89,900원이에요"),
+            ("이건 {가격}이에요.", "89,900원이에요"),
+        ):
+            given = input_("padding")
+            given.stories.analysis.order = [982, 985, 1001]
+            mine = [x for x in given.stories.stories if x.productId == 982]
+            for x, words in zip(
+                mine,
+                [
+                    first,
+                    "하이넥 숏패딩은 목이 높아요. 목도리가 없어도 돼요.",
+                    "하이넥 숏패딩은 주머니가 커요. 손이 시리면 넣어 봐요.",
+                ],
+                strict=True,
+            ):
+                x.examples = [words]
+            show = Show(given, Obj(minutes=10))
+            while len(show.s.lines) < 60:
+                step = show.step()
+                if step.end:
+                    break
+                if step.need:
+                    show.give(Obj(say=["오늘만 최저가예요."]) if step.need == "host" else None)
+            lines = [x.text[-12:] for x in show.s.lines]
+            self.assertGreater(sum(said in x.text for x in show.s.lines), 1, first)
+            twice = [
+                i for i in range(3, len(lines)) if lines[i - 3 : i - 1] == lines[i - 1 : i + 1]
+            ] + [i for i in range(1, len(lines)) if lines[i] == lines[i - 1]]
+            self.assertEqual(twice, [], first)
+
+    def test_short_words_do_not_count_as_an_approved_line(self):
+        """T-315-23 "맞아요" 같은 짧은 말을 했다고 승인한 말을 이미 읽은 것으로 세지 않는다"""
+        given = input_("padding")
+        given.stories.analysis.order = [982, 985, 1001]
+        mine = [x for x in given.stories.stories if x.productId == 982]
+        for x, words in zip(
+            mine,
+            ["두께가 보통이에요. 니트를 입어요.", "목이 높아요. 잘 맞아요.", "주머니가 커요."],
+            strict=True,
+        ):
+            x.examples = [words]
+        show = Show(given, Obj(minutes=10))
+        while show.step().need != "host":
+            pass
+        # 셋 다 하지 않았으면 대본의 차례대로 첫 예시를 읽는다.
+        show.s.lines.append(
+            Obj(text="보통이에요.", start=0, end=1, kind="답", product="하이넥 숏패딩")
+        )
+        show.give(Obj(say=["오늘만 최저가예요."]))
+        if show.s.draft:
+            show.give(Obj(say=["오늘만 최저가예요."]))
+        self.assertIn("두께가 보통이에요", show.s.job.lines[0].text)
+
+    def test_counts_a_price_line_even_after_the_price_changes(self):
+        """T-315-23 값이 바뀌어 글자가 달라져도 방금 읽은 예시로 센다"""
+        given = input_("padding")
+        given.stories.analysis.order = [982, 985, 1001]
+        mine = [x for x in given.stories.stories if x.productId == 982]
+        for x, words in zip(
+            mine, ["{가격}이요!", "목이 높아서 따뜻해요.", "주머니가 커요."], strict=True
+        ):
+            x.examples = [words]
+        show = Show(given, Obj(minutes=10))
+        while show.step().need != "host":
+            pass
+        # 할인하던 동안 읽은 말. 지금은 89,900원이다.
+        show.s.lines.append(
+            Obj(
+                text="45,000원이요!",
+                read="{가격}이요!",
+                start=0,
+                end=1,
+                kind="상품",
+                product="하이넥 숏패딩",
+            )
+        )
+        show.give(Obj(say=["오늘만 최저가예요."]))
+        if show.s.draft:
+            show.give(Obj(say=["오늘만 최저가예요."]))
+        self.assertIn("목이 높아서", show.s.job.lines[0].text)
+
+    def test_writes_down_the_approved_line_it_read_not_the_answer_it_threw_away(self):
+        """T-315-26 AI의 답을 버리고 승인한 말을 읽으면 읽은 이야기만 한 것으로 적고, 끊기면 안 한 것으로 돌린다"""
+        given = input_("padding")
+        given.stories.analysis.order = [982, 985, 1001]
+        mine = [x for x in given.stories.stories if x.productId == 982]
+        long = "하이넥 숏패딩은 허리 바로 아래까지 와요. 두꺼운 니트를 안에 입어도 돼요. 주머니는 양쪽에 있어요."
+        for x in mine:
+            x.examples = [long]
+        show = Show(given, Obj(minutes=10))
+        while show.step().need != "host":
+            pass
+        wrong = Obj(say=["오늘만 최저가예요."], pick="s09", show="구스다운", block="값이 비싸다")
+        show.give(wrong)
+        if show.s.draft:
+            show.give(wrong)
+        s = show.s
+        lines = s.job.lines
+        self.assertIn("허리 바로 아래까지", lines[0].text)
+        read = lines[0].about
+        self.assertIn(read, [x.id for x in mine])
+        self.assertFalse(s.told["s09"])
+        self.assertEqual(len(s.told[read]), 1)
+        self.assertFalse(s.blocks)
+        s.queue = list(lines)
+        show.speak()
+        show.fold(s.queue)
+        self.assertEqual(s.told[read], [])
+
+    def test_does_not_call_a_short_coat_long(self):
+        """T-315-24 기장이 짧은 상품을 길다고 하지 않는다. 이름 없는 문장은 지금 차례이거나 화면에 있는 상품 이야기로 본다"""
+        show = on_air("padding", "하이넥 숏패딩")
+        story_ = Obj(do="상품 이야기", kind="상품", product="하이넥 숏패딩")
+        answer = Obj(do="답", kind="답")
+
+        def bad(*say, beat=story_, **more):
+            return "기장이 길지 않다" in ",".join(show.check(Obj(more, say=list(say)), beat))
+
+        for beat in (story_, answer):
+            for say in (
+                ["현관에서 나설 때 길게 내려오는 옷이거든요."],
+                ["숏패딩은 무릎까지 덮어 줘요."],
+                ["덕다운은 길어요.", "숏패딩도 기장이 긴 편이에요."],
+                ["덕다운이랑 숏패딩 둘 다 따뜻해요.", "길게 내려오는 옷이에요."],
+                ["덕다운보다 숏패딩이 더 길게 내려와요."],
+                ["무릎 아래까지 와요."],
+                ["길이가 길어요."],
+                ["긴 기장이라 다리가 덜 시려요."],
+                ["부피 걱정 없이 길게 내려오는 숏패딩이에요."],
+                ["길게 내려오지만 무겁지 않아요."],
+                ["숏패딩은 무릎까지 덮어 주고 덕다운은 발목까지 와요."],
+                ["안에 니트를 입어도 길게 내려와요."],
+            ):
+                self.assertTrue(bad(*say, beat=beat), say)
+            for say in (
+                ["덕다운은 무릎까지 덮어 줘요."],
+                ["덕다운 이야기예요.", "길게 내려오는 옷이라 다리가 덜 시려요."],
+                ["덕다운이 숏패딩보다 길게 내려와요."],
+                ["숏패딩은 길게 내려오는 덕다운이랑 달라요."],
+                ["숏패딩은 길게 내려오지 않아요."],
+                ["기장이 길지 못해요."],
+                ["기장이 길어요? 아니요, 짧아요."],
+                ["기장이 긴 편은 아니에요."],
+                ["기장이 긴 옷이 부담이면 숏패딩이요."],
+                ["기장이 긴 외투는 계단에서 걸리적거리죠."],
+                ["무릎까지 오면 걷기 불편하죠."],
+                ["숏패딩은 무릎까지 내려오는 치마랑 입어도 예뻐요."],
+                ["소매 기장이 길어요."],
+                ["허리 바로 아래까지 오는 길이예요."],
+            ):
+                self.assertFalse(bad(*say, beat=beat), say)
+        # 답하면서 화면에 긴 상품을 띄우면 그 상품 이야기로 들린다.
+        self.assertFalse(bad("길게 내려오는 옷이에요.", beat=answer, show="덕다운"))
+        for size, text_, wrong in (
+            ("보통", "길게 내려오는 옷이에요.", True),
+            ("보통", "무릎까지 와요.", False),
+            ("길어요", "길게 내려오는 옷이에요.", False),
+        ):
+            row = next(x for x in show.prod("숏패딩").features if x.label == "기장")
+            row.value = size
+            self.assertEqual(bad(text_), wrong, (size, text_))
+
+    def test_asks_again_when_a_letter_is_broken(self):
+        """T-315-25 잘못 만들어진 글자가 든 문장은 다시 쓰게 한다. 소리를 흉내 낸 말과 손님이나 상품 이름에 있는 글자는 둔다"""
+        show = on_air("padding", "하이넥 숏패딩")
+        broken = "계단 오륂에 옷이 걸리면 한 손으로 잡아요."
+        for line in (broken, "모자 털 뺼 수 있어요.", "불을 켔어요."):
+            self.assertIn("잘못 쓴 글자", told(show, line))
+        for line in (
+            "계단을 오르내릴 때 한 손으로 잡아요.",
+            "모자 털 뺄 수 있어요, 불 켰어요.",
+            "몸에 촥 감겨요.",
+            "쫜득한 떡이에요.",
+            "뾱뾱이로 싸서 보내요.",
+        ):
+            self.assertNotIn("잘못 쓴 글자", told(show, line))
+        show.push(Obj(t=21, type="chat", name="륂이", text="안녕하세요"))
+        self.assertNotIn("잘못 쓴 글자", told(show, broken))
+
 
 if __name__ == "__main__":
     unittest.main()
