@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tcomuse.auth.ActiveMembers;
 import com.tcomuse.auth.Role;
 import com.tcomuse.broadcast.Broadcast;
 import com.tcomuse.broadcast.BroadcastRepository;
@@ -47,6 +48,7 @@ class PaymentTest {
     private static final Duration OVER = OrderService.HOLD.plusSeconds(1);
 
     @LocalServerPort private int port;
+    @Autowired private ActiveMembers activeMembers;
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
     @Autowired private PaymentService payments;
@@ -450,7 +452,8 @@ class PaymentTest {
                                 "live_ck_1", "live_sk_1", FakeToss.url(), Duration.ofSeconds(1)),
                         new ObjectMapper());
         OrderService orderService =
-                new OrderService(orders, store, noToss, myOrders, broadcasts, cart, events);
+                new OrderService(
+                        orders, store, noToss, myOrders, broadcasts, cart, events, activeMembers);
         PaymentService withoutKey =
                 new PaymentService(store, orders, orderService, cart, noToss, transaction, events);
         UUID requestId = UUID.randomUUID();

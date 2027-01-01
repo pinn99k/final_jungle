@@ -49,7 +49,9 @@ class RedisOutageTest {
                 Map.of(
                         "email", "outage@example.com",
                         "password", "only-for-signup",
-                        "nickname", "정전에가입한손님");
+                        "nickname", "정전에가입한손님",
+                        "termsVersion", SignupService.TERMS_VERSION,
+                        "over14", true);
         assertThat(visitor.post("/api/auth/signup", newcomer).status()).isEqualTo(201);
     }
 }
