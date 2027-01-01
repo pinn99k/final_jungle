@@ -146,6 +146,8 @@ class SellerSelectionTest(unittest.TestCase):
                 "교환은요? 가능해요.",
                 "배송은 언제예요? 내일이요.",
                 "배송비는요. 무료예요.",
+                "배송비는요? 공짜예요.",
+                "배송비는요? 3천 원입니다.",
             ],
             2,
         )
@@ -159,9 +161,12 @@ class SellerSelectionTest(unittest.TestCase):
             (9, 2, "배송·교환·환불"),
             (10, 2, "배송·교환·환불"),
             (11, 2, "배송·교환·환불"),
+            (12, 2, "배송·교환·환불"),
+            (13, 2, "가격·할인"),
+            (13, 2, "배송·교환·환불"),
         ]
         self.assertEqual(
-            calculate(data, [(i, 0, 13) for i in (1, 2, 3, 4, 5, 7, 8, 9)]), ([], expected)
+            calculate(data, [(i, 0, 13) for i in (1, 2, 3, 4, 5, 7, 8, 9, 12)]), ([], expected)
         )
         self.assertEqual(calculate(data), ([], expected))
         body = json.loads(model_request(data))["messages"][-1]["content"]
