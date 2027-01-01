@@ -166,7 +166,8 @@ class ProductReviewController {
 
     private ResponseEntity<byte[]> image(UUID photo) {
         byte[] bytes =
-                images.find(photo).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+                images.find(ProductFile.photo(photo))
+                        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .contentType(MediaType.IMAGE_JPEG)

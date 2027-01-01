@@ -88,6 +88,7 @@ public class SecurityConfig {
                                 "/api/broadcasts",
                                 "/api/broadcasts/{id}/review",
                                 "/api/products",
+                                "/api/products/model-preview",
                                 "/api/products/mine/holds/{actionId}/appeal",
                                 "/api/products/tag-suggestions")
                         .hasRole(Role.COMPANY.name())

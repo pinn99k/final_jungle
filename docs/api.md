@@ -62,7 +62,8 @@
 | `GET /api/products/mine/submissions` | 백엔드 | [5장](#상품-검수-403) | 기업의 검수 결과 |
 | `GET /api/admin/product-submissions`, `GET /api/admin/product-submissions/history`, `GET·POST /api/admin/product-submissions/{id}/actions`, `GET /api/admin/product-submissions/{id}/product`, `GET /api/admin/product-submissions/{id}/product/images/{index}`, `GET /api/admin/product-submissions/{id}/images/{index}`, `POST /api/admin/product-submissions/{id}` | 백엔드 | [5장](#상품-검수-403) | 운영자의 상품 검수 |
 | `POST /internal/product-screening` | AI 엔진 | [5장](#상품-검수-403) | 백엔드의 자동 검수 요청 |
-| `GET /api/products/images/{id}` | 백엔드 | 사진 그대로. 5장 | 상품 사진이 나오는 모든 화면 |
+| `GET /api/products/images/{id}` | 백엔드 | 사진 또는 3D 파일 그대로. 5장 | 상품 사진과 3D가 나오는 화면 |
+| `POST /api/products/model-preview` | 백엔드 | 5장 | 기업의 상품 등록 화면 |
 | `GET /api/products/choices`, `GET /api/products/form`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
 | `GET /api/search`, `POST /api/search/{id}/choice` | 백엔드 | 5장 | 첫 화면의 찾기 |
 | `GET /api/cart`, `POST /api/cart`, `PUT /api/cart/{optionId}`, `DELETE /api/cart/{optionId}` | 백엔드 | 5장 | 장바구니 화면, 상단 바, 상품 상세 화면, 방송 화면의 상품 자리 |
@@ -79,6 +80,7 @@
 | `/stt-ws` | AI 엔진 | 7장 | 방송 진행 화면 |
 | `POST /internal/timeline` | AI 엔진 | 7장 | 백엔드만 부른다 |
 | `POST /internal/speech/check`, `POST /internal/speech/lines` | 백엔드 | 7장 | AI 엔진만 부른다. 로드밸런서에 길이 없다 |
+| `POST /product-models` | AI 엔진 | 7장 | 백엔드가 3D 미리보기를 요청한다 |
 | `/ws` | 백엔드 | 6장 | 방송 화면, 방송 진행 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다. 지웠으면 404 `NOT_FOUND` |
 
@@ -109,6 +111,7 @@
 | 409 | `IDEMPOTENCY_KEY_REUSED` | 새 번호로 다시 보낸다 |
 | 503 | `VIDEO_UNAVAILABLE` | 영상을 준비하지 못했다고 알리고 다시 누르게 한다 |
 | 503 | `IMAGE_UNAVAILABLE` | 사진을 저장하지 못했다고 알리고 다시 누르게 한다 |
+| 503 | `MODEL_UNAVAILABLE` | 3D를 만들 수 없다고 알리고 다시 시도하거나 사진만으로 올리게 한다 |
 | 503 | `CLICK_UNAVAILABLE` | 아무것도 하지 않는다. 손님에게 알리지 않는다 |
 | 500 | `INTERNAL_ERROR` | 잠시 뒤 다시 하라고 알린다 |
 
@@ -315,6 +318,7 @@
 - 보내는 것: `{"title": "겨울 방송", "hostId": 1, "productIds": [2, 1]}`. `productIds`의 순서가 소개할 순서이고, 비워도 된다
 - 성공: 201 `GET /api/broadcasts/mine`의 방송 하나와 같은 답
 - `hostId`는 맡길 쇼호스트다. 자기 번호를 보내면 기업이 직접 켠다
+- `aiHosted`는 선택 값이다. 생략하면 일반 방송(`false`)이다. AI 쇼호스트 화면은 `true`를 보낸다. 이때 기업 본인이 아닌 진행자를 지정하면 400 `VALIDATION_ERROR`를 반환한다.
 - 시각은 받지 않는다. 켤 때 시작한다
 - 실패: 400 `VALIDATION_ERROR` 빈 칸, 100자가 넘는 제목, 같은 상품 두 번, 상품 50개 초과. 401, 403 기업이 아닐 때, 404 자기 상품이 아니거나 `hostId`가 쇼호스트도 자기도 아닐 때, 409 `BROADCAST_EXISTS` 같은 사람이 켤 같은 제목의 방송이 아직 시작 전일 때
 - 두 번 눌렀을 때: 방송은 하나만 생기고 두 번째는 409 `BROADCAST_EXISTS`다
@@ -323,15 +327,16 @@
 
 - 로그인 없이 연다. 로그인한 사람과 운영자도 같은 공개 자료만 받는다.
 - 공유 앱이 읽을 수 있도록 JSON 대신 `text/html; charset=UTF-8`로 답한다. `HEAD`는 본문 없이 같은 상태만 돌려준다. 응답은 캐시하지 않는다.
-- 진행 중인 방송 또는 공개 기한 안에 숨기거나 삭제하지 않은 녹화 방송이면 200이다. `og:title`에 방송 제목을 담는다. 마지막으로 소개한 상품이나 첫 상품의 공개 사진이 있으면 `og:image`에 절대 주소를 넣는다. 브라우저는 같은 사이트의 `/broadcasts/{id}`로 이동한다.
+- 진행 중인 방송 또는 공개 기한 안에 숨기거나 삭제하지 않은 녹화 방송이면 200이다. `og:title`에 방송 제목을 담는다. 마지막으로 소개한 상품이나 첫 상품의 공개 사진이 있으면 `og:image`에 절대 주소를 넣는다. 3D 상품은 대표 사진 주소에서 `?model=1` 표시만 뺀다. 브라우저는 같은 사이트의 `/broadcasts/{id}`로 이동한다.
 - 시작 전, 운영자 종료, 공개 불가, 기한 경과, 없는 방송은 404다. 방송 정보 없이 라이브 목록으로 가는 링크만 제공한다.
 
 ### GET /api/broadcasts/{id} : 방송 화면 열기 (R-703, R-705) · 일부 됨
+- `aiHosted`는 예약할 때 정한 AI 쇼호스트 진행 여부다. `true`이고 `status`가 `LIVE`일 때만 시청 화면에 3D를 제공한다.
 - 누가: 누구나. 끝난 방송과 시작 전인 방송도 열린다
 - 성공: 200
 ```json
 {
-  "id": 1, "title": "겨울 방송", "status": "LIVE", "hostId": 1, "hostNickname": "수아", "companyId": 3, "companyNickname": "포근상점",
+  "id": 1, "title": "겨울 방송", "status": "LIVE", "aiHosted": false, "hostId": 1, "hostNickname": "수아", "companyId": 3, "companyNickname": "포근상점",
   "startedAt": "2026-12-26T11:00:00Z", "endsAt": "2026-12-26T13:00:00Z", "endReason": null,
   "playbackUrl": "https://....m3u8", "recorded": true, "speechToText": false,
   "sound": {"off": false, "version": 0, "note": null},
@@ -697,6 +702,7 @@
 }
 ```
 - `extraImageUrls`는 대표 사진(`imageUrl`) 다음에 보일 사진이고 최대 아홉 장이다
+- 공개 상품 상세에는 3D 주소를 보내지 않는다.
 - `features`는 파는 색과 크기, 소재, 치수처럼 손님이 고르기 전에 찾는 것이고, `notices`는 그 밖에 법으로 알려야 하는 것이다. 이름과 값이 그대로 보일 말로 온다. 올릴 때 물은 순서대로이고, 적지 않은 것은 빠진다. 질문표가 바뀌어 지금은 묻지 않는 것도 적은 대로 `features`의 끝에 온다
 - `origin`은 이름 곁에 보일 원산지다. 농수축산물은 `value`에 원산지가 온다. 가공식품과 건강기능식품은 원재료마다 달라 `value`가 `null`이고, 어느 칸에 적었는지만 `label`로 알려 준다. 그 밖의 상품이면 `origin`이 `null`이다
 - `description`은 기업이 적지 않았으면 `null`이다
@@ -705,6 +711,7 @@
 - 실패: 400 `id`가 숫자가 아닐 때, 404 `NOT_FOUND` 없는 상품
 
 ### GET /api/products/mine : 내가 올린 상품 목록 (R-801) · 됨
+- 모델을 등록한 기업은 해당 상품에 한해 방송 준비용 `modelUrl`을 받는다. 상품 등록 응답에도 같은 필드가 온다.
 - 누가: 기업
 - 성공: 200 `[{"id": 2, "name": "패딩", "imageUrl": "...", "price": 90000, "stock": 5}]`. 최근에 올린 상품이 앞에 온다. `stock`은 모든 옵션의 재고를 더한 것이다
 - 실패: 401, 403 기업이 아닐 때
@@ -768,9 +775,19 @@
 - `kindInName`은 이름이 고른 종류와 다르게 읽힐 때 그 종류의 이름이다("롱 패딩"에 가방을 골랐으면 `"패딩"`). 잘못 읽을 수 있어서 화면은 알려 주기만 하고 막지 않는다
 - 실패: 400 `VALIDATION_ERROR` 글이 너무 길 때, 태그가 11개 이상이거나 하나가 20자를 넘을 때. 401, 403 기업이 아닐 때
 
-### POST /api/products : 상품 올리기 (R-801) · 됨
+### POST /api/products/model-preview : 3D 미리보기 만들기 (R-1002) · 초안
+- 시간 제한은 AI 엔진 응답 대기 180초, 로컬 프록시 195초, 브라우저 210초다. 실패하거나 취소하면 모델 없이 사진으로 등록할 수 있다.
+- 누가: 상품을 올릴 수 있는 기업
+- 보내는 것: `multipart/form-data`의 `images`로 JPEG 세 장(정면, 측면, 후면) 또는 네 장(정면, 후면, 왼쪽, 오른쪽)을 해당 순서로 보낸다. 한 장에 1 MiB까지다
+- 성공: 200 `{"model":"<Base64로 표현한 GLB>"}`. 상품과 파일을 저장하지 않는다. GLB는 3D 형상과 색이 들어 있는 파일이다
+- 실패: 400 `VALIDATION_ERROR` 사진 수, 크기나 형식이 맞지 않을 때. 401, 403 기업이 아닐 때. 503 `MODEL_UNAVAILABLE` AI가 꺼져 있거나 바쁘거나 결과를 얻지 못했을 때. 모두 사진만으로 등록할 수 있다
+
+### POST /api/products : 상품 올리기 (R-801, R-1002) · 됨
 - 누가: 기업
 - 헤더: `Idempotency-Key: <UUID>`. 상품 올리기 화면을 열 때 하나 만들고, 그 화면에서는 몇 번을 다시 눌러도 같은 번호를 쓴다
+- 검수한 3D가 있으면 `model`에 GLB 파일 하나를 바이너리로 보낸다. 사진 생성 결과는 사진 3장 이상과 최대 1 MiB 파일, V11 Draco 압축본은 사진 1장 이상과 최대 8 MiB 파일을 받는다. 전체 요청은 최대 19 MiB다. 형식이 맞지 않으면 400 `VALIDATION_ERROR`를 반환한다.
+- V11 압축본은 Draco 2.2로 압축한 삼각형 메시 하나와 내장 JPEG 색상·재질 및 PNG 법선 이미지 각 한 장을 사용한다. 정점 60만 개, 삼각형 120만 개, 이미지 한 변 2048픽셀까지 받는다. 외부 파일 주소가 들어간 형식은 허용하지 않는다.
+- 화면은 사진과 미리보기를 함께 관리한다. 서버는 첨부 파일의 구조와 크기를 검사한다. 그 사진에서 나온 결과인지 따로 증명하지는 않는다
 - 보내는 것: `multipart/form-data`. `product`는 JSON `{"name": "패딩", "price": 90000, "options": [{"color": "차콜", "size": "M", "stock": 5}], "description": "등판이 얇아요", "kindId": 1, "tags": ["얇은", "출근용"], "details": {"weight": {"value": 720, "unit": "g"}, "functionProof": "해당 없음"}}`, `images`는 이름이 같은 JPEG 사진 1~10장이다. 첫 장이 대표 사진이다. 한 장은 1MB까지이고, 화면은 고른 사진을 긴 쪽 1200px의 JPEG로 줄여 보낸다
 - `details`는 위의 `/form`이 물은 것의 답이고, 이름은 `key`다. `NUMBER`만 숫자와 단위를 묶어 보내고 나머지는 글이다. 살충제의 승인번호와 허가번호처럼 하나는 꼭 있어야 하는 둘을 모두 '해당 없음'으로 보내면 400(`VALIDATION_ERROR`)이다
 - `options`는 재고를 따로 두는 색과 크기의 조합이고 1~100개다. 나누지 않고 팔면 `color`와 `size`가 `null`인 하나를 보낸다. 색과 크기는 30자까지 적은 그대로 저장하고, 재고는 0~100,000개다. 0이면 품절로 올라간다
@@ -778,7 +795,7 @@
 - `description`과 `tags`는 비워도 된다. `kindId`가 없으면 이름과 태그로만 찾아진다. 태그는 10개까지이고, 띄어쓰기와 기호를 없애고 영문을 소문자로 바꾼 것 말고는 적은 그대로 저장한다('Goose Down'은 'goosedown'). '미니'라고 달아도 "소형 가방"으로 찾아진다
 - 성공: 201 `GET /api/products/mine`의 상품 하나와 같은 답. 검수 대기는 아래 202를 따른다
 - 실패: 400 `VALIDATION_ERROR` 이름, 사진, 가격, 재고나 법으로 알려야 하는 것이 없거나 잘못됐을 때, 그 종류에 묻지 않은 것을 보냈을 때, 재고가 모두 0이거나, 같은 조합이 둘이거나, 색이나 크기가 있는 조합과 없는 조합이 섞였을 때, JPEG가 아니거나 너무 크거나 10장이 넘을 때. 401, 403 기업이 아닐 때, 409 `IDEMPOTENCY_KEY_REUSED` 이미 올라간 뒤에 같은 번호로 다른 내용을 보냈을 때, 503 `IMAGE_UNAVAILABLE` 사진을 저장하지 못했을 때
-- 두 번 눌렀을 때: 상품은 하나만 생기고 같은 답이 온다. 사진의 내용이나 순서, 색, 크기, 재고를 바꿔 보냈거나 그사이 팔려 재고가 줄었으면 409다. 실패한 것은 남지 않으므로 고쳐서 같은 번호로 다시 보내도 된다
+- 두 번 눌렀을 때: 상품은 하나만 생기고 같은 답이 온다. 사진의 내용이나 순서, 색, 크기, 재고를 바꿔 보냈거나 그사이 팔려 재고가 줄었으면 409다. 같은 번호로 3D 파일을 추가하거나 빼거나 다른 파일로 바꿔 보내도 409다. 실패한 것은 남지 않으므로 고쳐서 같은 번호로 다시 보내도 된다
 
 ### 상품 검수 (#403)
 
@@ -815,6 +832,10 @@
 
 ### GET /api/products/images/{id} : 상품 사진 보기 (R-801) · 됨
 - 누가: 누구나. 상품의 `imageUrl`이 이 주소다
+- 대표 사진 주소의 `?model=1`은 3D 등록 표시다. 그 주소는 원래 사진을 반환한다.
+- `?format=glb`만 붙인 요청은 해당 상품의 소유 기업만 쓸 수 있다. 시청자는 같은 사진 경로에 `?format=glb&broadcastId={방송 번호}`를 붙인다. 해당 상품을 담은 라이브 중인 AI 방송일 때만 비로그인 시청자도 받을 수 있다.
+- 판매 중지된 상품은 기업과 라이브 시청자 모두 3D를 받을 수 없다.
+- 모델은 200 `model/gltf-binary`와 `Cache-Control: no-store`로 전송한다. 파일이 없거나 조건이 맞지 않으면 404를 반환한다.
 - 성공: 200 JPEG 사진. 봉투에 담지 않는다. 브라우저는 매번 공개 여부를 재확인한다. 공개 중이며 ETag가 같으면 304, 판매 중지 후에는 404다
 - 실패: 404 `NOT_FOUND`, 503 `IMAGE_UNAVAILABLE`
 
@@ -1141,6 +1162,11 @@ AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔
 - `details`는 상품 순서와 개수가 같은 목록이다. 한 상품은 `{"price":59000,"material":"면","colors":["네이비"],"sizes":["M"]}`처럼 보낸다. 가리기 어려운 상품명은 빈칸으로 두고 소재는 null, 옵션은 빈 목록으로 둔다. 외부 모델에는 이 상세 원문과 키 참조를 보내지 않는다.
 - 응답 예시는 `{"target":0,"line":0,"changes":[],"marks":[{"line":3,"product":1,"topic":7}],"inputTokens":720,"outputTokens":45}`다. 줄·상품·주제 번호는 1부터 센다. 시각과 실제 상품 식별자는 백엔드가 요청 순서로 찾는다.
 - `changes`는 빈 목록이고 `target`과 `line`은 모두 0이다. 백엔드는 전환·종료 요청이나 `assigned`와 다른 상품이 하나라도 있는 응답을 거부한다. 기존 내부 호출과의 호환을 위해 엔진이 예전 형식을 읽을 수 있지만 판매자 방송은 줄별 지정 방식만 사용한다.
+
+### POST /product-models : 상품 사진을 3D로 복원하기 (R-1002) · 초안
+- 보내는 것: `{"images":["<정면>","<측면>","<후면>"]}` 또는 `{"images":["<정면>","<후면>","<왼쪽>","<오른쪽>"]}`. 각 값은 JPEG를 Base64 문자열로 표현한 것이다
+- 성공: 200 `{"model":"<Base64로 표현한 GLB>"}`. 외부 파일이 필요 없는 단일 메시(삼각형의 집합)이며 위치, 법선, 색, 삼각형 번호 순으로 담는다
+- 실패: 422 입력을 읽지 못했을 때. 503 모델이 설치되지 않았거나 다른 상품을 만드는 중이거나 결과를 만들지 못했을 때. 요청을 쌓거나 자동으로 다시 보내지 않는다
 
 ## 8. 적는 법
 

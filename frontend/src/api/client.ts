@@ -87,12 +87,13 @@ export function postFiles<T>(
   path: string,
   parts: FormData,
   headers: Record<string, string> = {},
+  signal = AbortSignal.timeout(FILES_TIMEOUT_MS),
 ) {
   return request<T>(path, {
     method: "POST",
     headers,
     body: parts,
-    signal: AbortSignal.timeout(FILES_TIMEOUT_MS),
+    signal,
   });
 }
 

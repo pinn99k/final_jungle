@@ -32,6 +32,7 @@ import { CompanyOnly } from "../auth/CompanyOnly";
 import { type Answer, toDetails } from "../products/answers";
 import { Choices } from "../products/Choices";
 import { KindField } from "../products/KindField";
+import { ModelField } from "../products/ModelField";
 import { OptionFields } from "../products/OptionFields";
 import { NO_OPTIONS, problemIn, toOptions } from "../products/options";
 import { ListingPreview } from "../products/ListingPreview";
@@ -40,6 +41,7 @@ import { QuestionFields } from "../products/QuestionFields";
 import { TagSuggestions } from "../products/TagSuggestions";
 import { UploadCheck } from "../products/UploadCheck";
 import { READ_FOR_TAGS, splitWritten } from "../products/tags";
+import { useModelDraft } from "../products/useModelDraft";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT, keepNumber } from "../ui/input";
 import { Button, Notice } from "../ui/parts";
@@ -147,6 +149,7 @@ function NewProductForm({
   const [explanation, setExplanation] = useState("");
   const [price, setPrice] = useState("");
   const [photos, setPhotos] = useState<Blob[]>([]);
+  const draft = useModelDraft(photos);
   const [shrinking, setShrinking] = useState(false);
   const [kind, setKind] = useState("");
   const [options, setOptions] = useState(NO_OPTIONS);
@@ -161,7 +164,8 @@ function NewProductForm({
   // 이 화면에서 올리는 상품은 하나다. 답을 못 받아 몇 번을 다시 눌러도 같은 번호로 보내 두 개가 되지 않게 한다.
   const [requestId] = useState(() => crypto.randomUUID());
   const upload = useMutation<MyProduct | Submission, ApiError, NewProduct>({
-    mutationFn: (product) => addProduct(requestId, product, photos),
+    mutationFn: (product) =>
+      addProduct(requestId, product, photos, draft.model),
     // 기본값은 인터넷이 끊기면 실패를 알리지 않고 이어질 때까지 기다린다.
     networkMode: "always",
     onSuccess: () => {
@@ -230,6 +234,7 @@ function NewProductForm({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (draft.pending || shrinking || upload.isPending) return;
     const written = new FormData(event.currentTarget);
     // 종류에 따라 없는 칸도 있다.
     const text = (name: string) => String(written.get(name) ?? "");
@@ -352,7 +357,10 @@ function NewProductForm({
       <Group anchor="basic" problem={problem} title="기본 정보">
         <PhotosField
           photos={photos}
-          onChange={setPhotos}
+          onChange={(change) => {
+            draft.photosChanged();
+            setPhotos(change);
+          }}
           shrinking={shrinking}
           onShrinking={setShrinking}
         />
@@ -360,6 +368,14 @@ function NewProductForm({
           AI 검수 시 상품명, 종류, 설명과 사진이 해외에서 처리될 수 있어요.
           개인정보는 빼 주세요.
         </p>
+        {photos.length > 0 && (
+          <ModelField
+            draft={draft}
+            disabled={shrinking || upload.isPending}
+            name={name.trim()}
+            price={Number(price)}
+          />
+        )}
         <Field
           label="상품명"
           hint="브랜드와 제품명, 용량이나 구성 수량을 적어 주세요."
@@ -486,16 +502,18 @@ function NewProductForm({
         <ListingChecklist sections={sections}>
           <Button
             type="submit"
-            disabled={upload.isPending || shrinking}
+            disabled={upload.isPending || shrinking || draft.pending}
             className="min-h-14"
           >
             {upload.isPending
               ? "올리는 중"
               : shrinking
                 ? "사진 줄이는 중"
-                : original
-                  ? "이의제기 내용 확인"
-                  : "상품 올리기"}
+                : draft.pending
+                  ? "3D 준비 중"
+                  : original
+                    ? "이의제기 내용 확인"
+                    : "상품 올리기"}
           </Button>
           {failure && <FieldError>{failure}</FieldError>}
           <p className="listing-after text-body-14 break-keep text-gray-500">

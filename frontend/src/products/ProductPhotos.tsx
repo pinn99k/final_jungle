@@ -1,16 +1,89 @@
 import { useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { productModelQuery } from "../api/queries";
+import { ModelViewer } from "./ModelViewer";
 import { PhotoViewer } from "./PhotoViewer";
 import { NextIcon, PrevIcon, SearchIcon } from "../ui/icons";
-import { FOCUS } from "../ui/parts";
+import { Button, FOCUS } from "../ui/parts";
 
 type Props = {
   name: string;
   urls: string[];
   compact?: boolean;
+  modelUrl?: string;
 };
 
 /** 상품 상세와 방송 안의 사진첩. 화면을 쓸어 넘기거나 작은 사진을 골라서 본다. */
-export function ProductPhotos({ name, urls, compact = false }: Props) {
+export function ProductPhotos({
+  name,
+  urls,
+  compact = false,
+  modelUrl,
+}: Props) {
+  const [selected, select] = useState<string>();
+  const [broken, setBroken] = useState(false);
+  const model = useQuery(
+    productModelQuery(selected === modelUrl ? selected : undefined),
+  );
+  const mesh = broken ? undefined : model.data;
+  const failed = broken || (!mesh && model.isError);
+  const openModel = () => {
+    if (failed) {
+      setBroken(false);
+      model.refetch();
+    } else select(modelUrl);
+  };
+  if (!modelUrl) return <Photos name={name} urls={urls} compact={compact} />;
+  return (
+    <div
+      className={
+        compact
+          ? mesh
+            ? "col-span-full min-w-0"
+            : "min-w-0 max-md:contents"
+          : "-mx-4 -mt-4 min-w-0 md:m-0"
+      }
+    >
+      <div className={mesh ? "hidden" : "contents"}>
+        <Photos name={name} urls={urls} compact={compact} />
+      </div>
+      {mesh && (
+        <div className="mx-auto max-w-128 px-4 md:px-0">
+          <ModelViewer
+            name={name}
+            mesh={mesh}
+            onError={() => setBroken(true)}
+            onPhotos={() => select(undefined)}
+          />
+        </div>
+      )}
+      {modelUrl && !mesh && (
+        <div
+          className={
+            compact
+              ? "order-last col-span-full grid gap-2 md:mt-3"
+              : "mt-3 grid gap-2 px-4 md:px-0"
+          }
+        >
+          <Button tone="plain" disabled={model.isFetching} onClick={openModel}>
+            {model.isFetching
+              ? "3D 불러오는 중"
+              : failed
+                ? "3D 다시 불러오기"
+                : "3D로 보기"}
+          </Button>
+          {failed && (
+            <p role="status" className="text-body-14 text-warning">
+              3D를 열지 못했어요. 사진으로 확인해 주세요.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Photos({ name, urls, compact }: Props) {
   const strip = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(0);
   const [large, setLarge] = useState<number>();

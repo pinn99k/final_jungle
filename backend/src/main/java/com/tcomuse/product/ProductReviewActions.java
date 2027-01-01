@@ -145,7 +145,9 @@ class ProductReviewActions {
                                         """)
                                 .param("id", action)
                                 .param("text", explanation.strip())
-                                .param("photos", saved.toArray(UUID[]::new))
+                                .param(
+                                        "photos",
+                                        saved.stream().map(ProductFile::id).toArray(UUID[]::new))
                                 .update();
                 if (added == 0)
                     throw new BusinessException(ErrorCode.INVALID_STATE, "이 중지 건에는 이미 이의를 제기했어요.");
@@ -236,7 +238,8 @@ class ProductReviewActions {
                         new TransactionSynchronization() {
                             @Override
                             public void afterCommit() {
-                                images.delete(pending.get());
+                                images.delete(
+                                        pending.get().stream().map(ProductFile::photo).toList());
                             }
                         });
                 if (keep) return;

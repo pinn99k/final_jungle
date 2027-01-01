@@ -197,7 +197,7 @@ class ProductReviewActionsTest {
         assertThat(company.post(path, change("LIFT", last)).status()).isEqualTo(403);
         assertThat(admin.post(path, change("KEEP", last)).status()).isEqualTo(200);
         assertThat(admin.post(path, change("LIFT", last)).status()).isEqualTo(409);
-        assertThat(images.find(stored)).isEmpty();
+        assertThat(images.find(ProductFile.photo(stored))).isEmpty();
         assertThat(admin.get(image).status()).isEqualTo(404);
         var receipt = company.get(MINE).data().at("/submissions/0");
         assertThat(receipt.path("holdAppealStatus").asText()).isEqualTo("KEPT");
@@ -222,7 +222,7 @@ class ProductReviewActionsTest {
         assertThat(appeal(owner, last, List.of(JPEG)).status()).isEqualTo(202);
         UUID stored = actions.evidence(last, 0);
         assertThat(admin.post(route, change("LIFT", last)).status()).isEqualTo(200);
-        assertThat(images.find(stored)).isEmpty();
+        assertThat(images.find(ProductFile.photo(stored))).isEmpty();
         assertThat(appeal(owner, last, List.of()).status()).isEqualTo(409);
         assertThat(buyer.get("/api/products/" + old.id()).status()).isEqualTo(200);
         assertThat(fixtures.stock(old)).isEqualTo(7);

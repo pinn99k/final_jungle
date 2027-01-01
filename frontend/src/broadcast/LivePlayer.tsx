@@ -5,6 +5,7 @@ import { useViewing } from "./useViewing";
 import wasmBinary from "amazon-ivs-player/dist/assets/amazon-ivs-wasmworker.min.wasm?url";
 import wasmWorker from "amazon-ivs-player/dist/assets/amazon-ivs-wasmworker.min.js?url";
 import {
+  type ReactNode,
   type Ref,
   useEffect,
   useImperativeHandle,
@@ -34,6 +35,7 @@ const RETRY_MS = 5_000;
 
 type Props = {
   controls?: ControlOptions;
+  children?: ReactNode;
   /** 시청자로 셀 방송. 없으면 세지 않는다. */
   broadcastId?: number;
   url: string;
@@ -53,6 +55,7 @@ type Props = {
 /** 방송 중인 영상이나 지난 장면을 튼다. 끊기면 이어질 때까지 다시 틀어 본다. */
 export function LivePlayer({
   controls,
+  children,
   broadcastId,
   url,
   muted,
@@ -256,6 +259,15 @@ export function LivePlayer({
             reload((count) => count + 1);
           }}
         />
+      )}
+      {/* 재생을 준비하는 동안에도 3D 캔버스는 실제 크기로 그릴 수 있어야 한다. */}
+      {children && state !== "unsupported" && (
+        <div
+          className={state === "playing" ? "contents" : "invisible"}
+          inert={state !== "playing"}
+        >
+          {children}
+        </div>
       )}
       {!controls && state === "playing" && (
         <Button

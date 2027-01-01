@@ -325,14 +325,31 @@ public final class Browser {
             Object json,
             String fileName,
             List<byte[]> files) {
+        return postWithFiles(requestId, path, jsonName, json, fileName, files, null);
+    }
+
+    public Answer postWithFiles(
+            UUID requestId,
+            String path,
+            String jsonName,
+            Object json,
+            String fileName,
+            List<byte[]> files,
+            byte[] model) {
         String boundary = "----tcomuse-test";
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         try {
-            part(body, boundary, jsonName, "", "application/json");
-            body.write(JSON.writeValueAsBytes(json));
+            if (jsonName != null) {
+                part(body, boundary, jsonName, "", "application/json");
+                body.write(JSON.writeValueAsBytes(json));
+            }
             for (byte[] file : files) {
                 part(body, boundary, fileName, "; filename=\"photo\"", "image/jpeg");
                 body.write(file);
+            }
+            if (model != null) {
+                part(body, boundary, "model", "; filename=\"product.glb\"", "model/gltf-binary");
+                body.write(model);
             }
             body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {

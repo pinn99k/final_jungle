@@ -525,6 +525,7 @@ class ProductSubmissions {
                 .param("id", id)
                 .query(String.class)
                 .optional()
+                .map(ProductFile::photoPath)
                 .filter(url -> url.startsWith(prefix))
                 .map(url -> UUID.fromString(url.substring(prefix.length())))
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
@@ -533,9 +534,10 @@ class ProductSubmissions {
     boolean published(UUID photo) {
         return jdbc.sql(
                         """
-                        SELECT EXISTS(SELECT 1 FROM published_products WHERE image_url = :url OR extra_image_urls @> ARRAY[:url]::text[])
+                        SELECT EXISTS(SELECT 1 FROM published_products WHERE image_url IN (:url, :withModel) OR extra_image_urls @> ARRAY[:url]::text[])
                         """)
-                .param("url", "/api/products/images/" + photo)
+                .param("url", ProductFile.photo(photo).photoUrl(false))
+                .param("withModel", ProductFile.photo(photo).photoUrl(true))
                 .query(Boolean.class)
                 .single();
     }
