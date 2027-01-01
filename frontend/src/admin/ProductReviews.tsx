@@ -362,6 +362,11 @@ function Summary({ item }: { item: PendingProduct | ReviewedProduct }) {
           `상품 ${item.productId} · `}
         {item.seller}
       </span>
+      {"appeal" in item && item.appeal && (
+        <span className="text-body-14 font-semibold text-brand-900">
+          재심사 · 원래 접수 #{item.appeal.originalId}
+        </span>
+      )}
       <strong className="text-title-16">{item.name}</strong>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-14 text-gray-500">
         <span
@@ -398,13 +403,16 @@ function Review({
   const queries = useQueryClient();
   const [action, setAction] = useState<"approve" | "reject">();
   const [reason, setReason] = useState("");
-  const decision = useMutation<unknown, ApiError, string | undefined>({
-    mutationFn: (note) =>
-      noticeLost(queries, decideProduct(adminId, p.id, note)),
-    onSuccess: (_, note) => {
+  const decision = useMutation<unknown, ApiError, "APPROVE" | "REJECT">({
+    mutationFn: (choice) =>
+      noticeLost(
+        queries,
+        decideProduct(adminId, p.id, choice, reason.trim() || undefined),
+      ),
+    onSuccess: (_, choice) => {
       void queries.invalidateQueries({ queryKey: PRODUCTS_KEY });
       onDone(
-        note === undefined
+        choice === "APPROVE"
           ? "승인한 상품을 공개했어요."
           : "반려 사유를 판매자에게 전달했어요.",
       );
@@ -420,6 +428,21 @@ function Review({
   const guide = reviewGuide[p.verdict];
   return (
     <div className="grid gap-5 pb-6">
+      {p.appeal && (
+        <section className="grid gap-3 rounded-xl bg-brand-50 p-4 text-body-15 whitespace-pre-wrap wrap-anywhere">
+          <h3 className="font-bold">최초 신청 · {p.appeal.originalName}</h3>
+          <p>
+            <strong>최초 반려 사유</strong>
+            <br />
+            {p.appeal.originalReason}
+          </p>
+          <p>
+            <strong>판매자 소명</strong>
+            <br />
+            {p.appeal.explanation}
+          </p>
+        </section>
+      )}
       <p className="rounded-xl bg-gray-50 px-4 py-3 text-body-15 break-keep">
         {guide.check}
       </p>
@@ -440,24 +463,29 @@ function Review({
             </div>
           ) : (
             <div className="grid gap-3">
-              {action === "approve" ? (
+              {action === "approve" && (
                 <p className="font-bold break-keep wrap-anywhere">
                   승인하면 ‘{p.name}’ 상품이 바로 공개돼요.
                 </p>
-              ) : (
+              )}
+              {(action === "reject" || p.appeal) && (
                 <label className="text-body-15 font-bold">
-                  반려 사유
+                  {action === "approve" ? "승인 사유" : "반려 사유"}
                   <textarea
                     className={INPUT + " py-3 font-normal"}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                     maxLength={300}
                     disabled={busy}
-                    placeholder={guide.example}
+                    placeholder={
+                      action === "approve"
+                        ? "소명에서 어떤 점을 확인했는지 적어 주세요."
+                        : guide.example
+                    }
                   />
                   <span className="text-body-14 font-normal text-gray-500">
-                    반려하면 사진이 삭제돼요. 판매자가 볼 사유를 적어 주세요. (
-                    {reason.length}/300)
+                    {action === "reject" && "반려하면 사진이 삭제돼요. "}
+                    판매자가 볼 사유를 적어 주세요. ({reason.length}/300)
                   </span>
                 </label>
               )}
@@ -472,6 +500,7 @@ function Review({
                   disabled={busy}
                   onClick={() => {
                     setAction(undefined);
+                    setReason("");
                     decision.reset();
                   }}
                 >
@@ -479,8 +508,8 @@ function Review({
                 </Button>
                 {action === "approve" ? (
                   <Button
-                    disabled={busy || !ready}
-                    onClick={() => decision.mutate(undefined)}
+                    disabled={busy || !ready || (!!p.appeal && !reason.trim())}
+                    onClick={() => decision.mutate("APPROVE")}
                   >
                     승인하고 공개
                   </Button>
@@ -488,7 +517,7 @@ function Review({
                   <Button
                     tone="danger"
                     disabled={busy || !reason.trim()}
-                    onClick={() => decision.mutate(reason.trim())}
+                    onClick={() => decision.mutate("REJECT")}
                   >
                     반려하기
                   </Button>

@@ -106,6 +106,12 @@ export function ReviewedListing({
           </div>
         )}
       </div>
+      {item.originalId && (
+        <p className="text-body-14 whitespace-pre-wrap wrap-anywhere">
+          <strong>재심사 · 원래 접수 #{item.originalId}</strong>
+          {item.approvalReason && <> · 승인 사유 {item.approvalReason}</>}
+        </p>
+      )}
       {reason && (!expanded || !held) && (
         <div className="rounded-xl bg-gray-50 px-4 py-3 text-body-15">
           <strong className="text-body-14 text-danger">

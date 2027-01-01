@@ -95,6 +95,7 @@ export function Header({ browsing = false }: { browsing?: boolean }) {
   return (
     <header
       data-market={browsing || undefined}
+      data-home={pathname === "/" || undefined}
       className={`site-header sticky top-0 z-20 shrink-0 border-b border-gray-200 bg-white ${isListing ? "listing-header" : ""} ${studio ? "studio-header" : ""}`}
     >
       <div className="header-inner mx-auto flex items-center">
