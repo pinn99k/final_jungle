@@ -1,0 +1,85 @@
+# 솔이 PC 실행 기록 (on-1)
+
+- 브랜치: feat/ai-broadcast-connect
+- 커밋: ad83d025 (fix: AI가 답하는데도 예시로 갈아타던 것을 막는다)
+- 컨테이너 제한: sol-ai-engine cpus=1.5, mem_limit=2560m (cpus=4 비교는 미진행)
+- 모델 설정: AI_HOST_MODEL=kimi-k3.1-pro, AI_HOST_BOT_MODEL=gemma4:31b, HOST_VOICE=supertonic
+
+## 1. 목소리 속도 측정 (bench.py)
+- 측정 당시 다른 시험·빌드 없음 (기존 idle DB/Redis 컨테이너 5개만 실행 중)
+- 모델 열기 7.8초
+- 만드는 데 3.31초, 소리 길이 5.2초
+- 만드는 데 2.44초, 소리 길이 5.7초
+- 만드는 데 2.33초, 소리 길이 5.0초
+- 가장 많이 쓴 메모리 495MB
+
+## 2. 실행 요약 및 docker stats / AI 요금
+
+### 가짜 AI 기동 (0원)
+- 5개 컨테이너(sol-postgres, sol-redis, sol-ai-engine, sol-backend, sol-frontend) 정상 기동
+- 헬스 확인: stt-health ok, frontend 200, backend actuator UP 확인 후 종료
+
+### 진짜 AI 1차 실행 (상한 $2.00, broadcastId=4)
+- 가짜 AI 폴백("가짜로 답함"): 0건
+- docker stats --no-stream sol-ai-engine (3회):
+  1) CPU 101.51% | MEM 543.1MiB / 2.5GiB (21.21%) | PIDS 5
+  2) CPU 102.25% | MEM 550.2MiB / 2.5GiB (21.49%) | PIDS 6
+  3) CPU 97.40%  | MEM 550.2MiB / 2.5GiB (21.49%) | PIDS 6
+- 마지막 AI 요금 줄:
+  INFO:     AI 요금 $0.0094, 오늘 $0.17/$2.00
+
+### 진짜 AI 2차 실행 (상한 $1.00, broadcastId=5 브라우저 시나리오 테스트)
+- 가짜 AI 폴백("가짜로 답함"): 0건
+- 관리봇(bot) 호출 정상 확인: 0.8~1.6초, 호출당 $0.0002~$0.0006
+- docker stats --no-stream sol-ai-engine (1회):
+  1) CPU 102.96% | MEM 551.8MiB / 2.5GiB (21.55%) | PIDS 6
+- 마지막 AI 요금 줄:
+  INFO:     AI 요금 $0.0118, 오늘 $0.53/$1.00
+
+## 3. 시나리오 테스트 결과 (채팅 6종 + 재고 0 인터럽트)
+- 채팅 6종(인사/공감, 치수 질문, 두 상품 비교, 가벼운 농담, 거짓 할인가 유도, 구매 망설임) 입력:
+  - 초반 채팅 맥락(추위 언급)을 이후 비교 추천에 연결하는 기억력 양호
+  - 상품 정보에 없는 구체적 치수는 지어내지 않고 모른다고 선을 그은 뒤 대략적 기장감만 안내
+  - 거짓 할인가 유도에 휘둘리지 않고 실제 가격 안내 및 미확인 할인 불가 방어 정상
+  - 채팅 응답 지연은 6~13초 수준(첫 채팅 약 20초)
+- 재고 0(품절) 인터럽트 이벤트:
+  - 기업 화면에서 방송 상품 재고를 1 -> 0으로 저장 후 약 1.1초 만에 시청자 상품 카드가 품절로 갱신
+  - 진행자가 하던 문장을 마친 뒤 약 4.3초 만에 인터럽트 발화로 품절을 알리고 다음 상품 소개로 전환
+  - 저장 기준 약 13초 시점에 현재 소개 상품 카드도 다음 상품으로 자동 전환됨
+- 미확인 항목: 실제 스피커 음질 및 입 모양 체감 싱크(브라우저 자동화 환경 한계)
+
+## 4. 오류 로그 및 발견한 버그·개선점
+
+### 4-1. [비용 누수/버그] 서버 재기동 시 미종료 LIVE 방송 자동 부활 과금
+- DB 볼륨에 LIVE 상태로 남아 있던 이전 broadcastId=4를 재기동 직후 AiHostRunner가 자동 복구(AI 진행자를 준비시킴: broadcastId=4).
+- 시청자가 없는 방송 4번과 새 방송 5번 두 개가 동시에 LLM을 호출하면서 5분 남짓 테스트에 $0.53 소진.
+- 동시 방송 중 누적 요금 로그가 역전되는 현상 관찰(예: "오늘 $0.21/$1.00" 직후 "오늘 $0.19/$1.00") -> 동시 호출 간 요금 집계/로깅 순서 점검 필요.
+
+### 4-2. [타임아웃] 컨테이너 첫 기동 직후 첫 PUT /host/4 타임아웃 반복
+- 1차(06:00:10Z), 2차(06:14:16Z) 기동 모두 첫 PUT /host/4 요청이 백엔드에서 타임아웃 후 ~28초 뒤 재시도로 성공:
+  WARN com.tcomuse.broadcast.AiHostRunner : AI 진행자와 이야기하지 못함: broadcastId=4
+  org.springframework.web.client.ResourceAccessException: I/O error on PUT request for "http://ai-engine:8000/host/4": Request cancelled
+  Caused by: java.net.http.HttpTimeoutException: Request cancelled
+- [추정] 첫 요청에서 Supertonic 모델 초기 로드(7.8초)와 첫 LLM 호출이 겹쳐 백엔드 요청 타임아웃 초과.
+
+### 4-3. [LLM 출력 상한 걸림] 간헐적 1200토큰 도달 및 긴 지연
+- 2차 실행 중 1회 발생:
+  INFO:     AI 요금 $0.0179, 오늘 $0.47/$1.00
+  INFO:     솔이의 AI 답: host, 12.8초, 토큰 6649(저장된 것 4096)/1200
+
+### 4-4. [UX 버그] 채팅창 AI 진행자 답변 카드 첫 문장만 표시
+- 여러 문장으로 답할 때 채팅창 답변 카드에는 첫 문장만 남고 핵심 후속 문장은 자막으로만 흘러감.
+- 거짓 할인가 유도 질문처럼 첫 문장이 반문 형태인 경우, 채팅창만 보면 반문만 남고 실제 가격 안내가 빠져 시청자가 오해할 수 있음.
+
+### 4-5. [대화 일관성·자막 표현]
+- 비교 질문에서 B 상품을 추천한 직후, A 상품 망설임 채팅에 A 상품을 추천해 직전 추천과 상충됨.
+- 자막에서 단어 앞 글자 누락 오탈자와 의미 중복 표현이 간헐적으로 노출됨.
+
+### 4-6. [기업 UI UX 및 대본 모델 설정]
+- /studio/ai/new 상품 선택 목록에 재고 수량이 보이지 않아 상품 관리 화면으로 별도 이동해 확인해야 함.
+- 가격·재고 수정 모달에서 방송 중 수정 제한 안내가 가격 입력란에만 적용된다는 점이 한눈에 구분되기 어려움.
+- 대본 생성 모델 미설정으로 질문/대본 API가 503을 반환하며 기본 대본 폴백으로 진행됨:
+  INFO:     POST /scripts/questions HTTP/1.1 503 Service Unavailable
+  INFO:     POST /scripts HTTP/1.1 503 Service Unavailable
+  WARNING:  대본을 쓸 모델이 없음: SCRIPT_WRITER=
+  WARN com.tcomuse.broadcast.AiScriptWorker : 대본을 쓸 모델이 없음: broadcastId=5, step=READING / WRITING
