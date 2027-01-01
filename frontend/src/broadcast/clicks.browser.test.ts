@@ -28,6 +28,7 @@ const player = `
 function broadcast(): Broadcast {
   return {
     id: 278,
+    aiHosted: false,
     title: "생활용품 소개",
     companyNickname: "살구 상점",
     status: "LIVE",
