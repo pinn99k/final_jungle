@@ -3,6 +3,7 @@ package com.tcomuse.ailine;
 import static com.tcomuse.ailine.Wording.ASKING;
 import static com.tcomuse.ailine.Wording.CLAUSE_END;
 import static com.tcomuse.ailine.Wording.NEGATED;
+import static com.tcomuse.ailine.Wording.THERE_IS;
 import static com.tcomuse.ailine.Wording.YES;
 
 import com.tcomuse.ailine.LineResult.Reason;
@@ -122,8 +123,10 @@ final class FactCheck {
                 next++;
             }
             // "국산인가요? 네, 맞아요. 더 궁금한 거 있으세요?"의 뒤 물음까지 붙이면 앞의 답도 묻는 말로 읽힌다.
+            // "아니요"나 "글쎄요"는 뒤 물음까지 붙여야 물은 것을 맞다는 말로 읽지 않는다.
             boolean asksAgain =
-                    YES.matcher(split.get(next)).lookingAt()
+                    (YES.matcher(split.get(next)).lookingAt()
+                                    || THERE_IS.matcher(split.get(next)).lookingAt())
                             && next + 1 < split.size()
                             && split.get(next + 1).endsWith("?");
             String answer =
