@@ -145,12 +145,13 @@ class Ollama:
         if read:
             self._budget.settle(day, most, cost(model, read, hit, wrote))
         log.info(
-            "솔이의 AI 답: %s, %.1f초, 토큰 %d(저장된 것 %d)/%d",
+            "솔이의 AI 답: %s, %.1f초, 토큰 %d(저장된 것 %d)/%d, %s",
             role,
             time.monotonic() - started,
             read,
             hit,
             wrote,
+            "길어서 잘림" if body.get("done_reason") == "length" else "다 옴",
         )
         return text
 

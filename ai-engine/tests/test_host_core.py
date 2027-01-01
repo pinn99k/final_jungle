@@ -1492,6 +1492,20 @@ class HostTest(unittest.TestCase):
         show.s.now = 140
         self.assertIn("권했던 것이 다 나가서 바꾼다", prompt())
 
+    def test_does_not_pay_twice_for_a_cut_answer(self):
+        """T-315-20 길어지다 잘린 답은 다시 묻지 않고 쓸 문장만 말한다. 없으면 승인한 말로 잇는다"""
+        for raw, spoken in (
+            ('{"say":["무릎이 시린 날에 입어요.","버스를 기다릴 때 좋', r"무릎이 시린 날"),
+            ('{"block":"무엇을 풀까 생각해 보면', r"."),
+        ):
+            with self.subTest(raw):
+                show = Show(input_("padding"), Obj(minutes=10))
+                while show.step().need != "host":
+                    show.give(None)
+                show.give(read_host(raw))
+                self.assertEqual((show.s.calls.host, show.s.calls.retry), (1, 0))
+                self.assertRegex(" ".join(x.text for x in show.s.job.lines), spoken)
+
     def test_069(self):
         """사담은 하던 문장 뒤에 한마디로 받고, 하던 이야기를 그대로 잇는다"""
         show = on_air("kitchen", POT)

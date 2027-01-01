@@ -44,6 +44,25 @@ def reply(text: str) -> httpx2.Response:
     return httpx2.Response(200, json={"message": {"content": text}, **counts})
 
 
+class CutAnswerTest(unittest.TestCase):
+    """T-315-20 길어지다 잘린 답."""
+
+    def test_keeps_finished_sentences(self) -> None:
+        for raw, said in (
+            ('{"block":null,"say":["첫 문장이에요.","둘째 \\"말\\"이에요.","셋째는 도', 2),
+            ('{"say": ["되풀이해요.", "되풀이해요.", "되풀이해요.", "되', 1),
+            ('{"say":["다 적힌 말이에요."],"pick":"s1","did":[', 1),
+            ('{"block":"풀 망설임은 무엇', 0),
+            ('{"say":["하나.","둘.","셋.","넷.","다섯.","여섯.","일', 5),
+        ):
+            with self.subTest(raw):
+                answer = read_host(raw)
+                self.assertTrue(answer.cut)
+                self.assertEqual(len(answer.say), said)
+        self.assertIsNone(read_host("답할 수 없습니다"))
+        self.assertIsNone(read_host('{"say":["다 왔어요."]}').cut)
+
+
 class OllamaTest(unittest.IsolatedAsyncioTestCase):
     def ollama(self, server: Server, given: Settings = GIVEN, seconds: float = 60) -> Ollama:
         client = httpx2.AsyncClient(transport=httpx2.MockTransport(server))
@@ -123,7 +142,7 @@ class OllamaTest(unittest.IsolatedAsyncioTestCase):
 class AnswerTest(unittest.TestCase):
     def test_모양이_틀린_칸은_버린다(self) -> None:
         self.assertIsNone(read_host("음, 잘 모르겠어요"))
-        self.assertIsNone(read_host('{"say": ['))
+        self.assertEqual(read_host('{"say": [').say, [])
         got = read_host('답이에요: {"say":"한 줄","pick":3,"did":[1,null,{}],"owner":"전했다"}')
         self.assertEqual((got.say, got.pick, got.did, got.owner), (["한 줄"], "3", ["1"], None))
         bot = read_bot('{"chats":[{"id":"c1","danger":"예"},7],"topics":{"id":1},"notes":null}')

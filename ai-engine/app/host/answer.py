@@ -19,6 +19,24 @@ def parse(raw: str) -> dict | None:
     return found if isinstance(found, dict) else None
 
 
+def _said(raw: str) -> list[str]:
+    """끝까지 오지 않은 답에서 다 적힌 문장만 꺼낸다. 길어지다 잘린 답은 같은 말을 되풀이하기도 해서 앞의 몇 개만 쓴다."""
+    found = re.search(r'"say"\s*:\s*\[', raw)
+    if not found:
+        return []
+    said = []
+    for one in re.finditer(r'\s*("(?:[^"\\]|\\.)*")\s*(?:,|(\]))?', raw[found.end() :]):
+        if one.start() != (said[-1][1] if said else 0):
+            break
+        try:
+            said.append((json.loads(one[1], strict=False), one.end()))
+        except ValueError:
+            break
+        if one[2]:
+            break
+    return list(dict.fromkeys(text for text, _ in said))[:5]
+
+
 def _word(x: Any) -> str | None:
     if isinstance(x, bool) or not isinstance(x, str | int | float):
         return None
@@ -39,10 +57,10 @@ def _pick(row: dict, *names: str) -> dict[str, str | None]:
 
 
 def read_host(raw: str) -> Obj | None:
-    """솔이의 답."""
+    """솔이의 답. cut이면 끝까지 오지 않아 다 적힌 문장만 남긴 것이다."""
     x = parse(raw)
     if x is None:
-        return None
+        return Obj(say=_words(_said(raw)), did=[], cut=True) if "{" in raw else None
     owner = x.get("owner")
     return Obj(
         _pick(x, "block", "pick", "show", "face", "recommend"),

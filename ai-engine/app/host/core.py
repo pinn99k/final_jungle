@@ -3925,7 +3925,10 @@ class Show:
                 self.ask_host()
             return None
         bad = self.check(answer, s.draft.beat)
-        if bad and not get(answer, "keep") and not s.draft.again and self.pressed():
+        # 길어지다 잘린 답은 이미 가장 오래 걸리고 가장 비쌌다. 다시 묻지 않고 쓸 수 있는 문장만 말한다.
+        # 하나도 없으면 승인한 말로 잇고, 손님의 물음이었을 때만 다시 묻는다.
+        enough = get(answer, "cut") and (answer.say or not s.draft.beat.topic)
+        if bad and not get(answer, "keep") and not s.draft.again and (enough or self.pressed()):
             # 걸린 문장부터 뒤를 뺀다. 남는 것이 없으면 승인한 말을 읽는다.
             from_ = either(
                 maybe(answer.drop, lambda v: at(v, 0)) if answer is not None else None, 0
