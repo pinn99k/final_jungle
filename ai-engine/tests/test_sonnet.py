@@ -1,4 +1,5 @@
 import json
+import re
 import tempfile
 import unittest
 from datetime import date
@@ -258,6 +259,15 @@ class DailyBudgetTest(unittest.TestCase):
         budget = DailyBudget(1.0, lambda: self.day, Path("/없는 폴더/spent.json"))
         with self.assertRaises(OverBudget):
             budget.reserve(0.1)
+
+    def test_log_tells_paid_from_held(self) -> None:
+        """T-322-38 로그는 확인한 요금과, 답을 모르는 부름에 넉넉히 잡은 값을 나눠 적는다."""
+        self.budget.reserve(0.3)  # 도중에 끊어 답이 오지 않는다
+        day = self.budget.reserve(0.3)
+        with self.assertLogs("uvicorn.error", "INFO") as logs:
+            self.budget.settle(day, 0.3, 0.1)
+        told = [float(n) for n in re.findall(r"\$([\d.]+)", logs.output[0])]
+        self.assertEqual(told, [0.1, 0.1, 0.3, 0.4, 1.0])
 
 
 if __name__ == "__main__":
