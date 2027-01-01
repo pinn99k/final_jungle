@@ -15,6 +15,7 @@ import { MoreProducts } from "../broadcast/MoreProducts";
 import { ProductSheet } from "../broadcast/ProductSheet";
 import { ProductArea } from "../broadcast/ProductArea";
 import { Tabs } from "../broadcast/Tabs";
+import { sendProductClick, sendSceneView } from "../broadcast/clicks";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { useNotice } from "../broadcast/useNotice";
 import { useSound } from "../broadcast/useSound";
@@ -218,6 +219,23 @@ export function BroadcastPage({ id }: { id: number }) {
       : undefined;
   // 보는 중에 끝나면 고르던 사람이 마저 산다(R-504). 언제까지 받을지는 서버가 정한다.
   const canBuy = isLive || ended !== undefined;
+  // 서버는 누름을 방송 중과 끝난 뒤 5분까지만 받아, 살 수 있는 때에만 보낸다.
+  const clicked = (productId: number) => {
+    if (canBuy) sendProductClick(id, productId);
+  };
+  const openInfo = (productId: number) => {
+    inspect(productId);
+    clicked(productId);
+  };
+  const buying: typeof order = {
+    ...order,
+    open: (product) => {
+      // '주문 확인'은 새로 사려는 누름이 아니다. 창을 열면 달라질 수 있어 먼저 본다.
+      const asking = order.isUnknown(product.id);
+      order.open(product);
+      if (!asking) clicked(product.id);
+    },
+  };
   const cover = isLive && !broadcast.playbackUrl && !scene;
   const presenter =
     broadcast.hostId !== broadcast.companyId
@@ -311,8 +329,11 @@ export function BroadcastPage({ id }: { id: number }) {
             }
             product={activeProduct}
             sound={sound}
-            onInspect={inspect}
+            onInspect={openInfo}
             scene={playback}
+            onScenePlay={(played) => {
+              if (canBuy) sendSceneView(id, played);
+            }}
             onPlayFull={
               fullReplay
                 ? () => {
@@ -361,8 +382,8 @@ export function BroadcastPage({ id }: { id: number }) {
                 }
           }
           product={barProduct}
-          order={order}
-          onOpen={() => barProduct && inspect(barProduct.id)}
+          order={buying}
+          onOpen={() => barProduct && openInfo(barProduct.id)}
         />
         <div className="viewer-info flex min-h-14 flex-wrap items-center gap-x-2 px-3 min-[400px]:px-4 lg:min-h-16 lg:gap-x-3 lg:px-1">
           {!cover && broadcast.companyNickname && (
@@ -387,7 +408,7 @@ export function BroadcastPage({ id }: { id: number }) {
                 seller={broadcast.companyNickname}
                 products={broadcast.products}
                 currentId={activeProduct?.id}
-                onInspect={inspect}
+                onInspect={openInfo}
                 onList={list}
               />
             )}
@@ -433,12 +454,13 @@ export function BroadcastPage({ id }: { id: number }) {
                   <ProductArea
                     broadcast={broadcast}
                     current={current}
-                    onInspect={inspect}
+                    onInspect={openInfo}
+                    onExpand={clicked}
                     introduced={introduced}
                     scene={scene}
                     onOpenScene={openScene}
                     replayStarts={replayStarts}
-                    order={order}
+                    order={buying}
                     canBuy={canBuy}
                   />
                 </>
@@ -456,7 +478,7 @@ export function BroadcastPage({ id }: { id: number }) {
                         timeline={timeline}
                         currentId={activeProduct?.id}
                         scene={scene}
-                        onInspect={inspect}
+                        onInspect={openInfo}
                         onOpen={openScene}
                       />
                     ),
@@ -472,7 +494,7 @@ export function BroadcastPage({ id }: { id: number }) {
           key={inspected.id}
           product={inspected}
           seller={broadcast.companyNickname}
-          order={order}
+          order={buying}
           canBuy={canBuy}
           count={broadcast.products.length}
           onList={list}
