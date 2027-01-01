@@ -1238,8 +1238,15 @@ test("T-319-25 부분 확대 중 다른 상품으로 바뀌면 지난 모델과 
       },
       { eventId, productId },
     );
+  await page.keyboard.press("k");
+  await button("재생").waitFor();
+  await canvas.waitFor({ state: "hidden" });
   await introduce(3, 2);
-  await page.getByLabel("컵 3D 돌려 보기").waitFor();
+  const cup = page.getByLabel("컵 3D 돌려 보기");
+  await cup.waitFor({ state: "attached" });
+  assert.equal(await cup.isVisible(), false);
+  await button("재생").tap();
+  await cup.waitFor();
   await canvas.waitFor();
   assert.equal(await first!.evaluate((n) => n.isConnected), false);
   assert.equal(await canvas.getAttribute("data-zoom"), "1");

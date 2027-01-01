@@ -59,7 +59,8 @@
     var(--color-brand-50)
   );
 }
-.viewer-player:has([data-locked]) .stage-product {
+/* 멈춘 영상 속 상품과 지금 소개하는 상품이 다를 수 있다. */
+.viewer-player:has([data-locked], [data-paused]) .stage-product {
   display: none;
 }
 .stage-product .stage-item {
@@ -183,7 +184,7 @@
 }
 /* 조작 중에는 재생 막대가 상품 하단을 가리지 않는다. 키보드로 접근하면 다시 표시한다. */
 .viewer-player:has(.stage-product[data-zoomed])
-  .player-controls:not(:focus-within)
+  .player-controls:not([data-paused]):not(:focus-within)
   :is(.player-bar, .player-panels) {
   opacity: 0;
   pointer-events: none;
