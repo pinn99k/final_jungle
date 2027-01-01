@@ -258,18 +258,17 @@ export function StageModel({
           </div>
         </>
       )}
-      <button
-        type="button"
+      <StageButton
         className={`stage-action pointer-events-auto flex min-h-11 items-center justify-center gap-1 font-bold whitespace-nowrap text-brand-600 ${FOCUS}`}
         aria-label={!error && !active ? "끌어 돌리기" : undefined}
-        onClick={error || !active ? engage : follow}
+        onPress={error || !active ? engage : follow}
       >
         {(!active || error) && <GestureIcon className="size-[1.25em]" />}
         {error ? "3D 다시 시도" : active ? "AI 설명으로" : "끌어 돌리기"}
         {hint && !active && !error && (
           <span className="stage-hint">두 번 눌러 확대</span>
         )}
-      </button>
+      </StageButton>
       {visible && (
         <button
           type="button"

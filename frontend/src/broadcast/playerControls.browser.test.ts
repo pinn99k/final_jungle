@@ -655,7 +655,15 @@ test("T-319-14 AI 라이브에서 터치로 상품을 돌리고 확대해도 영
   await button("3D 다시 시도").click();
   assert.equal(await canvas.getAttribute("data-yaw"), "0");
   await button("정면으로 돌아가기").click();
+  // 휴대폰이 터치 뒤의 click을 생략해도 손을 뗄 때 방송으로 돌아가야 한다.
+  await button("AI 설명으로").evaluate((el) => {
+    el.addEventListener("touchend", (event) => event.preventDefault(), {
+      once: true,
+      passive: false,
+    });
+  });
   await button("AI 설명으로").tap();
+  await button("끌어 돌리기").waitFor();
   assert.equal(modelRequests.length, 1);
   assert.equal(await chat.inputValue(), "옆모습");
   assert.ok(
