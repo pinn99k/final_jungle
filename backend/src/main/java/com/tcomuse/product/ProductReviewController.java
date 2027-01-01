@@ -5,10 +5,14 @@ import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.global.response.ApiResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -26,15 +30,28 @@ class ProductReviewController {
             @NotNull @Pattern(regexp = "APPROVE|REJECT") String decision,
             @Size(max = 300) String reason) {}
 
+    record ActionRequest(
+            @NotNull @Pattern(regexp = "HOLD|RESTORE") String decision,
+            @NotBlank @Size(max = 300) String reason,
+            @NotNull @PositiveOrZero Long lastActionId) {}
+
+    private final ProductReviewActions actions;
     private final ProductService service;
     private final ProductSubmissions submissions;
     private final ProductImages images;
+    private final ProductCatalogQuery catalog;
 
     ProductReviewController(
-            ProductService service, ProductSubmissions submissions, ProductImages images) {
+            ProductService service,
+            ProductSubmissions submissions,
+            ProductImages images,
+            ProductCatalogQuery catalog,
+            ProductReviewActions actions) {
+        this.actions = actions;
         this.service = service;
         this.submissions = submissions;
         this.images = images;
+        this.catalog = catalog;
     }
 
     @GetMapping("/api/products/mine/submissions")
@@ -43,15 +60,91 @@ class ProductReviewController {
         return ApiResponse.ok(submissions.mine(me.id(), before));
     }
 
-    @GetMapping("/api/admin/product-submissions")
-    ApiResponse<List<ProductSubmissions.Review>> waiting() {
-        return ApiResponse.ok(submissions.waiting());
+    @GetMapping(value = "/api/admin/product-submissions", params = "page")
+    ApiResponse<ProductSubmissions.WaitingPage> waitingPage(
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam @Positive int page,
+            @RequestParam(required = false) Long after) {
+        if (after != null) throw new BusinessException(ErrorCode.VALIDATION_ERROR);
+        return ApiResponse.ok(submissions.waitingPage(q, page));
+    }
+
+    @GetMapping(value = "/api/admin/product-submissions", params = "!page")
+    ApiResponse<List<ProductSubmissions.Review>> waiting(
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "0") long after) {
+        return ApiResponse.ok(submissions.waiting(q, after));
+    }
+
+    @GetMapping("/api/admin/product-submissions/history")
+    ApiResponse<ProductSubmissions.History> history(
+            @RequestParam ProductSubmissions.Result status,
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam(required = false) Long before,
+            @RequestParam(required = false) @Positive Integer page) {
+        if (before != null && page != null) throw new BusinessException(ErrorCode.VALIDATION_ERROR);
+        return ApiResponse.ok(submissions.history(status, q, before, page));
+    }
+
+    @GetMapping("/api/admin/product-submissions/{id}/actions")
+    ApiResponse<ProductReviewActions.Page> actions(
+            @PathVariable long id, @RequestParam(required = false) Long before) {
+        return productActions(submissions.approvedProduct(id), before);
+    }
+
+    @GetMapping("/api/admin/products/{id}/actions")
+    ApiResponse<ProductReviewActions.Page> productActions(
+            @PathVariable long id, @RequestParam(required = false) Long before) {
+        return ApiResponse.ok(actions.history(id, before));
+    }
+
+    @PostMapping("/api/admin/product-submissions/{id}/actions")
+    ApiResponse<Void> change(
+            @PathVariable long id, @RequestBody @Valid ActionRequest request, CurrentMember me) {
+        return changeProduct(submissions.productForAction(id), request, me);
+    }
+
+    @PostMapping("/api/admin/products/{id}/actions")
+    ApiResponse<Void> changeProduct(
+            @PathVariable long id, @RequestBody @Valid ActionRequest request, CurrentMember me) {
+        actions.change(
+                id,
+                me.id(),
+                "HOLD".equals(request.decision()),
+                request.reason(),
+                request.lastActionId());
+        return ApiResponse.ok();
     }
 
     @GetMapping("/api/admin/product-submissions/{id}/images/{index}")
     ResponseEntity<byte[]> photo(@PathVariable long id, @PathVariable int index) {
+        return image(submissions.photo(id, index));
+    }
+
+    @GetMapping("/api/admin/product-submissions/{id}/product")
+    ApiResponse<ProductCatalogQuery.Inspection> inspect(@PathVariable long id) {
+        return inspectProduct(submissions.approvedProduct(id));
+    }
+
+    @GetMapping("/api/admin/products/{id}")
+    ApiResponse<ProductCatalogQuery.Inspection> inspectProduct(@PathVariable long id) {
+        return ApiResponse.ok(
+                catalog.inspect(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND)));
+    }
+
+    @GetMapping("/api/admin/product-submissions/{id}/product/images/{index}")
+    ResponseEntity<byte[]> approvedPhoto(@PathVariable long id, @PathVariable int index) {
+        return productPhoto(submissions.approvedProduct(id), index);
+    }
+
+    @GetMapping("/api/admin/products/{id}/images/{index}")
+    ResponseEntity<byte[]> productPhoto(@PathVariable long id, @PathVariable int index) {
+        return image(submissions.approvedPhoto(id, index));
+    }
+
+    private ResponseEntity<byte[]> image(UUID photo) {
         byte[] bytes =
-                images.find(ProductFile.photo(submissions.photo(id, index)))
+                images.find(ProductFile.photo(photo))
                         .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())

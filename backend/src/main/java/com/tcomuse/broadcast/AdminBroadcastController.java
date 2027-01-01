@@ -37,11 +37,12 @@ class AdminBroadcastController {
     @GetMapping(value = "/ended", params = "paged=true")
     ApiResponse<AdminBroadcastService.EndedPage> ended(
             @RequestParam(required = false) @Positive Long before,
+            @RequestParam(required = false) @Positive Integer page,
             @RequestParam(defaultValue = "") @Size(max = 200) String q,
             @RequestParam(required = false) EndReason reason,
             @RequestParam(required = false) AdminBroadcastService.Visibility visibility,
             @RequestParam(defaultValue = "false") boolean oldest) {
-        return ApiResponse.ok(service.ended(before, q.strip(), reason, visibility, oldest));
+        return ApiResponse.ok(service.ended(before, q.strip(), reason, visibility, oldest, page));
     }
 
     // 숫자나 빈 값이 공개 전환으로 해석되지 않도록 정확한 문자열만 받는다.

@@ -77,7 +77,8 @@ class ShowcaseService {
         boolean seller = person.role() == Role.COMPANY;
         if (shows.isEmpty()
                 && !(seller
-                        && jdbc.sql("SELECT EXISTS (SELECT 1 FROM products WHERE company_id = :id)")
+                        && jdbc.sql(
+                                        "SELECT EXISTS (SELECT 1 FROM published_products WHERE company_id = :id)")
                                 .param("id", id)
                                 .query(Boolean.class)
                                 .single())) {
@@ -102,14 +103,14 @@ class ShowcaseService {
                         : PUBLIC_SHOW + " AND (b.company_id = :member OR b.host_id = :member)";
         if (product != null)
             condition +=
-                    " AND EXISTS (SELECT 1 FROM broadcast_products bp WHERE bp.broadcast_id = b.id AND bp.product_id = :product)";
+                    " AND EXISTS (SELECT 1 FROM broadcast_products bp JOIN published_products p ON p.id = bp.product_id WHERE bp.broadcast_id = b.id AND bp.product_id = :product)";
         return jdbc.sql(
                         """
                         SELECT b.id, b.title, b.company_id, c.nickname AS company_nickname, b.host_id, h.nickname AS host_nickname,
                                b.started_at,b.ended_at,
-                               (SELECT p.image_url FROM broadcast_products bp JOIN products p ON p.id=bp.product_id
+                               (SELECT p.image_url FROM broadcast_products bp JOIN published_products p ON p.id=bp.product_id
                                 WHERE bp.broadcast_id=b.id ORDER BY bp.position LIMIT 1) AS image_url,
-                               (SELECT count(*) FROM broadcast_products bp WHERE bp.broadcast_id=b.id) AS product_count
+                               (SELECT count(*) FROM broadcast_products bp JOIN published_products p ON p.id = bp.product_id WHERE bp.broadcast_id=b.id) AS product_count
                         FROM broadcasts b JOIN members c ON c.id=b.company_id JOIN members h ON h.id=b.host_id
                         WHERE %s
                         ORDER BY b.ended_at DESC NULLS FIRST, b.started_at DESC, b.id DESC LIMIT 20
@@ -160,7 +161,7 @@ class ShowcaseService {
                 """
                 SELECT p.id,p.name,p.image_url,p.price,c.nickname AS company_nickname,
                        NOT EXISTS (SELECT 1 FROM product_options o WHERE o.product_id=p.id AND o.stock>0) AS sold_out
-                FROM products p JOIN members c ON c.id=p.company_id
+                FROM published_products p JOIN members c ON c.id=p.company_id
                 WHERE %s AND p.id < :before
                 """
                         .formatted(condition);

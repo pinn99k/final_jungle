@@ -87,7 +87,8 @@ class ProductUploadTest {
         assertThat(photo.statusCode()).isEqualTo(200);
         assertThat(photo.body()).isEqualTo(PHOTO);
         assertThat(photo.headers().firstValue("Content-Type")).contains("image/jpeg");
-        assertThat(photo.headers().firstValue("Cache-Control").orElse("")).contains("max-age");
+        assertThat(photo.headers().firstValue("Cache-Control").orElse(""))
+                .contains("max-age=0", "must-revalidate", "private");
         assertThat(image("/api/products/images/" + UUID.randomUUID()).statusCode()).isEqualTo(404);
     }
 
@@ -143,6 +144,41 @@ class ProductUploadTest {
         assertThat(glb.statusCode()).isEqualTo(200);
         assertThat(glb.headers().firstValue("Content-Type")).contains("model/gltf-binary");
         assertThat(glb.body()).isEqualTo(model);
+        // T-319-32 이미 받은 방송 주소로도 판매 중지된 모델을 다시 받을 수 없다.
+        var admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        String review = "/api/admin/products/" + productId;
+        String actions = review + "/actions";
+        assertThat(
+                        admin.post(
+                                        actions,
+                                        Map.of(
+                                                "decision",
+                                                "HOLD",
+                                                "lastActionId",
+                                                0,
+                                                "reason",
+                                                "구성 확인"))
+                                .status())
+                .isEqualTo(200);
+        assertThat(image(url).statusCode()).isEqualTo(404);
+        assertThat(image(liveUrl).statusCode()).isEqualTo(404);
+        assertThat(company.get(modelUrl).status()).isEqualTo(404);
+        assertThat(admin.get(review + "/images/0").status()).isEqualTo(200);
+        long last = admin.get(actions).data().at("/items/0/id").asLong();
+        assertThat(
+                        admin.post(
+                                        actions,
+                                        Map.of(
+                                                "decision",
+                                                "RESTORE",
+                                                "lastActionId",
+                                                last,
+                                                "reason",
+                                                "구성 확인 완료"))
+                                .status())
+                .isEqualTo(200);
+        assertThat(image(url).body()).isEqualTo(PHOTO);
+        assertThat(image(liveUrl).body()).isEqualTo(model);
         assertThat(company.post(broadcast + "/end").status()).isEqualTo(200);
         assertThat(image(liveUrl).statusCode()).isEqualTo(404);
         assertThat(uploadModel(key, photos, model).data()).isEqualTo(created.data());

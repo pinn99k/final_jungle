@@ -60,14 +60,16 @@
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET`, `PATCH /api/products/mine/{id}` | 백엔드 | 5장 | 상품 화면의 가격과 재고 창 |
 | `GET /api/products/mine/submissions` | 백엔드 | [5장](#상품-검수-403) | 기업의 검수 결과 |
-| `GET /api/admin/product-submissions`, `GET /api/admin/product-submissions/{id}/images/{index}`, `POST /api/admin/product-submissions/{id}` | 백엔드 | [5장](#상품-검수-403) | 운영자의 상품 검수 |
+| `GET /api/admin/product-submissions`, `GET /api/admin/product-submissions/history`, `GET·POST /api/admin/product-submissions/{id}/actions`, `GET /api/admin/product-submissions/{id}/product`, `GET /api/admin/product-submissions/{id}/product/images/{index}`, `GET /api/admin/product-submissions/{id}/images/{index}`, `POST /api/admin/product-submissions/{id}` | 백엔드 | [5장](#상품-검수-403) | 운영자의 상품 검수 |
 | `POST /internal/product-screening` | AI 엔진 | [5장](#상품-검수-403) | 백엔드의 자동 검수 요청 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 또는 3D 파일 그대로. 5장 | 상품 사진과 3D가 나오는 화면 |
 | `POST /api/products/model-preview` | 백엔드 | 5장 | 기업의 상품 등록 화면 |
 | `GET /api/products/choices`, `GET /api/products/form`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
 | `GET /api/search`, `POST /api/search/{id}/choice` | 백엔드 | 5장 | 첫 화면의 찾기 |
 | `GET /api/cart`, `POST /api/cart`, `PUT /api/cart/{optionId}`, `DELETE /api/cart/{optionId}` | 백엔드 | 5장 | 장바구니 화면, 상단 바, 상품 상세 화면, 방송 화면의 상품 자리 |
-| `POST /api/orders` | 백엔드 | 5장 | 방송 화면의 구매 창, 장바구니 화면 |
+| `GET`, `POST /api/addresses`, `PUT`, `DELETE /api/addresses/{id}`, `PUT /api/addresses/{id}/default` | 백엔드 | 5장 | 내 정보 화면, 주문서, 방송 화면의 구매 창 |
+| `GET /api/wishes`, `GET /api/wishes/ids`, `PUT /api/wishes/{productId}`, `DELETE /api/wishes/{productId}` | 백엔드 | 5장 | 찜한 상품 화면, 상품 카드, 상품 상세 화면 |
+| `POST /api/orders` | 백엔드 | 5장 | 방송 화면의 구매 창, 주문서 |
 | `POST /api/payments/{id}/confirm`, `/abandon` | 백엔드 | 5장 | 구매 창, 장바구니 화면, 결제에서 돌아온 화면 |
 | `GET /api/orders` | 백엔드 | 5장 | 내 주문 화면 |
 | `GET /api/orders/{id}` | 백엔드 | 5장 | 아직 없음 |
@@ -325,7 +327,7 @@
 
 - 로그인 없이 연다. 로그인한 사람과 운영자도 같은 공개 자료만 받는다.
 - 공유 앱이 읽을 수 있도록 JSON 대신 `text/html; charset=UTF-8`로 답한다. `HEAD`는 본문 없이 같은 상태만 돌려준다. 응답은 캐시하지 않는다.
-- 진행 중인 방송 또는 공개 기한 안에 숨기거나 삭제하지 않은 녹화 방송이면 200이다. `og:title`에 방송 제목을 담는다. 마지막으로 소개한 상품이나 첫 상품의 공개 사진이 있으면 `og:image`에 절대 주소를 넣는다. 브라우저는 같은 사이트의 `/broadcasts/{id}`로 이동한다.
+- 진행 중인 방송 또는 공개 기한 안에 숨기거나 삭제하지 않은 녹화 방송이면 200이다. `og:title`에 방송 제목을 담는다. 마지막으로 소개한 상품이나 첫 상품의 공개 사진이 있으면 `og:image`에 절대 주소를 넣는다. 3D 상품은 대표 사진 주소에서 `?model=1` 표시만 뺀다. 브라우저는 같은 사이트의 `/broadcasts/{id}`로 이동한다.
 - 시작 전, 운영자 종료, 공개 불가, 기한 경과, 없는 방송은 404다. 방송 정보 없이 라이브 목록으로 가는 링크만 제공한다.
 
 ### GET /api/broadcasts/{id} : 방송 화면 열기 (R-703, R-705) · 일부 됨
@@ -493,6 +495,11 @@
 - 이미 끝난 방송이면 처음 끝난 때와 종류를 그대로 주고 `endedNow`가 `false`다. 이때 `note`는 저장하지 않는다
 - 실패: 400 `VALIDATION_ERROR` 이유가 비었거나 200자를 넘을 때, 401, 403 운영자가 아닐 때, 404 없는 방송, 409 `INVALID_STATE` 켠 적 없는 방송
 
+### 운영 콘솔 페이지 번호 조회 (#469)
+
+- 끝난 방송(`paged=true`), 상품 검수 대기와 처리 이력에 선택값 `page`를 붙이면 1부터 시작하는 페이지 번호로 읽는다. 0 이하이거나 기존 위치 값(`before` 또는 대기의 `after`)과 함께 보내면 400이다. 생략하면 기존 응답을 유지한다.
+- 번호로 읽으면 응답에 `"pagination":{"page":2,"pageSize":20,"totalCount":21}`을 더한다. 검수 대기는 배열 대신 `{items, pagination}`으로 준다. `totalCount`는 같은 검색·상태 조건의 전체 건수다. 페이지 크기는 검수 대기 50건, 나머지는 20건이다. 범위를 넘으면 마지막 페이지를 주고, 결과가 없으면 1페이지에 빈 배열과 0건을 준다.
+
 ### GET /api/admin/broadcasts/ended (R-503, R-207, #420)
 
 - 운영자만 읽는다. 매개변수 없이 호출하면 기존과 같이 최근 20건을 배열로 준다. 새 콘솔은 `paged=true`를 붙여 20건씩 읽는다. 로그인하지 않으면 401, 운영자가 아니면 403이다.
@@ -591,6 +598,7 @@
 - 두 번 눌렀을 때: 글은 하나만 생기고 같은 답이 온다. 그사이 마감됐으면 `open`만 다르다
 
 ### GET /api/recruitments?before=번호 : 모집 중인 글 목록 (R-902, R-903) · 됨
+- 모집 글의 `products`에는 현재 공개 중인 상품만 담는다. 모두 중지되면 빈 배열이다. 등록 요청을 다시 보낼 때는 처음 등록한 상품 번호와 순서로 비교한다.
 - 누가: 쇼호스트
 - 보내는 것: `before`는 이어서 읽을 때만 보낸다. 앞 답의 `nextBefore`를 그대로 넣는다
 - 성공: 200
@@ -791,19 +799,35 @@
 ### 상품 검수 (#403)
 
 - 빈칸을 대신하는 임시 문구나 반복 문자로 채운 상품명·주요 고시값, 전화번호 형식이 없는 상담처는 400 `VALIDATION_ERROR`와 수정할 내용을 준다. 보류 사유는 운영자 응답에만 넣는다.
-- `POST /api/products`의 공개 성공은 기존 201이다. 비공개 접수는 202와 `{submissionId, name, status, reason, createdAt}`을 준다. 상태는 PENDING 또는 REJECTED, 사유는 반려 때만 있다. 같은 번호로 다시 보내면 현재 결과를 준다.
-- `GET /api/products/mine/submissions`는 기업 본인의 대기·반려를 접수 번호 내림차순으로 최대 20건씩 `{submissions, nextBefore}`로 준다. 다음 요청은 `?before=nextBefore`로 해당 번호보다 작은 내역을 받는다. 마지막이면 `nextBefore`는 null이다. 기존 상품 목록에는 공개된 것만 있다.
-- `GET /api/admin/product-submissions`는 운영자에게 대기 중인 신청을 오래된 순으로 최대 50건 준다. 판매자 닉네임, 종류, 가격, 옵션, 설명, 태그, 고시 정보, 검사 결과와 사진 수를 포함한다. `GET /api/admin/product-submissions/{id}/images/{index}`는 0부터 세고 대기 중에만 JPEG를 준다.
+- `POST /api/products`의 공개 성공은 기존 201이다. 비공개 접수는 202와 `{submissionId, name, status, reason, createdAt}`을 준다. 상태는 PENDING, REJECTED 또는 이전 공개 상품을 중지한 HELD다. 반려나 판매 중지에는 사유가 있다. 같은 번호로 다시 보내면 현재 결과를 준다.
+- 검수 이력 없이 중지된 상품은 submissionId가 null이고 productId로 구분한다. 접수 기록 다음에 이어 읽으며 음수 nextBefore는 기존 상품의 위치다.
+- `GET /api/products/mine/submissions`는 기업 본인의 대기·반려·판매 중지 내역을 접수 번호 내림차순으로 최대 20건씩 `{submissions, nextBefore}`로 준다. 다음 요청은 `?before=nextBefore`로 해당 번호보다 작은 내역을 받는다. 마지막이면 `nextBefore`는 null이다. 기존 상품 목록에는 공개된 것만 있다.
+- 검수 대기와 처리 이력에 [페이지 번호](#운영-콘솔-페이지-번호-조회-469)를 지정해 바로 이동할 수 있다.
+- `GET /api/admin/product-submissions`는 운영자에게 대기 중인 신청을 오래된 순으로 최대 50건 준다. 선택값 `after`는 마지막으로 받은 접수 번호이며 이보다 큰 번호부터 읽는다. 판매자 닉네임, 종류, 가격, 옵션, 설명, 태그, 고시 정보, 검사 결과와 사진 수를 포함한다. `GET /api/admin/product-submissions/{id}/images/{index}`는 0부터 세고 대기 중에만 JPEG를 준다.
+- `GET /api/admin/product-submissions/history?status=PUBLISHED|AI|HELD|MANUAL|REJECTED`는 운영자에게 모든 공개 상품, 공개된 AI 승인, 판매 중지, 운영자 승인, 반려 중 선택한 상태의 내역을 20건씩 `{items, nextBefore}`로 준다. `before`는 직전 응답의 `nextBefore` 값이며 마지막에는 null이다. 공개 상품은 상품 번호 내림차순으로 상품 번호를, 판매 중지는 최근 중지 순으로 조치 번호를, 나머지는 최초 처리 시각과 접수 번호 내림차순으로 접수 번호를 이어 읽는다. 각 항목에 `id, name, seller, verdict, createdAt, decidedAt, reviewer, reason, productId, lastAction`을 담는다. 최초 결정 이후 조치가 없으면 lastAction은 null이다. 자동 승인에는 운영자 이름이 없고 반려에는 상품 번호가 없다. 검수 신청 없이 등록된 상품의 id, verdict, decidedAt, reviewer는 null이고 createdAt은 상품 등록일이다.
+- 대기·이력의 선택값 `q`는 양 끝 공백을 뺀 뒤 최대 100자다. 상품명과 판매자 닉네임 일부 또는 상품·접수 번호 전체로 찾는다. #을 앞에 붙이면 접수 번호로 찾는다. %와 _도 문자로 찾는다.
 - `POST /api/admin/product-submissions/{id}`는 `{"decision":"APPROVE"}` 또는 `{"decision":"REJECT","reason":"판매할 상품의 사진을 올려 주세요."}`다. 사유는 반려 때 1~300자다. 성공 200, 입력 오류 400, 미로그인 401, 다른 역할 403, 없는 신청·사진 404, 이미 결정했으면 409다.
+- 운영자 전용 `GET /api/admin/products/{id}`, `GET /api/admin/products/{id}/images/{index}`, `GET·POST /api/admin/products/{id}/actions`는 아래 상세·사진·조치와 같고 상품 번호로 요청한다. 정적 사진은 상세의 photoUrls를 쓰고 빈 항목은 운영자 사진 주소로 읽는다.
+- `GET /api/admin/product-submissions/{id}/product`는 운영자에게 승인한 상품의 현재 가격·옵션, 사진 수, 고시 정보와 태그를 준다. 사진은 `GET /api/admin/product-submissions/{id}/product/images/{index}`에서 캐시 없이 읽는다. 승인하지 않은 신청에는 404다.
+- 운영자 전용 `GET /api/admin/product-submissions/{id}/actions`는 승인 이후 조치를 최근 순으로 20건씩 `{items, nextBefore}`로 준다. 각 항목과 lastAction은 `{id, decision, reviewer, reason, createdAt}`이다. 다음 요청의 `before`에 마지막 조치 번호를 보낸다.
+- 운영자 전용 `POST /api/admin/product-submissions/{id}/actions`는 `{"decision":"HOLD","reason":"사진에 다른 상품이 있습니다.","lastActionId":0}`으로 중지하고 `RESTORE`로 재승인한다. 사유는 두 경우 모두 1~300자, lastActionId는 마지막으로 본 조치 번호(없으면 0)다. 성공 200, 입력 오류 400, 미로그인 401, 다른 역할 403, 없는 신청 404, 승인 전이거나 반려된 신청, 상태·번호가 달라졌다면 409다.
+- 중지된 상품은 공개 목록, 검색, 방송 상품, 모집 상품과 장바구니에서 빠진다. 공개 상세와 사진, 기업의 가격·재고 변경은 없는 상품처럼 처리한다. 장바구니, 주문, 방송 예약과 모집을 새로 만들 때도 없는 상품처럼 처리한다. 접수된 주문의 조회·결제·취소는 유지한다.
 - 내부 전용 `POST /internal/product-screening`은 별도 Bearer 인증을 쓴다. `{name, kind, description, images, firstImageIndex}`의 사진은 JPEG를 Base64로 담은 1~5장이다. `firstImageIndex`는 0(대표 사진부터) 또는 5(추가 사진만)다. `{verdict, inputTokens, outputTokens}`에서 모든 묶음이 MATCH여야 통과한다.
 - `ANIMAL` 생체 거래 의심, `PROHIBITED` 판매 금지 의심, `RESTRICTED` 품목·자격·상태 확인, `QUALITY` 정보 부실 또는 오해 소지, `MISMATCH` 상품 불일치, `UNCERTAIN` 판단 곤란은 운영자에게 보낸다. 자동 검수 꺼짐이나 실패는 백엔드에서 `UNAVAILABLE`로 처리한다.
+
+#### 이의제기와 재심사 (#470)
+
+- 기업은 기존 `POST /api/products`의 product에 `"appeal":{"originalId":17,"explanation":"수신기는 키보드 뒷면에 있습니다."}`를 추가하고 상품 정보와 사진을 다시 보낸다. 원본 번호와 소명(공백 제외 내용 필수, 최대 1,000자)도 재전송 비교에 쓴다. 자동 판정에 보내지 않고 202로 비공개 접수한다. 다른 기업 또는 없는 원본은 404, 최초 반려가 아니거나 이미 다른 요청으로 접수했으면 409, 입력 오류는 400이다.
+- 내 신청 목록은 원본과 재심사를 한 줄로 묶어 새 접수 번호 순서로 보여 준다. 재심사에는 `originalId, originalReason`이 붙는다. 승인 후에도 APPROVED와 `approvalReason`을 표시한다. 재반려 때는 REJECTED와 `reason`을 준다. 판매 중지 때는 HELD와 중지 사유를 우선한다.
+- 운영자 대기 목록에만 `appeal: {originalId, originalName, originalReason, explanation}`을 추가한다. 재심사는 UNCERTAIN으로 대기한다. 기존 결정 요청의 `reason`은 재심사 승인과 반려 모두 1~300자 필수다. 운영자 처리 이력에는 원본 번호 `originalId`와 승인한 경우 `approvalReason`을 추가한다.
 
 ### GET /api/products/images/{id} : 상품 사진 보기 (R-801) · 됨
 - 누가: 누구나. 상품의 `imageUrl`이 이 주소다
 - 대표 사진 주소의 `?model=1`은 3D 등록 표시다. 그 주소는 원래 사진을 반환한다.
 - `?format=glb`만 붙인 요청은 해당 상품의 소유 기업만 쓸 수 있다. 시청자는 같은 사진 경로에 `?format=glb&broadcastId={방송 번호}`를 붙인다. 해당 상품을 담은 라이브 중인 AI 방송일 때만 비로그인 시청자도 받을 수 있다.
+- 판매 중지된 상품은 기업과 라이브 시청자 모두 3D를 받을 수 없다.
 - 모델은 200 `model/gltf-binary`와 `Cache-Control: no-store`로 전송한다. 파일이 없거나 조건이 맞지 않으면 404를 반환한다.
-- 성공: 200 JPEG 사진. 봉투에 담지 않는다. 사진은 바뀌지 않아서 브라우저가 1년 동안 다시 받지 않는다
+- 성공: 200 JPEG 사진. 봉투에 담지 않는다. 브라우저는 매번 공개 여부를 재확인한다. 공개 중이며 ETag가 같으면 304, 판매 중지 후에는 404다
 - 실패: 404 `NOT_FOUND`, 503 `IMAGE_UNAVAILABLE`
 
 ### GET /api/search?q=문장 : 문장으로 찾기 (R-101, R-103, R-104, R-106) · 됨
@@ -878,10 +902,66 @@
 - 누가: 로그인한 소비자
 - 실패: 401, 403 소비자가 아닐 때. 이미 뺀 것을 또 빼도 200이다
 
+### GET /api/wishes/ids : 내가 찜한 상품 번호 목록 (R-828) · 됨
+- 누가: 로그인한 소비자. 자기 것만 온다
+- 성공: 200 `{"productIds": [12, 5]}`. 최근 찜한 순(`wished_at DESC, product_id DESC`)이다
+- 실패: 401, 403 소비자가 아닐 때
+
+### GET /api/wishes : 내 찜 목록 (R-828) · 됨
+- 누가: 로그인한 소비자. 자기 것만 온다
+- 성공: 200
+```json
+{
+  "items": [
+    {
+      "productId": 12,
+      "name": "캐시미어 니트",
+      "imageUrl": "...",
+      "companyNickname": "포근상점",
+      "currentPrice": 45000,
+      "wishedPrice": 50000,
+      "priceDrop": 5000,
+      "soldOut": false,
+      "wishedAt": "2026-12-31T02:00:00Z"
+    }
+  ]
+}
+```
+- 최근 찜한 순(`wished_at DESC, product_id DESC`)으로 온다
+- `priceDrop`은 `wishedPrice > currentPrice`일 때만 내린 금액이고, 같거나 올랐으면 `0`이다
+- 품절된 상품도 목록에 남고 `soldOut`이 `true`다
+- 실패: 401, 403 소비자가 아닐 때
+
+### PUT /api/wishes/{productId} : 상품 찜하기 (R-828) · 됨
+- 누가: 로그인한 소비자
+- 성공: 200 `null`. 이미 찜한 상품에 다시 보내도 200이며 처음 찜한 가격(`wished_price`)과 시각(`wished_at`)을 덮어쓰지 않는다. 500개가 꽉 찬 상태에서도 이미 찜한 상품의 중복 요청은 200이다
+- 실패: 400 `WISH_LIMIT_EXCEEDED` 새로 찜해 500개를 넘을 때, 401, 403 소비자가 아닐 때, 404 `NOT_FOUND` 없는 상품
+
+### DELETE /api/wishes/{productId} : 상품 찜 해제 (R-828) · 됨
+- 누가: 로그인한 소비자
+- 성공: 200 `null`. 찜하지 않은 상품이나 이미 해제한 상품에 보내도 200이다. 해제 후 다시 찜하면 그때의 현재 가격이 새 `wished_price`가 된다
+- 실패: 401, 403 소비자가 아닐 때
+
+### GET, POST /api/addresses : 배송지 읽기와 더하기 (R-818)
+- 누가: 로그인한 소비자. 자기 것만 읽고 바꾼다
+- `GET` 성공: 200 배송지 목록. 기본이 먼저, 나머지는 새로 만든 것부터다
+```json
+[{"id": 5, "recipient": "...", "phone": "01000000000", "zonecode": "00000", "address": "...", "detail": "", "isDefault": true, "version": 1}]
+```
+- `POST` 보내는 것: 위에서 `id`와 `version`을 뺀 것. 앞뒤 빈칸은 버린다. 받는 사람 30자, 주소 200자, 상세 주소 100자까지이고 상세 주소만 비울 수 있다. 전화번호는 숫자만 9~11자리, 우편번호는 숫자 5자리다
+- 성공: 201 만든 배송지. 첫 배송지는 기본이 된다. `isDefault`가 참이면 기본이 옮겨 간다. 똑같은 주소가 이미 있으면 새로 만들지 않고 그것을 준다
+- 실패: 409 `ADDRESS_FULL` 이미 10개일 때, 400 `VALIDATION_ERROR` 모양이 틀렸을 때(적은 값은 로그에 남기지 않는다), 401, 403 소비자가 아닐 때
+
+### PUT, DELETE /api/addresses/{id} : 배송지 고치기와 지우기 (R-818)
+- 고치기: `PUT`에 더하기와 같은 값과 고치기 시작할 때 본 `version`을 보낸다. 성공하면 200 고친 배송지이고 `version`이 하나 는다. 저장된 것이 보낸 것과 이미 같으면 버전이 달라도 200이다(답을 못 받아 다시 보낸 것). `isDefault`가 거짓이어도 기본을 풀지 않는다
+- 기본 정하기: `PUT /api/addresses/{id}/default`. 200 그 배송지. 버전은 그대로다
+- 지우기: `DELETE /api/addresses/{id}?version=1`. 200 `null`. 이미 없어도 200이다. 기본을 지우면 가장 새로 만든 것이 기본이 된다
+- 실패: 409 `ADDRESS_CHANGED` 그사이 고쳤을 때, 404 `NOT_FOUND` 고치거나 기본으로 정할 것이 없거나 남의 것일 때, 400, 401, 403
+
 ### POST /api/orders : 주문하기 (R-803, R-804, R-805, R-808, R-813) · 됨
 - 누가: 로그인한 소비자
 - 헤더: `Idempotency-Key: <UUID>`. '구매'를 누를 때 하나 만든다
-- 보내는 것: `{"items": [{"optionId": 2, "broadcastId": 1, "quantity": 1, "unitPrice": 90000}]}`. `broadcastId`는 그 상품을 산 방송이고, 상품마다 달라도 된다. `unitPrice`는 화면에서 본 가격이고, 낼 돈은 서버가 계산한다. 장바구니에서 살 때는 `"fromCart": true`를 더한다
+- 보내는 것: `{"items": [{"optionId": 2, "broadcastId": 1, "quantity": 1, "unitPrice": 90000}]}`. `broadcastId`는 그 상품을 산 방송이고, 상품마다 달라도 된다. `unitPrice`는 화면에서 본 가격이고, 낼 돈은 서버가 계산한다. 장바구니에서 살 때는 `"fromCart": true`를 더한다. 받는 곳은 `"delivery": {"addressId": 5, "version": 1}`로 화면에서 본 배송지의 번호와 버전을 보낸다. 주문할 때의 주소를 주문에 옮겨 적는다(#459)
 - 성공: 201. 재고를 잡았고, 아직 산 것은 아니다
 ```json
 {"orderId": 31, "totalAmount": 90000, "orderedAt": "...",
@@ -889,6 +969,7 @@
 ```
 - 화면은 `payment`로 토스의 결제창을 연다. `id`를 토스의 `orderId`로 보낸다. `clientKey`는 화면에 드러나도 되는 키다. 창에서 확인을 마치면 아래의 `confirm`을, 그만두면 `abandon`을 부른다. `payUntil`(10분 뒤)까지 결제하지 않으면 재고가 풀린다 (결정 [#336](adr.md#4-3-데이터와-주문))
 - 실패: 503 `PAYMENT_UNAVAILABLE` 서버에 토스의 테스트 키가 없을 때, 409 `OUT_OF_STOCK` 재고가 모자랄 때, 409 `PRICE_CHANGED` 본 가격과 지금 가격이 다를 때, 409 `IDEMPOTENCY_KEY_REUSED` 같은 번호로 다른 것을 살 때, 409 `INVALID_STATE` 켜지 않은 방송이거나 끝난 지 5분이 지난 방송일 때, 404 없는 옵션, 없는 방송이거나 이 방송에 없는 상품, 400 `VALIDATION_ERROR` 요청 번호가 없거나 수량이 1~99가 아니거나 같은 옵션을 두 번 담았거나 낼 돈이 100원보다 적을 때, 401, 403 소비자가 아닐 때
+- 배송지를 그사이 고쳤거나 지웠거나 남의 것이면 409 `ADDRESS_CHANGED`이고 주문, 재고, 장바구니가 그대로다. `delivery`가 없으면 400 `VALIDATION_ERROR`다. 같은 요청 번호의 앞 주문을 먼저 찾으므로, 다시 보낸 것은 배송지를 고치거나 지웠어도 처음의 답이 온다. 같은 번호에 다른 배송지를 보내면 409 `IDEMPOTENCY_KEY_REUSED`다. 결제하지 않고 끝난 주문의 받는 곳은 지운다
 - `fromCart`가 참이면 산 것이 같은 트랜잭션에서 장바구니에서 빠진다. 보낸 수량만큼 담겨 있지 않으면 409 `CART_CHANGED`이고 아무것도 사지지 않는다. 그래서 창 두 개에서 같은 장바구니를 주문해도 한 번만 사진다. 보내지 않으면 장바구니를 건드리지 않는다
 - 한 번에 20가지까지 담는다. 하나라도 재고가 모자라면 아무것도 사지지 않는다
 - `broadcastId`가 `null`이면 방송과 상관없이 산 상품이다. 방송 하나라도 살 수 없으면(끝난 지 5분이 지남) 아무것도 사지지 않는다

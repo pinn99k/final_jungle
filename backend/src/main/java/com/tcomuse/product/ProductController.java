@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.multipart.MultipartFile;
 
 @RestController
@@ -36,6 +37,7 @@ class ProductController {
     private final ProductStore products;
     private final ProductCatalogQuery catalog;
     private final ProductService service;
+    private final ProductImages images;
     private final ProductModelPreview preview;
     private final SearchVocabulary vocabulary;
     private final TagSuggestionService suggestions;
@@ -46,6 +48,7 @@ class ProductController {
             ProductStore products,
             ProductCatalogQuery catalog,
             ProductService service,
+            ProductImages images,
             ProductModelPreview preview,
             SearchVocabulary vocabulary,
             TagSuggestionService suggestions,
@@ -54,6 +57,7 @@ class ProductController {
         this.products = products;
         this.catalog = catalog;
         this.service = service;
+        this.images = images;
         this.preview = preview;
         this.vocabulary = vocabulary;
         this.suggestions = suggestions;
@@ -151,23 +155,32 @@ class ProductController {
         return ApiResponse.ok(suggestions.readFrom(product));
     }
 
-    /** 사진은 바뀌지 않는다. 모델은 방송 종료 뒤에도 캐시로 다시 열리지 않게 한다. */
+    /** 사진도 공개 상태를 확인한 뒤에만 재사용하고, 3D는 방송 종료 뒤 재사용하지 않는다. */
     @GetMapping("/images/{id}")
     ResponseEntity<byte[]> image(
             @PathVariable UUID id,
             @RequestParam(required = false) String format,
             @RequestParam(required = false) Long broadcastId,
-            Optional<CurrentMember> me) {
-        ProductFile file = "glb".equals(format) ? ProductFile.model(id) : ProductFile.photo(id);
-        byte[] bytes = service.readFile(file, broadcastId, me.map(CurrentMember::id).orElse(null));
+            Optional<CurrentMember> me,
+            WebRequest request) {
+        if ("glb".equals(format)) {
+            byte[] model = service.model(id, broadcastId, me.map(CurrentMember::id).orElse(null));
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType(ProductFile.model(id).contentType()))
+                    .cacheControl(CacheControl.noStore())
+                    .body(model);
+        }
+        if (!service.published(id)) throw new BusinessException(ErrorCode.NOT_FOUND);
+        String tag = "\"" + id + "\"";
+        if (request.checkNotModified(tag)) return null;
+        byte[] jpeg =
+                images.find(ProductFile.photo(id))
+                        .orElseThrow(
+                                () -> new BusinessException(ErrorCode.NOT_FOUND, "사진을 찾을 수 없습니다."));
         return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(file.contentType()))
-                .cacheControl(
-                        file.model()
-                                ? CacheControl.noStore()
-                                : CacheControl.maxAge(Duration.ofDays(365))
-                                        .cachePublic()
-                                        .immutable())
-                .body(bytes);
+                .contentType(MediaType.IMAGE_JPEG)
+                .cacheControl(CacheControl.maxAge(Duration.ZERO).cachePrivate().mustRevalidate())
+                .eTag(tag)
+                .body(jpeg);
     }
 }

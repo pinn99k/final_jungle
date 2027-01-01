@@ -66,11 +66,27 @@ class ProductScreeningTest {
     }
 
     private Browser.Answer send(UUID key, String name, String kind, Map<String, String> changes) {
-        return send(key, name, kind, changes, null);
+        return submit(company, key, name, kind, changes, null);
     }
 
-    private Browser.Answer send(
-            UUID key, String name, String kind, Map<String, String> changes, byte[] model) {
+    private Browser.Answer submit(
+            Browser seller,
+            UUID key,
+            String name,
+            String kind,
+            Map<String, String> changes,
+            Map<String, Object> appeal) {
+        return submit(seller, key, name, kind, changes, appeal, null);
+    }
+
+    private Browser.Answer submit(
+            Browser seller,
+            UUID key,
+            String name,
+            String kind,
+            Map<String, String> changes,
+            Map<String, Object> appeal,
+            byte[] model) {
         var details =
                 new HashMap<>(
                         Map.of(
@@ -91,7 +107,8 @@ class ProductScreeningTest {
         data.put("options", List.of(Map.of("stock", 3)));
         data.put("details", details);
         if (kind != null) data.put("kindId", kind(kind));
-        return company.postWithFiles(
+        if (appeal != null) data.put("appeal", appeal);
+        return seller.postWithFiles(
                 key, "/api/products", "product", data, "images", List.of(PHOTO, PHOTO), model);
     }
 
@@ -102,7 +119,7 @@ class ProductScreeningTest {
         for (boolean accept : List.of(false, true)) {
             var key = UUID.randomUUID();
             byte[] model = ProductDracoTest.sample();
-            var pending = send(key, "호랑이 분양", "피규어", Map.of(), model);
+            var pending = submit(company, key, "호랑이 분양", "피규어", Map.of(), null, model);
             assertThat(pending.status()).isEqualTo(202);
             long id = pending.data().path("submissionId").asLong();
             UUID photoId = photo(id);
@@ -120,11 +137,104 @@ class ProductScreeningTest {
             assertThat(images.find(ProductFile.model(photoId)).isPresent()).isEqualTo(accept);
             if (accept)
                 assertThat(
-                                send(key, "호랑이 분양", "피규어", Map.of(), model)
+                                submit(company, key, "호랑이 분양", "피규어", Map.of(), null, model)
                                         .data()
                                         .path("modelUrl")
                                         .asText())
                         .isEqualTo(glb);
+        }
+    }
+
+    private Browser.Answer appeal(Browser seller, UUID key, long original, String text) {
+        return submit(
+                seller,
+                key,
+                "호랑이 인형",
+                "피규어",
+                Map.of(),
+                Map.of("originalId", original, "explanation", text));
+    }
+
+    private long rejected() {
+        long id = send(UUID.randomUUID(), "호랑이 분양").data().path("submissionId").asLong();
+        assertThat(admin.post(ADMIN + "/" + id, REJECT).status()).isEqualTo(200);
+        return id;
+    }
+
+    @Test
+    @DisplayName("T-470-1 본인 최초 반려 건에만 소명을 제출한다")
+    void appealOwner() {
+        long id = rejected();
+        var other = Browser.as(port, fixtures.member(Role.COMPANY));
+        assertThat(appeal(other, UUID.randomUUID(), id, "봉제 인형입니다").status()).isEqualTo(404);
+        for (String invalid : List.of("  ", "가".repeat(1001)))
+            assertThat(appeal(company, UUID.randomUUID(), id, invalid).status()).isEqualTo(400);
+        long pending = send(UUID.randomUUID(), "호랑이 분양").data().path("submissionId").asLong();
+        assertThat(appeal(company, UUID.randomUUID(), pending, "인형입니다").status()).isEqualTo(409);
+        assertThat(admin.post(ADMIN + "/" + pending, APPROVE).status()).isEqualTo(200);
+        assertThat(appeal(company, UUID.randomUUID(), pending, "인형입니다").status()).isEqualTo(409);
+    }
+
+    @Test
+    @DisplayName("T-470-2 자동 통과 상품도 재심사는 비공개로 접수하고 운영자가 근거를 남긴다")
+    void appealDecision() {
+        for (boolean approve : List.of(true, false)) {
+            long original = rejected();
+            var key = UUID.randomUUID();
+            var result = appeal(company, key, original, "봉제 인형입니다");
+            assertThat(result.status()).isEqualTo(202);
+            long id = result.data().path("submissionId").asLong();
+            assertThat(appeal(company, key, original, "봉제 인형입니다").data()).isEqualTo(result.data());
+            assertThat(appeal(company, key, original, "다른 소명").status()).isEqualTo(409);
+            var submission = admin.get(ADMIN + "?q=" + id).data().get(0).path("appeal");
+            assertThat(submission.path("originalId").asLong()).isEqualTo(original);
+            assertThat(submission.path("originalReason").asText()).isEqualTo(REJECT.get("reason"));
+            assertThat(submission.path("explanation").asText()).isEqualTo("봉제 인형입니다");
+            var image = photo(id);
+            assertThat(Browser.visit(port).get("/api/products/images/" + image).status())
+                    .isEqualTo(404);
+            var path = ADMIN + "/" + id;
+            assertThat(admin.post(path, APPROVE).status()).isEqualTo(400);
+            var choice = Map.of("decision", approve ? "APPROVE" : "REJECT", "reason", "재심사 결과입니다");
+            assertThat(company.post(path, choice).status()).isEqualTo(403);
+            assertThat(admin.post(path, choice).status()).isEqualTo(200);
+            String history =
+                    ADMIN + "/history?status=" + (approve ? "MANUAL" : "REJECTED") + "&q=" + id;
+            var decided = admin.get(history).data().path("items").get(0);
+            assertThat(decided.path("originalId").asLong()).isEqualTo(original);
+            assertThat(decided.path(approve ? "approvalReason" : "reason").asText())
+                    .isEqualTo("재심사 결과입니다");
+            var mine = company.get(MINE).data().path("submissions").get(0);
+            assertThat(mine.path("status").asText()).isEqualTo(approve ? "APPROVED" : "REJECTED");
+            assertThat(mine.path("originalReason").asText()).isEqualTo(REJECT.get("reason"));
+            assertThat(mine.path(approve ? "approvalReason" : "reason").asText())
+                    .isEqualTo("재심사 결과입니다");
+            assertThat(appeal(company, UUID.randomUUID(), original, "다시 요청").status())
+                    .isEqualTo(409);
+            assertThat(appeal(company, UUID.randomUUID(), id, "다시 요청").status()).isEqualTo(409);
+            if (!approve) assertThat(images.find(ProductFile.photo(image))).isEmpty();
+        }
+        assertThat(company.get("/api/products/mine").data()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("T-470-3 동시에 제출하거나 승인해도 접수와 공개는 한 번이다")
+    void appealRace() throws Exception {
+        long id = rejected();
+        var other = Browser.as(port, fixtures.member(Role.ADMIN));
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var one =
+                    pool.submit(() -> appeal(company, UUID.randomUUID(), id, "봉제 인형입니다").status());
+            var two = pool.submit(() -> appeal(company, UUID.randomUUID(), id, "인형입니다").status());
+            assertThat(List.of(one.get(), two.get())).containsExactlyInAnyOrder(202, 409);
+            var mine = company.get(MINE).data().path("submissions");
+            assertThat(mine).hasSize(1);
+            String path = ADMIN + "/" + mine.get(0).path("submissionId").asLong();
+            var approve = Map.of("decision", "APPROVE", "reason", "실물 인형 확인");
+            var first = pool.submit(() -> admin.post(path, approve).status());
+            var second = pool.submit(() -> other.post(path, approve).status());
+            assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(200, 409);
+            assertThat(company.get("/api/products/mine").data()).hasSize(1);
         }
     }
 
@@ -376,6 +486,251 @@ class ProductScreeningTest {
         assertThat(last.at("/submissions/0/submissionId").asLong()).isEqualTo(oldest);
         assertThat(last.path("nextBefore").isNull()).isTrue();
         assertThat(company.get(MINE + "?before=bad").status()).isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("T-427-3 자동 승인 취소 후 사진은 운영자만 보고 재전송해도 판매가 재개되지 않는다")
+    void holdImages() {
+        UUID key = UUID.randomUUID();
+        var item = send(key, "호랑이 인형").data();
+        String photo = item.path("imageUrl").asText();
+        String product = "/api/products/" + item.path("id").asLong();
+        var detail = company.get(product).data();
+        String extra = detail.at("/extraImageUrls/0").asText();
+        long id = admin.get(ADMIN + "/history?status=AI&q=호랑이").data().at("/items/0/id").asLong();
+        String path = ADMIN + "/" + id;
+        assertThat(
+                        admin.post(
+                                        path + "/actions",
+                                        Map.of(
+                                                "decision",
+                                                "HOLD",
+                                                "lastActionId",
+                                                0,
+                                                "reason",
+                                                "구성품 확인"))
+                                .status())
+                .isEqualTo(200);
+        for (String url : List.of(product, photo, extra))
+            assertThat(company.get(url).status()).isEqualTo(404);
+        assertThat(company.get("/api/products/mine").data()).isEmpty();
+        assertThat(company.get(MINE).data().at("/submissions/0/reason").asText())
+                .isEqualTo("구성품 확인");
+        assertThat(send(key, "호랑이 인형").data().path("status").asText()).isEqualTo("HELD");
+        assertThat(admin.get(path + "/product/images/0").status()).isEqualTo(200);
+        long last = admin.get(path + "/actions").data().at("/items/0/id").asLong();
+        assertThat(
+                        admin.post(
+                                        path + "/actions",
+                                        Map.of(
+                                                "decision",
+                                                "RESTORE",
+                                                "lastActionId",
+                                                last,
+                                                "reason",
+                                                "구성품 확인 완료"))
+                                .status())
+                .isEqualTo(200);
+        assertThat(company.get(product).data()).isEqualTo(detail);
+        assertThat(company.get(photo).status()).isEqualTo(200);
+        assertThat(send(key, "호랑이 인형").data().path("id")).isEqualTo(item.path("id"));
+    }
+
+    @Test
+    @DisplayName("T-427-1 기존 AI 승인, 직접 승인과 반려를 검색하고 원본을 노출하지 않는다")
+    void history() {
+        var auto = send(UUID.randomUUID(), "호랑이 인형");
+        assertThat(auto.status()).isEqualTo(201);
+        long manual = send(UUID.randomUUID(), "호랑이 분양").data().path("submissionId").asLong();
+        long rejected = send(UUID.randomUUID(), "호랑이 분양").data().path("submissionId").asLong();
+        assertThat(admin.get(ADMIN + "?q=%23" + manual).data()).hasSize(1);
+        assertThat(admin.get(ADMIN + "?after=" + manual + "&q=%23" + manual).data()).isEmpty();
+        // T-469-2 대기 신청을 검색한 결과와 마지막 페이지를 확인한다.
+        var pending = admin.get(ADMIN + "?page=9&q=%23" + manual).data();
+        assertThat(pending.at("/pagination/page").asInt()).isEqualTo(1);
+        assertThat(pending.at("/pagination/pageSize").asInt()).isEqualTo(50);
+        assertThat(pending.at("/pagination/totalCount").asInt()).isEqualTo(1);
+        assertThat(pending.at("/items/0/id").asLong()).isEqualTo(manual);
+        assertThat(admin.get(ADMIN + "?page=1&after=2").status()).isEqualTo(400);
+        assertThat(admin.get(ADMIN + "?page=0").status()).isEqualTo(400);
+        assertThat(admin.post(ADMIN + "/" + manual, APPROVE).status()).isEqualTo(200);
+        assertThat(admin.post(ADMIN + "/" + rejected, REJECT).status()).isEqualTo(200);
+
+        String history = ADMIN + "/history?status=";
+        var first = admin.get(history + "AI&q=호랑이").data().at("/items/0");
+        assertThat(first.path("productId")).isEqualTo(auto.data().path("id"));
+        assertThat(
+                        admin.get(history + "AI&q=" + auto.data().path("id").asLong())
+                                .data()
+                                .path("items"))
+                .extracting(row -> row.path("id").asLong())
+                .contains(first.path("id").asLong());
+        assertThat(first.path("reviewer").isNull()).isTrue();
+        assertThat(first.path("verdict").asText()).isEqualTo("MATCH");
+        String inspection = ADMIN + "/" + first.path("id").asLong() + "/product";
+        assertThat(admin.get(inspection).data().path("photoCount").asInt()).isEqualTo(2);
+        assertThat(admin.get(inspection).data().path("kind").asText()).isEqualTo("피규어");
+        assertThat(admin.get(inspection + "/images/1").status()).isEqualTo(200);
+        assertThat(admin.get(inspection + "/images/2").status()).isEqualTo(404);
+        assertThat(company.get(inspection).status()).isEqualTo(403);
+        assertThat(company.get(inspection + "/images/0").status()).isEqualTo(403);
+        var hold = Map.of("decision", "HOLD", "lastActionId", 0, "reason", "추가 사진 확인");
+        assertThat(admin.post(ADMIN + "/" + rejected + "/actions", hold).status()).isEqualTo(409);
+        // T-462-2 운영자가 승인한 상품도 중지하고 최초 승인 기록을 유지한다.
+        var buyer = Browser.as(port, fixtures.member(Role.BUYER));
+        var original = admin.get(history + "MANUAL&q=%23" + manual).data().at("/items/0");
+        long productId = original.path("productId").asLong();
+        var detail = buyer.get("/api/products/" + productId).data();
+        var order =
+                Map.of(
+                        "items",
+                        List.of(
+                                Map.of(
+                                        "optionId",
+                                        detail.at("/options/0/id").asLong(),
+                                        "quantity",
+                                        1,
+                                        "unitPrice",
+                                        detail.path("price").asInt())));
+        String manualActions = ADMIN + "/" + manual + "/actions";
+        var otherAdmin = Browser.as(port, fixtures.member(Role.ADMIN));
+        assertThat(otherAdmin.post(manualActions, hold).status()).isEqualTo(200);
+        assertThat(buyer.place(UUID.randomUUID(), order).status()).isEqualTo(404);
+        assertThat(admin.get(history + "MANUAL&q=%23" + manual).data().path("items")).isEmpty();
+        var stopped = admin.get(history + "HELD&q=%23" + manual).data().at("/items/0");
+        assertThat(stopped.path("reviewer").asText()).isNotBlank();
+        assertThat(stopped.path("reviewer")).isEqualTo(original.path("reviewer"));
+        assertThat(stopped.at("/lastAction/reviewer")).isNotEqualTo(original.path("reviewer"));
+        long previous = stopped.at("/lastAction/id").asLong();
+        assertThat(
+                        admin.post(
+                                        manualActions,
+                                        Map.of(
+                                                "decision",
+                                                "RESTORE",
+                                                "lastActionId",
+                                                previous,
+                                                "reason",
+                                                "확인 완료"))
+                                .status())
+                .isEqualTo(200);
+        assertThat(admin.get(ADMIN + "/" + rejected + "/product").status()).isEqualTo(404);
+        var accepted = admin.get(history + "MANUAL&q=%23" + manual).data().at("/items/0");
+        assertThat(accepted.path("reviewer")).isEqualTo(original.path("reviewer"));
+        assertThat(accepted.path("decidedAt")).isEqualTo(original.path("decidedAt"));
+        assertThat(accepted.path("productId").asLong()).isEqualTo(productId);
+        assertThat(buyer.place(UUID.randomUUID(), order).status()).isEqualTo(201);
+        assertThat(accepted.path("reviewer").asText()).isNotBlank();
+        assertThat(accepted.path("productId").asLong()).isPositive();
+        assertThat(accepted.path("reason").isNull()).isTrue();
+        var row = admin.get(history + "REJECTED&q=%23" + rejected).data().at("/items/0");
+        assertThat(row.path("reviewer")).isEqualTo(accepted.path("reviewer"));
+        assertThat(row.path("seller")).isEqualTo(first.path("seller"));
+        assertThat(row.path("productId").isNull()).isTrue();
+        assertThat(row.path("reason").asText()).isEqualTo(REJECT.get("reason"));
+        assertThat(row.path("decidedAt").asText()).isNotEmpty();
+        assertThat(row.fieldNames())
+                .toIterable()
+                .doesNotContain("photos", "payload", "fingerprint", "email");
+        assertThat(admin.get(history + "REJECTED&q=%25_").data().path("items")).isEmpty();
+        assertThat(admin.get(history + "REJECTED&q=" + "a".repeat(101)).status()).isEqualTo(400);
+        assertThat(admin.get(history + "PENDING").status()).isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("T-469-2 대기 51건의 두 번째 페이지를 바로 읽고 50건이 되면 첫 페이지로 돌아간다")
+    void numberedWaiting() {
+        long source = send(UUID.randomUUID(), "호랑이 분양").data().path("submissionId").asLong();
+        String batch = "waiting-" + source + "-";
+        var ids =
+                jdbc.sql(
+                                """
+                                INSERT INTO product_submissions (company_id, request_id, name, fingerprint, payload, photos, verdict, status)
+                                SELECT company_id, gen_random_uuid(), :batch || n, fingerprint, payload, photos, verdict, status
+                                FROM product_submissions CROSS JOIN generate_series(1, 51) n WHERE id = :source RETURNING id
+                                """)
+                        .param("batch", batch)
+                        .param("source", source)
+                        .query(Long.class)
+                        .list();
+        try {
+            var path = ADMIN + "?page=2&q=" + batch;
+            var last = admin.get(path).data();
+            assertThat(last.at("/pagination/totalCount").asInt()).isEqualTo(51);
+            assertThat(last.at("/pagination/page").asInt()).isEqualTo(2);
+            assertThat(last.path("items")).hasSize(1);
+            assertThat(last.at("/items/0/id").asLong()).isEqualTo(ids.getLast());
+            jdbc.sql("DELETE FROM product_submissions WHERE id=:id")
+                    .param("id", ids.getLast())
+                    .update();
+            var only = admin.get(path).data();
+            assertThat(only.at("/pagination/page").asInt()).isEqualTo(1);
+            assertThat(only.at("/pagination/totalCount").asInt()).isEqualTo(50);
+            assertThat(only.path("items")).hasSize(50);
+            var empty = admin.get(path + "none").data();
+            assertThat(empty.at("/pagination/totalCount").asInt(-1)).isZero();
+            assertThat(empty.path("items")).isEmpty();
+        } finally {
+            // 다음 시험에서도 새로 등록한 대기 상품이 첫 50건 안에 보이게 한다.
+            jdbc.sql("DELETE FROM product_submissions WHERE id IN (:ids) OR id = :source")
+                    .param("ids", ids)
+                    .param("source", source)
+                    .update();
+        }
+    }
+
+    @Test
+    @DisplayName("T-427-1 동시에 반려한 21건도 판매자 검색에서 한 건씩만 나온다")
+    void historyPages() {
+        long seller = fixtures.member(Role.COMPANY);
+        jdbc.sql("UPDATE members SET nickname = :nickname WHERE id = :id")
+                .param("nickname", "Mint" + seller)
+                .param("id", seller)
+                .update();
+        var ids =
+                jdbc.sql(
+                                """
+                                INSERT INTO product_submissions (company_id, request_id, name, fingerprint, verdict, status,
+                                                                   reviewer_id, decided_at, reason)
+                                SELECT :seller, gen_random_uuid(), '산지 직송 ' || n, 'test', 'UNCERTAIN', 'REJECTED',
+                                       :reviewer, now(), '수량을 적어 주세요.'
+                                FROM generate_series(1, 21) n RETURNING id
+                                """)
+                        .param("seller", seller)
+                        .param("reviewer", fixtures.member(Role.ADMIN))
+                        .query(Long.class)
+                        .list()
+                        .reversed();
+        String path = ADMIN + "/history?status=REJECTED&q=mint" + seller;
+        var first = admin.get(path).data();
+        assertThat(first.path("items"))
+                .extracting(n -> n.path("id").asLong())
+                .containsExactlyElementsOf(ids.subList(0, 20));
+        assertThat(first.path("nextBefore").asLong()).isEqualTo(ids.get(19));
+        assertThat(first.has("pagination")).isFalse();
+        // T-469-2 처리 시각이 같을 때도 마지막 한 건을 직접 찾는다.
+        var lastPage = admin.get(path + "&page=2").data();
+        assertThat(lastPage.at("/pagination/totalCount").asInt()).isEqualTo(21);
+        assertThat(lastPage.at("/pagination/pageSize").asInt()).isEqualTo(20);
+        assertThat(lastPage.at("/items/0/id").asLong()).isEqualTo(ids.getLast());
+        assertThat(lastPage.path("items")).hasSize(1);
+        assertThat(admin.get(path + "&page=-1").status()).isEqualTo(400);
+        assertThat(admin.get(path + "&page=1&before=1").status()).isEqualTo(400);
+        var second = admin.get(path + "&before=" + ids.get(19)).data();
+        assertThat(second.path("items")).hasSize(1);
+        assertThat(second.at("/items/0/id").asLong()).isEqualTo(ids.getLast());
+        assertThat(second.path("nextBefore").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-427-2 운영자만 이력을 읽는다")
+    void historyPermissions() {
+        String path = ADMIN + "/history?status=REJECTED";
+        assertThat(Browser.visit(port).get(path).status()).isEqualTo(401);
+        assertThat(company.get(path).status()).isEqualTo(403);
+        assertThat(Browser.as(port, fixtures.member(Role.BUYER)).get(path).status()).isEqualTo(403);
+        assertThat(Browser.as(port, fixtures.member(Role.SHOWHOST)).get(path).status())
+                .isEqualTo(403);
     }
 
     @Test

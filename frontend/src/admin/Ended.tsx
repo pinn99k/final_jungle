@@ -1,8 +1,12 @@
-import type {
-  InfiniteData,
-  UseInfiniteQueryResult,
-} from "@tanstack/react-query";
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import type { UseQueryResult } from "@tanstack/react-query";
+import type { PageTrail } from "../ui/usePageTrail";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { Link } from "react-router";
 import {
   initialFilters,
@@ -15,7 +19,7 @@ import { ReplayDeletion } from "../broadcast/ReplayDeletion";
 import { toKoreanInput } from "../ui/format";
 import { PlayIcon, SearchIcon } from "../ui/icons";
 import { INPUT } from "../ui/input";
-import { MoreButton } from "../ui/MoreButton";
+import { Pagination, PageRange } from "../ui/Pagination";
 import { FOCUS, Notice } from "../ui/parts";
 import { ReplayVisibilityButton } from "./ReplayVisibilityButton";
 import { Warnings } from "./Warnings";
@@ -33,12 +37,14 @@ const scopes = [
 ] as const;
 
 type Props = {
-  history: UseInfiniteQueryResult<InfiniteData<EndedPage>>;
+  history: UseQueryResult<EndedPage>;
+  trail: PageTrail;
   filters: EndedFilters;
   setFilters: Dispatch<SetStateAction<EndedFilters>>;
 };
 
-export function Ended({ history, filters, setFilters }: Props) {
+export function Ended({ history, filters, setFilters, trail }: Props) {
+  const start = useRef<HTMLDivElement>(null);
   const [term, setTerm] = useState("");
   const [notice, setNotice] = useState("");
   const { data, error } = history;
@@ -57,20 +63,19 @@ export function Ended({ history, filters, setFilters }: Props) {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const recordingEnabled = data?.pages[0]?.recordingEnabled;
+  const recordingEnabled = data?.recordingEnabled;
   // 저장은 끝났지만 다시 읽지 못한 동안에도 현재 필터를 지킨다.
-  const rows = data?.pages
-    .flatMap((page) => page.broadcasts)
-    .filter(
-      (row) =>
-        !filters.visibility ||
-        (row.replay === "DELETABLE" &&
-          row.replayHidden === (filters.visibility === "PRIVATE")),
-    );
+  const rows = data?.broadcasts.filter(
+    (row) =>
+      !filters.visibility ||
+      (row.replay === "DELETABLE" &&
+        row.replayHidden === (filters.visibility === "PRIVATE")),
+  );
   const matches = !!(filters.q || filters.reason || filters.visibility);
   const reset = () => {
     setTerm("");
     setFilters(initialFilters);
+    trail.reset();
   };
   return (
     <section aria-label="종료 기록" className="ended-history">
@@ -146,8 +151,19 @@ export function Ended({ history, filters, setFilters }: Props) {
           초기화
         </button>
       </div>
-      <div role="status" className="sr-only">
-        {rows && `방송 ${rows.length}건 표시`}
+      <div
+        ref={start}
+        tabIndex={-1}
+        role="status"
+        className="mb-3 flex min-h-8 scroll-mt-32 flex-wrap items-center justify-between gap-2 text-body-14 text-gray-500 tabular-nums outline-none lg:scroll-mt-20"
+      >
+        <span>
+          <PageRange info={data?.pagination} />
+        </span>
+        <span>
+          {matches ? "검색 조건 적용 중 · " : ""}
+          {filters.oldest ? "오래된 종료 순" : "최근 종료 순"}
+        </span>
       </div>
       {recordingEnabled === false && (
         <p
@@ -184,12 +200,7 @@ export function Ended({ history, filters, setFilters }: Props) {
           >
             <thead className="sticky top-16 z-10 bg-gray-100 text-caption-13 text-gray-500 max-lg:top-28">
               <tr>
-                <th scope="col">
-                  방송 제목{" "}
-                  <span className="ml-1 font-medium tabular-nums">
-                    {rows.length}건
-                  </span>
-                </th>
+                <th scope="col">방송 제목</th>
                 <th
                   scope="col"
                   className="w-39 xl:w-46"
@@ -222,12 +233,14 @@ export function Ended({ history, filters, setFilters }: Props) {
               ))}
             </tbody>
           </table>
-          <MoreButton
-            {...history}
-            what={filters.oldest ? "방송" : "이전 방송"}
-          />
         </>
       )}
+      <Pagination
+        label="끝난 방송"
+        trail={trail}
+        info={data?.pagination}
+        start={start}
+      />
     </section>
   );
 }

@@ -310,6 +310,30 @@ test("T-395-4 전체 화면에서 결제하면 방송 밖의 결제창과 마감
       },
     }),
   );
+  // 받는 곳이 있어야 결제할 수 있다.
+  await page.evaluate(() => {
+    document.cookie = "XSRF-TOKEN=t";
+  });
+  await page.route("**/api/addresses", (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: [
+          {
+            id: 5,
+            recipient: "시험",
+            phone: "01000000000",
+            zonecode: "00000",
+            address: "시험시 가짜로 1",
+            detail: "",
+            isDefault: true,
+            version: 1,
+          },
+        ],
+        error: null,
+      },
+    }),
+  );
   await page.route(`**/api/payments/${id}/abandon`, (route) =>
     route.fulfill({
       json: { success: true, data: null, error: null },

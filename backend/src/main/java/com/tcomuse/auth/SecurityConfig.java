@@ -184,6 +184,18 @@ public class SecurityConfig {
                         .hasRole(Role.BUYER.name())
                         .requestMatchers("/api/cart", "/api/cart/{optionId}")
                         .hasRole(Role.BUYER.name())
+                        // 자기 배송지인지는 서비스가 확인한다.
+                        .requestMatchers(
+                                "/api/addresses",
+                                "/api/addresses/{id}",
+                                "/api/addresses/{id}/default")
+                        .hasRole(Role.BUYER.name())
+                        .requestMatchers(HttpMethod.GET, "/api/wishes", "/api/wishes/ids")
+                        .hasRole(Role.BUYER.name())
+                        .requestMatchers(HttpMethod.PUT, "/api/wishes/{productId}")
+                        .hasRole(Role.BUYER.name())
+                        .requestMatchers(HttpMethod.DELETE, "/api/wishes/{productId}")
+                        .hasRole(Role.BUYER.name())
                         // 알림은 역할을 가리지 않는다. 자기 알림만 읽는지는 서비스가 확인한다.
                         .requestMatchers(
                                 HttpMethod.GET,

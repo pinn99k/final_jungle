@@ -1,13 +1,14 @@
 import { ListLoading } from "../ui/Loading";
 import { ConfirmButton } from "../ui/ConfirmButton";
 import { useLayoutEffect, useRef, useState } from "react";
-import { useLocation } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { type CartItem, canOrder } from "../api/cart";
 import { BuyerOnly } from "../auth/BuyerOnly";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
 import { CartGroup } from "../cart/CartGroup";
 import { CartOrderBar } from "../cart/CartOrderBar";
+import { keepCheckout } from "../cart/checkout";
 import { keptSent } from "../cart/sentOrder";
 import { useCart } from "../cart/useCart";
 import { useCartEdit } from "../cart/useCartEdit";
@@ -60,6 +61,8 @@ function Items({ cart, error, refetch }: ReturnType<typeof useCart>) {
   /** 상품 화면에서 '구매'를 눌러 왔으면 그 상품을 맨 위에 두고 그것만 고른 채로 시작한다. */
   const only: unknown = useLocation().state?.only;
   const [chosen, setChosen] = useState(new Map<number, boolean>());
+  const buyerId = useMember()!.id;
+  const navigate = useNavigate();
   const order = useCartOrder(setNews);
   const { changed, tooSoon } = useDoublePress();
   // 처음 보일 때, 빼거나 사서 아래 것이 올라올 때, 가격이나 묶음이 바뀔 때, 품절이던 것이 다시 생겨 낼 돈에 더해질 때 버튼이
@@ -102,7 +105,16 @@ function Items({ cart, error, refetch }: ReturnType<typeof useCart>) {
   const locked = sending || order.isUnsure || clearing;
   const unavailable = cart.items.filter((item) => item.stock === 0);
   const buy = () => {
-    if (!tooSoon()) order.buy(buying);
+    if (tooSoon()) return;
+    keepCheckout({
+      buyerId,
+      items: buying.map(({ optionId, quantity, price }) => ({
+        optionId,
+        quantity,
+        price,
+      })),
+    });
+    navigate("/checkout");
   };
   const removeOne = (item: CartItem) => {
     // 뺀 자리로 다음 상품이 올라온다. 막지 않으면 두 번 누를 때 그것까지 빠진다.

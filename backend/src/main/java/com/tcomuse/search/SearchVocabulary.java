@@ -189,7 +189,7 @@ public class SearchVocabulary {
                             SELECT :tag, 'TAG', :tag
                             WHERE NOT EXISTS (SELECT 1 FROM search_words WHERE word = :tag)
                               AND (SELECT count(*) FROM (
-                                    SELECT DISTINCT company_id FROM products
+                                    SELECT DISTINCT company_id FROM published_products
                                     WHERE tags @> ARRAY[:tag]::text[] LIMIT :companies) AS users
                                   ) >= :companies
                             ON CONFLICT DO NOTHING
@@ -209,7 +209,7 @@ public class SearchVocabulary {
         return jdbc.sql(
                         """
                         SELECT w.value
-                        FROM (SELECT id, company_id, tags FROM products
+                        FROM (SELECT id, company_id, tags FROM published_products
                               WHERE kind_id = :kindId ORDER BY id DESC LIMIT :recent) AS p
                         CROSS JOIN unnest(p.tags) AS written (tag)
                         JOIN search_words w ON w.word = written.tag AND w.meaning = 'TAG'
@@ -430,7 +430,7 @@ public class SearchVocabulary {
         return jdbc.sql(
                         """
                         SELECT EXISTS (
-                            SELECT 1 FROM products p JOIN product_options o ON o.product_id = p.id
+                            SELECT 1 FROM published_products p JOIN product_options o ON o.product_id = p.id
                             WHERE p.kind_id IN (:kinds) AND %s IN (:sizes))
                         """
                                 .formatted(Sizes.OF_OPTION))
@@ -457,9 +457,9 @@ public class SearchVocabulary {
                         WHERE CASE
                             WHEN (SELECT bool_and(NOT w.enabled) FROM search_words w WHERE w.word = asked.word) THEN FALSE
                             ELSE EXISTS (
-                                SELECT 1 FROM products p WHERE p.name_words @> ARRAY[asked.word] AND %1$s
+                                SELECT 1 FROM published_products p WHERE p.name_words @> ARRAY[asked.word] AND %1$s
                                 UNION ALL
-                                SELECT 1 FROM products p WHERE p.tags @> ARRAY[asked.word] AND %1$s)
+                                SELECT 1 FROM published_products p WHERE p.tags @> ARRAY[asked.word] AND %1$s)
                             END
                         ORDER BY asked.place
                         """
@@ -479,7 +479,7 @@ public class SearchVocabulary {
                 : jdbc.sql(
                                 """
                                 SELECT asked.word FROM unnest(ARRAY[:words]::text[]) WITH ORDINALITY AS asked (word, place)
-                                WHERE EXISTS (SELECT 1 FROM products p WHERE p.tags @> ARRAY[asked.word])
+                                WHERE EXISTS (SELECT 1 FROM published_products p WHERE p.tags @> ARRAY[asked.word])
                                 ORDER BY asked.place
                                 """)
                         .param("words", words)

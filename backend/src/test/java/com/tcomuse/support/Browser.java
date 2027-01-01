@@ -17,6 +17,7 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -49,6 +50,8 @@ public final class Browser {
     private final Map<String, String> cookies = new ConcurrentHashMap<>();
 
     private final String forwardedFor;
+
+    private volatile Map<String, Object> delivery;
 
     private Browser(int port, String forwardedFor) {
         this.port = port;
@@ -172,7 +175,60 @@ public final class Browser {
 
     /** 주문하기까지만 누른다. 답의 {@code payment}로 토스 창을 연다. */
     public Answer place(UUID requestId, Object body) {
-        return post(requestId, "/api/orders", body);
+        return post(requestId, "/api/orders", withDelivery(body));
+    }
+
+    /** 받는 곳을 적지 않은 주문에는 이 사람의 배송지를 붙인다. 받는 곳 없이 보내려면 {@link #post}를 쓴다. */
+    private Object withDelivery(Object body) {
+        if (!(body instanceof Map<?, ?> order) || order.containsKey("delivery")) {
+            return body;
+        }
+        Map<String, Object> mine = delivery();
+        if (mine == null) {
+            return body;
+        }
+        Map<Object, Object> filled = new HashMap<>(order);
+        filled.put("delivery", mine);
+        return filled;
+    }
+
+    /**
+     * 주문에 적는 받는 곳. 처음 부를 때 가짜 배송지를 저장한다. 같은 내용은 하나만 생겨, 같은 회원의 다른 창도 같은 것을 받는다. 저장할 수 없는 사람(로그인하지
+     * 않았거나 소비자가 아님)이면 {@code null}.
+     */
+    public Map<String, Object> delivery() {
+        if (delivery == null) {
+            Answer saved = post("/api/addresses", fakeAddress("시험 받는 곳"));
+            if (saved.status() != 201) {
+                return null;
+            }
+            delivery = deliveryOf(saved);
+        }
+        return delivery;
+    }
+
+    /** 저장한 답을 주문 본문의 {@code delivery}로. */
+    public static Map<String, Object> deliveryOf(Answer saved) {
+        return Map.of(
+                "addressId",
+                saved.data().path("id").asLong(),
+                "version",
+                saved.data().path("version").asInt());
+    }
+
+    /** 실제로 있지 않은 주소. 받는 사람만 다르면 다른 배송지다. */
+    public static Map<String, Object> fakeAddress(String recipient) {
+        return Map.of(
+                "recipient",
+                recipient,
+                "phone",
+                "01000000000",
+                "zonecode",
+                "00000",
+                "address",
+                "시험시 가짜로 1",
+                "detail",
+                "101호");
     }
 
     /** 토스 창에서 받은 결제 번호로 승인을 부탁한다. */

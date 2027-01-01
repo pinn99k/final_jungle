@@ -29,7 +29,7 @@ class ProductStore {
                         SELECT p.id, p.name, p.image_url, p.price,
                                (SELECT COALESCE(sum(o.stock), 0) FROM product_options o
                                 WHERE o.product_id = p.id) AS stock
-                        FROM products p
+                        FROM published_products p
                         WHERE p.company_id = :company
                         ORDER BY p.id DESC
                         """)
@@ -42,7 +42,7 @@ class ProductStore {
         if (broadcastId == null) {
             return memberId != null
                     && jdbc.sql(
-                                    "SELECT EXISTS (SELECT 1 FROM products WHERE company_id = :company AND image_url = :photo)")
+                                    "SELECT EXISTS (SELECT 1 FROM published_products WHERE company_id = :company AND image_url = :photo)")
                             .param("company", memberId)
                             .param("photo", photo)
                             .query(Boolean.class)
@@ -53,7 +53,7 @@ class ProductStore {
                         SELECT EXISTS (
                             SELECT 1 FROM broadcasts b
                             JOIN broadcast_products bp ON bp.broadcast_id = b.id
-                            JOIN products p ON p.id = bp.product_id
+                            JOIN published_products p ON p.id = bp.product_id
                             WHERE b.id = :broadcast AND b.ai_hosted AND b.status = 'LIVE'
                               AND p.image_url = :photo)
                         """)
