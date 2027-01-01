@@ -1117,6 +1117,20 @@ class FactCheckTest {
         assertThat(check(said, VEST).reason() == null).as(said).isEqualTo(right);
     }
 
+    @ParameterizedTest(name = "T-365-11 답한 뒤에 또 물어도 앞의 답을 견준다: {0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "중국산인가요? 네, 맞아요. 가격이 45,000원인가요? 네, 맞아요. | false",
+                "네이비 L 있나요? 네, 있어요. 겨울용인가요? 네, 맞아요. | false",
+                "중국산인가요? 네, 맞아요. 더 궁금한 거 있으세요? | false",
+                "베트남산인가요? 네, 맞아요. 가격이 45,000원인가요? 네, 맞아요. | true",
+                "중국산이요? 아니요. 어디서 만들었냐고요? 베트남이에요. | true"
+            })
+    void askedAgain(String said, boolean right) {
+        assertThat(check(said, VEST).reason() == null).as(said).isEqualTo(right);
+    }
+
     @ParameterizedTest(name = "T-365-5 색과 크기를 나눠 물어도 그 조합의 재고를 본다: {0}")
     @CsvSource(
             delimiter = '|',
@@ -1261,6 +1275,13 @@ class FactCheckTest {
     void freeDeliveryButFarAway(String written) {
         ProductEvidence product = delivered(null, "3,000원, " + written);
         assertThat(check("제주는 배송비까지 포함해서 45,000원이에요.", product).reason()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("T-365-10 배송비 글의 조건이 겹쳐 읽혀도 오류가 나지 않는다")
+    void freeDeliveryOverlapped() {
+        ProductEvidence product = delivered(null, "3,000원 만 5만 원 이상");
+        assertThat(check("배송비까지 포함해서 45,000원이에요.", product).reason()).isNotNull();
     }
 
     @Test

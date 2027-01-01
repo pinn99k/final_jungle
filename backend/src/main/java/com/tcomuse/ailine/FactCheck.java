@@ -121,7 +121,16 @@ final class FactCheck {
             while (next < split.size() - 1 && split.get(next).endsWith("?")) {
                 next++;
             }
-            String answer = String.join(" ", split.subList(next, Math.min(next + 2, split.size())));
+            // "국산인가요? 네, 맞아요. 더 궁금한 거 있으세요?"의 뒤 물음까지 붙이면 앞의 답도 묻는 말로 읽힌다.
+            boolean asksAgain =
+                    YES.matcher(split.get(next)).lookingAt()
+                            && next + 1 < split.size()
+                            && split.get(next + 1).endsWith("?");
+            String answer =
+                    String.join(
+                            " ",
+                            split.subList(
+                                    next, Math.min(next + (asksAgain ? 1 : 2), split.size())));
             if (TOPIC.matcher(asked).find()) {
                 // "두께요? 아주 두꺼워요", "XL이요? 재고 있어요"
                 String said = YES_FIRST.matcher(answer).replaceFirst("");

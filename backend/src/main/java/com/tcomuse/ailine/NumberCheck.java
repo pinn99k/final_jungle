@@ -1085,7 +1085,9 @@ final class NumberCheck {
                                     && (from.group("over") == null ? left >= 0 : left > 0);
                     rest =
                             rest.substring(0, each.start())
-                                    + rest.substring(each.end() + from.end());
+                                    // "만 5만 원 이상"의 앞 "만"은 이미 지운 자리까지 읽는다.
+                                    + rest.substring(
+                                            Math.min(each.end() + from.end(), rest.length()));
                 }
             }
             if (known
