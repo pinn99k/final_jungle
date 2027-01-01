@@ -248,7 +248,40 @@ export function addProduct(
   });
 }
 
+export const holdCategories = {
+  MISLEADING: "허위 정보",
+  IMAGE_MISMATCH: "이미지 불일치",
+  PROHIBITED: "판매 금지",
+  OTHER: "기타",
+} as const;
+export type HoldCategory = keyof typeof holdCategories;
+type HoldStatus = "PENDING" | "KEPT" | "RESTORED";
+
+export async function appealHold(
+  companyId: number,
+  actionId: number,
+  explanation: string,
+  photos: Blob[],
+) {
+  const token = await tokenOf(companyId);
+  const parts = new FormData();
+  parts.append(
+    "appeal",
+    new Blob([JSON.stringify({ explanation })], { type: "application/json" }),
+  );
+  photos.forEach((photo) => parts.append("images", photo, "evidence.jpg"));
+  return postFiles<null>(
+    `/products/mine/holds/${actionId}/appeal`,
+    parts,
+    token,
+  );
+}
+
 export type Submission = {
+  holdActionId?: number;
+  category?: HoldCategory;
+  holdAppealStatus?: HoldStatus;
+  holdAppealReason?: string;
   submissionId: number;
   name: string;
   status: "PENDING" | "REJECTED" | "HELD" | "APPROVED";
@@ -337,6 +370,16 @@ export type ReviewedProduct = Pick<
 };
 
 export type ReviewAction = {
+  category?: HoldCategory;
+  appeal?: {
+    status: HoldStatus;
+    explanation: string;
+    photoCount: number;
+    createdAt: string;
+    reason: string | null;
+    reviewer: string | null;
+    decidedAt: string | null;
+  };
   id: number;
   reviewer: string;
   createdAt: string;
@@ -360,14 +403,15 @@ export const fetchReviewActions = (
 export async function changePublication(
   adminId: number,
   id: number,
-  decision: ReviewAction["decision"],
+  decision: ReviewAction["decision"] | "KEEP" | "LIFT",
   reason: string,
   lastActionId: number,
+  category?: HoldCategory,
 ) {
   const token = await tokenOf(adminId);
   return post<null>(
     `/admin/products/${id}/actions`,
-    { decision, reason, lastActionId },
+    { decision, reason, lastActionId, category },
     token,
   );
 }

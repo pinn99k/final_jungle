@@ -318,7 +318,7 @@ function Queue({
                     </>
                   ) : (
                     <ReviewedListing
-                      key={p.lastAction?.id ?? 0}
+                      key={`${p.lastAction?.id ?? 0}-${p.lastAction?.appeal?.status ?? ""}`}
                       item={p}
                       summary={<Summary item={p} />}
                       expanded={expanded}

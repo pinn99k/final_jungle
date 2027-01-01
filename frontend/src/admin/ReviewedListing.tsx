@@ -1,11 +1,17 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { changePublication, type ReviewedProduct } from "../api/products";
+import {
+  changePublication,
+  holdCategories,
+  type HoldCategory,
+  type ReviewAction,
+  type ReviewedProduct,
+} from "../api/products";
 import {
   noticeLost,
   productQuery,
@@ -49,6 +55,7 @@ export function ReviewedListing({
   const [stopping, setStopping] = useState(false);
   const last = item.lastAction;
   const held = last?.decision === "HOLD";
+  const pending = last?.appeal?.status === "PENDING";
   const reason = item.reason ?? (held ? last.reason : null);
   return (
     <div className="grid gap-3 py-4">
@@ -64,7 +71,11 @@ export function ReviewedListing({
             ·{" "}
             {last
               ? held
-                ? "판매 중지"
+                ? pending
+                  ? "이의제기 접수"
+                  : last.appeal?.status === "KEPT"
+                    ? "중지 유지"
+                    : "판매 중지"
                 : "재승인"
               : item.productId === null
                 ? "반려"
@@ -85,7 +96,13 @@ export function ReviewedListing({
               tone="plain"
               className="grow gap-1 px-3! text-body-14!"
             >
-              {expanded ? "접기" : held ? "재승인 검토" : "상품 확인"}
+              {expanded
+                ? "접기"
+                : pending
+                  ? "이의제기 검토"
+                  : held
+                    ? "재승인 검토"
+                    : "상품 확인"}
               <NextIcon
                 className={expanded ? "size-4 -rotate-90" : "size-4 rotate-90"}
               />
@@ -115,7 +132,10 @@ export function ReviewedListing({
       {reason && (!expanded || !held) && (
         <div className="rounded-xl bg-gray-50 px-4 py-3 text-body-15">
           <strong className="text-body-14 text-danger">
-            {held ? "판매 중지 사유" : "반려 사유"}
+            {held
+              ? "판매 중지 사유 · " +
+                (last.category ? holdCategories[last.category] : "미분류")
+              : "반려 사유"}
           </strong>
           <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{reason}</p>
         </div>
@@ -172,11 +192,31 @@ function Actions({ item, adminId, token }: Omit<Props, "onDone">) {
             <li key={action.id} className="grid gap-1 py-2 wrap-anywhere">
               <span>
                 <strong>
-                  {action.decision === "HOLD" ? "판매 중지" : "재승인"}
+                  {action.decision === "HOLD"
+                    ? "판매 중지 · " +
+                      (action.category
+                        ? holdCategories[action.category]
+                        : "미분류")
+                    : "재승인"}
                 </strong>{" "}
                 · {action.reviewer} · <Time iso={action.createdAt} />
               </span>
               <p className="whitespace-pre-wrap">{action.reason}</p>
+              {action.appeal && action.appeal.status !== "PENDING" && (
+                <div className="grid gap-1 whitespace-pre-wrap">
+                  <p>판매자 소명 · {action.appeal.explanation}</p>
+                  <strong>
+                    {action.appeal.status === "KEPT"
+                      ? "중지 유지"
+                      : "판매 재개"}{" "}
+                    · {action.appeal.reviewer}{" "}
+                    {action.appeal.decidedAt && (
+                      <Time iso={action.appeal.decidedAt} />
+                    )}
+                  </strong>
+                  <p>{action.appeal.reason}</p>
+                </div>
+              )}
             </li>
           ))}
       </ol>
@@ -198,9 +238,66 @@ function Actions({ item, adminId, token }: Omit<Props, "onDone">) {
   );
 }
 
+function Evidence({
+  action,
+  onReady,
+}: {
+  action: ReviewAction;
+  onReady: () => void;
+}) {
+  const loaded = useRef(new Set<number>());
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const appeal = action.appeal!;
+  return (
+    <section className="grid min-w-0 gap-3 rounded-xl bg-brand-50 p-4 text-body-15 wrap-anywhere">
+      <h3 className="font-bold">
+        판매자 소명 · <Time iso={appeal.createdAt} />
+      </h3>
+      <p className="whitespace-pre-wrap">{appeal.explanation}</p>
+      {appeal.photoCount > 0 && (
+        <>
+          <p className="text-body-14">
+            증빙 사진 {appeal.photoCount}장 · 결정 후 삭제돼요.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {Array.from({ length: appeal.photoCount }, (_, i) => (
+              <img
+                key={attempt + "-" + i}
+                src={`/api/admin/product-holds/${action.id}/images/${i}`}
+                className="aspect-square w-full rounded-lg bg-white object-contain"
+                alt={`증빙 사진 ${i + 1}`}
+                onLoad={() => {
+                  loaded.current.add(i);
+                  if (loaded.current.size === appeal.photoCount) onReady();
+                }}
+                onError={() => setFailed(true)}
+              />
+            ))}
+          </div>
+          {failed && (
+            <Notice
+              onRetry={() => {
+                loaded.current.clear();
+                setFailed(false);
+                setAttempt(attempt + 1);
+              }}
+            >
+              증빙 사진을 불러오지 못했어요.
+            </Notice>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 function Inspection({ item, adminId, token, onDone }: Props) {
   const detail = useQuery(reviewDetailsQuery(adminId, item.productId!, token));
-  const [restoring, setRestoring] = useState(false);
+  const [choice, setChoice] = useState<"KEEP" | "LIFT" | "RESTORE">();
+  const last = item.lastAction;
+  const pending = last?.appeal?.status === "PENDING";
+  const [evidenceReady, setEvidenceReady] = useState(!last?.appeal?.photoCount);
   if (detail.error)
     return (
       <Notice onRetry={detail.refetch}>상품 정보를 불러오지 못했어요.</Notice>
@@ -209,29 +306,43 @@ function Inspection({ item, adminId, token, onDone }: Props) {
     return <Notice>상품 정보를 불러오는 중이에요.</Notice>;
   return (
     <div className="grid gap-5 pb-2">
+      {pending && (
+        <Evidence action={last} onReady={() => setEvidenceReady(true)} />
+      )}
       <ReviewEvidence
         p={detail.data}
         name={item.name}
         photoBase={`/api/admin/products/${item.productId}`}
       >
         {(ready) =>
-          item.lastAction?.decision === "HOLD" &&
-          (restoring ? (
+          last?.decision === "HOLD" &&
+          (choice ? (
             <PublicationForm
-              adminId={adminId}
               item={item}
+              adminId={adminId}
               onDone={onDone}
-              onCancel={() => setRestoring(false)}
-              disabled={!ready}
+              onCancel={() => setChoice(undefined)}
+              decision={choice}
+              disabled={!ready || !evidenceReady}
             />
           ) : (
-            <Button
-              className="justify-self-end"
-              disabled={!ready}
-              onClick={() => setRestoring(true)}
-            >
-              재승인 사유 작성
-            </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              {pending && (
+                <Button
+                  tone="plain"
+                  disabled={!evidenceReady}
+                  onClick={() => setChoice("KEEP")}
+                >
+                  중지 유지 사유 작성
+                </Button>
+              )}
+              <Button
+                disabled={!ready || !evidenceReady}
+                onClick={() => setChoice(pending ? "LIFT" : "RESTORE")}
+              >
+                재승인 사유 작성
+              </Button>
+            </div>
           ))
         }
       </ReviewEvidence>
@@ -245,11 +356,18 @@ function PublicationForm({
   onDone,
   onCancel,
   disabled,
-}: Omit<Props, "token"> & { onCancel: () => void; disabled?: boolean }) {
+  decision = "HOLD",
+}: Omit<Props, "token"> & {
+  decision?: "HOLD" | "KEEP" | "LIFT" | "RESTORE";
+  onCancel: () => void;
+  disabled?: boolean;
+}) {
   const queries = useQueryClient();
   const [reason, setReason] = useState("");
-  const restore = item.lastAction?.decision === "HOLD";
-  const action = restore ? "재승인" : "판매 중지";
+  const [category, setCategory] = useState<HoldCategory | "">("");
+  const keep = decision === "KEEP";
+  const restore = decision === "RESTORE" || decision === "LIFT";
+  const action = keep ? "중지 유지" : restore ? "재승인" : "판매 중지";
   const save = useMutation({
     mutationFn: () =>
       noticeLost(
@@ -257,9 +375,10 @@ function PublicationForm({
         changePublication(
           adminId,
           item.productId!,
-          restore ? "RESTORE" : "HOLD",
+          decision,
           reason.trim(),
           item.lastAction?.id ?? 0,
+          category || undefined,
         ),
       ),
     onSuccess: () => {
@@ -273,9 +392,11 @@ function PublicationForm({
         void queries.invalidateQueries({ queryKey });
       }
       onDone(
-        restore
-          ? "재승인해 상품을 다시 공개했어요."
-          : "상품을 비공개로 바꾸고 새 주문을 막았어요. 판매 중지에서 재승인할 수 있어요.",
+        keep
+          ? "판매 중지를 유지하고 사유를 전달했어요."
+          : restore
+            ? "재승인해 상품을 다시 공개했어요."
+            : "상품을 비공개로 바꾸고 새 주문을 막았어요. 판매 중지에서 재승인할 수 있어요.",
       );
     },
     onError: (error) => {
@@ -288,10 +409,31 @@ function PublicationForm({
   return (
     <div className="grid gap-3 rounded-xl bg-gray-50 p-4 text-body-15">
       <p className="font-bold break-keep wrap-anywhere">
-        {restore
-          ? `‘${item.name}’ 상품을 다시 공개하고 남은 재고를 판매해요.`
-          : `‘${item.name}’ 상품을 비공개로 바꾸고 새 주문을 막아요. 기존 주문과 재고는 유지돼요.`}
+        {keep
+          ? "판매 중지를 유지해요. 판매자는 같은 중지 건에 다시 이의를 제기할 수 없어요."
+          : restore
+            ? `‘${item.name}’ 상품을 다시 공개하고 남은 재고를 판매해요.`
+            : `‘${item.name}’ 상품을 비공개로 바꾸고 새 주문을 막아요. 기존 주문과 재고는 유지돼요.`}
       </p>
+      {decision === "HOLD" && (
+        <label className="grid gap-2 font-bold">
+          중지 사유 분류
+          <select
+            className={INPUT + " bg-white font-normal"}
+            required
+            value={category}
+            disabled={save.isPending}
+            onChange={(e) => setCategory(e.target.value as HoldCategory | "")}
+          >
+            <option value="">분류를 선택해 주세요</option>
+            {Object.entries(holdCategories).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="font-bold">
         {action} 사유
         <textarea
@@ -308,8 +450,10 @@ function PublicationForm({
         />
       </label>
       <span className="text-body-14 text-gray-500">
-        {restore ? "운영자 이력에 남아요." : "판매자에게도 보여요."} (
-        {reason.length}/300)
+        {decision === "RESTORE"
+          ? "운영자 이력에 남아요."
+          : "판매자에게도 보여요."}{" "}
+        ({reason.length}/300)
       </span>
       {save.error && (
         <p role="alert" className="text-danger">
@@ -322,14 +466,21 @@ function PublicationForm({
         </Button>
         <Button
           tone={restore ? "primary" : "danger"}
-          disabled={disabled || save.isPending || !reason.trim()}
+          disabled={
+            disabled ||
+            save.isPending ||
+            !reason.trim() ||
+            (decision === "HOLD" && !category)
+          }
           onClick={() => save.mutate()}
         >
           {save.isPending
             ? "처리 중"
-            : restore
-              ? "재승인하고 공개"
-              : "판매 중지 확정"}
+            : keep
+              ? "중지 유지 확정"
+              : restore
+                ? "재승인하고 공개"
+                : "판매 중지 확정"}
         </Button>
       </div>
     </div>

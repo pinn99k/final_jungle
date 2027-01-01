@@ -66,13 +66,17 @@ class ProductReviewActionsTest {
     }
 
     private static Map<String, Object> change(String decision, long last) {
-        return Map.of(
-                "decision",
-                decision,
-                "reason",
-                decision.equals("HOLD") ? "  " + REASON + "  " : "구성품 대조 완료",
-                "lastActionId",
-                last);
+        if (decision.equals("HOLD"))
+            return Map.of(
+                    "category",
+                    "IMAGE_MISMATCH",
+                    "decision",
+                    decision,
+                    "reason",
+                    "  " + REASON + "  ",
+                    "lastActionId",
+                    last);
+        return Map.of("decision", decision, "reason", "구성품 대조 완료", "lastActionId", last);
     }
 
     @Test
@@ -111,6 +115,145 @@ class ProductReviewActionsTest {
         assertThat(admin.get(route + "/actions").data().path("items")).hasSize(2);
     }
 
+    @Autowired ProductImages images;
+    private static final byte[] JPEG = {(byte) 255, (byte) 216, (byte) 255, 0};
+    private static final String MINE = "/api/products/mine/submissions";
+
+    private Browser.Answer appeal(Browser actor, long action, List<byte[]> photos) {
+        return actor.postWithFiles(
+                UUID.randomUUID(),
+                "/api/products/mine/holds/" + action + "/appeal",
+                "appeal",
+                Map.of("explanation", "같은 상품의 뒷면입니다."),
+                "images",
+                photos);
+    }
+
+    @Test
+    @DisplayName("T-476-1 운영자는 중지 분류와 상세 사유를 적고 해당 기업만 소명을 접수한다")
+    void holdOwner() {
+        assertThat(
+                        admin.post(
+                                        path,
+                                        Map.of(
+                                                "decision",
+                                                "HOLD",
+                                                "lastActionId",
+                                                0,
+                                                "reason",
+                                                REASON))
+                                .status())
+                .isEqualTo(400);
+        assertThat(
+                        admin.post(
+                                        path,
+                                        Map.of(
+                                                "decision",
+                                                "HOLD",
+                                                "lastActionId",
+                                                0,
+                                                "reason",
+                                                REASON,
+                                                "category",
+                                                "INVALID"))
+                                .status())
+                .isEqualTo(400);
+        long last = hold();
+        var receipt = company.get(MINE).data().at("/submissions/0");
+        assertThat(receipt.path("category").asText()).isEqualTo("IMAGE_MISMATCH");
+        assertThat(receipt.path("holdActionId").asLong()).isEqualTo(last);
+        assertThat(
+                        appeal(Browser.as(port, fixtures.member(Role.COMPANY)), last, List.of())
+                                .status())
+                .isEqualTo(404);
+        assertThat(appeal(buyer, last, List.of()).status()).isEqualTo(403);
+        assertThat(appeal(company, last, List.of(JPEG, JPEG, JPEG, JPEG)).status()).isEqualTo(400);
+        assertThat(appeal(company, last, List.of(new byte[] {0, 1})).status()).isEqualTo(400);
+        assertThat(appeal(company, last, List.of(JPEG, JPEG, JPEG)).status()).isEqualTo(202);
+        assertThat(appeal(company, last, List.of()).status()).isEqualTo(409);
+        assertThat(admin.post(path, change("RESTORE", last)).status()).isEqualTo(409);
+        assertThat(buyer.get("/api/products/" + product.id()).status()).isEqualTo(404);
+        var item =
+                admin.get(ADMIN + "history?status=HELD&page=1&q=" + product.id())
+                        .data()
+                        .at("/items/0/lastAction");
+        assertThat(item.at("/appeal/photoCount").asInt()).isEqualTo(3);
+        assertThat(item.at("/appeal/explanation").asText()).isEqualTo("같은 상품의 뒷면입니다.");
+        assertThat(company.get(MINE).data().at("/submissions/0/holdAppealStatus").asText())
+                .isEqualTo("PENDING");
+    }
+
+    @Test
+    @DisplayName("T-476-2 증빙은 대기 중 운영자만 확인하고 중지 유지 후 삭제한다")
+    void privateEvidence() {
+        long last = hold();
+        assertThat(appeal(company, last, List.of(JPEG)).status()).isEqualTo(202);
+        String image = "/api/admin/product-holds/" + last + "/images/0";
+        UUID stored = actions.evidence(last, 0);
+        assertThat(company.get(image).status()).isEqualTo(403);
+        assertThat(buyer.get("/api/products/images/" + stored).status()).isEqualTo(404);
+        assertThat(admin.get(image).status()).isEqualTo(200);
+        assertThat(admin.get(image + "1").status()).isEqualTo(404);
+        assertThat(company.post(path, change("LIFT", last)).status()).isEqualTo(403);
+        assertThat(admin.post(path, change("KEEP", last)).status()).isEqualTo(200);
+        assertThat(admin.post(path, change("LIFT", last)).status()).isEqualTo(409);
+        assertThat(images.find(stored)).isEmpty();
+        assertThat(admin.get(image).status()).isEqualTo(404);
+        var receipt = company.get(MINE).data().at("/submissions/0");
+        assertThat(receipt.path("holdAppealStatus").asText()).isEqualTo("KEPT");
+        assertThat(receipt.path("holdAppealReason").asText()).isEqualTo("구성품 대조 완료");
+        assertThat(appeal(company, last, List.of()).status()).isEqualTo(409);
+        assertThat(buyer.get("/api/products/" + product.id()).status()).isEqualTo(404);
+    }
+
+    @Test
+    @DisplayName("T-476-3 기존 미분류 상품도 소명하고 재개하면 같은 번호와 재고를 유지한다")
+    void legacyAppeal() {
+        var old = fixtures.searchable("린넨 반팔 셔츠", "파랑", 5000, 7);
+        var owner = Browser.as(port, old.companyId());
+        String route = "/api/admin/products/" + old.id() + "/actions";
+        assertThat(admin.post(route, HOLD).status()).isEqualTo(200);
+        long last = actions.history(old.id(), null).items().getFirst().id();
+        jdbc.sql("UPDATE product_review_actions SET category=NULL WHERE id=:id")
+                .param("id", last)
+                .update();
+        assertThat(owner.get(MINE).data().at("/submissions/0/holdActionId").asLong())
+                .isEqualTo(last);
+        assertThat(appeal(owner, last, List.of(JPEG)).status()).isEqualTo(202);
+        UUID stored = actions.evidence(last, 0);
+        assertThat(admin.post(route, change("LIFT", last)).status()).isEqualTo(200);
+        assertThat(images.find(stored)).isEmpty();
+        assertThat(appeal(owner, last, List.of()).status()).isEqualTo(409);
+        assertThat(buyer.get("/api/products/" + old.id()).status()).isEqualTo(200);
+        assertThat(fixtures.stock(old)).isEqualTo(7);
+        assertThat(owner.get(MINE).data().at("/submissions/0/holdAppealStatus").asText())
+                .isEqualTo("RESTORED");
+        var restored = actions.history(old.id(), null).items().getFirst();
+        assertThat(admin.post(route, change("HOLD", restored.id())).status()).isEqualTo(200);
+        long next = actions.history(old.id(), null).items().getFirst().id();
+        assertThat(appeal(owner, last, List.of()).status()).isEqualTo(409);
+        assertThat(appeal(owner, next, List.of()).status()).isEqualTo(202);
+        assertThat(admin.get(route).data().at("/items/2/appeal/status").asText())
+                .isEqualTo("RESTORED");
+    }
+
+    @Test
+    @DisplayName("T-476-4 두 탭의 소명과 두 운영자의 재심사 결정은 각각 한 번만 처리한다")
+    void holdRace() throws Exception {
+        long last = hold();
+        var other = Browser.as(port, fixtures.member(Role.ADMIN));
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var a = pool.submit(() -> appeal(company, last, List.of()).status());
+            var b = pool.submit(() -> appeal(company, last, List.of()).status());
+            assertThat(List.of(a.get(), b.get())).containsExactlyInAnyOrder(202, 409);
+            var first = pool.submit(() -> admin.post(path, change("LIFT", last)).status());
+            var second = pool.submit(() -> other.post(path, change("KEEP", last)).status());
+            assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(200, 409);
+            assertThat(buyer.get("/api/products/" + product.id()).status())
+                    .isEqualTo(first.get() == 200 ? 200 : 404);
+        }
+    }
+
     private long hold() {
         assertThat(admin.post(path, HOLD).status()).isEqualTo(200);
         var held = admin.get(ADMIN + "history?status=HELD&q=%23" + id).data().at("/items/0");
@@ -141,6 +284,8 @@ class ProductReviewActionsTest {
                                             Map.of(
                                                     "decision",
                                                     "HOLD",
+                                                    "category",
+                                                    "OTHER",
                                                     "reason",
                                                     reason,
                                                     "lastActionId",
@@ -187,7 +332,13 @@ class ProductReviewActionsTest {
     void olderActions() {
         long last = 0;
         for (int i = 0; i < 21; i++) {
-            actions.change(product.id(), reviewer, i % 2 == 0, "확인 " + i, last);
+            actions.change(
+                    product.id(),
+                    reviewer,
+                    i % 2 == 0 ? "HOLD" : "RESTORE",
+                    i % 2 == 0 ? "OTHER" : null,
+                    "확인 " + i,
+                    last);
             last = actions.history(product.id(), null).items().getFirst().id();
         }
         var first = admin.get(path).data();
@@ -251,7 +402,7 @@ class ProductReviewActionsTest {
         try (var pool = Executors.newSingleThreadExecutor()) {
             var result =
                     transaction.execute(tx -> {
-                        actions.change(product.id(), reviewer, true, REASON, 0);
+                        actions.change(product.id(), reviewer, "HOLD", "OTHER", REASON, 0);
                         var attempt = pool.submit(() -> buyer.place(UUID.randomUUID(), order()));
                         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(6);
                         while (System.nanoTime() < deadline && !attempt.isDone()) {
