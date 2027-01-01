@@ -98,7 +98,8 @@ final class ValueCheck {
             Pattern.compile("다른\\s*(?:색|컬러|사이즈|크기|조합|건|거|것)|없(?:고|지만|는데)");
 
     private static final Pattern OTHERS = Pattern.compile("다른|나머지|말고|빼고|제외|외에");
-    private static final Pattern PART_END = Pattern.compile(CLAUSE_END.pattern() + "|,");
+    // "베이지는 넉넉한데 네이비는 M만 남았어요"
+    private static final Pattern PART_END = Pattern.compile(CLAUSE_END.pattern() + "|,|(?<=데)\\s+");
 
     /** "네이비 L은 지금 없어요"의 L. "재고 걱정은 없어요"의 걱정도 읽으므로 무엇인지 따로 본다. */
     private static final Pattern NONE_OF =
@@ -108,6 +109,7 @@ final class ValueCheck {
     /** 아직 있다는 말. "곧 품절이에요", "품절됐다가 다시 들어왔어요", "없어서 못 팔아요" */
     private static final Pattern STILL = Pattern.compile("곧\\s|다가\\s|없어서\\s*못");
 
+    private static final Pattern ASKED_ONE = Pattern.compile("그\\s*(?:조합|색|컬러|건|거)");
     private static final Pattern THAT_ONE = Pattern.compile("조합|색상?|컬러|사이즈|크기|그건|그거");
 
     /** "네이비는 M만 남았어요"의 M */
@@ -495,19 +497,33 @@ final class ValueCheck {
             return false;
         }
         Set<String> names = names(asked);
-        String about = "";
+        Set<String> colors = Set.of();
         for (String part : PART_END.split(added)) {
-            // "베이지는 인기가 많고, 품절이에요"의 품절은 베이지의 것이다.
-            about = names(part).isEmpty() ? about + " " + part : part;
-            if (names.containsAll(names(about)) && isGone(part) || isOnlyOthersLeft(asked, about)) {
+            // "베이지는 M은 있고 L은 없어요"의 L은 베이지의 것이다. "그 조합"은 물은 것이다.
+            Set<String> own = colorNames(part);
+            if (!own.isEmpty() || ASKED_ONE.matcher(part).find()) {
+                colors = own;
+            }
+            Set<String> about = names(part);
+            about.addAll(colors);
+            if (names.containsAll(about) && isGone(part)
+                    || (!own.isEmpty() || names.containsAll(colors))
+                            && isOnlyOthersLeft(asked, part)) {
                 return true;
             }
         }
         return false;
     }
 
-    /** 말한 색과 크기. 팔지 않는 색과 "다른"도 넣는다. */
+    /** 말한 색과 크기 */
     private Set<String> names(String text) {
+        Set<String> names = colorNames(text);
+        facts.sizesIn(text).forEach(size -> names.add(size.value()));
+        return names;
+    }
+
+    /** 말한 색. 팔지 않는 색과 "다른"도 넣는다. */
+    private Set<String> colorNames(String text) {
         Set<String> names = new HashSet<>(facts.colorsIn(text));
         words.colors().stream()
                 .filter(word -> word.say().matcher(text).find())
@@ -515,7 +531,6 @@ final class ValueCheck {
                 .map(word -> word.say().pattern())
                 .toList()
                 .forEach(names::add);
-        facts.sizesIn(text).forEach(size -> names.add(size.value()));
         if (OTHERS.matcher(text).find()) {
             names.add("다른");
         }
@@ -534,13 +549,13 @@ final class ValueCheck {
                                 each -> THAT_ONE.matcher(each).matches() || !names(each).isEmpty());
     }
 
-    private boolean isOnlyOthersLeft(String asked, String about) {
-        Matcher only = ONLY.matcher(about);
+    private boolean isOnlyOthersLeft(String asked, String part) {
+        Matcher only = ONLY.matcher(part);
         while (only.find()) {
-            Matcher topic = UP_TO_TOPIC.matcher(about.substring(0, only.start()));
+            Matcher topic = UP_TO_TOPIC.matcher(part.substring(0, only.start()));
             if (!names(only.group(1)).isEmpty()
                     && (!topic.find() || names(asked).containsAll(names(topic.group())))) {
-                return Collections.disjoint(facts.scope(about), facts.scope(asked));
+                return Collections.disjoint(facts.scope(part), facts.scope(asked));
             }
         }
         return false;

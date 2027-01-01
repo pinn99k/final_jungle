@@ -1170,8 +1170,11 @@ class FactCheckTest {
                 "그런데 네이비는 M만 남았어요.",
                 "그런데 네이비는 M밖에 없어요.",
                 "그 조합은 없고 다른 색은 있어요.",
+                "다른 색은 있는데 그 조합은 없어요.",
+                "네이비 M은 있고 L은 없어요.",
                 "그런데 네이비는 M만, 베이지는 L도 있어요.",
-                "베이지는 다 있는데 네이비 L은 품절이에요."
+                "베이지는 다 있는데 네이비 L은 품절이에요.",
+                "베이지는 넉넉한데 네이비는 M만 남았어요."
             })
     void askedApartThenTakenBack(String added) {
         for (String asked : List.of("네이비 있나요? L 있나요? ", "L 있나요? 네이비 있나요? ")) {
@@ -1182,20 +1185,22 @@ class FactCheckTest {
     @ParameterizedTest(name = "T-365-5 물은 조합이 아닌 것을 품절이라고 한 말은 바로잡은 것이 아니다: {0}")
     @ValueSource(
             strings = {
-                "베이지는 품절이에요.",
-                "베이지는 인기가 많고, 품절이에요.",
                 "베이지 L은 지금 없어요.",
-                "화이트는 품절이에요.",
-                "다른 색은 품절이에요.",
+                "베이지 L은 인기가 많고, 품절이에요.",
+                "베이지는 M은 있고 L은 없어요.",
+                "베이지는 인기가 많고, M만 남았어요.",
+                "화이트 L은 없어요.",
+                "다른 색은 없어요.",
                 "베이지는 M만 남았어요.",
-                "네이비는 L만 남았어요.",
-                "네이비는 재고 걱정은 없어요.",
-                "네이비 L은 얼마 안 남았어요.",
-                "네이비 L은 곧 품절이에요.",
+                "M은 인기가 많아요. L만 남았어요.",
                 "네이비는 M만 있는 게 아니에요.",
-                "네이비 L은 품절된 적 없어요."
+                "네이비는 재고 걱정은 없어요.",
+                "L은 얼마 안 남았어요.",
+                "L은 품절된 적 없어요.",
+                "네이비 L은 곧 품절이에요."
             })
     void askedApartThenOthersGone(String added) {
+        // 네이비만, L만 물으면 살 수 있어 나눠 물은 재고를 보는 규칙만 막을 수 있다.
         ProductEvidence product =
                 new ProductEvidence(
                         22,
@@ -1206,8 +1211,12 @@ class FactCheckTest {
                         List.of(
                                 new ProductOption("네이비", "M", 3),
                                 new ProductOption("네이비", "L", 0),
-                                new ProductOption("베이지", "M", 0),
-                                new ProductOption("베이지", "L", 0)),
+                                new ProductOption("베이지", "M", 4),
+                                new ProductOption("베이지", "L", 0),
+                                new ProductOption("차콜", "M", 0),
+                                new ProductOption("차콜", "L", 5),
+                                new ProductOption("카멜", "M", 0),
+                                new ProductOption("카멜", "L", 0)),
                         List.of());
         String said = "네이비 있나요? L 있나요? 네, 있어요. " + added;
         assertThat(check(said, product).reason()).as(said).isEqualTo(Reason.MISMATCH);
