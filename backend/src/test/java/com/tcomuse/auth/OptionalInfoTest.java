@@ -300,6 +300,8 @@ class OptionalInfoTest {
         body.put("password", PASSWORD);
         body.put("nickname", "손님" + UUID.randomUUID().toString().substring(0, 13));
         body.put("optionalInfo", optionalInfo);
+        body.put("termsVersion", SignupService.TERMS_VERSION);
+        body.put("over14", true);
         return Browser.visit(port).post("/api/auth/signup", body);
     }
 

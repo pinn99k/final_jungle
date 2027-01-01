@@ -33,6 +33,26 @@ class BroadcastProductStore {
         this.jdbc = jdbc;
     }
 
+    /** 라이브 목록과 같은 대표 사진을 고른다. 상품 옵션과 재고는 미리보기에서 쓰지 않는다. */
+    Optional<String> shareImage(long broadcastId) {
+        return jdbc.sql(
+                        """
+                        SELECT p.image_url
+                        FROM broadcast_products bp
+                        JOIN products p ON p.id = bp.product_id
+                        WHERE bp.broadcast_id = :broadcast
+                        ORDER BY CASE WHEN p.id = (
+                            SELECT product_id FROM broadcast_events
+                            WHERE broadcast_id = :broadcast AND product_id IS NOT NULL
+                            ORDER BY id DESC LIMIT 1
+                        ) THEN 0 ELSE 1 END, bp.position
+                        LIMIT 1
+                        """)
+                .param("broadcast", broadcastId)
+                .query(String.class)
+                .optional();
+    }
+
     /** 소개할 순서대로. */
     List<BroadcastProduct> findAll(long broadcastId) {
         Map<Long, List<Option>> options =

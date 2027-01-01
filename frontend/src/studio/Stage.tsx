@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { GestureControls } from "./GestureControls";
 import "./controlRoom.css";
 
 type Props = {
@@ -65,7 +64,6 @@ export function Stage({
             {status}
           </p>
         </div>
-        {!monitoring && <GestureControls className="max-lg:hidden" />}
         {tools}
         {power}
       </div>
@@ -83,7 +81,7 @@ export function Stage({
           {alerts}
         </div>
       </div>
-      <div className="col-start-1 min-w-0 narrow:row-start-4 wide:row-start-3">
+      <div className="stage-actions col-start-1 min-w-0 narrow:row-start-4 wide:row-start-3">
         {!monitoring && (
           <div className="flex min-h-14 items-center px-4 wide:mt-2 wide:px-0 lg:pointer-fine:hidden">
             {cameraControls}

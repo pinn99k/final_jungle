@@ -1,5 +1,6 @@
 package com.tcomuse.cart;
 
+import com.tcomuse.auth.ActiveMembers;
 import com.tcomuse.broadcast.Broadcast;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
@@ -17,8 +18,11 @@ public class CartService {
 
     private final CartStore store;
 
-    CartService(CartStore store) {
+    private final ActiveMembers activeMembers;
+
+    CartService(CartStore store, ActiveMembers activeMembers) {
         this.store = store;
+        this.activeMembers = activeMembers;
     }
 
     CartResponse get(long buyerId) {
@@ -28,6 +32,7 @@ public class CartService {
 
     @Transactional
     CartResponse add(long buyerId, CartRequest.Add request) {
+        activeMembers.requireActive(buyerId);
         boolean alreadyIn = store.contains(buyerId, request.optionId());
         if (!store.add(buyerId, request.optionId(), request.broadcastId(), request.quantity())) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "상품을 찾을 수 없습니다.");

@@ -1,3 +1,4 @@
+import { ProductLoading } from "../ui/Loading";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { productKindsQuery } from "../api/queries";
@@ -98,7 +99,7 @@ function LiveAndProducts({
 
   return (
     <>
-      {isWaiting && <Notice>불러오는 중</Notice>}
+      {isWaiting && <ProductLoading />}
       {!live && error && <Notice onRetry={refetch}>{error.message}</Notice>}
       {live && live.length > 0 && <LiveRow broadcasts={live} />}
       <section

@@ -29,6 +29,8 @@ import {
   type LiveBroadcast,
 } from "./broadcasts";
 import { fetchCart } from "./cart";
+import { fetchWishes, fetchWishIds } from "./wishes";
+import { readChapters } from "./chapters";
 import { clock } from "../live/clock";
 import { type ApiError, readCsrfCookie } from "./client";
 import {
@@ -86,6 +88,12 @@ export const queryClient = new QueryClient({
   },
 });
 
+export const chaptersQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["hostChapters", id],
+    queryFn: () => readChapters(id),
+    gcTime: 0,
+  });
 export const timelineSettingsQuery = (id: number) =>
   queryOptions({
     queryKey: ["timelineSettings", id],
@@ -263,7 +271,12 @@ export const loseSession = (
     notificationSessionQuery.queryKey,
     (session) => session && { ...session, lost },
   );
-  for (const queryKey of [PRODUCT_REVIEWS_KEY, endedBroadcastsKey]) {
+  for (const queryKey of [
+    PRODUCT_REVIEWS_KEY,
+    endedBroadcastsKey,
+    WISH_IDS_KEY,
+    WISHES_KEY,
+  ]) {
     void client.cancelQueries({ queryKey });
     client.removeQueries({ queryKey });
   }
@@ -534,6 +547,44 @@ export const cartQuery = (buyerId: number, sessionToken?: string) =>
     refetchOnWindowFocus: true,
     gcTime: 0,
   });
+
+export const WISH_IDS_KEY = ["wishIds"];
+export const WISHES_KEY = ["wishes"];
+
+export const wishIdsQuery = (buyerId: number, sessionToken?: string) =>
+  queryOptions({
+    queryKey: [...WISH_IDS_KEY, buyerId, sessionToken],
+    queryFn: ({ client, signal }) =>
+      noticeLost(
+        client,
+        fetchWishIds(buyerId, { expectedToken: sessionToken, signal }),
+      ),
+    refetchOnWindowFocus: true,
+    gcTime: 0,
+  });
+
+export const wishesQuery = (buyerId: number, sessionToken?: string) =>
+  queryOptions({
+    queryKey: [...WISHES_KEY, buyerId, sessionToken],
+    queryFn: ({ client, signal }) =>
+      noticeLost(
+        client,
+        fetchWishes(buyerId, { expectedToken: sessionToken, signal }),
+      ),
+    // 찜 목록에서 해제한 카드를 자리에 남겨 두므로 창 전환만으로 목록을 지우지 않는다.
+    gcTime: 0,
+  });
+
+export type WishNotice = { kind: "login" } | { kind: "error"; error: ApiError };
+
+/** 하트를 누른 뒤 화면 아래에 띄우는 안내. 다른 페이지로 옮겨 가면 지운다. */
+export const wishNoticeQuery = queryOptions({
+  queryKey: ["wishNotice"],
+  queryFn: (): WishNotice | null => null,
+  enabled: false,
+  initialData: (): WishNotice | null => null,
+  gcTime: Infinity,
+});
 
 export const productQuery = (id: number) =>
   queryOptions({

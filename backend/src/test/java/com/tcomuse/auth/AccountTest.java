@@ -472,7 +472,11 @@ class AccountTest {
                                                 "password",
                                                 OLD,
                                                 "nickname",
-                                                nickname))
+                                                nickname,
+                                                "termsVersion",
+                                                SignupService.TERMS_VERSION,
+                                                "over14",
+                                                true))
                                 .status())
                 .isEqualTo(201);
     }

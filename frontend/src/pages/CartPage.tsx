@@ -1,3 +1,5 @@
+import { ListLoading } from "../ui/Loading";
+import { ConfirmButton } from "../ui/ConfirmButton";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { type CartItem, canOrder } from "../api/cart";
@@ -53,7 +55,8 @@ function Cart() {
 }
 
 function Items({ cart, error, refetch }: ReturnType<typeof useCart>) {
-  const { news, setNews, changeQuantity, remove } = useCartEdit();
+  const { news, setNews, changeQuantity, remove, clearUnavailable, clearing } =
+    useCartEdit();
   /** 상품 화면에서 '구매'를 눌러 왔으면 그 상품을 맨 위에 두고 그것만 고른 채로 시작한다. */
   const only: unknown = useLocation().state?.only;
   const [chosen, setChosen] = useState(new Map<number, boolean>());
@@ -85,7 +88,7 @@ function Items({ cart, error, refetch }: ReturnType<typeof useCart>) {
 
   if (!cart) {
     if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
-    return <Notice>불러오는 중</Notice>;
+    return <ListLoading label="장바구니" />;
   }
   // 떠났다 돌아오면 무엇을 골랐는지 잊는다. 답을 모르는 동안에는 보낸 것을 고른 것으로 보인다.
   const isChosen = (item: CartItem) =>
@@ -96,7 +99,8 @@ function Items({ cart, error, refetch }: ReturnType<typeof useCart>) {
 
   const buying = cart.items.filter(isChosen);
   // 주문됐는지 모를 때 다른 것을 바꾸면 '다시 시도하기'가 사라져, 샀는지 모른 채 지나간다.
-  const locked = sending || order.isUnsure;
+  const locked = sending || order.isUnsure || clearing;
+  const unavailable = cart.items.filter((item) => item.stock === 0);
   const buy = () => {
     if (!tooSoon()) order.buy(buying);
   };
@@ -123,6 +127,28 @@ function Items({ cart, error, refetch }: ReturnType<typeof useCart>) {
         </>
       ) : (
         <>
+          {unavailable.length > 0 && (
+            <div className="flex justify-end">
+              <ConfirmButton
+                key={unavailable
+                  .map((x) => x.optionId + "-" + x.quantity)
+                  .join(",")}
+                tone="plain"
+                isBusy={locked}
+                busyLabel={clearing ? "정리하는 중" : "품절 상품 정리"}
+                title="품절 상품을 뺄까요?"
+                about={`품절된 상품 ${unavailable.length}가지를 장바구니에서 빼요. 한 번에 되돌릴 수 없어요.`}
+                cancel="그대로 두기"
+                confirm="품절 상품 빼기"
+                confirmTone="danger"
+                onConfirm={() => {
+                  if (!locked) void clearUnavailable(unavailable);
+                }}
+              >
+                품절 상품 {unavailable.length}가지 빼기
+              </ConfirmButton>
+            </div>
+          )}
           <div className="divide-y divide-gray-200">
             {groups.map((items) => (
               <CartGroup

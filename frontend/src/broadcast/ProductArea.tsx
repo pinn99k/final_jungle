@@ -1,3 +1,4 @@
+import { ChangeSignal } from "../ui/ChangeSignal";
 import { type ReactNode, useState } from "react";
 import type {
   Broadcast,
@@ -14,6 +15,7 @@ import bag from "../products/pictures/fashion.webp";
 import { optionName, withOption } from "../products/optionChoice";
 import { ProductFacts } from "../products/ProductFacts";
 import { productName } from "../products/productCopy";
+import { useProductName } from "../products/useProductName";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
 import { CartIcon, NextIcon } from "../ui/icons";
@@ -177,6 +179,7 @@ function Item({
   onInspect,
 }: ItemProps) {
   const open = () => onInspect(product.id);
+  const { ref, expanded, toggle } = useProductName(product.name);
   return (
     <li aria-current={isCurrent || undefined} className="px-4 pt-4 pb-1">
       <div
@@ -208,12 +211,18 @@ function Item({
                 소개 중
               </span>
             )}
-            <span className="line-clamp-3 font-bold break-keep group-hover:underline underline-offset-4">
+            <span
+              title={product.name}
+              ref={ref}
+              className={`${expanded ? "block" : "line-clamp-3"} font-bold break-keep group-hover:underline underline-offset-4`}
+            >
               {productName(product.name, seller)}
             </span>
             <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
               <b className="text-title-16 font-extrabold tabular-nums">
-                {won(product.price)}
+                <ChangeSignal value={product.price}>
+                  {won(product.price)}
+                </ChangeSignal>
               </b>
               {isSoldOut(product) ? (
                 <Badges soldOut />
@@ -226,6 +235,7 @@ function Item({
         </button>
         {children}
       </div>
+      {toggle}
       {/* 상품을 바꿀 때만 정보가 저절로 펴지고, 따로 연 상세 창에는 영향을 주지 않는다. */}
       <details open={isCurrent} className="group/facts">
         <summary

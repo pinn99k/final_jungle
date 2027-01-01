@@ -1,9 +1,10 @@
 import { type FormEvent, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { signup } from "../api/auth";
+import { signup, TERMS_VERSION } from "../api/auth";
 import type { ApiError } from "../api/client";
 import { agreedInfo, NO_INFO } from "../api/optionalInfo";
 import { NewPasswordFields, NicknameField } from "../auth/AccountFields";
+import { AgreementFields } from "../auth/AgreementFields";
 import { FormBox } from "../auth/FormBox";
 import {
   OptionalInfoConsent,
@@ -20,6 +21,8 @@ export function SignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [nickname, setNickname] = useState("");
+  const [terms, setTerms] = useState(false);
+  const [over14, setOver14] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [info, setInfo] = useState(NO_INFO);
   const [sending, setSending] = useState(false);
@@ -33,6 +36,9 @@ export function SignupPage() {
       email,
       password,
       nickname,
+      // 체크하지 않으면 브라우저가 폼을 보내지 않는다. 서버도 다시 확인한다.
+      termsVersion: terms ? TERMS_VERSION : "",
+      over14,
       // 골랐다가 동의를 끈 것은 보내지 않는다.
       optionalInfo: agreed ? agreedInfo(info) : null,
     }).then(
@@ -68,6 +74,12 @@ export function SignupPage() {
           onChange={setPassword}
         />
         <NicknameField value={nickname} onChange={setNickname} />
+        <AgreementFields
+          terms={terms}
+          onTerms={setTerms}
+          over14={over14}
+          onOver14={setOver14}
+        />
         <OptionalInfoConsent agreed={agreed} onAgree={setAgreed} />
         {agreed && <OptionalInfoFields value={info} onChange={setInfo} />}
         <Button type="submit" disabled={sending} className="min-h-14">

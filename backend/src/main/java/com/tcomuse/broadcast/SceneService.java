@@ -61,7 +61,7 @@ class SceneService {
         return search(id, productId, atMs, admin).playlist().text();
     }
 
-    private Found search(long id, long productId, Long atMs, boolean admin) {
+    private Broadcast visible(long id, Long atMs, boolean admin) {
         Broadcast broadcast =
                 broadcasts
                         .findById(id)
@@ -72,6 +72,11 @@ class SceneService {
         } else if (!broadcast.canReadReplay(Instant.now(), admin)) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "다시보기가 없는 방송입니다.");
         }
+        return broadcast;
+    }
+
+    private Found search(long id, long productId, Long atMs, boolean admin) {
+        Broadcast broadcast = visible(id, atMs, admin);
         if (!products.contains(id, productId)) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "이 방송에 없는 상품입니다.");
         }
@@ -83,15 +88,16 @@ class SceneService {
         String channelArn =
                 videos.recordingChannel(id)
                         .orElseThrow(() -> new BusinessException(ErrorCode.SCENE_NOT_READY));
-        ScenePlaylist playlist =
-                ScenePlaylist.forBroadcast(
-                                read(id, channelArn),
-                                broadcast.getStartedAt(),
-                                broadcast.getEndedAt())
-                        .cut(introduced.startedAt(), introduced.endedAt());
+        var recordings = read(id, channelArn);
+        // 녹화를 기다리는 동안 강제 종료, 다시보기 삭제 또는 목차 교정·만료가 일어날 수 있다.
         if (!timelines.stillVisible(broadcast, admin)) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "다시보기가 없는 방송입니다.");
         }
+        if (atMs != null) requireMark(id, productId, atMs);
+        ScenePlaylist playlist =
+                ScenePlaylist.forBroadcast(
+                                recordings, broadcast.getStartedAt(), broadcast.getEndedAt())
+                        .cut(introduced.startedAt(), introduced.endedAt());
         Duration needed = introduced.endedAt() == null ? SHORTEST : Duration.ofMillis(1);
         if (playlist.length().compareTo(needed) < 0
                 || (atMs != null && !playlist.contains(introduced.startedAt()))) {
@@ -100,36 +106,28 @@ class SceneService {
         return new Found(introduced, playlist);
     }
 
-    /** 요청한 시각이 이 방송의 이 상품에 공개된 항목인지 재생 목록을 받을 때도 다시 확인한다. */
+    private void requireMark(long id, long productId, long atMs) {
+        if (!timelines.hasMark(id, productId, atMs))
+            throw new BusinessException(ErrorCode.NOT_INTRODUCED);
+    }
+
     private Introduced selected(Broadcast broadcast, long productId, long atMs) {
+        requireMark(broadcast.getId(), productId, atMs);
+        // 시작 지점은 저장된 목차로만 정한다. 실제 소개 이력은 장면의 끝을 찾을 때 쓴다.
         Instant start = broadcast.getStartedAt();
-        List<CurrentProduct> history = products.introductions(broadcast.getId());
-        for (CurrentProduct item : history) {
-            if (item.productId() == productId && item.offsetMs() == atMs) {
-                Instant end =
-                        item.endedMs() == null
-                                ? broadcast.getEndedAt()
-                                : start.plusMillis(item.endedMs());
-                return new Introduced(start.plusMillis(atMs), atMs, end);
+        Instant end = broadcast.getEndedAt();
+        for (CurrentProduct item : products.introductions(broadcast.getId())) {
+            if (item.offsetMs() > atMs && item.productId() != productId) {
+                end = start.plusMillis(item.offsetMs());
+                break;
+            }
+            if (item.productId() == productId
+                    && (item.endedMs() == null || item.endedMs() > atMs)) {
+                if (item.endedMs() != null) end = start.plusMillis(item.endedMs());
+                break;
             }
         }
-        // AI 판정 전부터 설명한 상품은 판매 이력보다 발화가 앞선다. 저장된 시각만 허용한다.
-        if (timelines.hasMark(broadcast.getId(), productId, atMs)) {
-            Instant end = broadcast.getEndedAt();
-            for (CurrentProduct item : history) {
-                if (item.offsetMs() > atMs && item.productId() != productId) {
-                    end = start.plusMillis(item.offsetMs());
-                    break;
-                }
-                if (item.productId() == productId
-                        && (item.endedMs() == null || item.endedMs() > atMs)) {
-                    if (item.endedMs() != null) end = start.plusMillis(item.endedMs());
-                    break;
-                }
-            }
-            return new Introduced(start.plusMillis(atMs), atMs, end);
-        }
-        throw new BusinessException(ErrorCode.NOT_INTRODUCED);
+        return new Introduced(start.plusMillis(atMs), atMs, end);
     }
 
     private List<Recordings.Recording> read(long id, String channelArn) {

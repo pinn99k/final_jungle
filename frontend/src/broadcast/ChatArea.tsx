@@ -1,3 +1,6 @@
+import { type RefObject, useRef } from "react";
+import { MAX_CHAT, mention, mentionParts } from "./chatMention";
+import { chatTime, unreadAfter } from "./chatReading";
 import { type FC, type FormEvent, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
@@ -6,7 +9,6 @@ import { useFromHere } from "../auth/useFromHere";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
 import { NoticeBar } from "./NoticeBar";
-import { elapsed } from "../ui/format";
 import { NextIcon, SendIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
 import mascot from "./presenter.webp";
@@ -45,7 +47,6 @@ const TIP = "border-t border-gray-200 bg-white px-4 py-2 text-body-14";
 const HOST_TIP = `stage-tip shrink-0 overflow-y-auto ${TIP}`;
 const BELOW_CHAT = `viewer-tip shrink-0 ${TIP}`;
 
-const MAX_LENGTH = 200;
 const NEAR_BOTTOM_PX = 48;
 
 // 같은 이름에는 언제나 같은 바탕을 쓴다. 이름과 글은 흰 배경에 둔다.
@@ -66,6 +67,21 @@ export const ChatArea: FC<Props> = ({
     live,
   );
   const [lastRead, setLastRead] = useState<number>();
+  const me = useMember();
+  const input = useRef<HTMLInputElement>(null);
+  const [tooLong, reportOverflow] = useState(false);
+  function replyTo(nickname: string) {
+    const field = input.current;
+    if (!field || field.readOnly) return;
+    const next = mention(nickname, field.value);
+    reportOverflow(next === null);
+    if (next !== null) write(next);
+    field.focus();
+    requestAnimationFrame(() =>
+      field.setSelectionRange(field.value.length, field.value.length),
+    );
+  }
+  const unread = unreadAfter(chats, lastRead);
   const latest = chats.at(-1)?.id;
   const { list, onScroll, followLatest } = useChatScroll<HTMLDivElement>({
     messages: chats,
@@ -162,26 +178,82 @@ export const ChatArea: FC<Props> = ({
           </p>
         )}
         <ul className={`flex flex-col ${overCamera ? "gap-2" : "gap-3"}`}>
-          {chats.map(({ id, nickname, body, offsetMs }) =>
-            overCamera ? (
+          {chats.map(({ id, nickname, body, offsetMs, mine }) => {
+            const own = !!me && me.id === mine;
+            const stamp = chatTime(broadcast.startedAt, offsetMs);
+            const time = stamp && <time dateTime={stamp}>{stamp}</time>;
+            const name = (
+              <>
+                {!own && me && broadcast.status === "LIVE" && !banned ? (
+                  <button
+                    type="button"
+                    aria-label={nickname + "님에게 답장"}
+                    className={
+                      "min-h-11 min-w-11 text-left font-bold underline-offset-4 hover:underline " +
+                      FOCUS
+                    }
+                    disabled={draft.state === "sending"}
+                    // 입력 안내가 닫히면 클릭이 끝나기 전에 이름 위치가 바뀐다.
+                    onMouseDown={(event) => {
+                      if (document.activeElement === input.current)
+                        event.preventDefault();
+                    }}
+                    onClick={() => replyTo(nickname)}
+                  >
+                    {nickname}
+                  </button>
+                ) : (
+                  nickname
+                )}
+                {own && (
+                  <span className="ml-1 rounded bg-brand-100 px-1 text-caption-12 font-bold text-brand-900">
+                    나
+                  </span>
+                )}
+              </>
+            );
+            const parts = mentionParts(body, me?.nickname);
+            const addressed = parts.length > 1;
+            const message = addressed
+              ? parts.map((part, index) =>
+                  index % 2 === 1 ? (
+                    <span
+                      key={index}
+                      className="chat-mention text-brand-600 narrow:on-camera:text-brand-400"
+                    >
+                      {part}
+                    </span>
+                  ) : (
+                    part
+                  ),
+                )
+              : body;
+            const flags = {
+              "data-unread": id === unread.first || undefined,
+              "data-own": own || undefined,
+              "data-mentioned": addressed || undefined,
+            };
+            return overCamera ? (
               <li
                 key={id}
                 data-chat-id={id}
+                {...flags}
                 className="stage-chat-message flow-root wrap-anywhere"
               >
                 <span className="float-right ml-2 text-caption-12 leading-6 text-gray-500 tabular-nums narrow:hidden">
-                  {elapsed(offsetMs)}
+                  {time}
                 </span>
                 <b className="mr-2 font-extrabold text-brand-600 narrow:on-camera:text-brand-400">
-                  {nickname}
+                  {name}
                 </b>
-                {body}
+                {message}
               </li>
             ) : (
               <li
                 key={id}
                 data-chat-id={id}
-                className="flex items-start gap-2.5"
+                {...flags}
+                className="flex items-center gap-2.5"
               >
                 <span
                   aria-hidden="true"
@@ -190,36 +262,41 @@ export const ChatArea: FC<Props> = ({
                   {Array.from(nickname)[0]}
                 </span>
                 <p className="min-w-0 flex-1 leading-6 wrap-anywhere lg:text-body-15 lg:leading-6">
-                  <b className="mr-2">{nickname}</b>
-                  {body}
+                  <b className="mr-2">{name}</b>
+                  {message}
                 </p>
                 <span className="shrink-0 text-caption-12 leading-6 text-gray-500 tabular-nums">
-                  {elapsed(offsetMs)}
+                  {time}
                 </span>
               </li>
-            ),
-          )}
+            );
+          })}
         </ul>
       </div>
-      {lastRead !== undefined && latest !== undefined && latest > lastRead && (
+      {unread.count > 0 && (
         <div className="relative flex shrink-0 justify-center">
           <Button
             tone="plain"
             onClick={showLatest}
             className="absolute bottom-2 gap-2 rounded-full! border-brand-400! text-brand-600! shadow-float"
           >
-            새 채팅 보기
+            새 채팅 {unread.count}개 보기
             <NextIcon className="size-4 rotate-90" />
           </Button>
         </div>
       )}
       <ChatForm
+        input={input}
+        tooLong={tooLong}
         status={broadcast.status}
         viewer={!overCamera}
         replaying={replaying}
         draft={draft}
         banned={banned}
-        onWrite={write}
+        onWrite={(body) => {
+          reportOverflow(false);
+          write(body);
+        }}
         onSubmit={() => {
           followLatest();
           submit();
@@ -286,6 +363,8 @@ const RULES =
   "같은 말을 되풀이하거나 너무 많이 쓰면 경고를 받고 10초 쉬어요. 경고가 3번을 넘으면 1분씩 쉬고, 6번을 넘으면 방송이 끝날 때까지 못 써요.";
 
 function ChatForm({
+  input,
+  tooLong,
   status,
   viewer,
   replaying,
@@ -294,6 +373,8 @@ function ChatForm({
   onWrite,
   onSubmit,
 }: {
+  input: RefObject<HTMLInputElement | null>;
+  tooLong: boolean;
   status: Broadcast["status"];
   viewer: boolean;
   replaying: boolean;
@@ -355,7 +436,12 @@ function ChatForm({
   const tip = viewer ? BELOW_CHAT : HOST_TIP;
   const tips = (
     <>
-      {rules && (
+      {tooLong && (
+        <p className={tip + " text-danger"} role="status">
+          이름을 넣으려면 글을 조금 줄여 주세요.
+        </p>
+      )}
+      {!tooLong && rules && (
         <p id={rulesId} className={`${tip} text-gray-500`}>
           {RULES}
         </p>
@@ -371,6 +457,8 @@ function ChatForm({
         className={`chat-compose relative flex shrink-0 gap-2 border-t border-gray-200 px-3 ${spacing}`}
       >
         <input
+          ref={input}
+          data-counting={draft.body.length >= 160 || undefined}
           aria-label="채팅 쓰기"
           aria-describedby={rules ? rulesId : undefined}
           onFocus={() => setFocused(true)}
@@ -383,12 +471,17 @@ function ChatForm({
                 : "시청자에게 답장하기"
           }
           autoComplete="off"
-          maxLength={MAX_LENGTH}
+          maxLength={MAX_CHAT}
           value={draft.body}
           readOnly={sending}
           onChange={(event) => onWrite(event.target.value)}
           className="min-h-11 min-w-0 flex-1 rounded-full bg-gray-100 px-4 text-title-16 placeholder:text-gray-500 focus:outline-2 focus:-outline-offset-2 focus:outline-gray-900 @max-[250px]/rail:px-2"
         />
+        {draft.body.length >= 160 && (
+          <span className="chat-counter pointer-events-none absolute top-1/2 right-17 -translate-y-1/2 text-caption-12 tabular-nums text-gray-500">
+            {draft.body.length}/{MAX_CHAT}
+          </span>
+        )}
         <Button
           type="submit"
           disabled={!ready}
