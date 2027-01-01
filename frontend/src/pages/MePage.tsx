@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { AddressBook } from "../address/AddressBook";
 import type { Member } from "../api/auth";
 import type { ApiError } from "../api/client";
 import {
@@ -78,6 +79,7 @@ function MyInfo({ member }: { member: Member }) {
     <div className="grid gap-14">
       <NicknameForm member={member} onFailure={onFailure} />
       <PasswordForm member={member} onFailure={onFailure} />
+      <AddressBook memberId={member.id} onFailure={onFailure} />
       {data === undefined ? (
         error ? (
           <Notice onRetry={refetch}>{error.message}</Notice>

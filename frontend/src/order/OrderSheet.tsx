@@ -6,8 +6,17 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  AddressText,
+  DeliveryLoading,
+  DeliveryPicker,
+} from "../address/DeliveryPicker";
+import { useAddresses } from "../address/useAddresses";
+import { useChoice } from "../address/useChoice";
+import type { Address, Delivery } from "../api/addresses";
 import type { BroadcastProduct } from "../api/broadcasts";
 import type { Order } from "../api/orders";
+import { useMember } from "../auth/member";
 import { useFromHere } from "../auth/useFromHere";
 import { payGuide } from "../payment/payGuide";
 import { OptionPicker } from "../products/OptionPicker";
@@ -45,8 +54,13 @@ type Props = {
   ordered: Order | undefined;
   /** 거절된 까닭. */
   problem: string | undefined;
+  /** 고른 배송지. 아직 고른 적이 없으면 undefined. */
+  addressId: number | undefined;
+  /** 보낸 받는 곳. 보내지 않았으면 undefined. */
+  sentDelivery: Delivery | undefined;
   onChoose: (optionId: number | null) => void;
-  onConfirm: () => void;
+  onChooseAddress: (addressId: number) => void;
+  onConfirm: (delivery?: Delivery) => void;
   /** 로그인하러 떠난다. */
   onLeave: () => void;
   onReload: () => void;
@@ -61,6 +75,8 @@ const TITLE: Record<Step, string> = {
   notBuyer: "소비자 계정으로만 살 수 있어요",
   memberChanged: "로그인한 계정이 바뀌었어요",
   priceChanged: "그사이 가격이 바뀌었어요",
+  addressChanged: "받는 곳이 바뀌었어요",
+  already: "이미 보낸 주문이 있어요",
   sending: "주문하는 중이에요",
   unknown: "주문됐는지 확인하지 못했어요",
   soldOut: "품절됐어요",
@@ -82,6 +98,18 @@ const CHOOSING: Step[] = [
   "priceChanged",
   "optionSoldOut",
   "unpaid",
+  "addressChanged",
+];
+
+/** 받는 곳을 보이고 고를 수 있는 단계. */
+const DELIVERING: Step[] = [
+  "choose",
+  "ask",
+  "priceChanged",
+  "optionSoldOut",
+  "unpaid",
+  "addressChanged",
+  "cannotPay",
 ];
 
 /**
@@ -97,7 +125,10 @@ export function OrderSheet({
   seenPrice,
   ordered,
   problem,
+  addressId,
+  sentDelivery,
   onChoose,
+  onChooseAddress,
   onConfirm,
   onLeave,
   onReload,
@@ -116,6 +147,25 @@ export function OrderSheet({
   const choosing =
     CHOOSING.includes(step) && !asked && product.options.length > 1;
   const fromHere = useFromHere();
+  const member = useMember();
+  const buyerId = member?.role === "BUYER" ? member.id : null;
+  const delivery = useAddresses(buyerId);
+  const { selected, isGone } = useChoice(
+    delivery.addresses,
+    addressId,
+    onChooseAddress,
+  );
+  const [form, setForm] = useState<"add" | Address>();
+  const delivering = DELIVERING.includes(step) && !asked && buyerId !== null;
+  /** 받는 곳이 있어야 보낼 수 있다. 답을 모르는 주문은 처음 보낸 곳으로 다시 묻는다. */
+  const needsAddress =
+    delivering && (!selected || !!form || delivery.lost !== undefined);
+  const sentTo = delivery.addresses?.find(
+    ({ id, version }) =>
+      id === sentDelivery?.addressId && version === sentDelivery.version,
+  );
+  // 눈앞에서 받는 곳이 바뀌면 이어 누른 것을 막는다.
+  useLayoutEffect(changed, [changed, selected?.id, selected?.version]);
 
   useLayoutEffect(() => {
     const box = dialog.current;
@@ -210,6 +260,39 @@ export function OrderSheet({
                 />
               </div>
             )}
+            {delivering && (
+              <div className="border-t border-gray-200 pt-5">
+                {delivery.lost ? (
+                  <Lost lost={delivery.lost} onLeave={onLeave} />
+                ) : delivery.addresses ? (
+                  <DeliveryPicker
+                    memberId={buyerId}
+                    addresses={delivery.addresses}
+                    selected={selected}
+                    isGone={isGone}
+                    form={form}
+                    onForm={setForm}
+                    onChoose={onChooseAddress}
+                  />
+                ) : (
+                  <DeliveryLoading
+                    error={delivery.error}
+                    onRetry={delivery.refetch}
+                  />
+                )}
+              </div>
+            )}
+            {step === "unknown" && (
+              <div className="border-t border-gray-200 pt-5">
+                {sentTo ? (
+                  <AddressText address={sentTo} />
+                ) : (
+                  <p className="text-body-14 break-keep text-gray-500">
+                    처음 보낸 받는 곳으로 확인해요.
+                  </p>
+                )}
+              </div>
+            )}
             <ProductFacts
               product={product}
               className="gap-x-3 gap-y-2 rounded-xl bg-gray-50 p-4 text-body-14"
@@ -220,7 +303,7 @@ export function OrderSheet({
         <p
           id="order-guide"
           aria-live="polite"
-          className={`min-h-13 shrink-0 border-t border-gray-200 px-4 pt-3 text-body-14 font-medium break-keep md:px-6 ${["unknown", "priceChanged", "soldOut", "optionSoldOut", "memberChanged", "closed", "unavailable", "unpaid", "cannotPay"].includes(step) ? "text-danger" : step === "done" ? "text-success" : "text-gray-500"}`}
+          className={`min-h-13 shrink-0 border-t border-gray-200 px-4 pt-3 text-body-14 font-medium break-keep md:px-6 ${["unknown", "priceChanged", "soldOut", "optionSoldOut", "memberChanged", "closed", "unavailable", "unpaid", "cannotPay", "addressChanged"].includes(step) ? "text-danger" : step === "done" ? "text-success" : "text-gray-500"}`}
         >
           {step === "ask" && option && optionName(option) && (
             <b className="block truncate text-gray-900">
@@ -229,7 +312,9 @@ export function OrderSheet({
           )}
           {step === "choose"
             ? `${unpicked(product.options, picked)} 고르면 주문할 수 있어요.`
-            : guide(step, product, seenPrice, ordered, problem)}
+            : needsAddress && step === "ask"
+              ? "받는 곳을 저장하거나 고르면 주문할 수 있어요."
+              : guide(step, product, seenPrice, ordered, problem)}
         </p>
         <div className="mt-3 flex shrink-0 gap-2 px-4 md:px-6">
           <Button
@@ -244,7 +329,15 @@ export function OrderSheet({
             step={step}
             price={price}
             stale={step === "priceChanged" && product.price === seenPrice}
-            onConfirm={press(onConfirm)}
+            blocked={needsAddress}
+            onConfirm={press(() =>
+              onConfirm(
+                selected && {
+                  addressId: selected.id,
+                  version: selected.version,
+                },
+              ),
+            )}
             onReload={press(onReload)}
             onRefresh={press(() => location.reload())}
             onOrders={(event) => {
@@ -276,6 +369,7 @@ function Main({
   step,
   price,
   stale,
+  blocked,
   onConfirm,
   onReload,
   onRefresh,
@@ -286,6 +380,8 @@ function Main({
   price: number;
   /** 가격이 바뀌었다는 답만 받고 새 가격은 읽지 못했다. */
   stale: boolean;
+  /** 받는 곳이 없어 보낼 수 없다. */
+  blocked: boolean;
   onConfirm: () => void;
   onReload: () => void;
   /** 화면을 새로 연다. */
@@ -299,7 +395,7 @@ function Main({
   ) {
     return null;
   }
-  if (step === "done") {
+  if (step === "done" || step === "already") {
     return (
       <LinkButton
         to="/orders"
@@ -336,9 +432,10 @@ function Main({
   }[step as string];
   return (
     <Button
-      disabled={["sending", "checking", "choose", "optionSoldOut"].includes(
-        step,
-      )}
+      disabled={
+        blocked ||
+        ["sending", "checking", "choose", "optionSoldOut"].includes(step)
+      }
       onClick={onConfirm}
       className={MAIN}
     >
@@ -372,6 +469,10 @@ function guide(
       return "잠시만 기다려 주세요.";
     case "unknown":
       return "인터넷이 끊겼거나 답이 늦어요. 다시 눌러도 주문은 한 번만 돼요.";
+    case "addressChanged":
+      return "주문하지 않았어요. 받는 곳을 확인하고 다시 눌러 주세요.";
+    case "already":
+      return "다른 창에서 같은 주문을 보냈어요. 내 주문에서 확인해 주세요.";
     case "soldOut":
       return "주문하지 않았어요. 이 방송의 다른 상품을 둘러보세요.";
     case "optionSoldOut":
@@ -392,4 +493,34 @@ function guide(
         `${koreanTime(ordered.orderedAt)}에 주문했어요. 내 주문에서 취소할 수 있어요.`
       );
   }
+}
+
+/** 다른 탭에서 계정이 바뀌었거나 로그인이 풀려 받는 곳을 숨겼다. */
+function Lost({
+  lost,
+  onLeave,
+}: {
+  lost: "UNAUTHORIZED" | "FORBIDDEN";
+  onLeave: () => void;
+}) {
+  const fromHere = useFromHere();
+  return (
+    <div role="alert" className="grid gap-2 text-body-14 break-keep">
+      {lost === "UNAUTHORIZED" ? (
+        <>
+          <p>로그인이 풀렸어요.</p>
+          <LinkButton to="/login" state={fromHere} onClick={onLeave}>
+            다시 로그인
+          </LinkButton>
+        </>
+      ) : (
+        <>
+          <p>로그인한 계정이 바뀌었어요.</p>
+          <Button tone="plain" onClick={() => location.reload()}>
+            새로 고치기
+          </Button>
+        </>
+      )}
+    </div>
+  );
 }

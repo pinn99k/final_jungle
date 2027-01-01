@@ -28,6 +28,7 @@ import {
   fetchSpeechWarnings,
   type LiveBroadcast,
 } from "./broadcasts";
+import { fetchAddresses } from "./addresses";
 import { fetchCart } from "./cart";
 import { readChapters } from "./chapters";
 import { clock } from "../live/clock";
@@ -448,6 +449,18 @@ export const productKindsQuery = queryOptions({
   queryFn: fetchProductKinds,
   staleTime: 60_000,
 });
+
+export const ADDRESSES_KEY = ["addresses"];
+
+export const addressesQuery = (memberId: number) =>
+  queryOptions({
+    queryKey: [...ADDRESSES_KEY, memberId],
+    queryFn: ({ signal }) => fetchAddresses(memberId, signal),
+    // 다른 탭에서 고친 것이 돌아오면 바로 보이게 한다.
+    refetchOnWindowFocus: true,
+    // 개인정보라 화면을 떠나면 남겨 두지 않는다.
+    gcTime: 0,
+  });
 
 export const OPTIONAL_INFO_KEY = ["optionalInfo"];
 

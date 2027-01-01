@@ -10,6 +10,7 @@ import { RouterProvider } from "react-router/dom";
 import { BookingPage, GoLivePage } from "../pages/BookingPage";
 import { CartPage } from "../pages/CartPage";
 import { CategoryPage } from "../pages/CategoryPage";
+import { CheckoutPage } from "../pages/CheckoutPage";
 import { LivePage } from "../pages/LivePage";
 import { HomePage, ShopPage } from "../pages/HomePage";
 import { PrivacyPage, TermsPage } from "../pages/LegalPages";
@@ -71,6 +72,7 @@ const router = createBrowserRouter([
         }),
       },
       { path: "/cart", element: <CartPage /> },
+      { path: "/checkout", element: <CheckoutPage /> },
       { path: "/orders", element: <OrdersPage /> },
       { path: "/me", element: <MePage /> },
       { path: "/payment", element: <PaymentPage /> },
