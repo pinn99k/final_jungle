@@ -112,12 +112,18 @@ final class FactCheck {
                         split.subList(next, Math.min(next + 2, split.size())).stream()
                                 .filter(each -> !each.endsWith("?"))
                                 .collect(Collectors.joining(" "));
+                String asked = String.join(" ", split.subList(from, next));
                 // "네, 있어요. 베이지도 있어요"의 뒤는 물은 것에 답한 다음에 덧붙인 말이다.
                 Matcher there = THERE_FIRST.matcher(answer);
-                blocked.addAll(
-                        values.stock(
-                                String.join(" ", split.subList(from, next)),
-                                there.lookingAt() ? there.group() : answer));
+                boolean added =
+                        there.lookingAt()
+                                && !values.takesBack(
+                                        asked,
+                                        split.subList(next, split.size()).stream()
+                                                .takeWhile(each -> !each.endsWith("?"))
+                                                .collect(Collectors.joining(" "))
+                                                .substring(there.end()));
+                blocked.addAll(values.stock(asked, added ? there.group() : answer));
             }
         }
         return blocked;

@@ -2,6 +2,7 @@ package com.tcomuse.ailine;
 
 import static com.tcomuse.ailine.ProductFacts.sizeOf;
 import static com.tcomuse.ailine.Wording.ASKING;
+import static com.tcomuse.ailine.Wording.CLAUSE_END;
 import static com.tcomuse.ailine.Wording.COLOR_TALK;
 import static com.tcomuse.ailine.Wording.JOSA;
 import static com.tcomuse.ailine.Wording.LINKED;
@@ -24,6 +25,8 @@ import com.tcomuse.ailine.ProductFacts.Said;
 import com.tcomuse.product.ProductEvidence;
 import com.tcomuse.product.ProductOption;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -93,6 +96,26 @@ final class ValueCheck {
     /** "그건 없고 다른 색은 있어요" */
     private static final Pattern OTHER_ONE =
             Pattern.compile("다른\\s*(?:색|컬러|사이즈|크기|조합|건|거|것)|없(?:고|지만|는데)");
+
+    private static final Pattern OTHERS = Pattern.compile("다른|나머지|말고|빼고|제외|외에");
+    private static final Pattern PART_END = Pattern.compile(CLAUSE_END.pattern() + "|,");
+
+    /** "네이비 L은 지금 없어요"의 L. "재고 걱정은 없어요"의 걱정도 읽으므로 무엇인지 따로 본다. */
+    private static final Pattern NONE_OF =
+            Pattern.compile(
+                    "([가-힣a-z0-9]+?)[은는이가도]?\\s*(?:(?:지금|현재|이제|아직|당장|아쉽게도)[은는]?\\s*)*없(?!이)");
+
+    /** 아직 있다는 말. "곧 품절이에요", "품절됐다가 다시 들어왔어요", "없어서 못 팔아요" */
+    private static final Pattern STILL = Pattern.compile("곧\\s|다가\\s|없어서\\s*못");
+
+    private static final Pattern THAT_ONE = Pattern.compile("조합|색상?|컬러|사이즈|크기|그건|그거");
+
+    /** "네이비는 M만 남았어요"의 M */
+    private static final Pattern ONLY =
+            Pattern.compile(
+                    "([가-힣a-z0-9]+?)\\s*(?:색상?|컬러|사이즈)?\\s?(?:밖에|뿐|만(?=\\s*(?:$|지금|아직|재고|남|있|가능|구매|주문|살|돼|되|준비))(?!.*(?:아니|아닙|않)))");
+
+    private static final Pattern UP_TO_TOPIC = Pattern.compile("^.*[은는]\\s");
 
     /** "있나요?", "있을까요?"의 묻는 꼴 */
     private static final Pattern ASKED = Pattern.compile("(?:을까|나|까|냐고|죠|세)?요?\\s*\\?+");
@@ -466,6 +489,68 @@ final class ValueCheck {
         return stockOf(claim, asked);
     }
 
+    /** 있다고 답한 다음에 물은 조합은 없다고 바로잡는가. "베이지는 품절이에요"처럼 묻지 않은 것을 말하면 아니다. */
+    boolean takesBack(String asked, String added) {
+        if (product == null) {
+            return false;
+        }
+        Set<String> names = names(asked);
+        String about = "";
+        for (String part : PART_END.split(added)) {
+            // "베이지는 인기가 많고, 품절이에요"의 품절은 베이지의 것이다.
+            about = names(part).isEmpty() ? about + " " + part : part;
+            if (names.containsAll(names(about)) && isGone(part) || isOnlyOthersLeft(asked, about)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 말한 색과 크기. 팔지 않는 색과 "다른"도 넣는다. */
+    private Set<String> names(String text) {
+        Set<String> names = new HashSet<>(facts.colorsIn(text));
+        words.colors().stream()
+                .filter(word -> word.say().matcher(text).find())
+                .filter(word -> names.stream().noneMatch(color -> word.is().matcher(color).find()))
+                .map(word -> word.say().pattern())
+                .toList()
+                .forEach(names::add);
+        facts.sizesIn(text).forEach(size -> names.add(size.value()));
+        if (OTHERS.matcher(text).find()) {
+            names.add("다른");
+        }
+        return names;
+    }
+
+    private boolean isGone(String part) {
+        if (STILL.matcher(part).find()) {
+            return false;
+        }
+        return SOLD_OUT.matcher(LITTLE.matcher(part).replaceAll("")).find() && !isNotSoldOut(part)
+                || NONE_OF.matcher(part)
+                        .results()
+                        .map(none -> none.group(1))
+                        .anyMatch(
+                                each -> THAT_ONE.matcher(each).matches() || !names(each).isEmpty());
+    }
+
+    private boolean isOnlyOthersLeft(String asked, String about) {
+        Matcher only = ONLY.matcher(about);
+        while (only.find()) {
+            Matcher topic = UP_TO_TOPIC.matcher(about.substring(0, only.start()));
+            if (!names(only.group(1)).isEmpty()
+                    && (!topic.find() || names(asked).containsAll(names(topic.group())))) {
+                return Collections.disjoint(facts.scope(about), facts.scope(asked));
+            }
+        }
+        return false;
+    }
+
+    private static boolean isNotSoldOut(String clause) {
+        return clause.contains("품절") && NEGATED.matcher(after(clause, "품절")).find()
+                || clause.contains("매진") && NEGATED.matcher(after(clause, "매진")).find();
+    }
+
     /**
      * @param about 색과 크기를 말한 글
      */
@@ -475,9 +560,7 @@ final class ValueCheck {
         }
         Matcher little = LITTLE.matcher(clause);
         boolean soldOut = SOLD_OUT.matcher(little.replaceAll("")).find();
-        boolean notSoldOut =
-                clause.contains("품절") && NEGATED.matcher(after(clause, "품절")).find()
-                        || clause.contains("매진") && NEGATED.matcher(after(clause, "매진")).find();
+        boolean notSoldOut = isNotSoldOut(clause);
         boolean inStock = IN_STOCK.matcher(clause).find() || little.reset().find() || notSoldOut;
         stated |= soldOut || inStock;
         if (product == null) {
