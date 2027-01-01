@@ -1,7 +1,6 @@
 import { fetchProfile, fetchReplays, type PublicProfile } from "./showcase";
 import { readTimelineKey, readTimelineSettings } from "./timeline";
 import {
-  type InfiniteData,
   infiniteQueryOptions,
   QueryClient,
   queryOptions,
@@ -192,13 +191,14 @@ export const myBroadcastsQuery = queryOptions({
 });
 
 export const endedBroadcastsKey = ["endedBroadcasts"] as const;
-export const endedBroadcastsQuery = (filters: EndedFilters) =>
-  infiniteQueryOptions({
-    queryKey: [...endedBroadcastsKey, filters],
-    queryFn: ({ client, pageParam, signal }) =>
-      noticeLost(client, fetchEndedBroadcasts(filters, pageParam, signal)),
-    initialPageParam: null as number | null,
-    getNextPageParam: (page) => page.nextBefore,
+export const endedBroadcastsQuery = (
+  filters: EndedFilters,
+  cursor: number | null,
+) =>
+  queryOptions({
+    queryKey: [...endedBroadcastsKey, filters, cursor],
+    queryFn: ({ client, signal }) =>
+      noticeLost(client, fetchEndedBroadcasts(filters, cursor, signal)),
     gcTime: 0,
   });
 
@@ -389,9 +389,10 @@ export const productReviewsQuery = (
   adminId: number,
   status: ReviewStatus,
   query: string,
+  cursor: number | null,
   expectedToken?: string,
 ) =>
-  infiniteQueryOptions({
+  queryOptions({
     queryKey: [
       ...PRODUCT_REVIEWS_KEY,
       "admin",
@@ -399,17 +400,16 @@ export const productReviewsQuery = (
       expectedToken,
       status,
       query,
+      cursor,
     ],
-    queryFn: ({ client, signal, pageParam }) =>
+    queryFn: ({ client, signal }) =>
       noticeLost(
         client,
-        fetchProductReviews(adminId, status, query, pageParam, {
+        fetchProductReviews(adminId, status, query, cursor, {
           expectedToken,
           signal,
         }),
       ),
-    initialPageParam: null as number | null,
-    getNextPageParam: (page) => page.nextBefore,
     gcTime: 0,
   });
 
@@ -661,23 +661,20 @@ export function refreshReplay(
   state: "PRIVATE" | "PUBLIC" | "DELETED",
 ) {
   // 저장 직후 목록 재조회가 지연돼도 방금 처리한 방송에 이전 동작을 표시하지 않는다.
-  client.setQueriesData<InfiniteData<EndedPage>>(
+  client.setQueriesData<EndedPage>(
     { queryKey: endedBroadcastsKey },
     (data) =>
       data && {
         ...data,
-        pages: data.pages.map((page) => ({
-          ...page,
-          broadcasts: page.broadcasts.map((item) =>
-            item.id !== id
-              ? item
-              : {
-                  ...item,
-                  replayHidden: state === "PRIVATE",
-                  replay: state === "DELETED" ? "DELETED" : item.replay,
-                },
-          ),
-        })),
+        broadcasts: data.broadcasts.map((item) =>
+          item.id !== id
+            ? item
+            : {
+                ...item,
+                replayHidden: state === "PRIVATE",
+                replay: state === "DELETED" ? "DELETED" : item.replay,
+              },
+        ),
       },
   );
   for (const queryKey of [

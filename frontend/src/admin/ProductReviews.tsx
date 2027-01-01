@@ -1,11 +1,9 @@
 import { useMember } from "../auth/member";
 import { useNotificationSession } from "../notification/useNotificationSession";
-import { useState } from "react";
-import {
-  useMutation,
-  useInfiniteQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useState, useRef } from "react";
+import { Pagination } from "../ui/Pagination";
+import { usePageTrail } from "../ui/usePageTrail";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   decideProduct,
   type PendingProduct,
@@ -77,16 +75,21 @@ const reviewGuide = {
   { label: string; check: string; example: string }
 >;
 
-export function ProductReviews() {
+export function ProductReviews({ active }: { active: boolean }) {
   const member = useMember();
   const { lost, token } = useNotificationSession();
-  if (lost || !member)
+  const search = useReviewSearch();
+  if (!active) return null;
+  if (lost || !member) {
     return (
       <Notice onRetry={() => location.reload()}>
         로그인 정보가 바뀌었어요. 새로고침해 주세요.
       </Notice>
     );
-  return <Queue adminId={member.id} token={token} />;
+  }
+  return (
+    <Queue key={member.id} adminId={member.id} token={token} state={search} />
+  );
 }
 
 const filters: { key: ReviewStatus; label: string; empty: string }[] = [
@@ -106,18 +109,31 @@ const filters: { key: ReviewStatus; label: string; empty: string }[] = [
   { key: "REJECTED", label: "반려", empty: "반려한 상품이 없어요." },
 ];
 
-function Queue({ adminId, token }: { adminId: number; token?: string }) {
+function useReviewSearch() {
   const [filter, setFilter] = useState(filters[0]);
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
-  const queue = useInfiniteQuery(
-    productReviewsQuery(adminId, filter.key, query, token),
+  const trail = usePageTrail(JSON.stringify([filter.key, query]));
+  return { filter, setFilter, input, setInput, query, setQuery, trail };
+}
+
+function Queue({
+  adminId,
+  token,
+  state,
+}: {
+  adminId: number;
+  token?: string;
+  state: ReturnType<typeof useReviewSearch>;
+}) {
+  const start = useRef<HTMLDivElement>(null);
+  const { filter, setFilter, input, setInput, query, setQuery, trail } = state;
+  const queue = useQuery(
+    productReviewsQuery(adminId, filter.key, query, trail.cursor, token),
   );
   const [selected, setSelected] = useState<string>();
   const [message, setMessage] = useState("");
-  const items = queue.isFetchedAfterMount
-    ? queue.data?.pages.flatMap((page) => page.items)
-    : undefined;
+  const items = queue.isFetchedAfterMount ? queue.data?.items : undefined;
 
   function close(notice = "") {
     setSelected(undefined);
@@ -126,13 +142,14 @@ function Queue({ adminId, token }: { adminId: number; token?: string }) {
 
   function search(value: string) {
     setQuery(value.trim());
+    trail.reset();
     close();
   }
 
   return (
     <>
       <div
-        className="flex flex-wrap justify-between gap-x-1 border-b border-gray-200 sm:justify-start sm:gap-x-7"
+        className="grid grid-cols-3 gap-x-1 border-b border-gray-200 sm:flex sm:flex-wrap sm:gap-x-6"
         role="group"
         aria-label="검수 상태"
       >
@@ -140,9 +157,10 @@ function Queue({ adminId, token }: { adminId: number; token?: string }) {
           <button
             key={item.key}
             type="button"
-            className={`-mb-px min-h-12 min-w-11 border-b-2 border-transparent text-body-14 font-semibold sm:text-body-15 text-gray-500 hover:text-gray-900 aria-pressed:border-gray-900 aria-pressed:font-extrabold aria-pressed:text-gray-900 ${FOCUS}`}
+            className={`-mb-px min-h-12 min-w-11 border-b-3 border-transparent text-body-14 font-semibold sm:text-body-15 text-gray-500 hover:text-gray-900 aria-pressed:border-apricot aria-pressed:font-extrabold aria-pressed:text-gray-900 ${FOCUS}`}
             aria-pressed={item.key === filter.key}
             onClick={() => {
+              if (item.key === filter.key) return;
               setFilter(item);
               close();
             }}
@@ -177,9 +195,28 @@ function Queue({ adminId, token }: { adminId: number; token?: string }) {
             <span className="max-sm:sr-only">검색</span>
           </Button>
         </form>
+        {(input || query) && (
+          <button
+            className={`min-h-11 min-w-11 shrink-0 text-body-14 font-bold hover:underline ${FOCUS}`}
+            aria-label="검색 초기화"
+            type="button"
+            onClick={() => {
+              setInput("");
+              search("");
+            }}
+          >
+            초기화
+          </button>
+        )}
+        <span className="ml-auto hidden text-caption-13 text-gray-500 tabular-nums lg:inline">
+          {items &&
+            !queue.error &&
+            time(new Date(queue.dataUpdatedAt).toISOString()).slice(11) +
+              " 기준"}
+        </span>
         <Button
           tone="plain"
-          className="ml-auto shrink-0 gap-1.5 px-3!"
+          className="shrink-0 gap-1.5 px-3!"
           disabled={queue.isFetching}
           onClick={() => void queue.refetch()}
         >
@@ -199,120 +236,119 @@ function Queue({ adminId, token }: { adminId: number; token?: string }) {
           {message}
         </p>
       )}
-      {items && (
-        <div className="my-3 flex min-h-8 flex-wrap items-center justify-between gap-x-3 text-body-14 text-gray-500">
-          <p aria-live="polite" className="wrap-anywhere">
-            {query && <>‘{query}’ 검색 결과 </>}
-            <strong className="text-gray-900 tabular-nums">
-              {items.length}건
-            </strong>
-            {queue.hasNextPage && " 이상"}
-          </p>
-          <span>
-            {filter.key === "PENDING"
-              ? "오래 기다린 순"
-              : filter.key === "PUBLISHED"
-                ? "최근 상품 등록 순"
-                : filter.key === "AI"
-                  ? "최근 AI 승인 순"
-                  : "최근 처리한 순"}
-          </span>
-        </div>
-      )}
-      {queue.error && !queue.isFetchNextPageError ? (
+      <div
+        ref={start}
+        tabIndex={-1}
+        className="my-3 flex min-h-8 scroll-mt-32 flex-wrap items-center justify-between gap-x-3 text-body-14 text-gray-500 tabular-nums outline-none lg:scroll-mt-20"
+      >
+        <p aria-live="polite" className="wrap-anywhere">
+          {query && <>‘{query}’ 검색 결과 </>}
+          <strong className="text-gray-900">{trail.index + 1}페이지</strong>
+          {items && <> · {items.length}건 표시</>}
+        </p>
+        <span>
+          {filter.key === "PENDING"
+            ? "오래 기다린 순"
+            : filter.key === "PUBLISHED"
+              ? "최근 상품 등록 순"
+              : filter.key === "AI"
+                ? "최근 AI 승인 순"
+                : "최근 처리한 순"}
+        </span>
+      </div>
+      {queue.error ? (
         <Notice onRetry={queue.refetch}>검수 목록을 불러오지 못했어요.</Notice>
       ) : !items ? (
         <Notice>검수 요청을 불러오는 중이에요.</Notice>
       ) : items.length === 0 ? (
-        <Notice
-          action={
-            query && (
-              <Button
-                tone="plain"
-                onClick={() => {
-                  setInput("");
-                  search("");
-                }}
-              >
-                검색 초기화
-              </Button>
-            )
-          }
-        >
-          {query ? "이 상태에 일치하는 상품이 없어요." : filter.empty}
+        <Notice>
+          {trail.index > 0
+            ? "이 페이지에 남은 상품이 없어요. 이전 페이지를 확인해 주세요."
+            : query
+              ? "이 상태에 일치하는 상품이 없어요."
+              : filter.empty}
         </Notice>
       ) : (
-        <ul className="divide-y divide-gray-200 border-y border-gray-200">
-          {items.map((p) => {
-            const pending = "photoCount" in p;
-            const key =
-              pending || p.productId === null
-                ? "submission-" + p.id
-                : "product-" + p.productId;
-            const expanded = selected === key;
-            return (
-              <li key={key} className="py-1">
-                {pending ? (
-                  <>
-                    <button
-                      type="button"
-                      aria-expanded={expanded}
-                      onClick={() => {
+        <>
+          <div
+            aria-hidden
+            className={`review-head ${filter.key === "PENDING" ? "review-pending" : filter.key === "REJECTED" ? "review-rejected" : ""}`}
+          >
+            <span>상품 · 판매자</span>
+            {filter.key !== "PENDING" && (
+              <span className="text-right">최근 처리 · 시각 (KST)</span>
+            )}
+            {filter.key !== "REJECTED" && (
+              <span className="text-center">
+                {filter.key === "PENDING" ? "검수" : "상품 관리"}
+              </span>
+            )}
+          </div>
+          <ul className="review-list divide-y divide-gray-200 border-y border-gray-200">
+            {items.map((p) => {
+              const pending = "photoCount" in p;
+              const key =
+                pending || p.productId === null
+                  ? "submission-" + p.id
+                  : "product-" + p.productId;
+              const expanded = selected === key;
+              return (
+                <li key={key} className="py-1 md:px-4">
+                  {pending ? (
+                    <>
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        onClick={() => {
+                          setMessage("");
+                          setSelected(expanded ? undefined : key);
+                        }}
+                        className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg py-4 text-left hover:bg-gray-50 ${FOCUS}`}
+                      >
+                        <Summary item={p} />
+                        <span className="flex items-center gap-1 text-body-14 font-bold">
+                          {expanded ? "접기" : "검수하기"}
+                          <NextIcon
+                            className={
+                              expanded
+                                ? "size-4 -rotate-90"
+                                : "size-4 rotate-90"
+                            }
+                          />
+                        </span>
+                      </button>
+                      {expanded && (
+                        <Review adminId={adminId} product={p} onDone={close} />
+                      )}
+                    </>
+                  ) : (
+                    <ReviewedListing
+                      key={p.lastAction?.id ?? 0}
+                      item={p}
+                      summary={<Summary item={p} />}
+                      expanded={expanded}
+                      adminId={adminId}
+                      token={token}
+                      onToggle={() => {
                         setMessage("");
                         setSelected(expanded ? undefined : key);
                       }}
-                      className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg py-4 text-left hover:bg-gray-50 ${FOCUS}`}
-                    >
-                      <Summary item={p} />
-                      <span className="flex items-center gap-1 text-body-14 font-bold">
-                        {expanded ? "접기" : "검수하기"}
-                        <NextIcon
-                          className={
-                            expanded ? "size-4 -rotate-90" : "size-4 rotate-90"
-                          }
-                        />
-                      </span>
-                    </button>
-                    {expanded && (
-                      <Review adminId={adminId} product={p} onDone={close} />
-                    )}
-                  </>
-                ) : (
-                  <ReviewedListing
-                    key={p.lastAction?.id ?? 0}
-                    item={p}
-                    summary={<Summary item={p} />}
-                    expanded={expanded}
-                    adminId={adminId}
-                    token={token}
-                    onToggle={() => {
-                      setMessage("");
-                      setSelected(expanded ? undefined : key);
-                    }}
-                    onDone={close}
-                  />
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                      onDone={close}
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
-      {queue.hasNextPage && (
-        <div className="mt-5 text-center">
-          {queue.isFetchNextPageError && (
-            <p role="alert" className="mb-2 text-danger">
-              다음 내역을 불러오지 못했어요.
-            </p>
-          )}
-          <Button
-            tone="plain"
-            disabled={queue.isFetching}
-            onClick={() => void queue.fetchNextPage()}
-          >
-            {queue.isFetchNextPageError ? "다시 시도" : "검수 내역 더 보기"}
-          </Button>
-        </div>
-      )}
+      <Pagination
+        label="상품 검수"
+        trail={trail}
+        start={start}
+        next={queue.data?.nextBefore}
+        onMove={() => close()}
+      />
     </>
   );
 }

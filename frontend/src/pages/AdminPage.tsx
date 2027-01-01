@@ -1,5 +1,6 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Fragment, useState } from "react";
+import { usePageTrail } from "../ui/usePageTrail";
 import { Link, useSearchParams } from "react-router";
 import type { Member } from "../api/auth";
 import { endedBroadcastsQuery, warningRecordsQuery } from "../api/queries";
@@ -57,9 +58,9 @@ export function AdminPage() {
 const tasks = [
   { id: "live", label: "방송 중", icon: StudioIcon },
   { id: "ended", label: "끝난 방송", icon: AllIcon },
+  { id: "products", label: "상품 검수", icon: ProductsIcon },
   { id: "speech", label: "STT 설정", icon: SpeakerIcon },
   { id: "timeline", label: "AI 타임라인", icon: AiIcon },
-  { id: "products", label: "상품 검수", icon: ProductsIcon },
 ];
 
 function Console({ member }: { member: Member }) {
@@ -69,8 +70,9 @@ function Console({ member }: { member: Member }) {
   const live = useLiveBroadcasts();
   const { lost } = useNotificationSession();
   const [filters, setFilters] = useState(initialFilters);
-  const history = useInfiniteQuery({
-    ...endedBroadcastsQuery(filters),
+  const trail = usePageTrail(JSON.stringify(filters));
+  const history = useQuery({
+    ...endedBroadcastsQuery(filters, trail.cursor),
     ...KEEP_FRESH,
     enabled: view === "ended" && !lost,
   });
@@ -81,9 +83,7 @@ function Console({ member }: { member: Member }) {
     enabled: view === "live",
   });
   const groups = groupWarnings(
-    view === "ended"
-      ? history.data?.pages.flatMap((page) => page.warnings)
-      : warnings.data,
+    view === "ended" ? history.data?.warnings : warnings.data,
   );
   const current = view === "live" ? live : history;
   const refreshing =
@@ -117,23 +117,29 @@ function Console({ member }: { member: Member }) {
             className="console-nav lg:sticky lg:top-16"
           >
             {tasks.map(({ id, label, icon: Icon }) => (
-              <Link
-                key={id}
-                to={id === "live" ? "/admin" : "/admin?view=" + id}
-                aria-current={id === view ? "page" : undefined}
-                className={FOCUS}
-              >
-                <Icon className="size-5 max-lg:hidden" />
-                {label}
-                {id === "live" && live.data && (
-                  <span
-                    aria-hidden
-                    className="ml-auto text-caption-13 tabular-nums max-lg:hidden"
-                  >
-                    {live.data.length}
+              <Fragment key={id}>
+                {(id === "live" || id === "speech") && (
+                  <span className="console-group max-lg:hidden">
+                    {id === "live" ? "운영 관리" : "방송 설정"}
                   </span>
                 )}
-              </Link>
+                <Link
+                  to={id === "live" ? "/admin" : "/admin?view=" + id}
+                  aria-current={id === view ? "page" : undefined}
+                  className={FOCUS}
+                >
+                  <Icon className="size-5 max-lg:hidden" />
+                  {label}
+                  {id === "live" && live.data && (
+                    <span
+                      aria-hidden
+                      className="ml-auto text-caption-13 tabular-nums max-lg:hidden"
+                    >
+                      {live.data.length}
+                    </span>
+                  )}
+                </Link>
+              </Fragment>
             ))}
           </nav>
         </aside>
@@ -216,6 +222,7 @@ function Console({ member }: { member: Member }) {
               {!lost && (
                 <Ended
                   history={history}
+                  trail={trail}
                   filters={filters}
                   setFilters={setFilters}
                 />
@@ -227,7 +234,7 @@ function Console({ member }: { member: Member }) {
           </WarningContext>
           {view === "speech" && <SpeechControl />}
           {view === "timeline" && <TimelineAdmin />}
-          {view === "products" && <ProductReviews />}
+          <ProductReviews active={view === "products"} />
         </main>
       </div>
     </div>

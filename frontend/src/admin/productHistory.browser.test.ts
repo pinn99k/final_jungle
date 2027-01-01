@@ -57,6 +57,8 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
   };
   const history = "/api/admin/product-submissions";
   const searches: string[] = [];
+  let failNext = true;
+  const pendingRequests: number[] = [];
   const changes: { decision: string; reason: string; lastActionId: number }[] =
     [];
   let conflict = false;
@@ -78,6 +80,19 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
     const respond = (data: unknown) =>
       route.fulfill({ json: { success: true, data, error: null } });
     if (pathname === "/api/auth/me") return respond(admin);
+    if (pathname === history && searchParams.get("q") === "장갑") {
+      const after = Number(searchParams.get("after"));
+      pendingRequests.push(after);
+      return respond(
+        Array.from({ length: Math.min(50, 201 - after) }, (_, i) => ({
+          ...ai,
+          id: after + i + 1,
+          name: "장갑 " + (after + i + 1),
+          verdict: "UNCERTAIN",
+          photoCount: 1,
+        })),
+      );
+    }
     if (pathname === "/api/broadcasts" || pathname === history)
       return respond([]);
     if (pathname === "/api/admin/products/208/actions") {
@@ -106,6 +121,8 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
       searches.push(q);
       if (q && q !== "#47") return respond({ items: [], nextBefore: null });
       if (searchParams.get("status") === "REJECTED") {
+        if (searchParams.get("before") === "47" && failNext)
+          return route.abort();
         if (searchParams.get("before") === "47")
           return respond({
             items: [
@@ -166,6 +183,37 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
   await page.goto(url + "admin?view=products");
   await page.getByText("검수를 기다리는 상품이 없어요.").waitFor();
   await t.test(
+    "T-465-3 대기 신청을 순서대로 읽고 새로고침은 현재 페이지만 조회한다",
+    async () => {
+      const term = page.getByRole("searchbox");
+      await term.fill("장갑");
+      await term.press("Enter");
+      for (const id of [1, 51, 101, 151, 201]) {
+        if (id > 1) await button("다음").click();
+        await page.getByText("장갑 " + id, { exact: true }).waitFor();
+        assert.equal(
+          await page.getByRole("button", { name: /검수하기/ }).count(),
+          id === 201 ? 1 : 50,
+        );
+      }
+      await fits();
+      assert.ok(await button("다음").isDisabled());
+      const refreshed = page.waitForResponse(
+        (res) => new URL(res.url()).searchParams.get("after") === "200",
+      );
+      await button("새로고침").click();
+      await refreshed;
+      assert.deepEqual(pendingRequests, [0, 50, 100, 150, 200, 200]);
+      await button("1페이지").click();
+      await page.getByText("장갑 1", { exact: true }).waitFor();
+      await button("3페이지").click();
+      await page.getByText("장갑 101", { exact: true }).waitFor();
+      await button("검색 초기화").click();
+      await page.getByText("검수를 기다리는 상품이 없어요.").waitFor();
+      assert.equal(await button("이전").count(), 0);
+    },
+  );
+  await t.test(
     "T-462-3 공개 상품에서 기존 상품과 직접 승인한 상품 모두 바로 중지할 수 있다",
     async () => {
       await button("공개 상품").click();
@@ -182,13 +230,32 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
     .getByText("두 번째 사진은 다른 상품입니다.", { exact: false })
     .waitFor();
   assert.equal(await button("상품 확인").count(), 0);
-  await button("검수 내역 더 보기").click();
-  await page.getByText("수납 트레이").waitFor();
-  await fits();
+  await t.test(
+    "T-465-2 상품 검수 다음 페이지 실패 시 다시 시도하고 업무 전환 후 위치를 유지한다",
+    async () => {
+      await button("다음").click();
+      await page.getByText("검수 목록을 불러오지 못했어요.").waitFor();
+      assert.ok(await button("이전").isEnabled());
+      failNext = false;
+      await button("다시 불러오기").click();
+      await page.getByText("수납 트레이").waitFor();
+      assert.equal(await page.getByText(rejection.name).count(), 0);
+      assert.ok(await button("다음").isDisabled());
+      await fits();
+      const nav = page.getByRole("navigation", { name: "운영 업무" });
+      await nav.getByRole("link", { name: "방송 중" }).click();
+      await nav.getByRole("link", { name: "상품 검수" }).click();
+      await page.getByText("수납 트레이").waitFor();
+      assert.equal(
+        await button("2페이지").getAttribute("aria-current"),
+        "page",
+      );
+    },
+  );
   const query = page.getByRole("searchbox");
   await query.fill("  #47  ");
   await query.press("Enter");
-  await button("검수 내역 더 보기").waitFor({ state: "detached" });
+  await button("2페이지").waitFor({ state: "detached" });
   await page.getByText(rejection.name).waitFor();
   assert.equal(searches.at(-1), "#47");
   await query.fill("없는 판매자");
