@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { Link } from "react-router";
 import type { MyProduct } from "../api/products";
-import { won } from "../ui/format";
+import { comma, won } from "../ui/format";
 import { Button, FOCUS } from "../ui/parts";
 
 const LIST = "picker-list divide-y divide-gray-200 empty:hidden";
@@ -190,7 +190,8 @@ function Row({
         <span className="min-w-0 flex-1 break-keep wrap-anywhere">
           <b className="line-clamp-2 text-body-15">{product.name}</b>
           <span className="text-body-14 text-gray-500 tabular-nums">
-            {won(product.price)}
+            {won(product.price)} ·{" "}
+            {product.stock > 0 ? `재고 ${comma(product.stock)}개` : "품절"}
           </span>
         </span>
       </div>
