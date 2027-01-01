@@ -39,6 +39,7 @@
 | `GET /api/broadcasts/{id}/scenes/full/playlist.m3u8` | 백엔드 | 4장 | 종료 방송 전체 다시보기 |
 | `GET /api/broadcasts/{id}/scenes/{productId}`, 뒤에 `/playlist.m3u8`을 붙인 주소 | 백엔드 | 4장 | 방송 화면의 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/report` | 백엔드 | 4장 | 방송 리포트 |
+| `GET /api/broadcasts/{id}/blocked-lines` | 백엔드 | 4장 | 아직 없음 |
 | `GET`, `POST /api/broadcasts/{id}/review` | 백엔드 | 4장 | 방송 리포트의 평가 |
 | `GET /api/broadcasts/{id}/live-metrics` | 백엔드 | 4장 | 방송 진행 |
 | `GET /api/broadcasts/comparison` | 백엔드 | 4장 | 방송 성과 비교 |
@@ -531,6 +532,13 @@
 - 성공: 200 `GET`과 같은 모양
 - 실패: 400 `ids`가 비었거나 200개를 넘을 때, 401, 403, 404 남의 방송이거나 없는 방송, 409 `INVALID_STATE` 방송 중이 아닐 때
 - 두 번 눌렀을 때: 처음 푼 때와 방법이 그대로 남고, 지금 상태가 온다
+
+### GET /api/broadcasts/{id}/blocked-lines : AI가 하려다 막힌 말 (R-1016) · 됨
+- 누가: 그 방송을 만든 기업과 운영자. 운영자는 모든 방송의 것을 읽는다
+- 성공: 200 `[{"id": 3, "productId": 7, "text": "네, 거위털이에요.", "stage": 1, "reason": "MISMATCH", "fact": "p7.충전재", "createdAt": "..."}]`. 막은 순서로 모두 온다. 없으면 빈 배열이다
+- `reason`은 욕설(`PROFANITY`), 상품 정보와 다름(`MISMATCH`), 근거 없음(`UNSUPPORTED`), 과장(`EXAGGERATION`)이다. `fact`는 어긋난 상품 정보의 이름이고, 상품 정보와 다를 때만 있다. `productId`는 상품과 상관없는 말이면 `null`이다
+- 실패: 401, 403 쇼호스트나 소비자일 때, 404 남의 방송이거나 없는 방송
+- AI의 말을 거르는 일은 주소가 아니라 백엔드 안의 `AiLineFilter`가 한다([구조 3-11](architecture.md#3-11-ai가-할-말을-소리가-되기-전에-거른다))
 
 ### GET /api/broadcasts/{id}/chats : 채팅 읽기 (R-704) · 됨
 - 누가: 누구나. 끝난 방송의 채팅도 읽는다

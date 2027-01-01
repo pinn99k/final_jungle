@@ -73,6 +73,9 @@ public class SecurityConfig {
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
                         .requestMatchers(HttpMethod.GET, "/api/broadcasts/{id}/report")
                         .hasAnyRole(Role.COMPANY.name(), Role.SHOWHOST.name(), Role.ADMIN.name())
+                        // 기업은 자기 방송의 것만 읽는다. 서비스가 확인한다.
+                        .requestMatchers(HttpMethod.GET, "/api/broadcasts/{id}/blocked-lines")
+                        .hasAnyRole(Role.COMPANY.name(), Role.ADMIN.name())
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/broadcasts/hosts",
