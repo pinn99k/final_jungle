@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useMember } from "../auth/member";
 import { type Chat, fetchChats } from "../api/chats";
 import type { ApiError } from "../api/client";
 import { type Live, useNews } from "../live/useLive";
@@ -38,15 +39,28 @@ const KEEP = 200;
 
 /** 채팅의 목록과 보내기. 그리는 일은 ChatArea가 한다. */
 export function useChat(broadcastId: number, live: Live) {
-  const [chats, setChats] = useState<Chat[]>([]);
+  const memberId = useMember()?.id;
+  const [chats, setChats] = useState<ReadChat[]>([]);
   const [draft, setDraft] = useState(EMPTY);
   const [banned, setBanned] = useState(false);
   const [error, setError] = useState<ApiError>();
   const [round, setRound] = useState(0);
 
   const add = useCallback(
-    (arrived: Chat[]) => setChats((before) => merge(before, arrived)),
-    [],
+    (arrived: (Chat & { clientId?: string | null })[]) =>
+      setChats((before) =>
+        merge(
+          before,
+          arrived.map(({ id, body, nickname, offsetMs, clientId }) => ({
+            id,
+            body,
+            nickname,
+            offsetMs,
+            ...(clientId && memberId ? { mine: memberId } : {}),
+          })),
+        ),
+      ),
+    [memberId],
   );
   /** 올라간 글이 입력칸의 글이면 입력칸을 비운다. 같은 사람이 연 다른 창의 글이면 그대로 둔다. */
   const settle = useCallback(
@@ -60,7 +74,7 @@ export function useChat(broadcastId: number, live: Live) {
   useNews<{ chats: Chat[] }>(live, "CHAT_MESSAGES", ({ chats }) => add(chats));
   useNews<Acceptance>(live, "CHAT_ACCEPTED", ({ clientId, chat }) => {
     // 다시 눌러 확인한 글은 모두에게 다시 가지 않는다. 답에 담긴 글을 넣지 않으면 쓴 사람만 못 볼 수 있다.
-    add([chat]);
+    add([{ ...chat, clientId }]);
     settle([clientId]);
   });
   useNews<Rejection>(
@@ -155,8 +169,10 @@ export function useChat(broadcastId: number, live: Live) {
 }
 
 /** 두 번 온 글은 하나로 하고 번호 순서로 놓는다. */
-function merge(before: Chat[], arrived: Chat[]) {
+type ReadChat = Chat & { mine?: number };
+function merge(before: ReadChat[], arrived: ReadChat[]) {
   const byId = new Map(before.map((chat) => [chat.id, chat]));
-  for (const chat of arrived) byId.set(chat.id, chat);
+  for (const chat of arrived)
+    byId.set(chat.id, { ...byId.get(chat.id), ...chat });
   return [...byId.values()].sort((a, b) => a.id - b.id).slice(-KEEP);
 }

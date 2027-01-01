@@ -9,7 +9,8 @@ import {
   unpicked,
   withOption,
 } from "../products/optionChoice";
-import { comma } from "../ui/format";
+import { ChangeSignal } from "../ui/ChangeSignal";
+import { comma, won } from "../ui/format";
 import { CartIcon } from "../ui/icons";
 import { Button } from "../ui/parts";
 import type { useAddToCart } from "./useAddToCart";
@@ -64,14 +65,39 @@ export function ProductActions({ product, cart }: Props) {
         </Button>
         <Button
           disabled={!option?.stock}
+          aria-label={soldOut || option?.stock === 0 ? "품절" : "구매"}
+          aria-describedby={
+            option && optionName(option) ? "buy-pick" : undefined
+          }
           // 칠한 버튼은 하나다. 방송 중이면 '방송 들어가기'가 칠해져 있다.
           tone={product.broadcasts.length > 0 ? "plain" : "primary"}
           onClick={() =>
             put(() => navigate("/cart", { state: { only: option?.id } }))
           }
-          className="min-h-12 lg:min-h-14"
+          className="min-h-14 min-w-0 flex-col px-2! leading-tight"
         >
-          {soldOut || option?.stock === 0 ? "품절" : "구매"}
+          {option?.stock && optionName(option) ? (
+            <span
+              id="buy-pick"
+              className="block max-w-full truncate text-caption-12 font-medium"
+            >
+              {optionName(option)}
+            </span>
+          ) : null}
+          <span>
+            {soldOut || option?.stock === 0 ? (
+              "품절"
+            ) : option && optionName(option) ? (
+              <>
+                <ChangeSignal value={product.price}>
+                  {won(product.price)}
+                </ChangeSignal>{" "}
+                구매
+              </>
+            ) : (
+              "구매"
+            )}
+          </span>
         </Button>
       </div>
     </div>

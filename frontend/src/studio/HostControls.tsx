@@ -20,6 +20,9 @@ import {
   myBroadcastsQuery,
   speechListeningQuery,
 } from "../api/queries";
+import { StartCountdown } from "./StartCountdown";
+import { useNow } from "../ui/useNow";
+import { CameraTransition } from "./CameraTransition";
 import { LoginLink } from "../auth/LoginLink";
 import { ChatArea } from "../broadcast/ChatArea";
 import { NoticeBar } from "../broadcast/NoticeBar";
@@ -370,15 +373,30 @@ function OperatorNote({ id }: { id: number }) {
 
 /** 초마다 송출과 상품 목록까지 다시 그리지 않도록 이 줄만 갱신한다. */
 function BroadcastTime({ startedAt }: { startedAt: string }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const now = useNow();
   return (
     <span role="timer" aria-label="방송 경과 시간">
       {elapsed(Math.max(0, now - Date.parse(startedAt)))}
     </span>
+  );
+}
+
+function MuteTime() {
+  const [since] = useState(Date.now);
+  const now = useNow();
+  return (
+    <>
+      마이크 꺼짐{" "}
+      <span
+        role="timer"
+        aria-label="음소거 시간"
+        aria-live="off"
+        className="tabular-nums"
+      >
+        {elapsed(Math.max(now - since, 0))}
+      </span>{" "}
+      · 음성 인식 정지
+    </>
   );
 }
 
@@ -505,6 +523,15 @@ function OnAir({
 
   const usable = camera.state === "on" && camera.micOn;
   const starting = !live && pressed;
+  const [preparing, prepare] = useState<MediaStream>();
+  const counting =
+    !!preparing &&
+    preparing === stream &&
+    usable &&
+    !camera.changing &&
+    !starting &&
+    !live;
+  if (preparing && !counting) prepare(undefined);
   const statusInAlert = live && !otherTab && camera.state === "off";
   const captureHelp =
     camera.state === "off" ? (
@@ -540,6 +567,7 @@ function OnAir({
       tools={
         <StageTools
           screen={screen}
+          live={live}
           id={id}
           mic={
             live && !otherTab && stream
@@ -591,19 +619,20 @@ function OnAir({
       }
       power={
         live ? (
-          <EndButton busy={busy} onEnd={end} />
+          <EndButton id={id} startedAt={startedAt} busy={busy} onEnd={end} />
         ) : (
           usable && (
             <Button
               className="min-w-24 shrink-0 gap-1 px-3! lg:min-w-30 lg:gap-2"
               disabled={starting || !!camera.changing}
+              tone={counting ? "plain" : "primary"}
               onClick={() => {
                 setError(undefined);
-                setRequested(camera.stream.id);
+                prepare(counting ? undefined : camera.stream);
               }}
             >
               <StudioIcon className="hidden size-5 min-[360px]:block" />
-              {starting ? "켜는 중" : "방송 켜기"}
+              {counting ? "시작 취소" : starting ? "켜는 중" : "방송 켜기"}
             </Button>
           )
         )
@@ -670,14 +699,14 @@ function OnAir({
           <CameraControls
             camera={camera}
             devices={devices}
-            disabled={starting || busy || (live && !ready)}
+            disabled={counting || starting || busy || (live && !ready)}
             send={sending.state === "on" ? sending.sendVideo : undefined}
           />
         )
       }
       controls={
         live ? (
-          <NextProduct products={products} />
+          <NextProduct products={products} startedAt={startedAt} />
         ) : usable ? (
           <MicCheck
             key={camera.stream.id}
@@ -685,7 +714,7 @@ function OnAir({
             otherMic={camera.otherMic}
             onPick={camera.pickMic}
             devices={devices}
-            disabled={starting || !!camera.changing}
+            disabled={counting || starting || !!camera.changing}
           />
         ) : (
           (captureHelp ?? (
@@ -705,7 +734,19 @@ function OnAir({
           다른 창에서 방송을 시작했어요.
         </p>
       ) : (
-        <Preview camera={camera} live={live} mirror={mirror} />
+        <>
+          <Preview camera={camera} live={live} mirror={mirror} />
+          {counting && (
+            <StartCountdown
+              stream={preparing}
+              onCancel={() => prepare(undefined)}
+              onReady={() => {
+                prepare(undefined);
+                setRequested(preparing.id);
+              }}
+            />
+          )}
+        </>
       )}
       <div
         className={`absolute top-2 left-2 flex flex-wrap items-center gap-2 text-caption-12 lg:top-4 lg:left-4 ${statusInAlert ? "narrow:hidden" : ""}`}
@@ -718,17 +759,19 @@ function OnAir({
                 role="status"
                 className="rounded-md bg-white/95 px-2 font-bold text-gray-900"
               >
-                {micOff
-                  ? "마이크 꺼짐 · 음성 인식 정지"
-                  : detection.error
-                    ? "욕설 감지 설정 확인 실패"
-                    : !settings
-                      ? "욕설 감지 확인 중"
-                      : !speechToText
-                        ? "욕설 감지 꺼짐"
-                        : hears
-                          ? "욕설 감지 중"
-                          : "욕설 감지 대기"}
+                {micOff ? (
+                  <MuteTime />
+                ) : detection.error ? (
+                  "욕설 감지 설정 확인 실패"
+                ) : !settings ? (
+                  "욕설 감지 확인 중"
+                ) : !speechToText ? (
+                  "욕설 감지 꺼짐"
+                ) : hears ? (
+                  "욕설 감지 중"
+                ) : (
+                  "욕설 감지 대기"
+                )}
               </span>
             )}
             {!otherTab && camera.state !== "off" && !serverLate && (
@@ -811,6 +854,13 @@ function Preview({
         playsInline
         className="size-full object-contain"
       />
+      {track && (
+        <CameraTransition
+          video={video}
+          mirror={mirror}
+          changing={camera.state === "on" && camera.changing === "camera"}
+        />
+      )}
       {/* 방송 중에는 위쪽에서 기기 상태와 해결 방법을 안내한다. 중앙에 두면 휴대폰 채팅과 겹친다. */}
       {camera.state !== "on" && (
         <p

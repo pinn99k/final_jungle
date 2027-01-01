@@ -135,6 +135,7 @@ public class SecurityConfig {
                                 "/api/profiles/{id}",
                                 "/api/broadcasts/replays",
                                 "/api/broadcasts/{id}",
+                                "/api/broadcasts/{id}/share",
                                 "/api/broadcasts/{id}/chats",
                                 "/api/broadcasts/{id}/like",
                                 "/api/broadcasts/{id}/timeline",
@@ -146,6 +147,8 @@ public class SecurityConfig {
                                 "/api/products/{id}",
                                 "/api/products/images/{id}",
                                 "/api/search")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/api/broadcasts/{id}/share")
                         .permitAll()
                         // 찾은 결과에서 무엇을 골랐는지 남긴다. 로그인하지 않고 찾은 사람도 보낸다.
                         .requestMatchers(HttpMethod.POST, "/api/search/{id}/choice")

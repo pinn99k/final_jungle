@@ -63,6 +63,12 @@ export function LivePlayer({
   const video = useRef<HTMLVideoElement>(null);
   useImperativeHandle(ref, () => video.current!, []);
   const player = useRef<MediaPlayer>(null);
+  const [audioHint, showAudioHint] = useState(false);
+  useEffect(() => {
+    if (!audioHint) return;
+    const timer = window.setTimeout(() => showAudioHint(false), 4000);
+    return () => clearTimeout(timer);
+  }, [audioHint]);
   const [retryCount, reload] = useState(0);
   const [state, setState] = useState<State>("loading");
   useViewing(video, state === "playing" ? broadcastId : undefined);
@@ -126,6 +132,7 @@ export function LivePlayer({
         created.setMuted(true);
         created.play();
         latest.current.onMute(true);
+        if (!preview && !latest.current.muted) showAudioHint(true);
       });
       created.addEventListener(ivs.PlayerEventType.PLAYBACK_BLOCKED, () => {
         if (!left) setState("blocked");
@@ -150,7 +157,7 @@ export function LivePlayer({
       player.current = null;
       mine?.delete();
     };
-  }, [url, retryCount]);
+  }, [url, retryCount, preview]);
 
   if (preview) {
     return (
@@ -166,6 +173,7 @@ export function LivePlayer({
   }
 
   const changeSound = (next: boolean) => {
+    showAudioHint(false);
     player.current?.setMuted(next);
     onMute(next);
   };
@@ -207,6 +215,16 @@ export function LivePlayer({
             </p>
           )}
         </div>
+      )}
+      {controls && muted && audioHint && state === "playing" && (
+        <button
+          type="button"
+          className="audio-hint absolute top-1/2 left-1/2 z-[6] flex min-h-11 -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-video/85 px-4 text-body-14 font-bold whitespace-nowrap text-white"
+          onClick={() => changeSound(false)}
+        >
+          <SpeakerIcon className="size-5" />
+          탭하여 소리 켜기
+        </button>
       )}
       {controls && (
         <PlayerControls
