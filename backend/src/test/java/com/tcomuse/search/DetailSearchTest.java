@@ -515,11 +515,12 @@ class DetailSearchTest {
         }
         JsonNode first = search("보라색 프라이팬");
         assertThat(first.path("match").asText()).isEqualTo("SIMILAR");
-        Product soldOut = options(product("프라이팬"), "보라:M:0");
+        options(product("프라이팬"), "보라:M:0");
 
         JsonNode next = more("보라색 프라이팬", first.path("next").asText());
 
-        assertThat(ids(next)).containsExactly(oldest.id(), soldOut.id());
+        // 새로 올라온 보라색은 색이 맞아 이미 지나온 맨 앞에 놓인다.
+        assertThat(ids(next)).containsExactly(oldest.id());
         assertThat(next.path("match").asText()).isEqualTo("SIMILAR");
     }
 
@@ -540,7 +541,7 @@ class DetailSearchTest {
                         "5-0-0-1-0-1",
                         "1-0-1",
                         "0-0-0-1-0-1; DROP",
-                        "0-0-0-1-9999999999-1",
+                        "0-0-0-1-9999999999999-1",
                         "")) {
             Answer answer = ask("도마", place);
             assertThat(answer.status()).as(place).isEqualTo(400);

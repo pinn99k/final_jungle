@@ -1,5 +1,6 @@
 package com.tcomuse.search;
 
+import com.tcomuse.product.ProductSort;
 import com.tcomuse.search.Place.Step;
 import com.tcomuse.search.Understood.ColorWords;
 import com.tcomuse.search.Understood.Front;
@@ -56,6 +57,7 @@ class ProductSearchQuery {
      * @param soldOut 손님이 색이나 크기를 말했으면 그 색과 크기가 품절인지
      * @param narrow 종류의 일부("딸기")를 찾았을 때 그것이 맞는지. 종류만 찾았으면 늘 참이다
      * @param front 앞말("노트북 가방"의 "노트북")이 이름이나 태그에 있는지. 앞말이 없으면 늘 참이다
+     * @param measured 손님이 말한 가격, 크기, 무게 가운데 맞는 것의 이름
      * @param opposite 찾는 것과 반대인 말. "롱패딩"을 찾았는데 "숏패딩"인 상품이다. 반대가 아니면 {@code null}이다
      * @param broadcastId 이 상품을 파는 방송 중인 방송. 없으면 {@code null}이다
      */
@@ -72,6 +74,7 @@ class ProductSearchQuery {
             boolean soldOut,
             boolean narrow,
             boolean front,
+            List<String> measured,
             String opposite,
             Long broadcastId) {}
 
@@ -85,21 +88,28 @@ class ProductSearchQuery {
     private record Placed(Hit product, Place place) {}
 
     /**
-     * 원하는 것이 모두 맞고 살 수 있는 상품, 나머지는 많이 맞는 것부터. 같으면 방송 중인 것, 최근에 올린 것이 앞에 온다.
+     * 원하는 것이 모두 맞고 살 수 있는 상품, 나머지는 많이 맞는 것부터. 같으면 방송 중인 것, 최근에 올린 것이 앞에 온다. 손님이 순서를 골랐으면 맞는 것과 비슷한
+     * 것을 나눈 뒤 그 순서로 놓는다.
      *
      * <p>앞 단계에서 한 묶음이 차면 멈춘다. 한 번에 줄을 세우면 스무 개를 주려고 그 종류의 상품 수만 개를 모두 꺼낸다(docs/adr.md #277).
      *
      * <p>보는 사이에 방송이 켜지거나 꺼지고 품절되면 상품의 자리가 바뀐다. 그 상품은 다음 묶음에 또 있거나 빠질 수 있다.
+     *
+     * @param wished {@code wanted}에서 푼 것까지 든 말. 푼 것은 맞는 상품을 앞에 놓는 데 쓴다. 푼 것이 없으면 {@code wanted}와 같다
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    Page findProducts(Understood wanted, Place after) {
+    Page findProducts(Understood wanted, Understood wished, Chosen chosen, Place after) {
         setPlanner();
-        Conditions conditions = new Conditions(wanted, answers);
+        Conditions conditions = new Conditions(wanted, wished, chosen, answers);
+        // 푼 것까지 모두 맞는 상품은 없어서 풀었다. 그런 상품을 찾는 앞의 두 단계는 건너뛴다.
+        Step first = chosen.sort() == null && !conditions.isLoose ? Step.LIVE : Step.REST;
         List<Placed> found = new ArrayList<>();
         for (Step step : Step.values()) {
-            if (step.compareTo(after.step()) >= 0 && found.size() <= PAGE_SIZE) {
+            if (step.compareTo(first) >= 0
+                    && step.compareTo(after.step()) >= 0
+                    && found.size() <= PAGE_SIZE) {
                 Place from = step == after.step() ? after : after.startOf(step);
-                found.addAll(find(wanted, conditions, from));
+                found.addAll(find(wanted, conditions, chosen, from));
             }
         }
         // 딸기를 찾는데 딸기가 있으면 다른 과일은 빼고, 없으면 다른 과일을 비슷한 것으로 준다. 딸기가 늘 앞에 오니 맨 앞만 보면 있는지 안다.
@@ -132,7 +142,7 @@ class ProductSearchQuery {
                 .singleRow();
     }
 
-    private List<Placed> find(Understood wanted, Conditions conditions, Place from) {
+    private List<Placed> find(Understood wanted, Conditions conditions, Chosen chosen, Place from) {
         String found =
                 switch (from.step()) {
                     case LIVE ->
@@ -154,23 +164,32 @@ class ProductSearchQuery {
                                             conditions.perfect, conditions.inStock, PAGE_SIZE + 1);
                     // 맞는 정도와 재고를 한 번만 셈하려고 안에서 모두 셈하고(OFFSET 0) 밖에서 고른다.
                     case REST ->
-                            """
-                            SELECT id, rank FROM (
-                                SELECT id, match = %d AND in_stock AS shown,
-                                       match * 4 + in_stock::int * 2 + on_air::int AS rank
-                                FROM (SELECT p.id, %s AS match, %s AS in_stock,
-                                             live.product_id IS NOT NULL AS on_air
-                                      FROM products p LEFT JOIN live ON live.product_id = p.id
-                                      WHERE %s OFFSET 0) AS counted) AS ranked
-                            WHERE NOT shown AND (rank, id) < (:fromRank, :fromId)
-                            ORDER BY rank DESC, id DESC LIMIT %d
-                            """
-                                    .formatted(
-                                            conditions.perfectMatch,
-                                            conditions.match,
-                                            conditions.inStock,
-                                            conditions.where,
-                                            PAGE_SIZE + 1);
+                            chosen.sort() != null
+                                    ? sorted(conditions, chosen.sort())
+                                    : """
+                                    SELECT id, rank FROM (
+                                        SELECT id, %s AS shown,
+                                               match * 4 + in_stock::int * 2 + on_air::int AS rank
+                                        FROM (SELECT p.id, %s AS match, %s AS in_stock,
+                                                     live.product_id IS NOT NULL AS on_air
+                                              FROM products p LEFT JOIN live ON live.product_id = p.id
+                                              WHERE %s OFFSET 0) AS counted) AS ranked
+                                    WHERE NOT shown AND (rank, id) < (:fromRank, :fromId)
+                                    ORDER BY rank DESC, id DESC LIMIT %d
+                                    """
+                                            .formatted(
+                                                    // 풀고 찾을 때는 앞 단계에서 준 것이 없다. "네이비 M"에 검정
+                                                    // M과 네이비 L만 파는 상품도 다 맞아 보인다.
+                                                    conditions.isLoose
+                                                            ? "FALSE"
+                                                            : "match = %d AND in_stock"
+                                                                    .formatted(
+                                                                            conditions
+                                                                                    .perfectMatch),
+                                                    conditions.match,
+                                                    conditions.inStock,
+                                                    conditions.where,
+                                                    PAGE_SIZE + 1);
                 };
         return jdbc.sql(
                         """
@@ -192,21 +211,55 @@ class ProductSearchQuery {
                 .param("fromId", from.id())
                 .query((row, number) -> {
                     Hit hit = hit(row, wanted);
-                    return new Placed(hit, from.at(from.step(), row.getInt("rank"), hit.id()));
+                    return new Placed(hit, from.at(from.step(), row.getLong("rank"), hit.id()));
                 })
                 .list();
+    }
+
+    /**
+     * 손님이 고른 순서로. 맞는 것, 그 종류이지만 다른 것이 어긋난 것, 나머지로 먼저 나누고 그 안에서 줄을 세운다. 비싼 순으로 본다고 다른 물건이 맨 앞에 오지 않게
+     * 한다.
+     *
+     * <p>나눈 것과 가격(또는 산 사람 수)을 한 숫자에 담는다. 가격은 열 자리를 넘지 않는다.
+     */
+    private static String sorted(Conditions conditions, ProductSort sort) {
+        String value =
+                switch (sort) {
+                    case NEWEST -> "0";
+                    case TRENDING, POPULAR -> "COALESCE(sold.buyers, 0)";
+                    case PRICE_LOW -> "%d - p.price".formatted(Integer.MAX_VALUE);
+                    case PRICE_HIGH -> "p.price";
+                };
+        String buyers = sort.buyers();
+        return """
+        SELECT id, rank FROM (
+            SELECT p.id, (%s)::int * 20000000000 + (%s)::int * 10000000000 + %s AS rank
+            FROM products p %s
+            WHERE %s OFFSET 0) AS ranked
+        WHERE (rank, id) < (:fromRank, :fromId)
+        ORDER BY rank DESC, id DESC LIMIT %d
+        """
+                .formatted(
+                        conditions.fits,
+                        conditions.narrow,
+                        value,
+                        buyers == null
+                                ? ""
+                                : "LEFT JOIN (%s) sold ON sold.product_id = p.id".formatted(buyers),
+                        conditions.where,
+                        PAGE_SIZE + 1);
     }
 
     /**
      * 크게 틀 방송 하나. 원하는 것이 똑같이 맞으면 최근 5분에 채팅이 많은 방송이다.
      *
      * <p>품절된 상품으로는 부르지 않는다. "두꺼운 이불"에 얇은 이불 방송을 틀지 않게, 태그를 말했으면 하나는 맞고 반대인 것은 없어야 한다. 앞말("노트북 가방"의
-     * "노트북")도 맞아야 한다. 종류의 일부("딸기")를 찾으면 그것이 맞아야 한다.
+     * "노트북")도 맞아야 한다. 종류의 일부("딸기")를 찾으면 그것이 맞아야 한다. 버튼으로 고른 가격을 벗어난 상품도 틀지 않는다.
      */
     @Transactional(readOnly = true)
-    Optional<LiveHit> findLive(Understood wanted) {
+    Optional<LiveHit> findLive(Understood wanted, Chosen chosen) {
         setPlanner();
-        Conditions conditions = new Conditions(wanted, answers);
+        Conditions conditions = new Conditions(wanted, wanted, chosen, answers);
         // 방송 중인 상품부터 모으지 않으면, 맞는 것이 드물 때 DB가 상품 50만 개를 처음부터 훑는다.
         return jdbc.sql(
                         """
@@ -265,12 +318,13 @@ class ProductSearchQuery {
                 row.getBoolean("sold_out"),
                 row.getBoolean("narrow"),
                 row.getBoolean("front"),
+                List.of((String[]) row.getArray("measured").getArray()),
                 row.getString("opposite"),
                 row.getObject("broadcast_id", Long.class));
     }
 
     /** 손님의 말은 모두 값으로 넘긴다. SQL에 이어 붙이는 것은 여기서 정한 글자뿐이다. */
-    private static class Conditions {
+    static class Conditions {
 
         final Map<String, Object> params = new HashMap<>();
         private final AnswerWords answerWords;
@@ -296,19 +350,46 @@ class ProductSearchQuery {
 
         final int perfectMatch;
 
+        /** 똑같이 맞는 상품이다. {@link SearchService}의 {@code fits}와 같다. */
+        final String fits;
+
+        /** 맞는 것이 없어 풀어 둔 조건이 있다. */
+        final boolean isLoose;
+
         /** 상품에서 읽는 칸. */
         final String product;
 
         Conditions(Understood wanted, AnswerWords answerWords) {
+            this(wanted, wanted, Chosen.NOTHING, answerWords);
+        }
+
+        Conditions(Understood wanted, Understood wished, Chosen chosen, AnswerWords answerWords) {
             this.answerWords = answerWords;
+            isLoose = !wished.equals(wanted) && wished.canLoosen();
             anyTag = wanted.tags().isEmpty() ? "TRUE" : tagged("tags", wanted.tags(), wanted);
-            narrow = narrow("narrow", wanted.narrow(), wanted);
-            List<String> filters = filters(wanted);
+            narrow = narrow(wanted);
+            List<String> filters = filters(wanted, chosen);
+            Map<String, String> measures = measures(wished, isLoose);
+            List<String> wishes = new ArrayList<>();
+            if (isLoose) {
+                wishes.addAll(measures.values());
+            } else {
+                filters.addAll(measures.values());
+            }
+            List<String> colors = colors(wished);
+            List<String> names = named(wished);
+            if (!isLoose) {
+                filters.addAll(colors);
+                filters.addAll(names);
+            }
             if (wanted.kinds().isEmpty()) {
                 filters.add(anyTag);
             }
 
             List<String> matched = new ArrayList<>(each("hint", wanted.hints()));
+            if (isLoose) {
+                matched.addAll(names);
+            }
             for (int i = 0; i < wanted.tags().size(); i++) {
                 matched.add(matchedTag(i, wanted));
             }
@@ -338,6 +419,10 @@ class ProductSearchQuery {
                             ? "TRUE"
                             : "NOT ((" + String.join(") OR (", opposites.values()) + "))";
 
+            // 종류를 말하지 않았으면 태그는 이미 where가 거른다. 상품 수만 개에 두 번 셈하지 않는다.
+            String byTag = wanted.kinds().isEmpty() ? "TRUE" : anyTag;
+            fits = String.join(" AND ", narrow, front, notOpposite, byTag);
+
             List<String> all = new ArrayList<>(filters);
             all.addAll(matched);
             all.add(front);
@@ -349,6 +434,10 @@ class ProductSearchQuery {
             digits.add(opposites.isEmpty() ? List.of() : List.of(notOpposite));
             // "노트북 태블릿 파우치"에 둘 다 맞는 것이 없으면 하나라도 맞는 것이 앞에 온다.
             digits.add(fronts);
+            // 다 맞는 것이 없어 풀었으면 가격과 크기, 그다음 색이 맞는 것이 앞에 온다. 색은 바꿔 볼 수 있어도 안 맞는 옷은 못 입는다(docs/adr.md
+            // #353).
+            digits.add(wishes);
+            digits.add(isLoose ? colors : List.of());
             // "니트에 받쳐 입을 얇은 셔츠"에 니트만 맞는 것이 얇은 셔츠보다 앞에 오지 않게 한다.
             digits.add(wanted.tags().isEmpty() ? List.of() : List.of(anyTag));
             if (!wanted.likelyKinds().isEmpty()) {
@@ -381,13 +470,14 @@ class ProductSearchQuery {
             product =
                     """
                     p.id, p.name, p.image_url, p.price, p.colors, p.tags, p.name_words, k.name AS kind,
-                    NOT %s AS sold_out, %s AS narrow, %s AS front, %s AS opposite,
+                    NOT %s AS sold_out, %s AS narrow, %s AS front, %s AS measured, %s AS opposite,
                     ARRAY[%s]::boolean[] AS answered\
                     """
                             .formatted(
                                     inStock,
                                     narrow,
                                     front,
+                                    measured(measures),
                                     named(opposites),
                                     IntStream.range(0, wanted.tags().size())
                                             .mapToObj(i -> answered(i, wanted))
@@ -422,11 +512,67 @@ class ProductSearchQuery {
                     .collect(Collectors.joining(" + "));
         }
 
-        private List<String> filters(Understood wanted) {
+        private List<String> colors(Understood wanted) {
+            if (wanted.colors().isEmpty()) {
+                return List.of();
+            }
+            params.put("colors", wanted.colors());
+            return List.of("p.colors && ARRAY[:colors]::text[]");
+        }
+
+        /**
+         * 손님이 말한 가격, 크기, 무게. 손님에게 보이는 이름마다 조건 하나다.
+         *
+         * @param isLoose 색은 달라도 된다. 그 크기를 지금 살 수 있는지만 본다
+         */
+        private Map<String, String> measures(Understood wanted, boolean isLoose) {
+            Map<String, String> measures = new LinkedHashMap<>();
+            Price price = wanted.price();
+            if (!price.equals(Price.ANY)) {
+                measures.put("가격", between("min", price.min(), "max", price.max()));
+            }
+            if (!wanted.specs().sizes().isEmpty()) {
+                measures.put(
+                        "크기",
+                        isLoose
+                                ? option(wanted.withColorWords(ColorWords.NONE), " AND o.stock > 0")
+                                : option(wanted, ""));
+            }
+            Amount amount = wanted.specs().amount();
+            if (amount != null) {
+                measures.put(amount.unit().equals("g") ? "무게" : "용량", amount(amount));
+            }
+            return measures;
+        }
+
+        /** 양쪽 끝도 들어간다. {@code null}인 쪽은 보지 않는다. */
+        private String between(String minName, Integer min, String maxName, Integer max) {
+            List<String> range = new ArrayList<>();
+            if (min != null) {
+                range.add("p.price >= :" + minName + "Price");
+                params.put(minName + "Price", min);
+            }
+            if (max != null) {
+                range.add("p.price <= :" + maxName + "Price");
+                params.put(maxName + "Price", max);
+            }
+            return "(" + String.join(" AND ", range) + ")";
+        }
+
+        /** 맞는 것의 이름만 남긴 배열. 이름은 여기서 정한 글자뿐이라 SQL에 그대로 적는다. */
+        private static String measured(Map<String, String> measures) {
+            return measures.entrySet().stream()
+                    .map(each ->
+                            "CASE WHEN %s THEN '%s' END".formatted(each.getValue(), each.getKey()))
+                    .collect(Collectors.joining(", ", "array_remove(ARRAY[", "]::text[], NULL)"));
+        }
+
+        /** 풀지 않는 조건. 빼 달라고 한 것과 버튼으로 고른 가격이다. */
+        private List<String> filters(Understood wanted, Chosen chosen) {
             List<String> filters = new ArrayList<>();
-            if (!wanted.colors().isEmpty()) {
-                filters.add("p.colors && ARRAY[:colors]::text[]");
-                params.put("colors", wanted.colors());
+            if (chosen.minPrice() != null || chosen.maxPrice() != null) {
+                filters.add(
+                        between("chosenMin", chosen.minPrice(), "chosenMax", chosen.maxPrice()));
             }
             if (!wanted.not().colors().isEmpty()) {
                 // 다른 색으로도 팔면 남긴다.
@@ -443,27 +589,33 @@ class ProductSearchQuery {
             if (!wanted.not().narrow().isEmpty()) {
                 filters.add(notNarrow(wanted));
             }
-            if (wanted.price().min() != null) {
-                filters.add("p.price >= :minPrice");
-                params.put("minPrice", wanted.price().min());
-            }
-            if (wanted.price().max() != null) {
-                filters.add("p.price <= :maxPrice");
-                params.put("maxPrice", wanted.price().max());
+            if (!wanted.not().allergens().isEmpty()) {
+                filters.add(without(wanted.not().allergens(), params));
             }
             if (!wanted.not().price().equals(Price.ANY)) {
                 filters.add("p.price NOT BETWEEN :notMinPrice AND :notMaxPrice");
                 params.put("notMinPrice", wanted.not().price().min());
                 params.put("notMaxPrice", wanted.not().price().max());
             }
-            if (!wanted.specs().sizes().isEmpty()) {
-                filters.add(option(wanted, ""));
-            }
-            if (wanted.specs().amount() != null) {
-                filters.add(amount(wanted.specs().amount()));
-            }
-            filters.addAll(named(wanted));
             return filters;
+        }
+
+        /**
+         * 그 재료가 어디에도 적혀 있지 않다. 이름과 설명에만 적었거나 "같은 시설에서 만들어요"라고만 적었어도 뺀다.
+         *
+         * <p>재료를 아예 적지 않은 상품은 들어 있는지 알 수 없어 함께 뺀다.
+         */
+        static String without(List<Allergen> allergens, Map<String, Object> params) {
+            params.put(
+                    "allergens",
+                    allergens.stream().map(Allergen::written).collect(Collectors.joining("|")));
+            return """
+            (COALESCE(p.details ->> 'ingredients', p.details ->> 'safety', p.details ->> 'chemicals') !~ '^[^,]*(참조|참고)[^,]*$'
+             AND (p.kind_id IS NULL
+                  OR p.kind_id NOT IN (SELECT id FROM product_kinds WHERE name ~ :allergens))
+             AND lower(concat_ws(' ', p.name, array_to_string(p.tags, ' '), p.details, p.material, p.description))
+                 !~ :allergens)\
+            """;
         }
 
         /** 손님이 말한 색과 크기를 함께 가진 옵션이 있다. "검정 M"에 검정 L과 흰색 M만 있으면 맞지 않는다. */
@@ -588,6 +740,15 @@ class ProductSearchQuery {
          *
          * <p>"롱 코트"처럼 띄운 말은 "롱 울 코트"를 찾으려는 것이다. 코트인지는 종류로 이미 알아 앞의 낱말만 본다.
          */
+        private String narrow(Understood wanted) {
+            String part = narrow("narrow", wanted.narrow(), wanted);
+            if (wanted.wholeKinds().isEmpty()) {
+                return part;
+            }
+            params.put("wholeKinds", wanted.wholeKinds());
+            return "(p.kind_id IN (:wholeKinds) OR " + part + ")";
+        }
+
         private String narrow(String name, List<String> words, Understood wanted) {
             List<String> any = written(name, words);
             any.addAll(confirmed(name, words, wanted));

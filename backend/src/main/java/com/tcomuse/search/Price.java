@@ -12,6 +12,32 @@ record Price(Integer min, Integer max) {
 
     static final Price ANY = new Price(null, null);
 
+    /** 나중 말이 한쪽 끝만 말하면 그쪽만 바꾸고 다른 끝은 남긴다. 범위가 뒤집히거나 양 끝을 다 말하면 나중 것을 따른다. */
+    Price and(Price later) {
+        if (later.equals(ANY)) {
+            return this;
+        }
+        if (later.min != null && later.max != null) {
+            return later;
+        }
+        Integer nextMin = later.min != null ? later.min : min;
+        Integer nextMax = later.max != null ? later.max : max;
+        if (nextMin != null && nextMax != null && nextMin > nextMax) {
+            return later;
+        }
+        return new Price(nextMin, nextMax);
+    }
+
+    /** {@code other}가 모두 이 안에 드는지. 한쪽이라도 끝이 없으면 아니다. */
+    boolean contains(Price other) {
+        return min != null
+                && max != null
+                && other.min != null
+                && other.max != null
+                && min <= other.min
+                && other.max <= max;
+    }
+
     private static final String KOREAN = "일이삼사오육칠팔구";
     private static final int LARGEST = 1_000_000_000;
 

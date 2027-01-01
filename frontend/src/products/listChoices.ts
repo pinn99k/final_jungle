@@ -1,13 +1,20 @@
 import type { ProductFilter, ProductSort } from "../api/products";
 
-/** 고르지 않으면 맨 앞의 것이다. 이름은 임시다. */
-export const SORTS: [ProductSort, string][] = [
+/** BEST는 찾은 상품에만 있다. 서버에는 보내지 않는다. */
+type Sort = ProductSort | "BEST";
+export type Sorts = [Sort, string][];
+
+/** 상품 목록의 순서. 고르지 않으면 맨 앞의 것이다. 이름은 임시다. */
+export const SORTS: Sorts = [
   ["NEWEST", "최신순"],
   ["TRENDING", "뜨는 상품"],
   ["POPULAR", "전체 인기"],
   ["PRICE_LOW", "낮은 가격순"],
   ["PRICE_HIGH", "높은 가격순"],
 ];
+
+/** 찾은 상품의 순서. */
+export const FOUND_SORTS: Sorts = [["BEST", "잘 맞는 순"], ...SORTS];
 
 /** 양쪽 끝도 들어간다. 정하지 않은 쪽은 undefined다. */
 export type PriceRange = Pick<ProductFilter, "minPrice" | "maxPrice">;
@@ -33,11 +40,11 @@ export function readPrice(written: string | null) {
 }
 
 /** 주소에 담긴 순서와 가격. 손으로 고친 주소의 모르는 값은 고르지 않은 것으로 본다. */
-export function readChoices(params: URLSearchParams) {
-  const sort = SORTS.find(([name]) => name === params.get("sort"))?.[0];
+export function readChoices(params: URLSearchParams, sorts = SORTS) {
+  const sort = sorts.find(([name]) => name === params.get("sort"))?.[0];
   return {
     // 처음 순서는 적지 않는다. 고르지 않은 목록과 같은 것을 두 번 읽지 않는다.
-    sort: sort === SORTS[0][0] ? undefined : sort,
+    sort: sort === sorts[0][0] ? undefined : (sort as ProductSort | undefined),
     minPrice: readPrice(params.get("minPrice")),
     maxPrice: readPrice(params.get("maxPrice")),
   };
@@ -50,9 +57,7 @@ export function withChoices(
 ) {
   const next = new URLSearchParams(params);
   Object.entries(chosen).forEach(([name, value]) =>
-    value === undefined || value === SORTS[0][0]
-      ? next.delete(name)
-      : next.set(name, String(value)),
+    value === undefined ? next.delete(name) : next.set(name, String(value)),
   );
   return next;
 }

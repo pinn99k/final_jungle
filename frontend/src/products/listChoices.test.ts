@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   carried,
+  FOUND_SORTS,
   rangeName,
   readChoices,
   readPrice,
@@ -19,6 +20,11 @@ test("T-353-5 주소에 담긴 순서와 가격을 읽고, 모르는 값은 고�
   });
   assert.deepEqual(read(""), NOTHING);
   assert.deepEqual(read("sort=NEWEST"), NOTHING);
+  assert.equal(
+    readChoices(new URLSearchParams("sort=NEWEST"), FOUND_SORTS).sort,
+    "NEWEST",
+  );
+  assert.deepEqual(read("sort=BEST"), NOTHING);
   assert.deepEqual(read("sort=싼것&minPrice=-1&maxPrice=99999999999"), NOTHING);
 });
 
@@ -29,7 +35,7 @@ test("T-353-5 순서와 가격을 바꿔도 고른 종류가 남고, 종류를 �
     "kind=3&sort=PRICE_LOW&minPrice=10000",
   );
   assert.equal(
-    withChoices(params, { sort: "NEWEST", minPrice: undefined }).toString(),
+    withChoices(params, { sort: undefined, minPrice: undefined }).toString(),
     "kind=3",
   );
   assert.equal(carried(params).toString(), "sort=POPULAR&minPrice=10000");

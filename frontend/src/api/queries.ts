@@ -57,7 +57,12 @@ import {
   fetchOpenRecruitments,
   fetchRecruitment,
 } from "./recruitments";
-import { searchBySentence } from "./search";
+import {
+  type FoundFilter,
+  type Said,
+  searchBroadcasts,
+  searchBySentence,
+} from "./search";
 import { fetchLikes } from "./likes";
 import { fetchOptionalInfo } from "./optionalInfo";
 import { fetchMyOrders } from "./orders";
@@ -411,11 +416,21 @@ export const popularTagsQuery = (kindId: number | null) =>
     queryFn: kindId === null ? skipToken : () => fetchPopularTags(kindId),
   });
 
-export const searchQuery = (sentence: string) =>
+/** 같은 문장으로 다시 찾으면 아래 둘을 함께 다시 읽는다. */
+export const SEARCH_KEY = ["search"];
+
+export const foundBroadcastsQuery = (said: Said) =>
+  queryOptions({
+    queryKey: [...SEARCH_KEY, "broadcasts", said],
+    queryFn: () => searchBroadcasts(said),
+    staleTime: 60_000,
+  });
+
+export const searchQuery = (filter: FoundFilter) =>
   infiniteQueryOptions({
-    queryKey: ["search", sentence],
+    queryKey: [...SEARCH_KEY, "products", filter],
     queryFn: async ({ pageParam }) => ({
-      ...(await searchBySentence(sentence, pageParam)),
+      ...(await searchBySentence(filter, pageParam)),
       foundAt: Date.now(),
     }),
     initialPageParam: null as string | null,

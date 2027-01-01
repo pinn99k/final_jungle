@@ -18,6 +18,8 @@ import java.util.stream.Stream;
  * @param kinds 찾는 종류. "신발"처럼 여럿일 수 있고, 알아듣지 못했으면 비어 있다
  * @param likelyKinds 겹치는 말("쿠션")에서 함께 쓴 말로 고른 종류. 다른 뜻을 지우지 않고 앞에 놓는 데만 쓴다
  * @param narrow 그 종류의 일부만 찾을 때 그것을 가리키는 말들. "감귤"이면 "귤"과 "감귤"이다
+ * @param wholeKinds {@code narrow}가 있어도 모두 찾는 종류. "롱패딩" 뒤에 "코트"를 더 찾으면 코트다
+ * @param manyNarrow {@code narrow}가 뜻이 다른 말 여럿인지. "딸기" 뒤에 "사과"를 더 찾으면 상품마다 맞는 말이 다르다
  * @param kindWords 종류를 가리킨 말을 손님이 띄어 쓴 대로 나눈 것. 종류를 고르지 않은 상품을 이름으로 찾는다
  * @param tagWords 태그마다 같은 뜻의 말들. 빼 달라고 한 태그도 들어 있다
  * @param fronts 종류 바로 앞에 붙은 다른 종류의 말. "노트북 가방"의 "노트북"이다. 상품의 이름이나 태그에 없으면 맞는 것이 아니다
@@ -32,6 +34,8 @@ record Understood(
         List<Long> kinds,
         List<Long> likelyKinds,
         List<String> narrow,
+        List<Long> wholeKinds,
+        @JsonIgnore boolean manyNarrow,
         List<String> kindWords,
         List<String> colors,
         List<String> tags,
@@ -95,6 +99,7 @@ record Understood(
      * @param narrow 이름이나 태그에 있으면 뺄 말. "딸기 말고 과일"의 "딸기", "후드 없는 패딩"의 "후드"
      * @param unknown 빼 달라고 했지만 알아듣지 못한 말. "270 말고"의 270을 찾는 크기로 읽지 않는다
      * @param price 빼 달라고 한 가격대. "5만원대 말고"이고, 없으면 {@link Price#ANY}다
+     * @param allergens 먹으면 안 되는 재료. 하나라도 있으면 맞는 상품이라고 하지 않는다. 적지 않은 것까지 없다고는 할 수 없다
      */
     record Not(
             List<Long> kinds,
@@ -102,7 +107,8 @@ record Understood(
             List<String> colors,
             List<String> tags,
             List<String> unknown,
-            Price price) {}
+            Price price,
+            @JsonIgnore List<Allergen> allergens) {}
 
     /**
      * @param narrow 찾는 종류의 일부와 반대인 말들. "롱패딩"이면 "숏패딩"이다
@@ -129,6 +135,8 @@ record Understood(
                 kinds,
                 likelyKinds,
                 narrow,
+                wholeKinds,
+                manyNarrow,
                 kindWords,
                 colors.stream().filter(color -> !cut.contains(color)).toList(),
                 tags.stream().filter(tag -> !cut.contains(tag)).toList(),
@@ -150,6 +158,8 @@ record Understood(
                 kinds,
                 likelyKinds,
                 words,
+                wholeKinds,
+                manyNarrow,
                 kindWords,
                 colors,
                 tags,
@@ -165,7 +175,8 @@ record Understood(
                         not.colors(),
                         not.tags(),
                         not.unknown(),
-                        not.price()),
+                        not.price(),
+                        not.allergens()),
                 opposite,
                 price,
                 specs);
@@ -177,6 +188,8 @@ record Understood(
                 kinds,
                 likelyKinds,
                 narrow,
+                wholeKinds,
+                manyNarrow,
                 kindWords,
                 colors,
                 tags,
@@ -198,6 +211,8 @@ record Understood(
                 kinds,
                 likelyKinds,
                 narrow,
+                wholeKinds,
+                manyNarrow,
                 kindWords,
                 colors,
                 tags,
@@ -224,6 +239,8 @@ record Understood(
                 kinds,
                 likelyKinds,
                 narrow,
+                wholeKinds,
+                manyNarrow,
                 kindWords,
                 colors,
                 tags.stream().filter(tag -> !not.tags().contains(tag)).toList(),
@@ -239,7 +256,8 @@ record Understood(
                         not.colors(),
                         notTags,
                         not.unknown(),
-                        not.price()),
+                        not.price(),
+                        not.allergens()),
                 opposite,
                 price,
                 specs);
@@ -250,6 +268,8 @@ record Understood(
                 kinds,
                 likelyKinds,
                 narrow,
+                wholeKinds,
+                manyNarrow,
                 kindWords,
                 colors,
                 tags,
@@ -324,6 +344,8 @@ record Understood(
                 kinds,
                 likelyKinds,
                 narrow,
+                wholeKinds,
+                manyNarrow,
                 kindWords,
                 colors,
                 tags,
@@ -346,6 +368,8 @@ record Understood(
                 kinds,
                 likelyKinds,
                 narrow,
+                wholeKinds,
+                manyNarrow,
                 kindWords,
                 colors,
                 tags,
@@ -361,12 +385,138 @@ record Understood(
                 new Specs(specs.sizes(), words, specs.amount()));
     }
 
+    /**
+     * 찾은 뒤에 이어서 한 말을 더한다(R-112, docs/adr.md #353).
+     *
+     * <p>부딪히면 둘 다 남긴다. "검은색 운동화" 뒤에 "흰색"이면 두 색을 모두 찾는다. 빼 달라는 말과 가격만 나중 것을 따른다.
+     *
+     * @param said {@code kindWords}가 가리키는 종류. "한복"과 "정장"을 찾다가 "검은색"을 더하면 "검은색 한복"으로 읽지만, 한복만 남기지
+     *     않는다
+     */
+    Understood and(Understood more, List<Long> said) {
+        List<Long> left = without(kinds, more.not.kinds());
+        // 앞의 종류를 다시 말한 것은 더한 것이 아니다. "신발"에서 뺀 운동화를 되살리지 않는다.
+        List<Long> added = more.kinds.equals(said) && !left.isEmpty() ? List.of() : more.kinds;
+        List<Long> allKinds = narrower(left, added);
+        List<String> allNarrow = union(without(narrow, more.not.narrow()), more.narrow);
+        // "롱패딩" 뒤에 "코트"이면 롱패딩과 모든 코트를 찾는다.
+        List<Long> notWhole =
+                union(
+                        narrow.isEmpty() ? List.of() : without(kinds, wholeKinds),
+                        more.narrow.isEmpty() ? List.of() : more.kinds);
+        // "코트" 뒤에 "코트 말고"이면 종류를 고르지 않은 상품도 이름의 "코트"로 찾지 않는다.
+        // "신발" 뒤에 "운동화 말고"이면 아직 신발이다. "딸기" 뒤에 "딸기 말고"이면 다음 말에 딸기를 붙여 읽지 않는다.
+        boolean keepsWords =
+                !kindWords.isEmpty()
+                        && left.stream().anyMatch(said::contains)
+                        && without(narrow, more.not.narrow()).equals(narrow);
+        Price notPrice = more.not.price().equals(Price.ANY) ? not.price() : more.not.price();
+        return new Understood(
+                allKinds,
+                more.likelyKinds.isEmpty() ? likelyKinds : more.likelyKinds,
+                allNarrow,
+                allNarrow.isEmpty() ? List.of() : without(allKinds, notWhole),
+                allNarrow.size() > 1,
+                keepsWords ? kindWords : more.kindWords,
+                union(without(colors, more.not.colors()), more.colors),
+                union(without(tags, more.not.tags()), more.tags),
+                tagWords,
+                union(fronts, more.fronts),
+                union(hints, more.hints),
+                union(names, more.names),
+                union(unknown, more.unknown),
+                union(ignored, more.ignored),
+                new Not(
+                        union(without(not.kinds(), added), more.not.kinds()),
+                        union(without(not.narrow(), more.narrow), more.not.narrow()),
+                        union(without(not.colors(), more.colors), more.not.colors()),
+                        union(without(not.tags(), more.tags), more.not.tags()),
+                        union(not.unknown(), more.not.unknown()),
+                        // "5만원 말고" 뒤에 "4만원대"이면 뺀 가격대(4만~6만원)는 잊는다.
+                        notPrice.contains(more.price) ? Price.ANY : notPrice,
+                        union(not.allergens(), more.not.allergens())),
+                opposite,
+                (more.not.price().contains(price) ? Price.ANY : price).and(more.price),
+                more.specs.amount() == null ? specs : more.specs);
+    }
+
+    /** "신발" 뒤에 "운동화"처럼 한쪽이 다른 쪽에 들어 있으면 좁은 쪽이고, 아니면 둘 다다. */
+    private static List<Long> narrower(List<Long> kinds, List<Long> more) {
+        if (kinds.isEmpty() || !more.isEmpty() && kinds.containsAll(more)) {
+            return more;
+        }
+        return more.containsAll(kinds) ? kinds : union(kinds, more);
+    }
+
+    private static <T> List<T> union(List<T> some, List<T> others) {
+        return Stream.concat(some.stream(), others.stream()).distinct().toList();
+    }
+
+    private static <T> List<T> without(List<T> some, List<T> others) {
+        return some.stream().filter(each -> !others.contains(each)).toList();
+    }
+
+    /** 종류를 나중에 말한 것으로 바꾼다. 색, 태그, 가격은 그대로다. */
+    Understood withKindOf(Understood more) {
+        return new Understood(
+                more.kinds,
+                more.likelyKinds,
+                more.narrow,
+                more.wholeKinds,
+                more.manyNarrow,
+                more.kindWords,
+                colors,
+                tags,
+                tagWords,
+                fronts,
+                hints,
+                names,
+                unknown,
+                ignored,
+                not,
+                opposite,
+                price,
+                specs);
+    }
+
+    /** 가격만 푼다. 가격은 상품에만 거는 조건이라 방송을 찾을 때는 보지 않는다(R-109). */
+    Understood withoutPrice() {
+        return new Understood(
+                kinds,
+                likelyKinds,
+                narrow,
+                wholeKinds,
+                manyNarrow,
+                kindWords,
+                colors,
+                tags,
+                tagWords,
+                fronts,
+                hints,
+                names,
+                unknown,
+                ignored,
+                new Not(
+                        not.kinds(),
+                        not.narrow(),
+                        not.colors(),
+                        not.tags(),
+                        not.unknown(),
+                        Price.ANY,
+                        not.allergens()),
+                opposite,
+                Price.ANY,
+                specs);
+    }
+
     /** 색, 가격, 크기, 이름을 풀고 종류만 남긴다. 빼 달라고 한 것은 계속 뺀다. */
     Understood onlyKinds() {
         return new Understood(
                 kinds,
                 likelyKinds,
                 narrow,
+                wholeKinds,
+                manyNarrow,
                 kindWords,
                 List.of(),
                 tags,
@@ -389,6 +539,8 @@ record Understood(
                 List.of(),
                 List.of(),
                 List.of(),
+                false,
+                List.of(),
                 List.of(),
                 List.of(),
                 tagWords,
@@ -401,6 +553,15 @@ record Understood(
                 Opposite.NONE,
                 Price.ANY,
                 Specs.NONE);
+    }
+
+    /** {@link #onlyKinds}가 푸는 것이 있는지. */
+    boolean canLoosen() {
+        return !colors.isEmpty()
+                || !names.isEmpty()
+                || !specs.sizes().isEmpty()
+                || specs.amount() != null
+                || !price.equals(Price.ANY);
     }
 
     /** 종류와 태그 말고는 바란 것이 없는지. 태그는 맞지 않아도 거르지 않는다. */

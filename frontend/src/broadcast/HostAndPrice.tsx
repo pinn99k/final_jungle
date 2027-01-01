@@ -1,4 +1,4 @@
-import type { LiveBroadcast } from "../api/broadcasts";
+import type { BroadcastSummary } from "../api/broadcasts";
 import { won } from "../ui/format";
 
 /** 좁은 목록에서도 가격은 끝까지 보이고, 긴 이름부터 줄인다. */
@@ -6,7 +6,7 @@ export function HostAndPrice({
   broadcast: { hostNickname, product },
   selected,
 }: {
-  broadcast: LiveBroadcast;
+  broadcast: BroadcastSummary;
   selected?: boolean;
 }) {
   return (

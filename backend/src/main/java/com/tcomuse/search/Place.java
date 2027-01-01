@@ -11,14 +11,14 @@ import java.util.regex.Pattern;
  * @param way 처음에 어떻게 찾았는지. 이어서도 이것으로만 찾는다
  * @param word {@link Way#NAME}에서 몇 번째 말로 찾았는지. 다른 때는 0이다
  * @param onlyNarrow 종류의 일부("딸기")를 찾아 그것만 보여 주고 있는지
- * @param rank {@link Step#REST}에서 얼마나 맞는지. 다른 단계에서는 0이다
+ * @param rank {@link Step#REST}에서 얼마나 맞는지. 손님이 순서를 골랐으면 그 순서의 값까지 든다. 다른 단계에서는 0이다
  */
-record Place(Way way, int word, boolean onlyNarrow, Step step, int rank, long id) {
+record Place(Way way, int word, boolean onlyNarrow, Step step, long rank, long id) {
 
     /** 앞의 것으로 찾은 상품이 없을 때 다음 것으로 찾는다. */
     enum Way {
         TAGS,
-        /** 말한 종류에서 색이나 가격을 보지 않는다. */
+        /** 말한 종류이면 된다. 가격, 크기, 색은 맞는 것을 앞에 놓는 데만 쓴다. */
         KIND,
         NAME
     }
@@ -28,28 +28,28 @@ record Place(Way way, int word, boolean onlyNarrow, Step step, int rank, long id
         LIVE,
         /** 모두 맞고 재고가 있다. */
         RECENT,
-        /** 품절이거나 덜 맞는다. */
+        /** 품절이거나 덜 맞는다. 손님이 순서를 골랐으면 모두 여기에 있다. */
         REST
     }
 
     static final Place START = startOf(Way.TAGS);
 
     private static final Pattern WRITTEN =
-            Pattern.compile("([0-2])-([0-9]{1,3})-([01])-([0-2])-([0-9]{1,9})-([0-9]{1,18})");
+            Pattern.compile("([0-2])-([0-9]{1,3})-([01])-([0-2])-([0-9]{1,12})-([0-9]{1,18})");
 
     static Place startOf(Way way) {
         return startOf(way, 0);
     }
 
     static Place startOf(Way way, int word) {
-        return new Place(way, word, false, Step.LIVE, Integer.MAX_VALUE, Long.MAX_VALUE);
+        return new Place(way, word, false, Step.LIVE, Long.MAX_VALUE, Long.MAX_VALUE);
     }
 
     Place startOf(Step step) {
-        return at(step, Integer.MAX_VALUE, Long.MAX_VALUE);
+        return at(step, Long.MAX_VALUE, Long.MAX_VALUE);
     }
 
-    Place at(Step step, int rank, long id) {
+    Place at(Step step, long rank, long id) {
         return new Place(way, word, onlyNarrow, step, rank, id);
     }
 
@@ -77,7 +77,7 @@ record Place(Way way, int word, boolean onlyNarrow, Step step, int rank, long id
                 Integer.parseInt(place.group(2)),
                 place.group(3).equals("1"),
                 Step.values()[Integer.parseInt(place.group(4))],
-                Integer.parseInt(place.group(5)),
+                Long.parseLong(place.group(5)),
                 Long.parseLong(place.group(6)));
     }
 }

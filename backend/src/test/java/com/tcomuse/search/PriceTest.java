@@ -255,6 +255,26 @@ class PriceTest {
     }
 
     @ParameterizedTest(name = "{0}")
+    @DisplayName("T-353-7 가격을 이어 말할 때 한쪽 끝만 말하면 다른 끝은 남기고, 범위가 뒤집히거나 양 끝을 말하면 나중 것을 따른다")
+    @CsvSource(
+            nullValues = "-",
+            value = {
+                "5만원 이하 | 3만원 이상 | 6만원 이하, 30000, 60000",
+                "3만원 이상 | 6만원 이하 | 2만원 이상, 20000, 60000",
+                "3만원 이상 | 6만원 이하 | 2만원 이하, -, 20000",
+                "3만원 이상 | 6만원 이하 | 7만원 이상, 70000, -",
+                "3만원 이상 | 6만원 이하 | 4만원대, 40000, 49999",
+                "5만원대 | 10만원 이하, 50000, 100000"
+            })
+    void combinesSequentially(String steps, Integer min, Integer max) {
+        Price combined = Price.ANY;
+        for (String step : steps.split("\\|")) {
+            combined = combined.and(Price.takeFrom(step.strip()).price());
+        }
+        assertThat(combined).isEqualTo(new Price(min, max));
+    }
+
+    @ParameterizedTest(name = "{0}")
     @DisplayName("T-64 가격이 아닌 숫자와 말은 건드리지 않는다")
     @CsvSource({
         "만두",

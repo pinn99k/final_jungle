@@ -194,6 +194,26 @@ class ProductSortTest {
     }
 
     @Test
+    @DisplayName("T-353-3 결제하지 않은 주문은 인기순에서 세지 않는다")
+    void skipsUnpaidOrders() {
+        Product pending = fixtures.product(9_800_001, 1);
+        Product unpaid = fixtures.product(9_800_002, 1);
+        Product paid = fixtures.product(9_800_003, 1);
+        long newestUnsold = fixtures.product(9_800_004, 1).id();
+        buyWithStatus(member(), pending, "PENDING");
+        buyWithStatus(member(), pending, "PENDING");
+        buyWithStatus(member(), unpaid, "UNPAID");
+        buyWithStatus(member(), unpaid, "UNPAID");
+        buyWithStatus(member(), paid, "PAID");
+
+        for (String sort : List.of("TRENDING", "POPULAR")) {
+            assertThat(ids(get("sort=" + sort + "&minPrice=9800000&maxPrice=9800009")))
+                    .as(sort)
+                    .containsExactly(paid.id(), newestUnsold, unpaid.id(), pending.id());
+        }
+    }
+
+    @Test
     @DisplayName("T-353-4 없는 순서나 숫자가 아닌 가격, 받지 않은 자리를 보내면 400이다")
     void wrongInput() {
         for (String wrong :
@@ -241,6 +261,30 @@ class ProductSortTest {
                 .param("order", order)
                 .param("option", product.optionId())
                 .param("quantity", quantity)
+                .update();
+    }
+
+    private void buyWithStatus(long buyer, Product product, String status) {
+        long order =
+                jdbc.sql(
+                                """
+                                INSERT INTO orders (buyer_id, request_id, total_amount, ordered_at, status, pay_until)
+                                VALUES (:buyer, :request, 1, now() - INTERVAL '1 hour', :status,
+                                        CASE WHEN :status = 'PENDING' THEN now() + INTERVAL '10 minutes' END)
+                                RETURNING id
+                                """)
+                        .param("buyer", buyer)
+                        .param("request", UUID.randomUUID())
+                        .param("status", status)
+                        .query(Long.class)
+                        .single();
+        jdbc.sql(
+                        """
+                        INSERT INTO order_items (order_id, option_id, product_name, unit_price, quantity)
+                        VALUES (:order, :option, '시험 상품', 1, 1)
+                        """)
+                .param("order", order)
+                .param("option", product.optionId())
                 .update();
     }
 

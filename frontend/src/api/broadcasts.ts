@@ -100,6 +100,12 @@ export type LiveBroadcast = {
   kindIds: number[];
 };
 
+/** 카드 하나에 보일 방송. status가 없으면 방송 중이다. */
+export type BroadcastSummary = Pick<
+  LiveBroadcast,
+  "id" | "title" | "hostNickname" | "product"
+> & { status?: BroadcastStatus };
+
 export const fetchLiveBroadcasts = () => get<LiveBroadcast[]>("/broadcasts");
 
 export type ReplayManagement = "NONE" | "DELETABLE" | "DELETED";

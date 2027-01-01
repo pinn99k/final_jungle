@@ -1,5 +1,5 @@
 import { useLocation, useSearchParams } from "react-router";
-import { LONGEST_SENTENCE } from "../api/search";
+import { LONGEST_SENTENCE } from "./searchPath";
 
 /** 지금 찾고 있는 문장. 찾지 않고 있으면 빈 글이다. */
 export function useSentence() {
