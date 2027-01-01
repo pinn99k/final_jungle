@@ -798,6 +798,12 @@
 - 내부 전용 `POST /internal/product-screening`은 별도 Bearer 인증을 쓴다. `{name, kind, description, images, firstImageIndex}`의 사진은 JPEG를 Base64로 담은 1~5장이다. `firstImageIndex`는 0(대표 사진부터) 또는 5(추가 사진만)다. `{verdict, inputTokens, outputTokens}`에서 모든 묶음이 MATCH여야 통과한다.
 - `ANIMAL` 생체 거래 의심, `PROHIBITED` 판매 금지 의심, `RESTRICTED` 품목·자격·상태 확인, `QUALITY` 정보 부실 또는 오해 소지, `MISMATCH` 상품 불일치, `UNCERTAIN` 판단 곤란은 운영자에게 보낸다. 자동 검수 꺼짐이나 실패는 백엔드에서 `UNAVAILABLE`로 처리한다.
 
+#### 이의제기와 재심사 (#470)
+
+- 기업은 기존 `POST /api/products`의 product에 `"appeal":{"originalId":17,"explanation":"수신기는 키보드 뒷면에 있습니다."}`를 추가하고 상품 정보와 사진을 다시 보낸다. 원본 번호와 소명(공백 제외 내용 필수, 최대 1,000자)도 재전송 비교에 쓴다. 자동 판정에 보내지 않고 202로 비공개 접수한다. 다른 기업 또는 없는 원본은 404, 최초 반려가 아니거나 이미 다른 요청으로 접수했으면 409, 입력 오류는 400이다.
+- 내 신청 목록은 원본과 재심사를 한 줄로 묶어 새 접수 번호 순서로 보여 준다. 재심사에는 `originalId, originalReason`이 붙는다. 승인 후에도 APPROVED와 `approvalReason`을 표시한다. 재반려 때는 REJECTED와 `reason`을 준다. 판매 중지 때는 HELD와 중지 사유를 우선한다.
+- 운영자 대기 목록에만 `appeal: {originalId, originalName, originalReason, explanation}`을 추가한다. 재심사는 UNCERTAIN으로 대기한다. 기존 결정 요청의 `reason`은 재심사 승인과 반려 모두 1~300자 필수다. 운영자 처리 이력에는 원본 번호 `originalId`와 승인한 경우 `approvalReason`을 추가한다.
+
 ### GET /api/products/images/{id} : 상품 사진 보기 (R-801) · 됨
 - 누가: 누구나. 상품의 `imageUrl`이 이 주소다
 - 성공: 200 JPEG 사진. 봉투에 담지 않는다. 브라우저는 매번 공개 여부를 재확인한다. 공개 중이며 ETag가 같으면 304, 판매 중지 후에는 404다

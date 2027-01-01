@@ -66,6 +66,16 @@ class ProductScreeningTest {
     }
 
     private Browser.Answer send(UUID key, String name, String kind, Map<String, String> changes) {
+        return submit(company, key, name, kind, changes, null);
+    }
+
+    private Browser.Answer submit(
+            Browser seller,
+            UUID key,
+            String name,
+            String kind,
+            Map<String, String> changes,
+            Map<String, Object> appeal) {
         var details =
                 new HashMap<>(
                         Map.of(
@@ -86,8 +96,102 @@ class ProductScreeningTest {
         data.put("options", List.of(Map.of("stock", 3)));
         data.put("details", details);
         if (kind != null) data.put("kindId", kind(kind));
-        return company.postWithFiles(
+        if (appeal != null) data.put("appeal", appeal);
+        return seller.postWithFiles(
                 key, "/api/products", "product", data, "images", List.of(PHOTO, PHOTO));
+    }
+
+    private Browser.Answer appeal(Browser seller, UUID key, long original, String text) {
+        return submit(
+                seller,
+                key,
+                "호랑이 인형",
+                "피규어",
+                Map.of(),
+                Map.of("originalId", original, "explanation", text));
+    }
+
+    private long rejected() {
+        long id = send(UUID.randomUUID(), "호랑이 분양").data().path("submissionId").asLong();
+        assertThat(admin.post(ADMIN + "/" + id, REJECT).status()).isEqualTo(200);
+        return id;
+    }
+
+    @Test
+    @DisplayName("T-470-1 본인 최초 반려 건에만 소명을 제출한다")
+    void appealOwner() {
+        long id = rejected();
+        var other = Browser.as(port, fixtures.member(Role.COMPANY));
+        assertThat(appeal(other, UUID.randomUUID(), id, "봉제 인형입니다").status()).isEqualTo(404);
+        for (String invalid : List.of("  ", "가".repeat(1001)))
+            assertThat(appeal(company, UUID.randomUUID(), id, invalid).status()).isEqualTo(400);
+        long pending = send(UUID.randomUUID(), "호랑이 분양").data().path("submissionId").asLong();
+        assertThat(appeal(company, UUID.randomUUID(), pending, "인형입니다").status()).isEqualTo(409);
+        assertThat(admin.post(ADMIN + "/" + pending, APPROVE).status()).isEqualTo(200);
+        assertThat(appeal(company, UUID.randomUUID(), pending, "인형입니다").status()).isEqualTo(409);
+    }
+
+    @Test
+    @DisplayName("T-470-2 자동 통과 상품도 재심사는 비공개로 접수하고 운영자가 근거를 남긴다")
+    void appealDecision() {
+        for (boolean approve : List.of(true, false)) {
+            long original = rejected();
+            var key = UUID.randomUUID();
+            var result = appeal(company, key, original, "봉제 인형입니다");
+            assertThat(result.status()).isEqualTo(202);
+            long id = result.data().path("submissionId").asLong();
+            assertThat(appeal(company, key, original, "봉제 인형입니다").data()).isEqualTo(result.data());
+            assertThat(appeal(company, key, original, "다른 소명").status()).isEqualTo(409);
+            var submission = admin.get(ADMIN + "?q=" + id).data().get(0).path("appeal");
+            assertThat(submission.path("originalId").asLong()).isEqualTo(original);
+            assertThat(submission.path("originalReason").asText()).isEqualTo(REJECT.get("reason"));
+            assertThat(submission.path("explanation").asText()).isEqualTo("봉제 인형입니다");
+            var image = photo(id);
+            assertThat(Browser.visit(port).get("/api/products/images/" + image).status())
+                    .isEqualTo(404);
+            var path = ADMIN + "/" + id;
+            assertThat(admin.post(path, APPROVE).status()).isEqualTo(400);
+            var choice = Map.of("decision", approve ? "APPROVE" : "REJECT", "reason", "재심사 결과입니다");
+            assertThat(company.post(path, choice).status()).isEqualTo(403);
+            assertThat(admin.post(path, choice).status()).isEqualTo(200);
+            String history =
+                    ADMIN + "/history?status=" + (approve ? "MANUAL" : "REJECTED") + "&q=" + id;
+            var decided = admin.get(history).data().path("items").get(0);
+            assertThat(decided.path("originalId").asLong()).isEqualTo(original);
+            assertThat(decided.path(approve ? "approvalReason" : "reason").asText())
+                    .isEqualTo("재심사 결과입니다");
+            var mine = company.get(MINE).data().path("submissions").get(0);
+            assertThat(mine.path("status").asText()).isEqualTo(approve ? "APPROVED" : "REJECTED");
+            assertThat(mine.path("originalReason").asText()).isEqualTo(REJECT.get("reason"));
+            assertThat(mine.path(approve ? "approvalReason" : "reason").asText())
+                    .isEqualTo("재심사 결과입니다");
+            assertThat(appeal(company, UUID.randomUUID(), original, "다시 요청").status())
+                    .isEqualTo(409);
+            assertThat(appeal(company, UUID.randomUUID(), id, "다시 요청").status()).isEqualTo(409);
+            if (!approve) assertThat(images.find(image)).isEmpty();
+        }
+        assertThat(company.get("/api/products/mine").data()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("T-470-3 동시에 제출하거나 승인해도 접수와 공개는 한 번이다")
+    void appealRace() throws Exception {
+        long id = rejected();
+        var other = Browser.as(port, fixtures.member(Role.ADMIN));
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var one =
+                    pool.submit(() -> appeal(company, UUID.randomUUID(), id, "봉제 인형입니다").status());
+            var two = pool.submit(() -> appeal(company, UUID.randomUUID(), id, "인형입니다").status());
+            assertThat(List.of(one.get(), two.get())).containsExactlyInAnyOrder(202, 409);
+            var mine = company.get(MINE).data().path("submissions");
+            assertThat(mine).hasSize(1);
+            String path = ADMIN + "/" + mine.get(0).path("submissionId").asLong();
+            var approve = Map.of("decision", "APPROVE", "reason", "실물 인형 확인");
+            var first = pool.submit(() -> admin.post(path, approve).status());
+            var second = pool.submit(() -> other.post(path, approve).status());
+            assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(200, 409);
+            assertThat(company.get("/api/products/mine").data()).hasSize(1);
+        }
     }
 
     @Test
