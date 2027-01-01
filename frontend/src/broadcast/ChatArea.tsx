@@ -1,5 +1,5 @@
 import { type RefObject, useRef } from "react";
-import { MAX_CHAT, mention, mentioned } from "./chatMention";
+import { MAX_CHAT, mention, mentionParts } from "./chatMention";
 import { chatTime, unreadAfter } from "./chatReading";
 import { type FC, type FormEvent, useId, useState } from "react";
 import { createPortal } from "react-dom";
@@ -212,10 +212,11 @@ export const ChatArea: FC<Props> = ({
                 )}
               </>
             );
-            const addressed = mentioned(body, me?.nickname);
+            const parts = mentionParts(body, me?.nickname);
+            const addressed = parts.length > 1;
             const message = addressed
-              ? body.split(/(\s+)/u).map((part, index) =>
-                  mentioned(part, me?.nickname) ? (
+              ? parts.map((part, index) =>
+                  index % 2 === 1 ? (
                     <span
                       key={index}
                       className="chat-mention text-brand-600 narrow:on-camera:text-brand-400"
