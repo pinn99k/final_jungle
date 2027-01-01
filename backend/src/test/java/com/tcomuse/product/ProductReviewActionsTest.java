@@ -96,6 +96,8 @@ class ProductReviewActionsTest {
         assertThat(admin.get(list).data().path("items"))
                 .noneMatch(item -> item.path("productId").asLong() == old.id());
         assertThat(buyer.get("/api/products/" + old.id()).status()).isEqualTo(404);
+        assertThat(buyer.place(UUID.randomUUID(), order(old)).status()).isEqualTo(404);
+        assertThat(fixtures.stock(old)).isEqualTo(7);
         assertThat(seller.get("/api/products/mine/submissions").data().path("submissions"))
                 .anyMatch(item ->
                         item.path("productId").asLong() == old.id()
@@ -105,6 +107,7 @@ class ProductReviewActionsTest {
         long last = held.at("/lastAction/id").asLong();
         assertThat(admin.post(route + "/actions", change("RESTORE", last)).status()).isEqualTo(200);
         assertThat(buyer.get("/api/products/" + old.id()).status()).isEqualTo(200);
+        assertThat(buyer.place(UUID.randomUUID(), order(old)).status()).isEqualTo(201);
         assertThat(admin.get(route + "/actions").data().path("items")).hasSize(2);
     }
 
@@ -198,16 +201,20 @@ class ProductReviewActionsTest {
     }
 
     private Map<String, ?> order() {
+        return order(product);
+    }
+
+    private Map<String, ?> order(Product item) {
         return Map.of(
                 "items",
                 List.of(
                         Map.of(
                                 "optionId",
-                                product.optionId(),
+                                item.optionId(),
                                 "quantity",
                                 1,
                                 "unitPrice",
-                                product.price())));
+                                item.price())));
     }
 
     @Test
