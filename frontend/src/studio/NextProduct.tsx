@@ -190,10 +190,7 @@ export function NextProduct({
             onClick={finish}
             className="shrink-0 px-2! text-body-14! leading-tight"
           >
-            <span>
-              상품 없이 <br />
-              진행
-            </span>
+            자유 토크
           </Button>
         )}
       </div>
