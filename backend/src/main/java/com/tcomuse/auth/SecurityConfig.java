@@ -183,6 +183,12 @@ public class SecurityConfig {
                         .hasRole(Role.BUYER.name())
                         .requestMatchers("/api/cart", "/api/cart/{optionId}")
                         .hasRole(Role.BUYER.name())
+                        // 자기 배송지인지는 서비스가 확인한다.
+                        .requestMatchers(
+                                "/api/addresses",
+                                "/api/addresses/{id}",
+                                "/api/addresses/{id}/default")
+                        .hasRole(Role.BUYER.name())
                         .requestMatchers(HttpMethod.GET, "/api/wishes", "/api/wishes/ids")
                         .hasRole(Role.BUYER.name())
                         .requestMatchers(HttpMethod.PUT, "/api/wishes/{productId}")

@@ -58,10 +58,19 @@ class WithdrawalStore {
                     "cart_items WHERE buyer_id",
                     "product_wishes WHERE member_id",
                     "notifications WHERE member_id",
-                    "member_optional_info WHERE member_id"
+                    "member_optional_info WHERE member_id",
+                    "delivery_addresses WHERE member_id"
                 }) {
             jdbc.sql("DELETE FROM " + table + " = :id").param("id", memberId).update();
         }
+        // 주문 기록은 남기되 받는 곳은 지운다(R-021). 결제나 환불이 끝나지 않았으면 여기까지 오지 않는다.
+        jdbc.sql(
+                        """
+                        DELETE FROM order_deliveries
+                        WHERE order_id IN (SELECT id FROM orders WHERE buyer_id = :id)
+                        """)
+                .param("id", memberId)
+                .update();
         jdbc.sql(
                         """
                         UPDATE members

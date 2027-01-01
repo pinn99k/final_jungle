@@ -66,8 +66,9 @@
 | `GET /api/products/choices`, `GET /api/products/form`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
 | `GET /api/search`, `POST /api/search/{id}/choice` | 백엔드 | 5장 | 첫 화면의 찾기 |
 | `GET /api/cart`, `POST /api/cart`, `PUT /api/cart/{optionId}`, `DELETE /api/cart/{optionId}` | 백엔드 | 5장 | 장바구니 화면, 상단 바, 상품 상세 화면, 방송 화면의 상품 자리 |
+| `GET`, `POST /api/addresses`, `PUT`, `DELETE /api/addresses/{id}`, `PUT /api/addresses/{id}/default` | 백엔드 | 5장 | 내 정보 화면, 주문서, 방송 화면의 구매 창 |
 | `GET /api/wishes`, `GET /api/wishes/ids`, `PUT /api/wishes/{productId}`, `DELETE /api/wishes/{productId}` | 백엔드 | 5장 | 찜한 상품 화면, 상품 카드, 상품 상세 화면 |
-| `POST /api/orders` | 백엔드 | 5장 | 방송 화면의 구매 창, 장바구니 화면 |
+| `POST /api/orders` | 백엔드 | 5장 | 방송 화면의 구매 창, 주문서 |
 | `POST /api/payments/{id}/confirm`, `/abandon` | 백엔드 | 5장 | 구매 창, 장바구니 화면, 결제에서 돌아온 화면 |
 | `GET /api/orders` | 백엔드 | 5장 | 내 주문 화면 |
 | `GET /api/orders/{id}` | 백엔드 | 5장 | 아직 없음 |
@@ -908,10 +909,26 @@
 - 성공: 200 `null`. 찜하지 않은 상품이나 이미 해제한 상품에 보내도 200이다. 해제 후 다시 찜하면 그때의 현재 가격이 새 `wished_price`가 된다
 - 실패: 401, 403 소비자가 아닐 때
 
+### GET, POST /api/addresses : 배송지 읽기와 더하기 (R-818)
+- 누가: 로그인한 소비자. 자기 것만 읽고 바꾼다
+- `GET` 성공: 200 배송지 목록. 기본이 먼저, 나머지는 새로 만든 것부터다
+```json
+[{"id": 5, "recipient": "...", "phone": "01000000000", "zonecode": "00000", "address": "...", "detail": "", "isDefault": true, "version": 1}]
+```
+- `POST` 보내는 것: 위에서 `id`와 `version`을 뺀 것. 앞뒤 빈칸은 버린다. 받는 사람 30자, 주소 200자, 상세 주소 100자까지이고 상세 주소만 비울 수 있다. 전화번호는 숫자만 9~11자리, 우편번호는 숫자 5자리다
+- 성공: 201 만든 배송지. 첫 배송지는 기본이 된다. `isDefault`가 참이면 기본이 옮겨 간다. 똑같은 주소가 이미 있으면 새로 만들지 않고 그것을 준다
+- 실패: 409 `ADDRESS_FULL` 이미 10개일 때, 400 `VALIDATION_ERROR` 모양이 틀렸을 때(적은 값은 로그에 남기지 않는다), 401, 403 소비자가 아닐 때
+
+### PUT, DELETE /api/addresses/{id} : 배송지 고치기와 지우기 (R-818)
+- 고치기: `PUT`에 더하기와 같은 값과 고치기 시작할 때 본 `version`을 보낸다. 성공하면 200 고친 배송지이고 `version`이 하나 는다. 저장된 것이 보낸 것과 이미 같으면 버전이 달라도 200이다(답을 못 받아 다시 보낸 것). `isDefault`가 거짓이어도 기본을 풀지 않는다
+- 기본 정하기: `PUT /api/addresses/{id}/default`. 200 그 배송지. 버전은 그대로다
+- 지우기: `DELETE /api/addresses/{id}?version=1`. 200 `null`. 이미 없어도 200이다. 기본을 지우면 가장 새로 만든 것이 기본이 된다
+- 실패: 409 `ADDRESS_CHANGED` 그사이 고쳤을 때, 404 `NOT_FOUND` 고치거나 기본으로 정할 것이 없거나 남의 것일 때, 400, 401, 403
+
 ### POST /api/orders : 주문하기 (R-803, R-804, R-805, R-808, R-813) · 됨
 - 누가: 로그인한 소비자
 - 헤더: `Idempotency-Key: <UUID>`. '구매'를 누를 때 하나 만든다
-- 보내는 것: `{"items": [{"optionId": 2, "broadcastId": 1, "quantity": 1, "unitPrice": 90000}]}`. `broadcastId`는 그 상품을 산 방송이고, 상품마다 달라도 된다. `unitPrice`는 화면에서 본 가격이고, 낼 돈은 서버가 계산한다. 장바구니에서 살 때는 `"fromCart": true`를 더한다
+- 보내는 것: `{"items": [{"optionId": 2, "broadcastId": 1, "quantity": 1, "unitPrice": 90000}]}`. `broadcastId`는 그 상품을 산 방송이고, 상품마다 달라도 된다. `unitPrice`는 화면에서 본 가격이고, 낼 돈은 서버가 계산한다. 장바구니에서 살 때는 `"fromCart": true`를 더한다. 받는 곳은 `"delivery": {"addressId": 5, "version": 1}`로 화면에서 본 배송지의 번호와 버전을 보낸다. 주문할 때의 주소를 주문에 옮겨 적는다(#459)
 - 성공: 201. 재고를 잡았고, 아직 산 것은 아니다
 ```json
 {"orderId": 31, "totalAmount": 90000, "orderedAt": "...",
@@ -919,6 +936,7 @@
 ```
 - 화면은 `payment`로 토스의 결제창을 연다. `id`를 토스의 `orderId`로 보낸다. `clientKey`는 화면에 드러나도 되는 키다. 창에서 확인을 마치면 아래의 `confirm`을, 그만두면 `abandon`을 부른다. `payUntil`(10분 뒤)까지 결제하지 않으면 재고가 풀린다 (결정 [#336](adr.md#4-3-데이터와-주문))
 - 실패: 503 `PAYMENT_UNAVAILABLE` 서버에 토스의 테스트 키가 없을 때, 409 `OUT_OF_STOCK` 재고가 모자랄 때, 409 `PRICE_CHANGED` 본 가격과 지금 가격이 다를 때, 409 `IDEMPOTENCY_KEY_REUSED` 같은 번호로 다른 것을 살 때, 409 `INVALID_STATE` 켜지 않은 방송이거나 끝난 지 5분이 지난 방송일 때, 404 없는 옵션, 없는 방송이거나 이 방송에 없는 상품, 400 `VALIDATION_ERROR` 요청 번호가 없거나 수량이 1~99가 아니거나 같은 옵션을 두 번 담았거나 낼 돈이 100원보다 적을 때, 401, 403 소비자가 아닐 때
+- 배송지를 그사이 고쳤거나 지웠거나 남의 것이면 409 `ADDRESS_CHANGED`이고 주문, 재고, 장바구니가 그대로다. `delivery`가 없으면 400 `VALIDATION_ERROR`다. 같은 요청 번호의 앞 주문을 먼저 찾으므로, 다시 보낸 것은 배송지를 고치거나 지웠어도 처음의 답이 온다. 같은 번호에 다른 배송지를 보내면 409 `IDEMPOTENCY_KEY_REUSED`다. 결제하지 않고 끝난 주문의 받는 곳은 지운다
 - `fromCart`가 참이면 산 것이 같은 트랜잭션에서 장바구니에서 빠진다. 보낸 수량만큼 담겨 있지 않으면 409 `CART_CHANGED`이고 아무것도 사지지 않는다. 그래서 창 두 개에서 같은 장바구니를 주문해도 한 번만 사진다. 보내지 않으면 장바구니를 건드리지 않는다
 - 한 번에 20가지까지 담는다. 하나라도 재고가 모자라면 아무것도 사지지 않는다
 - `broadcastId`가 `null`이면 방송과 상관없이 산 상품이다. 방송 하나라도 살 수 없으면(끝난 지 5분이 지남) 아무것도 사지지 않는다

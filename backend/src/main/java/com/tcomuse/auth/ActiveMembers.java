@@ -34,6 +34,24 @@ public class ActiveMembers {
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
     }
 
+    /**
+     * {@link #requireActive}와 같되, 같은 회원이 함께 적지 못하게 한 줄로 세운다. 주문이 거는 것과 같은 잠금이다. 배송지처럼 개수나 하나뿐인 것을
+     * 세고 나서 적는 일에 쓴다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockActive(long memberId) {
+        jdbc.sql(
+                        """
+                        SELECT id FROM members
+                        WHERE id = :id AND withdrawn_at IS NULL
+                        FOR NO KEY UPDATE
+                        """)
+                .param("id", memberId)
+                .query(Long.class)
+                .optional()
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+    }
+
     /** 빈칸이나 기호를 끼워 {@link #WITHDRAWN_NAME}과 같아 보이게 만든 것도 같은 이름으로 본다. */
     static boolean looksWithdrawn(String nickname) {
         return nickname.replaceAll("[ _.\\-]", "").equals(WITHDRAWN_NAME.replace(" ", ""));

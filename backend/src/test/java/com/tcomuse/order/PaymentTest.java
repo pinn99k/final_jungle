@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tcomuse.address.AddressService;
 import com.tcomuse.auth.ActiveMembers;
 import com.tcomuse.auth.Role;
 import com.tcomuse.broadcast.Broadcast;
@@ -49,6 +50,7 @@ class PaymentTest {
 
     @LocalServerPort private int port;
     @Autowired private ActiveMembers activeMembers;
+    @Autowired private AddressService addresses;
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
     @Autowired private PaymentService payments;
@@ -453,16 +455,29 @@ class PaymentTest {
                         new ObjectMapper());
         OrderService orderService =
                 new OrderService(
-                        orders, store, noToss, myOrders, broadcasts, cart, events, activeMembers);
+                        orders,
+                        store,
+                        noToss,
+                        myOrders,
+                        broadcasts,
+                        cart,
+                        events,
+                        activeMembers,
+                        addresses);
         PaymentService withoutKey =
-                new PaymentService(store, orders, orderService, cart, noToss, transaction, events);
+                new PaymentService(
+                        store, orders, orderService, cart, noToss, transaction, events, addresses);
         UUID requestId = UUID.randomUUID();
         Answer waiting = someone.place(requestId, buy(null, product, 1));
         String key = keyFor(waiting);
 
         OrderRequest again =
                 new OrderRequest(
-                        false, List.of(new OrderRequest.Item(product.optionId(), null, 1, 90_000)));
+                        false,
+                        new OrderRequest.Delivery(
+                                (Long) someone.delivery().get("addressId"),
+                                (Integer) someone.delivery().get("version")),
+                        List.of(new OrderRequest.Item(product.optionId(), null, 1, 90_000)));
         assertThatThrownBy(() ->
                         transaction.execute(tx -> orderService.create(buyerId, requestId, again)))
                 .isInstanceOfSatisfying(BusinessException.class, PaymentTest::isUnavailable);

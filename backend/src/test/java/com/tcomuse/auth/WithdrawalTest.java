@@ -346,6 +346,8 @@ class WithdrawalTest {
         long broadcast = fixtures.liveBroadcast(Instant.now().minusSeconds(60)).getId();
         LiveSocket socket = mine.connect();
         var notices = socket.listen("/user/queue/notices");
+        // 배송지를 미리 저장해 둔다. 잠근 뒤에 저장하면 주문이 아니라 배송지 저장이 기다린다.
+        mine.delivery();
 
         try (ExecutorService threads = Executors.newCachedThreadPool();
                 Connection withdrawing = dataSource.getConnection()) {
@@ -436,6 +438,7 @@ class WithdrawalTest {
             long id = fixtures.member(Role.BUYER);
             Browser one = Browser.as(port, id);
             Browser two = Browser.as(port, id);
+            two.delivery();
 
             List<Integer> statuses =
                     together(
