@@ -10,12 +10,17 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 @IntegrationTest
 class LiveMetricsTest {
@@ -25,6 +30,42 @@ class LiveMetricsTest {
     @Autowired private ViewingService viewing;
     @Autowired private JdbcClient jdbc;
     @Autowired private ViewerCountBroadcaster counts;
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class DefaultScheduler {
+        @Bean
+        ThreadPoolTaskScheduler taskScheduler() {
+            return new ThreadPoolTaskScheduler();
+        }
+    }
+
+    @Autowired
+    @Qualifier("taskScheduler")
+    private ThreadPoolTaskScheduler defaultScheduler;
+
+    @Test
+    @DisplayName("T-461-3 시청자 수 전송은 AWS 정리 작업과 기본 스케줄러를 공유하지 않는다")
+    void publishesOnDedicatedScheduler() throws InterruptedException {
+        var blocked = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        // AWS를 직접 부르지 않고 기본 스케줄러의 한 스레드를 점유한다.
+        defaultScheduler.submit(() -> {
+            blocked.countDown();
+            release.await();
+            return null;
+        });
+        try {
+            assertThat(blocked.await(5, TimeUnit.SECONDS)).isTrue();
+            long id = fixtures.liveBroadcast(Instant.now().minusSeconds(60)).getId();
+            var guest = Browser.visit(port).connect();
+            guest.listenBroadcast(id);
+            var tick = guest.viewerCounts.poll(9, TimeUnit.SECONDS);
+            assertThat(tick).isNotNull();
+            assertThat(tick.path("broadcastId").asLong()).isEqualTo(id);
+        } finally {
+            release.countDown();
+        }
+    }
 
     @Test
     @DisplayName("T-461-1 비회원에게 방송별 현재 인원만 전송하며 중복 탭과 퇴장, 만료를 반영한다")

@@ -24,7 +24,7 @@ class ViewerCountBroadcaster {
     record Count(long count) {}
 
     // 새로 들어오거나 재연결한 사람도 다음 집계에서 받도록 0명과 변동 없는 방송도 보낸다.
-    @Scheduled(fixedDelay = 5_000)
+    @Scheduled(fixedDelay = 5_000, scheduler = "viewerCountScheduler")
     void publish() {
         var rows =
                 jdbc.sql(

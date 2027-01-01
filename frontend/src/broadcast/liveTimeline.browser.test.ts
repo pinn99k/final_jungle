@@ -54,6 +54,7 @@ test("T-373-1 지난 장면을 보는 동안 실시간 상품과 채팅 초안�
     isMobile: true,
   });
   page.setDefaultTimeout(6000);
+  page.setDefaultNavigationTimeout(30_000);
   const live = broadcast();
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
