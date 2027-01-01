@@ -271,6 +271,10 @@ test("T-401-18 진행자가 상품·목차를 교정하고 AI 타임라인을 �
           .waitFor();
         const box = await toggle.boundingBox();
         assert.ok(box && box.width >= 44 && box.height >= 44);
+        const pause = await button("상품 없이 진행").boundingBox();
+        assert.ok(pause && pause.width >= 44 && pause.height >= 44);
+        const next = await button(/^다음 상품/).boundingBox();
+        assert.ok(next && pause.x + pause.width <= next.x);
         const layout = await page.evaluate(() => {
           const rect = (selector: string) =>
             document.querySelector(selector)!.getBoundingClientRect();
@@ -513,6 +517,7 @@ test("T-401-18 진행자가 상품·목차를 교정하고 AI 타임라인을 �
       hostId = 81;
       await open();
       await page.getByText("쇼호스트에게 맡긴 방송").waitFor();
+      assert.equal(await button("상품 없이 진행").count(), 0);
       assert.equal(await toggle.count(), 0);
       assert.equal(
         await page.locator('video[aria-label="내 카메라"]').count(),
@@ -564,6 +569,28 @@ test("T-401-18 진행자가 상품·목차를 교정하고 AI 타임라인을 �
         .getByText("피치 소프트 니트")
         .waitFor();
       assert.equal(current.productId, 1);
+    },
+  );
+  await t.test(
+    "T-460-1 첫 상품에서 소개만 끝내고 선택 없이 방송하다 원하는 상품을 다시 소개한다",
+    async () => {
+      const before = current.eventId;
+      const revision = state.revision;
+      await button("상품 없이 진행").tap();
+      await page.getByText("소개 중인 상품이 없어요").waitFor();
+      assert.equal(current.productId, 1);
+      assert.equal(current.eventId, before + 1);
+      assert.notEqual(current.endedMs, null);
+      assert.equal(state.revision, revision);
+      await open();
+      await page.getByText("소개 중인 상품이 없어요").waitFor();
+      assert.equal(await button("상품 없이 진행").count(), 0);
+      await button("피치 소프트 니트 다시 소개").click();
+      await page
+        .locator(".stage-current")
+        .getByText("피치 소프트 니트")
+        .waitFor();
+      assert.equal(current.endedMs, null);
     },
   );
   assert.deepEqual(errors, []);

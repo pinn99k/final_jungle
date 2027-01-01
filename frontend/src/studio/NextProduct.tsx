@@ -106,6 +106,11 @@ export function NextProduct({
   const upcoming = last ? undefined : (next ?? first);
   const position =
     products.products.findIndex((p) => p.id === introducing?.id) + 1;
+  const finish = () => {
+    if (tooSoon()) return;
+    changed();
+    products.finish();
+  };
   let action = "다음 상품";
   if (busy) action = "상품 변경 중";
   else if (next && !products.current) action = "첫 상품 소개";
@@ -123,14 +128,9 @@ export function NextProduct({
         disabled={busy || !first}
         tone={last ? "plain" : "primary"}
         onClick={() => {
-          // 설명을 끝내면 같은 자리에 첫 상품 소개가 나타난다.
-          if (tooSoon()) return;
-          if (last) {
-            changed();
-            products.finish();
-          } else {
-            introduce((next ?? first).id);
-          }
+          // 설명을 끝낸 직후 같은 자리에 나타난 소개 버튼을 연달아 누르지 않게 한다.
+          if (last) finish();
+          else if (!tooSoon()) introduce((next ?? first).id);
         }}
       >
         {!busy && upcoming && (
@@ -153,35 +153,50 @@ export function NextProduct({
           <NextIcon className="hidden size-5 shrink-0 min-[420px]:block" />
         )}
       </Button>
-      <CurrentItem
-        product={introducing}
-        label={
-          introducing && products.current ? (
-            <>
-              <span className="stage-current-label">소개 중 · </span>
-              <span
-                aria-label={
-                  products.products.length + "개 중 " + position + "번째 상품"
-                }
-              >
-                {position}/{products.products.length}
-              </span>
-              {startedAt && (
-                <>
-                  {" "}
-                  ·{" "}
-                  <ProductTime
-                    startedAt={startedAt}
-                    offsetMs={products.current.offsetMs}
-                  />
-                </>
-              )}
-            </>
-          ) : undefined
-        }
-        empty={empty}
-        error={error}
-      />
+      <div className="stage-selection flex min-w-0 items-center justify-between gap-2">
+        <CurrentItem
+          product={introducing}
+          label={
+            introducing && products.current ? (
+              <>
+                <span className="stage-current-label">소개 중 · </span>
+                <span
+                  aria-label={
+                    products.products.length + "개 중 " + position + "번째 상품"
+                  }
+                >
+                  {position}/{products.products.length}
+                </span>
+                {startedAt && (
+                  <>
+                    {" "}
+                    ·{" "}
+                    <ProductTime
+                      startedAt={startedAt}
+                      offsetMs={products.current.offsetMs}
+                    />
+                  </>
+                )}
+              </>
+            ) : undefined
+          }
+          empty={empty}
+          error={error}
+        />
+        {introducing && next && (
+          <Button
+            tone="plain"
+            disabled={busy}
+            onClick={finish}
+            className="shrink-0 px-2! text-body-14! leading-tight"
+          >
+            <span>
+              상품 없이 <br />
+              진행
+            </span>
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
