@@ -8,6 +8,7 @@ import {
   readCsrfCookie,
 } from "./client";
 import { fetchMe, tokenOf } from "./auth";
+import type { PageInfo } from "./admin";
 import {
   readMyOrdersWithGuard as readWithGuard,
   type ReadMyOrdersOptions as ReadOptions,
@@ -249,7 +250,7 @@ export function addProduct(
 export type Submission = {
   submissionId: number;
   name: string;
-  status: "PENDING" | "REJECTED";
+  status: "PENDING" | "REJECTED" | "HELD";
   reason: string | null;
   createdAt: string;
 };
@@ -296,13 +297,112 @@ export const fetchSubmissions = (
   before: number | null,
   options: ReadOptions,
 ) =>
-  readReviews<{ submissions: Submission[]; nextBefore: number | null }>(
+  readReviews<{
+    submissions: (Omit<Submission, "submissionId"> & {
+      submissionId: number | null;
+      productId?: number | null;
+    })[];
+    nextBefore: number | null;
+  }>(
     `/products/mine/submissions${before === null ? "" : "?before=" + before}`,
     companyId,
     options,
   );
-export const fetchPendingProducts = (adminId: number, options: ReadOptions) =>
-  readReviews<PendingProduct[]>("/admin/product-submissions", adminId, options);
+export type ReviewStatus =
+  "PUBLISHED" | "PENDING" | "AI" | "HELD" | "MANUAL" | "REJECTED";
+
+export type ReviewedProduct = Pick<
+  PendingProduct,
+  "name" | "seller" | "createdAt"
+> & {
+  id: number | null;
+  verdict: PendingProduct["verdict"] | "MATCH" | null;
+  decidedAt: string | null;
+  reviewer: string | null;
+  reason: string | null;
+  productId: number | null;
+  lastAction: ReviewAction | null;
+};
+
+export type ReviewAction = {
+  id: number;
+  reviewer: string;
+  createdAt: string;
+  decision: "HOLD" | "RESTORE";
+  reason: string;
+};
+
+export const fetchReviewActions = (
+  adminId: number,
+  id: number,
+  before: number | null,
+  options: ReadOptions,
+) =>
+  readReviews<{ items: ReviewAction[]; nextBefore: number | null }>(
+    `/admin/products/${id}/actions` +
+      (before === null ? "" : "?before=" + before),
+    adminId,
+    options,
+  );
+
+export async function changePublication(
+  adminId: number,
+  id: number,
+  decision: ReviewAction["decision"],
+  reason: string,
+  lastActionId: number,
+) {
+  const token = await tokenOf(adminId);
+  return post<null>(
+    `/admin/products/${id}/actions`,
+    { decision, reason, lastActionId },
+    token,
+  );
+}
+
+export type ReviewDetails = Pick<
+  PendingProduct,
+  "kind" | "price" | "description" | "tags" | "options" | "facts" | "photoCount"
+> & { photoUrls?: string[] };
+
+export const fetchReviewDetails = (
+  adminId: number,
+  id: number,
+  options: ReadOptions,
+) => readReviews<ReviewDetails>(`/admin/products/${id}`, adminId, options);
+
+type ReviewPage = {
+  items: (PendingProduct | ReviewedProduct)[];
+  pagination: PageInfo;
+};
+
+export async function fetchProductReviews(
+  adminId: number,
+  status: ReviewStatus,
+  query: string,
+  page: number,
+  options: ReadOptions,
+): Promise<ReviewPage> {
+  const params = new URLSearchParams({ page: String(page) });
+  if (query) params.set("q", query);
+  if (status !== "PENDING") params.set("status", status);
+  const path =
+    status === "PENDING"
+      ? "/admin/product-submissions"
+      : "/admin/product-submissions/history";
+  const result = await readReviews<ReviewPage>(
+    path + "?" + params,
+    adminId,
+    options,
+  );
+  if (!result.pagination)
+    throw new ApiError(
+      "BAD_RESPONSE",
+      "운영 콘솔을 업데이트하고 있어요. 잠시 뒤 다시 시도해 주세요.",
+    );
+  return result;
+}
+
 export async function decideProduct(
   adminId: number,
   id: number,

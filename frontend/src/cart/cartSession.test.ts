@@ -38,6 +38,16 @@ const cartOf = (...names: string[]) =>
   });
 const JIMINS = cartOf("소프트 니트");
 const HAJUNS = cartOf("울 코트", "숏 패딩");
+const HOME = {
+  id: 5,
+  recipient: "시험",
+  phone: "01000000000",
+  zonecode: "00000",
+  address: "시험시 가짜로 1",
+  detail: "",
+  isDefault: true,
+  version: 1,
+};
 
 let vite: ViteDevServer;
 let notifySessionChanged: () => void;
@@ -69,6 +79,10 @@ before(async () => {
   const { MemberProvider } = await vite.ssrLoadModule("/src/auth/member.tsx");
   const { CartLink } = await vite.ssrLoadModule("/src/cart/CartLink.tsx");
   const { CartPage } = await vite.ssrLoadModule("/src/pages/CartPage.tsx");
+  const { CheckoutPage } = await vite.ssrLoadModule(
+    "/src/pages/CheckoutPage.tsx",
+  );
+  const { dropCheckout } = await vite.ssrLoadModule("/src/cart/checkout.ts");
   const { dropSent, keptSent } = await vite.ssrLoadModule(
     "/src/cart/sentOrder.ts",
   );
@@ -86,7 +100,9 @@ before(async () => {
           ? loggedIn
             ? ok(loggedIn)
             : { status: 401, code: "UNAUTHORIZED" }
-          : await answers[path]();
+          : path === "/api/addresses"
+            ? ok([HOME])
+            : await answers[path]();
       const body = code
         ? { success: false, data: null, error: { code, message: "막힘" } }
         : { success: true, data, error: null };
@@ -96,7 +112,10 @@ before(async () => {
       [
         {
           element: h("div", null, h(CartLink), h(Outlet)),
-          children: [{ path: "/cart", element: h(CartPage) }],
+          children: [
+            { path: "/cart", element: h(CartPage) },
+            { path: "/checkout", element: h(CheckoutPage) },
+          ],
         },
       ],
       { initialEntries: ["/cart"] },
@@ -105,6 +124,7 @@ before(async () => {
     t.after(async () => {
       await act(() => root.unmount());
       queryClient.clear();
+      dropCheckout();
       // 답을 모르는 채 끝난 주문이 다음 시험에 남지 않게 한다.
       for (let sent; (sent = keptSent(jimin.id));) dropSent(sent);
     });
@@ -227,6 +247,8 @@ test("T-205-31 주문됐는지 모르는 채 로그인이 풀리면, 샀는지 �
     [CART]: () => JIMINS,
     [ORDER]: () => ({ status: 500, code: "INTERNAL_ERROR" }),
   });
+  await press(/주문하기/);
+  await settle();
   await press(/결제하기/);
   await settle();
   assert.match(main.textContent!, /주문됐는지 확인하지 못했어요/);
@@ -242,6 +264,8 @@ test("T-205-31 주문하는 사이에 숨겨지면, 알리지 못한 답을 잊�
     [CART]: () => JIMINS,
     [ORDER]: () => new Promise((resolve) => (reply = resolve)),
   });
+  await press(/주문하기/);
+  await settle();
   await press(/결제하기/);
   await settle();
   logIn(hajun, "hajun1");

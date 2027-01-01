@@ -1,5 +1,6 @@
 package com.tcomuse.chat;
 
+import com.tcomuse.auth.ActiveMembers;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -45,7 +46,7 @@ class ChatStore {
     Optional<ChatResponse> find(long broadcastId, long memberId, UUID clientId) {
         return jdbc.sql(
                         """
-                        SELECT c.id, m.nickname, c.body, c.offset_ms
+                        SELECT c.id, COALESCE(m.nickname, :withdrawn) AS nickname, c.body, c.offset_ms
                         FROM chat_messages c JOIN members m ON m.id = c.member_id
                         WHERE c.broadcast_id = :broadcastId
                           AND c.member_id = :memberId AND c.client_id = :clientId
@@ -53,6 +54,7 @@ class ChatStore {
                 .param("broadcastId", broadcastId)
                 .param("memberId", memberId)
                 .param("clientId", clientId)
+                .param("withdrawn", ActiveMembers.WITHDRAWN_NAME)
                 .query(ChatResponse.class)
                 .optional();
     }
@@ -85,7 +87,7 @@ class ChatStore {
                             SELECT c.id,
                                 CASE WHEN c.member_id = CAST(:readerId AS bigint)
                                     THEN c.client_id END AS client_id,
-                                m.nickname, c.body, c.offset_ms
+                                COALESCE(m.nickname, :withdrawn) AS nickname, c.body, c.offset_ms
                             FROM chat_messages c JOIN members m ON m.id = c.member_id
                             WHERE c.broadcast_id = :broadcastId
                             ORDER BY c.id DESC LIMIT :limit) recent
@@ -94,6 +96,7 @@ class ChatStore {
                 .param("broadcastId", broadcastId)
                 .param("readerId", readerId.orElse(null))
                 .param("limit", limit)
+                .param("withdrawn", ActiveMembers.WITHDRAWN_NAME)
                 .query(RecentChatResponse.class)
                 .list();
     }

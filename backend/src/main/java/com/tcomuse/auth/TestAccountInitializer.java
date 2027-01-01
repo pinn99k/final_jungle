@@ -104,6 +104,7 @@ class TestAccountInitializer implements ApplicationRunner {
                         encoder.encode(account.password()),
                         account.nickname(),
                         account.role().name(),
+                        null,
                         Instant.now());
         if (saved == 0) {
             log.warn("시연 계정 {}번 생성을 건너뜁니다. 이미 쓰는 이메일이나 닉네임입니다.", number);

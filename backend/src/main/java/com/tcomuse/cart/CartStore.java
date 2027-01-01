@@ -46,7 +46,7 @@ class CartStore {
                                COALESCE(b.status = 'LIVE', false) AS on_air
                         FROM cart_items c
                         JOIN product_options o ON o.id = c.option_id
-                        JOIN products p ON p.id = o.product_id
+                        JOIN published_products p ON p.id = o.product_id
                         LEFT JOIN broadcasts b ON b.id = c.broadcast_id
                             AND (b.status = 'LIVE' OR b.ended_at >= :endedSince)
                         WHERE c.buyer_id = :buyerId
@@ -87,7 +87,7 @@ class CartStore {
                                 """
                                 INSERT INTO cart_items (buyer_id, option_id, broadcast_id, quantity)
                                 SELECT :buyerId, o.id, bp.broadcast_id, :quantity
-                                FROM product_options o
+                                FROM product_options o JOIN published_products p ON p.id = o.product_id
                                 LEFT JOIN broadcast_products bp
                                     ON bp.product_id = o.product_id AND bp.broadcast_id = :broadcastId
                                 WHERE o.id = :optionId
@@ -121,6 +121,8 @@ class CartStore {
                                 """
                                 UPDATE cart_items SET quantity = :quantity
                                 WHERE buyer_id = :buyerId AND option_id = :optionId
+                                  AND EXISTS (SELECT 1 FROM product_options o JOIN published_products p ON p.id = o.product_id
+                                              WHERE o.id = :optionId)
                                 """)
                         .param("buyerId", buyerId)
                         .param("optionId", optionId)

@@ -28,7 +28,7 @@ class OptionalMemberTest {
 
         @GetMapping("/test/who")
         String who(Optional<CurrentMember> member) {
-            return member.map(CurrentMember::nickname).orElse("손님");
+            return member.map(CurrentMember::email).orElse("손님");
         }
     }
 
@@ -41,6 +41,6 @@ class OptionalMemberTest {
                         member, null, member.getAuthorities());
 
         mockMvc.perform(get("/test/who")).andExpect(content().string("손님"));
-        mockMvc.perform(get("/test/who").principal(jimin)).andExpect(content().string("지민"));
+        mockMvc.perform(get("/test/who").principal(jimin)).andExpect(content().string("a@b.test"));
     }
 }

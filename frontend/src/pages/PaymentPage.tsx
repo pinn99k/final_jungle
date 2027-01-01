@@ -6,6 +6,7 @@ import type { Order } from "../api/orders";
 import { isPaymentId } from "../api/payments";
 import { BuyerOnly } from "../auth/BuyerOnly";
 import { useMember } from "../auth/member";
+import { dropCheckout } from "../cart/checkout";
 import { dropSent } from "../cart/sentOrder";
 import { forgetAttempt } from "../order/attempts";
 import { dropOpened, markReturned, openedPayment } from "../payment/opened";
@@ -77,11 +78,18 @@ function Result() {
     dropOpened();
     forgetAttempt(opened.requestId);
     dropSent(opened);
-  }, [known, opened]);
+    // 산 것은 장바구니에 없다. 주문서를 남기면 빈 주문서로 돌아간다.
+    if (isPaid && opened.from === "/checkout") dropCheckout();
+  }, [known, isPaid, opened]);
 
+  // 결제를 마쳤으면 주문서에는 볼 것이 없어 장바구니로 보낸다.
+  const toCart = isPaid && opened?.from === "/checkout";
   const back = (
-    <LinkButton to={opened?.from ?? "/"} tone={isPaid ? "plain" : "primary"}>
-      {opened ? "보던 화면으로" : "첫 화면으로"}
+    <LinkButton
+      to={toCart ? "/cart" : (opened?.from ?? "/")}
+      tone={isPaid ? "plain" : "primary"}
+    >
+      {toCart ? "장바구니로" : opened ? "보던 화면으로" : "첫 화면으로"}
     </LinkButton>
   );
   if (!id) return <Notice action={back}>결제할 것이 없어요.</Notice>;

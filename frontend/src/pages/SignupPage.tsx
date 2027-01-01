@@ -1,8 +1,10 @@
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { signup } from "../api/auth";
+import { signup, TERMS_VERSION } from "../api/auth";
 import type { ApiError } from "../api/client";
 import { agreedInfo, NO_INFO } from "../api/optionalInfo";
+import { NewPasswordFields, NicknameField } from "../auth/AccountFields";
+import { AgreementFields } from "../auth/AgreementFields";
 import { FormBox } from "../auth/FormBox";
 import {
   OptionalInfoConsent,
@@ -18,19 +20,13 @@ export function SignupPage() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [passwordAgain, setPasswordAgain] = useState("");
   const [nickname, setNickname] = useState("");
+  const [terms, setTerms] = useState(false);
+  const [over14, setOver14] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [info, setInfo] = useState(NO_INFO);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<ApiError>();
-
-  const againInput = useRef<HTMLInputElement>(null);
-  // 두 칸 가운데 어느 쪽을 고쳐도 다시 견준다. 다르면 브라우저가 보내지 않는다.
-  const compare = (first: string, again: string) =>
-    againInput.current?.setCustomValidity(
-      first === again ? "" : "비밀번호가 서로 달라요. 다시 적어 주세요.",
-    );
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -40,6 +36,9 @@ export function SignupPage() {
       email,
       password,
       nickname,
+      // 체크하지 않으면 브라우저가 폼을 보내지 않는다. 서버도 다시 확인한다.
+      termsVersion: terms ? TERMS_VERSION : "",
+      over14,
       // 골랐다가 동의를 끈 것은 보내지 않는다.
       optionalInfo: agreed ? agreedInfo(info) : null,
     }).then(
@@ -69,56 +68,18 @@ export function SignupPage() {
             className={INPUT}
           />
         </Field>
-        <Field label="비밀번호" hint="8자 이상 입력해 주세요.">
-          <input
-            type="password"
-            name="password"
-            autoComplete="new-password"
-            required
-            minLength={8}
-            value={password}
-            onChange={({ target }) => {
-              setPassword(target.value);
-              compare(target.value, passwordAgain);
-            }}
-            className={INPUT}
-          />
-        </Field>
-        <Field
-          label="비밀번호 확인"
-          isFixed={passwordAgain !== "" && password === passwordAgain}
-        >
-          <input
-            ref={againInput}
-            type="password"
-            name="passwordAgain"
-            placeholder="비밀번호를 한 번 더 입력해 주세요"
-            autoComplete="new-password"
-            required
-            value={passwordAgain}
-            onChange={({ target }) => {
-              setPasswordAgain(target.value);
-              compare(password, target.value);
-            }}
-            className={INPUT}
-          />
-        </Field>
-        <Field
-          label="닉네임"
-          hint="채팅에 보여요. 한글, 영문, 숫자로 30자까지 적어 주세요."
-        >
-          <input
-            name="nickname"
-            autoComplete="nickname"
-            required
-            maxLength={30}
-            pattern=" *[가-힣A-Za-z0-9_.\-]+( [가-힣A-Za-z0-9_.\-]+)* *"
-            title="완성된 한글, 영문, 숫자, _ . - 로 적고 빈칸은 한 칸씩만 넣어 주세요."
-            value={nickname}
-            onChange={(event) => setNickname(event.target.value)}
-            className={INPUT}
-          />
-        </Field>
+        <NewPasswordFields
+          label="비밀번호"
+          value={password}
+          onChange={setPassword}
+        />
+        <NicknameField value={nickname} onChange={setNickname} />
+        <AgreementFields
+          terms={terms}
+          onTerms={setTerms}
+          over14={over14}
+          onOver14={setOver14}
+        />
         <OptionalInfoConsent agreed={agreed} onAgree={setAgreed} />
         {agreed && <OptionalInfoFields value={info} onChange={setInfo} />}
         <Button type="submit" disabled={sending} className="min-h-14">

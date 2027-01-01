@@ -87,7 +87,8 @@ class ProductUploadTest {
         assertThat(photo.statusCode()).isEqualTo(200);
         assertThat(photo.body()).isEqualTo(PHOTO);
         assertThat(photo.headers().firstValue("Content-Type")).contains("image/jpeg");
-        assertThat(photo.headers().firstValue("Cache-Control").orElse("")).contains("max-age");
+        assertThat(photo.headers().firstValue("Cache-Control").orElse(""))
+                .contains("max-age=0", "must-revalidate", "private");
         assertThat(image("/api/products/images/" + UUID.randomUUID()).statusCode()).isEqualTo(404);
     }
 

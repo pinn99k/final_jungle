@@ -9,6 +9,8 @@ import {
 import {
   fetchSpeechSettings,
   fetchEndedBroadcasts,
+  type EndedFilters,
+  type EndedPage,
   fetchWarningRecords,
 } from "./admin";
 import {
@@ -25,7 +27,10 @@ import {
   fetchSpeechWarnings,
   type LiveBroadcast,
 } from "./broadcasts";
+import { fetchAddresses } from "./addresses";
 import { fetchCart } from "./cart";
+import { fetchWishes, fetchWishIds } from "./wishes";
+import { readChapters } from "./chapters";
 import { clock } from "../live/clock";
 import { type ApiError, readCsrfCookie } from "./client";
 import {
@@ -35,7 +40,10 @@ import {
 } from "./notifications";
 import {
   fetchMyProduct,
-  fetchPendingProducts,
+  fetchProductReviews,
+  fetchReviewDetails,
+  fetchReviewActions,
+  type ReviewStatus,
   fetchSubmissions,
   fetchMyProducts,
   fetchPopularTags,
@@ -80,6 +88,12 @@ export const queryClient = new QueryClient({
   },
 });
 
+export const chaptersQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["hostChapters", id],
+    queryFn: () => readChapters(id),
+    gcTime: 0,
+  });
 export const timelineSettingsQuery = (id: number) =>
   queryOptions({
     queryKey: ["timelineSettings", id],
@@ -176,10 +190,14 @@ export const myBroadcastsQuery = queryOptions({
   queryFn: fetchMyBroadcasts,
 });
 
-export const endedBroadcastsQuery = queryOptions({
-  queryKey: ["endedBroadcasts"],
-  queryFn: fetchEndedBroadcasts,
-});
+export const endedBroadcastsKey = ["endedBroadcasts"] as const;
+export const endedBroadcastsQuery = (filters: EndedFilters, page: number) =>
+  queryOptions({
+    queryKey: [...endedBroadcastsKey, filters, page],
+    queryFn: ({ client, signal }) =>
+      noticeLost(client, fetchEndedBroadcasts(filters, page, signal)),
+    gcTime: 0,
+  });
 
 export const warningRecordsQuery = queryOptions({
   queryKey: ["warningRecords"],
@@ -251,8 +269,15 @@ export const loseSession = (
     notificationSessionQuery.queryKey,
     (session) => session && { ...session, lost },
   );
-  void client.cancelQueries({ queryKey: PRODUCT_REVIEWS_KEY });
-  client.removeQueries({ queryKey: PRODUCT_REVIEWS_KEY });
+  for (const queryKey of [
+    PRODUCT_REVIEWS_KEY,
+    endedBroadcastsKey,
+    WISH_IDS_KEY,
+    WISHES_KEY,
+  ]) {
+    void client.cancelQueries({ queryKey });
+    client.removeQueries({ queryKey });
+  }
 };
 
 /**
@@ -357,13 +382,62 @@ export const submissionsQuery = (companyId: number, expectedToken?: string) =>
     getNextPageParam: (page) => page.nextBefore,
     gcTime: 0,
   });
-export const pendingProductsQuery = (adminId: number, expectedToken?: string) =>
+export const productReviewsQuery = (
+  adminId: number,
+  status: ReviewStatus,
+  query: string,
+  page: number,
+  expectedToken?: string,
+) =>
   queryOptions({
-    queryKey: [...PRODUCT_REVIEWS_KEY, "pending", adminId, expectedToken],
+    queryKey: [
+      ...PRODUCT_REVIEWS_KEY,
+      "admin",
+      adminId,
+      expectedToken,
+      status,
+      query,
+      page,
+    ],
     queryFn: ({ client, signal }) =>
       noticeLost(
         client,
-        fetchPendingProducts(adminId, { expectedToken, signal }),
+        fetchProductReviews(adminId, status, query, page, {
+          expectedToken,
+          signal,
+        }),
+      ),
+    gcTime: 0,
+  });
+
+export const reviewActionsQuery = (
+  adminId: number,
+  id: number,
+  expectedToken?: string,
+) =>
+  infiniteQueryOptions({
+    queryKey: [...PRODUCT_REVIEWS_KEY, "actions", adminId, expectedToken, id],
+    queryFn: ({ client, signal, pageParam }) =>
+      noticeLost(
+        client,
+        fetchReviewActions(adminId, id, pageParam, { expectedToken, signal }),
+      ),
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) => page.nextBefore,
+    gcTime: 0,
+  });
+
+export const reviewDetailsQuery = (
+  adminId: number,
+  id: number,
+  expectedToken?: string,
+) =>
+  queryOptions({
+    queryKey: [...PRODUCT_REVIEWS_KEY, "detail", adminId, expectedToken, id],
+    queryFn: ({ client, signal }) =>
+      noticeLost(
+        client,
+        fetchReviewDetails(adminId, id, { expectedToken, signal }),
       ),
     gcTime: 0,
   });
@@ -431,6 +505,18 @@ export const productKindsQuery = queryOptions({
   staleTime: 60_000,
 });
 
+export const ADDRESSES_KEY = ["addresses"];
+
+export const addressesQuery = (memberId: number) =>
+  queryOptions({
+    queryKey: [...ADDRESSES_KEY, memberId],
+    queryFn: ({ signal }) => fetchAddresses(memberId, signal),
+    // 다른 탭에서 고친 것이 돌아오면 바로 보이게 한다.
+    refetchOnWindowFocus: true,
+    // 개인정보라 화면을 떠나면 남겨 두지 않는다.
+    gcTime: 0,
+  });
+
 export const OPTIONAL_INFO_KEY = ["optionalInfo"];
 
 export const optionalInfoQuery = (memberId: number) =>
@@ -471,6 +557,44 @@ export const cartQuery = (buyerId: number, sessionToken?: string) =>
     refetchOnWindowFocus: true,
     gcTime: 0,
   });
+
+export const WISH_IDS_KEY = ["wishIds"];
+export const WISHES_KEY = ["wishes"];
+
+export const wishIdsQuery = (buyerId: number, sessionToken?: string) =>
+  queryOptions({
+    queryKey: [...WISH_IDS_KEY, buyerId, sessionToken],
+    queryFn: ({ client, signal }) =>
+      noticeLost(
+        client,
+        fetchWishIds(buyerId, { expectedToken: sessionToken, signal }),
+      ),
+    refetchOnWindowFocus: true,
+    gcTime: 0,
+  });
+
+export const wishesQuery = (buyerId: number, sessionToken?: string) =>
+  queryOptions({
+    queryKey: [...WISHES_KEY, buyerId, sessionToken],
+    queryFn: ({ client, signal }) =>
+      noticeLost(
+        client,
+        fetchWishes(buyerId, { expectedToken: sessionToken, signal }),
+      ),
+    // 찜 목록에서 해제한 카드를 자리에 남겨 두므로 창 전환만으로 목록을 지우지 않는다.
+    gcTime: 0,
+  });
+
+export type WishNotice = { kind: "login" } | { kind: "error"; error: ApiError };
+
+/** 하트를 누른 뒤 화면 아래에 띄우는 안내. 다른 페이지로 옮겨 가면 지운다. */
+export const wishNoticeQuery = queryOptions({
+  queryKey: ["wishNotice"],
+  queryFn: (): WishNotice | null => null,
+  enabled: false,
+  initialData: (): WishNotice | null => null,
+  gcTime: Infinity,
+});
 
 export const productQuery = (id: number) =>
   queryOptions({
@@ -526,3 +650,37 @@ export const profileCheckQuery = (id: number, expanded: boolean) =>
     refetchInterval: ({ state }) => profileInterval(state.data),
     gcTime: 0,
   });
+
+/** 공개 상태 변경과 삭제는 같은 목록과 시청 주소에 영향을 준다. */
+export function refreshReplay(
+  client: QueryClient,
+  id: number,
+  state: "PRIVATE" | "PUBLIC" | "DELETED",
+) {
+  // 저장 직후 목록 재조회가 지연돼도 방금 처리한 방송에 이전 동작을 표시하지 않는다.
+  client.setQueriesData<EndedPage>(
+    { queryKey: endedBroadcastsKey },
+    (data) =>
+      data && {
+        ...data,
+        broadcasts: data.broadcasts.map((item) =>
+          item.id !== id
+            ? item
+            : {
+                ...item,
+                replayHidden: state === "PRIVATE",
+                replay: state === "DELETED" ? "DELETED" : item.replay,
+              },
+        ),
+      },
+  );
+  for (const queryKey of [
+    showcaseKey,
+    endedBroadcastsKey,
+    myBroadcastsQuery.queryKey,
+    broadcastQuery(id).queryKey,
+    timelineQuery(id, "ENDED").queryKey,
+  ]) {
+    void client.invalidateQueries({ queryKey });
+  }
+}

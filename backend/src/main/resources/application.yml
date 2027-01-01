@@ -45,6 +45,8 @@ spring:
       repository-type: indexed
       # ElastiCache는 CONFIG 명령을 막는다. 만료 알림(Egx)은 Redis 쪽에서 켠다.
       configure-action: none
+      # 기본값은 요청이 끝날 때 저장한다. 로그인은 세션을 저장한 뒤에 비밀번호가 그대로인지 봐야, 그사이 비밀번호를 바꾼 사람의 전 로그인이 남지 않는다 (docs/adr.md #369)
+      flush-mode: immediate
 
 server:
   port: ${BACKEND_PORT:8080}

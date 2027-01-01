@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 from starlette.requests import Request
 
-from app.product_policy import instructions
+from app.product_policy import instructions, output_format
 from app.product_screening import MODEL, Listing, examine, screen
 
 
@@ -63,6 +63,7 @@ class ScreeningTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await submit()).model_dump(), {"verdict": verdict, **usage})
             sent = client.converse.call_args.kwargs
             self.assertEqual(sent["modelId"], MODEL)
+            self.assertEqual(sent["messages"][0]["content"][-1]["text"], output_format(1))
             self.assertEqual(sent["inferenceConfig"]["maxTokens"], 32)
             self.assertNotIn(key, str(sent))
             for bad in [
@@ -88,7 +89,12 @@ class ScreeningTest(unittest.IsolatedAsyncioTestCase):
         client.converse.return_value = {
             "stopReason": "end_turn",
             "usage": {"inputTokens": 1200, "outputTokens": 4},
-            "output": {"message": {"role": "assistant", "content": [{"text": "UNCERTAIN"}]}},
+            "output": {
+                "message": {
+                    "role": "assistant",
+                    "content": [{"text": "UNCERTAIN,MATCH,MATCH,MATCH,MATCH"}],
+                }
+            },
         }
         record = {
             "name": "여행용 가방",
@@ -110,11 +116,53 @@ class ScreeningTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("중고", directive)
             self.assertIn("호랑이 인형", directive)
             self.assertIn("위조품", directive)
-            self.assertLess(len(instructions(start).encode()), 4096)
+            self.assertLess(len((instructions(start) + output_format(5)).encode()), 4096)
             parts = sent["messages"][0]["content"]
-            self.assertEqual(len(parts), 6)
+            self.assertEqual(len(parts), 12)
             self.assertEqual(
-                json.loads(parts[-1]["text"]),
+                json.loads(parts[0]["text"]),
                 {k: record[k] for k in ("name", "kind", "description")},
             )
-            self.assertTrue(all("image" in part for part in parts[:5]))
+            self.assertEqual(
+                [part["text"] for part in parts[1:-1:2]], [f"사진 {i}" for i in range(1, 6)]
+            )
+            self.assertTrue(all("image" in part for part in parts[2:-1:2]))
+            self.assertEqual(parts[-1]["text"], output_format(5))
+            self.assertIn("5개", parts[-1]["text"])
+
+    @patch("app.product_screening.boto3.session.Session")
+    def test_every_image_requires_a_verdict(self, session: Mock) -> None:
+        """T-416-3 사진별로 빠짐없이 일치할 때만 통과한다."""
+        client = session.return_value.client.return_value
+        item = Listing(
+            name="우산",
+            kind="우산",
+            description=None,
+            firstImageIndex=5,
+            images=[base64.b64encode(b"\xff\xd8\xff\x01").decode()] * 5,
+        )
+
+        def inspect(text: str) -> str:
+            client.converse.return_value = {
+                "stopReason": "end_turn",
+                "usage": {"inputTokens": 1500, "outputTokens": 14},
+                "output": {"message": {"role": "assistant", "content": [{"text": text}]}},
+            }
+            return examine(item).verdict
+
+        for invalid in [
+            "MATCH",
+            "MATCH,MATCH,MATCH,MATCH",
+            "MATCH," * 5 + "MATCH",
+            "MATCH,MATCH,MATCH,MATCH,",
+            "MATCH,MATCH,MATCH,MATCH,OK",
+            "MATCH,MATCH,MATCH,MATCH,MATCH 뒤에 설명",
+        ]:
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                inspect(invalid)
+        self.assertEqual(inspect("MATCH,MATCH,MATCH,MATCH,MATCH"), "MATCH")
+        for pos in range(5):
+            codes = ["MATCH"] * 5
+            codes[pos] = "MISMATCH"
+            self.assertEqual(inspect(",".join(codes)), "MISMATCH")
+        self.assertEqual(inspect("UNCERTAIN, MATCH, MATCH, MATCH, MATCH"), "UNCERTAIN")

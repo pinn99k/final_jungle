@@ -28,3 +28,66 @@
 :is(.viewer-panel, .stage-chat) .chat-compose button:disabled {
   background: transparent;
 }
+
+[data-chat-id][data-own] {
+  background: var(--color-brand-50);
+  border-radius: 0.5rem;
+  box-shadow: 0 0 0 0.25rem var(--color-brand-50);
+}
+[data-chat-id][data-unread] {
+  position: relative;
+  margin-top: 1.75rem;
+}
+[data-chat-id][data-unread]::before {
+  content: "여기까지 읽었어요";
+  position: absolute;
+  inset: -1.625rem 0 auto;
+  display: block;
+  text-align: center;
+  color: var(--color-brand-600);
+  font-size: var(--text-caption-12);
+  background: var(--color-brand-50);
+  line-height: 1.25rem;
+  border-radius: 1rem;
+  text-shadow: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-new-notice] {
+    animation: notice-change 1s ease-out;
+  }
+  @keyframes notice-change {
+    from {
+      background: var(--color-brand-100);
+    }
+    to {
+      background: transparent;
+    }
+  }
+}
+
+@media (max-width: 63.999rem) {
+  .stage-chat-message[data-own] {
+    color: var(--color-brand-900);
+    text-shadow: none;
+  }
+  .stage-chat-message[data-own] b {
+    color: var(--color-brand-600);
+  }
+}
+
+:is(.viewer-panel, .stage-chat, .screen-chat)
+  .chat-compose
+  input[data-counting] {
+  padding-right: 7rem;
+}
+.screen-chat .chat-mention {
+  color: var(--color-brand-400);
+}
+.screen-chat [data-chat-id][data-own] {
+  background: none;
+  box-shadow: none;
+}
+.screen-chat .chat-counter {
+  color: var(--color-white, white);
+  text-shadow: 0 1px 2px var(--color-gray-900);
+}

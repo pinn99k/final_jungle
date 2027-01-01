@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { AddressBook } from "../address/AddressBook";
+import type { Member } from "../api/auth";
 import type { ApiError } from "../api/client";
 import {
   agreeOptionalInfo,
@@ -9,6 +11,8 @@ import {
   withdrawOptionalInfo,
 } from "../api/optionalInfo";
 import { OPTIONAL_INFO_KEY, optionalInfoQuery } from "../api/queries";
+import { isLeaving } from "../app/leaving";
+import { NicknameForm, PasswordForm } from "../auth/AccountForms";
 import { BuyerOnly } from "../auth/BuyerOnly";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
@@ -18,6 +22,7 @@ import {
   OptionalInfoTerms,
 } from "../auth/OptionalInfoFields";
 import { watchSessionChange } from "../auth/sessionSync";
+import { WithdrawalForm } from "../auth/WithdrawalForm";
 import { ConfirmButton } from "../ui/ConfirmButton";
 import { FieldError } from "../ui/Field";
 import { koreanDay, toKoreanInput } from "../ui/format";
@@ -28,17 +33,16 @@ export function MePage() {
   return (
     <div className="mx-auto max-w-2xl">
       <PageTitle>내 정보</PageTitle>
-      <BuyerOnly>{member && <MyOptionalInfo memberId={member.id} />}</BuyerOnly>
+      <BuyerOnly>{member && <MyInfo member={member} />}</BuyerOnly>
     </div>
   );
 }
 
-/** 맞춤 추천에 쓰려고 동의를 받은 정보. 보고, 바꾸고, 동의를 철회한다. */
-function MyOptionalInfo({ memberId }: { memberId: number }) {
+function MyInfo({ member }: { member: Member }) {
   const queries = useQueryClient();
   const [lost, setLost] = useState<string>();
   const { data, error, refetch } = useQuery({
-    ...optionalInfoQuery(memberId),
+    ...optionalInfoQuery(member.id),
     enabled: !lost,
   });
 
@@ -46,6 +50,8 @@ function MyOptionalInfo({ memberId }: { memberId: number }) {
   useEffect(
     () =>
       watchSessionChange(() => {
+        // 이 탭에서 탈퇴해 옮겨 가는 중이다.
+        if (isLeaving()) return;
         setLost("FORBIDDEN");
         void queries.cancelQueries({ queryKey: OPTIONAL_INFO_KEY });
         queries.removeQueries({ queryKey: OPTIONAL_INFO_KEY });
@@ -66,25 +72,34 @@ function MyOptionalInfo({ memberId }: { memberId: number }) {
       </Notice>
     );
   }
-  if (data === undefined) {
-    return error ? (
-      <Notice onRetry={refetch}>{error.message}</Notice>
-    ) : (
-      <Notice>불러오는 중</Notice>
-    );
-  }
+  const onFailure = ({ code }: ApiError) => {
+    if (code === "UNAUTHORIZED" || code === "FORBIDDEN") setLost(code);
+  };
   return (
-    <Editor
-      memberId={memberId}
-      saved={data}
-      onFailure={({ code }) => {
-        if (code === "UNAUTHORIZED" || code === "FORBIDDEN") setLost(code);
-      }}
-    />
+    <div className="grid gap-14">
+      <NicknameForm member={member} onFailure={onFailure} />
+      <PasswordForm member={member} onFailure={onFailure} />
+      <AddressBook memberId={member.id} onFailure={onFailure} />
+      {data === undefined ? (
+        error ? (
+          <Notice onRetry={refetch}>{error.message}</Notice>
+        ) : (
+          <Notice>불러오는 중</Notice>
+        )
+      ) : (
+        <OptionalInfoForm
+          memberId={member.id}
+          saved={data}
+          onFailure={onFailure}
+        />
+      )}
+      <WithdrawalForm member={member} onFailure={onFailure} />
+    </div>
   );
 }
 
-function Editor({
+/** 맞춤 추천에 쓰려고 동의를 받은 정보. 보고, 바꾸고, 동의를 철회한다. */
+function OptionalInfoForm({
   memberId,
   saved,
   onFailure,
@@ -177,7 +192,12 @@ function Editor({
               }}
             />
             <div className="flex flex-wrap gap-3">
-              <Button type="submit" disabled={isBusy} className="min-h-14">
+              <Button
+                type="submit"
+                tone="plain"
+                disabled={isBusy}
+                className="min-h-14"
+              >
                 {save.isPending ? "저장하는 중" : "저장하기"}
               </Button>
               {saved && (

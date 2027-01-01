@@ -1,5 +1,5 @@
-import { notifySessionChanged } from "../auth/sessionSync";
-import { ApiError, csrfHeader, get, post, postForm } from "./client";
+import { notifySessionChanged, notifyWithdrawn } from "../auth/sessionSync";
+import { ApiError, csrfHeader, get, post, postForm, put } from "./client";
 import type { agreedInfo } from "./optionalInfo";
 
 export type Role = "BUYER" | "SHOWHOST" | "COMPANY" | "ADMIN";
@@ -27,6 +27,9 @@ export async function login(email: string, password: string) {
   return member;
 }
 
+/** 화면에 보이는 이용약관의 버전. 약관을 바꾸면 서버의 SignupService와 함께 바꾼다. 다르면 서버가 받지 않는다. */
+export const TERMS_VERSION = "2027-01-01";
+
 /** 가입만 한다. 로그인은 따로 부른다. */
 export function signup(form: {
   email: string;
@@ -34,8 +37,62 @@ export function signup(form: {
   nickname: string;
   /** 선택 정보를 모으는 데 동의하지 않았으면 null. */
   optionalInfo: ReturnType<typeof agreedInfo> | null;
+  termsVersion: string;
+  over14: boolean;
 }) {
   return post<null>("/auth/signup", form);
+}
+
+/** memberId로 로그인해 있을 때만 바꾼다. 다른 기기에도 바로 새 이름이 보인다. */
+export const changeNickname = async (memberId: number, nickname: string) =>
+  put<null>("/auth/me/nickname", { nickname }, await tokenOf(memberId));
+
+/** memberId로 로그인해 있을 때만 바꾼다. 이 브라우저를 뺀 나머지 로그인은 풀린다. */
+export const changePassword = async (
+  memberId: number,
+  passwords: { currentPassword: string; newPassword: string },
+) => put<null>("/auth/me/password", passwords, await tokenOf(memberId));
+
+/**
+ * memberId로 로그인해 있을 때만 탈퇴한다. 모든 기기의 로그인이 풀린다.
+ *
+ * <p>보냈는데 답을 받지 못하면 실패라고 말하지 않고 아직 로그인해 있는지 물어본다. 로그인이 없으면 "unknown"을 준다. 탈퇴됐을 수 있지만
+ * 증거는 아니다.
+ */
+export async function withdraw(memberId: number, password: string) {
+  const token = await tokenOf(memberId);
+  let result: "done" | "unknown" = "done";
+  try {
+    await post<null>("/auth/me/withdrawal", { password }, token);
+  } catch (error) {
+    if (!isUnanswered(error)) throw error;
+    const me = await fetchMe().catch(() => {
+      throw new ApiError(
+        "WITHDRAWAL_UNCONFIRMED",
+        "탈퇴가 됐는지 확인하지 못했어요. 됐을 수도 있어요. 잠시 뒤 새로 고쳐 확인해 주세요.",
+      );
+    });
+    if (me?.id === memberId) {
+      throw new ApiError(
+        "WITHDRAWAL_NOT_DONE",
+        "아직 탈퇴되지 않았어요. 다시 해 주세요.",
+      );
+    }
+    result = "unknown";
+  }
+  announceWithdrawal();
+  return result;
+}
+
+/** 서버가 했는지 알 수 없는 실패. */
+export const isUnanswered = (error: unknown) =>
+  error instanceof ApiError &&
+  (error.code === "NETWORK" || error.code === "BAD_RESPONSE");
+
+/** 다른 탭이 앞사람을 더 보이지 않게 한다. */
+export function announceWithdrawal() {
+  notifySessionChanged();
+  notifyWithdrawn();
 }
 
 export async function logout() {

@@ -3,7 +3,9 @@ package com.tcomuse.broadcast;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.speech.SpeechSettings;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,7 +45,19 @@ class BroadcastService {
         return liveBroadcasts.findAll();
     }
 
-    BroadcastResponse get(long id) {
+    /** 공유하는 사람이 운영자여도 공유 앱과 시청자가 볼 수 있는 자료만 쓴다. */
+    Optional<BroadcastShare> share(long id) {
+        return broadcasts
+                .findById(id)
+                .filter(b -> b.publicReplayAt(Instant.now()))
+                .filter(b ->
+                        b.getStatus() == BroadcastStatus.LIVE
+                                || (recording.enabled() && videos.recordingChannel(id).isPresent()))
+                .map(b ->
+                        new BroadcastShare(id, b.getTitle(), products.shareImage(id).orElse(null)));
+    }
+
+    BroadcastResponse get(long id, boolean admin) {
         return broadcasts
                 .findById(id)
                 .map(broadcast ->
@@ -52,7 +66,9 @@ class BroadcastService {
                                 products.participants(id),
                                 timeLimit.endsAt(broadcast),
                                 playbackUrl(broadcast),
-                                recording.enabled() && !broadcast.replayDeleted(),
+                                recording.enabled()
+                                        && !broadcast.replayDeleted()
+                                        && (admin || !broadcast.replayHidden()),
                                 speechSettings.current().active(),
                                 warnings.sound(id),
                                 products.findCurrent(id).orElse(null),

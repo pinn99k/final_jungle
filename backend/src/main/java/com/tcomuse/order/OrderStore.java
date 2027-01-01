@@ -52,12 +52,20 @@ class OrderStore {
      *
      * <p>같은 요청이 처리되는 사이에 다시 오면 앞의 것이 아직 안 보인다. 그대로 가격이나 방송을 살피면, 앞의 것은 주문되는데 나중 것에는 '주문하지 않았다'고 답할
      * 수 있다.
+     *
+     * <p>탈퇴도 같은 줄을 잠근다. 이미 탈퇴했으면 거짓.
      */
-    void waitForEarlierOrderOf(long buyerId) {
-        jdbc.sql("SELECT id FROM members WHERE id = :buyerId FOR NO KEY UPDATE")
+    boolean waitForEarlierOrderOf(long buyerId) {
+        return jdbc.sql(
+                        """
+                        SELECT id FROM members
+                        WHERE id = :buyerId AND withdrawn_at IS NULL
+                        FOR NO KEY UPDATE
+                        """)
                 .param("buyerId", buyerId)
                 .query(Long.class)
-                .single();
+                .optional()
+                .isPresent();
     }
 
     Optional<SavedOrder> find(long buyerId, UUID requestId) {
@@ -87,13 +95,15 @@ class OrderStore {
                 .list();
     }
 
+    /** 판매 중지와 겹치면 먼저 상품을 잠근 쪽부터 처리한다. 가격 변경은 막지 않도록 중지의 FOR UPDATE와 충돌하는 KEY SHARE로 읽는다. */
     List<OptionPrice> prices(Set<Long> optionIds) {
         return jdbc.sql(
                         """
                         SELECT o.id AS option_id, p.id AS product_id, p.name AS product_name,
                                %s AS option_name, p.price
-                        FROM product_options o JOIN products p ON p.id = o.product_id
+                        FROM product_options o JOIN published_products p ON p.id = o.product_id
                         WHERE o.id IN (:optionIds)
+                        ORDER BY p.id FOR KEY SHARE OF p
                         """
                                 .formatted(ProductOption.NAME))
                 .param("optionIds", optionIds)
@@ -306,7 +316,7 @@ class OrderStore {
         return jdbc.sql(
                         """
                         SELECT b.id AS broadcast_id, o.id AS option_id, o.stock
-                        FROM product_options o
+                        FROM product_options o JOIN published_products p ON p.id = o.product_id
                         JOIN broadcast_products bp ON bp.product_id = o.product_id
                         JOIN broadcasts b ON b.id = bp.broadcast_id
                         WHERE o.id IN (:optionIds)

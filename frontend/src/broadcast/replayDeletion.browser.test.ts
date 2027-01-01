@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
-test("T-391-3 내 방송과 운영 화면에서 확인해야 삭제하고 실패하면 다시 시도한다", async (t) => {
+async function setup(t: TestContext) {
   const browser = await chromium.launch({ channel: "chrome" });
   t.after(() => browser.close());
   const server = await createServer({
@@ -14,10 +14,16 @@ test("T-391-3 내 방송과 운영 화면에서 확인해야 삭제하고 실패
   const url = server.resolvedUrls!.local[0];
   const page = await browser.newPage();
   page.setDefaultTimeout(6000);
+  page.setDefaultNavigationTimeout(30000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  let role = "SHOWHOST";
-  let requests = 0;
+  const api = {
+    role: "SHOWHOST",
+    requests: 0,
+    reads: 0,
+    failure: 0,
+    hidden: false,
+  };
   const now = new Date().toISOString();
   const item = {
     id: 391,
@@ -40,15 +46,21 @@ test("T-391-3 내 방송과 운영 화면에서 확인해야 삭제하고 실패
       pathname === "/api/broadcasts/391/replay" &&
       request.method() === "DELETE"
     ) {
-      requests++;
-      if (requests === 1)
+      api.requests++;
+      const status = api.failure;
+      if (status)
         return route.fulfill({
-          status: 503,
+          status,
           json: {
             success: false,
             data: null,
             error: {
-              code: "INTERNAL_ERROR",
+              code:
+                status === 401
+                  ? "UNAUTHORIZED"
+                  : status === 403
+                    ? "FORBIDDEN"
+                    : "INTERNAL_ERROR",
               message: "잠시 뒤 다시 시도해 주세요.",
             },
           },
@@ -58,15 +70,27 @@ test("T-391-3 내 방송과 운영 화면에서 확인해야 삭제하고 실패
         json: { success: true, data: null, error: null },
       });
     }
+    if (pathname === "/api/admin/broadcasts/ended") {
+      api.reads++;
+      // 삭제가 거절된 뒤에는 다음 목록 응답의 도움을 받을 수 없다.
+      if (api.requests && (api.failure === 401 || api.failure === 403))
+        return route.abort();
+    }
     const responses: Record<string, unknown> = {
       "/api/auth/me": {
-        id: role === "SHOWHOST" ? 1 : 2,
-        role,
+        id: api.role === "SHOWHOST" ? 1 : 2,
+        role: api.role,
         nickname: "담당자",
       },
       "/api/broadcasts/mine": [item],
       "/api/broadcasts": [],
-      "/api/admin/broadcasts/ended": [item],
+      "/api/admin/broadcasts/ended": {
+        pagination: { page: 1, pageSize: 20, totalCount: 1 },
+        recordingEnabled: true,
+        broadcasts: [{ ...item, replayHidden: api.hidden }],
+        nextBefore: null,
+        warnings: [],
+      },
       "/api/admin/speech-settings": {
         enabled: true,
         serverEnabled: true,
@@ -86,19 +110,26 @@ test("T-391-3 내 방송과 운영 화면에서 확인해야 삭제하고 실패
   const dialog = page.getByRole("dialog", { name: "다시보기를 삭제할까요?" });
   const confirm = dialog.getByRole("button", { name: "삭제하기" });
   const deleted = page.getByText("다시보기 삭제됨");
+  return { api, item, page, url, open, dialog, confirm, deleted, errors };
+}
+
+test("T-391-3 내 방송과 운영 화면에서 확인해야 삭제하고 실패하면 다시 시도한다", async (t) => {
+  const { api, item, page, url, open, dialog, confirm, deleted, errors } =
+    await setup(t);
   for (const width of [390, 1440]) {
     const studio = width === 390;
-    role = studio ? "SHOWHOST" : "ADMIN";
+    api.role = studio ? "SHOWHOST" : "ADMIN";
+    api.failure = 503;
     item.replay = "DELETABLE";
     await page.setViewportSize({ width, height: 844 });
     await page.goto(url + (studio ? "studio" : "admin"));
     if (!studio) await page.getByRole("link", { name: "끝난 방송" }).click();
-    const count = requests;
+    const count = api.requests;
     await open.click();
     await dialog.getByText(item.title).waitFor();
     await dialog.getByRole("button", { name: "취소" }).click();
     await dialog.waitFor({ state: "hidden" });
-    assert.equal(requests, count);
+    assert.equal(api.requests, count);
     await open.click();
     assert.ok(
       await page.evaluate(
@@ -106,20 +137,46 @@ test("T-391-3 내 방송과 운영 화면에서 확인해야 삭제하고 실패
       ),
     );
     await confirm.click();
-    if (studio) {
-      await dialog.getByRole("alert").waitFor();
-      await confirm.click();
-    }
+    await dialog.getByRole("alert").waitFor();
+    assert.equal(api.requests, count + 1);
+    assert.ok(await confirm.isEnabled());
+    api.failure = 0;
+    await confirm.click();
     await deleted.waitFor();
-    assert.equal(requests, studio ? 2 : 3);
+    assert.equal(api.requests, count + 2);
     await page.reload();
     await deleted.waitFor();
     assert.equal(await open.count(), 0);
   }
-  role = "COMPANY";
+  api.role = "COMPANY";
   item.replay = "DELETABLE";
   await page.goto(url + "studio");
   await page.getByText("쇼호스트 진행", { exact: true }).waitFor();
   assert.equal(await open.count(), 0);
   assert.deepEqual(errors, []);
 });
+
+for (const status of [401, 403]) {
+  test(`T-420-4 비공개 다시보기 삭제가 ${status}이면 재조회 없이 종료 기록과 확인창을 숨긴다`, async (t) => {
+    const { api, page, url, open, dialog, confirm, errors } = await setup(t);
+    api.role = "ADMIN";
+    api.hidden = true;
+    api.failure = status;
+    await page.goto(url + "admin?view=ended");
+    const rows = page.getByRole("table", { name: "끝난 방송 목록" });
+    await rows.getByText("비공개", { exact: true }).waitFor();
+    await open.click();
+    await dialog.waitFor();
+    const reads = api.reads;
+    await confirm.click();
+    await page
+      .getByText("로그인 정보가 바뀌었어요. 새로고침해 주세요.")
+      .waitFor();
+    assert.equal(api.requests, 1);
+    assert.equal(api.reads, reads);
+    assert.equal(await rows.count(), 0);
+    assert.equal(await dialog.count(), 0);
+    assert.equal(await page.locator(".ended-table, dialog[open]").count(), 0);
+    assert.deepEqual(errors, []);
+  });
+}

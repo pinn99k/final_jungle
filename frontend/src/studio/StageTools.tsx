@@ -12,11 +12,13 @@ type Switch = { active: boolean; toggle: () => void };
 export function StageTools({
   screen,
   id,
+  live,
   mic,
   mirror,
 }: {
   screen: StageScreen;
   id: number;
+  live: boolean;
   mic?: Switch;
   mirror?: Switch;
 }) {
@@ -97,7 +99,19 @@ export function StageTools({
               </p>
             </>
           )}
-          <ShareBroadcast id={id} />
+          {live ? (
+            <ShareBroadcast id={id} />
+          ) : (
+            <button
+              type="button"
+              className="player-option w-full"
+              disabled
+              aria-label="방송 공유"
+            >
+              <PlayerIcon name="share" />
+              방송 시작 후 공유할 수 있어요
+            </button>
+          )}
           {mic && (
             <p className="border-t border-gray-200 pt-3 text-body-14 break-keep text-gray-500">
               마이크를 끄면 방송과 음성 인식에 목소리가 들어가지 않아요. 다시

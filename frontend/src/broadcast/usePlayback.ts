@@ -1,3 +1,4 @@
+import type { ReplayGuide } from "./ReplaySeek";
 import type { MediaPlayer } from "amazon-ivs-player";
 import {
   type PointerEvent,
@@ -19,6 +20,7 @@ export type PlayerLayout = {
   selectPanel: (tab?: ViewerTab) => void;
   hasTimeline: boolean;
   isLive: boolean;
+  guide?: ReplayGuide;
 };
 export type ControlOptions = PlayerLayout & {
   volume: number;
@@ -55,6 +57,10 @@ export function usePlayback({
     toggleWide,
   } = layout;
   const ready = state === "playing";
+  const remember = useEffectEvent((seconds: number) =>
+    layout.guide?.remember(seconds),
+  );
+  const resume = useRef(layout.guide?.initial);
   const [paused, setPaused] = useState(false);
   const [time, setTime] = useState({ position: 0, duration: 0 });
   const pip =
@@ -107,7 +113,17 @@ export function usePlayback({
       setPaused(p.isPaused());
       if (!replay) return;
       const duration = p.getDuration();
-      const position = p.getPosition();
+      let position = p.getPosition();
+      if (
+        resume.current !== undefined &&
+        Number.isFinite(duration) &&
+        duration > 0
+      ) {
+        position = Math.min(resume.current, duration);
+        resume.current = undefined;
+        p.seekTo(position);
+      }
+      if (Number.isFinite(position)) remember(position);
       if (
         Number.isFinite(duration) &&
         duration > 0 &&
@@ -155,6 +171,7 @@ export function usePlayback({
     if (!ready || !replay || !time.duration) return;
     const position = Math.min(time.duration, Math.max(0, value));
     player.current?.seekTo(position);
+    layout.guide?.remember(position);
     setTime({ ...time, position });
     wake();
   }
