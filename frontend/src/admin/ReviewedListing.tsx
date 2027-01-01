@@ -52,7 +52,9 @@ export function ReviewedListing({
   const reason = item.reason ?? (held ? last.reason : null);
   return (
     <div className="grid gap-3 py-4">
-      <div className="grid items-center gap-3 md:grid-cols-[minmax(0,1fr)_auto_auto]">
+      <div
+        className={`review-row grid items-center gap-3 ${item.productId === null ? "review-rejected" : ""}`}
+      >
         {summary}
         <span className="flex flex-wrap items-center gap-2 text-body-14 break-keep wrap-anywhere md:max-w-xs md:flex-col md:items-end md:gap-1 md:text-right">
           <strong>

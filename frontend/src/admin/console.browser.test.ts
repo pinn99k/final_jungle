@@ -304,7 +304,8 @@ test("T-420-4 이전 방송도 새 탭에서 확인하고, 비공개 전환과 �
     );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(url + "admin?view=ended");
-  await button("이전 방송 더 보기").waitFor();
+  await button("다음").waitFor();
+  assert.ok(await button("이전").isDisabled());
   assert.equal(await records.count(), 20);
   assert.equal(
     await records
@@ -314,10 +315,33 @@ test("T-420-4 이전 방송도 새 탭에서 확인하고, 비공개 전환과 �
     0,
   );
   assert.equal(await records.nth(1).getByRole("button").count(), 0);
-  await button("이전 방송 더 보기").click();
-  await itemRow.waitFor();
-  assert.equal(await records.count(), 21);
-  assert.equal(await button("이전 방송 더 보기").count(), 0);
+  await t.test(
+    "T-465-1 끝난 방송을 페이지별로 넘기고 방문한 번호로 돌아간다",
+    async () => {
+      await button("다음").press("Enter");
+      await itemRow.waitFor();
+      assert.equal(await records.count(), 1);
+      assert.equal(
+        await button("2페이지").getAttribute("aria-current"),
+        "page",
+      );
+      assert.ok(await button("다음").isDisabled());
+      await fits();
+      await button("이전").click();
+      await records.nth(19).waitFor();
+      assert.equal(await itemRow.count(), 0);
+      await button("2페이지").click();
+      await itemRow.waitFor();
+      const nav = page.getByRole("navigation", { name: "운영 업무" });
+      await nav.getByRole("link", { name: "방송 중" }).click();
+      await nav.getByRole("link", { name: "끝난 방송" }).click();
+      await itemRow.waitFor();
+      assert.equal(
+        await button("2페이지").getAttribute("aria-current"),
+        "page",
+      );
+    },
+  );
   const hide = button("겨울 외투 특집 #420 비공개 전환");
   await hide.click();
   await dialog.getByText(/운영자만 볼 수 있어요/).waitFor();
@@ -366,7 +390,7 @@ test("T-420-4 이전 방송도 새 탭에서 확인하고, 비공개 전환과 �
   authorized = true;
   recordingEnabled = true;
   await page.reload();
-  await button("이전 방송 더 보기").waitFor();
+  await button("다음").waitFor();
   await button("가방 기획전 2 #438 비공개 전환").click();
   await dialog.waitFor();
   const other = await context.newPage();
