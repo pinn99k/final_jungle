@@ -44,10 +44,12 @@ export const initialFilters: EndedFilters = {
   oldest: false,
 };
 
+export type PageInfo = { page: number; pageSize: number; totalCount: number };
+
 export type EndedPage = {
   recordingEnabled: boolean;
   broadcasts: EndedBroadcast[];
-  nextBefore: number | null;
+  pagination: PageInfo;
   warnings: WarningRecord[];
 };
 
@@ -62,11 +64,13 @@ const getOrRefused = <T>(path: string) =>
 
 export async function fetchEndedBroadcasts(
   filters: EndedFilters,
-  before: number | null,
+  requested: number,
   signal: AbortSignal,
 ) {
-  const search = new URLSearchParams({ paged: "true" });
-  if (before !== null) search.set("before", String(before));
+  const search = new URLSearchParams({
+    paged: "true",
+    page: String(requested),
+  });
   if (filters.q) search.set("q", filters.q);
   if (filters.reason) search.set("reason", filters.reason);
   if (filters.visibility) search.set("visibility", filters.visibility);
@@ -75,7 +79,7 @@ export async function fetchEndedBroadcasts(
     `/admin/broadcasts/ended?${search}`,
     signal,
   );
-  if (Array.isArray(page)) {
+  if (!page.pagination) {
     throw new ApiError(
       "BAD_RESPONSE",
       "운영 콘솔을 업데이트하고 있어요. 잠시 뒤 다시 시도해 주세요.",

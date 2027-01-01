@@ -191,14 +191,11 @@ export const myBroadcastsQuery = queryOptions({
 });
 
 export const endedBroadcastsKey = ["endedBroadcasts"] as const;
-export const endedBroadcastsQuery = (
-  filters: EndedFilters,
-  cursor: number | null,
-) =>
+export const endedBroadcastsQuery = (filters: EndedFilters, page: number) =>
   queryOptions({
-    queryKey: [...endedBroadcastsKey, filters, cursor],
+    queryKey: [...endedBroadcastsKey, filters, page],
     queryFn: ({ client, signal }) =>
-      noticeLost(client, fetchEndedBroadcasts(filters, cursor, signal)),
+      noticeLost(client, fetchEndedBroadcasts(filters, page, signal)),
     gcTime: 0,
   });
 
@@ -389,7 +386,7 @@ export const productReviewsQuery = (
   adminId: number,
   status: ReviewStatus,
   query: string,
-  cursor: number | null,
+  page: number,
   expectedToken?: string,
 ) =>
   queryOptions({
@@ -400,12 +397,12 @@ export const productReviewsQuery = (
       expectedToken,
       status,
       query,
-      cursor,
+      page,
     ],
     queryFn: ({ client, signal }) =>
       noticeLost(
         client,
-        fetchProductReviews(adminId, status, query, cursor, {
+        fetchProductReviews(adminId, status, query, page, {
           expectedToken,
           signal,
         }),

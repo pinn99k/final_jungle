@@ -1,7 +1,7 @@
 import { useMember } from "../auth/member";
 import { useNotificationSession } from "../notification/useNotificationSession";
 import { useState, useRef } from "react";
-import { Pagination } from "../ui/Pagination";
+import { Pagination, PageRange } from "../ui/Pagination";
 import { usePageTrail } from "../ui/usePageTrail";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -129,7 +129,7 @@ function Queue({
   const start = useRef<HTMLDivElement>(null);
   const { filter, setFilter, input, setInput, query, setQuery, trail } = state;
   const queue = useQuery(
-    productReviewsQuery(adminId, filter.key, query, trail.cursor, token),
+    productReviewsQuery(adminId, filter.key, query, trail.page, token),
   );
   const [selected, setSelected] = useState<string>();
   const [message, setMessage] = useState("");
@@ -243,8 +243,7 @@ function Queue({
       >
         <p aria-live="polite" className="wrap-anywhere">
           {query && <>‘{query}’ 검색 결과 </>}
-          <strong className="text-gray-900">{trail.index + 1}페이지</strong>
-          {items && <> · {items.length}건 표시</>}
+          <PageRange info={queue.data?.pagination} />
         </p>
         <span>
           {filter.key === "PENDING"
@@ -262,11 +261,7 @@ function Queue({
         <Notice>검수 요청을 불러오는 중이에요.</Notice>
       ) : items.length === 0 ? (
         <Notice>
-          {trail.index > 0
-            ? "이 페이지에 남은 상품이 없어요. 이전 페이지를 확인해 주세요."
-            : query
-              ? "이 상태에 일치하는 상품이 없어요."
-              : filter.empty}
+          {query ? "이 상태에 일치하는 상품이 없어요." : filter.empty}
         </Notice>
       ) : (
         <>
@@ -346,7 +341,7 @@ function Queue({
         label="상품 검수"
         trail={trail}
         start={start}
-        next={queue.data?.nextBefore}
+        info={queue.data?.pagination}
         onMove={() => close()}
       />
     </>

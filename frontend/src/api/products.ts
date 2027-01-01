@@ -8,6 +8,7 @@ import {
   readCsrfCookie,
 } from "./client";
 import { fetchMe, tokenOf } from "./auth";
+import type { PageInfo } from "./admin";
 import {
   readMyOrdersWithGuard as readWithGuard,
   type ReadMyOrdersOptions as ReadOptions,
@@ -372,34 +373,34 @@ export const fetchReviewDetails = (
 
 type ReviewPage = {
   items: (PendingProduct | ReviewedProduct)[];
-  nextBefore: number | null;
+  pagination: PageInfo;
 };
 
 export async function fetchProductReviews(
   adminId: number,
   status: ReviewStatus,
   query: string,
-  cursor: number | null,
+  page: number,
   options: ReadOptions,
 ): Promise<ReviewPage> {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ page: String(page) });
   if (query) params.set("q", query);
-  if (status === "PENDING") {
-    if (cursor !== null) params.set("after", String(cursor));
-    const items = await readReviews<PendingProduct[]>(
-      "/admin/product-submissions" + (params.size ? "?" + params : ""),
-      adminId,
-      options,
-    );
-    return { items, nextBefore: items.length === 50 ? items[49].id : null };
-  }
-  params.set("status", status);
-  if (cursor !== null) params.set("before", String(cursor));
-  return readReviews<ReviewPage>(
-    "/admin/product-submissions/history?" + params,
+  if (status !== "PENDING") params.set("status", status);
+  const path =
+    status === "PENDING"
+      ? "/admin/product-submissions"
+      : "/admin/product-submissions/history";
+  const result = await readReviews<ReviewPage>(
+    path + "?" + params,
     adminId,
     options,
   );
+  if (!result.pagination)
+    throw new ApiError(
+      "BAD_RESPONSE",
+      "운영 콘솔을 업데이트하고 있어요. 잠시 뒤 다시 시도해 주세요.",
+    );
+  return result;
 }
 
 export async function decideProduct(

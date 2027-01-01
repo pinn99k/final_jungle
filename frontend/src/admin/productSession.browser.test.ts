@@ -78,7 +78,10 @@ test("T-403-6 T-403-7 다른 탭의 로그아웃과 계정 전환은 열린 검�
               })),
               nextBefore: 2,
             },
-      "/api/admin/product-submissions": [product],
+      "/api/admin/product-submissions": {
+        items: [product],
+        pagination: { page: 1, pageSize: 50, totalCount: 1 },
+      },
       "/api/admin/product-submissions/8": null,
     };
     if (

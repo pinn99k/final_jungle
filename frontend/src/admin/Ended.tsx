@@ -19,7 +19,7 @@ import { ReplayDeletion } from "../broadcast/ReplayDeletion";
 import { toKoreanInput } from "../ui/format";
 import { PlayIcon, SearchIcon } from "../ui/icons";
 import { INPUT } from "../ui/input";
-import { Pagination } from "../ui/Pagination";
+import { Pagination, PageRange } from "../ui/Pagination";
 import { FOCUS, Notice } from "../ui/parts";
 import { ReplayVisibilityButton } from "./ReplayVisibilityButton";
 import { Warnings } from "./Warnings";
@@ -158,8 +158,7 @@ export function Ended({ history, filters, setFilters, trail }: Props) {
         className="mb-3 flex min-h-8 scroll-mt-32 flex-wrap items-center justify-between gap-2 text-body-14 text-gray-500 tabular-nums outline-none lg:scroll-mt-20"
       >
         <span>
-          <strong className="text-gray-900">{trail.index + 1}페이지</strong>
-          {rows && <> · {rows.length}건 표시</>}
+          <PageRange info={data?.pagination} />
         </span>
         <span>
           {matches ? "검색 조건 적용 중 · " : ""}
@@ -191,11 +190,7 @@ export function Ended({ history, filters, setFilters, trail }: Props) {
         )
       ) : rows.length === 0 ? (
         <Notice>
-          {trail.index > 0
-            ? "이 페이지에 남은 방송이 없어요. 이전 페이지를 확인해 주세요."
-            : matches
-              ? "조건에 맞는 방송이 없어요."
-              : "끝난 방송이 없어요."}
+          {matches ? "조건에 맞는 방송이 없어요." : "끝난 방송이 없어요."}
         </Notice>
       ) : (
         <>
@@ -243,7 +238,7 @@ export function Ended({ history, filters, setFilters, trail }: Props) {
       <Pagination
         label="끝난 방송"
         trail={trail}
-        next={data?.nextBefore}
+        info={data?.pagination}
         start={start}
       />
     </section>
