@@ -316,6 +316,21 @@ class AdminBroadcastTest {
         var page = operator.get(query).data();
         assertThat(page.path("broadcasts")).hasSize(20);
         assertThat(page.path("nextBefore").asLong()).isEqualTo(second);
+        // T-469-1 종료 시각이 같아도 마지막 페이지와 그 방송의 경고만 읽는다.
+        assertThat(page.has("pagination")).isFalse();
+        var numbered = operator.get(query + "&page=2").data();
+        assertThat(numbered.at("/pagination/totalCount").asInt()).isEqualTo(21);
+        assertThat(numbered.at("/pagination/pageSize").asInt()).isEqualTo(20);
+        assertThat(numbered.at("/pagination/page").asInt()).isEqualTo(2);
+        assertThat(numbered.path("broadcasts")).hasSize(1);
+        assertThat(numbered.at("/broadcasts/0/id").asLong()).isEqualTo(first);
+        assertThat(numbered.at("/warnings/0/broadcastId").asLong()).isEqualTo(first);
+        var hosts = operator.get(query + "&reason=HOST&page=2").data();
+        assertThat(hosts.at("/pagination/totalCount").asInt()).isEqualTo(20);
+        assertThat(hosts.at("/pagination/page").asInt()).isEqualTo(1);
+        assertThat(hosts.path("broadcasts")).hasSize(20);
+        assertThat(operator.get(query + "&page=0").status()).isEqualTo(400);
+        assertThat(operator.get(query + "&page=1&before=" + second).status()).isEqualTo(400);
         long newer = ended(now.plusSeconds(1), "HOST");
         jdbc.sql("UPDATE broadcasts SET title=:title WHERE id=:id")
                 .param("title", "Batch420-" + companyId)

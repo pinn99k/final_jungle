@@ -490,6 +490,11 @@
 - 이미 끝난 방송이면 처음 끝난 때와 종류를 그대로 주고 `endedNow`가 `false`다. 이때 `note`는 저장하지 않는다
 - 실패: 400 `VALIDATION_ERROR` 이유가 비었거나 200자를 넘을 때, 401, 403 운영자가 아닐 때, 404 없는 방송, 409 `INVALID_STATE` 켠 적 없는 방송
 
+### 운영 콘솔 페이지 번호 조회 (#469)
+
+- 끝난 방송(`paged=true`), 상품 검수 대기와 처리 이력에 선택값 `page`를 붙이면 1부터 시작하는 페이지 번호로 읽는다. 0 이하이거나 기존 위치 값(`before` 또는 대기의 `after`)과 함께 보내면 400이다. 생략하면 기존 응답을 유지한다.
+- 번호로 읽으면 응답에 `"pagination":{"page":2,"pageSize":20,"totalCount":21}`을 더한다. 검수 대기는 배열 대신 `{items, pagination}`으로 준다. `totalCount`는 같은 검색·상태 조건의 전체 건수다. 페이지 크기는 검수 대기 50건, 나머지는 20건이다. 범위를 넘으면 마지막 페이지를 주고, 결과가 없으면 1페이지에 빈 배열과 0건을 준다.
+
 ### GET /api/admin/broadcasts/ended (R-503, R-207, #420)
 
 - 운영자만 읽는다. 매개변수 없이 호출하면 기존과 같이 최근 20건을 배열로 준다. 새 콘솔은 `paged=true`를 붙여 20건씩 읽는다. 로그인하지 않으면 401, 운영자가 아니면 403이다.
@@ -780,6 +785,7 @@
 - `POST /api/products`의 공개 성공은 기존 201이다. 비공개 접수는 202와 `{submissionId, name, status, reason, createdAt}`을 준다. 상태는 PENDING, REJECTED 또는 이전 공개 상품을 중지한 HELD다. 반려나 판매 중지에는 사유가 있다. 같은 번호로 다시 보내면 현재 결과를 준다.
 - 검수 이력 없이 중지된 상품은 submissionId가 null이고 productId로 구분한다. 접수 기록 다음에 이어 읽으며 음수 nextBefore는 기존 상품의 위치다.
 - `GET /api/products/mine/submissions`는 기업 본인의 대기·반려·판매 중지 내역을 접수 번호 내림차순으로 최대 20건씩 `{submissions, nextBefore}`로 준다. 다음 요청은 `?before=nextBefore`로 해당 번호보다 작은 내역을 받는다. 마지막이면 `nextBefore`는 null이다. 기존 상품 목록에는 공개된 것만 있다.
+- 검수 대기와 처리 이력에 [페이지 번호](#운영-콘솔-페이지-번호-조회-469)를 지정해 바로 이동할 수 있다.
 - `GET /api/admin/product-submissions`는 운영자에게 대기 중인 신청을 오래된 순으로 최대 50건 준다. 선택값 `after`는 마지막으로 받은 접수 번호이며 이보다 큰 번호부터 읽는다. 판매자 닉네임, 종류, 가격, 옵션, 설명, 태그, 고시 정보, 검사 결과와 사진 수를 포함한다. `GET /api/admin/product-submissions/{id}/images/{index}`는 0부터 세고 대기 중에만 JPEG를 준다.
 - `GET /api/admin/product-submissions/history?status=PUBLISHED|AI|HELD|MANUAL|REJECTED`는 운영자에게 모든 공개 상품, 공개된 AI 승인, 판매 중지, 운영자 승인, 반려 중 선택한 상태의 내역을 20건씩 `{items, nextBefore}`로 준다. `before`는 직전 응답의 `nextBefore` 값이며 마지막에는 null이다. 공개 상품은 상품 번호 내림차순으로 상품 번호를, 판매 중지는 최근 중지 순으로 조치 번호를, 나머지는 최초 처리 시각과 접수 번호 내림차순으로 접수 번호를 이어 읽는다. 각 항목에 `id, name, seller, verdict, createdAt, decidedAt, reviewer, reason, productId, lastAction`을 담는다. 최초 결정 이후 조치가 없으면 lastAction은 null이다. 자동 승인에는 운영자 이름이 없고 반려에는 상품 번호가 없다. 검수 신청 없이 등록된 상품의 id, verdict, decidedAt, reviewer는 null이고 createdAt은 상품 등록일이다.
 - 대기·이력의 선택값 `q`는 양 끝 공백을 뺀 뒤 최대 100자다. 상품명과 판매자 닉네임 일부 또는 상품·접수 번호 전체로 찾는다. #을 앞에 붙이면 접수 번호로 찾는다. %와 _도 문자로 찾는다.

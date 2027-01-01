@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -59,7 +60,16 @@ class ProductReviewController {
         return ApiResponse.ok(submissions.mine(me.id(), before));
     }
 
-    @GetMapping("/api/admin/product-submissions")
+    @GetMapping(value = "/api/admin/product-submissions", params = "page")
+    ApiResponse<ProductSubmissions.WaitingPage> waitingPage(
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam @Positive int page,
+            @RequestParam(required = false) Long after) {
+        if (after != null) throw new BusinessException(ErrorCode.VALIDATION_ERROR);
+        return ApiResponse.ok(submissions.waitingPage(q, page));
+    }
+
+    @GetMapping(value = "/api/admin/product-submissions", params = "!page")
     ApiResponse<List<ProductSubmissions.Review>> waiting(
             @RequestParam(defaultValue = "") String q,
             @RequestParam(defaultValue = "0") long after) {
@@ -70,8 +80,10 @@ class ProductReviewController {
     ApiResponse<ProductSubmissions.History> history(
             @RequestParam ProductSubmissions.Result status,
             @RequestParam(defaultValue = "") String q,
-            @RequestParam(required = false) Long before) {
-        return ApiResponse.ok(submissions.history(status, q, before));
+            @RequestParam(required = false) Long before,
+            @RequestParam(required = false) @Positive Integer page) {
+        if (before != null && page != null) throw new BusinessException(ErrorCode.VALIDATION_ERROR);
+        return ApiResponse.ok(submissions.history(status, q, before, page));
     }
 
     @GetMapping("/api/admin/product-submissions/{id}/actions")

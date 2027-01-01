@@ -59,6 +59,7 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
   const searches: string[] = [];
   let failNext = true;
   const pendingRequests: number[] = [];
+  let pendingCount = 201;
   const changes: { decision: string; reason: string; lastActionId: number }[] =
     [];
   let conflict = false;
@@ -81,20 +82,30 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
       route.fulfill({ json: { success: true, data, error: null } });
     if (pathname === "/api/auth/me") return respond(admin);
     if (pathname === history && searchParams.get("q") === "장갑") {
-      const after = Number(searchParams.get("after"));
-      pendingRequests.push(after);
-      return respond(
-        Array.from({ length: Math.min(50, 201 - after) }, (_, i) => ({
-          ...ai,
-          id: after + i + 1,
-          name: "장갑 " + (after + i + 1),
-          verdict: "UNCERTAIN",
-          photoCount: 1,
-        })),
-      );
+      const requested = Number(searchParams.get("page"));
+      pendingRequests.push(requested);
+      const current = Math.min(requested, Math.ceil(pendingCount / 50));
+      const after = (current - 1) * 50;
+      return respond({
+        pagination: { page: current, pageSize: 50, totalCount: pendingCount },
+        items: Array.from(
+          { length: Math.min(50, pendingCount - after) },
+          (_, i) => ({
+            ...ai,
+            id: after + i + 1,
+            name: "장갑 " + (after + i + 1),
+            verdict: "UNCERTAIN",
+            photoCount: 1,
+          }),
+        ),
+      });
     }
-    if (pathname === "/api/broadcasts" || pathname === history)
-      return respond([]);
+    if (pathname === history)
+      return respond({
+        pagination: { page: 1, pageSize: 50, totalCount: 0 },
+        items: [],
+      });
+    if (pathname === "/api/broadcasts") return respond([]);
     if (pathname === "/api/admin/products/208/actions") {
       if (request.method() === "GET")
         return respond({ items: actions(), nextBefore: null });
@@ -119,11 +130,14 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
     if (pathname === history + "/history") {
       const q = searchParams.get("q") ?? "";
       searches.push(q);
-      if (q && q !== "#47") return respond({ items: [], nextBefore: null });
+      if (q && q !== "#47")
+        return respond({
+          items: [],
+          pagination: { page: 1, pageSize: 20, totalCount: 0 },
+        });
       if (searchParams.get("status") === "REJECTED") {
-        if (searchParams.get("before") === "47" && failNext)
-          return route.abort();
-        if (searchParams.get("before") === "47")
+        if (searchParams.get("page") === "2" && failNext) return route.abort();
+        if (searchParams.get("page") === "2")
           return respond({
             items: [
               {
@@ -133,9 +147,12 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
                 reason: "폭".repeat(300),
               },
             ],
-            nextBefore: null,
+            pagination: { page: 2, pageSize: 20, totalCount: 21 },
           });
-        return respond({ items: [rejection], nextBefore: q ? null : 47 });
+        return respond({
+          items: [rejection],
+          pagination: { page: 1, pageSize: 20, totalCount: q ? 1 : 21 },
+        });
       }
       if (searchParams.get("status") === "PUBLISHED")
         return respond({
@@ -158,14 +175,18 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
               lastAction: null,
             },
           ],
-          nextBefore: null,
+          pagination: { page: 1, pageSize: 20, totalCount: 2 },
         });
       const lastAction = actions()[0] ?? null;
       const status = lastAction?.decision === "HOLD" ? "HELD" : "AI";
       return respond({
         items:
           searchParams.get("status") === status ? [{ ...ai, lastAction }] : [],
-        nextBefore: null,
+        pagination: {
+          page: 1,
+          pageSize: 20,
+          totalCount: searchParams.get("status") === status ? 1 : 0,
+        },
       });
     }
     return route.abort();
@@ -183,11 +204,19 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
   await page.goto(url + "admin?view=products");
   await page.getByText("검수를 기다리는 상품이 없어요.").waitFor();
   await t.test(
-    "T-465-3 대기 신청을 순서대로 읽고 새로고침은 현재 페이지만 조회한다",
+    "T-465-3 T-469-3 대기 신청을 순서대로 읽고 새로고침은 현재 페이지만 조회한다",
     async () => {
       const term = page.getByRole("searchbox");
       await term.fill("장갑");
       await term.press("Enter");
+      await page.getByText("전체 201건 중 1–50건").waitFor();
+      await page.getByText("1 / 5페이지").waitFor();
+      await button("마지막").click();
+      await page.getByText("장갑 201", { exact: true }).waitFor();
+      assert.deepEqual(pendingRequests, [1, 5]);
+      await fits();
+      await button("처음").click();
+      await page.getByText("장갑 1", { exact: true }).waitFor();
       for (const id of [1, 51, 101, 151, 201]) {
         if (id > 1) await button("다음").click();
         await page.getByText("장갑 " + id, { exact: true }).waitFor();
@@ -199,16 +228,28 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
       await fits();
       assert.ok(await button("다음").isDisabled());
       const refreshed = page.waitForResponse(
-        (res) => new URL(res.url()).searchParams.get("after") === "200",
+        (res) => new URL(res.url()).searchParams.get("page") === "5",
       );
       await button("새로고침").click();
       await refreshed;
-      assert.deepEqual(pendingRequests, [0, 50, 100, 150, 200, 200]);
-      await button("1페이지").click();
+      assert.deepEqual(pendingRequests, [1, 5, 1, 2, 3, 4, 5, 5]);
+      const jump = page.getByLabel("이동할 페이지");
+      await jump.fill("6");
+      await jump.press("Enter");
+      await page.getByText("1부터 5까지 숫자를 입력해 주세요.").waitFor();
+      await jump.fill("1");
+      await button("이동").click();
       await page.getByText("장갑 1", { exact: true }).waitFor();
+      await page.setViewportSize({ width: 1440, height: 900 });
       await button("3페이지").click();
       await page.getByText("장갑 101", { exact: true }).waitFor();
+      pendingCount = 100;
+      await button("새로고침").click();
+      await page.getByText("전체 100건 중 51–100건").waitFor();
+      await page.getByText("2 / 2페이지").waitFor();
+      assert.ok(await button("마지막").isDisabled());
       await button("검색 초기화").click();
+      await page.setViewportSize({ width: 390, height: 844 });
       await page.getByText("검수를 기다리는 상품이 없어요.").waitFor();
       assert.equal(await button("이전").count(), 0);
     },
@@ -246,16 +287,13 @@ test("T-427-1 T-427-2 T-427-5 검수 이력, 중지와 재승인, 충돌과 계�
       await nav.getByRole("link", { name: "방송 중" }).click();
       await nav.getByRole("link", { name: "상품 검수" }).click();
       await page.getByText("수납 트레이").waitFor();
-      assert.equal(
-        await button("2페이지").getAttribute("aria-current"),
-        "page",
-      );
+      await page.getByText("2 / 2페이지").waitFor();
     },
   );
   const query = page.getByRole("searchbox");
   await query.fill("  #47  ");
   await query.press("Enter");
-  await button("2페이지").waitFor({ state: "detached" });
+  await page.getByText("1 / 1페이지").waitFor();
   await page.getByText(rejection.name).waitFor();
   assert.equal(searches.at(-1), "#47");
   await query.fill("없는 판매자");

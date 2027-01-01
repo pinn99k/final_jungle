@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import com.tcomuse.global.response.PageInfo;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.List;
@@ -12,6 +13,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 class ProductSubmissions {
@@ -169,19 +172,48 @@ class ProductSubmissions {
         return jdbc.sql(sql).param("q", q).param("number", q.startsWith("#") ? q.substring(1) : q);
     }
 
+    private static final int WAITING_SIZE = 50;
+    private static final String WAITING =
+            """
+            FROM product_submissions s JOIN members m ON m.id = s.company_id
+            WHERE s.status = 'PENDING' AND s.id > :after
+            """
+                    + MATCH_SEARCH;
+
+    record WaitingPage(List<Review> items, PageInfo pagination) {}
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    WaitingPage waitingPage(String query, int requested) {
+        long count =
+                search("SELECT count(*) " + WAITING, query)
+                        .param("after", 0L)
+                        .query(Long.class)
+                        .single();
+        var pagination = PageInfo.of(requested, WAITING_SIZE, count);
+        return new WaitingPage(waiting(query, 0, pagination.offset()), pagination);
+    }
+
     List<Review> waiting(String query, long after) {
+        return waiting(query, after, 0);
+    }
+
+    private List<Review> waiting(String query, long after, long offset) {
         return search(
                         """
-                        SELECT s.id, s.payload, s.verdict, s.created_at, m.nickname, k.name AS kind,
-                               cardinality(s.photos) AS photo_count
-                        FROM product_submissions s JOIN members m ON m.id = s.company_id
+                        SELECT s.*, k.name AS kind FROM (
+                            SELECT s.id, s.payload, s.verdict, s.created_at, m.nickname,
+                                   cardinality(s.photos) AS photo_count
+                            %s
+                            ORDER BY s.id LIMIT :size OFFSET :offset
+                        ) s
                         LEFT JOIN product_kinds k ON k.id = (s.payload->>'kindId')::bigint
-                        WHERE s.status = 'PENDING' AND s.id > :after
+                        ORDER BY s.id
                         """
-                                + MATCH_SEARCH
-                                + " ORDER BY s.id LIMIT 50",
+                                .formatted(WAITING),
                         query)
                 .param("after", after)
+                .param("size", WAITING_SIZE)
+                .param("offset", offset)
                 .query((row, n) -> {
                     var p = parse(row.getString("payload"));
                     String kind = row.getString("kind");
@@ -222,9 +254,13 @@ class ProductSubmissions {
             Long productId,
             ProductReviewActions.Action lastAction) {}
 
-    record History(List<Decision> items, Long nextBefore) {}
+    record History(
+            List<Decision> items,
+            Long nextBefore,
+            @JsonInclude(JsonInclude.Include.NON_NULL) PageInfo pagination) {}
 
-    History history(Result status, String query, Long before) {
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    History history(Result status, String query, Long before, Integer requested) {
         String filter =
                 switch (status) {
                     case PUBLISHED -> "NOT p.review_held";
@@ -248,45 +284,61 @@ class ProductSubmissions {
                                         : """
                                         AND (s.decided_at, s.id) < (SELECT decided_at, id FROM product_submissions WHERE id = :before)
                                         """;
+        String from =
+                fromProducts
+                        ? "products p LEFT JOIN product_submissions s ON s.product_id = p.id"
+                        : "product_submissions s LEFT JOIN products p ON p.id = s.product_id";
+        String conditions =
+                """
+                WHERE %s
+                AND (:q = '' OR strpos(lower(coalesce(s.name, p.name)), lower(:q)) > 0
+                    OR strpos(lower(m.nickname), lower(:q)) > 0
+                    OR s.id::text = :number OR p.id::text = :q)
+                """
+                        .formatted(filter);
+        String matching =
+                " FROM " + from + " JOIN members m ON m.id = coalesce(s.company_id, p.company_id) ";
+        // 건수에는 최근 조치와 담당자 상세가 필요 없다.
+        PageInfo pagination =
+                requested == null
+                        ? null
+                        : PageInfo.of(
+                                requested,
+                                PAGE_SIZE,
+                                search("SELECT count(*)" + matching + conditions, query)
+                                        .query(Long.class)
+                                        .single());
         var statement =
                 search(
-                        """
-                        SELECT s.id, coalesce(s.name, p.name) AS name, m.nickname AS seller, s.verdict,
-                               coalesce(s.created_at, p.created_at) AS created_at, s.decided_at,
-                               r.nickname AS reviewer, s.reason, p.id AS product_id,
-                               a.id AS action_id, a.decision, u.nickname AS actor,
-                               a.reason AS action_reason, a.created_at AS action_at
-                        FROM %s
-                        JOIN members m ON m.id = coalesce(s.company_id, p.company_id)
-                        LEFT JOIN members r ON r.id = s.reviewer_id
-                        LEFT JOIN LATERAL (
-                            SELECT id, reviewer_id, decision, reason, created_at
-                            FROM product_review_actions WHERE product_id = p.id
-                            ORDER BY id DESC LIMIT 1
-                        ) a ON true
-                        LEFT JOIN members u ON u.id = a.reviewer_id
-                        WHERE %s
-                        %s
-                        %s
-                        ORDER BY %s LIMIT :size
-                        """
-                                .formatted(
-                                        fromProducts
-                                                ? "products p LEFT JOIN product_submissions s ON s.product_id = p.id"
-                                                : "product_submissions s LEFT JOIN products p ON p.id = s.product_id",
-                                        filter,
-                                        """
-                                        AND (:q = '' OR strpos(lower(coalesce(s.name, p.name)), lower(:q)) > 0
-                                            OR strpos(lower(m.nickname), lower(:q)) > 0
-                                            OR s.id::text = :number OR p.id::text = :q)
-                                        """,
-                                        cursor,
-                                        held
-                                                ? "a.id DESC"
-                                                : published
-                                                        ? "p.id DESC"
-                                                        : "s.decided_at DESC, s.id DESC"),
-                        query);
+                                """
+                                SELECT s.id, coalesce(s.name, p.name) AS name, m.nickname AS seller, s.verdict,
+                                       coalesce(s.created_at, p.created_at) AS created_at, s.decided_at,
+                                       r.nickname AS reviewer, s.reason, p.id AS product_id,
+                                       a.id AS action_id, a.decision, u.nickname AS actor,
+                                       a.reason AS action_reason, a.created_at AS action_at
+                                %s
+                                LEFT JOIN members r ON r.id = s.reviewer_id
+                                LEFT JOIN LATERAL (
+                                    SELECT id, reviewer_id, decision, reason, created_at
+                                    FROM product_review_actions WHERE product_id = p.id
+                                    ORDER BY id DESC LIMIT 1
+                                ) a ON true
+                                LEFT JOIN members u ON u.id = a.reviewer_id
+                                %s
+                                %s
+                                ORDER BY %s LIMIT :size OFFSET :offset
+                                """
+                                        .formatted(
+                                                matching,
+                                                conditions,
+                                                cursor,
+                                                held
+                                                        ? "a.id DESC"
+                                                        : published
+                                                                ? "p.id DESC"
+                                                                : "s.decided_at DESC, s.id DESC"),
+                                query)
+                        .param("offset", pagination == null ? 0L : pagination.offset());
         if (before != null) statement.param("before", before);
         var rows =
                 statement
@@ -317,11 +369,12 @@ class ProductSubmissions {
                                     last);
                         })
                         .list();
-        if (rows.size() <= PAGE_SIZE) return new History(rows, null);
+        if (rows.size() <= PAGE_SIZE) return new History(rows, null, pagination);
         var end = rows.get(PAGE_SIZE - 1);
         return new History(
                 rows.subList(0, PAGE_SIZE),
-                held ? end.lastAction().id() : published ? end.productId() : end.id());
+                held ? end.lastAction().id() : published ? end.productId() : end.id(),
+                pagination);
     }
 
     private ProductToAdd parse(String payload) {

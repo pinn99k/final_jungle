@@ -72,7 +72,7 @@ function Console({ member }: { member: Member }) {
   const [filters, setFilters] = useState(initialFilters);
   const trail = usePageTrail(JSON.stringify(filters));
   const history = useQuery({
-    ...endedBroadcastsQuery(filters, trail.cursor),
+    ...endedBroadcastsQuery(filters, trail.page),
     ...KEEP_FRESH,
     enabled: view === "ended" && !lost,
   });

@@ -396,6 +396,14 @@ class ProductScreeningTest {
         long rejected = send(UUID.randomUUID(), "호랑이 분양").data().path("submissionId").asLong();
         assertThat(admin.get(ADMIN + "?q=%23" + manual).data()).hasSize(1);
         assertThat(admin.get(ADMIN + "?after=" + manual + "&q=%23" + manual).data()).isEmpty();
+        // T-469-2 대기 신청을 검색한 결과와 마지막 페이지를 확인한다.
+        var pending = admin.get(ADMIN + "?page=9&q=%23" + manual).data();
+        assertThat(pending.at("/pagination/page").asInt()).isEqualTo(1);
+        assertThat(pending.at("/pagination/pageSize").asInt()).isEqualTo(50);
+        assertThat(pending.at("/pagination/totalCount").asInt()).isEqualTo(1);
+        assertThat(pending.at("/items/0/id").asLong()).isEqualTo(manual);
+        assertThat(admin.get(ADMIN + "?page=1&after=2").status()).isEqualTo(400);
+        assertThat(admin.get(ADMIN + "?page=0").status()).isEqualTo(400);
         assertThat(admin.post(ADMIN + "/" + manual, APPROVE).status()).isEqualTo(200);
         assertThat(admin.post(ADMIN + "/" + rejected, REJECT).status()).isEqualTo(200);
 
@@ -481,6 +489,48 @@ class ProductScreeningTest {
     }
 
     @Test
+    @DisplayName("T-469-2 대기 51건의 두 번째 페이지를 바로 읽고 50건이 되면 첫 페이지로 돌아간다")
+    void numberedWaiting() {
+        long source = send(UUID.randomUUID(), "호랑이 분양").data().path("submissionId").asLong();
+        String batch = "waiting-" + source + "-";
+        var ids =
+                jdbc.sql(
+                                """
+                                INSERT INTO product_submissions (company_id, request_id, name, fingerprint, payload, photos, verdict, status)
+                                SELECT company_id, gen_random_uuid(), :batch || n, fingerprint, payload, photos, verdict, status
+                                FROM product_submissions CROSS JOIN generate_series(1, 51) n WHERE id = :source RETURNING id
+                                """)
+                        .param("batch", batch)
+                        .param("source", source)
+                        .query(Long.class)
+                        .list();
+        try {
+            var path = ADMIN + "?page=2&q=" + batch;
+            var last = admin.get(path).data();
+            assertThat(last.at("/pagination/totalCount").asInt()).isEqualTo(51);
+            assertThat(last.at("/pagination/page").asInt()).isEqualTo(2);
+            assertThat(last.path("items")).hasSize(1);
+            assertThat(last.at("/items/0/id").asLong()).isEqualTo(ids.getLast());
+            jdbc.sql("DELETE FROM product_submissions WHERE id=:id")
+                    .param("id", ids.getLast())
+                    .update();
+            var only = admin.get(path).data();
+            assertThat(only.at("/pagination/page").asInt()).isEqualTo(1);
+            assertThat(only.at("/pagination/totalCount").asInt()).isEqualTo(50);
+            assertThat(only.path("items")).hasSize(50);
+            var empty = admin.get(path + "none").data();
+            assertThat(empty.at("/pagination/totalCount").asInt(-1)).isZero();
+            assertThat(empty.path("items")).isEmpty();
+        } finally {
+            // 다음 시험에서도 새로 등록한 대기 상품이 첫 50건 안에 보이게 한다.
+            jdbc.sql("DELETE FROM product_submissions WHERE id IN (:ids) OR id = :source")
+                    .param("ids", ids)
+                    .param("source", source)
+                    .update();
+        }
+    }
+
+    @Test
     @DisplayName("T-427-1 동시에 반려한 21건도 판매자 검색에서 한 건씩만 나온다")
     void historyPages() {
         long seller = fixtures.member(Role.COMPANY);
@@ -508,6 +558,15 @@ class ProductScreeningTest {
                 .extracting(n -> n.path("id").asLong())
                 .containsExactlyElementsOf(ids.subList(0, 20));
         assertThat(first.path("nextBefore").asLong()).isEqualTo(ids.get(19));
+        assertThat(first.has("pagination")).isFalse();
+        // T-469-2 처리 시각이 같을 때도 마지막 한 건을 직접 찾는다.
+        var lastPage = admin.get(path + "&page=2").data();
+        assertThat(lastPage.at("/pagination/totalCount").asInt()).isEqualTo(21);
+        assertThat(lastPage.at("/pagination/pageSize").asInt()).isEqualTo(20);
+        assertThat(lastPage.at("/items/0/id").asLong()).isEqualTo(ids.getLast());
+        assertThat(lastPage.path("items")).hasSize(1);
+        assertThat(admin.get(path + "&page=-1").status()).isEqualTo(400);
+        assertThat(admin.get(path + "&page=1&before=1").status()).isEqualTo(400);
         var second = admin.get(path + "&before=" + ids.get(19)).data();
         assertThat(second.path("items")).hasSize(1);
         assertThat(second.at("/items/0/id").asLong()).isEqualTo(ids.getLast());
