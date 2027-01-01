@@ -1,10 +1,13 @@
 /** 실패한 답. 화면은 message가 아니라 code를 보고 무엇을 할지 정한다. */
 export class ApiError extends Error {
   readonly code: string;
+  /** 서버의 답이 실패일 때의 HTTP 상태. 답을 받지 못했거나 화면이 만든 오류면 없다. */
+  readonly status?: number;
 
-  constructor(code: string, message: string) {
+  constructor(code: string, message: string, status?: number) {
     super(message);
     this.code = code;
+    this.status = status;
   }
 }
 
@@ -154,7 +157,8 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   });
   const envelope = await readEnvelope<T>(response);
   if (!envelope.success) {
-    throw new ApiError(envelope.error.code, envelope.error.message);
+    const { code, message } = envelope.error;
+    throw new ApiError(code, message, response.status);
   }
   return envelope.data;
 }
@@ -162,7 +166,8 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
 async function readEnvelope<T>(response: Response): Promise<Envelope<T>> {
   const body: unknown = await response.json().catch(() => null);
   if (!isEnvelope<T>(body)) {
-    throw new ApiError("BAD_RESPONSE", "잠시 뒤 다시 시도해 주세요.");
+    const message = "잠시 뒤 다시 시도해 주세요.";
+    throw new ApiError("BAD_RESPONSE", message, response.status);
   }
   return body;
 }

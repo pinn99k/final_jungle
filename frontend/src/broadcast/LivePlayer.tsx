@@ -41,6 +41,8 @@ type Props = {
   onMute: (muted: boolean) => void;
   /** 끝이 있는 영상(지난 장면)이 끝났을 때. 없으면 끝나도 이어질 때까지 다시 튼다. */
   onEnd?: () => void;
+  /** 재생될 때마다 부른다. 버퍼링 뒤에 이어지거나 다시 틀 때도 온다. */
+  onPlaying?: () => void;
   /** 누르는 카드의 배경으로 잠깐 튼다. 버튼과 안내 없이, 나오는 동안에만 보인다. */
   preview?: boolean;
   /** 진행 화면에서는 휴대폰 영상 하단을 채팅이 덮는다. */
@@ -56,6 +58,7 @@ export function LivePlayer({
   muted,
   onMute,
   onEnd,
+  onPlaying,
   preview,
   overChat,
   ref,
@@ -73,9 +76,21 @@ export function LivePlayer({
   const [state, setState] = useState<State>("loading");
   useViewing(video, state === "playing" ? broadcastId : undefined);
   // 바뀔 때마다 영상을 처음부터 다시 틀지 않게, 재생기는 지금 값을 여기서 읽는다.
-  const latest = useRef({ muted, onMute, onEnd, volume: controls?.volume });
+  const latest = useRef({
+    muted,
+    onMute,
+    onEnd,
+    onPlaying,
+    volume: controls?.volume,
+  });
   useEffect(() => {
-    latest.current = { muted, onMute, onEnd, volume: controls?.volume };
+    latest.current = {
+      muted,
+      onMute,
+      onEnd,
+      onPlaying,
+      volume: controls?.volume,
+    };
   });
 
   useEffect(() => {
@@ -116,6 +131,7 @@ export function LivePlayer({
         if (left) return;
         clearTimeout(timer);
         setState("playing");
+        latest.current.onPlaying?.();
       });
       created.addEventListener(ivs.PlayerState.ENDED, () => {
         if (left) return;

@@ -305,6 +305,17 @@ export type BroadcastReport = {
 export const fetchBroadcastReport = (id: number) =>
   get<BroadcastReport>(`/broadcasts/${id}/report`);
 
+export type Click = {
+  clickId: string;
+  visitorId: string;
+  type: "PRODUCT_CLICKED" | "SCENE_VIEWED";
+  productId: number;
+};
+
+/** 누르고 곧바로 로그인이나 결제로 화면을 떠나도 가도록 keepalive로 보낸다. */
+export const recordClick = (id: number, click: Click) =>
+  post<null>(`/broadcasts/${id}/clicks`, click, {}, { keepalive: true });
+
 export function signalViewing(
   id: number,
   visitorId: string,

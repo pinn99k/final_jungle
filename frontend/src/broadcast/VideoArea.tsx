@@ -43,6 +43,8 @@ type Props = {
   onProducts: () => void;
   onBackToLive: () => void;
   onSceneEnd: (scene: Playback) => void;
+  /** 지난 장면이 실제로 재생될 때마다. */
+  onScenePlay: (scene: Playback) => void;
 };
 
 /** 영상 자리. */
@@ -60,6 +62,7 @@ export function VideoArea({
   onProducts,
   onBackToLive,
   onSceneEnd,
+  onScenePlay,
 }: Props) {
   // 지금 방송과 지난 장면을 오가도 소리를 꺼 둔 것이 풀리지 않게 여기서 기억한다.
   const [muted, setMuted] = useState(false);
@@ -84,6 +87,7 @@ export function VideoArea({
             muted={muted}
             onMute={setMuted}
             onEnd={() => onSceneEnd(scene)}
+            onPlaying={() => onScenePlay(scene)}
           />
           <p
             role="status"
