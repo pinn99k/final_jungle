@@ -357,14 +357,19 @@ def measurement_scope(query: str, parts: set[str], segments: list[str]) -> list[
     return scoped
 
 
+# ‘냉동 보관 후 180℃’에서 ‘냉동 보관’은 앞 단계에만 속한다.
+NEXT_TEMPERATURE_STEP = re.compile(
+    r"(?<=보관|저장|냉장|냉동|조리|가열|해동)(?:(?:한|하신)?(?:이?후|뒤|다음)|하고|했다가)"
+)
+
+
 def supports_storage_temperature(query: str, scoped: list[str]) -> bool:
-    # ‘180℃로 조리 후 냉장 보관’과 ‘조리 후 4℃로 냉장 보관’을 구분한다.
-    storage = []
-    for segment in scoped:
-        label, _, value = segment.partition(":")
-        value = re.split(r"(?:조리|가열|해동)(?:한)?(?:후|뒤)", value)[-1]
-        if not re.search(r"조리|가열|예열|해동|오븐|에어프라이어", value):
-            storage.append(label + ":" + value)
+    storage = [
+        step
+        for segment in scoped
+        for step in NEXT_TEMPERATURE_STEP.split(segment)
+        if not re.search(r"조리|가열|예열|해동|오븐|에어프라이어", step)
+    ]
     conditions = re.findall(r"냉장|냉동|실온|상온", query)
     if conditions:
         return all(linked(storage, condition, DEGREES) for condition in conditions)
@@ -404,7 +409,13 @@ def supports_measurements(query: str, scoped: list[str], measures: list[str]) ->
         if not linked(scoped, WARRANTY, PERIOD):
             return False
     if DEGREES in measures:
-        if re.search(r"보관|저장온도", query) and not supports_storage_temperature(query, scoped):
+        # ‘냉동 피자 조리 온도’처럼 냉동이 상품을 꾸미는 경우는 구분한다.
+        cold = re.search(r"냉장|냉동", query) and not re.search(
+            r"조리|가열|예열|해동|굽|구워", query
+        )
+        if (cold or re.search(r"보관|저장온도", query)) and not supports_storage_temperature(
+            query, scoped
+        ):
             return False
         # ‘세탁 방법’ 칸에도 다림질 온도가 섞인다. 수온은 세탁 구절에서만 찾는다.
         if re.search(WASHING, query):

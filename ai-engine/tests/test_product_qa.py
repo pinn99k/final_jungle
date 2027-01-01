@@ -536,9 +536,12 @@ class ProductQaTest(unittest.IsolatedAsyncioTestCase):
             ("상품 설명", "조리 온도 180℃", []),
             ("상품 설명", "보관 시 주의, 조리 온도 180℃", []),
             ("상품 설명", "냉동 보관 후 180℃에서 조리", []),
+            ("상품 설명", "냉동 보관 후 180℃에서 구워 주세요", []),
+            ("보관 방법", "냉장 보관한 뒤 160℃로 데우세요", []),
             ("보관 방법", "직사광선 주의, 가열 온도 180도", []),
             ("상품 설명", "보관 온도 영하 18도", [1]),
             ("상품 설명", "조리 후 4℃ 이하로 냉장 보관", [1]),
+            ("상품 설명", "영하 18도에 냉동 보관 후 180℃에서 조리", [1]),
             ("상품 설명", "180℃로 조리 후 냉장 보관", []),
             ("상품 설명", "조리 온도 180℃, 영하 18도 이하로 보관", [1]),
             ("보관 온도", "-18℃ 이하", [1]),
@@ -565,6 +568,25 @@ class ProductQaTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(grounded(data, [1, 2]), [])
         data.facts[0].value = "냉장 보관 온도 4℃"
         self.assertEqual(grounded(data, [1, 2]), [1, 2])
+
+    def test_cold_storage_temperature(self) -> None:
+        """T-374-1 ‘보관’이 없어도 냉동·냉장 조건을 다른 단계의 온도와 섞지 않는다."""
+        for condition, value, expected in (
+            ("냉동 온도는", "냉동 보관 권장, 조리 온도 180℃", []),
+            ("냉장 온도는", "냉장 보관 권장, 조리 온도 180℃", []),
+            ("냉동할 때는", "냉동 후 180℃에서 구워 주세요", []),
+            ("냉동 온도는", "냉동 보관 후 4℃에서 냉장 보관", []),
+            ("냉장 온도는", "냉동 보관 후 4℃에서 냉장 보관", [1]),
+            ("냉장 온도는", "조리 후 4℃ 이하로 냉장 보관", [1]),
+            ("냉동 온도는", "냉동 온도 영하 18도", [1]),
+            ("냉동 피자 조리 온도는", "냉동 피자 조리 온도 180℃", [1]),
+        ):
+            with self.subTest(condition=condition, value=value):
+                data = Question(
+                    question=f"상품 설명에 적힌 {condition} 몇 도인가요?",
+                    facts=[Fact(label="상품 설명", value=value)],
+                )
+                self.assertEqual(select(data, "mock")["rows"], expected)
 
     def test_size_options(self) -> None:
         """T-374-1 여러 판매 규격은 서로 다른 선택지다."""
