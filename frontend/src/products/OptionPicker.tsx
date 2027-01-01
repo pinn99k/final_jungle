@@ -57,10 +57,10 @@ export function OptionPicker({ options, picked, onPick }: Props) {
           role="status"
           className="rounded-xl bg-brand-50 px-3 py-2 text-body-14 break-keep wrap-anywhere text-gray-900"
         >
-          {alternatives.slice(0, 3).map(({ size, colors }) => (
-            <p key={size}>
+          {alternatives.slice(0, 3).map(({ color, size, colors }) => (
+            <p key={JSON.stringify([color, size])}>
               <b>
-                {picked.color} {size}
+                {color} {size}
               </b>{" "}
               품절 · {colors.slice(0, 3).join(", ")} 색상으로 고를 수 있어요.
             </p>

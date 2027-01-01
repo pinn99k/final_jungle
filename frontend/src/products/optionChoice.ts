@@ -42,11 +42,11 @@ export function unpicked(options: OptionOnSale[], picked: Picked) {
 }
 
 export function availableInstead(options: OptionOnSale[], picked: Picked) {
-  if (!picked.color) return [];
   return options
     .filter(
       (o) =>
-        o.color === picked.color &&
+        o.color &&
+        (!picked.color || o.color === picked.color) &&
         o.size &&
         o.stock === 0 &&
         (!picked.size || o.size === picked.size),
@@ -55,12 +55,10 @@ export function availableInstead(options: OptionOnSale[], picked: Picked) {
       const colors = options
         .filter(
           (other) =>
-            other.size === o.size &&
-            other.stock > 0 &&
-            other.color !== picked.color,
+            other.size === o.size && other.stock > 0 && other.color !== o.color,
         )
         .map((other) => other.color)
         .filter(Boolean);
-      return colors.length ? [{ size: o.size, colors }] : [];
+      return colors.length ? [{ color: o.color, size: o.size, colors }] : [];
     });
 }
