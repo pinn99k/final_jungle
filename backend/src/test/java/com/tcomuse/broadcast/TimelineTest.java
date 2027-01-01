@@ -99,7 +99,8 @@ class TimelineTest {
         long id = broadcast.getId();
         keys.replace(UUID.randomUUID().toString());
         timelines.configure(id, broadcast.getHostId(), true, true);
-        jdbc.sql("UPDATE timeline_settings SET changed_at=:at WHERE broadcast_id=:id")
+        jdbc.sql(
+                        "UPDATE timeline_settings SET changed_at=:at,next_run_at=:at WHERE broadcast_id=:id")
                 .param("at", java.sql.Timestamp.from(startedAt))
                 .param("id", id)
                 .update();
@@ -357,9 +358,7 @@ class TimelineTest {
                 new TimelineAnalyzer.Result(
                         List.of(new TimelineAnalyzer.Hit(1, 1, 7)), 0, 0, 500, 30));
         assertThat(products.findCurrent(id).orElseThrow().productId()).isEqualTo(padding.id());
-        jdbc.sql("UPDATE timeline_settings SET next_run_at=now() WHERE broadcast_id=:id")
-                .param("id", id)
-                .update();
+        readyAgain(id);
         captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(1186), "늦게 도착한 발화");
         var delayed = jobs.reserve(id);
         assertThat(delayed.input().assigned()).containsExactly(1);
@@ -432,7 +431,8 @@ class TimelineTest {
         long second = other.getId();
         events.productChanged(other, coat.id(), startedAt.plusSeconds(10));
         timelines.configure(second, other.getHostId(), true, true);
-        jdbc.sql("UPDATE timeline_settings SET changed_at=:at WHERE broadcast_id=:id")
+        jdbc.sql(
+                        "UPDATE timeline_settings SET changed_at=:at,next_run_at=:at WHERE broadcast_id=:id")
                 .param("at", java.sql.Timestamp.from(startedAt))
                 .param("id", second)
                 .update();
@@ -542,6 +542,27 @@ class TimelineTest {
         assertThat(timelines.read(id, false).marks())
                 .extracting(TimelineService.Mark::topic)
                 .containsExactly("상품 소개");
+    }
+
+    @Test
+    @DisplayName("T-460-2 자유 토크 중의 발화는 다음 상품을 고른 뒤 도착해도 타임라인에 남지 않는다")
+    void noChaptersDuringFreeTalk() {
+        long id = enable();
+        events.productCleared(broadcast, startedAt.plusSeconds(30));
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(32), "오늘은 잘 지내셨나요?");
+        assertThat(jobs.reserve(id)).isNull();
+        show(coat, 330);
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(329), "가격은 나중에 얘기할게요.");
+        captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(331), "코트는 울 소재예요.");
+        assertThat(
+                        jdbc.sql("SELECT offset_ms FROM timeline_lines WHERE broadcast_id=:id")
+                                .param("id", id)
+                                .query(Long.class)
+                                .list())
+                .containsExactly(331000L);
+        assertThat(jobs.reserve(id).input().assigned()).containsExactly(3);
+        assertThat(timelines.hasMark(id, coat.id(), 330000)).isTrue();
+        assertThat(timelines.hasMark(id, knit.id(), 32000)).isFalse();
     }
 
     @Test
@@ -919,7 +940,8 @@ class TimelineTest {
         jobs.finish(jobs.reserve(id), topic);
         timelines.configure(id, host, false, false);
         timelines.configure(id, host, true, false);
-        jdbc.sql("UPDATE timeline_settings SET changed_at=:at WHERE broadcast_id=:id")
+        jdbc.sql(
+                        "UPDATE timeline_settings SET changed_at=:at,next_run_at=:at WHERE broadcast_id=:id")
                 .param("at", java.sql.Timestamp.from(startedAt.plusSeconds(1186)))
                 .param("id", id)
                 .update();
@@ -987,7 +1009,9 @@ class TimelineTest {
     }
 
     private void readyAgain(long id) {
-        jdbc.sql("UPDATE timeline_settings SET next_run_at=now() WHERE broadcast_id=:id")
+        // 예약 여부는 앱 시계로 판단한다. 테스트 DB와 앱 시계가 달라도 즉시 실행할 수 있게 한다.
+        jdbc.sql("UPDATE timeline_settings SET next_run_at=:at WHERE broadcast_id=:id")
+                .param("at", java.sql.Timestamp.from(Instant.now().truncatedTo(ChronoUnit.MILLIS)))
                 .param("id", id)
                 .update();
     }
@@ -1464,7 +1488,8 @@ class TimelineTest {
         long otherId = other.getId();
         events.productChanged(other, coat.id(), startedAt.plusSeconds(30));
         timelines.configure(otherId, other.getHostId(), true, false);
-        jdbc.sql("UPDATE timeline_settings SET changed_at=:at WHERE broadcast_id=:id")
+        jdbc.sql(
+                        "UPDATE timeline_settings SET changed_at=:at,next_run_at=:at WHERE broadcast_id=:id")
                 .param("at", java.sql.Timestamp.from(startedAt))
                 .param("id", otherId)
                 .update();
@@ -1578,9 +1603,7 @@ class TimelineTest {
         keys.purge();
         verify(vault).remove(before);
         enable();
-        jdbc.sql("UPDATE timeline_settings SET next_run_at=now() WHERE broadcast_id=:id")
-                .param("id", id)
-                .update();
+        readyAgain(id);
         captions.accept(id, UUID.randomUUID(), startedAt.plusSeconds(1191), "새 상품입니다");
         TimelineAnalyzer failing = mock(TimelineAnalyzer.class);
         when(failing.analyze(any())).thenThrow(new java.net.http.HttpTimeoutException("timeout"));
