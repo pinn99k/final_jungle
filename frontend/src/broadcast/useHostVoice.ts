@@ -13,7 +13,8 @@ export function useHostVoice(host: HostScene | null, live: Live) {
     context: AudioContext | null;
   }>({ voice: null, context: null });
   // 손님이 화면을 한 번도 누르지 않았으면 브라우저가 소리를 막는다. 전화를 받아도 막힌다.
-  const [blocked, setBlocked] = useState(false);
+  // 켜 보기 전에는 모른다.
+  const [blocked, setBlocked] = useState<boolean>();
 
   useEffect(() => {
     const opened = new AudioContext();

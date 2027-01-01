@@ -384,6 +384,48 @@ class AiHostRunnerTest {
         assertThat(prepared).as("답만 늦은 것이라 또 시키지 않는다").hasSize(2);
     }
 
+    @Test
+    @DisplayName("T-315-17 보는 사람이 5분 동안 없으면 끝내고, 그 앞에는 끝내지 않는다")
+    void endsWhenNobodyWatches() {
+        open();
+        Instant start = Instant.now();
+        keepTalking();
+        runner.run(start.plus(Duration.ofMinutes(4)));
+        assertThat(isLive()).as("아직 5분이 안 됐다").isTrue();
+
+        watchedAt(start.plus(Duration.ofMinutes(3)));
+        keepTalking();
+        runner.run(start.plus(Duration.ofMinutes(7)));
+        assertThat(isLive()).as("4분 전까지 보던 사람이 있다").isTrue();
+        int asked = beats.size();
+
+        runner.run(start.plus(Duration.ofMinutes(8)).plusSeconds(1));
+        assertThat(isLive()).isFalse();
+        assertThat(beats).as("끝낸 방송의 일은 ai-engine에 알리지 않는다").hasSize(asked);
+        runner.run(start.plus(Duration.ofMinutes(9)));
+        assertThat(sounds).containsExactly("DELETE");
+    }
+
+    @Test
+    @DisplayName("T-315-18 40분이 지난 방송은 다시 준비시키지 않고 끝낸다")
+    void endsOldBroadcasts() {
+        open();
+        jdbc.sql("UPDATE broadcasts SET started_at = now() - interval '41 minutes' WHERE id = :id")
+                .param("id", id)
+                .update();
+        runner.run();
+        assertThat(isLive()).as("마지막 인사를 기다려 준다").isTrue();
+
+        long human = fixtures.liveBroadcast(Instant.now().minus(Duration.ofHours(1))).getId();
+        runner = newRunner(); // 서버가 다시 켜졌다
+        runner.run();
+        assertThat(isLive()).isFalse();
+        assertThat(prepared).as("처음 한 번뿐이다").hasSize(1);
+        assertThat(viewer.get("/api/broadcasts/" + human).data().path("status").asText())
+                .as("사람이 하는 방송은 건드리지 않는다")
+                .isEqualTo("LIVE");
+    }
+
     private AiHostRunner newRunner() {
         return new AiHostRunner(store, products, briefing, engine, hosts, stage, publisher);
     }
@@ -510,6 +552,26 @@ class AiHostRunnerTest {
          "productId": null, "replyTo": %s, "chatIds": %s}
         """
                 .formatted(number, number, text, replyTo, Arrays.toString(chats));
+    }
+
+    /** 말이 없어서 끝나는 것과 섞이지 않게, 다음에 물으면 한마디 하게 한다. */
+    private void keepTalking() {
+        answer =
+                "{\"state\": \"live\", \"trouble\": null, \"preload\": [], \"news\": [%s]}"
+                        .formatted(said(1, "이건 무릎을 덮어요."));
+    }
+
+    private void watchedAt(Instant at) {
+        jdbc.sql(
+                        """
+                        INSERT INTO viewing_intervals
+                            (broadcast_id, visitor_id, playback_id, started_at, last_seen_at)
+                        VALUES (:id, :visitor, :visitor, :at, :at)
+                        """)
+                .param("id", id)
+                .param("visitor", UUID.randomUUID())
+                .param("at", Timestamp.from(at))
+                .update();
     }
 
     private void enter() {

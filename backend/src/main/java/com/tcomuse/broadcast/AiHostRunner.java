@@ -59,6 +59,12 @@ class AiHostRunner {
     /** 임시. 방송 중에 이만큼 말이 없으면 방송을 끝낸다. 하루 상한에 닿아 아무도 말하지 않는 방송이 남지 않게 한다. */
     static final Duration SILENT = Duration.ofMinutes(5);
 
+    /** 임시. 보는 사람이 이만큼 없으면 방송을 끝낸다. 듣는 사람이 없어도 AI를 부르는 돈은 나간다. */
+    static final Duration ALONE = Duration.ofMinutes(5);
+
+    /** 임시. 마지막 인사가 밀려도 {@link #SHOW}를 이만큼 넘기면 끝낸다. */
+    static final Duration OVERTIME = Duration.ofMinutes(5);
+
     /** 임시. 도중에 다시 준비할 때도 인사하고 마칠 시간은 준다. */
     private static final Duration SHORTEST = Duration.ofMinutes(2);
 
@@ -71,7 +77,12 @@ class AiHostRunner {
     private static final class Show {
         boolean prepared;
         Instant prepareAt = Instant.EPOCH;
-        Instant spokeAt;
+
+        /** 이 서버가 방송 중인 것을 처음 본 때. 서버가 꺼져 있던 동안은 세지 않는다. */
+        Instant liveSince;
+
+        Instant spokeAt = Instant.EPOCH;
+        Instant watchedAt = Instant.EPOCH;
         long seen;
         long lastChatId;
         int entered;
@@ -116,17 +127,24 @@ class AiHostRunner {
 
     @Scheduled(fixedRate = 500, scheduler = "aiHostScheduler")
     void run() {
+        run(Instant.now());
+    }
+
+    void run(Instant now) {
         if (!engine.isOn()) {
             return;
         }
-        Instant now = Instant.now();
         List<Hosted> hosted =
                 store.findHosted(now.minus(AiBroadcastStarter.LATEST), now.plus(AHEAD));
         for (Hosted broadcast : hosted) {
             Show show = shows.computeIfAbsent(broadcast.broadcastId(), id -> new Show());
             try {
-                if (!endIfSilent(broadcast, show, now)) {
+                String over = over(broadcast, show, now);
+                if (over == null) {
                     step(broadcast, show, now);
+                } else {
+                    hosts.end(broadcast.broadcastId(), broadcast.companyId());
+                    log.warn("AI 방송을 끝냄: broadcastId={}, 까닭={}", broadcast.broadcastId(), over);
                 }
                 show.lost = false;
             } catch (RuntimeException e) {
@@ -356,19 +374,36 @@ class AiHostRunner {
         publisher.toBroadcast(new RealtimeMessage("HOST_REPLY", id, reply));
     }
 
-    private boolean endIfSilent(Hosted broadcast, Show show, Instant now) {
+    /** 진행자가 마치지 않았어도 끝낼 까닭. 없으면 {@code null}이다. */
+    private String over(Hosted broadcast, Show show, Instant now) {
         if (broadcast.startedAt() == null) {
-            return false;
+            return null;
         }
-        if (show.spokeAt == null) {
-            show.spokeAt = now;
+        if (show.liveSince == null) {
+            show.liveSince = now;
         }
-        if (show.spokeAt.plus(SILENT).isAfter(now)) {
-            return false;
+        Instant end = broadcast.startedAt().plus(SHOW);
+        // 정한 시간이 지난 방송은 다시 준비시키지 않는다. 서버가 켜질 때마다 되살아나 돈이 나간다.
+        if (!now.isBefore(show.prepared ? end.plus(OVERTIME) : end)) {
+            return "정한 시간이 지남";
         }
-        log.error("AI 진행자가 말이 없어 방송을 끝냄: broadcastId={}", broadcast.broadcastId());
-        hosts.end(broadcast.broadcastId(), broadcast.companyId());
-        return true;
+        if (passed(latest(show.liveSince, show.spokeAt), SILENT, now)) {
+            return "진행자가 말이 없음";
+        }
+        if (!alone(show, now)) {
+            return null;
+        }
+        // 차례마다 묻지 않고, 마지막으로 본 때에서 정한 시간이 지났을 때만 다시 묻는다.
+        show.watchedAt = store.findLastWatchedAt(broadcast.broadcastId()).orElse(Instant.EPOCH);
+        return alone(show, now) ? "보는 사람이 없음" : null;
+    }
+
+    private static boolean alone(Show show, Instant now) {
+        return passed(latest(show.liveSince, show.watchedAt), ALONE, now);
+    }
+
+    private static boolean passed(Instant since, Duration most, Instant now) {
+        return !since.plus(most).isAfter(now);
     }
 
     /** 끝난 방송은 잊는다. 진행자가 끝낸 것도, 기업이 끝내거나 취소한 것도 여기로 온다. */

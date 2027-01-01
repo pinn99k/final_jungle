@@ -5,6 +5,7 @@ import { SpeakerIcon, SpeakerMutedIcon } from "../ui/icons";
 import { LiveStamp } from "./ShowCover";
 import mascot from "./presenter.webp";
 import { useHostVoice, useMoment } from "./useHostVoice";
+import { useHostViewing } from "./useViewing";
 
 // 진행자를 그리는 코드는 커서, AI 방송을 볼 때만 받는다.
 const AiHost = lazy(() =>
@@ -31,6 +32,7 @@ export function AiHostStage({
 }: Props) {
   const { voice, blocked } = useHostVoice(broadcast.host, live);
   const said = useMoment(voice);
+  useHostViewing(broadcast.id, blocked === false);
   useEffect(() => voice?.mute(muted), [voice, muted]);
   // 사진은 소개하는 상품이 바뀌었다는 소식이 아니라 귀에 들리는 말을 따라 바뀐다.
   const shown =

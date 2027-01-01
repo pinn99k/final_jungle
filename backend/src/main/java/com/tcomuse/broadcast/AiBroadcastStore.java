@@ -292,6 +292,18 @@ class AiBroadcastStore {
                 .single();
     }
 
+    /** 누가 마지막으로 보고 있던 때. 아무도 본 적이 없으면 비어 있다. */
+    Optional<Instant> findLastWatchedAt(long broadcastId) {
+        return jdbc.sql(
+                        """
+                        SELECT max(COALESCE(left_at, last_seen_at)) AS at FROM viewing_intervals
+                        WHERE broadcast_id = :broadcast
+                        """)
+                .param("broadcast", broadcastId)
+                .query((row, number) -> Optional.ofNullable(instant(row, "at")))
+                .single();
+    }
+
     /** {@code since} 뒤에 결제까지 끝난 것. */
     List<Sold> findSold(long broadcastId, Instant since) {
         return jdbc.sql(
