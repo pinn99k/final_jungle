@@ -43,3 +43,4 @@ seed-photos-892.zip
 
 # 3D 복원은 시연용 PC에서만 모델을 읽는다
 /ai-engine/models/
+/frontend/src/studio/SALGU-Face.glb
