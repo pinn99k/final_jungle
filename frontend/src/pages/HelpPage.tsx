@@ -4,7 +4,7 @@ import { NextIcon } from "../ui/icons";
 import { FOCUS, PageTitle } from "../ui/parts";
 import { NOTICES, QUESTIONS } from "./helpText";
 
-/** 고객센터(R-519의 일부). 로그인 없이 읽고 서버에 묻지 않는다. */
+/** 고객센터(R-519의 일부). 로그인 없이 읽는다. 본문은 서버에 묻지 않고, 상단 바의 조회는 다른 화면처럼 간다. */
 export function HelpPage() {
   return (
     <article className="mx-auto max-w-2xl text-body-15 break-keep wrap-anywhere">

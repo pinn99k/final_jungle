@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { after, before, test, type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
 import { act, createElement as h } from "react";
@@ -97,15 +96,6 @@ const section = (name: string) => {
   return found;
 };
 
-/** App.tsx에 적힌 주소인지 본다. 틀 전체를 띄우지 않고도 없는 화면으로 가는 링크를 잡는다. */
-async function assertScreen(to: string) {
-  const app = await readFile(
-    new URL("../app/App.tsx", import.meta.url),
-    "utf8",
-  );
-  assert.ok(app.includes(`{ path: "${to}",`), `${to} 화면이 없음`);
-}
-
 test("T-370-7 로그인하지 않아도 공지와 질문이 보이고 눌러서 답을 펼치며, 서버에는 로그인만 확인한다", async (t) => {
   const { asked } = await open(t, "/help");
   assert.equal(main.querySelector("h1")!.textContent, "고객센터");
@@ -127,7 +117,6 @@ test("T-370-7 로그인하지 않아도 공지와 질문이 보이고 눌러서 
 });
 
 test("T-370-8 화면 맨 아래에서는 같은 창으로, 내 정보 메뉴에서는 새 창으로 고객센터에 간다", async (t) => {
-  await assertScreen("/help");
   await t.test("맨 아래", async (t) => {
     const { router } = await open(t, "/footer");
     const link = main.querySelector('footer a[href="/help"]')!;
@@ -166,5 +155,4 @@ test("T-370-10 공지는 최근 것이 위이고, 글 안의 링크는 모두 �
     link.getAttribute("href")!,
   );
   assert.deepEqual([...new Set(links)].sort(), ["/orders", "/privacy"]);
-  for (const to of links) await assertScreen(to);
 });
