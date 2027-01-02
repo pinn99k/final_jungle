@@ -31,6 +31,7 @@ type Props = {
   /** useNotice로 고른 마지막 공지. */
   notice: BroadcastNotice | null;
   live: Live;
+  productQa?: boolean;
   /**
    * 좁은 화면에서 목록을 카메라 위에 글자만 띄우고, 쓰는 칸은 그 아래에 둔다. 바깥이 Stage의 격자여야 한다. 넓은
    * 화면에서는 늘 오른쪽 칸이다.
@@ -65,6 +66,7 @@ export const ChatArea: FC<Props> = ({
   broadcast,
   notice,
   live,
+  productQa,
   overCamera = false,
   replaying = false,
   overlay,
@@ -135,7 +137,7 @@ export const ChatArea: FC<Props> = ({
               채팅은 지금 방송과 함께 이어져요.
             </p>
           ) : (
-            !broadcast.host && <AiManager host={overCamera} />
+            !broadcast.host && !productQa && <AiManager host={overCamera} />
           )}
         </div>
       )}
@@ -180,7 +182,9 @@ export const ChatArea: FC<Props> = ({
             {broadcast.status === "LIVE"
               ? overCamera
                 ? "첫 채팅이 여기에 표시돼요."
-                : "궁금한 점을 채팅으로 물어보세요."
+                : productQa
+                  ? "채팅은 모두에게 보여요. 상품 탭의 ‘AI 질문’은 나만 볼 수 있어요."
+                  : "궁금한 점을 채팅으로 물어보세요."
               : "아직 올라온 채팅이 없어요."}
           </p>
         )}

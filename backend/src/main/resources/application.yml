@@ -99,8 +99,11 @@ app:
   timeline:
     enabled: ${TIMELINE_ENABLED:false}
     token: ${TIMELINE_TOKEN:}
+  product-qa:
+    mode: ${PRODUCT_QA_MODE:off}
+    token: ${PRODUCT_QA_TOKEN:}
   ai-engine:
-    # 타임라인 분석(#373), 상품 3D 미리보기(#319), 맡긴 방송의 대본과 진행(#322, #315)을 맡는 내부 서버 주소. 비우면 AI를 부르지 않고 상품 정보로 채운 기본 대본을 준다
+    # 타임라인 분석, 상품 검수, 상품 질문과 3D 미리보기, 맡긴 방송의 대본과 진행(#322, #315)을 맡는 내부 서버 주소. 비우면 AI를 부르지 않고 상품 정보로 채운 기본 대본을 준다
     url: ${AI_ENGINE_URL:}
   speech:
     # 켜면 진행 화면이 마이크 소리를 AI 엔진으로도 보낸다. AI 엔진의 STT_MODE와 함께 켠다 (docs/adr.md #206)

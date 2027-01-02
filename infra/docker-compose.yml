@@ -61,6 +61,8 @@ services:
       AWS_REGION: ${AWS_REGION:-ap-northeast-2}
       TIMELINE_ENABLED: ${TIMELINE_ENABLED:-false}
       TIMELINE_TOKEN: ${TIMELINE_TOKEN:-}
+      PRODUCT_QA_MODE: ${PRODUCT_QA_MODE:-off}
+      PRODUCT_QA_TOKEN: ${PRODUCT_QA_TOKEN:-}
       # 맡긴 방송의 대본(#322)과 타임라인 분석(#373)을 맡는다. 상품 3D 미리보기(#319)는 모델을 설치한 시연용 AI 엔진에서만 된다.
       AI_ENGINE_URL: http://ai-engine:8000
       # 켜면 승인한 AI 방송이 정한 시각에 저절로 켜진다 (docs/adr.md #322)
@@ -104,6 +106,8 @@ services:
     container_name: tcomuse-ai-engine
     environment:
       AI_ENGINE_PORT: 8000
+      PRODUCT_QA_MODE: ${PRODUCT_QA_MODE:-off}
+      PRODUCT_QA_TOKEN: ${PRODUCT_QA_TOKEN:-}
       TIMELINE_FAKE: "true"
       TIMELINE_ENABLED: ${TIMELINE_ENABLED:-false}
       TIMELINE_TOKEN: ${TIMELINE_TOKEN:-}
