@@ -206,7 +206,7 @@ function Setup({ data }: { data: Trials }) {
     <div className="mx-auto grid max-w-160 gap-6 px-4 py-6 break-keep md:py-10">
       <div>
         <PageTitle>시험 시나리오</PageTitle>
-        <p className="text-body-15 text-gray-500">
+        <p className="text-body-15 text-pretty text-gray-500">
           누르면 AI가 대본을 쓰고, 그 대본으로 바로 방송을 켜요. 5분이 지나면
           저절로 끝나고, 손님에게는 보이지 않아요.
         </p>

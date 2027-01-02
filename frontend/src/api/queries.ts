@@ -207,7 +207,11 @@ export const trialsQuery = queryOptions({
   queryKey: ["aiTrials"],
   queryFn: fetchTrials,
   refetchInterval: ({ state }) =>
-    state.data?.trial && state.data.trial.step !== "ENDED" ? 1_500 : 10_000,
+    (state.error as ApiError | null)?.code === "FORBIDDEN"
+      ? false
+      : state.data?.trial && state.data.trial.step !== "ENDED"
+        ? 1_500
+        : 10_000,
   refetchOnWindowFocus: true,
   gcTime: 0,
 });
