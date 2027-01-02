@@ -16,12 +16,24 @@ import { Button, LinkButton, Notice, PageTitle } from "../ui/parts";
 type Props = {
   product: ProductDetail;
   registered: boolean;
+  step?: {
+    number: number;
+    total: number;
+    onChange: () => void;
+    onRetry: () => void;
+  };
   model?: ProductModel;
   onNext: (model?: ProductModel) => void;
 };
 type Preview = Awaited<ReturnType<typeof rebuildForShow>>;
 
-export function PresenterPhotos({ product, registered, model, onNext }: Props) {
+export function PresenterPhotos({
+  product,
+  registered,
+  model,
+  step,
+  onNext,
+}: Props) {
   const queries = useQueryClient();
   const photos = [product.imageUrl, ...product.extraImageUrls].slice(0, 4);
   const [order, setOrder] = useState<number[]>([]);
@@ -79,20 +91,35 @@ export function PresenterPhotos({ product, registered, model, onNext }: Props) {
     <>
       <PageTitle
         action={
-          !saving && <LinkButton to="/studio/presenter">상품 변경</LinkButton>
+          !saving &&
+          (step ? (
+            <Button tone="plain" onClick={step.onChange}>
+              상품 변경
+            </Button>
+          ) : (
+            <LinkButton to="/studio/presenter">상품 변경</LinkButton>
+          ))
         }
       >
         방송 상품 확인
       </PageTitle>
       <div className="mx-auto grid max-w-2xl gap-5 break-keep">
         <div>
+          {step && (
+            <p
+              className="mb-1 text-body-14 font-bold text-brand-600"
+              role="status"
+            >
+              상품 {step.number} / {step.total}
+            </p>
+          )}
           <h2 className="text-heading-20 font-extrabold wrap-anywhere">
             {product.name}
           </h2>
           <p className="font-bold tabular-nums">{won(product.price)}</p>
         </div>
         {blocked || state === "unknown" ? (
-          <Notice onRetry={() => window.location.reload()}>
+          <Notice onRetry={step?.onRetry ?? (() => window.location.reload())}>
             {blocked
               ? "등록된 3D를 열지 못했어요. 다시 시도하거나 다른 상품을 골라 주세요."
               : "3D 연결 결과를 확인할 수 없어요. 상품을 다시 불러와 주세요."}
@@ -119,7 +146,7 @@ export function PresenterPhotos({ product, registered, model, onNext }: Props) {
             </p>
             {registered ? (
               <Button disabled={!ready} onClick={() => onNext(model)}>
-                대본 확인하기
+                {step ? "이 3D로 진행" : "대본 확인하기"}
               </Button>
             ) : (
               <div className="flex flex-wrap gap-2">
@@ -203,7 +230,7 @@ export function PresenterPhotos({ product, registered, model, onNext }: Props) {
                 tone={photos.length >= 3 ? "plain" : "primary"}
                 onClick={() => onNext()}
               >
-                사진으로 방송하기
+                {step ? "사진으로 진행" : "사진으로 방송하기"}
               </Button>
             )}
           </>

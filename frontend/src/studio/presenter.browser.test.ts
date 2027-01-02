@@ -77,7 +77,11 @@ test("T-318-4 T-318-5 T-318-8 T-318-10 T-318-11 음성과 모델이 실패해도
       { ...item, id: 7, name: "품절 상품", stock: 0 },
     ],
     "/api/products/6": fresh,
-    "/api/ai-broadcasts/availability": { open: true },
+    "/api/ai-broadcasts/availability": {
+      open: true,
+      leadMinutes: 1440,
+      testing: false,
+    },
     "/api/products/5": other,
     "/api/products/4": item,
     "/api/broadcasts": [],
@@ -226,25 +230,32 @@ test("T-318-4 T-318-5 T-318-8 T-318-10 T-318-11 음성과 모델이 실패해도
   const enter = page.getByRole("link", { name: "AI 방송하기", exact: true });
   await enter.waitFor();
   assert.ok(await fits());
-  assert.ok(
+  assert.equal(
     await page
       .getByRole("link", { name: "AI에게 맡기기", exact: true })
-      .isVisible(),
+      .count(),
+    0,
   );
-  await enter.click();
-  await page.getByRole("link", { name: /무선 키보드/ }).waitFor();
-  assert.equal(await page.getByText("품절 상품").count(), 0);
-  assert.ok(await fits());
-  await page.getByRole("link", { name: /무선 키보드/ }).click();
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
+  const choose = async (name: RegExp) => {
+    await page.getByRole("button", { name }).click();
+    await button("상품 확인하기").click();
+  };
+  await enter.click();
+  await page.getByRole("button", { name: /품절 상품/ }).waitFor();
+  assert.ok(await fits());
+  assert.ok(await button("상품 확인하기").isDisabled());
+  await choose(/무선 키보드/);
   const approve = page.getByRole("checkbox", { name: /대본과 상품 방향/ });
   const start = button("AI 방송 켜기");
   await page.getByText(/등록된 3D를 열지 못했어요/).waitFor();
   assert.equal(await button("사진으로 방송하기").count(), 0);
   assert.equal(await start.count(), 0);
   await button("다시 불러오기").click();
-  await button("대본 확인하기").click();
+  await button("이 3D로 진행").click();
+  await page.getByRole("link", { name: "예약 방송", exact: true }).waitFor();
+  await button("즉시 방송").click();
   assert.equal(models, 2);
   assert.equal(generates, 0);
   await button("대본 미리보기").click();
@@ -300,22 +311,25 @@ test("T-318-4 T-318-5 T-318-8 T-318-10 T-318-11 음성과 모델이 실패해도
     aiHosted: true,
   });
   await page.goto(url + "studio/presenter");
-  await page.getByRole("link", { name: /새 상품/ }).click();
+  await choose(/새 상품/);
   await page.getByLabel("사진 1 방향").selectOption({ label: "후면" });
   await button("사진으로 3D 만들기").click();
   await page.getByText(/3D를 만들지 못했어요/).waitFor();
-  assert.ok(await button("사진으로 방송하기").isEnabled());
+  assert.ok(await button("사진으로 진행").isEnabled());
   await button("3D 다시 만들기").click();
   await button("후면").click();
   assert.equal(await button("후면").getAttribute("aria-pressed"), "true");
   assert.equal(saves, 0);
   assert.ok(await fits());
   await button("이 3D를 상품에 연결").click();
+  await button("즉시 방송").click();
   await button("대본 미리보기").waitFor();
   assert.ok(await start.isDisabled());
   assert.equal(saves, 1);
   await page.reload();
-  await button("대본 확인하기").click();
+  await choose(/새 상품/);
+  await button("이 3D로 진행").click();
+  await button("즉시 방송").click();
   await button("대본 미리보기").click();
   await approve.check();
   assert.equal(saves, 1);
@@ -383,5 +397,178 @@ test("T-318-4 T-318-5 T-318-8 T-318-10 T-318-11 음성과 모델이 실패해도
     await page.evaluate(() => sessionStorage.getItem("camera")),
     null,
   );
+  assert.deepEqual(errors, []);
+});
+
+test("T-318-13 여러 상품을 확인한 뒤 예약 대본으로 넘기고 즉시 방송 조건을 구분한다", async (t) => {
+  const server = await createServer({
+    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false },
+  });
+  t.after(() => server.close());
+  await server.listen();
+  const url = server.resolvedUrls!.local[0];
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.setDefaultTimeout(30000);
+  page.setDefaultNavigationTimeout(60000);
+  await page.context().addCookies([{ name: "XSRF-TOKEN", value: "demo", url }]);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const modelUrl = "/api/products/images/abcd?format=glb";
+  const first = {
+    id: 10,
+    name: "무선 키보드",
+    imageUrl: "/demo/desk-keyboard.jpg",
+    extraImageUrls: [],
+    stock: 3,
+    price: 39000,
+    modelUrl,
+  };
+  const second = {
+    id: 20,
+    name: "손목 받침대",
+    imageUrl: "/demo/desk-wrist-rest.jpg",
+    extraImageUrls: [],
+    stock: 0,
+    price: 12000,
+  };
+  const third = {
+    ...second,
+    id: 30,
+    name: "마우스",
+    stock: 5,
+    imageUrl: "/demo/desk-mouse.jpg",
+  };
+  const products = [first, second, third];
+  const scheduled = {
+    id: 322,
+    title: "저녁 방송",
+    products: [first, second],
+    status: "SCHEDULED",
+    step: "WRITING",
+    startsAt: "2035-04-05T12:00:00Z",
+    late: false,
+    script: null,
+    questions: null,
+  };
+  let open = true;
+  let unavailable = false;
+  let reads = 0;
+  const sent: {
+    path: string;
+    data: { productIds: number[]; title: string; startsAt: string };
+  }[] = [];
+  const routes: Record<string, unknown> = {
+    "/api/auth/me": { id: 7, role: "COMPANY", nickname: "판매자" },
+    "/api/products/mine": products,
+    "/api/products/10": first,
+    "/api/products/20": second,
+    "/api/products/30": third,
+    "/api/broadcasts/mine": [],
+    "/api/broadcasts": [],
+    "/api/ai-broadcasts": scheduled,
+    "/api/ai-broadcasts/322": scheduled,
+    "/api/notifications/unread-count": { count: 0 },
+  };
+  await page.routeWebSocket("**/ws", () => {});
+  await page.route("**/*", (route) => {
+    const req = route.request();
+    if (!req.url().startsWith(url)) return route.abort();
+    const path = new URL(req.url()).pathname;
+    if (!path.startsWith("/api/")) return route.continue();
+    if (req.method() === "POST") sent.push({ path, data: req.postDataJSON() });
+    if (req.url() === url + modelUrl.slice(1)) {
+      reads++;
+      return route.fulfill({
+        body: Buffer.from(sample()),
+        contentType: "model/gltf-binary",
+      });
+    }
+    if (path === "/api/ai-broadcasts/availability") {
+      if (unavailable)
+        return route.fulfill({
+          status: 503,
+          json: {
+            success: false,
+            error: { code: "UNAVAILABLE", message: "일시 중단" },
+          },
+        });
+      return route.fulfill({
+        json: {
+          success: true,
+          data: { open, leadMinutes: 1440, testing: false },
+        },
+      });
+    }
+    if (!(path in routes)) return route.abort();
+    return route.fulfill({ json: { success: true, data: routes[path] } });
+  });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const select = (name: RegExp) => page.getByRole("button", { name }).click();
+  const reserve = page.getByRole("link", { name: "예약 방송", exact: true });
+  const fits = () =>
+    page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+  await page.goto(url + "studio");
+  await page.getByRole("link", { name: "AI 방송하기", exact: true }).click();
+  await select(/무선 키보드/);
+  await select(/손목 받침대/);
+  assert.ok(await fits());
+  await button("상품 확인하기").click();
+  await page.getByText("상품 1 / 2").waitFor();
+  await button("이 3D로 진행").click();
+  await page.getByText("상품 2 / 2").waitFor();
+  await button("사진으로 진행").click();
+  await reserve.waitFor();
+  assert.ok(await fits());
+  assert.equal(await button("즉시 방송").count(), 0);
+  assert.equal(reads, 1);
+  assert.equal(sent.length, 0);
+  await reserve.click();
+  assert.deepEqual(new URL(page.url()).searchParams.getAll("product"), [
+    "10",
+    "20",
+  ]);
+  await page.getByLabel("방송 제목").fill("저녁 방송");
+  await page.locator('input[name="startsAt"]').fill("2035-04-05T21:00");
+  await button("맡기기").click();
+  await page.waitForURL(url + "studio/ai/322");
+  await page.getByText(/AI가 대본을 쓰고 있어요/).waitFor();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].path, "/api/ai-broadcasts");
+  assert.deepEqual(sent[0].data.productIds, [10, 20]);
+  assert.equal(sent[0].data.title, "저녁 방송");
+  assert.equal(
+    Date.parse(sent[0].data.startsAt),
+    Date.parse(scheduled.startsAt),
+  );
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(url + "studio/presenter");
+  await select(/손목 받침대/);
+  await button("상품 확인하기").click();
+  await button("사진으로 진행").click();
+  await reserve.waitFor();
+  assert.equal(await button("즉시 방송").count(), 0);
+  await button("상품 변경").click();
+  await select(/손목 받침대/);
+  await select(/마우스/);
+  unavailable = true;
+  await button("상품 확인하기").click();
+  await button("사진으로 진행").click();
+  await button("다시 확인하기").waitFor();
+  assert.ok(await button("즉시 방송").isEnabled());
+  unavailable = false;
+  open = false;
+  await button("다시 확인하기").click();
+  await page.getByText(/지금은 예약 방송을 받지 않아요/).waitFor();
+  assert.equal(await reserve.count(), 0);
+  assert.ok(await button("예약 방송").isDisabled());
+  assert.ok(await fits());
+  await button("즉시 방송").click();
+  await button("대본 미리보기").waitFor();
+  assert.equal(sent.length, 1);
   assert.deepEqual(errors, []);
 });

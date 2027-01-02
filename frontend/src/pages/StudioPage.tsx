@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import type { AiStep } from "../api/aiBroadcasts";
 import type { MyBroadcast } from "../api/broadcasts";
-import { aiAvailabilityQuery, myBroadcastsQuery } from "../api/queries";
+import { myBroadcastsQuery } from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
 import { SolidPlay } from "../broadcast/StageParts";
@@ -28,30 +28,21 @@ export function StudioPage() {
 
 /** 기업이 새 방송을 만드는 길. */
 function NewBroadcast() {
-  const { data: ai, isPending } = useQuery(aiAvailabilityQuery);
   return (
-    // 'AI에게 맡기기'가 뒤늦게 끼어들면 누르려던 버튼이 옮겨 간다. 있는지 안 뒤에 함께 보인다.
-    <div
-      className={`grid w-full grid-cols-2 gap-2 lg:flex lg:w-auto ${isPending ? "invisible" : ""}`}
-    >
+    <div className="grid w-full grid-cols-2 gap-2 lg:flex lg:w-auto">
       <LinkButton
         to="/studio/new"
         className="max-sm:px-1! max-[360px]:text-body-14!"
       >
         쇼호스트에게 맡기기
       </LinkButton>
-      {ai?.open && (
-        <LinkButton to="/studio/ai/new" className="max-sm:px-1!">
-          AI에게 맡기기
-        </LinkButton>
-      )}
       <LinkButton to="/studio/presenter" className="max-sm:px-1!">
         AI 방송하기
       </LinkButton>
       <LinkButton
         to="/studio/live"
         tone="primary"
-        className={`gap-2 max-sm:px-2! ${!ai?.open ? "max-lg:col-span-2" : ""}`}
+        className="gap-2 max-lg:col-span-2 max-sm:px-2!"
       >
         <StudioIcon className="size-5" />
         지금 방송하기
@@ -67,11 +58,6 @@ function MyBroadcasts() {
     error,
     refetch,
   } = useQuery({ ...myBroadcastsQuery, refetchOnWindowFocus: true });
-  const { data: ai, isLoading } = useQuery({
-    ...aiAvailabilityQuery,
-    enabled: member?.role === "COMPANY",
-  });
-
   if (error?.code === "UNAUTHORIZED") {
     return (
       <div className="text-center">
@@ -86,13 +72,7 @@ function MyBroadcasts() {
   if (!broadcasts && error)
     return <Notice onRetry={refetch}>{error.message}</Notice>;
   // 누구인지 알아야 어느 화면으로 보낼지 정한다.
-  // AI에게 맡길 수 있는지는 목록이 비었을 때만 말한다. 그 답이 늦어도 켜 둔 방송은 바로 보인다.
-  if (
-    !broadcasts ||
-    member === undefined ||
-    (broadcasts.length === 0 && isLoading)
-  )
-    return <Notice>불러오는 중</Notice>;
+  if (!broadcasts || member === undefined) return <Notice>불러오는 중</Notice>;
   if (member === null) {
     // 방송은 읽었으니 로그인은 되어 있다. 누구인지만 읽지 못했다.
     return (
@@ -105,7 +85,7 @@ function MyBroadcasts() {
     return (
       <Notice>
         {member.role === "COMPANY"
-          ? `만든 방송이 없어요. 직접 켜거나 쇼호스트${ai?.open ? "나 AI" : ""}에게 맡겨 보세요.`
+          ? "만든 방송이 없어요. 직접 방송하거나 쇼호스트나 AI와 시작해 보세요."
           : "맡은 방송이 없어요. 기업이 방송을 맡기면 여기에 나와요."}
       </Notice>
     );

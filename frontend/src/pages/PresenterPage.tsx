@@ -11,6 +11,7 @@ import {
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { useMember } from "../auth/member";
 import { PresenterBroadcast } from "../studio/PresenterBroadcast";
+import { PresenterMode } from "../studio/PresenterMode";
 import { PresenterPhotos } from "../studio/PresenterPhotos";
 import {
   preparePresentation,
@@ -31,19 +32,30 @@ import { won } from "../ui/format";
 import { INPUT } from "../ui/input";
 import { Button, LinkButton, Notice, PageTitle } from "../ui/parts";
 
-type PresenterProps = { id: number; reservation?: number };
+type PresenterProps = {
+  id: number;
+  reservation?: number;
+  group?: {
+    ids: number[];
+    index: number;
+    onAdvance: () => void;
+    onChange: () => void;
+    onRetry: () => void;
+  };
+};
 
-export function PresenterPage({ id, reservation }: PresenterProps) {
+export function PresenterPage({ id, reservation, group }: PresenterProps) {
   return (
     <CompanyOnly>
-      <MyShow key={id} id={id} reservation={reservation} />
+      <MyShow key={id} id={id} reservation={reservation} group={group} />
     </CompanyOnly>
   );
 }
 
-function MyShow({ id, reservation }: PresenterProps) {
+function MyShow({ id, reservation, group }: PresenterProps) {
   const me = useMember();
   const mine = useQuery(myProductsQuery);
+  const [instant, setInstant] = useState(false);
   const [selection, setSelection] = useState<{ model?: ProductArt["model"] }>();
   // 먼저 받은 가격으로 예시 대사와 영상을 고정하지 않도록 새 조회를 기다린다.
   const owned = mine.isFetchedAfterMount
@@ -67,7 +79,17 @@ function MyShow({ id, reservation }: PresenterProps) {
         상품을 읽지 못했어요.
       </Notice>
     );
-  if (mine.isFetchedAfterMount && (!owned || !owned.stock))
+  if (
+    group &&
+    mine.isFetchedAfterMount &&
+    group.ids.some((p) => !mine.data?.some((item) => item.id === p))
+  )
+    return (
+      <Notice action={<Button onClick={group.onChange}>상품 변경</Button>}>
+        공개 상태가 바뀐 상품이 있어요. 상품을 다시 골라 주세요.
+      </Notice>
+    );
+  if (mine.isFetchedAfterMount && (!owned || (!group && !owned.stock)))
     return (
       <Notice action={<LinkButton to="/products">내 상품으로</LinkButton>}>
         재고가 있는 내 상품만 소개할 수 있어요.
@@ -88,7 +110,27 @@ function MyShow({ id, reservation }: PresenterProps) {
         product={product.data}
         registered={!!owned.modelUrl}
         model={model.data}
-        onNext={(mesh) => setSelection({ model: mesh })}
+        step={
+          group && {
+            number: group.index + 1,
+            total: group.ids.length,
+            onChange: group.onChange,
+            onRetry: group.onRetry,
+          }
+        }
+        onNext={(mesh) => {
+          if (group && group.index + 1 < group.ids.length) group.onAdvance();
+          else setSelection({ model: mesh });
+        }}
+      />
+    );
+  if (group && !instant)
+    return (
+      <PresenterMode
+        ids={group.ids}
+        canStart={group.ids.length === 1 && owned.stock > 0}
+        onChange={group.onChange}
+        onStart={() => setInstant(true)}
       />
     );
   return (
