@@ -100,6 +100,13 @@ const router = createBrowserRouter([
         }),
       },
       { path: "/profiles/:id", element: <ById page={ProfilePage} /> },
+      {
+        path: "/products/:id/presenter",
+        lazy: async () => {
+          const { PresenterPage } = await import("../pages/PresenterPage");
+          return { element: <ById page={PresenterPage} /> };
+        },
+      },
       { path: "/products/:id", element: <ById page={ProductPage} /> },
       { path: "/recruitments", element: <RecruitmentsPage /> },
       { path: "/recruitments/new", element: <NewRecruitmentPage /> },

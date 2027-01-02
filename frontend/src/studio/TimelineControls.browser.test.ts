@@ -186,6 +186,7 @@ test("T-401-18 진행자가 상품·목차를 교정하고 AI 타임라인을 �
       "/api/broadcasts/mine": [{ id: 401, title, status: "LIVE", hostId }],
       "": {
         id: 401,
+        aiHosted: false,
         title,
         status: "LIVE",
         products,

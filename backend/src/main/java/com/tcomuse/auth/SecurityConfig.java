@@ -90,6 +90,7 @@ public class SecurityConfig {
                                 "/api/products",
                                 "/api/products/model-preview",
                                 "/api/products/mine/holds/{actionId}/appeal",
+                                "/api/products/presenter-voice",
                                 "/api/products/tag-suggestions")
                         .hasRole(Role.COMPANY.name())
                         // 자기가 올린 상품인지는 서비스가 확인한다.

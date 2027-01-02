@@ -1,6 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useMatch } from "react-router";
 import { logout, type Member } from "../api/auth";
 import {
   endBroadcast,
@@ -10,7 +9,7 @@ import {
 import type { ApiError } from "../api/client";
 import { broadcastQuery } from "../api/queries";
 import { Button } from "../ui/parts";
-import { isOnAir, leaveWithoutAsking } from "./leaving";
+import { leaveWithoutAsking, sendingBroadcast } from "./leaving";
 
 /**
  * 물을 것. 목록은 켜 둔 방송이고, 다 끝냈으면 비어 있다. "unknown"은 읽지 못한 것, "gone"은 다른 창에서 로그인이
@@ -32,7 +31,6 @@ export function LogoutButton({
   className: string;
 }) {
   const queries = useQueryClient();
-  const studio = useMatch("/studio/:id");
   const opener = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [asked, setAsked] = useState<Asked>();
@@ -46,9 +44,6 @@ export function LogoutButton({
       dialog.current?.showModal();
     }
   }, [asked, busy]);
-
-  /** 이 창이 영상을 보내고 있는 방송. 떠나면 시청자의 영상이 멈춘다. */
-  const sending = () => (isOnAir() ? Number(studio?.params.id) : undefined);
 
   const run = async (work: () => Promise<void>, failure: string) => {
     setBusy(true);
@@ -71,7 +66,14 @@ export function LogoutButton({
     run(async () => {
       const all = await hosting(member);
       // 방송은 끝나도 목록에 남는다. 진행 중인 방송이 아예 없으면 다른 계정으로 바뀐 것이다.
-      const here = sending();
+      const here = sendingBroadcast();
+      if (
+        Array.isArray(all) &&
+        all.some(({ id, status }) => id === here && status === "SCHEDULED")
+      ) {
+        setError("방송 시작 여부를 확인한 뒤 다시 눌러 주세요.");
+        return;
+      }
       const lost =
         Array.isArray(all) && here && !all.some(({ id }) => id === here);
       const mine = Array.isArray(all)
@@ -106,8 +108,9 @@ export function LogoutButton({
       await leave();
     }, "끝까지 하지 못했어요. 다시 눌러 주세요.");
 
-  const sendingHere = live.some(({ id }) => studio?.params.id === `${id}`);
-  const { title, body } = words(asked, sendingHere, sending() !== undefined);
+  const current = sendingBroadcast();
+  const sendingHere = live.some(({ id }) => id === current);
+  const { title, body } = words(asked, sendingHere, current !== undefined);
   const alert = error && (
     <p role="alert" className="w-full pb-2 text-right text-body-14 text-danger">
       {error}
@@ -131,7 +134,7 @@ export function LogoutButton({
         aria-labelledby="logout-title"
         onClose={() => {
           // 로그인이 풀렸는데 이름과 개인 화면이 남지 않게 한다. 영상을 보내는 중이면 멈추지 않게 둔다.
-          if (asked === "gone" && !sending()) return location.reload();
+          if (asked === "gone" && !sendingBroadcast()) return location.reload();
           setAsked(undefined);
           setError(undefined);
           // 여는 동안 버튼이 꺼져 있어서 브라우저가 돌려보낼 곳을 모른다.

@@ -37,6 +37,7 @@ public enum ErrorCode {
     VIDEO_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "영상을 준비하지 못했습니다. 잠시 뒤 다시 시도해 주세요."),
     IMAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "사진을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요."),
     MODEL_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "3D를 만들지 못했습니다. 다시 시도하거나 사진만으로 등록해 주세요."),
+    VOICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "진행자 목소리를 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요."),
     CLICK_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "지금은 누름을 남기지 못했습니다."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 내부 오류가 발생했습니다.");
 

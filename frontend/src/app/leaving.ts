@@ -11,11 +11,15 @@ export function leaveWithoutAsking(move: () => void) {
 
 export const isLeaving = () => leaving;
 
-let onAir = false;
+let sendingId: number | undefined;
 
-/** 진행 화면이 방송 중인지. 보관해 둔 방송은 다른 기기나 서버가 끝낸 것을 모를 수 있어 화면이 직접 알린다. */
-export const setOnAir = (next: boolean) => {
-  onAir = next;
-};
+/** AI 진행 화면의 주소에는 방송 번호가 없어, 송출 중인 화면이 직접 번호를 알려 준다. */
+export function registerBroadcast(id: number) {
+  sendingId = id;
+  return () => {
+    if (sendingId === id) sendingId = undefined;
+  };
+}
 
-export const isOnAir = () => onAir;
+export const sendingBroadcast = () => sendingId;
+export const isOnAir = () => sendingId !== undefined;

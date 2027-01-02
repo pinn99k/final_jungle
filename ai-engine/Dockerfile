@@ -2,6 +2,11 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
+# 운영 서버에서는 외부로 대사를 보내지 않고 한국어 WAV를 만든다.
+RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng \
+    && espeak-ng --voices=ko | grep -q ' ko ' \
+    && rm -rf /var/lib/apt/lists/*
+
 # 뜻을 비교하는 모델(bge-m3, MIT). 켤 때마다 받지 않게 이미지에 넣는다. 약 590MB다.
 # 새로 생기는 폴더도 이 권한이 되므로, 실행하는 사용자(nobody)가 폴더를 열 수 있게 755로 둔다.
 # 버전과 해시를 고정해, 받는 쪽의 파일이 바뀌면 빌드가 멈춘다.
