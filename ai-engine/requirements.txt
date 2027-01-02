@@ -3,6 +3,8 @@ fastapi==0.168.4
 uvicorn==0.58.0
 # 말소리를 받고 Amazon Transcribe에 보내는 웹소켓
 websockets==17.4
+# 음성 API 시험에서 FastAPI TestClient가 사용한다
+httpx2==2.18.2
 # 상품 3D 계산(numpy)과 AI 진행자 음성(onnxruntime)을 CPU에서 한다
 numpy==2.5.5
 onnxruntime==1.32.0
@@ -14,6 +16,7 @@ click==8.5.1
 colorama==0.4.6 ; platform_system == "Windows"
 flatbuffers==26.12.11
 h11==0.16.0
+httpcore2==2.18.2
 idna==3.22
 opentelemetry-api==1.46.2
 packaging==26.4
@@ -21,6 +24,7 @@ protobuf==7.37.1
 pydantic==2.14.4
 pydantic_core==2.50.5
 starlette==1.11.2
+truststore==0.10.5
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 # 타임라인 분석 키 조회
