@@ -1,5 +1,6 @@
 import math
 import re
+import time
 from functools import cmp_to_key, reduce
 from typing import Any
 
@@ -634,6 +635,8 @@ class Show:
         for x in all_:
             if x.event:
                 ensure(self.eventLines, x.event, []).extend(x.examples)
+        self.reactions: list[tuple[int, str]] = []
+        self.reactions_until = 0.0
         self.short = short_names(input_.product)
         self.host = opt.host if opt.host is not None else "솔이"
         self.end = (opt.minutes if opt.minutes is not None else 10) * 60
@@ -4954,6 +4957,36 @@ class Show:
                     out.append(x)
         return out
 
+    def note_reactions(self, reactions: list[tuple[int, str]]) -> None:
+        # 방송의 가상 시각은 준비나 장애 때 멈출 수 있다.
+        self.reactions = reactions
+        self.reactions_until = time.monotonic() + 30
+
+    def interested(self, product_id: int, menu: list[Obj]) -> Obj | None:
+        """인원이나 반응 문구를 생성 AI에 넘기지 않고 승인된 후보의 순서만 정한다."""
+        if not self.reactions or time.monotonic() >= self.reactions_until:
+            return None
+        patterns = {
+            "MODEL_FRONT": r"정면|앞면|앞쪽",
+            "MODEL_RIGHT": r"오른쪽|우측|옆면|측면",
+            "MODEL_BACK": r"후면|뒷면|뒤쪽|뒷모습",
+            "MODEL_LEFT": r"왼쪽|좌측|옆면|측면",
+            "MODEL_ZOOM": r"소재|재질|질감|마감|디테일|무늬|봉제",
+        }
+        for product, action in self.reactions:
+            if product != product_id:
+                continue
+            for story in menu:
+                if story.productId != product or story.must:
+                    continue
+                # 상품 누름·장면 보기에는 특정 방향이나 장면의 내용까지 추정하지 않는다.
+                if action in ("PRODUCT_CLICKED", "SCENE_VIEWED") or (
+                    action in patterns
+                    and re.search(patterns[action], " ".join([story.topic, *story.examples]))
+                ):
+                    return story
+        return None
+
     def sell(self, at_: float) -> Obj:
         s = self.s
         heavy = at_ - s.lastHeavy < N.heavy and self.end - at_ > 60
@@ -5087,7 +5120,14 @@ class Show:
                 ),
             ]
             if self.s.now - last(x) > (100 if x in must else N.fact / 2)
-        ][:6]
+        ]
+        if not (forced or moved or finale or must):
+            preferred = self.interested(p.id, menu)
+            if preferred:
+                # 반응은 후보 순서만 바꾼다. 필수로 표시하면 채팅에 맞춰 판매 대사를 접지 못한다.
+                menu.remove(preferred)
+                menu.insert(0, preferred)
+        menu = menu[:6]
         if not menu:
             menu.extend(
                 sorted(list(own), key=cmp_to_key(lambda a, b: last(a) - last(b)))[:3]

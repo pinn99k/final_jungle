@@ -157,6 +157,25 @@ class StudioTest(unittest.TestCase):
         self.until(lambda b: b["state"] == "ready")
         self.until(lambda b: self.lines(), open=True)
 
+    def test_reaction_snapshot(self) -> None:
+        """T-320-5 반응은 묶음마다 한 번만 반영하며 개인과 기준 미만은 받지 않는다."""
+        self.put()
+        stage = self.studio.stages[7]
+        product = next(iter(stage.names))
+        item = {"productId": product, "type": "MODEL_LEFT", "visitorCount": 5}
+        body = {"open": True, "seen": 0, "turn": 1, "reactions": [item]}
+        url = "/host/7/beat"
+        for invalid in (dict(item, visitorCount=4), dict(item, visitorId="private")):
+            bad = dict(body, reactions=[invalid])
+            self.assertEqual(self.client.post(url, json=bad).status_code, 422)
+        self.assertEqual(self.client.post(url, json=body).status_code, 200)
+        show = stage.live.show
+        self.assertEqual(show.reactions, [(product, "MODEL_LEFT")])
+        self.client.post(url, json=dict(body, reactions=[]))
+        self.assertTrue(show.reactions)
+        self.client.post(url, json=dict(body, turn=2, reactions=[]))
+        self.assertFalse(show.reactions)
+
     def test_opens_only_when_told_and_ready(self) -> None:
         """T-315-14 준비된 뒤에 켜라고 해야 말을 시작한다."""
         self.put()

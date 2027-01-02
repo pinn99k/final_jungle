@@ -106,7 +106,13 @@ class AiHostEngine {
      * @param turn {@code events} 한 묶음의 번호. 준비시킬 때마다 1부터 센다. 답을 못 받아 다시 보낼 때는 같은 번호를 써서, ai-engine이
      *     두 번 듣지 않게 한다
      */
-    record Beat(long seen, long turn, boolean open, List<Event> events) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Beat(
+            long seen,
+            long turn,
+            boolean open,
+            List<Event> events,
+            List<ReactionCount> reactions) {}
 
     enum State {
         PREPARING,

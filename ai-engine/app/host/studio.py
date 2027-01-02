@@ -132,6 +132,20 @@ class Price(BaseModel):
 Event = Annotated[Chat | Join | Order | Stock | Price, Field(discriminator="type")]
 
 
+class Reaction(BaseModel, extra="forbid"):
+    productId: int
+    type: Literal[
+        "PRODUCT_CLICKED",
+        "SCENE_VIEWED",
+        "MODEL_FRONT",
+        "MODEL_RIGHT",
+        "MODEL_BACK",
+        "MODEL_LEFT",
+        "MODEL_ZOOM",
+    ]
+    visitorCount: int = Field(ge=5)
+
+
 class Beat(BaseModel):
     """seen은 마지막으로 받은 소식의 번호. open이면 방송을 켠다. turn은 events 한 묶음의 번호다."""
 
@@ -139,6 +153,7 @@ class Beat(BaseModel):
     turn: int = Field(ge=1)
     open: bool = False
     events: list[Event] = Field(default=[], max_length=500)
+    reactions: list[Reaction] | None = None
 
 
 # 엔진의 얼굴 → 화면이 그리는 표정(#315)
@@ -341,11 +356,19 @@ class Stage(Watcher):
 
     # ── 앱 서버가 알리는 일 ──
 
-    def take(self, turn: int, events: list[Event]) -> None:
+    def take(self, turn: int, events: list[Event], reactions: list[Reaction] | None = None) -> None:
         """앱 서버가 답을 못 받으면 같은 묶음을 같은 번호로 다시 보낸다. 주문과 입장을 두 번 세지 않게 한 번만 듣는다."""
         if turn <= self.turn:
             return
         self.turn = turn
+        if reactions is not None:
+            self.live.show.note_reactions(
+                [
+                    (r.productId, r.type)
+                    for r in sorted(reactions, key=lambda r: r.visitorCount, reverse=True)
+                    if r.productId in self.names
+                ]
+            )
         for event in events:
             self.hear(event)
 
@@ -540,7 +563,7 @@ async def beat(id: int, given: Beat, studio: Opened) -> dict:
     if stage is None:
         raise HTTPException(404, "준비한 적이 없거나 버린 방송")
     stage.touched = time.monotonic()
-    stage.take(given.turn, given.events)
+    stage.take(given.turn, given.events, given.reactions if given.open else None)
     if given.open:
         stage.open()
     now = time.monotonic()

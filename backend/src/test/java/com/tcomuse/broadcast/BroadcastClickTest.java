@@ -41,6 +41,7 @@ class BroadcastClickTest {
     @LocalServerPort private int port;
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
+    @Autowired private ModelReactions models;
     @Autowired private BroadcastClickBuffer buffer;
     @Autowired private BroadcastClickStore store;
 
@@ -55,6 +56,33 @@ class BroadcastClickTest {
         coat = fixtures.product(knit.companyId(), 90_000, 5);
         live = fixtures.liveBroadcast(Instant.now().minus(ON_AIR), knit, coat);
         viewer = Browser.visit(port);
+    }
+
+    @Test
+    @DisplayName("T-320-3 AI 생방송의 등록된 3D만 허용하고 리포트 표에는 남기지 않는다")
+    void modelOnlyDuringAiLive() {
+        jdbc.sql("UPDATE products SET image_url = :path WHERE id=:id")
+                .param("path", "/api/products/images/" + UUID.randomUUID() + "?model=1")
+                .param("id", knit.id())
+                .update();
+        UUID visitor = UUID.randomUUID();
+        assertThat(click(viewer, live, visitor, "MODEL_BACK", knit).status()).isEqualTo(404);
+        jdbc.sql("UPDATE broadcasts SET ai_hosted = true WHERE id=:id")
+                .param("id", live.getId())
+                .update();
+        assertThat(click(viewer, live, visitor, "MODEL_BACK", coat).status()).isEqualTo(404);
+        for (int i = 0; i < 5; i++) {
+            assertThat(click(viewer, live, UUID.randomUUID(), "MODEL_BACK", knit).status())
+                    .isEqualTo(200);
+        }
+        assertThat(models.counts(live.getId(), Instant.now()))
+                .containsExactly(new ReactionCount(knit.id(), "MODEL_BACK", 5));
+        assertThat(rows(live)).isEmpty();
+        jdbc.sql(
+                        "UPDATE broadcasts SET status = 'ENDED', ended_at = now(), end_reason = 'HOST' WHERE id=:id")
+                .param("id", live.getId())
+                .update();
+        assertThat(click(viewer, live, visitor, "MODEL_BACK", knit).status()).isEqualTo(404);
     }
 
     @Test

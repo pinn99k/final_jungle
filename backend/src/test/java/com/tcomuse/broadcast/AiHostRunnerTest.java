@@ -58,6 +58,8 @@ class AiHostRunnerTest {
     @Autowired private AiBroadcastStore store;
     @Autowired private BroadcastProductStore products;
     @Autowired private AiHostBriefing briefing;
+    @Autowired private RecentClicks clicks;
+    @Autowired private ModelReactions models;
     @Autowired private BroadcastHostService hosts;
     @Autowired private AiHostStage stage;
     @Autowired private RealtimePublisher publisher;
@@ -179,6 +181,33 @@ class AiHostRunnerTest {
         runner.run();
         starter.startDue();
         assertThat(isLive()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-320-5 30초 간격으로 상품과 반응 종류와 수만 진행자에게 보낸다")
+    void anonymousReactions() {
+        open();
+        Instant now = Instant.now();
+        for (int i = 0; i < 5; i++) {
+            models.remember(
+                    id,
+                    new BroadcastClickController.Click(
+                            UUID.randomUUID(),
+                            UUID.randomUUID(),
+                            BroadcastClickController.Type.MODEL_LEFT,
+                            padding.id()),
+                    now);
+        }
+        runner.run(now.plusSeconds(1));
+        assertThat(beats.getLast().has("reactions")).isFalse();
+        runner.run(now.plusSeconds(31));
+        JsonNode reactions = beats.getLast().path("reactions");
+        assertThat(reactions.size()).isEqualTo(1);
+        JsonNode item = reactions.get(0);
+        assertThat(item.size()).isEqualTo(3);
+        assertThat(item.path("type").asText()).isEqualTo("MODEL_LEFT");
+        assertThat(item.path("productId").asLong()).isEqualTo(padding.id());
+        assertThat(item.path("visitorCount").asLong()).isEqualTo(5);
     }
 
     @Test
@@ -665,7 +694,8 @@ class AiHostRunnerTest {
     }
 
     private AiHostRunner newRunner() {
-        return new AiHostRunner(store, products, briefing, engine, hosts, stage, publisher, tests);
+        return new AiHostRunner(
+                store, products, briefing, engine, hosts, stage, publisher, tests, clicks, models);
     }
 
     private void listen(InetSocketAddress address) throws IOException {

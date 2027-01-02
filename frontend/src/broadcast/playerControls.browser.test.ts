@@ -63,6 +63,7 @@ async function setup(
   });
   const errors: string[] = [];
   const modelRequests: string[] = [];
+  const modelClicks: { type: string; productId: number }[] = [];
   page.on("request", (req) => {
     if (new URL(req.url()).searchParams.get("format") === "glb")
       modelRequests.push(req.url());
@@ -236,6 +237,12 @@ async function setup(
         body: Buffer.from(sample()),
       });
     }
+    if (pathname === "/api/broadcasts/395/clicks") {
+      modelClicks.push(route.request().postDataJSON());
+      return route.fulfill({
+        json: { success: true, data: null, error: null },
+      });
+    }
     if (!pathname.startsWith("/api/")) return route.continue();
     if (!(pathname in data)) return route.abort();
     return route.fulfill({
@@ -251,7 +258,7 @@ async function setup(
     page.getByRole("button", { name, exact: true });
   const video = page.locator("video[data-state=playing]").first();
   if (!ended && !scheduled) await video.waitFor();
-  return { page, button, video, live, timeline, modelRequests };
+  return { page, button, video, live, timeline, modelRequests, modelClicks };
 }
 
 test("T-395-1 전체 화면과 창 안의 대체 화면에서 채팅·상품과 입력을 유지한다", async (t) => {
@@ -560,6 +567,38 @@ async function settled(canvas: Locator) {
     );
   });
 }
+
+test("T-320-4 자동 연출은 보내지 않고 직접 돌려 놓은 방향과 확대만 보낸다", async (t) => {
+  const { page, video, modelClicks } = await setup(t, "ai");
+  const canvas = page.locator(".stage-product canvas[data-ready=true]");
+  await canvas.waitFor();
+  await present(video, "3D · 측면");
+  assert.deepEqual(modelClicks, []);
+  const bounds = await canvas.boundingBox();
+  assert.ok(bounds);
+  const y = bounds.y + bounds.height / 2;
+  await page.mouse.move(bounds.x + bounds.width * 0.2, y);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * 0.7, y, { steps: 5 });
+  assert.deepEqual(modelClicks, []);
+  const sent = () =>
+    page.waitForResponse((r) => r.url().endsWith("/395/clicks"));
+  await Promise.all([sent(), page.mouse.up()]);
+  await Promise.all([sent(), canvas.press("+")]);
+  assert.deepEqual(
+    modelClicks.map(({ type, productId }) => [type, productId]),
+    [
+      ["MODEL_BACK", 1],
+      ["MODEL_ZOOM", 1],
+    ],
+  );
+  assert.deepEqual(Object.keys(modelClicks[0]!).sort(), [
+    "clickId",
+    "productId",
+    "type",
+    "visitorId",
+  ]);
+});
 
 test("T-319-14 AI 라이브에서 터치로 상품을 돌리고 확대해도 영상과 채팅은 유지한다", async (t) => {
   const { page, button, video, modelRequests } = await setup(t, "ai");

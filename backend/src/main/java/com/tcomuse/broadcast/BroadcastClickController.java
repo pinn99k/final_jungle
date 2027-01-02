@@ -15,15 +15,22 @@ import org.springframework.web.bind.annotation.RestController;
 class BroadcastClickController {
 
     private final BroadcastClickService service;
+    private final ModelReactions models;
 
-    BroadcastClickController(BroadcastClickService service) {
+    BroadcastClickController(BroadcastClickService service, ModelReactions models) {
+        this.models = models;
         this.service = service;
     }
 
-    /** 이름이 표의 {@code type}에 그대로 들어간다. 더할 때는 표의 제약(CHECK)도 함께 고친다. */
+    /** 앞의 두 종류만 표에 저장한다. 3D 반응은 방송 중에만 메모리에서 센다. */
     enum Type {
         PRODUCT_CLICKED,
-        SCENE_VIEWED
+        SCENE_VIEWED,
+        MODEL_FRONT,
+        MODEL_RIGHT,
+        MODEL_BACK,
+        MODEL_LEFT,
+        MODEL_ZOOM
     }
 
     record Click(
@@ -34,7 +41,11 @@ class BroadcastClickController {
 
     @PostMapping
     ApiResponse<Void> add(@PathVariable long id, @Valid @RequestBody Click click) {
-        service.add(id, click);
+        switch (click.type()) {
+            case PRODUCT_CLICKED, SCENE_VIEWED -> service.add(id, click);
+            case MODEL_FRONT, MODEL_RIGHT, MODEL_BACK, MODEL_LEFT, MODEL_ZOOM ->
+                    models.add(id, click);
+        }
         return ApiResponse.ok();
     }
 }

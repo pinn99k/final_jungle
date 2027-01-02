@@ -1,12 +1,14 @@
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { productModelQuery } from "../api/queries";
+import type { OnModelReaction } from "./modelReaction";
 import { ModelViewer } from "./ModelViewer";
 import { PhotoViewer } from "./PhotoViewer";
 import { NextIcon, PrevIcon, SearchIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
 
 type Props = {
+  onReaction?: OnModelReaction;
   name: string;
   urls: string[];
   compact?: boolean;
@@ -19,6 +21,7 @@ export function ProductPhotos({
   urls,
   compact = false,
   modelUrl,
+  onReaction,
 }: Props) {
   const [selected, select] = useState<string>();
   const [broken, setBroken] = useState(false);
@@ -50,6 +53,7 @@ export function ProductPhotos({
       {mesh && (
         <div className="mx-auto max-w-128 px-4 md:px-0">
           <ModelViewer
+            onReaction={onReaction}
             name={name}
             mesh={mesh}
             onError={() => setBroken(true)}

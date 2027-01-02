@@ -23,7 +23,11 @@ import { ProductQa, type QuestionProduct } from "../products/ProductQa";
 import { ProductSheet } from "../broadcast/ProductSheet";
 import { ProductArea } from "../broadcast/ProductArea";
 import { Tabs } from "../broadcast/Tabs";
-import { sendProductClick, sendSceneView } from "../broadcast/clicks";
+import {
+  modelReporter,
+  sendProductClick,
+  sendSceneView,
+} from "../broadcast/clicks";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { useNotice } from "../broadcast/useNotice";
 import { useSound } from "../broadcast/useSound";
@@ -553,6 +557,11 @@ export function BroadcastPage({ id }: { id: number }) {
           key={inspected.id}
           product={inspected}
           modelUrl={!scene ? aiModelUrl(broadcast, inspected) : undefined}
+          onReaction={
+            !scene && aiModelUrl(broadcast, inspected)
+              ? modelReporter(id, inspected.id)
+              : undefined
+          }
           seller={broadcast.companyNickname}
           order={buying}
           canBuy={canBuy}
