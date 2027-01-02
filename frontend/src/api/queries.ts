@@ -49,6 +49,7 @@ import {
   fetchPopularTags,
   fetchProduct,
   fetchProductChoices,
+  productQaEnabled,
   fetchProductForm,
   fetchProductKinds,
   fetchProductModel,
@@ -88,6 +89,12 @@ export const queryClient = new QueryClient({
       networkMode: "always",
     },
   },
+});
+
+export const productQaQuery = queryOptions({
+  queryKey: ["productQaEnabled"],
+  queryFn: productQaEnabled,
+  staleTime: 60_000,
 });
 
 export const chaptersQuery = (id: number) =>

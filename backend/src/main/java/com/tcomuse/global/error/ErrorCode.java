@@ -39,6 +39,7 @@ public enum ErrorCode {
     PAYMENT_FAILED(HttpStatus.CONFLICT, "결제하지 않은 주문입니다."),
     PAYMENT_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "지금은 결제할 수 없습니다. 잠시 뒤 다시 시도해 주세요."),
     VIDEO_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "영상을 준비하지 못했습니다. 잠시 뒤 다시 시도해 주세요."),
+    PRODUCT_QA_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "지금은 AI 답변을 받을 수 없어요. 잠시 뒤 다시 시도해 주세요."),
     IMAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "사진을 저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요."),
     MODEL_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "3D를 만들지 못했습니다. 다시 시도하거나 사진만으로 등록해 주세요."),
     CLICK_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "지금은 누름을 남기지 못했습니다."),
