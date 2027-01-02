@@ -207,6 +207,9 @@ class AiBroadcastStore {
                         UPDATE search_logs SET chosen_broadcast_id = NULL, chosen_at = NULL
                         WHERE chosen_broadcast_id = :broadcast
                         """,
+                        // 담은 상품은 그대로 두고 어느 방송에서 담았는지만 비운다.
+                        "UPDATE cart_items SET broadcast_id = NULL WHERE broadcast_id = :broadcast",
+                        "DELETE FROM timeline_settings WHERE broadcast_id = :broadcast",
                         "DELETE FROM ai_broadcasts WHERE broadcast_id = :broadcast",
                         "DELETE FROM broadcast_products WHERE broadcast_id = :broadcast",
                         "DELETE FROM broadcasts WHERE id = :broadcast")
@@ -258,17 +261,19 @@ class AiBroadcastStore {
                 .single();
     }
 
-    /** {@code after}번 뒤에 올라온 글. 먼저 온 것이 앞에 온다. */
-    List<Said> findChats(long broadcastId, long after) {
+    /** {@code after}번 뒤에 올라온 글을 {@code most}개까지. 먼저 온 것이 앞에 온다. */
+    List<Said> findChats(long broadcastId, long after, int most) {
         return jdbc.sql(
                         """
                         SELECT c.id, m.nickname, c.body
                         FROM chat_messages c JOIN members m ON m.id = c.member_id
                         WHERE c.broadcast_id = :broadcast AND c.id > :after
                         ORDER BY c.id
+                        LIMIT :most
                         """)
                 .param("broadcast", broadcastId)
                 .param("after", after)
+                .param("most", most)
                 .query(Said.class)
                 .list();
     }
