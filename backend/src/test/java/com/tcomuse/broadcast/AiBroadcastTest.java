@@ -461,7 +461,11 @@ class AiBroadcastTest {
         assertThat(company.get(path).data().path("open").asBoolean()).isFalse();
         assertThat(company.get(path).data().path("leadMinutes").asInt()).isEqualTo(1440);
         assertThat(
-                        new AiBroadcastController(null, true, Duration.ofDays(1))
+                        new AiBroadcastController(
+                                        null,
+                                        true,
+                                        Duration.ofDays(1),
+                                        new AiTestEventService(null, null, null, true, false))
                                 .availability()
                                 .data()
                                 .open())

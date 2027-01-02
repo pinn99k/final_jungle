@@ -92,10 +92,28 @@ export const entrustToAi = (requestId: string, written: NewAiBroadcast) =>
 
 /**
  * 지금 이 서버에서 AI에게 맡길 수 있는지. 승인해도 저절로 켜지 않는 서버면 닫혀 있다. leadMinutes는 맡긴
- * 때부터 시작까지 두어야 하는 분이다.
+ * 때부터 시작까지 두어야 하는 분이다. testing이면 맡긴 기업의 방송 화면에 시험 칸을 보인다.
  */
 export const fetchAiAvailability = () =>
-  get<{ open: boolean; leadMinutes: number }>("/ai-broadcasts/availability");
+  get<{ open: boolean; leadMinutes: number; testing: boolean }>(
+    "/ai-broadcasts/availability",
+  );
+
+export type TestKind =
+  | "ORDER"
+  | "ORDER_RUSH"
+  | "JOIN_RUSH"
+  | "CHAT_RUSH"
+  | "DISCOUNT"
+  | "DISCOUNT_END";
+
+/** 방송 중에 일을 일으켜 본다. 주문, 채팅, 가격은 그대로이고 진행자만 듣는다. */
+export const sendTestEvent = (id: number, kind: TestKind, productId?: number) =>
+  post<{
+    questions: { nickname: string; text: string }[];
+    price: number | null;
+    restSeconds: number;
+  }>(`/ai-broadcasts/${id}/test-events`, { kind, productId });
 
 export const fetchAiBroadcast = (id: number) =>
   get<AiBroadcast>(`/ai-broadcasts/${id}`);

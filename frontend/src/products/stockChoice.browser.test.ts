@@ -29,7 +29,11 @@ test("T-315-21 상품을 고를 때 재고가 보이고, 가격이 잠겨도 재
   await page.context().addCookies([{ name: "XSRF-TOKEN", value: "a1", url }]);
   const answers: Record<string, unknown> = {
     "/api/auth/me": { id: 3, role: "COMPANY", nickname: "포근상점" },
-    "/api/ai-broadcasts/availability": { open: true, leadMinutes: 1_440 },
+    "/api/ai-broadcasts/availability": {
+      open: true,
+      leadMinutes: 1_440,
+      testing: false,
+    },
     "/api/products/mine": PRODUCTS,
     "/api/products/mine/1": KNIT,
     "/api/products/mine/submissions": { submissions: [], nextBefore: null },

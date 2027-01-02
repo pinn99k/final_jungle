@@ -230,7 +230,8 @@ class Stage(Watcher):
         self.failed = 0  # AI가 잇달아 답하지 못한 수
         self.resting = 0.0  # 이때까지 AI 대신 승인한 예시로 말한다
         self.slips = 0
-        self.heard = 0
+        # 들은 글의 마지막 번호. 시험으로 보낸 글은 음수를 아래로 세어서(docs/api.md 7장) 따로 적는다.
+        self.heard = {"진짜": 0, "시험": 0}
         self.tag = secrets.token_hex(3)
         self.touched = time.monotonic()
         self.sounds = sounds
@@ -331,9 +332,10 @@ class Stage(Watcher):
     def hear(self, event: Event) -> None:
         live = self.live
         if isinstance(event, Chat):
-            if event.id <= self.heard:
+            kind = "진짜" if event.id > 0 else "시험"
+            if abs(event.id) <= self.heard[kind]:
                 return  # 앱 서버가 답을 못 받아 다시 보낸 글이다
-            self.heard = event.id
+            self.heard[kind] = abs(event.id)
             before = len(live.show.s.chats)
             live.push(Obj(type="chat", name=event.name, text=event.text))
             chats = live.show.s.chats

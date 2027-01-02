@@ -104,7 +104,8 @@ public class SecurityConfig {
                                 "/api/ai-broadcasts/{id}/answers",
                                 "/api/ai-broadcasts/{id}/stories/{storyId}",
                                 "/api/ai-broadcasts/{id}/retry",
-                                "/api/ai-broadcasts/{id}/approval")
+                                "/api/ai-broadcasts/{id}/approval",
+                                "/api/ai-broadcasts/{id}/test-events")
                         .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.DELETE, "/api/ai-broadcasts/{id}")
                         .hasRole(Role.COMPANY.name())

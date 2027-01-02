@@ -7,6 +7,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.tcomuse.auth.Role;
+import com.tcomuse.broadcast.AiTestEventService.Kind;
+import com.tcomuse.global.error.BusinessException;
+import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.global.realtime.RealtimePublisher;
 import com.tcomuse.support.Browser;
 import com.tcomuse.support.Fixtures;
@@ -54,6 +57,7 @@ class AiHostRunnerTest {
     @Autowired private BroadcastHostService hosts;
     @Autowired private AiHostStage stage;
     @Autowired private RealtimePublisher publisher;
+    @Autowired private BroadcastRepository broadcasts;
 
     private final List<JsonNode> prepared = new CopyOnWriteArrayList<>();
     private final List<JsonNode> beats = new CopyOnWriteArrayList<>();
@@ -64,6 +68,7 @@ class AiHostRunnerTest {
     private volatile int prepareDelay;
 
     private HttpServer server;
+    private AiTestEventService tests;
     private AiHostRunner runner;
     private AiHostEngine engine;
     private Browser viewer;
@@ -78,6 +83,7 @@ class AiHostRunnerTest {
         server.createContext("/host", this::reply);
         server.start();
         engine = new AiHostEngine("http://127.0.0.1:" + server.getAddress().getPort());
+        tests = new AiTestEventService(broadcasts, products, stage, true, true);
         runner = newRunner();
         // 다른 시험이 남긴 방송을 진행하지 않게 한다.
         jdbc.sql(
@@ -426,8 +432,119 @@ class AiHostRunnerTest {
                 .isEqualTo("LIVE");
     }
 
+    @Test
+    @DisplayName("T-315-27 시험 칸에서 일으킨 일은 진행자에게만 한 번 가고, 주문과 채팅과 값에는 남지 않는다")
+    void sendsTestEvents() {
+        open();
+        long real = chat(fixtures.member(Role.BUYER), "모자 있어요?");
+        runner.run();
+        Instant now = Instant.now();
+        tests.send(companyId, id, Kind.ORDER_RUSH, padding.id(), now);
+        tests.send(companyId, id, Kind.JOIN_RUSH, null, now);
+        AiTestEventService.Sent chats = tests.send(companyId, id, Kind.CHAT_RUSH, null, now);
+        AiTestEventService.Sent off = tests.send(companyId, id, Kind.DISCOUNT, padding.id(), now);
+
+        status = 503;
+        runner.run();
+        status = 200;
+        runner.run();
+
+        JsonNode events = beats.getLast().path("events");
+        assertThat(events.findValuesAsText("type"))
+                .as("못 받았으면 다시 알린다")
+                .containsExactly(
+                        "order", "order", "order", "order", "order", "join", "chat", "chat", "chat",
+                        "chat", "chat", "price");
+        assertThat(events.get(5).path("count").asInt()).isEqualTo(20);
+        assertThat(chats.questions())
+                .extracting(AiTestEventService.Question::text)
+                .containsExactlyElementsOf(events.findValuesAsText("text"));
+        assertThat(events.findValues("id"))
+                .allMatch(each -> each.asLong() < 0)
+                .doesNotHaveDuplicates();
+        assertThat(off.price()).isEqualTo(103_200);
+        assertThat(events.get(11).path("price").asInt()).isEqualTo(103_200);
+
+        answer =
+                "{\"state\": \"live\", \"trouble\": null, \"preload\": [], \"news\": [%s]}"
+                        .formatted(said(1, "네, 빨아도 돼요.", events.get(6).path("id").asLong()));
+        runner.run();
+        assertThat(beats.getLast().path("events")).as("한 번만 알린다").isEmpty();
+        JsonNode broadcast = viewer.get("/api/broadcasts/" + id).data();
+        assertThat(broadcast.at("/host/replies/0/after").asLong()).isEqualTo(real);
+        assertThat(broadcast.at("/products/0/price").asInt()).isEqualTo(129_000);
+        assertThat(count("SELECT count(*) FROM chat_messages WHERE broadcast_id = :id"))
+                .isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM order_items WHERE broadcast_id = :id")).isZero();
+
+        tests.send(companyId, id, Kind.DISCOUNT_END, padding.id(), now);
+        runner.run();
+        assertThat(beats.getLast().at("/events/0/price").asInt()).isEqualTo(129_000);
+    }
+
+    @Test
+    @DisplayName("T-315-28 시험은 켜 둔 서버에서, 방송하는 동안, 맡긴 기업만 하고, 같은 것은 쉬었다 누른다")
+    void limitsTestEvents() {
+        Instant now = Instant.now();
+        assertThat(refused(tests, companyId, Kind.ORDER, padding.id(), now))
+                .as("시작 전")
+                .isEqualTo(ErrorCode.INVALID_STATE);
+        open();
+        long other = fixtures.member(Role.COMPANY);
+        assertThat(refused(tests, other, Kind.ORDER, padding.id(), now))
+                .as("다른 기업")
+                .isEqualTo(ErrorCode.NOT_FOUND);
+        long stranger = fixtures.product(companyId, 10_000, 1).id();
+        assertThat(refused(tests, companyId, Kind.ORDER, stranger, now))
+                .as("이 방송에 없는 상품")
+                .isEqualTo(ErrorCode.NOT_FOUND);
+
+        tests.send(companyId, id, Kind.ORDER, padding.id(), now);
+        assertThat(refused(tests, companyId, Kind.ORDER, padding.id(), now.plusSeconds(4)))
+                .as("바로 또 누름")
+                .isEqualTo(ErrorCode.TOO_MANY_ATTEMPTS);
+        tests.send(companyId, id, Kind.JOIN_RUSH, null, now);
+        tests.send(companyId, id, Kind.ORDER, padding.id(), now.plusSeconds(5));
+
+        for (boolean[] setting : new boolean[][] {{true, false}, {false, true}}) {
+            AiTestEventService off =
+                    new AiTestEventService(broadcasts, products, stage, setting[0], setting[1]);
+            assertThat(off.isOn()).isFalse();
+            assertThat(refused(off, companyId, Kind.ORDER, padding.id(), now))
+                    .as("꺼 둔 서버")
+                    .isEqualTo(ErrorCode.NOT_FOUND);
+        }
+        String path = "/api/ai-broadcasts/" + id + "/test-events";
+        Map<String, Object> body = Map.of("kind", "JOIN_RUSH");
+        assertThat(viewer.post(path, body).status()).isEqualTo(401);
+        long buyer = fixtures.member(Role.BUYER);
+        assertThat(Browser.as(port, buyer).post(path, body).status()).isEqualTo(403);
+        Browser company = Browser.as(port, companyId);
+        assertThat(company.post(path, body).status()).as("기본은 꺼져 있다").isEqualTo(404);
+        assertThat(
+                        company.get("/api/ai-broadcasts/availability")
+                                .data()
+                                .path("testing")
+                                .asBoolean())
+                .isFalse();
+    }
+
+    private ErrorCode refused(
+            AiTestEventService service, long company, Kind kind, Long productId, Instant now) {
+        try {
+            service.send(company, id, kind, productId, now);
+            return null;
+        } catch (BusinessException e) {
+            return e.errorCode();
+        }
+    }
+
+    private int count(String sql) {
+        return jdbc.sql(sql).param("id", id).query(Integer.class).single();
+    }
+
     private AiHostRunner newRunner() {
-        return new AiHostRunner(store, products, briefing, engine, hosts, stage, publisher);
+        return new AiHostRunner(store, products, briefing, engine, hosts, stage, publisher, tests);
     }
 
     private void reply(HttpExchange exchange) throws IOException {

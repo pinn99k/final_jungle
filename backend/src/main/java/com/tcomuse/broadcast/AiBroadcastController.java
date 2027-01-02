@@ -27,23 +27,29 @@ class AiBroadcastController {
     private final AiBroadcastService service;
     private final boolean autoStart;
     private final Duration leadTime;
+    private final AiTestEventService tests;
 
     AiBroadcastController(
             AiBroadcastService service,
             @Value("${app.ai-broadcast.auto-start}") boolean autoStart,
-            @Value("${app.ai-broadcast.lead-time}") Duration leadTime) {
+            @Value("${app.ai-broadcast.lead-time}") Duration leadTime,
+            AiTestEventService tests) {
         this.service = service;
         this.autoStart = autoStart;
         this.leadTime = leadTime;
+        this.tests = tests;
     }
 
-    /** {@code leadMinutes}는 맡긴 때부터 시작까지 두어야 하는 시간이다. */
-    record Availability(boolean open, long leadMinutes) {}
+    /**
+     * @param leadMinutes 맡긴 때부터 시작까지 두어야 하는 시간
+     * @param testing 방송 중에 일을 일으켜 보는 시험 칸을 보일지
+     */
+    record Availability(boolean open, long leadMinutes, boolean testing) {}
 
     /** 승인해도 켜지지 않는 서버에서는 화면이 맡기기를 권하지 않는다. */
     @GetMapping("/availability")
     ApiResponse<Availability> availability() {
-        return ApiResponse.ok(new Availability(autoStart, leadTime.toMinutes()));
+        return ApiResponse.ok(new Availability(autoStart, leadTime.toMinutes(), tests.isOn()));
     }
 
     @PostMapping
@@ -88,6 +94,16 @@ class AiBroadcastController {
     ApiResponse<AiBroadcastResponse> approve(
             @PathVariable long id, @Valid @RequestBody Approval request, CurrentMember me) {
         return ApiResponse.ok(service.approve(me.id(), id, request.startsAt()));
+    }
+
+    record TestEvent(@NotNull AiTestEventService.Kind kind, Long productId) {}
+
+    /** 시험용. 켜지 않은 서버에서는 없는 주소처럼 답한다. */
+    @PostMapping("/{id}/test-events")
+    ApiResponse<AiTestEventService.Sent> test(
+            @PathVariable long id, @Valid @RequestBody TestEvent request, CurrentMember me) {
+        return ApiResponse.ok(
+                tests.send(me.id(), id, request.kind(), request.productId(), Instant.now()));
     }
 
     @DeleteMapping("/{id}")

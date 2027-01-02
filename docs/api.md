@@ -50,7 +50,7 @@
 | `DELETE /api/broadcasts/{id}/replay` | 백엔드 | 4장 | 내 방송, 운영 화면 |
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면, 로그아웃 버튼 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
-| `GET /api/ai-broadcasts/availability`, `POST /api/ai-broadcasts`, `GET /api/ai-broadcasts/{id}`, `DELETE /api/ai-broadcasts/{id}`, 뒤에 `/answers`, `/stories/{storyId}`, `/retry`, `/approval`을 붙인 `POST` (초안) | 백엔드 | 4장 | AI에게 맡기기, 물어볼 것, 대본 확인 화면 |
+| `GET /api/ai-broadcasts/availability`, `POST /api/ai-broadcasts`, `GET /api/ai-broadcasts/{id}`, `DELETE /api/ai-broadcasts/{id}`, 뒤에 `/answers`, `/stories/{storyId}`, `/retry`, `/approval`, `/test-events`를 붙인 `POST` (초안) | 백엔드 | 4장 | AI에게 맡기기, 물어볼 것, 대본 확인 화면, 방송 화면의 시험 칸 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면. `/end`는 로그아웃 버튼도 쓴다 |
 | `GET /api/admin/broadcasts/ended`, `/speech-warnings`, `POST /api/admin/broadcasts/{id}/end`, `PUT /api/admin/broadcasts/{id}/replay-visibility` | 백엔드 | 4장 | 운영 화면 |
 | `GET /api/broadcasts/{id}/speech-warnings`, `POST /api/broadcasts/{id}/speech-warnings/release` | 백엔드 | 4장 | 방송 진행 화면 |
@@ -605,8 +605,10 @@
 
 ### GET /api/ai-broadcasts/availability : 지금 AI에게 맡길 수 있는지 보기 (R-1001) · 초안
 - 누가: 기업
-- 성공: 200 `{"open": true, "leadMinutes": 1440}`. `open`은 서버 설정 `AI_BROADCAST_AUTO_START`와 같다. `false`이면 승인해도 방송이 켜지지 않으므로 화면은 'AI에게 맡기기'를 보이지 않는다
+- 성공: 200 `{"open": true, "leadMinutes": 1440, "testing": false}`. `open`은 서버 설정 `AI_BROADCAST_AUTO_START`와 같다. `false`이면 승인해도 방송이 켜지지 않으므로 화면은 'AI에게 맡기기'를 보이지 않는다
 - 화면에서만 막는다. `false`여도 아래의 맡기기 요청은 받는다
+- `testing`이 `true`이면 화면은 맡긴 기업에게 방송 화면의 '테스트' 탭을 보인다. `open`이 `true`이고 서버 설정 `AI_BROADCAST_TEST_EVENTS`도 켰을 때다.
+- 배포한 서버의 Compose는 `AI_BROADCAST_`로 시작하는 설정을 아직 넘기지 않는다. 그래서 늘 꺼져 있다. 넘기려면 배포 정보의 한도(4KiB)에 남은 자리부터 만들어야 한다
 - `leadMinutes`: 맡긴 때부터 시작까지 두어야 하는 분이다. 서버 설정 `AI_BROADCAST_LEAD_TIME`이고 비우지 않으면 24시간이다. 바로 켜 보는 시험에서만 줄인다. 화면과 서버가 모두 막는다
 - 실패: 401, 403 기업이 아닐 때
 
@@ -670,6 +672,22 @@
 - 성공: 200 `null`. 방송, 물은 것과 답, 대본이 지워지고 되돌릴 수 없다. AI가 쓰던 답이 나중에 와도 버린다
 - 실패: 401, 403 기업이 아닐 때, 404 다른 기업이 맡긴 방송이거나 사람이 하는 방송이거나 이미 취소했을 때, 409 `INVALID_STATE` 이미 켜졌거나 영상 통로를 열어 켜는 중일 때
 - 두 번 눌렀을 때: 두 번째는 404다. 화면은 취소된 것으로 보고 내 방송으로 돌아간다
+
+### POST /api/ai-broadcasts/{id}/test-events : 방송 중에 일을 일으켜 보기 (R-1005) · 초안, 시험용
+- 누가: 맡긴 기업. 서버 설정 `AI_BROADCAST_TEST_EVENTS`를 켰을 때만 된다
+- 보내는 것: `{"kind": "ORDER_RUSH", "productId": 2}`. 아래의 수와 말은 모두 임시다
+
+| `kind` | 진행자에게 알리는 것 | `productId` |
+|---|---|---|
+| `ORDER`, `ORDER_RUSH` | 주문 1건, 5건 | 필요하다 |
+| `JOIN_RUSH` | 손님 20명이 들어옴 | 없다 |
+| `CHAT_RUSH` | 서로 다른 이름의 물음 5개 | 없다 |
+| `DISCOUNT`, `DISCOUNT_END` | 지금 값에서 20% 내린 값, 원래 값 | 필요하다 |
+
+- 성공: 200 `{"questions": [{"nickname": "모카", "text": "이거 집에서 빨아도 돼요?"}], "price": null, "restSeconds": 20}`. `questions`는 `CHAT_RUSH`에서, `price`는 할인에서 알린 값이다
+- 다음에 7장의 `beat`를 부를 때 진행자에게만 알린다. 주문, 채팅, 가격의 표와 화면의 값은 바뀌지 않는다. 물음에는 음수 번호를 붙여 진짜 채팅과 섞이지 않게 한다. 그 답(`HOST_REPLY`)은 마지막 채팅 뒤에 놓인다
+- 재고는 여기서 하지 않는다. 화면이 `PATCH /api/products/mine/{id}`로 정말 바꾸고, 줄인 만큼 되돌린다
+- 실패: 401, 403 기업이 아닐 때, 404 다른 기업이 맡긴 방송이거나 이 방송에서 팔지 않는 상품이거나 시험을 켜지 않은 서버일 때, 409 `INVALID_STATE` 방송 중이 아닐 때, 429 `TOO_MANY_ATTEMPTS` 같은 것을 `restSeconds` 안에 또 눌렀을 때
 
 ### POST /api/recruitments : 모집 글 올리기 (R-902) · 됨
 - 누가: 기업
@@ -1236,7 +1254,7 @@ AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔
 
 | `type` | 나머지 칸 |
 |---|---|
-| `chat` | `id`, `name`, `text`. 이미 올라간 글이라 욕설과 전화번호는 걸러져 있다. 같은 `id`가 다시 오면 버린다 |
+| `chat` | `id`, `name`, `text`. 이미 올라간 글이라 욕설과 전화번호는 걸러져 있다. 같은 `id`가 다시 오면 버린다. 시험으로 보낸 글의 `id`는 음수이고 아래로 센다 |
 | `join` | `count`. 새로 들어온 사람 수 |
 | `order` | `productId`. 결제까지 끝난 것만 보낸다. 산 사람은 보내지 않는다 |
 | `stock` | `productId`, `options`. 바뀐 상품의 모든 칸을 보낸다 |

@@ -105,6 +105,7 @@ class AiHostRunner {
     private final BroadcastHostService hosts;
     private final AiHostStage stage;
     private final RealtimePublisher publisher;
+    private final AiTestEventService tests;
 
     private final Map<Long, Show> shows = new HashMap<>();
 
@@ -115,7 +116,8 @@ class AiHostRunner {
             AiHostEngine engine,
             BroadcastHostService hosts,
             AiHostStage stage,
-            RealtimePublisher publisher) {
+            RealtimePublisher publisher,
+            AiTestEventService tests) {
         this.store = store;
         this.products = products;
         this.briefing = briefing;
@@ -123,6 +125,7 @@ class AiHostRunner {
         this.hosts = hosts;
         this.stage = stage;
         this.publisher = publisher;
+        this.tests = tests;
     }
 
     @Scheduled(fixedRate = 500, scheduler = "aiHostScheduler")
@@ -184,6 +187,8 @@ class AiHostRunner {
             events.add(Event.join(entered - show.entered));
         }
         sold.forEach(each -> events.add(Event.order(each.productId())));
+        List<Event> trials = live ? tests.waiting(id) : List.of();
+        events.addAll(trials);
 
         Optional<Pulse> answer = engine.beat(id, new Beat(show.seen, live, events));
         if (answer.isEmpty()) {
@@ -199,6 +204,7 @@ class AiHostRunner {
         }
         show.entered = Math.max(show.entered, entered);
         sold.forEach(each -> show.sold.add(each.itemId()));
+        tests.told(id, trials.size());
         react(broadcast, show, answer.get(), now);
     }
 
@@ -366,7 +372,12 @@ class AiHostRunner {
     }
 
     private static long lastOf(News news, Show show) {
-        return news.chatIds().stream().mapToLong(Long::longValue).max().orElse(show.lastChatId);
+        // 시험으로 보낸 글의 번호는 음수라 채팅에 없다. 그 답은 마지막 글 뒤에 놓는다.
+        return news.chatIds().stream()
+                .mapToLong(Long::longValue)
+                .filter(chatId -> chatId > 0)
+                .max()
+                .orElse(show.lastChatId);
     }
 
     private void reply(long id, HostReply reply) {
@@ -412,6 +423,7 @@ class AiHostRunner {
         for (long id : over) {
             shows.remove(id);
             stage.clear(id);
+            tests.forget(id);
             try {
                 engine.stop(id);
             } catch (RuntimeException e) {

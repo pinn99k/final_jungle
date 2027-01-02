@@ -196,6 +196,20 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(line["replyTo"], {"nickname": "지민", "text": ask["text"]})
         self.assertIn("89,900", line["text"])
 
+    def test_answers_trial_chats_too(self) -> None:
+        """T-315-27 시험으로 보낸 글은 번호가 음수여도 답하고, 진짜 글과 섞이지 않는다."""
+        self.start()
+        text = "하이넥 숏패딩 얼마예요?"
+        self.beat(True, {"type": "chat", "id": 41, "name": "지민", "text": "안녕하세요"})
+        ask = {"type": "chat", "id": -900, "name": "모카", "text": text}
+        self.until(lambda b: any(-900 in x["chatIds"] for x in self.lines()), ask, seconds=15)
+        line = next(x for x in self.lines() if -900 in x["chatIds"])
+        self.assertEqual(line["replyTo"], {"nickname": "모카", "text": text})
+        before = len(self.studio.stages[7].chats)
+        for id in (-900, 41):
+            self.beat(True, {"type": "chat", "id": id, "name": "모카", "text": "또 온 글"})
+        self.assertEqual(len(self.studio.stages[7].chats), before)
+
     def test_does_not_open_without_sound(self) -> None:
         self.studio.sounds = None
         self.put()
