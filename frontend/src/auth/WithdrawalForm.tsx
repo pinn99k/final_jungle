@@ -12,7 +12,7 @@ import { ConfirmButton } from "../ui/ConfirmButton";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
 
-/** 탈퇴. 지우는 것과 남는 것을 보이고, 비밀번호를 받은 뒤 한 번 더 묻는다. */
+/** 탈퇴. 지우는 것과 남는 것을 보이고, 비밀번호를 받은 뒤 한 번 더 묻는다. 임시 계정은 비밀번호가 없어 묻기만 한다. */
 export function WithdrawalForm({
   member,
   onFailure,
@@ -20,12 +20,13 @@ export function WithdrawalForm({
   member: Member;
   onFailure: (failure: ApiError) => void;
 }) {
+  const isGuest = !!member.expiresAt;
   const [password, setPassword] = useState("");
   const unanswered = useRef(false);
   const leave = useMutation({
     mutationFn: async () => {
       try {
-        return await withdraw(member.id, password);
+        return await withdraw(member.id, isGuest ? undefined : password);
       } catch (error) {
         const code = error instanceof ApiError ? error.code : undefined;
         // 앞서 답을 받지 못한 요청이 뒤늦게 됐으면 다시 눌렀을 때 로그인이 없다.
@@ -60,8 +61,10 @@ export function WithdrawalForm({
       <h2 className="text-heading-20 font-bold">탈퇴하기</h2>
       <ul className="list-disc pl-5 text-body-15 break-keep">
         <li>
-          이메일, 닉네임, 비밀번호, 장바구니, 알림, 맞춤 추천 정보, 배송지와
-          주문에 적은 받는 곳을 지워요. 되돌릴 수 없어요.
+          {isGuest
+            ? "닉네임, 장바구니, 알림, 배송지와 주문에 적은 받는 곳을 지워요."
+            : "이메일, 닉네임, 비밀번호, 장바구니, 알림, 맞춤 추천 정보, 배송지와 주문에 적은 받는 곳을 지워요."}{" "}
+          되돌릴 수 없어요.
         </li>
         <li>
           주문 기록은 5년 동안 남아요. 탈퇴하면 내 주문을 다시 볼 수 없어요.
@@ -69,32 +72,36 @@ export function WithdrawalForm({
         <li>채팅에 쓴 글은 남고, 이름은 '탈퇴한 회원'으로 보여요.</li>
       </ul>
       <fieldset disabled={isBusy} className="contents">
-        <input
-          type="email"
-          name="email"
-          autoComplete="username"
-          value={member.email}
-          readOnly
-          hidden
-        />
-        <Field label="탈퇴하려면 비밀번호를 적어 주세요">
-          <input
-            type="password"
-            name="withdrawalPassword"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => {
-              setPassword(event.target.value);
-              leave.reset();
-            }}
-            className={INPUT}
-          />
-        </Field>
+        {!isGuest && (
+          <>
+            <input
+              type="email"
+              name="email"
+              autoComplete="username"
+              value={member.email ?? ""}
+              readOnly
+              hidden
+            />
+            <Field label="탈퇴하려면 비밀번호를 적어 주세요">
+              <input
+                type="password"
+                name="withdrawalPassword"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  leave.reset();
+                }}
+                className={INPUT}
+              />
+            </Field>
+          </>
+        )}
         <div>
           <ConfirmButton
             tone="plain"
             isBusy={isBusy}
-            disabled={!password}
+            disabled={!isGuest && !password}
             busyLabel="탈퇴하는 중"
             title="정말 탈퇴할까요?"
             about="계정을 지우고 모든 기기에서 로그아웃해요. 되돌릴 수 없어요."

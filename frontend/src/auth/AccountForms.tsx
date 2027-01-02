@@ -87,7 +87,7 @@ export function PasswordForm({ member, onFailure }: Props) {
           type="email"
           name="email"
           autoComplete="username"
-          value={member.email}
+          value={member.email ?? ""}
           readOnly
           hidden
         />
