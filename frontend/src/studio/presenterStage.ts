@@ -2,7 +2,8 @@ import {
   drawStageDirection,
   stageFont as FONT,
 } from "../broadcast/stageDirection";
-import { stageProduct } from "../broadcast/localPresentation";
+import { isLoopback, stageProduct } from "../broadcast/localPresentation";
+import type { HostRig } from "./presenterRig";
 import { openRenderer } from "../products/openRenderer";
 import { initialView, stageModelSize } from "../products/modelView";
 import type { ProductModel } from "../products/model";
@@ -11,10 +12,41 @@ import { drawPresenter } from "./drawPresenter";
 import {
   directions,
   expression,
-  type PresenterCard,
+  presenterCards,
   type Direction,
   type Line,
 } from "./presenterScript";
+
+// 발표 PC에만 놓인 파일은 운영 빌드와 기존 두 카드에서 불러오지 않는다.
+const localAsset =
+  import.meta.env.DEV && isLoopback(location.hostname)
+    ? Object.values(
+        import.meta.glob<string>("./SALGU-Face.glb", {
+          query: "?url",
+          import: "default",
+        }),
+      )[0]
+    : undefined;
+export const availableCards = localAsset
+  ? [...presenterCards, { id: "rig", label: "3D · 레드 재킷" } as const]
+  : presenterCards;
+export type StageCard = (typeof availableCards)[number]["id"];
+
+async function openHost(signal: AbortSignal) {
+  if (!localAsset) return;
+  try {
+    const url = await localAsset();
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error("진행자 파일을 열지 못했어요.");
+    const bytes = await response.arrayBuffer();
+    signal.throwIfAborted();
+    const { createHostRig } = await import("./presenterRig");
+    return await createHostRig(bytes, signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    console.warn("3D 진행자를 열지 못해 기본 진행자를 사용합니다.", error);
+  }
+}
 
 export type ProductArt = {
   name: string;
@@ -128,7 +160,7 @@ export async function presenterStage(
   target: HTMLCanvasElement,
   item: ProductArt,
   signal: AbortSignal,
-  card?: PresenterCard,
+  card?: StageCard,
 ) {
   const ctx = pen(target);
   target.width = 1280;
@@ -141,6 +173,9 @@ export async function presenterStage(
   await document.fonts.load(`800 40px ${FONT}`, "살구");
   signal.throwIfAborted();
   const { views, photo, heightRatio } = await productViews(item, signal);
+  let host: HostRig | undefined =
+    card === "rig" ? await openHost(signal) : undefined;
+  signal.throwIfAborted();
   const product =
     !photo && item.model ? stageProduct(item.name, item.model) : undefined;
   // 판매자가 이름이나 가격을 고쳐도 이미 그려 둔 세 방향의 모델은 다시 열지 않는다.
@@ -212,12 +247,16 @@ export async function presenterStage(
   return {
     photo,
     product,
+    get hasRig() {
+      return !!host;
+    },
     draw(
       line: Line,
       level: number,
       elapsed: number,
       speaking: boolean,
       details: typeof info = item,
+      progress = 0,
     ) {
       if (details.name !== info.name || details.price !== info.price) {
         info = details;
@@ -229,18 +268,32 @@ export async function presenterStage(
         backdrops.set(line.direction, scene);
       }
       ctx.drawImage(scene, 0, 0);
-      ctx.save();
-      ctx.translate(9, 65);
-      ctx.scale(1.21, 1.21);
-      drawPresenter(
-        ctx,
-        level,
-        elapsed,
-        speaking,
-        card,
-        card && speaking ? expression(line.text) : "calm",
-      );
-      ctx.restore();
+      if (host) {
+        try {
+          host.draw(ctx, line, elapsed, progress, speaking ? level : 0);
+        } catch (error) {
+          host.dispose();
+          host = undefined;
+          console.warn(
+            "3D 진행자를 그리지 못해 기본 진행자를 사용합니다.",
+            error,
+          );
+        }
+      }
+      if (!host) {
+        ctx.save();
+        ctx.translate(9, 65);
+        ctx.scale(1.21, 1.21);
+        drawPresenter(
+          ctx,
+          level,
+          elapsed,
+          speaking,
+          card === "rig" ? "fashion" : card,
+          card && speaking ? expression(line.text) : "calm",
+        );
+        ctx.restore();
+      }
       caption(ctx, line.text);
       product?.present(line);
     },
