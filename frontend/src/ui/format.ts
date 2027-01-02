@@ -42,6 +42,15 @@ const KST_CLOCK = new Intl.DateTimeFormat("ko-KR", {
 /** 곧 다가올 시각이라 날짜를 뺀다. "오후 8:00" */
 export const koreanClock = (iso: string) => KST_CLOCK.format(new Date(iso));
 
+const KOREAN_DATE = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  month: "long",
+  day: "numeric",
+});
+
+/** 언제인지 날짜만 알면 될 때. "1월 2일" */
+export const koreanDate = (iso: string) => KOREAN_DATE.format(new Date(iso));
+
 const KOREAN_DAY = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "UTC",
   year: "numeric",

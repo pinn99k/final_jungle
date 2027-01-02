@@ -75,7 +75,15 @@ test("T-318-4 T-318-5 T-318-8 음성과 모델이 실패해도 승인한 최신 
     sound: { off: false, version: 0, note: null },
   };
   const actions: string[] = [];
-  routes["/api/broadcasts/mine"] = [show];
+  const entrusted = {
+    ...show,
+    id: 491,
+    title: "AI에게 맡긴 방송",
+    ai: { step: "WRITING", startsAt: null },
+  };
+  routes["/api/broadcasts/mine"] = [show, entrusted];
+  routes["/api/broadcasts/491"] = entrusted;
+  routes["/api/ai-broadcasts/491"] = { ...entrusted, step: entrusted.ai.step };
   routes["/api/broadcasts/318"] = show;
   routes["/api/broadcasts/318/ingest"] = null;
   routes["/api/broadcasts/318/start"] = {};
@@ -248,6 +256,11 @@ test("T-318-4 T-318-5 T-318-8 음성과 모델이 실패해도 승인한 최신 
   await button("대본 미리보기").click();
   await approve.check();
   assert.match(spoken.slice(-3).join(" "), /16,?900/);
+  // T-318-10 두 방송 모두 aiHosted지만 맡긴 방송은 직접 송출하지 않는다.
+  await page.goto(url + "studio/491");
+  await page.waitForURL(url + "studio/ai/491", { timeout: 10000 });
+  await page.getByText(/AI가 대본을 쓰고 있어요/).waitFor();
+  assert.equal(await start.count(), 0);
   // T-318-10 예약 응답을 잃어도 내 방송으로 들어가 재승인한 뒤 기존 번호로 시작한다.
   await page.goto(url + "studio/318");
   await button("대본 미리보기").waitFor();

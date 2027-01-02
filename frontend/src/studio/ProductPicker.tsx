@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { Link } from "react-router";
 import type { MyProduct } from "../api/products";
-import { won } from "../ui/format";
+import { comma, won } from "../ui/format";
 import { Button, FOCUS } from "../ui/parts";
 
 const LIST = "picker-list divide-y divide-gray-200 empty:hidden";
@@ -11,10 +11,17 @@ type Props = {
   /** 담은 상품의 번호. 앞에 있는 것부터 소개한다. */
   picked: number[];
   onChange: (picked: number[]) => void;
+  /** 순서를 AI가 정하면 순서를 보이거나 바꾸지 않는다. */
+  unordered?: boolean;
 };
 
 /** 방송에서 소개할 상품을 담고 순서를 정하는 칸. */
-export function ProductPicker({ products, picked, onChange }: Props) {
+export function ProductPicker({
+  products,
+  picked,
+  onChange,
+  unordered,
+}: Props) {
   const chosen = picked.flatMap(
     (id) => products.find((product) => product.id === id) ?? [],
   );
@@ -67,31 +74,42 @@ export function ProductPicker({ products, picked, onChange }: Props) {
   }
   return (
     <div className="product-picker" ref={area}>
-      <ol aria-label="소개할 상품 순서" className={`${LIST} bg-brand-50`}>
+      <ol
+        aria-label={unordered ? "담은 상품" : "소개할 상품 순서"}
+        className={`${LIST} bg-brand-50`}
+      >
         {chosen.map((product, index) => (
-          <Row key={product.id} product={product} order={index + 1}>
-            <Button
-              tone="plain"
-              disabled={index === 0}
-              aria-label={`${product.name} 위로`}
-              data-focus={`up-${product.id}`}
-              onClick={() =>
-                swap(index - 1, `up-${product.id}`, `down-${product.id}`)
-              }
-            >
-              위로
-            </Button>
-            <Button
-              tone="plain"
-              disabled={index === chosen.length - 1}
-              aria-label={`${product.name} 아래로`}
-              data-focus={`down-${product.id}`}
-              onClick={() =>
-                swap(index, `down-${product.id}`, `up-${product.id}`)
-              }
-            >
-              아래로
-            </Button>
+          <Row
+            key={product.id}
+            product={product}
+            order={unordered ? undefined : index + 1}
+          >
+            {!unordered && (
+              <>
+                <Button
+                  tone="plain"
+                  disabled={index === 0}
+                  aria-label={`${product.name} 위로`}
+                  data-focus={`up-${product.id}`}
+                  onClick={() =>
+                    swap(index - 1, `up-${product.id}`, `down-${product.id}`)
+                  }
+                >
+                  위로
+                </Button>
+                <Button
+                  tone="plain"
+                  disabled={index === chosen.length - 1}
+                  aria-label={`${product.name} 아래로`}
+                  data-focus={`down-${product.id}`}
+                  onClick={() =>
+                    swap(index, `down-${product.id}`, `up-${product.id}`)
+                  }
+                >
+                  아래로
+                </Button>
+              </>
+            )}
             <Button
               tone="plain"
               aria-label={`${product.name} 빼기`}
@@ -172,7 +190,8 @@ function Row({
         <span className="min-w-0 flex-1 break-keep wrap-anywhere">
           <b className="line-clamp-2 text-body-15">{product.name}</b>
           <span className="text-body-14 text-gray-500 tabular-nums">
-            {won(product.price)}
+            {won(product.price)} ·{" "}
+            {product.stock > 0 ? `재고 ${comma(product.stock)}개` : "품절"}
           </span>
         </span>
       </div>

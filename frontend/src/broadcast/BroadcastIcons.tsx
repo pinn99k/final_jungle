@@ -17,6 +17,14 @@ export function ChatIcon({ className = "size-5" }: { className?: string }) {
   );
 }
 
+export function TestIcon() {
+  return (
+    <svg {...outline} className="size-5">
+      <path d="M13 3 5 13.5h6L10.5 21 19 10.5h-6z" />
+    </svg>
+  );
+}
+
 export function ChaptersIcon() {
   return (
     <svg {...outline} className="size-5">
