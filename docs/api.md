@@ -74,7 +74,6 @@
 | `GET /api/orders` | 백엔드 | 5장 | 내 주문 화면 |
 | `GET /api/orders/{id}` | 백엔드 | 5장 | 아직 없음 |
 | `POST /api/orders/{id}/cancel` | 백엔드 | 5장 | 내 주문 화면 |
-| `POST /embeddings` | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
 | `GET`, `POST /api/admin/speech-settings` | 백엔드 | 4장 | 방송 운영 |
 | `POST /api/broadcasts/{id}/speech-ticket`, `GET /api/broadcasts/{id}/speech-listening` | 백엔드 | 4장 | 방송 진행 화면 |
 | `/stt-ws` | AI 엔진 | 7장 | 방송 진행 화면 |
@@ -1114,14 +1113,6 @@
 ## 7. AI 엔진
 
 AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔드는 AI 엔진의 주소를 `AI_ENGINE_URL`에서, AI 엔진은 백엔드의 주소를 `BACKEND_URL`에서 읽는다.
-
-### POST /embeddings : 말을 뜻을 비교할 숫자로 바꾸기 (R-101) · 됨
-- 누가: 백엔드만. 밖에서는 부를 수 없다. `AI_ENGINE_URL`을 비우면 부르지 않는다. 답은 봉투에 담지 않는다
-- 보내는 것: `{"texts": ["누비이불"]}`. 말은 64개까지, 하나에 1~100자다
-- 성공: 200 `{"model": "bge-m3-int8", "vectors": [[0.01, -0.03]]}`. 말마다 숫자 1,024개가 온다. 두 줄을 곱해 더한 값이 유사도다. 1에 가까울수록 뜻이 비슷하다
-- `texts`가 비어 있으면 모델 이름만 준다
-- 실패: 422 말이 너무 많거나 길 때, 503 모델 파일이 없거나 열지 못할 때
-- 지금은 부르는 곳이 없다. 찾을 때 AI를 부르지 않는다 (결정 [#296](adr.md#4-5-ai))
 
 ### POST /scripts/questions : 상품을 읽고 기업에게 물어볼 것 찾기 (R-1003) · 초안
 - 보내는 것: `{"title": "겨울 패딩 모음", "company": "포근상점", "products": [...], "trends": [...], "answers": [...]}`

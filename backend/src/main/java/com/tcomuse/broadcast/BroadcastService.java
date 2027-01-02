@@ -2,7 +2,6 @@ package com.tcomuse.broadcast;
 
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
-import com.tcomuse.speech.SpeechSettings;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -20,7 +19,7 @@ class BroadcastService {
     private final BroadcastProductStore products;
     private final RecordingSettings recording;
     private final SpeechWarnings warnings;
-    private final SpeechSettings speechSettings;
+    private final SpeechAvailability speech;
 
     BroadcastService(
             BroadcastRepository broadcasts,
@@ -30,7 +29,7 @@ class BroadcastService {
             BroadcastProductStore products,
             RecordingSettings recording,
             SpeechWarnings warnings,
-            SpeechSettings speechSettings) {
+            SpeechAvailability speech) {
         this.broadcasts = broadcasts;
         this.liveBroadcasts = liveBroadcasts;
         this.videos = videos;
@@ -38,7 +37,7 @@ class BroadcastService {
         this.products = products;
         this.recording = recording;
         this.warnings = warnings;
-        this.speechSettings = speechSettings;
+        this.speech = speech;
     }
 
     List<LiveBroadcastResponse> live() {
@@ -69,7 +68,7 @@ class BroadcastService {
                                 recording.enabled()
                                         && !broadcast.replayDeleted()
                                         && (admin || !broadcast.replayHidden()),
-                                speechSettings.current().active(),
+                                speech.active(),
                                 warnings.sound(id),
                                 products.findCurrent(id).orElse(null),
                                 products.findAll(id)))

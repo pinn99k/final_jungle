@@ -1,4 +1,4 @@
-package com.tcomuse.product;
+package com.tcomuse.global.category;
 
 /** 손님에게 보이는 카테고리. 상품 종류의 분야인데, 손님은 옷과 신발을 따로 찾지 않아 셋을 '패션'으로 묶는다. */
 public final class ProductCategory {
