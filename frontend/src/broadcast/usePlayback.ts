@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-export type ViewerTab = "chat" | "products" | "timeline";
+export type ViewerTab = "chat" | "test" | "products" | "timeline";
 export type PlayerLayout = {
   id: number;
   full: boolean;

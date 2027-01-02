@@ -36,6 +36,7 @@ function broadcast(): Broadcast {
     endsAt: null,
     endReason: null,
     playbackUrl: "/live.m3u8",
+    host: null,
     recorded: true,
     speechToText: true,
     sound: { off: false, version: 0, note: null },

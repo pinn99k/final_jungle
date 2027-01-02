@@ -21,6 +21,8 @@ class BroadcastService {
     private final RecordingSettings recording;
     private final SpeechWarnings warnings;
     private final SpeechSettings speechSettings;
+    private final AiBroadcastStore aiBroadcasts;
+    private final AiHostStage stage;
 
     BroadcastService(
             BroadcastRepository broadcasts,
@@ -30,7 +32,9 @@ class BroadcastService {
             BroadcastProductStore products,
             RecordingSettings recording,
             SpeechWarnings warnings,
-            SpeechSettings speechSettings) {
+            SpeechSettings speechSettings,
+            AiBroadcastStore aiBroadcasts,
+            AiHostStage stage) {
         this.broadcasts = broadcasts;
         this.liveBroadcasts = liveBroadcasts;
         this.videos = videos;
@@ -39,6 +43,8 @@ class BroadcastService {
         this.recording = recording;
         this.warnings = warnings;
         this.speechSettings = speechSettings;
+        this.aiBroadcasts = aiBroadcasts;
+        this.stage = stage;
     }
 
     List<LiveBroadcastResponse> live() {
@@ -72,7 +78,8 @@ class BroadcastService {
                                 speechSettings.current().active(),
                                 warnings.sound(id),
                                 products.findCurrent(id).orElse(null),
-                                products.findAll(id)))
+                                products.findAll(id),
+                                aiBroadcasts.isAi(id) ? stage.scene(id, Instant.now()) : null))
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."));
     }
 

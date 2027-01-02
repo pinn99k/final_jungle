@@ -13,7 +13,9 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -43,11 +45,15 @@ class BroadcastVideoTest {
         private volatile boolean broken;
         private volatile boolean stopping;
 
+        /** 채널이 만들어지고 답이 오기 전에 일어나는 일. */
+        private volatile Runnable whileCreating = () -> {};
+
         @Override
         public Channel create(long broadcastId) {
             check();
             String name = broadcastId + "-" + count.incrementAndGet();
             open.add("arn:" + name);
+            whileCreating.run();
             return new Channel("arn:" + name, "key-arn:" + name, "in-" + name, "https://" + name);
         }
 
@@ -103,6 +109,7 @@ class BroadcastVideoTest {
     void scheduled() {
         channels.broken = false;
         channels.stopping = false;
+        channels.whileCreating = () -> {};
         companyId = fixtures.member(Role.COMPANY);
         hostId = fixtures.member(Role.SHOWHOST);
         host = Browser.as(port, hostId);
@@ -127,6 +134,32 @@ class BroadcastVideoTest {
 
         end(id);
         assertThat(playbackUrl(id)).as("끝난 뒤").isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-322-31 영상 통로를 만드는 사이에 AI 방송을 취소하면 만든 통로를 지운다")
+    void closesChannelOfCancelled() {
+        Browser company = Browser.as(port, companyId);
+        long product = fixtures.product(companyId, 9_900, 1).id();
+        Instant tomorrow = Instant.now().plus(Duration.ofHours(25));
+        long ai =
+                company.post(
+                                UUID.randomUUID(),
+                                "/api/ai-broadcasts",
+                                Map.of(
+                                        "title", "겨울 옷",
+                                        "productIds", List.of(product),
+                                        "startsAt", tomorrow.toString()))
+                        .data()
+                        .path("id")
+                        .asLong();
+        channels.whileCreating =
+                () ->
+                        assertThat(company.delete("/api/ai-broadcasts/" + ai).status())
+                                .isEqualTo(200);
+
+        assertThat(ingest(company, ai).status()).isEqualTo(404);
+        assertThat(channels.openFor(ai)).isZero();
     }
 
     @Test

@@ -13,6 +13,7 @@ import {
   type EndedPage,
   fetchWarningRecords,
 } from "./admin";
+import { fetchAiAvailability, fetchAiBroadcast } from "./aiBroadcasts";
 import {
   fetchBroadcast,
   fetchTimeline,
@@ -32,6 +33,7 @@ import { fetchCart } from "./cart";
 import { fetchWishes, fetchWishIds } from "./wishes";
 import { readChapters } from "./chapters";
 import { clock } from "../live/clock";
+import { lookAgain } from "../studio/lookAgain";
 import { type ApiError, readCsrfCookie } from "./client";
 import {
   fetchNotifications,
@@ -191,6 +193,21 @@ export const myBroadcastsQuery = queryOptions({
   queryKey: ["myBroadcasts"],
   queryFn: fetchMyBroadcasts,
 });
+
+/** 서버 설정이라 화면을 새로 열기 전에는 바뀌지 않는다. 답을 모르는 동안에는 맡기기를 권하지 않는다. */
+export const aiAvailabilityQuery = queryOptions({
+  queryKey: ["aiAvailability"],
+  queryFn: fetchAiAvailability,
+  staleTime: Infinity,
+});
+
+/** AI가 일하는 동안과 시작 시각에는 바뀌었는지 스스로 다시 본다. */
+export const aiBroadcastQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["aiBroadcast", id],
+    queryFn: () => fetchAiBroadcast(id),
+    refetchInterval: ({ state: { data } }) => lookAgain(data, Date.now()),
+  });
 
 export const endedBroadcastsKey = ["endedBroadcasts"] as const;
 export const endedBroadcastsQuery = (filters: EndedFilters, page: number) =>

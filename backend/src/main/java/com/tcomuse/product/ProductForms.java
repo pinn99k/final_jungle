@@ -9,6 +9,7 @@ import java.io.UncheckedIOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
@@ -45,9 +46,11 @@ class ProductForms {
 
     /** 종류가 없거나 따로 정한 것이 없으면 어느 상품에나 묻는 것을 준다. */
     ProductForm of(Long kindId) {
-        return reader.nameOf(kindId)
-                .map(kind -> formsByKind.getOrDefault(kind, other))
-                .orElse(other);
+        return nameOf(kindId).map(kind -> formsByKind.getOrDefault(kind, other)).orElse(other);
+    }
+
+    Optional<String> nameOf(Long kindId) {
+        return reader.nameOf(kindId);
     }
 
     /** 기업이 적은 것을 상품 화면에 보일 말로 바꾼다. */

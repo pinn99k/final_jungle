@@ -256,7 +256,7 @@ function ChangeForm({
           label="가격 (원)"
           hint={
             priceLocked
-              ? "방송에서 팔고 있어 바꿀 수 없어요. 방송이 끝나고 5분 뒤에 바꿀 수 있어요."
+              ? "방송에서 팔고 있어 가격은 방송이 끝나고 5분 뒤에 바꿀 수 있어요. 재고는 지금도 바꿀 수 있어요."
               : `지금 ${won(price)}${Number.isInteger(amount) && amount > 0 && amount !== price ? `, 바꿀 가격 ${wonInWords(amount)}` : ""}`
           }
         >

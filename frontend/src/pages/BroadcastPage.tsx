@@ -2,7 +2,12 @@ import { usePageTitle } from "../app/usePageTitle";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { fetchScene, type Broadcast, type Playback } from "../api/broadcasts";
-import { broadcastQuery, timelineQuery } from "../api/queries";
+import {
+  aiAvailabilityQuery,
+  broadcastQuery,
+  timelineQuery,
+} from "../api/queries";
+import { useMember } from "../auth/member";
 import { ChatOverlayControls } from "../broadcast/ChatOverlayControls";
 import { useChatOverlay } from "../broadcast/useChatOverlay";
 import { NoticeBar } from "../broadcast/NoticeBar";
@@ -29,7 +34,8 @@ import { useReadAgain } from "../live/useReadAgain";
 import { OrderSheet } from "../order/OrderSheet";
 import { useOrder } from "../order/useOrder";
 import { PayDeadline } from "../payment/PayDeadline";
-import { ChatIcon, ChaptersIcon } from "../broadcast/BroadcastIcons";
+import { ChatIcon, ChaptersIcon, TestIcon } from "../broadcast/BroadcastIcons";
+import { TestPanel } from "../broadcast/TestPanel";
 import { ProductsIcon } from "../ui/icons";
 import { Missing, Notice } from "../ui/parts";
 
@@ -131,6 +137,10 @@ export function BroadcastPage({ id }: { id: number }) {
     previous?: { scene: Playback; position: number };
   }>();
   // 채팅을 보고 있어도 끝나는 순간에는 상품을 먼저 연다. 그 뒤에는 다시 고를 수 있다.
+  const member = useMember();
+  const mine = !!broadcast?.aiHosted && member?.id === broadcast.companyId;
+  const availability = useQuery({ ...aiAvailabilityQuery, enabled: mine });
+  const testing = mine && !!availability.data?.testing;
   const activeTab = useState<ViewerTab>("chat");
   const endedTab = useState<ViewerTab>("products");
   const chat = useChatOverlay("(min-width: 56rem) and (min-height: 34rem)");
@@ -185,7 +195,12 @@ export function BroadcastPage({ id }: { id: number }) {
       ? timeline.data.replay
       : null;
   const hasTimeline = canReplay && (!archive || !!timeline.data?.marks.length);
-  const selected = tab === "timeline" && !hasTimeline ? "products" : tab;
+  const selected =
+    tab === "timeline" && !hasTimeline
+      ? "products"
+      : tab === "test" && !testing
+        ? "chat"
+        : tab;
   // 다른 창에서 다시보기를 지운 뒤 목차가 갱신되면 재생 중인 장면도 내린다.
   const playback =
     canReplay &&
@@ -244,7 +259,7 @@ export function BroadcastPage({ id }: { id: number }) {
       if (!asking) clicked(product.id);
     },
   };
-  const cover = isLive && !broadcast.playbackUrl && !scene;
+  const cover = isLive && !broadcast.playbackUrl && !broadcast.host && !scene;
   const presenter =
     broadcast.hostId !== broadcast.companyId
       ? (broadcast.hostNickname ?? undefined)
@@ -453,6 +468,22 @@ export function BroadcastPage({ id }: { id: number }) {
                 />
               ),
             },
+            ...(testing
+              ? [
+                  {
+                    name: "test" as const,
+                    label: "테스트",
+                    icon: <TestIcon />,
+                    children: (
+                      <TestPanel
+                        broadcast={broadcast}
+                        currentId={activeProduct?.id}
+                        live={live}
+                      />
+                    ),
+                  },
+                ]
+              : []),
             {
               name: "products",
               label: "상품",

@@ -1,10 +1,19 @@
-import { type RefObject, useRef } from "react";
+import {
+  type FC,
+  type FormEvent,
+  Fragment,
+  type RefObject,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { MAX_CHAT, mention, mentionParts } from "./chatMention";
 import { chatTime, unreadAfter } from "./chatReading";
-import { type FC, type FormEvent, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import type { Broadcast, BroadcastNotice } from "../api/broadcasts";
+import type { HostReply as Reply } from "../api/hostLines";
 import { useFromHere } from "../auth/useFromHere";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
@@ -62,10 +71,8 @@ export const ChatArea: FC<Props> = ({
   overlay,
   overlaySize,
 }) => {
-  const { chats, draft, banned, error, reload, write, submit } = useChat(
-    broadcast.id,
-    live,
-  );
+  const { chats, replies, draft, banned, error, reload, write, submit } =
+    useChat(broadcast.id, live, broadcast.host?.replies);
   const [lastRead, setLastRead] = useState<number>();
   const me = useMember();
   const input = useRef<HTMLInputElement>(null);
@@ -83,8 +90,9 @@ export const ChatArea: FC<Props> = ({
   }
   const unread = unreadAfter(chats, lastRead);
   const latest = chats.at(-1)?.id;
+  const messages = useMemo(() => [chats, replies], [chats, replies]);
   const { list, onScroll, followLatest } = useChatScroll<HTMLDivElement>({
-    messages: chats,
+    messages,
     overlay,
     size: overlaySize,
     threshold: NEAR_BOTTOM_PX,
@@ -128,7 +136,7 @@ export const ChatArea: FC<Props> = ({
               채팅은 지금 방송과 함께 이어져요.
             </p>
           ) : (
-            <AiManager host={overCamera} />
+            !broadcast.host && <AiManager host={overCamera} />
           )}
         </div>
       )}
@@ -233,9 +241,8 @@ export const ChatArea: FC<Props> = ({
               "data-own": own || undefined,
               "data-mentioned": addressed || undefined,
             };
-            return overCamera ? (
+            const line = overCamera ? (
               <li
-                key={id}
                 data-chat-id={id}
                 {...flags}
                 className="stage-chat-message flow-root wrap-anywhere"
@@ -250,7 +257,6 @@ export const ChatArea: FC<Props> = ({
               </li>
             ) : (
               <li
-                key={id}
                 data-chat-id={id}
                 {...flags}
                 className="flex items-center gap-2.5"
@@ -269,6 +275,16 @@ export const ChatArea: FC<Props> = ({
                   {time}
                 </span>
               </li>
+            );
+            return (
+              <Fragment key={id}>
+                {line}
+                {replies
+                  .filter(({ after }) => after === id)
+                  .map((reply) => (
+                    <HostReply key={reply.id} reply={reply} />
+                  ))}
+              </Fragment>
             );
           })}
         </ul>
@@ -306,6 +322,27 @@ export const ChatArea: FC<Props> = ({
   );
   return overlay ? createPortal(content, overlay) : content;
 };
+
+/** AI가 누구에게 무엇이라고 답했는지. */
+function HostReply({ reply: { id, nicknames, body, by } }: { reply: Reply }) {
+  return (
+    <li
+      data-chat-id={id}
+      className="flex items-start gap-2 rounded-xl bg-brand-50 px-3 py-2 text-gray-900"
+    >
+      <img src={mascot} alt="" className="size-6 shrink-0 object-contain" />
+      <p className="min-w-0 flex-1 leading-6 wrap-anywhere lg:text-body-15 lg:leading-6">
+        <b className="mr-2 text-brand-600">
+          {by === "HOST" ? "AI 진행자" : "AI 매니저"}
+        </b>
+        <span className="text-caption-12 text-gray-500">
+          {nicknames.join(", ")}님에게
+        </span>
+        <span className="block">{body}</span>
+      </p>
+    </li>
+  );
+}
 
 function problem({ state, code }: Draft) {
   if (state !== "failed") return;
