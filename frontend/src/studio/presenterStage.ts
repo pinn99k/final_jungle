@@ -58,7 +58,7 @@ async function productViews(item: ProductArt, signal: AbortSignal) {
     }
   }
   const views = await Promise.all(
-    item.photos.slice(0, 3).map(async (url) => {
+    item.photos.map(async (url) => {
       const image = new Image();
       if (new URL(url, location.href).origin !== location.origin) return null;
       image.crossOrigin = "anonymous";
@@ -173,7 +173,7 @@ export async function presenterStage(
     const image = views[n] ?? views[0]!;
     drawStageDirection(
       p,
-      photo && !views[n] ? undefined : direction,
+      photo && (views.length === 1 || !views[n]) ? undefined : direction,
       photo,
       brand,
     );

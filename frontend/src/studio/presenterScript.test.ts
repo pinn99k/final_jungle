@@ -3,11 +3,23 @@ import assert from "node:assert/strict";
 import {
   currentLine,
   sampleScript,
+  scriptPhotos,
   validScript,
   mouth,
   directions,
   expression,
 } from "./presenterScript.ts";
+
+test("T-318-5 3D 사진을 대본 순서로 맞추고 방향 구성이 불완전하면 대표 사진만 쓴다", () => {
+  const views = ["앞", "옆", "뒤"];
+  assert.deepEqual(scriptPhotos(views), views);
+  assert.deepEqual(scriptPhotos(["앞", "뒤", "왼쪽", "오른쪽"]), [
+    "앞",
+    "오른쪽",
+    "뒤",
+  ]);
+  assert.deepEqual(scriptPhotos(["대표", "세부"]), ["대표"]);
+});
 
 test("T-318-3 상품명과 가격으로 기본 대사를 만들고 빈 대사와 길이 초과를 거절한다", () => {
   const lines = sampleScript({ name: "여름 의자", price: 109000 });
