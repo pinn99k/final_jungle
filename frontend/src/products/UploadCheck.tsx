@@ -103,12 +103,27 @@ export function UploadCheck({
     },
     3: {
       heading: "재고와 상품 정보가 맞나요?",
-      guide: questions.automaticApproval
-        ? "검수를 통과하면 공개돼요. 등록 후에는 가격과 재고만 바꿀 수 있어요."
-        : "비공개로 접수돼요. 운영자가 확인한 결과는 내 상품에서 볼 수 있어요.",
-      confirm: uploading ? "검수 요청 중" : "검수 요청하기",
+      guide: product.appeal
+        ? "운영자가 다시 심사해요. 승인하면 지금 제출하는 정보로 공개돼요."
+        : questions.automaticApproval
+          ? "검수를 통과하면 공개돼요. 등록 후에는 가격과 재고만 바꿀 수 있어요."
+          : "비공개로 접수돼요. 운영자가 확인한 결과는 내 상품에서 볼 수 있어요.",
+      confirm: uploading
+        ? "검수 요청 중"
+        : product.appeal
+          ? "이의제기 제출하기"
+          : "검수 요청하기",
       body: (
         <div className="grid gap-6">
+          {product.appeal && (
+            <p className="text-body-15 whitespace-pre-wrap wrap-anywhere">
+              <strong>
+                이의제기 사유 · 원래 접수 #{product.appeal.originalId}
+              </strong>
+              <br />
+              {product.appeal.explanation}
+            </p>
+          )}
           <Facts
             title="파는 것과 재고"
             facts={options.map((option) => ({

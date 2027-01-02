@@ -16,7 +16,7 @@ export function CancelButton({ order }: { order: MyOrder }) {
   const result = useRef<HTMLParagraphElement>(null);
 
   // 답이 오거나 다른 창에서 먼저 취소하면 버튼의 금액이 바뀐다. 읽기 전에 눌리지 않게 한다.
-  const leftOver = order.items.map(leftOf).join();
+  const leftOver = left.map((item) => [item.id, leftOf(item)]).join();
   useLayoutEffect(changed, [changed, status, leftOver]);
 
   // 답을 기다리다 다시 연 창도 닫는다. 두면 '취소하는 중'이 남은 것을 취소하는 버튼으로 바뀐다.
@@ -25,11 +25,11 @@ export function CancelButton({ order }: { order: MyOrder }) {
   }, [status]);
 
   // 창을 연 버튼이 없어지므로 초점을 결과로 옮긴다. 화면을 읽어 주는 프로그램도 이것을 읽는다.
-  const allCanceled = left.length === 0;
+  const nothingToCancel = left.length === 0;
   const opened = useRef(false);
   useEffect(() => {
-    if (allCanceled && opened.current) result.current?.focus();
-  }, [allCanceled]);
+    if (nothingToCancel && opened.current) result.current?.focus();
+  }, [nothingToCancel]);
 
   const press = (act: () => void) => {
     if (!tooSoon()) act();
@@ -45,14 +45,16 @@ export function CancelButton({ order }: { order: MyOrder }) {
     0,
   );
 
-  if (allCanceled) {
+  if (nothingToCancel) {
     return (
       <p
         ref={result}
         tabIndex={-1}
         className="text-body-14 text-gray-500 outline-none"
       >
-        {order.canceledAt && koreanTime(order.canceledAt)}에 취소했어요
+        {order.canceledAmount === order.totalAmount && order.canceledAt
+          ? koreanTime(order.canceledAt) + "에 취소했어요"
+          : "이미 보낸 상품은 취소할 수 없어요."}
       </p>
     );
   }
@@ -143,7 +145,7 @@ function failure({ code }: ApiError, unsure: boolean) {
         ? "다른 탭에서 계정이 바뀌어 취소됐는지 확인하지 못했어요. 화면을 새로 고쳐 주세요."
         : "취소하지 않았어요. 다른 탭에서 계정이 바뀌었으니 화면을 새로 고쳐 주세요.";
     case "INVALID_STATE":
-      return "취소하지 않았어요. 다른 창에서 먼저 취소한 것이 있으니 다시 골라 주세요.";
+      return "취소하지 않았어요. 먼저 발송했거나 취소한 상품이 있어요. 남은 상품을 다시 확인해 주세요.";
     default:
       return "취소됐는지 확인하지 못했어요. 다시 눌러도 한 번만 취소돼요.";
   }

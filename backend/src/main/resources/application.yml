@@ -36,9 +36,9 @@ spring:
       connect-timeout: 1s
   servlet:
     multipart:
-      # 상품 사진. 화면이 줄여서 보낸다. 한 상품에 열 장까지다
-      max-file-size: 1MB
-      max-request-size: 11MB
+      # 사진 열 장, 선택한 3D 파일 한 개, 상품 정보와 multipart 구분자를 포함한다.
+      max-file-size: 8MB
+      max-request-size: 19MB
   session:
     redis:
       # 회원 ID로 세션을 찾아 지울 수 있어야 문제가 있는 회원의 로그인을 바로 푼다. 기본 저장소는 찾지 못하고, 세션이 끝나도 웹소켓을 닫지 못한다 (docs/adr.md #95)
@@ -96,7 +96,7 @@ app:
     mode: ${PRODUCT_QA_MODE:off}
     token: ${PRODUCT_QA_TOKEN:}
   ai-engine:
-    # 타임라인 분석, 상품 검수와 상품 질문을 맡는 내부 서버 주소
+    # 타임라인 분석, 상품 검수, 상품 질문과 3D 미리보기를 맡는 내부 서버 주소
     url: ${AI_ENGINE_URL:}
   speech:
     # 켜면 진행 화면이 마이크 소리를 AI 엔진으로도 보낸다. AI 엔진의 STT_MODE와 함께 켠다 (docs/adr.md #206)

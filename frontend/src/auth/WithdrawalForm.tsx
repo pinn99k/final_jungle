@@ -60,8 +60,8 @@ export function WithdrawalForm({
       <h2 className="text-heading-20 font-bold">탈퇴하기</h2>
       <ul className="list-disc pl-5 text-body-15 break-keep">
         <li>
-          이메일, 닉네임, 비밀번호, 장바구니, 알림, 맞춤 추천 정보를 지워요.
-          되돌릴 수 없어요.
+          이메일, 닉네임, 비밀번호, 장바구니, 알림, 맞춤 추천 정보, 배송지와
+          주문에 적은 받는 곳을 지워요. 되돌릴 수 없어요.
         </li>
         <li>
           주문 기록은 5년 동안 남아요. 탈퇴하면 내 주문을 다시 볼 수 없어요.

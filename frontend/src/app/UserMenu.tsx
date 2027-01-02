@@ -10,8 +10,10 @@ import { Link, NavLink } from "react-router";
 import type { Member } from "../api/auth";
 import { unreadCountQuery } from "../api/queries";
 import { useNotificationSession } from "../notification/useNotificationSession";
+import { RoleBadge } from "../ui/Badges";
 import {
   BellIcon,
+  HeartIcon,
   NextIcon,
   NoticeIcon,
   OrdersIcon,
@@ -35,6 +37,7 @@ export function UserMenu({ member }: { member: Member }) {
     enabled: hasNotifications && !session.lost,
   });
   const unread = session.lost ? 0 : (data?.count ?? 0);
+  const roleBadge = session.lost ? null : <RoleBadge role={member.role} />;
 
   /** 로그아웃을 확인하거나 묻는 동안에는 닫지 않는다. 묻는 창과 실패했다는 글이 이 안에 있다. */
   const close = () => {
@@ -65,8 +68,9 @@ export function UserMenu({ member }: { member: Member }) {
       ref={box}
       onKeyDown={closeOnEscape}
       onBlur={closeOnLeave}
-      className="relative"
+      className="relative flex items-center gap-1"
     >
+      {roleBadge && <span className="hidden lg:flex">{roleBadge}</span>}
       <button
         ref={opener}
         type="button"
@@ -94,12 +98,19 @@ export function UserMenu({ member }: { member: Member }) {
       </button>
       {open && (
         <div className="account-menu absolute top-full right-0 mt-2 grid w-56 gap-1 rounded-2xl border border-gray-200 bg-white p-2 shadow-float">
-          <p className="truncate border-b border-gray-200 px-3 py-3 text-title-16 font-bold">
-            {member.nickname}
+          <p className="flex min-w-0 items-center gap-2 border-b border-gray-200 px-3 py-3 text-title-16 font-bold">
+            <span className="truncate">{member.nickname}</span>
+            {roleBadge}
           </p>
           {member.role === "BUYER" && (
             <NavLink to="/orders" onClick={close} className={ROW}>
               <OrdersIcon />내 주문
+            </NavLink>
+          )}
+          {member.role === "BUYER" && (
+            <NavLink to="/wishes" onClick={close} className={ROW}>
+              <HeartIcon />
+              찜한 상품
             </NavLink>
           )}
           {member.role === "BUYER" && (

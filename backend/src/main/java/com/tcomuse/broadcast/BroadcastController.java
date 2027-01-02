@@ -1,14 +1,22 @@
 package com.tcomuse.broadcast;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.global.response.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.StringReader;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.zip.Deflater;
+import java.util.zip.GZIPOutputStream;
+import org.apache.tomcat.util.http.parser.AcceptEncoding;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +24,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,6 +37,7 @@ class BroadcastController {
     private final BroadcastHostService hostService;
     private final BroadcastVideoService videoService;
     private final BookingService bookingService;
+    private final ObjectMapper json;
     private final BroadcastReportService reports;
     private final BroadcastComparisonService comparisons;
     private final LiveMetricsService liveMetrics;
@@ -38,6 +48,7 @@ class BroadcastController {
             BroadcastHostService hostService,
             BroadcastVideoService videoService,
             BookingService bookingService,
+            ObjectMapper json,
             BroadcastReportService reports,
             BroadcastComparisonService comparisons,
             LiveMetricsService liveMetrics,
@@ -46,6 +57,7 @@ class BroadcastController {
         this.hostService = hostService;
         this.videoService = videoService;
         this.bookingService = bookingService;
+        this.json = json;
         this.reports = reports;
         this.comparisons = comparisons;
         this.liveMetrics = liveMetrics;
@@ -135,9 +147,48 @@ class BroadcastController {
         return ApiResponse.ok(liveMetrics.get(id, me));
     }
 
-    @GetMapping("/{id}/report")
-    ApiResponse<BroadcastReportService.Report> report(@PathVariable long id, CurrentMember me) {
-        return ApiResponse.ok(reports.get(id, me));
+    @GetMapping(value = "/{id}/report", produces = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<?> report(
+            @PathVariable long id,
+            CurrentMember me,
+            @RequestHeader(value = HttpHeaders.ACCEPT_ENCODING, defaultValue = "") String encoding)
+            throws IOException {
+        var body = ApiResponse.ok(reports.get(id, me));
+        var response =
+                ResponseEntity.ok()
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .varyBy(HttpHeaders.ACCEPT_ENCODING);
+        if (!acceptsGzip(encoding)) return response.body(body);
+
+        // 리포트만 압축한다. JSON 원본을 한 번 더 메모리에 쌓지 않고 압축 스트림에 쓴다.
+        var bytes = new ByteArrayOutputStream();
+        try (var gzip = new ReportGzipStream(bytes)) {
+            json.writeValue(gzip, body);
+        }
+        return response.header(HttpHeaders.CONTENT_ENCODING, "gzip").body(bytes.toByteArray());
+    }
+
+    private static final class ReportGzipStream extends GZIPOutputStream {
+        ReportGzipStream(ByteArrayOutputStream bytes) throws IOException {
+            super(bytes, 8192);
+            // 긴 리포트에서는 기본 압축 단계의 CPU 비용이 구간 병합으로 줄인 시간을 상쇄한다.
+            def.setLevel(Deflater.BEST_SPEED);
+        }
+    }
+
+    private static boolean acceptsGzip(String encoding) throws IOException {
+        boolean wildcard = false;
+        // Tomcat 파서는 q=0 항목을 버린다. gzip의 명시적 거절이 *보다 우선하도록 따로 읽는다.
+        for (String item : encoding.split(",")) {
+            String name = item.split(";", 2)[0].trim();
+            if ("gzip".equalsIgnoreCase(name)) {
+                return !AcceptEncoding.parse(new StringReader(item)).isEmpty();
+            }
+            if ("*".equals(name)) {
+                wildcard = !AcceptEncoding.parse(new StringReader(item)).isEmpty();
+            }
+        }
+        return wildcard;
     }
 
     @GetMapping(value = "/{id}/share", produces = "text/html;charset=UTF-8")

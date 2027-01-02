@@ -58,7 +58,7 @@ services:
       RECORDING_BUCKET: ${RECORDING_BUCKET:-}
       RECORDING_CDN_URL: ${RECORDING_CDN_URL:-}
       AWS_REGION: ${AWS_REGION:-ap-northeast-2}
-      # 지금은 부르는 곳이 없다. 찾을 때 AI를 부르지 않는다 (docs/adr.md #296)
+      # 상품 3D 미리보기는 모델을 설치한 시연용 AI 엔진에서만 가능하다.
       TIMELINE_ENABLED: ${TIMELINE_ENABLED:-false}
       TIMELINE_TOKEN: ${TIMELINE_TOKEN:-}
       PRODUCT_QA_MODE: ${PRODUCT_QA_MODE:-off}

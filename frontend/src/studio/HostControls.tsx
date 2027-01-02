@@ -25,6 +25,8 @@ import { useNow } from "../ui/useNow";
 import { CameraTransition } from "./CameraTransition";
 import { LoginLink } from "../auth/LoginLink";
 import { ChatArea } from "../broadcast/ChatArea";
+import { ViewerCountBadge } from "../broadcast/ViewerCount";
+import { useViewerCount } from "../broadcast/useViewerCount";
 import { NoticeBar } from "../broadcast/NoticeBar";
 import presenter from "../broadcast/presenter.webp";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
@@ -99,6 +101,7 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
   const [status, setStatus] = useState<LocalStatus>(initialStatus);
   const queries = useQueryClient();
   const live = useLive(id);
+  const viewerCount = useViewerCount(live);
   const query = broadcastQuery(id);
   const { data: seen } = useQuery(query);
   // 시간이 지나면 서버가 끝낸다. 연결이 끊긴 사이에 끝난 것도 다시 이어질 때 안다.
@@ -180,7 +183,12 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
   const presenting = now !== "ENDED" && !monitoring && !otherTab;
   const dashboard = (
     <>
-      <LiveMetricsRow id={id} status={now} />
+      <LiveMetricsRow
+        id={id}
+        status={now}
+        monitoring={monitoring}
+        viewerCount={viewerCount}
+      />
       {monitoring ? (
         <div className="wide:hidden">
           <NoticeBar notice={now === "LIVE" ? notice : null} />
@@ -230,6 +238,7 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
           speechToText={seen?.speechToText}
           onChange={change}
           connection={live}
+          viewerCount={viewerCount}
           onStartFailure={failStart}
           dashboard={dashboard}
           products={products}
@@ -279,6 +288,7 @@ type OnAirProps = {
   /** 말을 듣는 서버인가. 방송을 아직 읽지 못했으면 undefined. */
   speechToText: boolean | undefined;
   connection: Live;
+  viewerCount: number | undefined;
   onChange: (status: LocalStatus) => void;
   onStartFailure: (code: string) => LocalStatus;
   products: Introduce;
@@ -412,6 +422,7 @@ function OnAir({
   speechToText: initialSpeech,
   onChange,
   connection,
+  viewerCount,
   onStartFailure,
   products,
   disconnected,
@@ -754,6 +765,7 @@ function OnAir({
         {live ? (
           <>
             <StatusBadge status="LIVE" />
+            <ViewerCountBadge count={viewerCount} />
             {!otherTab && (
               <span
                 role="status"

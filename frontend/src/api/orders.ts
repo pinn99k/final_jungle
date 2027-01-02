@@ -1,3 +1,4 @@
+import type { Delivery } from "./addresses";
 import { fetchMe, tokenOf } from "./auth";
 import {
   ApiError,
@@ -57,6 +58,11 @@ export type MyOrderItem = {
   /** 산 수. 취소해도 그대로다. */
   quantity: number;
   canceledQuantity: number;
+  /** 전량 취소했거나 승인 기록이 없는 옛 주문이면 null이다. */
+  shipping:
+    | { status: "PREPARING"; carrier: null; trackingNumber: null }
+    | { status: "SHIPPED"; carrier: string; trackingNumber: string }
+    | null;
   /** 이 상품을 산 방송. 방송과 상관없이 샀으면 null. */
   broadcast: { id: number; title: string; hostNickname: string } | null;
 };
@@ -120,6 +126,8 @@ export async function placeOrder(
       quantity: number;
       unitPrice: number;
     }[];
+    /** 화면에서 본 받는 곳. 배포 전에 남긴 것을 다시 물을 때만 없다. */
+    delivery?: Delivery;
     /** 장바구니에 담긴 것을 산다. 산 것은 장바구니에서 빠지고, 이미 빠졌으면 주문되지 않는다. */
     fromCart?: boolean;
   },

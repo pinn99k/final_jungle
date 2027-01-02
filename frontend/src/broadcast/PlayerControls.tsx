@@ -99,6 +99,7 @@ export function PlayerControls(props: PlayerProps) {
       className="player-controls"
       data-rest={hidden || undefined}
       data-locked={locked || undefined}
+      data-paused={paused || undefined}
       onPointerMove={(e) => {
         if (e.pointerType === "mouse") wake();
       }}

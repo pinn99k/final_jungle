@@ -32,6 +32,9 @@ public final class LiveSocket {
     /** 연결이 끊기면 끝난다. */
     public final CompletableFuture<Void> closed = new CompletableFuture<>();
 
+    // 채팅이나 주문이 없어도 도착하는 주기적인 집계는 조작 결과와 별도로 검증한다.
+    public final BlockingQueue<JsonNode> viewerCounts = new LinkedBlockingQueue<>();
+
     private StompSession session;
 
     private LiveSocket() {}
@@ -88,7 +91,12 @@ public final class LiveSocket {
         StompHeaders headers = new StompHeaders();
         headers.setDestination(destination);
         headers.setReceipt(UUID.randomUUID().toString());
-        session.subscribe(headers, new Inbox(inbox)).addReceiptTask(() -> started.complete(null));
+        session.subscribe(
+                        headers,
+                        new Inbox(
+                                inbox,
+                                destination.startsWith("/sub/broadcasts/") ? viewerCounts : null))
+                .addReceiptTask(() -> started.complete(null));
         try {
             started.get(5, TimeUnit.SECONDS);
         } catch (Exception e) {
@@ -100,7 +108,7 @@ public final class LiveSocket {
     /** 방송 말고 다른 주소를 듣는다. 이때는 시작됐다는 답이 없어 잠시 기다린다. */
     public BlockingQueue<JsonNode> listen(String destination) {
         BlockingQueue<JsonNode> inbox = new LinkedBlockingQueue<>();
-        session.subscribe(destination, new Inbox(inbox));
+        session.subscribe(destination, new Inbox(inbox, null));
         pause(300);
         return inbox;
     }
@@ -179,7 +187,8 @@ public final class LiveSocket {
         }
     }
 
-    private record Inbox(BlockingQueue<JsonNode> news) implements StompFrameHandler {
+    private record Inbox(BlockingQueue<JsonNode> news, BlockingQueue<JsonNode> counts)
+            implements StompFrameHandler {
 
         @Override
         public Type getPayloadType(StompHeaders headers) {
@@ -188,7 +197,12 @@ public final class LiveSocket {
 
         @Override
         public void handleFrame(StompHeaders headers, Object payload) {
-            news.add((JsonNode) payload);
+            JsonNode message = (JsonNode) payload;
+            if (counts != null && "VIEWER_COUNT".equals(message.path("type").asText())) {
+                counts.add(message);
+            } else {
+                news.add(message);
+            }
         }
     }
 }

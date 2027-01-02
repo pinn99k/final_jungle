@@ -137,7 +137,7 @@ class ProductSearchQuery {
                 switch (from.step()) {
                     case LIVE ->
                             """
-                            SELECT p.id, 0 AS rank FROM live JOIN products p ON p.id = live.product_id
+                            SELECT p.id, 0 AS rank FROM live JOIN published_products p ON p.id = live.product_id
                             WHERE %s AND %s AND p.id < :fromId
                             ORDER BY p.id DESC LIMIT %d
                             """
@@ -145,7 +145,7 @@ class ProductSearchQuery {
                                             conditions.perfect, conditions.inStock, PAGE_SIZE + 1);
                     case RECENT ->
                             """
-                            SELECT p.id, 0 AS rank FROM products p
+                            SELECT p.id, 0 AS rank FROM published_products p
                             WHERE %s AND %s AND p.id < :fromId
                               AND NOT EXISTS (SELECT 1 FROM live WHERE live.product_id = p.id)
                             ORDER BY p.id DESC LIMIT %d
@@ -160,7 +160,7 @@ class ProductSearchQuery {
                                        match * 4 + in_stock::int * 2 + on_air::int AS rank
                                 FROM (SELECT p.id, %s AS match, %s AS in_stock,
                                              live.product_id IS NOT NULL AS on_air
-                                      FROM products p LEFT JOIN live ON live.product_id = p.id
+                                      FROM published_products p LEFT JOIN live ON live.product_id = p.id
                                       WHERE %s OFFSET 0) AS counted) AS ranked
                             WHERE NOT shown AND (rank, id) < (:fromRank, :fromId)
                             ORDER BY rank DESC, id DESC LIMIT %d
@@ -181,7 +181,7 @@ class ProductSearchQuery {
                             ORDER BY bp.product_id, b.started_at DESC, b.id DESC),
                         found AS MATERIALIZED (%s)
                         SELECT %s, live.broadcast_id, found.rank
-                        FROM found JOIN products p ON p.id = found.id
+                        FROM found JOIN published_products p ON p.id = found.id
                         LEFT JOIN live ON live.product_id = p.id
                         LEFT JOIN product_kinds k ON k.id = p.kind_id
                         ORDER BY found.rank DESC, found.id DESC
@@ -217,7 +217,7 @@ class ProductSearchQuery {
                         SELECT %s, b.id AS broadcast_id, b.title, host.nickname, v.playback_url
                         FROM on_air b
                         JOIN members host ON host.id = b.host_id
-                        JOIN products p ON p.id = b.product_id
+                        JOIN published_products p ON p.id = b.product_id
                         LEFT JOIN product_kinds k ON k.id = p.kind_id
                         LEFT JOIN broadcast_videos v ON v.broadcast_id = b.id
                         WHERE %s AND %s AND %s AND %s AND %s AND %s

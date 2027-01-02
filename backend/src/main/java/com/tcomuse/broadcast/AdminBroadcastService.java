@@ -1,10 +1,13 @@
 package com.tcomuse.broadcast;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import com.tcomuse.global.response.PageInfo;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 운영자가 방송에 하는 일(R-505). */
@@ -26,7 +29,8 @@ class AdminBroadcastService {
             List<EndedBroadcastResponse> broadcasts,
             Long nextBefore,
             List<SpeechWarningRecord> warnings,
-            boolean recordingEnabled) {}
+            boolean recordingEnabled,
+            @JsonInclude(JsonInclude.Include.NON_NULL) PageInfo pagination) {}
 
     private final RecordingSettings recording;
     private final BroadcastVideoStore videos;
@@ -52,13 +56,24 @@ class AdminBroadcastService {
 
     @Transactional(readOnly = true)
     List<EndedBroadcastResponse> recentlyEnded() {
-        return incidents.findEnded(null, "", null, null, false, RECENT);
+        return incidents.findEnded(null, "", null, null, false, RECENT, null).rows().stream()
+                .limit(RECENT)
+                .toList();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     EndedPage ended(
-            Long before, String term, EndReason reason, Visibility visibility, boolean oldest) {
-        var rows = incidents.findEnded(before, term, reason, visibility, oldest, RECENT + 1);
+            Long before,
+            String term,
+            EndReason reason,
+            Visibility visibility,
+            boolean oldest,
+            Integer requested) {
+        if (requested != null && before != null)
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR);
+        var result =
+                incidents.findEnded(before, term, reason, visibility, oldest, RECENT, requested);
+        var rows = result.rows();
         boolean more = rows.size() > RECENT;
         var page = more ? rows.subList(0, RECENT) : rows;
         var ids = page.stream().map(EndedBroadcastResponse::id).toList();
@@ -66,7 +81,8 @@ class AdminBroadcastService {
                 page,
                 more ? ids.getLast() : null,
                 warnings.findForBroadcasts(ids),
-                recording.enabled());
+                recording.enabled(),
+                result.pagination());
     }
 
     void changeVisibility(long id, Visibility visibility) {

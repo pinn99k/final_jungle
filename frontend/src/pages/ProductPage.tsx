@@ -57,7 +57,11 @@ export function ProductPage({ id }: { id: number }) {
   return (
     // 넓은 화면에서는 왼쪽의 사진과 정보를 내려 읽는 동안 오른쪽의 가격과 구매가 남는다.
     <article className="product-detail">
-      <ProductPhotos name={name} urls={[imageUrl, ...extraImageUrls]} />
+      <ProductPhotos
+        key={id}
+        name={name}
+        urls={[imageUrl, ...extraImageUrls]}
+      />
       <div className="detail-summary min-w-0">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {product.companyId ? (

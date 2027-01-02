@@ -34,6 +34,8 @@ type Props = {
   scene: Scene | undefined;
   onInspect: (id: number) => void;
   onAsk?: (product: QuestionProduct) => void;
+  /** 손님이 '상품 정보'를 직접 펼쳤을 때. */
+  onExpand: (id: number) => void;
   onOpenScene: (productId: number, atMs?: number) => Promise<void>;
   replayStarts: Map<number, number>;
   order: ReturnType<typeof useOrder>;
@@ -51,6 +53,7 @@ export function ProductArea({
   onAsk,
   replayStarts,
   onInspect,
+  onExpand,
   order,
   canBuy,
 }: Props) {
@@ -99,6 +102,7 @@ export function ProductArea({
               key={product.id}
               onInspect={onInspect}
               onAsk={onAsk}
+              onExpand={onExpand}
               product={product}
               seller={broadcast.companyNickname}
               recorded={liveScenes || replayStarts.has(product.id)}
@@ -173,6 +177,7 @@ type ItemProps = {
   children: ReactNode;
   onAsk?: (product: QuestionProduct) => void;
   onInspect: (id: number) => void;
+  onExpand: (id: number) => void;
 };
 
 function Item({
@@ -183,6 +188,7 @@ function Item({
   children,
   onAsk,
   onInspect,
+  onExpand,
 }: ItemProps) {
   const open = () => onInspect(product.id);
   const { ref, expanded, toggle } = useProductName(product.name);
@@ -251,6 +257,11 @@ function Item({
         )}
         <details open={isCurrent} className="group/facts">
           <summary
+            // toggle 사건은 저절로 펼쳐질 때도 온다. 누름은 펼쳐지기 전의 open으로 안다.
+            onClick={({ currentTarget }) => {
+              const details = currentTarget.parentElement as HTMLDetailsElement;
+              if (!details.open) onExpand(product.id);
+            }}
             className={`flex w-fit min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg text-caption-13 font-semibold text-gray-500 hover:underline underline-offset-4 [&::-webkit-details-marker]:hidden ${FOCUS}`}
           >
             상품 정보

@@ -1,18 +1,28 @@
 """AI 엔진 서버. 기능마다 파일을 나누고 여기서 붙인다."""
 
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI
 
-from app import embeddings, product_qa, product_screening, speech, timeline
+from app import embeddings, product_models, product_qa, product_screening, speech, timeline
 
-app = FastAPI(title="AI 엔진")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    product_models.prepare()
+    yield
+
+
+app = FastAPI(title="AI 엔진", lifespan=lifespan)
 app.include_router(embeddings.router)
 app.include_router(product_screening.router)
 app.include_router(product_qa.router)
 app.include_router(speech.router)
 app.include_router(timeline.router)
+app.include_router(product_models.router)
 
 
 # 로드밸런서와 배포 확인이 /stt-health를 부른다. 주소를 바꾸면 배포가 실패한다.

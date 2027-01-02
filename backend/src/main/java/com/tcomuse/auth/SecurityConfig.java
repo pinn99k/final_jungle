@@ -88,6 +88,8 @@ public class SecurityConfig {
                                 "/api/broadcasts",
                                 "/api/broadcasts/{id}/review",
                                 "/api/products",
+                                "/api/products/model-preview",
+                                "/api/products/mine/holds/{actionId}/appeal",
                                 "/api/products/tag-suggestions")
                         .hasRole(Role.COMPANY.name())
                         // 자기가 올린 상품인지는 서비스가 확인한다.
@@ -170,6 +172,14 @@ public class SecurityConfig {
                         .authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/broadcasts/{id}/like")
                         .authenticated()
+                        .requestMatchers(
+                                HttpMethod.GET, "/api/seller/orders", "/api/seller/orders/{id}")
+                        .hasRole(Role.COMPANY.name())
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/seller/orders/{id}/prepare",
+                                "/api/seller/orders/{id}/shipment")
+                        .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.POST, "/api/orders")
                         .hasRole(Role.BUYER.name())
                         // AI 엔진이 부른다. 로그인 대신 요청에 든 표를 서비스가 확인한다.
@@ -185,6 +195,18 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/orders", "/api/orders/{id}")
                         .hasRole(Role.BUYER.name())
                         .requestMatchers("/api/cart", "/api/cart/{optionId}")
+                        .hasRole(Role.BUYER.name())
+                        // 자기 배송지인지는 서비스가 확인한다.
+                        .requestMatchers(
+                                "/api/addresses",
+                                "/api/addresses/{id}",
+                                "/api/addresses/{id}/default")
+                        .hasRole(Role.BUYER.name())
+                        .requestMatchers(HttpMethod.GET, "/api/wishes", "/api/wishes/ids")
+                        .hasRole(Role.BUYER.name())
+                        .requestMatchers(HttpMethod.PUT, "/api/wishes/{productId}")
+                        .hasRole(Role.BUYER.name())
+                        .requestMatchers(HttpMethod.DELETE, "/api/wishes/{productId}")
                         .hasRole(Role.BUYER.name())
                         // 알림은 역할을 가리지 않는다. 자기 알림만 읽는지는 서비스가 확인한다.
                         .requestMatchers(
