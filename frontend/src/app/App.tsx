@@ -12,6 +12,7 @@ import { CartPage } from "../pages/CartPage";
 import { CategoryPage } from "../pages/CategoryPage";
 import { CheckoutPage } from "../pages/CheckoutPage";
 import { LivePage } from "../pages/LivePage";
+import { HelpPage } from "../pages/HelpPage";
 import { HomePage, ShopPage } from "../pages/HomePage";
 import { PrivacyPage, TermsPage } from "../pages/LegalPages";
 import { LoginPage } from "../pages/LoginPage";
@@ -57,6 +58,7 @@ const router = createBrowserRouter([
       { path: "/categories/:name?", element: <CategoryPage /> },
       { path: "/login", element: <LoginPage /> },
       { path: "/signup", element: <SignupPage /> },
+      { path: "/help", element: <HelpPage /> },
       { path: "/terms", element: <TermsPage /> },
       { path: "/privacy", element: <PrivacyPage /> },
       {

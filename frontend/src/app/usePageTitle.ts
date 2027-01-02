@@ -8,6 +8,7 @@ const screens: Record<string, string> = {
   "/labs": "실험실",
   "/login": "로그인",
   "/signup": "회원가입",
+  "/help": "고객센터",
   "/broadcasts/comparison": "방송 성과 비교",
   "/cart": "장바구니",
   "/checkout": "주문서",

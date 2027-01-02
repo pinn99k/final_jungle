@@ -160,6 +160,7 @@ export function UserMenu({ member }: { member: Member }) {
           {/* 방송을 보거나 내보내는 화면에는 맨 아래 안내가 없어 여기에 둔다. 새 창이라 보던 방송이 남는다. */}
           <p className="flex flex-wrap gap-x-3 border-t border-gray-200 px-3 pt-1 text-caption-13 text-gray-500">
             {[
+              ["/help", "고객센터"],
               ["/terms", "이용약관"],
               ["/privacy", "개인정보 처리방침"],
             ].map(([to, name]) => (
