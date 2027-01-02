@@ -38,14 +38,18 @@ export function post<T>(
   body?: object,
   headers: Record<string, string> = {},
   /** timeoutMs를 주지 않으면 다른 요청과 같다. */
-  { keepalive, timeoutMs }: { keepalive?: boolean; timeoutMs?: number } = {},
+  {
+    keepalive,
+    timeoutMs,
+    signal,
+  }: { keepalive?: boolean; timeoutMs?: number; signal?: AbortSignal } = {},
 ) {
   return request<T>(path, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: body && JSON.stringify(body),
     keepalive,
-    ...(timeoutMs && { signal: AbortSignal.timeout(timeoutMs) }),
+    signal: signal ?? AbortSignal.timeout(timeoutMs ?? TIMEOUT_MS),
   });
 }
 

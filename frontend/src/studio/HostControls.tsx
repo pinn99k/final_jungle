@@ -757,7 +757,7 @@ function OnAir({
         )
       }
     >
-      {live && !otherTab && <LeaveGuard />}
+      {live && !otherTab && <LeaveGuard id={id} />}
       {otherTab ? (
         <p
           role="status"

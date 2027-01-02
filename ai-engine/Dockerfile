@@ -2,6 +2,11 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
+# 운영 서버에서는 외부로 대사를 보내지 않고 한국어 WAV를 만든다.
+RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng \
+    && espeak-ng --voices=ko | grep -q ' ko ' \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app

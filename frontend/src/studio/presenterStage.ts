@@ -8,7 +8,13 @@ import { initialView, stageModelSize } from "../products/modelView";
 import type { ProductModel } from "../products/model";
 import { won } from "../ui/format";
 import { drawPresenter } from "./drawPresenter";
-import { directions, type Direction, type Line } from "./presenterScript";
+import {
+  directions,
+  expression,
+  type PresenterCard,
+  type Direction,
+  type Line,
+} from "./presenterScript";
 
 export type ProductArt = {
   name: string;
@@ -52,7 +58,7 @@ async function productViews(item: ProductArt, signal: AbortSignal) {
     }
   }
   const views = await Promise.all(
-    item.photos.slice(0, 3).map(async (url) => {
+    item.photos.map(async (url) => {
       const image = new Image();
       if (new URL(url, location.href).origin !== location.origin) return null;
       image.crossOrigin = "anonymous";
@@ -122,6 +128,7 @@ export async function presenterStage(
   target: HTMLCanvasElement,
   item: ProductArt,
   signal: AbortSignal,
+  card?: PresenterCard,
 ) {
   const ctx = pen(target);
   target.width = 1280;
@@ -143,16 +150,19 @@ export async function presenterStage(
     const panel = buffer(1280, 720);
     const p = pen(panel);
     const bg = p.createLinearGradient(0, 0, 1180, 660);
-    bg.addColorStop(0, color("brand-100"));
+    const tech = card === "appliance";
+    bg.addColorStop(0, tech ? "#bbd7e2" : color("brand-100"));
     bg.addColorStop(0.6, color("gray-50"));
-    bg.addColorStop(1, color("brand-50"));
+    bg.addColorStop(1, tech ? "#dce8f3" : color("brand-50"));
     p.fillStyle = bg;
     p.fillRect(0, 0, 1280, 720);
     p.fillStyle = "rgba(255,255,255,0.5)";
     p.beginPath();
-    p.roundRect(78, 66, 374, 726, [190, 190, 0, 0]);
+    if (tech) {
+      for (let x = 38; x < 490; x += 118) p.roundRect(x, 32, 104, 620, 16);
+    } else p.roundRect(78, 66, 374, 726, [190, 190, 0, 0]);
     p.fill();
-    p.fillStyle = color("brand-100");
+    p.fillStyle = tech ? "#c7deea" : color("brand-100");
     p.fillRect(0, 552, 1280, 168);
     p.fillStyle = ink;
     p.beginPath();
@@ -163,7 +173,7 @@ export async function presenterStage(
     const image = views[n] ?? views[0]!;
     drawStageDirection(
       p,
-      photo && !views[n] ? undefined : direction,
+      photo && (views.length === 1 || !views[n]) ? undefined : direction,
       photo,
       brand,
     );
@@ -222,7 +232,14 @@ export async function presenterStage(
       ctx.save();
       ctx.translate(9, 65);
       ctx.scale(1.21, 1.21);
-      drawPresenter(ctx, level, elapsed, speaking);
+      drawPresenter(
+        ctx,
+        level,
+        elapsed,
+        speaking,
+        card,
+        card && speaking ? expression(line.text) : "calm",
+      );
       ctx.restore();
       caption(ctx, line.text);
       product?.present(line);

@@ -8,7 +8,15 @@ from contextlib import asynccontextmanager
 import uvicorn
 from fastapi import FastAPI
 
-from app import product_models, product_qa, product_screening, scripts, speech, timeline
+from app import (
+    local_voice,
+    product_models,
+    product_qa,
+    product_screening,
+    scripts,
+    speech,
+    timeline,
+)
 from app.host import studio
 from app.inquiry_voice import router as inquiry_voice_router
 
@@ -31,6 +39,7 @@ app.include_router(speech.router)
 app.include_router(timeline.router)
 app.include_router(product_models.router)
 app.include_router(inquiry_voice_router)
+app.include_router(local_voice.router)
 
 
 # 로드밸런서와 배포 확인이 /stt-health를 부른다. 주소를 바꾸면 배포가 실패한다.

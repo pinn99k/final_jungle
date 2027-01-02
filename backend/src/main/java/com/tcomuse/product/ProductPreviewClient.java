@@ -23,7 +23,47 @@ class ProductPreviewClient {
     private static final Logger log = LoggerFactory.getLogger(ProductPreviewClient.class);
 
     static final int READ_TIMEOUT_MS = 180_000;
-    private static final int MAX_RESPONSE = 4 * ((ProductGlb.MAX_BYTES + 2) / 3) + 256;
+
+    enum Endpoint {
+        MODEL(
+                "product-models",
+                "model",
+                READ_TIMEOUT_MS,
+                ProductGlb.MAX_BYTES,
+                ErrorCode.MODEL_UNAVAILABLE,
+                "상품 사진을 확인해 주세요."),
+        VOICE(
+                "presenter-voice",
+                "audio",
+                20000,
+                PresenterVoice.MAX_BYTES,
+                ErrorCode.VOICE_UNAVAILABLE,
+                "대본 한 줄을 확인해 주세요.");
+
+        final String path;
+        final String field;
+        final int readTimeout;
+        final int maxResponse;
+        final int maxBytes;
+        final ErrorCode unavailable;
+        final String inputError;
+
+        Endpoint(
+                String path,
+                String field,
+                int readTimeout,
+                int maxBytes,
+                ErrorCode unavailable,
+                String inputError) {
+            this.path = path;
+            this.field = field;
+            this.readTimeout = readTimeout;
+            this.maxBytes = maxBytes;
+            this.maxResponse = 4 * ((maxBytes + 2) / 3) + 256;
+            this.unavailable = unavailable;
+            this.inputError = inputError;
+        }
+    }
 
     private final String baseUrl;
     private final ObjectMapper json;
@@ -33,28 +73,28 @@ class ProductPreviewClient {
         this.json = json;
     }
 
-    byte[] request(Map<String, ?> body) {
+    byte[] request(Endpoint endpoint, Map<String, ?> body) {
         if (baseUrl.isBlank()) {
-            throw new BusinessException(ErrorCode.MODEL_UNAVAILABLE);
+            throw new BusinessException(endpoint.unavailable);
         }
         try {
-            return post(json.writeValueAsBytes(body));
+            return post(endpoint, json.writeValueAsBytes(body));
         } catch (IOException | IllegalArgumentException e) {
-            // 파싱 예외에는 상품 데이터가 들어갈 수 있다.
-            log.warn("상품 3D 미리보기 실패: {}", e.getClass().getSimpleName());
-            throw new BusinessException(ErrorCode.MODEL_UNAVAILABLE);
+            // 파싱 예외에는 상품 데이터나 대사가 들어갈 수 있다.
+            log.warn("미리보기 {} 실패: {}", endpoint, e.getClass().getSimpleName());
+            throw new BusinessException(endpoint.unavailable);
         }
     }
 
-    private byte[] post(byte[] request) throws IOException {
-        URI uri = URI.create(baseUrl + (baseUrl.endsWith("/") ? "" : "/") + "product-models");
+    private byte[] post(Endpoint endpoint, byte[] request) throws IOException {
+        URI uri = URI.create(baseUrl + (baseUrl.endsWith("/") ? "" : "/") + endpoint.path);
         if (!uri.isAbsolute()
                 || !(uri.toURL().openConnection() instanceof HttpURLConnection connection)) {
-            throw new BusinessException(ErrorCode.MODEL_UNAVAILABLE);
+            throw new BusinessException(endpoint.unavailable);
         }
         try {
             connection.setConnectTimeout(3000);
-            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setReadTimeout(endpoint.readTimeout);
             connection.setInstanceFollowRedirects(false);
             connection.setRequestMethod("POST");
             connection.setRequestProperty("Content-Type", "application/json");
@@ -65,22 +105,22 @@ class ProductPreviewClient {
             }
             int status = connection.getResponseCode();
             if (status == 422) {
-                throw new BusinessException(ErrorCode.VALIDATION_ERROR, "상품 사진을 확인해 주세요.");
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR, endpoint.inputError);
             }
-            if (status != 200 || connection.getContentLengthLong() > MAX_RESPONSE) {
-                throw new BusinessException(ErrorCode.MODEL_UNAVAILABLE);
+            if (status != 200 || connection.getContentLengthLong() > endpoint.maxResponse) {
+                throw new BusinessException(endpoint.unavailable);
             }
             try (InputStream in = connection.getInputStream()) {
-                return decode(in.readNBytes(MAX_RESPONSE + 1));
+                return decode(endpoint, in.readNBytes(endpoint.maxResponse + 1));
             }
         } finally {
             connection.disconnect();
         }
     }
 
-    private byte[] decode(byte[] data) throws IOException {
-        if (data.length > MAX_RESPONSE) {
-            throw new BusinessException(ErrorCode.MODEL_UNAVAILABLE);
+    private byte[] decode(Endpoint endpoint, byte[] data) throws IOException {
+        if (data.length > endpoint.maxResponse) {
+            throw new BusinessException(endpoint.unavailable);
         }
         JsonNode response =
                 json.reader()
@@ -88,12 +128,12 @@ class ProductPreviewClient {
                                 DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY,
                                 DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                         .readTree(data);
-        if (response == null || !response.path("model").isTextual()) {
-            throw new BusinessException(ErrorCode.MODEL_UNAVAILABLE);
+        if (response == null || !response.path(endpoint.field).isTextual()) {
+            throw new BusinessException(endpoint.unavailable);
         }
-        byte[] bytes = Base64.getDecoder().decode(response.get("model").textValue());
-        if (bytes.length > ProductGlb.MAX_BYTES) {
-            throw new BusinessException(ErrorCode.MODEL_UNAVAILABLE);
+        byte[] bytes = Base64.getDecoder().decode(response.get(endpoint.field).textValue());
+        if (bytes.length > endpoint.maxBytes) {
+            throw new BusinessException(endpoint.unavailable);
         }
         return bytes;
     }

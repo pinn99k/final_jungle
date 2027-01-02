@@ -43,6 +43,7 @@ type SenderOptions = {
   wanted: boolean;
   live: boolean;
   changingCamera: boolean;
+  attempt?: number;
   silent: boolean;
   onVideo: (joined: boolean) => void;
   onStartError: (message: string) => void;
@@ -62,6 +63,7 @@ export function useSender({
   wanted,
   live,
   changingCamera,
+  attempt = 0,
   silent,
   onVideo,
   onStartError,
@@ -201,7 +203,7 @@ export function useSender({
       close();
       setSending({ state: "off" });
     };
-  }, [id, stream, wanted]);
+  }, [id, stream, wanted, attempt]);
 
   const unblockSound = useCallback(() => void audio.current?.resume(), []);
   return [sending, unblockSound];
