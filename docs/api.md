@@ -37,6 +37,7 @@
 | `GET /api/broadcasts/{id}/timeline` | 백엔드 | 4장 | 시청자용 목차 |
 | `GET`, `POST /api/broadcasts/{id}/timeline/settings` | 백엔드 | 4장 | 진행자의 분석 설정 |
 | `GET`, `POST`, `DELETE /api/admin/timeline/key`, `POST /api/admin/timeline/{id}/captions` | 백엔드 | 4장 | 운영자의 키 관리와 자막 조회 |
+| `GET /api/broadcasts/{id}/scenes/full` | 백엔드 | 4장 | 방송 시각을 다시보기 위치로 변환 |
 | `GET /api/broadcasts/{id}/scenes/full/playlist.m3u8` | 백엔드 | 4장 | 종료 방송 전체 다시보기 |
 | `GET /api/broadcasts/{id}/scenes/{productId}`, 뒤에 `/playlist.m3u8`을 붙인 주소 | 백엔드 | 4장 | 방송 화면의 설명 장면 보기 |
 | `GET /api/broadcasts/{id}/report` | 백엔드 | 4장 | 방송 리포트 |
@@ -509,10 +510,17 @@
 - `DELETE /key`는 사용 중인 키를 끊고 방송별 분석을 끈다. 교체와 삭제는 200과 빈 데이터를 돌려준다. 원문은 다시 주지 않는다.
 - `POST /{id}/captions`는 방송 번호와 `{"reason":"REPORT"}`를 받는다. 신고 확인 `REPORT`, 분쟁 처리 `DISPUTE`, 장애 복구 `RECOVERY` 외에는 400이다. 조회를 기록하고 기한 안의 `offsetMs`, `maskedText` 목록을 보낸다.
 
+### GET /api/broadcasts/{id}/scenes/full?atMs=600000 (R-604, #360)
+
+- 전체 다시보기와 같은 접근 기준이다. 비공개 영상은 위치 조회와 재생 목록 요청 모두 운영자 세션이 필요하다. `atMs`는 방송 시작부터 흐른 밀리초다. 0 이상이고 방송 길이보다 작아야 한다. 상품 소개가 없어도 된다.
+- 성공하면 200과 `{"url":"/api/broadcasts/1/scenes/full/playlist.m3u8?atMs=600000&positionMs=480000","positionMs":480000}`을 보낸다. `positionMs`는 실제 재생 목록의 앞 조각 길이를 더하고 해당 조각 안에서 지난 시간을 더한 밀리초다. 조각의 끝은 포함하지 않는다.
+- 시각이 빠지거나 범위를 벗어나면 400, 방송이나 그 시각의 녹화가 없으면 404, 준비 중은 409 `SCENE_NOT_READY`다. 공개 제한과 조회 실패는 아래 전체 다시보기와 같다.
+
 ### GET /api/broadcasts/{id}/scenes/full/playlist.m3u8 (R-207, #398)
 
 - 공개된 방송은 비회원도 목차의 `replay.url`에서 전체 녹화의 HLS 재생 목록을 받는다. 영상은 기존 장면과 같은 경로로 받는다. 전체 영상과 상품별 장면은 방송 시작 전이나 종료 후에 걸친 조각을 제외한다. 재생 길이는 남은 조각의 합이다.
 - 재생 목록을 요청할 때 공개 여부를 다시 확인한다. 없는 방송은 404, 방송 중·공개 불가·삭제·만료는 409 `INVALID_STATE`, 녹화 준비 중은 409 `SCENE_NOT_READY`, 녹화 조회 실패는 503 `VIDEO_UNAVAILABLE`이다.
+- #360에서 받은 주소는 `atMs`와 `positionMs`를 함께 보낸다. 하나만 있으면 400, 다시 계산한 위치가 바뀌었으면 409 `SCENE_NOT_READY`로 거절한다. 둘 다 없으면 기존 전체 재생과 같다.
 
 ### GET /api/broadcasts/{id}/scenes/{productId} : 놓친 설명 장면 찾기 (R-201, R-203, R-206, R-207) · 됨
 - 누가: 누구나. 시각을 빼면 방송 중에만 된다. 목차에서 고른 장면은 `?atMs=128000`처럼 보낸다. 진행자 종료와 시간 만료 후 7일 안에도 목차와 같은 공개 조건으로 볼 수 있다. 응답의 재생 목록 주소에도 같은 값이 붙는다. 장면과 재생 목록은 녹화 조회 전후로 방송 공개 여부를 확인한다. 시각을 지정하면 두 번 모두 저장된 목차도 확인한다. 판매 이력만 남은 시각은 열지 않는다.

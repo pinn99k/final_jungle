@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import type { BroadcastReport } from "../api/broadcasts";
 import { comma, elapsed, elapsedRange } from "../ui/format";
 import { FOCUS } from "../ui/parts";
+import { ReportScene } from "./ReportScene";
 import { reportTrend, trendAxis, viewersAt } from "./reportTrend";
 
 // 두 단위의 0과 가로 눈금은 맞추고, 눈금 하나당 인원과 주문 수는 따로 정한다.
@@ -78,7 +79,13 @@ function plotData(
   return { x, timeAt, orders, audience, line, markers, outline };
 }
 
-export function ViewerTrend({ report }: { report: BroadcastReport }) {
+export function ViewerTrend({
+  id,
+  report,
+}: {
+  id: number;
+  report: BroadcastReport;
+}) {
   const { trend, peak, durationMs } = report;
   const [minutes, setMinutes] = useState<1 | 5>(1);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -99,7 +106,8 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
     () => plotData(report, intervals, plotWidth),
     [report, intervals, plotWidth],
   );
-  const at = preview ?? cursor ?? peak?.offsetMs ?? 0;
+  const selected = cursor ?? peak?.offsetMs ?? 0;
+  const at = preview ?? selected;
   const active = intervalAt(at);
   const title = (
     <h2 className="text-heading-20 font-bold md:text-heading-24">
@@ -392,7 +400,22 @@ export function ViewerTrend({ report }: { report: BroadcastReport }) {
           <span className="text-gray-500">이 구간에는 없어요.</span>
         )}
       </div>
-      {totals}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+        {totals}
+        <div className="mt-4">
+          {report.endReason === "OPERATOR" ? (
+            <p className="text-caption-13 text-gray-500">
+              운영자가 종료해 다시보기를 볼 수 없어요.
+            </p>
+          ) : selected >= durationMs ? (
+            <p className="text-caption-13 text-gray-500">
+              장면을 보려면 방송 종료 전 시각을 골라 주세요.
+            </p>
+          ) : (
+            <ReportScene id={id} atMs={selected} />
+          )}
+        </div>
+      </div>
     </div>
   );
 }

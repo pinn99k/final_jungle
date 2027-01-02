@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -24,6 +25,10 @@ class ScenePlaylist {
 
         Instant end() {
             return start.plus(length);
+        }
+
+        boolean contains(Instant at) {
+            return !at.isBefore(start) && at.isBefore(end());
         }
     }
 
@@ -75,9 +80,29 @@ class ScenePlaylist {
 
     /** 끊긴 구간을 고르면 뒤의 엉뚱한 영상으로 건너뛰지 않는다. */
     boolean contains(Instant at) {
-        return runs.stream()
-                .flatMap(List::stream)
-                .anyMatch(piece -> !at.isBefore(piece.start()) && at.isBefore(piece.end()));
+        return runs.stream().flatMap(List::stream).anyMatch(piece -> piece.contains(at));
+    }
+
+    /** 방송 시계에서 빠진 구간은 재생 시간에 더하지 않는다. 조각별 반올림 오차도 누적하지 않는다. */
+    OptionalLong positionMs(Instant at) {
+        Duration played = Duration.ZERO;
+        for (var run : runs) {
+            for (var piece : run) {
+                if (piece.contains(at)) {
+                    return OptionalLong.of(
+                            played.plus(Duration.between(piece.start(), at)).toMillis());
+                }
+                played = played.plus(piece.length());
+            }
+        }
+        return OptionalLong.empty();
+    }
+
+    boolean pendingAt(Instant at) {
+        return !reachedEnd
+                && runs.stream()
+                        .flatMap(List::stream)
+                        .noneMatch(piece -> piece.start().isAfter(at));
     }
 
     Duration length() {

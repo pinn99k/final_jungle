@@ -33,9 +33,19 @@ class SceneController {
         return ApiResponse.ok(service.find(id, productId, atMs, ReplayManagement.isAdmin(viewer)));
     }
 
+    @GetMapping("/full")
+    ApiResponse<TimelineService.ReplayPoint> replayPoint(
+            @PathVariable long id, @RequestParam long atMs, Optional<CurrentMember> viewer) {
+        return ApiResponse.ok(timelines.replayPoint(id, atMs, ReplayManagement.isAdmin(viewer)));
+    }
+
     @GetMapping("/full/playlist.m3u8")
-    ResponseEntity<String> fullPlaylist(@PathVariable long id, Optional<CurrentMember> viewer) {
-        return hls(timelines.fullPlaylist(id, ReplayManagement.isAdmin(viewer)));
+    ResponseEntity<String> fullPlaylist(
+            @PathVariable long id,
+            @RequestParam(required = false) Long atMs,
+            @RequestParam(required = false) Long positionMs,
+            Optional<CurrentMember> viewer) {
+        return hls(timelines.fullPlaylist(id, atMs, positionMs, ReplayManagement.isAdmin(viewer)));
     }
 
     @GetMapping("/{productId}/playlist.m3u8")
