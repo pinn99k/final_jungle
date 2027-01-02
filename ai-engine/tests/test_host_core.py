@@ -1234,6 +1234,16 @@ class HostTest(unittest.TestCase):
         show.push(Obj(t=200, type="stock", product=POT, left=0))
         self.assertIsNone(show.on_sale(200))
 
+    def test_sold_out_sale(self):
+        """T-315-31 다 팔린 상품의 할인은 알리지 않는다"""
+        show = on_air("kitchen", POT)
+        show.push(Obj(t=100, type="stock", product=POT, left=0))
+        show.s.flash = []
+        show.s.news = []
+        show.push(Obj(t=110, type="sale", product=POT, price=74000))
+        show.push(Obj(t=120, type="sale", product=POT, price=None))
+        self.assertEqual((plain(show.s.flash), plain(show.s.news)), (plain([]), plain([])))
+
     def test_059(self):
         for base, at_ in [[100, 10], [50, 5], [29, 2], [10, 2], [9, 1], [6, 1], [5, 1]]:
             with self.subTest(

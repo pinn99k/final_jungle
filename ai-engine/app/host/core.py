@@ -1080,7 +1080,10 @@ class Show:
         # 시작했다는 말도 하기 전에 끝났으면 둘 다 말하지 않는다.
         quiet = not on and any(n.kind == "할인" and n.product == p.name and n.on for n in s.news)
         s.news = [n for n in s.news if n.kind != "할인" or n.product != p.name]
-        if self.live:
+        # 다 나간 상품은 값이 바뀌어도 살 수 없다.
+        if self.sold_out(p):
+            pass
+        elif self.live:
             self.flash(
                 "SALE_ON" if on else "SALE_OFF",
                 f"할인|{p.name}",
