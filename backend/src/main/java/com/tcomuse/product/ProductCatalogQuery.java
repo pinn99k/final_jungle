@@ -20,7 +20,7 @@ import org.springframework.stereotype.Repository;
 
 /** 누구나 둘러보는 상품을 읽는다. 기업이 자기 상품을 다루는 것은 {@link ProductStore}다. */
 @Repository
-class ProductCatalogQuery {
+public class ProductCatalogQuery {
 
     /** 목록에 놓인 상품. */
     record Placed(ProductCardResponse product, ProductPlace place) {}
@@ -253,6 +253,33 @@ class ProductCatalogQuery {
     }
 
     Optional<ProductDetailResponse> find(long id) {
+        return findRow(id).map(this::describe);
+    }
+
+    /** 방송에 담은 상품은 지울 수 없어 늘 있다. */
+    public ProductSheet findSheet(long id) {
+        ProductRow row = findRow(id).orElseThrow();
+        Map<String, JsonNode> answers = row.details().answers();
+        ProductFacts facts = forms.read(row.kindId(), answers, stocks(findOptions(id)));
+        List<ProductSheet.Blank> blanks =
+                forms.of(row.kindId())
+                        .questions()
+                        .filter(question -> !answers.containsKey(question.key()))
+                        .map(question ->
+                                new ProductSheet.Blank(question.label(), question.options()))
+                        .toList();
+        return new ProductSheet(
+                id,
+                row.name(),
+                forms.nameOf(row.kindId()).orElse(null),
+                row.price(),
+                row.description(),
+                facts.features(),
+                facts.notices(),
+                blanks);
+    }
+
+    private Optional<ProductRow> findRow(long id) {
         return jdbc.sql(
                         """
                         SELECT p.id, p.name, p.image_url, p.extra_image_urls, p.price, p.company_id,
@@ -266,8 +293,7 @@ class ProductCatalogQuery {
                         """)
                 .param("id", id)
                 .query(this::readRow)
-                .optional()
-                .map(this::describe);
+                .optional();
     }
 
     record Inspection(
@@ -345,15 +371,7 @@ class ProductCatalogQuery {
 
     private ProductDetailResponse describe(ProductRow row) {
         List<Option> options = findOptions(row.id());
-        ProductFacts facts =
-                forms.read(
-                        row.kindId(),
-                        row.details().answers(),
-                        options.stream()
-                                .map(option ->
-                                        new ProductOption(
-                                                option.color(), option.size(), option.stock()))
-                                .toList());
+        ProductFacts facts = forms.read(row.kindId(), row.details().answers(), stocks(options));
         return new ProductDetailResponse(
                 row.id(),
                 row.name(),
@@ -369,6 +387,12 @@ class ProductCatalogQuery {
                 facts.notices(),
                 options,
                 findLiveBroadcasts(row.id()));
+    }
+
+    private static List<ProductOption> stocks(List<Option> options) {
+        return options.stream()
+                .map(option -> new ProductOption(option.color(), option.size(), option.stock()))
+                .toList();
     }
 
     /** 기업이 적은 순서대로. */

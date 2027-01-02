@@ -101,6 +101,20 @@ public class SecurityConfig {
                         // 자기가 올린 상품인지는 서비스가 확인한다.
                         .requestMatchers(HttpMethod.PATCH, "/api/products/mine/{id}")
                         .hasRole(Role.COMPANY.name())
+                        // 그 방송을 맡긴 기업인지는 서비스가 확인한다.
+                        .requestMatchers(HttpMethod.GET, "/api/ai-broadcasts/{id}")
+                        .hasRole(Role.COMPANY.name())
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/ai-broadcasts",
+                                "/api/ai-broadcasts/{id}/answers",
+                                "/api/ai-broadcasts/{id}/stories/{storyId}",
+                                "/api/ai-broadcasts/{id}/retry",
+                                "/api/ai-broadcasts/{id}/approval",
+                                "/api/ai-broadcasts/{id}/test-events")
+                        .hasRole(Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.DELETE, "/api/ai-broadcasts/{id}")
+                        .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.GET, "/api/recruitments")
                         .hasRole(Role.SHOWHOST.name())
                         // 아래의 {id}가 mine과 applied도 받으므로 먼저 적는다.
@@ -147,6 +161,7 @@ public class SecurityConfig {
                                 "/api/broadcasts/{id}/chats",
                                 "/api/broadcasts/{id}/like",
                                 "/api/broadcasts/{id}/timeline",
+                                "/api/broadcasts/{id}/host-sounds/{key}",
                                 "/api/broadcasts/{id}/scenes/{productId}",
                                 "/api/broadcasts/{id}/scenes/full/playlist.m3u8",
                                 "/api/broadcasts/{id}/scenes/{productId}/playlist.m3u8",

@@ -8,6 +8,7 @@ import type {
 import { elapsed } from "../ui/format";
 import { PlayIcon } from "../ui/icons";
 import { Button } from "../ui/parts";
+import { AiHostStage } from "./AiHostStage";
 import { LiveStamp, ShowCover } from "./ShowCover";
 import storefront from "./salgu.webp";
 import type { PlayerLayout } from "./usePlayback";
@@ -31,9 +32,9 @@ function message({ status, endReason }: Broadcast) {
 }
 
 type Props = {
-  live: Live;
   controls: PlayerLayout;
   broadcast: Broadcast;
+  live: Live;
   presenter?: string;
   reconnecting: boolean;
   product?: BroadcastProduct;
@@ -52,9 +53,9 @@ type Props = {
 
 /** 영상 자리. */
 export function VideoArea({
-  live,
   controls,
   broadcast,
+  live,
   presenter,
   reconnecting,
   product,
@@ -155,6 +156,15 @@ export function VideoArea({
             />
           )}
         </LivePlayer>
+      ) : broadcast.status === "LIVE" && broadcast.host ? (
+        <AiHostStage
+          broadcast={broadcast}
+          live={live}
+          product={product}
+          onInspect={onInspect}
+          muted={muted}
+          onMute={setMuted}
+        />
       ) : broadcast.status === "LIVE" ? (
         <LocalViewer
           live={live}
