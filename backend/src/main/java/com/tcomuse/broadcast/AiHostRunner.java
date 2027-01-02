@@ -97,7 +97,22 @@ class AiHostRunner {
 
         boolean toldSounds;
         boolean lost;
+
+        long turn;
+
+        /** 답을 받지 못한 묶음. 들었는지 알 수 없어, 새 일을 모으지 않고 이것부터 그대로 다시 보낸다. */
+        Batch waiting;
     }
+
+    /** 한 번에 알리는 일과, 답을 받으면 적을 것. */
+    private record Batch(
+            long turn,
+            List<Event> events,
+            List<BroadcastProduct> onSale,
+            long lastChatId,
+            int entered,
+            List<Long> sold,
+            int trials) {}
 
     private final AiBroadcastStore store;
     private final BroadcastProductStore products;
@@ -184,26 +199,12 @@ class AiHostRunner {
             }
             prepare(broadcast, show, onSale, now);
         }
-        // 못 알려 준 일은 다음 차례에 다시 모은다. 그래서 무엇을 알려 줬는지는 답을 받은 뒤에 적는다.
-        List<Said> chats = live ? store.findChats(id, show.lastChatId) : List.of();
-        int entered = live ? store.countEntered(id) : 0;
-        List<Sold> sold =
-                live
-                        ? store.findSold(id, latest(show.soldSince, now.minus(JUST_SOLD))).stream()
-                                .filter(each -> !show.sold.contains(each.itemId()))
-                                .toList()
-                        : List.of();
-        List<Event> events = new ArrayList<>();
-        changed(show, onSale).forEach(events::add);
-        chats.forEach(chat -> events.add(Event.chat(chat.id(), chat.nickname(), chat.body())));
-        if (entered > show.entered) {
-            events.add(Event.join(entered - show.entered));
+        if (show.waiting == null) {
+            show.waiting = gather(id, show, onSale, live, now);
         }
-        sold.forEach(each -> events.add(Event.order(each.productId())));
-        List<Event> pressed = live ? tests.waiting(id) : List.of();
-        events.addAll(pressed);
-
-        Optional<Pulse> answer = engine.beat(id, new Beat(show.seen, live, events));
+        Batch batch = show.waiting;
+        Optional<Pulse> answer =
+                engine.beat(id, new Beat(show.seen, batch.turn(), live, batch.events()));
         if (answer.isEmpty()) {
             log.warn("AI 진행자가 방송을 잊어 다시 준비시킴: broadcastId={}", id);
             show.prepared = false;
@@ -211,14 +212,54 @@ class AiHostRunner {
             stage.setReady(id, false);
             return;
         }
-        remember(show, onSale);
-        if (!chats.isEmpty()) {
-            show.lastChatId = chats.getLast().id();
-        }
-        show.entered = Math.max(show.entered, entered);
-        sold.forEach(each -> show.sold.add(each.itemId()));
-        tests.told(id, pressed.size());
+        show.waiting = null;
+        remember(show, batch.onSale());
+        show.lastChatId = batch.lastChatId();
+        show.entered = batch.entered();
+        show.sold.addAll(batch.sold());
+        tests.told(id, batch.trials());
         react(broadcast, show, answer.get(), now);
+    }
+
+    /** 아직 알리지 않은 일을 한 번에 보낼 만큼 모은다. 넘치는 것은 다음 차례에 간다. 늦으면 안 되는 재고와 주문을 앞에, 많이 밀릴 수 있는 채팅을 뒤에 둔다. */
+    private Batch gather(
+            long id, Show show, List<BroadcastProduct> onSale, boolean live, Instant now) {
+        List<Event> events = new ArrayList<>(changed(show, onSale));
+        long lastChatId = show.lastChatId;
+        int entered = show.entered;
+        List<Sold> sold = List.of();
+        List<Event> trials = List.of();
+        if (live) {
+            entered = Math.max(entered, store.countEntered(id));
+            if (entered > show.entered) {
+                events.add(Event.join(entered - show.entered));
+            }
+            sold =
+                    store.findSold(id, latest(show.soldSince, now.minus(JUST_SOLD))).stream()
+                            .filter(each -> !show.sold.contains(each.itemId()))
+                            .limit(AiHostEngine.MOST_EVENTS - events.size())
+                            .toList();
+            sold.forEach(each -> events.add(Event.order(each.productId())));
+            trials =
+                    tests.waiting(id).stream()
+                            .limit(AiHostEngine.MOST_EVENTS - events.size())
+                            .toList();
+            events.addAll(trials);
+            List<Said> chats =
+                    store.findChats(id, lastChatId, AiHostEngine.MOST_EVENTS - events.size());
+            chats.forEach(chat -> events.add(Event.chat(chat.id(), chat.nickname(), chat.body())));
+            if (!chats.isEmpty()) {
+                lastChatId = chats.getLast().id();
+            }
+        }
+        return new Batch(
+                ++show.turn,
+                events,
+                onSale,
+                lastChatId,
+                entered,
+                sold.stream().map(Sold::itemId).toList(),
+                trials.size());
     }
 
     private void prepare(Hosted broadcast, Show show, List<BroadcastProduct> onSale, Instant now) {
@@ -230,6 +271,8 @@ class AiHostRunner {
         show.prepareAt = now.plus(AGAIN);
         Prepare given = briefing.write(id, onSale, left.compareTo(SHORTEST) < 0 ? SHORTEST : left);
         show.seen = 0;
+        show.turn = 0;
+        show.waiting = null;
         show.soldSince = now;
         remember(show, onSale);
         // 서버가 다시 켜져 이어받은 방송이면, 그 전에 온 글과 손님에게는 답하지 않는다.

@@ -3,13 +3,14 @@ fastapi==0.168.4
 uvicorn==0.58.0
 # 말소리를 받고 Amazon Transcribe에 보내는 웹소켓
 websockets==17.4
-# 임베딩 모델을 CPU에서 돌린다
+# 상품 3D 계산(numpy)과 AI 진행자 음성(onnxruntime)을 CPU에서 한다
 numpy==2.5.5
 onnxruntime==1.32.0
-tokenizers==0.23.3
 # AI 진행자의 목소리를 만들고 MP3로 줄인다. 모델은 따로 받는다
 supertonic==1.3.1
 soundfile==0.14.0
+# 진행자와 대본을 쓰는 AI(Ollama Cloud)를 부른다
+httpx2==2.18.2
 # AWS로 Claude를 부른다
 anthropic[bedrock]==2.25.0
 # 위 패키지가 함께 설치하는 것
@@ -26,7 +27,6 @@ fsspec==2026.9.0
 h11==0.16.0
 hf-xet==1.8.2
 httpcore2==2.18.2
-httpx2==2.18.2
 huggingface_hub==2.8.0
 idna==3.22
 jiter==0.21.0

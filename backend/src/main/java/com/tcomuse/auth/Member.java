@@ -32,6 +32,9 @@ class Member {
 
     private Instant createdAt;
 
+    /** 임시 계정(#485)이 사라지는 때. 보통 회원은 비어 있다. */
+    private Instant expiresAt;
+
     protected Member() {}
 
     Member(String email, String passwordHash, String nickname, Role role, Instant now) {
@@ -52,6 +55,10 @@ class Member {
 
     boolean hasProfile(String nickname, Role role) {
         return this.role == role && this.nickname.equals(nickname);
+    }
+
+    boolean isGuest() {
+        return expiresAt != null;
     }
 
     boolean isPasswordLocked() {

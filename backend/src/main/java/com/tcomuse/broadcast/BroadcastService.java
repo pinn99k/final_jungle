@@ -3,7 +3,6 @@ package com.tcomuse.broadcast;
 import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
-import com.tcomuse.speech.SpeechSettings;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -21,7 +20,7 @@ class BroadcastService {
     private final BroadcastProductStore products;
     private final RecordingSettings recording;
     private final SpeechWarnings warnings;
-    private final SpeechSettings speechSettings;
+    private final SpeechAvailability speech;
     private final AiBroadcastStore aiBroadcasts;
     private final AiHostStage stage;
     private final AiTrialGate gate;
@@ -35,7 +34,7 @@ class BroadcastService {
             BroadcastProductStore products,
             RecordingSettings recording,
             SpeechWarnings warnings,
-            SpeechSettings speechSettings,
+            SpeechAvailability speech,
             AiBroadcastStore aiBroadcasts,
             AiHostStage stage,
             AiTrialGate gate,
@@ -47,7 +46,7 @@ class BroadcastService {
         this.products = products;
         this.recording = recording;
         this.warnings = warnings;
-        this.speechSettings = speechSettings;
+        this.speech = speech;
         this.aiBroadcasts = aiBroadcasts;
         this.stage = stage;
         this.gate = gate;
@@ -84,7 +83,7 @@ class BroadcastService {
                                 recording.enabled()
                                         && !broadcast.replayDeleted()
                                         && (admin || !broadcast.replayHidden()),
-                                speechSettings.current().active(),
+                                speech.active(),
                                 warnings.sound(id),
                                 products.findCurrent(id).orElse(null),
                                 trialStock.over(id, products.findAll(id)),

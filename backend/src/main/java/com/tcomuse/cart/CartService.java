@@ -47,6 +47,7 @@ public class CartService {
 
     @Transactional
     CartResponse change(long buyerId, long optionId, int quantity) {
+        activeMembers.requireActive(buyerId);
         if (!store.change(buyerId, optionId, quantity)) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "장바구니에 없는 상품입니다.");
         }

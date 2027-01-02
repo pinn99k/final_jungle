@@ -37,17 +37,21 @@ class AiBroadcastTest {
     @Autowired private AiTrialService trials;
     @Autowired private AiBroadcastStore store;
     @Autowired private BroadcastHostService hosts;
+    @Autowired private AiHostStage stage;
 
     private long companyId;
     private Browser company;
     private long longPadding;
+    private long longPaddingOption;
     private long shortPadding;
 
     @BeforeEach
     void members() {
         companyId = fixtures.member(Role.COMPANY);
         company = Browser.as(port, companyId);
-        longPadding = fixtures.product(companyId, 129_000, 10).id();
+        Fixtures.Product longer = fixtures.product(companyId, 129_000, 10);
+        longPadding = longer.id();
+        longPaddingOption = longer.optionId();
         shortPadding = fixtures.product(companyId, 89_900, 5).id();
     }
 
@@ -280,7 +284,14 @@ class AiBroadcastTest {
         String start = "/api/broadcasts/" + id + "/start";
         assertThat(approve(id, tomorrow()).errorCode()).as("대본 없음").isEqualTo("INVALID_STATE");
         write(id);
-        assertThat(company.post(start).errorCode()).isEqualTo("INVALID_STATE");
+        Instant chosen = Instant.parse(read(id).path("startsAt").asText());
+        stage.setReady(id, true);
+        startsAt(id, Duration.ofSeconds(-1));
+        assertThat(company.post(start).errorCode())
+                .as("시각이 됐고 진행자가 준비됐어도 승인하지 않음")
+                .isEqualTo("INVALID_STATE");
+        stage.setReady(id, false);
+        startsAt(id, Duration.between(Instant.now(), chosen));
         assertThat(approve(id, Instant.now().minusSeconds(1)).errorCode())
                 .as("시작 시각이 지남")
                 .isEqualTo("VALIDATION_ERROR");
@@ -298,8 +309,19 @@ class AiBroadcastTest {
                 .as("정한 시각 전에 손으로 켜기")
                 .isEqualTo("INVALID_STATE");
         startsAt(id, Duration.ofSeconds(-1));
+        assertThat(company.post(start).errorCode())
+                .as("진행자의 첫 소리가 준비되지 않음")
+                .isEqualTo("INVALID_STATE");
+        stage.setReady(id, true);
+        startsAt(id, AiBroadcastStarter.LATEST.plusSeconds(5).negated());
+        assertThat(company.post(start).errorCode()).as("정한 시각에서 한참 지남").isEqualTo("INVALID_STATE");
+        assertThat(status(id)).isEqualTo("SCHEDULED");
+
+        startsAt(id, Duration.ofSeconds(-1));
         assertThat(company.post(start).status()).isEqualTo(200);
         assertThat(approve(id, tomorrow()).errorCode()).as("이미 켜짐").isEqualTo("INVALID_STATE");
+        stage.setReady(id, false);
+        assertThat(company.post(start).status()).as("켜진 뒤에는 처음 켠 때를 준다").isEqualTo(200);
     }
 
     @Test
@@ -349,7 +371,6 @@ class AiBroadcastTest {
         long missed = approvedAt(AiBroadcastStarter.LATEST.plusSeconds(5).negated());
         long unapproved = written();
         startsAt(unapproved, Duration.ofSeconds(-1));
-        AiHostStage stage = new AiHostStage();
         AiBroadcastStarter starter = new AiBroadcastStarter(store, hosts, stage, true);
 
         starter.startDue();
@@ -411,9 +432,26 @@ class AiBroadcastTest {
                                 .status())
                 .isEqualTo(200);
 
+        Browser buyer = Browser.as(port, fixtures.member(Role.BUYER));
+        Map<String, Object> chosen =
+                Map.of("optionId", longPaddingOption, "quantity", 1, "broadcastId", due);
+        assertThat(buyer.post("/api/cart", chosen).status()).isLessThan(300);
+
         assertThat(cancel(company, reading).status()).isEqualTo(200);
-        assertThat(cancel(company, due).status()).as("찾은 결과에서 고른 사람이 있어도").isEqualTo(200);
-        AiHostStage stage = new AiHostStage();
+        assertThat(cancel(company, due).status())
+                .as("찾은 결과에서 고르거나 장바구니에 담은 사람이 있어도")
+                .isEqualTo(200);
+        assertThat(
+                        jdbc.sql(
+                                        """
+                                        SELECT count(*) FROM cart_items
+                                        WHERE option_id = :option AND broadcast_id IS NULL
+                                        """)
+                                .param("option", longPaddingOption)
+                                .query(Integer.class)
+                                .single())
+                .as("담은 상품은 남는다")
+                .isEqualTo(1);
         stage.setReady(due, true);
         new AiBroadcastStarter(store, hosts, stage, true).startDue();
 
@@ -427,6 +465,7 @@ class AiBroadcastTest {
     @DisplayName("T-322-24 켜진 방송, 영상 통로가 열린 방송, 남의 방송, 사람이 하는 방송은 취소할 수 없다")
     void refusesToCancel() {
         long live = approvedAt(Duration.ofSeconds(-1));
+        stage.setReady(live, true);
         company.post("/api/broadcasts/" + live + "/start");
         assertThat(cancel(company, live).errorCode()).isEqualTo("INVALID_STATE");
         assertThat(status(live)).isEqualTo("LIVE");

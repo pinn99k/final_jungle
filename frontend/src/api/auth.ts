@@ -6,9 +6,12 @@ export type Role = "BUYER" | "SHOWHOST" | "COMPANY" | "ADMIN";
 
 export type Member = {
   id: number;
-  email: string;
+  /** 임시 계정(#485)은 이메일이 없다. */
+  email: string | null;
   nickname: string;
   role: Role;
+  /** 임시 계정이 사라지는 때. 보통 회원은 null이다. 이 칸이 생기기 전의 서버는 보내지 않는다. */
+  expiresAt?: string | null;
 };
 
 /** 로그인하지 않았으면 null. */
@@ -43,6 +46,32 @@ export function signup(form: {
   return post<null>("/auth/signup", form);
 }
 
+/**
+ * 가입 없이 써 보는 임시 계정을 만들고 이 브라우저를 로그인시킨다. 부른 쪽은 화면을 새로 연다.
+ *
+ * <p>다른 탭에서 이미 로그인했으면 만들지 않고 끝난다. 답을 받지 못했으면 만들어졌는지 물어보고, 만들어졌으면 끝난다.
+ */
+export async function startGuest(form: {
+  termsVersion: string;
+  over14: boolean;
+}) {
+  try {
+    await post<Member>("/auth/guest", form);
+  } catch (error) {
+    const code = error instanceof ApiError ? error.code : undefined;
+    // 그 탭이 이미 다른 탭에 알렸다.
+    if (code === "INVALID_STATE") return;
+    // FORBIDDEN은 그사이 다른 탭의 로그인으로 CSRF 토큰이 바뀐 것일 수 있다.
+    if (!isUnanswered(error) && code !== "FORBIDDEN") throw error;
+    const me = await fetchMe().catch((failure: unknown) => {
+      console.warn("만들어졌는지 확인하지 못했어요.", failure);
+      return null;
+    });
+    if (!me) throw error;
+  }
+  notifySessionChanged();
+}
+
 /** memberId로 로그인해 있을 때만 바꾼다. 다른 기기에도 바로 새 이름이 보인다. */
 export const changeNickname = async (memberId: number, nickname: string) =>
   put<null>("/auth/me/nickname", { nickname }, await tokenOf(memberId));
@@ -59,7 +88,11 @@ export const changePassword = async (
  * <p>보냈는데 답을 받지 못하면 실패라고 말하지 않고 아직 로그인해 있는지 물어본다. 로그인이 없으면 "unknown"을 준다. 탈퇴됐을 수 있지만
  * 증거는 아니다.
  */
-export async function withdraw(memberId: number, password: string) {
+export async function withdraw(
+  memberId: number,
+  /** 임시 계정은 비밀번호가 없어 보내지 않는다. */
+  password?: string,
+) {
   const token = await tokenOf(memberId);
   let result: "done" | "unknown" = "done";
   try {

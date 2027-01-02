@@ -109,7 +109,14 @@ class AiHostEngine {
         }
     }
 
-    record Beat(long seen, boolean open, List<Event> events) {}
+    /** 한 번에 알리는 일의 수. ai-engine이 받는 수({@code app/host/studio.py})와 같다. */
+    static final int MOST_EVENTS = 500;
+
+    /**
+     * @param turn {@code events} 한 묶음의 번호. 준비시킬 때마다 1부터 센다. 답을 못 받아 다시 보낼 때는 같은 번호를 써서, ai-engine이
+     *     두 번 듣지 않게 한다
+     */
+    record Beat(long seen, long turn, boolean open, List<Event> events) {}
 
     enum State {
         PREPARING,

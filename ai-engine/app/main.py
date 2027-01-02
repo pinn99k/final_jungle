@@ -9,7 +9,6 @@ import uvicorn
 from fastapi import FastAPI
 
 from app import (
-    embeddings,
     product_models,
     product_screening,
     scripts,
@@ -30,7 +29,6 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="AI 엔진", lifespan=lifespan)
-app.include_router(embeddings.router)
 app.include_router(product_screening.router)
 app.include_router(studio.router)
 app.include_router(scripts.router)

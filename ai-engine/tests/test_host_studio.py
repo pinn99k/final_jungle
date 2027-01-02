@@ -57,6 +57,19 @@ def prepared() -> dict:
     }
 
 
+def crowded(many: int) -> dict:
+    """상품이 many개인 방송. 상품마다 가격 이야기가 하나씩 있다."""
+    given = prepared()
+    product, story = given["products"][0], given["stories"][0]
+    ids = range(1, many + 1)
+    return given | {
+        "products": [product | {"id": id, "name": f"겨울옷 {id}호"} for id in ids],
+        "answers": [],
+        "order": list(ids),
+        "stories": [story | {"id": f"s{id}", "productId": id} for id in ids],
+    }
+
+
 class Server:
     """code를 적으면 그 까닭으로 답하지 않고, 비우면 답한다."""
 
@@ -101,6 +114,7 @@ class StudioTest(unittest.TestCase):
         self.addCleanup(self.client.__exit__, None, None, None)
         self.wait_open()
         self.seen = 0
+        self.turn = 0
         self.news: list[dict] = []
 
     def wait_open(self) -> None:
@@ -112,7 +126,8 @@ class StudioTest(unittest.TestCase):
         return app.state.studio.result()
 
     def beat(self, open: bool = False, *events: dict) -> dict:
-        given = {"seen": self.seen, "open": open, "events": list(events)}
+        self.turn += 1
+        given = {"seen": self.seen, "turn": self.turn, "open": open, "events": list(events)}
         response = self.client.post("/host/7/beat", json=given)
         self.assertEqual(response.status_code, 200, response.text)
         body = response.json()
@@ -210,6 +225,46 @@ class StudioTest(unittest.TestCase):
             self.beat(True, {"type": "chat", "id": id, "name": "모카", "text": "또 온 글"})
         self.assertEqual(len(self.studio.stages[7].chats), before)
 
+    def test_counts_a_batch_sent_again_only_once(self) -> None:
+        """T-315-40 들었는데 답이 가다가 끊겨 같은 묶음이 다시 와도 주문과 입장을 한 번만 센다."""
+        self.start()
+        shown = prepared()["products"][0]["id"]
+        state = self.studio.stages[7].live.show.s
+        joined = state.joined
+        events = [{"type": "order", "productId": shown}, {"type": "join", "count": 4}]
+        self.beat(True, *events)
+        for _ in range(3):
+            self.turn -= 1
+            self.beat(True, *events)
+        self.assertEqual((len(state.orders), state.joined - joined), (1, 4))
+        self.beat(True, *events)
+        self.assertEqual((len(state.orders), state.joined - joined), (2, 8), "새 묶음은 센다")
+
+    def test_prepares_as_many_products_as_a_script_has(self) -> None:
+        """T-315-41 대본을 쓸 수 있는 상품 수(50개)까지 준비하고, 넘으면 받지 않는다."""
+        for many, status in ((31, 202), (50, 202), (51, 422)):
+            with self.subTest(many):
+                given = crowded(many)
+                self.assertEqual(self.client.put("/host/7", json=given).status_code, status)
+                if status == 202:
+                    self.turn = 0
+                    self.until(lambda b: b["state"] == "ready", seconds=20)
+
+    def test_keeps_products_of_the_same_name_apart(self) -> None:
+        """T-315-42 이름이 같은 상품도 재고와 번호가 섞이지 않는다."""
+        given = crowded(3)
+        for product, name, stock in zip(
+            given["products"], ("패딩", "패딩", "패딩 2"), (3, 0, 5), strict=True
+        ):
+            product.update(name=name, options=[{"color": None, "size": "M", "stock": stock}])
+        self.assertEqual(self.client.put("/host/7", json=given).status_code, 202)
+        stage = self.studio.stages[7]
+        names = [stage.names[p["id"]] for p in given["products"]]
+        self.assertEqual(names, ["패딩", "패딩 3", "패딩 2"])
+        self.assertEqual([stage.ids[name] for name in names], [p["id"] for p in given["products"]])
+        left = [stage.live.show.s.stock[f"{name}|M"] for name in names]
+        self.assertEqual(left, [3, 0, 5])
+
     def test_does_not_open_without_sound(self) -> None:
         self.studio.sounds = None
         self.put()
@@ -228,7 +283,7 @@ class StudioTest(unittest.TestCase):
             while new.put("/host/7", json=prepared()).status_code == 503:
                 time.sleep(0.01)
             self.assertLess(time.monotonic() - began, 3)
-            self.assertEqual(new.post("/host/7/beat", json={"seen": 0}).status_code, 200)
+            self.assertEqual(new.post("/host/7/beat", json={"seen": 0, "turn": 1}).status_code, 200)
 
     def test_every_sentence_of_an_answer_says_whose_it_is(self) -> None:
         """T-315-4 답이 여러 문장이면 모두 어느 글의 답인지 적고, 끼어든 말과 섞이지 않는다."""
@@ -247,14 +302,16 @@ class StudioTest(unittest.TestCase):
         self.start()
         self.studio.stages[7].touched -= host.DESERTED_SECONDS + 1
         self.client.portal.call(self.studio.sweep)
-        response = self.client.post("/host/7/beat", json={"seen": 0})
+        response = self.client.post("/host/7/beat", json={"seen": 0, "turn": 1})
         self.assertEqual(response.status_code, 404)
 
     def test_stops(self) -> None:
         self.start()
         self.assertEqual(self.client.delete("/host/7").status_code, 204)
         self.assertEqual(self.client.delete("/host/7").status_code, 204)
-        self.assertEqual(self.client.post("/host/7/beat", json={"seen": 0}).status_code, 404)
+        self.assertEqual(
+            self.client.post("/host/7/beat", json={"seen": 0, "turn": 1}).status_code, 404
+        )
 
     def test_tries_again_after_ai_or_voice_stops(self) -> None:
         self.start()
@@ -284,7 +341,7 @@ class StudioTest(unittest.TestCase):
         for code, most in (("not_granted", 1), ("unknown", 3)):
             with self.subTest(code), patch.object(host, "AGAIN_SECONDS", 60):
                 self.news.clear()
-                self.seen = 0
+                self.seen = self.turn = 0
                 self.start()
                 before = len(self.lines())
                 self.studio.ollama = refused = Server(code)

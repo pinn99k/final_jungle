@@ -67,10 +67,14 @@ class AccountService {
             CurrentMember me, String currentPassword, String newPassword, String keptSessionId) {
         rejectPremade(me);
         PasswordRule.rejectTooLong(newPassword);
-        String savedHash =
+        Member member =
                 members.findById(me.id())
-                        .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED))
-                        .getPasswordHash();
+                        .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        // 비밀번호가 없는 계정이다. 틀린 횟수를 세기 전에 거절한다.
+        if (member.isGuest()) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "임시 계정은 비밀번호가 없습니다.");
+        }
+        String savedHash = member.getPasswordHash();
         String who = String.valueOf(me.id());
         UUID attempt = UUID.randomUUID();
         // 비밀번호를 견주기 전에 센다. 뒤에 세면 한꺼번에 보낸 요청이 모두 지나간다.

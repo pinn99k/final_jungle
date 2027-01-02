@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +30,9 @@ import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -68,6 +71,7 @@ class AiHostRunnerTest {
     private volatile int status = 200;
     private volatile int prepareStatus = 202;
     private volatile int prepareDelay;
+    private volatile boolean hangUp;
 
     private HttpServer server;
     private AiTestEventService tests;
@@ -161,15 +165,19 @@ class AiHostRunnerTest {
         runner.run();
 
         String url = "/api/broadcasts/" + id + "/host-sounds/" + KEY;
-        JsonNode preload = LiveSocket.next(news);
-        assertThat(preload.path("type").asText()).isEqualTo("HOST_SOUNDS");
-        assertThat(preload.at("/data/urls/0").asText()).isEqualTo(url);
-        JsonNode line = LiveSocket.next(news);
-        assertThat(line.path("type").asText()).isEqualTo("HOST_LINE");
+        // 한꺼번에 보낸 소식은 차례가 바뀌어 올 수 있다.
+        Map<String, JsonNode> came =
+                Stream.generate(() -> LiveSocket.next(news))
+                        .limit(3)
+                        .collect(
+                                Collectors.toMap(each -> each.path("type").asText(), each -> each));
+        assertThat(came).containsOnlyKeys("HOST_SOUNDS", "HOST_LINE", "PRODUCT_CHANGED");
+        assertThat(came.get("HOST_SOUNDS").at("/data/urls/0").asText()).isEqualTo(url);
+        JsonNode line = came.get("HOST_LINE");
         assertThat(line.at("/data/sounds/0/url").asText()).isEqualTo(url);
         assertThat(line.at("/data/startsInMs").asLong()).isEqualTo(AiHostRunner.LEAD_MS - 200);
         assertThat(line.at("/data/faces/0/emotion").asText()).isEqualTo("happy");
-        assertThat(LiveSocket.next(news).at("/data/productId").asLong())
+        assertThat(came.get("PRODUCT_CHANGED").at("/data/productId").asLong())
                 .as("보여 주는 상품이 소개하는 상품이 된다")
                 .isEqualTo(padding.id());
 
@@ -239,6 +247,61 @@ class AiHostRunnerTest {
         }
         runner.run();
         assertThat(beats.getLast().path("events")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-315-3 들었는데 답이 끊긴 묶음은 같은 번호로 그대로 다시 보내고, 그사이 생긴 일은 다음 번호로 보낸다")
+    void repeatsTheSameBatch() {
+        open();
+        long first = beats.getLast().path("turn").asLong();
+        long buyer = fixtures.member(Role.BUYER);
+        enter();
+        order(buyer, padding, "PAID");
+        hangUp = true; // 들었지만 답을 보내기 전에 연결이 끊겼다
+        runner.run();
+        JsonNode lost = beats.getLast();
+        assertThat(lost.path("turn").asLong()).isEqualTo(first + 1);
+        assertThat(lost.path("events").findValuesAsText("type")).containsExactly("join", "order");
+
+        enter();
+        order(buyer, knit, "PAID");
+        runner.run();
+        assertThat(beats.getLast().path("turn")).isEqualTo(lost.path("turn"));
+        assertThat(beats.getLast().path("events")).isEqualTo(lost.path("events"));
+
+        hangUp = false;
+        runner.run();
+        assertThat(beats.getLast().path("turn")).isEqualTo(lost.path("turn"));
+        runner.run();
+        JsonNode next = beats.getLast();
+        assertThat(next.path("turn").asLong()).isEqualTo(first + 2);
+        assertThat(next.path("events").findValuesAsText("type")).containsExactly("join", "order");
+        assertThat(next.at("/events/0/count").asInt()).isEqualTo(1);
+        assertThat(next.at("/events/1/productId").asLong()).isEqualTo(knit.id());
+        runner.run();
+        assertThat(beats.getLast().path("events")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-315-43 밀린 채팅은 ai-engine이 받는 수만큼 나눠 차례대로 모두 보낸다")
+    void splitsManyChats() {
+        open();
+        long buyer = fixtures.member(Role.BUYER);
+        int most = AiHostEngine.MOST_EVENTS;
+        List<Long> sent = new ArrayList<>();
+        IntStream.range(0, most + 1).forEach(i -> sent.add(chat(buyer, "밀린 글 " + i)));
+        enter();
+        int before = beats.size();
+        runner.run();
+        runner.run();
+        runner.run();
+
+        List<JsonNode> batches =
+                beats.subList(before, beats.size()).stream().map(b -> b.path("events")).toList();
+        assertThat(batches).extracting(JsonNode::size).containsExactly(most, 2, 0);
+        assertThat(batches.getFirst().at("/0/type").asText()).as("채팅에 밀리지 않는다").isEqualTo("join");
+        assertThat(batches.stream().flatMap(b -> b.findValues("id").stream()).map(JsonNode::asLong))
+                .containsExactlyElementsOf(sent);
     }
 
     @Test
@@ -574,6 +637,10 @@ class AiHostRunnerTest {
             code = 204;
         } else if (path.endsWith("/beat")) {
             beats.add(json.readTree(sent));
+            if (hangUp) {
+                exchange.close();
+                return;
+            }
             body = code == 200 ? answer.getBytes(StandardCharsets.UTF_8) : body;
         } else {
             prepared.add(json.readTree(sent));

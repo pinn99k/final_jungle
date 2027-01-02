@@ -1,11 +1,12 @@
 package com.tcomuse.speech;
 
+import com.tcomuse.broadcast.SpeechAvailability;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 @Service
-public class SpeechSettings {
+public class SpeechSettings implements SpeechAvailability {
     public record State(boolean enabled, boolean serverEnabled, long revision) {
         public boolean active() {
             return enabled && serverEnabled;
@@ -18,6 +19,11 @@ public class SpeechSettings {
     SpeechSettings(JdbcClient jdbc, @Value("${app.speech.enabled}") boolean serverEnabled) {
         this.jdbc = jdbc;
         this.serverEnabled = serverEnabled;
+    }
+
+    @Override
+    public boolean active() {
+        return current().active();
     }
 
     public State current() {

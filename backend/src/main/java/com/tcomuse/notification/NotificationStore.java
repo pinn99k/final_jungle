@@ -1,5 +1,6 @@
 package com.tcomuse.notification;
 
+import com.tcomuse.auth.ActiveMembers;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -29,16 +30,17 @@ class NotificationStore {
                 .list();
     }
 
-    /** 이미 같은 알림을 받은 사람과 탈퇴한 사람은 건너뛴다. 읽은 알림이 다시 안 읽음이 되지 않는다. */
+    /** 이미 같은 알림을 받은 사람, 탈퇴한 사람, 시간이 지난 임시 계정은 건너뛴다. 읽은 알림이 다시 안 읽음이 되지 않는다. */
     void add(NotificationKind kind, long targetId, String message, List<Long> memberIds) {
         jdbc.sql(
                         """
                         INSERT INTO notifications (member_id, kind, target_id, message, created_at)
                         SELECT member_id, :kind, :target, :message, now()
                         FROM unnest(:members::bigint[]) AS receiver (member_id)
-                        JOIN members m ON m.id = receiver.member_id AND m.withdrawn_at IS NULL
+                        JOIN members m ON m.id = receiver.member_id AND %s
                         ON CONFLICT (member_id, kind, target_id) DO NOTHING
-                        """)
+                        """
+                                .formatted(ActiveMembers.CAN_WRITE))
                 .param("kind", kind.name())
                 .param("target", targetId)
                 .param("message", message)
