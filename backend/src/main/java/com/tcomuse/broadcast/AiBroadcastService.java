@@ -106,6 +106,7 @@ class AiBroadcastService {
         return respond(
                 broadcasts
                         .findByIdAndHostId(id, companyId)
+                        .filter(broadcast -> !broadcast.isTrial())
                         .orElseThrow(AiBroadcastService::missing));
     }
 
@@ -222,6 +223,7 @@ class AiBroadcastService {
         Broadcast broadcast =
                 broadcasts
                         .findWithLockByIdAndHostId(id, companyId)
+                        .filter(found -> !found.isTrial())
                         .orElseThrow(AiBroadcastService::missing);
         if (broadcast.getStatus() != BroadcastStatus.SCHEDULED) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "이미 시작한 방송입니다.");

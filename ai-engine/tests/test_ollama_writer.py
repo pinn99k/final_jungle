@@ -117,6 +117,18 @@ class OllamaWriterTest(unittest.TestCase):
             self.write(script(HELLO, PRICED))
         self.assertEqual(len(self.sent), 1)
 
+    def test_gives_up(self) -> None:
+        """T-315-34 그만두라고 하면 받던 답을 끊고, 받은 만큼만 쓴 돈으로 센다."""
+        asked = iter([False, False, True])
+        text = json.dumps(script(HELLO, PRICED))
+        with self.assertRaises(WriterFailure):
+            self.writer(lines(text)).write(MATERIAL, lambda: next(asked))
+        self.assertGreater(self.budget.used(), 0)
+        self.assertLess(self.budget.used(), 0.05)
+        with self.assertRaises(WriterFailure):
+            self.writer(lines(text)).write(MATERIAL, lambda: True)
+        self.assertEqual(len(self.sent), 1, "그만두라고 한 뒤에는 부르지 않는다")
+
     def test_load(self) -> None:
         """T-322-39 키, 모델, 상한이 다 있어야 켜지고, 상한은 진행자와 같은 것이다."""
         given = {"SCRIPT_WRITER": "ollama", "AI_HOST_MODEL": "kimi-k3.1-pro"}

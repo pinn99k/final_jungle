@@ -1,5 +1,6 @@
 package com.tcomuse.broadcast;
 
+import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.speech.SpeechSettings;
@@ -23,6 +24,8 @@ class BroadcastService {
     private final SpeechSettings speechSettings;
     private final AiBroadcastStore aiBroadcasts;
     private final AiHostStage stage;
+    private final AiTrialGate gate;
+    private final AiTrialStock trialStock;
 
     BroadcastService(
             BroadcastRepository broadcasts,
@@ -34,7 +37,9 @@ class BroadcastService {
             SpeechWarnings warnings,
             SpeechSettings speechSettings,
             AiBroadcastStore aiBroadcasts,
-            AiHostStage stage) {
+            AiHostStage stage,
+            AiTrialGate gate,
+            AiTrialStock trialStock) {
         this.broadcasts = broadcasts;
         this.liveBroadcasts = liveBroadcasts;
         this.videos = videos;
@@ -45,6 +50,8 @@ class BroadcastService {
         this.speechSettings = speechSettings;
         this.aiBroadcasts = aiBroadcasts;
         this.stage = stage;
+        this.gate = gate;
+        this.trialStock = trialStock;
     }
 
     List<LiveBroadcastResponse> live() {
@@ -55,7 +62,7 @@ class BroadcastService {
     Optional<BroadcastShare> share(long id) {
         return broadcasts
                 .findById(id)
-                .filter(b -> b.publicReplayAt(Instant.now()))
+                .filter(b -> !b.isTrial() && b.publicReplayAt(Instant.now()))
                 .filter(b ->
                         b.getStatus() == BroadcastStatus.LIVE
                                 || (recording.enabled() && videos.recordingChannel(id).isPresent()))
@@ -63,9 +70,11 @@ class BroadcastService {
                         new BroadcastShare(id, b.getTitle(), products.shareImage(id).orElse(null)));
     }
 
-    BroadcastResponse get(long id, boolean admin) {
+    BroadcastResponse get(long id, Optional<CurrentMember> viewer) {
+        boolean admin = ReplayManagement.isAdmin(viewer);
         return broadcasts
                 .findById(id)
+                .filter(broadcast -> !gate.hides(broadcast, viewer.map(CurrentMember::id)))
                 .map(broadcast ->
                         BroadcastResponse.from(
                                 broadcast,
@@ -78,7 +87,7 @@ class BroadcastService {
                                 speechSettings.current().active(),
                                 warnings.sound(id),
                                 products.findCurrent(id).orElse(null),
-                                products.findAll(id),
+                                trialStock.over(id, products.findAll(id)),
                                 aiBroadcasts.isAi(id) ? stage.scene(id, Instant.now()) : null))
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."));
     }

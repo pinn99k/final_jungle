@@ -6,6 +6,7 @@ import java.util.List;
 /**
  * 방송 화면에 보일 것.
  *
+ * @param trial 시험 방송. 켠 사람에게만 보이고 살 수 없다
  * @param companyNickname 상품을 파는 기업
  * @param endsAt 저절로 끝날 때. 방송 중이 아니거나 시간 제한이 없으면 {@code null}이다
  * @param endReason 끝나지 않았으면 {@code null}이다
@@ -23,6 +24,7 @@ record BroadcastResponse(
         String title,
         BroadcastStatus status,
         boolean aiHosted,
+        boolean trial,
         String companyNickname,
         Long companyId,
         Long hostId,
@@ -60,6 +62,7 @@ record BroadcastResponse(
                 broadcast.getTitle(),
                 broadcast.getStatus(),
                 broadcast.isAiHosted(),
+                broadcast.isTrial(),
                 people.companyNickname(),
                 visible ? people.companyId() : null,
                 visible ? people.hostId() : null,

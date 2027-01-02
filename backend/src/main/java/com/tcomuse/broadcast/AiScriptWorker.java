@@ -37,6 +37,7 @@ class AiScriptWorker {
     private final ProductFaqStore faqs;
     private final AiTrendQuery trends;
     private final AiWriter writer;
+    private final AiTrialService trials;
 
     AiScriptWorker(
             AiBroadcastStore store,
@@ -45,7 +46,8 @@ class AiScriptWorker {
             ProductCatalogQuery catalog,
             ProductFaqStore faqs,
             AiTrendQuery trends,
-            AiWriter writer) {
+            AiWriter writer,
+            AiTrialService trials) {
         this.store = store;
         this.broadcasts = broadcasts;
         this.products = products;
@@ -53,6 +55,7 @@ class AiScriptWorker {
         this.faqs = faqs;
         this.trends = trends;
         this.writer = writer;
+        this.trials = trials;
     }
 
     /** 대본 하나에 몇 분이 걸릴 수 있어 둘을 나란히 돌린다. */
@@ -71,13 +74,35 @@ class AiScriptWorker {
             return;
         }
         AiMaterial material = read(ai, broadcast.get().getTitle());
-        if (ai.questions() == null) {
+        if (broadcast.get().isTrial()) {
+            workTrial(ai, material);
+        } else if (ai.questions() == null) {
             orBasic(ai, () -> writer.ask(material), () -> BasicScript.questions(material))
                     .ifPresent(asked -> store.ask(id, material.asking(asked), Instant.now()));
         } else {
-            orBasic(ai, () -> writer.write(material), () -> BasicScript.write(material))
+            orBasic(ai, () -> writer.write(material, null), () -> BasicScript.write(material))
                     .ifPresent(script -> store.write(id, script));
         }
+    }
+
+    /** 시험 방송(R-1005). 묻지 않고 전에 적은 답만으로 쓰게 하고, 다 쓰면 바로 켠다. 진짜 AI를 보려는 것이라 기본 대본으로 대신하지 않는다. */
+    private void workTrial(AiBroadcast ai, AiMaterial material) {
+        long id = ai.broadcastId();
+        if (ai.questions() == null) {
+            List<Question> known = material.asking(List.of());
+            store.ask(id, known, Instant.now());
+            store.answer(id, known, Instant.now());
+            return;
+        }
+        try {
+            store.write(id, writer.write(material, AiTrialService.job(id, ai.createdAt())));
+        } catch (RuntimeException e) {
+            log.warn("AI가 시험 방송의 대본을 쓰지 못함: broadcastId={}", id, e);
+            trials.fail(id, AiTrial.End.SCRIPT);
+            return;
+        }
+        Instant now = Instant.now();
+        store.approve(id, now, now);
     }
 
     /** AI의 답. 마지막까지 실패했으면 기본으로 준비한 것이고, 다시 시키기로 했으면 비어 있다. */

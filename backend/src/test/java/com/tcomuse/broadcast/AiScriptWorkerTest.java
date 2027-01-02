@@ -54,6 +54,7 @@ class AiScriptWorkerTest {
     @Autowired private ProductCatalogQuery catalog;
     @Autowired private ProductFaqStore faqs;
     @Autowired private AiTrendQuery trends;
+    @Autowired private AiTrialService trials;
     @Autowired private ObjectMapper json;
 
     private final List<JsonNode> asked = new CopyOnWriteArrayList<>();
@@ -583,7 +584,7 @@ class AiScriptWorkerTest {
 
     private AiScriptWorker workerFor(String url) {
         return new AiScriptWorker(
-                store, broadcasts, products, catalog, faqs, trends, new AiWriter(url));
+                store, broadcasts, products, catalog, faqs, trends, new AiWriter(url), trials);
     }
 
     private long product(String name, int price, String details) {

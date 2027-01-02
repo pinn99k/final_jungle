@@ -17,7 +17,16 @@ from app.budget import DailyBudget, OverBudget
 from app.claims import values_of, without_wrong_examples
 from app.host.answer import parse
 from app.host.ollama import SERVER, Settings, cost, purse, settings
-from app.scripts import EventLines, Material, Question, Questions, Script, Story, WriterFailure
+from app.scripts import (
+    EventLines,
+    Material,
+    Question,
+    Questions,
+    Script,
+    Story,
+    WriterFailure,
+    never,
+)
 
 log = logging.getLogger("uvicorn.error")
 
@@ -54,8 +63,10 @@ class OllamaWriter:
         answer = self._send(prompts.QUESTIONS, material, Questions, ASK_MAX_TOKENS, ASK_SECONDS)
         return read_questions(answer, material)
 
-    def write(self, material: Material) -> Script:
-        answer = self._send(prompts.SCRIPT, material, Script, WRITE_MAX_TOKENS, WRITE_SECONDS)
+    def write(self, material: Material, stopped: Callable[[], bool] = never) -> Script:
+        answer = self._send(
+            prompts.SCRIPT, material, Script, WRITE_MAX_TOKENS, WRITE_SECONDS, stopped
+        )
         return without_wrong_examples(read_script(answer, material), material)
 
     def _send(
@@ -65,7 +76,10 @@ class OllamaWriter:
         answer: type[BaseModel],
         max_tokens: int,
         seconds: float,
+        stopped: Callable[[], bool] = never,
     ) -> dict:
+        if stopped():
+            raise WriterFailure("그만두라고 함")
         model = self._given.host_model
         system += SHAPE + json.dumps(answer.model_json_schema(), ensure_ascii=False)
         given = material.model_dump_json(by_alias=True)
@@ -100,6 +114,12 @@ class OllamaWriter:
                         self._budget.settle(day, most, 0)  # 답을 만들기 전에 돌려보낸 것이다
                     raise WriterFailure(f"AI의 응답 {response.status_code}")
                 for line in response.iter_lines():
+                    if stopped():
+                        # 연결을 끊으면 그만 쓴다. 그때까지 받은 글도 글자 하나를 토큰 하나로 친다.
+                        self._budget.settle(
+                            day, most, cost(model, len(system) + len(given), 0, len(text))
+                        )
+                        raise WriterFailure("그만두라고 함")
                     if time.monotonic() - started > seconds:
                         raise WriterFailure("AI가 제때 다 쓰지 못함")
                     if line.strip():

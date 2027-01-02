@@ -44,7 +44,7 @@ class LiveBroadcastQuery {
                             (SELECT bp.product_id FROM broadcast_products bp JOIN published_products first_product ON first_product.id = bp.product_id
                              WHERE bp.broadcast_id = b.id
                              ORDER BY bp.position LIMIT 1))
-                        WHERE b.status = 'LIVE'
+                        WHERE b.status = 'LIVE' AND NOT b.trial
                         ORDER BY b.started_at DESC, b.id DESC
                         """
                                 .formatted(ProductCategory.OF_KIND))

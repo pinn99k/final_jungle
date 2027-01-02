@@ -76,7 +76,9 @@ class BroadcastHostService {
     List<MyBroadcastResponse> mine(CurrentMember me) {
         boolean company = me.role() == Role.COMPANY;
         List<Broadcast> mine =
-                company ? broadcasts.findByCompanyId(me.id()) : broadcasts.findByHostId(me.id());
+                company
+                        ? broadcasts.findByCompanyIdAndTrialFalse(me.id())
+                        : broadcasts.findByHostId(me.id());
         Map<Long, String> notes = incidents.findNotesFor(me.id());
         Map<Long, AiBroadcast> ai = company ? aiBroadcasts.findAll(me.id()) : Map.of();
         Map<Long, Integer> stars = reviews.starsOf(me.id());

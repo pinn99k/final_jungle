@@ -2,6 +2,7 @@ package com.tcomuse.global.realtime;
 
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -16,9 +17,15 @@ import org.springframework.messaging.support.ChannelInterceptor;
  */
 class StompAccessInterceptor implements ChannelInterceptor {
 
-    private static final Pattern PUBLIC_TOPIC = Pattern.compile("/sub/broadcasts/\\d{1,18}");
+    private static final Pattern PUBLIC_TOPIC = Pattern.compile("/sub/broadcasts/(\\d{1,18})");
     private static final Pattern CHAT = Pattern.compile("/pub/broadcasts/\\d{1,18}/chat");
     private static final String MY_NOTICES = "/user/queue/notices";
+
+    private final TopicGuard guard;
+
+    StompAccessInterceptor(TopicGuard guard) {
+        this.guard = guard;
+    }
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
@@ -37,13 +44,21 @@ class StompAccessInterceptor implements ChannelInterceptor {
         return message;
     }
 
-    private static void checkSubscribe(StompHeaderAccessor accessor) {
+    private void checkSubscribe(StompHeaderAccessor accessor) {
         String destination = String.valueOf(accessor.getDestination());
         if (destination.equals(MY_NOTICES)) {
             requireLogin(accessor);
-        } else if (!PUBLIC_TOPIC.matcher(destination).matches()) {
+            return;
+        }
+        Matcher topic = PUBLIC_TOPIC.matcher(destination);
+        if (!topic.matches() || guard.hides(Long.parseLong(topic.group(1)), memberId(accessor))) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
+    }
+
+    /** {@code Principal}의 이름은 회원 번호다. */
+    private static Long memberId(StompHeaderAccessor accessor) {
+        return accessor.getUser() == null ? null : Long.valueOf(accessor.getUser().getName());
     }
 
     private static void checkSend(StompHeaderAccessor accessor) {

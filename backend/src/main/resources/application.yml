@@ -89,6 +89,9 @@ app:
     lead-time: ${AI_BROADCAST_LEAD_TIME:24h}
     # 켜면 맡긴 기업의 방송 화면에 주문 몰림 같은 일을 일으켜 보는 시험 칸이 나온다. 내 컴퓨터에서만 켠다. 운영 Compose에는 넘기지 않는다
     test-events: ${AI_BROADCAST_TEST_EVENTS:false}
+    # 켜면 운영자와 test-accounts의 기업이 시험 시나리오 화면에서 진짜 AI로 5분짜리 방송을 켜 본다. 손님에게는 보이지 않는다.
+    # auto-start와 따로 켠다. 하루에 쓸 돈은 ai-engine의 AI_HOST_DAILY_USD가 막는다
+    trial: ${AI_BROADCAST_TRIAL:false}
   product-images:
     # 비어 있으면 내 컴퓨터에서는 임시 폴더에 두고, 배포한 서버에서는 상품을 올릴 수 없다 (docs/adr.md #167)
     bucket: ${PRODUCT_IMAGE_BUCKET:}

@@ -105,7 +105,7 @@ class ProductChangeStore {
                         """
                         SELECT b.id FROM broadcast_products bp
                         JOIN broadcasts b ON b.id = bp.broadcast_id
-                        WHERE bp.product_id = :product
+                        WHERE bp.product_id = :product AND NOT b.trial
                           AND (b.status = 'LIVE' OR b.ended_at >= :orderableSince)
                         ORDER BY b.id
                         """)
@@ -123,7 +123,7 @@ class ProductChangeStore {
                         """
                         SELECT b.id FROM broadcasts b
                         JOIN broadcast_products bp ON bp.broadcast_id = b.id
-                        WHERE bp.product_id = :product AND b.status = 'SCHEDULED'
+                        WHERE bp.product_id = :product AND b.status = 'SCHEDULED' AND NOT b.trial
                         ORDER BY b.id
                         FOR SHARE OF b
                         """)

@@ -58,6 +58,8 @@ class AiHostRunnerTest {
     @Autowired private AiHostStage stage;
     @Autowired private RealtimePublisher publisher;
     @Autowired private BroadcastRepository broadcasts;
+    @Autowired private AiTrialService trials;
+    @Autowired private AiTrialStock trialStock;
 
     private final List<JsonNode> prepared = new CopyOnWriteArrayList<>();
     private final List<JsonNode> beats = new CopyOnWriteArrayList<>();
@@ -115,7 +117,7 @@ class AiHostRunnerTest {
         assertThat(prepared).as("아직 이르다").isEmpty();
 
         startsAt(Duration.ofSeconds(-1));
-        AiBroadcastStarter starter = new AiBroadcastStarter(store, hosts, stage);
+        AiBroadcastStarter starter = new AiBroadcastStarter(store, hosts, stage, true);
         runner.run();
         runner.run();
         starter.startDue();
@@ -544,7 +546,18 @@ class AiHostRunnerTest {
     }
 
     private AiHostRunner newRunner() {
-        return new AiHostRunner(store, products, briefing, engine, hosts, stage, publisher, tests);
+        return new AiHostRunner(
+                store,
+                products,
+                briefing,
+                engine,
+                hosts,
+                stage,
+                publisher,
+                tests,
+                trials,
+                trialStock,
+                true);
     }
 
     private void reply(HttpExchange exchange) throws IOException {
@@ -581,7 +594,7 @@ class AiHostRunnerTest {
         startsAt(Duration.ofSeconds(-1));
         answer = QUIET.formatted("ready");
         runner.run();
-        new AiBroadcastStarter(store, hosts, stage).startDue();
+        new AiBroadcastStarter(store, hosts, stage, true).startDue();
         answer = QUIET.formatted("live");
         runner.run();
         assertThat(isLive()).isTrue();

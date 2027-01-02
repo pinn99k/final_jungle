@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
 public final class Browser {
 
     /** {@link Fixtures#member}로 만든 회원의 비밀번호. */
-    static final String PASSWORD = "only-for-this-test";
+    public static final String PASSWORD = "only-for-this-test";
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final ObjectMapper JSON = new ObjectMapper();

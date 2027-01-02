@@ -29,7 +29,8 @@ type Props = {
   durationMs?: number;
   onChapters?: () => void;
   product: BroadcastProduct | undefined;
-  order: ReturnType<typeof useOrder>;
+  /** 살 수 없는 시험 방송이면 없다. */
+  order?: ReturnType<typeof useOrder>;
   onOpen: () => void;
 };
 
@@ -132,7 +133,7 @@ export function CurrentProductBar({
           <NextIcon className="size-4 @min-[620px]/stage:mr-1 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
         </span>
       </button>
-      {!ended && (
+      {!ended && order && (
         <BuyButton
           product={product}
           order={order}

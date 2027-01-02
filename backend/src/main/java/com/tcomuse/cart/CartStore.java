@@ -51,7 +51,7 @@ class CartStore {
                         JOIN product_options o ON o.id = c.option_id
                         JOIN published_products p ON p.id = o.product_id
                         JOIN members company ON company.id = p.company_id
-                        LEFT JOIN broadcasts b ON b.id = c.broadcast_id
+                        LEFT JOIN broadcasts b ON b.id = c.broadcast_id AND NOT b.trial
                             AND (b.status = 'LIVE' OR b.ended_at >= :endedSince)
                         -- 기업이 직접 진행한 방송은 진행자를 따로 주지 않는다. 이름이 아니라 번호로 가린다.
                         LEFT JOIN members host ON host.id = b.host_id AND b.host_id <> b.company_id

@@ -95,7 +95,7 @@ public class ProductCatalogQuery {
                                            WHERE o.product_id = p.id AND o.stock > 0) AS sold_out,
                                (SELECT b.id FROM broadcasts b
                                 JOIN broadcast_products bp ON bp.broadcast_id = b.id
-                                WHERE b.status = 'LIVE' AND bp.product_id = p.id
+                                WHERE b.status = 'LIVE' AND NOT b.trial AND bp.product_id = p.id
                                 ORDER BY b.started_at DESC, b.id DESC
                                 LIMIT 1) AS broadcast_id,
                                p.key
@@ -414,7 +414,7 @@ public class ProductCatalogQuery {
                         FROM broadcasts b
                         JOIN broadcast_products bp ON bp.broadcast_id = b.id
                         JOIN members host ON host.id = b.host_id
-                        WHERE b.status = 'LIVE' AND bp.product_id = :product
+                        WHERE b.status = 'LIVE' AND NOT b.trial AND bp.product_id = :product
                         ORDER BY b.started_at DESC, b.id DESC
                         """)
                 .param("product", productId)

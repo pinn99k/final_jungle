@@ -10,6 +10,8 @@ export type EndReason = "HOST" | "OPERATOR" | "TIME_LIMIT";
 
 export type Broadcast = {
   aiHosted: boolean;
+  /** 시험 방송. 켠 사람에게만 보이고 살 수 없다. */
+  trial: boolean;
   id: number;
   title: string;
   status: BroadcastStatus;

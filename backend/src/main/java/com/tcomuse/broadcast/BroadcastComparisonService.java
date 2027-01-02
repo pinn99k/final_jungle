@@ -35,7 +35,7 @@ class BroadcastComparisonService {
             """
             WITH visible AS (
                 SELECT id, host_id FROM broadcasts
-                WHERE status = 'ENDED' AND (
+                WHERE status = 'ENDED' AND NOT trial AND (
                     (:role = 'COMPANY' AND company_id = :member)
                     OR (:role = 'SHOWHOST' AND host_id = :member)
                 )

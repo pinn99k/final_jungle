@@ -25,7 +25,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpServerErrorException;
@@ -38,7 +39,7 @@ import org.springframework.web.client.RestClientResponseException;
  * <p>임시(#315): 진행 상황이 이 서버의 메모리에 있어, 서버를 두 대로 늘리기 전에 한 곳만 묻게 해야 한다.
  */
 @Component
-@ConditionalOnProperty("app.ai-broadcast.auto-start")
+@ConditionalOnExpression("${app.ai-broadcast.auto-start} or ${app.ai-broadcast.trial}")
 class AiHostRunner {
 
     /** AI 방송 한 편의 길이. */
@@ -106,9 +107,15 @@ class AiHostRunner {
     private final AiHostStage stage;
     private final RealtimePublisher publisher;
     private final AiTestEventService tests;
+    private final AiTrialService trials;
+    private final AiTrialStock trialStock;
+    private final boolean autoStart;
 
     private final Map<Long, Show> shows = new HashMap<>();
 
+    /**
+     * @param autoStart 꺼져 있으면 시험 방송만 진행한다
+     */
     AiHostRunner(
             AiBroadcastStore store,
             BroadcastProductStore products,
@@ -117,7 +124,10 @@ class AiHostRunner {
             BroadcastHostService hosts,
             AiHostStage stage,
             RealtimePublisher publisher,
-            AiTestEventService tests) {
+            AiTestEventService tests,
+            AiTrialService trials,
+            AiTrialStock trialStock,
+            @Value("${app.ai-broadcast.auto-start}") boolean autoStart) {
         this.store = store;
         this.products = products;
         this.briefing = briefing;
@@ -126,6 +136,9 @@ class AiHostRunner {
         this.stage = stage;
         this.publisher = publisher;
         this.tests = tests;
+        this.trials = trials;
+        this.trialStock = trialStock;
+        this.autoStart = autoStart;
     }
 
     @Scheduled(fixedRate = 500, scheduler = "aiHostScheduler")
@@ -138,7 +151,7 @@ class AiHostRunner {
             return;
         }
         List<Hosted> hosted =
-                store.findHosted(now.minus(AiBroadcastStarter.LATEST), now.plus(AHEAD));
+                store.findHosted(autoStart, now.minus(AiBroadcastStarter.LATEST), now.plus(AHEAD));
         for (Hosted broadcast : hosted) {
             Show show = shows.computeIfAbsent(broadcast.broadcastId(), id -> new Show());
             try {
@@ -164,7 +177,7 @@ class AiHostRunner {
     private void step(Hosted broadcast, Show show, Instant now) {
         long id = broadcast.broadcastId();
         boolean live = broadcast.startedAt() != null;
-        List<BroadcastProduct> onSale = products.findAll(id);
+        List<BroadcastProduct> onSale = trialStock.over(id, products.findAll(id));
         if (!show.prepared) {
             if (now.isBefore(show.prepareAt)) {
                 return;
@@ -187,8 +200,8 @@ class AiHostRunner {
             events.add(Event.join(entered - show.entered));
         }
         sold.forEach(each -> events.add(Event.order(each.productId())));
-        List<Event> trials = live ? tests.waiting(id) : List.of();
-        events.addAll(trials);
+        List<Event> pressed = live ? tests.waiting(id) : List.of();
+        events.addAll(pressed);
 
         Optional<Pulse> answer = engine.beat(id, new Beat(show.seen, live, events));
         if (answer.isEmpty()) {
@@ -204,14 +217,15 @@ class AiHostRunner {
         }
         show.entered = Math.max(show.entered, entered);
         sold.forEach(each -> show.sold.add(each.itemId()));
-        tests.told(id, trials.size());
+        tests.told(id, pressed.size());
         react(broadcast, show, answer.get(), now);
     }
 
     private void prepare(Hosted broadcast, Show show, List<BroadcastProduct> onSale, Instant now) {
         long id = broadcast.broadcastId();
         Instant startedAt = broadcast.startedAt();
-        Duration left = startedAt == null ? SHOW : SHOW.minus(Duration.between(startedAt, now));
+        Duration length = broadcast.trial() ? AiTrial.LENGTH : SHOW;
+        Duration left = startedAt == null ? length : length.minus(Duration.between(startedAt, now));
         // 받아 주지 않아도 0.5초마다 다시 보내지 않는다.
         show.prepareAt = now.plus(AGAIN);
         Prepare given = briefing.write(id, onSale, left.compareTo(SHORTEST) < 0 ? SHORTEST : left);
@@ -285,12 +299,21 @@ class AiHostRunner {
         }
         if (pulse.state() == State.BROKEN) {
             log.error("AI 진행자가 멈춤: broadcastId={}, 까닭={}", id, pulse.trouble());
+            if (broadcast.trial()) {
+                // 다시 준비하면 돈이 또 나간다. 왜 멈췄는지 보고 사람이 다시 누른다.
+                trials.fail(id, AiTrial.End.HOST);
+                return;
+            }
             show.prepared = false;
             show.prepareAt = now.plus(AGAIN);
         }
         // 마지막 인사가 손님에게 다 들린 뒤에 끝낸다.
         if (pulse.state() == State.ENDED && stage.silentFrom(id).isBefore(now)) {
-            hosts.end(id, broadcast.companyId());
+            if (broadcast.trial()) {
+                trials.done(id);
+            } else {
+                hosts.end(id, broadcast.companyId());
+            }
         }
     }
 
@@ -313,6 +336,9 @@ class AiHostRunner {
                         news.gesture(),
                         news.productId(),
                         news.replyTo());
+        if (broadcast.trial() && show.spokeAt.equals(Instant.EPOCH)) {
+            trials.hear(id, now.plusMillis(line.startsInMs()));
+        }
         show.spokeAt = now;
         stage.say(id, line, now);
         publisher.toBroadcast(new RealtimeMessage("HOST_LINE", id, line));
@@ -387,7 +413,8 @@ class AiHostRunner {
 
     /** 진행자가 마치지 않았어도 끝낼 까닭. 없으면 {@code null}이다. */
     private String over(Hosted broadcast, Show show, Instant now) {
-        if (broadcast.startedAt() == null) {
+        // 시험 방송은 AiTrialKeeper가 끝낸다.
+        if (broadcast.startedAt() == null || broadcast.trial()) {
             return null;
         }
         if (show.liveSince == null) {

@@ -31,6 +31,8 @@ public class Broadcast {
 
     private boolean aiHosted;
 
+    private boolean trial;
+
     @Enumerated(EnumType.STRING)
     private BroadcastStatus status;
 
@@ -66,8 +68,19 @@ public class Broadcast {
         this.createdAt = now;
     }
 
+    /** 시험 방송(R-1005). 손님에게 보이지 않고, 여기서는 살 수 없다. */
+    static Broadcast trial(String title, long companyId, Instant now) {
+        Broadcast broadcast = new Broadcast(title, companyId, companyId, now, true);
+        broadcast.trial = true;
+        return broadcast;
+    }
+
     boolean isAiHosted() {
         return aiHosted;
+    }
+
+    boolean isTrial() {
+        return trial;
     }
 
     /** 방송 시각. 방송 기록, 채팅, 주문이 모두 이 계산을 쓴다. 화면이 보낸 값을 믿지 않고 서버 시계로 계산한다. */
@@ -128,6 +141,9 @@ public class Broadcast {
 
     /** 이 방송으로 주문을 받기 전에 부른다. 상품 누름도 같은 때까지 받는다(결정 #278). */
     public void requireOrderable(Instant now) {
+        if (trial) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "시험 방송에서는 살 수 없습니다.");
+        }
         if (status == BroadcastStatus.SCHEDULED) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "아직 시작하지 않은 방송입니다.");
         }

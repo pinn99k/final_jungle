@@ -92,6 +92,8 @@ class Prepare(BaseModel):
     order: list[int]
     worries: list[str]
     stories: list[Story] = Field(min_length=1)
+    # 시험 방송. 진짜 AI를 들어 보려는 것이라, AI를 못 부르면 예시로 갈아타지 않고 멈춘다.
+    strict: bool = False
 
 
 class Chat(BaseModel):
@@ -421,6 +423,10 @@ class Stage(Watcher):
     def switched(self, code: str) -> bool:
         """AI를 부르지 못했다. 방송 중이면 조용해지기 전에 예시로 갈아탄다."""
         self.failed += 1
+        if self.given.strict:
+            if code == "not_granted" or self.failed >= 3:
+                self.broken = code
+            return False
         if not self.opened or code != "not_granted" and self.failed < 3:
             return False
         log.warning("솔이가 AI 대신 예시로 말함: %s", code)
@@ -452,6 +458,9 @@ class Studio:
         fixed: dict[str, str] = {}
 
         async def ask(role: str, prompt: str) -> str:
+            if given.strict and not self.ollama:
+                stage.switched("not_granted")
+                raise HostFailure("진짜 AI를 부를 설정이 없음", "not_granted")
             if self.ollama and time.monotonic() >= stage.resting:
                 try:
                     text = await self.ollama.ask(role, fixed[role], prompt)

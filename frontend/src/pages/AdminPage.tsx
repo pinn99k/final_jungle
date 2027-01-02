@@ -141,6 +141,10 @@ function Console({ member }: { member: Member }) {
                 </Link>
               </Fragment>
             ))}
+            <Link to="/studio/trial" className={FOCUS}>
+              <AiIcon className="size-5 max-lg:hidden" />
+              시험 시나리오
+            </Link>
           </nav>
         </aside>
         <main className="min-w-0 px-4 pt-5 pb-12 sm:px-6 lg:px-8 lg:pt-8 xl:px-10">

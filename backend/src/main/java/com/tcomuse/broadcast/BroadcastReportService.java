@@ -67,8 +67,9 @@ class BroadcastReportService {
                     case BUYER -> throw new BusinessException(ErrorCode.FORBIDDEN);
                 };
         Broadcast broadcast =
-                allowed.orElseThrow(
-                        () -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."));
+                allowed.filter(found -> !found.isTrial())
+                        .orElseThrow(
+                                () -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."));
         if (broadcast.getStatus() != BroadcastStatus.ENDED) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "방송이 끝나면 리포트를 볼 수 있어요.");
         }

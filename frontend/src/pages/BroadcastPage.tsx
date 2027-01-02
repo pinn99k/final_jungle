@@ -88,8 +88,18 @@ function latest(
   return { ...loaded, ...started, status: "LIVE" };
 }
 
-/** 방송 화면. 여러 플로우가 함께 만들므로 영상, 상품, 채팅을 서로 다른 파일로 나눴다. */
-export function BroadcastPage({ id }: { id: number }) {
+/**
+ * 방송 화면. 여러 플로우가 함께 만들므로 영상, 상품, 채팅을 서로 다른 파일로 나눴다.
+ *
+ * @param trialId 시험 시나리오 화면이 켠 시험의 번호. 시험 칸을 먼저 열고 구매는 막는다
+ */
+export function BroadcastPage({
+  id,
+  trialId,
+}: {
+  id: number;
+  trialId?: number;
+}) {
   const live = useLive(id);
   const query = broadcastQuery(id);
   const { data, error, refetch } = useQuery(query);
@@ -140,9 +150,10 @@ export function BroadcastPage({ id }: { id: number }) {
   const member = useMember();
   const mine = !!broadcast?.aiHosted && member?.id === broadcast.companyId;
   const availability = useQuery({ ...aiAvailabilityQuery, enabled: mine });
-  const testing = mine && !!availability.data?.testing;
-  const activeTab = useState<ViewerTab>("chat");
-  const endedTab = useState<ViewerTab>("products");
+  const testing =
+    trialId !== undefined || (mine && !!availability.data?.testing);
+  const activeTab = useState<ViewerTab>(trialId ? "test" : "chat");
+  const endedTab = useState<ViewerTab>(trialId ? "test" : "products");
   const chat = useChatOverlay("(min-width: 56rem) and (min-height: 34rem)");
   const [chatRoot, setChatRoot] = useState<HTMLDivElement | null>(null);
   // 장면을 여는 요청이 늦게 돌아와도 마지막에 누른 버튼이 우선한다.
@@ -240,9 +251,9 @@ export function BroadcastPage({ id }: { id: number }) {
       ? broadcast.products.find(({ id }) => id === current.productId)
       : undefined;
   // 보는 중에 끝나면 고르던 사람이 마저 산다(R-504). 언제까지 받을지는 서버가 정한다.
-  const canBuy = isLive || ended !== undefined;
+  const canBuy = !broadcast.trial && (isLive || ended !== undefined);
   // 서버는 누름을 방송 중과 끝난 뒤 5분까지만 받는다. 이번 방문에서 방송 중인 것이나 끝나는 소식을 확인한 사람의 것만 보낸다.
-  const records = seenLive || ended !== undefined;
+  const records = !broadcast.trial && (seenLive || ended !== undefined);
   const clicked = (productId: number) => {
     if (records) sendProductClick(id, productId);
   };
@@ -407,7 +418,7 @@ export function BroadcastPage({ id }: { id: number }) {
                 }
           }
           product={barProduct}
-          order={buying}
+          order={broadcast.trial ? undefined : buying}
           onOpen={() => barProduct && openInfo(barProduct.id)}
         />
         <div className="viewer-info flex min-h-14 flex-wrap items-center gap-x-2 px-3 min-[400px]:px-4 lg:min-h-16 lg:gap-x-3 lg:px-1">
@@ -479,6 +490,7 @@ export function BroadcastPage({ id }: { id: number }) {
                         broadcast={broadcast}
                         currentId={activeProduct?.id}
                         live={live}
+                        trialId={trialId}
                       />
                     ),
                   },

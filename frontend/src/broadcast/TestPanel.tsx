@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { sendTestEvent, type TestKind } from "../api/aiBroadcasts";
 import type { Broadcast } from "../api/broadcasts";
+import { changeTrialStocks, sendTrialEvent } from "../api/aiTrials";
 import { ApiError } from "../api/client";
 import type { HostCut, HostLine, HostReply } from "../api/hostLines";
 import { changeProduct, fetchMyProduct } from "../api/products";
@@ -74,15 +75,21 @@ function readTaken(broadcastId: number): Record<string, Taken> {
   }
 }
 
-/** 시험용(R-1005, 임시). 맡긴 기업이 방송 중에 일을 일으키고 진행자가 어떻게 말하는지 본다. */
+/**
+ * 시험용(R-1005, 임시). 맡긴 기업이 방송 중에 일을 일으키고 진행자가 어떻게 말하는지 본다.
+ *
+ * @param trialId 시험 시나리오로 켠 방송이면 그 번호. 재고도 그 방송 안에서만 바꾼다
+ */
 export function TestPanel({
   broadcast,
   currentId,
   live,
+  trialId,
 }: {
   broadcast: Broadcast;
   currentId?: number;
   live: Live;
+  trialId?: number;
 }) {
   const field = useId();
   const count = useRef(0);
@@ -145,11 +152,10 @@ export function TestPanel({
 
   const send = async (kind: TestKind) => {
     const about = kind !== "JOIN_RUSH" && kind !== "CHAT_RUSH";
-    const { questions, price, restSeconds } = await sendTestEvent(
-      broadcast.id,
-      kind,
-      about ? product?.id : undefined,
-    );
+    const target = about ? product?.id : undefined;
+    const { questions, price, restSeconds } = await (trialId
+      ? sendTrialEvent(trialId, kind, target)
+      : sendTestEvent(broadcast.id, kind, target));
     return {
       restSeconds,
       asked: questions.length
@@ -162,9 +168,11 @@ export function TestPanel({
     };
   };
 
-  /** 재고를 정말 바꾸고, 바꾼 것을 말로 돌려준다. */
+  /** 재고를 바꾸고, 바꾼 것을 말로 돌려준다. */
   const restock = async (id: number, kind: StockKind) => {
-    const { options } = await fetchMyProduct(id);
+    const { options } = trialId
+      ? broadcast.products.find((each) => each.id === id)!
+      : await fetchMyProduct(id);
     const stocks =
       kind === "LOW"
         ? thin(options)
@@ -172,7 +180,14 @@ export function TestPanel({
           ? empty(options)
           : putBack(options, taken[id] ?? {});
     if (!stocks.length) return [];
-    await changeProduct(id, crypto.randomUUID(), { stocks });
+    if (trialId)
+      await changeTrialStocks(
+        trialId,
+        kind === "PUT_BACK"
+          ? []
+          : stocks.map(({ optionId, to }) => ({ optionId, stock: to })),
+      );
+    else await changeProduct(id, crypto.randomUUID(), { stocks });
     setTaken((all) => {
       const { [id]: before = {}, ...others } = all;
       return kind === "PUT_BACK"
@@ -258,7 +273,7 @@ export function TestPanel({
     >
       <p className="text-gray-500">
         {open
-          ? "버튼을 누르면 AI 진행자에게 그런 일이 생겼다고 알려요. 이 칸은 방송을 맡긴 기업에게만 보여요."
+          ? `버튼을 누르면 AI 진행자에게 그런 일이 생겼다고 알려요. 이 칸은 ${trialId ? "시험을 켠 사람" : "방송을 맡긴 기업"}에게만 보여요.`
           : "AI 진행자가 방송하는 동안에만 눌러 볼 수 있어요."}
       </p>
       <div className="grid gap-2">
@@ -294,8 +309,10 @@ export function TestPanel({
         <h2 className="text-body-15 font-bold">상품</h2>
         {buttons(PRODUCT)}
         <p className="text-caption-13 text-gray-500">
-          재고는 정말 바뀌어요. 끝나면 되돌리기를 눌러 주세요. 이 칸에서 줄인
-          만큼만 돌아와요. 할인은 진행자만 듣고, 화면과 주문의 값은 그대로예요.
+          {trialId
+            ? "재고는 이 방송 안에서만 바뀌고, 가게의 진짜 재고는 그대로예요. 끝나면 저절로 없던 일이 돼요."
+            : "재고는 정말 바뀌어요. 끝나면 되돌리기를 눌러 주세요. 이 칸에서 줄인 만큼만 돌아와요."}{" "}
+          할인은 진행자만 듣고, 화면과 주문의 값은 그대로예요.
         </p>
       </div>
       <div className="grid gap-2">

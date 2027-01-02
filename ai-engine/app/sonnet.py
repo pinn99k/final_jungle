@@ -3,6 +3,7 @@
 import logging
 import os
 import time
+from collections.abc import Callable
 
 from anthropic import AnthropicBedrock, AnthropicError, transform_schema
 from pydantic import BaseModel, ValidationError
@@ -10,7 +11,7 @@ from pydantic import BaseModel, ValidationError
 from app import prompts
 from app.budget import DailyBudget, OverBudget
 from app.claims import without_wrong_examples
-from app.scripts import Material, Questions, Script, WriterFailure
+from app.scripts import Material, Questions, Script, WriterFailure, never
 
 log = logging.getLogger("uvicorn.error")
 
@@ -46,7 +47,10 @@ class SonnetWriter:
     def ask(self, material: Material) -> Questions:
         return self._send(prompts.QUESTIONS, material, Questions, ASK_MAX_TOKENS, ASK_SECONDS)
 
-    def write(self, material: Material) -> Script:
+    def write(self, material: Material, stopped: Callable[[], bool] = never) -> Script:
+        """한 번에 받아서, 부른 뒤에는 그만둘 수 없다."""
+        if stopped():
+            raise WriterFailure("그만두라고 함")
         script = self._send(prompts.SCRIPT, material, Script, WRITE_MAX_TOKENS, WRITE_SECONDS)
         return without_wrong_examples(script, material)
 

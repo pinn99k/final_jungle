@@ -294,6 +294,28 @@ class StudioTest(unittest.TestCase):
                 self.assertGreater(len({line["text"] for line in self.lines()[-6:]}), 2)
                 self.studio.ollama = None
 
+    def test_trial_stops_instead_of_using_examples(self) -> None:
+        """T-315-35 시험 방송은 AI를 못 부르면 예시로 갈아타지 않고 멈춘다."""
+        strict = prepared() | {"strict": True}
+        self.assertEqual(self.client.put("/host/7", json=strict).status_code, 202)
+        self.until(lambda b: b["state"] == "broken")
+        self.assertEqual(self.lines(), [], "AI 설정이 없으면 한마디도 하지 않는다")
+        for code in ("not_granted", "unknown"):
+            with self.subTest(code):
+                self.news.clear()
+                self.seen = 0
+                self.studio.ollama = Server(None)
+                self.client.put("/host/7", json=strict)
+                self.until(lambda b: b["state"] == "ready")
+                self.beat(open=True)
+                self.until(lambda b: self.lines())
+                self.studio.ollama = Server(code)
+                self.until(lambda b, code=code: b["trouble"] == code, seconds=30)
+                called = self.studio.ollama.calls
+                time.sleep(0.5)
+                self.assertEqual(self.studio.ollama.calls, called, "멈춘 뒤에는 부르지 않는다")
+                self.assertEqual(self.studio.stages[7].resting, 0, "예시로 쉬어 가지 않는다")
+
 
 class ForeseeTest(unittest.TestCase):
     def test_says_exactly_what_the_show_would_say(self) -> None:

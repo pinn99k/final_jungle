@@ -30,9 +30,13 @@ class WebSocketConfig extends AbstractSessionWebSocketMessageBrokerConfigurer<Se
     private static final int MAX_FRAME_BYTES = 16 * 1024;
 
     private final MessageChannel outbound;
+    private final TopicGuard guard;
 
-    WebSocketConfig(@Lazy @Qualifier("clientOutboundChannel") MessageChannel outbound) {
+    WebSocketConfig(
+            @Lazy @Qualifier("clientOutboundChannel") MessageChannel outbound,
+            @Lazy TopicGuard guard) {
         this.outbound = outbound;
+        this.guard = guard;
     }
 
     /** 허용 출처를 넓히지 않는다. 기본값이 같은 도메인만 받는 것이다. */
@@ -56,7 +60,7 @@ class WebSocketConfig extends AbstractSessionWebSocketMessageBrokerConfigurer<Se
         // @EnableWebSocketSecurity의 기본 CSRF 확인은 토큰을 섞어 비교해서, 쿠키 값을 그대로 보내는 우리 화면을 모두 거부한다.
         registration.interceptors(
                 new CsrfChannelInterceptor(),
-                new StompAccessInterceptor(),
+                new StompAccessInterceptor(guard),
                 new SubscribeReceiptInterceptor(outbound));
         super.configureClientInboundChannel(registration);
     }

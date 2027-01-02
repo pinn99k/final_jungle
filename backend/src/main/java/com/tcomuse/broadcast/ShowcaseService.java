@@ -51,7 +51,8 @@ class ShowcaseService {
              AND b.ended_at > :cutoff AND b.replay_deleted_at IS NULL AND b.replay_hidden_at IS NULL
              AND EXISTS (SELECT 1 FROM broadcast_videos v WHERE v.broadcast_id = b.id))
             """;
-    private static final String PUBLIC_SHOW = "(b.status = 'LIVE' OR " + REPLAY + ")";
+    private static final String PUBLIC_SHOW =
+            "(b.status = 'LIVE' AND NOT b.trial OR " + REPLAY + ")";
     private final JdbcClient jdbc;
     private final RecordingSettings recording;
 

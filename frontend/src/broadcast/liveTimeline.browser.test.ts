@@ -8,6 +8,7 @@ function broadcast(): Broadcast {
   return {
     id: 373,
     aiHosted: false,
+    trial: false,
     title: "생활용품 세트 사용법",
     companyNickname: "살구 상점",
     status: "LIVE",

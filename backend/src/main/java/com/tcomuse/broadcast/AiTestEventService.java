@@ -105,6 +105,12 @@ class AiTestEventService {
                         .orElseThrow(() ->
                                 new BusinessException(
                                         ErrorCode.NOT_FOUND, "AI에게 맡긴 방송을 찾을 수 없습니다."));
+        return send(broadcast, kind, productId, now);
+    }
+
+    /** 누가 해도 되는지는 부르는 쪽이 확인한다. */
+    Sent send(Broadcast broadcast, Kind kind, Long productId, Instant now) {
+        long broadcastId = broadcast.getId();
         if (broadcast.getStatus() != BroadcastStatus.LIVE || !stage.isOn(broadcastId)) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "AI 진행자가 방송하는 동안에만 시험할 수 있습니다.");
         }

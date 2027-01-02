@@ -3,6 +3,7 @@ package com.tcomuse.broadcast;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.auth.Role;
 import com.tcomuse.support.Browser;
 import com.tcomuse.support.Browser.Answer;
@@ -33,6 +34,7 @@ class AiBroadcastTest {
     @LocalServerPort private int port;
     @Autowired private Fixtures fixtures;
     @Autowired private JdbcClient jdbc;
+    @Autowired private AiTrialService trials;
     @Autowired private AiBroadcastStore store;
     @Autowired private BroadcastHostService hosts;
 
@@ -348,7 +350,7 @@ class AiBroadcastTest {
         long unapproved = written();
         startsAt(unapproved, Duration.ofSeconds(-1));
         AiHostStage stage = new AiHostStage();
-        AiBroadcastStarter starter = new AiBroadcastStarter(store, hosts, stage);
+        AiBroadcastStarter starter = new AiBroadcastStarter(store, hosts, stage, true);
 
         starter.startDue();
         assertThat(status(due)).as("진행자가 아직 준비하지 못했다").isEqualTo("SCHEDULED");
@@ -413,7 +415,7 @@ class AiBroadcastTest {
         assertThat(cancel(company, due).status()).as("찾은 결과에서 고른 사람이 있어도").isEqualTo(200);
         AiHostStage stage = new AiHostStage();
         stage.setReady(due, true);
-        new AiBroadcastStarter(store, hosts, stage).startDue();
+        new AiBroadcastStarter(store, hosts, stage, true).startDue();
 
         assertThat(company.get(PATH + "/" + due).status()).isEqualTo(404);
         assertThat(Browser.visit(port).get("/api/broadcasts/" + due).status()).isEqualTo(404);
@@ -465,8 +467,9 @@ class AiBroadcastTest {
                                         null,
                                         true,
                                         Duration.ofDays(1),
-                                        new AiTestEventService(null, null, null, true, false))
-                                .availability()
+                                        new AiTestEventService(null, null, null, true, false),
+                                        trials)
+                                .availability(new CurrentMember(1, "a@a.test", Role.COMPANY))
                                 .data()
                                 .open())
                 .isTrue();

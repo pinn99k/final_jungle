@@ -1,6 +1,7 @@
 package com.tcomuse.chat;
 
 import com.tcomuse.auth.ActiveMembers;
+import com.tcomuse.broadcast.AiTrialGate;
 import com.tcomuse.broadcast.Broadcast;
 import com.tcomuse.broadcast.BroadcastEventStore;
 import com.tcomuse.broadcast.BroadcastRepository;
@@ -28,22 +29,25 @@ class ChatService {
     private final ProfanityFilter profanity;
     private final ChatStore chats;
     private final ActiveMembers activeMembers;
+    private final AiTrialGate gate;
 
     ChatService(
             BroadcastRepository broadcasts,
             BroadcastEventStore events,
             ProfanityFilter profanity,
             ChatStore chats,
-            ActiveMembers activeMembers) {
+            ActiveMembers activeMembers,
+            AiTrialGate gate) {
         this.broadcasts = broadcasts;
         this.events = events;
         this.profanity = profanity;
         this.chats = chats;
         this.activeMembers = activeMembers;
+        this.gate = gate;
     }
 
     List<RecentChatResponse> recent(long broadcastId, Optional<Long> readerId) {
-        find(broadcastId);
+        find(broadcastId, readerId);
         return chats.recent(broadcastId, readerId, RECENT);
     }
 
@@ -61,7 +65,7 @@ class ChatService {
         if (clientId == null || text.isEmpty() || text.length() > MAX_LENGTH) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "채팅은 1자부터 200자까지 쓸 수 있습니다.");
         }
-        Broadcast broadcast = find(broadcastId);
+        Broadcast broadcast = find(broadcastId, Optional.of(memberId));
         broadcast.requireLive();
         activeMembers.requireActive(memberId);
         Instant now = Instant.now();
@@ -82,9 +86,10 @@ class ChatService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED));
     }
 
-    private Broadcast find(long broadcastId) {
+    private Broadcast find(long broadcastId, Optional<Long> memberId) {
         return broadcasts
                 .findById(broadcastId)
+                .filter(broadcast -> !gate.hides(broadcast, memberId))
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."));
     }
 }

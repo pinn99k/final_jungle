@@ -13,6 +13,7 @@ import {
   type EndedPage,
   fetchWarningRecords,
 } from "./admin";
+import { fetchTrials } from "./aiTrials";
 import { fetchAiAvailability, fetchAiBroadcast } from "./aiBroadcasts";
 import {
   fetchBroadcast,
@@ -199,6 +200,16 @@ export const aiAvailabilityQuery = queryOptions({
   queryKey: ["aiAvailability"],
   queryFn: fetchAiAvailability,
   staleTime: Infinity,
+});
+
+/** 시험이 도는 동안에는 자주, 아니면 다른 사람의 시험이 끝났는지만 가끔 본다. */
+export const trialsQuery = queryOptions({
+  queryKey: ["aiTrials"],
+  queryFn: fetchTrials,
+  refetchInterval: ({ state }) =>
+    state.data?.trial && state.data.trial.step !== "ENDED" ? 1_500 : 10_000,
+  refetchOnWindowFocus: true,
+  gcTime: 0,
 });
 
 /** AI가 일하는 동안과 시작 시각에는 바뀌었는지 스스로 다시 본다. */

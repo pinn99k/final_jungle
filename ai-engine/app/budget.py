@@ -66,12 +66,22 @@ class DailyBudget:
         )
         half.replace(self._file)
 
+    def _turn_day(self) -> date:
+        day = self._today()
+        if day != self._day:
+            self._day, self._spent, self._held = day, 0.0, 0.0
+        return day
+
+    def used(self) -> float:
+        """오늘 쓴 돈. 답을 기다리거나 끊긴 부름은 가장 비싸게 잡은 값으로 든다."""
+        with self._lock:
+            self._turn_day()
+            return self._spent
+
     def reserve(self, most_usd: float) -> date:
         """상한을 넘으면 OverBudget. 돌려준 날짜는 settle에 그대로 넘긴다."""
         with self._lock:
-            day = self._today()
-            if day != self._day:
-                self._day, self._spent, self._held = day, 0.0, 0.0
+            day = self._turn_day()
             if self._spent + most_usd > self._limit:
                 raise OverBudget(f"오늘 ${self._spent:.2f}, 상한 ${self._limit:.2f}")
             self._spent += most_usd

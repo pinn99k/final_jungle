@@ -30,7 +30,7 @@ class AiBroadcastStore {
     record Due(long broadcastId, long companyId) {}
 
     /** AI가 진행하고 있거나 곧 진행할 방송. 아직 켜지 않았으면 {@code startedAt}이 {@code null}이다. */
-    record Hosted(long broadcastId, long companyId, Instant startedAt) {}
+    record Hosted(long broadcastId, long companyId, Instant startedAt, boolean trial) {}
 
     /** 방송에 올라온 글. */
     record Said(long id, String nickname, String body) {}
@@ -213,40 +213,52 @@ class AiBroadcastStore {
                 .forEach(sql -> jdbc.sql(sql).param("broadcast", broadcastId).update());
     }
 
-    /** 승인했고 켤 때가 된 방송. {@code since}보다 앞의 것은 놓친 것이라 빼고 준다. */
-    List<Due> findDue(Instant since, Instant now) {
+    /**
+     * 승인했고 켤 때가 된 방송. {@code since}보다 앞의 것은 놓친 것이라 빼고 준다.
+     *
+     * @param all {@code false}이면 시험 방송만 준다
+     */
+    List<Due> findDue(boolean all, Instant since, Instant now) {
         return jdbc.sql(
                         """
                         SELECT a.broadcast_id, a.company_id
                         FROM ai_broadcasts a JOIN broadcasts b ON b.id = a.broadcast_id
                         WHERE a.approved_at IS NOT NULL AND b.status = 'SCHEDULED'
-                          AND a.starts_at BETWEEN :since AND :now
+                          AND a.starts_at BETWEEN :since AND :now AND (:all OR b.trial)
                         ORDER BY a.starts_at
                         """)
+                .param("all", all)
                 .param("since", Timestamp.from(since))
                 .param("now", Timestamp.from(now))
                 .query(Due.class)
                 .list();
     }
 
-    /** 진행 중이거나 {@code until} 전에 켤 방송. {@code since}보다 앞에 켰어야 할 것은 놓친 것이라 뺀다. */
-    List<Hosted> findHosted(Instant since, Instant until) {
+    /**
+     * 진행 중이거나 {@code until} 전에 켤 방송. {@code since}보다 앞에 켰어야 할 것은 놓친 것이라 뺀다.
+     *
+     * @param all {@code false}이면 시험 방송만 준다
+     */
+    List<Hosted> findHosted(boolean all, Instant since, Instant until) {
         return jdbc.sql(
                         """
-                        SELECT a.broadcast_id, a.company_id, b.started_at
+                        SELECT a.broadcast_id, a.company_id, b.started_at, b.trial
                         FROM ai_broadcasts a JOIN broadcasts b ON b.id = a.broadcast_id
-                        WHERE b.status = 'LIVE' AND a.script IS NOT NULL
-                           OR b.status = 'SCHEDULED' AND a.approved_at IS NOT NULL
-                              AND a.starts_at BETWEEN :since AND :until
+                        WHERE (:all OR b.trial)
+                          AND (b.status = 'LIVE' AND a.script IS NOT NULL
+                               OR b.status = 'SCHEDULED' AND a.approved_at IS NOT NULL
+                                  AND a.starts_at BETWEEN :since AND :until)
                         ORDER BY a.broadcast_id
                         """)
+                .param("all", all)
                 .param("since", Timestamp.from(since))
                 .param("until", Timestamp.from(until))
                 .query((row, number) ->
                         new Hosted(
                                 row.getLong("broadcast_id"),
                                 row.getLong("company_id"),
-                                instant(row, "started_at")))
+                                instant(row, "started_at"),
+                                row.getBoolean("trial")))
                 .list();
     }
 

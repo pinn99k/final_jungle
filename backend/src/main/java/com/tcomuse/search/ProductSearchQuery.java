@@ -177,7 +177,7 @@ class ProductSearchQuery {
                         WITH live AS (
                             SELECT DISTINCT ON (bp.product_id) bp.product_id, b.id AS broadcast_id
                             FROM broadcasts b JOIN broadcast_products bp ON bp.broadcast_id = b.id
-                            WHERE b.status = 'LIVE'
+                            WHERE b.status = 'LIVE' AND NOT b.trial
                             ORDER BY bp.product_id, b.started_at DESC, b.id DESC),
                         found AS MATERIALIZED (%s)
                         SELECT %s, live.broadcast_id, found.rank
@@ -213,7 +213,7 @@ class ProductSearchQuery {
                         WITH on_air AS MATERIALIZED (
                             SELECT b.*, bp.product_id, bp.position
                             FROM broadcasts b JOIN broadcast_products bp ON bp.broadcast_id = b.id
-                            WHERE b.status = 'LIVE')
+                            WHERE b.status = 'LIVE' AND NOT b.trial)
                         SELECT %s, b.id AS broadcast_id, b.title, host.nickname, v.playback_url
                         FROM on_air b
                         JOIN members host ON host.id = b.host_id

@@ -77,8 +77,12 @@ class AiWriter {
         return questions;
     }
 
-    AiScript write(AiMaterial material) {
-        Written written = send(writing, "/scripts", material, Written.class);
+    /**
+     * @param job 도중에 그만두게 할 때 쓰는 이름. 없으면 {@code null}이다
+     */
+    AiScript write(AiMaterial material, String job) {
+        String path = job == null ? "/scripts" : "/scripts?job=" + job;
+        Written written = send(writing, path, material, Written.class);
         require(
                 written != null
                         && written.plan() != null
@@ -183,6 +187,11 @@ class AiWriter {
         if (!right) {
             throw new IllegalStateException("ai-engine의 답을 버린다: " + problem);
         }
+    }
+
+    /** 쓰던 대본을 그만두게 한다. 그러지 않으면 아무도 받지 않는 대본에 몇 분 동안 돈이 나간다. */
+    void giveUp(String job) {
+        asking.delete().uri(url + "/scripts?job=" + job).retrieve().toBodilessEntity();
     }
 
     private <T> T send(RestClient client, String path, AiMaterial material, Class<T> answer) {

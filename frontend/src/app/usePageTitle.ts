@@ -19,6 +19,7 @@ const screens: Record<string, string> = {
   "/studio": "내 방송",
   "/studio/live": "바로 방송하기",
   "/studio/new": "방송 만들기",
+  "/studio/trial": "시험 시나리오",
   "/products": "내 상품",
   "/products/new": "상품 등록",
   "/recruitments": "모집 글",

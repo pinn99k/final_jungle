@@ -28,28 +28,33 @@ class AiBroadcastController {
     private final boolean autoStart;
     private final Duration leadTime;
     private final AiTestEventService tests;
+    private final AiTrialService trials;
 
     AiBroadcastController(
             AiBroadcastService service,
             @Value("${app.ai-broadcast.auto-start}") boolean autoStart,
             @Value("${app.ai-broadcast.lead-time}") Duration leadTime,
-            AiTestEventService tests) {
+            AiTestEventService tests,
+            AiTrialService trials) {
         this.service = service;
         this.autoStart = autoStart;
         this.leadTime = leadTime;
         this.tests = tests;
+        this.trials = trials;
     }
 
     /**
      * @param leadMinutes 맡긴 때부터 시작까지 두어야 하는 시간
      * @param testing 방송 중에 일을 일으켜 보는 시험 칸을 보일지
+     * @param trial 시험 시나리오 화면을 쓸 수 있는 사람인지
      */
-    record Availability(boolean open, long leadMinutes, boolean testing) {}
+    record Availability(boolean open, long leadMinutes, boolean testing, boolean trial) {}
 
     /** 승인해도 켜지지 않는 서버에서는 화면이 맡기기를 권하지 않는다. */
     @GetMapping("/availability")
-    ApiResponse<Availability> availability() {
-        return ApiResponse.ok(new Availability(autoStart, leadTime.toMinutes(), tests.isOn()));
+    ApiResponse<Availability> availability(CurrentMember me) {
+        return ApiResponse.ok(
+                new Availability(autoStart, leadTime.toMinutes(), tests.isOn(), trials.allows(me)));
     }
 
     @PostMapping

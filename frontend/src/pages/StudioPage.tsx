@@ -21,8 +21,27 @@ export function StudioPage() {
       <PageTitle action={member?.role === "COMPANY" && <NewBroadcast />}>
         내 방송
       </PageTitle>
+      {member?.role === "COMPANY" && <TrialLink />}
       <MyBroadcasts />
     </div>
+  );
+}
+
+/** 시험용 기업에게만 보이는, 시험 시나리오로 가는 길. */
+function TrialLink() {
+  const { data: ai } = useQuery(aiAvailabilityQuery);
+  if (!ai?.trial) return null;
+  return (
+    <Link
+      to="/studio/trial"
+      className={`mb-6 flex min-h-14 items-center gap-3 rounded-xl bg-gray-50 px-4 py-3 text-body-15 font-bold break-keep hover:bg-gray-100 ${FOCUS}`}
+    >
+      시험 시나리오
+      <span className="min-w-0 flex-1 text-body-14 font-medium text-gray-500">
+        AI가 대본을 쓰고 5분 동안 방송해요
+      </span>
+      <NextIcon className="size-4 shrink-0" />
+    </Link>
   );
 }
 

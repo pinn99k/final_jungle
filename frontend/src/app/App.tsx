@@ -154,6 +154,13 @@ const router = createBrowserRouter([
         }),
       },
       {
+        path: "/studio/trial",
+        hydrateFallbackElement: <Notice>불러오는 중</Notice>,
+        lazy: async () => ({
+          Component: (await import("../pages/TrialPage")).TrialPage,
+        }),
+      },
+      {
         path: "/studio/:id",
         hydrateFallbackElement: <Notice>불러오는 중</Notice>,
         lazy: async () => ({

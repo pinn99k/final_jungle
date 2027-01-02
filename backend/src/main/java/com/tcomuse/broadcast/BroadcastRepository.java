@@ -30,11 +30,12 @@ public interface BroadcastRepository extends JpaRepository<Broadcast, Long> {
             """)
     boolean replayStillVisible(long id, BroadcastStatus status, boolean admin);
 
+    /** 시험 방송은 기업의 방송 목록과 리포트에 나오지 않는다. */
+    List<Broadcast> findByCompanyIdAndTrialFalse(long companyId);
+
     Optional<Broadcast> findByIdAndHostId(long id, long hostId);
 
     Optional<Broadcast> findByIdAndCompanyId(long id, long companyId);
 
     List<Broadcast> findByHostId(long hostId);
-
-    List<Broadcast> findByCompanyId(long companyId);
 }

@@ -82,7 +82,7 @@ class BroadcastIncidentStore {
                 """
                 FROM broadcasts b
                 LEFT JOIN broadcast_videos v ON v.broadcast_id = b.id
-                WHERE b.status = 'ENDED'
+                WHERE b.status = 'ENDED' AND NOT b.trial
                   AND (:term = '' OR strpos(lower(b.title), lower(:term)) > 0 OR b.id::text = :number)
                   AND (:reason = '' OR b.end_reason = :reason)
                   %s %s

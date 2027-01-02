@@ -56,7 +56,7 @@ body:has(.broadcast-viewer[data-expanded], .studio-stage[data-expanded]) {
 .broadcast-viewer[data-wide] {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  --viewer-height: max(9rem, 100dvh - 11rem);
+  --viewer-height: max(9rem, 100dvh - var(--above, 0rem) - 11rem);
 }
 .viewer-player {
   container: media / size;

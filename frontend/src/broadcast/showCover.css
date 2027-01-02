@@ -4,7 +4,10 @@
   max-width: 108rem;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(14rem, 1fr);
-  --viewer-height: max(9rem, 100dvh - 28rem - env(safe-area-inset-bottom));
+  --viewer-height: max(
+    9rem,
+    100dvh - var(--above, 0rem) - 28rem - env(safe-area-inset-bottom)
+  );
 }
 .viewer-panel {
   container: rail / size;
@@ -38,7 +41,7 @@
 @media (width < 33rem) and (height < 35rem) {
   .broadcast-viewer {
     grid-template-rows: auto minmax(12rem, 1fr);
-    --viewer-height: max(7.25rem, 100dvh - 26rem);
+    --viewer-height: max(7.25rem, 100dvh - var(--above, 0rem) - 26rem);
   }
 }
 @media (width < 33rem) and (height < 31.5rem) {
@@ -48,7 +51,7 @@
 }
 @media (width < 33rem) and (height < 28rem) {
   .broadcast-viewer {
-    --viewer-height: clamp(6rem, 100dvh - 19rem, 7.25rem);
+    --viewer-height: clamp(6rem, 100dvh - var(--above, 0rem) - 19rem, 7.25rem);
     grid-template-rows: calc(var(--viewer-height) + 5rem) minmax(9.5rem, 1fr);
   }
   .viewer-ai {
@@ -65,7 +68,7 @@
   .broadcast-viewer {
     grid-template-columns: minmax(0, 1fr) var(--rail);
     grid-template-rows: minmax(0, 1fr);
-    --viewer-height: max(7.25rem, 100dvh - 12.75rem);
+    --viewer-height: max(7.25rem, 100dvh - var(--above, 0rem) - 12.75rem);
   }
   .viewer-panel {
     border-left-width: 1px;
@@ -74,7 +77,7 @@
 @media (width >= 64rem) {
   .broadcast-viewer {
     --rail: clamp(21rem, 30vw, 25.5rem);
-    --viewer-height: max(9rem, 100dvh - 17rem);
+    --viewer-height: max(9rem, 100dvh - var(--above, 0rem) - 17rem);
     padding: 1rem 1.25rem;
     gap: 1.25rem;
   }

@@ -1,5 +1,6 @@
 package com.tcomuse.like;
 
+import com.tcomuse.broadcast.AiTrialGate;
 import com.tcomuse.broadcast.Broadcast;
 import com.tcomuse.broadcast.BroadcastRepository;
 import com.tcomuse.global.error.BusinessException;
@@ -22,33 +23,40 @@ class LikeService {
     private final BroadcastRepository broadcasts;
     private final LikeStore likes;
     private final LikeBroadcaster broadcaster;
+    private final AiTrialGate gate;
 
-    LikeService(BroadcastRepository broadcasts, LikeStore likes, LikeBroadcaster broadcaster) {
+    LikeService(
+            BroadcastRepository broadcasts,
+            LikeStore likes,
+            LikeBroadcaster broadcaster,
+            AiTrialGate gate) {
         this.broadcasts = broadcasts;
         this.likes = likes;
         this.broadcaster = broadcaster;
+        this.gate = gate;
     }
 
     LikeResponse get(long broadcastId, Optional<Long> memberId) {
-        find(broadcastId);
+        find(broadcastId, memberId);
         return likes.read(broadcastId, memberId.orElse(null));
     }
 
     void like(long broadcastId, long memberId) {
-        find(broadcastId).requireLive();
+        find(broadcastId, Optional.of(memberId)).requireLive();
         likes.add(broadcastId, memberId, Instant.now());
         broadcaster.changed(broadcastId);
     }
 
     void cancel(long broadcastId, long memberId) {
-        find(broadcastId).requireLive();
+        find(broadcastId, Optional.of(memberId)).requireLive();
         likes.remove(broadcastId, memberId);
         broadcaster.changed(broadcastId);
     }
 
-    private Broadcast find(long broadcastId) {
+    private Broadcast find(long broadcastId, Optional<Long> memberId) {
         return broadcasts
                 .findById(broadcastId)
+                .filter(broadcast -> !gate.hides(broadcast, memberId))
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다."));
     }
 }

@@ -18,5 +18,15 @@ record BroadcastProduct(
         List<Option> options) {
 
     /** 색과 크기가 모두 {@code null}이면 '기본' 옵션이다. */
-    record Option(long id, String color, String size, int stock) {}
+    record Option(long id, String color, String size, int stock) {
+
+        Option withStock(int stock) {
+            return new Option(id, color, size, stock);
+        }
+    }
+
+    BroadcastProduct withOptions(List<Option> options) {
+        return new BroadcastProduct(
+                id, name, imageUrl, price, material, care, sizeGuide, introduced, options);
+    }
 }

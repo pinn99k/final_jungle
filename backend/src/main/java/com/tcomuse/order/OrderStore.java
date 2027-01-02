@@ -327,6 +327,8 @@ class OrderStore {
                         JOIN broadcast_products bp ON bp.product_id = o.product_id
                         JOIN broadcasts b ON b.id = bp.broadcast_id
                         WHERE o.id IN (:optionIds)
+                          -- 시험 방송의 재고는 시험하는 사람이 바꾼 것이라 진짜 재고로 덮지 않는다.
+                          AND NOT b.trial
                           AND (b.status = 'LIVE' OR b.id = ANY(:orderedIn))
                         ORDER BY b.id, o.id
                         """)

@@ -109,6 +109,17 @@ public class SecurityConfig {
                         .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.DELETE, "/api/ai-broadcasts/{id}")
                         .hasRole(Role.COMPANY.name())
+                        // 시험용 계정인지는 서비스가 확인한다.
+                        .requestMatchers(HttpMethod.GET, "/api/ai-trials")
+                        .hasAnyRole(Role.ADMIN.name(), Role.COMPANY.name())
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/ai-trials",
+                                "/api/ai-trials/{id}/events",
+                                "/api/ai-trials/{id}/stocks")
+                        .hasAnyRole(Role.ADMIN.name(), Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.DELETE, "/api/ai-trials/{id}")
+                        .hasAnyRole(Role.ADMIN.name(), Role.COMPANY.name())
                         .requestMatchers(HttpMethod.GET, "/api/recruitments")
                         .hasRole(Role.SHOWHOST.name())
                         // 아래의 {id}가 mine과 applied도 받으므로 먼저 적는다.

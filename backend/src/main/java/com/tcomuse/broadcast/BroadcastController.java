@@ -202,6 +202,6 @@ class BroadcastController {
 
     @GetMapping("/{id}")
     ApiResponse<BroadcastResponse> get(@PathVariable long id, Optional<CurrentMember> viewer) {
-        return ApiResponse.ok(service.get(id, ReplayManagement.isAdmin(viewer)));
+        return ApiResponse.ok(service.get(id, viewer));
     }
 }

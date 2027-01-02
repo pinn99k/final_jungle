@@ -69,7 +69,8 @@ class AiHostBriefing {
                                         story.when(),
                                         story.examples(),
                                         story.event()))
-                        .toList());
+                        .toList(),
+                broadcast.isTrial());
     }
 
     private Product describe(BroadcastProduct product) {

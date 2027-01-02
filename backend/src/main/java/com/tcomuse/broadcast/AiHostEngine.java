@@ -53,6 +53,7 @@ class AiHostEngine {
      *
      * @param now "2026년 12월 31일 목요일 저녁"처럼 말로 적은 방송 시각
      * @param minutes 방송할 시간. 도중에 다시 준비하면 남은 시간이다
+     * @param strict 시험 방송이라, AI를 못 부르면 승인한 예시로 갈아타지 않고 멈춘다
      */
     record Prepare(
             String title,
@@ -63,7 +64,16 @@ class AiHostEngine {
             List<Answered> answers,
             List<Long> order,
             List<String> worries,
-            List<Story> stories) {}
+            List<Story> stories,
+            boolean strict) {}
+
+    /**
+     * 시험 방송을 켤 수 있는지.
+     *
+     * @param missing 빠진 것. {@code docs/api.md} 5장에 있다
+     * @param spentUsd 오늘 쓴 돈. 대본과 방송을 모두 더한다
+     */
+    record Ready(List<String> missing, double spentUsd, double limitUsd, boolean fakeVoice) {}
 
     /** 방송에서 생긴 일 하나. 종류마다 쓰는 칸이 다르다. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -157,6 +167,10 @@ class AiHostEngine {
                 .body(prepare)
                 .retrieve()
                 .toBodilessEntity();
+    }
+
+    Ready ready() {
+        return beats.get().uri(url + "/trial").retrieve().body(Ready.class);
     }
 
     /** 준비한 적이 없거나 ai-engine이 꺼졌다 켜져 잊었으면 비어 있다. */

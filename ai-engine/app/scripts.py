@@ -6,6 +6,7 @@
 
 import logging
 import os
+from collections import deque
 from collections.abc import Callable
 from functools import lru_cache
 from typing import Annotated, Literal, Protocol
@@ -115,12 +116,16 @@ class WriterFailure(Exception):
     """쓰지 못했다. 까닭은 기록에 남으므로 사람이 한 말을 적지 않는다."""
 
 
+def never() -> bool:
+    return False
+
+
 class Writer(Protocol):
     def ask(self, material: Material) -> Questions:
         """손님이 물을 텐데 상품 정보에 없는 것."""
 
-    def write(self, material: Material) -> Script:
-        """기업의 답까지 보고 쓴 대본."""
+    def write(self, material: Material, stopped: Callable[[], bool] = never) -> Script:
+        """기업의 답까지 보고 쓴 대본. 쓰는 대로 받는 모델은 stopped가 참이면 그만 받는다."""
 
 
 # 화면에서는 가짜인 것이 보여야 하지만, 진행자가 소리 내어 읽지는 않는다(host/voice.py).
@@ -139,7 +144,7 @@ class FakeWriter:
             ]
         )
 
-    def write(self, material: Material) -> Script:
+    def write(self, material: Material, stopped: Callable[[], bool] = never) -> Script:
         stories = [
             Story(
                 product_id=None,
@@ -221,9 +226,22 @@ def ask(material: Material) -> Questions:
     return answer(writer().ask, material)
 
 
+# 그만두라고 한 일. 쓰는 일보다 먼저 올 수도 있어 기억해 둔다. 서버 하나의 메모리면 된다.
+given_up: deque[str] = deque(maxlen=100)
+
+
 @router.post("")
-def write(material: Material) -> Script:
-    return answer(writer().write, material)
+def write(material: Material, job: str | None = None) -> Script:
+    def stopped() -> bool:
+        return job is not None and job in given_up
+
+    return answer(lambda given: writer().write(given, stopped), material)
+
+
+@router.delete("", status_code=204)
+def give_up(job: str) -> None:
+    """쓰던 대본을 그만둔다. 시험을 멈춘 뒤에도 몇 분 동안 돈이 나가지 않게 한다."""
+    given_up.append(job)
 
 
 def answer[T](work: Callable[[Material], T], material: Material) -> T:
