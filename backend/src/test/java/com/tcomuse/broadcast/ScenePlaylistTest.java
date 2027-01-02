@@ -120,6 +120,50 @@ class ScenePlaylistTest {
                 .doesNotContain("100@0", "250@200");
     }
 
+    @Test
+    @DisplayName("T-360-1 방송 밖의 조각과 녹화 공백을 뺀 재생 위치를 찾는다")
+    void positionAcrossRecordings() {
+        var playlist =
+                ScenePlaylist.forBroadcast(
+                        List.of(
+                                new Recording(START.minusSeconds(1), AT, FIVE),
+                                new Recording(START.plusSeconds(30), AT, FIVE)),
+                        START,
+                        START.plusSeconds(35));
+        assertThat(playlist.positionMs(START)).isEmpty();
+        assertThat(playlist.positionMs(START.plusSeconds(1))).hasValue(0);
+        assertThat(playlist.positionMs(START.plusMillis(8999))).hasValue(7999);
+        assertThat(playlist.positionMs(START.plusSeconds(9))).isEmpty();
+        assertThat(playlist.positionMs(START.plusSeconds(29))).isEmpty();
+        assertThat(playlist.positionMs(START.plusSeconds(30))).hasValue(8000);
+        assertThat(playlist.positionMs(START.plusMillis(32123))).hasValue(10123);
+        assertThat(playlist.positionMs(START.plusSeconds(34))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-360-1 조각의 시계로 경계를 확인하고 길이는 합산한 뒤 밀리초로 바꾼다")
+    void positionWithinRecording() {
+        var playlist =
+                cut(
+                        """
+                        #EXTM3U
+                        #EXTINF:1.5005,
+                        a.ts
+                        #EXTINF:1.5005,
+                        b.ts
+                        #EXT-X-DISCONTINUITY
+                        #EXT-X-PROGRAM-DATE-TIME:2026-12-26T11:00:10.000Z
+                        #EXTINF:2.000,
+                        c.ts
+                        """,
+                        0,
+                        12);
+        assertThat(playlist.positionMs(START.plusSeconds(4))).isEmpty();
+        assertThat(playlist.pendingAt(START.plusSeconds(4))).isFalse();
+        assertThat(playlist.positionMs(START.plusMillis(10005))).hasValue(3006);
+        assertThat(playlist.positionMs(START.plusSeconds(12))).isEmpty();
+    }
+
     private static ScenePlaylist cut(String playlist, int from, int to) {
         return ScenePlaylist.forBroadcast(List.of(new Recording(START, AT, playlist)), START, null)
                 .cut(START.plusSeconds(from), START.plusSeconds(to));

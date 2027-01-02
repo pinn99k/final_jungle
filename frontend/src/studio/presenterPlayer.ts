@@ -1,6 +1,7 @@
 import type { Line } from "./presenterScript";
 import { currentLine, mouth, validScript } from "./presenterScript";
 import type { presenterStage } from "./presenterStage";
+import { speechCursor } from "./presenterMotion";
 
 type Stage = Awaited<ReturnType<typeof presenterStage>>;
 type Clip = Line & { audio: string };
@@ -21,6 +22,11 @@ export async function preparePresentation(
     ),
   );
   const rate = audio.sampleRate;
+  const cursors = stage.hasRig
+    ? clips.map((clip, i) =>
+        speechCursor(lines[i].text, clip.getChannelData(0), rate),
+      )
+    : undefined;
   let length = Math.round(rate * 0.2);
   const starts = clips.map((clip) => {
     const at = length;
@@ -96,7 +102,14 @@ export async function preparePresentation(
           onLine(i);
         }
         const speaking = t >= starts[i] && t < starts[i] + clips[i].duration;
-        stage.draw(lines[i], mouth(samples, rate, t), elapsed, speaking);
+        stage.draw(
+          lines[i],
+          mouth(samples, rate, t),
+          elapsed,
+          speaking,
+          undefined,
+          cursors?.[i](t - starts[i]),
+        );
         frame = requestAnimationFrame(paint);
       } catch {
         stop();

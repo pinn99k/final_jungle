@@ -310,6 +310,16 @@ export type BroadcastReport = {
   timeline: ReportEntry[];
 };
 
+export const fetchReplayPoint = (
+  id: number,
+  atMs: number,
+  signal: AbortSignal,
+) =>
+  get<{ url: string; positionMs: number }>(
+    `/broadcasts/${id}/scenes/full?atMs=${atMs}`,
+    signal,
+  );
+
 export const fetchBroadcastReport = (id: number) =>
   get<BroadcastReport>(`/broadcasts/${id}/report`);
 

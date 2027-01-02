@@ -19,15 +19,18 @@ import {
 } from "../studio/presenterPlayer";
 import {
   directions,
-  presenterCards,
-  type PresenterCard,
   sampleScript,
   scriptPhotos,
   validScript,
   type Direction,
   type Line,
 } from "../studio/presenterScript";
-import { presenterStage, type ProductArt } from "../studio/presenterStage";
+import {
+  presenterStage,
+  availableCards,
+  type StageCard,
+  type ProductArt,
+} from "../studio/presenterStage";
 import { won } from "../ui/format";
 import { INPUT } from "../ui/input";
 import { Button, LinkButton, Notice, PageTitle } from "../ui/parts";
@@ -170,7 +173,7 @@ function Show({
     photos: model ? scriptPhotos(original) : [original[0]],
     model,
   }));
-  const [card, setCard] = useState<PresenterCard>("fashion");
+  const [card, setCard] = useState<StageCard>("fashion");
   const [lines, setLines] = useState<Line[]>(() => sampleScript(art));
   const [focus, setFocus] = useState(0);
   const [phase, setPhase] = useState<Phase>("edit");
@@ -454,7 +457,7 @@ function Show({
               value={card}
               disabled={busy}
               onChange={(event) => {
-                const choice = presenterCards.find(
+                const choice = availableCards.find(
                   (option) => option.id === event.currentTarget.value,
                 );
                 if (!choice || choice.id === card) return;
@@ -463,7 +466,7 @@ function Show({
                 setCard(choice.id);
               }}
             >
-              {presenterCards.map((option) => (
+              {availableCards.map((option) => (
                 <option key={option.id} value={option.id}>
                   {option.label}
                 </option>

@@ -270,13 +270,37 @@ class TimelineService {
                 .list();
     }
 
-    String fullPlaylist(long id, boolean admin) {
+    record ReplayPoint(String url, long positionMs) {}
+
+    ReplayPoint replayPoint(long id, long atMs, boolean admin) {
+        long positionMs = fullReplay(id, atMs, admin).positionMs();
+        String url =
+                "/api/broadcasts/%d/scenes/full/playlist.m3u8?atMs=%d&positionMs=%d"
+                        .formatted(id, atMs, positionMs);
+        return new ReplayPoint(url, positionMs);
+    }
+
+    String fullPlaylist(long id, Long atMs, Long positionMs, boolean admin) {
+        if ((atMs == null) != (positionMs == null))
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR);
+        var replay = fullReplay(id, atMs, admin);
+        // 위치 조회 뒤 늦게 도착한 조각이 앞에 끼어도 다른 장면을 재생하지 않는다.
+        if (positionMs != null && positionMs != replay.positionMs())
+            throw new BusinessException(ErrorCode.SCENE_NOT_READY);
+        return replay.playlist().text();
+    }
+
+    private record FullReplay(ScenePlaylist playlist, long positionMs) {}
+
+    private FullReplay fullReplay(long id, Long atMs, boolean admin) {
         Broadcast b =
                 broadcasts
                         .findById(id)
                         .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         if (b.getStatus() != BroadcastStatus.ENDED || !b.canReadReplay(Instant.now(), admin))
             throw new BusinessException(ErrorCode.INVALID_STATE);
+        if (atMs != null && (atMs < 0 || atMs >= b.offsetMsAt(b.getEndedAt())))
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR);
         String channel =
                 videos.recordingChannel(id)
                         .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_STATE));
@@ -285,7 +309,16 @@ class TimelineService {
         if (playlist.length().toMillis() == 0)
             throw new BusinessException(
                     playlist.reachedEnd() ? ErrorCode.INVALID_STATE : ErrorCode.SCENE_NOT_READY);
-        return playlist.text();
+        if (atMs == null) return new FullReplay(playlist, 0);
+        Instant at = b.getStartedAt().plusMillis(atMs);
+        long positionMs =
+                playlist.positionMs(at)
+                        .orElseThrow(() ->
+                                new BusinessException(
+                                        playlist.pendingAt(at)
+                                                ? ErrorCode.SCENE_NOT_READY
+                                                : ErrorCode.NOT_FOUND));
+        return new FullReplay(playlist, positionMs);
     }
 
     private ScenePlaylist recording(Broadcast b, String channel) {

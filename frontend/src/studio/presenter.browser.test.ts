@@ -22,7 +22,7 @@ function silence() {
   return wav.toString("base64");
 }
 
-test("T-318-4 T-318-5 T-318-8 T-318-10 T-318-11 음성과 모델이 실패해도 승인한 최신 대본으로만 방송을 예약한다", async (t) => {
+test("T-318-4 T-318-5 T-318-8 T-318-10 T-318-14 음성과 모델이 실패해도 승인한 최신 대본으로만 방송을 예약한다", async (t) => {
   const server = await createServer({
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false },
   });

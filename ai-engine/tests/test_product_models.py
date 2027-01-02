@@ -26,7 +26,7 @@ def _sample() -> bytes:
 
 class SilhouetteTest(unittest.TestCase):
     def test_three_and_four_photos(self) -> None:
-        """T-318-11 가중치 없이 JPEG의 윤곽과 색으로 크기 제한 안의 GLB를 만든다."""
+        """T-318-14 가중치 없이 JPEG의 윤곽과 색으로 크기 제한 안의 GLB를 만든다."""
         image = Image.new("RGB", (96, 128), "white")
 
         def photo() -> str:
