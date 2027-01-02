@@ -43,6 +43,7 @@ class BroadcastHostService {
     private final BroadcastEnder ender;
     private final BroadcastProductStore products;
     private final BroadcastIncidentStore incidents;
+    private final AiBroadcastStore aiBroadcasts;
     private final BroadcastReviewStore reviews;
     private final TimelineChapters chapters;
 
@@ -55,6 +56,7 @@ class BroadcastHostService {
             BroadcastEnder ender,
             BroadcastProductStore products,
             BroadcastIncidentStore incidents,
+            AiBroadcastStore aiBroadcasts,
             BroadcastReviewStore reviews,
             TimelineChapters chapters) {
         this.chapters = chapters;
@@ -66,16 +68,17 @@ class BroadcastHostService {
         this.ender = ender;
         this.products = products;
         this.incidents = incidents;
+        this.aiBroadcasts = aiBroadcasts;
         this.reviews = reviews;
     }
 
     @Transactional(readOnly = true)
     List<MyBroadcastResponse> mine(CurrentMember me) {
+        boolean company = me.role() == Role.COMPANY;
         List<Broadcast> mine =
-                me.role() == Role.COMPANY
-                        ? broadcasts.findByCompanyId(me.id())
-                        : broadcasts.findByHostId(me.id());
+                company ? broadcasts.findByCompanyId(me.id()) : broadcasts.findByHostId(me.id());
         Map<Long, String> notes = incidents.findNotesFor(me.id());
+        Map<Long, AiBroadcast> ai = company ? aiBroadcasts.findAll(me.id()) : Map.of();
         Map<Long, Integer> stars = reviews.starsOf(me.id());
         var recorded = videos.endedWithVideo(me.id());
         Instant at = now();
@@ -90,6 +93,7 @@ class BroadcastHostService {
                     return MyBroadcastResponse.from(
                             each,
                             notes.get(each.getId()),
+                            ai.get(each.getId()),
                             stars.get(each.getId()),
                             each.getHostId() == me.id() ? replay : ReplayManagement.NONE,
                             recording.enabled()
@@ -101,6 +105,7 @@ class BroadcastHostService {
 
     Started start(long id, long hostId) {
         Broadcast broadcast = lockMine(id, hostId);
+        aiBroadcasts.find(id).ifPresent(BroadcastHostService::requireDue);
         if (broadcast.start(now())) {
             events.started(broadcast, broadcast.getStartedAt());
             // 시작 전부터 기다리던 사람의 화면이 저절로 영상으로 바뀐다.
@@ -113,6 +118,24 @@ class BroadcastHostService {
                                     videos.findPlaybackUrl(id).orElse(null))));
         }
         return new Started(broadcast.getStatus(), broadcast.getStartedAt());
+    }
+
+    /** AI 방송은 승인했고 정한 시각이 됐을 때만 켠다. 주소로 진행 화면을 열어도 먼저 켤 수 없다. */
+    private static void requireDue(AiBroadcast ai) {
+        if (ai.approvedAt() == null) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "대본을 승인해야 켤 수 있습니다.");
+        }
+        if (ai.startsAt().isAfter(now())) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "AI 방송은 정한 시각이 되면 저절로 켜집니다.");
+        }
+    }
+
+    /** 정한 시각에 저절로 켠다. 켤 방송을 찾은 뒤에 기업이 시각을 뒤로 바꿨으면 켜지 않는다. */
+    void startDue(long id, long hostId) {
+        lockMine(id, hostId);
+        if (aiBroadcasts.find(id).filter(ai -> !ai.startsAt().isAfter(now())).isPresent()) {
+            start(id, hostId);
+        }
     }
 
     /** 소개하는 상품을 바꾼다. 이때의 방송 시각이 그 상품의 설명 장면이 시작하는 곳이다. */

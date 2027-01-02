@@ -537,14 +537,16 @@ function NewProductForm({
           onUpload={() =>
             // 올리는 동안 다른 화면으로 간 사람은 끌고 오지 않는다. 떠나면 불리지 않는다.
             upload.mutate(checking, {
+              // 뒤로 가기로 돌아와 같은 상품을 또 올리지 않게 이 화면을 기록에서 바꾼다.
               onSuccess: (result) =>
-                navigate("/products", {
-                  replace: true,
-                  state:
-                    "submissionId" in result
-                      ? { submitted: result.submissionId }
-                      : { published: result.id },
-                }),
+                "submissionId" in result
+                  ? navigate("/products", {
+                      replace: true,
+                      state: { submitted: result.submissionId },
+                    })
+                  : navigate(`/products/${result.id}/uploaded`, {
+                      replace: true,
+                    }),
             })
           }
           onClose={() => setChecking(undefined)}

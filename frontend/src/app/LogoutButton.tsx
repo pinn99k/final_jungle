@@ -241,13 +241,13 @@ function words(asked: Asked | undefined, sendingHere: boolean, onAir: boolean) {
   };
 }
 
-/** 이 사람이 진행하는 방송. 끝난 것도 들어 있다. 다른 창이나 기기에서 켰을 수 있어 서버에 새로 묻는다. */
+/** 이 사람이 진행하는 방송. AI가 진행하는 방송은 로그아웃해도 이어지므로 뺀다. 끝난 것도 들어 있다. 다른 창이나 기기에서 켰을 수 있어 서버에 새로 묻는다. */
 async function hosting({ id, role }: Member): Promise<Asked> {
   if (role !== "SHOWHOST" && role !== "COMPANY") return [];
   try {
     // 진행 화면과 같은 보관함을 쓰지 않는다. 실패가 그 화면에 전해지지 않게 하고, 거듭 다시 읽느라 늦지 않게 한다.
     const mine = await fetchMyBroadcasts();
-    return mine.filter(({ hostId }) => hostId === id);
+    return mine.filter(({ hostId, ai }) => hostId === id && !ai);
   } catch (error) {
     // 읽지 못했다고 로그아웃을 막지는 않는다. 함께 쓰는 컴퓨터에 로그인을 남기고 떠나게 된다.
     return NOT_MINE.has((error as ApiError).code) ? "gone" : "unknown";

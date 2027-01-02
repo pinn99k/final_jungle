@@ -50,6 +50,6 @@ class BookingService {
                 broadcasts.save(
                         new Broadcast(title, companyId, request.hostId(), now, request.aiHosted()));
         store.addProducts(broadcast.getId(), productIds);
-        return MyBroadcastResponse.from(broadcast, null, null, ReplayManagement.NONE, false);
+        return MyBroadcastResponse.from(broadcast, null, null, null, ReplayManagement.NONE, false);
     }
 }
