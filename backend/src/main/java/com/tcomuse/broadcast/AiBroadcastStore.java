@@ -35,7 +35,7 @@ class AiBroadcastStore {
     /** 방송에 올라온 글. */
     record Said(long id, String nickname, String body) {}
 
-    /** 방송에서 팔린 것. 한 상품의 두 옵션을 사면 두 줄이다. */
+    /** 방송에서 팔린 주문. 상품은 처음 담은 것이다. */
     record Sold(long orderId, long productId) {}
 
     private final JdbcClient jdbc;
