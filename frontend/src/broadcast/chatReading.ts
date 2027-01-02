@@ -1,12 +1,17 @@
 export function unreadAfter(
-  chats: readonly { id: number }[],
+  chats: readonly { id: number; arrival?: number }[],
   lastRead?: number,
+  lastAnswer = 0,
 ) {
   if (lastRead === undefined) return { count: 0, first: undefined };
-  const index = chats.findIndex((chat) => chat.id > lastRead);
+  // 답변의 번호는 문의 번호이므로 채팅 번호와 비교할 수 없다.
+  const unread = chats.filter((chat) =>
+    chat.arrival === undefined ? chat.id > lastRead : chat.arrival > lastAnswer,
+  );
+  const first = unread[0];
   return {
-    count: index === -1 ? 0 : chats.length - index,
-    first: chats[index]?.id,
+    count: unread.length,
+    first: first?.arrival === undefined ? first?.id : "answer-" + first.id,
   };
 }
 

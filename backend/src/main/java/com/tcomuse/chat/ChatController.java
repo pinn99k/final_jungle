@@ -41,7 +41,7 @@ class ChatController {
         this.publisher = publisher;
     }
 
-    record ChatRequest(UUID clientId, String body) {}
+    record ChatRequest(UUID clientId, String body, boolean question, Long questionProductId) {}
 
     /** 글도 함께 돌려준다. 끊긴 사이에 50개 넘게 올라오면, 다시 읽은 최근 글에는 내 글이 없다. */
     record Acceptance(UUID clientId, ChatResponse chat) {}
@@ -86,7 +86,13 @@ class ChatController {
         try {
             // 돌아왔으면 커밋이 끝났다.
             ChatService.Written written =
-                    service.write(id, memberId, request.clientId(), request.body());
+                    service.write(
+                            id,
+                            memberId,
+                            request.clientId(),
+                            request.body(),
+                            request.question(),
+                            request.questionProductId());
             if (written.isNew()) {
                 broadcaster.add(id, written.chat());
             }
@@ -101,7 +107,7 @@ class ChatController {
         } catch (BusinessException e) {
             failure = e.errorCode();
         } catch (RuntimeException e) {
-            log.error("Chat failed: broadcastId={}", id, e);
+            log.error("Chat failed: broadcastId={}, type={}", id, e.getClass().getSimpleName());
             failure = ErrorCode.INTERNAL_ERROR;
         }
         reject(id, memberId, new Rejection(request.clientId(), failure));

@@ -8,6 +8,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from app import product_models, product_qa, product_screening, speech, timeline
+from app.inquiry_voice import router as inquiry_voice_router
 
 
 @asynccontextmanager
@@ -22,6 +23,7 @@ app.include_router(product_qa.router)
 app.include_router(speech.router)
 app.include_router(timeline.router)
 app.include_router(product_models.router)
+app.include_router(inquiry_voice_router)
 
 
 # 로드밸런서와 배포 확인이 /stt-health를 부른다. 주소를 바꾸면 배포가 실패한다.

@@ -9,6 +9,7 @@ import com.tcomuse.global.error.ErrorCode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,7 @@ class ChatService {
     private final BroadcastEventStore events;
     private final ProfanityFilter profanity;
     private final ChatStore chats;
+    private final ChatQuestionSink questions;
     private final ActiveMembers activeMembers;
 
     ChatService(
@@ -34,11 +36,13 @@ class ChatService {
             BroadcastEventStore events,
             ProfanityFilter profanity,
             ChatStore chats,
+            ChatQuestionSink questions,
             ActiveMembers activeMembers) {
         this.broadcasts = broadcasts;
         this.events = events;
         this.profanity = profanity;
         this.chats = chats;
+        this.questions = questions;
         this.activeMembers = activeMembers;
     }
 
@@ -50,15 +54,29 @@ class ChatService {
     /** 다시 보낸 글이면 {@code isNew}가 false이고 {@code chat}은 처음에 저장한 글이다. */
     record Written(ChatResponse chat, boolean isNew) {}
 
-    /**
-     * 글을 저장하고 모두에게 보낼 모양으로 돌려준다.
-     *
-     * <p>욕설이라 거절할 때도 막은 사실은 남아야 해서, 예외를 던져도 저장한 것을 되돌리지 않는다. 다른 거절은 적은 것이 없다.
-     */
-    @Transactional(noRollbackFor = BusinessException.class)
-    Written write(long broadcastId, long memberId, UUID clientId, String body) {
+    /** 욕설 차단 기록만 거절 시에도 남긴다. 질문 접수 실패는 채팅과 함께 되돌린다. */
+    private static class Blocked extends BusinessException {
+        Blocked() {
+            super(ErrorCode.PROFANITY);
+        }
+    }
+
+    @Transactional(noRollbackFor = Blocked.class)
+    Written write(
+            long broadcastId,
+            long memberId,
+            UUID clientId,
+            String body,
+            boolean question,
+            Long questionProductId) {
+        if (question != (questionProductId != null) || (question && questionProductId <= 0)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR);
+        }
         String text = body == null ? "" : body.strip();
-        if (clientId == null || text.isEmpty() || text.length() > MAX_LENGTH) {
+        if (clientId == null
+                || text.isEmpty()
+                || text.length() > MAX_LENGTH
+                || text.indexOf(0) >= 0) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "채팅은 1자부터 200자까지 쓸 수 있습니다.");
         }
         Broadcast broadcast = find(broadcastId);
@@ -70,16 +88,30 @@ class ChatService {
                         chats.writtenSince(broadcastId, memberId, clientId, now.minus(JOINED)),
                         text)) {
             events.chatBlocked(broadcast, memberId, now);
-            throw new BusinessException(ErrorCode.PROFANITY);
+            throw new Blocked();
         }
         // 가린 글만 저장한다. 원래 글은 DB에도 남지 않아 어느 길로 읽어도 새지 않는다.
         String masked = PersonalInfo.mask(text);
         boolean isNew =
                 chats.add(broadcastId, memberId, clientId, masked, now, broadcast.offsetMsAt(now));
         // 다른 방송에 쓴 글의 번호로 오면 저장되지 않고, 이 방송에서도 찾지 못한다.
-        return chats.find(broadcastId, memberId, clientId)
-                .map(chat -> new Written(chat, isNew))
-                .orElseThrow(() -> new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED));
+        ChatResponse chat =
+                chats.find(broadcastId, memberId, clientId)
+                        .orElseThrow(() -> new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED));
+        if (isNew && question) {
+            questions.accept(broadcastId, memberId, questionProductId, chat.id(), clientId, masked);
+            chat =
+                    new ChatResponse(
+                            chat.id(),
+                            chat.nickname(),
+                            chat.body(),
+                            chat.offsetMs(),
+                            questionProductId);
+        } else if (!Objects.equals(chat.questionProductId(), questionProductId)
+                || (question && !masked.equals(chat.body()))) {
+            throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED);
+        }
+        return new Written(chat, isNew);
     }
 
     private Broadcast find(long broadcastId) {
