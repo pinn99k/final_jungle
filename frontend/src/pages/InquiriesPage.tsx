@@ -1,12 +1,13 @@
-import { useState, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router";
+import type { ReactNode } from "react";
+import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { inquiryQuery } from "../api/queries";
 import { useMember } from "../auth/member";
 import { LoginLink } from "../auth/LoginLink";
 import { Caption, InquiryList, Response } from "../inquiry/InquiryList";
 import { useNotificationSession } from "../notification/useNotificationSession";
-import { FOCUS, Notice, LinkButton, PageTitle } from "../ui/parts";
+import { SellerInbox } from "../inquiry/SellerInbox";
+import { Notice, LinkButton, PageTitle } from "../ui/parts";
 
 function Frame({
   seller = false,
@@ -89,41 +90,9 @@ export function SellerInquiriesPage() {
   const [params] = useSearchParams();
   const id = Number(params.get("broadcastId"));
   const broadcastId = Number.isSafeInteger(id) && id > 0 ? id : undefined;
-  const [answered, toggle] = useState(false);
   return (
     <Frame seller live={!!broadcastId}>
-      <div className="group/inbox">
-        <div
-          className={`mb-5 flex flex-wrap items-center justify-between gap-x-4 border-b border-gray-200 ${answered ? "group-has-[details[open]_form]/inbox:hidden" : "group-has-[form]/inbox:hidden"}`}
-        >
-          <div className="flex gap-5">
-            {[false, true].map((v) => (
-              <button
-                type="button"
-                key={String(v)}
-                className={`min-h-12 border-b-2 px-1 text-body-15 font-bold ${v === answered ? "border-gray-900 text-gray-900" : "border-transparent text-gray-500 hover:text-gray-900"} ${FOCUS}`}
-                aria-pressed={v === answered}
-                onClick={() => toggle(v)}
-              >
-                {v ? "답변 완료" : "답변 대기"}
-              </button>
-            ))}
-          </div>
-          {broadcastId && (
-            <Link
-              to="/seller/inquiries"
-              className={`inline-flex min-h-11 items-center text-body-14 font-bold text-brand-600 hover:underline ${FOCUS}`}
-            >
-              모든 상품 문의 보기
-            </Link>
-          )}
-        </div>
-        <InquiryList
-          key={String(broadcastId) + "-" + String(answered)}
-          broadcastId={broadcastId}
-          scope={answered ? "answered" : "waiting"}
-        />
-      </div>
+      <SellerInbox broadcastId={broadcastId} />
     </Frame>
   );
 }

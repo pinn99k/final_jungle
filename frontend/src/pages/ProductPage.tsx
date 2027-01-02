@@ -9,6 +9,7 @@ import { StoreIcon } from "../ui/StoreIcon";
 import { koreanTime } from "../ui/format";
 import type { PublicShow } from "../api/showcase";
 import { replaysQuery, productQuery, productQaQuery } from "../api/queries";
+import { AiManager } from "../broadcast/AiManager";
 import { AskButton, ProductQa } from "../products/ProductQa";
 import { AddedBar } from "../cart/AddedBar";
 import { ProductActions } from "../cart/ProductActions";
@@ -100,8 +101,10 @@ export function ProductPage({ id }: { id: number }) {
         <p className="detail-price mt-4 font-extrabold tabular-nums">
           {won(price)}
         </p>
-        {qa.data === true && (
+        {qa.data === true ? (
           <AskButton product={product} onAsk={() => ask(id)} />
+        ) : (
+          qa.data === undefined && qa.isError && <AiManager />
         )}
         {intro && (
           <p className="detail-intro mt-5 text-body-15 leading-relaxed break-keep wrap-anywhere md:text-title-16 md:leading-relaxed">

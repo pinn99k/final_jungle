@@ -17,7 +17,8 @@ import {
 } from "../products/SheetHeader";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT, CHOICE } from "../ui/input";
-import { Button, Notice } from "../ui/parts";
+import { NextIcon } from "../ui/icons";
+import { Button, FOCUS, Notice } from "../ui/parts";
 
 type Product = Pick<
   ProductDetail,
@@ -45,13 +46,25 @@ export function AskSeller({
   if (member && member.role !== "BUYER") return null;
   return (
     <>
-      <Button
-        tone={primary ? "primary" : "plain"}
-        className="w-full"
-        onClick={() => setOpen(true)}
-      >
-        판매자에게 문의하기
-      </Button>
+      {initialQuestion && !primary ? (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          className={`inline-flex min-h-11 w-fit items-center gap-1 text-body-14 font-semibold text-brand-600 hover:underline underline-offset-4 ${FOCUS}`}
+          onClick={() => setOpen(true)}
+        >
+          판매자에게 문의하기 <NextIcon className="size-4" />
+        </button>
+      ) : (
+        <Button
+          aria-haspopup="dialog"
+          tone={primary ? "primary" : "plain"}
+          className="w-full"
+          onClick={() => setOpen(true)}
+        >
+          판매자에게 문의하기
+        </Button>
+      )}
       {open && (
         <Compose
           key={product.id + "-" + (member?.id ?? 0)}
@@ -139,7 +152,9 @@ function Compose({
         cancel();
       }}
     >
-      <div className={SHEET_BODY}>
+      <div
+        className={`${SHEET_BODY} max-md:max-h-[min(100dvh,max(78dvh,32rem))]! ${live ? "xl:h-full xl:max-h-none" : ""}`}
+      >
         <SheetHeader
           title="판매자에게 문의하기"
           id={title}
@@ -170,26 +185,30 @@ function Compose({
             className="flex min-h-0 flex-col"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!send.isPending) send.mutate(buyer);
+              if (!send.isPending && question.trim()) send.mutate(buyer);
             }}
           >
             <div className={SHEET_SCROLL}>
               <fieldset
                 disabled={send.isPending}
-                className="grid min-w-0 gap-5"
+                className="grid min-w-0 gap-3 sm:gap-4"
               >
-                <div className="wrap-anywhere">
-                  <p className="text-caption-13 text-gray-500">
+                <div className="flex flex-wrap items-baseline gap-x-2 wrap-anywhere">
+                  <strong className="text-title-16">{product.name}</strong>
+                  <span className="text-caption-13 text-gray-500">
                     {product.companyNickname}
-                  </p>
-                  <strong>{product.name}</strong>
+                  </span>
                 </div>
                 {choices.length > 0 && (
-                  <Field label="상품 옵션" optional>
+                  <label className="flex min-w-0 items-center gap-3">
+                    <span className="shrink-0 text-body-15 font-bold">
+                      상품 옵션
+                      <span className="font-normal text-gray-500"> (선택)</span>
+                    </span>
                     <select
                       value={option}
                       onChange={(e) => setOption(e.target.value)}
-                      className={INPUT}
+                      className={INPUT + " mt-0! flex-1 truncate"}
                     >
                       <option value="">상품 전체</option>
                       {choices.map((o) => (
@@ -198,15 +217,18 @@ function Compose({
                         </option>
                       ))}
                     </select>
-                  </Field>
+                  </label>
                 )}
                 <Field
                   label="문의 내용"
                   hint="개인정보나 주문 번호는 적지 마세요."
                 >
                   <textarea
-                    rows={3}
-                    className={INPUT + " py-3"}
+                    rows={2}
+                    className={
+                      INPUT +
+                      " field-sizing-content min-h-20 max-h-40 resize-y py-3"
+                    }
                     required
                     maxLength={200}
                     value={question}
@@ -214,12 +236,12 @@ function Compose({
                     placeholder="상품에 대해 궁금한 점을 적어 주세요."
                   />
                 </Field>
-                <fieldset>
+                <fieldset className="min-w-0">
                   <legend className="text-body-15 font-bold">공개 범위</legend>
                   <div className="mt-2 flex gap-2">
                     {[false, true].map((v) => (
                       <label
-                        className={CHOICE + " flex-1 justify-center"}
+                        className={CHOICE + " flex-1 justify-center gap-2"}
                         key={String(v)}
                       >
                         <input
@@ -227,7 +249,7 @@ function Compose({
                           name="visibility"
                           checked={v === isPublic}
                           onChange={() => publish(v)}
-                          className="sr-only"
+                          className="size-4 accent-brand-600"
                         />
                         {v ? "공개" : "비공개"}
                       </label>
@@ -240,11 +262,13 @@ function Compose({
                     {isPublic
                       ? broadcastId
                         ? "판매자가 방송 중에 답하면 질문과 답변이 방송 채팅에 공개돼요."
-                        : "보내는 즉시 누구나 질문과 판매자의 답을 볼 수 있어요."
-                      : "나와 이 상품의 판매자만 질문과 답을 볼 수 있어요."}
+                        : "모두가 질문과 답변을 볼 수 있어요."
+                      : "나와 판매자만 질문과 답변을 볼 수 있어요."}
                   </p>
                 </fieldset>
               </fieldset>
+            </div>
+            <div className="shrink-0 px-4 pt-1 md:px-6">
               {send.error && (
                 <FieldError>
                   {broadcastId &&
@@ -255,12 +279,10 @@ function Compose({
                     : send.error.message}
                 </FieldError>
               )}
-            </div>
-            <div className="shrink-0 px-4 pt-2 md:px-6">
               <Button
                 type="submit"
                 className="w-full"
-                disabled={send.isPending}
+                disabled={send.isPending || !question.trim()}
               >
                 {send.isPending
                   ? "보내는 중"

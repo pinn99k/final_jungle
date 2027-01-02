@@ -14,6 +14,12 @@ def compact(text: str) -> str:
     return (
         text.replace("전자렌지", "전자레인지")
         .replace("식세기", "식기세척기")
+        .replace("블투", "블루투스")
+        .replace("치수표", "사이즈표")
+        .replace("컬러", "색상")
+        .replace("색깔", "색상")
+        .replace("택배비", "배송비")
+        .replace("배송료", "배송비")
         .replace("충전선", "충전케이블")
         .replace("씨타입", "usbc")
         .replace("c타입", "usbc")
@@ -65,10 +71,22 @@ EXPLICIT = re.compile(
     r"|출시|계절|출력|소비전력|배송지역|발수|수명|수축률|보풀|총장|내수압|수심|여분"
     r"|전기료|전기요금|설치비|결제금액|속도|전자책|무향"
 )
-DELIVERY_FEE = r"배송(?:및)?(?:설치)?비|배송료|택배비|무료배송|배송무료|운송비"
+DELIVERY_FEE = r"배송(?:및)?(?:설치)?비|무료배송|배송무료|운송비"
 DELIVERY_TIME = r"배송기간|배송일|며칠걸|배송(?!비|료|설치비).{0,6}(?:걸|소요|며칠|얼마나)"
 MATERIAL = r"소재|재질|원단|혼용률"
 MATERIAL_PROOF = MATERIAL + r"|(?:^|\n)충전재:"
+ASKS_MATERIAL = (
+    MATERIAL
+    + r"|(?:어떤|무슨)천|섬유(?!유연제)|순면|순모|양모|(?:뭐|뭘|무엇으)로(?:만들|만든|제작)"
+)
+COLOR = r"색상|무슨색|어떤색|색(?:이랑|하고)"
+OPTIONS = r"(?:어떤|무슨|선택가능한)옵션|옵션(?:이|은)?(?:뭐|무엇|어떤)"
+BEST_BEFORE = r"언제까지(?:먹|마실|마시)|소비기한"
+GROWN = r"어디서(?:났|자랐|재배|수확)"
+CHARGING = r"충전(?!재|기|량|케이블|선)"
+COUNTRY = r"제조국|생산국|(?:어디(?:에)?서|어느나라(?:에서)?)(?:만들|만든|제조|생산)"
+CONNECTION = r"연결방식|연결방법|어떻게연결|연결(?:은|을)?어떻게"
+CONTENTS = r"구성(?!성분|수량)|(?:뭐뭐|뭐가|무엇이)(?:같이|함께)?(?:들어있|오나|와요|포함)"
 NAME = r"상품명|제품명|상품이름|제품이름"
 DETACH = r"분리|탈착|따로뺄"
 WARRANTY = r"보증|사후관리|as기간"
@@ -91,7 +109,9 @@ SIMULTANEOUS = r"동시(?!간)|한번에"
 TOPICS = (
     (NAME, r"상품명|제품명"),
     (r"모델명|모델번호", r"모델명|모델번호"),
-    (r"연결방식|연결방법", r"연결|:(?:유선|무선|블루투스)|블루투스(?:지원|가능|\d)"),
+    (CONNECTION, r"연결|:(?:유선|무선|블루투스)|블루투스(?:지원|가능|\d)"),
+    (r"무선(?:으로)?연결", r"무선연결|연결방식:무선|블루투스|와이파이"),
+    (r"유선(?:으로)?연결", r"유선연결|연결방식:유선"),
     (r"제조연월|제조일(?!부터)|언제제조|제조한날", r"제조(?:연월|일|한날)"),
     (r"영양성분", r"영양성분"),
     (r"원재료", r"원재료|원료"),
@@ -100,8 +120,10 @@ TOPICS = (
     (r"소음", r"소음|\d(?:db|데시벨)"),
     (r"식품유형", r"식품유형"),
     (r"줄어|수축", r"줄어|수축"),
-    (r"색상|색깔|컬러|무슨색|어떤색|색(?:이랑|하고)", r"색상|색깔|컬러"),
-    (MATERIAL + r"|섬유(?!유연제)|순면|순모|양모", MATERIAL_PROOF),
+    (COLOR, r"색상"),
+    (OPTIONS, r"색상:|파는크기:"),
+    (r"사이즈표", r"사이즈표|치수:"),
+    (ASKS_MATERIAL, MATERIAL_PROOF),
     (r"목재|원목|(?<!얼마)(?<!하)나무|수종", r"목재|원목|나무|수종"),
     (WASHING + r"|관리(?:법|방법|하|해)", WASHING_PROOF + r"|관리|세척|드라이클리닝"),
     (r"무선충전|무선으로충전|qi충전", r"무선충전(?!기)|무선으로충전|qi충전(?!기)"),
@@ -115,7 +137,7 @@ TOPICS = (
     (SIZE, SIZE + r"|cm|mm"),
     (r"핏", r"핏"),
     (r"기장", r"기장|총장"),
-    (r"구성(?!성분|수량)", r"구성|동봉|포함"),
+    (CONTENTS, r"구성|동봉|포함|들어있|같이와|함께와"),
     (r"매운|매워|맵나", r"매운|매워|맵지"),
     (r"몇명|[한두세네]명|\d인용", r"인원|(?:\d+|한|두|세|네)(?:인용|명)"),
     (r"당도|brix", r"\dbrix"),
@@ -129,7 +151,7 @@ TOPICS = (
     (r"비용|요금", r"비용|요금|추가.{0,8}\d+원|무료"),
     (r"출판사", r"출판사"),
     (r"충격방지|충격흡수", r"충격방지|충격흡수"),
-    (r"충전(?!재|기|량|케이블|선)", r"충전|완충|동시.{0,6}출력"),
+    (CHARGING, r"충전|완충|동시.{0,6}출력"),
     (r"몇(?:번|회)(?:쓸|사용)", r"(?:번|회)(?:쓸|사용|분)"),
     (DELIVERY_FEE, DELIVERY_FEE),
     (WARRANTY, WARRANTY),
@@ -139,8 +161,9 @@ TOPICS = (
         r"도착|수령|배송예정|배송완료",
     ),
     (r"출고|발송", r"출고|발송"),
-    (r"제조국|어디서만들|어디에서만들", r"제조국|생산국"),
+    (COUNTRY, r"제조국|생산국"),
     (r"원산지|국내산|어느지역", r"원산지|국산|제조국"),
+    (GROWN, r"원산지|재배지|생산지|수확지"),
     (r"누가생산|제조사|제조업체", r"생산자|제조자|제조업|제조사"),
     (r"보관(?:법|방법|해야|해|하)|어디에놓", r"보관|서늘한곳|통풍|냉장|냉동|실온|얼려두"),
     (r"바르|바를|발라", r"바르|바를|발라"),
@@ -152,13 +175,16 @@ TOPICS = (
     (r"몇수(?:짜리|예요|인가)", r"\d수"),
     (r"무슨축|어떤축", r"축"),
     (r"향(?:이|은|기|인가|을)|무슨향", r"향"),
-    (r"사용기한|유통기한|소비기한|있는기한", r"기한"),
+    (BEST_BEFORE, r"소비기한|먹을수있는기간"),
+    (r"유통기한", r"유통기한"),
+    (r"사용기한|있는기한", r"기한"),
 )
 
 # 칸 이름에 ‘용량이나 중량’이 같이 있어도 실제 수치가 필요하다. 32GB의 G는 그램이 아니다.
 MASS = r"\d(?:[km]?g(?![a-z])|킬로|밀리그램|그램)"
 ASKS_MASS = r"(?<!몸)무게|중량|무거|그램|(?:몇|\d)(?:[km]?g(?![a-z])|[키킬]로(?!미터))"
 VOLUME = r"\d(?:m?l(?![a-z])|리터|밀리리터)"
+ASKS_VOLUME = r"밀리리터|몇밀리까지|몇[미밀]리(?:나)?(?:들어|담)|(?:몇|\d)(?:m?l(?![a-z])|리터)"
 CHARGE = r"\d(?:m?ah(?![a-z])|밀리암페어시)"
 ENERGY = r"\d(?:[km]?wh(?![a-z])|와트시)"
 POWER = r"\d(?:w(?![a-z])|와트(?!시))"
@@ -179,7 +205,7 @@ MEASUREMENTS = (
     (r"(?:배터리|전지).{0,4}용량", BATTERY),
     (r"저장용량|저장공간|메모리용량|(?:몇|\d)(?:[kmgt]b|기가|테라|메가)", STORAGE),
     (r"데시벨|(?:몇|\d)db", r"\d(?:db|데시벨)"),
-    (r"밀리리터|몇밀리까지|몇[미밀]리(?:나)?(?:들어|담)|(?:몇|\d)(?:m?l(?![a-z])|리터)", VOLUME),
+    (ASKS_VOLUME, VOLUME),
     (r"mah|몇ah|밀리암페어시", CHARGE),
     (r"wh(?![a-z])|와트시", ENERGY),
     (
@@ -200,7 +226,10 @@ MEASUREMENTS = (
 PART = re.compile(
     r"충전재|뚜껑|손잡이|밑창|케이스|바퀴|수신기|이어버드|버튼|포트|빨대|받침|패킹|주머니"
 )
-PRICE = re.compile(r"판매가|가격|얼마에팔|제품금액|결제금액|(?:박스|세트|제품|상품|개)얼마고")
+PRICE = re.compile(
+    r"판매가|가격|얼마에팔|제품금액|결제금액|(?:박스|세트|제품|상품|개)얼마고"
+    r"|^(?:이거|이건|이상품|이제품)?얼(?:마(?!나)|만[가지데])[^?？]{0,8}[?？]"
+)
 QUANTITY = re.compile(r"몇(개(?!월)|장|켤레|알|팩|쌍|대|벌|종|병|봉|세트|번|회)")
 UNIT = r"봉지|팩|병|봉|상자|박스|장|개|벌|켤레|권|알|통|대"
 PER_UNIT = (
@@ -209,6 +238,12 @@ PER_UNIT = (
 )
 UNIT_MEASURE = re.compile(PER_UNIT + r"(?=무게|중량|용량|몇\s*(?:[km]?g|그램|킬로|m?l|리터))", re.I)
 CHARGE_TIME = re.compile(r"(?:충전(?!재)|완충).*(?:시간|걸려|걸리|걸릴|몇분|얼마나)")
+# 완충까지 걸리는 시간과 충전한 뒤 쓸 수 있는 시간은 서로 대신하지 못한다.
+RUN_TIME = re.compile(
+    r"(?:배터리|완충(?:하면|후|시)|충전(?:하면|해서|후|시)).{0,12}"
+    r"(?:얼마나|몇시간|몇분|오래).{0,6}(?:가(?:[요나죠?]|$)|갈까|쓰|써|쓸|사용|버텨|지속|재생)"
+    r"|(?:배터리|충전후|완충후)(?:사용|지속|재생)시간"
+)
 INCLUDED = re.compile(r"(?:같이|함께|딸려)(?:오|와|주)|포함|기본으로|제공|들어있|동봉|도오나요")
 INCLUSION = r"구성|포함|제공|들어있|함께|동봉|별매|별도구매|드립|한세트"
 WORD = re.compile(r"[a-z가-힣0-9]{2,}")
@@ -380,9 +415,18 @@ def measurements(query: str, parts: set[str]) -> list[str]:
         required.append(rf"(?:{sale}).{{0,24}}\d원")
     if count := QUANTITY.search(query):
         required.append(r"(?:\d|한|하나|두|세|네|다섯|여섯|일곱|여덟|아홉|열)" + count[1])
-    if CHARGE_TIME.search(query):
+    running = RUN_TIME.search(query)
+    if running:
         required.append(
-            r"(?:완충|충전(?:까지|시간|하는데|에|하려면)).{0,12}\d+(?:시간|분)"
+            r"(?:사용시간|재생시간|지속시간|충전하면|완충후|배터리로).{0,12}\d+(?:시간|분)"
+            r"|\d+(?:시간|분)(?:동안|까지)?(?:사용|지속|재생|쓸수)"
+        )
+    if CHARGE_TIME.search(query) and (
+        not running or re.search(r"충전시간|충전까지|완충까지|충전하는데", query)
+    ):
+        required.append(
+            r"(?:완충(?!후|시(?!간)|하면|기준)|충전(?:까지|시간|소요시간|하는데|에|하려면))"
+            r".{0,12}\d+(?:시간|분)"
             r"|\d+(?:시간|분)(?:이면|에|만에)?완충"
         )
     return required
@@ -470,7 +514,9 @@ def measurement_scope(query: str, parts: set[str], segments: list[str]) -> list[
             if re.search(scope, s)
             or (
                 unit in {"개", "통"}
-                and re.fullmatch(r"(?:용량|용량이나중량):\d+(?:\.\d+)?(?:ml|l|밀리리터|리터)", s)
+                and re.fullmatch(
+                    r"(?:용량|담긴양|용량이나중량):\d+(?:\.\d+)?(?:ml|l|밀리리터|리터)", s
+                )
             )
         ]
     if PRICE.search(query) or "얼마" in query:
@@ -855,7 +901,13 @@ def supported(question: str, selected: list[tuple[str, str]], parts: set[str]) -
         ):
             return False
 
-    matches = [proof for requested, proof in TOPICS if re.search(requested, query)]
+    # ‘충전 후 몇 시간 써요’는 사용 시간 칸에 충전이라는 말이 없어도 된다.
+    running = RUN_TIME.search(query)
+    matches = [
+        proof
+        for requested, proof in TOPICS
+        if not (running and requested == CHARGING) and re.search(requested, query)
+    ]
     if any(not re.search(proof, evidence) for proof in matches):
         return False
     for proof in (MATERIAL_PROOF, DETACH):
@@ -927,16 +979,18 @@ def supports_accessories(query: str, question: str, segments: list[str], parts: 
                 "정보",
                 "종류",
                 "안내",
-                "배송비",
                 "제품",
                 "상품",
                 "사이즈",
             }
+            and compact(noun) != "배송비"
             and compact(noun) not in evidence
         ):
             return False
-    if "들어있" in query and re.search(r"몇(?:k?g|그램|%|퍼센트|프로)", query):
-        return True  # 함량과 무게는 이미 성분·수치와 함께 검증했다.
+    if "들어있" in query and (
+        re.search(r"몇(?:k?g|그램|%|퍼센트|프로)", query) or re.search(ASKS_VOLUME, query)
+    ):
+        return True  # 함량과 무게, 용량은 이미 단위와 수치를 함께 검증했다.
     if INCLUDED.search(query) and not re.search(PACKAGED, query):
         if not linked(segments, INCLUSION) or any(
             not linked(segments, part, INCLUSION) for part in parts

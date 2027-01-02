@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
-test("T-374-5, T-374-7, T-374-8, T-374-9 상품 상세와 라이브에서 선택한 상품과 본인 화면에만 남고 직접 보낸 문의만 이관한다", async (t) => {
+test("T-374-5, T-374-7, T-374-8, T-374-9, T-494-2 상품 상세와 라이브에서 선택한 상품과 본인 화면에만 남고 직접 보낸 문의만 이관한다", async (t) => {
   const server = await createServer({
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false },
   });
@@ -36,7 +36,9 @@ test("T-374-5, T-374-7, T-374-8, T-374-9 상품 상세와 라이브에서 선택
     care: null,
     sizeGuide: null,
     introduced: true,
-    options: [{ id: index + 1, color: null, size: null, stock: 5 }],
+    options: [
+      { id: index + 1, color: index ? "화이트" : null, size: null, stock: 5 },
+    ],
   }));
   const data: Record<string, unknown> = {
     "/api/product-qa": true,
@@ -65,6 +67,14 @@ test("T-374-5, T-374-7, T-374-8, T-374-9 상품 상세와 라이브에서 선택
   const transfers: { path: string; body: Record<string, unknown> }[] = [];
   let failure = "";
   let changeOnReply = false;
+  let capabilityFailure = false;
+  const official = {
+    id: 11,
+    question: "선물 포장도 가능한가요?",
+    answer: "선물 포장이 가능합니다.",
+    revision: 1,
+    updatedAt: "2027-01-01T16:00:00Z",
+  };
   await page.route("**/*", (route) => {
     const req = route.request();
     if (!req.url().startsWith(url)) return route.abort();
@@ -88,7 +98,16 @@ test("T-374-5, T-374-7, T-374-8, T-374-9 상품 상세와 라이브에서 선택
       }
       return ok({ items: [], nextCursor: null });
     }
-    if (pathname.endsWith("/qas")) return ok([]);
+    if (pathname === "/api/product-qa" && capabilityFailure)
+      return route.fulfill({
+        status: 503,
+        json: {
+          success: false,
+          error: { code: "INTERNAL_ERROR", message: "일시적인 오류" },
+        },
+      });
+    if (pathname.endsWith("/qas"))
+      return ok(pathname.includes("/1/") ? [official] : []);
     if (pathname.endsWith("/questions")) {
       sent.push([pathname, req.method(), req.postDataJSON()]);
       if (req.postDataJSON().question === "선물 포장도 가능한가요?")
@@ -222,11 +241,24 @@ test("T-374-5, T-374-7, T-374-8, T-374-9 상품 상세와 라이브에서 선택
     .getByRole("button", { name: "무선 마우스 AI 질문" })
     .click();
   assert.equal(await field.inputValue(), "");
+  await page.setViewportSize({ width: 320, height: 568 });
   await field.fill("방금 한 말이 뭐예요?");
   await send.click();
   await dialog.getByText(/확인할 수 없어요/).waitFor();
+  const withinPanel = (el: Element) => {
+    const rect = el.getBoundingClientRect();
+    const area = el.closest(".sheet-scroll")!.getBoundingClientRect();
+    return rect.top >= area.top && rect.bottom <= area.bottom;
+  };
+  assert.ok(await transfer.evaluate(withinPanel));
   await transfer.click();
   await compose.getByText("무선 마우스", { exact: true }).waitFor();
+  await compose.getByLabel("상품 옵션").waitFor();
+  assert.ok(
+    await compose
+      .getByRole("radio", { name: "비공개", exact: true })
+      .evaluate(withinPanel),
+  );
   assert.equal(await inquiry.inputValue(), "방금 한 말이 뭐예요?");
   await page.keyboard.press("Escape");
   await compose.waitFor({ state: "detached" });
@@ -237,6 +269,9 @@ test("T-374-5, T-374-7, T-374-8, T-374-9 상품 상세와 라이브에서 선택
     true,
   );
   await dialog.getByRole("button", { name: "다른 질문하기" }).click();
+  await dialog.getByRole("button", { name: "방금 질문 고치기" }).click();
+  assert.equal(await field.inputValue(), "방금 한 말이 뭐예요?");
+  assert.ok(await field.evaluate((el) => document.activeElement === el));
   failure = "PRODUCT_QA_UNAVAILABLE";
   await field.fill("지연 시험");
   await send.click();
@@ -311,10 +346,56 @@ test("T-374-5, T-374-7, T-374-8, T-374-9 상품 상세와 라이브에서 선택
   changeOnReply = false;
   await page.reload();
   await first.click();
-  await field.fill("선물 포장도 가능한가요?");
+  await dialog
+    .getByRole("button", { name: official.question, exact: true })
+    .click();
+  assert.equal(await field.inputValue(), official.question);
+  assert.equal(sent.length, 7);
   await send.click();
   await dialog.getByText("판매자가 확인한 Q&A · 2027년 1월 2일").waitFor();
   await dialog.getByText("선물 포장이 가능합니다.").waitFor();
+  assert.equal(transfers.length, 1);
+  // T-494-2 같은 창에서 답을 비교하되 새 질문만 AI와 판매자에게 보낸다.
+  assert.equal(await field.inputValue(), "");
+  failure = "PRODUCT_QA_UNAVAILABLE";
+  await field.fill("재질이 뭔가요?");
+  await send.click();
+  await dialog.getByText("답을 받을 수 없어요.").waitFor();
+  assert.equal(await field.inputValue(), "재질이 뭔가요?");
+  await field.fill("소재 알려주세요");
+  assert.ok(await field.evaluate((el) => document.activeElement === el));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 320, height: 568 });
+  failure = "";
+  await field.press("Enter");
+  await dialog.getByText("알루미늄", { exact: true }).waitFor();
+  assert.equal(await dialog.getByText("선물 포장이 가능합니다.").count(), 1);
+  assert.ok(
+    await dialog.evaluate((el) => {
+      const panel = el.getBoundingClientRect();
+      return (
+        el.querySelector("h2")!.getBoundingClientRect().top >= panel.top &&
+        el.querySelector("textarea")!.getBoundingClientRect().bottom <=
+          panel.bottom
+      );
+    }),
+  );
+  assert.deepEqual(sent.at(-1), [
+    "/api/products/1/questions",
+    "POST",
+    { question: "소재 알려주세요" },
+  ]);
+  assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await transfer.click();
+  assert.equal(await inquiry.inputValue(), "소재 알려주세요");
+  await page.keyboard.press("Escape");
+  await compose.waitFor({ state: "detached" });
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  await first.click();
+  await field.waitFor();
+  assert.equal(await dialog.getByText("선물 포장이 가능합니다.").count(), 0);
+  assert.equal(await dialog.getByText("알루미늄", { exact: true }).count(), 0);
   assert.equal(transfers.length, 1);
   // 명시적으로 공개하는 경우에만 라이브 질문으로 전송한다.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -353,6 +434,14 @@ test("T-374-5, T-374-7, T-374-8, T-374-9 상품 상세와 라이브에서 선택
       broadcastId: 374,
     },
   });
+  capabilityFailure = true;
+  await page.goto(url + "products/1");
+  const retry = page.getByRole("button", { name: "AI 질문 다시 불러오기" });
+  await retry.waitFor();
+  assert.equal(await first.count(), 0);
+  capabilityFailure = false;
+  await retry.click();
+  await first.waitFor();
   data["/api/product-qa"] = false;
   await page.goto(url + "products/1");
   await page.getByRole("heading", { name: "무선 키보드" }).waitFor();

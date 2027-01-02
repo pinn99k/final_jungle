@@ -3,7 +3,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import { answerInquiries, type Inbox, type Inquiry } from "../api/inquiries";
 import { INQUIRIES, inquiriesQuery, noticeLost } from "../api/queries";
@@ -38,9 +38,13 @@ const normalized = (question: string) =>
 export function InquiryList({
   scope,
   broadcastId,
+  inStudio = false,
+  endedBroadcast,
 }: {
   scope: Inbox;
   broadcastId?: number;
+  inStudio?: boolean;
+  endedBroadcast?: number;
 }) {
   const member = useMember();
   const session = useNotificationSession();
@@ -49,7 +53,12 @@ export function InquiryList({
   const result = useInfiniteQuery({
     ...inquiriesQuery(scope, member?.id ?? 0, session.token, broadcastId),
     refetchInterval:
-      broadcastId && scope === "waiting" && !reply ? 5000 : false,
+      broadcastId &&
+      broadcastId !== endedBroadcast &&
+      scope === "waiting" &&
+      !reply
+        ? 5000
+        : false,
     enabled: member !== undefined && !session.lost,
   });
   const board = typeof scope === "number";
@@ -80,6 +89,7 @@ export function InquiryList({
       <Answer
         key={member.id + "-" + reply.id}
         current={reply}
+        endedBroadcast={endedBroadcast}
         rows={visible}
         refreshing={result.isFetching}
         reloadFailed={result.isRefetchError}
@@ -94,18 +104,18 @@ export function InquiryList({
   return (
     <>
       {sent && member && (
-        <div className="mb-5 grid gap-2 border-b border-gray-200 pb-4">
-          <p
-            role="status"
-            className="py-3 text-body-15 font-bold text-brand-600"
-          >
+        <div className="grid gap-1 border-b border-gray-200 py-4">
+          <p role="status" className="text-body-14 font-bold text-brand-600">
             답변을 보냈어요.
           </p>
-          <p className="font-bold wrap-anywhere">{sent.question}</p>
-          <p className="whitespace-pre-wrap wrap-anywhere">{sent.answer}</p>
+          <p className="mt-1 font-bold wrap-anywhere">{sent.question}</p>
+          <p className="text-body-15 whitespace-pre-wrap wrap-anywhere">
+            {sent.answer}
+          </p>
           <PublishQa
             row={sent}
             seller={member.id}
+            inStudio={inStudio}
             dismiss={() => setSent(undefined)}
           />
         </div>
@@ -113,7 +123,7 @@ export function InquiryList({
       {result.isRefetchError && (
         <Notice onRetry={result.refetch}>새 문의를 확인하지 못했어요.</Notice>
       )}
-      {sent ? null : !rows.length ? (
+      {sent && (!inStudio || !rows.length) ? null : !rows.length ? (
         <Notice>
           {scope === "waiting"
             ? "답변을 기다리는 문의가 없어요."
@@ -122,7 +132,9 @@ export function InquiryList({
               : "아직 등록된 문의가 없어요."}
         </Notice>
       ) : (
-        <ul className="divide-y divide-gray-200 border-y border-gray-200">
+        <ul
+          className={`divide-y divide-gray-200 border-b border-gray-200 ${sent ? "group-has-[form]/inbox:hidden" : ""}`}
+        >
           {rows.map((row, index) =>
             row.hidden ? (
               <li
@@ -132,35 +144,36 @@ export function InquiryList({
                 비공개 문의입니다.
               </li>
             ) : (
-              <li key={row.id} className="min-w-0 py-2">
+              <li key={row.id} className="min-w-0">
                 {scope === "waiting" ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <div className="min-w-0 flex-1 basis-64">
-                      <Caption row={row} />
-                      <p className="mt-2 font-bold whitespace-pre-wrap wrap-anywhere">
+                  <button
+                    type="button"
+                    aria-label={row.question + " 답변하기"}
+                    className={`group flex w-full min-w-0 cursor-pointer items-center justify-between gap-3 py-4 text-left hover:bg-gray-50 ${FOCUS}`}
+                    onClick={() => {
+                      setSent(undefined);
+                      start(row);
+                    }}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <Caption row={row} waiting />
+                      <span className="mt-1 block text-body-15 font-bold leading-relaxed whitespace-pre-wrap wrap-anywhere">
                         {row.question}
-                      </p>
+                      </span>
                       {row.isPublic && (groups.get(keyOf(row)) ?? 0) > 1 && (
                         <span className="text-caption-13 font-bold text-brand-600">
                           같은 질문 {groups.get(keyOf(row))}건
                         </span>
                       )}
-                    </div>
-                    <Button
-                      tone="plain"
-                      aria-label={row.question + " 답변하기"}
-                      onClick={() => {
-                        setSent(undefined);
-                        start(row);
-                      }}
-                    >
-                      답변하기
-                    </Button>
-                  </div>
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-body-14 font-semibold text-brand-600 group-hover:underline">
+                      답변 <NextIcon className="size-4" />
+                    </span>
+                  </button>
                 ) : (
                   <details className="group">
                     <summary
-                      className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-3 ${FOCUS}`}
+                      className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-4 ${FOCUS}`}
                     >
                       <span className="block min-w-0">
                         <Caption row={row} board={board} />
@@ -172,7 +185,11 @@ export function InquiryList({
                     </summary>
                     <Response row={row} />
                     {scope === "answered" && member && row.answer && (
-                      <PublishQa row={row} seller={member.id} />
+                      <PublishQa
+                        row={row}
+                        seller={member.id}
+                        inStudio={inStudio}
+                      />
                     )}
                   </details>
                 )}
@@ -189,20 +206,24 @@ export function InquiryList({
 export function Caption({
   row,
   board = false,
+  waiting = false,
 }: {
   row: Inquiry;
   board?: boolean;
+  waiting?: boolean;
 }) {
   const option = optionName(row);
   return (
-    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption-13 text-gray-500">
-      <span
-        className={
-          row.answer ? "font-bold text-brand-600" : "font-bold text-gray-900"
-        }
-      >
-        {row.answer ? "답변 완료" : "답변 대기"}
-      </span>
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption-13 text-gray-500">
+      {!waiting && (
+        <span
+          className={
+            row.answer ? "font-bold text-brand-600" : "font-bold text-gray-900"
+          }
+        >
+          {row.answer ? "답변 완료" : "답변 대기"}
+        </span>
+      )}
       {row.broadcastId && (
         <span className="font-bold text-brand-600">
           {row.source === "LIVE_CHAT" ? "채팅 질문" : "AI 전달 질문"}
@@ -210,7 +231,7 @@ export function Caption({
       )}
       <span>{row.isPublic ? "공개" : "비공개"}</span>
       <time dateTime={row.createdAt}>{koreanTime(row.createdAt)}</time>
-      <span className="wrap-anywhere">
+      <span className="min-w-0 basis-full wrap-anywhere empty:hidden">
         {board ? option : withOption(row.productName, option)}
       </span>
     </span>
@@ -219,7 +240,7 @@ export function Caption({
 
 export function Response({ row }: { row: Inquiry }) {
   return (
-    <div className="mb-2 rounded-xl bg-gray-100 p-4 text-body-15">
+    <div className="mb-4 bg-gray-50 px-4 py-3 text-body-15 leading-relaxed">
       {row.answer && row.answeredAt ? (
         <>
           <div className="flex flex-wrap gap-x-3 text-caption-13">
@@ -245,6 +266,7 @@ function conflict(error: unknown) {
 
 function Answer({
   current,
+  endedBroadcast,
   rows,
   refreshing,
   reloadFailed,
@@ -253,6 +275,7 @@ function Answer({
   done,
 }: {
   current: Inquiry;
+  endedBroadcast?: number;
   rows: Inquiry[];
   refreshing: boolean;
   reloadFailed: boolean;
@@ -261,6 +284,10 @@ function Answer({
   done: (answer: string) => void;
 }) {
   const queries = useQueryClient();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, []);
   const [text, write] = useState("");
   const [more, select] = useState<number[]>([]);
   const exact = (r: Inquiry) =>
@@ -285,8 +312,13 @@ function Answer({
     },
   });
   const toLive =
-    !!current.broadcastId ||
-    related.some((row) => row.broadcastId && more.includes(row.id));
+    (!!current.broadcastId && current.broadcastId !== endedBroadcast) ||
+    related.some(
+      (row) =>
+        row.broadcastId &&
+        row.broadcastId !== endedBroadcast &&
+        more.includes(row.id),
+    );
   const missing = more.some((id) => !related.some((row) => row.id === id));
   const reconfirm = missing || conflict(send.error);
   const blocked =
@@ -340,7 +372,7 @@ function Answer({
   );
   return (
     <form
-      className="grid gap-4"
+      className="grid min-w-0 gap-4 pt-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (!blocked) send.mutate();
@@ -359,17 +391,29 @@ function Answer({
           </span>
           {withOption(current.productName, optionName(current))}
         </p>
-        <h2 className="mt-2 text-heading-20 font-bold wrap-anywhere">
+        <h2
+          ref={heading}
+          tabIndex={-1}
+          className="mt-1 text-title-16 font-bold leading-relaxed whitespace-pre-wrap wrap-anywhere outline-none md:text-heading-20"
+        >
           {current.question}
         </h2>
       </div>
-      <fieldset disabled={send.isPending} className="grid min-w-0 gap-3">
+      <fieldset disabled={send.isPending} className="grid min-w-0 gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="seller-reply" className="text-body-14 font-bold">
+            판매자 답변
+          </label>
+          <span className="text-caption-13 text-gray-500 tabular-nums">
+            {text.length} / 500
+          </span>
+        </div>
         <textarea
-          aria-label="판매자 답변"
+          id="seller-reply"
           aria-describedby="reply-hint"
           placeholder="답변을 입력하세요"
-          className={INPUT + " py-3"}
-          rows={4}
+          className={INPUT + " mt-0! resize-y py-3"}
+          rows={3}
           value={text}
           required
           maxLength={500}
@@ -378,9 +422,11 @@ function Answer({
         <p id="reply-hint" className="text-body-14 break-keep text-gray-500">
           {toLive
             ? "방송 중이면 질문과 답변이 실시간 채팅에 공개돼요."
-            : current.isPublic
-              ? "상품 문의를 보는 누구나 읽을 수 있어요."
-              : "이 문의를 보낸 사람에게만 답해요."}
+            : current.broadcastId
+              ? "방송이 끝났어요. 질문한 분이 내 상품 문의에서 답을 받아요."
+              : current.isPublic
+                ? "상품 문의를 보는 누구나 읽을 수 있어요."
+                : "이 문의를 보낸 사람에게만 답해요."}
         </p>
         {!!related.length && (
           <details className="group border-y border-gray-200">
@@ -461,6 +507,7 @@ function Answer({
         <div className="flex flex-wrap items-center justify-end gap-2">
           {current.isPublic &&
           current.broadcastId &&
+          current.broadcastId !== endedBroadcast &&
           !reconfirm &&
           !reloadFailed &&
           !send.isPending ? (

@@ -40,6 +40,7 @@ type Props = {
    * 화면에서는 늘 오른쪽 칸이다.
    */
   overCamera?: boolean;
+  sellerInbox?: React.ReactNode;
   replaying?: boolean;
   /** 시청자가 PC에서 영상 위에 띄우기로 선택한 채팅의 자리. */
   overlay?: HTMLElement | null;
@@ -72,6 +73,7 @@ export const ChatArea: FC<Props> = ({
   productQa,
   currentProductId,
   overCamera = false,
+  sellerInbox,
   replaying = false,
   overlay,
   overlaySize,
@@ -148,7 +150,10 @@ export const ChatArea: FC<Props> = ({
               채팅은 지금 방송과 함께 이어져요.
             </p>
           ) : (
-            !broadcast.host && !productQa && <AiManager host={overCamera} />
+            !overCamera &&
+            !broadcast.host &&
+            broadcast.status === "LIVE" &&
+            !productQa && <AiManager />
           )}
         </div>
       )}
@@ -183,20 +188,29 @@ export const ChatArea: FC<Props> = ({
                 : "flex h-full flex-col items-center justify-center gap-1 text-center font-medium text-gray-500"
             }
           >
-            {!overCamera && (
+            {!overCamera && broadcast.status !== "LIVE" && (
               <img
                 src={mascot}
                 alt=""
                 className="min-h-0 w-20 max-h-1/2 object-contain lg:w-28"
               />
             )}
-            {broadcast.status === "LIVE"
-              ? overCamera
-                ? "첫 채팅이 여기에 표시돼요."
-                : productQa
-                  ? "채팅은 모두에게 보여요. 상품 탭의 ‘AI 질문’은 나만 볼 수 있어요."
-                  : "궁금한 점을 채팅으로 물어보세요."
-              : "아직 올라온 채팅이 없어요."}
+            {broadcast.status === "LIVE" ? (
+              overCamera ? (
+                "첫 채팅이 여기에 표시돼요."
+              ) : productQa ? (
+                <>
+                  <span className="font-bold">채팅은 모두에게 보여요.</span>
+                  <span className="text-caption-13 break-keep">
+                    상품의 ‘AI 질문’은 나만 볼 수 있어요.
+                  </span>
+                </>
+              ) : (
+                "채팅은 모두에게 보여요."
+              )
+            ) : (
+              "아직 올라온 채팅이 없어요."
+            )}
           </p>
         )}
         <ul className={`flex flex-col ${overCamera ? "gap-2" : "gap-3"}`}>
@@ -338,20 +352,23 @@ export const ChatArea: FC<Props> = ({
           </Button>
         </div>
       )}
-      {!overCamera &&
-        me?.role === "BUYER" &&
-        broadcast.status === "LIVE" &&
-        (products.length > 0 || selected != null) &&
-        !banned && (
-          <QuestionChoice
-            products={products}
-            current={currentProductId}
-            value={missing ? 0 : selected}
-            disabled={draft.state === "sending"}
-            select={(value) => write(draft.body, value)}
-          />
-        )}
       <ChatForm
+        control={
+          sellerInbox ||
+          (!overCamera &&
+            me?.role === "BUYER" &&
+            broadcast.status === "LIVE" &&
+            (products.length > 0 || selected != null) &&
+            !banned && (
+              <QuestionChoice
+                products={products}
+                current={currentProductId}
+                value={missing ? 0 : selected}
+                disabled={draft.state === "sending"}
+                select={(value) => write(draft.body, value)}
+              />
+            ))
+        }
         input={input}
         tooLong={tooLong}
         status={broadcast.status}
@@ -456,6 +473,7 @@ const RULES =
   "같은 말을 되풀이하거나 너무 많이 쓰면 경고를 받고 10초 쉬어요. 경고가 3번을 넘으면 1분씩 쉬고, 6번을 넘으면 방송이 끝날 때까지 못 써요.";
 
 function ChatForm({
+  control,
   input,
   tooLong,
   status,
@@ -466,6 +484,7 @@ function ChatForm({
   onWrite,
   onSubmit,
 }: {
+  control?: React.ReactNode;
   input: RefObject<HTMLInputElement | null>;
   tooLong: boolean;
   status: Broadcast["status"];
@@ -494,6 +513,21 @@ function ChatForm({
   const spacing = viewer
     ? "viewer-input min-h-15 py-2 lg:min-h-[69px] lg:py-3"
     : "min-h-[69px] py-3";
+
+  // 방송이 끝나 채팅 폼이 안내로 바뀌어도 열어 둔 문의와 답변 초안을 유지한다.
+  const writer = (children: React.ReactNode) =>
+    control ? (
+      <div
+        key="writer"
+        className="chat-writer shrink-0"
+        data-selecting={draft.questionProductId != null || undefined}
+      >
+        {control}
+        {children}
+      </div>
+    ) : (
+      children
+    );
 
   // 쓰는 칸과 안내는 높이가 같다. 방송이 시작되고 끝날 때, 올리지 못했을 때도 둘레가 움직이지 않는다.
   if (status !== "LIVE" || !member || banned) {
@@ -526,7 +560,7 @@ function ChatForm({
     );
     return (
       <>
-        {note}
+        {writer(note)}
         {guest}
       </>
     );
@@ -558,47 +592,49 @@ function ChatForm({
   return (
     <>
       {tips}
-      <form
-        onSubmit={onForm}
-        className={`chat-compose relative flex shrink-0 gap-2 border-t border-gray-200 px-3 ${spacing}`}
-      >
-        <input
-          ref={input}
-          data-counting={draft.body.length >= 160 || undefined}
-          aria-label="채팅 쓰기"
-          aria-describedby={rules ? rulesId : undefined}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          placeholder={
-            draft.questionProductId != null
-              ? "공개 질문을 입력하세요"
-              : replaying
-                ? "지금 방송에 채팅하기"
-                : viewer
-                  ? "채팅을 입력하세요"
-                  : "시청자에게 답장하기"
-          }
-          autoComplete="off"
-          maxLength={MAX_CHAT}
-          value={draft.body}
-          readOnly={sending}
-          onChange={(event) => onWrite(event.target.value)}
-          className="min-h-11 min-w-0 flex-1 rounded-full bg-gray-100 px-4 text-title-16 placeholder:text-gray-500 focus:outline-2 focus:-outline-offset-2 focus:outline-gray-900 @max-[250px]/rail:px-2"
-        />
-        {draft.body.length >= 160 && (
-          <span className="chat-counter pointer-events-none absolute top-1/2 right-17 -translate-y-1/2 text-caption-12 tabular-nums text-gray-500">
-            {draft.body.length}/{MAX_CHAT}
-          </span>
-        )}
-        <Button
-          type="submit"
-          disabled={!ready}
-          className="size-11 shrink-0 rounded-full! p-0!"
+      {writer(
+        <form
+          onSubmit={onForm}
+          className={`chat-compose relative flex shrink-0 gap-2 border-t border-gray-200 px-3 ${spacing}`}
         >
-          <SendIcon className="size-5" />
-          <span className="sr-only">보내기</span>
-        </Button>
-      </form>
+          <input
+            ref={input}
+            data-counting={draft.body.length >= 160 || undefined}
+            aria-label="채팅 쓰기"
+            aria-describedby={rules ? rulesId : undefined}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            placeholder={
+              draft.questionProductId != null
+                ? "공개 질문을 입력하세요"
+                : replaying
+                  ? "지금 방송에 채팅하기"
+                  : viewer
+                    ? "채팅을 입력하세요"
+                    : "시청자에게 답장하기"
+            }
+            autoComplete="off"
+            maxLength={MAX_CHAT}
+            value={draft.body}
+            readOnly={sending}
+            onChange={(event) => onWrite(event.target.value)}
+            className="min-h-11 min-w-0 flex-1 rounded-full bg-gray-100 px-4 text-title-16 placeholder:text-gray-500 focus:outline-2 focus:-outline-offset-2 focus:outline-gray-900 @max-[250px]/rail:px-2"
+          />
+          {draft.body.length >= 160 && (
+            <span className="chat-counter pointer-events-none absolute top-1/2 right-17 -translate-y-1/2 text-caption-12 tabular-nums text-gray-500">
+              {draft.body.length}/{MAX_CHAT}
+            </span>
+          )}
+          <Button
+            type="submit"
+            disabled={!ready}
+            className="size-11 shrink-0 rounded-full! p-0!"
+          >
+            <SendIcon className="size-5" />
+            <span className="sr-only">보내기</span>
+          </Button>
+        </form>,
+      )}
     </>
   );
 }

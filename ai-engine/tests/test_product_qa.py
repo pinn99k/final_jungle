@@ -11,6 +11,116 @@ from app.product_qa import MODEL, Fact, Question, ask, grounded, select
 
 
 class ProductQaTest(unittest.IsolatedAsyncioTestCase):
+    def test_shopper_language(self) -> None:
+        """T-494-1 같은 상품을 일상 표현으로 물어도 해당 정보만 보여 준다."""
+        facts = [
+            Fact(label="판매가", value="32,000원"),
+            Fact(label="소재", value="알루미늄"),
+            Fact(label="색상", value="블랙, 화이트"),
+            Fact(label="제조국", value="대한민국"),
+            Fact(label="구성품", value="본체와 케이블"),
+            Fact(label="연결 방식", value="블루투스 5.3"),
+            Fact(label="충전 시간", value="2시간"),
+            Fact(label="배터리 사용 시간", value="한 번 충전하면 최대 24시간"),
+            Fact(label="배송·설치 비용", value="전국 무료 배송"),
+            Fact(label="무게", value="320g"),
+            Fact(label="파는 크기", value="S, M, L"),
+        ]
+        for text, expected in (
+            ("이거 얼만가요?", [1]),
+            ("가격 좀 알려줘", [1]),
+            ("뭘로 만들었어요?", [2]),
+            ("뭐로 만든 거야?", [2]),
+            ("어떤 컬러가 있어요?", [3]),
+            ("색깔이랑 재질 좀 알려주세요", [2, 3]),
+            ("어느 나라에서 만들었나요?", [4]),
+            ("어디서 만든 거예요?", [4]),
+            ("뭐뭐 들어있나요?", [5]),
+            ("어떻게 연결해요?", [6]),
+            ("블투 돼요?", [6]),
+            ("충전하는 데 얼마나 걸려요?", [7]),
+            ("한 번 충전하면 몇 시간 써요?", [8]),
+            ("완충하면 얼마나 쓸 수 있나요?", [8]),
+            ("배터리 얼마나 가요?", [8]),
+            ("택배비가 있나요?", [9]),
+            ("무게가 몇 그램이에요?", [10]),
+            ("사이즈 뭐 있어요?", [11]),
+            ("어떤 옵션이 있나요?", [3, 11]),
+            ("충전 후 사용 시간은?", [8]),
+        ):
+            with self.subTest(text=text):
+                data = Question(question=text, facts=facts)
+                self.assertEqual(grounded(data, expected), expected)
+                self.assertEqual(select(data, "mock")["rows"], expected)
+
+    def test_wrong_shopper_evidence(self) -> None:
+        """T-494-1 충전과 사용, 제조국과 소재를 혼동하거나 일부에만 답하지 않는다."""
+        for text, label, value in (
+            ("뭘로 만들었어요?", "제조국", "대한민국"),
+            ("어디서 만들었어요?", "소재", "알루미늄"),
+            ("어떤 컬러가 있어요?", "파는 크기", "S, M, L"),
+            ("한 번 충전하면 몇 시간 써요?", "충전 시간", "2시간"),
+            ("배터리 얼마나 가나요?", "배터리 용량", "5000mAh"),
+            ("충전하는 데 얼마나 걸려요?", "배터리 사용 시간", "한 번 충전하면 24시간"),
+            ("블투 돼요?", "연결 방식", "USB-C"),
+            ("무선으로 연결돼요?", "연결 방식", "유선 USB"),
+            ("충전하는 데 몇 시간 걸려요?", "배터리 사용 시간", "완충 후 24시간 사용"),
+            ("충전 소요 시간이 얼마나 되죠?", "배터리 사용 시간", "완충하면 12시간"),
+            ("블루투스 충전하면 뜨거워지나요?", "연결 방식", "블루투스 5.3"),
+            ("치수표도 있나요?", "파는 크기", "S, M, L"),
+            ("몇 미리 들어있어요?", "무게", "200g"),
+            ("언제까지 먹을 수 있어요?", "제조연월", "2026년 12월"),
+            ("언제까지 먹을 수 있어요?", "유통기한", "제조일로부터 10일"),
+            ("어디서 자랐나요?", "제조국", "대한민국"),
+            ("어떤 옵션이 있나요?", "상품 설명", "옵션 변경은 어렵습니다."),
+            ("얼만가요? 택배비도 알려줘", "배송비", "무료 배송"),
+            ("색깔이랑 재질 좀 알려주세요", "색상", "흰색"),
+            ("재고랑 가격은요?", "판매가", "32,000원"),
+            ("방금 나온 상품 얼만가요?", "판매가", "32,000원"),
+        ):
+            with self.subTest(text=text):
+                data = Question(question=text, facts=[Fact(label=label, value=value)])
+                self.assertEqual(grounded(data, [1]), [])
+                self.assertEqual(select(data, "mock")["rows"], [])
+
+    def test_registered_short_answers(self) -> None:
+        """T-494-1 짧은 등록값과 공식 답변에서도 조건을 확인한다."""
+        for text, label, value in (
+            ("한 번 충전하면 몇 시간 써요?", "배터리 사용 시간", "최대 24시간"),
+            ("어떻게 관리하나요?", "관리 방법", "찬물에 손세탁"),
+            ("어떻게 보관하나요?", "보관 온도", "냉장"),
+            ("보증 기간은요?", "품질보증 기준", "구입 후 1년"),
+            ("충전 케이블도 같이 주나요?", "구성품", "본체, 충전 케이블"),
+            ("배송 얼마나 걸리나요?", "배송 기간", "일반 배송 2일"),
+            ("뭘로 만든 거예요?", "주소재", "천연 가죽"),
+            ("소재가 뭐죠?", "주요 소재", "소나무 원목"),
+            ("소재가 궁금해요", "상품 설명", "재질: 면 100%"),
+            ("어디서 자랐나요?", "원산지", "국산(제주)"),
+            ("어떤 천으로 되어 있나요?", "재질", "면 100%"),
+            ("어느 나라에서 만들었나요?", "제조국이나 원산지", "베트남"),
+            ("얼마나 무거워요?", "크기와 무게", "15cm x 8cm, 320g"),
+            ("치수표도 있나요?", "사이즈표", "가슴 80cm"),
+            ("세탁은 어떻게 해요?", "세탁 방법과 주의할 점", "찬물 손세탁"),
+            ("뭐가 같이 와요?", "상품 구성", "본체와 설명서"),
+            ("몇 미리 들어있어요?", "담긴 양", "500ml"),
+            ("한 통에 몇 ml 담기나요?", "담긴 양", "500ml"),
+            ("냉장인가요?", "보관 온도", "냉장"),
+            ("언제까지 먹을 수 있나요?", "소비기한", "제조일로부터 10일"),
+        ):
+            with self.subTest(text=text):
+                data = Question(question=text, facts=[Fact(label=label, value=value)])
+                self.assertEqual(select(data, "mock")["rows"], [1])
+        data = Question(
+            question="몇 미리 들어 있나요?",
+            facts=[Fact(label="담긴 양", value="500ml"), Fact(label="구성품", value="한 병")],
+        )
+        self.assertEqual(select(data, "mock")["rows"], [1])
+        qa = Fact(label="공식 Q&A", qaQuestion="선물 포장도 되나요?", value="선물 포장 가능합니다.")
+        data = Question(question="선물 포장할 수 있어요?", facts=[qa])
+        self.assertEqual(select(data, "mock")["rows"], [1])
+        qa.value = "포장 상자는 흰색입니다."
+        self.assertEqual(select(data, "mock")["rows"], [])
+
     def test_seller_qa(self) -> None:
         """T-374-7 공식 질문에 쓴 숫자 자체가 근거가 되지 않는다."""
         query = "무게가 300g인가요?"

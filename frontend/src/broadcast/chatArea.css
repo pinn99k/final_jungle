@@ -9,12 +9,30 @@
 .screen-chat .live-question-choice option {
   color: var(--color-gray-900);
 }
-.viewer-panel .live-question-choice {
+:is(.viewer-panel, .stage-chat) .chat-writer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   border-top: 1px solid var(--color-gray-200);
+  padding-left: 0.75rem;
 }
-.viewer-panel .live-question-choice + .chat-compose {
+:is(.viewer-panel, .stage-chat) .chat-writer > :is(.chat-compose, p) {
+  min-width: 0;
+  flex: 1;
   border-top: 0;
+  padding-left: 0;
+}
+.viewer-panel .chat-writer[data-selecting] {
+  display: block;
+}
+.viewer-panel .chat-writer[data-selecting] .live-question-choice {
+  padding-right: 0.75rem;
+}
+.viewer-panel .chat-writer[data-selecting] .chat-compose {
   padding-top: 0;
+}
+.screen-chat .live-question-choice {
+  padding-inline: 0.75rem;
 }
 
 /* 대화가 짧아도 최신 글과 쓰는 칸이 떨어지지 않는다. */
