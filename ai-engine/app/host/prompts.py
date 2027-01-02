@@ -55,7 +55,8 @@ def short_names(input_: Obj) -> Obj:
             if free(at(w, 0))
             else p.name
         )
-        if rx(r"^..+다운$").test(n):
+        # 줄인 이름이 다른 상품의 낱말이면 둘을 가릴 수 없어 줄이지 않는다.
+        if rx(r"^..+다운$").test(n) and free(n[:-2]):
             n = n[:-2]
         out[p.name] = n
     return out

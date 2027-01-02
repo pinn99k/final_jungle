@@ -10,8 +10,9 @@ import secrets
 import time
 import traceback
 from collections import Counter
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
+from itertools import count
 from typing import Annotated, Literal
 
 import httpx2
@@ -87,7 +88,7 @@ class Prepare(BaseModel):
     company: str
     now: str
     minutes: float = Field(gt=0, le=60)
-    products: list[Product] = Field(min_length=1, max_length=30)
+    products: list[Product] = Field(min_length=1, max_length=50)
     answers: list[Answered]
     order: list[int]
     worries: list[str]
@@ -132,9 +133,10 @@ Event = Annotated[Chat | Join | Order | Stock | Price, Field(discriminator="type
 
 
 class Beat(BaseModel):
-    """seen은 마지막으로 받은 소식의 번호. open이면 방송을 켠다."""
+    """seen은 마지막으로 받은 소식의 번호. open이면 방송을 켠다. turn은 events 한 묶음의 번호다."""
 
     seen: int = Field(ge=0)
+    turn: int = Field(ge=1)
     open: bool = False
     events: list[Event] = Field(default=[], max_length=500)
 
@@ -158,18 +160,27 @@ def counted(options: list[Option]) -> dict[str, int]:
     return dict(left)
 
 
+def distinct(names: Iterable[str]) -> list[str]:
+    """엔진은 이름으로 상품을 가린다. 같은 이름이 또 나오면 어느 상품도 쓰지 않는 번호를 붙인다."""
+    names = list(names)
+    taken, out = set(names), []
+    for index, name in enumerate(names):
+        if name in names[:index]:
+            number = next(n for n in count(2) if f"{name} {n}" not in taken)
+            name = f"{name} {number}"
+            taken.add(name)
+        out.append(name)
+    return out
+
+
 def materials(given: Prepare) -> Obj:
     """앱 서버가 보낸 것을 엔진이 읽는 모양으로 바꾼다."""
-    seen: Counter[str] = Counter()
     products = []
-    for product in given.products:
-        # 엔진은 이름으로 상품을 가린다. 같은 이름이 둘이면 뒤의 것에 번호를 붙인다.
-        seen[product.name] += 1
-        again = f" {seen[product.name]}" if seen[product.name] > 1 else ""
+    for product, name in zip(given.products, distinct(p.name for p in given.products), strict=True):
         products.append(
             {
                 **product.model_dump(),
-                "name": product.name + again,
+                "name": name,
                 "description": product.description or "",
                 "options": [
                     {"color": None, "size": size or None, "stock": left}
@@ -232,6 +243,7 @@ class Stage(Watcher):
         self.slips = 0
         # 들은 글의 마지막 번호. 시험으로 보낸 글은 음수를 아래로 세어서(docs/api.md 7장) 따로 적는다.
         self.heard = {"진짜": 0, "시험": 0}
+        self.turn = 0  # 마지막으로 들은 묶음의 번호
         self.tag = secrets.token_hex(3)
         self.touched = time.monotonic()
         self.sounds = sounds
@@ -328,6 +340,14 @@ class Stage(Watcher):
             self.throat.close()
 
     # ── 앱 서버가 알리는 일 ──
+
+    def take(self, turn: int, events: list[Event]) -> None:
+        """앱 서버가 답을 못 받으면 같은 묶음을 같은 번호로 다시 보낸다. 주문과 입장을 두 번 세지 않게 한 번만 듣는다."""
+        if turn <= self.turn:
+            return
+        self.turn = turn
+        for event in events:
+            self.hear(event)
 
     def hear(self, event: Event) -> None:
         live = self.live
@@ -520,8 +540,7 @@ async def beat(id: int, given: Beat, studio: Opened) -> dict:
     if stage is None:
         raise HTTPException(404, "준비한 적이 없거나 버린 방송")
     stage.touched = time.monotonic()
-    for event in given.events:
-        stage.hear(event)
+    stage.take(given.turn, given.events)
     if given.open:
         stage.open()
     now = time.monotonic()
