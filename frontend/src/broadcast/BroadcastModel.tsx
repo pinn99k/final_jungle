@@ -7,6 +7,7 @@ import {
 } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { productModelQuery } from "../api/queries";
+import { directionFor, type OnModelReaction } from "../products/modelReaction";
 import { InteractiveModel } from "../products/InteractiveModel";
 import {
   initialView,
@@ -31,7 +32,7 @@ import { StageCaption } from "./StageCaption";
 import { stageYaw } from "./stageDirection";
 import "./liveProduct.css";
 
-type Props = { url: string; name: string };
+type Props = { url: string; name: string; onReaction?: OnModelReaction };
 
 // 빠르게 끌고 놓은 직후에는 휴대폰이 다음 탭의 click을 생략하기도 한다.
 // 버튼 안에서 손을 뗄 때 한 번 실행하고, 뒤따라오는 같은 탭의 click만 무시한다.
@@ -84,6 +85,7 @@ export function StageModel({
   url,
   name,
   video,
+  onReaction,
   expandProduct,
 }: Props & {
   video: RefObject<HTMLVideoElement | null>;
@@ -101,7 +103,12 @@ export function StageModel({
   const enlarged = visible && view.zoom > 1;
   const touching = useRef(false);
   const [hint, setHint] = useState(showHint);
-  const motion = useStageMotion(view, enlarged, change);
+  const motion = useStageMotion(
+    view,
+    enlarged,
+    change,
+    ready ? onReaction : undefined,
+  );
   const [autoFull, setAutoFull] = useState(false);
 
   // 시작할 때의 화면을 기억해 기기를 돌려도 직접 켜 둔 전체 화면은 닫지 않는다.
@@ -189,6 +196,7 @@ export function StageModel({
           stage
           onEngage={active && !error ? undefined : engage}
           onChange={motion.change}
+          onReaction={onReaction}
           onReady={() => setReady(true)}
           onError={() => setFailed(true)}
         />
@@ -199,13 +207,14 @@ export function StageModel({
           <div className="stage-detail-tools pointer-events-auto">
             <StageButton
               className={`stage-detail-toggle ${FOCUS}`}
-              onPress={() =>
+              onPress={() => {
+                if (view.detail === undefined) onReaction?.("MODEL_ZOOM");
                 setView(
                   view.detail === undefined
                     ? detailView(view, 1.75)
                     : wholeView(view),
-                )
-              }
+                );
+              }}
             >
               {view.detail === undefined ? (
                 <>
@@ -247,9 +256,10 @@ export function StageModel({
                   aria-label="부분 더 확대"
                   className={FOCUS}
                   disabled={view.detail >= 3}
-                  onPress={() =>
-                    setView(detailView(view, (view.detail ?? 1) + 0.25))
-                  }
+                  onPress={() => {
+                    onReaction?.("MODEL_ZOOM");
+                    setView(detailView(view, (view.detail ?? 1) + 0.25));
+                  }}
                 >
                   <PlusIcon className="size-4" />
                 </StageButton>
@@ -319,7 +329,10 @@ export function StageModel({
                 key={label}
                 className={FOCUS}
                 aria-pressed={view.yaw === yaw && view.pitch === 0}
-                onPress={select}
+                onPress={() => {
+                  if (view.yaw !== yaw) onReaction?.(directionFor(yaw));
+                  select();
+                }}
               >
                 {label}
               </StageButton>
@@ -344,6 +357,7 @@ export function BroadcastModel({
   url,
   name,
   photo,
+  onReaction,
 }: Props & { photo: string }) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState(() => initialView(0));
@@ -380,6 +394,7 @@ export function BroadcastModel({
           onReady={() => setReady(true)}
           view={view}
           onChange={setView}
+          onReaction={onReaction}
           label={name + " 3D 돌려 보기"}
           focus
           className="block size-full focus-visible:-outline-offset-2!"

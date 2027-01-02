@@ -26,6 +26,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpServerErrorException;
@@ -77,6 +78,7 @@ class AiHostRunner {
     private static final class Show {
         boolean prepared;
         Instant prepareAt = Instant.EPOCH;
+        Instant nextReactions = Instant.EPOCH;
 
         /** 이 서버가 방송 중인 것을 처음 본 때. 서버가 꺼져 있던 동안은 세지 않는다. */
         Instant liveSince;
@@ -121,6 +123,8 @@ class AiHostRunner {
     private final AiHostStage stage;
     private final RealtimePublisher publisher;
     private final AiTestEventService tests;
+    private final RecentClicks clicks;
+    private final ModelReactions models;
 
     private final Map<Long, Show> shows = new HashMap<>();
 
@@ -132,7 +136,11 @@ class AiHostRunner {
             BroadcastHostService hosts,
             AiHostStage stage,
             RealtimePublisher publisher,
-            AiTestEventService tests) {
+            AiTestEventService tests,
+            RecentClicks clicks,
+            ModelReactions models) {
+        this.clicks = clicks;
+        this.models = models;
         this.store = store;
         this.products = products;
         this.briefing = briefing;
@@ -188,12 +196,24 @@ class AiHostRunner {
             }
             prepare(broadcast, show, onSale, now);
         }
+        List<ReactionCount> reactions = null;
         if (show.waiting == null) {
             show.waiting = gather(id, show, onSale, live, now);
+            // 반응은 당시의 집계다. 답이 늦어 묶음을 다시 보낼 때 지난 집계를 되살리지 않는다.
+            if (live && !now.isBefore(show.nextReactions)) {
+                show.nextReactions = now.plusSeconds(30);
+                try {
+                    reactions = new ArrayList<>(clicks.counts(id, now));
+                    reactions.addAll(models.counts(id, now));
+                } catch (DataAccessException e) {
+                    log.warn("반응을 읽지 못해 이번 집계를 건너뜀: broadcastId={}", id, e);
+                    reactions = null;
+                }
+            }
         }
         Batch batch = show.waiting;
         Optional<Pulse> answer =
-                engine.beat(id, new Beat(show.seen, batch.turn(), live, batch.events()));
+                engine.beat(id, new Beat(show.seen, batch.turn(), live, batch.events(), reactions));
         if (answer.isEmpty()) {
             log.warn("AI 진행자가 방송을 잊어 다시 준비시킴: broadcastId={}", id);
             show.prepared = false;
@@ -260,6 +280,7 @@ class AiHostRunner {
         Prepare given = briefing.write(id, onSale, left.compareTo(SHORTEST) < 0 ? SHORTEST : left);
         show.seen = 0;
         show.turn = 0;
+        show.nextReactions = Instant.EPOCH;
         show.waiting = null;
         show.soldSince = now;
         remember(show, onSale);

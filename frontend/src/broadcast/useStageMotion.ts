@@ -1,3 +1,4 @@
+import type { OnModelReaction } from "../products/modelReaction";
 import { useLayoutEffect, useRef, type PointerEvent } from "react";
 import {
   wholeView,
@@ -57,6 +58,7 @@ export function useStageMotion(
   view: ModelView,
   enlarged: boolean,
   draw: (v: ModelView) => void,
+  onReaction?: OnModelReaction,
 ) {
   const item = useRef<HTMLDivElement>(null);
   const slot = useRef<DOMRect>(undefined);
@@ -204,6 +206,8 @@ export function useStageMotion(
         state.start.time - previous.time <= 330 &&
         distance(previous, end) < 26
       ) {
+        if (view.detail === undefined && view.zoom === 1)
+          onReaction?.("MODEL_ZOOM");
         change(
           view.detail !== undefined
             ? wholeView(view)

@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import { FOCUS } from "../ui/parts";
+import { reportGesture, type OnModelReaction } from "./modelReaction";
 import { motionResolution } from "./motionResolution";
 import { openRenderer } from "./openRenderer";
 import { sampleLight, type ProductLight } from "./productLight";
@@ -14,6 +15,7 @@ import {
 } from "./modelView";
 
 type Props = {
+  onReaction?: OnModelReaction;
   mesh: ProductModel | undefined;
   onEngage?: () => ModelView | undefined;
   stage?: boolean;
@@ -31,6 +33,7 @@ type Point = { x: number; y: number };
 export function InteractiveModel({
   mesh,
   onEngage,
+  onReaction,
   stage = false,
   view,
   onChange,
@@ -43,6 +46,8 @@ export function InteractiveModel({
   const canvas = useRef<HTMLCanvasElement>(null);
   const pointers = useRef(new Map<number, Point>());
   const current = useRef(view);
+  const gestureStart = useRef<ModelView | undefined>(undefined);
+  const keyStart = useRef<ModelView | undefined>(undefined);
   const requestDraw = useRef<(immediate: boolean) => void>(undefined);
   const waitingForInput = onEngage !== undefined;
   const wasWaiting = useRef(waitingForInput);
@@ -108,7 +113,11 @@ export function InteractiveModel({
         y: (event.clientY - rect.top) / rect.height - 0.5,
       },
     );
-    if (next.zoom !== prev.zoom || next.detail !== prev.detail) change(next);
+    if (next.zoom !== prev.zoom || next.detail !== prev.detail) {
+      change(next);
+      if (canvas.current?.dataset.ready)
+        reportGesture(prev, current.current, onReaction);
+    }
   });
 
   useEffect(() => {
@@ -210,8 +219,14 @@ export function InteractiveModel({
     };
   }, [mesh, focus, stage]);
 
-  function release({ pointerId }: { pointerId: number }) {
-    pointers.current.delete(pointerId);
+  function release({ pointerId, type }: { pointerId: number; type: string }) {
+    if (!pointers.current.delete(pointerId)) return;
+    if (type !== "pointerup") gestureStart.current = undefined;
+    if (pointers.current.size) return;
+    const start = gestureStart.current;
+    gestureStart.current = undefined;
+    if (start && canvas.current?.dataset.ready)
+      reportGesture(start, current.current, onReaction);
   }
 
   return (
@@ -233,7 +248,9 @@ export function InteractiveModel({
       data-detail={view.detail}
       onPointerDown={(e) => {
         if (e.button !== 0 || pointers.current.size >= 2) return;
-        if (!begin()) return;
+        const start = begin();
+        if (!start) return;
+        if (!pointers.current.size) gestureStart.current = start;
         e.currentTarget.setPointerCapture(e.pointerId);
         pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       }}
@@ -287,6 +304,19 @@ export function InteractiveModel({
       onLostPointerCapture={release}
       onPointerCancel={release}
       onPointerUp={release}
+      onBlur={() => {
+        keyStart.current = undefined;
+      }}
+      onKeyUp={(e) => {
+        if (
+          !keyStart.current ||
+          !["ArrowLeft", "ArrowRight", "=", "+", "-"].includes(e.key)
+        )
+          return;
+        if (canvas.current?.dataset.ready)
+          reportGesture(keyStart.current, current.current, onReaction);
+        keyStart.current = undefined;
+      }}
       onKeyDown={(e) => {
         if (e.altKey || e.ctrlKey || e.metaKey) return;
         if (
@@ -304,6 +334,9 @@ export function InteractiveModel({
           return;
         const prev = begin();
         if (!prev) return;
+        // 길게 눌러 여러 각도를 지나가도 키를 놓은 방향만 센다.
+        if (["ArrowLeft", "ArrowRight", "=", "+", "-"].includes(e.key))
+          keyStart.current ??= prev;
         if (prev.detail !== undefined && e.key !== "Home") {
           const x =
             e.key === "ArrowLeft" ? 0.1 : e.key === "ArrowRight" ? -0.1 : 0;
@@ -316,6 +349,7 @@ export function InteractiveModel({
         }
         switch (e.key) {
           case "Home":
+            keyStart.current = undefined;
             change(initialView(0));
             break;
           case "ArrowLeft":

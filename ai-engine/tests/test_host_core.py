@@ -253,6 +253,32 @@ def tale():
 
 
 class HostTest(unittest.TestCase):
+    def test_reaction_story(self) -> None:
+        """T-320-6 승인한 현재 상품의 관련 설명만 우선하고, 만료 뒤에는 원래 순서다."""
+        show = on_air("kitchen", POT)
+        show.s.slot = 0
+        show.s.now = 40
+        show.s.told.s02 = [20]
+        show.s.told.s03 = [20]
+        show.materials.stories.stories[4].topic = "뒷면 세척하기"
+        original = show.sell(40)
+        self.assertIsNone(original.forced)
+        show.note_reactions([(999, "MODEL_BACK"), (411, "MODEL_LEFT")])
+        self.assertIsNone(show.sell(40).forced)
+        show.note_reactions([(411, "MODEL_BACK")])
+        chosen = show.sell(40)
+        self.assertEqual((chosen.forced, chosen.menu[0].id), ("s05", "s05"))
+        self.assertNotIn("MODEL_BACK", dumps(chosen))
+        show.reactions_until = 0
+        self.assertEqual(plain(show.sell(40)), plain(original))
+        show.note_reactions([(411, "SCENE_VIEWED")])
+        self.assertEqual(show.sell(40).forced, "s01")
+        show.note_reactions([])
+        self.assertIsNone(show.sell(40).forced)
+        show.s.told.s02 = []
+        show.note_reactions([(411, "MODEL_BACK")])
+        self.assertEqual(show.sell(60).forced, "s02")
+
     def test_001(self):
         for set_ in ["padding", "kitchen"]:
             with self.subTest(f"방송 한 편이 끝까지 돌고 말이 겹치지 않는다 ({set_})"):

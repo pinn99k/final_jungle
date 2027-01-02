@@ -1,4 +1,5 @@
 import type { AiStep } from "./aiBroadcasts";
+import type { ModelReaction } from "../products/modelReaction";
 import type { HostScene } from "./hostLines";
 import { get, post, remove } from "./client";
 import type { OptionOnSale } from "./products";
@@ -326,7 +327,7 @@ export const fetchBroadcastReport = (id: number) =>
 export type Click = {
   clickId: string;
   visitorId: string;
-  type: "PRODUCT_CLICKED" | "SCENE_VIEWED";
+  type: "PRODUCT_CLICKED" | "SCENE_VIEWED" | ModelReaction;
   productId: number;
 };
 

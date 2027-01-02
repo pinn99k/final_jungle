@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button, FOCUS } from "../ui/parts";
 import { InteractiveModel } from "./InteractiveModel";
 import type { ProductModel } from "./model";
+import { directionFor, type OnModelReaction } from "./modelReaction";
 import { initialView } from "./modelView";
 
 const VIEWS = [
@@ -18,6 +19,7 @@ const FOUR_VIEWS = [
 ] as const;
 
 type Props = {
+  onReaction?: OnModelReaction;
   mesh: ProductModel;
   fourViews?: boolean;
   name: string;
@@ -28,6 +30,7 @@ type Props = {
 
 export function ModelViewer({
   fourViews,
+  onReaction,
   mesh,
   name,
   onError,
@@ -43,6 +46,7 @@ export function ModelViewer({
           mesh={mesh}
           view={view}
           onChange={setView}
+          onReaction={onReaction}
           onError={onError}
           onReady={() => {
             setLoading(false);
@@ -68,7 +72,10 @@ export function ModelViewer({
             key={label}
             aria-pressed={view.yaw === yaw && view.pitch === 0}
             className={`min-h-11 flex-1 rounded-full bg-gray-100 text-body-14 font-semibold hover:bg-brand-50 aria-pressed:bg-brand-500 aria-pressed:font-extrabold ${FOCUS}`}
-            onClick={() => setView(initialView(yaw))}
+            onClick={() => {
+              if (!loading && view.yaw !== yaw) onReaction?.(directionFor(yaw));
+              setView(initialView(yaw));
+            }}
           >
             {label}
           </button>

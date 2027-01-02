@@ -7,6 +7,7 @@ import { isSoldOut, type useOrder } from "../order/useOrder";
 import { FactTable } from "../products/FactTable";
 import { ProductDescription } from "../products/ProductDescription";
 import { ProductFacts } from "../products/ProductFacts";
+import type { OnModelReaction } from "../products/modelReaction";
 import { ProductPhotos } from "../products/ProductPhotos";
 import {
   additionalFeatures,
@@ -30,6 +31,7 @@ const PRODUCT_LABEL =
   "mt-1 text-title-16 break-keep wrap-anywhere md:text-heading-24 xl:text-heading-20";
 
 type Props = {
+  onReaction?: OnModelReaction;
   product: BroadcastProduct;
   modelUrl?: string;
   seller: string;
@@ -44,6 +46,7 @@ type Props = {
 export function ProductSheet({
   product,
   modelUrl,
+  onReaction,
   seller,
   order,
   canBuy,
@@ -85,6 +88,7 @@ export function ProductSheet({
         <section className={SHEET_SCROLL} aria-label="상품 상세" tabIndex={0}>
           <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-4 md:gap-6 xl:grid-cols-1 xl:gap-4">
             <ProductPhotos
+              onReaction={onReaction}
               compact
               name={product.name}
               urls={pictures}

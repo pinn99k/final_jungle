@@ -14,6 +14,7 @@ import storefront from "./salgu.webp";
 import type { PlayerLayout } from "./usePlayback";
 import { LivePlayer } from "./LivePlayer";
 import { LocalViewer } from "./LocalViewer";
+import { modelReporter } from "./clicks";
 import { aiModelUrl } from "./aiModel";
 import { BroadcastModel, StageModel } from "./BroadcastModel";
 import type { Live } from "../live/useLive";
@@ -78,6 +79,7 @@ export function VideoArea({
   const url = aiModelUrl(broadcast, product);
   const model = url && product && !scene && !broadcast.playbackUrl && (
     <BroadcastModel
+      onReaction={modelReporter(broadcast.id, product.id)}
       key={url}
       url={url}
       name={product.name}
@@ -148,6 +150,7 @@ export function VideoArea({
         >
           {url && product && (
             <StageModel
+              onReaction={modelReporter(broadcast.id, product.id)}
               key={url}
               url={url}
               name={product.name}

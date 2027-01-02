@@ -1,4 +1,5 @@
 import { type Click, type Playback, recordClick } from "../api/broadcasts";
+import type { OnModelReaction } from "../products/modelReaction";
 import type { ApiError } from "../api/client";
 import { visitorFor } from "./useViewing";
 
@@ -29,13 +30,22 @@ function send(broadcastId: number, type: Click["type"], productId: number) {
   const attempt = (retried: number) => {
     recordClick(broadcastId, click).catch(({ code, status }: ApiError) => {
       // 4xx는 다시 보내도 같다. 같은 clickId로 보내야 이미 받은 것이 두 번 남지 않는다.
-      if ((status === undefined || status >= 500) && retried < RETRY_MS.length)
+      if (
+        !type.startsWith("MODEL_") &&
+        (status === undefined || status >= 500) &&
+        retried < RETRY_MS.length
+      )
         setTimeout(attempt, RETRY_MS[retried], retried + 1);
       else console.warn("누름을 남기지 못했어요.", code);
     });
   };
   attempt(0);
 }
+
+export const modelReporter =
+  (broadcastId: number, productId: number): OnModelReaction =>
+  (type) =>
+    send(broadcastId, type, productId);
 
 export const sendProductClick = (broadcastId: number, productId: number) =>
   send(broadcastId, "PRODUCT_CLICKED", productId);
