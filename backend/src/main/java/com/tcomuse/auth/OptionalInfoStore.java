@@ -1,6 +1,6 @@
 package com.tcomuse.auth;
 
-import com.tcomuse.product.ProductCategory;
+import com.tcomuse.global.category.ProductCategory;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
