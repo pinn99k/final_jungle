@@ -389,7 +389,8 @@ def requested_parts(question: str, product_name: str) -> set[str]:
     for word in re.findall(
         r"([가-힣a-z0-9]{2,}?)(?:의|은|는|이|가)?\s*(?=길이|무게|중량|크기|두께|단품|가격|판매가"
         r"|몇\s*(?:k?g(?![a-z])|그램|킬로)"
-        r"|만\s*(?:따로|분리|떼|사면|주문|별도|구매|얼마|몇|가격|무게|따지|재면))",
+        r"|만\s*(?:(?:새로|다시|추가로)\s*)?"
+        r"(?:따로|분리|떼|사면|사려|주문|별도|구매|구입|얼마|몇|가격|무게|따지|재면))",
         text,
     ):
         if len(word) == 2 and word[-1] in "이가을를은는의":
@@ -559,6 +560,9 @@ def supports_measurements(
                 return False
     for proof in measures:
         if not linked(scoped, proof):
+            return False
+    if DURATION in measures and "재생" in query:
+        if not linked(scoped, r"재생|사용시간|지속시간", DURATION):
             return False
     if SHIPPING_DURATION in measures:
         shipping = [s for s in scoped if not re.search(WARRANTY + r"|교환|반품|환불", s)]
