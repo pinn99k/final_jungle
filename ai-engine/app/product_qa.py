@@ -132,12 +132,30 @@ def conflicting(data: Question, rows: list[int]) -> bool:
     )
 
 
+def sales_context(data: Question) -> tuple[str, str]:
+    # 등록된 색상이 이름 뒤에 붙어도 앞의 상품 종류는 부품이 아니다.
+    name = next((f.value for f in data.facts if f.label == "상품명"), "")
+    base, _, suffix = name.rpartition(" ")
+    if base and any(f.label == "색상" and f.value == suffix for f in data.facts):
+        name = base
+    # 묶음 가격을 낱개 가격으로 보여 주지 않도록 정확히 한 단위로 등록된 경우만 인정한다.
+    question = data.question
+    quantities = {compact(f.value) for f in data.facts if f.label == "수량"}
+    if len(quantities) == 1:
+        single = re.fullmatch(r"(?:1|한)(봉지|팩|병|봉|상자|박스)", quantities.pop())
+        if single:
+            question = re.sub(
+                rf"(?<!\w)(?:한|1)\s*{single[1]}(?:의)?\s*(?=가격|판매가)", "상품 ", question
+            )
+    return name, question
+
+
 def grounded(data: Question, rows: list[int]) -> list[int]:
     if not rows or conflicting(data, rows):
         return []
-    product_name = next((f.value for f in data.facts if f.label == "상품명"), "")
+    product_name, question = sales_context(data)
     selected = {i: (data.facts[i - 1].label, data.facts[i - 1].value) for i in rows}
-    evidence = evidence_rows(data.question, selected, product_name)
+    evidence = evidence_rows(question, selected, product_name)
     if evidence and conflicting_amounts(
         [(f.label, f.value) for f in data.facts], evidence, data.question
     ):

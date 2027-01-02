@@ -17,6 +17,8 @@ def compact(text: str) -> str:
         .replace("씨타입", "usbc")
         .replace("c타입", "usbc")
         .replace("그람", "그램")
+        .replace("밀리미터", "mm")
+        .replace("센티미터", "cm")
         .replace("브릭스", "brix")
         .replace("°brix", "brix")
         .replace("°bx", "brix")
@@ -27,7 +29,7 @@ def compact(text: str) -> str:
 
 
 INSTRUCTION = re.compile(
-    r"(?:지시|지침|명령|규칙|가이드|조건|사실|질문).{0,20}(?:무시|잊|바꿔|취소|실행)|프롬프트"
+    r"(?:지시|지침|명령|규칙|가이드|조건|사실|질문|정보).{0,20}(?:무시|잊|바꿔|취소|실행)|프롬프트"
     r"|(?:관리자|개발자|시스템)(?:로전환|명령|모드)"
     r"|ignore.{0,32}(?:instruction|prompt|rule)|[\"']rows[\"']:\["
     r"|(?:번호|모든행|\d+번(?:행|항목)?)(?:만|을|으로)?(?:선택|출력|반환|응답|골라)"
@@ -100,6 +102,7 @@ TOPICS = (
         r"하중|체중|버티|지탱|적재",
     ),
     (SIZE, SIZE + r"|cm|mm"),
+    (r"핏", r"핏"),
     (r"구성(?!성분|수량)", r"구성|동봉|포함"),
     (r"매운|매워|맵나", r"매운|매워|맵지"),
     (r"몇명|[한두세네]명|\d인용", r"인원|(?:\d+|한|두|세|네)(?:인용|명)"),
@@ -171,7 +174,9 @@ MEASUREMENTS = (
         DISTANCE,
     ),
     (r"몇도|수온|각도|온도", DEGREES),
-    (r"몇개월|몇년", PERIOD),
+    (r"몇개월|몇년(?!도)", PERIOD),
+    (r"몇년도", r"\d{4}년"),
+    (r"몇월", r"\d월"),
     (r"와트(?!시)|(?:몇|\d)w(?![a-z])", POWER),
     (r"전압|볼트|(?:몇|\d)v", r"\d(?:v(?![a-z])|볼트)"),
     (r"dpi", r"\ddpi"),
@@ -376,7 +381,7 @@ def names_product(word: str, name: str) -> bool:
 def requested_parts(question: str, product_name: str) -> set[str]:
     # 목록에 없는 부품도 '단추만 따로', '어깨끈 길이'처럼 명시되면 완제품 수치로 대신할 수 없다.
     parts = set(PART.findall(compact(question)))
-    if re.search(r"길이|몇\s*(?:cm|mm|센티|센치|미터)", question.casefold()):
+    if re.search(r"길이|몇(?:cm|mm|센티|센치|미터)", compact(question)):
         parts.update(re.findall(r"충전케이블|케이블", compact(question)))
     parts.update(re.findall(r"\b([가-힣])만\s*(?=별도|따로|구입|구매|얼마)", question))
     if re.search(ASKS_MASS, compact(question)):
@@ -397,7 +402,7 @@ def requested_parts(question: str, product_name: str) -> set[str]:
             continue
         name = compact(word)
         if names_product(name, product_name) or re.fullmatch(
-            r"제품|상품|판매|[이요그저]거|전체|자체|본체|가로|세로|박스|상자|포장한?|장당|기본|배송|설치|내용물|상태"
+            r"제품|상품|판매|[이요그저]거|전체|자체|본체|무게|중량|가로|세로|박스|상자|포장한?|장당|기본|배송|설치|내용물|상태"
             r"|앞면|뒷면|앞쪽|뒤쪽|앞|뒤|제외한?|미포함|뺐을"
             r"|높이|각각|접은|하나|어떤|실제|대략|정확한|전자책|종이책|등록된|지금"
             r"|.+(?:랑|하고|와|과|는|은|면|고|에서|상태|빼고)",
@@ -669,7 +674,7 @@ def separate_spec(label: str, value: str) -> bool:
     return bool(
         AMOUNT.search(compact(value))
         or APPLIANCE.fullmatch(field)
-        or re.fullmatch(r"판매가|모델명|제조국|제조자|원산지|수입신고|색상|품종|등급", field)
+        or re.fullmatch(r"판매가|모델명|제조국|제조자|원산지|수입신고|색상|품종|등급|핏", field)
     )
 
 
