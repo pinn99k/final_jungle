@@ -19,6 +19,9 @@ export function Footer() {
             운영 {OPERATOR} · 문의 {CONTACT}
           </p>
           <p className="flex gap-4">
+            <Link to="/help" className={UNDERLINED}>
+              고객센터
+            </Link>
             <Link to="/terms" className={UNDERLINED}>
               이용약관
             </Link>
