@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from app.product_evidence import compact, conflicting_amounts, evidence_rows
+from app.product_evidence import PER_UNIT, UNIT_MEASURE, compact, conflicting_amounts, evidence_rows
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -151,11 +151,7 @@ def conflicting(data: Question, rows: list[int]) -> bool:
     )
 
 
-UNIT = r"봉지|팩|병|봉|상자|박스|장|개|벌|켤레|권|알|통|대"
-UNIT_PRICE = re.compile(
-    rf"(?:(?:한|(?<!\d)1)\s*({UNIT})\s*(?:의|당|에|만|은|는)?"
-    rf"|({UNIT})\s*당|낱개(?:로|만|의)?|하나만)\s*(?=가격|판매가|얼마(?!나)|몇\s*원)"
-)
+UNIT_PRICE = re.compile(PER_UNIT + r"(?=가격|판매가|얼마(?!나)|몇\s*원)")
 
 
 def unit_text(text: str) -> str:
@@ -170,11 +166,14 @@ def sales_context(data: Question, rows: list[int]) -> tuple[str, str] | None:
         name = base
     # 묶음 가격을 낱개 가격으로 보여 주지 않도록 정확히 한 단위로 등록된 경우만 인정한다.
     question = data.question
+    quantities = {unit_text(f.value) for f in data.facts if f.label == "수량"}
+    measures = {unit_text("1" + (a or b or "개")) for a, b in UNIT_MEASURE.findall(question)}
+    if len(measures) == 1 and quantities == measures:
+        question = UNIT_MEASURE.sub("상품 ", question)
     units = {
         unit_text("1" + (single or per or "개")) for single, per in UNIT_PRICE.findall(question)
     }
     if units:
-        quantities = {unit_text(f.value) for f in data.facts if f.label == "수량"}
         if len(units) != 1 or (quantities and quantities != units):
             return None
         unit = units.pop()
@@ -238,6 +237,16 @@ def select(data: Question, mode: str) -> dict[str, Any]:
     )
     multiple = MULTIPLE_REQUESTS.search(data.question) is not None
     prompt = MULTIPLE_PROMPT if multiple else PROMPT
+    if (
+        not multiple
+        and re.search(r"사이즈|크기", data.question)
+        and re.search(r"팔고|판매|파는|살 수 있", data.question)
+        and any(f.label == "파는 크기" for f in data.facts)
+    ):
+        prompt += (
+            "\n판매하는 사이즈는 '파는 크기'의 번호 하나를 선택하세요. "
+            "치수표의 개별 행이나 값 자체를 번호로 쓰지 마세요."
+        )
     # 백엔드가 예약한 범위 내에서만 부른다. 대화 서식 비용도 남겨 둔다.
     if len(prompt.encode()) + len(payload.encode()) + 1024 > MAX_INPUT:
         raise ValueError()

@@ -92,6 +92,8 @@ TOPICS = (
     (r"제조연월|제조일(?!부터)|언제제조|제조한날", r"제조(?:연월|일|한날)"),
     (r"영양성분", r"영양성분"),
     (r"원재료", r"원재료|원료"),
+    (r"충전재", r"충전재"),
+    (r"(?:방문|설치)(?:일정|날짜|예정일)", r"(?:방문|설치)(?:일정|날짜|예정일)"),
     (r"소음", r"소음|\d(?:db|데시벨)"),
     (r"식품유형", r"식품유형"),
     (r"줄어|수축", r"줄어|수축"),
@@ -197,6 +199,12 @@ PART = re.compile(
 )
 PRICE = re.compile(r"판매가|가격|얼마에팔|제품금액|결제금액|(?:박스|세트|제품|상품|개)얼마고")
 QUANTITY = re.compile(r"몇(개(?!월)|장|켤레|알|팩|쌍|대|벌|종|병|봉|세트|번|회)")
+UNIT = r"봉지|팩|병|봉|상자|박스|장|개|벌|켤레|권|알|통|대"
+PER_UNIT = (
+    rf"(?:(?:한|(?<!\d)1)\s*({UNIT})\s*(?:의|당|에|만|은|는)?"
+    rf"|({UNIT})\s*당|낱개(?:로|만|의)?|하나만)\s*"
+)
+UNIT_MEASURE = re.compile(PER_UNIT + r"(?=무게|중량|용량|몇\s*(?:[km]?g|그램|킬로|m?l|리터))", re.I)
 CHARGE_TIME = re.compile(r"(?:충전(?!재)|완충).*(?:시간|걸려|걸리|걸릴|몇분|얼마나)")
 INCLUDED = re.compile(r"(?:같이|함께|딸려)(?:오|와|주)|포함|기본으로|제공|들어있|동봉|도오나요")
 INCLUSION = r"구성|포함|제공|들어있|함께|동봉|별매|별도구매|드립|한세트"
@@ -393,20 +401,26 @@ def names_product(word: str, name: str) -> bool:
 def requested_parts(question: str, product_name: str) -> set[str]:
     # 목록에 없는 부품도 '단추만 따로', '어깨끈 길이'처럼 명시되면 완제품 수치로 대신할 수 없다.
     parts = set(PART.findall(compact(question)))
+    # ‘옷 무게와 충전재 종류’에서 무게는 충전재의 속성이 아니다.
+    if re.search(
+        r"(?:무게|중량)\s*(?:와|랑|하고|및|,)\s*충전재(?:의)?\s*(?:종류|소재|재질)", question
+    ):
+        parts.discard("충전재")
     if re.search(r"길이|몇(?:cm|mm|센티|센치|미터)", compact(question)):
         parts.update(re.findall(r"충전케이블|케이블", compact(question)))
         parts.update(re.findall(r"(?:손목|어깨|허리)끈|전용칸", compact(question)))
-    parts.update(re.findall(r"\b([가-힣])만\s*(?=별도|따로|구입|구매|얼마)", question))
+    parts.update(re.findall(r"\b([가-힣])만\s*(?=별도|따로|구입|구매|얼마|사면|사려)", question))
     if re.search(ASKS_MASS, compact(question)):
         parts.update(
             re.findall(
                 rf"([가-힣a-z0-9]{{2,}}?)(?:을|를|만)?\s*(?={EXCLUDED})", question.casefold()
             )
         )
-    text = re.sub(r"\s+한\s*(?:장|개|벌|켤레|권)의?\s+", " ", question.casefold())
+    text = re.sub(r"\s+(?:한\s*(?:장|개|벌|켤레|권)|하나)의?\s+", " ", question.casefold())
     for word in re.findall(
         r"([가-힣a-z0-9]{2,}?)(?:의|은|는|이|가)?\s*(?=길이|무게|중량|크기|두께|단품|가격|판매가"
         r"|몇\s*(?:k?g(?![a-z])|그램|킬로)"
+        r"|[을를]\s*(?:별도|따로)\s*(?:로\s*)?(?:구매|구입|주문|사면|사려)"
         r"|만\s*(?:(?:새로|다시|추가로)\s*)?"
         r"(?:따로|분리|떼|사면|사려|주문|별도|구매|구입|얼마|몇|가격|무게|따지|재면))",
         text,
@@ -437,6 +451,20 @@ CONDITIONS = (
 def measurement_scope(query: str, parts: set[str], segments: list[str]) -> list[str]:
     # 부품의 값은 완제품 사양과 구별한다. 동시 출력은 단독 최대 출력과 다르다.
     scoped = [s for s in segments if all(part in s for part in parts)]
+    # ‘한 개씩 포장’과 다른 칸의 상자 전체 무게를 합쳐 낱개 무게로 쓰지 않는다.
+    for single, per in UNIT_MEASURE.findall(query):
+        unit = single or per or "개"
+        scope = rf"(?:한|(?<!\d)1){unit}|{unit}당|낱개"
+        # 그릇 한 개의 용량은 ‘용량’ 칸에 적는다. 묶음의 총 용량·중량은 제외한다.
+        scoped = [
+            s
+            for s in scoped
+            if re.search(scope, s)
+            or (
+                unit in {"개", "통"}
+                and re.fullmatch(r"(?:용량|용량이나중량):\d+(?:\.\d+)?(?:ml|l|밀리리터|리터)", s)
+            )
+        ]
     if PRICE.search(query) or "얼마" in query:
         for offer in re.findall(r"전자책|종이책|결제금액|세탁소|드라이클리닝", query):
             scoped = [s for s in scoped if offer in s]
@@ -693,6 +721,10 @@ def separate_spec(label: str, value: str) -> bool:
     # 주의사항은 다른 근거를 한정할 수 있어 무관한 독립 사양으로 보지 않는다.
     field = compact(label)
     if field == "상품설명":
+        if re.match(r"건조기(?:는|를|에)", compact(value)) and not re.search(
+            WASHING_PROOF, compact(value)
+        ):
+            return True
         if not re.search(
             r"주의|권장|금지|제외|다만|때만|하지마|안돼|불가|없(?!이)|않", compact(value)
         ):
