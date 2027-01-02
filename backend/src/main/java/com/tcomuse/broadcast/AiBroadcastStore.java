@@ -35,8 +35,8 @@ class AiBroadcastStore {
     /** 방송에 올라온 글. */
     record Said(long id, String nickname, String body) {}
 
-    /** 방송에서 팔린 것. 한 상품의 두 옵션을 사면 두 줄이다. */
-    record Sold(long itemId, long productId) {}
+    /** 방송에서 팔린 주문. 상품은 처음 담은 것이다. */
+    record Sold(long orderId, long productId) {}
 
     private final JdbcClient jdbc;
     private final ObjectMapper json;
@@ -321,18 +321,18 @@ class AiBroadcastStore {
                 .single();
     }
 
-    /** {@code since} 뒤에 결제까지 끝난 것. */
+    /** {@code since} 뒤에 결제까지 끝난 주문. 한 번에 여러 가지를 샀어도 하나이고, 상품은 처음 담은 것이다. */
     List<Sold> findSold(long broadcastId, Instant since) {
         return jdbc.sql(
                         """
-                        SELECT i.id AS item_id, p.product_id
+                        SELECT DISTINCT ON (o.id) o.id AS order_id, p.product_id
                         FROM order_items i
                         JOIN orders o ON o.id = i.order_id AND o.status = 'PAID'
                         JOIN product_options p ON p.id = i.option_id
                         LEFT JOIN payments pay ON pay.order_id = o.id
                         WHERE i.broadcast_id = :broadcast
                           AND COALESCE(pay.paid_at, o.ordered_at) >= :since
-                        ORDER BY i.id
+                        ORDER BY o.id, i.id
                         """)
                 .param("broadcast", broadcastId)
                 .param("since", Timestamp.from(since))

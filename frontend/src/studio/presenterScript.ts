@@ -2,6 +2,13 @@ export const directions = ["정면", "측면", "후면"] as const;
 export type Direction = (typeof directions)[number];
 export type Line = { direction: Direction; text: string };
 
+// 네 장은 정면·후면·왼쪽·오른쪽 순서다. 대본의 측면에는 오른쪽을 쓴다.
+export function scriptPhotos(ordered: string[]) {
+  if (ordered.length === 4) return [ordered[0], ordered[3], ordered[1]];
+  if (ordered.length === 3) return ordered;
+  return ordered.slice(0, 1);
+}
+
 export const presenterCards = [
   { id: "fashion", label: "패션 · 아이보리 재킷" },
   { id: "appliance", label: "가전 · 네이비 재킷" },

@@ -178,6 +178,7 @@ public class SecurityConfig {
                                 "/api/broadcasts/{id}/scenes/full/playlist.m3u8",
                                 "/api/broadcasts/{id}/scenes/{productId}/playlist.m3u8",
                                 "/api/products",
+                                "/api/product-qa",
                                 "/api/products/kinds",
                                 "/api/products/{id}",
                                 "/api/products/images/{id}",
@@ -197,6 +198,8 @@ public class SecurityConfig {
                                 "/api/broadcasts/{id}/end")
                         // 직접 켜는 기업도 있다. 그 방송의 진행자인지는 서비스가 확인한다.
                         .hasAnyRole(Role.SHOWHOST.name(), Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.POST, "/api/products/{id}/questions")
+                        .authenticated()
                         // 좋아요는 역할을 가리지 않는다. 읽기는 위에서 누구에게나 열었다.
                         .requestMatchers(HttpMethod.PUT, "/api/broadcasts/{id}/like")
                         .authenticated()
@@ -232,6 +235,32 @@ public class SecurityConfig {
                                 "/api/addresses/{id}",
                                 "/api/addresses/{id}/default")
                         .hasRole(Role.BUYER.name())
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/products/{id}/inquiries",
+                                "/api/products/{id}/qas")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/products/{id}/inquiries")
+                        .hasRole(Role.BUYER.name())
+                        .requestMatchers(HttpMethod.GET, "/api/inquiries", "/api/inquiries/{id}")
+                        .hasRole(Role.BUYER.name())
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/seller/inquiries",
+                                "/api/seller/inquiries/voice")
+                        .hasRole(Role.COMPANY.name())
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/seller/inquiries/answers",
+                                "/api/seller/inquiries/{id}/voice",
+                                "/api/seller/inquiries/{id}/qa")
+                        .hasRole(Role.COMPANY.name())
+                        .requestMatchers(
+                                HttpMethod.PUT, "/api/seller/products/{productId}/qas/{id}")
+                        .hasRole(Role.COMPANY.name())
+                        .requestMatchers(
+                                HttpMethod.DELETE, "/api/seller/products/{productId}/qas/{id}")
+                        .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.GET, "/api/wishes", "/api/wishes/ids")
                         .hasRole(Role.BUYER.name())
                         .requestMatchers(HttpMethod.PUT, "/api/wishes/{productId}")

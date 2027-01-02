@@ -47,10 +47,8 @@ else
   images="$(jq -cn --arg ai "$ai" '{"ai-engine":$ai}')"
 fi
 
-# 4 KiB까지만 저장된다. 주석만 있는 줄은 서버에 필요 없어 빼고 보낸다. 까닭은 레포의 파일에서 읽는다.
-compose="$(grep -v '^[[:space:]]*#' "$compose_file")"
 manifest="$(jq -cn --arg revision "$SHA" --arg registry "$ECR_REGISTRY" \
-  --arg compose "$compose" --argjson images "$images" \
+  --rawfile compose "$compose_file" --argjson images "$images" \
   '{version:1,revision:$revision,registry:$registry,compose:$compose,images:$images}')"
 size="$(printf '%s' "$manifest" | LC_ALL=C wc -c | tr -d ' ')"
 if (( size > 4096 )); then

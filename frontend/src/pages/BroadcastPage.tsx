@@ -5,6 +5,7 @@ import { fetchScene, type Broadcast, type Playback } from "../api/broadcasts";
 import {
   aiAvailabilityQuery,
   broadcastQuery,
+  productQaQuery,
   timelineQuery,
 } from "../api/queries";
 import { useMember } from "../auth/member";
@@ -18,6 +19,7 @@ import { LiveTimeline } from "../broadcast/LiveTimeline";
 import { LikeButton } from "../broadcast/LikeButton";
 import { ProfileLinks } from "../broadcast/ProfileLinks";
 import { MoreProducts } from "../broadcast/MoreProducts";
+import { ProductQa, type QuestionProduct } from "../products/ProductQa";
 import { ProductSheet } from "../broadcast/ProductSheet";
 import { ProductArea } from "../broadcast/ProductArea";
 import { Tabs } from "../broadcast/Tabs";
@@ -129,6 +131,8 @@ export function BroadcastPage({
   const sound = useSound(loaded, live);
   // 방송에서 다른 상품을 소개해도 손님이 열어 둔 상품은 바꾸지 않는다.
   const [inspectedId, inspect] = useState<number>();
+  const qa = useQuery(productQaQuery);
+  const [asking, ask] = useState<QuestionProduct>();
   const broadcast = loaded && latest(loaded, started, ended);
   usePageTitle(
     broadcast
@@ -243,6 +247,7 @@ export function BroadcastPage({
     );
   }
   const isLive = broadcast.status === "LIVE";
+  const onAsk = qa.data === true && isLive ? ask : undefined;
   const canOverlay = isLive && !scene && chat.wide && !screen.full && !theater;
   const overlay = canOverlay && chat.active;
   // 실시간으로 소개가 바뀌면 영상 자리에 놓는 사진도 구매 줄과 함께 바뀐다.
@@ -250,14 +255,13 @@ export function BroadcastPage({
     isLive && current?.endedMs === null
       ? broadcast.products.find(({ id }) => id === current.productId)
       : undefined;
-  // 이번 방문에서 방송 중인 것이나 끝나는 소식을 확인한 사람. 끊긴 사이에 끝나 종료 소식을 놓쳐도 같다.
-  const watched = seenLive || ended !== undefined;
+  // 이번 방문에서 방송 중인 것이나 끝나는 소식을 확인한 사람. 끊긴 사이에 끝나 종료 소식을 놓쳐도 같다. 시험 방송은 기록하지 않는다.
+  const watched = !broadcast.trial && (seenLive || ended !== undefined);
   // 보는 중에 끝나면 고르던 사람이 마저 산다(R-504). 언제까지 받을지는 서버가 정한다.
   const canBuy = !broadcast.trial && (isLive || watched);
-  const records = !broadcast.trial && watched;
   const clicked = (productId: number) => {
     // 서버는 누름을 방송 중과 끝난 뒤 5분까지만 받는다. 지켜본 사람의 것만 보낸다.
-    if (records) sendProductClick(id, productId);
+    if (watched) sendProductClick(id, productId);
   };
   const openInfo = (productId: number) => {
     inspect(productId);
@@ -370,7 +374,7 @@ export function BroadcastPage({
             onInspect={openInfo}
             scene={playback}
             onScenePlay={(played) => {
-              if (records) sendSceneView(id, played);
+              if (watched) sendSceneView(id, played);
             }}
             onPlayFull={
               fullReplay
@@ -399,6 +403,7 @@ export function BroadcastPage({
           )}
         </div>
         <CurrentProductBar
+          onAsk={onAsk}
           seller={broadcast.companyNickname}
           status={broadcast.status}
           hasProducts={broadcast.products.length > 0}
@@ -472,6 +477,8 @@ export function BroadcastPage({
               icon: <ChatIcon />,
               children: (
                 <ChatArea
+                  productQa={!!onAsk}
+                  currentProductId={activeProduct?.id}
                   broadcast={broadcast}
                   notice={notice}
                   live={live}
@@ -507,6 +514,7 @@ export function BroadcastPage({
                 <>
                   {overlay && <NoticeBar notice={notice} viewer />}
                   <ProductArea
+                    onAsk={onAsk}
                     broadcast={broadcast}
                     current={current}
                     onInspect={openInfo}
@@ -544,6 +552,14 @@ export function BroadcastPage({
         />
       </div>
       {order.payUntil && <PayDeadline until={order.payUntil} />}
+      {asking && !order.sheet && !order.payUntil && (
+        <ProductQa
+          live
+          broadcastId={id}
+          product={asking}
+          onClose={() => ask(undefined)}
+        />
+      )}
       {inspected && !order.sheet && !order.payUntil && (
         <ProductSheet
           key={inspected.id}

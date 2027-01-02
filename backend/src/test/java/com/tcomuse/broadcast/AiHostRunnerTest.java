@@ -33,6 +33,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -85,9 +86,7 @@ class AiHostRunnerTest {
 
     @BeforeEach
     void start() throws IOException {
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/host", this::reply);
-        server.start();
+        listen(new InetSocketAddress("127.0.0.1", 0));
         engine = new AiHostEngine("http://127.0.0.1:" + server.getAddress().getPort());
         tests = new AiTestEventService(broadcasts, products, stage, true, true);
         runner = newRunner();
@@ -145,6 +144,43 @@ class AiHostRunnerTest {
         assertThat(beats.getLast().path("open").asBoolean()).isFalse();
         runner.run();
         assertThat(beats.getLast().path("open").asBoolean()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-315-1 준비됐던 진행자와 말이 끊기면, 다시 준비됐다고 할 때까지 저절로도 손으로도 켜지지 않는다")
+    void staysClosedWhileUnreachable() throws IOException {
+        startsAt(Duration.ofSeconds(-1));
+        AiBroadcastStarter starter = new AiBroadcastStarter(store, hosts, stage, true);
+        Browser company = Browser.as(port, companyId);
+        String start = "/api/broadcasts/" + id + "/start";
+        answer = QUIET.formatted("ready");
+        runner.run();
+        assertThat(stage.isReady(id)).isTrue();
+
+        InetSocketAddress address = server.getAddress();
+        server.stop(0);
+        runner.run();
+        starter.startDue();
+        assertThat(isLive()).as("ai-engine이 꺼져 저절로 켜지지 않음").isFalse();
+        assertThat(company.post(start).errorCode()).as("손으로 켜기").isEqualTo("INVALID_STATE");
+
+        answer = QUIET.formatted("preparing");
+        listen(address);
+        runner.run();
+        starter.startDue();
+        assertThat(isLive()).as("살아났지만 아직 준비하는 중").isFalse();
+
+        answer = QUIET.formatted("ready");
+        runner.run();
+        status = 503;
+        runner.run();
+        starter.startDue();
+        assertThat(isLive()).as("답은 왔지만 고장").isFalse();
+
+        status = 200;
+        runner.run();
+        starter.startDue();
+        assertThat(isLive()).isTrue();
     }
 
     @Test
@@ -280,6 +316,28 @@ class AiHostRunnerTest {
         assertThat(next.at("/events/1/productId").asLong()).isEqualTo(knit.id());
         runner.run();
         assertThat(beats.getLast().path("events")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T-315-3 한 번에 여러 가지를 산 주문은 하나로 세고, 따로 산 주문은 따로 센다")
+    void countsOrdersNotItems() {
+        open();
+        long buyer = fixtures.member(Role.BUYER);
+        List<Long> options =
+                List.of(padding.optionId(), option(padding), option(padding), knit.optionId());
+        order(buyer, options, padding.price() * 3 + knit.price(), "PAID");
+        runner.run();
+        assertThat(soldNow()).as("한 주문에 네 가지").containsExactly(padding.id());
+
+        order(buyer, padding, "PAID");
+        order(buyer, padding, "PAID");
+        order(buyer, knit, "PAID");
+        runner.run();
+        assertThat(soldNow())
+                .as("서로 다른 주문 셋")
+                .containsExactly(padding.id(), padding.id(), knit.id());
+        runner.run();
+        assertThat(soldNow()).isEmpty();
     }
 
     @Test
@@ -623,6 +681,12 @@ class AiHostRunnerTest {
                 true);
     }
 
+    private void listen(InetSocketAddress address) throws IOException {
+        server = HttpServer.create(address, 0);
+        server.createContext("/host", this::reply);
+        server.start();
+    }
+
     private void reply(HttpExchange exchange) throws IOException {
         String path = exchange.getRequestURI().getPath();
         byte[] sent = exchange.getRequestBody().readAllBytes();
@@ -783,7 +847,32 @@ class AiHostRunnerTest {
                 .update();
     }
 
+    /** 마지막으로 알린 주문들의 상품. */
+    private List<Long> soldNow() {
+        return StreamSupport.stream(beats.getLast().path("events").spliterator(), false)
+                .filter(event -> event.path("type").asText().equals("order"))
+                .map(event -> event.path("productId").asLong())
+                .toList();
+    }
+
+    /** 같은 상품의 다른 사이즈를 하나 더 만든다. */
+    private long option(Product product) {
+        return jdbc.sql(
+                        """
+                        INSERT INTO product_options (product_id, size, stock)
+                        VALUES (:product, :size, 5) RETURNING id
+                        """)
+                .param("product", product.id())
+                .param("size", UUID.randomUUID().toString().substring(0, 8))
+                .query(Long.class)
+                .single();
+    }
+
     private void order(long buyer, Product product, String paid) {
+        order(buyer, List.of(product.optionId()), product.price(), paid);
+    }
+
+    private void order(long buyer, List<Long> options, int total, String paid) {
         long order =
                 jdbc.sql(
                                 """
@@ -794,20 +883,21 @@ class AiHostRunnerTest {
                                 """)
                         .param("buyer", buyer)
                         .param("request", UUID.randomUUID())
-                        .param("price", product.price())
+                        .param("price", total)
                         .param("status", paid)
                         .query(Long.class)
                         .single();
-        jdbc.sql(
-                        """
-                        INSERT INTO order_items (order_id, option_id, product_name, unit_price,
-                                                 quantity, broadcast_id, offset_ms)
-                        VALUES (:order, :option, '상품', :price, 1, :id, 0)
-                        """)
-                .param("order", order)
-                .param("option", product.optionId())
-                .param("price", product.price())
-                .param("id", id)
-                .update();
+        for (long option : options) {
+            jdbc.sql(
+                            """
+                            INSERT INTO order_items (order_id, option_id, product_name, unit_price,
+                                                     quantity, broadcast_id, offset_ms)
+                            VALUES (:order, :option, '상품', 100, 1, :id, 0)
+                            """)
+                    .param("order", order)
+                    .param("option", option)
+                    .param("id", id)
+                    .update();
+        }
     }
 }

@@ -21,6 +21,7 @@ import {
   presenterCards,
   type PresenterCard,
   sampleScript,
+  scriptPhotos,
   validScript,
   type Direction,
   type Line,
@@ -83,6 +84,7 @@ function MyShow({ id, reservation }: PresenterProps) {
       hostId={me.id}
       product={product.data}
       model={model.data}
+      hasModel={!!owned.modelUrl}
     />
   );
 }
@@ -96,11 +98,13 @@ function Show({
   hostId,
   product,
   model,
+  hasModel,
 }: {
   reservation?: number;
   hostId: number;
   product: ProductDetail;
   model: ProductArt["model"];
+  hasModel: boolean;
 }) {
   const queries = useQueryClient();
   const original = useMemo(
@@ -110,7 +114,8 @@ function Show({
   const [art, setArt] = useState<ProductArt>(() => ({
     name: product.name,
     price: product.price,
-    photos: original.slice(0, 3),
+    // 3D가 없는 상품의 추가 사진은 사용 예시나 세부 사진일 수 있다.
+    photos: hasModel ? scriptPhotos(original) : [original[0]],
     model,
   }));
   const [card, setCard] = useState<PresenterCard>("fashion");

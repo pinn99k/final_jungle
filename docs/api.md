@@ -60,6 +60,7 @@
 | `GET`, `POST /api/recruitments/{id}/applications`, `GET /api/recruitments/applied` | 백엔드 | 4장 | 모집 글 화면의 지원 |
 | `GET /api/notifications`, `GET /api/notifications/unread-count`, `POST /api/notifications/read` | 백엔드 | 3장 | 알림 화면. 안 읽은 수는 로그인한 모든 화면의 상단 바 |
 | `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면과 카테고리 화면의 상품 목록, 상품 상세 화면 |
+| `GET /api/product-qa`, `POST /api/products/{id}/questions` | 백엔드 | 5장 | 상품 상세와 방송 시청 화면의 개인 질문 |
 | `GET /api/products/kinds` | 백엔드 | 5장 | 상단 바의 카테고리 판, 첫 화면의 인기 상품, 카테고리 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET`, `PATCH /api/products/mine/{id}` | 백엔드 | 5장 | 상품 화면의 가격과 재고 창 |
@@ -74,6 +75,9 @@
 | `GET /api/cart`, `POST /api/cart`, `PUT /api/cart/{optionId}`, `DELETE /api/cart/{optionId}` | 백엔드 | 5장 | 장바구니 화면, 상단 바, 상품 상세 화면, 방송 화면의 상품 자리 |
 | `GET`, `POST /api/addresses`, `PUT`, `DELETE /api/addresses/{id}`, `PUT /api/addresses/{id}/default` | 백엔드 | 5장 | 내 정보 화면, 주문서, 방송 화면의 구매 창 |
 | `GET /api/wishes`, `GET /api/wishes/ids`, `PUT /api/wishes/{productId}`, `DELETE /api/wishes/{productId}` | 백엔드 | 5장 | 찜한 상품 화면, 상품 카드, 상품 상세 화면 |
+| `/api/products/{productId}/inquiries`, `/api/inquiries`, `/api/seller/inquiries` | 백엔드 | [5장](#구매-전-상품-문의-354-374) | 구매 전 상품 문의와 답변 |
+| `/api/products/{productId}/qas`, `/api/seller/inquiries/{id}/qa`, `/api/seller/products/{productId}/qas/{id}` | 백엔드 | 5장 | 공식 상품 Q&A |
+| `/api/seller/inquiries/voice`, `/api/seller/inquiries/{id}/voice` | 백엔드 | [5장](#판매자-음성-초안-486) | 판매자 답변 초안 |
 | `POST /api/orders` | 백엔드 | 5장 | 방송 화면의 구매 창, 주문서 |
 | `POST /api/payments/{id}/confirm`, `/abandon` | 백엔드 | 5장 | 구매 창, 장바구니 화면, 결제에서 돌아온 화면 |
 | `GET /api/orders` | 백엔드 | 5장 | 내 주문 화면 |
@@ -82,12 +86,13 @@
 | `GET`, `POST /api/admin/speech-settings` | 백엔드 | 4장 | 방송 운영 |
 | `POST /api/broadcasts/{id}/speech-ticket`, `GET /api/broadcasts/{id}/speech-listening` | 백엔드 | 4장 | 방송 진행 화면 |
 | `/stt-ws` | AI 엔진 | 7장 | 방송 진행 화면 |
+| `POST /internal/product-qa` | AI 엔진 | 7장 | 백엔드만 부른다 |
 | `POST /internal/timeline` | AI 엔진 | 7장 | 백엔드만 부른다 |
 | `POST /internal/speech/check`, `POST /internal/speech/lines` | 백엔드 | 7장 | AI 엔진만 부른다. 로드밸런서에 길이 없다 |
 | `POST /product-models` | AI 엔진 | 7장 | 백엔드가 3D 미리보기를 요청한다 |
+| `POST /presenter-voice` | AI 엔진 | 7장 | 백엔드가 대사 한 줄의 음성을 요청한다 |
 | `POST /scripts/questions`, `POST /scripts`, `DELETE /scripts`, `GET /trial` (초안) | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
 | `PUT`, `DELETE /host/{id}`, `POST /host/{id}/beat`, `GET /host/sounds/{key}` (초안) | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
-| `POST /presenter-voice` | AI 엔진 | 7장 | 백엔드가 대사 한 줄의 음성을 요청한다 |
 | `/ws` | 백엔드 | 6장 | 방송 화면, 방송 진행 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다. 지웠으면 404 `NOT_FOUND` |
 
@@ -108,9 +113,9 @@
 | 401 | `UNAUTHORIZED` | 로그인 화면으로 보낸다 |
 | 403 | `FORBIDDEN` | 권한이 없다고 알린다 |
 | 404 | `NOT_FOUND` | 없는 화면이라고 알린다. 남의 것을 열어도 이 답이 온다 |
-| 400 | `PROFANITY` | 입력칸을 비우고 부적절한 단어가 있어 올리지 않았다고 알린다. 채팅에서만 난다 |
+| 400 | `PROFANITY` | 채팅은 입력칸을 비우고 부적절한 단어가 있어 올리지 않았다고 알린다. 라이브 AI 공개 전달과 판매자 답변도 같은 금칙어를 검사하고 수정할 수 있게 한다 |
 | 429 | `CHAT_TOO_FAST`, `CHAT_REPEATED` | 너무 많이 썼는지, 같은 말을 되풀이했는지와 남은 시간을 보여 주고 그동안 보내지 못하게 한다. 채팅에서만 난다 |
-| 429 | `TOO_MANY_ATTEMPTS` | `message`에 적힌 남은 시간을 보여 준다. 로그인, 가입, 가입 없이 시작하기에서만 난다 |
+| 429 | `TOO_MANY_ATTEMPTS` | 로그인, 가입, 가입 없이 시작하기에서는 `message`에 적힌 남은 시간을 보여 준다. 상품 질문에서는 재시도 안내를 보여 준다 |
 | 403 | `CHAT_BANNED` | 쓰는 칸을 닫고, 도배가 이어져 이 방송에서는 쓸 수 없다고 알린다. 채팅에서만 난다 |
 | 409 | `INVALID_STATE` | 그사이 바뀐 것을 다시 읽어 보여 준다 |
 | 409 | `GUEST_EXPIRED` | 새로 고치지 않고 `message`를 보여 준다. 가입 없이 시작하기에서만 난다 |
@@ -118,6 +123,7 @@
 | 409 | `SCENE_NOT_READY` | '잠시 뒤에 볼 수 있어요'라고 알린다 |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | 새 번호로 다시 보낸다 |
 | 503 | `VIDEO_UNAVAILABLE` | 영상을 준비하지 못했다고 알리고 다시 누르게 한다 |
+| 503 | `PRODUCT_QA_UNAVAILABLE` | 지금 답할 수 없는 이유와 재시도 안내를 질문 자리에 보여 준다 |
 | 503 | `IMAGE_UNAVAILABLE` | 사진을 저장하지 못했다고 알리고 다시 누르게 한다 |
 | 503 | `MODEL_UNAVAILABLE` | 3D를 만들 수 없다고 알리고 다시 시도하거나 사진만으로 올리게 한다 |
 | 503 | `VOICE_UNAVAILABLE` | 진행자 음성을 준비하지 못했다고 알리고 다시 시도하게 한다 |
@@ -792,6 +798,37 @@
 
 ## 5. 상품, 찾기, 주문
 
+### 판매자 음성 초안 (#486)
+
+- `GET /api/seller/inquiries/voice?inquiryId=12`는 기업에 `{enabled}`를 준다. 기능이 켜져 있고 해당 기업의 미답변 공개 라이브 질문이며 연결된 방송이 진행 중인 경우에만 참이다. 번호가 없거나 사용할 수 없으면 직접 입력만 보인다.
+- `POST /api/seller/inquiries/{id}/voice`는 위의 같은 조건을 서버에서 다시 확인한다. 본문은 `application/octet-stream`으로 16 kHz, 한 채널, 16비트 부호 있는 리틀 엔디언 PCM을 보낸다. 0.1초씩 최대 30초다. 응답 데이터는 `{draft}` 한 칸이다. 자동으로 답을 보내지 않는다.
+- 잘못된 소리는 400, 비로그인 401, 다른 역할 403, 일반 문의·남의 문의·이미 답한 문의·종료한 방송 404, 한도 소진 429, 기능 중지·처리 실패 503이다. 실패해도 직접 작성한 내용은 남는다.
+- 백엔드만 AI 엔진의 `POST /internal/inquiry-voice`로 같은 녹음을 보낸다. 별도의 Bearer 토큰과 두 서버에서 일치하는 처리 모드를 확인한다. 응답은 `{draft}`다. 구매자의 글이나 번호를 보내지 않는다.
+
+### 공식 상품 Q&A (#486)
+
+- `GET /api/products/{productId}/qas`는 누구나 공개 상품에 대해 읽는다. `[{id,question,answer,updatedAt,revision}]`을 최근에 고친 순으로 받는다. 등록 직후에는 수정 시각이 등록 시각과 같다.
+- `POST /api/seller/inquiries/{id}/qa`는 해당 기업이 답한 문의에서 별도로 검토한 `{question,answer,confirmed:true}`를 받는다. 질문 1~200자, 답 1~500자다. 성공하면 등록한 한 건을 받는다. 비공개 질문·답변 복사, 개인정보, 확인 누락은 400, 같은 질문은 409다.
+- `PUT /api/seller/products/{productId}/qas/{id}`에는 위 문안과 확인에 더해 `revision`을 보낸다. 성공하면 새 판을 돌려준다. `DELETE`는 같은 주소에 `?revision=번호`를 보낸다. 성공하면 데이터는 null이다.
+- 변경은 기업만 한다. 비로그인은 401, 다른 역할은 403, 남의 상품과 없는 자료는 404, 판 번호가 바뀌었으면 409다.
+
+### 구매 전 상품 문의 (#354, #374)
+
+상품 상세 목록에는 PRODUCT만 포함한다. 내 문의와 판매자 목록은 출처 `source`와 라이브일 때 `broadcastId`를 함께 받는다. `GET /api/seller/inquiries?broadcastId=42`는 해당 방송의 공개 라이브 질문만 조회한다. 라이브 개인 AI에서 판매자에게 공개 전달할 때만 문의 요청에 `broadcastId`를 추가한다. 비공개와 방송 번호를 함께 보내면 거절한다.
+
+질문은 1~200자, 답은 1~500자다. 이름과 연락처는 적지 않는다. 목록은 30건까지 `{items, nextCursor}`로 온다. 다음 쪽은 같은 조건에 `cursor`로 이어 읽고 마지막은 `null`이다. 대기 중인 판매자 목록은 오래된 것부터, 나머지는 새 문의부터 읽는다.
+
+| 주소 | 누가 무엇을 주고받나 |
+|---|---|
+| `GET /api/products/{productId}/inquiries` | 누구나. 공개 상품만 보인다. 남의 비공개 글은 `{"hidden":true}`만 온다. 상품 소유 기업과 작성자는 본문을 읽는다. `publicOnly=true`면 로그인했어도 비공개 본문을 주지 않는다 |
+| `POST /api/products/{productId}/inquiries` | 소비자. `{requestId,optionId,question,isPublic}`를 보내면 `{id}`를 받는다. 요청 번호는 UUID, 옵션은 없으면 null, 공개는 기본 거짓이다. 같은 번호에 다른 내용은 409다 |
+| `GET /api/inquiries`, `GET /api/inquiries/{id}` | 소비자. 본인 목록 또는 알림에서 연 본인 글 한 건이다 |
+| `GET /api/seller/inquiries?answered=false` | 기업. 자기 상품의 답변 대기 목록이다. 완료 목록은 true로 읽는다 |
+| `POST /api/seller/inquiries/answers` | 기업. `{inquiryIds,answer}`로 본인 상품에 한 번 답한다. 1~30건을 고른다. 여럿이면 같은 상품·옵션의 공개 문의만 가능하다. 성공하면 데이터는 null이다 |
+
+- 읽을 수 있는 한 건은 `{hidden:false,id,productId,productName,optionId,color,size,isPublic,question,createdAt,answer,answeredAt}`이다. 옵션과 답변이 없으면 해당 칸은 null이다. 회원 번호를 주지 않는다.
+- 잘못된 글이나 묶음은 400, 비로그인은 401, 다른 역할은 403, 내 것이 아니거나 없는 대상은 404, 이미 처리한 건은 409다. 묶음 중 하나라도 실패하면 전부 저장하지 않는다.
+
 ### GET /api/products?sort=PRICE_LOW&minPrice=10000&maxPrice=30000&category=패션&kindId=번호&before=자리 : 둘러볼 상품 목록 (R-105, R-110, R-113) · 됨
 - 누가: 누구나
 - 보내는 것: 모두 보내지 않아도 된다. `category`는 카테고리 이름, `kindId`는 종류 번호이고, 보내지 않으면 거르지 않는다. `minPrice`와 `maxPrice`는 그 값도 들어간다. `before`는 이어서 읽을 때만 보내고, 앞 답의 `nextBefore`를 그대로 넣는다. 이어서 읽을 때도 나머지를 같은 값으로 함께 보낸다
@@ -848,6 +885,15 @@
 - `options`는 담거나 살 때 보내는 번호, 색과 크기, 남은 수량이다. 기업이 적은 순서대로 온다. 나누지 않고 파는 상품이면 하나뿐이고 `color`와 `size`가 `null`이다
 - `broadcasts`는 이 상품이 나오는 방송 중인 방송이고, 최근에 켠 것이 앞에 온다. 없으면 빈 목록이다. 예정된 방송과 끝난 방송은 오지 않는다
 - 실패: 400 `id`가 숫자가 아닐 때, 404 `NOT_FOUND` 없는 상품
+
+### GET /api/product-qa : 상품 질문 사용 여부 (R-401) · 됨
+- 누구나. 요청값 없음. 성공 200의 `data`는 불리언이다. 백엔드에서 기능을 켜고 내부 주소와 인증값을 설정했는지 알려 준다. 모델을 호출하거나 가용성을 시험하지 않는다.
+
+### POST /api/products/{id}/questions : 등록 상품에 묻기 (R-401, R-403, R-405) · 됨
+- 공식 문답을 선택하면 해당 항목에만 `verifiedAt`(판매자가 마지막으로 확인한 시각)을 더한다. `label`은 공개 질문, `value`는 확인한 답이다. 판매자에게 문의하려면 별도 [문의 전송](#구매-전-상품-문의-354-374)을 거친다.
+- 로그인한 회원. 본문은 `{"question":"세탁 방법은?"}`이다. 글자나 숫자를 포함해 1~200자로 쓴다. 요청마다 질문 한 개와 해당 상품만 본다.
+- 성공 200의 `data` 예시는 `{"facts":[{"label":"관리 방법","value":"찬물 손세탁"}]}`이다. 등록된 항목을 최대 세 개 돌려준다. 근거가 부족하거나 모순되면 `{"facts":[]}`이다. 서버는 질문과 답을 저장하거나 방송에 전송하지 않는다.
+- 실패 400은 질문 형식 오류나 감지한 개인정보, 401은 로그인 필요, 403은 요청 위조 방지 실패, 404는 없는 상품이다. 429는 회원별 횟수 제한, 503은 꺼짐·한도 소진·시간 초과·응답 검증 실패 등이다. [제한과 호출 순서](architecture.md#3-11-상품-하나에-대해-개인적으로-묻는다)를 따른다.
 
 ### GET /api/products/mine : 내가 올린 상품 목록 (R-801) · 됨
 - 모델을 등록한 기업은 해당 상품에 한해 방송 준비용 `modelUrl`을 받는다. 상품 등록 응답에도 같은 필드가 온다.
@@ -1244,6 +1290,9 @@
 | `STOCK_CHANGED` | 이 방송에 나오는 상품이 팔렸거나, 주문이 취소됐거나, 기업이 재고를 바꿨다. 다른 방송에서 팔리거나 취소됐을 때도 간다. 끝난 방송에는 그 방송의 주문일 때와, 끝난 지 5분이 안 됐는데 기업이 재고를 바꿨을 때만 간다. 몇 명이 사도 1초에 한 번만 간다 | 모두 | `{"stocks": [{"optionId": 2, "stock": 4}]}`. 바뀐 옵션만 오고, `stock`은 바뀐 만큼이 아니라 지금 재고다 | 4 |
 
 ### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404, R-415, R-715) · 됨
+
+- 일반 글은 기존 형식 그대로다. 소비자가 질문을 체크하면 `{clientId,body,question:true,questionProductId}`를 보낸다. 방송에 속한 공개 상품을 골라야 한다. 최근 채팅과 수신 글은 질문일 때만 `questionProductId`가 있다. 실패하면 일반 글로 내보내지 않는다.
+- 기업이 공개 라이브 질문에 답하면 해당 방송에 `LIVE_QUESTION_ANSWERED`를 보낸다. `{id,productId,question,answer,afterChatId}`에서 id는 문의 번호다. 답변 시점의 마지막 채팅 번호 `afterChatId`(채팅이 없으면 0)를 기준으로 최근 채팅과 순서를 맞춘다. 중복은 한 번만 표시한다. 방송 종료 뒤에는 보내지 않는다.
 - 보내는 것: `{"clientId": "<UUID>", "body": "세탁기 돌려도 돼요?"}`. 200자까지
 - 성공: 모두에게 `CHAT_MESSAGES`가, 쓴 사람에게 `CHAT_ACCEPTED`가 간다. 쓴 사람이 창을 여러 개 열었으면 모든 창에 가므로, 화면은 `clientId`가 자기가 보낸 것일 때만 입력칸을 비운다
 - 전화번호와 주소는 거절하지 않고 `***-****-****`처럼 가려서 올린다. 쓴 사람에게도 가린 글이 간다. 무엇을 가리는지는 결정 [#207](adr.md#4-3-데이터와-주문)에 있다
@@ -1347,6 +1396,13 @@ AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔
 - 목록(`chat/profanity.yml`과 `speech/profanity.yml`)의 말이 있으면 소리를 끄게 하고, 사과하는 말이 있으면 켜게 한다. 바뀌면 보던 모두에게 `SOUND_CHANGED`가, 진행자에게 `SPEECH_WARNINGS_CHANGED`가 간다. 걸린 말과 시각만 저장한다. 말한 글자는 답에도 소식에도 넣지 않는다
 - 실패: `check`와 같다
 - 답이 없거나 5xx이면 0.5초, 1초, 2초 뒤에 같은 `lineId`로 다시 보낸다. 백엔드는 처리한 번호가 다시 오면 넘어간다. 소리를 끄다 실패하면 5xx로 답하므로, 다시 온 줄로 다시 끈다. 그래도 안 되면 AI 엔진이 `/stt-ws`를 1011로 닫아 화면이 알리게 하고, 보내지 못한 줄은 버린다
+
+### POST /internal/product-qa (R-401) · 됨
+- 공식 문답에만 추가로 `qaQuestion`을 보낸다. `label`은 ‘공식 Q&A’, `value`는 공개 답변이다. 일반 문의, 구매자 정보, 내부 번호를 보내지 않는다.
+- 백엔드 전용. 전용 Bearer 인증과 `X-Product-QA-Mode` 헤더를 확인한다. 양쪽 모드가 `mock` 또는 `bedrock`으로 같아야 한다.
+- 본문 예시는 `{"question":"세탁 방법은?","facts":[{"label":"관리 방법","value":"찬물 손세탁"}]}`이다. 항목은 최대 128개, 본문은 64 KiB 이하다.
+- 성공 200의 본문 예시는 `{"rows":[1],"inputTokens":450,"outputTokens":8}`이다. 항목 번호는 1부터 시작하며 중복 없이 0~3개다. 모의 사용량은 둘 다 0이다. 모델이 쓴 답변 문장은 받지 않는다.
+- 실패 400은 입력 오류, 403은 내부 인증 실패, 503은 꺼짐 또는 모드 불일치, 502는 모델 호출 또는 결과 검증 실패다.
 
 ### POST /internal/timeline (R-206, R-706, R-707) · 초안
 

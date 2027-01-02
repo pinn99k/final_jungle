@@ -4,6 +4,7 @@ import type { ProductMesh } from "../products/model";
 import { PhotoDirections } from "../products/PhotoDirections";
 import { FieldError } from "../ui/Field";
 import { Button, FOCUS } from "../ui/parts";
+import { scriptPhotos } from "./presenterScript";
 
 type Props = {
   photos: string[];
@@ -37,11 +38,7 @@ export function PresenterPhotos({ photos, onModel, disabled, onBusy }: Props) {
     try {
       const mesh = await rebuildForShow(ordered, controller.signal);
       if (controller.signal.aborted) return;
-      // 방송 대본은 정면·측면·후면 세 장면이다.
-      onModel(
-        mesh,
-        ordered.length === 4 ? [ordered[0], ordered[3], ordered[1]] : ordered,
-      );
+      onModel(mesh, scriptPhotos(ordered));
       setState("done");
     } catch {
       if (!controller.signal.aborted) setState("failed");

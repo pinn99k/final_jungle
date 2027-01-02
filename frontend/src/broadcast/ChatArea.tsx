@@ -24,6 +24,8 @@ import { AiManager } from "./AiManager";
 import { ChatIcon } from "./BroadcastIcons";
 import { useChatScroll } from "./useChatScroll";
 import { type Draft, type Warning, useChat } from "./useChat";
+import { QuestionChoice, SellerAnswerLine } from "./LiveQuestions";
+import { useQuestionLines } from "./useQuestionLines";
 import "./chatArea.css";
 
 type Props = {
@@ -31,6 +33,8 @@ type Props = {
   /** useNotice로 고른 마지막 공지. */
   notice: BroadcastNotice | null;
   live: Live;
+  productQa?: boolean;
+  currentProductId?: number;
   /**
    * 좁은 화면에서 목록을 카메라 위에 글자만 띄우고, 쓰는 칸은 그 아래에 둔다. 바깥이 Stage의 격자여야 한다. 넓은
    * 화면에서는 늘 오른쪽 칸이다.
@@ -65,6 +69,8 @@ export const ChatArea: FC<Props> = ({
   broadcast,
   notice,
   live,
+  productQa,
+  currentProductId,
   overCamera = false,
   replaying = false,
   overlay,
@@ -72,7 +78,7 @@ export const ChatArea: FC<Props> = ({
 }) => {
   const { chats, replies, draft, banned, error, reload, write, submit } =
     useChat(broadcast.id, live, broadcast.host?.replies);
-  const [lastRead, setLastRead] = useState<number>();
+  const [lastRead, setLastRead] = useState<{ chat: number; answer: number }>();
   const me = useMember();
   const input = useRef<HTMLInputElement>(null);
   const [tooLong, reportOverflow] = useState(false);
@@ -87,16 +93,23 @@ export const ChatArea: FC<Props> = ({
       field.setSelectionRange(field.value.length, field.value.length),
     );
   }
-  const unread = unreadAfter(chats, lastRead);
-  const latest = chats.at(-1)?.id;
-  const messages = useMemo(() => [chats, replies], [chats, replies]);
+  const { lines, latestAnswer } = useQuestionLines(live, chats);
+  const unread = unreadAfter(lines, lastRead?.chat, lastRead?.answer);
+  const products = broadcast.products ?? [];
+  const selected = draft.questionProductId;
+  const missing = selected != null && !products.some((p) => p.id === selected);
+  const messages = useMemo(() => [lines, replies], [lines, replies]);
   const { list, onScroll, followLatest } = useChatScroll<HTMLDivElement>({
     messages,
     overlay,
     size: overlaySize,
     threshold: NEAR_BOTTOM_PX,
     onFollowChange: (following) => {
-      setLastRead(following ? undefined : latest);
+      setLastRead(
+        following
+          ? undefined
+          : { chat: chats.at(-1)?.id ?? 0, answer: latestAnswer },
+      );
     },
   });
 
@@ -135,7 +148,7 @@ export const ChatArea: FC<Props> = ({
               채팅은 지금 방송과 함께 이어져요.
             </p>
           ) : (
-            !broadcast.host && <AiManager host={overCamera} />
+            !broadcast.host && !productQa && <AiManager host={overCamera} />
           )}
         </div>
       )}
@@ -162,7 +175,7 @@ export const ChatArea: FC<Props> = ({
             </button>
           </p>
         )}
-        {!error && chats.length === 0 && (
+        {!error && lines.length === 0 && (
           <p
             className={
               overCamera
@@ -180,12 +193,25 @@ export const ChatArea: FC<Props> = ({
             {broadcast.status === "LIVE"
               ? overCamera
                 ? "첫 채팅이 여기에 표시돼요."
-                : "궁금한 점을 채팅으로 물어보세요."
+                : productQa
+                  ? "채팅은 모두에게 보여요. 상품 탭의 ‘AI 질문’은 나만 볼 수 있어요."
+                  : "궁금한 점을 채팅으로 물어보세요."
               : "아직 올라온 채팅이 없어요."}
           </p>
         )}
         <ul className={`flex flex-col ${overCamera ? "gap-2" : "gap-3"}`}>
-          {chats.map(({ id, nickname, body, offsetMs, mine }) => {
+          {lines.map((entry) => {
+            if ("answer" in entry)
+              return (
+                <SellerAnswerLine
+                  key={"answer-" + entry.id}
+                  item={entry}
+                  unread={unread.first === "answer-" + entry.id}
+                  products={products}
+                />
+              );
+            const { id, nickname, body, offsetMs, mine, questionProductId } =
+              entry;
             const own = !!me && me.id === mine;
             const stamp = chatTime(broadcast.startedAt, offsetMs);
             const time = stamp && <time dateTime={stamp}>{stamp}</time>;
@@ -221,7 +247,7 @@ export const ChatArea: FC<Props> = ({
             );
             const parts = mentionParts(body, me?.nickname);
             const addressed = parts.length > 1;
-            const message = addressed
+            const partsToShow = addressed
               ? parts.map((part, index) =>
                   index % 2 === 1 ? (
                     <span
@@ -235,6 +261,18 @@ export const ChatArea: FC<Props> = ({
                   ),
                 )
               : body;
+            const message = questionProductId ? (
+              <>
+                <span className="mr-1 rounded bg-brand-50 px-1 text-caption-12 font-bold text-brand-600 text-shadow-none">
+                  질문 ·{" "}
+                  {products.find((p) => p.id === questionProductId)?.name ??
+                    "상품"}
+                </span>
+                {partsToShow}
+              </>
+            ) : (
+              partsToShow
+            );
             const flags = {
               "data-unread": id === unread.first || undefined,
               "data-own": own || undefined,
@@ -300,19 +338,33 @@ export const ChatArea: FC<Props> = ({
           </Button>
         </div>
       )}
+      {!overCamera &&
+        me?.role === "BUYER" &&
+        broadcast.status === "LIVE" &&
+        (products.length > 0 || selected != null) &&
+        !banned && (
+          <QuestionChoice
+            products={products}
+            current={currentProductId}
+            value={missing ? 0 : selected}
+            disabled={draft.state === "sending"}
+            select={(value) => write(draft.body, value)}
+          />
+        )}
       <ChatForm
         input={input}
         tooLong={tooLong}
         status={broadcast.status}
         viewer={!overCamera}
         replaying={replaying}
-        draft={draft}
+        draft={missing ? { ...draft, questionProductId: 0 } : draft}
         banned={banned}
         onWrite={(body) => {
           reportOverflow(false);
           write(body);
         }}
         onSubmit={() => {
+          if (missing) return;
           followLatest();
           submit();
         }}
@@ -349,6 +401,9 @@ function problem({ state, code }: Draft) {
     return "로그인이 풀렸어요. 새로 고친 뒤 다시 해 주세요.";
   if (code === "INVALID_STATE")
     return "방송 중이 아니라서 채팅을 올릴 수 없어요.";
+  if (code === "NOT_FOUND") return "질문할 상품을 다시 선택해 주세요.";
+  if (code === "VALIDATION_ERROR")
+    return "개인정보를 빼고 내용을 확인해 주세요.";
   if (code === "PROFANITY") return "부적절한 단어가 있어 올리지 않았어요.";
   if (code === "CHAT_TOO_FAST") return "채팅을 너무 많이 썼어요.";
   if (code === "CHAT_REPEATED") return "같은 말을 여러 번 썼어요.";
@@ -424,7 +479,11 @@ function ChatForm({
 }) {
   const member = useMember();
   const sending = draft.state === "sending";
-  const ready = !sending && !draft.rest && draft.body.trim() !== "";
+  const ready =
+    !sending &&
+    !draft.rest &&
+    draft.body.trim() !== "" &&
+    draft.questionProductId !== 0;
   const failure = problem(draft);
   // 처음 쓰려는 사람에게 막는 기준을 미리 알린다. 한 번 보낸 뒤에는 채팅을 가리지 않게 치운다.
   const [focused, setFocused] = useState(false);
@@ -511,11 +570,13 @@ function ChatForm({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           placeholder={
-            replaying
-              ? "지금 방송에 채팅하기"
-              : viewer
-                ? "채팅을 입력하세요"
-                : "시청자에게 답장하기"
+            draft.questionProductId != null
+              ? "공개 질문을 입력하세요"
+              : replaying
+                ? "지금 방송에 채팅하기"
+                : viewer
+                  ? "채팅을 입력하세요"
+                  : "시청자에게 답장하기"
           }
           autoComplete="off"
           maxLength={MAX_CHAT}

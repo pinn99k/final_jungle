@@ -32,6 +32,14 @@ import {
 import { fetchAddresses } from "./addresses";
 import { fetchCart } from "./cart";
 import { fetchWishes, fetchWishIds } from "./wishes";
+import {
+  type Inbox,
+  type Inquiry,
+  listInquiries,
+  officialQas,
+  readInquiry,
+  voiceAvailable,
+} from "./inquiries";
 import { readChapters } from "./chapters";
 import { clock } from "../live/clock";
 import { lookAgain } from "../studio/lookAgain";
@@ -52,6 +60,7 @@ import {
   fetchPopularTags,
   fetchProduct,
   fetchProductChoices,
+  productQaEnabled,
   fetchProductForm,
   fetchProductKinds,
   fetchProductModel,
@@ -91,6 +100,12 @@ export const queryClient = new QueryClient({
       networkMode: "always",
     },
   },
+});
+
+export const productQaQuery = queryOptions({
+  queryKey: ["productQaEnabled"],
+  queryFn: productQaEnabled,
+  staleTime: 60_000,
 });
 
 export const chaptersQuery = (id: number) =>
@@ -290,6 +305,7 @@ type NotificationSession = {
  */
 export const notificationSessionQuery = queryOptions({
   queryKey: ["notificationSession"],
+  queryFn: (): NotificationSession => ({ token: readCsrfCookie() }),
   enabled: false,
   initialData: (): NotificationSession => ({ token: readCsrfCookie() }),
   gcTime: Infinity,
@@ -308,6 +324,7 @@ export const loseSession = (
     endedBroadcastsKey,
     WISH_IDS_KEY,
     WISHES_KEY,
+    INQUIRIES,
   ]) {
     void client.cancelQueries({ queryKey });
     client.removeQueries({ queryKey });
@@ -627,6 +644,63 @@ export const cartQuery = (buyerId: number, sessionToken?: string) =>
       ),
     // 방송을 보는 창에서 담고 이 창으로 돌아오면 바로 보이게 한다.
     refetchOnWindowFocus: true,
+    gcTime: 0,
+  });
+
+export const INQUIRIES = ["inquiries"];
+export const inquiryVoiceQuery = (seller: number, inquiry: number) =>
+  queryOptions({
+    queryKey: ["inquiry-voice", seller, inquiry],
+    queryFn: ({ signal, client }) =>
+      noticeLost(
+        client,
+        voiceAvailable(
+          seller,
+          inquiry,
+          client.getQueryData(notificationSessionQuery.queryKey)?.token,
+          signal,
+        ),
+      ),
+    refetchOnWindowFocus: true,
+    refetchInterval: (query) => (query.state.data?.enabled ? 5000 : false),
+    retry: false,
+    gcTime: 0,
+  });
+export const officialQasQuery = (productId: number) =>
+  queryOptions({
+    queryKey: ["officialQas", productId],
+    queryFn: ({ signal }) => officialQas(productId, signal),
+    refetchOnWindowFocus: true,
+    gcTime: 0,
+  });
+
+export const inquiriesQuery = (
+  scope: Inbox,
+  memberId: number,
+  token?: string,
+  broadcastId?: number,
+) =>
+  infiniteQueryOptions({
+    queryKey: [...INQUIRIES, scope, memberId, token, broadcastId],
+    initialPageParam: null as number | null,
+    queryFn: ({ client, pageParam, signal }) =>
+      noticeLost(
+        client,
+        listInquiries(scope, memberId, token, pageParam, signal, broadcastId),
+      ),
+    getNextPageParam: (page) => page.nextCursor,
+    refetchOnWindowFocus: true,
+    gcTime: 0,
+  });
+
+export const inquiryQuery = (id: number, memberId: number, token?: string) =>
+  queryOptions({
+    queryKey: [...INQUIRIES, "detail", id, memberId, token],
+    queryFn: ({ client, signal }) =>
+      noticeLost(
+        client,
+        readInquiry<Inquiry>(memberId, "/inquiries/" + id, token, signal),
+      ),
     gcTime: 0,
   });
 

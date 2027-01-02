@@ -155,6 +155,13 @@ public final class Browser {
         return send(request(path).DELETE());
     }
 
+    public Answer postBytes(String path, byte[] body) {
+        return send(
+                request(path)
+                        .header("Content-Type", "application/octet-stream")
+                        .POST(HttpRequest.BodyPublishers.ofByteArray(body)));
+    }
+
     public Answer post(String path, Object body) {
         try {
             return send(

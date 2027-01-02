@@ -60,13 +60,14 @@ export function StudioBroadcastPage({ id }: { id: number }) {
       </Notice>
     );
   }
-  // 정한 시각에 저절로 켜지는 방송이다. 주소로 열어도 노트북에서 먼저 켜지 못하게 대본 화면으로 보낸다.
-  if (broadcast.ai) return <Navigate to={`/studio/ai/${id}`} replace />;
   const monitoring = broadcast.hostId !== member.id;
   if (monitoring && member.role !== "COMPANY") {
     return <Notice>맡은 방송이 아니에요.</Notice>;
   }
-  // AI 예약은 기업이 직접 진행한다. 방송 종류를 확인하기 전에 실제 기기를 열면 안 된다.
+  // 두 종류 모두 aiHosted다. 내 방송 목록과 같이 맡긴 방송은 전용 화면으로 보낸다.
+  if (broadcast.ai && broadcast.status !== "ENDED")
+    return <Navigate replace to={`/studio/ai/${id}`} />;
+  // 직접 진행하는 방송은 종류를 확인하기 전에 실제 기기를 열면 안 된다.
   if (!monitoring && member.role === "COMPANY" && broadcast.status !== "ENDED")
     return <OwnBroadcast broadcast={broadcast} />;
   return (

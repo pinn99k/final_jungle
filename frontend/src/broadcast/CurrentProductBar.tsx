@@ -4,6 +4,7 @@ import type {
   BroadcastStatus,
   Timeline,
 } from "../api/broadcasts";
+import { AskButton, type QuestionProduct } from "../products/ProductQa";
 import { BuyButton } from "../order/BuyButton";
 import type { useOrder } from "../order/useOrder";
 import { elapsed, won } from "../ui/format";
@@ -31,6 +32,7 @@ type Props = {
   product: BroadcastProduct | undefined;
   /** 살 수 없는 시험 방송이면 없다. */
   order?: ReturnType<typeof useOrder>;
+  onAsk?: (product: QuestionProduct) => void;
   onOpen: () => void;
 };
 
@@ -46,6 +48,7 @@ export function CurrentProductBar({
   product,
   order,
   onOpen,
+  onAsk,
 }: Props) {
   const ended = status === "ENDED";
   const label = ended
@@ -108,7 +111,7 @@ export function CurrentProductBar({
           <BroadcastThumbnail image={product.imageUrl} className="size-full" />
         </span>
         <span className="@container grid min-w-0 flex-1 @min-[620px]/stage:grid-cols-[minmax(0,1fr)_auto] @min-[620px]/stage:items-center @min-[620px]/stage:gap-x-4 @min-[620px]/stage:gap-y-1">
-          <span className="flex items-center gap-1.5 text-caption-12 font-extrabold text-brand-600 @min-[620px]/stage:text-caption-13">
+          <span className="flex items-center gap-1.5 whitespace-nowrap text-caption-12 font-extrabold text-brand-600 @min-[620px]/stage:text-caption-13">
             <span className="size-1.5 rounded-full bg-current" />
             {label}
           </span>
@@ -130,9 +133,10 @@ export function CurrentProductBar({
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-1 text-body-14 font-bold text-gray-500 group-hover:text-brand-600">
-          <NextIcon className="size-4 @min-[620px]/stage:mr-1 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
+          <NextIcon className="size-4 @max-[360px]/stage:hidden @min-[620px]/stage:mr-1 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
         </span>
       </button>
+      {onAsk && <AskButton compact product={product} onAsk={onAsk} />}
       {!ended && order && (
         <BuyButton
           product={product}
