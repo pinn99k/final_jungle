@@ -39,7 +39,10 @@ record MyOrderResponse(
             int quantity,
             int canceledQuantity,
             Broadcast broadcast,
-            Shipping shipping) {}
+            Shipping shipping,
+            InquirySeller inquirySeller) {}
+
+    record InquirySeller(long id, String name) {}
 
     record Shipping(String status, String carrier, String trackingNumber) {}
 }

@@ -81,6 +81,7 @@
 | `POST /api/orders` | 백엔드 | 5장 | 방송 화면의 구매 창, 주문서 |
 | `POST /api/payments/{id}/confirm`, `/abandon` | 백엔드 | 5장 | 구매 창, 장바구니 화면, 결제에서 돌아온 화면 |
 | `GET /api/orders` | 백엔드 | 5장 | 내 주문 화면 |
+| `GET`, `POST /api/orders/{id}/inquiries/{companyId}`, `GET /api/seller/order-inquiries` | 백엔드 | 5장 | 내 주문과 기업 주문함의 주문 문의 |
 | `GET /api/orders/{id}` | 백엔드 | 5장 | 아직 없음 |
 | `POST /api/orders/{id}/cancel` | 백엔드 | 5장 | 내 주문 화면 |
 | `GET`, `POST /api/admin/speech-settings` | 백엔드 | 4장 | 방송 운영 |
@@ -1172,6 +1173,15 @@
 - 누가: 그 주문을 한 소비자
 - 성공: 200 `null`. 재고가 바로 풀리고, 장바구니에서 산 것이면 다시 담긴다. 이미 끝난 것을 또 그만둬도 200이다
 - 실패: 409 `PAYMENT_CONFIRMING` 승인을 부탁한 뒤라 그만둘 수 없을 때, 409 `INVALID_STATE` 이미 결제했을 때. 이 둘은 결제하지 않은 것이 아니다. 화면은 앞의 것이면 알 때까지 다시 묻고, 뒤의 것이면 같은 번호로 주문을 물어 결과를 보인다. 그리고 401, 403 소비자가 아닐 때, 404 `NOT_FOUND` 없는 결제이거나 남의 결제
+
+### 주문을 붙여 판매자에게 문의하기 (R-821, #362)
+
+- 내 주문의 각 상품에 `inquirySeller`로 판매 기업의 `id`와 `name`을 준다. 결제 승인 기록이나 판매 기업이 없으면 null이다. 화면은 임시 계정에 문의를 제공하지 않는다.
+- `GET /api/orders/{id}/inquiries/{companyId}`는 해당 주문의 정식 구매자 또는 그 주문에 상품이 있는 해당 기업이 읽는다. 답은 `{status, messages}`다. 글은 오래된 순이며 `id, inquiryId, author, body, createdAt`을 담는다. 글쓴이는 `BUYER` 또는 `COMPANY`다.
+- 상태는 첫 문의 전 `NEW`, 답변 대기 `WAITING`, 답변 완료 `ANSWERED`, 마지막 답변 후 7일이 지난 `CLOSED`다. 종료 뒤 새 문의는 다른 `inquiryId`를 받는다. 종료된 대화도 함께 읽는다.
+- 같은 주소의 `POST`에 CSRF 토큰과 `{"body":"언제 출발하나요?","lastMessageId":0,"startNew":true}`를 보낸다. 글이 있으면 마지막 글 번호를 보낸다. 처음과 종료 후에만 새 문의로 보낸다. 기업은 답변을 기다리는 문의에만 쓴다. 성공하면 200과 null을 돌려주며 대화를 다시 읽는다.
+- `GET /api/seller/order-inquiries?before=번호`는 기업 본인만 읽는다. 처음에는 before를 뺀다. 주문별 최근 글 번호 내림차순으로 30개씩 `{entries, nextBefore}`를 준다. 항목은 `orderId, productName, status, updatedAt`이다. 상품명은 자사 첫 품목이다. 다음 페이지가 없으면 nextBefore는 null이다.
+- 로그인 전 401, 허용하지 않은 역할은 403, 타인이나 임시 계정, 승인되지 않은 주문, 기업이 아직 질문을 받지 않은 대화 조회는 404다. 빈 글이나 1,000자 초과는 400, 마지막 글 번호나 상태가 달라지면 409 `INVALID_STATE`다. 실패하면 내용을 남겨 두고 수동으로 다시 확인한다.
 
 ### 기업 주문함과 송장 등록 (R-834, R-825, #361)
 

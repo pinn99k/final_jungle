@@ -202,6 +202,12 @@ public class SecurityConfig {
                                 "/api/seller/orders/{id}/prepare",
                                 "/api/seller/orders/{id}/shipment")
                         .hasRole(Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.GET, "/api/seller/order-inquiries")
+                        .hasRole(Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.GET, "/api/orders/{id}/inquiries/{companyId}")
+                        .hasAnyRole(Role.BUYER.name(), Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.POST, "/api/orders/{id}/inquiries/{companyId}")
+                        .hasAnyRole(Role.BUYER.name(), Role.COMPANY.name())
                         .requestMatchers(HttpMethod.POST, "/api/orders")
                         .hasRole(Role.BUYER.name())
                         // AI 엔진이 부른다. 로그인 대신 요청에 든 표를 서비스가 확인한다.
