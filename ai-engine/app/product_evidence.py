@@ -600,19 +600,33 @@ class StepRequest(NamedTuple):
 def requested_steps(question: str) -> set[StepRequest]:
     # ‘예열과 조리 시간’은 단위를 공유하고 ‘예열 온도와 시간’은 단계를 공유한다.
     required: set[StepRequest] = set()
+    listed_devices: set[str] = set()
     pending: set[tuple[str, str]] = set()
     previous: set[tuple[str, str]] = set()
     previous_units: set[str] = set()
     question = re.sub(r"몇\s+(?=분|초|도)", "몇", question)
     for item in STAGE_QUESTION_BREAK.split(question):
         part = re.sub(rf"(?:냉장|냉동)?(?:{FOOD_STEP}){STEP_BOUNDARY}", "", compact(item))
-        devices = set(APPLIANCE.findall(part)) or {device for _, device in pending} or {""}
-        targets = {(stage, device) for stage in food_stages(part) for device in devices}
+        devices = set(APPLIANCE.findall(part))
+        stages = food_stages(part)
         units = set()
         if re.search(r"온도|몇도", part):
             units.add(DEGREES)
         if re.search(r"시간|몇분|몇초|얼마나걸", part):
             units.add(DURATION)
+        # ‘오븐과 전자레인지 조리 시간’의 앞 기기도 뒤의 단계와 단위를 공유한다.
+        if not stages and not units:
+            listed_devices.update(devices)
+            continue
+        devices.update(listed_devices)
+        listed_devices.clear()
+        if devices and not stages:
+            stages = {stage for stage, _ in pending or previous}
+        if not devices:
+            devices = (
+                {device for _, device in pending} or {device for _, device in previous} or {""}
+            )
+        targets = {(stage, device) for stage in stages for device in devices}
         if not units:
             pending.update(targets)
             continue
@@ -622,7 +636,8 @@ def requested_steps(question: str) -> set[StepRequest]:
         required.update(
             StepRequest(stage, unit, device) for stage, device in previous for unit in units
         )
-    # ‘예열 시간과 조리는요?’에서도 마지막 단계의 근거가 필요하다.
+    # ‘예열 시간과 조리는요?’, ‘오븐 조리 시간과 전자레인지는요?’의 생략된 조건을 잇는다.
+    pending.update((stage, device) for stage, _ in previous for device in listed_devices)
     required.update(
         StepRequest(stage, unit, device) for stage, device in pending for unit in previous_units
     )
@@ -637,7 +652,9 @@ def supports_food_steps(required: set[StepRequest], scoped: list[str]) -> bool:
     proven = set()
     for segment in scoped:
         label, _, value = segment.partition(":")
-        if devices and set(APPLIANCE.findall(segment)) - devices:
+        # ‘오븐/전자레인지’처럼 항목명이 공통이면 값에 명시된 기기를 우선한다.
+        mentioned = set(APPLIANCE.findall(value)) or set(APPLIANCE.findall(label))
+        if devices and mentioned - devices:
             continue
         stages = {step_subject(label, value)}
         if stages & STORAGE_STEPS:
@@ -645,7 +662,7 @@ def supports_food_steps(required: set[StepRequest], scoped: list[str]) -> bool:
         for request in required:
             if (
                 request.stage in stages
-                and request.device in segment
+                and (not request.device or request.device in mentioned)
                 and re.search(request.unit, value)
             ):
                 proven.add(request)

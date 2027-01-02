@@ -1040,6 +1040,62 @@ class ProductQaTest(unittest.IsolatedAsyncioTestCase):
         data.facts[0].value = "예열 180℃"
         self.assertEqual(grounded(data, [1, 2]), [])
 
+    def test_shared_appliance_measurement(self) -> None:
+        """T-374-1 나열한 기기 각각에 공통 단계와 단위를 적용한다."""
+        for devices in (
+            "오븐과 전자레인지",
+            "전자레인지와 오븐",
+            "오븐, 전자레인지",
+            "오븐/전자레인지",
+            "오븐이랑 전자레인지",
+            "오븐 및 전자레인지",
+        ):
+            for value, expected in (
+                ("오븐 예열 10분, 전자레인지 조리 3분", []),
+                ("오븐 조리 10분, 전자레인지 해동 3분", []),
+                ("전자레인지 조리 3분", []),
+                ("오븐 조리 10분, 전자레인지 조리 3분", [1]),
+            ):
+                with self.subTest(devices=devices, value=value):
+                    data = Question(
+                        question=f"{devices} 조리 시간은?",
+                        facts=[Fact(label="상품 설명", value=value)],
+                    )
+                    self.assertEqual(grounded(data, [1]), expected)
+
+    def test_shared_appliance_conditions_across_rows(self) -> None:
+        """T-374-1 기기 목록 뒤의 여러 조건은 각 기기에서 모두 확인한다."""
+        data = Question(
+            question="오븐, 전자레인지, 에어프라이어 조리 온도와 시간은?",
+            facts=[
+                Fact(label="오븐", value="조리 180℃ 10분"),
+                Fact(label="전자레인지", value="예열 100℃, 조리 3분"),
+                Fact(label="에어프라이어", value="조리 170℃ 8분"),
+            ],
+        )
+        self.assertEqual(grounded(data, [1, 2, 3]), [])
+        data.facts[1].value = "조리 100℃ 3분"
+        self.assertEqual(grounded(data, [1, 2, 3]), [1, 2, 3])
+        self.assertEqual(grounded(data, [2, 3]), [])
+        data.question = "오븐과 전자레인지 조리 시간은?"
+        data.facts = [Fact(label="오븐/전자레인지", value="전자레인지 조리 3분")]
+        self.assertEqual(grounded(data, [1]), [])
+
+    def test_trailing_appliance_inherits_cooking_stage(self) -> None:
+        """T-374-1 뒤에 기기만 덧붙여도 같은 단계의 근거가 있어야 한다."""
+        for ending in ("전자레인지는요?", "전자레인지 시간은?"):
+            with self.subTest(ending=ending):
+                data = Question(
+                    question=f"오븐 조리 시간과 {ending}",
+                    facts=[
+                        Fact(label="오븐", value="조리 10분"),
+                        Fact(label="전자레인지", value="예열 3분"),
+                    ],
+                )
+                self.assertEqual(grounded(data, [1, 2]), [])
+                data.facts[1].value = "조리 3분"
+                self.assertEqual(grounded(data, [1, 2]), [1, 2])
+
     def test_temperature_stage_across_fields(self) -> None:
         """T-374-1 조리 안내에 온도가 없으면 다른 항목의 보관 온도를 가져오지 않는다."""
         data = Question(
