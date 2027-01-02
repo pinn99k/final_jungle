@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import org.springframework.lang.Nullable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -26,7 +27,8 @@ class AccountController {
                     @Size(min = PasswordRule.MIN_LENGTH, message = PasswordRule.TOO_SHORT)
                     String newPassword) {}
 
-    record WithdrawalRequest(@NotNull(message = "비밀번호를 적어 주세요.") String password) {}
+    /** 임시 계정(#485)은 비밀번호가 없다. 보통 회원이 빠뜨리면 서비스가 거절한다. */
+    record WithdrawalRequest(@Nullable String password) {}
 
     private final AccountService service;
     private final WithdrawalService withdrawals;

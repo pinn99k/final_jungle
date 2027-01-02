@@ -750,8 +750,8 @@ test("T-278-17 끊긴 사이에 끝나 종료 소식을 놓쳐도 보던 사람�
         await page.locator("video[data-state=playing]").waitFor();
         await endWhileDisconnected();
         await products();
-        // 종료 소식을 받지 못해 살 수는 없다.
-        assert.equal(await button("비누 구매").count(), 0);
+        // 종료 소식을 놓쳐도 살 수 있다(#480).
+        assert.equal(await button("비누 구매").count(), 1);
         await button(/^비누.*상세 보기$/).click();
         await closeSheet(page);
         await button("비누 설명 장면 보기").click();
@@ -763,4 +763,151 @@ test("T-278-17 끊긴 사이에 끝나 종료 소식을 놓쳐도 보던 사람�
       },
     );
   }
+});
+
+/** 상품 목록의 비누에 구매와 장바구니 담기가, 상품 상세에 구매가 있어야 하는 만큼 있다. */
+async function buyable(
+  { page, button, products }: Awaited<ReturnType<typeof setup>>,
+  expected: 0 | 1,
+) {
+  await products();
+  assert.equal(await button("비누 구매").count(), expected);
+  assert.equal(await button("비누 장바구니 담기").count(), expected);
+  await button(/^비누.*상세 보기$/).click();
+  await page.locator("dialog[open]").waitFor();
+  assert.equal(await button("비누 6,000원 구매하기").count(), expected);
+  await closeSheet(page);
+}
+
+test("T-480-1 끊긴 사이에 끝나 종료 소식을 놓쳐도 보던 사람은 구매 창을 연다", async (t) => {
+  const screen = await setup(t);
+  const { page, button, listening, endWhileDisconnected } = screen;
+  await listening();
+  await page.locator("video[data-state=playing]").waitFor();
+  await endWhileDisconnected();
+  await buyable(screen, 1);
+  assert.ok(await button("비누 장바구니 담기").isEnabled());
+  await button("비누 구매").click();
+  await page.getByRole("dialog", { name: "이 상품을 주문할까요?" }).waitFor();
+  await closeSheet(page);
+  await button(/^비누.*상세 보기$/).click();
+  await button("비누 6,000원 구매하기").click();
+  await page.getByRole("dialog", { name: "이 상품을 주문할까요?" }).waitFor();
+});
+
+test("T-480-2 끝난 뒤에 새로 열거나 돌아온 사람에게는 구매 버튼이 없다", async (t) => {
+  const ended = {
+    status: "ENDED",
+    endReason: "HOST",
+    playbackUrl: null,
+  } as const;
+  await t.test("끝난 방송을 새로 연 사람", async (t) => {
+    await buyable(await setup(t, ended), 0);
+  });
+  await t.test("방송 중에 봤다가 나가고 끝난 뒤 돌아온 사람", async (t) => {
+    const screen = await setup(t);
+    const { button, show, returnHeld } = screen;
+    const release = await returnHeld(() => Object.assign(show, ended));
+    // 답이 오기 전에는 읽어 둔 답으로 방송 중처럼 보인다.
+    await button("치약 구매").first().waitFor();
+    await release();
+    await button("전체 다시보기").waitFor();
+    await buyable(screen, 0);
+  });
+});
+
+/** 받는 곳이 있는 소비자와 두 색으로 파는 비누. 주문을 보내면 answer로 답하고 보낸 것을 orders에 적는다. */
+async function ordering(t: TestContext, answer: object) {
+  const products = broadcast().products;
+  products[0].options = ["흰색", "검정"].map((color, index) => ({
+    id: 11 + index,
+    color,
+    size: null,
+    stock: 5,
+  }));
+  const screen = await setup(t, { products });
+  screen.responses["/api/addresses"] = [
+    {
+      id: 1,
+      version: 1,
+      recipient: "시험 손님",
+      phone: "01000000000",
+      zonecode: "00000",
+      address: "가짜시 시험로 1",
+      detail: "",
+      isDefault: true,
+    },
+  ];
+  const orders: unknown[] = [];
+  await screen.page.route("**/api/orders", (route) => {
+    orders.push(route.request().postDataJSON());
+    return route.fulfill(answer);
+  });
+  /** 색을 고르고 받는 곳이 보일 때까지. */
+  const pick = async () => {
+    const sheet = screen.page.locator("dialog[open]");
+    await sheet.getByText("검정", { exact: true }).click();
+    await sheet.getByText("가짜시 시험로 1").waitFor();
+    return sheet;
+  };
+  const pay = async () => {
+    // 창이 바뀐 직후의 누름은 두 번 누른 것으로 보고 버린다.
+    await rest(700);
+    await screen.button("6,000원 결제하기").click();
+    await until(() => orders.length === 1);
+    assert.deepEqual(orders[0], {
+      items: [{ optionId: 12, broadcastId: 278, quantity: 1, unitPrice: 6000 }],
+      delivery: { addressId: 1, version: 1 },
+    });
+  };
+  return { ...screen, pick, pay };
+}
+
+test("T-480-3 구매 창을 연 채 종료 소식을 놓쳐도 고르던 것이 남고 주문을 보낸다", async (t) => {
+  const { button, products, listening, endWhileDisconnected, pick, pay } =
+    await ordering(t, {
+      json: {
+        success: true,
+        data: {
+          orderId: 1,
+          totalAmount: 6000,
+          orderedAt: new Date().toISOString(),
+          payment: null,
+        },
+        error: null,
+      },
+    });
+  await listening();
+  await products();
+  await button("비누 구매").click();
+  const sheet = await pick();
+  await endWhileDisconnected();
+  assert.ok(await sheet.getByRole("radio", { name: "검정" }).isChecked());
+  await sheet.getByText("가짜시 시험로 1").waitFor();
+  await pay();
+  await sheet.getByRole("heading", { name: "결제했어요" }).waitFor();
+});
+
+test("T-480-4 종료 소식을 놓친 사람의 늦은 주문을 서버가 거절하면 까닭이 보인다", async (t) => {
+  const { button, products, listening, endWhileDisconnected, pick, pay } =
+    await ordering(t, {
+      status: 409,
+      json: {
+        success: false,
+        data: null,
+        error: { code: "INVALID_STATE", message: "끝난 방송" },
+      },
+    });
+  await listening();
+  await endWhileDisconnected();
+  await products();
+  await button("비누 구매").click();
+  const sheet = await pick();
+  await pay();
+  await sheet
+    .getByRole("heading", { name: "이 방송에서는 이제 살 수 없어요" })
+    .waitFor();
+  await sheet
+    .getByText("주문하지 않았어요. 방송이 끝나고 5분까지만 주문을 받아요.")
+    .waitFor();
 });

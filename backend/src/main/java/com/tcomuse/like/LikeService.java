@@ -1,5 +1,6 @@
 package com.tcomuse.like;
 
+import com.tcomuse.auth.ActiveMembers;
 import com.tcomuse.broadcast.Broadcast;
 import com.tcomuse.broadcast.BroadcastRepository;
 import com.tcomuse.global.error.BusinessException;
@@ -23,7 +24,14 @@ class LikeService {
     private final LikeStore likes;
     private final LikeBroadcaster broadcaster;
 
-    LikeService(BroadcastRepository broadcasts, LikeStore likes, LikeBroadcaster broadcaster) {
+    private final ActiveMembers activeMembers;
+
+    LikeService(
+            BroadcastRepository broadcasts,
+            LikeStore likes,
+            LikeBroadcaster broadcaster,
+            ActiveMembers activeMembers) {
+        this.activeMembers = activeMembers;
         this.broadcasts = broadcasts;
         this.likes = likes;
         this.broadcaster = broadcaster;
@@ -36,6 +44,8 @@ class LikeService {
 
     void like(long broadcastId, long memberId) {
         find(broadcastId).requireLive();
+        // 시간이 지난 임시 계정에는 눌렀다고 답하지 않는다.
+        activeMembers.requireNotExpired(memberId);
         likes.add(broadcastId, memberId, Instant.now());
         broadcaster.changed(broadcastId);
     }

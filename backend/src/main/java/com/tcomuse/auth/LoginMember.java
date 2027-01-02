@@ -1,6 +1,7 @@
 package com.tcomuse.auth;
 
 import java.util.List;
+import org.springframework.lang.Nullable;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;
 
@@ -15,6 +16,7 @@ class LoginMember extends User {
     private static final long serialVersionUID = 1L;
 
     private final long id;
+    // 임시 계정(#485)은 비어 있다.
     private final String email;
     private final String nickname;
     private final Role role;
@@ -22,7 +24,7 @@ class LoginMember extends User {
     // 로그인하는 동안에만 쓴다. 세션에는 저장하지 않는다.
     private final transient String checkedHash;
 
-    LoginMember(long id, String email, String passwordHash, String nickname, Role role) {
+    LoginMember(long id, @Nullable String email, String passwordHash, String nickname, Role role) {
         super(
                 String.valueOf(id),
                 passwordHash,
