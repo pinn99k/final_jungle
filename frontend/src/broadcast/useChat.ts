@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchMe } from "../api/auth";
 import { useMember } from "../auth/member";
 import { type Chat, fetchChats } from "../api/chats";
 import type { ApiError } from "../api/client";
+import type { HostReply } from "../api/hostLines";
 import { type Live, useNews } from "../live/useLive";
 
 /** 입력칸에 있는 글. 올라간 것을 확인할 때까지 입력칸에 남는다. */
@@ -37,11 +38,20 @@ const EMPTY: Draft = { body: "", state: "writing" };
 const GIVE_UP_MS = 3_000;
 // 오래 켜 둔 화면이 느려지지 않게 앞의 글은 버린다.
 const KEEP = 200;
+const NONE: HostReply[] = [];
 
-/** 채팅의 목록과 보내기. 그리는 일은 ChatArea가 한다. */
-export function useChat(broadcastId: number, live: Live) {
+/**
+ * 채팅의 목록과 보내기. 그리는 일은 ChatArea가 한다.
+ * @param answered 이 화면을 열기 전에 AI가 한 답
+ */
+export function useChat(
+  broadcastId: number,
+  live: Live,
+  answered: HostReply[] = NONE,
+) {
   const memberId = useMember()?.id;
   const [chats, setChats] = useState<ReadChat[]>([]);
+  const [replies, setReplies] = useState<HostReply[]>([]);
   const [draft, setDraft] = useState(EMPTY);
   const [banned, setBanned] = useState(false);
   const [error, setError] = useState<ApiError>();
@@ -73,6 +83,11 @@ export function useChat(broadcastId: number, live: Live) {
   );
 
   useNews<{ chats: Chat[] }>(live, "CHAT_MESSAGES", ({ chats }) => add(chats));
+  useNews<HostReply>(live, "HOST_REPLY", (reply) =>
+    setReplies((before) =>
+      [...before.filter(({ id }) => id !== reply.id), reply].slice(-KEEP),
+    ),
+  );
   useNews<Acceptance>(live, "CHAT_ACCEPTED", ({ clientId, chat }) => {
     // 다시 눌러 확인한 글은 모두에게 다시 가지 않는다. 답에 담긴 글을 넣지 않으면 쓴 사람만 못 볼 수 있다.
     add([{ ...chat, clientId }]);
@@ -158,8 +173,17 @@ export function useChat(broadcastId: number, live: Live) {
     return () => clearInterval(timer);
   }, [until]);
 
+  const allReplies = useMemo(
+    () => [
+      ...answered.filter(({ id }) => replies.every((reply) => reply.id !== id)),
+      ...replies,
+    ],
+    [answered, replies],
+  );
+
   return {
     chats,
+    replies: allReplies,
     draft,
     banned,
     error,

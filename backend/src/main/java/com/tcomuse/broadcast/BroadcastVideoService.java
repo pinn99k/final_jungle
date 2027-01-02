@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -68,7 +69,15 @@ class BroadcastVideoService {
     private Channel open(VideoChannels service, Broadcast broadcast) {
         long id = broadcast.getId();
         Channel created = call("채널 만들기", id, () -> service.create(id));
-        if (!videos.add(id, created)) {
+        boolean added;
+        try {
+            added = videos.add(id, created);
+        } catch (DataIntegrityViolationException e) {
+            // 채널을 만드는 사이에 기업이 방송을 취소해 적을 곳이 없다. 두면 아무도 지우지 못한다.
+            discard(service, id, created);
+            throw new BusinessException(ErrorCode.NOT_FOUND, "방송을 찾을 수 없습니다.");
+        }
+        if (!added) {
             // 창 두 개에서 함께 눌렀다. 먼저 적힌 것을 쓰고 내가 만든 것은 지운다.
             discard(service, id, created);
             return videos.find(id)

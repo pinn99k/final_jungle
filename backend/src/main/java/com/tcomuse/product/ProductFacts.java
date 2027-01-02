@@ -20,7 +20,7 @@ import java.util.stream.Stream;
  * @param features 파는 색과 크기, 소재처럼 손님이 고르기 전에 찾는 것
  * @param notices 그 밖에 법으로 알려야 하는 것
  */
-record ProductFacts(Origin origin, List<Fact> features, List<Fact> notices) {
+public record ProductFacts(Origin origin, List<Fact> features, List<Fact> notices) {
 
     /** 이 질문의 답은 원산지만 적은 짧은 글이라 이름 곁에 그대로 보인다. */
     private static final String ORIGIN = "origin";
@@ -45,7 +45,7 @@ record ProductFacts(Origin origin, List<Fact> features, List<Fact> notices) {
     private static final String COLORS = "색상";
     private static final String SIZES = "파는 크기";
 
-    record Fact(String label, String value) {}
+    public record Fact(String label, String value) {}
 
     /**
      * 원산지는 상품 이름이나 가격 곁에, 그보다 작지 않고 색이 같은 글자로 보여야 한다. 다른 곳에 적으면 어디에 적었는지를 곁에 알린다(원산지표시법 시행규칙 별표 3).
@@ -53,7 +53,7 @@ record ProductFacts(Origin origin, List<Fact> features, List<Fact> notices) {
      * @param label 원산지를 적은 칸의 이름. {@link #notices}에 있다
      * @param value 그대로 보일 원산지. 원재료마다 달라 칸이 어디인지만 알리면 {@code null}이다
      */
-    record Origin(String label, String value) {}
+    public record Origin(String label, String value) {}
 
     /**
      * @param everyQuestion 이 종류에 묻지 않는 것까지 모든 질문

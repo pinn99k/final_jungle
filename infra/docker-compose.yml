@@ -59,10 +59,14 @@ services:
       RECORDING_BUCKET: ${RECORDING_BUCKET:-}
       RECORDING_CDN_URL: ${RECORDING_CDN_URL:-}
       AWS_REGION: ${AWS_REGION:-ap-northeast-2}
-      # 상품 3D 미리보기는 모델을 설치한 시연용 AI 엔진에서만 가능하다.
       TIMELINE_ENABLED: ${TIMELINE_ENABLED:-false}
       TIMELINE_TOKEN: ${TIMELINE_TOKEN:-}
+      # 맡긴 방송의 대본(#322)과 타임라인 분석(#373)을 맡는다. 상품 3D 미리보기(#319)는 모델을 설치한 시연용 AI 엔진에서만 된다.
       AI_ENGINE_URL: http://ai-engine:8000
+      # 켜면 승인한 AI 방송이 정한 시각에 저절로 켜진다 (docs/adr.md #322)
+      AI_BROADCAST_AUTO_START: ${AI_BROADCAST_AUTO_START:-false}
+      AI_BROADCAST_LEAD_TIME: ${AI_BROADCAST_LEAD_TIME:-24h}
+      AI_BROADCAST_TEST_EVENTS: ${AI_BROADCAST_TEST_EVENTS:-false}
       SPEECH_ENABLED: ${SPEECH_ENABLED:-false}
       TOSS_CLIENT_KEY: ${TOSS_CLIENT_KEY:-}
       TOSS_SECRET_KEY: ${TOSS_SECRET_KEY:-}

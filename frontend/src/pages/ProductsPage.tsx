@@ -73,22 +73,19 @@ function CompanyProducts({
     );
   }
   // 방문 기록에는 번호만 남긴다. 제출 직후에도 현재 계정의 목록에 있는 경우에만 결과를 표시한다.
-  const published = products.find((p) => p.id === state?.published);
   const received = submissions?.find(
     (p) => p.submissionId === state?.submitted && p.status === "PENDING",
   );
   return (
     <>
-      {(published || received) && (
+      {received && (
         <p
           role="status"
           className="mb-5 rounded-xl bg-brand-50 px-4 py-4 text-body-15 font-semibold break-keep wrap-anywhere text-brand-900"
         >
-          {published
-            ? "검수를 통과해 상품이 공개됐어요."
-            : received?.originalId
-              ? "이의제기를 접수했어요. 재심사 결과는 여기서 확인할 수 있어요."
-              : "검수를 요청했어요. 승인 전까지 구매자에게 보이지 않아요."}
+          {received.originalId
+            ? "이의제기를 접수했어요. 재심사 결과는 여기서 확인할 수 있어요."
+            : "검수를 요청했어요. 승인 전까지 구매자에게 보이지 않아요."}
         </p>
       )}
       {reviews.error && !reviews.isFetchNextPageError ? (

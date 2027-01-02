@@ -71,7 +71,12 @@ function Detail({ recruitment }: { recruitment: Recruitment }) {
           <Products products={recruitment.products} />
         </div>
         <div className="brief-responses">
-          {member?.role === "COMPANY" && <Applicants id={recruitment.id} />}
+          {member?.role === "COMPANY" && (
+            <Applicants
+              id={recruitment.id}
+              productIds={recruitment.products.map(({ id }) => id)}
+            />
+          )}
           {application && <MyApplication {...application} />}
           <div className="grid min-w-0 gap-4">
             {member?.role === "COMPANY" && open && (
