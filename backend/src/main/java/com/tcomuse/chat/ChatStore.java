@@ -46,8 +46,9 @@ class ChatStore {
     Optional<ChatResponse> find(long broadcastId, long memberId, UUID clientId) {
         return jdbc.sql(
                         """
-                        SELECT c.id, COALESCE(m.nickname, :withdrawn) AS nickname, c.body, c.offset_ms
+                        SELECT c.id, COALESCE(m.nickname, :withdrawn) AS nickname, c.body, c.offset_ms, i.product_id AS question_product_id
                         FROM chat_messages c JOIN members m ON m.id = c.member_id
+                        LEFT JOIN product_inquiries i ON i.chat_id=c.id AND i.source='LIVE_CHAT'
                         WHERE c.broadcast_id = :broadcastId
                           AND c.member_id = :memberId AND c.client_id = :clientId
                         """)
@@ -87,8 +88,9 @@ class ChatStore {
                             SELECT c.id,
                                 CASE WHEN c.member_id = CAST(:readerId AS bigint)
                                     THEN c.client_id END AS client_id,
-                                COALESCE(m.nickname, :withdrawn) AS nickname, c.body, c.offset_ms
+                                COALESCE(m.nickname, :withdrawn) AS nickname, c.body, c.offset_ms, i.product_id AS question_product_id
                             FROM chat_messages c JOIN members m ON m.id = c.member_id
+                        LEFT JOIN product_inquiries i ON i.chat_id=c.id AND i.source='LIVE_CHAT'
                             WHERE c.broadcast_id = :broadcastId
                             ORDER BY c.id DESC LIMIT :limit) recent
                         ORDER BY id

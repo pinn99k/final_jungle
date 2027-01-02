@@ -7,13 +7,19 @@ import {
   type FormEvent,
 } from "react";
 import { ApiError } from "../api/client";
-import { askProduct, type Fact, type ProductDetail } from "../api/products";
+import {
+  askProduct,
+  type AnswerFact,
+  type ProductDetail,
+} from "../api/products";
 import { productQuery } from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
 import { BroadcastThumbnail } from "../broadcast/Poster";
+import { AskSeller } from "../inquiry/AskSeller";
 import { useNotificationSession } from "../notification/useNotificationSession";
 import { Field } from "../ui/Field";
+import { koreanFullDate } from "../ui/format";
 import { AiIcon, NextIcon, SendIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
 import {
@@ -59,10 +65,12 @@ export function AskButton({
 export function ProductQa({
   product,
   live = false,
+  broadcastId,
   onClose,
 }: {
   product: QuestionProduct;
   live?: boolean;
+  broadcastId?: number;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -110,6 +118,9 @@ export function ProductQa({
               key={`${member.id}-${product.id}`}
               id={product.id}
               memberId={member.id}
+              live={live}
+              broadcastId={broadcastId}
+              buyer={member.role === "BUYER"}
             />
           ) : (
             <SignIn />
@@ -141,14 +152,27 @@ function suggestions(product?: ProductDetail) {
   return [...new Set([...labels, "판매가"])].slice(0, 3);
 }
 
-type Response = { question: string; facts: Fact[] };
+type Response = { question: string; facts: AnswerFact[] };
 
-function QuestionForm({ id, memberId }: { id: number; memberId: number }) {
+function QuestionForm({
+  id,
+  memberId,
+  live,
+  broadcastId,
+  buyer,
+}: {
+  id: number;
+  memberId: number;
+  live: boolean;
+  broadcastId?: number;
+  buyer: boolean;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const result = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState("");
   const [answer, setAnswer] = useState<Response>();
   const [waiting, setWaiting] = useState(false);
+  const [forwarded, setForwarded] = useState(false);
   const [error, setError] = useState<ApiError>();
   const { data } = useQuery({ ...productQuery(id), staleTime: 30_000 });
   const topics = suggestions(data);
@@ -166,6 +190,7 @@ function QuestionForm({ id, memberId }: { id: number; memberId: number }) {
     const question = draft.trim();
     if (waiting || !question) return;
     setWaiting(true);
+    setForwarded(false);
     setAnswer(undefined);
     setError(undefined);
     try {
@@ -193,6 +218,14 @@ function QuestionForm({ id, memberId }: { id: number; memberId: number }) {
 
   if (error?.code === "UNAUTHORIZED" || error?.code === "FORBIDDEN")
     return <SignIn expired />;
+  const canForward =
+    buyer &&
+    !waiting &&
+    data?.id === id &&
+    (answer ||
+      (error &&
+        error.code !== "VALIDATION_ERROR" &&
+        error.code !== "NOT_FOUND"));
   return (
     <>
       {!answer && (
@@ -282,10 +315,19 @@ function QuestionForm({ id, memberId }: { id: number; memberId: number }) {
             </div>
             {answer.facts.length ? (
               <dl className="mt-2 grid gap-3">
-                {answer.facts.map(({ label, value }, i) => (
+                {answer.facts.map(({ label, value, verifiedAt }, i) => (
                   <div key={i}>
                     <dt className="text-caption-13 font-semibold text-gray-500">
-                      등록 정보 · {label}
+                      {verifiedAt ? (
+                        <>
+                          <span className="block text-brand-600">
+                            판매자가 확인한 Q&A · {koreanFullDate(verifiedAt)}
+                          </span>
+                          {label !== answer.question && label}
+                        </>
+                      ) : (
+                        "등록 정보 · " + label
+                      )}
                     </dt>
                     <dd className="mt-1 text-title-16 font-bold leading-relaxed whitespace-pre-line">
                       {value}
@@ -299,6 +341,31 @@ function QuestionForm({ id, memberId }: { id: number; memberId: number }) {
           </div>
         )}
       </div>
+      {canForward && data && (
+        <div className="mt-5 grid gap-2 text-body-14 break-keep">
+          {forwarded ? (
+            <p role="status">
+              판매자에게 문의를 보냈어요. 답변은 내 상품 문의에서 확인할 수
+              있어요.
+            </p>
+          ) : (
+            <>
+              <p className="text-gray-500">
+                {answer?.facts.length ? "답이 부족했나요? " : ""}
+                판매자에게는 확인 후 보낸 문의만 보여요.
+              </p>
+              <AskSeller
+                product={data}
+                live={live}
+                broadcastId={broadcastId}
+                primary={!answer?.facts.length}
+                initialQuestion={answer?.question ?? draft.trim()}
+                onSent={() => setForwarded(true)}
+              />
+            </>
+          )}
+        </div>
+      )}
       {answer && (
         <Button
           className="mt-5 min-h-12 w-full"

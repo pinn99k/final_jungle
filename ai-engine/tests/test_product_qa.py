@@ -11,6 +11,19 @@ from app.product_qa import MODEL, Fact, Question, ask, grounded, select
 
 
 class ProductQaTest(unittest.IsolatedAsyncioTestCase):
+    def test_seller_qa(self) -> None:
+        """T-374-7 공식 질문에 쓴 숫자 자체가 근거가 되지 않는다."""
+        query = "무게가 300g인가요?"
+        question = Question(
+            question=query,
+            facts=[Fact(label="공식 Q&A", qaQuestion=query, value="상세 정보에서 확인해 주세요.")],
+        )
+        self.assertEqual(grounded(question, [1]), [])
+        question.facts[0].value = "무게는 250g입니다."
+        self.assertEqual(select(question, "mock")["rows"], [1])
+        question.facts.append(Fact(label="무게", value="150g"))
+        self.assertEqual(grounded(question, [1]), [])
+
     def setUp(self) -> None:
         self.token = uuid4().hex
         self.data = Question(

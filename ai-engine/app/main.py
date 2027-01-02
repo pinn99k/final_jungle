@@ -10,6 +10,7 @@ from fastapi import FastAPI
 
 from app import product_models, product_qa, product_screening, scripts, speech, timeline
 from app.host import studio
+from app.inquiry_voice import router as inquiry_voice_router
 
 # 백엔드가 방송마다 1초에 두 번 물어, 그대로 두면 다른 로그가 묻힌다.
 logging.getLogger("uvicorn.access").addFilter(lambda line: "/beat " not in line.getMessage())
@@ -29,6 +30,7 @@ app.include_router(scripts.router)
 app.include_router(speech.router)
 app.include_router(timeline.router)
 app.include_router(product_models.router)
+app.include_router(inquiry_voice_router)
 
 
 # 로드밸런서와 배포 확인이 /stt-health를 부른다. 주소를 바꾸면 배포가 실패한다.

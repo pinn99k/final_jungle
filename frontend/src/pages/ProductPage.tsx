@@ -2,6 +2,7 @@ import { DetailLoading } from "../ui/Loading";
 import { usePageTitle } from "../app/usePageTitle";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link } from "react-router";
 import type { ProductDetail } from "../api/products";
 import { StoreIcon } from "../ui/StoreIcon";
@@ -15,6 +16,9 @@ import { useAddToCart } from "../cart/useAddToCart";
 import { ProductDescription } from "../products/ProductDescription";
 import { productName, descriptionParts } from "../products/productCopy";
 import { FactTable } from "../products/FactTable";
+import { AskSeller } from "../inquiry/AskSeller";
+import { InquiryList } from "../inquiry/InquiryList";
+import { ProductQas } from "../inquiry/ProductQas";
 import { ProductPhotos } from "../products/ProductPhotos";
 import { Badges } from "../ui/Badges";
 import { won } from "../ui/format";
@@ -45,6 +49,8 @@ export function ProductPage({ id }: { id: number }) {
   const cart = useAddToCart();
   const qa = useQuery(productQaQuery);
   const [askingId, ask] = useState<number>();
+  const [tab, setTab] = useState({ id, index: 0 });
+  const select = (index: number) => setTab({ id, index });
   if (!product) {
     if (error?.code === "NOT_FOUND") {
       return <Missing>없는 상품이에요.</Missing>;
@@ -90,7 +96,7 @@ export function ProductPage({ id }: { id: number }) {
         <h1 className={`mt-3 font-extrabold ${NAME}`}>
           {productName(name, product.companyNickname)}
         </h1>
-        {origin && <Origin {...origin} />}
+        {origin && <Origin {...origin} openInfo={() => select(0)} />}
         <p className="detail-price mt-4 font-extrabold tabular-nums">
           {won(price)}
         </p>
@@ -120,7 +126,13 @@ export function ProductPage({ id }: { id: number }) {
         <ProductActions key={id} product={product} cart={cart} />
         <AddedBar added={cart} />
       </div>
-      <Details product={product} body={body} />
+      <Details
+        key={`details-${id}`}
+        product={product}
+        body={body}
+        active={tab.id === id ? tab.index : 0}
+        select={select}
+      />
       {askingId === id && (
         <ProductQa product={product} onClose={() => ask(undefined)} />
       )}
@@ -132,15 +144,20 @@ export function ProductPage({ id }: { id: number }) {
 const NAME = "detail-name break-keep wrap-anywhere";
 const ORIGIN_ID = "origin";
 
-function Origin({ label, value }: NonNullable<ProductDetail["origin"]>) {
+function Origin({
+  label,
+  value,
+  openInfo,
+}: NonNullable<ProductDetail["origin"]> & { openInfo: () => void }) {
   if (value) return <p className={`mt-1 ${NAME}`}>원산지 {value}</p>;
   return (
     <Link
       to={`#${ORIGIN_ID}`}
       // Link는 화면만 옮긴다. 초점도 옮겨야 화면 낭독기가 그 줄을 읽고, 탭이 거기서 이어진다.
-      onClick={() =>
-        document.getElementById(ORIGIN_ID)?.focus({ preventScroll: true })
-      }
+      onClick={() => {
+        flushSync(openInfo);
+        document.getElementById(ORIGIN_ID)?.focus({ preventScroll: true });
+      }}
       className={`inline-flex min-h-11 items-center text-body-15 underline underline-offset-4 ${FOCUS}`}
     >
       원산지는 ‘{label}’에 있어요
@@ -149,28 +166,107 @@ function Origin({ label, value }: NonNullable<ProductDetail["origin"]>) {
 }
 
 /** 기업이 적은 정보와 설명. 비어 있는 구역은 제목까지 뺀다. */
-function Details({ product, body }: { product: ProductDetail; body: string }) {
+function Details({
+  product,
+  body,
+  active,
+  select,
+}: {
+  product: ProductDetail;
+  body: string;
+  active: number;
+  select: (index: number) => void;
+}) {
+  const group = useId();
+  const tabs = ["상품 정보", "구매자 후기", "문의"];
   const { features, notices, origin } = product;
   return (
-    <div className="detail-content grid min-w-0 content-start gap-9 empty:hidden">
-      {features.length > 0 && (
-        <Section title="상품 정보">
-          <FactTable facts={features} />
-        </Section>
-      )}
-      {body && (
-        <Section title="상품 설명">
-          <ProductDescription text={body} />
-        </Section>
-      )}
-      {notices.length > 0 && (
-        <Section title="필수 표기 정보">
-          <FactTable
-            facts={notices}
-            anchor={origin ? { label: origin.label, id: ORIGIN_ID } : undefined}
-          />
-        </Section>
-      )}
+    <div className="detail-content min-w-0">
+      <div
+        role="tablist"
+        aria-label="상품 상세"
+        className="flex border-b border-gray-200"
+      >
+        {tabs.map((label, index) => (
+          <button
+            key={label}
+            type="button"
+            role="tab"
+            id={group + "-tab-" + index}
+            aria-controls={group + "-panel-" + index}
+            aria-selected={index === active}
+            tabIndex={index === active ? 0 : -1}
+            className={`min-h-13 flex-1 cursor-pointer border-b-2 text-body-15 font-bold whitespace-nowrap ${index === active ? "border-gray-900 text-gray-900" : "border-transparent text-gray-500 hover:text-gray-900"} ${FOCUS}`}
+            onClick={() => select(index)}
+            onKeyDown={(event) => {
+              const next = (
+                {
+                  ArrowRight: (index + 1) % tabs.length,
+                  ArrowLeft: (index + tabs.length - 1) % tabs.length,
+                  Home: 0,
+                  End: tabs.length - 1,
+                } as Record<string, number>
+              )[event.key];
+              if (next === undefined) return;
+              event.preventDefault();
+              select(next);
+              document.getElementById(group + "-tab-" + next)?.focus();
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tabs.map((label, index) => (
+        <div
+          key={label}
+          id={group + "-panel-" + index}
+          role="tabpanel"
+          aria-labelledby={group + "-tab-" + index}
+          hidden={index !== active}
+          tabIndex={0}
+          className={"pt-7 " + FOCUS}
+        >
+          {index === 0 ? (
+            <div className="grid min-w-0 gap-9">
+              {features.length > 0 && (
+                <Section title="상품 정보">
+                  <FactTable facts={features} />
+                </Section>
+              )}
+              {body && (
+                <Section title="상품 설명">
+                  <ProductDescription text={body} />
+                </Section>
+              )}
+              {notices.length > 0 && (
+                <Section title="필수 표기 정보">
+                  <FactTable
+                    facts={notices}
+                    anchor={
+                      origin
+                        ? { label: origin.label, id: ORIGIN_ID }
+                        : undefined
+                    }
+                  />
+                </Section>
+              )}
+              <ProductQas product={product} />
+            </div>
+          ) : index === 1 ? (
+            <p className="py-10 text-center text-body-15 text-gray-500">
+              후기 기능을 준비하고 있어요.
+            </p>
+          ) : (
+            active === index && (
+              <div className="grid min-w-0 gap-5">
+                <AskSeller product={product} />
+                <InquiryList scope={product.id} />
+              </div>
+            )
+          )}
+        </div>
+      ))}
     </div>
   );
 }
