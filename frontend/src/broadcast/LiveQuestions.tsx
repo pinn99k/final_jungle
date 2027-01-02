@@ -44,7 +44,7 @@ export function QuestionChoice({
 }) {
   const checked = value != null;
   return (
-    <div className="live-question-choice flex min-h-11 shrink-0 items-center gap-2 px-3 text-body-14">
+    <div className="live-question-choice flex min-h-11 min-w-0 shrink-0 items-center gap-2 text-body-14">
       <label
         className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 font-bold"
         // 입력 안내가 사라지면서 누른 위치에서 체크 상자가 벗어나지 않게 한다.
@@ -58,12 +58,13 @@ export function QuestionChoice({
       >
         <input
           type="checkbox"
+          aria-label="공개 질문하기"
           className="size-4 accent-brand-600"
           checked={checked}
           disabled={disabled}
           onChange={(e) => select(e.target.checked ? (current ?? 0) : null)}
         />
-        질문하기
+        공개 질문
       </label>
       {checked && (
         <select

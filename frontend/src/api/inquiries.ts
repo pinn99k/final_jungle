@@ -141,7 +141,7 @@ export function readInquiry<T>(
   );
 }
 
-export function listInquiries(
+export async function listInquiries(
   scope: Inbox,
   id: number,
   token: string | undefined,
@@ -159,12 +159,17 @@ export function listInquiries(
     params.set("answered", String(scope === "answered"));
     if (broadcastId) params.set("broadcastId", String(broadcastId));
   }
-  return readInquiry<InquiryPage>(
+  const page = await readInquiry<InquiryPage>(
     id,
     path + (params.size ? "?" + params : ""),
     token,
     signal,
   );
+  // 진행 화면에서도 조회한다. 잘못된 응답은 문의함에서만 실패로 처리해 송출을 유지한다.
+  if (!Array.isArray(page?.items) || page.items.some((row) => !row)) {
+    throw new ApiError("INVALID_RESPONSE", "문의 목록을 확인할 수 없어요.");
+  }
+  return page;
 }
 
 export async function sendInquiry(

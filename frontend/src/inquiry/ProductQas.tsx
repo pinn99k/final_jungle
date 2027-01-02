@@ -125,10 +125,12 @@ export function PublishQa({
   row,
   seller,
   dismiss,
+  inStudio = false,
 }: {
   row: Inquiry;
   seller: number;
   dismiss?: () => void;
+  inStudio?: boolean;
 }) {
   const [open, show] = useState(false);
   const [saved, mark] = useState(false);
@@ -155,7 +157,7 @@ export function PublishQa({
           공식 Q&A에 등록
         </Button>
       )}
-      {(saved || !dismiss) && (
+      {!inStudio && (saved || !dismiss) && (
         <Link
           className={`inline-flex min-h-11 items-center text-body-14 font-bold text-brand-600 underline underline-offset-4 ${FOCUS}`}
           to={`/products/${row.productId}#official-qa`}

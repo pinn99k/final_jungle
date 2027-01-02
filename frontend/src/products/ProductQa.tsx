@@ -12,15 +12,14 @@ import {
   type AnswerFact,
   type ProductDetail,
 } from "../api/products";
-import { productQuery } from "../api/queries";
+import { officialQasQuery, productQuery } from "../api/queries";
 import { LoginLink } from "../auth/LoginLink";
 import { useMember } from "../auth/member";
 import { BroadcastThumbnail } from "../broadcast/Poster";
 import { AskSeller } from "../inquiry/AskSeller";
 import { useNotificationSession } from "../notification/useNotificationSession";
-import { Field } from "../ui/Field";
 import { koreanFullDate } from "../ui/format";
-import { AiIcon, NextIcon, SendIcon } from "../ui/icons";
+import { NextIcon, UpIcon } from "../ui/icons";
 import { Button, FOCUS } from "../ui/parts";
 import {
   SHEET,
@@ -46,15 +45,14 @@ export function AskButton({
       type="button"
       aria-haspopup="dialog"
       aria-label={`${product.name} ${compact ? "AI 질문" : "AI에게 상품 질문하기"}`}
-      className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl text-body-14 font-bold text-brand-600 hover:underline underline-offset-4 ${FOCUS} ${compact ? "min-w-11" : "mt-4 w-full bg-brand-50 px-4 py-3"}`}
+      className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 text-body-14 font-bold underline-offset-4 ${FOCUS} ${compact ? "min-w-11 text-brand-600 hover:underline" : "mt-3 w-full justify-between rounded-xl border border-gray-200 px-4 py-3 text-gray-900 hover:bg-gray-50"}`}
       onClick={() => onAsk(product)}
     >
-      <AiIcon className="size-5 shrink-0 @max-[360px]/stage:hidden" />
       {compact ? (
         "AI 질문"
       ) : (
         <>
-          AI에게 상품 질문하기 <NextIcon className="ml-auto size-4" />
+          AI에게 상품 질문하기 <NextIcon className="size-4 text-gray-500" />
         </>
       )}
     </button>
@@ -92,40 +90,49 @@ export function ProductQa({
       onClick={({ target, currentTarget }) => {
         if (target === currentTarget) onClose();
       }}
-      className={`${SHEET} md:max-w-120 ${live ? SHEET_BESIDE_VIDEO : ""}`}
+      className={`${SHEET} product-question md:max-w-120 ${live ? SHEET_BESIDE_VIDEO : ""}`}
     >
-      <div className={`${SHEET_BODY} ${live ? "xl:h-full xl:max-h-none" : ""}`}>
-        <SheetHeader id={id} title="AI에게 상품 질문하기" onClose={onClose} />
-        <section className={SHEET_SCROLL} aria-label="상품 질문" tabIndex={0}>
-          <div className="flex items-center gap-3">
-            <BroadcastThumbnail
-              image={product.imageUrl}
-              className="size-14 shrink-0 rounded-xl"
-            />
-            <h3 className="line-clamp-3 text-title-16 font-extrabold break-keep wrap-anywhere">
-              {product.name}
-            </h3>
-          </div>
-          <p className="mt-4 text-body-14 leading-relaxed break-keep text-gray-500">
-            판매자가 등록한 정보로만 답해요. 나만 볼 수 있어요.
-          </p>
-          {member === undefined ? (
-            <p role="status">로그인을 확인하고 있어요.</p>
-          ) : lost ? (
-            <SignIn expired />
-          ) : member ? (
-            <QuestionForm
-              key={`${member.id}-${product.id}`}
-              id={product.id}
-              memberId={member.id}
-              live={live}
-              broadcastId={broadcastId}
-              buyer={member.role === "BUYER"}
-            />
-          ) : (
-            <SignIn />
-          )}
-        </section>
+      <div
+        className={`${SHEET_BODY} max-md:max-h-[max(66dvh,min(100dvh,27.5rem))]! ${live ? "xl:h-full xl:max-h-none" : ""}`}
+      >
+        <SheetHeader
+          id={id}
+          onClose={onClose}
+          title={
+            <span className="flex items-center gap-3">
+              <BroadcastThumbnail
+                image={product.imageUrl}
+                className="size-11 shrink-0 rounded-lg"
+              />
+              <span className="min-w-0">
+                <span className="line-clamp-2 text-title-16 font-bold wrap-anywhere">
+                  {product.name}
+                </span>
+                <span className="block text-caption-13 font-medium text-gray-500">
+                  나만 보는 AI 상품 질문
+                </span>
+              </span>
+            </span>
+          }
+        />
+        {member && !lost ? (
+          <QuestionForm
+            key={`${member.id}-${product.id}`}
+            id={product.id}
+            memberId={member.id}
+            live={live}
+            broadcastId={broadcastId}
+            buyer={member.role === "BUYER"}
+          />
+        ) : (
+          <section className={SHEET_SCROLL}>
+            {member === undefined ? (
+              <p role="status">로그인을 확인하고 있어요.</p>
+            ) : (
+              <SignIn expired={!!lost} />
+            )}
+          </section>
+        )}
       </div>
     </dialog>
   );
@@ -133,7 +140,7 @@ export function ProductQa({
 
 function SignIn({ expired = false }: { expired?: boolean }) {
   return (
-    <div className="mt-5 grid gap-3">
+    <div className="grid gap-3">
       <p role="status" className="text-body-15 font-bold break-keep">
         {expired
           ? "로그인이 만료됐어요. 다시 로그인한 후 질문을 새로 적어 주세요."
@@ -144,15 +151,89 @@ function SignIn({ expired = false }: { expired?: boolean }) {
   );
 }
 
-function suggestions(product?: ProductDetail) {
+const EXAMPLES: Record<string, string> = {
+  색상: "어떤 색상이 있나요?",
+  "파는 크기": "어떤 사이즈가 있나요?",
+  "관리 방법": "어떻게 관리하나요?",
+  "세탁 방법과 주의할 점": "어떻게 세탁하나요?",
+  "배송·설치 비용": "배송비가 있나요?",
+  "품질보증 기준": "품질보증 기준을 알려주세요",
+  "상품 구성": "구성품은 무엇인가요?",
+  "제품 구성": "구성품은 무엇인가요?",
+  치수: "치수 알려주세요",
+  사이즈표: "사이즈표를 보여주세요",
+  "제조국이나 원산지": "제조국이나 원산지를 알려주세요",
+  소비기한: "언제까지 먹을 수 있나요?",
+  "보관 방법": "어떻게 보관하나요?",
+  "보관 온도": "어떻게 보관하나요?",
+  무게: "무게가 얼마나 되나요?",
+  구성품: "구성품은 무엇인가요?",
+  "배터리 사용 시간": "한 번 충전하면 몇 시간 써요?",
+  "연결 방식": "어떻게 연결하나요?",
+};
+
+function suggestions(product?: ProductDetail, official?: string) {
   if (!product) return [];
   const labels = [...product.features, ...product.notices]
-    .map(({ label }) => label)
-    .filter((label) => label.length <= 14);
-  return [...new Set([...labels, "판매가"])].slice(0, 3);
+    .filter(
+      ({ label, value }) =>
+        label.length <= 14 &&
+        !/전화번호|연락처/.test(label) &&
+        value.trim() &&
+        !/해당 없음|미정|문의|미기재|상세.{0,4}참조/.test(value),
+    )
+    .map(({ label, value }) => {
+      if (label === "용량이나 중량" || label === "담긴 양") {
+        if (/\d\s*(?:m?l|리터)/i.test(value)) return "용량이 어떻게 되나요?";
+        if (/\d\s*(?:k?g|그램)/i.test(value)) return EXAMPLES.무게;
+      }
+      return EXAMPLES[label] ?? `${label} 알려주세요`;
+    });
+  if (official) labels.unshift(official);
+  if (labels.length < 2) labels.push("판매가는 얼마인가요?");
+  return [...new Set(labels)].slice(0, 3);
 }
 
 type Response = { question: string; facts: AnswerFact[] };
+
+function Answer({ question, facts }: Response) {
+  return (
+    <>
+      <p className="ml-auto w-fit max-w-[90%] rounded-xl rounded-br-sm bg-gray-100 px-3 py-2 text-body-15 leading-relaxed whitespace-pre-wrap wrap-anywhere">
+        <span className="sr-only">내 질문 </span>
+        {question}
+      </p>
+      <div className="mt-3 text-body-15 leading-relaxed break-keep wrap-anywhere">
+        <span className="mb-1 block text-body-14 font-bold">AI 답변</span>
+        {facts.length ? (
+          <dl className="grid gap-3">
+            {facts.map(({ label, value, verifiedAt }, i) => (
+              <div key={i}>
+                <dt className="text-caption-13 font-semibold text-gray-500">
+                  {verifiedAt ? (
+                    <>
+                      <span className="block text-brand-600">
+                        판매자가 확인한 Q&A · {koreanFullDate(verifiedAt)}
+                      </span>
+                      {label !== question && label}
+                    </>
+                  ) : (
+                    "등록 정보 · " + label
+                  )}
+                </dt>
+                <dd className="mt-1 text-title-16 leading-relaxed whitespace-pre-line">
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p>등록된 상품 정보만으로는 확인할 수 없어요.</p>
+        )}
+      </div>
+    </>
+  );
+}
 
 function QuestionForm({
   id,
@@ -167,42 +248,64 @@ function QuestionForm({
   broadcastId?: number;
   buyer: boolean;
 }) {
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const result = useRef<HTMLDivElement>(null);
+  const exampleList = useRef<HTMLDivElement>(null);
+  const fieldId = useId();
   const [draft, setDraft] = useState("");
-  const [answer, setAnswer] = useState<Response>();
+  // 창 안에서 이전 답을 비교할 수 있다. 요청마다 지금 쓴 문장만 보내고 닫을 때 모두 버린다.
+  const [answers, setAnswers] = useState<Response[]>([]);
   const [waiting, setWaiting] = useState(false);
-  const [forwarded, setForwarded] = useState(false);
+  const [forwarded, setForwarded] = useState<string>();
+  const [examples, showExamples] = useState(false);
   const [error, setError] = useState<ApiError>();
-  const { data } = useQuery({ ...productQuery(id), staleTime: 30_000 });
-  const topics = suggestions(data);
+  const { data, isError, refetch } = useQuery({
+    ...productQuery(id),
+    staleTime: 30_000,
+  });
+  const official = useQuery({
+    ...officialQasQuery(id),
+    staleTime: 30_000,
+  });
+  const answer = answers.at(-1);
+  function reveal() {
+    result.current?.focus({ preventScroll: true });
+    result.current?.scrollIntoView({ block: "start" });
+  }
   useLayoutEffect(() => {
-    if (answer) {
-      result.current?.focus({ preventScroll: true });
-      // 가로로 든 휴대폰에서도 질문과 답의 시작을 바로 읽을 수 있게 한다.
-      result.current?.scrollIntoView({ block: "start" });
-    }
-    if (error) result.current?.scrollIntoView({ block: "nearest" });
-  }, [answer, error]);
+    if (answer) reveal();
+  }, [answer]);
+  useLayoutEffect(() => {
+    if (error) reveal();
+  }, [error]);
+
+  useLayoutEffect(() => {
+    if (examples) exampleList.current?.querySelector("button")?.focus();
+  }, [examples]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const question = draft.trim();
     if (waiting || !question) return;
     setWaiting(true);
-    setForwarded(false);
-    setAnswer(undefined);
+    showExamples(false);
     setError(undefined);
     try {
       const response = await askProduct(id, question, memberId);
-      setAnswer({ question, facts: response.facts });
+      setAnswers((previous) => [
+        ...previous,
+        { question, facts: response.facts },
+      ]);
+      setForwarded(undefined);
       setDraft("");
     } catch (e) {
       if (
         e instanceof ApiError &&
         (e.code === "UNAUTHORIZED" || e.code === "FORBIDDEN")
-      )
+      ) {
         setDraft("");
+        setAnswers([]);
+      }
       setError(
         e instanceof ApiError
           ? e
@@ -217,167 +320,202 @@ function QuestionForm({
   }
 
   if (error?.code === "UNAUTHORIZED" || error?.code === "FORBIDDEN")
-    return <SignIn expired />;
-  const canForward =
-    buyer &&
-    !waiting &&
-    data?.id === id &&
-    (answer ||
-      (error &&
-        error.code !== "VALIDATION_ERROR" &&
-        error.code !== "NOT_FOUND"));
+    return (
+      <section className={SHEET_SCROLL}>
+        <SignIn expired />
+      </section>
+    );
+
+  const offer = error
+    ? error.code !== "VALIDATION_ERROR" && error.code !== "NOT_FOUND"
+      ? draft.trim()
+      : undefined
+    : answer?.question;
+  const noAnswer = !!error || !answer?.facts.length;
+  const sample = official.data?.find(
+    (qa) => qa.question.length <= 44,
+  )?.question;
+  const topics = suggestions(data, sample);
+  function fill(question: string) {
+    setDraft(question);
+    showExamples(false);
+    input.current?.focus();
+  }
+  const choices = (
+    <div className="divide-y divide-gray-200" aria-label="질문 예시">
+      {answer && !answer.facts.length && (
+        <button
+          type="button"
+          className={`min-h-12 w-full text-left text-body-15 font-semibold text-brand-600 ${FOCUS}`}
+          onClick={() => fill(answer.question)}
+        >
+          방금 질문 고치기
+        </button>
+      )}
+      {topics.map((example) => (
+        <button
+          type="button"
+          key={example}
+          disabled={waiting}
+          onClick={() => fill(example)}
+          className={`flex min-h-12 w-full items-center justify-between gap-2 py-2 text-left text-body-15 font-medium break-keep wrap-anywhere hover:text-brand-600 disabled:opacity-50 ${FOCUS}`}
+        >
+          {example}
+          <NextIcon className="size-4 shrink-0 text-gray-500" />
+        </button>
+      ))}
+    </div>
+  );
   return (
     <>
-      {!answer && (
-        <form className="mt-5" onSubmit={submit} autoComplete="off">
-          <Field
-            label="궁금한 점"
-            hint="개인정보는 적지 마세요. 질문은 해외에서 처리될 수 있어요."
-          >
-            <input
-              ref={input}
-              type="text"
-              maxLength={200}
-              value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                setError(undefined);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && e.nativeEvent.isComposing)
-                  e.preventDefault();
-              }}
-              placeholder="상품에 대해 물어보세요"
-              readOnly={waiting}
-              className="mt-2 min-h-12 w-full rounded-lg border border-gray-300 px-4 text-title-16 focus:border-gray-900 focus:outline-none"
-            />
-          </Field>
-          {topics.length > 0 && (
-            <div className="mt-1 flex flex-wrap gap-x-2" aria-label="질문 예시">
-              {topics.map((label) => (
-                <button
-                  type="button"
-                  key={label}
-                  disabled={waiting}
-                  onClick={() => {
-                    setDraft(`${label} 알려주세요`);
-                    setError(undefined);
-                    input.current?.focus();
-                  }}
-                  className={`group flex min-h-11 items-center rounded-lg text-body-14 font-semibold break-keep disabled:opacity-50 ${FOCUS}`}
-                >
-                  <span className="rounded-lg bg-gray-100 px-3 py-1.5 group-hover:bg-brand-50">
-                    {label}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-          <Button
-            type="submit"
-            disabled={!draft.trim() || waiting}
-            className="mt-3 min-h-12 w-full gap-2"
-          >
-            {waiting ? (
-              "답을 찾고 있어요"
-            ) : (
-              <>
-                질문하기 <SendIcon className="size-4" />
-              </>
-            )}
-          </Button>
-        </form>
-      )}
-      <div
-        ref={result}
-        tabIndex={-1}
-        className="outline-none"
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
+      <section
+        className={`${SHEET_SCROLL} flex flex-col gap-3`}
+        aria-label="상품 질문"
+        tabIndex={0}
       >
-        {waiting && (
-          <span className="sr-only">등록된 정보에서 답을 찾고 있어요.</span>
-        )}
-        {error && (
-          <p className="mt-4 text-body-14 break-keep text-danger">
-            {error.message}
-          </p>
-        )}
-        {answer && (
-          <div className="mt-6 border-t border-gray-200 pt-5 text-body-15 break-keep wrap-anywhere">
-            <p className="text-caption-13 font-semibold text-gray-500">
-              내 질문
+        {!answer && !error && (
+          <div>
+            <h3 className="text-title-16 font-bold">어떤 점이 궁금하세요?</h3>
+            <p className="mt-1 text-body-14 break-keep text-gray-500">
+              판매자가 등록한 상품 정보와 공식 Q&A에서 찾아드려요.
             </p>
-            <p className="mt-1 font-bold">{answer.question}</p>
-            <div className="mt-4 flex items-center gap-2 text-body-14 font-bold text-brand-600">
-              <AiIcon className="size-5" /> AI 답변
-            </div>
-            {answer.facts.length ? (
-              <dl className="mt-2 grid gap-3">
-                {answer.facts.map(({ label, value, verifiedAt }, i) => (
-                  <div key={i}>
-                    <dt className="text-caption-13 font-semibold text-gray-500">
-                      {verifiedAt ? (
-                        <>
-                          <span className="block text-brand-600">
-                            판매자가 확인한 Q&A · {koreanFullDate(verifiedAt)}
-                          </span>
-                          {label !== answer.question && label}
-                        </>
-                      ) : (
-                        "등록 정보 · " + label
-                      )}
-                    </dt>
-                    <dd className="mt-1 text-title-16 font-bold leading-relaxed whitespace-pre-line">
-                      {value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+            <div className="mt-3">{choices}</div>
+          </div>
+        )}
+        {answers.map((item, index) => (
+          <div
+            key={index}
+            ref={item === answer && !error ? result : undefined}
+            tabIndex={-1}
+            className="shrink-0 scroll-mt-4 outline-none not-first:mt-3"
+          >
+            <Answer {...item} />
+          </div>
+        ))}
+        {error && (
+          <div
+            ref={result}
+            role="alert"
+            tabIndex={-1}
+            className="scroll-mt-4 text-body-14 break-keep text-danger outline-none"
+          >
+            {error.message}
+          </div>
+        )}
+        {buyer && !waiting && offer && (
+          <div className="grid shrink-0 gap-2 text-body-14 break-keep">
+            {forwarded === offer ? (
+              <p role="status">
+                판매자에게 문의를 보냈어요. 답변은 내 상품 문의에서 확인할 수
+                있어요.
+              </p>
+            ) : data?.id === id ? (
+              <>
+                {noAnswer && (
+                  <p className="text-gray-500 [@media(height<28rem)]:hidden">
+                    내용과 공개 범위를 확인한 뒤 보낼 수 있어요.
+                  </p>
+                )}
+                <AskSeller
+                  product={data}
+                  live={live}
+                  broadcastId={broadcastId}
+                  primary={noAnswer}
+                  initialQuestion={offer}
+                  onSent={() => setForwarded(offer)}
+                />
+              </>
             ) : (
-              <p className="mt-2">등록된 상품 정보만으로는 확인할 수 없어요.</p>
+              isError && (
+                <Button tone="plain" onClick={() => void refetch()}>
+                  문의할 상품 다시 불러오기
+                </Button>
+              )
             )}
           </div>
         )}
-      </div>
-      {canForward && data && (
-        <div className="mt-5 grid gap-2 text-body-14 break-keep">
-          {forwarded ? (
-            <p role="status">
-              판매자에게 문의를 보냈어요. 답변은 내 상품 문의에서 확인할 수
-              있어요.
-            </p>
+        {answer && examples && <div ref={exampleList}>{choices}</div>}
+      </section>
+      <form
+        onSubmit={submit}
+        autoComplete="off"
+        className="shrink-0 border-t border-gray-200 px-4 pt-3 md:px-6"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor={fieldId} className="text-body-14 font-bold">
+            궁금한 점
+          </label>
+          {waiting ? (
+            <span role="status" className="text-caption-13 text-gray-500">
+              답을 찾고 있어요
+            </span>
+          ) : draft.length >= 160 ? (
+            <span className="text-caption-13 text-gray-500 tabular-nums">
+              {draft.length} / 200
+            </span>
           ) : (
-            <>
-              <p className="text-gray-500">
-                {answer?.facts.length ? "답이 부족했나요? " : ""}
-                판매자에게는 확인 후 보낸 문의만 보여요.
-              </p>
-              <AskSeller
-                product={data}
-                live={live}
-                broadcastId={broadcastId}
-                primary={!answer?.facts.length}
-                initialQuestion={answer?.question ?? draft.trim()}
-                onSent={() => setForwarded(true)}
-              />
-            </>
+            answer &&
+            topics.length > 0 &&
+            !draft &&
+            !error && (
+              <button
+                type="button"
+                aria-expanded={examples}
+                onClick={() => showExamples(!examples)}
+                className={`-my-3 min-h-11 text-caption-13 font-semibold text-brand-600 hover:underline ${FOCUS}`}
+              >
+                {examples ? "예시 접기" : "다른 질문하기"}
+              </button>
+            )
           )}
         </div>
-      )}
-      {answer && (
-        <Button
-          className="mt-5 min-h-12 w-full"
-          tone="plain"
-          onClick={() => {
-            setAnswer(undefined);
-            requestAnimationFrame(() => input.current?.focus());
-          }}
+        <div className="mt-2 flex items-end gap-2 rounded-xl border border-gray-300 bg-white p-1 focus-within:border-gray-900 focus-within:outline-1 focus-within:outline-gray-900">
+          <textarea
+            id={fieldId}
+            aria-describedby={fieldId + "-privacy"}
+            ref={input}
+            rows={1}
+            maxLength={200}
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              showExamples(false);
+              setError(undefined);
+            }}
+            onKeyDown={(e) => {
+              if (
+                e.key !== "Enter" ||
+                e.shiftKey ||
+                e.nativeEvent.isComposing ||
+                e.keyCode === 229
+              )
+                return;
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }}
+            placeholder={
+              answer ? "다른 궁금한 점을 적어 주세요" : "상품에 대해 물어보세요"
+            }
+            readOnly={waiting}
+            enterKeyHint="send"
+            className="max-h-24 min-h-11 min-w-0 flex-1 resize-none field-sizing-content py-2.5 pl-2 text-title-16 leading-6 placeholder:text-gray-500 focus:outline-none"
+          />
+          <Button
+            type="submit"
+            aria-label="질문하기"
+            disabled={!draft.trim() || waiting}
+            className="size-11 shrink-0 rounded-lg! p-0!"
+          >
+            <UpIcon className="size-5" />
+          </Button>
+        </div>
+        <p
+          id={fieldId + "-privacy"}
+          className="mt-2 text-caption-12 break-keep text-gray-500"
         >
-          다른 질문하기
-        </Button>
-      )}
+          개인정보는 빼 주세요. 질문은 해외에서 처리될 수 있어요.
+        </p>
+      </form>
     </>
   );
 }

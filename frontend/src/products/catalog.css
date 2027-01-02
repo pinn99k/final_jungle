@@ -253,6 +253,20 @@ li:nth-child(-n + 3) .product-rank {
 .commerce-sheet .sheet-scroll {
   scrollbar-width: thin;
 }
+/* 화면 방향이 바뀌어도 문답 목록만 스크롤하고 제목과 입력란은 그대로 둔다. */
+.product-question {
+  overflow: clip;
+}
+/* 판매자에게 넘길 내용을 확인하는 동안 뒤쪽에 닫기 버튼이 두 개 겹치지 않게 한다. */
+.product-question:has(dialog[open]) {
+  visibility: hidden;
+}
+.product-question:has(dialog[open])::backdrop {
+  background: transparent;
+}
+.product-question dialog[open] {
+  visibility: visible;
+}
 .commerce-sheet h2 {
   letter-spacing: -0.035em;
 }
@@ -307,6 +321,16 @@ li:nth-child(-n + 3) .product-rank {
   }
 }
 @media (height < 34rem) {
+  .product-question > div {
+    max-height: 98dvh;
+    padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+  }
+  .product-question form {
+    padding-top: 0.5rem;
+  }
+  .product-question .sheet-scroll {
+    gap: 0.25rem;
+  }
   .commerce-sheet .sheet-heading {
     padding-block: 0.2rem;
   }

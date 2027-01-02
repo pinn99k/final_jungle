@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { CloseIcon } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
 
@@ -20,7 +20,7 @@ export function SheetHeader({
   busy,
 }: {
   id: string;
-  title: string;
+  title: ReactNode;
   heading?: Ref<HTMLHeadingElement>;
   onClose: () => void;
   busy?: boolean;
@@ -31,7 +31,7 @@ export function SheetHeader({
         ref={heading}
         id={id}
         tabIndex={-1}
-        className="flex-1 text-title-16 font-extrabold break-keep outline-none md:text-heading-20"
+        className="min-w-0 flex-1 text-title-16 font-extrabold break-keep outline-none md:text-heading-20"
       >
         {title}
       </h2>

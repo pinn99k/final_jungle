@@ -26,6 +26,7 @@ import { useNow } from "../ui/useNow";
 import { CameraTransition } from "./CameraTransition";
 import { LoginLink } from "../auth/LoginLink";
 import { ChatArea } from "../broadcast/ChatArea";
+import { StudioInquiries } from "../inquiry/SellerInbox";
 import { ViewerCountBadge } from "../broadcast/ViewerCount";
 import { useViewerCount } from "../broadcast/useViewerCount";
 import { NoticeBar } from "../broadcast/NoticeBar";
@@ -198,25 +199,6 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
       ) : (
         <NoticeForm id={id} status={now} notice={notice} />
       )}
-      {member?.role === "COMPANY" && (
-        <div className="flex flex-wrap gap-2 px-4 py-2">
-          <LinkButton
-            to={`/seller/inquiries?broadcastId=${id}`}
-            target="_blank"
-            rel="noopener"
-          >
-            라이브 Q&A<span className="sr-only"> (새 창)</span>
-          </LinkButton>
-          <LinkButton
-            tone="plain"
-            to="/seller/inquiries"
-            target="_blank"
-            rel="noopener"
-          >
-            상품 문의함 열기<span className="sr-only"> (새 창)</span>
-          </LinkButton>
-        </div>
-      )}
     </>
   );
   return (
@@ -272,6 +254,17 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
           notice={notice}
           live={live}
           overCamera
+          sellerInbox={
+            member?.role === "COMPANY" && (
+              <StudioInquiries
+                key={member.id + "-" + id}
+                seller={member.id}
+                broadcastId={id}
+                status={now}
+                live={live}
+              />
+            )
+          }
         />
       ) : (
         <p

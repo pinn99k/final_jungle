@@ -282,9 +282,15 @@
     font-weight: 800;
     border-bottom: 1px solid var(--color-gray-200);
   }
-  .stage-chat .ai-unavailable {
-    min-height: 2.5rem;
-    background: var(--color-gray-50);
+  /* 송출 화면은 시청자용 상품 패널과 폭이 달라 채팅 열에 맞춰 연다. */
+  .studio-stage .studio-inbox {
+    margin: auto max(1.25rem, calc(50% - 52.75rem)) 1rem auto;
+    width: clamp(21rem, 30vw, 25.5rem);
+    height: min(100dvh - 6.25rem, 46rem);
+    border-radius: 1rem;
+  }
+  .studio-stage .studio-inbox::backdrop {
+    background: color-mix(in srgb, var(--color-gray-900) 18%, transparent);
   }
   .stage-chat [role="log"] {
     scrollbar-width: thin;
@@ -350,9 +356,6 @@
   }
   .stage-chat [role="log"] ul {
     gap: 0.6rem;
-  }
-  .stage-chat .ai-unavailable {
-    display: none;
   }
   .stage-chat-message {
     font-size: var(--text-body-14);
