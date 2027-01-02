@@ -6,7 +6,7 @@ import {
   useState,
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import type { ApiError } from "../api/client";
 import {
   addProduct,
@@ -15,6 +15,7 @@ import {
   type Submission,
 } from "../api/products";
 import {
+  appealSourceQuery,
   myProductsQuery,
   PRODUCT_REVIEWS_KEY,
   popularTagsQuery,
@@ -31,6 +32,7 @@ import { CompanyOnly } from "../auth/CompanyOnly";
 import { type Answer, toDetails } from "../products/answers";
 import { Choices } from "../products/Choices";
 import { KindField } from "../products/KindField";
+import { ModelField } from "../products/ModelField";
 import { OptionFields } from "../products/OptionFields";
 import { NO_OPTIONS, problemIn, toOptions } from "../products/options";
 import { ListingPreview } from "../products/ListingPreview";
@@ -39,6 +41,7 @@ import { QuestionFields } from "../products/QuestionFields";
 import { TagSuggestions } from "../products/TagSuggestions";
 import { UploadCheck } from "../products/UploadCheck";
 import { READ_FOR_TAGS, splitWritten } from "../products/tags";
+import { useModelDraft } from "../products/useModelDraft";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT, keepNumber } from "../ui/input";
 import { Button, Notice } from "../ui/parts";
@@ -62,13 +65,61 @@ const FAILURES: Record<string, string> = {
 
 /** 기업이 상품을 올리는 화면. */
 export function NewProductPage() {
+  const [params] = useSearchParams();
+  const id = params.get("appeal");
   return (
     <CompanyOnly>
       <div className="new-product">
-        <ListingGuide />
-        {import.meta.env.DEV ? <DemoProductForm /> : <NewProductForm />}
+        <ListingGuide appeal={id !== null} />
+        {id !== null ? (
+          <AppealForm id={Number(id)} />
+        ) : import.meta.env.DEV ? (
+          <DemoProductForm />
+        ) : (
+          <NewProductForm />
+        )}
       </div>
     </CompanyOnly>
+  );
+}
+
+function AppealForm({ id }: { id: number }) {
+  const company = useMember();
+  const { lost, token } = useNotificationSession();
+  const valid = Number.isSafeInteger(id) && id > 0;
+  const source = useQuery({
+    ...appealSourceQuery(company?.id ?? 0, id, token),
+    enabled: valid && !!company && !lost,
+  });
+  if (!company || lost)
+    return (
+      <Notice onRetry={() => location.reload()}>
+        로그인 정보가 바뀌었어요. 새로고침해 주세요.
+      </Notice>
+    );
+  if (source.error)
+    return (
+      <Notice onRetry={() => source.refetch()}>
+        반려 내역을 불러오지 못했어요.
+      </Notice>
+    );
+  if (valid && !source.isFetchedAfterMount)
+    return <Notice>반려 내역을 확인하고 있어요.</Notice>;
+  if (!valid || !source.data)
+    return (
+      <Notice>
+        이의를 제기할 수 없는 신청이에요.{" "}
+        <Link className="underline" to="/products">
+          내 상품 보기
+        </Link>
+      </Notice>
+    );
+  return (
+    <NewProductForm
+      key={company.id + "-" + id}
+      company={company}
+      original={{ id, name: source.data.name, reason: source.data.reason }}
+    />
   );
 }
 
@@ -84,13 +135,21 @@ function DemoProductForm() {
   return <NewProductForm key={company.id} company={company} />;
 }
 
-function NewProductForm({ company }: { company?: Member }) {
+function NewProductForm({
+  company,
+  original,
+}: {
+  company?: Member;
+  original?: { id: number; name: string; reason: string | null };
+}) {
   const [proof, setProof] = useState<DemoProof>();
   const navigate = useNavigate();
   const queries = useQueryClient();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(original?.name ?? "");
+  const [explanation, setExplanation] = useState("");
   const [price, setPrice] = useState("");
   const [photos, setPhotos] = useState<Blob[]>([]);
+  const draft = useModelDraft(photos);
   const [shrinking, setShrinking] = useState(false);
   const [kind, setKind] = useState("");
   const [options, setOptions] = useState(NO_OPTIONS);
@@ -105,7 +164,8 @@ function NewProductForm({ company }: { company?: Member }) {
   // 이 화면에서 올리는 상품은 하나다. 답을 못 받아 몇 번을 다시 눌러도 같은 번호로 보내 두 개가 되지 않게 한다.
   const [requestId] = useState(() => crypto.randomUUID());
   const upload = useMutation<MyProduct | Submission, ApiError, NewProduct>({
-    mutationFn: (product) => addProduct(requestId, product, photos),
+    mutationFn: (product) =>
+      addProduct(requestId, product, photos, draft.model),
     // 기본값은 인터넷이 끊기면 실패를 알리지 않고 이어질 때까지 기다린다.
     networkMode: "always",
     onSuccess: () => {
@@ -151,6 +211,13 @@ function NewProductForm({ company }: { company?: Member }) {
       done: !!proof,
     });
 
+  if (original)
+    sections.unshift({
+      id: "appeal",
+      label: "이의제기 사유",
+      done: !!explanation.trim(),
+    });
+
   const noticeEdit = (event: FormEvent<HTMLFormElement>) => {
     setProblem(undefined);
     const { name } = event.target as HTMLInputElement;
@@ -167,6 +234,7 @@ function NewProductForm({ company }: { company?: Member }) {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (draft.pending || shrinking || upload.isPending) return;
     const written = new FormData(event.currentTarget);
     // 종류에 따라 없는 칸도 있다.
     const text = (name: string) => String(written.get(name) ?? "");
@@ -193,6 +261,9 @@ function NewProductForm({ company }: { company?: Member }) {
       return correct("tags", `태그는 ${MOST_TAGS}개까지 달 수 있어요.`);
     setProblem(undefined);
     setChecking({
+      appeal: original
+        ? { originalId: original.id, explanation: explanation.trim() }
+        : undefined,
       name: text("name").trim(),
       price: Number(text("price")),
       options: toOptions(questions, options),
@@ -213,6 +284,31 @@ function NewProductForm({ company }: { company?: Member }) {
       onWheel={keepNumber}
       className="product-form"
     >
+      {original && (
+        <Group
+          anchor="appeal"
+          title={`원래 접수 #${original.id} · ${original.name}`}
+        >
+          <p className="rounded-xl bg-gray-50 p-4 text-body-15 whitespace-pre-wrap wrap-anywhere">
+            반려 사유 · {original.reason}
+          </p>
+          <Field
+            label="이의제기 사유"
+            hint="반려 시 사진과 입력 정보가 삭제돼요. 같은 상품의 사진과 정보를 다시 올려 주세요. 신청당 한 번만 이의를 제기할 수 있어요."
+          >
+            <textarea
+              name="explanation"
+              value={explanation}
+              onChange={(e) => setExplanation(e.target.value)}
+              className={INPUT + " py-3"}
+              rows={4}
+              required
+              maxLength={1000}
+              placeholder="운영자가 다시 확인할 내용을 적어 주세요. (최대 1,000자)"
+            />
+          </Field>
+        </Group>
+      )}
       {/* 아래에서 묻는 것이 모두 종류를 따라 바뀌어 맨 먼저 고른다. */}
       <Group anchor="category" problem={problem} title="상품 종류">
         <KindField
@@ -261,7 +357,10 @@ function NewProductForm({ company }: { company?: Member }) {
       <Group anchor="basic" problem={problem} title="기본 정보">
         <PhotosField
           photos={photos}
-          onChange={setPhotos}
+          onChange={(change) => {
+            draft.photosChanged();
+            setPhotos(change);
+          }}
           shrinking={shrinking}
           onShrinking={setShrinking}
         />
@@ -269,12 +368,21 @@ function NewProductForm({ company }: { company?: Member }) {
           AI 검수 시 상품명, 종류, 설명과 사진이 해외에서 처리될 수 있어요.
           개인정보는 빼 주세요.
         </p>
+        {photos.length > 0 && (
+          <ModelField
+            draft={draft}
+            disabled={shrinking || upload.isPending}
+            name={name.trim()}
+            price={Number(price)}
+          />
+        )}
         <Field
           label="상품명"
           hint="브랜드와 제품명, 용량이나 구성 수량을 적어 주세요."
         >
           <input
             name="name"
+            defaultValue={original?.name}
             required
             maxLength={100}
             placeholder="예: 포근상점 경량 패딩 재킷"
@@ -394,14 +502,18 @@ function NewProductForm({ company }: { company?: Member }) {
         <ListingChecklist sections={sections}>
           <Button
             type="submit"
-            disabled={upload.isPending || shrinking}
+            disabled={upload.isPending || shrinking || draft.pending}
             className="min-h-14"
           >
             {upload.isPending
               ? "올리는 중"
               : shrinking
                 ? "사진 줄이는 중"
-                : "상품 올리기"}
+                : draft.pending
+                  ? "3D 준비 중"
+                  : original
+                    ? "이의제기 내용 확인"
+                    : "상품 올리기"}
           </Button>
           {failure && <FieldError>{failure}</FieldError>}
           <p className="listing-after text-body-14 break-keep text-gray-500">

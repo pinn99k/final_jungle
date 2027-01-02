@@ -6,6 +6,8 @@ import {
   NOTIFICATIONS_KEY,
   notificationSessionQuery,
   UNREAD_COUNT_KEY,
+  WISH_IDS_KEY,
+  WISHES_KEY,
 } from "../api/queries";
 import { watchSessionChange } from "../auth/sessionSync";
 
@@ -24,6 +26,8 @@ export function useNotificationSession() {
           NOTIFICATIONS_KEY,
           UNREAD_COUNT_KEY,
           CART_KEY,
+          WISH_IDS_KEY,
+          WISHES_KEY,
         ]) {
           void queries.cancelQueries({ queryKey });
           queries.removeQueries({ queryKey });

@@ -12,5 +12,6 @@ record BookingRequest(
         @NotBlank(message = "제목을 적어 주세요.") @Size(max = 100, message = "제목은 100자까지 쓸 수 있습니다.")
                 String title,
         @NotNull(message = "누가 방송할지 골라 주세요.") Long hostId,
+        boolean aiHosted,
         @NotNull(message = "상품 목록이 없습니다.") @Size(max = 50, message = "상품은 50개까지 담을 수 있습니다.")
                 List<@NotNull(message = "상품 번호가 비어 있습니다.") Long> productIds) {}

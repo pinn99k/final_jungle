@@ -113,7 +113,11 @@ class TimelineKeys {
     public void disable() {
         jdbc.sql("LOCK TABLE timeline_keys IN SHARE ROW EXCLUSIVE MODE").update();
         jdbc.sql("UPDATE timeline_keys SET active=false WHERE active").update();
-        jdbc.sql("UPDATE timeline_settings SET enabled=false, auto_switch=false WHERE enabled")
+        jdbc.sql(
+                        """
+                        UPDATE timeline_settings SET enabled=false, auto_switch=false,
+                            revision=gen_random_uuid(),changed_at=clock_timestamp() WHERE enabled
+                        """)
                 .update();
     }
 

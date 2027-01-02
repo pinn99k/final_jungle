@@ -1,3 +1,5 @@
+import { DetailLoading } from "../ui/Loading";
+import { usePageTitle } from "../app/usePageTitle";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId } from "react";
 import { Link } from "react-router";
@@ -37,6 +39,7 @@ export function ProductPage({ id }: { id: number }) {
     refetchOnReconnect: true,
   });
 
+  usePageTitle(product?.name ?? "상품 상세");
   const replays = useQuery(replaysQuery(id));
   const cart = useAddToCart();
   if (!product) {
@@ -44,14 +47,18 @@ export function ProductPage({ id }: { id: number }) {
       return <Missing>없는 상품이에요.</Missing>;
     }
     if (error) return <Notice onRetry={refetch}>{error.message}</Notice>;
-    return <Notice>불러오는 중</Notice>;
+    return <DetailLoading />;
   }
   const { name, imageUrl, extraImageUrls, price, origin, broadcasts } = product;
   const { intro, body } = descriptionParts(product.description);
   return (
     // 넓은 화면에서는 왼쪽의 사진과 정보를 내려 읽는 동안 오른쪽의 가격과 구매가 남는다.
     <article className="product-detail">
-      <ProductPhotos name={name} urls={[imageUrl, ...extraImageUrls]} />
+      <ProductPhotos
+        key={id}
+        name={name}
+        urls={[imageUrl, ...extraImageUrls]}
+      />
       <div className="detail-summary min-w-0">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {product.companyId ? (

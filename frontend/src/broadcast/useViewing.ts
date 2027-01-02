@@ -3,7 +3,8 @@ import { signalViewing } from "../api/broadcasts";
 
 const SIGNAL_MS = 5000;
 
-function visitorFor(id: number) {
+/** 시청 구간과 상품 누름이 같은 사람으로 세도록 함께 쓰는 번호. 저장소가 막히면 던진다. */
+export function visitorFor(id: number) {
   const key = `broadcast-visitor:${id}`;
   const saved = localStorage.getItem(key);
   if (saved) return saved;

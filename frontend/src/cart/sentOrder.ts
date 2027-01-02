@@ -1,8 +1,12 @@
+import type { Delivery } from "../api/addresses";
+
 /** 장바구니에서 보낸 주문. */
 export type SentOrder = {
   /** 다시 보내도 한 번만 주문되게 하는 번호. */
   requestId: string;
   buyerId: number;
+  /** 보낼 때 본 받는 곳. 다시 물을 때도 이것을 보낸다. 배포 전에 남긴 것에는 없다. */
+  delivery?: Delivery;
   items: {
     optionId: number;
     broadcastId: number | null;
@@ -25,6 +29,7 @@ const REFUSED = [
   "OUT_OF_STOCK",
   "PRICE_CHANGED",
   "CART_CHANGED",
+  "ADDRESS_CHANGED",
   "INVALID_STATE",
   "ORDER_CANCELED",
   "PAYMENT_CANCELED",

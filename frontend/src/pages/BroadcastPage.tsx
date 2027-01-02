@@ -1,3 +1,4 @@
+import { usePageTitle } from "../app/usePageTitle";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { fetchScene, type Broadcast, type Playback } from "../api/broadcasts";
@@ -6,6 +7,7 @@ import { ChatOverlayControls } from "../broadcast/ChatOverlayControls";
 import { useChatOverlay } from "../broadcast/useChatOverlay";
 import { NoticeBar } from "../broadcast/NoticeBar";
 import { ChatArea } from "../broadcast/ChatArea";
+import { aiModelUrl } from "../broadcast/aiModel";
 import { CurrentProductBar } from "../broadcast/CurrentProductBar";
 import { LiveTimeline } from "../broadcast/LiveTimeline";
 import { LikeButton } from "../broadcast/LikeButton";
@@ -14,6 +16,7 @@ import { MoreProducts } from "../broadcast/MoreProducts";
 import { ProductSheet } from "../broadcast/ProductSheet";
 import { ProductArea } from "../broadcast/ProductArea";
 import { Tabs } from "../broadcast/Tabs";
+import { sendProductClick, sendSceneView } from "../broadcast/clicks";
 import { useCurrentProduct } from "../broadcast/useCurrentProduct";
 import { useNotice } from "../broadcast/useNotice";
 import { useSound } from "../broadcast/useSound";
@@ -99,15 +102,33 @@ export function BroadcastPage({ id }: { id: number }) {
   // 끝난 방송은 다시 켜지지 않는다. 모두가 한꺼번에 다시 읽지 않게 소식만으로 바꾼다.
   const [ended, setEnded] = useState<Pick<Broadcast, "endReason">>();
   useNews(live, "BROADCAST_ENDED", setEnded);
+  // 끊긴 사이에 끝나면 종료 소식 없이 ENDED를 읽는다. 누름을 남기려고 이 화면에서 방송 중인 것을 봤는지 기억한다.
+  // 보관해 둔 옛 LIVE 답은 본 것이 아니라서, 화면을 연 뒤에 물은 답만 친다. 시계가 거칠면 두 때가 같을 수 있다.
+  const [openedAt] = useState(() => performance.now());
+  const [seenLive, setSeenLive] = useState(false);
+  const readLive = data?.status === "LIVE" && data.askedAt >= openedAt;
+  if (!seenLive && (started || readLive)) setSeenLive(true);
   const { current, introduced } = useCurrentProduct(loaded, live);
   const notice = useNotice(loaded, live);
   const sound = useSound(loaded, live);
   // 방송에서 다른 상품을 소개해도 손님이 열어 둔 상품은 바꾸지 않는다.
   const [inspectedId, inspect] = useState<number>();
   const broadcast = loaded && latest(loaded, started, ended);
+  usePageTitle(
+    broadcast
+      ? (broadcast.status === "LIVE"
+          ? "🔴 LIVE · "
+          : broadcast.status === "ENDED"
+            ? "종료 · "
+            : "방송 전 · ") + broadcast.title
+      : "방송 시청",
+  );
+  const lastPosition = useRef(0);
   const [selection, setScene] = useState<{
     scene: Playback;
     status: Broadcast["status"];
+    resume?: number;
+    previous?: { scene: Playback; position: number };
   }>();
   // 채팅을 보고 있어도 끝나는 순간에는 상품을 먼저 연다. 그 뒤에는 다시 고를 수 있다.
   const activeTab = useState<ViewerTab>("chat");
@@ -121,7 +142,14 @@ export function BroadcastPage({ id }: { id: number }) {
     try {
       const next = await fetchScene(id, productId, atMs);
       if (request === sceneRequest.current && broadcast)
-        setScene({ scene: next, status: broadcast.status });
+        setScene({
+          scene: next,
+          status: broadcast.status,
+          previous:
+            playback && playback.url !== next.url
+              ? { scene: playback, position: lastPosition.current }
+              : undefined,
+        });
     } catch (error) {
       if (request === sceneRequest.current) throw error;
     }
@@ -198,6 +226,24 @@ export function BroadcastPage({ id }: { id: number }) {
       : undefined;
   // 보는 중에 끝나면 고르던 사람이 마저 산다(R-504). 언제까지 받을지는 서버가 정한다.
   const canBuy = isLive || ended !== undefined;
+  // 서버는 누름을 방송 중과 끝난 뒤 5분까지만 받는다. 이번 방문에서 방송 중인 것이나 끝나는 소식을 확인한 사람의 것만 보낸다.
+  const records = seenLive || ended !== undefined;
+  const clicked = (productId: number) => {
+    if (records) sendProductClick(id, productId);
+  };
+  const openInfo = (productId: number) => {
+    inspect(productId);
+    clicked(productId);
+  };
+  const buying: typeof order = {
+    ...order,
+    open: (product) => {
+      // '주문 확인'은 새로 사려는 누름이 아니다. 창을 열면 달라질 수 있어 먼저 본다.
+      const asking = order.isUnknown(product.id);
+      order.open(product);
+      if (!asking) clicked(product.id);
+    },
+  };
   const cover = isLive && !broadcast.playbackUrl && !scene;
   const presenter =
     broadcast.hostId !== broadcast.companyId
@@ -231,16 +277,18 @@ export function BroadcastPage({ id }: { id: number }) {
       inert={!!order.payUntil}
       data-expanded={screen.full || undefined}
       data-wide={theater || undefined}
-      data-panel={(screen.full && panel) || undefined}
+      data-panel={(screen.full && !screen.product && panel) || undefined}
       data-chat-side={overlay ? chat.settings.side : undefined}
       style={chat.style}
     >
       <div className={STAGE}>
         <div className="big-screen relative isolate overflow-hidden bg-gray-900 lg:rounded-xl">
           <VideoArea
+            live={live}
             controls={{
               id,
               full: screen.full,
+              expandProduct: screen.expandProduct,
               wide: theater,
               canWiden: chat.wide,
               toggleFull: () => {
@@ -252,6 +300,37 @@ export function BroadcastPage({ id }: { id: number }) {
               selectPanel,
               hasTimeline,
               isLive,
+              guide: playback
+                ? {
+                    startedAt: broadcast.startedAt,
+                    products: broadcast.products,
+                    marks: timeline.data?.marks ?? [],
+                    offsetMs:
+                      playback.productId === null ? 0 : playback.offsetMs,
+                    productId: playback.productId,
+                    remember: (seconds) => {
+                      lastPosition.current = seconds;
+                    },
+                    initial: selection?.resume,
+                    undo: selection?.previous && {
+                      at:
+                        (selection.previous.scene.productId === null
+                          ? 0
+                          : selection.previous.scene.offsetMs) +
+                        selection.previous.position * 1000,
+                      go: () => {
+                        const back = selection.previous;
+                        if (!back) return;
+                        sceneRequest.current++;
+                        setScene({
+                          scene: back.scene,
+                          status: broadcast.status,
+                          resume: back.position,
+                        });
+                      },
+                    },
+                  }
+                : undefined,
             }}
             broadcast={broadcast}
             presenter={showOthers ? presenter : undefined}
@@ -260,8 +339,11 @@ export function BroadcastPage({ id }: { id: number }) {
             }
             product={activeProduct}
             sound={sound}
-            onInspect={inspect}
+            onInspect={openInfo}
             scene={playback}
+            onScenePlay={(played) => {
+              if (records) sendSceneView(id, played);
+            }}
             onPlayFull={
               fullReplay
                 ? () => {
@@ -273,6 +355,7 @@ export function BroadcastPage({ id }: { id: number }) {
                   }
                 : undefined
             }
+            onProducts={list}
             onBackToLive={backToLive}
             onSceneEnd={(finished) =>
               setScene((current) =>
@@ -309,8 +392,8 @@ export function BroadcastPage({ id }: { id: number }) {
                 }
           }
           product={barProduct}
-          order={order}
-          onOpen={() => barProduct && inspect(barProduct.id)}
+          order={buying}
+          onOpen={() => barProduct && openInfo(barProduct.id)}
         />
         <div className="viewer-info flex min-h-14 flex-wrap items-center gap-x-2 px-3 min-[400px]:px-4 lg:min-h-16 lg:gap-x-3 lg:px-1">
           {!cover && broadcast.companyNickname && (
@@ -335,7 +418,7 @@ export function BroadcastPage({ id }: { id: number }) {
                 seller={broadcast.companyNickname}
                 products={broadcast.products}
                 currentId={activeProduct?.id}
-                onInspect={inspect}
+                onInspect={openInfo}
                 onList={list}
               />
             )}
@@ -381,12 +464,13 @@ export function BroadcastPage({ id }: { id: number }) {
                   <ProductArea
                     broadcast={broadcast}
                     current={current}
-                    onInspect={inspect}
+                    onInspect={openInfo}
+                    onExpand={clicked}
                     introduced={introduced}
                     scene={scene}
                     onOpenScene={openScene}
                     replayStarts={replayStarts}
-                    order={order}
+                    order={buying}
                     canBuy={canBuy}
                   />
                 </>
@@ -403,9 +487,8 @@ export function BroadcastPage({ id }: { id: number }) {
                         broadcast={broadcast}
                         timeline={timeline}
                         currentId={activeProduct?.id}
-                        introduced={introduced}
                         scene={scene}
-                        onInspect={inspect}
+                        onInspect={openInfo}
                         onOpen={openScene}
                       />
                     ),
@@ -420,8 +503,9 @@ export function BroadcastPage({ id }: { id: number }) {
         <ProductSheet
           key={inspected.id}
           product={inspected}
+          modelUrl={!scene ? aiModelUrl(broadcast, inspected) : undefined}
           seller={broadcast.companyNickname}
-          order={order}
+          order={buying}
           canBuy={canBuy}
           count={broadcast.products.length}
           onList={list}
@@ -433,6 +517,7 @@ export function BroadcastPage({ id }: { id: number }) {
           {...order.sheet}
           seller={broadcast.companyNickname}
           onChoose={order.choose}
+          onChooseAddress={order.chooseAddress}
           onConfirm={order.confirm}
           onLeave={order.keep}
           onReload={order.reload}

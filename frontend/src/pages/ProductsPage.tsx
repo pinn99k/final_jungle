@@ -6,6 +6,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { MyProduct } from "../api/products";
 import { myProductsQuery, submissionsQuery } from "../api/queries";
 import { CompanyOnly } from "../auth/CompanyOnly";
+import { HoldAppeal } from "../products/HoldAppeal";
 import { ChangeSheet } from "../products/ChangeSheet";
 import { Badges } from "../ui/Badges";
 import { comma, won, toKoreanInput } from "../ui/format";
@@ -42,7 +43,9 @@ function MyProducts() {
         로그인 정보가 바뀌었어요. 새로고침해 주세요.
       </Notice>
     );
-  return <CompanyProducts companyId={member.id} token={token} />;
+  return (
+    <CompanyProducts key={member.id} companyId={member.id} token={token} />
+  );
 }
 
 function CompanyProducts({
@@ -83,7 +86,9 @@ function CompanyProducts({
         >
           {published
             ? "검수를 통과해 상품이 공개됐어요."
-            : "검수를 요청했어요. 승인 전까지 구매자에게 보이지 않아요."}
+            : received?.originalId
+              ? "이의제기를 접수했어요. 재심사 결과는 여기서 확인할 수 있어요."
+              : "검수를 요청했어요. 승인 전까지 구매자에게 보이지 않아요."}
         </p>
       )}
       {reviews.error && !reviews.isFetchNextPageError ? (
@@ -111,17 +116,26 @@ function CompanyProducts({
             <ul className="divide-y divide-gray-200">
               {submissions.map((item) => (
                 <li
-                  key={item.submissionId}
+                  key={item.submissionId ?? `product-${item.productId}`}
                   className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-2 py-4 text-body-15"
                 >
                   <strong
                     className={
-                      item.status === "PENDING"
-                        ? "text-gray-500"
-                        : "text-danger"
+                      item.status === "APPROVED"
+                        ? "text-success"
+                        : item.status === "PENDING"
+                          ? "text-gray-500"
+                          : "text-danger"
                     }
                   >
-                    {item.status === "PENDING" ? "검수 중" : "반려"}
+                    {
+                      {
+                        APPROVED: item.holdAppealStatus ? "판매 재개" : "승인",
+                        PENDING: item.originalId ? "재심사 중" : "검수 중",
+                        HELD: "판매 중지",
+                        REJECTED: item.originalId ? "반려 유지" : "반려",
+                      }[item.status]
+                    }
                   </strong>
                   <div className="grid gap-1 wrap-anywhere">
                     <b>{item.name}</b>
@@ -130,19 +144,45 @@ function CompanyProducts({
                         "T",
                         " ",
                       )}{" "}
-                      접수
+                      {item.submissionId === null ? "등록" : "접수"}
                     </span>
-                    {item.status === "REJECTED" ? (
+                    {item.originalId && (
+                      <div className="grid gap-1 text-body-14 whitespace-pre-wrap">
+                        <strong>이의제기 · 원래 접수 #{item.originalId}</strong>
+                        <p className="text-gray-500">
+                          최초 반려 사유 · {item.originalReason}
+                        </p>
+                        {item.approvalReason && (
+                          <p>재심사 승인 사유 · {item.approvalReason}</p>
+                        )}
+                      </div>
+                    )}
+                    {item.status === "HELD" || item.holdAppealStatus ? (
+                      <HoldAppeal
+                        key={item.holdActionId}
+                        item={item}
+                        companyId={companyId}
+                      />
+                    ) : item.status === "REJECTED" ? (
                       <>
                         <p className="mt-1 text-body-14 break-keep whitespace-pre-wrap">
+                          {item.originalId && "재심사 반려 사유 · "}
                           {item.reason}
                         </p>
                         <p className="text-body-14 break-keep text-gray-500">
                           반려된 상품은 공개되지 않아요. 판매 가능한 상품은
                           안내에 맞춰 사진과 정보를 다시 올려 주세요.
                         </p>
+                        {!item.originalId && item.submissionId && (
+                          <LinkButton
+                            className="mt-2 justify-self-start"
+                            to={`/products/new?appeal=${item.submissionId}`}
+                          >
+                            이의제기
+                          </LinkButton>
+                        )}
                       </>
-                    ) : (
+                    ) : item.status === "APPROVED" ? null : (
                       <p className="text-body-14 break-keep text-gray-500">
                         운영자가 확인하고 있어요. 승인되면 공개 상품에 표시돼요.
                       </p>

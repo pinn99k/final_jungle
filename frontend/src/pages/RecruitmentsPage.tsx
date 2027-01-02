@@ -164,7 +164,7 @@ function Row({ recruitment }: { recruitment: Recruitment }) {
   return (
     <Link to={`/recruitments/${id}`} className={`invitation-row ${FOCUS}`}>
       <span className="work-thumbnail">
-        <img loading="lazy" src={first.imageUrl} alt="" />
+        {first && <img loading="lazy" src={first.imageUrl} alt="" />}
       </span>
       <span className="invitation-title">
         <span className="flex flex-wrap items-center gap-2 text-caption-13 text-gray-500">
@@ -174,7 +174,7 @@ function Row({ recruitment }: { recruitment: Recruitment }) {
         </span>
         <b>{koreanDay(broadcastOn)} 방송</b>
         <span className="line-clamp-2 text-body-14 text-gray-500">
-          {first.name}
+          {first?.name ?? "현재 공개 중인 상품이 없어요"}
           {others.length > 0 && ` 외 ${others.length}개`}
         </span>
       </span>

@@ -1,3 +1,6 @@
+import { useNow } from "../ui/useNow";
+import { ReplaySeek } from "./ReplaySeek";
+import { useReplayHold } from "./useReplayHold";
 import { type ReactNode, useRef } from "react";
 import { usePlayback, type PlayerProps } from "./usePlayback";
 import { elapsed } from "../ui/format";
@@ -62,8 +65,16 @@ export function PlayerControls(props: PlayerProps) {
   } = usePlayback(props);
   const settings = useRef<HTMLDialogElement>(null);
   const muteLabel = muted ? "소리 켜기" : "소리 끄기";
-  const timeLabel =
-    elapsed(time.position * 1000) + " / " + elapsed(time.duration * 1000);
+  const { fast, surface } = useReplayHold(props, locked || paused, onSurface);
+  const { guide } = layout;
+  const now = useNow(guide && layout.isLive ? 1000 : false);
+  const lag =
+    guide && layout.isLive && guide.startedAt
+      ? now -
+        Date.parse(guide.startedAt) -
+        guide.offsetMs -
+        time.position * 1000
+      : 0;
   const tabs = [
     ...(layout.isLive
       ? [{ name: "chat", label: "채팅", icon: <ChatIcon /> } as const]
@@ -88,6 +99,7 @@ export function PlayerControls(props: PlayerProps) {
       className="player-controls"
       data-rest={hidden || undefined}
       data-locked={locked || undefined}
+      data-paused={paused || undefined}
       onPointerMove={(e) => {
         if (e.pointerType === "mouse") wake();
       }}
@@ -107,14 +119,9 @@ export function PlayerControls(props: PlayerProps) {
         </Tool>
       ) : (
         <>
-          {ready && (
-            <div
-              className="player-surface"
-              aria-hidden
-              onPointerUp={onSurface}
-            />
-          )}
-          {(feedback || (!replay && paused && ready)) && (
+          {ready && <div className="player-surface" aria-hidden {...surface} />}
+          {fast && <span className="player-feedback">2배속</span>}
+          {!fast && (feedback || (!replay && paused && ready)) && (
             <span role="status" className="player-feedback">
               {feedback || "재생하면 지금 방송으로 돌아가요"}
             </span>
@@ -140,21 +147,18 @@ export function PlayerControls(props: PlayerProps) {
               )}
             </div>
           )}
+          {replay && ready && guide?.undo && (
+            <button
+              type="button"
+              onClick={guide.undo.go}
+              className="return-stamp absolute left-2 top-9 z-[5] min-h-11 rounded-full bg-video/85 px-3 text-caption-13 text-white pointer-events-auto"
+            >
+              ↶ {elapsed(guide.undo.at)}로 돌아가기
+            </button>
+          )}
           <div className="player-bar">
             {replay && ready && time.duration > 0 && (
-              <div className="player-seek">
-                <input
-                  aria-label="재생 위치"
-                  aria-valuetext={timeLabel}
-                  type="range"
-                  min={0}
-                  max={time.duration}
-                  value={time.position}
-                  step="0.1"
-                  onChange={(e) => seek(e.target.valueAsNumber)}
-                />
-                <span>{timeLabel}</span>
-              </div>
+              <ReplaySeek guide={guide} time={time} seek={seek} />
             )}
             <div className="player-row">
               {ready && (
@@ -219,7 +223,9 @@ export function PlayerControls(props: PlayerProps) {
                   <PlayerIcon name="refresh" />
                 </Tool>
               )}
-              <span className="flex-1" />
+              <span className="min-w-0 flex-1 truncate text-center text-caption-12 text-brand-400">
+                {lag > 0 && "LIVE −" + elapsed(lag)}
+              </span>
               {full && (
                 <Tool
                   label="화면 잠금"

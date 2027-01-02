@@ -29,13 +29,38 @@ class ProductStore {
                         SELECT p.id, p.name, p.image_url, p.price,
                                (SELECT COALESCE(sum(o.stock), 0) FROM product_options o
                                 WHERE o.product_id = p.id) AS stock
-                        FROM products p
+                        FROM published_products p
                         WHERE p.company_id = :company
                         ORDER BY p.id DESC
                         """)
                 .param("company", companyId)
                 .query(MyProductResponse.class)
                 .list();
+    }
+
+    boolean canReadModel(String photo, Long broadcastId, Long memberId) {
+        if (broadcastId == null) {
+            return memberId != null
+                    && jdbc.sql(
+                                    "SELECT EXISTS (SELECT 1 FROM published_products WHERE company_id = :company AND image_url = :photo)")
+                            .param("company", memberId)
+                            .param("photo", photo)
+                            .query(Boolean.class)
+                            .single();
+        }
+        return jdbc.sql(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1 FROM broadcasts b
+                            JOIN broadcast_products bp ON bp.broadcast_id = b.id
+                            JOIN published_products p ON p.id = bp.product_id
+                            WHERE b.id = :broadcast AND b.ai_hosted AND b.status = 'LIVE'
+                              AND p.image_url = :photo)
+                        """)
+                .param("broadcast", broadcastId)
+                .param("photo", photo)
+                .query(Boolean.class)
+                .single();
     }
 
     /** 이 요청 번호로 이미 올린 상품. 그사이 팔려 재고가 줄었으면 다르다고 하지만, 이미 올라갔다고 알려 주는 것은 맞다. */
