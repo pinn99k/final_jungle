@@ -65,6 +65,8 @@ services:
       TIMELINE_ENABLED: ${TIMELINE_ENABLED:-false}
       TIMELINE_TOKEN: ${TIMELINE_TOKEN:-}
       AI_ENGINE_URL: ${AI_ENGINE_URL:-}
+      # 켜면 운영자와 시험용 기업이 진짜 AI로 5분 방송을 켜 본다 (요금 발생)
+      AI_BROADCAST_TRIAL: ${AI_BROADCAST_TRIAL:-false}
       # 말을 글자로 바꾼다. AI 서버의 STT_MODE와 함께 켠다
       SPEECH_ENABLED: ${SPEECH_ENABLED:-false}
       # 토스 테스트 키. 비어 있으면 주문을 받지 않는다
