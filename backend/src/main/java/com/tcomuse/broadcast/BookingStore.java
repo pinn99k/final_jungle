@@ -70,7 +70,7 @@ class BookingStore {
         List<Long> owned =
                 jdbc.sql(
                                 """
-                                SELECT id FROM products
+                                SELECT id FROM published_products
                                 WHERE company_id = :company AND id IN (:ids)
                                 ORDER BY id
                                 FOR SHARE

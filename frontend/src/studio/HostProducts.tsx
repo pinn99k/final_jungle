@@ -26,30 +26,53 @@ export function HostProducts({ products: state, live, monitoring }: Props) {
       tabIndex={0}
       className={`stage-products px-4 py-2 focus-visible:-outline-offset-2! ${FOCUS}`}
     >
-      <h2
-        id="host-products"
-        className="mb-1 text-title-16 font-extrabold lg:mb-2"
+      <div
+        className={
+          live && !monitoring
+            ? "flex min-h-11 items-center justify-between gap-2"
+            : undefined
+        }
       >
-        {live && !monitoring ? (
-          <span className="sr-only">상품 순서</span>
-        ) : (
-          <>
-            상품 순서{" "}
-            <span className="ml-1 text-brand-600 tabular-nums">
+        <h2
+          id="host-products"
+          className="mb-1 text-title-16 font-extrabold lg:mb-2"
+        >
+          {live && !monitoring ? (
+            <span className="sr-only">상품 순서</span>
+          ) : (
+            <>
+              상품 순서{" "}
+              <span className="ml-1 text-brand-600 tabular-nums">
+                {products.length}
+              </span>
+            </>
+          )}
+          {live && (
+            <span
+              className={`text-caption-13 font-semibold text-gray-500 tabular-nums ${monitoring ? "float-right" : ""}`}
+            >
+              소개한 상품{" "}
+              {products.filter((p) => state.introduced.has(p.id)).length}/
               {products.length}
             </span>
-          </>
-        )}
-        {live && (
-          <span
-            className={`text-caption-13 font-semibold text-gray-500 tabular-nums ${monitoring ? "float-right" : ""}`}
-          >
-            소개한 상품{" "}
-            {products.filter((p) => state.introduced.has(p.id)).length}/
-            {products.length}
-          </span>
-        )}
-      </h2>
+          )}
+        </h2>
+        {live &&
+          !monitoring &&
+          (state.introducing ? (
+            <Button
+              tone="plain"
+              disabled={busy}
+              onClick={finish}
+              className="shrink-0"
+              aria-label="자유 토크 시작"
+            >
+              자유 토크
+            </Button>
+          ) : (
+            <b className="text-body-14 text-brand-600">자유 토크 중</b>
+          ))}
+      </div>
       <ol className="divide-y divide-gray-200">
         {products.map((product, index) => {
           const shown = product.id === current?.productId ? current : null;

@@ -1,5 +1,6 @@
 package com.tcomuse.broadcast;
 
+import com.tcomuse.product.ProductFile;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.regex.Pattern;
 import org.springframework.web.util.HtmlUtils;
@@ -23,9 +24,10 @@ record BroadcastShare(long id, String title, String imagePath) {
         String path = "/broadcasts/" + id;
         String origin = HtmlUtils.htmlEscape(origin(request), "UTF-8");
         String text = HtmlUtils.htmlEscape(title, "UTF-8");
+        String photo = ProductFile.photoPath(imagePath);
         String image =
-                imagePath != null && IMAGE.matcher(imagePath).matches()
-                        ? "<meta property=\"og:image\" content=\"" + origin + imagePath + "\">"
+                photo != null && IMAGE.matcher(photo).matches()
+                        ? "<meta property=\"og:image\" content=\"" + origin + photo + "\">"
                         : "";
         return """
         <!doctype html>

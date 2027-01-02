@@ -10,6 +10,7 @@ import { RouterProvider } from "react-router/dom";
 import { BookingPage, GoLivePage } from "../pages/BookingPage";
 import { CartPage } from "../pages/CartPage";
 import { CategoryPage } from "../pages/CategoryPage";
+import { CheckoutPage } from "../pages/CheckoutPage";
 import { LivePage } from "../pages/LivePage";
 import { HomePage, ShopPage } from "../pages/HomePage";
 import { PrivacyPage, TermsPage } from "../pages/LegalPages";
@@ -29,7 +30,9 @@ import { SignupPage } from "../pages/SignupPage";
 import { AiBroadcastPage } from "../pages/AiBroadcastPage";
 import { EntrustPage } from "../pages/EntrustPage";
 import { StudioPage } from "../pages/StudioPage";
+import { WishesPage } from "../pages/WishesPage";
 import { Missing, Notice } from "../ui/parts";
+import { WishBar } from "../wish/WishBar";
 import { usePageTitle, useRouteTitle } from "./usePageTitle";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
@@ -74,7 +77,17 @@ const router = createBrowserRouter([
         }),
       },
       { path: "/cart", element: <CartPage /> },
+      { path: "/checkout", element: <CheckoutPage /> },
       { path: "/orders", element: <OrdersPage /> },
+      {
+        path: "/seller/orders",
+        hydrateFallbackElement: <Notice>불러오는 중</Notice>,
+        lazy: async () => ({
+          Component: (await import("../pages/SellerOrdersPage"))
+            .SellerOrdersPage,
+        }),
+      },
+      { path: "/wishes", element: <WishesPage /> },
       { path: "/me", element: <MePage /> },
       { path: "/payment", element: <PaymentPage /> },
       { path: "/notifications", element: <NotificationsPage /> },
@@ -199,6 +212,7 @@ function Layout() {
       <Header browsing />
       <main className="shop-page mx-auto min-w-0 flex-1 pb-16 md:pb-24">
         <Outlet />
+        <WishBar />
       </main>
       <Footer />
       <ScrollRestoration />

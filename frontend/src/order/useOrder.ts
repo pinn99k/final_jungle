@@ -6,11 +6,12 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useState } from "react";
+import type { Delivery } from "../api/addresses";
 import type { Member } from "../api/auth";
 import type { BroadcastProduct } from "../api/broadcasts";
 import type { ApiError } from "../api/client";
 import { type Order, placeOrder } from "../api/orders";
-import { broadcastQuery } from "../api/queries";
+import { ADDRESSES_KEY, broadcastQuery } from "../api/queries";
 import { useMember } from "../auth/member";
 import { isLeftOpen } from "../payment/opened";
 import { orderAndPay, UNPAID } from "../payment/pay";
@@ -45,6 +46,10 @@ export type Step =
   | "unpaid"
   /** 서버가 지금 결제를 받지 못한다. */
   | "cannotPay"
+  /** 화면에서 본 배송지를 그사이 고쳤거나 지웠다. */
+  | "addressChanged"
+  /** 같은 번호의 주문이 다른 받는 곳으로 이미 갔다. 같은 것을 두 창에서 보냈다. */
+  | "already"
   /** 답을 못 받은 사이에 내 주문에서 취소했다. */
   | "canceled"
   | "done";
@@ -56,9 +61,12 @@ const REFUSED = [
   "INVALID_STATE",
   "NOT_FOUND",
   "ORDER_CANCELED",
+  "ADDRESS_CHANGED",
   "PAYMENT_UNAVAILABLE",
   ...UNPAID,
 ];
+/** 이 번호의 주문이 이미 있다는 답. 산 것이 없는 것이 아니니 REFUSED에 넣지 않는다. */
+const ALREADY = "IDEMPOTENCY_KEY_REUSED";
 /** 주문을 찾아보기 전에 막힌 것. 앞서 보낸 주문이 됐는지는 이 답으로 알 수 없다. */
 const BLOCKED = ["UNAUTHORIZED", "FORBIDDEN", "VALIDATION_ERROR"];
 
@@ -127,6 +135,9 @@ export function useOrder(
   /** 토스 창이 떠 있으면 결제를 마쳐야 하는 때. 열린 dialog는 늘 맨 위에 그려져 토스 창을 가리므로 그동안 구매 창을 치운다. */
   const [payUntil, setPayUntil] = useState<string | null>(null);
 
+  /** 구매 창에서 고른 배송지. 토스 창이 떠 있는 동안 창이 없어졌다 다시 생겨도 남는다. */
+  const [chosen, setChosen] = useState<Delivery>();
+
   // 결과를 보여 준 다음에 지운다. 보지 못하고 떠난 사람은 돌아와서 같은 번호로 다시 물어야 두 번 사지 않는다.
   const told = step && isAnswered(result) ? attempt : undefined;
   useEffect(() => {
@@ -135,13 +146,14 @@ export function useOrder(
 
   const { mutate } = useMutation({
     ...ORDER,
-    mutationFn: ({ buyerId, requestId, optionId, price }: ToSend) =>
+    mutationFn: ({ buyerId, requestId, optionId, price, delivery }: ToSend) =>
       orderAndPay({
         buyerId,
         requestId,
         place: () =>
           placeOrder(buyerId, requestId, {
             items: [{ optionId, broadcastId, quantity: 1, unitPrice: price }],
+            delivery,
           }),
         onWindow: setPayUntil,
       }),
@@ -156,6 +168,8 @@ export function useOrder(
     },
     onSuccess: () => void client.invalidateQueries(query),
     onError: async ({ code }) => {
+      if (code === "ADDRESS_CHANGED")
+        await client.invalidateQueries({ queryKey: ADDRESSES_KEY });
       // 바뀐 가격과 재고를 읽을 때까지 '주문하는 중'으로 둔다.
       if (REFUSED.includes(code)) await client.invalidateQueries(query);
     },
@@ -186,6 +200,8 @@ export function useOrder(
             optionId: attempt.optionId,
             asked,
             seenPrice: attempt.price,
+            chosen: chosen ?? attempt.delivery,
+            sentDelivery: attempt.delivery,
             ordered: result?.data,
             problem: result?.error?.message,
           }
@@ -193,7 +209,9 @@ export function useOrder(
     payUntil,
     /** 답을 못 받은 주문이 있는가. 품절이어도 다시 물어볼 수 있어야 한다. */
     isUnknown: (productId: number) => unanswered(productId) !== undefined,
+    chooseAddress: setChosen,
     open: ({ id, price, options }: BroadcastProduct) => {
+      setChosen(undefined);
       setOpened({
         requestId: crypto.randomUUID(),
         broadcastId,
@@ -222,11 +240,14 @@ export function useOrder(
         buyerId: null,
       });
     },
-    /** 창에 보이는 가격으로 산다. */
-    confirm: () => {
+    /** 창에 보이는 가격과 받는 곳으로 산다. */
+    confirm: (seen?: Delivery) => {
       if (!attempt || !product || !member) return;
       const { optionId } = attempt;
       if (optionId === null) return;
+      // 됐는지 모르는 주문은 처음 보낸 받는 곳 그대로 보낸다.
+      const delivery = step === "unknown" ? attempt.delivery : seen;
+      if (step !== "unknown" && !delivery) return;
       // step은 다시 그려야 바뀐다. 그 전에 한 번 더 누른 것도 막는다.
       if (isSending(attempt)) return;
       // 결제하지 않은 주문은 끝났다. 같은 번호로 보내면 끝났다는 답만 온다.
@@ -238,15 +259,29 @@ export function useOrder(
           ...beforeSend,
           // 됐는지 모르는 주문은 처음 보낸 그대로 다시 보낸다.
           price: step === "unknown" ? attempt.price : product.price,
+          delivery,
           optionId,
           buyerId: member.id,
         },
         {
           onError: ({ code }) => {
             if (!BLOCKED.includes(code)) return;
+            // 배포 전에 남긴 것은 받는 곳이 없다. 서버는 앞 주문을 먼저 찾아본 뒤에 받는 곳을 달라고 하므로, 산 것이 없다.
+            const old =
+              code === "VALIDATION_ERROR" &&
+              beforeSend.buyerId !== null &&
+              !beforeSend.delivery;
+            const back = old
+              ? {
+                  ...beforeSend,
+                  requestId: crypto.randomUUID(),
+                  buyerId: null,
+                }
+              : beforeSend;
             // 보내기 전으로 되돌린다. 처음 보낸 것이면 주문되지 않은 것을 안다.
-            keepAttempt(beforeSend);
-            setOpened(beforeSend);
+            if (old) dropAttempt(beforeSend);
+            keepAttempt(back);
+            setOpened(back);
           },
         },
       );
@@ -266,7 +301,8 @@ export function useOrder(
 /** 주문됐는지 안 됐는지 확실히 아는가. */
 function isAnswered(result: Sent | undefined) {
   if (result?.status === "error") {
-    return REFUSED.includes(result.error?.code ?? "");
+    const code = result.error?.code ?? "";
+    return code === ALREADY || REFUSED.includes(code);
   }
   return result?.status === "success";
 }
@@ -285,6 +321,7 @@ function stepOf(
   if (sending) return "sending";
   if (done) return "done";
   if (code === "ORDER_CANCELED") return "canceled";
+  if (code === ALREADY) return "already";
   const chosen = product.options.find(({ id }) => id === attempt.optionId);
   const unknown = attempt.buyerId !== null && !REFUSED.includes(code);
   // 마지막 하나를 산 사람이 답을 못 받으면 재고가 0으로 보인다. 품절이라고 하면 못 산 줄 안다.
@@ -310,6 +347,7 @@ function stepOf(
   // 바뀌었던 가격이 그사이 돌아왔으면 처음처럼 묻는다.
   if (code === "PRICE_CHANGED") return "ask";
   if (code === "INVALID_STATE") return "closed";
+  if (code === "ADDRESS_CHANGED") return "addressChanged";
   if (UNPAID.includes(code)) return "unpaid";
   if (code === "PAYMENT_UNAVAILABLE") return "cannotPay";
   return code ? "unavailable" : "ask";

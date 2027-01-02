@@ -69,6 +69,13 @@ class AiBroadcastTest {
         assertThat(mine.path("hostId").asLong()).isEqualTo(companyId);
         assertThat(mine.at("/ai/step").asText()).isEqualTo("READING");
         assertThat(mine.at("/ai/startsAt")).isEqualTo(made.path("startsAt"));
+        assertThat(
+                        company.get("/api/broadcasts/" + made.path("id").asLong())
+                                .data()
+                                .path("aiHosted")
+                                .asBoolean())
+                .as("방송 중에 상품을 3D로 돌려 볼 수 있다(#319)")
+                .isTrue();
     }
 
     @Test

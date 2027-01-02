@@ -8,6 +8,7 @@ const AI_BROADCAST = {
   title: "겨울 옷",
   companyNickname: "살구",
   status: "LIVE",
+  aiHosted: true,
   startedAt: new Date().toISOString(),
   endsAt: null,
   endReason: null,

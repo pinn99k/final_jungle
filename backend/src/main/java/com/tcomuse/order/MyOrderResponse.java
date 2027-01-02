@@ -38,5 +38,8 @@ record MyOrderResponse(
             int unitPrice,
             int quantity,
             int canceledQuantity,
-            Broadcast broadcast) {}
+            Broadcast broadcast,
+            Shipping shipping) {}
+
+    record Shipping(String status, String carrier, String trackingNumber) {}
 }

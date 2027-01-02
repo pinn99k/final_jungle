@@ -95,7 +95,7 @@ class AiBroadcastService {
             throw new BusinessException(ErrorCode.BROADCAST_EXISTS);
         }
         Broadcast broadcast =
-                broadcasts.saveAndFlush(new Broadcast(title, companyId, companyId, now));
+                broadcasts.saveAndFlush(new Broadcast(title, companyId, companyId, now, true));
         booking.addProducts(broadcast.getId(), productIds);
         store.add(broadcast.getId(), companyId, requestId, startsAt, now);
         return respond(broadcast);

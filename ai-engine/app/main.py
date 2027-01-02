@@ -2,23 +2,33 @@
 
 import logging
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI
 
-from app import embeddings, product_screening, scripts, speech, timeline
+from app import embeddings, product_models, product_screening, scripts, speech, timeline
 from app.host import studio
 
 # 백엔드가 방송마다 1초에 두 번 물어, 그대로 두면 다른 로그가 묻힌다.
 logging.getLogger("uvicorn.access").addFilter(lambda line: "/beat " not in line.getMessage())
 
-app = FastAPI(title="AI 엔진")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    product_models.prepare()
+    yield
+
+
+app = FastAPI(title="AI 엔진", lifespan=lifespan)
 app.include_router(embeddings.router)
 app.include_router(product_screening.router)
 app.include_router(studio.router)
 app.include_router(scripts.router)
 app.include_router(speech.router)
 app.include_router(timeline.router)
+app.include_router(product_models.router)
 
 
 # 로드밸런서와 배포 확인이 /stt-health를 부른다. 주소를 바꾸면 배포가 실패한다.

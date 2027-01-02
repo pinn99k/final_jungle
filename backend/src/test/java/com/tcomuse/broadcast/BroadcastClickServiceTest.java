@@ -406,7 +406,7 @@ class BroadcastClickServiceTest {
 
     private static Broadcast live() {
         Instant started = Instant.now().minus(Duration.ofHours(1));
-        Broadcast broadcast = new Broadcast("겨울옷", 1, 1, started);
+        Broadcast broadcast = new Broadcast("겨울옷", 1, 1, started, false);
         broadcast.start(started);
         return broadcast;
     }

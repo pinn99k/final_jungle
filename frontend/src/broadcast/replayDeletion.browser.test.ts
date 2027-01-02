@@ -85,6 +85,7 @@ async function setup(t: TestContext) {
       "/api/broadcasts/mine": [item],
       "/api/broadcasts": [],
       "/api/admin/broadcasts/ended": {
+        pagination: { page: 1, pageSize: 20, totalCount: 1 },
         recordingEnabled: true,
         broadcasts: [{ ...item, replayHidden: api.hidden }],
         nextBefore: null,

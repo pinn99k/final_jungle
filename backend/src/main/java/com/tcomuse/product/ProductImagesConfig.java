@@ -5,7 +5,6 @@ import com.tcomuse.global.error.ErrorCode;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -35,15 +34,15 @@ class ProductImagesConfig {
     private static class NoProductImages implements ProductImages {
 
         @Override
-        public void save(UUID id, byte[] jpeg) {
+        public void save(ProductFile id, byte[] bytes) {
             throw new BusinessException(ErrorCode.IMAGE_UNAVAILABLE, "사진 저장소가 아직 준비되지 않았습니다.");
         }
 
         @Override
-        public void delete(List<UUID> ids) {}
+        public void delete(List<ProductFile> ids) {}
 
         @Override
-        public Optional<byte[]> find(UUID id) {
+        public Optional<byte[]> find(ProductFile id) {
             return Optional.empty();
         }
     }

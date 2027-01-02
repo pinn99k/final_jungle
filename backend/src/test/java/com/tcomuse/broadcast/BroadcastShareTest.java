@@ -47,6 +47,23 @@ class BroadcastShareTest {
     }
 
     @Test
+    @DisplayName("T-319-31 3D 상품은 방송 공유에 모델 표시를 뺀 대표 사진만 싣는다")
+    void sharedModelPhoto() {
+        var item = fixtures.product(4000, 3);
+        Broadcast show = fixtures.liveBroadcast(Instant.now(), item);
+        String photo = "/api/products/images/" + UUID.randomUUID();
+        jdbc.sql("UPDATE products SET image_url = :path WHERE id=:id")
+                .param("id", item.id())
+                .param("path", photo + "?model=1")
+                .update();
+        var answer = guest.getHtml(path(show.getId()));
+        assertThat(answer.statusCode()).isEqualTo(200);
+        assertThat(answer.body())
+                .contains("property=\"og:image\" content=\"http://localhost:" + port + photo + "\"")
+                .doesNotContain("?model=1", "?format=glb");
+    }
+
+    @Test
     @DisplayName("T-453-1 공유 주소는 제목을 글자로만 싣고 소개가 바뀌면 대표 사진도 바꾼다")
     void metadata() {
         var a = fixtures.product(4000, 3);

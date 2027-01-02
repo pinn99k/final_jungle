@@ -80,22 +80,25 @@ test("T-411-4 판매 기준, 입력 수정과 접수 결과를 확인하고 운�
         submissions: listed ? [] : [submission],
         nextBefore: null,
       },
-      "/api/admin/product-submissions": [
-        {
-          id: 8,
-          name: submission.name,
-          price: published.price,
-          seller: seller.nickname,
-          description: null,
-          kind: null,
-          tags: [],
-          options: [{ stock: 3, color: null, size: null }],
-          facts: { origin: null, features: [], notices: [] },
-          photoCount: 1,
-          verdict: "RESTRICTED",
-          createdAt: submission.createdAt,
-        },
-      ],
+      "/api/admin/product-submissions": {
+        pagination: { page: 1, pageSize: 50, totalCount: 1 },
+        items: [
+          {
+            id: 8,
+            name: submission.name,
+            price: published.price,
+            seller: seller.nickname,
+            description: null,
+            kind: null,
+            tags: [],
+            options: [{ stock: 3, color: null, size: null }],
+            facts: { origin: null, features: [], notices: [] },
+            photoCount: 1,
+            verdict: "RESTRICTED",
+            createdAt: submission.createdAt,
+          },
+        ],
+      },
     };
     if (!(path in data)) return route.abort();
     return route.fulfill({

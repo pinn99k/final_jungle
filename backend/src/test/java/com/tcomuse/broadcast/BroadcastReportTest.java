@@ -10,12 +10,14 @@ import com.tcomuse.support.Browser.Answer;
 import com.tcomuse.support.Fixtures;
 import com.tcomuse.support.Fixtures.Product;
 import com.tcomuse.support.IntegrationTest;
+import java.io.ByteArrayInputStream;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.zip.GZIPInputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -589,6 +591,98 @@ class BroadcastReportTest {
                 .containsExactly(0L, 3000L, 20000L, 21000L, 25000L, 28000L);
         assertThat(data.path("peak").size()).isEqualTo(2);
         assertThat(data.toString()).doesNotContain(a.toString(), b.toString(), c.toString());
+    }
+
+    @Test
+    @DisplayName("T-258-1 두 시간 동안 매분 1밀리초씩 재입장해도 첫 최고점과 시청 시간을 보존한다")
+    void retainsBriefPeaksAcrossTwoHours() {
+        Instant start = Instant.ofEpochMilli(System.currentTimeMillis() - 7_300_000);
+        Broadcast live = fixtures.liveBroadcast(start, fixtures.product(companyId, 1000, 1));
+        UUID steady = UUID.randomUUID();
+        interval(live, steady, 0, 7200);
+        interval(live, steady, 1, 7000);
+        UUID returning = UUID.randomUUID();
+        events.entered(live, returning, null, start.plusMillis(59_999));
+        jdbc.sql(
+                        """
+                        INSERT INTO viewing_intervals
+                            (broadcast_id, visitor_id, playback_id, started_at, last_seen_at, left_at)
+                        SELECT :id, :visitor, gen_random_uuid(), boundary - interval '1 ms', boundary, boundary
+                        FROM generate_series(CAST(:first AS timestamptz), CAST(:last AS timestamptz),
+                                             interval '1 minute') AS times(boundary)
+                        """)
+                .param("id", live.getId())
+                .param("visitor", returning)
+                .param("first", Timestamp.from(start.plusSeconds(60)))
+                .param("last", Timestamp.from(start.plusSeconds(7200)))
+                .update();
+        live.end(EndReason.HOST, start.plusSeconds(7200));
+        broadcasts.save(live);
+
+        JsonNode data = report(live);
+        assertThat(data.path("visitorCount").asInt()).isEqualTo(2);
+        assertThat(data.at("/peak/count").asInt()).isEqualTo(2);
+        assertThat(data.at("/peak/offsetMs").asLong()).isEqualTo(59_999);
+        assertThat(data.path("averageWatchMs").asLong()).isEqualTo((7_200_000 + 120) / 2);
+        JsonNode trend = data.path("trend");
+        assertThat(trend).hasSize(241);
+        for (int minute = 1; minute <= 120; minute++) {
+            JsonNode spike = trend.get(2 * minute - 1);
+            JsonNode after = trend.get(2 * minute);
+            assertThat(spike.path("offsetMs").asLong()).isEqualTo(minute * 60_000 - 1);
+            assertThat(spike.path("count").asInt()).isEqualTo(2);
+            assertThat(after.path("offsetMs").asLong()).isEqualTo(minute * 60_000);
+            assertThat(after.path("count").asInt(-1)).isEqualTo(minute == 120 ? 0 : 1);
+        }
+    }
+
+    @Test
+    @DisplayName("T-258-2 첫 입장만 남은 사람이 섞이면 상품 신규 입장만 세고 시청 추이는 비운다")
+    void partialIntervalsKeepFirstEntries() {
+        Instant start = Instant.ofEpochMilli(System.currentTimeMillis() - 120_000);
+        var product = fixtures.product(companyId, 1000, 1);
+        Broadcast live = fixtures.liveBroadcast(start, product);
+        events.productChanged(live, product.id(), start);
+        interval(live, UUID.randomUUID(), 0, 10);
+        events.entered(live, UUID.randomUUID(), null, start.plusSeconds(1));
+        live.end(EndReason.HOST, start.plusSeconds(60));
+        broadcasts.save(live);
+
+        JsonNode data = report(live);
+        assertThat(data.path("visitorCount").asInt()).isEqualTo(2);
+        assertThat(data.at("/products/0/newVisitorCount").asInt()).isEqualTo(2);
+        assertThat(data.path("peak").isNull()).isTrue();
+        assertThat(data.path("trend")).isEmpty();
+        assertThat(data.path("averageWatchMs").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("T-258-4 리포트만 gzip으로 보내고 압축을 풀면 원래 JSON과 같다")
+    void compressesOnlyTheRequestedReport() throws Exception {
+        Instant start = Instant.ofEpochMilli(System.currentTimeMillis() - 120_000);
+        Broadcast live = fixtures.liveBroadcast(start, fixtures.product(companyId, 1000, 1));
+        for (int i = 0; i < 60; i++) interval(live, UUID.randomUUID(), i, i + 10);
+        live.end(EndReason.HOST, start.plusSeconds(90));
+        broadcasts.save(live);
+
+        Browser company = Browser.as(port, companyId);
+        String path = "/api/broadcasts/" + live.getId();
+        var plain = company.getEncoded(path + "/report", "gzip;q=0, *;q=1");
+        assertThat(plain.statusCode()).isEqualTo(200);
+        assertThat(plain.headers().firstValue("Content-Encoding")).isEmpty();
+        assertThat(plain.headers().allValues("Vary")).contains("Accept-Encoding");
+        var zipped = company.getEncoded(path + "/report", "br, GZip;q=0.8");
+        assertThat(zipped.statusCode()).isEqualTo(200);
+        assertThat(zipped.headers().firstValue("Content-Encoding")).contains("gzip");
+        assertThat(zipped.headers().allValues("Vary")).contains("Accept-Encoding");
+        assertThat(zipped.body().length).isLessThan(plain.body().length);
+        try (var input = new GZIPInputStream(new ByteArrayInputStream(zipped.body()))) {
+            assertThat(input.readAllBytes()).isEqualTo(plain.body());
+        }
+
+        var detail = company.getEncoded(path, "gzip");
+        assertThat(detail.statusCode()).isEqualTo(200);
+        assertThat(detail.headers().firstValue("Content-Encoding")).isEmpty();
     }
 
     private void interval(Broadcast live, UUID visitor, int from, int to) {

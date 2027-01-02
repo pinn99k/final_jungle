@@ -8,10 +8,16 @@ import {
   readCsrfCookie,
 } from "./client";
 import { fetchMe, tokenOf } from "./auth";
+import type { PageInfo } from "./admin";
 import {
   readMyOrdersWithGuard as readWithGuard,
   type ReadMyOrdersOptions as ReadOptions,
 } from "../order/myOrdersGuard";
+import {
+  decodePreview,
+  MAX_DRACO_BYTES,
+  readProductModel,
+} from "../products/model";
 
 /** 누구나 둘러보는 목록의 상품 하나. */
 export type ProductSummary = {
@@ -95,6 +101,7 @@ export const fetchProduct = (id: number) =>
 
 /** 내가 올린 상품 하나. */
 export type MyProduct = {
+  modelUrl?: string;
   id: number;
   name: string;
   imageUrl: string;
@@ -137,6 +144,7 @@ export const changeProduct = (
   });
 
 export type NewProduct = {
+  appeal?: { originalId: number; explanation: string };
   name: string;
   price: number;
   /** 나누지 않고 팔면 하나고, 그때 color와 size는 null이다. */
@@ -234,6 +242,7 @@ export function addProduct(
   requestId: string,
   product: NewProduct,
   images: Blob[],
+  model?: Blob,
 ) {
   const parts = new FormData();
   parts.append(
@@ -241,20 +250,63 @@ export function addProduct(
     new Blob([JSON.stringify(product)], { type: "application/json" }),
   );
   images.forEach((image) => parts.append("images", image, "photo.jpg"));
+  if (model) parts.append("model", model, "product.glb");
   return postFiles<MyProduct | Submission>("/products", parts, {
     "Idempotency-Key": requestId,
   });
 }
 
+export const holdCategories = {
+  MISLEADING: "허위 정보",
+  IMAGE_MISMATCH: "이미지 불일치",
+  PROHIBITED: "판매 금지",
+  OTHER: "기타",
+} as const;
+export type HoldCategory = keyof typeof holdCategories;
+type HoldStatus = "PENDING" | "KEPT" | "RESTORED";
+
+export async function appealHold(
+  companyId: number,
+  actionId: number,
+  explanation: string,
+  photos: Blob[],
+) {
+  const token = await tokenOf(companyId);
+  const parts = new FormData();
+  parts.append(
+    "appeal",
+    new Blob([JSON.stringify({ explanation })], { type: "application/json" }),
+  );
+  photos.forEach((photo) => parts.append("images", photo, "evidence.jpg"));
+  return postFiles<null>(
+    `/products/mine/holds/${actionId}/appeal`,
+    parts,
+    token,
+  );
+}
+
 export type Submission = {
+  holdActionId?: number;
+  category?: HoldCategory;
+  holdAppealStatus?: HoldStatus;
+  holdAppealReason?: string;
   submissionId: number;
   name: string;
-  status: "PENDING" | "REJECTED";
+  status: "PENDING" | "REJECTED" | "HELD" | "APPROVED";
+  originalId?: number;
+  originalReason?: string;
+  approvalReason?: string;
   reason: string | null;
   createdAt: string;
 };
 
 export type PendingProduct = {
+  appeal?: {
+    originalId: number;
+    originalName: string;
+    originalReason: string;
+    explanation: string;
+  } | null;
   id: number;
   name: string;
   seller: string;
@@ -296,24 +348,171 @@ export const fetchSubmissions = (
   before: number | null,
   options: ReadOptions,
 ) =>
-  readReviews<{ submissions: Submission[]; nextBefore: number | null }>(
+  readReviews<{
+    submissions: (Omit<Submission, "submissionId"> & {
+      submissionId: number | null;
+      productId?: number | null;
+    })[];
+    nextBefore: number | null;
+  }>(
     `/products/mine/submissions${before === null ? "" : "?before=" + before}`,
     companyId,
     options,
   );
-export const fetchPendingProducts = (adminId: number, options: ReadOptions) =>
-  readReviews<PendingProduct[]>("/admin/product-submissions", adminId, options);
+export type ReviewStatus =
+  "PUBLISHED" | "PENDING" | "AI" | "HELD" | "MANUAL" | "REJECTED";
+
+export type ReviewedProduct = Pick<
+  PendingProduct,
+  "name" | "seller" | "createdAt"
+> & {
+  id: number | null;
+  verdict: PendingProduct["verdict"] | "MATCH" | null;
+  decidedAt: string | null;
+  reviewer: string | null;
+  reason: string | null;
+  productId: number | null;
+  originalId?: number;
+  approvalReason?: string;
+  lastAction: ReviewAction | null;
+};
+
+export type ReviewAction = {
+  category?: HoldCategory;
+  appeal?: {
+    status: HoldStatus;
+    explanation: string;
+    photoCount: number;
+    createdAt: string;
+    reason: string | null;
+    reviewer: string | null;
+    decidedAt: string | null;
+  };
+  id: number;
+  reviewer: string;
+  createdAt: string;
+  decision: "HOLD" | "RESTORE";
+  reason: string;
+};
+
+export const fetchReviewActions = (
+  adminId: number,
+  id: number,
+  before: number | null,
+  options: ReadOptions,
+) =>
+  readReviews<{ items: ReviewAction[]; nextBefore: number | null }>(
+    `/admin/products/${id}/actions` +
+      (before === null ? "" : "?before=" + before),
+    adminId,
+    options,
+  );
+
+export async function changePublication(
+  adminId: number,
+  id: number,
+  decision: ReviewAction["decision"] | "KEEP" | "LIFT",
+  reason: string,
+  lastActionId: number,
+  category?: HoldCategory,
+) {
+  const token = await tokenOf(adminId);
+  return post<null>(
+    `/admin/products/${id}/actions`,
+    { decision, reason, lastActionId, category },
+    token,
+  );
+}
+
+export type ReviewDetails = Pick<
+  PendingProduct,
+  "kind" | "price" | "description" | "tags" | "options" | "facts" | "photoCount"
+> & { photoUrls?: string[] };
+
+export const fetchReviewDetails = (
+  adminId: number,
+  id: number,
+  options: ReadOptions,
+) => readReviews<ReviewDetails>(`/admin/products/${id}`, adminId, options);
+
+type ReviewPage = {
+  items: (PendingProduct | ReviewedProduct)[];
+  pagination: PageInfo;
+};
+
+export async function fetchProductReviews(
+  adminId: number,
+  status: ReviewStatus,
+  query: string,
+  page: number,
+  options: ReadOptions,
+): Promise<ReviewPage> {
+  const params = new URLSearchParams({ page: String(page) });
+  if (query) params.set("q", query);
+  if (status !== "PENDING") params.set("status", status);
+  const path =
+    status === "PENDING"
+      ? "/admin/product-submissions"
+      : "/admin/product-submissions/history";
+  const result = await readReviews<ReviewPage>(
+    path + "?" + params,
+    adminId,
+    options,
+  );
+  if (!result.pagination)
+    throw new ApiError(
+      "BAD_RESPONSE",
+      "운영 콘솔을 업데이트하고 있어요. 잠시 뒤 다시 시도해 주세요.",
+    );
+  return result;
+}
+
 export async function decideProduct(
   adminId: number,
   id: number,
+  decision: "APPROVE" | "REJECT",
   reason?: string,
 ) {
   const token = await tokenOf(adminId);
   return post<null>(
     `/admin/product-submissions/${id}`,
-    reason === undefined
-      ? { decision: "APPROVE" }
-      : { decision: "REJECT", reason },
+    { decision, reason },
     token,
   );
+}
+
+export async function previewModel(photos: Blob[], signal: AbortSignal) {
+  const form = new FormData();
+  photos
+    .slice(0, 4)
+    .forEach((photo) => form.append("images", photo, "photo.jpg"));
+  const { model } = await postFiles<{ model: string }>(
+    "/products/model-preview",
+    form,
+    {},
+    AbortSignal.any([signal, AbortSignal.timeout(210_000)]),
+  );
+  return decodePreview(model);
+}
+
+/** 사진처럼 JSON 봉투 없이 파일을 받는다. */
+export async function fetchProductModel(url: string, signal: AbortSignal) {
+  if (
+    !/^\/api\/products\/images\/[0-9a-f-]+\?format=glb(&broadcastId=\d+)?$/i.test(
+      url,
+    )
+  )
+    throw new Error("3D 주소를 확인해 주세요.");
+  const response = await fetch(url, {
+    mode: "same-origin",
+    redirect: "error",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+  });
+  if (
+    !response.ok ||
+    Number(response.headers.get("Content-Length")) > MAX_DRACO_BYTES
+  ) {
+    throw new Error("상품 3D를 불러오지 못했어요.");
+  }
+  return readProductModel(await response.arrayBuffer());
 }

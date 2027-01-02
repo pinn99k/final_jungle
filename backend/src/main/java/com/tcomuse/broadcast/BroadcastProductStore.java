@@ -88,7 +88,7 @@ class BroadcastProductStore {
                                EXISTS (SELECT 1 FROM broadcast_events e
                                        WHERE e.broadcast_id = bp.broadcast_id
                                          AND e.product_id = p.id) AS introduced
-                        FROM broadcast_products bp JOIN products p ON p.id = bp.product_id
+                        FROM broadcast_products bp JOIN published_products p ON p.id = bp.product_id
                         WHERE bp.broadcast_id = :broadcast
                         ORDER BY bp.position
                         """)
@@ -113,7 +113,7 @@ class BroadcastProductStore {
     boolean contains(long broadcastId, long productId) {
         return jdbc.sql(
                         """
-                        SELECT EXISTS (SELECT 1 FROM broadcast_products
+                        SELECT EXISTS (SELECT 1 FROM broadcast_products JOIN published_products p ON p.id = product_id
                         WHERE broadcast_id = :broadcast AND product_id = :product)
                         """)
                 .param("broadcast", broadcastId)
@@ -126,7 +126,7 @@ class BroadcastProductStore {
     Set<Long> findIds(long broadcastId) {
         return Set.copyOf(
                 jdbc.sql(
-                                "SELECT product_id FROM broadcast_products WHERE broadcast_id = :broadcast")
+                                "SELECT product_id FROM broadcast_products JOIN published_products p ON p.id = product_id WHERE broadcast_id = :broadcast")
                         .param("broadcast", broadcastId)
                         .query(Long.class)
                         .list());
@@ -138,14 +138,16 @@ class BroadcastProductStore {
                         """
                         SELECT shown.product_id, COALESCE(cleared.id, shown.id) AS event_id,
                                shown.offset_ms, cleared.offset_ms AS ended_ms
-                        FROM broadcast_events shown
+                        FROM (SELECT id, broadcast_id, product_id, offset_ms FROM broadcast_events
+                              WHERE broadcast_id = :broadcast AND product_id IS NOT NULL
+                              ORDER BY id DESC LIMIT 1) shown
+                        JOIN published_products p ON p.id = shown.product_id
                         LEFT JOIN broadcast_events cleared
                                ON cleared.broadcast_id = shown.broadcast_id
                               AND cleared.type = 'PRODUCT_CHANGED'
                               AND cleared.product_id IS NULL
                               AND cleared.id > shown.id
-                        WHERE shown.broadcast_id = :broadcast AND shown.product_id IS NOT NULL
-                        ORDER BY shown.id DESC LIMIT 1
+                        ORDER BY cleared.id LIMIT 1
                         """)
                 .param("broadcast", broadcastId)
                 .query(CurrentProduct.class)
@@ -161,7 +163,8 @@ class BroadcastProductStore {
                                      lead(offset_ms) OVER (ORDER BY id) AS ended_ms
                               FROM broadcast_events
                               WHERE broadcast_id = :broadcast AND type = 'PRODUCT_CHANGED') shown
-                        WHERE product_id IS NOT NULL AND (ended_ms IS NULL OR ended_ms > offset_ms)
+                        JOIN published_products p ON p.id = shown.product_id
+                        WHERE ended_ms IS NULL OR ended_ms > offset_ms
                         ORDER BY event_id
                         """)
                 .param("broadcast", broadcastId)
