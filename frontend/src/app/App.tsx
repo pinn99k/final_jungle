@@ -115,6 +115,14 @@ const router = createBrowserRouter([
       { path: "/studio", element: <StudioPage /> },
       { path: "/studio/live", element: <GoLivePage /> },
       { path: "/studio/new", element: <BookingPage /> },
+      {
+        path: "/studio/presenter",
+        lazy: async () => {
+          const { PresenterProductsPage } =
+            await import("../pages/PresenterProductsPage");
+          return { Component: PresenterProductsPage };
+        },
+      },
       { path: "/studio/ai/new", element: <EntrustPage /> },
       { path: "/studio/ai/:id", element: <ById page={AiBroadcastPage} /> },
       { path: "/products", element: <ProductsPage /> },

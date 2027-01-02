@@ -13,6 +13,7 @@ import java.io.UncheckedIOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
@@ -216,6 +217,39 @@ class ProductService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "증빙 사진은 3장까지 올릴 수 있습니다.");
         requirePhotos(photos);
         return saveAll(photos, null);
+    }
+
+    void attachModel(long id, long companyId, List<MultipartFile> models) {
+        if (models.size() != 1 || models.getFirst().getSize() > ProductGlb.MAX_BYTES) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "1 MiB 이하의 3D 파일 하나를 올려 주세요.");
+        }
+        byte[] bytes = read(models.getFirst());
+        if (!ProductGlb.valid(bytes)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "방송용 3D 파일을 확인해 주세요.");
+        }
+        // 대표 사진 번호로 파일 이름이 정해진다. 먼저 연결된 파일을 덮어쓰지 않도록 저장까지 상품 행을 잠근다.
+        transaction.executeWithoutResult(status -> {
+            var target =
+                    products.lockModelTarget(id, companyId)
+                            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+            ProductFile photo;
+            try {
+                photo = ProductFile.registeredPhoto(target.photo());
+            } catch (IllegalArgumentException e) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR, "등록된 상품 사진을 확인해 주세요.");
+            }
+            var model = ProductFile.model(photo.id());
+            if (ProductFile.modelUrl(target.photo()) != null) {
+                if (images.find(model).filter(saved -> Arrays.equals(saved, bytes)).isPresent())
+                    return;
+                throw new BusinessException(ErrorCode.INVALID_STATE, "이미 3D가 연결된 상품이에요.");
+            }
+            if (target.extraPhotos() < 2) {
+                throw new BusinessException(ErrorCode.VALIDATION_ERROR, "사진이 세 장 이상인 상품을 골라 주세요.");
+            }
+            images.save(model, bytes);
+            products.markModel(id, photo);
+        });
     }
 
     byte[] model(UUID id, Long broadcastId, Long memberId) {

@@ -100,6 +100,8 @@ public class SecurityConfig {
                                 "/api/products/tag-suggestions")
                         .hasRole(Role.COMPANY.name())
                         // 자기가 올린 상품인지는 서비스가 확인한다.
+                        .requestMatchers(HttpMethod.PUT, "/api/products/{id}/model")
+                        .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.PATCH, "/api/products/mine/{id}")
                         .hasRole(Role.COMPANY.name())
                         // 그 방송을 맡긴 기업인지는 서비스가 확인한다.

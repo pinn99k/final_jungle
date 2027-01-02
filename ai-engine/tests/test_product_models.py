@@ -1,4 +1,5 @@
 import base64
+import io
 import json
 import struct
 import unittest
@@ -7,6 +8,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 from fastapi import HTTPException
+from PIL import Image, ImageDraw
 from pydantic import ValidationError
 
 from app import product_models as api
@@ -20,6 +22,37 @@ def _sample() -> bytes:
     field[1:4, 1:3, 2:4] = 20
     points, triangles = surface(field, 10)
     return glb(points, triangles, np.ones_like(points))
+
+
+class SilhouetteTest(unittest.TestCase):
+    def test_three_and_four_photos(self) -> None:
+        """T-318-11 가중치 없이 JPEG의 윤곽과 색으로 크기 제한 안의 GLB를 만든다."""
+        image = Image.new("RGB", (96, 128), "white")
+
+        def photo() -> str:
+            raw = io.BytesIO()
+            image.save(raw, format="JPEG")
+            return base64.b64encode(raw.getvalue()).decode()
+
+        blank = photo()
+        with self.assertRaises(HTTPException) as invalid:
+            api.product_models(api.Photos(images=[blank] * 3, silhouette=True))
+        self.assertEqual(invalid.exception.status_code, 422)
+        ImageDraw.Draw(image).ellipse((15, 10, 81, 118), fill="orange")
+        front = photo()
+        image = Image.new("RGB", (96, 128), "white")
+        ImageDraw.Draw(image).ellipse((26, 10, 70, 118), fill="blue")
+        side = photo()
+        for images in ([front, side, front], [front, front, side, side]):
+            with patch.object(api, "_generate") as nerf:
+                result = api.product_models(api.Photos(images=images, silhouette=True))
+                nerf.assert_not_called()
+            data = base64.b64decode(result.model, validate=True)
+            self.assertEqual(data[:4], b"glTF")
+            self.assertEqual(struct.unpack_from("<I", data, 8)[0], len(data))
+            self.assertLessEqual(len(data), api.MAX_BYTES)
+            size = struct.unpack_from("<I", data, 12)[0]
+            self.assertGreater(json.loads(data[20 : 20 + size])["accessors"][0]["count"], 100)
 
 
 class ProductModelStartupTest(unittest.IsolatedAsyncioTestCase):

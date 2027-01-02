@@ -100,6 +100,14 @@ export function postForm<T>(path: string, form: Record<string, string>) {
   return request<T>(path, { method: "POST", body: new URLSearchParams(form) });
 }
 
+export function putFiles<T>(path: string, parts: FormData) {
+  return request<T>(path, {
+    method: "PUT",
+    body: parts,
+    signal: AbortSignal.timeout(FILES_TIMEOUT_MS),
+  });
+}
+
 /** 파일을 함께 보낸다. Content-Type은 브라우저가 붙인다. */
 export function postFiles<T>(
   path: string,

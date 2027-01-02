@@ -19,14 +19,21 @@ class ProductModelPreview {
     record Result(byte[] model) {}
 
     Result generate(List<MultipartFile> photos) {
+        return generate(photos, false);
+    }
+
+    Result generate(List<MultipartFile> photos, boolean silhouette) {
         if (photos.size() != 3 && photos.size() != 4) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "사진을 세 장 또는 네 장 올려 주세요.");
         }
         ProductService.requirePhotos(photos);
+        var images = photos.stream().map(ProductService::read).toList();
         byte[] bytes =
                 client.request(
                         ProductPreviewClient.Endpoint.MODEL,
-                        Map.of("images", photos.stream().map(ProductService::read).toList()));
+                        silhouette
+                                ? Map.of("images", images, "silhouette", true)
+                                : Map.of("images", images));
         if (!ProductGlb.valid(bytes)) {
             throw new BusinessException(ErrorCode.MODEL_UNAVAILABLE);
         }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
+import { sample } from "../products/sampleModel.ts";
 
 function silence() {
   // 브라우저의 실제 디코더와 재생 완료 처리를 거치도록 0.1초짜리 WAV를 만든다.
@@ -21,7 +22,7 @@ function silence() {
   return wav.toString("base64");
 }
 
-test("T-318-4 T-318-5 T-318-8 음성과 모델이 실패해도 승인한 최신 대본으로만 방송을 예약한다", async (t) => {
+test("T-318-4 T-318-5 T-318-8 T-318-10 T-318-11 음성과 모델이 실패해도 승인한 최신 대본으로만 방송을 예약한다", async (t) => {
   const server = await createServer({
     server: { host: "127.0.0.1", port: 0, watch: null, hmr: false },
   });
@@ -51,13 +52,32 @@ test("T-318-4 T-318-5 T-318-8 음성과 모델이 실패해도 승인한 최신 
   const other = { ...item, id: 5, name: "다른 상품", price: 12800 };
   const modelUrl =
     "/api/products/images/11111111-2222-3333-4444-555555555555?format=glb";
+  const glb = Buffer.from(sample());
+  const fresh = {
+    ...item,
+    id: 6,
+    name: "새 상품",
+    imageUrl: "/api/products/images/aa",
+    extraImageUrls: ["/api/products/images/bb", "/api/products/images/cc"],
+  };
+  const freshUrl = "/api/products/images/aa?format=glb";
+  let stored = false;
+  let generates = 0;
+  let saves = 0;
   let voiceFails = true;
   let models = 0;
   const spoken: string[] = [];
   const bookings: unknown[] = [];
   const routes: Record<string, unknown> = {
     "/api/auth/me": { id: 7, role: "COMPANY", nickname: "판매자" },
-    "/api/products/mine": [{ ...item, modelUrl }, other],
+    "/api/products/mine": [
+      { ...item, modelUrl },
+      other,
+      fresh,
+      { ...item, id: 7, name: "품절 상품", stock: 0 },
+    ],
+    "/api/products/6": fresh,
+    "/api/ai-broadcasts/availability": { open: true },
     "/api/products/5": other,
     "/api/products/4": item,
     "/api/broadcasts": [],
@@ -105,7 +125,40 @@ test("T-318-4 T-318-5 T-318-8 음성과 모델이 실패해도 승인한 최신 
       });
     if (req.url() === url + modelUrl.slice(1)) {
       models++;
-      return fail();
+      if (models === 1) return fail();
+      return route.fulfill({ body: glb, contentType: "model/gltf-binary" });
+    }
+    if (req.url() === url + freshUrl.slice(1)) {
+      assert.ok(stored);
+      return route.fulfill({ body: glb, contentType: "model/gltf-binary" });
+    }
+    if (path.startsWith("/api/products/images/")) {
+      return route.fulfill({
+        path: "public/demo/desk-keyboard.jpg",
+        contentType: "image/jpeg",
+      });
+    }
+    if (path === "/api/products/model-preview") {
+      assert.equal(new URL(req.url()).search, "?silhouette=true");
+      assert.equal(req.method(), "POST");
+      generates++;
+      if (generates === 1) return fail();
+      return route.fulfill({
+        json: { success: true, data: { model: glb.toString("base64") } },
+      });
+    }
+    if (path === "/api/products/6/model") {
+      assert.equal(req.method(), "PUT");
+      assert.ok(req.postDataBuffer()?.includes(glb));
+      assert.equal(req.headers()["x-xsrf-token"], "demo");
+      saves++;
+      stored = true;
+      routes["/api/products/mine"] = [
+        { ...item, modelUrl },
+        other,
+        { ...fresh, modelUrl: freshUrl },
+      ];
+      return route.fulfill({ json: { success: true, data: null } });
     }
     if (path === "/api/products/presenter-voice") {
       spoken.push(req.postDataJSON().text);
@@ -167,13 +220,33 @@ test("T-318-4 T-318-5 T-318-8 음성과 모델이 실패해도 승인한 최신 
       return fill.apply(this, args);
     };
   });
-  await page.goto(url + "products/4/presenter");
+  await page.goto(url + "studio");
+  const fits = () =>
+    page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  const enter = page.getByRole("link", { name: "AI 방송하기", exact: true });
+  await enter.waitFor();
+  assert.ok(await fits());
+  assert.ok(
+    await page
+      .getByRole("link", { name: "AI에게 맡기기", exact: true })
+      .isVisible(),
+  );
+  await enter.click();
+  await page.getByRole("link", { name: /무선 키보드/ }).waitFor();
+  assert.equal(await page.getByText("품절 상품").count(), 0);
+  assert.ok(await fits());
+  await page.getByRole("link", { name: /무선 키보드/ }).click();
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const approve = page.getByRole("checkbox", { name: /대본과 상품 방향/ });
   const start = button("AI 방송 켜기");
-  await page.getByText(/3D를 표시할 수 없어/).waitFor();
-  assert.ok(models > 0);
+  await page.getByText(/등록된 3D를 열지 못했어요/).waitFor();
+  assert.equal(await button("사진으로 방송하기").count(), 0);
+  assert.equal(await start.count(), 0);
+  await button("다시 불러오기").click();
+  await button("대본 확인하기").click();
+  assert.equal(models, 2);
+  assert.equal(generates, 0);
   await button("대본 미리보기").click();
   await page.getByText(/음성과 화면을 재생하지 못했어요/).waitFor();
   assert.ok(await approve.isDisabled());
@@ -184,11 +257,7 @@ test("T-318-4 T-318-5 T-318-8 음성과 모델이 실패해도 승인한 최신 
   assert.ok(await start.isEnabled());
   const scenes = () =>
     page.evaluate(() => JSON.parse(document.documentElement.dataset.scenes!));
-  assert.deepEqual(await scenes(), [
-    "상품 사진 · 정면:" + item.imageUrl,
-    "상품 사진 · 측면:" + item.extraImageUrls[2],
-    "상품 사진 · 후면:" + item.extraImageUrls[0],
-  ]);
+  assert.equal(await page.locator("html").getAttribute("data-scenes"), null);
   const canvas = page.locator("canvas").first();
   const colors = () =>
     canvas.evaluate((el) => {
@@ -202,14 +271,14 @@ test("T-318-4 T-318-5 T-318-8 음성과 모델이 실패해도 승인한 최신 
   await card.selectOption("appliance");
   assert.ok(await start.isDisabled());
   assert.ok(!(await approve.isChecked()));
-  await page.getByText(/3D를 표시할 수 없어/).waitFor();
+  await page
+    .getByText("화면을 준비하는 중", { exact: true })
+    .waitFor({ state: "hidden" });
   const navy = await colors();
   assert.notDeepEqual(navy[0], fashion[0]);
   assert.notDeepEqual(navy[1], fashion[1]);
   const painted = () => page.locator("html").getAttribute("data-drawn");
   assert.match((await painted())!, /AI 쇼호스트\|무선 키보드\|35,000원/);
-  const fits = () =>
-    page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   assert.ok(await fits());
   await button("대본 미리보기").click();
   await approve.check();
@@ -230,8 +299,30 @@ test("T-318-4 T-318-5 T-318-8 음성과 모델이 실패해도 승인한 최신 
     productIds: [4],
     aiHosted: true,
   });
+  await page.goto(url + "studio/presenter");
+  await page.getByRole("link", { name: /새 상품/ }).click();
+  await page.getByLabel("사진 1 방향").selectOption({ label: "후면" });
+  await button("사진으로 3D 만들기").click();
+  await page.getByText(/3D를 만들지 못했어요/).waitFor();
+  assert.ok(await button("사진으로 방송하기").isEnabled());
+  await button("3D 다시 만들기").click();
+  await button("후면").click();
+  assert.equal(await button("후면").getAttribute("aria-pressed"), "true");
+  assert.equal(saves, 0);
+  assert.ok(await fits());
+  await button("이 3D를 상품에 연결").click();
+  await button("대본 미리보기").waitFor();
+  assert.ok(await start.isDisabled());
+  assert.equal(saves, 1);
+  await page.reload();
+  await button("대본 확인하기").click();
+  await button("대본 미리보기").click();
+  await approve.check();
+  assert.equal(saves, 1);
+  assert.equal(generates, 2);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(url + "products/5/presenter");
+  await button("사진으로 방송하기").click();
   await button("대본 미리보기").click();
   await approve.check();
   // 같은 네 장이라도 3D가 없는 상품의 추가 사진은 세부 사진일 수 있다.
@@ -241,8 +332,15 @@ test("T-318-4 T-318-5 T-318-8 음성과 모델이 실패해도 승인한 최신 
   );
   assert.match((await painted())!, /AI 쇼호스트\|다른 상품\|12,800원/);
   assert.doesNotMatch((await painted())!, /무선 키보드|35,000원/);
+  // 다른 창에서 모델을 연결하면 사진 방송 승인으로 시작하지 않는다.
+  routes["/api/products/mine"] = [{ ...other, modelUrl }];
+  await start.click();
+  await page.getByText(/상품 정보가 바뀌었어요/).waitFor();
+  assert.equal(await approve.isChecked(), false);
+  assert.equal(bookings.length, 1);
+  routes["/api/products/mine"] = [other];
   assert.ok(await fits());
-  assert.equal(models, 1);
+  assert.equal(models, 2);
   // 같은 탭에서 다른 화면을 들렀다 돌아오면 상세 조회에 이전 판매가가 남아 있다.
   await page
     .getByRole("link", { name: "내 상품", exact: true })
@@ -252,6 +350,8 @@ test("T-318-4 T-318-5 T-318-8 음성과 모델이 실패해도 승인한 최신 
   other.price = 16900;
   other.extraImageUrls = [];
   await page.getByRole("link", { name: "다른 상품 AI 방송" }).click();
+  await page.getByText(/사진이 세 장 이상 필요해요/).waitFor();
+  await button("사진으로 방송하기").click();
   await page.locator('canvas[aria-label*="16,900원"]').waitFor();
   await button("대본 미리보기").click();
   await approve.check();
@@ -263,6 +363,7 @@ test("T-318-4 T-318-5 T-318-8 음성과 모델이 실패해도 승인한 최신 
   assert.equal(await start.count(), 0);
   // T-318-10 예약 응답을 잃어도 내 방송으로 들어가 재승인한 뒤 기존 번호로 시작한다.
   await page.goto(url + "studio/318");
+  await button("사진으로 방송하기").click();
   await button("대본 미리보기").waitFor();
   assert.ok(await start.isDisabled());
   assert.ok(!(await approve.isChecked()));

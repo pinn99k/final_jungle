@@ -1,9 +1,23 @@
 """네 방향 사진의 윤곽과 색을 같은 상품 좌표로 옮긴다."""
 
+import io
+
 import numpy as np
+from PIL import Image, ImageOps
 
 from app.product_mesh import glb, surface
 from app.product_models import MAX_BYTES, InvalidPhoto
+
+
+def read_photo(raw: bytes) -> np.ndarray:
+    try:
+        with Image.open(io.BytesIO(raw), formats=["JPEG"]) as image:
+            if max(image.size) > 1200 or min(image.size) < 16:
+                raise InvalidPhoto
+            rgb = np.asarray(ImageOps.exif_transpose(image).convert("RGB"), dtype=np.float32) / 255
+    except (OSError, Image.DecompressionBombError, ValueError) as error:
+        raise InvalidPhoto from error
+    return rgb
 
 
 def foreground(rgb: np.ndarray) -> np.ndarray:
@@ -110,7 +124,7 @@ def _join_diagonals(field: np.ndarray) -> None:
 
 
 def _shape(
-    front: np.ndarray, side: np.ndarray, volume: np.ndarray
+    front: np.ndarray, side: np.ndarray, volume: np.ndarray | None
 ) -> tuple[np.ndarray, np.ndarray]:
     h, w = front.shape
     depth = side.shape[1]
@@ -132,23 +146,25 @@ def _shape(
     lateral = (z - cz[None, :, :]) / r
     hull = 1.0 - abs(horizontal) ** 2.75 - abs(lateral) ** 2.75
     # AI 밀도로 표면의 굴곡을 보정하되 밝은 부분에서 밀도가 낮아도 표면을 잇는다.
-    dense = np.nonzero(volume > 10)
-    if not len(dense[0]):
-        raise ValueError("빈 밀도 격자입니다.")
-    lo, hi = np.percentile(dense[2], [0.1, 99.9])
+    field = hull
+    if volume is not None:
+        dense = np.nonzero(volume > 10)
+        if not len(dense[0]):
+            raise ValueError("빈 밀도 격자입니다.")
+        lo, hi = np.percentile(dense[2], [0.1, 99.9])
 
-    def coords(n: int, middle: float) -> np.ndarray:
-        return (
-            np.rint((np.arange(n) - (n - 1) / 2) * (hi - lo) / h + middle)
-            .astype(int)
-            .clip(0, len(volume) - 1)
-        )
+        def coords(n: int, middle: float) -> np.ndarray:
+            return (
+                np.rint((np.arange(n) - (n - 1) / 2) * (hi - lo) / h + middle)
+                .astype(int)
+                .clip(0, len(volume) - 1)
+            )
 
-    mid = (len(volume) - 1) / 2
-    density = volume[
-        np.ix_(coords(depth, mid), coords(w, mid), coords(h, (lo + hi) / 2))
-    ].transpose(1, 2, 0)
-    field = hull + 0.065 * np.tanh((density - 10) / 10)
+        mid = (len(volume) - 1) / 2
+        density = volume[
+            np.ix_(coords(depth, mid), coords(w, mid), coords(h, (lo + hi) / 2))
+        ].transpose(1, 2, 0)
+        field = hull + 0.065 * np.tanh((density - 10) / 10)
     field = np.where(front.T[:, :, None] & side[None, :, :], field, -0.25)
     # 경계 근처의 격자 계단을 줄인 뒤 기존 표면 추출기를 그대로 사용한다.
     field = field.clip(-0.35, 0.35)
@@ -308,16 +324,31 @@ def _detail(views: list[View], p: np.ndarray, f: np.ndarray) -> bytes:
     return glb(p, f, c)
 
 
-def refine(views: list[View], volume: np.ndarray) -> bytes | None:
+def refine(views: list[View], volume: np.ndarray | None) -> bytes | None:
     # 앞뒤, 좌우 쌍의 윤곽이 맞지 않으면 기존 밀도 기반 결과를 그대로 쓴다.
-    for h in (128, 114, 96, 76, 60, 46):
+    # 방송 준비는 큰 밀도 격자를 만들지 않고 낮은 해상도부터 사용한다.
+    for h in (128, 114, 96, 76, 60, 46) if volume is not None else (60, 46, 32):
         front = _pair(views[0], views[1], h)
         side = _pair(views[3], views[2], h)
         if front is None or side is None:
             return None
         if min(front.shape[1], side.shape[1]) < 8:
             return None
+        if volume is None and front.shape[1] * side.shape[1] * h > 600_000:
+            continue
         p, f = _shape(front, side, volume)
         if len(p) * 28 + f.size * 2 + 2048 < MAX_BYTES * 0.62:
             return _detail(views, p, f)
     return None
+
+
+def silhouette(images: list[bytes]) -> bytes:
+    views = [crop(read_photo(raw)) for raw in images]
+    if len(views) == 3:
+        # 세 장은 정면·오른쪽·후면 순서다. 보이지 않는 왼쪽은 반대편에서 추정한다.
+        front, (rgb, mask), back = views
+        views = [front, back, (rgb[:, ::-1], mask[:, ::-1]), (rgb, mask)]
+    model = refine(views, None)
+    if model is None:
+        raise InvalidPhoto
+    return model

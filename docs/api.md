@@ -67,7 +67,8 @@
 | `GET /api/admin/product-submissions`, `GET /api/admin/product-submissions/history`, `GET·POST /api/admin/product-submissions/{id}/actions`, `GET /api/admin/product-submissions/{id}/product`, `GET /api/admin/product-submissions/{id}/product/images/{index}`, `GET /api/admin/product-submissions/{id}/images/{index}`, `POST /api/admin/product-submissions/{id}` | 백엔드 | [5장](#상품-검수-403) | 운영자의 상품 검수 |
 | `POST /internal/product-screening` | AI 엔진 | [5장](#상품-검수-403) | 백엔드의 자동 검수 요청 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 또는 3D 파일 그대로. 5장 | 상품 사진과 3D가 나오는 화면 |
-| `POST /api/products/model-preview` | 백엔드 | 5장 | 기업의 상품 등록 화면 |
+| `POST /api/products/model-preview` | 백엔드 | 5장 | 기업의 상품 등록과 AI 방송 준비 |
+| `PUT /api/products/{id}/model` | 백엔드 | 5장 | 기업이 확인한 상품 3D 최초 연결 |
 | `POST /api/products/presenter-voice` | 백엔드 | 5장 | 기업의 AI 방송 미리보기 |
 | `GET /api/products/choices`, `GET /api/products/form`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
 | `GET /api/search`, `POST /api/search/{id}/choice` | 백엔드 | 5장 | 첫 화면의 찾기 |
@@ -936,9 +937,15 @@
 ### POST /api/products/model-preview : 3D 미리보기 만들기 (R-1002) · 초안
 - 시간 제한은 AI 엔진 응답 대기 180초, 로컬 프록시 195초, 브라우저 210초다. 실패하거나 취소하면 모델 없이 사진으로 등록할 수 있다.
 - 누가: 상품을 올릴 수 있는 기업
-- 보내는 것: `multipart/form-data`의 `images`로 JPEG 세 장(정면, 측면, 후면) 또는 네 장(정면, 후면, 왼쪽, 오른쪽)을 해당 순서로 보낸다. 한 장에 1 MiB까지다
+- 보내는 것: `multipart/form-data`의 `images`로 JPEG 세 장(정면, 측면, 후면) 또는 네 장(정면, 후면, 왼쪽, 오른쪽)을 해당 순서로 보낸다. 한 장에 1 MiB까지다. 방송 준비는 `?silhouette=true`로 윤곽 복원을 선택한다. 생략하면 기존 상품 등록 방식이다.
 - 성공: 200 `{"model":"<Base64로 표현한 GLB>"}`. 상품과 파일을 저장하지 않는다. GLB는 3D 형상과 색이 들어 있는 파일이다
 - 실패: 400 `VALIDATION_ERROR` 사진 수, 크기나 형식이 맞지 않을 때. 401, 403 기업이 아닐 때. 503 `MODEL_UNAVAILABLE` AI가 꺼져 있거나 바쁘거나 결과를 얻지 못했을 때. 모두 사진만으로 등록할 수 있다
+
+### PUT /api/products/{id}/model · 기업의 상품 3D 최초 연결 (R-1002)
+
+- 자사 공개 상품에만 `multipart/form-data`의 `model`로 1 MiB 이하의 정점 색상 GLB 파일 하나를 보낸다. 등록 사진이 세 장 이상이어야 한다.
+- 검증 후 기존 대표 사진 번호의 3D 파일을 저장하고 등록 표시를 붙인다. 성공과 같은 파일 재요청 모두 200, `data`는 null이다.
+- 비로그인 401, 다른 역할 403, 타사·비공개·없는 상품 404, 파일·사진 오류 400, 다른 모델이 먼저 연결됐으면 409. 시청자의 읽기 권한은 그대로다.
 
 ### POST /api/products/presenter-voice : 대사 한 줄 읽기 (R-1005, R-1008) · 초안
 - 누가: 로그인한 기업
@@ -1382,7 +1389,7 @@ AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔
 - `changes`는 빈 목록이고 `target`과 `line`은 모두 0이다. 백엔드는 전환·종료 요청이나 `assigned`와 다른 상품이 하나라도 있는 응답을 거부한다. 기존 내부 호출과의 호환을 위해 엔진이 예전 형식을 읽을 수 있지만 판매자 방송은 줄별 지정 방식만 사용한다.
 
 ### POST /product-models : 상품 사진을 3D로 복원하기 (R-1002) · 초안
-- 보내는 것: `{"images":["<정면>","<측면>","<후면>"]}` 또는 `{"images":["<정면>","<후면>","<왼쪽>","<오른쪽>"]}`. 각 값은 JPEG를 Base64 문자열로 표현한 것이다
+- 보내는 것: `{"images":["<정면>","<측면>","<후면>"]}` 또는 `{"images":["<정면>","<후면>","<왼쪽>","<오른쪽>"]}`. 각 값은 JPEG를 Base64 문자열로 표현한 것이다. 방송 준비에서만 JSON에 `silhouette: true`를 추가한다. 이때는 모델 가중치 없이 사진 윤곽과 색으로 복원한다.
 - 성공: 200 `{"model":"<Base64로 표현한 GLB>"}`. 외부 파일이 필요 없는 단일 메시(삼각형의 집합)이며 위치, 법선, 색, 삼각형 번호 순으로 담는다
 - 실패: 422 입력을 읽지 못했을 때. 503 모델이 설치되지 않았거나 다른 상품을 만드는 중이거나 결과를 만들지 못했을 때. 요청을 쌓거나 자동으로 다시 보내지 않는다
 

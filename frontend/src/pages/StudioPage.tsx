@@ -32,7 +32,7 @@ function NewBroadcast() {
   return (
     // 'AI에게 맡기기'가 뒤늦게 끼어들면 누르려던 버튼이 옮겨 간다. 있는지 안 뒤에 함께 보인다.
     <div
-      className={`grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto ${isPending ? "invisible" : ""}`}
+      className={`grid w-full grid-cols-2 gap-2 lg:flex lg:w-auto ${isPending ? "invisible" : ""}`}
     >
       <LinkButton
         to="/studio/new"
@@ -45,10 +45,13 @@ function NewBroadcast() {
           AI에게 맡기기
         </LinkButton>
       )}
+      <LinkButton to="/studio/presenter" className="max-sm:px-1!">
+        AI 방송하기
+      </LinkButton>
       <LinkButton
         to="/studio/live"
         tone="primary"
-        className={`gap-2 max-sm:px-2! ${ai?.open ? "max-sm:col-span-2" : ""}`}
+        className={`gap-2 max-sm:px-2! ${!ai?.open ? "max-lg:col-span-2" : ""}`}
       >
         <StudioIcon className="size-5" />
         지금 방송하기
