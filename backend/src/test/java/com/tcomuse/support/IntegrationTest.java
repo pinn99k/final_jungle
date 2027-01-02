@@ -27,6 +27,8 @@ import org.testcontainers.junit.jupiter.EnabledIfDockerAvailable;
         webEnvironment = WebEnvironment.RANDOM_PORT,
         properties = {
             "management.server.port=0",
+            // 시간이 지난 임시 계정은 시험이 지울 때를 정한다. 저절로 지우면 지우기 전의 모습을 볼 수 없다.
+            "app.guest.erase-every=PT24H",
             // .env에 진짜 테스트 키가 있어도 시험은 가짜 토스만 부른다.
             "app.toss.client-key=" + FakeToss.CLIENT_KEY,
             "app.toss.secret-key=" + FakeToss.SECRET_KEY

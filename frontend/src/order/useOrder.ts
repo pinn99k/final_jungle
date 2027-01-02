@@ -286,8 +286,17 @@ export function useOrder(
         },
       );
     },
-    /** 로그인하러 가기 직전에 부른다. */
-    keep: () => attempt && keepAttempt(attempt),
+    /**
+     * 로그인하거나 임시 계정을 시작하러 가기 직전에 부른다. 안 된 것을 아는 주문은 보낸 사람과 번호를 지워 남긴다. 그대로 두면 새 임시 계정에서 이어지지
+     * 않는다.
+     */
+    keep: () =>
+      attempt &&
+      keepAttempt(
+        asked || attempt.buyerId === null
+          ? attempt
+          : { ...attempt, requestId: crypto.randomUUID(), buyerId: null },
+      ),
     /** 가격이 바뀌었다는 답을 받고 새 가격을 읽지 못했을 때 다시 읽는다. */
     reload: () => client.refetchQueries(query),
     close: () => {

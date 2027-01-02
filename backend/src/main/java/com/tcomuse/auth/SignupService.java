@@ -64,7 +64,7 @@ class SignupService {
     private void save(SignupRequest request) {
         String password = request.password();
         PasswordRule.rejectTooLong(password);
-        requireAgreement(request);
+        requireAgreement(request.termsVersion(), request.over14());
         String email = Member.normalizeEmail(request.email());
         String nickname = request.nickname().strip();
         rejectReserved(email, nickname);
@@ -82,20 +82,21 @@ class SignupService {
         }
     }
 
-    private static void requireAgreement(SignupRequest request) {
+    /** 가입과 임시 계정 시작(#485)이 함께 본다. */
+    static void requireAgreement(@Nullable String termsVersion, @Nullable Boolean over14) {
         // 화면은 체크하지 않으면 빈 글을 보낸다. 아예 없으면 체크할 칸이 없던, 배포 전에 연 화면이다.
-        if (request.termsVersion() == null) {
+        if (termsVersion == null) {
             throw new BusinessException(
                     ErrorCode.VALIDATION_ERROR, "가입 화면이 바뀌었습니다. 새로 고친 뒤 이용약관을 확인해 주세요.");
         }
-        if (request.termsVersion().isBlank()) {
+        if (termsVersion.isBlank()) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "이용약관에 동의해 주세요.");
         }
-        if (!TERMS_VERSION.equals(request.termsVersion())) {
+        if (!TERMS_VERSION.equals(termsVersion)) {
             throw new BusinessException(
                     ErrorCode.VALIDATION_ERROR, "이용약관이 바뀌었습니다. 새로 고친 뒤 다시 확인해 주세요.");
         }
-        if (!Boolean.TRUE.equals(request.over14())) {
+        if (!Boolean.TRUE.equals(over14)) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "만 14세 이상만 가입할 수 있습니다.");
         }
     }

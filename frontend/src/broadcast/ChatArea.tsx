@@ -3,9 +3,8 @@ import { MAX_CHAT, mention, mentionParts } from "./chatMention";
 import { chatTime, unreadAfter } from "./chatReading";
 import { type FC, type FormEvent, useId, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router";
 import type { Broadcast, BroadcastNotice } from "../api/broadcasts";
-import { useFromHere } from "../auth/useFromHere";
+import { GuestDialog } from "../auth/GuestDialog";
 import { useMember } from "../auth/member";
 import type { Live } from "../live/useLive";
 import { NoticeBar } from "./NoticeBar";
@@ -313,6 +312,8 @@ export const ChatArea: FC<Props> = ({
 
 function problem({ state, code }: Draft) {
   if (state !== "failed") return;
+  if (code === "UNAUTHORIZED")
+    return "로그인이 풀렸어요. 새로 고친 뒤 다시 해 주세요.";
   if (code === "INVALID_STATE")
     return "방송 중이 아니라서 채팅을 올릴 수 없어요.";
   if (code === "PROFANITY") return "부적절한 단어가 있어 올리지 않았어요.";
@@ -389,13 +390,13 @@ function ChatForm({
   onSubmit: () => void;
 }) {
   const member = useMember();
-  const fromHere = useFromHere();
   const sending = draft.state === "sending";
   const ready = !sending && !draft.rest && draft.body.trim() !== "";
   const failure = problem(draft);
   // 처음 쓰려는 사람에게 막는 기준을 미리 알린다. 한 번 보낸 뒤에는 채팅을 가리지 않게 치운다.
   const [focused, setFocused] = useState(false);
   const [wrote, setWrote] = useState(false);
+  const [starting, setStarting] = useState(false);
   const rulesId = useId();
   const rules = focused && !wrote && !failure;
   const spacing = viewer
@@ -404,22 +405,25 @@ function ChatForm({
 
   // 쓰는 칸과 안내는 높이가 같다. 방송이 시작되고 끝날 때, 올리지 못했을 때도 둘레가 움직이지 않는다.
   if (status !== "LIVE" || !member || banned) {
-    return (
+    const guest = starting && member === null && (
+      <GuestDialog onClose={() => setStarting(false)} />
+    );
+    const note = (
       <p
         className={`flex shrink-0 items-center border-t border-gray-200 px-4 text-body-14 text-gray-500 ${spacing}`}
       >
         {status === "SCHEDULED" && "방송이 시작되면 채팅할 수 있어요."}
         {status === "ENDED" && "방송이 끝나서 채팅을 쓸 수 없어요."}
         {status === "LIVE" && member === null && (
-          <Link
-            to="/login"
-            state={fromHere}
-            className={`group flex w-full min-h-11 items-center gap-2 rounded-xl bg-gray-50 px-3 text-gray-900 hover:bg-brand-50 motion-safe:transition-colors ${FOCUS}`}
+          <button
+            type="button"
+            onClick={() => setStarting(true)}
+            className={`group flex w-full min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-gray-50 px-3 text-gray-900 hover:bg-brand-50 motion-safe:transition-colors ${FOCUS}`}
           >
             <SendIcon className="size-5 text-brand-600" />
-            <span>로그인하고 채팅하기</span>
+            <span>채팅하기</span>
             <NextIcon className="ml-auto size-4 text-brand-600 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
-          </Link>
+          </button>
         )}
         {status === "LIVE" && member && (
           <span role="alert">
@@ -427,6 +431,12 @@ function ChatForm({
           </span>
         )}
       </p>
+    );
+    return (
+      <>
+        {note}
+        {guest}
+      </>
     );
   }
 

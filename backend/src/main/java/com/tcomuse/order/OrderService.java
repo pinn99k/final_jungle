@@ -105,6 +105,8 @@ class OrderService {
         if (earlier.isPresent()) {
             return sameAnswer(earlier.get(), request);
         }
+        // 시간이 지난 임시 계정은 새로 주문하지 못한다(#485). 앞서 보낸 것의 답은 위에서 준다.
+        activeMembers.requireActive(buyerId);
 
         if (request.delivery() == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "받는 곳을 골라 주세요.");
@@ -185,8 +187,8 @@ class OrderService {
         if (different != request.items().size()) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "같은 상품은 한 번만 적을 수 있습니다.");
         }
-        // 탈퇴가 환불을 살핀 뒤에 새 환불이 생기지 않게 한다.
-        activeMembers.requireActive(buyerId);
+        // 탈퇴가 환불을 살핀 뒤에 새 환불이 생기지 않게 한다. 돌려받는 길이라 시간이 지난 임시 계정도 된다.
+        activeMembers.requireNotWithdrawn(buyerId);
         if (!orders.waitForEarlierCancellationOf(buyerId, orderId)) {
             throw noSuchOrder();
         }

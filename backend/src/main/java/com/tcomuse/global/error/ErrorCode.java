@@ -9,6 +9,10 @@ public enum ErrorCode {
     FORBIDDEN(HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 자원을 찾을 수 없습니다."),
     INVALID_STATE(HttpStatus.CONFLICT, "현재 상태에서는 처리할 수 없는 요청입니다."),
+    // 화면이 INVALID_STATE(다른 탭에서 로그인함)와 갈라 본다. 새로 고쳐도 같은 계정으로 돌아온다(#485).
+    GUEST_EXPIRED(
+            HttpStatus.CONFLICT,
+            "24시간이 지난 계정을 정리하는 중이니 잠시 뒤 다시 눌러 주세요. 결제나 환불이 남았으면 끝나야 하고, 로그아웃하면 바로 시작할 수 있지만 그 주문은 다시 볼 수 없어요."),
     EMAIL_TAKEN(HttpStatus.CONFLICT, "이미 가입한 이메일입니다."),
     NICKNAME_TAKEN(HttpStatus.CONFLICT, "이미 쓰는 닉네임입니다."),
     TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "너무 여러 번 시도했습니다. 잠시 뒤 다시 시도해 주세요."),
