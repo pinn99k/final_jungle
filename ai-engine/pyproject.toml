@@ -17,3 +17,9 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# 솔이에게 주는 지시문과 까닭을 적은 주석이 길다. 줄을 나누면 AI가 받는 글이 달라진다.
+# B023: 안에서 만든 함수를 그 바퀴 안에서만 부른다.
+"app/host/*" = ["E501", "B023"]
+"tests/test_host_*" = ["E501"]
