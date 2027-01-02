@@ -1,5 +1,5 @@
 # ERD
-상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (타임라인 표 6개, 음성 감지 설정 `speech_settings`, 찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`, 알림 `notifications`, 결제 `payments`와 환불 `refunds`, 기업별 발송 `order_shipments`)
+상태: 확정 (먼저 만드는 표 9개, 방송 영상 `broadcast_videos`, 방송 사건 `broadcast_incidents`, 걸린 말 `speech_warnings`), 초안 (타임라인 표 6개, 음성 감지 설정 `speech_settings`, 찾기에 쓰는 표 3개, 좋아요 `broadcast_likes`, 시청 구간 `viewing_intervals`, 누름과 장면 보기 `broadcast_clicks`, 모집 글 `recruitments`와 모집 상품 `recruitment_products`, 지원 `recruitment_applications`, 평가 `broadcast_reviews`, 알림 `notifications`, 결제 `payments`와 환불 `refunds`, 기업별 발송 `order_shipments`, 주문 문의 `order_inquiries`와 글 `order_inquiry_messages`)
 
 DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서다. ERD(Entity Relationship Diagram)는 표와 표 사이의 관계를 그린 그림을 말한다. 표를 바꾸는 PR은 이 문서도 함께 고친다.
 
@@ -10,7 +10,7 @@ DB에 어떤 표가 있고 서로 어떻게 이어지는지 보여 주는 문서
 
 ## 1. 전체 그림
 
-첫 화면에서 리포트까지 얇게 한 줄로 잇는 데 필요한 표 9개와, 영상을 보내는 데 필요한 표 하나, 운영자가 방송을 끝낸 이유를 적는 표 하나, 걸린 말을 적는 표 하나, 문장으로 찾는 데 필요한 표 세 개, 좋아요를 적는 표 하나, 시청 구간을 적는 표 하나, 상품 누름과 장면 보기를 적는 표 하나, 쇼호스트를 모집하는 데 필요한 표 세 개, 방송 뒤 평가를 적는 표 하나, 타임라인 표 여섯 개, 결제와 환불을 적는 표 두 개, 동의한 회원의 선택 정보를 적는 표 하나, 배송지와 주문의 받는 곳을 적는 표 두 개(초안, #459), AI에게 맡긴 방송의 대본을 적는 표 하나, 기업이 한 번 적은 답을 적는 표 하나다. 선 끝의 갈라진 쪽이 '여러 개'다.
+첫 화면에서 리포트까지 얇게 한 줄로 잇는 데 필요한 표 9개와, 영상을 보내는 데 필요한 표 하나, 운영자가 방송을 끝낸 이유를 적는 표 하나, 걸린 말을 적는 표 하나, 문장으로 찾는 데 필요한 표 세 개, 좋아요를 적는 표 하나, 시청 구간을 적는 표 하나, 상품 누름과 장면 보기를 적는 표 하나, 쇼호스트를 모집하는 데 필요한 표 세 개, 방송 뒤 평가를 적는 표 하나, 타임라인 표 여섯 개, 결제와 환불을 적는 표 두 개, 동의한 회원의 선택 정보를 적는 표 하나, 배송지와 주문의 받는 곳을 적는 표 두 개(초안, #459), AI에게 맡긴 방송의 대본을 적는 표 하나, 기업이 한 번 적은 답을 적는 표 하나, 주문 문의와 글을 적는 표 두 개(초안, #362)다. 선 끝의 갈라진 쪽이 '여러 개'다.
 
 ```mermaid
 erDiagram
@@ -75,6 +75,9 @@ erDiagram
     broadcasts |o--o{ order_items : "여기서 팔렸다"
     orders ||--|{ order_items : "담는다"
     orders ||--o| payments : "토스로 결제한다"
+    orders ||--o{ order_inquiries : "판매자에게 묻는다"
+    members ||--o{ order_inquiries : "판매 기업이 답한다"
+    order_inquiries ||--|{ order_inquiry_messages : "글을 주고받는다"
     orders ||--o{ order_shipments : "기업별로 나눠 보낸다"
     members ||--o{ order_shipments : "판매 기업이 보낸다"
     payments ||--o{ refunds : "취소한 만큼 돌려준다"
@@ -426,6 +429,11 @@ erDiagram
 - 이름과 색, 크기, 가격은 살 때 옮겨 적는다. 한 곳에만 적는다는 규칙의 예외가 아니다. '지금 가격'과 '그때 낸 가격'은 다른 사실이다.
 - `canceled_quantity`는 지금까지 취소한 수다. 아래의 기록을 더한 값과 늘 같다.
 - DB가 막는 것: 팔린 적 있는 옵션을 지우는 것, 산 것보다 많이 취소하는 것.
+
+### 주문 문의 `order_inquiries`와 글 `order_inquiry_messages` (초안, #362)
+- 주문과 판매 기업 한 쌍에 문의를 여러 번 열 수 있다. 구매자는 주문에서 찾는다. 주문과 결제가 모두 승인됐고 그 기업의 상품이 있는지 서버가 확인한다.
+- 문의에는 번호, 주문 번호, 기업 번호, 마지막 답변 시각을 둔다. 답변을 기다리는 동안에는 답변 시각이 비어 있다. 답변 후 7일이 지나면 종료로 읽는다.
+- 문의 글에는 번호, 문의 번호, 글쓴이 역할, 본문과 작성 시각을 둔다. 문의를 지우면 글도 지운다. 주소, 연락처, 다른 기업의 품목을 복사하지 않는다.
 
 ### 기업별 발송 `order_shipments` (결정 [#361](adr.md#4-3-데이터와-주문))
 

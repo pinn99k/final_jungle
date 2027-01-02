@@ -42,6 +42,8 @@ class MyOrderQuery {
             String broadcastTitle,
             String hostNickname,
             boolean paid,
+            Long sellerId,
+            String sellerName,
             String carrier,
             String trackingNumber) {}
 
@@ -86,11 +88,13 @@ class MyOrderQuery {
                                        i.canceled_quantity,
                                        b.id AS broadcast_id, b.title AS broadcast_title,
                                        host.nickname AS host_nickname,
-                                       pay.order_id IS NOT NULL AS paid, s.carrier, s.tracking_number
+                                       pay.order_id IS NOT NULL AS paid, s.carrier, s.tracking_number,
+                                       seller.id AS seller_id, seller.nickname AS seller_name
                                 FROM order_items i
                                 JOIN product_options o ON o.id = i.option_id
                                 JOIN products p ON p.id = o.product_id
                                 LEFT JOIN payments pay ON pay.order_id = i.order_id AND pay.status = 'PAID'
+                                LEFT JOIN members seller ON seller.id = p.company_id AND seller.withdrawn_at IS NULL
                                 LEFT JOIN order_shipments s ON s.order_id = i.order_id AND s.company_id = p.company_id
                                 LEFT JOIN broadcasts b ON b.id = i.broadcast_id
                                 LEFT JOIN members host ON host.id = b.host_id
@@ -117,7 +121,13 @@ class MyOrderQuery {
                                                                 row.quantity(),
                                                                 row.canceledQuantity(),
                                                                 broadcastOf(row),
-                                                                shippingOf(row)),
+                                                                shippingOf(row),
+                                                                row.paid() && row.sellerId() != null
+                                                                        ? new MyOrderResponse
+                                                                                .InquirySeller(
+                                                                                row.sellerId(),
+                                                                                row.sellerName())
+                                                                        : null),
                                                 Collectors.toList())));
         return orders.stream()
                 .map(row ->

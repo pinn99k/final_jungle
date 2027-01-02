@@ -47,6 +47,7 @@ export type MyOrder = {
 };
 
 export type MyOrderItem = {
+  inquirySeller?: { id: number; name: string } | null;
   /** 취소할 때 보내는 번호. */
   id: number;
   productId: number;

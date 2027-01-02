@@ -1,3 +1,9 @@
+import {
+  fetchInquiries,
+  fetchConversation,
+  type InquiryAccess,
+  type InquiryTarget,
+} from "./orderInquiries";
 import { fetchProfile, fetchReplays, type PublicProfile } from "./showcase";
 import { readTimelineKey, readTimelineSettings } from "./timeline";
 import {
@@ -583,6 +589,30 @@ export const optionalInfoQuery = (memberId: number) =>
     queryKey: [...OPTIONAL_INFO_KEY, memberId],
     queryFn: ({ signal }) => fetchOptionalInfo(memberId, signal),
     // 개인정보라 화면을 떠나면 남겨 두지 않는다.
+    gcTime: 0,
+  });
+
+export const inquiryListQuery = (access: InquiryAccess) =>
+  infiniteQueryOptions({
+    queryKey: ["sellerOrders", access.memberId, access.session, "inquiries"],
+    queryFn: ({ pageParam, signal }) =>
+      fetchInquiries(access, pageParam, signal),
+    initialPageParam: null as number | null,
+    getNextPageParam: ({ nextBefore }) => nextBefore,
+    gcTime: 0,
+  });
+
+export const conversationQuery = (target: InquiryTarget) =>
+  queryOptions({
+    queryKey: [
+      target.memberId === target.companyId ? "sellerOrders" : "myOrders",
+      target.memberId,
+      target.session,
+      "conversation",
+      target.orderId,
+      target.companyId,
+    ],
+    queryFn: ({ signal }) => fetchConversation(target, signal),
     gcTime: 0,
   });
 

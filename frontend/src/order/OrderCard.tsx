@@ -1,3 +1,4 @@
+import { BuyerInquiries } from "./OrderInquiries";
 import { CopyNumber } from "./CopyNumber";
 import { trackingLabels } from "./orderLabels";
 import { Link } from "react-router";
@@ -100,6 +101,7 @@ export function OrderCard({ order }: { order: MyOrder }) {
           order={order}
         />
       </div>
+      <BuyerInquiries order={order} />
     </article>
   );
 }
