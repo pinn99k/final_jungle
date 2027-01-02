@@ -13,6 +13,7 @@ import { BuyButton } from "../order/BuyButton";
 import { isSoldOut, type useOrder } from "../order/useOrder";
 import bag from "../products/pictures/fashion.webp";
 import { optionName, withOption } from "../products/optionChoice";
+import { AskButton, type QuestionProduct } from "../products/ProductQa";
 import { ProductFacts } from "../products/ProductFacts";
 import { productName } from "../products/productCopy";
 import { useProductName } from "../products/useProductName";
@@ -32,6 +33,7 @@ type Props = {
   /** 지금 보고 있는 지난 장면. */
   scene: Scene | undefined;
   onInspect: (id: number) => void;
+  onAsk?: (product: QuestionProduct) => void;
   /** 손님이 '상품 정보'를 직접 펼쳤을 때. */
   onExpand: (id: number) => void;
   onOpenScene: (productId: number, atMs?: number) => Promise<void>;
@@ -48,6 +50,7 @@ export function ProductArea({
   introduced,
   scene,
   onOpenScene,
+  onAsk,
   replayStarts,
   onInspect,
   onExpand,
@@ -98,6 +101,7 @@ export function ProductArea({
             <Item
               key={product.id}
               onInspect={onInspect}
+              onAsk={onAsk}
               onExpand={onExpand}
               product={product}
               seller={broadcast.companyNickname}
@@ -171,6 +175,7 @@ type ItemProps = {
   recorded: boolean;
   isCurrent: boolean;
   children: ReactNode;
+  onAsk?: (product: QuestionProduct) => void;
   onInspect: (id: number) => void;
   onExpand: (id: number) => void;
 };
@@ -181,6 +186,7 @@ function Item({
   recorded,
   isCurrent,
   children,
+  onAsk,
   onInspect,
   onExpand,
 }: ItemProps) {
@@ -243,24 +249,31 @@ function Item({
       </div>
       {toggle}
       {/* 상품을 바꿀 때만 정보가 저절로 펴지고, 따로 연 상세 창에는 영향을 주지 않는다. */}
-      <details open={isCurrent} className="group/facts">
-        <summary
-          // toggle 사건은 저절로 펼쳐질 때도 온다. 누름은 펼쳐지기 전의 open으로 안다.
-          onClick={({ currentTarget }) => {
-            const details = currentTarget.parentElement as HTMLDetailsElement;
-            if (!details.open) onExpand(product.id);
-          }}
-          className={`flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg text-caption-13 font-semibold text-gray-500 hover:underline underline-offset-4 [&::-webkit-details-marker]:hidden ${FOCUS}`}
-        >
-          상품 정보
-          <NextIcon className="size-3.5 rotate-90 group-open/facts:-rotate-90 motion-safe:transition-transform" />
-        </summary>
-        <ProductFacts
-          product={product}
-          seller={seller}
-          className="mb-3 gap-x-3 gap-y-2 rounded-xl bg-gray-50 p-3 text-body-14"
-        />
-      </details>
+      <div className="relative">
+        {onAsk && (
+          <div className="absolute right-0 top-0">
+            <AskButton compact product={product} onAsk={onAsk} />
+          </div>
+        )}
+        <details open={isCurrent} className="group/facts">
+          <summary
+            // toggle 사건은 저절로 펼쳐질 때도 온다. 누름은 펼쳐지기 전의 open으로 안다.
+            onClick={({ currentTarget }) => {
+              const details = currentTarget.parentElement as HTMLDetailsElement;
+              if (!details.open) onExpand(product.id);
+            }}
+            className={`flex w-fit min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg text-caption-13 font-semibold text-gray-500 hover:underline underline-offset-4 [&::-webkit-details-marker]:hidden ${FOCUS}`}
+          >
+            상품 정보
+            <NextIcon className="size-3.5 rotate-90 group-open/facts:-rotate-90 motion-safe:transition-transform" />
+          </summary>
+          <ProductFacts
+            product={product}
+            seller={seller}
+            className="mb-3 gap-x-3 gap-y-2 rounded-xl bg-gray-50 p-3 text-body-14"
+          />
+        </details>
+      </div>
     </li>
   );
 }
