@@ -249,6 +249,63 @@ function SalesAmount({ amount }: { amount: number }) {
   );
 }
 
+function BriefingDetails({
+  products,
+}: {
+  products: BroadcastReport["products"];
+}) {
+  let first: BroadcastReport["products"][number] | undefined;
+  let count = 0;
+  for (const product of products) {
+    if (product.orderCount === 0) continue;
+    if (!first || product.salesAmount > first.salesAmount) {
+      first = product;
+      count = 1;
+    } else if (product.salesAmount === first.salesAmount) {
+      count++;
+    }
+  }
+
+  return (
+    <dl className="grid gap-x-6 gap-y-3 text-body-14 break-keep wrap-anywhere md:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
+      <div className="border-b border-gray-200 pb-4 md:border-0 md:pb-0">
+        <dt className="font-semibold">
+          {!first
+            ? "판매 상품"
+            : count > 1
+              ? `판매액 공동 1위 · ${comma(count)}개 상품`
+              : "판매액 1위"}
+        </dt>
+        {first ? (
+          <dd className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <strong className="text-title-16 text-balance">
+              {first.name}
+              {count > 1 && " 등"}
+            </strong>
+            <span className="tabular-nums">
+              {count > 1 && "각 "}
+              <SalesAmount amount={first.salesAmount} />
+            </span>
+          </dd>
+        ) : (
+          <dd className="mt-1 text-gray-500">
+            {products.length ? "판매된 상품 없음" : "상품 기록 없음"}
+          </dd>
+        )}
+      </div>
+      {["많이 묻는 질문", "미답변 질문", "반응이 좋았던 말"].map((label) => (
+        <div
+          key={label}
+          className="flex justify-between gap-x-4 gap-y-1 md:flex-col md:justify-start"
+        >
+          <dt className="font-semibold">{label}</dt>
+          <dd className="text-gray-500">기록 없음</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function ReportPage({ id }: { id: number }) {
   const member = useMember();
   const {
@@ -346,19 +403,25 @@ export function ReportPage({ id }: { id: number }) {
           <span>{END_REASON[report.endReason]}</span>
         </p>
       </header>
-      <dl className="report-summary">
-        {summary.map(([label, value, note]) => (
-          <div key={label} className="min-w-0">
-            <dt className="text-caption-13 text-gray-500">{label}</dt>
-            <dd className="mt-1 text-heading-24 font-bold wrap-anywhere tabular-nums">
-              {value}
-            </dd>
-            {note && (
-              <dd className="mt-1 text-caption-12 text-gray-500">{note}</dd>
-            )}
-          </div>
-        ))}
-      </dl>
+      <section aria-labelledby="briefing-heading" className="mb-10 md:mb-12">
+        <h2 id="briefing-heading" className={heading}>
+          방송 종료 브리핑
+        </h2>
+        <dl className="report-summary">
+          {summary.map(([label, value, note]) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-caption-13 text-gray-500">{label}</dt>
+              <dd className="mt-1 text-heading-24 font-bold wrap-anywhere tabular-nums">
+                {value}
+              </dd>
+              {note && (
+                <dd className="mt-1 text-caption-12 text-gray-500">{note}</dd>
+              )}
+            </div>
+          ))}
+        </dl>
+        <BriefingDetails products={report.products} />
+      </section>
 
       <div className="report-layout">
         <div className="grid min-w-0 content-start gap-10 md:gap-14">
