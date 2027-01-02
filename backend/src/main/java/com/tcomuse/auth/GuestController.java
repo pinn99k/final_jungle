@@ -25,9 +25,11 @@ class GuestController {
     private static final Duration SESSION_IDLE = GuestService.LIFETIME;
 
     private final GuestService service;
+    private final ActiveMembers activeMembers;
 
-    GuestController(GuestService service) {
+    GuestController(GuestService service, ActiveMembers activeMembers) {
         this.service = service;
+        this.activeMembers = activeMembers;
     }
 
     @PostMapping("/api/auth/guest")
@@ -39,6 +41,10 @@ class GuestController {
             HttpServletResponse response) {
         // 다른 탭에서 먼저 로그인했다. 새로 만들면 그 로그인이 바뀐다.
         if (me.isPresent()) {
+            // 시간이 지났는데 아직 지우지 못한 임시 계정이다. 화면이 새로 고치지 않고 까닭을 보이게 가른다.
+            if (activeMembers.isExpired(me.get().id())) {
+                throw new BusinessException(ErrorCode.GUEST_EXPIRED);
+            }
             throw new BusinessException(ErrorCode.INVALID_STATE, "이미 로그인해 있습니다.");
         }
         GuestService.Guest guest = service.create(request, http.getRemoteAddr());

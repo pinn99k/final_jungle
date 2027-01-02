@@ -37,6 +37,10 @@ export function GuestDialog({ onClose }: { onClose: () => void }) {
   });
   // 새로 여는 동안에도 다시 누를 수 없게 한다.
   const isBusy = start.isPending || start.isSuccess;
+  /** 보내는 동안 다른 화면으로 가면 답을 못 보고, 계정이 생긴 채 로그인이나 가입을 하게 된다. */
+  const stay = (event: { preventDefault: () => void }) => {
+    if (sent.current) event.preventDefault();
+  };
 
   useEffect(() => {
     const box = dialog.current;
@@ -112,10 +116,22 @@ export function GuestDialog({ onClose }: { onClose: () => void }) {
           </Button>
         </div>
         <p className="flex flex-wrap justify-center gap-x-5 text-body-14">
-          <Link to="/login" state={fromHere} className={LINK}>
+          <Link
+            to="/login"
+            state={fromHere}
+            onClick={stay}
+            aria-disabled={isBusy || undefined}
+            className={LINK}
+          >
             로그인
           </Link>
-          <Link to="/signup" state={fromHere} className={LINK}>
+          <Link
+            to="/signup"
+            state={fromHere}
+            onClick={stay}
+            aria-disabled={isBusy || undefined}
+            className={LINK}
+          >
             이메일로 가입하기
           </Link>
         </p>

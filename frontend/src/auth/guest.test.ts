@@ -38,7 +38,11 @@ const PADDING: BroadcastProduct = {
 };
 const START = "/api/auth/guest";
 
-type Answer = { status: number; data?: unknown; code?: string } | "lost";
+type Answer =
+  | { status: number; data?: unknown; code?: string }
+  | "lost"
+  /** fail()을 부를 때까지 답하지 않는다. */
+  | "hang";
 const ok = (data: unknown): Answer => ({ status: 200, data });
 
 let vite: ViteDevServer;
@@ -48,6 +52,10 @@ let loggedIn: Member | null;
 let sent: { method: string; path: string; body: unknown }[] = [];
 /** 화면을 처음부터 연 것. */
 let moved: string[] = [];
+/** 지금 보고 있는 주소. */
+let path: () => string;
+/** "hang"인 요청을 서버 오류로 끝낸다. */
+let fail: () => void;
 const starts = () => sent.filter(({ path }) => path === START);
 
 before(async () => {
@@ -129,6 +137,21 @@ async function open(
             ? ok([])
             : ok(null));
       if (answer === "lost") throw new TypeError("fetch failed");
+      if (answer === "hang") {
+        return new Promise<Response>((resolve) => {
+          fail = () =>
+            resolve(
+              Response.json(
+                {
+                  success: false,
+                  data: null,
+                  error: { code: "INTERNAL_ERROR", message: "막힘" },
+                },
+                { status: 500 },
+              ),
+            );
+        });
+      }
       const { status, data, code } = answer;
       return Response.json(
         code
@@ -209,7 +232,9 @@ async function open(
     { path: "/", element: h(Page) },
     // 링크를 눌러도 화면이 남아 있게 한다.
     { path: "/login", element: h(Page) },
+    { path: "/signup", element: h(Page) },
   ]);
+  path = () => router.state.location.pathname;
   const root = createRoot(main);
   t.after(async () => {
     await act(() => root.unmount());
@@ -308,6 +333,31 @@ test("T-485-20 시작하기를 거듭 눌러도 한 번만 보낸다", async (t)
   });
   await settle();
   assert.equal(starts().length, 1);
+});
+
+test("T-485-20 보내는 동안에는 로그인과 가입으로 옮겨 가지 않고, 실패하면 다시 갈 수 있다", async (t) => {
+  await open(t, "chat", null, { [START]: () => "hang" });
+  await click(button("채팅하기"));
+  await agree();
+  const links = () =>
+    ["/login", "/signup"].map((to) =>
+      dialog()!.querySelector<HTMLAnchorElement>(`a[href="${to}"]`)!,
+    );
+  await click(button("시작하기"));
+  for (const link of links()) {
+    assert.equal(link.getAttribute("aria-disabled"), "true");
+    // Enter로 눌러도 click이 온다.
+    await click(link);
+    assert.equal(path(), "/");
+  }
+
+  fail();
+  await settle();
+  for (const link of links()) {
+    assert.equal(link.getAttribute("aria-disabled"), null);
+  }
+  await click(links()[0]);
+  assert.equal(path(), "/login");
 });
 
 test("T-485-21 실패하면 창 안에 까닭을 보이고, 체크는 남고, 다시 누를 수 있다", async (t) => {
@@ -529,4 +579,95 @@ test("T-485-30 로그인이 풀린 임시 계정에게는 바로 구매하기를
   assert.equal(main.querySelector('a[href="/login"]'), null);
   await click(button("바로 구매하기"));
   assert.equal(main.querySelectorAll("dialog").length, 2);
+});
+
+/** 구매 창을 연 채로 다른 탭에서 로그인이 바뀌었다. */
+async function changedElsewhere(
+  t: TestContext,
+  member: Member,
+  after: Member | null,
+  answers: Record<string, () => Answer> = {},
+) {
+  await open(t, "shop", member, {
+    "/api/addresses": () => ok([SAVED]),
+    ...answers,
+  });
+  const sync = await vite.ssrLoadModule("/src/auth/sessionSync.ts");
+  await click(button("구매"));
+  await settle(600);
+  return async () => {
+    loggedIn = after;
+    await act(async () => sync.notifySessionChanged());
+    await settle(600);
+  };
+}
+const pay = async () => {
+  const found = [...main.querySelectorAll("button")].find((one) =>
+    one.textContent!.endsWith("결제하기"),
+  );
+  assert.ok(found && !found.disabled, `결제 버튼이 없음: ${text()}`);
+  await click(found);
+  await settle(600);
+};
+const keptAttempt = () =>
+  JSON.parse(window.sessionStorage.getItem("orderAttempts")!).at(-1);
+
+test("T-485-33 임시 계정은 받는 곳을 읽다 로그인이 풀려도 바로 구매하기로 이어 간다", async (t) => {
+  const end = await changedElsewhere(t, guest, null);
+  await end();
+  assert.match(text(), /시작하면 주문할 수 있어요/);
+  assert.match(text(), /가입 없이 살 수 있어요/);
+  assert.doesNotMatch(text(), /다시 로그인|받는 곳|로그인이 풀렸어요/);
+  window.sessionStorage.clear();
+  await click(button("바로 구매하기"));
+  assert.equal(keptAttempt().productId, 9);
+  assert.equal(keptAttempt().buyerId, null);
+  assert.equal(main.querySelectorAll("dialog").length, 2);
+});
+
+test("T-485-33 안 된 것을 아는 주문은 보낸 사람을 지워 남겨, 새 계정에서 이어진다", async (t) => {
+  const end = await changedElsewhere(t, guest, null, {
+    "/api/orders": () => ({ status: 409, code: "ADDRESS_CHANGED" }),
+  });
+  await pay();
+  await end();
+  await click(button("바로 구매하기"));
+  assert.equal(keptAttempt().buyerId, null);
+});
+
+test("T-485-33 답을 모르는 주문은 새 주문으로 바꾸지 않는다", async (t) => {
+  const end = await changedElsewhere(t, guest, null, {
+    "/api/orders": () => "lost",
+  });
+  await pay();
+  await end();
+  assert.equal(found("바로 구매하기"), undefined);
+  assert.equal(keptAttempt().buyerId, guest.id);
+});
+
+test("T-485-33 보통 회원은 다시 로그인이고, 계정이 바뀐 것은 새로 고치기다", async (t) => {
+  const end = await changedElsewhere(t, jimin, null);
+  await end();
+  assert.match(text(), /다시 로그인/);
+  assert.equal(found("바로 구매하기"), undefined);
+});
+
+test("T-485-33 임시 계정도 계정이 바뀐 것은 새로 고치기다", async (t) => {
+  const end = await changedElsewhere(t, guest, jimin);
+  await end();
+  assert.ok(found("새로 고치기"));
+  assert.equal(found("바로 구매하기"), undefined);
+});
+
+test("T-485-35 시간이 지난 계정이라는 답이면 새로 고치지 않고 창에 까닭을 남긴다", async (t) => {
+  await open(t, "chat", null, {
+    [START]: () => ({ status: 409, code: "GUEST_EXPIRED" }),
+  });
+  await click(button("채팅하기"));
+  await agree();
+  await click(button("시작하기"));
+  assert.deepEqual(moved, []);
+  assert.equal(dialog()!.open, true);
+  assert.match(dialog()!.textContent!, /막힘/);
+  assert.ok(found("시작하기"));
 });

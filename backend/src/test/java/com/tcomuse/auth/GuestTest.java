@@ -244,6 +244,8 @@ class GuestTest {
         var info = guest.post(INFO, Map.of("consent", OptionalInfoService.CONSENT_VERSION));
         assertThat(info.status()).isEqualTo(200);
         String consentedAt = guest.get(INFO).data().path("consentedAt").asText();
+        Product kept = fixtures.product(90_000, 5);
+        assertThat(guest.post("/api/cart", cart(kept)).status()).isEqualTo(200);
         LiveSocket socket = guest.connect();
         var notices = socket.listenNotices();
 
@@ -252,6 +254,7 @@ class GuestTest {
         Map<String, Answer> answers = new HashMap<>();
         answers.put("좋아요", guest.put("/api/broadcasts/" + broadcast + "/like"));
         answers.put("담기", guest.post("/api/cart", cart(product)));
+        answers.put("수량 바꾸기", guest.put("/api/cart/" + kept.optionId(), Map.of("quantity", 3)));
         answers.put("찜", guest.put("/api/wishes/" + product.id()));
         answers.put("배송지", guest.post("/api/addresses", Browser.fakeAddress("다른 곳")));
         answers.put("주문", guest.place(UUID.randomUUID(), buy(product)));
@@ -274,6 +277,10 @@ class GuestTest {
         notifications.send(NotificationKind.values()[0], broadcast, "알림", List.of(id));
 
         assertThat(count("broadcast_likes WHERE member_id = " + id)).isZero();
+        assertThat(count("cart_items WHERE buyer_id = " + id)).isEqualTo(1);
+        assertThat(count("cart_items WHERE buyer_id = " + id + " AND quantity = 1")).isEqualTo(1);
+        // 빼는 것은 지우는 일이라 막지 않는다.
+        assertThat(guest.delete("/api/cart/" + kept.optionId()).status()).isEqualTo(200);
         assertThat(count("cart_items WHERE buyer_id = " + id)).isZero();
         assertThat(count("product_wishes WHERE member_id = " + id)).isZero();
         assertThat(count("delivery_addresses WHERE member_id = " + id)).isEqualTo(1);
@@ -590,6 +597,24 @@ class GuestTest {
             assertThat(other.get(path).status()).as(path).isEqualTo(403);
         }
         assertThat(other.post("/api/broadcasts", Map.of()).status()).isEqualTo(403);
+    }
+
+    @Test
+    @DisplayName("T-485-34 시간이 지났는데 결제가 남은 계정에서 또 시작하면 GUEST_EXPIRED이고 아무것도 바뀌지 않는다")
+    void tellsExpired() {
+        Browser guest = newcomer();
+        long id = start(guest).data().path("id").asLong();
+        Answer placed = guest.place(UUID.randomUUID(), buy(fixtures.product(90_000, 5)));
+        expire(id);
+        long before = guests();
+
+        Answer again = start(guest);
+
+        assertThat(again.status()).isEqualTo(409);
+        assertThat(again.errorCode()).isEqualTo("GUEST_EXPIRED");
+        assertThat(guests()).isEqualTo(before);
+        assertThat(guest.get("/api/auth/me").data().path("id").asLong()).isEqualTo(id);
+        assertThat(guest.abandon(placed).status()).isEqualTo(200);
     }
 
     @Test

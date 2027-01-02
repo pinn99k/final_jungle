@@ -47,12 +47,18 @@ public class ActiveMembers {
 
     /** 잠그지 않고 본다. 저장하는 SQL이 같은 조건을 함께 보는 곳(좋아요)에서, 조용히 넘기지 않고 까닭을 답하려고 쓴다. */
     public void requireNotExpired(long memberId) {
-        if (jdbc.sql("SELECT EXISTS (SELECT 1 FROM members WHERE id = :id AND expires_at <= now())")
-                .param("id", memberId)
-                .query(Boolean.class)
-                .single()) {
+        if (isExpired(memberId)) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
+    }
+
+    /** 시간이 지난 임시 계정인가. 회원 표와 DB의 시각으로 본다. */
+    boolean isExpired(long memberId) {
+        return jdbc.sql(
+                        "SELECT EXISTS (SELECT 1 FROM members WHERE id = :id AND expires_at <= now())")
+                .param("id", memberId)
+                .query(Boolean.class)
+                .single();
     }
 
     private void require(String sql, long memberId) {
