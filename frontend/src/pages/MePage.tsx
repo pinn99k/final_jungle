@@ -25,7 +25,7 @@ import { watchSessionChange } from "../auth/sessionSync";
 import { WithdrawalForm } from "../auth/WithdrawalForm";
 import { ConfirmButton } from "../ui/ConfirmButton";
 import { FieldError } from "../ui/Field";
-import { koreanDay, toKoreanInput } from "../ui/format";
+import { koreanDay, koreanTime, toKoreanInput } from "../ui/format";
 import { Button, Notice, PageTitle } from "../ui/parts";
 
 export function MePage() {
@@ -41,9 +41,11 @@ export function MePage() {
 function MyInfo({ member }: { member: Member }) {
   const queries = useQueryClient();
   const [lost, setLost] = useState<string>();
+  // 임시 계정(#485)에는 비밀번호가 없고 맞춤 추천 정보를 묻지 않는다.
+  const isGuest = !!member.expiresAt;
   const { data, error, refetch } = useQuery({
     ...optionalInfoQuery(member.id),
-    enabled: !lost,
+    enabled: !lost && !isGuest,
   });
 
   // 다른 탭에서 계정이 바뀌면 앞사람의 정보를 숨긴다.
@@ -77,10 +79,15 @@ function MyInfo({ member }: { member: Member }) {
   };
   return (
     <div className="grid gap-14">
+      {member.expiresAt && (
+        <p className="rounded-xl bg-gray-50 p-4 text-body-15 font-bold break-keep">
+          임시 계정은 {koreanTime(member.expiresAt)}에 사라져요.
+        </p>
+      )}
       <NicknameForm member={member} onFailure={onFailure} />
-      <PasswordForm member={member} onFailure={onFailure} />
+      {!isGuest && <PasswordForm member={member} onFailure={onFailure} />}
       <AddressBook memberId={member.id} onFailure={onFailure} />
-      {data === undefined ? (
+      {isGuest ? null : data === undefined ? (
         error ? (
           <Notice onRetry={refetch}>{error.message}</Notice>
         ) : (

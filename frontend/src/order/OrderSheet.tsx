@@ -16,6 +16,7 @@ import { deliveryOf, useChoice } from "../address/useChoice";
 import type { Address, Delivery } from "../api/addresses";
 import type { BroadcastProduct } from "../api/broadcasts";
 import type { Order } from "../api/orders";
+import { GuestDialog } from "../auth/GuestDialog";
 import { useMember } from "../auth/member";
 import { useFromHere } from "../auth/useFromHere";
 import { payGuide } from "../payment/payGuide";
@@ -61,7 +62,7 @@ type Props = {
   onChoose: (optionId: number | null) => void;
   onChooseAddress: (delivery: Delivery) => void;
   onConfirm: (delivery?: Delivery) => void;
-  /** 로그인하러 떠난다. */
+  /** 로그인하거나 임시 계정을 시작하느라 화면을 새로 열기 직전. */
   onLeave: () => void;
   onReload: () => void;
   onClose: () => void;
@@ -71,7 +72,7 @@ const TITLE: Record<Step, string> = {
   checking: "이 상품을 주문할까요?",
   choose: "어떤 것으로 주문할까요?",
   ask: "이 상품을 주문할까요?",
-  login: "로그인하면 주문할 수 있어요",
+  login: "시작하면 주문할 수 있어요",
   notBuyer: "소비자 계정으로만 살 수 있어요",
   memberChanged: "로그인한 계정이 바뀌었어요",
   priceChanged: "그사이 가격이 바뀌었어요",
@@ -146,7 +147,6 @@ export function OrderSheet({
   const picked = option ?? halfPicked;
   const choosing =
     CHOOSING.includes(step) && !asked && product.options.length > 1;
-  const fromHere = useFromHere();
   const member = useMember();
   const buyerId = member?.role === "BUYER" ? member.id : null;
   const delivery = useAddresses(buyerId);
@@ -156,6 +156,12 @@ export function OrderSheet({
     onChooseAddress,
   );
   const [form, setForm] = useState<"add" | Address>();
+  const [starting, setStarting] = useState(false);
+  const fromHere = useFromHere();
+  /**
+   * 이 화면이 아는 사람이 보통 회원이다. 로그인이 풀렸으면 로그인으로 보낸다. 임시 계정을 권하면 모르고 자기 계정 대신 그것으로 산다(#485).
+   */
+  const signedUp = !!member && !member.expiresAt;
   const delivering = DELIVERING.includes(step) && !asked && buyerId !== null;
   /** 받는 곳이 있어야 보낼 수 있다. 답을 모르는 주문은 처음 보낸 곳으로 다시 묻는다. */
   const needsAddress =
@@ -221,7 +227,11 @@ export function OrderSheet({
       <div className={`${SHEET_BODY} xl:h-full xl:max-h-none`}>
         <SheetHeader
           id="order-title"
-          title={TITLE[step]}
+          title={
+            step === "login" && signedUp
+              ? "로그인하면 주문할 수 있어요"
+              : TITLE[step]
+          }
           heading={title}
           onClose={press(onClose)}
           busy={sending}
@@ -320,7 +330,9 @@ export function OrderSheet({
               ? "받는 곳이 바뀌었어요. 확인해야 주문할 수 있어요."
               : needsAddress && step === "ask"
                 ? "받는 곳을 저장하거나 고르면 주문할 수 있어요."
-                : guide(step, product, seenPrice, ordered, problem)}
+                : step === "login" && signedUp
+                  ? "로그인하면 이 방송과 고른 상품으로 돌아와요."
+                  : guide(step, product, seenPrice, ordered, problem)}
         </p>
         <div className="mt-3 flex shrink-0 gap-2 px-4 md:px-6">
           <Button
@@ -343,19 +355,35 @@ export function OrderSheet({
               if (tooSoon()) event.preventDefault();
             }}
             login={
-              <LinkButton
-                to="/login"
-                state={fromHere}
-                tone="primary"
-                onClick={onLeave}
-                className={MAIN}
-              >
-                로그인
-              </LinkButton>
+              signedUp ? (
+                <LinkButton
+                  to="/login"
+                  state={fromHere}
+                  tone="primary"
+                  onClick={onLeave}
+                  className={MAIN}
+                >
+                  로그인
+                </LinkButton>
+              ) : (
+                <Button
+                  onClick={press(() => {
+                    // 로그인 링크처럼 고르던 것을 먼저 남긴다. 새로 연 화면에서 이 창이 이어서 열린다.
+                    onLeave();
+                    setStarting(true);
+                  })}
+                  className={MAIN}
+                >
+                  바로 구매하기
+                </Button>
+              )
             }
           />
         </div>
       </div>
+      {starting && step === "login" && !signedUp && (
+        <GuestDialog onClose={() => setStarting(false)} />
+      )}
     </dialog>
   );
 }
@@ -455,7 +483,7 @@ function guide(
     case "ask":
       return payGuide();
     case "login":
-      return "로그인하면 이 방송과 고른 상품으로 돌아와요.";
+      return "가입 없이 살 수 있어요. 이 방송과 고른 상품으로 돌아와요.";
     case "notBuyer":
       return "쇼호스트, 기업, 운영자 계정으로는 주문할 수 없어요.";
     case "memberChanged":

@@ -37,8 +37,21 @@ interface MemberRepository extends JpaRepository<Member, Long> {
             @Nullable String termsVersion,
             Instant now);
 
-    @Query(nativeQuery = true, value = "SELECT nickname FROM members WHERE id = :id")
-    Optional<String> findNickname(long id);
+    /** 탈퇴한 회원은 닉네임이 비어 있다. */
+    interface Profile {
+        @Nullable
+        String getNickname();
+
+        /** 임시 계정이 사라지는 때. 보통 회원은 비어 있다. */
+        @Nullable
+        Instant getExpiresAt();
+    }
+
+    @Query(
+            nativeQuery = true,
+            value =
+                    "SELECT nickname AS nickname, expires_at AS expiresAt FROM members WHERE id = :id")
+    Optional<Profile> findProfile(long id);
 
     /** 탈퇴하는 중이면 끝날 때까지 기다렸다가 본다. 주문이나 비밀번호 바꾸기는 기다리지 않는 가장 약한 잠금이다. */
     @Query(
@@ -46,13 +59,14 @@ interface MemberRepository extends JpaRepository<Member, Long> {
             value = "SELECT password_hash FROM members WHERE id = :id FOR KEY SHARE")
     Optional<String> findPasswordHash(long id);
 
-    /** 다른 회원이 쓰는 닉네임이면 DB가 막아 예외가 난다. 탈퇴한 회원이면 고치지 않고 0을 준다. */
+    /** 다른 회원이 쓰는 닉네임이면 DB가 막아 예외가 난다. 탈퇴했거나 시간이 지난 임시 계정이면 고치지 않고 0을 준다. */
     @Transactional
     @Modifying
     @Query(
             nativeQuery = true,
             value =
-                    "UPDATE members SET nickname = :nickname WHERE id = :id AND withdrawn_at IS NULL")
+                    "UPDATE members SET nickname = :nickname WHERE id = :id AND "
+                            + ActiveMembers.CAN_WRITE)
     int changeNickname(long id, String nickname);
 
     /** 확인한 비밀번호가 그사이 바뀌었으면 고치지 않고 0을 준다. */

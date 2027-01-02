@@ -2,6 +2,7 @@ package com.tcomuse.auth;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -31,6 +32,32 @@ class WithdrawalStore {
                 .query(Long.class)
                 .optional()
                 .isPresent();
+    }
+
+    /** 시간이 지난 임시 계정의 줄을 {@link #lock}처럼 잠근다. 그사이 지웠으면 거짓. */
+    boolean lockExpired(long memberId) {
+        return jdbc.sql(
+                        """
+                        SELECT id FROM members
+                        WHERE id = :id AND expires_at <= now() AND withdrawn_at IS NULL
+                        FOR UPDATE
+                        """)
+                .param("id", memberId)
+                .query(Long.class)
+                .optional()
+                .isPresent();
+    }
+
+    /** 지울 때가 된 임시 계정. 건너뛰는 사람이 많아도 뒤의 사람이 밀리지 않게 한 번에 모두 읽는다. 번호뿐이라 많아도 작다. */
+    List<Long> findExpired() {
+        return jdbc.sql(
+                        """
+                        SELECT id FROM members
+                        WHERE expires_at <= now() AND withdrawn_at IS NULL
+                        ORDER BY expires_at
+                        """)
+                .query(Long.class)
+                .list();
     }
 
     /** 결제 중인 주문이 있거나, 돌려주지 않은 환불이 있는지. 여러 번 해 보고 그만둔 환불도 돌려주지 않은 것이다. */
