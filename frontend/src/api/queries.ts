@@ -19,6 +19,7 @@ import {
   type EndedPage,
   fetchWarningRecords,
 } from "./admin";
+import { fetchIntroduction, findShowhosts, fetchShowhost } from "./showhosts";
 import { fetchAiAvailability, fetchAiBroadcast } from "./aiBroadcasts";
 import {
   fetchBroadcast,
@@ -388,6 +389,27 @@ export const notificationsQuery = (memberId: number, sessionToken?: string) =>
 
 /** 글을 올리거나 마감하거나 지원하면 아래를 함께 다시 읽는다. */
 export const RECRUITMENTS_KEY = ["recruitments"];
+
+export const introductionQuery = (member: number) =>
+  queryOptions({
+    queryKey: ["showhosts", "me", member],
+    queryFn: ({ signal }) => fetchIntroduction(signal),
+    gcTime: 0,
+  });
+
+export const showhostsQuery = (company: number, name: string) =>
+  queryOptions({
+    queryKey: ["showhosts", company, "search", name],
+    queryFn: ({ signal }) => findShowhosts(name, signal),
+    gcTime: 0,
+  });
+
+export const showhostQuery = (company: number, id: number) =>
+  queryOptions({
+    queryKey: ["showhosts", company, "detail", id],
+    queryFn: ({ signal }) => fetchShowhost(id, signal),
+    gcTime: 0,
+  });
 
 export const openRecruitmentsQuery = infiniteQueryOptions({
   queryKey: [...RECRUITMENTS_KEY, "open"],

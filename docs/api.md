@@ -31,6 +31,7 @@
 | `POST /api/auth/me/withdrawal` | 백엔드 | 3장 | 내 정보 화면 |
 | `GET /api/broadcasts` | 백엔드 | 4장 | 첫 화면 |
 | `GET /api/broadcasts/replays` | 백엔드 | 4장 | 홈, 상품 상세 |
+| `GET`, `PUT /api/showhosts/me`, `GET /api/showhosts`, `GET /api/showhosts/{id}` | 백엔드 | 4장 | 내 소개 관리, 쇼호스트 찾기와 상세 |
 | `GET /api/profiles/{id}` | 백엔드 | 4장 | 판매자와 쇼호스트 공개 프로필 |
 | `GET /api/broadcasts/{id}` | 백엔드 | 4장 | 방송 화면, 방송 진행 화면, 방송 리포트 |
 | `GET /api/broadcasts/{id}/share` | 백엔드 | 4장 | 방송 공유 미리보기와 시청 화면 이동 |
@@ -333,6 +334,14 @@
 - 상품: 같은 이름이라도 상품 번호로 구분한다. 집계 대상 방송에 연결된 해당 상품의 주문 전체를 센다. 한 주문에 같은 상품의 여러 옵션이 있어도 주문은 한 건이고 수량과 금액은 전부 더한다
 - 공통: 주문이 없던 방송도 0으로 포함한다. 한 방송당 평균 인원, 수량, 건수는 소수 첫째 자리까지, 판매 금액은 원까지 반올림한다. 방송 수가 많은 순, 동률은 이름과 번호순이다. 대상이 없는 목록은 빈 배열이다
 - 실패: 401 로그인하지 않았을 때, 403 소비자나 운영자일 때
+
+### 쇼호스트 소개와 찾기 (R-901, R-904, #364)
+
+- `GET /api/showhosts/me`와 `PUT /api/showhosts/me`는 쇼호스트 본인만 쓴다. 응답과 저장 본문은 `{"career":"가구 방송","videoUrl":"https://www.youtube.com/watch?v=AbCdEf01234","version":1}` 모양이다. 등록 전에는 두 칸이 null이고 버전은 0이다. 수정할 때 읽은 버전을 보낸다.
+- 경력은 500자까지, 영상은 HTTPS 유튜브 주소 한 개다. 빈 칸은 null로 지운다. 잘못된 입력은 400, 다른 요청이 먼저 저장했으면 409 INVALID_STATE다.
+- 기업의 `GET /api/showhosts?name=검색어`는 닉네임 일부를 대소문자 구분 없이 찾는다. 생략하면 전체다. 회당 판매액 내림차순, 이력 없음은 마지막, 동률이면 닉네임과 번호순이다.
+- 목록은 `id`, `nickname`, `broadcastCount`, `recordedCount`, `averageVisitors`, `averageSales`의 배열이다. 로그인한 기업이 맡긴 전체 종료 방송만 성과 비교와 같은 방식으로 센다. 입장 기록이 없으면 평균 입장자 수가 null이고, 자사 이력이 없으면 평균 판매액도 null이다.
+- 기업의 `GET /api/showhosts/{id}`는 목록의 한 사람과 `career`, `videoUrl`, `hasPublicProfile`을 준다. 쇼호스트가 아니거나 없으면 404다. 모든 주소에서 비로그인은 401, 다른 역할은 403이다.
 
 ### GET /api/broadcasts/hosts : 맡길 수 있는 쇼호스트 목록 (R-701) · 됨
 - 누가: 기업

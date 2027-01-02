@@ -118,6 +118,12 @@ public class SecurityConfig {
                         .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.DELETE, "/api/ai-broadcasts/{id}")
                         .hasRole(Role.COMPANY.name())
+                        .requestMatchers(HttpMethod.GET, "/api/showhosts/me")
+                        .hasRole(Role.SHOWHOST.name())
+                        .requestMatchers(HttpMethod.PUT, "/api/showhosts/me")
+                        .hasRole(Role.SHOWHOST.name())
+                        .requestMatchers(HttpMethod.GET, "/api/showhosts", "/api/showhosts/{id}")
+                        .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.GET, "/api/recruitments")
                         .hasRole(Role.SHOWHOST.name())
                         // 아래의 {id}가 mine과 applied도 받으므로 먼저 적는다.
