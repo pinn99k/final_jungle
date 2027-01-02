@@ -755,6 +755,112 @@ class SceneTest {
         assertThat(timeline.at("/replay/durationMs").asLong()).isPositive();
     }
 
+    @Test
+    @DisplayName("T-360-1 소개가 없는 방송에서 고른 시각만 전체 영상의 재생 위치로 바꾼다")
+    void replayPoint() throws Exception {
+        var unmarked = fixtures.liveBroadcast(startedAt, coat);
+        long id = unmarked.getId();
+        videos.add(id, new Channel("point-" + id, "point-key-" + id, "in", "https://live.test"));
+        unmarked.end(EndReason.HOST, startedAt.plusSeconds(60));
+        broadcasts.save(unmarked);
+        videos.markClosed(id);
+        String path = "/api/broadcasts/" + id + "/scenes/full";
+        Browser guest = Browser.visit(port);
+        recordings.startedAt = startedAt.minusSeconds(1);
+        var point = guest.get(path + "?atMs=12501").data();
+        assertThat(point.path("positionMs").asLong()).isEqualTo(11501);
+        String url = point.path("url").asText();
+        assertThat(url).isEqualTo(path + "/playlist.m3u8?atMs=12501&positionMs=11501");
+        assertThat(fetch(url).body()).isEqualTo(fetch(path + "/playlist.m3u8").body());
+        assertThat(guest.get(path + "?atMs=0").status()).isEqualTo(404);
+        assertThat(guest.get(path + "?atMs=59000").status()).isEqualTo(404);
+        for (String query :
+                List.of("", "?atMs=-1", "?atMs=60000", "?atMs=abc", "?atMs=" + Long.MAX_VALUE)) {
+            assertThat(guest.get(path + query).status()).as(query).isEqualTo(400);
+        }
+        assertThat(fetch(path + "/playlist.m3u8?atMs=12501").statusCode()).isEqualTo(400);
+        assertThat(fetch(path + "/playlist.m3u8?positionMs=11501").statusCode()).isEqualTo(400);
+        assertThat(fetch(url.replace("11501", "0")).statusCode()).isEqualTo(409);
+        recordings.startedAt = startedAt;
+        assertThat(guest.get(url).errorCode()).isEqualTo("SCENE_NOT_READY");
+    }
+
+    @Test
+    @DisplayName("T-360-2 재생 위치를 받은 뒤에도 삭제를 확인하고 준비 중과 조회 실패를 나눈다")
+    void replayPointAvailability() throws Exception {
+        String path = "/api/broadcasts/" + broadcast.getId();
+        String point = path + "/scenes/full?atMs=1155000";
+        Browser guest = Browser.visit(port);
+        assertThat(guest.get(point).errorCode()).isEqualTo("INVALID_STATE");
+        broadcast.end(EndReason.TIME_LIMIT, Instant.now());
+        broadcasts.save(broadcast);
+        recordings.seconds = 1100;
+        assertThat(guest.get(point).errorCode()).isEqualTo("SCENE_NOT_READY");
+        recordings.broken = true;
+        assertThat(guest.get(point).errorCode()).isEqualTo("VIDEO_UNAVAILABLE");
+        recordings.broken = false;
+        recordings.seconds = 1190;
+        var ready = guest.get(point).data();
+        assertThat(ready.path("positionMs").asLong()).isEqualTo(1155000);
+        String playlist = ready.path("url").asText();
+        assertThat(fetch(playlist).statusCode()).isEqualTo(200);
+        assertThat(Browser.as(port, broadcast.getHostId()).delete(path + "/replay").status())
+                .isEqualTo(200);
+        assertThat(guest.get(point).errorCode()).isEqualTo("INVALID_STATE");
+        assertThat(fetch(playlist).statusCode()).isEqualTo(409);
+    }
+
+    @Test
+    @DisplayName("T-360-2 운영자 종료와 만료된 방송은 시각을 알아도 열리지 않는다")
+    void replayPointUnavailable() {
+        broadcast.end(EndReason.OPERATOR, Instant.now());
+        broadcasts.save(broadcast);
+        var expired = fixtures.liveBroadcast(startedAt.minus(8, ChronoUnit.DAYS), knit);
+        videos.add(
+                expired.getId(), new Channel("expired", "expired-key", "in", "https://live.test"));
+        expired.end(EndReason.HOST, Instant.now().minus(7, ChronoUnit.DAYS));
+        broadcasts.save(expired);
+        Browser guest = Browser.visit(port);
+        for (var ended : List.of(broadcast, expired)) {
+            String path = "/api/broadcasts/" + ended.getId() + "/scenes/full";
+            assertThat(guest.get(path + "?atMs=0").errorCode()).isEqualTo("INVALID_STATE");
+            assertThat(guest.get(path + "/playlist.m3u8?atMs=0&positionMs=0").errorCode())
+                    .isEqualTo("INVALID_STATE");
+        }
+    }
+
+    @Test
+    @DisplayName("T-360-2 녹화 조회 중에도 비공개로 바뀌면 운영자만 시각과 재생 목록을 받는다")
+    void replayPointVisibility() {
+        long id = broadcast.getId();
+        broadcast.end(EndReason.HOST, Instant.now());
+        broadcasts.save(broadcast);
+        Browser guest = Browser.visit(port);
+        Browser host = Browser.as(port, broadcast.getHostId());
+        Browser admin = Browser.as(port, fixtures.member(Role.ADMIN));
+        String path = "/api/broadcasts/" + id;
+        String point = path + "/scenes/full?atMs=10000";
+        String url = guest.get(point).data().path("url").asText();
+        assertThat(guest.get(url).status()).isEqualTo(200);
+        recordings.duringRead =
+                () -> assertThat(admin.put(visibility(id), HIDE).status()).isEqualTo(200);
+        try {
+            for (String endpoint : List.of(point, url)) {
+                assertThat(admin.put(visibility(id), PUBLISH).status()).isEqualTo(200);
+                assertThat(guest.get(endpoint).errorCode()).isEqualTo("INVALID_STATE");
+            }
+        } finally {
+            recordings.duringRead = null;
+        }
+        for (String endpoint : List.of(point, url)) {
+            assertThat(host.get(endpoint).status()).isEqualTo(409);
+            assertThat(admin.get(endpoint).status()).isEqualTo(200);
+        }
+        assertThat(host.delete(path + "/replay").status()).isEqualTo(200);
+        assertThat(admin.get(point).status()).isEqualTo(409);
+        assertThat(admin.get(url).status()).isEqualTo(409);
+    }
+
     private void show(Product product, int seconds) {
         events.productChanged(broadcast, product.id(), startedAt.plusSeconds(seconds));
     }

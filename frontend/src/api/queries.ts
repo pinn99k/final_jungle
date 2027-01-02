@@ -18,6 +18,7 @@ import {
   fetchTimeline,
   fetchBroadcastComparison,
   fetchBroadcastReport,
+  fetchReplayPoint,
   fetchHosts,
   fetchLiveBroadcasts,
   fetchLiveMetrics,
@@ -156,6 +157,17 @@ export const broadcastComparisonQuery = queryOptions({
   queryFn: fetchBroadcastComparison,
   gcTime: 0,
 });
+
+export const replayPointQuery = (id: number, atMs: number | null) =>
+  queryOptions({
+    queryKey: ["replayPoint", id, atMs],
+    queryFn:
+      atMs === null
+        ? skipToken
+        : ({ signal }) => fetchReplayPoint(id, atMs, signal),
+    gcTime: 0,
+    retry: false,
+  });
 
 export const broadcastReportQuery = (id: number) =>
   queryOptions({

@@ -363,7 +363,7 @@ export function ReportPage({ id }: { id: number }) {
       <div className="report-layout">
         <div className="grid min-w-0 content-start gap-10 md:gap-14">
           <section className="min-w-0">
-            <ViewerTrend key={id} report={report} />
+            <ViewerTrend key={id} id={id} report={report} />
           </section>
           <Products products={report.products} />
           <section className="min-w-0">
