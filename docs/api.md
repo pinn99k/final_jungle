@@ -52,6 +52,7 @@
 | `GET /api/broadcasts/mine` | 백엔드 | 4장 | 내 방송, 방송 진행 화면, 로그아웃 버튼 |
 | `POST /api/broadcasts`, `GET /api/broadcasts/hosts` | 백엔드 | 4장 | 방송 만들기 화면 |
 | `GET /api/ai-broadcasts/availability`, `POST /api/ai-broadcasts`, `GET /api/ai-broadcasts/{id}`, `DELETE /api/ai-broadcasts/{id}`, 뒤에 `/answers`, `/stories/{storyId}`, `/retry`, `/approval`, `/test-events`를 붙인 `POST` (초안) | 백엔드 | 4장 | AI에게 맡기기, 물어볼 것, 대본 확인 화면, 방송 화면의 시험 칸 |
+| `GET`, `POST /api/ai-trials`, `DELETE /api/ai-trials/{id}`, 뒤에 `/events`, `/stocks`를 붙인 `POST` (초안) | 백엔드 | 4장 | 시험 시나리오 화면 |
 | `POST /api/broadcasts/{id}/ingest`, `/start`, `/end`, `/current-product`, `/current-product/end`, `/notice` | 백엔드 | 4장 | 방송 진행 화면. `/end`는 로그아웃 버튼도 쓴다 |
 | `GET /api/admin/broadcasts/ended`, `/speech-warnings`, `POST /api/admin/broadcasts/{id}/end`, `PUT /api/admin/broadcasts/{id}/replay-visibility` | 백엔드 | 4장 | 운영 화면 |
 | `GET /api/broadcasts/{id}/speech-warnings`, `POST /api/broadcasts/{id}/speech-warnings/release` | 백엔드 | 4장 | 방송 진행 화면 |
@@ -83,7 +84,7 @@
 | `POST /internal/timeline` | AI 엔진 | 7장 | 백엔드만 부른다 |
 | `POST /internal/speech/check`, `POST /internal/speech/lines` | 백엔드 | 7장 | AI 엔진만 부른다. 로드밸런서에 길이 없다 |
 | `POST /product-models` | AI 엔진 | 7장 | 백엔드가 3D 미리보기를 요청한다 |
-| `POST /scripts/questions`, `POST /scripts` (초안) | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
+| `POST /scripts/questions`, `POST /scripts`, `DELETE /scripts`, `GET /trial` (초안) | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
 | `PUT`, `DELETE /host/{id}`, `POST /host/{id}/beat`, `GET /host/sounds/{key}` (초안) | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
 | `/ws` | 백엔드 | 6장 | 방송 화면, 방송 진행 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다. 지웠으면 404 `NOT_FOUND` |
@@ -614,10 +615,11 @@
 
 ### GET /api/ai-broadcasts/availability : 지금 AI에게 맡길 수 있는지 보기 (R-1001) · 초안
 - 누가: 기업
-- 성공: 200 `{"open": true, "leadMinutes": 1440, "testing": false}`. `open`은 서버 설정 `AI_BROADCAST_AUTO_START`와 같다. `false`이면 승인해도 방송이 켜지지 않으므로 화면은 'AI에게 맡기기'를 보이지 않는다
+- 성공: 200 `{"open": true, "leadMinutes": 1440, "testing": false, "trial": false}`. `open`은 서버 설정 `AI_BROADCAST_AUTO_START`와 같다. `false`이면 승인해도 방송이 켜지지 않으므로 화면은 'AI에게 맡기기'를 보이지 않는다
 - 화면에서만 막는다. `false`여도 아래의 맡기기 요청은 받는다
 - `testing`이 `true`이면 화면은 맡긴 기업에게 방송 화면의 '테스트' 탭을 보인다. `open`이 `true`이고 서버 설정 `AI_BROADCAST_TEST_EVENTS`도 켰을 때다.
-- 배포한 서버의 Compose는 `AI_BROADCAST_`로 시작하는 설정을 아직 넘기지 않는다. 그래서 늘 꺼져 있다. 넘기려면 배포 정보의 한도(4KiB)에 남은 자리부터 만들어야 한다
+- `trial`이 `true`이면 화면은 시험 시나리오로 가는 길을 보인다. 서버 설정 `AI_BROADCAST_TRIAL`을 켰고 시험용 기업일 때다
+- 배포한 서버의 Compose는 `AI_BROADCAST_TRIAL`만 넘긴다. 나머지 `AI_BROADCAST_` 설정은 넘기지 않아 늘 꺼져 있다
 - `leadMinutes`: 맡긴 때부터 시작까지 두어야 하는 분이다. 서버 설정 `AI_BROADCAST_LEAD_TIME`이고 비우지 않으면 24시간이다. 바로 켜 보는 시험에서만 줄인다. 화면과 서버가 모두 막는다
 - 실패: 401, 403 기업이 아닐 때
 
@@ -697,6 +699,31 @@
 - 다음에 7장의 `beat`를 부를 때 진행자에게만 알린다. 주문, 채팅, 가격의 표와 화면의 값은 바뀌지 않는다. 물음에는 음수 번호를 붙여 진짜 채팅과 섞이지 않게 한다. 그 답(`HOST_REPLY`)은 마지막 채팅 뒤에 놓인다
 - 재고는 여기서 하지 않는다. 화면이 `PATCH /api/products/mine/{id}`로 정말 바꾸고, 줄인 만큼 되돌린다
 - 실패: 401, 403 기업이 아닐 때, 404 다른 기업이 맡긴 방송이거나 이 방송에서 팔지 않는 상품이거나 시험을 켜지 않은 서버일 때, 409 `INVALID_STATE` 방송 중이 아닐 때, 429 `TOO_MANY_ATTEMPTS` 같은 것을 `restSeconds` 안에 또 눌렀을 때
+
+### GET /api/ai-trials : 시험 시나리오 화면 보기 (R-1005) · 초안
+- 누가: 운영자와 시험용 기업(`TEST_ACCOUNT_PASSWORD`로 만든 계정). 화면은 켜진 시험이 있으면 1.5초마다, 아니면 10초마다 다시 읽는다
+- 성공: 200 `{"blocked": null, "spentUsd": 0.41, "limitUsd": 3.0, "fakeVoice": false, "products": [{"id": 2, "name": "덕다운 롱패딩", "imageUrl": "...", "price": 129000}], "busyMinutes": null, "trial": {"id": 7, "broadcastId": 31, "step": "LIVE", "leftMs": 214000, "endReason": null}}`
+- `blocked`: 켤 수 없는 까닭. `OFF`(서버 설정 `AI_BROADCAST_TRIAL`이 꺼짐), `ENGINE`(AI 엔진이 답하지 않음), `WRITER`, `KEY`, `MODEL`, `CAP`, `VOICE`(AI 엔진의 그 설정이 빠짐), `MONEY`(한 번 시험할 돈이 남지 않음), `PRODUCT`(팔 상품이 없음)
+- `spentUsd`, `limitUsd`: 오늘 대본과 방송에 쓴 돈과 하루 상한이다. 모르면 `null`이다
+- `products`: 고를 수 있는 상품. 기업은 자기 것, 운영자는 시험용 기업의 것이고 12개까지다
+- `busyMinutes`: 다른 사람이 시험하고 있으면 늦어도 몇 분 뒤에 끝나는지다. 누가 무엇을 시험하는지는 주지 않는다
+- `trial`: 내가 마지막으로 한 시험. `step`은 `WRITING`, `VOICING`, `LIVE`, `ENDED`다. `leftMs`는 방송 중에만, `endReason`은 끝났을 때만 있다. 끝난 까닭은 [erd.md](erd.md)에 있다. 끝나고 10분이 지나면 `null`이다
+- 실패: 401, 403 `FORBIDDEN` 그 밖의 사람일 때
+
+### POST /api/ai-trials : 시험 방송 켜기 (R-1005) · 초안
+- 보내는 것: `{"productIds": [2, 1]}`. 1~3개이고 앞의 것부터 소개한다
+- 성공: 200 위와 같은 답. AI가 묻지 않고 대본을 쓰고, 승인을 기다리지 않고 켠다. 첫 소리가 난 때부터 5분 뒤에 끝난다. 8분 안에 켜지지 못하면 그만둔다
+- 실패: 400 `VALIDATION_ERROR` 상품 수가 다르거나 겹칠 때, 401, 403, 404 고를 수 없는 상품일 때, 409 `INVALID_STATE` 켤 수 없거나 다른 시험이 끝나지 않았을 때
+
+### DELETE /api/ai-trials/{id} : 시험 멈추기 (R-1005) · 초안
+- 누가: 그 시험을 켠 사람
+- 성공: 200 위와 같은 답. 어느 단계에서나 된다. 쓰던 대본은 그만두게 하고, 재고는 원래대로 보인다. 이미 끝났으면 그대로 둔다
+- 실패: 401, 403, 404 내가 마지막으로 켠 시험이 아닐 때
+
+### POST /api/ai-trials/{id}/events, /stocks : 시험 중에 일을 일으켜 보기 (R-1005) · 초안
+- `/events`의 보내는 것과 답은 `POST /api/ai-broadcasts/{id}/test-events`와 같다. 이 서버 설정은 보지 않는다
+- `/stocks`: `{"stocks": [{"optionId": 5, "stock": 0}]}`. 이 방송 안에서만 재고가 바뀌고 진짜 재고는 그대로다. 비워 보내면 모두 되돌린다. 성공: 200 `null`
+- 실패: 400 `VALIDATION_ERROR` 진짜 재고보다 많이 적었을 때, 401, 403, 404, 409 `INVALID_STATE` 방송 중이 아닐 때, 429 `TOO_MANY_ATTEMPTS`
 
 ### POST /api/recruitments : 모집 글 올리기 (R-902) · 됨
 - 누가: 기업
@@ -1242,9 +1269,16 @@ AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔
 - 실패: 위와 같다. 백엔드는 5분까지 기다린다(임시)
 - 서버 설정 `SCRIPT_WRITER`로 쓸 모델을 고른다. `fake`이면 돈을 쓰지 않고 '(가짜 대본)'이라고 적힌 답이 온다. `sonnet`이면 AWS로 Claude Sonnet 5.6을 부르고 돈이 나간다. 하루 상한은 $2다(임시). `ollama`는 AWS 권한이 없는 PC에서 쓰는 시험용이다. AI 진행자의 키와 모델로 부르고, 하루 상한 `AI_HOST_DAILY_USD`를 방송과 함께 쓴다. `AI_SPENT_FILE`에 파일 이름을 적으면 AI 엔진을 껐다 켜도 이 상한을 이어서 센다
 
+### DELETE /scripts?job=이름 : 쓰던 대본 그만두기 (R-1005) · 초안
+- `POST /scripts?job=이름`으로 시킨 일에만 쓴다. 이름은 시험 방송의 대본에만 붙인다. 받던 답을 끊고, 그때까지 받은 만큼을 쓴 돈으로 센다
+- 성공: 204. 그런 일이 없어도 같다. 뒤늦게 온 같은 이름의 일은 시작하지 않는다. 그만둔 `POST /scripts`는 502로 끝난다
+
+### GET /trial : 시험 방송을 켤 수 있는지 (R-1005) · 초안
+- 성공: 200 `{"missing": ["voice"], "spentUsd": 0.41, "limitUsd": 3.0, "fakeVoice": false}`. `missing`은 빠진 설정(`writer`, `key`, `model`, `cap`, `voice`)과 `money`(한 번 시험할 돈이 남지 않음)이고, 비어 있으면 켤 수 있다. 키는 있는지만 말하고 값은 주지 않는다
+
 ### PUT /host/{id} : AI 진행자를 준비시키기 (R-1005) · 초안
 - 언제: 시작 5분 전(임시). 방송 중에 AI 엔진이 다시 켜졌으면 남은 시간으로 다시 보낸다
-- 보내는 것: `{"title": "겨울 패딩 모음", "company": "포근상점", "now": "2026-12-31 목요일 20:00 (방송 시작)", "minutes": 40, "products": [...], "answers": [...], "order": [2, 1], "worries": [...], "stories": [...]}`. `products`는 위의 `POST /scripts`처럼 1~50개이고, 지금의 가격과 `"options": [{"color": "검은색", "size": "S", "stock": 4}]`이 더 있다. `stories`는 승인한 대본에서 기업이 뺀 이야기를 뺀 것이다
+- 보내는 것: `{"title": "겨울 패딩 모음", "company": "포근상점", "now": "2026-12-31 목요일 20:00 (방송 시작)", "minutes": 40, "products": [...], "answers": [...], "order": [2, 1], "worries": [...], "stories": [...]}`. `products`는 위의 `POST /scripts`처럼 1~50개이고, 지금의 가격과 `"options": [{"color": "검은색", "size": "S", "stock": 4}]`이 더 있다. `stories`는 승인한 대본에서 기업이 뺀 이야기를 뺀 것이다. `strict`가 `true`이면 AI를 부르지 못할 때 예시로 갈아타지 않고 `broken`이 된다. 시험 방송에서만 보낸다
 - 성공: 202 `{"state": "preparing"}`. 같은 방송을 이미 준비했으면 버리고 처음부터 한다
 - 실패: 422 보낸 모양이 다를 때, 503 AI 엔진이 막 켜져 목소리를 여는 중일 때. 503은 7장의 `/host`로 시작하는 주소 모두에서 올 수 있고, 몇 초 뒤에 다시 부르면 된다
 - 답을 받지 못했으면 다시 보내지 않고 아래의 주소로 먼저 묻는다. 준비가 이미 시작됐을 수 있고, 또 보내면 처음부터 다시 하느라 돈이 두 번 나간다

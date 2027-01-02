@@ -39,7 +39,7 @@ const ENDED: Record<TrialEnd, string> = {
   DONE: "시험 방송이 끝났어요.",
   STOPPED: "시험을 멈췄어요.",
   SCRIPT: "AI가 대본을 쓰지 못해 멈췄어요. 다시 누르면 처음부터 새로 써요.",
-  HOST: "AI나 목소리가 답하지 않아 방송을 멈췄어요.",
+  HOST: "AI나 목소리가 답하지 않았어요.",
   MONEY: "오늘 쓸 수 있는 돈이 모자라 멈췄어요.",
   LATE: "준비가 너무 오래 걸려 멈췄어요.",
 };
@@ -162,16 +162,17 @@ function Bar({
             ENDED[trial.endReason ?? "DONE"]
           )}
         </b>
-        <span className="truncate text-caption-13 text-gray-500">
-          <Spent data={data} />
-          {data.fakeVoice && " · 목소리는 가짜예요"}
-        </span>
+        {stop.error ? (
+          <span role="alert" className="truncate text-caption-13 text-danger">
+            {stop.error.message}
+          </span>
+        ) : (
+          <span className="truncate text-caption-13 text-gray-500">
+            <Spent data={data} />
+            {data.fakeVoice && " · 목소리는 가짜예요"}
+          </span>
+        )}
       </p>
-      {stop.error && (
-        <span role="alert" className="text-danger max-sm:hidden">
-          {stop.error.message}
-        </span>
-      )}
       {live ? (
         <Button
           tone="danger"

@@ -46,6 +46,7 @@ erDiagram
     broadcasts ||--o{ speech_warnings : "위험한 말이 걸렸다"
     members ||--o{ broadcast_incidents : "운영자가 이유를 적는다"
     broadcasts ||--o| ai_broadcasts : "AI에게 맡겼다"
+    broadcasts |o--o| ai_trials : "시험으로 켰다"
     broadcasts ||--o{ broadcast_products : "순서대로 소개한다"
     products ||--o{ broadcast_products : "여러 방송에 나온다"
     members ||--o{ product_faqs : "기업이 답했다"
@@ -224,6 +225,14 @@ erDiagram
 - `failed_tries`: 지금 단계에서 AI가 잇따라 실패한 횟수. 0보다 크면 화면이 늦어진다고 알리고, 3이 되면 기본 대본을 주고 0으로 돌린다.
 - DB가 막는 것: 단계를 건너뛰는 것(묻기 전의 답, 답하기 전의 대본, 대본 없는 승인), 같은 `Idempotency-Key`로 두 번 맡기는 것.
 - 서버 코드가 막는 것: 승인하지 않은 방송을 켜는 것, 승인한 대본을 고치는 것, 꼭 할 말을 빼는 것, 예시에 가격을 숫자로 적는 것.
+
+### AI 방송 시험 `ai_trials` (초안, 결정 [#315](adr.md#4-5-ai))
+- 왜: 시험 시나리오 화면에서 누가 언제 켰고 왜 끝났는지 남긴다 (R-1005).
+- 시험도 방송 하나를 만든다. `broadcasts.trial`이 참이고, 손님의 목록, 검색, 리포트와 주문에서 뺀다. 켜기 전에 끝난 시험은 방송을 지우고 이 줄만 남긴다.
+- `first_sound_at`: 첫 말의 소리가 손님 화면에서 나기 시작한 때. 5분은 여기부터 센다. 비어 있으면 방송을 켠 때부터 센다.
+- `end_reason`: `DONE`은 5분이 됐거나 마지막 인사를 마친 것, `STOPPED`는 켠 사람이 멈춘 것, `SCRIPT`는 AI가 대본을 못 쓴 것, `HOST`는 진행자가 멈춘 것, `MONEY`는 하루 상한에 닿은 것, `LATE`는 8분 안에 켜지지 못한 것이다.
+- DB가 막는 것: 끝나지 않은 시험이 둘 있는 것.
+- 시험에서 줄인 재고는 적지 않는다. 백엔드의 메모리에만 있고 시험이 끝나면 사라진다.
 
 ### 상품의 질문과 답 `product_faqs` (초안, 결정 [#322](adr.md#4-5-ai))
 - 왜: 기업이 한 번 답한 것을 다음 방송에서 다시 묻지 않는다 (R-408).
