@@ -82,7 +82,7 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr) minmax(0, 1.3fr);
   padding: 1.5rem 0.5rem;
-  margin-block: 1.75rem 2.75rem;
+  margin-block: 1rem 1.5rem;
   background: var(--color-gray-50);
   border-radius: 1.25rem;
 }
@@ -254,7 +254,7 @@
   .report-summary {
     grid-template-columns: minmax(0, 0.93fr) minmax(0, 1.07fr);
     row-gap: 1.45rem;
-    margin-block: 1.25rem 1.75rem;
+    margin-block: 0.75rem 1rem;
     padding: 1.2rem 0.25rem;
   }
   .report-summary > div {
