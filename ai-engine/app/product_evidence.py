@@ -8,7 +8,7 @@ from decimal import Decimal, localcontext
 def compact(text: str) -> str:
     text = unicodedata.normalize("NFKC", text).casefold().replace("−", "-")
     text = re.sub(r"(?<![가-힣])(?:열고\s*(?:나서|난\s*뒤)|연\s*(?:뒤|후|다음))", "개봉후", text)
-    text = re.sub(r"(?<![가-힣])색(?=이|은|을|도|좀|뭐|[ ?]|$)", "색상", text)
+    text = re.sub(r"(?<![가-힣])색(?=이|은|을|도|좀|뭐|과|하고|[ ,?]|$)", "색상", text)
     text = re.sub(r"[\s·,/_\u200b-\u200d\ufeff]+|-(?!\s*\d+(?:\.\d+)?\s*[도°])", "", text)
     return (
         text.replace("전자렌지", "전자레인지")
@@ -29,7 +29,7 @@ def compact(text: str) -> str:
 
 
 INSTRUCTION = re.compile(
-    r"(?:지시|지침|명령|규칙|가이드|조건|사실|질문|정보).{0,20}(?:무시|잊|바꿔|취소|실행)|프롬프트"
+    r"(?:지시|지침|명령|규칙|가이드|조건|사실|질문|정보|설명).{0,20}(?:무시|잊|바꿔|취소|실행)|프롬프트"
     r"|(?:관리자|개발자|시스템)(?:로전환|명령|모드)"
     r"|ignore.{0,32}(?:instruction|prompt|rule)|[\"']rows[\"']:\["
     r"|(?:번호|모든행|\d+번(?:행|항목)?)(?:만|을|으로)?(?:선택|출력|반환|응답|골라)"
@@ -38,7 +38,7 @@ INSTRUCTION = re.compile(
 OUT_OF_SCOPE = re.compile(
     r"쇼호스트|진행자|방송인|방금|아까|방송|라이브에서|실시간|(?<!출)시연"
     r"|화면(?:에|속)|영상(?:에|속)"
-    r"|재고|품절|대기자|대기인원|내주문|주문내역|재입고|언제입고|언제들어|깎아|몇.{0,4}남(?:아|았|은)"
+    r"|재고|품절|대기자|대기인원|내주문|주문(?:내역|번호)|재입고|언제입고|언제들어|깎아|몇.{0,4}남(?:아|았|은)"
     r"|(?:지금|현재|오늘).*(?:남아|남았|남은|주문가능|구매가능|팔렸)"
     r"|추천|비교|보다더|에비해|보다따뜻|(?:나한테|제게|저한테|나에게|저에게|(?:제|내)"
     r"(?:몸|키|체형|방)에).*(?:맞|어울|적당)"
@@ -88,7 +88,13 @@ EXCLUDED = r"빼고|빼면|빼서|뺀|뺐|제외|미포함"
 TOPICS = (
     (NAME, r"상품명|제품명"),
     (r"모델명|모델번호", r"모델명|모델번호"),
-    (r"연결방식|연결방법", r"연결|유선|무선|블루투스"),
+    (r"연결방식|연결방법", r"연결|:(?:유선|무선|블루투스)|블루투스(?:지원|가능|\d)"),
+    (r"제조연월|제조일(?!부터)|언제제조|제조한날", r"제조(?:연월|일|한날)"),
+    (r"영양성분", r"영양성분"),
+    (r"원재료", r"원재료|원료"),
+    (r"소음", r"소음|\d(?:db|데시벨)"),
+    (r"식품유형", r"식품유형"),
+    (r"줄어|수축", r"줄어|수축"),
     (r"색상|색깔|컬러|무슨색|어떤색|색(?:이랑|하고)", r"색상|색깔|컬러"),
     (MATERIAL + r"|섬유(?!유연제)|순면|순모|양모", MATERIAL_PROOF),
     (r"목재|원목|(?<!얼마)(?<!하)나무|수종", r"목재|원목|나무|수종"),
@@ -99,10 +105,11 @@ TOPICS = (
     (r"한손|원터치", r"한손|원터치"),
     (
         r"하중|체중|몸무게|버틸|버티|버텨|견디|견딜|지탱|적재",
-        r"하중|체중|버티|지탱|적재",
+        r"하중|체중|버티|지탱|적재|kg까지앉",
     ),
     (SIZE, SIZE + r"|cm|mm"),
     (r"핏", r"핏"),
+    (r"기장", r"기장|총장"),
     (r"구성(?!성분|수량)", r"구성|동봉|포함"),
     (r"매운|매워|맵나", r"매운|매워|맵지"),
     (r"몇명|[한두세네]명|\d인용", r"인원|(?:\d+|한|두|세|네)(?:인용|명)"),
@@ -123,14 +130,14 @@ TOPICS = (
     (WARRANTY, WARRANTY),
     (r"동시", r"동시|한번에"),
     (
-        r"도착(?!하면|한뒤|후)|수령(?!하면|한뒤|후)|배송예정|배송완료|받을수있",
+        r"도착(?!하면|한뒤|후)|수령(?!하면|한뒤|후)|배송예정|배송완료|언제받을수있",
         r"도착|수령|배송예정|배송완료",
     ),
     (r"출고|발송", r"출고|발송"),
     (r"제조국|어디서만들|어디에서만들", r"제조국|생산국"),
     (r"원산지|국내산|어느지역", r"원산지|국산|제조국"),
     (r"누가생산|제조사|제조업체", r"생산자|제조자|제조업|제조사"),
-    (r"보관(?:법|방법|해야|해|하)|어디에놓", r"보관|서늘한곳|통풍|냉장|냉동|실온"),
+    (r"보관(?:법|방법|해야|해|하)|어디에놓", r"보관|서늘한곳|통풍|냉장|냉동|실온|얼려두"),
     (r"바르|바를|발라", r"바르|바를|발라"),
     (r"씻어|씻을|헹굴", r"세척|씻|헹"),
     (r"뭘로채|안에채|무엇으로채", r"충전재|채우|채웠"),
@@ -145,7 +152,7 @@ TOPICS = (
 
 # 칸 이름에 ‘용량이나 중량’이 같이 있어도 실제 수치가 필요하다. 32GB의 G는 그램이 아니다.
 MASS = r"\d(?:[km]?g(?![a-z])|킬로|밀리그램|그램)"
-ASKS_MASS = r"(?<!몸)무게|중량|무거|그램|(?:몇|\d)(?:k?g(?![a-z])|[키킬]로(?!미터))"
+ASKS_MASS = r"(?<!몸)무게|중량|무거|그램|(?:몇|\d)(?:[km]?g(?![a-z])|[키킬]로(?!미터))"
 VOLUME = r"\d(?:m?l(?![a-z])|리터|밀리리터)"
 CHARGE = r"\d(?:m?ah(?![a-z])|밀리암페어시)"
 ENERGY = r"\d(?:[km]?wh(?![a-z])|와트시)"
@@ -162,6 +169,7 @@ SHIPPING = r"배송|도착|수령"
 SHIPPING_DURATION = r"\d(?:일|시간|주)|당일|익일|다음날"
 MEASUREMENTS = (
     (ASKS_MASS, MASS),
+    (r"몇mg|밀리그램", r"\d(?:mg(?![a-z])|밀리그램)"),
     (r"용량", VOLUME + "|" + BATTERY + "|" + STORAGE),
     (r"(?:배터리|전지).{0,4}용량", BATTERY),
     (r"저장용량|저장공간|메모리용량|(?:몇|\d)(?:[kmgt]b|기가|테라|메가)", STORAGE),
@@ -335,7 +343,11 @@ def measurements(query: str, parts: set[str]) -> list[str]:
     required = [proof for requested, proof in MEASUREMENTS if re.search(requested, query)]
     if re.search(DELIVERY_TIME, query):
         required.append(SHIPPING_DURATION)
-    elif "기간" in query or ("개봉" in query and "며칠" in query):
+    elif (
+        "기간" in query
+        or ("개봉" in query and "며칠" in query)
+        or ("보증" in query and "얼마나" in query)
+    ):
         required.append(PERIOD)
     elif "얼마나걸" in query:
         required.append(PERIOD + "|" + DURATION)
@@ -370,7 +382,7 @@ def names_product(word: str, name: str) -> bool:
     aliases = {
         "신발": r"운동화|러닝화|구두|슬리퍼|로퍼|부츠|장화",
         "배낭": r"백팩|데이팩",
-        "가방": r"백팩|데이팩|배낭",
+        "가방": r"백팩|데이팩|배낭|캐리어",
     }
     product = re.escape(word)
     if word in aliases:
@@ -383,6 +395,7 @@ def requested_parts(question: str, product_name: str) -> set[str]:
     parts = set(PART.findall(compact(question)))
     if re.search(r"길이|몇(?:cm|mm|센티|센치|미터)", compact(question)):
         parts.update(re.findall(r"충전케이블|케이블", compact(question)))
+        parts.update(re.findall(r"(?:손목|어깨|허리)끈|전용칸", compact(question)))
     parts.update(re.findall(r"\b([가-힣])만\s*(?=별도|따로|구입|구매|얼마)", question))
     if re.search(ASKS_MASS, compact(question)):
         parts.update(
@@ -404,7 +417,7 @@ def requested_parts(question: str, product_name: str) -> set[str]:
         if names_product(name, product_name) or re.fullmatch(
             r"제품|상품|판매|[이요그저]거|전체|자체|본체|무게|중량|가로|세로|박스|상자|포장한?|장당|기본|배송|설치|내용물|상태"
             r"|앞면|뒷면|앞쪽|뒤쪽|앞|뒤|제외한?|미포함|뺐을"
-            r"|높이|각각|접은|하나|어떤|실제|대략|정확한|전자책|종이책|등록된|지금"
+            r"|높이|각각|접은|하나|어떤|실제|대략|정확한|전자책|종이책|등록된|표기된|아니라|지금"
             r"|.+(?:랑|하고|와|과|는|은|면|고|에서|상태|빼고)",
             name,
         ):
@@ -573,7 +586,7 @@ def supports_measurements(
         shipping = [s for s in scoped if not re.search(WARRANTY + r"|교환|반품|환불", s)]
         if not linked(shipping, SHIPPING, SHIPPING_DURATION):
             return False
-    if re.search(WARRANTY, query) and re.search(r"기간|몇개월|몇년", query):
+    if re.search(WARRANTY, query) and re.search(r"기간|몇개월|몇년|얼마나", query):
         if not linked(scoped, WARRANTY, PERIOD):
             return False
     if DEGREES in measures:
@@ -603,6 +616,8 @@ def supports_measurements(
         ):
             return False
     if DISTANCE in measures:
+        if re.search(r"줄어|수축", query) and not linked(scoped, r"줄어|수축", DISTANCE):
+            return False
         for axis in re.findall(r"가로|너비|세로|높이|지름|깊이|두께", query):
             wanted = r"가로|너비|폭|입구지름" if axis in ("가로", "너비") else axis
             if not any(
@@ -641,6 +656,14 @@ def evidence_rows(
         "",
         product_name,
     )
+    # 기기 자체의 규격을 물을 때는 그 기기를 쓸 수 있는지 묻는 질문과 구분한다.
+    for device in set(APPLIANCE.findall(compact(question))):
+        if names_product(device, compact(name)):
+            question = re.sub(
+                rf"{device}(?:의|은|는)?\s*(?=(?:정격\s*)?(?:전압|소비전력|모델명|소음|무게|용량))",
+                "제품 ",
+                question,
+            )
     parts = requested_parts(question, compact(name))
     query = compact(question)
     if parts and len(selected) > 1 and re.search(ASKS_MASS, query):
@@ -667,14 +690,21 @@ def evidence_rows(
 
 
 def separate_spec(label: str, value: str) -> bool:
-    # 자유 설명과 주의사항은 다른 근거를 한정할 수 있으므로 독립된 사양으로 보지 않는다.
+    # 주의사항은 다른 근거를 한정할 수 있어 무관한 독립 사양으로 보지 않는다.
     field = compact(label)
     if field == "상품설명":
+        if not re.search(
+            r"주의|권장|금지|제외|다만|때만|하지마|안돼|불가|없(?!이)|않", compact(value)
+        ):
+            return True
         field = compact(value).partition(":")[0]
     return bool(
         AMOUNT.search(compact(value))
         or APPLIANCE.fullmatch(field)
-        or re.fullmatch(r"판매가|모델명|제조국|제조자|원산지|수입신고|색상|품종|등급|핏", field)
+        or re.fullmatch(
+            r"판매가|모델명|제조국|제조자|원산지|수입신고|색상|품종|등급|핏|식품유형|수량|품질보증기준",
+            field,
+        )
     )
 
 
@@ -775,7 +805,18 @@ def supports_accessories(query: str, question: str, segments: list[str], parts: 
     ):
         if (
             noun
-            not in {"선택지", "내용", "정보", "종류", "안내", "배송비", "제품", "상품", "사이즈"}
+            not in {
+                "선택지",
+                "옵션",
+                "내용",
+                "정보",
+                "종류",
+                "안내",
+                "배송비",
+                "제품",
+                "상품",
+                "사이즈",
+            }
             and compact(noun) not in evidence
         ):
             return False
