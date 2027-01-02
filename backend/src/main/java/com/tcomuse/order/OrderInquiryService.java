@@ -85,6 +85,10 @@ class OrderInquiryService {
     @Transactional
     public void write(
             CurrentMember me, long orderId, long companyId, OrderInquiryController.Write request) {
+        String body = request.body().strip();
+        if (body.isEmpty()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "내용을 적어 주세요.");
+        }
         requireAccess(me, orderId, companyId, true);
         // 첫 질문은 잠글 문의가 없다. 주문을 잠근 다음 마지막 글을 다시 읽어 중복 전송도 막는다.
         var last = store.latest(orderId, companyId);
@@ -97,6 +101,6 @@ class OrderInquiryService {
             throw new BusinessException(ErrorCode.INVALID_STATE, "문의 상태가 바뀌었어요. 최신 글을 확인해 주세요.");
         }
         long id = start ? store.open(orderId, companyId) : last.inquiryId();
-        store.append(id, me.role(), request.body().strip(), now);
+        store.append(id, me.role(), body, now);
     }
 }

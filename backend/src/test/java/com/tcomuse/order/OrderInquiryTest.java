@@ -164,6 +164,24 @@ class OrderInquiryTest {
     }
 
     @Test
+    @DisplayName("T-362-4 전각 공백만 쓴 문의와 답변은 거절하고 내용이 있으면 앞뒤 공백만 뺀다")
+    void rejectsBlankInquiryAndReply() {
+        var question = buyer.post(path, post("\u3000", 0, true));
+        assertThat(question.status()).isEqualTo(400);
+        assertThat(question.errorCode()).isEqualTo("VALIDATION_ERROR");
+
+        assertThat(buyer.post(path, post("\u3000배송 문의\u3000", 0, true)).status()).isEqualTo(200);
+        var reply = seller.post(path, post(" \u3000 ", last(), false));
+        assertThat(reply.status()).isEqualTo(400);
+        assertThat(reply.errorCode()).isEqualTo("VALIDATION_ERROR");
+
+        var data = seller.get(path).data();
+        assertThat(data.path("status").asText()).isEqualTo("WAITING");
+        assertThat(data.path("messages").size()).isOne();
+        assertThat(data.at("/messages/0/body").asText()).isEqualTo("배송 문의");
+    }
+
+    @Test
     @DisplayName("T-362-4 임시 계정, 미승인 주문과 잘못된 본문은 거절하고 탈퇴한 사람의 대화는 지운다")
     void limitsAndWithdrawal() {
         var pending = buyer.place(UUID.randomUUID(), Map.of("items", List.of(item(a))));
