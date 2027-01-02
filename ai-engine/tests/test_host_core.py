@@ -252,32 +252,70 @@ def tale():
     return Obj(show=show, prompt=prompt)
 
 
+def reaction_show() -> Show:
+    show = on_air("kitchen", POT)
+    show.s.slot = 0
+    show.s.now = 40
+    show.s.told.s02 = [20]
+    show.s.told.s03 = [20]
+    return show
+
+
+def prepare_story(show: Show, beat: Obj, lines: list[str]) -> None:
+    show.s.draft = Obj(asked=show.s.now, calls=1, beat=beat)
+    show.take(Obj(say=lines, pick=beat.menu[0].id))
+
+
 class HostTest(unittest.TestCase):
     def test_reaction_story(self) -> None:
         """T-320-6 승인한 현재 상품의 관련 설명만 우선하고, 만료 뒤에는 원래 순서다."""
-        show = on_air("kitchen", POT)
-        show.s.slot = 0
-        show.s.now = 40
-        show.s.told.s02 = [20]
-        show.s.told.s03 = [20]
+        show = reaction_show()
         show.materials.stories.stories[4].topic = "뒷면 세척하기"
         original = show.sell(40)
         self.assertIsNone(original.forced)
         show.note_reactions([(999, "MODEL_BACK"), (411, "MODEL_LEFT")])
-        self.assertIsNone(show.sell(40).forced)
+        self.assertEqual(plain(show.sell(40)), plain(original))
         show.note_reactions([(411, "MODEL_BACK")])
         chosen = show.sell(40)
-        self.assertEqual((chosen.forced, chosen.menu[0].id), ("s05", "s05"))
+        self.assertNotEqual(original.menu[0].id, "s05")
+        self.assertEqual(chosen.menu[0].id, "s05")
+        self.assertIsNone(chosen.forced)
         self.assertNotIn("MODEL_BACK", dumps(chosen))
         show.reactions_until = 0
         self.assertEqual(plain(show.sell(40)), plain(original))
         show.note_reactions([(411, "SCENE_VIEWED")])
-        self.assertEqual(show.sell(40).forced, "s01")
+        viewed = show.sell(40)
+        self.assertEqual(viewed.menu[0].id, "s01")
+        self.assertIsNone(viewed.forced)
         show.note_reactions([])
-        self.assertIsNone(show.sell(40).forced)
+        self.assertEqual(plain(show.sell(40)), plain(original))
         show.s.told.s02 = []
         show.note_reactions([(411, "MODEL_BACK")])
-        self.assertEqual(show.sell(60).forced, "s02")
+        show.s.now = 60
+        price = show.sell(60)
+        self.assertEqual(price.forced, "s02")
+        prepare_story(show, price, ["이 냄비는 87,000원이에요."])
+        show.push(Obj(type="chat", t=60, name="수달", text="이걸로 할게요"))
+        self.assertTrue(show.s.job.lines[0].must)
+
+    def test_reaction_sad_chat(self) -> None:
+        """T-320-6 반응으로 고른 상품 설명에서도 슬픈 이야기 뒤에는 구매 권유만 뺀다."""
+        show = reaction_show()
+        show.note_reactions([(411, "PRODUCT_CLICKED")])
+        prepare_story(show, show.sell(40), ["국물이 오래 따뜻해요.", "지금 구매 버튼 눌러 보세요."])
+        self.assertEqual(len(show.s.job.lines), 2)
+        show.sink("슬픔", 40)
+        self.assertEqual([line.text for line in show.s.job.lines], ["국물이 오래 따뜻해요."])
+
+    def test_reaction_purchase_intent(self) -> None:
+        """T-320-6 구매를 결정하면 반응으로 준비한 설명을 접고 맞장구만 친다."""
+        show = reaction_show()
+        show.note_reactions([(411, "PRODUCT_CLICKED")])
+        prepare_story(show, show.sell(40), ["국물이 오래 따뜻해요.", "냄비가 넉넉해요."])
+        self.assertIsNotNone(show.s.job)
+        show.push(Obj(type="chat", t=40, name="수달", text="이걸로 할게요"))
+        self.assertEqual([line.about for line in show.s.queue], ["맞장구"])
+        self.assertIsNone(show.s.job)
 
     def test_001(self):
         for set_ in ["padding", "kitchen"]:

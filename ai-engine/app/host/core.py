@@ -5124,9 +5124,9 @@ class Show:
         if not (forced or moved or finale or must):
             preferred = self.interested(p.id, menu)
             if preferred:
+                # 반응은 후보 순서만 바꾼다. 필수로 표시하면 채팅에 맞춰 판매 대사를 접지 못한다.
                 menu.remove(preferred)
                 menu.insert(0, preferred)
-                forced = preferred
         menu = menu[:6]
         if not menu:
             menu.extend(
