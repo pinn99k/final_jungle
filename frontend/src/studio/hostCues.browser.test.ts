@@ -86,6 +86,7 @@ test("T-450-1 시작 전에 취소할 수 있고 방송 중에는 상품 시간�
       "/api/broadcasts/mine": [{ id: 401, title, status, hostId: 17 }],
       "": {
         id: 401,
+        aiHosted: false,
         title,
         status,
         products,

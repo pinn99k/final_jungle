@@ -39,6 +39,7 @@ class ProductController {
     private final ProductService service;
     private final ProductImages images;
     private final ProductModelPreview preview;
+    private final PresenterVoice voice;
     private final SearchVocabulary vocabulary;
     private final TagSuggestionService suggestions;
     private final ProductForms forms;
@@ -50,6 +51,7 @@ class ProductController {
             ProductService service,
             ProductImages images,
             ProductModelPreview preview,
+            PresenterVoice voice,
             SearchVocabulary vocabulary,
             TagSuggestionService suggestions,
             ProductForms forms,
@@ -59,6 +61,7 @@ class ProductController {
         this.service = service;
         this.images = images;
         this.preview = preview;
+        this.voice = voice;
         this.vocabulary = vocabulary;
         this.suggestions = suggestions;
         this.forms = forms;
@@ -147,6 +150,11 @@ class ProductController {
     ApiResponse<ProductModelPreview.Result> preview(
             @RequestPart("images") List<MultipartFile> photos) {
         return ApiResponse.ok(preview.generate(photos));
+    }
+
+    @PostMapping("/presenter-voice")
+    ApiResponse<PresenterVoice.Result> presenterVoice(@RequestBody PresenterVoice.Line line) {
+        return ApiResponse.ok(voice.generate(line));
     }
 
     /** 저장하는 것이 없다. 올리기 전에 몇 번이든 물을 수 있다. */

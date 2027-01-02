@@ -68,6 +68,7 @@
 | `POST /internal/product-screening` | AI 엔진 | [5장](#상품-검수-403) | 백엔드의 자동 검수 요청 |
 | `GET /api/products/images/{id}` | 백엔드 | 사진 또는 3D 파일 그대로. 5장 | 상품 사진과 3D가 나오는 화면 |
 | `POST /api/products/model-preview` | 백엔드 | 5장 | 기업의 상품 등록 화면 |
+| `POST /api/products/presenter-voice` | 백엔드 | 5장 | 기업의 AI 방송 미리보기 |
 | `GET /api/products/choices`, `GET /api/products/form`, `POST /api/products/tag-suggestions` | 백엔드 | 5장 | 상품 올리기 화면 |
 | `GET /api/search`, `POST /api/search/{id}/choice` | 백엔드 | 5장 | 첫 화면의 찾기 |
 | `GET /api/cart`, `POST /api/cart`, `PUT /api/cart/{optionId}`, `DELETE /api/cart/{optionId}` | 백엔드 | 5장 | 장바구니 화면, 상단 바, 상품 상세 화면, 방송 화면의 상품 자리 |
@@ -86,6 +87,7 @@
 | `POST /product-models` | AI 엔진 | 7장 | 백엔드가 3D 미리보기를 요청한다 |
 | `POST /scripts/questions`, `POST /scripts`, `DELETE /scripts`, `GET /trial` (초안) | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
 | `PUT`, `DELETE /host/{id}`, `POST /host/{id}/beat`, `GET /host/sounds/{key}` (초안) | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
+| `POST /presenter-voice` | AI 엔진 | 7장 | 백엔드가 대사 한 줄의 음성을 요청한다 |
 | `/ws` | 백엔드 | 6장 | 방송 화면, 방송 진행 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다. 지웠으면 404 `NOT_FOUND` |
 
@@ -118,6 +120,7 @@
 | 503 | `VIDEO_UNAVAILABLE` | 영상을 준비하지 못했다고 알리고 다시 누르게 한다 |
 | 503 | `IMAGE_UNAVAILABLE` | 사진을 저장하지 못했다고 알리고 다시 누르게 한다 |
 | 503 | `MODEL_UNAVAILABLE` | 3D를 만들 수 없다고 알리고 다시 시도하거나 사진만으로 올리게 한다 |
+| 503 | `VOICE_UNAVAILABLE` | 진행자 음성을 준비하지 못했다고 알리고 다시 시도하게 한다 |
 | 503 | `CLICK_UNAVAILABLE` | 아무것도 하지 않는다. 손님에게 알리지 않는다 |
 | 500 | `INTERNAL_ERROR` | 잠시 뒤 다시 하라고 알린다 |
 
@@ -918,6 +921,12 @@
 - 성공: 200 `{"model":"<Base64로 표현한 GLB>"}`. 상품과 파일을 저장하지 않는다. GLB는 3D 형상과 색이 들어 있는 파일이다
 - 실패: 400 `VALIDATION_ERROR` 사진 수, 크기나 형식이 맞지 않을 때. 401, 403 기업이 아닐 때. 503 `MODEL_UNAVAILABLE` AI가 꺼져 있거나 바쁘거나 결과를 얻지 못했을 때. 모두 사진만으로 등록할 수 있다
 
+### POST /api/products/presenter-voice : 대사 한 줄 읽기 (R-1005, R-1008) · 초안
+- 누가: 로그인한 기업
+- 보내는 것: `{"text":"이번에는 옆모습을 보여 드릴게요."}`. 앞뒤 공백을 뺀 1~80자 한 줄이다. 줄바꿈과 제어 문자는 받지 않는다
+- 성공: 200 `{"audio":"<Base64로 표현한 WAV>"}`. WAV는 음성을 담은 파일이다. 백엔드는 파일 형식과 크기를 확인하고 대사와 파일을 저장하지 않는다
+- 실패: 400 `VALIDATION_ERROR` 대사가 잘못됐을 때. 401, 403 기업이 아닐 때. 503 `VOICE_UNAVAILABLE` AI 엔진을 쓸 수 없거나 읽기 제한 시간(20초)을 넘기거나 음성 파일이 잘못됐을 때
+
 ### POST /api/products : 상품 올리기 (R-801, R-1002) · 됨
 - 누가: 기업
 - 헤더: `Idempotency-Key: <UUID>`. 상품 올리기 화면을 열 때 하나 만들고, 그 화면에서는 몇 번을 다시 눌러도 같은 번호를 쓴다
@@ -1354,6 +1363,11 @@ AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔
 - 보내는 것: `{"images":["<정면>","<측면>","<후면>"]}` 또는 `{"images":["<정면>","<후면>","<왼쪽>","<오른쪽>"]}`. 각 값은 JPEG를 Base64 문자열로 표현한 것이다
 - 성공: 200 `{"model":"<Base64로 표현한 GLB>"}`. 외부 파일이 필요 없는 단일 메시(삼각형의 집합)이며 위치, 법선, 색, 삼각형 번호 순으로 담는다
 - 실패: 422 입력을 읽지 못했을 때. 503 모델이 설치되지 않았거나 다른 상품을 만드는 중이거나 결과를 만들지 못했을 때. 요청을 쌓거나 자동으로 다시 보내지 않는다
+
+### POST /presenter-voice : 진행자의 한국어 음성 만들기 (R-1005, R-1008) · 초안
+- 보내는 것: 5장 `POST /api/products/presenter-voice`와 같은 대사 한 줄이다. 상품 정보와 방향은 보내지 않는다
+- 성공: 200 `{"audio":"<Base64로 표현한 WAV>"}`. 원본은 4MiB 이하의 비압축 16비트 PCM 음성이다. 모노 또는 스테레오이며 표본 주파수는 8~48kHz다
+- 실패: 422 대사가 잘못됐을 때. 503 한국어 합성기를 쓸 수 없거나 다른 대사를 읽는 중이거나 합성이 15초를 넘기거나 실패했을 때
 
 ## 8. 적는 법
 

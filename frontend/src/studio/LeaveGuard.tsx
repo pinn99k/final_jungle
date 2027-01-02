@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
 import { useBlocker } from "react-router";
-import { isLeaving, setOnAir } from "../app/leaving";
+import { isLeaving, registerBroadcast } from "../app/leaving";
 import { Button } from "../ui/parts";
 
-/** 방송 중에 이 화면을 떠나면 카메라가 꺼져 시청자의 영상이 멈춘다. 실수로 떠나지 않게 한 번 묻는다. */
-export function LeaveGuard() {
+/** 방송 중에 이 화면을 떠나면 송출이 멈춘다. 실수로 떠나지 않게 한 번 묻는다. */
+export function LeaveGuard({ id, ai = false }: { id: number; ai?: boolean }) {
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       currentLocation.pathname !== nextLocation.pathname,
@@ -17,10 +17,7 @@ export function LeaveGuard() {
     else dialog.current?.close();
   }, [blocked]);
 
-  useEffect(() => {
-    setOnAir(true);
-    return () => setOnAir(false);
-  }, []);
+  useEffect(() => registerBroadcast(id), [id]);
 
   // 창을 닫거나 새로 고칠 때는 브라우저가 묻는다. 문구는 브라우저가 정한다.
   useEffect(() => {
@@ -43,8 +40,9 @@ export function LeaveGuard() {
         방송 화면을 나갈까요?
       </h2>
       <p className="mb-6 text-body-14 break-keep">
-        나가면 시청자에게 영상이 가지 않아요. 방송은 끝나지 않고, 이 화면으로
-        돌아오면 영상이 다시 나가요.
+        {ai
+          ? "먼저 방송을 끝낸 뒤 나가세요. 지금 나가면 AI 진행이 멈추고 돌아와도 자동으로 재개되지 않아요. 켜진 방송은 내 방송에서 직접 끝내야 해요."
+          : "나가면 시청자에게 영상이 가지 않아요. 방송은 끝나지 않고, 이 화면으로 돌아오면 영상이 다시 나가요."}
       </p>
       <div className="flex justify-end gap-2">
         <Button tone="plain" onClick={() => blocker.proceed?.()}>

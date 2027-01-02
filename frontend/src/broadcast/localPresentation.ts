@@ -36,6 +36,29 @@ export function isLoopback(host: string) {
   return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
 }
 
+// 영상 주소를 발급하지 않는다. 진행 창이 직접 연 시청 창 한 곳만 원본을 빌려 쓴다.
+export function openLocalViewer(
+  id: number,
+  stream: MediaStream,
+  product?: StageProduct,
+) {
+  const host: LocalWindow = window;
+  if (!isLoopback(host.location.hostname)) return false;
+  const viewer = host.open(
+    `/broadcasts/${id}`,
+    `salgu-viewer-${id}`,
+    "popup,width=1140,height=800",
+  );
+  if (!viewer) return false;
+  host.salguPresentation = { id, stream, viewer, product };
+  return true;
+}
+
+export function stopLocalViewer(stream: MediaStream) {
+  const host: LocalWindow = window;
+  if (host.salguPresentation?.stream === stream) delete host.salguPresentation;
+}
+
 export function localPresentation(id: number, viewer: Window) {
   if (!isLoopback(viewer.location.hostname)) return;
   try {

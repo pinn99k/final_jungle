@@ -246,13 +246,25 @@ function CompanyProducts({
                         </span>
                         <NextIcon className="size-4 text-gray-500" />
                       </Link>
-                      <Button
-                        tone="plain"
-                        aria-label={`${name} 가격·재고 바꾸기`}
-                        onClick={() => setChanging(product)}
-                      >
-                        가격·재고 바꾸기
-                      </Button>
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        {stock > 0 && (
+                          <LinkButton
+                            to={`/products/${id}/presenter`}
+                            className="shrink-0 px-3!"
+                            aria-label={`${name} AI 방송`}
+                          >
+                            AI 방송
+                          </LinkButton>
+                        )}
+
+                        <Button
+                          tone="plain"
+                          aria-label={`${name} 가격·재고 바꾸기`}
+                          onClick={() => setChanging(product)}
+                        >
+                          가격·재고 바꾸기
+                        </Button>
+                      </div>
                     </li>
                   );
                 })}

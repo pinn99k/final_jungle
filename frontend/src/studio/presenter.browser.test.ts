@@ -1,0 +1,239 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chromium } from "playwright-core";
+import { createServer } from "vite";
+
+function silence() {
+  // 브라우저의 실제 디코더와 재생 완료 처리를 거치도록 0.1초짜리 WAV를 만든다.
+  const wav = Buffer.alloc(44 + 1600);
+  wav.write("RIFF");
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(wav.length - 44, 40);
+  return wav.toString("base64");
+}
+
+test("T-318-4 T-318-5 T-318-8 음성과 모델이 실패해도 승인한 최신 대본으로만 방송을 예약한다", async (t) => {
+  const server = await createServer({
+    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false },
+  });
+  t.after(() => server.close());
+  await server.listen();
+  const url = server.resolvedUrls!.local[0];
+  const browser = await chromium.launch({ channel: "chrome" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.setDefaultTimeout(30000);
+  page.setDefaultNavigationTimeout(60000);
+  await page.context().addCookies([{ name: "XSRF-TOKEN", value: "demo", url }]);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const item = {
+    id: 4,
+    name: "무선 키보드",
+    price: 35000,
+    stock: 3,
+    imageUrl: "/demo/desk-keyboard.jpg",
+    extraImageUrls: [],
+  };
+  const other = { ...item, id: 5, name: "다른 상품", price: 12800 };
+  const modelUrl =
+    "/api/products/images/11111111-2222-3333-4444-555555555555?format=glb";
+  let voiceFails = true;
+  let models = 0;
+  const spoken: string[] = [];
+  const bookings: unknown[] = [];
+  const routes: Record<string, unknown> = {
+    "/api/auth/me": { id: 7, role: "COMPANY", nickname: "판매자" },
+    "/api/products/mine": [{ ...item, modelUrl }, other],
+    "/api/products/5": other,
+    "/api/products/4": item,
+    "/api/broadcasts": [],
+    "/api/notifications/unread-count": { count: 0 },
+  };
+  const show = {
+    id: 318,
+    title: "AI 방송",
+    status: "SCHEDULED",
+    aiHosted: true,
+    hostId: 7,
+    products: [other],
+    startedAt: null,
+    endsAt: null,
+    sound: { off: false, version: 0, note: null },
+  };
+  const actions: string[] = [];
+  routes["/api/broadcasts/mine"] = [show];
+  routes["/api/broadcasts/318"] = show;
+  routes["/api/broadcasts/318/ingest"] = null;
+  routes["/api/broadcasts/318/start"] = {};
+  routes["/api/broadcasts/318/current-product"] = { productId: 5 };
+  routes["/api/broadcasts/318/end"] = {};
+  await page.routeWebSocket("**/ws", (s) => s.onMessage(() => {}));
+  await page.route("**/*", (route) => {
+    const req = route.request();
+    if (!req.url().startsWith(url)) return route.abort();
+    const path = new URL(req.url()).pathname;
+    if (!path.startsWith("/api/")) return route.continue();
+    const fail = () =>
+      route.fulfill({
+        status: 503,
+        json: {
+          success: false,
+          error: { code: "UNAVAILABLE", message: "일시 중단" },
+        },
+      });
+    if (req.url() === url + modelUrl.slice(1)) {
+      models++;
+      return fail();
+    }
+    if (path === "/api/products/presenter-voice") {
+      spoken.push(req.postDataJSON().text);
+      if (voiceFails) return fail();
+      return route.fulfill({
+        json: { success: true, data: { audio: silence() } },
+      });
+    }
+    if (path === "/api/broadcasts" && req.method() === "POST") {
+      bookings.push(req.postDataJSON());
+      return fail();
+    }
+    if (path.startsWith("/api/broadcasts/318/") && req.method() === "POST") {
+      actions.push(path.split("/").at(-1)!);
+      if (path.endsWith("/start")) show.status = "LIVE";
+      if (path.endsWith("/end")) show.status = "ENDED";
+    }
+    if (!(path in routes)) return route.abort();
+    return route.fulfill({ json: { success: true, data: routes[path] } });
+  });
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      sessionStorage.setItem("camera", "opened");
+      throw new Error("기기를 열면 안 됩니다.");
+    };
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (...args) {
+      if (
+        this.canvas.width === 1280 &&
+        this.canvas.height === 720 &&
+        [
+          "AI 쇼호스트",
+          "무선 키보드",
+          "35,000원",
+          "다른 상품",
+          "12,800원",
+        ].includes(args[0])
+      ) {
+        const root = document.documentElement;
+        root.dataset.drawn = (root.dataset.drawn ?? "") + args[0] + "|";
+      }
+      return fill.apply(this, args);
+    };
+  });
+  await page.goto(url + "products/4/presenter");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const approve = page.getByRole("checkbox", { name: /대본과 상품 방향/ });
+  const start = button("AI 방송 켜기");
+  await page.getByText(/3D를 표시할 수 없어/).waitFor();
+  assert.ok(models > 0);
+  await button("대본 미리보기").click();
+  await page.getByText(/음성과 화면을 재생하지 못했어요/).waitFor();
+  assert.ok(await approve.isDisabled());
+  assert.ok(await start.isDisabled());
+  voiceFails = false;
+  await button("대본 미리보기").click();
+  await approve.check();
+  assert.ok(await start.isEnabled());
+  const canvas = page.locator("canvas").first();
+  const colors = () =>
+    canvas.evaluate((el) => {
+      const ctx = (el as HTMLCanvasElement).getContext("2d")!;
+      return [15, 145].map((x) =>
+        Array.from(ctx.getImageData(x, x === 15 ? 160 : 550, 1, 1).data),
+      );
+    });
+  const fashion = await colors();
+  const card = page.getByRole("combobox", { name: /진행자 카드/ });
+  await card.selectOption("appliance");
+  assert.ok(await start.isDisabled());
+  assert.ok(!(await approve.isChecked()));
+  await page.getByText(/3D를 표시할 수 없어/).waitFor();
+  const navy = await colors();
+  assert.notDeepEqual(navy[0], fashion[0]);
+  assert.notDeepEqual(navy[1], fashion[1]);
+  const painted = () => page.locator("html").getAttribute("data-drawn");
+  assert.match((await painted())!, /AI 쇼호스트\|무선 키보드\|35,000원/);
+  const fits = () =>
+    page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  assert.ok(await fits());
+  await button("대본 미리보기").click();
+  await approve.check();
+  await page.locator("#line-0").fill("다시 확인한 상품입니다.");
+  assert.ok(await start.isDisabled());
+  assert.ok(!(await approve.isChecked()));
+  await page.getByLabel("1번째 상품 방향").selectOption("후면");
+  await button("대본 미리보기").click();
+  await approve.check();
+  assert.equal(spoken.at(-3), "다시 확인한 상품입니다.");
+  assert.deepEqual(bookings, []);
+  await start.click();
+  await page.getByText(/방송을 준비하지 못했어요/).waitFor();
+  assert.equal(bookings.length, 1);
+  assert.deepEqual(bookings[0], {
+    title: "무선 키보드 · AI 쇼호스트",
+    hostId: 7,
+    productIds: [4],
+    aiHosted: true,
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(url + "products/5/presenter");
+  await button("대본 미리보기").click();
+  await approve.check();
+  assert.match((await painted())!, /AI 쇼호스트\|다른 상품\|12,800원/);
+  assert.doesNotMatch((await painted())!, /무선 키보드|35,000원/);
+  assert.ok(await fits());
+  assert.equal(models, 1);
+  // 같은 탭에서 다른 화면을 들렀다 돌아오면 상세 조회에 이전 판매가가 남아 있다.
+  await page
+    .getByRole("link", { name: "내 상품", exact: true })
+    .first()
+    .click();
+  await page.waitForURL(url + "products");
+  other.price = 16900;
+  await page.getByRole("link", { name: "다른 상품 AI 방송" }).click();
+  await page.locator('canvas[aria-label*="16,900원"]').waitFor();
+  await button("대본 미리보기").click();
+  await approve.check();
+  assert.match(spoken.slice(-3).join(" "), /16,?900/);
+  // T-318-10 예약 응답을 잃어도 내 방송으로 들어가 재승인한 뒤 기존 번호로 시작한다.
+  await page.goto(url + "studio/318");
+  await button("대본 미리보기").waitFor();
+  assert.ok(await start.isDisabled());
+  assert.ok(!(await approve.isChecked()));
+  await button("대본 미리보기").click();
+  await approve.check();
+  await start.click();
+  await button("시청자 화면 열기").waitFor();
+  assert.equal(bookings.length, 1);
+  assert.deepEqual(actions, ["ingest", "start", "current-product"]);
+  // 송출 창과 별개로 다시 들어온 창은 종료만 한다.
+  await page.reload();
+  await button("방송 끝내기").click();
+  await button("끝내기").click();
+  await page.getByText("방송이 끝났어요.", { exact: true }).waitFor();
+  assert.deepEqual(actions, ["ingest", "start", "current-product", "end"]);
+  assert.equal(
+    await page.evaluate(() => sessionStorage.getItem("camera")),
+    null,
+  );
+  assert.deepEqual(errors, []);
+});

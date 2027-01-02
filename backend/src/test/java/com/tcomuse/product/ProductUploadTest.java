@@ -327,6 +327,26 @@ class ProductUploadTest {
     }
 
     @Test
+    @DisplayName("T-318-2 기업만 진행자 목소리를 요청하고 잘못된 한 줄은 AI 호출 전에 거절한다")
+    void presenterOnlyCompany() {
+        String path = "/api/products/presenter-voice";
+        Map<String, String> line = Map.of("text", "안녕하세요");
+        for (Role role : List.of(Role.BUYER, Role.SHOWHOST, Role.ADMIN)) {
+            assertThat(Browser.as(port, fixtures.member(role)).post(path, line).status())
+                    .as("%s", role)
+                    .isEqualTo(403);
+        }
+        assertThat(Browser.visit(port).post(path, line).status()).isEqualTo(401);
+        for (Object invalid :
+                List.of(" ", "가".repeat(81), "첫 줄\n둘째 줄", "첫 줄\r둘째 줄", "공백\t제어", 123, true)) {
+            Answer answer = company.post(path, Map.of("text", invalid));
+            assertThat(answer.status()).isEqualTo(400);
+            assertThat(answer.errorCode()).isEqualTo("VALIDATION_ERROR");
+        }
+        assertThat(company.post(path, Map.of()).status()).isEqualTo(400);
+    }
+
+    @Test
     @DisplayName("T-319-8 기업만 미리보기를 요청하고 사진 수가 잘못되면 AI 호출 전에 거절한다")
     void previewOnlyCompany() {
         assertThat(preview(company).status()).isEqualTo(400);

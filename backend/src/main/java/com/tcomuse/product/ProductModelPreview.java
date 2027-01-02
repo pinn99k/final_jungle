@@ -25,6 +25,7 @@ class ProductModelPreview {
         ProductService.requirePhotos(photos);
         byte[] bytes =
                 client.request(
+                        ProductPreviewClient.Endpoint.MODEL,
                         Map.of("images", photos.stream().map(ProductService::read).toList()));
         if (!ProductGlb.valid(bytes)) {
             throw new BusinessException(ErrorCode.MODEL_UNAVAILABLE);

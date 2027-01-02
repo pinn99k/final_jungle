@@ -516,3 +516,29 @@ export async function fetchProductModel(url: string, signal: AbortSignal) {
   }
   return readProductModel(await response.arrayBuffer());
 }
+
+export function presenterVoice(text: string, signal: AbortSignal) {
+  return post<{ audio: string }>(
+    "/products/presenter-voice",
+    { text },
+    {},
+    { signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]) },
+  );
+}
+
+export async function rebuildForShow(urls: string[], signal: AbortSignal) {
+  const photos = await Promise.all(
+    urls.map(async (url) => {
+      if (!/^\/api\/products\/images\/[a-f0-9-]+(\?model=1)?$/i.test(url))
+        throw new Error("등록 사진만 쓸 수 있어요.");
+      const response = await fetch(url, {
+        mode: "same-origin",
+        redirect: "error",
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+      });
+      if (!response.ok) throw new Error("상품 사진을 불러오지 못했어요.");
+      return response.blob();
+    }),
+  );
+  return (await previewModel(photos, signal)).mesh;
+}

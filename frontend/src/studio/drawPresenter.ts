@@ -1,4 +1,6 @@
 // 말풍선과 상품에는 영향을 주지 않도록 진행자만 400×550의 투명한 좌표계에 그린다.
+import type { PresenterCard, expression } from "./presenterScript";
+
 type Paint = string | CanvasGradient;
 
 export function drawPresenter(
@@ -6,8 +8,12 @@ export function drawPresenter(
   openness: number,
   elapsed: number,
   speaking: boolean,
+  card?: PresenterCard,
+  mood: ReturnType<typeof expression> = "calm",
 ): void {
   const t = elapsed;
+  const question = mood === "question";
+  const smile = mood === "smile";
   const beat = speaking ? Math.sin(t * 3.1) * Math.cos(t * 0.85) : 0;
   const lip = speaking ? Math.min(1, Math.max(0, openness)) : 0;
   const blink = Math.min(1, Math.abs(((t + 1.5) % 4.2) - 2.1) * 9);
@@ -40,8 +46,13 @@ export function drawPresenter(
     dot("#965523", x, y, 7.2);
     dot(light(x - 2, y - 3, 9, "#fff", "#fff1cd", "#b57848"), x, y, 6.1);
   };
-  const cream = light(114, 315, 244, "#fffefa", "#fff5e2", "#ddc7ad");
-  const shade = light(273, 330, 154, "#fff8ea", "#e0cbb4", "#aa8b77");
+  const navy = card === "appliance";
+  const cream = navy
+    ? light(114, 315, 244, "#486381", "#304461", "#17293f")
+    : light(114, 315, 244, "#fffefa", "#fff5e2", "#ddc7ad");
+  const shade = navy
+    ? light(273, 330, 154, "#435d78", "#223650", "#101b2c")
+    : light(273, 330, 154, "#fff8ea", "#e0cbb4", "#aa8b77");
 
   // 어깨 뒤의 머리와 재킷
   shape(
@@ -59,7 +70,7 @@ export function drawPresenter(
   );
   shape("#c2a89288", "M34 315Q84 308 90 396L101 550H46Z");
   shape(
-    light(31, 363, 184, "#fffffa", "#f8ecda", "#dcc5af"),
+    navy ? cream : light(31, 363, 184, "#fffffa", "#f8ecda", "#dcc5af"),
     "M34 297C10 332 14 431 8 491Q3 538 14 550H85L78 432Q84 344 60 314Q48 299 34 297",
   );
   shape(
@@ -67,7 +78,9 @@ export function drawPresenter(
     "M21 485Q46 449 71 460Q46 463 21 485M73 380L78 462L58 447Q76 451 73 380",
   );
   shape(
-    light(154, 322, 195, "#e59070", "#c25b43", "#803a31"),
+    navy
+      ? light(154, 322, 195, "#fff", "#ecf6fb", "#8ba7bd")
+      : light(154, 322, 195, "#e59070", "#c25b43", "#803a31"),
     "M110 254L191 249L215 297L197 506Z",
   );
 
@@ -83,11 +96,13 @@ export function drawPresenter(
     "M123 245L72 328L108 344L82 369L198 524L248 347L222 321L246 304L203 242L193 451Z",
   );
   shape(
-    light(210, 288, 194, "#fffdf8", "#f2e1cb", "#c6aa90"),
+    navy ? shade : light(210, 288, 194, "#fffdf8", "#f2e1cb", "#c6aa90"),
     "M200 227L244 301L218 323L245 343L191 515C201 372 220 294 200 227",
   );
   shape(
-    light(119, 276, 237, "#fffef8", "#fffaee", "#e6cfb4"),
+    navy
+      ? light(119, 276, 237, "#657e99", "#3b5575", "#1b3049")
+      : light(119, 276, 237, "#fffef8", "#fffaee", "#e6cfb4"),
     "M126 231L72 322L114 340L82 361Q133 437 198 518Q169 355 126 231",
   );
   line("#fffdf6", 2, "M126 232L73 322L116 340L83 361Q133 437 198 518");
@@ -113,7 +128,7 @@ export function drawPresenter(
   );
   shape("#db866990", "M309 337Q316 347 335 349L327 378L296 370Z");
   shape(
-    light(316, 398, 129, "#fffaf0", "#fcf0db", "#c6a88d"),
+    navy ? cream : light(316, 398, 129, "#fffaf0", "#fcf0db", "#c6a88d"),
     "M289 357Q328 373 349 357C349 392 339 455 326 486Q315 511 286 505C250 501 250 471 262 441Z",
   );
   line("#c7a990", 1.4, "M284 374Q314 387 347 375M288 445Q282 473 303 488");
@@ -124,7 +139,7 @@ export function drawPresenter(
   // 고개는 목 근처를 축으로, 입·눈은 얼굴 안에서 따로 움직인다.
   ctx.save();
   ctx.translate(166, 222 + beat * 2);
-  ctx.rotate(-0.024 + beat * 0.026);
+  ctx.rotate((question ? 0.045 : -0.024) + beat * 0.026);
   ctx.translate(-166, -222);
   const hair = light(142, 48, 173, "#755344", "#483331", "#241821");
   shape(
@@ -152,16 +167,19 @@ export function drawPresenter(
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, 1);
+    ctx.save();
+    ctx.translate(0, question ? (scale > 0 ? -8 : -4) : smile ? -2 : 0);
     shape(
       "#573a37",
       "M-22 -18Q-11 -31 13 -23Q20 -21 18 -17C2 -20 -9 -23 -22 -18",
     );
+    ctx.restore();
     if (blink < 0.32) {
       line("#372328", 2.6, "M-19 0Q-5 9 15 1");
       ctx.restore();
       return;
     }
-    ctx.scale(1, blink);
+    ctx.scale(1, blink * (smile ? 0.72 : question ? 1.12 : 1));
     const lid = "M-17 0Q-2 -16 17 2Q-1 14 -17 0";
     ctx.save();
     ctx.clip(new Path2D(lid));
@@ -187,6 +205,11 @@ export function drawPresenter(
   );
   line("#b76559", 1.5, "M186 159Q192 164 198 159M182 157L185 157");
   dot("#fff1d7b0", 190, 152, 4, 2);
+  if (smile) {
+    line("#b76559", 1.8, "M162 181Q157 176 163 172M216 170Q222 173 218 179");
+    dot("#e78a7752", 141, 158, 15, 7);
+    dot("#e78a7752", 227, 155, 12, 6);
+  }
   const bottom = 191 + lip * 13;
   shape(
     "#ae3846",
