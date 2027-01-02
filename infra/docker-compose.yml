@@ -62,6 +62,8 @@ services:
       # 상품 3D 미리보기는 모델을 설치한 시연용 AI 엔진에서만 가능하다.
       TIMELINE_ENABLED: ${TIMELINE_ENABLED:-false}
       TIMELINE_TOKEN: ${TIMELINE_TOKEN:-}
+      PRODUCT_QA_MODE: ${PRODUCT_QA_MODE:-off}
+      PRODUCT_QA_TOKEN: ${PRODUCT_QA_TOKEN:-}
       AI_ENGINE_URL: http://ai-engine:8000
       SPEECH_ENABLED: ${SPEECH_ENABLED:-false}
       TOSS_CLIENT_KEY: ${TOSS_CLIENT_KEY:-}
@@ -100,6 +102,8 @@ services:
     container_name: tcomuse-ai-engine
     environment:
       AI_ENGINE_PORT: 8000
+      PRODUCT_QA_MODE: ${PRODUCT_QA_MODE:-off}
+      PRODUCT_QA_TOKEN: ${PRODUCT_QA_TOKEN:-}
       TIMELINE_FAKE: "true"
       TIMELINE_ENABLED: ${TIMELINE_ENABLED:-false}
       TIMELINE_TOKEN: ${TIMELINE_TOKEN:-}

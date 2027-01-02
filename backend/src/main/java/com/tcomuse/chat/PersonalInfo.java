@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
  *
  * <p>가격, 수량, 상품 번호까지 가리면 물건을 두고 이야기할 수 없다. 그래서 확실한 모양만 가리고, 헷갈리는 것은 그대로 둔다. 놓치는 모양은 결정 #207에 적었다.
  */
-final class PersonalInfo {
+public final class PersonalInfo {
 
     // 줄표처럼 보이는 글자가 여럿이고, 숫자 사이에 보이지 않는 글자를 끼우기도 한다.
     private static final String GAP = "[\\s.,:/()\\-‐–—−·_~ㅡ\\p{Cf}]{0,3}";
@@ -123,7 +123,7 @@ final class PersonalInfo {
     private PersonalInfo() {}
 
     /** 글자 수는 그대로다. 저장할 수 있는 길이를 넘지 않는다. */
-    static String mask(String text) {
+    public static String mask(String text) {
         String masked = text;
         for (Pattern pattern : SURE) {
             masked = pattern.matcher(masked).replaceAll(PersonalInfo::hide);

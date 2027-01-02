@@ -57,6 +57,7 @@
 | `GET`, `POST /api/recruitments/{id}/applications`, `GET /api/recruitments/applied` | 백엔드 | 4장 | 모집 글 화면의 지원 |
 | `GET /api/notifications`, `GET /api/notifications/unread-count`, `POST /api/notifications/read` | 백엔드 | 3장 | 알림 화면. 안 읽은 수는 로그인한 모든 화면의 상단 바 |
 | `GET /api/products`, `GET /api/products/{id}` | 백엔드 | 5장 | 첫 화면과 카테고리 화면의 상품 목록, 상품 상세 화면 |
+| `GET /api/product-qa`, `POST /api/products/{id}/questions` | 백엔드 | 5장 | 상품 상세와 방송 시청 화면의 개인 질문 |
 | `GET /api/products/kinds` | 백엔드 | 5장 | 상단 바의 카테고리 판, 첫 화면의 인기 상품, 카테고리 화면 |
 | `POST /api/products`, `GET /api/products/mine` | 백엔드 | 5장 | 상품 화면, 방송 만들기 화면 |
 | `GET`, `PATCH /api/products/mine/{id}` | 백엔드 | 5장 | 상품 화면의 가격과 재고 창 |
@@ -79,6 +80,7 @@
 | `GET`, `POST /api/admin/speech-settings` | 백엔드 | 4장 | 방송 운영 |
 | `POST /api/broadcasts/{id}/speech-ticket`, `GET /api/broadcasts/{id}/speech-listening` | 백엔드 | 4장 | 방송 진행 화면 |
 | `/stt-ws` | AI 엔진 | 7장 | 방송 진행 화면 |
+| `POST /internal/product-qa` | AI 엔진 | 7장 | 백엔드만 부른다 |
 | `POST /internal/timeline` | AI 엔진 | 7장 | 백엔드만 부른다 |
 | `POST /internal/speech/check`, `POST /internal/speech/lines` | 백엔드 | 7장 | AI 엔진만 부른다. 로드밸런서에 길이 없다 |
 | `POST /product-models` | AI 엔진 | 7장 | 백엔드가 3D 미리보기를 요청한다 |
@@ -105,7 +107,7 @@
 | 404 | `NOT_FOUND` | 없는 화면이라고 알린다. 남의 것을 열어도 이 답이 온다 |
 | 400 | `PROFANITY` | 입력칸을 비우고 부적절한 단어가 있어 올리지 않았다고 알린다. 채팅에서만 난다 |
 | 429 | `CHAT_TOO_FAST`, `CHAT_REPEATED` | 너무 많이 썼는지, 같은 말을 되풀이했는지와 남은 시간을 보여 주고 그동안 보내지 못하게 한다. 채팅에서만 난다 |
-| 429 | `TOO_MANY_ATTEMPTS` | `message`에 적힌 남은 시간을 보여 준다. 로그인, 가입, 가입 없이 시작하기에서만 난다 |
+| 429 | `TOO_MANY_ATTEMPTS` | 로그인, 가입, 가입 없이 시작하기에서는 `message`에 적힌 남은 시간을 보여 준다. 상품 질문에서는 재시도 안내를 보여 준다 |
 | 403 | `CHAT_BANNED` | 쓰는 칸을 닫고, 도배가 이어져 이 방송에서는 쓸 수 없다고 알린다. 채팅에서만 난다 |
 | 409 | `INVALID_STATE` | 그사이 바뀐 것을 다시 읽어 보여 준다 |
 | 409 | `GUEST_EXPIRED` | 새로 고치지 않고 `message`를 보여 준다. 가입 없이 시작하기에서만 난다 |
@@ -113,6 +115,7 @@
 | 409 | `SCENE_NOT_READY` | '잠시 뒤에 볼 수 있어요'라고 알린다 |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | 새 번호로 다시 보낸다 |
 | 503 | `VIDEO_UNAVAILABLE` | 영상을 준비하지 못했다고 알리고 다시 누르게 한다 |
+| 503 | `PRODUCT_QA_UNAVAILABLE` | 지금 답할 수 없는 이유와 재시도 안내를 질문 자리에 보여 준다 |
 | 503 | `IMAGE_UNAVAILABLE` | 사진을 저장하지 못했다고 알리고 다시 누르게 한다 |
 | 503 | `MODEL_UNAVAILABLE` | 3D를 만들 수 없다고 알리고 다시 시도하거나 사진만으로 올리게 한다 |
 | 503 | `VOICE_UNAVAILABLE` | 진행자 음성을 준비하지 못했다고 알리고 다시 시도하게 한다 |
@@ -722,6 +725,14 @@
 - `broadcasts`는 이 상품이 나오는 방송 중인 방송이고, 최근에 켠 것이 앞에 온다. 없으면 빈 목록이다. 예정된 방송과 끝난 방송은 오지 않는다
 - 실패: 400 `id`가 숫자가 아닐 때, 404 `NOT_FOUND` 없는 상품
 
+### GET /api/product-qa : 상품 질문 사용 여부 (R-401) · 됨
+- 누구나. 요청값 없음. 성공 200의 `data`는 불리언이다. 백엔드에서 기능을 켜고 내부 주소와 인증값을 설정했는지 알려 준다. 모델을 호출하거나 가용성을 시험하지 않는다.
+
+### POST /api/products/{id}/questions : 등록 상품에 묻기 (R-401, R-403, R-405) · 됨
+- 로그인한 회원. 본문은 `{"question":"세탁 방법은?"}`이다. 글자나 숫자를 포함해 1~200자로 쓴다. 요청마다 질문 한 개와 해당 상품만 본다.
+- 성공 200의 `data` 예시는 `{"facts":[{"label":"관리 방법","value":"찬물 손세탁"}]}`이다. 등록된 항목을 최대 세 개 돌려준다. 근거가 부족하거나 모순되면 `{"facts":[]}`이다. 서버는 질문과 답을 저장하거나 방송에 전송하지 않는다.
+- 실패 400은 질문 형식 오류나 감지한 개인정보, 401은 로그인 필요, 403은 요청 위조 방지 실패, 404는 없는 상품이다. 429는 회원별 횟수 제한, 503은 꺼짐·한도 소진·시간 초과·응답 검증 실패 등이다. [제한과 호출 순서](architecture.md#3-11-상품-하나에-대해-개인적으로-묻는다)를 따른다.
+
 ### GET /api/products/mine : 내가 올린 상품 목록 (R-801) · 됨
 - 모델을 등록한 기업은 해당 상품에 한해 방송 준비용 `modelUrl`을 받는다. 상품 등록 응답에도 같은 필드가 온다.
 - 누가: 기업
@@ -1161,6 +1172,12 @@ AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔
 - 목록(`chat/profanity.yml`과 `speech/profanity.yml`)의 말이 있으면 소리를 끄게 하고, 사과하는 말이 있으면 켜게 한다. 바뀌면 보던 모두에게 `SOUND_CHANGED`가, 진행자에게 `SPEECH_WARNINGS_CHANGED`가 간다. 걸린 말과 시각만 저장한다. 말한 글자는 답에도 소식에도 넣지 않는다
 - 실패: `check`와 같다
 - 답이 없거나 5xx이면 0.5초, 1초, 2초 뒤에 같은 `lineId`로 다시 보낸다. 백엔드는 처리한 번호가 다시 오면 넘어간다. 소리를 끄다 실패하면 5xx로 답하므로, 다시 온 줄로 다시 끈다. 그래도 안 되면 AI 엔진이 `/stt-ws`를 1011로 닫아 화면이 알리게 하고, 보내지 못한 줄은 버린다
+
+### POST /internal/product-qa (R-401) · 됨
+- 백엔드 전용. 전용 Bearer 인증과 `X-Product-QA-Mode` 헤더를 확인한다. 양쪽 모드가 `mock` 또는 `bedrock`으로 같아야 한다.
+- 본문 예시는 `{"question":"세탁 방법은?","facts":[{"label":"관리 방법","value":"찬물 손세탁"}]}`이다. 항목은 최대 128개, 본문은 64 KiB 이하다.
+- 성공 200의 본문 예시는 `{"rows":[1],"inputTokens":450,"outputTokens":8}`이다. 항목 번호는 1부터 시작하며 중복 없이 0~3개다. 모의 사용량은 둘 다 0이다. 모델이 쓴 답변 문장은 받지 않는다.
+- 실패 400은 입력 오류, 403은 내부 인증 실패, 503은 꺼짐 또는 모드 불일치, 502는 모델 호출 또는 결과 검증 실패다.
 
 ### POST /internal/timeline (R-206, R-706, R-707) · 초안
 

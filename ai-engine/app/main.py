@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 import uvicorn
 from fastapi import FastAPI
 
-from app import local_voice, product_models, product_screening, speech, timeline
+from app import local_voice, product_models, product_qa, product_screening, speech, timeline
 
 
 @asynccontextmanager
@@ -18,6 +18,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="AI 엔진", lifespan=lifespan)
 app.include_router(product_screening.router)
+app.include_router(product_qa.router)
 app.include_router(speech.router)
 app.include_router(timeline.router)
 app.include_router(product_models.router)
