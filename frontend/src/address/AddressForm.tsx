@@ -8,11 +8,21 @@ import {
 } from "../api/addresses";
 import type { ApiError } from "../api/client";
 import { ADDRESSES_KEY, addressesQuery } from "../api/queries";
+import { useMember } from "../auth/member";
 import { Field, FieldError } from "../ui/Field";
 import { INPUT } from "../ui/input";
 import { Button } from "../ui/parts";
 import { formatPhone } from "./format";
 import { PostcodeSearch } from "./PostcodeSearch";
+
+/** 임시 계정(#485)이 주소를 짓지 않고 사 볼 수 있게 채우는 값. 누가 봐도 가짜인 것만 쓴다. */
+const SAMPLE = {
+  recipient: "체험 손님",
+  phone: "010-0000-0000",
+  zonecode: "00000",
+  address: "체험용 주소",
+  detail: "",
+};
 
 const EMPTY: AddressInput = {
   recipient: "",
@@ -43,6 +53,7 @@ export function AddressForm({
   focusOnOpen?: boolean;
 }) {
   const client = useQueryClient();
+  const isGuest = !!useMember()?.expiresAt;
   const [input, setInput] = useState<AddressInput>(() =>
     editing ? { ...editing, phone: formatPhone(editing.phone) } : EMPTY,
   );
@@ -98,6 +109,17 @@ export function AddressForm({
         실제로 배송되지 않아요. 실제 주소를 적지 않아도 돼요.
       </p>
       <fieldset disabled={save.isPending} className="contents">
+        {isGuest && !editing && (
+          <Button
+            tone="plain"
+            onClick={() => {
+              write(SAMPLE);
+              setSearching(false);
+            }}
+          >
+            체험용 주소 넣기
+          </Button>
+        )}
         <Field label="받는 사람">
           <input
             name="recipient"

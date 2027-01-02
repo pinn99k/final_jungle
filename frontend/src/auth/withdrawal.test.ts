@@ -288,14 +288,15 @@ test("T-435-23 화면 아래에 운영하는 곳, 문의, 약관, 처리방침, 
   assert.ok(footer.querySelector('a[href="/privacy"]'));
 });
 
-for (const [path, expected] of [
-  ["/terms", /만 14세 이상만 가입할 수 있습니다/],
-  ["/privacy", /개인정보 보호 담당.*김민기/],
+// 처리방침은 임시 계정(#485)을 적으며 버전이 올랐고, 약관은 그대로다.
+for (const [path, expected, version] of [
+  ["/terms", /만 14세 이상만 가입할 수 있습니다/, /2027년 1월 1일/],
+  ["/privacy", /개인정보 보호 담당.*김민기/, /2027년 1월 2일/],
 ] as const) {
   test(`T-435-24 ${path}는 로그인 없이 보이고 채우지 않은 칸이 없다`, async (t) => {
     await open(t, path);
     assert.match(main.textContent!, expected);
-    assert.match(main.textContent!, /2027년 1월 1일/);
+    assert.match(main.textContent!, version);
     assert.doesNotMatch(main.textContent!, /[〔〕]/);
   });
 }

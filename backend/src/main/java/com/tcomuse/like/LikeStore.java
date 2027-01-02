@@ -1,5 +1,6 @@
 package com.tcomuse.like;
 
+import com.tcomuse.auth.ActiveMembers;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
@@ -16,16 +17,17 @@ class LikeStore {
         this.jdbc = jdbc;
     }
 
-    /** 이미 눌렀으면 처음 누른 때를 그대로 둔다. 탈퇴하는 중이면 끝날 때까지 기다렸다가 적지 않는다. */
+    /** 이미 눌렀으면 처음 누른 때를 그대로 둔다. 탈퇴하는 중이면 끝날 때까지 기다렸다가 적지 않는다. 시간이 지난 임시 계정도 적지 않는다. */
     void add(long broadcastId, long memberId, Instant at) {
         jdbc.sql(
                         """
                         INSERT INTO broadcast_likes (broadcast_id, member_id, liked_at)
                         SELECT :broadcastId, id, :at FROM members
-                        WHERE id = :memberId AND withdrawn_at IS NULL
+                        WHERE id = :memberId AND %s
                         FOR SHARE
                         ON CONFLICT DO NOTHING
-                        """)
+                        """
+                                .formatted(ActiveMembers.CAN_WRITE))
                 .param("broadcastId", broadcastId)
                 .param("memberId", memberId)
                 .param("at", Timestamp.from(at))

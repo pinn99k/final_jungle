@@ -23,6 +23,7 @@
 | `GET /api/health` | 백엔드 | `{"status":"ok","service":"backend"}` | 로드밸런서, 배포 확인 |
 | `GET /stt-health` | AI 엔진 | `{"status":"ok","service":"ai-engine"}` | 로드밸런서, 배포 확인 |
 | `POST /api/auth/signup` | 백엔드 | 3장 | 가입 화면 |
+| `POST /api/auth/guest` | 백엔드 | 3장 | 방송 화면의 시작 창 |
 | `POST /api/auth/login`, `POST /api/auth/logout` | 백엔드 | 3장 | 로그인 화면, 모든 화면 위쪽의 로그아웃 버튼 |
 | `GET /api/auth/me` | 백엔드 | 3장 | 모든 화면 |
 | `PUT /api/auth/me/nickname`, `PUT /api/auth/me/password` | 백엔드 | 3장 | 내 정보 화면 |
@@ -75,7 +76,6 @@
 | `GET /api/orders` | 백엔드 | 5장 | 내 주문 화면 |
 | `GET /api/orders/{id}` | 백엔드 | 5장 | 아직 없음 |
 | `POST /api/orders/{id}/cancel` | 백엔드 | 5장 | 내 주문 화면 |
-| `POST /embeddings` | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
 | `GET`, `POST /api/admin/speech-settings` | 백엔드 | 4장 | 방송 운영 |
 | `POST /api/broadcasts/{id}/speech-ticket`, `GET /api/broadcasts/{id}/speech-listening` | 백엔드 | 4장 | 방송 진행 화면 |
 | `/stt-ws` | AI 엔진 | 7장 | 방송 진행 화면 |
@@ -105,9 +105,10 @@
 | 404 | `NOT_FOUND` | 없는 화면이라고 알린다. 남의 것을 열어도 이 답이 온다 |
 | 400 | `PROFANITY` | 입력칸을 비우고 부적절한 단어가 있어 올리지 않았다고 알린다. 채팅에서만 난다 |
 | 429 | `CHAT_TOO_FAST`, `CHAT_REPEATED` | 너무 많이 썼는지, 같은 말을 되풀이했는지와 남은 시간을 보여 주고 그동안 보내지 못하게 한다. 채팅에서만 난다 |
-| 429 | `TOO_MANY_ATTEMPTS` | `message`에 적힌 남은 시간을 보여 준다. 로그인과 가입에서만 난다 |
+| 429 | `TOO_MANY_ATTEMPTS` | `message`에 적힌 남은 시간을 보여 준다. 로그인, 가입, 가입 없이 시작하기에서만 난다 |
 | 403 | `CHAT_BANNED` | 쓰는 칸을 닫고, 도배가 이어져 이 방송에서는 쓸 수 없다고 알린다. 채팅에서만 난다 |
 | 409 | `INVALID_STATE` | 그사이 바뀐 것을 다시 읽어 보여 준다 |
+| 409 | `GUEST_EXPIRED` | 새로 고치지 않고 `message`를 보여 준다. 가입 없이 시작하기에서만 난다 |
 | 409 | `NOT_INTRODUCED` | '아직 소개 전'이라고 알린다 |
 | 409 | `SCENE_NOT_READY` | '잠시 뒤에 볼 수 있어요'라고 알린다 |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | 새 번호로 다시 보낸다 |
@@ -148,6 +149,14 @@
 - 한 IP에서 10분에 30번까지만 가입한다. 넘으면 429 `TOO_MANY_ATTEMPTS`이고, 처음 가입한 때부터 10분이 지나면 풀린다. 실패한 가입은 세지 않는다. 횟수는 서버 설정 `SIGNUP_LIMIT_PER_IP`로 바꾼다
 - 409를 보면 그 이메일이 가입돼 있는지 알 수 있다. 로그인은 이것을 숨기지만, 가입은 확인 메일을 보내지 않는 한 알려 줄 수밖에 없다
 
+### POST /api/auth/guest : 가입 없이 시작하기 (R-008) · 됨
+- 누가: 로그인하지 않은 사람
+- 보내는 것: `{"termsVersion": "2027-01-01", "over14": true}`. 가입과 같이 본다
+- 성공: 201 `GET /api/auth/me`와 같은 답. 닉네임은 서버가 짓고 `email`은 `null`이다. 바로 로그인된다. 세션 번호와 `XSRF-TOKEN`이 새로 바뀐다
+- 실패: 400 `VALIDATION_ERROR` 약관이나 나이를 확인하지 않았거나 버전이 지금 것이 아닐 때, 409 `INVALID_STATE` 이미 로그인해 있을 때, 409 `GUEST_EXPIRED` 로그인해 있는 것이 시간이 지났는데 아직 지우지 못한 임시 계정일 때(둘 다 아무것도 만들지 않는다), 429 `TOO_MANY_ATTEMPTS`
+- 한 IP에서 10분에 200번까지 만든다. 실패한 것은 세지 않고 가입과 따로 센다. 서버 설정 `GUEST_LIMIT_PER_IP`로 바꾼다
+- 만든 때부터 24시간 뒤에 사라진다. 그때부터 채팅, 좋아요, 담기, 장바구니 수량 바꾸기, 찜, 배송지, 새 주문, 닉네임과 선택 정보 적기는 401이다. 이미 시작한 결제의 승인과 그만두기, 주문 취소, 읽기는 지우기 전까지 된다. 지우기는 [erd.md](erd.md)의 회원
+
 ### POST /api/auth/login : 로그인 (R-002) · 됨
 - 누가: 누구나
 - 보내는 것: `email`, `password`. 이 요청만 JSON이 아니라 폼 형식이다
@@ -160,17 +169,17 @@
 
 ### GET /api/auth/me : 내 정보 (R-002) · 됨
 - 누가: 로그인한 사람
-- 성공: 200 `{"id": 2, "email": "buyer@tcomuse.test", "nickname": "지민", "role": "BUYER"}`
+- 성공: 200 `{"id": 2, "email": "buyer@tcomuse.test", "nickname": "지민", "role": "BUYER", "expiresAt": null}`. 임시 계정은 `email`이 `null`이고 `expiresAt`에 사라지는 때가 온다
 - 실패: 401 `UNAUTHORIZED`
 
 ### PUT /api/auth/me/nickname : 닉네임 바꾸기 (R-014) · 됨
 - 누가: 소비자. 미리 만든 계정은 바꾸지 못한다
 - 보내는 것: `{"nickname": "하준"}`. 쓸 수 있는 글자는 가입할 때와 같다
 - 성공: 200 `null`. 로그인해 둔 다른 기기의 `GET /api/auth/me`와 전에 쓴 채팅에도 새 이름이 온다
-- 실패: 400 `VALIDATION_ERROR` 쓸 수 없는 글자일 때, 409 `NICKNAME_TAKEN` 이미 쓰는 닉네임일 때, 409 `INVALID_STATE` 미리 만든 계정일 때, 401 `UNAUTHORIZED`, 403 `FORBIDDEN` 소비자가 아닐 때
+- 실패: 400 `VALIDATION_ERROR` 쓸 수 없는 글자일 때, 409 `NICKNAME_TAKEN` 이미 쓰는 닉네임일 때, 409 `INVALID_STATE` 미리 만든 계정일 때, 401 `UNAUTHORIZED` 시간이 지난 임시 계정일 때도, 403 `FORBIDDEN` 소비자가 아닐 때
 
 ### PUT /api/auth/me/password : 비밀번호 바꾸기 (R-020) · 됨
-- 누가: 소비자. 미리 만든 계정은 바꾸지 못한다
+- 누가: 소비자. 미리 만든 계정과 임시 계정은 바꾸지 못한다(409 `INVALID_STATE`, 틀린 횟수를 세지 않는다)
 - 보내는 것: `{"currentPassword": "...", "newPassword": "..."}`. 새 비밀번호의 길이는 가입할 때와 같다
 - 성공: 200 `null`. 이 요청을 보낸 브라우저의 로그인만 남고, 나머지는 다음 요청부터 401이며 이어 둔 웹소켓도 끊긴다
 - 실패: 400 `VALIDATION_ERROR` 지금 비밀번호가 틀리거나 새 비밀번호가 맞지 않을 때. 다섯 번 틀리면 5분 동안 맞는 것도 429 `TOO_MANY_ATTEMPTS`다. 409와 401, 403은 위와 같다. 다른 기기의 로그인을 풀지 못하면 500이고 비밀번호도 바뀌지 않는다. 다만 몇 대는 이미 풀렸을 수 있다
@@ -179,7 +188,7 @@
 
 ### POST /api/auth/me/withdrawal : 회원 탈퇴 (R-021) · 됨
 - 누가: 소비자. 미리 만든 계정은 탈퇴하지 못한다
-- 보내는 것: `{"password": "..."}`
+- 보내는 것: `{"password": "..."}`. 임시 계정은 `{}`다. 임시 계정인지는 서버가 회원 표로 안다
 - 성공: 200 `null`. 이메일, 닉네임, 장바구니, 알림, 선택 정보를 지우고 모든 기기의 로그인과 웹소켓을 푼다
 - 실패: 400 `VALIDATION_ERROR` 비밀번호가 비었거나 틀릴 때, 429 `TOO_MANY_ATTEMPTS` 다섯 번 틀렸을 때(비밀번호 바꾸기와 함께 센다), 409 `INVALID_STATE` 결제 중이거나 환불이 끝나지 않았을 때와 미리 만든 계정일 때, 401 `UNAUTHORIZED`, 403 `FORBIDDEN` 소비자가 아닐 때. 다른 기기의 로그인을 풀지 못하면 500이고 아무것도 지우지 않는다
 
@@ -1121,14 +1130,6 @@
 ## 7. AI 엔진
 
 AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔드는 AI 엔진의 주소를 `AI_ENGINE_URL`에서, AI 엔진은 백엔드의 주소를 `BACKEND_URL`에서 읽는다.
-
-### POST /embeddings : 말을 뜻을 비교할 숫자로 바꾸기 (R-101) · 됨
-- 누가: 백엔드만. 밖에서는 부를 수 없다. `AI_ENGINE_URL`을 비우면 부르지 않는다. 답은 봉투에 담지 않는다
-- 보내는 것: `{"texts": ["누비이불"]}`. 말은 64개까지, 하나에 1~100자다
-- 성공: 200 `{"model": "bge-m3-int8", "vectors": [[0.01, -0.03]]}`. 말마다 숫자 1,024개가 온다. 두 줄을 곱해 더한 값이 유사도다. 1에 가까울수록 뜻이 비슷하다
-- `texts`가 비어 있으면 모델 이름만 준다
-- 실패: 422 말이 너무 많거나 길 때, 503 모델 파일이 없거나 열지 못할 때
-- 지금은 부르는 곳이 없다. 찾을 때 AI를 부르지 않는다 (결정 [#296](adr.md#4-5-ai))
 
 ### /stt-ws : 말소리 보내기 (R-706) · 됨
 - 누가: 방송 진행 화면. 웹소켓으로 잇는다. 방송마다 한 연결만 듣고, 새로 이으면 앞의 연결을 닫는다

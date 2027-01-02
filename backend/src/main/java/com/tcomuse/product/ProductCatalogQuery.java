@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tcomuse.global.category.ProductCategory;
 import com.tcomuse.product.ProductDetailResponse.LiveBroadcast;
 import com.tcomuse.product.ProductDetailResponse.Option;
 import java.io.UncheckedIOException;

@@ -11,6 +11,7 @@ import type { Member } from "../api/auth";
 import { unreadCountQuery } from "../api/queries";
 import { useNotificationSession } from "../notification/useNotificationSession";
 import { RoleBadge } from "../ui/Badges";
+import { koreanTime } from "../ui/format";
 import {
   BellIcon,
   HeartIcon,
@@ -102,6 +103,11 @@ export function UserMenu({ member }: { member: Member }) {
             <span className="truncate">{member.nickname}</span>
             {roleBadge}
           </p>
+          {member.expiresAt && (
+            <p className="px-3 py-1 text-caption-13 break-keep text-gray-500">
+              임시 계정 · {koreanTime(member.expiresAt)}에 사라져요
+            </p>
+          )}
           {member.role === "BUYER" && (
             <NavLink to="/orders" onClick={close} className={ROW}>
               <OrdersIcon />내 주문

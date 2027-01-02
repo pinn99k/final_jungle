@@ -13,15 +13,15 @@ import { leaveWithoutAsking, sendingBroadcast } from "./leaving";
 
 /**
  * 물을 것. 목록은 켜 둔 방송이고, 다 끝냈으면 비어 있다. "unknown"은 읽지 못한 것, "gone"은 다른 창에서 로그인이
- * 풀렸거나 다른 계정으로 바뀐 것이다.
+ * 풀렸거나 다른 계정으로 바뀐 것이다. "guest"는 다시 들어올 수 없는 임시 계정(#485)이다.
  */
-type Asked = MyBroadcast[] | "unknown" | "gone";
+type Asked = MyBroadcast[] | "unknown" | "gone" | "guest";
 
 /** 로그인이 풀렸거나, 지금 로그인한 사람의 방송이 아니라는 답. */
 const NOT_MINE = new Set(["UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND"]);
 
 /**
- * 로그아웃. 켜 둔 방송이 있으면 먼저 묻는다. 로그인이 풀려도 방송은 끝나지 않는데, 풀린 뒤에는 끝낼 수도 없다.
+ * 로그아웃. 임시 계정이거나 켜 둔 방송이 있으면 먼저 묻는다. 로그인이 풀려도 방송은 끝나지 않는데, 풀린 뒤에는 끝낼 수도 없다.
  */
 export function LogoutButton({
   member,
@@ -64,6 +64,7 @@ export function LogoutButton({
 
   const ask = () =>
     run(async () => {
+      if (member.expiresAt) return setAsked("guest");
       const all = await hosting(member);
       // 방송은 끝나도 목록에 남는다. 진행 중인 방송이 아예 없으면 다른 계정으로 바뀐 것이다.
       const here = sendingBroadcast();
@@ -215,6 +216,12 @@ export function LogoutButton({
 }
 
 function words(asked: Asked | undefined, sendingHere: boolean, onAir: boolean) {
+  if (asked === "guest") {
+    return {
+      title: "임시 계정에서 로그아웃할까요?",
+      body: "로그아웃하면 이 계정으로 다시 들어올 수 없고, 주문도 볼 수 없어요.",
+    };
+  }
   if (asked === "gone") {
     return {
       title: "로그인이 풀렸거나 다른 계정으로 바뀌었어요",

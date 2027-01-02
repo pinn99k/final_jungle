@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { fetchMe } from "../api/auth";
 import { useMember } from "../auth/member";
 import { type Chat, fetchChats } from "../api/chats";
 import type { ApiError } from "../api/client";
@@ -120,14 +121,27 @@ export function useChat(broadcastId: number, live: Live) {
     };
   }, [broadcastId, live.listening, round, add, settle]);
 
+  const { state: draftState, clientId: draftId } = draft;
   useEffect(() => {
-    if (draft.state !== "sending") return;
-    const timer = setTimeout(
-      () => setDraft((now) => ({ ...now, state: "failed" })),
-      GIVE_UP_MS,
-    );
+    if (draftState !== "sending") return;
+    const timer = setTimeout(() => {
+      setDraft((now) => ({ ...now, state: "failed" }));
+      // 로그인이 풀린 뒤에 보낸 글에는 서버가 답하지 않고 연결을 끊는다. 까닭을 알려 주지 않으면 다시 누르기만 한다.
+      void fetchMe().then(
+        (me) => {
+          if (me !== null) return;
+          setDraft((now) =>
+            now.clientId === draftId && now.state === "failed"
+              ? { ...now, code: "UNAUTHORIZED" }
+              : now,
+          );
+        },
+        (failure: unknown) =>
+          console.warn("로그인한 사람을 확인하지 못했어요.", failure),
+      );
+    }, GIVE_UP_MS);
     return () => clearTimeout(timer);
-  }, [draft.state]);
+  }, [draftState, draftId]);
 
   // 남은 시간을 1초마다 줄이고, 다 되면 저절로 푼다.
   const until = draft.rest?.until;
