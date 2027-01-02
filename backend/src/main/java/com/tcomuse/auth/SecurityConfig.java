@@ -17,14 +17,20 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationServiceException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 
 /** 세션 쿠키 인증 (docs/adr.md #95). 기본은 모두 거부하고, 새 API는 여기에 허용 규칙을 추가해야 열린다. */
@@ -216,7 +222,7 @@ public class SecurityConfig {
                         // 시연 자료를 읽는 주소. 배포 서버에는 컨트롤러가 없어 404다.
                         .requestMatchers(HttpMethod.GET, "/api/dev/demo")
                         .permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/signup")
+                        .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/guest")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me")
                         .authenticated()
@@ -264,6 +270,26 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
+    /**
+     * 비밀번호를 견주지 않고 이 요청의 브라우저를 로그인시킨다(임시 계정, #485). 일반 로그인이 하는 일과 같다. 세션 고정 공격을 막으려고 세션 번호를 바꾸고,
+     * CSRF 토큰도 새로 만든다. 화면은 로그인하면 토큰이 바뀌는 것으로 탭 사이의 계정 바뀜을 알아챈다.
+     */
+    static void logIn(
+            LoginMember member, HttpServletRequest request, HttpServletResponse response) {
+        member.eraseCredentials();
+        var auth =
+                UsernamePasswordAuthenticationToken.authenticated(
+                        member, null, member.getAuthorities());
+        new ChangeSessionIdAuthenticationStrategy().onAuthentication(auth, request, response);
+        var csrf = new CsrfAuthenticationStrategy(csrfTokenRepository());
+        csrf.setRequestHandler(csrfTokenRequestHandler());
+        csrf.onAuthentication(auth, request, response);
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(auth);
+        SecurityContextHolder.setContext(context);
+        new HttpSessionSecurityContextRepository().saveContext(context, request, response);
+    }
+
     // 프론트가 XSRF-TOKEN 쿠키를 읽어 X-XSRF-TOKEN 헤더로 돌려보낸다.
     private static CookieCsrfTokenRepository csrfTokenRepository() {
         CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
@@ -302,7 +328,8 @@ public class SecurityConfig {
             writeError(response, ErrorCode.UNAUTHORIZED, WRONG_LOGIN);
             return;
         }
-        var me = MeController.MeResponse.of(member.toCurrentMember(), member.getNickname());
+        // 비밀번호로는 임시 계정에 들어올 수 없어 사라지는 때가 없다.
+        var me = MeController.MeResponse.of(member.toCurrentMember(), member.getNickname(), null);
         write(response, HttpStatus.OK, ApiResponse.ok(me));
     }
 

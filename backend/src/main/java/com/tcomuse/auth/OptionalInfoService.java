@@ -55,8 +55,10 @@ class OptionalInfoService {
     }
 
     /** 동의한 것을 고친다. 옛 화면에서 보낸 것이 그사이 철회한 동의를 되살리지 못한다. */
+    @Transactional
     void edit(long memberId, OptionalInfoEdit edit) {
         List<String> interests = checked(edit.interests(), edit.birthYear());
+        activeMembers.requireActive(memberId);
         if (!store.update(
                 memberId, edit.consentedAt(), interests, edit.birthYear(), edit.gender())) {
             throw new BusinessException(
