@@ -91,6 +91,8 @@ function words(
 }
 
 function caption(ctx: CanvasRenderingContext2D, text: string) {
+  // 쉬는 동안에는 빈 자막 띠를 남기지 않는다.
+  if (!text) return;
   const lines: string[] = [];
   let row = "";
   const size = text.length > 56 ? 34 : 39;

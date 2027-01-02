@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Navigate } from "react-router";
 import { PresenterPage } from "./PresenterPage";
 import { EndButton } from "../studio/EndButton";
 import {
@@ -59,6 +60,8 @@ export function StudioBroadcastPage({ id }: { id: number }) {
       </Notice>
     );
   }
+  // 정한 시각에 저절로 켜지는 방송이다. 주소로 열어도 노트북에서 먼저 켜지 못하게 대본 화면으로 보낸다.
+  if (broadcast.ai) return <Navigate to={`/studio/ai/${id}`} replace />;
   const monitoring = broadcast.hostId !== member.id;
   if (monitoring && member.role !== "COMPANY") {
     return <Notice>맡은 방송이 아니에요.</Notice>;

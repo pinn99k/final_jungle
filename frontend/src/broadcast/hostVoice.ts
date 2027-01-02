@@ -266,8 +266,11 @@ export function createHostVoice(
       trim(entry);
     },
 
-    /** 지금 귀에 들리는 것. 말하지 않는 동안은 null. */
-    now(): Moment | null {
+    /**
+     * 지금 귀에 들리는 것. 말하지 않는 동안은 null.
+     * @param early 입은 이만큼(초) 앞의 소리를 본다
+     */
+    now(early = LIPS_AHEAD): Moment | null {
       const heard = context.currentTime - latency();
       const entry = entries.findLast(
         ({ start, end }) =>
@@ -276,7 +279,7 @@ export function createHostVoice(
       if (!entry) return null;
       const { line, parts } = entry;
       const at = heard - entry.start!;
-      const ahead = at + LIPS_AHEAD;
+      const ahead = at + early;
       const part = parts.findLast(({ from }) => from <= ahead);
       const inside =
         part && ahead - part.from <= part.lips.seconds ? part : undefined;
