@@ -967,6 +967,79 @@ class ProductQaTest(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertEqual(select(data, "mock")["rows"], expected)
 
+    def test_stage_measurements(self) -> None:
+        """T-374-1 단계와 물은 값이 모두 일치해야 한다."""
+        for question, value, expected in (
+            ("예열 시간과 조리 시간은 각각 몇 분인가요?", "조리 시간 12분", []),
+            ("예열 온도와 조리 시간은?", "예열 온도 200℃, 예열 시간 10분", []),
+            ("예열 시간은 몇 분인가요?", "조리 시간 12분", []),
+            ("예열과 조리 시간은?", "예열과 조리 10분", []),
+            ("예열 시간은?", "예열 없이 12분 조리", []),
+            ("예열 시간은?", "예열 불필요, 조리 12분", []),
+            ("조리 시간은?", "예열 없이 12분 조리", [1]),
+            ("조리 시간은?", "예열 10분 후 조리", []),
+            ("조리 시간은?", "조리 전 해동 시간 30분", []),
+            ("해동 시간은?", "조리 전 해동 시간 30분", [1]),
+            ("예열 시간과 조리 시간은?", "예열 10분, 조리 12분", [1]),
+            ("예열 시간과 조리는요?", "예열 10분", []),
+            ("예열 시간과 조리 시간은?", "예열 10분 조리 12분", [1]),
+            ("예열과 해동 시간은?", "예열 10분, 해동 20분", [1]),
+            ("조리 시간은 몇 초인가요?", "조리법 3분량", []),
+            ("예열 시간과 조리 시간은?", "10분 예열 후 12분 조리", [1]),
+            ("예열 시간과 조리 시간은?", "예열 10분 후 조리 12분", [1]),
+            ("예열 온도와 조리 시간은?", "예열 200℃, 조리 12분", [1]),
+            ("예열 온도와 조리 시간은?", "예열 온도 180℃에서 10분 조리", [1]),
+            ("에어프라이어에 몇 분 돌리나요?", "에어프라이어 165도에서 9분 조리", [1]),
+            ("조리 온도와 시간은?", "에어프라이어 165도에서 9분 조리", [1]),
+            ("조리 온도와 시간은?", "예열 없이 180℃에서 10분 조리", [1]),
+            ("예열 온도와 시간, 조리 온도와 시간은?", "예열 180℃ 5분, 조리 200℃ 12분", [1]),
+            ("예열 온도와 조리 시간은?", "예열 10분, 조리 200℃", []),
+            ("예열 시간과 조리 온도는?", "예열 10분, 조리 200℃", [1]),
+            ("예열 온도와 시간은?", "예열 200℃, 조리 12분", []),
+            ("예열 온도와 시간은?", "예열 200℃에서 10분", [1]),
+            ("예열은 몇 분이고 조리는 몇 도인가요?", "예열 10분, 조리 180도", [1]),
+            ("조리 시간은 몇 초인가요?", "해동 60초", []),
+            ("해동 후 가열 시간은?", "해동 20분, 가열 45초", [1]),
+            ("해동 후 가열 시간은?", "해동 20분, 가열 필요", []),
+        ):
+            with self.subTest(question=question, value=value):
+                data = Question(
+                    question=f"상품 설명에 적힌 {question}",
+                    facts=[Fact(label="상품 설명", value=value)],
+                )
+                self.assertEqual(select(data, "mock")["rows"], expected)
+
+    def test_compound_measurements_across_fields(self) -> None:
+        """T-374-1 한 행에 없는 근거는 같은 단계의 다른 행에서만 보충한다."""
+        for joiner in (", ", "/", " 그리고 ", "과 ", " 및 ", "·", "이랑 ", "하고 "):
+            with self.subTest(joiner=joiner):
+                data = Question(
+                    question=f"예열 시간{joiner}조리 시간은 몇 분인가요?",
+                    facts=[
+                        Fact(label="예열 시간", value="10분"),
+                        Fact(label="조리 시간", value="12분"),
+                        Fact(label="해동 시간", value="30분"),
+                    ],
+                )
+                self.assertEqual(grounded(data, [1, 2, 3]), [1, 2])
+                for rows in ([1], [2], [1, 3], [2, 3]):
+                    self.assertEqual(grounded(data, rows), [])
+
+    def test_appliance_measurements(self) -> None:
+        """T-374-1 같은 단계라도 오븐과 전자레인지의 시간은 서로 대신할 수 없다."""
+        data = Question(
+            question="오븐 예열 온도와 전자레인지 조리 시간은?",
+            facts=[
+                Fact(label="오븐", value="예열 180℃, 조리 12분"),
+                Fact(label="전자레인지", value="조리 3분"),
+            ],
+        )
+        self.assertEqual(grounded(data, [1, 2]), [1, 2])
+        self.assertEqual(grounded(data, [1]), [])
+        data.question = "오븐 예열 온도와 조리 시간은?"
+        data.facts[0].value = "예열 180℃"
+        self.assertEqual(grounded(data, [1, 2]), [])
+
     def test_temperature_stage_across_fields(self) -> None:
         """T-374-1 조리 안내에 온도가 없으면 다른 항목의 보관 온도를 가져오지 않는다."""
         data = Question(
@@ -1087,6 +1160,9 @@ class ProductQaTest(unittest.IsolatedAsyncioTestCase):
             (charging, "충전 시간 1시간 30분 이하", "충전 시간 60분 이상", False),
             (playing, "재생 시간 1분 30초", "재생 시간 90초", False),
             (playing, "재생 시간 1분 30초", "재생 시간 91초", True),
+            ("예열 시간은?", "예열 시간 10분", "예열 600초", False),
+            ("조리 시간은?", "조리 시간 12분", "조리 10분", True),
+            ("조리 시간은?", "조리 시간 12분", "예열 10분 후 조리 15분", True),
         ):
             with self.subTest(first=first, second=second):
                 data = Question(

@@ -3,6 +3,7 @@
 import re
 import unicodedata
 from decimal import Decimal, localcontext
+from typing import NamedTuple
 
 
 def compact(text: str) -> str:
@@ -83,6 +84,8 @@ PACKAGED = (
 UNOPENED = r"미개봉|개봉전|개봉하지않"
 OPENED = r"(?<!미)개봉(?:후|하면|하고|시|일로부터|해서|한(?:뒤|후|날|다음)|이후)"
 EXCLUDED = r"빼고|빼면|빼서|뺀|뺐|제외|미포함"
+# ‘해동 시간’의 띄어쓰기를 제거해도 동시 사용 조건이 되지 않는다.
+SIMULTANEOUS = r"동시(?!간)|한번에"
 
 # 질문 표현과 근거에 쓰일 수 있는 표현을 나눈다. 여러 가지를 물으면 전부 확인한다.
 TOPICS = (
@@ -130,7 +133,7 @@ TOPICS = (
     (r"몇(?:번|회)(?:쓸|사용)", r"(?:번|회)(?:쓸|사용|분)"),
     (DELIVERY_FEE, DELIVERY_FEE),
     (WARRANTY, WARRANTY),
-    (r"동시", r"동시|한번에"),
+    (r"동시(?!간)", SIMULTANEOUS),
     (
         r"도착(?!하면|한뒤|후)|수령(?!하면|한뒤|후)|배송예정|배송완료|언제받을수있",
         r"도착|수령|배송예정|배송완료",
@@ -164,7 +167,7 @@ STORAGE = r"\d(?:[kmgt]b(?![a-z]|초|매초|퍼초)|(?:기가|테라|메가)(?:�
 DISTANCE = r"\d(?:(?:cm|mm|m)(?![a-z])|센티|센치|미터)"
 DEGREES = r"\d(?:도|°)"
 RATIO = r"\d(?:%|퍼센트|프로)|\d+:\d+"
-DURATION = r"\d(?:시간|분|초)"
+DURATION = r"\d(?:시간|분(?!량|의\d)|초(?!과))"
 # 달력의 연도만으로 개봉·구매 뒤 허용 기간을 판단할 수 없다.
 PERIOD = r"\d(?:일|개월|주)|(?<!\d)\d{1,3}년|당일|평생|영구"
 SHIPPING = r"배송|도착|수령"
@@ -191,7 +194,7 @@ MEASUREMENTS = (
     (r"전압|볼트|(?:몇|\d)v", r"\d(?:v(?![a-z])|볼트)"),
     (r"dpi", r"\ddpi"),
     (r"퍼센트|몇프로|함유량|혼용률|비율|비중|함량|함유율|(?:몇|\d)%", RATIO),
-    (r"몇시간|몇분|시간이?얼마|얼마나오래|(?:재생|조리|가열|예열|해동)시간", DURATION),
+    (r"몇시간|몇분|몇초|시간이?얼마|얼마나오래|(?:재생|조리|가열|예열|해동)시간", DURATION),
 )
 
 PART = re.compile(
@@ -240,7 +243,7 @@ def clauses(selected: list[tuple[str, str]]) -> list[str]:
         text = re.sub(r"코스,\s*(?=수온)", "코스 ", text)
         for segment in re.split(r"[,;。\n]|[.](?!\d)|\s+/\s+", text):
             if segment.strip():
-                parts.append(compact(label) + ":" + compact(segment))
+                parts.extend(compact(label) + ":" + step for step in step_clauses(compact(segment)))
     return parts
 
 
@@ -315,9 +318,14 @@ def conflicting_amounts(facts: list[tuple[str, str]], rows: list[int], question:
                 unit, amount = comparable_amount(match[1], match[2])
                 if unit == "원" and subject in {"판매", "판매가", "가격"}:
                     subject = "판매가"
-                if unit == "도" and single_temperature:
-                    # ‘30도 이하 손세탁’과 ‘손세탁 30℃ 이하’는 같은 조건이다.
-                    subject = temperature_subject(label, text) or subject
+                if (unit == "도" and single_temperature) or (
+                    unit == "초" and re.search(FOOD_STEP, segment)
+                ):
+                    # ‘예열 10분’과 ‘예열 시간 600초’를 대조하되 기기가 다르면 구별한다.
+                    stage = step_subject(label, text)
+                    if stage:
+                        devices = sorted(set(APPLIANCE.findall(segment)) - {stage})
+                        subject = "".join(devices) + stage
                 if unit == "m" and state:
                     subject = ("접음" if state == FOLDED else "펼침") + re.sub(state, "", subject)
                 if unit == "l" and subject == "용량이나중량":
@@ -482,8 +490,8 @@ def measurement_scope(query: str, parts: set[str], segments: list[str]) -> list[
         for condition in (r"가득|채우|채운|채웠|만수", r"빈|비운|내용물없이|공차"):
             if re.search(condition, query):
                 scoped = [s for s in scoped if re.search(condition, s)]
-    if "동시" in query:
-        scoped = [s for s in scoped if re.search(r"동시|한번에", s)]
+    if re.search(r"동시(?!간)", query):
+        scoped = [s for s in scoped if re.search(SIMULTANEOUS, s)]
         if re.search(r"총출력|합산|합계", query):
             scoped = [s for s in scoped if re.search(r"총출력|합산|합계", s)]
         if re.search(r"각각|당|[1한](?:대|개|포트)씩", query):
@@ -519,22 +527,38 @@ def condition_groups(query: str, scoped: list[str]) -> list[list[str]]:
     return groups
 
 
-TEMPERATURE_STEP = r"보관|저장|냉장|냉동|조리|가열|예열|해동"
+FOOD_STEP = r"보관|저장|냉장|냉동|조리|가열|예열|해동"
 STEP_BOUNDARY = (
-    r"(?:(?:하기|되기)?(?:이전|직전|전)|(?:한|하신)?(?:이후|직후|후|뒤|다음)|하고|했다가)"
+    r"(?:(?:하기|되기)?(?:이전|직전|전(?!자))|(?:한|하신)?(?:이후|직후|후|뒤|다음)|하고|했다가)"
 )
-NEXT_TEMPERATURE_STEP = re.compile(rf"(?<={TEMPERATURE_STEP}){STEP_BOUNDARY}")
+AFTER_VALUE = r"(?:(?<=\d[분초도°])|(?<=\d시간)|(?<=\d°[cf]))"
+NEXT_FOOD_STEP = (
+    rf"(?<={FOOD_STEP}){STEP_BOUNDARY}"
+    rf"|{AFTER_VALUE}(?:후|뒤|다음|이고|이며|그리고)(?={FOOD_STEP}|\d)"
+    rf"|{AFTER_VALUE}(?=(?:{FOOD_STEP})(?:시간|온도)?\d)"
+)
 STORAGE_STEPS = {"냉장", "냉동", "상온", "실온"}
 SKIPPED_STEP = re.compile(
-    r"(?:예열|해동|조리|가열)(?:을|이|은|는)?(?:없이|없음|생략|불필요|하지않|안하고)"
+    r"(?:예열|해동|조리|가열)(?:을|이|은|는)?(?:없이|없음|생략|불필요|하지않|안하고|할필요없|필요없)"
 )
 
 
-def temperature_stages(text: str) -> set[str]:
+def step_clauses(value: str) -> list[str]:
+    # ‘예열 10분 조리 12분’도 두 구절로 나눠 근거 확인과 수치 비교에 같이 쓴다.
+    if not re.search(FOOD_STEP, value):
+        return [value]
+    # ‘165도에서 9분 조리’는 한 단계다. 온도에 다른 단계가 명시된 경우만 나눈다.
+    boundary = NEXT_FOOD_STEP
+    if len(food_stages(SKIPPED_STEP.sub("", value))) > 1:
+        boundary += rf"|{AFTER_VALUE}에서(?=\d+(?:시간|분|초)(?:{FOOD_STEP}))"
+    return [step for step in re.split(boundary, value) if step]
+
+
+def food_stages(text: str) -> set[str]:
     cooking = set(re.findall(r"조리|가열|예열|해동", text))
     if re.search(r"굽|구워|구울", text):
         cooking.add("조리")
-    if re.search(r"데우|데워", text):
+    if re.search(r"데우|데워|데울", text):
         cooking.add("가열")
     # ‘냉동 피자 조리 온도’의 냉동은 상품을 꾸민다. ‘냉동 보관’은 별도 단계다.
     if cooking and not re.search(r"보관|저장|(?:냉동|냉장)온도", text):
@@ -547,42 +571,88 @@ def temperature_stages(text: str) -> set[str]:
     return conditions | cooking
 
 
-def temperature_subject(label: str, value: str) -> str:
+def step_subject(label: str, value: str) -> str:
     # 한 수치를 여러 단계에 동시에 귀속하지 않는다. 단계가 모호하면 근거로 쓰지 않는다.
-    stages = temperature_stages(SKIPPED_STEP.sub("", value))
+    stages = food_stages(SKIPPED_STEP.sub("", value))
+    if not stages and not SKIPPED_STEP.search(value) and re.search(r"조리|가열|예열|해동", label):
+        stages = food_stages(label)
     if not stages:
         stages = set(re.findall(r"오븐|에어프라이어|손세탁|세탁기|세탁|다림질|건조기", value))
     if not stages and not SKIPPED_STEP.search(value):
-        stages = temperature_stages(label)
+        stages = food_stages(label)
     if len(stages) == 1:
         return stages.pop()
     return ""
 
 
-def supports_food_temperature(question: str, scoped: list[str]) -> bool:
-    # compact가 구두점을 지우기 전에 질문을 나눈다. ‘조리 전’은 시점이지 묻는 온도가 아니다.
-    required: set[str] = set()
-    for item in re.split(r"[,，、/·;\n]|그리고|(?:와|과|랑|하고|및)(?=\s)", question):
-        target = re.sub(rf"(?:냉장|냉동)?(?:{TEMPERATURE_STEP}){STEP_BOUNDARY}", "", compact(item))
-        for part in re.split(r"(?<=온도)(?:와|랑|및|하고)|(?<=보관)(?:과|및)", target):
-            if "시간" not in part or re.search(r"몇도|온도", part):
-                required.update(temperature_stages(part))
+STAGE_QUESTION_BREAK = re.compile(
+    r"[,，、/·;?\n]|그리고|(?:와|과|랑|하고|및)(?=\s)"
+    r"|(?<=온도|시간|보관|몇분|몇도|몇초)(?:와|과|이?랑|하고|및|이고|이며)"
+)
+
+
+class StepRequest(NamedTuple):
+    stage: str
+    unit: str
+    device: str
+
+
+def requested_steps(question: str) -> set[StepRequest]:
+    # ‘예열과 조리 시간’은 단위를 공유하고 ‘예열 온도와 시간’은 단계를 공유한다.
+    required: set[StepRequest] = set()
+    pending: set[tuple[str, str]] = set()
+    previous: set[tuple[str, str]] = set()
+    previous_units: set[str] = set()
+    question = re.sub(r"몇\s+(?=분|초|도)", "몇", question)
+    for item in STAGE_QUESTION_BREAK.split(question):
+        part = re.sub(rf"(?:냉장|냉동)?(?:{FOOD_STEP}){STEP_BOUNDARY}", "", compact(item))
+        devices = set(APPLIANCE.findall(part)) or {device for _, device in pending} or {""}
+        targets = {(stage, device) for stage in food_stages(part) for device in devices}
+        units = set()
+        if re.search(r"온도|몇도", part):
+            units.add(DEGREES)
+        if re.search(r"시간|몇분|몇초|얼마나걸", part):
+            units.add(DURATION)
+        if not units:
+            pending.update(targets)
+            continue
+        previous = (pending | targets) or previous
+        pending.clear()
+        previous_units = units
+        required.update(
+            StepRequest(stage, unit, device) for stage, device in previous for unit in units
+        )
+    # ‘예열 시간과 조리는요?’에서도 마지막 단계의 근거가 필요하다.
+    required.update(
+        StepRequest(stage, unit, device) for stage, device in pending for unit in previous_units
+    )
+    return required
+
+
+def supports_food_steps(required: set[StepRequest], scoped: list[str]) -> bool:
     if not required:
         return True
-    proven: set[str] = set()
+    # ‘예열 없이 12분 조리’는 조리만 증명한다. 한 수치가 두 단계에 걸치면 쓰지 않는다.
+    devices = {request.device for request in required if request.device}
+    proven = set()
     for segment in scoped:
         label, _, value = segment.partition(":")
-        for step in NEXT_TEMPERATURE_STEP.split(value):
-            if re.search(DEGREES, step):
-                proven.add(temperature_subject(label, step))
-    if proven & STORAGE_STEPS:
-        proven.add("보관")
+        if devices and set(APPLIANCE.findall(segment)) - devices:
+            continue
+        stages = {step_subject(label, value)}
+        if stages & STORAGE_STEPS:
+            stages.add("보관")
+        for request in required:
+            if (
+                request.stage in stages
+                and request.device in segment
+                and re.search(request.unit, value)
+            ):
+                proven.add(request)
     return required <= proven
 
 
-def supports_measurements(
-    question: str, query: str, scoped: list[str], measures: list[str]
-) -> bool:
+def supports_measurements(query: str, scoped: list[str], measures: list[str]) -> bool:
     for role in re.findall(r"(쓰기|읽기)속도", query):
         # ‘읽기/쓰기 속도’처럼 칸 이름에 둘 다 있으면 실제 값에 적힌 동작을 따른다.
         other = "읽기" if role == "쓰기" else "쓰기"
@@ -618,8 +688,6 @@ def supports_measurements(
         if not linked(scoped, WARRANTY, PERIOD):
             return False
     if DEGREES in measures:
-        if not supports_food_temperature(question, scoped):
-            return False
         # ‘세탁 방법’ 칸에도 다림질 온도가 섞인다. 수온은 세탁 구절에서만 찾는다.
         if re.search(WASHING, query):
             washing = [s for s in scoped if not re.search(r"다림|다리미|건조|표백", s)]
@@ -758,13 +826,11 @@ def supported(question: str, selected: list[tuple[str, str]], parts: set[str]) -
         direct.discard("냉동")
     if any(term not in evidence for term in parts | direct):
         return False
+    steps = requested_steps(question)
     appliances = set(APPLIANCE.findall(query))
-    for device in appliances:
-        if re.search(r"몇분|(?:조리|예열|가열|해동)시간", query):
-            timed = [s for s in segments if device in s and re.search(DURATION, s)]
-            if "조리" in query:
-                timed = [s for s in timed if not re.search(r"예열|해동", s)]
-            if not timed:
+    for device in appliances - {request.device for request in steps}:
+        if re.search(r"몇분|몇초|(?:조리|예열|가열|해동)시간", query):
+            if not linked(segments, device, DURATION):
                 return False
             continue
         if not any(
@@ -809,7 +875,7 @@ def supported(question: str, selected: list[tuple[str, str]], parts: set[str]) -
     if RATIO in measures and not supports_ratio(question, scoped):
         return False
     if not all(
-        supports_measurements(question, query, group, measures)
+        supports_food_steps(steps, group) and supports_measurements(query, group, measures)
         for group in condition_groups(query, scoped)
     ):
         return False
