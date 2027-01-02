@@ -84,6 +84,7 @@ class WithdrawalStore {
                 new String[] {
                     "cart_items WHERE buyer_id",
                     "product_wishes WHERE member_id",
+                    "product_inquiries WHERE member_id",
                     "notifications WHERE member_id",
                     "member_optional_info WHERE member_id",
                     "delivery_addresses WHERE member_id"

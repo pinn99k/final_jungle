@@ -16,8 +16,10 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -41,6 +43,7 @@ class ProductQaTest {
     static volatile JsonNode sent;
     static volatile String reply;
     static volatile CountDownLatch holdBody;
+    static volatile CountDownLatch selected;
     static final AtomicInteger calls = new AtomicInteger();
 
     @LocalServerPort int port;
@@ -71,6 +74,8 @@ class ProductQaTest {
                         var bytes = reply.getBytes(StandardCharsets.UTF_8);
                         exchange.sendResponseHeaders(200, bytes.length);
                         var gate = holdBody;
+                        var started = selected;
+                        if (started != null) started.countDown();
                         if (gate == null) {
                             exchange.getResponseBody().write(bytes);
                             return;
@@ -115,6 +120,144 @@ class ProductQaTest {
     }
 
     @Test
+    @DisplayName("T-374-7 128개 한도 안에서 예전 동일 질문을 찾고 응답 도중 지운 문안은 쓰지 않는다")
+    void oldOrWithdrawn() throws Exception {
+        String query = "건조기 사용이 가능한가요?";
+        long id =
+                jdbc.sql(
+                                """
+                                INSERT INTO product_qas(product_id,question,answer)
+                                VALUES (?,?, '건조기도 사용 가능합니다.') RETURNING id
+                                """)
+                        .param(productId)
+                        .param(query)
+                        .query(Long.class)
+                        .single();
+        jdbc.sql(
+                        """
+                        INSERT INTO product_qas(product_id,question,answer)
+                        SELECT ?, '다른 질문 '||n, '다른 답변' FROM generate_series(1,135) AS n
+                        """)
+                .param(productId)
+                .update();
+        reply = "{\"rows\":[5],\"inputTokens\":1600,\"outputTokens\":20}";
+        var input = Map.of("question", query);
+        assertThat(member.post(path, input).data().at("/facts/0/label").asText()).isEqualTo(query);
+        assertThat(sent.path("facts")).hasSize(128);
+        var gate = new CountDownLatch(1);
+        var seen = new CountDownLatch(1);
+        holdBody = gate;
+        selected = seen;
+        try {
+            var pending = CompletableFuture.supplyAsync(() -> member.post(path, input));
+            assertThat(seen.await(3, TimeUnit.SECONDS)).isTrue();
+            jdbc.sql("DELETE FROM product_qas WHERE id=?").param(id).update();
+            gate.countDown();
+            assertThat(pending.get(5, TimeUnit.SECONDS).data().path("facts")).isEmpty();
+        } finally {
+            gate.countDown();
+            holdBody = null;
+            selected = null;
+        }
+    }
+
+    @Test
+    @DisplayName("T-374-7 원래 문의와 무관하게 판매자가 공개한 같은 상품의 문답만 다음 질문에 반영한다")
+    void confirmedOnly() {
+        long company =
+                jdbc.sql("SELECT company_id FROM products WHERE id=?")
+                        .param(productId)
+                        .query(Long.class)
+                        .single();
+        var seller = Browser.as(port, company);
+        String inquiries = "/api/products/" + productId + "/inquiries";
+        long privateId =
+                member.post(
+                                inquiries,
+                                Map.of(
+                                        "question",
+                                        "제가 받은 상품을 건조해도 돼요?",
+                                        "requestId",
+                                        UUID.randomUUID()))
+                        .data()
+                        .path("id")
+                        .asLong();
+        long publicId =
+                member.post(
+                                inquiries,
+                                Map.of(
+                                        "question",
+                                        "선물용 포장도 되나요?",
+                                        "isPublic",
+                                        true,
+                                        "requestId",
+                                        UUID.randomUUID()))
+                        .data()
+                        .path("id")
+                        .asLong();
+        for (long id : List.of(privateId, publicId)) {
+            assertThat(
+                            seller.post(
+                                            "/api/seller/inquiries/answers",
+                                            Map.of(
+                                                    "inquiryIds",
+                                                    List.of(id),
+                                                    "answer",
+                                                    "개별 문의에만 보낸 안내입니다."))
+                                    .status())
+                    .isEqualTo(200);
+        }
+        var another = fixtures.product(29000, 8);
+        jdbc.sql(
+                        "INSERT INTO product_qas(product_id,question,answer) VALUES (?, '건조기 사용 방법','다른 상품의 사용 방법')")
+                .param(another.id())
+                .update();
+        var question = Map.of("question", "건조기를 써도 되나요?");
+        assertThat(member.post(path, question).status()).isEqualTo(200);
+        assertThat(sent.path("facts")).hasSize(4);
+        String q = "건조기를 써도 되나요?";
+        String a = "건조기는 사용할 수 없습니다.";
+        var published =
+                seller.post(
+                                "/api/seller/inquiries/" + privateId + "/qa",
+                                Map.of("question", q, "answer", a, "confirmed", true))
+                        .data();
+        reply = "{\"rows\":[5],\"inputTokens\":1800,\"outputTokens\":10}";
+        var answer = member.post(path, question).data().at("/facts/0");
+        assertThat(answer.path("label").asText()).isEqualTo(q);
+        assertThat(answer.path("value").asText()).isEqualTo(a);
+        assertThat(answer.path("verifiedAt")).isEqualTo(published.path("updatedAt"));
+        assertThat(sent.path("facts")).hasSize(5);
+        assertThat(sent.at("/facts/4/qaQuestion").asText()).isEqualTo(q);
+        assertThat(sent.at("/facts/4/value").asText()).isEqualTo(a);
+        assertThat(sent.toString())
+                .doesNotContain(
+                        "제가 받은",
+                        "선물용",
+                        "개별 문의",
+                        "다른 상품",
+                        "memberId",
+                        "updatedAt",
+                        "verifiedAt",
+                        "revision");
+        String item = "/api/seller/products/" + productId + "/qas/" + published.path("id").asLong();
+        String revised = "건조기는 사용하지 말고 그늘에서 말려 주세요.";
+        var edit =
+                seller.put(
+                        item,
+                        Map.of("question", q, "answer", revised, "confirmed", true, "revision", 1));
+        assertThat(edit.status()).isEqualTo(200);
+        var updated = member.post(path, question).data().at("/facts/0");
+        assertThat(updated.path("value").asText()).isEqualTo(revised);
+        assertThat(updated.path("verifiedAt")).isEqualTo(edit.data().path("updatedAt"));
+        assertThat(seller.delete(item + "?revision=2").status()).isEqualTo(200);
+        reply = "{\"rows\":[],\"inputTokens\":1300,\"outputTokens\":6}";
+        assertThat(member.post(path, question).data().path("facts")).isEmpty();
+        assertThat(sent.path("facts")).hasSize(4);
+        assertThat(sent.toString()).doesNotContain(revised);
+    }
+
+    @Test
     @DisplayName("T-374-1 등록된 원문만 돌려주고 재고·회원·방송과 화면이 꾸며낸 근거를 보내지 않는다")
     void registeredOnly() throws IOException {
         var question = "어떻게 세탁하나요?";
@@ -155,7 +298,7 @@ class ProductQaTest {
         assertThat(malformed.body().at("/error/message").asText()).isEqualTo("질문을 글로 적어 주세요.");
         for (String invalid :
                 new String[] {
-                    " ", "?", "글".repeat(201), "이메일 test@example.com", "연락처 010-0000-0000"
+                    " ", "?", "소재\0궁금", "글".repeat(201), "이메일 test@example.com", "연락처 010-0000-0000"
                 }) {
             assertThat(member.post(path, Map.of("question", invalid)).status()).isEqualTo(400);
         }

@@ -3,7 +3,7 @@ package com.tcomuse.product;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.tcomuse.product.ProductFacts.Fact;
+import com.tcomuse.product.ProductQaService.Evidence;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
@@ -54,8 +54,17 @@ class ProductQaClient {
                 && (url.startsWith("http://") || url.startsWith("https://"));
     }
 
-    Selection select(String question, List<Fact> facts) throws IOException, InterruptedException {
+    Selection select(String question, List<Evidence> candidates)
+            throws IOException, InterruptedException {
         if (!enabled()) throw new IllegalArgumentException();
+        // 원래 상품 항목은 그대로 두고 문답 때문에 모델 입력 한도를 넘지 않게 한다.
+        List<Evidence> facts = new ArrayList<>();
+        int remaining = 29000 - json.writeValueAsBytes(question).length;
+        for (var row : candidates) {
+            remaining -= json.writeValueAsBytes(row).length + 1;
+            if (row.qa() != null && remaining < 0) break;
+            facts.add(row);
+        }
         var body = json.writeValueAsBytes(Map.of("question", question, "facts", facts));
         var request =
                 HttpRequest.newBuilder(URI.create(url + "/internal/product-qa"))

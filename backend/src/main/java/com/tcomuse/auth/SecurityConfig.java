@@ -223,6 +223,32 @@ public class SecurityConfig {
                                 "/api/addresses/{id}",
                                 "/api/addresses/{id}/default")
                         .hasRole(Role.BUYER.name())
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/products/{id}/inquiries",
+                                "/api/products/{id}/qas")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/products/{id}/inquiries")
+                        .hasRole(Role.BUYER.name())
+                        .requestMatchers(HttpMethod.GET, "/api/inquiries", "/api/inquiries/{id}")
+                        .hasRole(Role.BUYER.name())
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/seller/inquiries",
+                                "/api/seller/inquiries/voice")
+                        .hasRole(Role.COMPANY.name())
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/seller/inquiries/answers",
+                                "/api/seller/inquiries/{id}/voice",
+                                "/api/seller/inquiries/{id}/qa")
+                        .hasRole(Role.COMPANY.name())
+                        .requestMatchers(
+                                HttpMethod.PUT, "/api/seller/products/{productId}/qas/{id}")
+                        .hasRole(Role.COMPANY.name())
+                        .requestMatchers(
+                                HttpMethod.DELETE, "/api/seller/products/{productId}/qas/{id}")
+                        .hasRole(Role.COMPANY.name())
                         .requestMatchers(HttpMethod.GET, "/api/wishes", "/api/wishes/ids")
                         .hasRole(Role.BUYER.name())
                         .requestMatchers(HttpMethod.PUT, "/api/wishes/{productId}")

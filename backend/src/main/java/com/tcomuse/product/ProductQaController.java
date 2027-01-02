@@ -3,7 +3,7 @@ package com.tcomuse.product;
 import com.tcomuse.auth.CurrentMember;
 import com.tcomuse.global.error.ErrorCode;
 import com.tcomuse.global.response.ApiResponse;
-import com.tcomuse.product.ProductFacts.Fact;
+import com.tcomuse.product.ProductQaService.AnswerFact;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -38,7 +38,7 @@ class ProductQaController {
         }
     }
 
-    record Answer(List<Fact> facts) {}
+    record Answer(List<AnswerFact> facts) {}
 
     // JSON을 읽지 못한 예외 메시지에 질문 일부가 들어갈 수 있어 원문 없이 응답한다.
     @ExceptionHandler(HttpMessageNotReadableException.class)

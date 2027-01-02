@@ -187,6 +187,8 @@ function Row({ notification }: { notification: Notification }) {
 /** 알림을 누르면 갈 곳. 모르는 종류는 글만 보인다. */
 function placeOf({ kind, targetId }: Notification) {
   switch (kind) {
+    case "PRODUCT_INQUIRY_ANSWERED":
+      return `/inquiries/${targetId}`;
     case "RECRUITMENT_CLOSED":
       return `/recruitments/${targetId}`;
     default:

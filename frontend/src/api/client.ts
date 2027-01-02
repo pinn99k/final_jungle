@@ -49,6 +49,20 @@ export function post<T>(
   });
 }
 
+export function postAudio<T>(
+  path: string,
+  body: Blob,
+  headers: Record<string, string>,
+  signal: AbortSignal,
+) {
+  return request<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream", ...headers },
+    body,
+    signal: AbortSignal.any([AbortSignal.timeout(45_000), signal]),
+  });
+}
+
 export function patch<T>(
   path: string,
   body: object,

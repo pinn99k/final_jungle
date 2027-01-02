@@ -467,6 +467,7 @@ export function BroadcastPage({ id }: { id: number }) {
               children: (
                 <ChatArea
                   productQa={!!onAsk}
+                  currentProductId={activeProduct?.id}
                   broadcast={broadcast}
                   notice={notice}
                   live={live}
@@ -540,7 +541,12 @@ export function BroadcastPage({ id }: { id: number }) {
       </div>
       {order.payUntil && <PayDeadline until={order.payUntil} />}
       {asking && !order.sheet && !order.payUntil && (
-        <ProductQa live product={asking} onClose={() => ask(undefined)} />
+        <ProductQa
+          live
+          broadcastId={id}
+          product={asking}
+          onClose={() => ask(undefined)}
+        />
       )}
       {inspected && !order.sheet && !order.payUntil && (
         <ProductSheet

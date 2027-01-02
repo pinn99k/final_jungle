@@ -88,6 +88,27 @@ const router = createBrowserRouter([
         }),
       },
       { path: "/wishes", element: <WishesPage /> },
+      {
+        path: "/inquiries",
+        lazy: async () => ({
+          Component: (await import("../pages/InquiriesPage")).InquiriesPage,
+        }),
+      },
+      {
+        path: "/inquiries/:id",
+        lazy: async () => ({
+          element: (
+            <ById page={(await import("../pages/InquiriesPage")).InquiryPage} />
+          ),
+        }),
+      },
+      {
+        path: "/seller/inquiries",
+        lazy: async () => ({
+          Component: (await import("../pages/InquiriesPage"))
+            .SellerInquiriesPage,
+        }),
+      },
       { path: "/me", element: <MePage /> },
       { path: "/payment", element: <PaymentPage /> },
       { path: "/notifications", element: <NotificationsPage /> },

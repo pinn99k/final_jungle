@@ -18,6 +18,7 @@ import {
   NextIcon,
   NoticeIcon,
   OrdersIcon,
+  SendIcon,
   UserIcon,
 } from "../ui/icons";
 import { FOCUS } from "../ui/parts";
@@ -122,6 +123,16 @@ export function UserMenu({ member }: { member: Member }) {
           {member.role === "BUYER" && (
             <NavLink to="/me" onClick={close} className={ROW}>
               <UserIcon />내 정보
+            </NavLink>
+          )}
+          {(member.role === "BUYER" || member.role === "COMPANY") && (
+            <NavLink
+              to={member.role === "BUYER" ? "/inquiries" : "/seller/inquiries"}
+              onClick={close}
+              className={ROW}
+            >
+              <SendIcon />
+              {member.role === "BUYER" ? "내 상품 문의" : "상품 문의함"}
             </NavLink>
           )}
           {(member.role === "COMPANY" || member.role === "SHOWHOST") && (

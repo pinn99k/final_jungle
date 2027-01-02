@@ -69,6 +69,10 @@ export function WithdrawalForm({
         <li>
           주문 기록은 5년 동안 남아요. 탈퇴하면 내 주문을 다시 볼 수 없어요.
         </li>
+        <li>
+          작성한 상품 문의와 그 답은 지워져요. 판매자가 따로 등록한 공식 Q&A는
+          남아요.
+        </li>
         <li>채팅에 쓴 글은 남고, 이름은 '탈퇴한 회원'으로 보여요.</li>
       </ul>
       <fieldset disabled={isBusy} className="contents">

@@ -126,7 +126,7 @@ public class ProfanityFilter {
                                 + ")");
     }
 
-    boolean matches(String text) {
+    public boolean matches(String text) {
         return hasProfaneWord(text)
                 || hasWhole(text)
                 || isAlone(text)
