@@ -171,6 +171,8 @@ class AiHostRunner {
                     log.warn("AI 진행자와 이야기하지 못함: broadcastId={}", broadcast.broadcastId(), e);
                 }
                 show.lost = true;
+                // 지금도 준비돼 있는지 알 수 없다. 다시 준비됐다고 답할 때까지 방송을 켜지 않는다.
+                stage.setReady(broadcast.broadcastId(), false);
             }
         }
         forgetExcept(hosted.stream().map(Hosted::broadcastId).collect(Collectors.toSet()));
@@ -223,7 +225,7 @@ class AiHostRunner {
             }
             sold =
                     store.findSold(id, latest(show.soldSince, now.minus(JUST_SOLD))).stream()
-                            .filter(each -> !show.sold.contains(each.itemId()))
+                            .filter(each -> !show.sold.contains(each.orderId()))
                             .limit(AiHostEngine.MOST_EVENTS - events.size())
                             .toList();
             sold.forEach(each -> events.add(Event.order(each.productId())));
@@ -245,7 +247,7 @@ class AiHostRunner {
                 onSale,
                 lastChatId,
                 entered,
-                sold.stream().map(Sold::itemId).toList(),
+                sold.stream().map(Sold::orderId).toList(),
                 trials.size());
     }
 
