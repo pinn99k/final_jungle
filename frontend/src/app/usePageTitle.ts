@@ -23,6 +23,8 @@ const screens: Record<string, string> = {
   "/products": "내 상품",
   "/products/new": "상품 등록",
   "/recruitments": "모집 글",
+  "/recruitments/profile": "내 소개 관리",
+  "/recruitments/showhosts": "쇼호스트 찾기",
   "/recruitments/new": "모집 글 쓰기",
   "/admin": "운영 관리",
   "/demo/ai-timeline": "AI 타임라인 체험",
@@ -35,6 +37,7 @@ export function usePageTitle(label: string | undefined) {
 }
 
 function labelFor(path: string) {
+  if (/^\/recruitments\/showhosts\/\d+$/.test(path)) return "쇼호스트 소개";
   if (screens[path]) return screens[path];
   if (/^\/products\/\d+\/presenter$/.test(path)) return "AI 쇼호스트 방송";
   if (/^\/(broadcasts|products)\/\d+$/.test(path)) return undefined;

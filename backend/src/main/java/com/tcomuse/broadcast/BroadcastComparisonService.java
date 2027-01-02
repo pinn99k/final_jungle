@@ -62,33 +62,34 @@ class BroadcastComparisonService {
         return jdbc.sql(VISIBLE + query).param("role", me.role().name()).param("member", me.id());
     }
 
+    // 쇼호스트 찾기와 성과 비교가 입장 기록 누락과 취소 수량을 같은 방식으로 센다.
+    static final String HOST_STATS =
+            """
+            , audience AS (
+                SELECT e.broadcast_id, count(*) AS visitors
+                FROM broadcast_events e JOIN visible b ON b.id = e.broadcast_id
+                WHERE e.type = 'ENTERED' GROUP BY e.broadcast_id
+            ), sales AS (
+                SELECT i.broadcast_id, count(DISTINCT i.order_id) AS orders,
+                       sum(i.unit_price::bigint * (i.quantity - i.canceled_quantity)) AS amount
+                FROM order_items i JOIN visible b ON b.id = i.broadcast_id
+                JOIN orders o ON o.id = i.order_id AND o.status = 'PAID'
+                WHERE i.canceled_quantity < i.quantity
+                GROUP BY i.broadcast_id
+            )
+            SELECT m.id AS host_id, m.nickname AS name, m.role = 'COMPANY' AS self_hosted,
+                   count(*) AS broadcast_count, count(a.visitors) AS recorded_count,
+                   round(avg(a.visitors), 1) AS average_visitors,
+                   round(avg(coalesce(s.orders, 0)), 1) AS average_orders,
+                   round(avg(coalesce(s.amount, 0)))::bigint AS average_sales
+            FROM visible b JOIN members m ON m.id = b.host_id
+            LEFT JOIN audience a ON a.broadcast_id = b.id
+            LEFT JOIN sales s ON s.broadcast_id = b.id
+            GROUP BY m.id
+            """;
+
     private List<Host> hosts(CurrentMember me) {
-        // 첫 입장 기록이 없는 방송은 시청자 평균에서만 뺀다. 주문이 없거나 모두 취소된 방송은 0건으로 포함한다.
-        return scoped(
-                        me,
-                        """
-                        , audience AS (
-                            SELECT e.broadcast_id, count(*) AS visitors
-                            FROM broadcast_events e JOIN visible b ON b.id = e.broadcast_id
-                            WHERE e.type = 'ENTERED' GROUP BY e.broadcast_id
-                        ), sales AS (
-                            SELECT i.broadcast_id, count(DISTINCT i.order_id) AS orders,
-                                   sum(i.unit_price::bigint * (i.quantity - i.canceled_quantity)) AS amount
-                            FROM order_items i JOIN visible b ON b.id = i.broadcast_id
-                            JOIN orders o ON o.id = i.order_id AND o.status = 'PAID'
-                            WHERE i.canceled_quantity < i.quantity
-                            GROUP BY i.broadcast_id
-                        )
-                        SELECT m.nickname AS name, m.role = 'COMPANY' AS self_hosted,
-                               count(*) AS broadcast_count, count(a.visitors) AS recorded_count,
-                               round(avg(a.visitors), 1) AS average_visitors,
-                               round(avg(coalesce(s.orders, 0)), 1) AS average_orders,
-                               round(avg(coalesce(s.amount, 0)))::bigint AS average_sales
-                        FROM visible b JOIN members m ON m.id = b.host_id
-                        LEFT JOIN audience a ON a.broadcast_id = b.id
-                        LEFT JOIN sales s ON s.broadcast_id = b.id
-                        GROUP BY m.id ORDER BY broadcast_count DESC, m.nickname, m.id
-                        """)
+        return scoped(me, HOST_STATS + " ORDER BY broadcast_count DESC, m.nickname, m.id")
                 .query(Host.class)
                 .list();
     }

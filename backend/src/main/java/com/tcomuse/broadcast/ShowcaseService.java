@@ -64,6 +64,18 @@ class ShowcaseService {
         return shows(null, productId, Instant.now());
     }
 
+    boolean hasPublicShow(long hostId) {
+        return jdbc.sql(
+                        "SELECT EXISTS (SELECT 1 FROM broadcasts b WHERE b.host_id = :id AND "
+                                + PUBLIC_SHOW
+                                + ")")
+                .param("id", hostId)
+                .param("recording", recording.enabled())
+                .param("cutoff", Timestamp.from(Instant.now().minus(ReplayManagement.RETENTION)))
+                .query(Boolean.class)
+                .single();
+    }
+
     Profile profile(long id, Long before) {
         Person person =
                 jdbc.sql(

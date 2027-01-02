@@ -23,10 +23,19 @@ export function RecruitmentsPage() {
     <div className="desk-page">
       <PageTitle
         action={
-          member?.role === "COMPANY" && (
-            <LinkButton to="/recruitments/new" tone="primary">
-              모집 글 올리기
-            </LinkButton>
+          member?.role === "COMPANY" ? (
+            <div className="flex flex-wrap gap-2">
+              <LinkButton to="/recruitments/showhosts">
+                쇼호스트 찾기
+              </LinkButton>
+              <LinkButton to="/recruitments/new" tone="primary">
+                모집 글 올리기
+              </LinkButton>
+            </div>
+          ) : (
+            member?.role === "SHOWHOST" && (
+              <LinkButton to="/recruitments/profile">내 소개 관리</LinkButton>
+            )
           )
         }
       >

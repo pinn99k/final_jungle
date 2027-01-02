@@ -24,6 +24,8 @@ import { ProductPage } from "../pages/ProductPage";
 import { ProductsPage } from "../pages/ProductsPage";
 import { NewRecruitmentPage } from "../pages/NewRecruitmentPage";
 import { RecruitmentPage } from "../pages/RecruitmentPage";
+import { ShowhostSearchPage, ShowhostDetailPage } from "../pages/ShowhostsPage";
+import { IntroductionPage } from "../pages/IntroductionPage";
 import { RecruitmentsPage } from "../pages/RecruitmentsPage";
 import { ProductUploadedPage } from "../pages/ProductUploadedPage";
 import { SignupPage } from "../pages/SignupPage";
@@ -147,6 +149,12 @@ const router = createBrowserRouter([
       },
       { path: "/products/:id", element: <ById page={ProductPage} /> },
       { path: "/recruitments", element: <RecruitmentsPage /> },
+      { path: "/recruitments/profile", element: <IntroductionPage /> },
+      { path: "/recruitments/showhosts", element: <ShowhostSearchPage /> },
+      {
+        path: "/recruitments/showhosts/:id",
+        element: <ById page={ShowhostDetailPage} />,
+      },
       { path: "/recruitments/new", element: <NewRecruitmentPage /> },
       { path: "/recruitments/:id", element: <ById page={RecruitmentPage} /> },
       {
