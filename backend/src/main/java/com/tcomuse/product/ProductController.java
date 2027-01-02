@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -148,8 +149,18 @@ class ProductController {
 
     @PostMapping("/model-preview")
     ApiResponse<ProductModelPreview.Result> preview(
-            @RequestPart("images") List<MultipartFile> photos) {
-        return ApiResponse.ok(preview.generate(photos));
+            @RequestPart("images") List<MultipartFile> photos,
+            @RequestParam(defaultValue = "false") boolean silhouette) {
+        return ApiResponse.ok(preview.generate(photos, silhouette));
+    }
+
+    @PutMapping("/{id}/model")
+    ApiResponse<Void> attachModel(
+            @PathVariable long id,
+            @RequestPart("model") List<MultipartFile> models,
+            CurrentMember me) {
+        service.attachModel(id, me.id(), models);
+        return ApiResponse.ok();
     }
 
     @PostMapping("/presenter-voice")

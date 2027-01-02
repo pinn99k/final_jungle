@@ -5,6 +5,7 @@ import {
   patch,
   post,
   postFiles,
+  putFiles,
   readCsrfCookie,
 } from "./client";
 import { fetchMe, tokenOf } from "./auth";
@@ -505,13 +506,25 @@ export async function decideProduct(
   );
 }
 
-export async function previewModel(photos: Blob[], signal: AbortSignal) {
+export function attachProductModel(id: number, file: Blob) {
+  const parts = new FormData();
+  parts.append("model", file, "product.glb");
+  return putFiles<null>(`/products/${id}/model`, parts);
+}
+
+export async function previewModel(
+  photos: Blob[],
+  signal: AbortSignal,
+  silhouette = false,
+) {
   const form = new FormData();
   photos
     .slice(0, 4)
     .forEach((photo) => form.append("images", photo, "photo.jpg"));
   const { model } = await postFiles<{ model: string }>(
-    "/products/model-preview",
+    silhouette
+      ? "/products/model-preview?silhouette=true"
+      : "/products/model-preview",
     form,
     {},
     AbortSignal.any([signal, AbortSignal.timeout(210_000)]),
@@ -564,5 +577,5 @@ export async function rebuildForShow(urls: string[], signal: AbortSignal) {
       return response.blob();
     }),
   );
-  return (await previewModel(photos, signal)).mesh;
+  return previewModel(photos, signal, true);
 }

@@ -321,6 +321,74 @@ class ProductUploadTest {
         assertThat(company.post("/api/broadcasts", data).status()).isEqualTo(400);
     }
 
+    @Test
+    @DisplayName("T-318-12 본인 공개 상품에만 생성한 3D를 연결하고 생방송에서 같은 파일을 읽는다")
+    void attachModel() throws Exception {
+        byte[] model = ProductModelPreviewTest.triangle();
+        var added = upload(company, product(), List.of(PHOTO, photo(10), photo(11)));
+        long id = added.data().path("id").asLong();
+        String path = "/api/products/" + id + "/model";
+        String url = added.data().path("imageUrl").asText() + "?format=glb";
+        assertThat(Browser.visit(port).putModel(path, model).status()).isEqualTo(401);
+        for (Role role : List.of(Role.BUYER, Role.SHOWHOST, Role.ADMIN)) {
+            assertThat(Browser.as(port, fixtures.member(role)).putModel(path, model).status())
+                    .isEqualTo(403);
+        }
+        assertThat(Browser.as(port, fixtures.member(Role.COMPANY)).putModel(path, model).status())
+                .isEqualTo(404);
+        assertThat(company.putModel(path, PHOTO).status()).isEqualTo(400);
+        assertThat(company.putModel(path, new byte[ProductGlb.MAX_BYTES + 1]).status())
+                .isEqualTo(400);
+        jdbc.sql("UPDATE products SET review_held=true WHERE id=:id").param("id", id).update();
+        assertThat(company.putModel(path, model).status()).isEqualTo(404);
+        jdbc.sql("UPDATE products SET review_held=false WHERE id=:id").param("id", id).update();
+        assertThat(company.get(url).status()).isEqualTo(404);
+        assertThat(company.putModel(path, model).status()).isEqualTo(200);
+        assertThat(company.putModel(path, model).status()).isEqualTo(200);
+        assertThat(company.get("/api/products/mine").data().get(0).path("modelUrl").asText())
+                .isEqualTo(url);
+        assertThat(company.get(url).status()).isEqualTo(200);
+        assertThat(image(url).statusCode()).isEqualTo(404);
+        Answer booked =
+                company.post(
+                        "/api/broadcasts",
+                        Map.of(
+                                "title",
+                                "윤곽 확인",
+                                "hostId",
+                                companyId,
+                                "aiHosted",
+                                true,
+                                "productIds",
+                                List.of(id)));
+        long broadcastId = booked.data().path("id").asLong();
+        String liveUrl = url + "&broadcastId=" + broadcastId;
+        String broadcast = "/api/broadcasts/" + broadcastId;
+        assertThat(image(liveUrl).statusCode()).isEqualTo(404);
+        assertThat(company.post(broadcast + "/start").status()).isEqualTo(200);
+        assertThat(image(liveUrl).body()).isEqualTo(model);
+        assertThat(company.post(broadcast + "/end").status()).isEqualTo(200);
+        assertThat(image(liveUrl).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    @DisplayName("T-318-12 두 창이 동시에 다른 모델을 연결해도 하나만 성공하고 먼저 저장한 파일만 재사용한다")
+    void attachModelOnce() throws Exception {
+        byte[] first = ProductModelPreviewTest.triangle();
+        byte[] second = first.clone();
+        second[second.length - 20] = 0;
+        var added = upload(company, product(), List.of(PHOTO, photo(10), photo(11)));
+        String path = "/api/products/" + added.data().path("id").asLong() + "/model";
+        Browser other = Browser.as(port, companyId);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var one = pool.submit(() -> company.putModel(path, first).status());
+            var two = pool.submit(() -> other.putModel(path, second).status());
+            assertThat(List.of(one.get(), two.get())).containsExactlyInAnyOrder(200, 409);
+            assertThat(company.putModel(path, first).status()).isEqualTo(one.get());
+            assertThat(company.putModel(path, second).status()).isEqualTo(two.get());
+        }
+    }
+
     private Answer uploadModel(UUID key, List<byte[]> photos, byte[] model) {
         return company.postWithFiles(
                 key, "/api/products", "product", product(), "images", photos, model);

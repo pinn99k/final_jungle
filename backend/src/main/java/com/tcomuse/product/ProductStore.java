@@ -38,6 +38,29 @@ class ProductStore {
                 .list();
     }
 
+    record ModelTarget(String photo, int extraPhotos) {}
+
+    Optional<ModelTarget> lockModelTarget(long id, long companyId) {
+        return jdbc.sql(
+                        """
+                        SELECT image_url, cardinality(extra_image_urls)
+                        FROM published_products
+                        WHERE id = :id AND company_id = :company
+                        FOR UPDATE
+                        """)
+                .param("id", id)
+                .param("company", companyId)
+                .query((row, n) -> new ModelTarget(row.getString(1), row.getInt(2)))
+                .optional();
+    }
+
+    void markModel(long id, ProductFile photo) {
+        jdbc.sql("UPDATE products SET image_url = :url WHERE id = :id")
+                .param("url", photo.photoUrl(true))
+                .param("id", id)
+                .update();
+    }
+
     boolean canReadModel(String photo, Long broadcastId, Long memberId) {
         if (broadcastId == null) {
             return memberId != null

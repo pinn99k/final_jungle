@@ -5,7 +5,6 @@ https://huggingface.co/TencentARC/InstantMesh/blob/main/instant_nerf_large.ckpt
 """
 
 import hashlib
-import io
 import math
 import os
 from functools import lru_cache
@@ -13,28 +12,16 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from PIL import Image, ImageOps
 from torch import Tensor
 from torch.nn import functional as F
 
 from app.photo_fusion import crop as crop_view
-from app.photo_fusion import refine
+from app.photo_fusion import read_photo, refine
 from app.product_mesh import glb, surface
 from app.product_models import MAX_BYTES, InvalidPhoto
 
 CHECKSUM = "530a344ea9b856e012492b9644ab73532ddf7c06d548f60c489e49a528322fb9"
 IMAGE_SIZE = 320
-
-
-def _read(raw: bytes) -> np.ndarray:
-    try:
-        with Image.open(io.BytesIO(raw), formats=["JPEG"]) as image:
-            if max(image.size) > 1200 or min(image.size) < 16:
-                raise InvalidPhoto
-            rgb = np.asarray(ImageOps.exif_transpose(image).convert("RGB"), dtype=np.float32) / 255
-    except (OSError, Image.DecompressionBombError, ValueError) as error:
-        raise InvalidPhoto from error
-    return rgb
 
 
 def _crop(rgb: np.ndarray) -> Tensor:
@@ -205,11 +192,11 @@ def load_model(path: Path) -> InstantNeRF:
 def reconstruct(images: list[bytes], path: Path) -> bytes:
     # 다른 시연 작업에 CPU를 남기면서, 요청을 처리하는 스레드의 병렬 계산 수를 제한한다.
     torch.set_num_threads(min(4, max(1, (os.cpu_count() or 2) // 2)))
-    views = [crop_view(_read(raw)) for raw in images] if len(images) == 4 else []
+    views = [crop_view(read_photo(raw)) for raw in images] if len(images) == 4 else []
     batch = _photos(
         [torch.from_numpy(rgb).permute(2, 0, 1) for rgb, _ in views]
         if views
-        else [_crop(_read(raw)) for raw in images]
+        else [_crop(read_photo(raw)) for raw in images]
     )
     net = load_model(path)
     planes = net.planes(net.encode(batch))

@@ -11,6 +11,7 @@ import {
 import { CompanyOnly } from "../auth/CompanyOnly";
 import { useMember } from "../auth/member";
 import { PresenterBroadcast } from "../studio/PresenterBroadcast";
+import { PresenterMode } from "../studio/PresenterMode";
 import { PresenterPhotos } from "../studio/PresenterPhotos";
 import {
   preparePresentation,
@@ -34,25 +35,39 @@ import { won } from "../ui/format";
 import { INPUT } from "../ui/input";
 import { Button, LinkButton, Notice, PageTitle } from "../ui/parts";
 
-type PresenterProps = { id: number; reservation?: number };
+type PresenterProps = {
+  id: number;
+  reservation?: number;
+  group?: {
+    ids: number[];
+    index: number;
+    onAdvance: () => void;
+    onChange: () => void;
+    onRetry: () => void;
+  };
+};
 
-export function PresenterPage({ id, reservation }: PresenterProps) {
+export function PresenterPage({ id, reservation, group }: PresenterProps) {
   return (
     <CompanyOnly>
-      <MyShow key={id} id={id} reservation={reservation} />
+      <MyShow key={id} id={id} reservation={reservation} group={group} />
     </CompanyOnly>
   );
 }
 
-function MyShow({ id, reservation }: PresenterProps) {
+function MyShow({ id, reservation, group }: PresenterProps) {
   const me = useMember();
   const mine = useQuery(myProductsQuery);
+  const [instant, setInstant] = useState(false);
+  const [selection, setSelection] = useState<{ model?: ProductArt["model"] }>();
   // 먼저 받은 가격으로 예시 대사와 영상을 고정하지 않도록 새 조회를 기다린다.
   const owned = mine.isFetchedAfterMount
     ? mine.data?.find((item) => item.id === id)
     : undefined;
   const product = useQuery({ ...productQuery(id), enabled: !!owned });
-  const model = useQuery(productModelQuery(owned?.modelUrl));
+  const model = useQuery(
+    productModelQuery(selection ? undefined : owned?.modelUrl),
+  );
   if (
     (mine.isFetchedAfterMount && mine.isError) ||
     (owned && product.isFetchedAfterMount && product.isError)
@@ -67,7 +82,17 @@ function MyShow({ id, reservation }: PresenterProps) {
         상품을 읽지 못했어요.
       </Notice>
     );
-  if (mine.isFetchedAfterMount && (!owned || !owned.stock))
+  if (
+    group &&
+    mine.isFetchedAfterMount &&
+    group.ids.some((p) => !mine.data?.some((item) => item.id === p))
+  )
+    return (
+      <Notice action={<Button onClick={group.onChange}>상품 변경</Button>}>
+        공개 상태가 바뀐 상품이 있어요. 상품을 다시 골라 주세요.
+      </Notice>
+    );
+  if (mine.isFetchedAfterMount && (!owned || (!group && !owned.stock)))
     return (
       <Notice action={<LinkButton to="/products">내 상품으로</LinkButton>}>
         재고가 있는 내 상품만 소개할 수 있어요.
@@ -81,13 +106,42 @@ function MyShow({ id, reservation }: PresenterProps) {
     model.isLoading
   )
     return <Notice>상품을 불러오는 중</Notice>;
+  if (!selection)
+    return (
+      <PresenterPhotos
+        key={owned.modelUrl ?? id}
+        product={product.data}
+        registered={!!owned.modelUrl}
+        model={model.data}
+        step={
+          group && {
+            number: group.index + 1,
+            total: group.ids.length,
+            onChange: group.onChange,
+            onRetry: group.onRetry,
+          }
+        }
+        onNext={(mesh) => {
+          if (group && group.index + 1 < group.ids.length) group.onAdvance();
+          else setSelection({ model: mesh });
+        }}
+      />
+    );
+  if (group && !instant)
+    return (
+      <PresenterMode
+        ids={group.ids}
+        canStart={group.ids.length === 1 && owned.stock > 0}
+        onChange={group.onChange}
+        onStart={() => setInstant(true)}
+      />
+    );
   return (
     <Show
       reservation={reservation}
       hostId={me.id}
       product={product.data}
-      model={model.data}
-      hasModel={!!owned.modelUrl}
+      model={selection.model}
     />
   );
 }
@@ -101,24 +155,22 @@ function Show({
   hostId,
   product,
   model,
-  hasModel,
 }: {
   reservation?: number;
   hostId: number;
   product: ProductDetail;
   model: ProductArt["model"];
-  hasModel: boolean;
 }) {
   const queries = useQueryClient();
   const original = useMemo(
     () => [product.imageUrl, ...product.extraImageUrls].slice(0, 4),
     [product],
   );
-  const [art, setArt] = useState<ProductArt>(() => ({
+  const [art] = useState<ProductArt>(() => ({
     name: product.name,
     price: product.price,
     // 3D가 없는 상품의 추가 사진은 사용 예시나 세부 사진일 수 있다.
-    photos: hasModel ? scriptPhotos(original) : [original[0]],
+    photos: model ? scriptPhotos(original) : [original[0]],
     model,
   }));
   const [card, setCard] = useState<StageCard>("fashion");
@@ -130,26 +182,25 @@ function Show({
   const [approved, setApproved] = useState(false);
   const [booking, setBooking] = useState(reservation);
   const [stream, setStream] = useState<MediaStream>();
-  const [rebuilding, setRebuilding] = useState(false);
+  const [failedStage, setFailedStage] = useState(false);
   const [progress, setProgress] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
   const player = useRef<PresenterPlayer | undefined>(undefined);
   const request = useRef<AbortController | undefined>(undefined);
   const canEdit = phase === "edit" || phase === "ready";
-  const busy = !canEdit || rebuilding;
+  const busy = !canEdit;
 
   useEffect(() => {
     let left = false;
     const controller = new AbortController();
     presenterStage(canvas.current!, art, controller.signal, card).then(
       (next) => {
-        if (!left) setStage(next);
+        if (left) return;
+        if (art.model && next.photo) setFailedStage(true);
+        else setStage(next);
       },
       () => {
-        if (!left)
-          setError(
-            "상품을 표시하지 못했어요. 사진을 확인하고 다시 열어 주세요.",
-          );
+        if (!left) setFailedStage(true);
       },
     );
     return () => {
@@ -235,10 +286,27 @@ function Show({
   }
 
   async function start() {
-    if (!approved || phase !== "ready" || !player.current || rebuilding) return;
+    if (!approved || phase !== "ready" || !player.current) return;
     setError("");
     setPhase("booking");
     try {
+      // 다른 창에서 모델을 연결하거나 가격을 바꿨다면 이전 화면으로 송출하지 않는다.
+      const latest = await queries.fetchQuery({
+        ...myProductsQuery,
+        staleTime: 0,
+      });
+      const current = latest.find((p) => p.id === product.id);
+      if (
+        !current?.stock ||
+        current.price !== art.price ||
+        !!current.modelUrl !== !!art.model
+      ) {
+        invalidate();
+        setError(
+          "상품 정보가 바뀌었어요. 상품을 다시 선택한 뒤 대본을 확인해 주세요.",
+        );
+        return;
+      }
       const id =
         booking ??
         (
@@ -272,6 +340,15 @@ function Show({
       setError("송출 영상 재생이 멈췄어요. 방송을 종료해 주세요.");
     void player.current?.play(true, setFocus, () => {}, fail).catch(fail);
   }
+  if (failedStage)
+    return (
+      <Notice
+        onRetry={() => window.location.reload()}
+        action={<LinkButton to="/studio/presenter">상품 변경</LinkButton>}
+      >
+        방송 화면을 그리지 못했어요. 다시 시도하거나 다른 상품을 골라 주세요.
+      </Notice>
+    );
   if (phase === "ended")
     return (
       <Notice
@@ -329,7 +406,7 @@ function Show({
               canEdit && (
                 <Button
                   tone={phase === "ready" ? "plain" : "primary"}
-                  disabled={!stage || rebuilding || !validScript(lines)}
+                  disabled={!stage || !validScript(lines)}
                   onClick={preview}
                 >
                   {phase === "ready" ? "다시 보기" : "대본 미리보기"}
@@ -350,27 +427,13 @@ function Show({
           </p>
           {stage?.photo && (
             <p className="mt-2 text-body-14 text-warning">
-              3D를 표시할 수 없어 사진으로 보여 드려요. 해당 방향이 없으면 대표
-              사진을 써요.
+              사진 방송은 모든 대사에서 대표 사진을 보여 줘요.
             </p>
           )}
           {error && (
             <p role="alert" className="mt-2 text-body-14 text-danger">
               {error}
             </p>
-          )}
-          {original.length >= 3 && phase !== "live" && (
-            <PresenterPhotos
-              photos={original}
-              disabled={!canEdit}
-              onBusy={setRebuilding}
-              onModel={(mesh, photos) => {
-                invalidate();
-                setStage(undefined);
-                setFocus(0);
-                setArt({ ...art, model: mesh, photos });
-              }}
-            />
           )}
           {phase === "live" && booking && stream && (
             <PresenterBroadcast
@@ -467,7 +530,7 @@ function Show({
               <label className="flex min-h-11 items-center gap-2 text-body-14 font-semibold">
                 <input
                   type="checkbox"
-                  disabled={phase !== "ready" || rebuilding}
+                  disabled={phase !== "ready"}
                   checked={approved}
                   onChange={(e) => setApproved(e.target.checked)}
                   className="size-5 accent-brand-600"
@@ -481,7 +544,7 @@ function Show({
               <Button
                 className="min-h-14 w-full"
                 tone={approved ? "primary" : "plain"}
-                disabled={!approved || phase !== "ready" || rebuilding}
+                disabled={!approved || phase !== "ready"}
                 onClick={start}
               >
                 {phase === "booking" ? "준비 중" : "AI 방송 켜기"}

@@ -17,6 +17,7 @@ const screens: Record<string, string> = {
   "/payment": "결제",
   "/notifications": "알림",
   "/studio": "내 방송",
+  "/studio/presenter": "AI 방송하기",
   "/studio/live": "바로 방송하기",
   "/studio/new": "방송 만들기",
   "/products": "내 상품",
@@ -35,6 +36,7 @@ export function usePageTitle(label: string | undefined) {
 
 function labelFor(path: string) {
   if (screens[path]) return screens[path];
+  if (/^\/products\/\d+\/presenter$/.test(path)) return "AI 쇼호스트 방송";
   if (/^\/(broadcasts|products)\/\d+$/.test(path)) return undefined;
   if (/^\/broadcasts\/\d+\/report$/.test(path)) return "방송 리포트";
   if (/^\/profiles\/\d+$/.test(path)) return "공개 프로필";

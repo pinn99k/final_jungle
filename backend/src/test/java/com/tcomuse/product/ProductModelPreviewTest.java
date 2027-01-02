@@ -68,6 +68,9 @@ class ProductModelPreviewTest {
             for (int i = 0; i < 3; i++) {
                 assertThat(images.get(i).binaryValue()).isEqualTo(PHOTOS.get(i).getBytes());
             }
+            assertThat(JSON.readTree(body.get()).has("silhouette")).isFalse();
+            assertThat(preview.generate(PHOTOS, true).model()).isEqualTo(triangle());
+            assertThat(JSON.readTree(body.get()).path("silhouette").asBoolean()).isTrue();
             var four = new ArrayList<>(PHOTOS);
             four.add(photo(3));
             assertThat(preview.generate(four).model()).isEqualTo(triangle());

@@ -1,4 +1,4 @@
-"""상품 등록 중에만 호출하는 내부 3D 미리보기."""
+"""상품 등록과 방송 준비에서 호출하는 내부 3D 미리보기."""
 
 import base64
 import binascii
@@ -17,6 +17,7 @@ _running = threading.Lock()
 
 
 class Photos(BaseModel):
+    silhouette: bool = False
     images: list[str] = Field(min_length=3, max_length=4)
 
 
@@ -67,7 +68,13 @@ def product_models(request: Photos) -> Preview:
     if not _running.acquire(blocking=False):
         raise HTTPException(status_code=503, detail="다른 상품을 만드는 중입니다.")
     try:
-        model = _generate([_jpeg(value) for value in request.images])
+        images = [_jpeg(value) for value in request.images]
+        if request.silhouette:
+            from app.photo_fusion import silhouette
+
+            model = silhouette(images)
+        else:
+            model = _generate(images)
         if not model.startswith(b"glTF") or len(model) > MAX_BYTES:
             raise ValueError("3D 파일 형식 또는 크기 오류")
         return Preview(model=base64.b64encode(model).decode("ascii"))

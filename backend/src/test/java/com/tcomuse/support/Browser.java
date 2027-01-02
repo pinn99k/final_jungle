@@ -343,6 +343,22 @@ public final class Browser {
             String fileName,
             List<byte[]> files,
             byte[] model) {
+        return files("POST", requestId, path, jsonName, json, fileName, files, model);
+    }
+
+    public Answer putModel(String path, byte[] model) {
+        return files("PUT", null, path, null, null, null, List.of(), model);
+    }
+
+    private Answer files(
+            String method,
+            UUID requestId,
+            String path,
+            String jsonName,
+            Object json,
+            String fileName,
+            List<byte[]> files,
+            byte[] model) {
         String boundary = "----tcomuse-test";
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         try {
@@ -362,11 +378,11 @@ public final class Browser {
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
+        var upload =
+                request(path).header("Content-Type", "multipart/form-data; boundary=" + boundary);
+        if (requestId != null) upload.header("Idempotency-Key", requestId.toString());
         return send(
-                request(path)
-                        .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-                        .header("Idempotency-Key", requestId.toString())
-                        .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())));
+                upload.method(method, HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())));
     }
 
     private static void part(

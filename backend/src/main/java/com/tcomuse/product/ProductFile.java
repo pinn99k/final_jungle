@@ -12,6 +12,12 @@ public record ProductFile(UUID id, boolean model) {
         return new ProductFile(id, false);
     }
 
+    static ProductFile registeredPhoto(String url) {
+        String path = photoPath(url);
+        if (path == null || !path.startsWith(PREFIX)) throw new IllegalArgumentException();
+        return photo(UUID.fromString(path.substring(PREFIX.length())));
+    }
+
     static ProductFile model(UUID id) {
         return new ProductFile(id, true);
     }
