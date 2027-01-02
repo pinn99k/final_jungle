@@ -72,6 +72,9 @@
 | `GET /api/cart`, `POST /api/cart`, `PUT /api/cart/{optionId}`, `DELETE /api/cart/{optionId}` | 백엔드 | 5장 | 장바구니 화면, 상단 바, 상품 상세 화면, 방송 화면의 상품 자리 |
 | `GET`, `POST /api/addresses`, `PUT`, `DELETE /api/addresses/{id}`, `PUT /api/addresses/{id}/default` | 백엔드 | 5장 | 내 정보 화면, 주문서, 방송 화면의 구매 창 |
 | `GET /api/wishes`, `GET /api/wishes/ids`, `PUT /api/wishes/{productId}`, `DELETE /api/wishes/{productId}` | 백엔드 | 5장 | 찜한 상품 화면, 상품 카드, 상품 상세 화면 |
+| `/api/products/{productId}/inquiries`, `/api/inquiries`, `/api/seller/inquiries` | 백엔드 | [5장](#구매-전-상품-문의-354-374) | 구매 전 상품 문의와 답변 |
+| `/api/products/{productId}/qas`, `/api/seller/inquiries/{id}/qa`, `/api/seller/products/{productId}/qas/{id}` | 백엔드 | 5장 | 공식 상품 Q&A |
+| `/api/seller/inquiries/voice`, `/api/seller/inquiries/{id}/voice` | 백엔드 | [5장](#판매자-음성-초안-486) | 판매자 답변 초안 |
 | `POST /api/orders` | 백엔드 | 5장 | 방송 화면의 구매 창, 주문서 |
 | `POST /api/payments/{id}/confirm`, `/abandon` | 백엔드 | 5장 | 구매 창, 장바구니 화면, 결제에서 돌아온 화면 |
 | `GET /api/orders` | 백엔드 | 5장 | 내 주문 화면 |
@@ -85,6 +88,8 @@
 | `POST /internal/speech/check`, `POST /internal/speech/lines` | 백엔드 | 7장 | AI 엔진만 부른다. 로드밸런서에 길이 없다 |
 | `POST /product-models` | AI 엔진 | 7장 | 백엔드가 3D 미리보기를 요청한다 |
 | `POST /presenter-voice` | AI 엔진 | 7장 | 백엔드가 대사 한 줄의 음성을 요청한다 |
+| `POST /scripts/questions`, `POST /scripts` (초안) | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
+| `PUT`, `DELETE /host/{id}`, `POST /host/{id}/beat`, `GET /host/sounds/{key}` (초안) | AI 엔진 | 7장 | 백엔드만 부른다. 로드밸런서에 길이 없다 |
 | `/ws` | 백엔드 | 6장 | 방송 화면, 방송 진행 화면 |
 | `GET /api/dev/demo` | 백엔드 | `{"broadcastId": 1}` | 시연 방송. 내 컴퓨터에서만 열린다. 지웠으면 404 `NOT_FOUND` |
 
@@ -105,7 +110,7 @@
 | 401 | `UNAUTHORIZED` | 로그인 화면으로 보낸다 |
 | 403 | `FORBIDDEN` | 권한이 없다고 알린다 |
 | 404 | `NOT_FOUND` | 없는 화면이라고 알린다. 남의 것을 열어도 이 답이 온다 |
-| 400 | `PROFANITY` | 입력칸을 비우고 부적절한 단어가 있어 올리지 않았다고 알린다. 채팅에서만 난다 |
+| 400 | `PROFANITY` | 채팅은 입력칸을 비우고 부적절한 단어가 있어 올리지 않았다고 알린다. 라이브 AI 공개 전달과 판매자 답변도 같은 금칙어를 검사하고 수정할 수 있게 한다 |
 | 429 | `CHAT_TOO_FAST`, `CHAT_REPEATED` | 너무 많이 썼는지, 같은 말을 되풀이했는지와 남은 시간을 보여 주고 그동안 보내지 못하게 한다. 채팅에서만 난다 |
 | 429 | `TOO_MANY_ATTEMPTS` | 로그인, 가입, 가입 없이 시작하기에서는 `message`에 적힌 남은 시간을 보여 준다. 상품 질문에서는 재시도 안내를 보여 준다 |
 | 403 | `CHAT_BANNED` | 쓰는 칸을 닫고, 도배가 이어져 이 방송에서는 쓸 수 없다고 알린다. 채팅에서만 난다 |
@@ -668,6 +673,37 @@
 
 ## 5. 상품, 찾기, 주문
 
+### 판매자 음성 초안 (#486)
+
+- `GET /api/seller/inquiries/voice?inquiryId=12`는 기업에 `{enabled}`를 준다. 기능이 켜져 있고 해당 기업의 미답변 공개 라이브 질문이며 연결된 방송이 진행 중인 경우에만 참이다. 번호가 없거나 사용할 수 없으면 직접 입력만 보인다.
+- `POST /api/seller/inquiries/{id}/voice`는 위의 같은 조건을 서버에서 다시 확인한다. 본문은 `application/octet-stream`으로 16 kHz, 한 채널, 16비트 부호 있는 리틀 엔디언 PCM을 보낸다. 0.1초씩 최대 30초다. 응답 데이터는 `{draft}` 한 칸이다. 자동으로 답을 보내지 않는다.
+- 잘못된 소리는 400, 비로그인 401, 다른 역할 403, 일반 문의·남의 문의·이미 답한 문의·종료한 방송 404, 한도 소진 429, 기능 중지·처리 실패 503이다. 실패해도 직접 작성한 내용은 남는다.
+- 백엔드만 AI 엔진의 `POST /internal/inquiry-voice`로 같은 녹음을 보낸다. 별도의 Bearer 토큰과 두 서버에서 일치하는 처리 모드를 확인한다. 응답은 `{draft}`다. 구매자의 글이나 번호를 보내지 않는다.
+
+### 공식 상품 Q&A (#486)
+
+- `GET /api/products/{productId}/qas`는 누구나 공개 상품에 대해 읽는다. `[{id,question,answer,updatedAt,revision}]`을 최근에 고친 순으로 받는다. 등록 직후에는 수정 시각이 등록 시각과 같다.
+- `POST /api/seller/inquiries/{id}/qa`는 해당 기업이 답한 문의에서 별도로 검토한 `{question,answer,confirmed:true}`를 받는다. 질문 1~200자, 답 1~500자다. 성공하면 등록한 한 건을 받는다. 비공개 질문·답변 복사, 개인정보, 확인 누락은 400, 같은 질문은 409다.
+- `PUT /api/seller/products/{productId}/qas/{id}`에는 위 문안과 확인에 더해 `revision`을 보낸다. 성공하면 새 판을 돌려준다. `DELETE`는 같은 주소에 `?revision=번호`를 보낸다. 성공하면 데이터는 null이다.
+- 변경은 기업만 한다. 비로그인은 401, 다른 역할은 403, 남의 상품과 없는 자료는 404, 판 번호가 바뀌었으면 409다.
+
+### 구매 전 상품 문의 (#354, #374)
+
+상품 상세 목록에는 PRODUCT만 포함한다. 내 문의와 판매자 목록은 출처 `source`와 라이브일 때 `broadcastId`를 함께 받는다. `GET /api/seller/inquiries?broadcastId=42`는 해당 방송의 공개 라이브 질문만 조회한다. 라이브 개인 AI에서 판매자에게 공개 전달할 때만 문의 요청에 `broadcastId`를 추가한다. 비공개와 방송 번호를 함께 보내면 거절한다.
+
+질문은 1~200자, 답은 1~500자다. 이름과 연락처는 적지 않는다. 목록은 30건까지 `{items, nextCursor}`로 온다. 다음 쪽은 같은 조건에 `cursor`로 이어 읽고 마지막은 `null`이다. 대기 중인 판매자 목록은 오래된 것부터, 나머지는 새 문의부터 읽는다.
+
+| 주소 | 누가 무엇을 주고받나 |
+|---|---|
+| `GET /api/products/{productId}/inquiries` | 누구나. 공개 상품만 보인다. 남의 비공개 글은 `{"hidden":true}`만 온다. 상품 소유 기업과 작성자는 본문을 읽는다. `publicOnly=true`면 로그인했어도 비공개 본문을 주지 않는다 |
+| `POST /api/products/{productId}/inquiries` | 소비자. `{requestId,optionId,question,isPublic}`를 보내면 `{id}`를 받는다. 요청 번호는 UUID, 옵션은 없으면 null, 공개는 기본 거짓이다. 같은 번호에 다른 내용은 409다 |
+| `GET /api/inquiries`, `GET /api/inquiries/{id}` | 소비자. 본인 목록 또는 알림에서 연 본인 글 한 건이다 |
+| `GET /api/seller/inquiries?answered=false` | 기업. 자기 상품의 답변 대기 목록이다. 완료 목록은 true로 읽는다 |
+| `POST /api/seller/inquiries/answers` | 기업. `{inquiryIds,answer}`로 본인 상품에 한 번 답한다. 1~30건을 고른다. 여럿이면 같은 상품·옵션의 공개 문의만 가능하다. 성공하면 데이터는 null이다 |
+
+- 읽을 수 있는 한 건은 `{hidden:false,id,productId,productName,optionId,color,size,isPublic,question,createdAt,answer,answeredAt}`이다. 옵션과 답변이 없으면 해당 칸은 null이다. 회원 번호를 주지 않는다.
+- 잘못된 글이나 묶음은 400, 비로그인은 401, 다른 역할은 403, 내 것이 아니거나 없는 대상은 404, 이미 처리한 건은 409다. 묶음 중 하나라도 실패하면 전부 저장하지 않는다.
+
 ### GET /api/products?sort=PRICE_LOW&minPrice=10000&maxPrice=30000&category=패션&kindId=번호&before=자리 : 둘러볼 상품 목록 (R-105, R-110, R-113) · 됨
 - 누가: 누구나
 - 보내는 것: 모두 보내지 않아도 된다. `category`는 카테고리 이름, `kindId`는 종류 번호이고, 보내지 않으면 거르지 않는다. `minPrice`와 `maxPrice`는 그 값도 들어간다. `before`는 이어서 읽을 때만 보내고, 앞 답의 `nextBefore`를 그대로 넣는다. 이어서 읽을 때도 나머지를 같은 값으로 함께 보낸다
@@ -729,6 +765,7 @@
 - 누구나. 요청값 없음. 성공 200의 `data`는 불리언이다. 백엔드에서 기능을 켜고 내부 주소와 인증값을 설정했는지 알려 준다. 모델을 호출하거나 가용성을 시험하지 않는다.
 
 ### POST /api/products/{id}/questions : 등록 상품에 묻기 (R-401, R-403, R-405) · 됨
+- 공식 문답을 선택하면 해당 항목에만 `verifiedAt`(판매자가 마지막으로 확인한 시각)을 더한다. `label`은 공개 질문, `value`는 확인한 답이다. 판매자에게 문의하려면 별도 [문의 전송](#구매-전-상품-문의-354-374)을 거친다.
 - 로그인한 회원. 본문은 `{"question":"세탁 방법은?"}`이다. 글자나 숫자를 포함해 1~200자로 쓴다. 요청마다 질문 한 개와 해당 상품만 본다.
 - 성공 200의 `data` 예시는 `{"facts":[{"label":"관리 방법","value":"찬물 손세탁"}]}`이다. 등록된 항목을 최대 세 개 돌려준다. 근거가 부족하거나 모순되면 `{"facts":[]}`이다. 서버는 질문과 답을 저장하거나 방송에 전송하지 않는다.
 - 실패 400은 질문 형식 오류나 감지한 개인정보, 401은 로그인 필요, 403은 요청 위조 방지 실패, 404는 없는 상품이다. 429는 회원별 횟수 제한, 503은 꺼짐·한도 소진·시간 초과·응답 검증 실패 등이다. [제한과 호출 순서](architecture.md#3-11-상품-하나에-대해-개인적으로-묻는다)를 따른다.
@@ -1124,6 +1161,9 @@
 | `STOCK_CHANGED` | 이 방송에 나오는 상품이 팔렸거나, 주문이 취소됐거나, 기업이 재고를 바꿨다. 다른 방송에서 팔리거나 취소됐을 때도 간다. 끝난 방송에는 그 방송의 주문일 때와, 끝난 지 5분이 안 됐는데 기업이 재고를 바꿨을 때만 간다. 몇 명이 사도 1초에 한 번만 간다 | 모두 | `{"stocks": [{"optionId": 2, "stock": 4}]}`. 바뀐 옵션만 오고, `stock`은 바뀐 만큼이 아니라 지금 재고다 | 4 |
 
 ### /pub/broadcasts/{id}/chat : 채팅 쓰기 (R-704, R-404, R-415, R-715) · 됨
+
+- 일반 글은 기존 형식 그대로다. 소비자가 질문을 체크하면 `{clientId,body,question:true,questionProductId}`를 보낸다. 방송에 속한 공개 상품을 골라야 한다. 최근 채팅과 수신 글은 질문일 때만 `questionProductId`가 있다. 실패하면 일반 글로 내보내지 않는다.
+- 기업이 공개 라이브 질문에 답하면 해당 방송에 `LIVE_QUESTION_ANSWERED`를 보낸다. `{id,productId,question,answer,afterChatId}`에서 id는 문의 번호다. 답변 시점의 마지막 채팅 번호 `afterChatId`(채팅이 없으면 0)를 기준으로 최근 채팅과 순서를 맞춘다. 중복은 한 번만 표시한다. 방송 종료 뒤에는 보내지 않는다.
 - 보내는 것: `{"clientId": "<UUID>", "body": "세탁기 돌려도 돼요?"}`. 200자까지
 - 성공: 모두에게 `CHAT_MESSAGES`가, 쓴 사람에게 `CHAT_ACCEPTED`가 간다. 쓴 사람이 창을 여러 개 열었으면 모든 창에 가므로, 화면은 `clientId`가 자기가 보낸 것일 때만 입력칸을 비운다
 - 전화번호와 주소는 거절하지 않고 `***-****-****`처럼 가려서 올린다. 쓴 사람에게도 가린 글이 간다. 무엇을 가리는지는 결정 [#207](adr.md#4-3-데이터와-주문)에 있다
@@ -1141,6 +1181,54 @@
 ## 7. AI 엔진
 
 AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔드는 AI 엔진의 주소를 `AI_ENGINE_URL`에서, AI 엔진은 백엔드의 주소를 `BACKEND_URL`에서 읽는다.
+
+### POST /scripts/questions : 상품을 읽고 기업에게 물어볼 것 찾기 (R-1003) · 초안
+- 보내는 것: `{"title": "겨울 패딩 모음", "company": "포근상점", "products": [...], "trends": [...], "answers": [...]}`
+- `answers`: 기업이 전에 적은 답(R-408). `[{"id": "q1", "productId": 2, "question": "모자를 뗄 수 있나요?", "answer": "네", "savedAt": "..."}]`. 처음 맡기는 상품이면 비어 있다. 여기에 답이 있는 것은 묻지 않는다. 글자까지 같은 질문을 또 주면 백엔드가 뺀다
+- `products`: 소개할 순서대로 `{"id": 2, "name": "덕다운 롱패딩", "kind": "패딩", "price": 129000, "description": null, "features": [{"label": "무게", "value": "960g"}], "notices": [], "blanks": [{"label": "방수", "choices": ["안 돼요", "생활 방수", "완전 방수"]}]}`. `features`는 파는 색과 크기처럼 손님이 고르기 전에 찾는 것, `notices`는 그 밖에 법으로 알리는 것, `blanks`는 기업이 적지 않은 칸이다. 재고는 보내지 않는다. 대본은 방송 하루 전에 써서 그사이 팔린다
+- `trends`: `[{"say": "패딩 검색이 7일 동안 84번 있었어요. 그 앞 7일은 40번이에요.", "source": "SALGU 검색, 12월 22일~12월 29일", "url": null}]`. 백엔드가 센 요즘 숫자다. 물어볼 것과 소개할 순서를 정할 때만 본다. 열 번이나 열 명이 되지 않으면(임시) 보내지 않아 비어 있을 때가 많다
+- 성공: 200 `{"questions": [{"productId": 2, "question": "모자를 뗄 수 있나요?"}]}`. 10개까지다. 물을 것이 없으면 비어 있고, 전에 적은 답도 없으면 백엔드는 바로 대본을 쓰게 한다
+- 실패: 422 보낸 모양이 다를 때, 502 모델이 답하지 않거나 답이 약속한 모양이 아니거나 하루 금액 상한에 닿았을 때, 503 대본을 쓸 모델을 고르지 않은 서버일 때
+- 백엔드는 1분까지 기다린다(임시)
+
+### POST /scripts : 방송 대본 쓰기 (R-1003) · 초안
+- 보내는 것: 위와 같다. `answers`에 `[{"id": "q1", "productId": 2, "question": "모자를 뗄 수 있나요?", "answer": "네"}]`이 들어 있다. 기업이 비워 둔 답은 `null`이고, 모른다고 말하는 이야기만 쓸 수 있다. 그 번호를 `facts`에 적어도 백엔드가 뺀다
+- 성공: 200 `{"plan": "...", "order": [2, 1], "worries": ["무겁지 않나"], "stories": [{"productId": 2, "topic": "가격", "must": ["price"], "facts": ["p2.price"], "when": ["처음 꺼낼 때"], "examples": ["{가격}이에요."]}], "events": [{"event": "SOLD_OUT", "examples": ["{상품}이 다 나갔어요."]}]}`. 이야기의 칸은 4장의 `script.stories`와 같다. `events`는 방송 중에 생기는 일마다 할 말이고, 백엔드가 `event`가 적힌 이야기로 바꿔 맨 뒤에 붙인다. `must`는 `ai`(AI라고 밝히기), `price`, `size` 가운데서 고른다
+- 답의 모양과 말투 예시는 AI 엔진이, 상품과 맞는지는 백엔드가 확인한다. AI 엔진은 근거에 없는 숫자, 남은 수량, 하면 안 되는 말이 든 예시를 빼고 준다. `order`에 방송에 없는 번호나 겹친 번호가 있으면 백엔드가 그것만 빼고, 빠진 상품은 담은 순서로 뒤에 붙인다. 이야기에 방송에 없는 상품, 상품 정보에 없는 근거, 숫자로 적은 가격이 있거나, AI라고 밝히는 이야기나 어느 상품의 가격 이야기가 빠졌으면 백엔드가 버리고 다시 시킨다. `events`가 틀리거나 빠진 것으로는 버리지 않는다. 틀린 말만 빼고 앞의 다섯 개를 쓰며, 남은 말이 없는 일은 정해 둔 말로 채운다
+- 실패: 위와 같다. 백엔드는 5분까지 기다린다(임시)
+- 서버 설정 `SCRIPT_WRITER`로 쓸 모델을 고른다. `fake`이면 돈을 쓰지 않고 '(가짜 대본)'이라고 적힌 답이 온다. `sonnet`이면 AWS로 Claude Sonnet 5.6을 부르고 돈이 나간다. 하루 상한은 $2다(임시). `ollama`는 AWS 권한이 없는 PC에서 쓰는 시험용이다. AI 진행자의 키와 모델로 부르고, 하루 상한 `AI_HOST_DAILY_USD`를 방송과 함께 쓴다. `AI_SPENT_FILE`에 파일 이름을 적으면 AI 엔진을 껐다 켜도 이 상한을 이어서 센다
+
+### PUT /host/{id} : AI 진행자를 준비시키기 (R-1005) · 초안
+- 언제: 시작 5분 전(임시). 방송 중에 AI 엔진이 다시 켜졌으면 남은 시간으로 다시 보낸다
+- 보내는 것: `{"title": "겨울 패딩 모음", "company": "포근상점", "now": "2026-12-31 목요일 20:00 (방송 시작)", "minutes": 40, "products": [...], "answers": [...], "order": [2, 1], "worries": [...], "stories": [...]}`. `products`는 위의 `POST /scripts`처럼 1~50개이고, 지금의 가격과 `"options": [{"color": "검은색", "size": "S", "stock": 4}]`이 더 있다. `stories`는 승인한 대본에서 기업이 뺀 이야기를 뺀 것이다
+- 성공: 202 `{"state": "preparing"}`. 같은 방송을 이미 준비했으면 버리고 처음부터 한다
+- 실패: 422 보낸 모양이 다를 때, 503 AI 엔진이 막 켜져 목소리를 여는 중일 때. 503은 7장의 `/host`로 시작하는 주소 모두에서 올 수 있고, 몇 초 뒤에 다시 부르면 된다
+- 답을 받지 못했으면 다시 보내지 않고 아래의 주소로 먼저 묻는다. 준비가 이미 시작됐을 수 있고, 또 보내면 처음부터 다시 하느라 돈이 두 번 나간다
+
+### POST /host/{id}/beat : 생긴 일을 알리고 한 말 가져오기 (R-1005, R-1006) · 초안
+- 백엔드가 0.5초마다 부른다(임시). 부르는 쪽은 늘 백엔드이고 AI 엔진은 백엔드를 부르지 않는다. 1분 동안 부르지 않으면 AI 엔진이 그 방송을 버린다
+- 보내는 것: `{"seen": 41, "turn": 12, "open": true, "events": [...]}`. `seen`은 마지막으로 받은 소식의 번호, `open`은 방송이 켜졌는지다. `events`는 지난번 뒤에 생긴 일이고 한 번에 500개까지다
+- `turn`: `events` 한 묶음의 번호. 준비시킬 때마다 1부터 센다. 답을 못 받았으면 백엔드는 같은 묶음을 같은 번호로 다시 보내고, 그사이 생긴 일은 답을 받은 뒤 다음 번호로 보낸다. AI 엔진은 이미 들은 번호의 `events`를 버려 주문과 입장을 두 번 세지 않는다
+
+| `type` | 나머지 칸 |
+|---|---|
+| `chat` | `id`, `name`, `text`. 이미 올라간 글이라 욕설과 전화번호는 걸러져 있다. 같은 `id`가 다시 오면 버린다. 시험으로 보낸 글의 `id`는 음수이고 아래로 센다 |
+| `join` | `count`. 새로 들어온 사람 수 |
+| `order` | `productId`. 결제까지 끝난 것만 보낸다. 산 사람은 보내지 않는다 |
+| `stock` | `productId`, `options`. 바뀐 상품의 모든 칸을 보낸다 |
+| `price` | `productId`, `price`. 준비할 때보다 싸면 할인이라고 알린다 |
+
+- 성공: 200 `{"state": "live", "trouble": null, "news": [...], "preload": ["0f…"]}`. `state`는 `preparing`, `ready`(첫 이야기의 소리까지 있어 켜도 된다), `live`, `ended`(마지막 인사를 마쳤다), `broken` 가운데 하나다. `broken`이면 `trouble`에 까닭이 있고, 백엔드가 30초 뒤에 처음부터 준비시킨다(임시)
+- `news`: `seen`보다 뒤에 생긴 것. 모두 `seq`, `type`, `agoMs`(몇 ms 전의 일인지)가 있다. `line`은 `HOST_LINE`의 칸에 `chatIds`(이 문장이 답하는 글의 번호. 답이 여러 문장이면 문장마다 있다)가 더 있고 소리가 주소 대신 `{"key": "0f…", "ms": 2100}`이다. `cut`은 `id`와 `afterMs`, `reply`는 `id`, `to`, `text`, `chatIds`다
+- 실패: 404 준비한 적이 없거나 AI 엔진이 다시 켜져 잊었을 때
+
+### DELETE /host/{id} : AI 진행자 멈추기 · 초안
+- 방송이 끝났거나 취소됐을 때 부른다. 성공: 204. 없는 방송이어도 같다
+
+### GET /host/sounds/{key} : 만든 소리 받기 · 초안
+- 성공: 200 소리 파일(MP3). 만드는 중이면 다 될 때까지 기다린다. 메모리에 80MB까지 두고 오래 안 쓴 것부터 버린다(임시)
+- 실패: 404 만든 적이 없거나 버린 소리일 때
+- 서버 설정 `HOST_VOICE`로 목소리를 고른다. `supertonic`이면 이 서버의 CPU로 만들고, `fake`이면 흥얼거리는 가짜 소리다. 비우면 소리가 없어 AI 방송이 켜지지 않는다. 말을 쓰는 AI는 `OLLAMA_API_KEY`, `AI_HOST_MODEL`, `AI_HOST_DAILY_USD`가 다 있을 때만 부르고 돈이 나간다. 하나라도 비면 대본의 예시를 돌려 말한다
 
 ### /stt-ws : 말소리 보내기 (R-706) · 됨
 - 누가: 방송 진행 화면. 웹소켓으로 잇는다. 방송마다 한 연결만 듣고, 새로 이으면 앞의 연결을 닫는다
@@ -1174,6 +1262,7 @@ AI 엔진이 백엔드나 진행 화면과 주고받는 것을 적는다. 백엔
 - 답이 없거나 5xx이면 0.5초, 1초, 2초 뒤에 같은 `lineId`로 다시 보낸다. 백엔드는 처리한 번호가 다시 오면 넘어간다. 소리를 끄다 실패하면 5xx로 답하므로, 다시 온 줄로 다시 끈다. 그래도 안 되면 AI 엔진이 `/stt-ws`를 1011로 닫아 화면이 알리게 하고, 보내지 못한 줄은 버린다
 
 ### POST /internal/product-qa (R-401) · 됨
+- 공식 문답에만 추가로 `qaQuestion`을 보낸다. `label`은 ‘공식 Q&A’, `value`는 공개 답변이다. 일반 문의, 구매자 정보, 내부 번호를 보내지 않는다.
 - 백엔드 전용. 전용 Bearer 인증과 `X-Product-QA-Mode` 헤더를 확인한다. 양쪽 모드가 `mock` 또는 `bedrock`으로 같아야 한다.
 - 본문 예시는 `{"question":"세탁 방법은?","facts":[{"label":"관리 방법","value":"찬물 손세탁"}]}`이다. 항목은 최대 128개, 본문은 64 KiB 이하다.
 - 성공 200의 본문 예시는 `{"rows":[1],"inputTokens":450,"outputTokens":8}`이다. 항목 번호는 1부터 시작하며 중복 없이 0~3개다. 모의 사용량은 둘 다 0이다. 모델이 쓴 답변 문장은 받지 않는다.

@@ -1,5 +1,6 @@
 """AI 엔진 서버. 기능마다 파일을 나누고 여기서 붙인다."""
 
+import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -7,7 +8,20 @@ from contextlib import asynccontextmanager
 import uvicorn
 from fastapi import FastAPI
 
-from app import local_voice, product_models, product_qa, product_screening, speech, timeline
+from app import (
+    local_voice,
+    product_models,
+    product_qa,
+    product_screening,
+    scripts,
+    speech,
+    timeline,
+)
+from app.host import studio
+from app.inquiry_voice import router as inquiry_voice_router
+
+# 백엔드가 방송마다 1초에 두 번 물어, 그대로 두면 다른 로그가 묻힌다.
+logging.getLogger("uvicorn.access").addFilter(lambda line: "/beat " not in line.getMessage())
 
 
 @asynccontextmanager
@@ -19,9 +33,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="AI 엔진", lifespan=lifespan)
 app.include_router(product_screening.router)
 app.include_router(product_qa.router)
+app.include_router(studio.router)
+app.include_router(scripts.router)
 app.include_router(speech.router)
 app.include_router(timeline.router)
 app.include_router(product_models.router)
+app.include_router(inquiry_voice_router)
 app.include_router(local_voice.router)
 
 

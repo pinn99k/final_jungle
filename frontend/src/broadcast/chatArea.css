@@ -1,3 +1,22 @@
+.screen-chat .live-question-choice {
+  background: color-mix(in srgb, var(--color-video) 87%, transparent);
+  color: white;
+  border-radius: 0.75rem;
+}
+.screen-chat .live-question-choice select {
+  color: white;
+}
+.screen-chat .live-question-choice option {
+  color: var(--color-gray-900);
+}
+.viewer-panel .live-question-choice {
+  border-top: 1px solid var(--color-gray-200);
+}
+.viewer-panel .live-question-choice + .chat-compose {
+  border-top: 0;
+  padding-top: 0;
+}
+
 /* 대화가 짧아도 최신 글과 쓰는 칸이 떨어지지 않는다. */
 .viewer-log > ul:only-child:not(:empty),
 .stage-chat [role="log"] > ul:only-child:not(:empty) {

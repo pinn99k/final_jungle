@@ -66,6 +66,8 @@ services:
       PRODUCT_QA_TOKEN: ${PRODUCT_QA_TOKEN:-}
       AI_ENGINE_URL: http://ai-engine:8000
       SPEECH_ENABLED: ${SPEECH_ENABLED:-false}
+      INQUIRY_VOICE_MODE: ${INQUIRY_VOICE_MODE:-off}
+      INQUIRY_VOICE_TOKEN: ${INQUIRY_VOICE_TOKEN:-}
       TOSS_CLIENT_KEY: ${TOSS_CLIENT_KEY:-}
       TOSS_SECRET_KEY: ${TOSS_SECRET_KEY:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
@@ -109,13 +111,30 @@ services:
       TIMELINE_TOKEN: ${TIMELINE_TOKEN:-}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      SCRIPT_WRITER: ${SCRIPT_WRITER:-}
+      # AI 진행자(#315). 키, 모델, 하루 상한이 다 있어야 진짜 AI를 부른다. 하나라도 비면 가짜로 답한다
+      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-}
+      AI_HOST_MODEL: ${AI_HOST_MODEL:-}
+      AI_HOST_BOT_MODEL: ${AI_HOST_BOT_MODEL:-}
+      AI_HOST_DAILY_USD: ${AI_HOST_DAILY_USD:-0}
+      # 컨테이너를 다시 만들어도 오늘 쓴 돈을 이어서 센다
+      AI_SPENT_FILE: /spent/today.json
+      HOST_VOICE: ${HOST_VOICE:-}
+      HOST_VOICE_MODEL: /models/supertonic
+      HOST_VOICE_NAME: ${HOST_VOICE_NAME:-F1}
       BACKEND_URL: http://backend:8080
       STT_MODE: ${STT_MODE:-off}
+      INQUIRY_VOICE_MODE: ${INQUIRY_VOICE_MODE:-off}
+      INQUIRY_VOICE_TOKEN: ${INQUIRY_VOICE_TOKEN:-}
       STT_DAILY_HOURS: ${STT_DAILY_HOURS:-5}
       AWS_REGION: ${AWS_REGION:-ap-northeast-2}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+    volumes:
+      # 폴더의 경로를 적으면 그 폴더를, 비우면 빈 볼륨을 쓴다
+      - ${HOST_VOICE_FOLDER:-host_voice}:/models/supertonic:ro
+      - ai_spent:/spent
     ports:
       - "127.0.0.1:${AI_ENGINE_PORT:-8000}:8000"
     depends_on:
@@ -125,3 +144,5 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  host_voice:
+  ai_spent:

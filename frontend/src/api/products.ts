@@ -74,6 +74,7 @@ export const fetchProductKinds = () => get<ProductKind[]>("/products/kinds");
 
 /** 기업이 적은 정보 하나. label은 '무게', value는 '1,200g'처럼 그대로 보일 말이다. */
 export type Fact = { label: string; value: string };
+export type AnswerFact = Fact & { verifiedAt?: string };
 
 /** 상품 상세. */
 export type ProductDetail = Omit<ProductSummary, "broadcastId"> & {
@@ -113,7 +114,11 @@ export async function askProduct(
     token["X-XSRF-TOKEN"],
     readCsrfCookie,
     () =>
-      post<{ facts: Fact[] }>(`/products/${id}/questions`, { question }, token),
+      post<{ facts: AnswerFact[] }>(
+        `/products/${id}/questions`,
+        { question },
+        token,
+      ),
     () => new ApiError("FORBIDDEN", "로그인한 계정이 바뀌었어요."),
   );
 }
