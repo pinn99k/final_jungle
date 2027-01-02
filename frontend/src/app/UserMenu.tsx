@@ -6,12 +6,14 @@ import {
   useRef,
   useState,
 } from "react";
-import { NavLink } from "react-router";
+import { Link, NavLink } from "react-router";
 import type { Member } from "../api/auth";
 import { unreadCountQuery } from "../api/queries";
 import { useNotificationSession } from "../notification/useNotificationSession";
+import { RoleBadge } from "../ui/Badges";
 import {
   BellIcon,
+  HeartIcon,
   NextIcon,
   NoticeIcon,
   OrdersIcon,
@@ -35,6 +37,7 @@ export function UserMenu({ member }: { member: Member }) {
     enabled: hasNotifications && !session.lost,
   });
   const unread = session.lost ? 0 : (data?.count ?? 0);
+  const roleBadge = session.lost ? null : <RoleBadge role={member.role} />;
 
   /** 로그아웃을 확인하거나 묻는 동안에는 닫지 않는다. 묻는 창과 실패했다는 글이 이 안에 있다. */
   const close = () => {
@@ -65,8 +68,9 @@ export function UserMenu({ member }: { member: Member }) {
       ref={box}
       onKeyDown={closeOnEscape}
       onBlur={closeOnLeave}
-      className="relative"
+      className="relative flex items-center gap-1"
     >
+      {roleBadge && <span className="hidden lg:flex">{roleBadge}</span>}
       <button
         ref={opener}
         type="button"
@@ -94,12 +98,19 @@ export function UserMenu({ member }: { member: Member }) {
       </button>
       {open && (
         <div className="account-menu absolute top-full right-0 mt-2 grid w-56 gap-1 rounded-2xl border border-gray-200 bg-white p-2 shadow-float">
-          <p className="truncate border-b border-gray-200 px-3 py-3 text-title-16 font-bold">
-            {member.nickname}
+          <p className="flex min-w-0 items-center gap-2 border-b border-gray-200 px-3 py-3 text-title-16 font-bold">
+            <span className="truncate">{member.nickname}</span>
+            {roleBadge}
           </p>
           {member.role === "BUYER" && (
             <NavLink to="/orders" onClick={close} className={ROW}>
               <OrdersIcon />내 주문
+            </NavLink>
+          )}
+          {member.role === "BUYER" && (
+            <NavLink to="/wishes" onClick={close} className={ROW}>
+              <HeartIcon />
+              찜한 상품
             </NavLink>
           )}
           {member.role === "BUYER" && (
@@ -129,6 +140,23 @@ export function UserMenu({ member }: { member: Member }) {
             member={member}
             className={`${ROW} disabled:text-gray-400`}
           />
+          {/* 방송을 보거나 내보내는 화면에는 맨 아래 안내가 없어 여기에 둔다. 새 창이라 보던 방송이 남는다. */}
+          <p className="flex flex-wrap gap-x-3 border-t border-gray-200 px-3 pt-1 text-caption-13 text-gray-500">
+            {[
+              ["/terms", "이용약관"],
+              ["/privacy", "개인정보 처리방침"],
+            ].map(([to, name]) => (
+              <Link
+                key={to}
+                to={to}
+                target="_blank"
+                rel="noopener"
+                className={`inline-flex min-h-11 items-center underline ${FOCUS}`}
+              >
+                {name}
+              </Link>
+            ))}
+          </p>
         </div>
       )}
     </div>

@@ -13,4 +13,5 @@ record EndedBroadcastResponse(
         Instant endedAt,
         EndReason endReason,
         String endNote,
-        ReplayManagement replay) {}
+        ReplayManagement replay,
+        boolean replayHidden) {}

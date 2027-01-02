@@ -3,7 +3,7 @@ fastapi==0.168.4
 uvicorn==0.58.0
 # 말소리를 받고 Amazon Transcribe에 보내는 웹소켓
 websockets==17.4
-# AI 진행자 음성을 CPU에서 돌린다
+# 상품 3D 계산(numpy)과 AI 진행자 음성(onnxruntime)을 CPU에서 한다
 numpy==2.5.5
 onnxruntime==1.32.0
 # 위 패키지가 함께 설치하는 것

@@ -18,6 +18,8 @@ export type CartItem = {
   optionId: number;
   productId: number;
   name: string;
+  /** 파는 기업. 배포 중에는 이 칸이 없는 옛 응답이 올 수 있다. */
+  companyNickname?: string | null;
   /** 고른 색과 크기. 나누지 않고 파는 상품이면 null. */
   optionName: string | null;
   imageUrl: string;
@@ -25,7 +27,13 @@ export type CartItem = {
   stock: number;
   quantity: number;
   /** 이 방송에서 산 것으로 주문할 수 있으면 그 방송. */
-  broadcast: { id: number; title: string; onAir: boolean } | null;
+  broadcast: {
+    id: number;
+    title: string;
+    onAir: boolean;
+    /** 진행한 쇼호스트. 파는 기업이 직접 진행했으면 null. 옛 응답에는 없다. */
+    hostNickname?: string | null;
+  } | null;
 };
 
 /** 남은 것보다 많이 담았으면 주문할 수 없다. */

@@ -88,7 +88,9 @@ export function useCancelOrder(order: MyOrder) {
   const waiting = sending ? last.variables : unanswered(sent);
   const unsure = !sending && !!waiting;
 
-  const left = order.items.filter((item) => leftOf(item) > 0);
+  const left = order.items.filter(
+    (item) => leftOf(item) > 0 && item.shipping?.status !== "SHIPPED",
+  );
   const chosen: Chosen = Object.fromEntries(
     waiting
       ? waiting.items.map((item) => [item.orderItemId, item.quantity])

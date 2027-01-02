@@ -7,7 +7,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
-      "/api": "http://localhost:8080",
+      // 공유 사진의 절대 주소와 브라우저에서 쓰는 주소가 같아야 한다.
+      "/api": { target: "http://localhost:8080", changeOrigin: false },
       "/stt-ws": { target: "ws://localhost:8000", ws: true },
       "/ws": { target: "ws://localhost:8080", ws: true },
     },

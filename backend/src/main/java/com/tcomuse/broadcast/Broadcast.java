@@ -29,6 +29,8 @@ public class Broadcast {
 
     private long hostId;
 
+    private boolean aiHosted;
+
     @Enumerated(EnumType.STRING)
     private BroadcastStatus status;
 
@@ -39,6 +41,8 @@ public class Broadcast {
     private Instant endedAt;
 
     private Instant replayDeletedAt;
+
+    private Instant replayHiddenAt;
 
     @Enumerated(EnumType.STRING)
     private EndReason endReason;
@@ -52,13 +56,18 @@ public class Broadcast {
     protected Broadcast() {}
 
     /** 새로 만든 방송. 아직 켜지 않았다. 시작할 시각은 정하지 않으므로 비울 수 없는 칸에는 만든 때를 넣는다. */
-    Broadcast(String title, long companyId, long hostId, Instant now) {
+    Broadcast(String title, long companyId, long hostId, Instant now, boolean aiHosted) {
+        this.aiHosted = aiHosted;
         this.title = title;
         this.companyId = companyId;
         this.hostId = hostId;
         this.status = BroadcastStatus.SCHEDULED;
         this.scheduledAt = now;
         this.createdAt = now;
+    }
+
+    boolean isAiHosted() {
+        return aiHosted;
     }
 
     /** 방송 시각. 방송 기록, 채팅, 주문이 모두 이 계산을 쓴다. 화면이 보낸 값을 믿지 않고 서버 시계로 계산한다. */
@@ -71,8 +80,26 @@ public class Broadcast {
 
     /** 강제 종료 사유는 시청자에게 구분해 알리지 않는다. */
     boolean publicReplayAt(Instant now) {
+        return canReadReplay(now, false);
+    }
+
+    boolean canReadReplay(Instant now, boolean admin) {
+        return supportsReplayAt(now) && (admin || !replayHidden());
+    }
+
+    boolean supportsReplayAt(Instant now) {
         return status == BroadcastStatus.LIVE
                 || replayManagement(now) == ReplayManagement.DELETABLE;
+    }
+
+    boolean replayHidden() {
+        return replayHiddenAt != null;
+    }
+
+    void setReplayHidden(boolean hidden, Instant now) {
+        if (replayManagement(now) != ReplayManagement.DELETABLE)
+            throw new BusinessException(ErrorCode.INVALID_STATE, "공개 상태를 바꿀 수 없는 방송입니다.");
+        if (replayHidden() != hidden) replayHiddenAt = hidden ? now : null;
     }
 
     ReplayManagement replayManagement(Instant now) {
@@ -88,6 +115,7 @@ public class Broadcast {
         if (replayManagement(now) != ReplayManagement.DELETABLE) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "삭제할 수 있는 다시보기가 없습니다.");
         }
+        replayHiddenAt = null;
         replayDeletedAt = now;
     }
 

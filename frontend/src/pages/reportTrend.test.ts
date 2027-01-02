@@ -207,3 +207,36 @@ test("T-300-4 폭이 충분하거나 마지막 구간에 주문이 없으면 원
     assert.equal(timeAt(0.5), Math.round(durationMs / 2));
   }
 });
+
+test("T-258-3 두 시간의 짧은 최고점과 선택 시각의 실제 인원은 화면 폭과 무관하다", () => {
+  const durationMs = 7_200_000;
+  const trend = Array.from({ length: 7200 }, (_, i) => [
+    { offsetMs: (i + 1) * 1000 - 1, count: i === 59 ? 40 : 1 },
+    { offsetMs: (i + 1) * 1000, count: 0 },
+  ]).flat();
+  const peak = { offsetMs: 59_999, count: 40 };
+  for (const minutes of [1, 5] as const) {
+    const { intervals, intervalAt } = reportTrend(
+      { durationMs, trend, peak, timeline: [order(durationMs)] },
+      minutes,
+    );
+    assert.equal(intervals.length, 120 / minutes);
+    assert.equal(intervals[0].peakCount, 40);
+    assert.ok(intervals.slice(1).every((i) => i.peakCount === 1));
+    assert.equal(intervalAt(durationMs).orderCount, 1);
+    for (const width of [200, 640]) {
+      const { x, timeAt } = trendAxis(intervals, width);
+      for (const [ms, count] of [
+        [59_998, 0],
+        [59_999, 40],
+        [60_000, 0],
+        [durationMs - 1, 1],
+        [durationMs, 0],
+      ]) {
+        const selected = timeAt(x(ms) / 100);
+        assert.equal(selected, ms);
+        assert.equal(viewersAt(trend, selected), count);
+      }
+    }
+  }
+});

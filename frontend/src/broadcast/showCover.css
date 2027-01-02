@@ -332,7 +332,7 @@
   border-radius: 50%;
   background: var(--color-gray-400);
 }
-.chapter-row:has([aria-current="time"])::after {
+.chapter-row[data-active]::after {
   background: var(--color-brand-600);
 }
 .viewer-info .salgu-button[aria-pressed="true"] {

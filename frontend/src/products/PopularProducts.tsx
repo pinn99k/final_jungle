@@ -1,3 +1,4 @@
+import { ProductLoading } from "../ui/Loading";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useLocation, useSearchParams } from "react-router";
 import { productKindsQuery, productsQuery } from "../api/queries";
@@ -65,12 +66,7 @@ export function PopularProducts() {
       <div className="min-h-64 md:min-h-72 xl:min-h-75">
         {error && !data && <Notice onRetry={refetch}>{error.message}</Notice>}
         {!data && !error && (
-          <p
-            role="status"
-            className="py-12 text-center text-body-15 text-gray-500"
-          >
-            인기 상품을 불러오는 중이에요
-          </p>
+          <ProductLoading row label="인기 상품을 불러오는 중이에요" />
         )}
         {data && !products.length && (
           <Notice>이 카테고리에는 아직 상품이 없어요.</Notice>

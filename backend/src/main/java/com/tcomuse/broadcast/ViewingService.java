@@ -2,13 +2,14 @@ package com.tcomuse.broadcast;
 
 import com.tcomuse.global.error.BusinessException;
 import com.tcomuse.global.error.ErrorCode;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Comparator;
 import java.util.List;
-import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -137,53 +138,74 @@ class ViewingService {
     Audience audience(Broadcast broadcast, long visitors) {
         Audience missing = new Audience(null, List.of(), null);
         if (visitors == 0) return missing;
-        // 같은 브라우저에서 겹치는 탭을 하나의 시간 구간으로 합친 뒤 경계에서만 인원을 바꾼다.
-        var changes = new TreeMap<Long, Integer>();
+
+        var changes = new ArrayList<Point>();
         int recorded =
                 jdbc.sql(
                                 """
-                                SELECT visitor_id, lower(span) AS entered, upper(span) AS exited
-                                FROM (
-                                    SELECT visitor_id, unnest(range_agg(tstzrange(started_at,
-                                        LEAST(COALESCE(left_at, last_seen_at + :seconds * interval '1 second'), :end), '[)'))) AS span
-                                    FROM viewing_intervals
-                                    WHERE broadcast_id = :id AND started_at < :end
-                                    GROUP BY visitor_id
-                                ) AS merged
+                                SELECT visitor_id, started_at,
+                                       LEAST(COALESCE(left_at, last_seen_at + :seconds * interval '1 second'), :end) AS exited
+                                FROM viewing_intervals
+                                WHERE broadcast_id = :id AND started_at < :end
+                                ORDER BY visitor_id, started_at
                                 """)
                         .param("id", broadcast.getId())
                         .param("seconds", GRACE.toSeconds())
                         .param("end", Timestamp.from(broadcast.getEndedAt()))
                         .query(rs -> {
-                            var viewers = new HashSet<UUID>();
-                            while (rs.next()) {
-                                viewers.add(rs.getObject("visitor_id", UUID.class));
-                                long start =
-                                        broadcast.offsetMsAt(
-                                                rs.getTimestamp("entered").toInstant());
-                                long end =
-                                        broadcast.offsetMsAt(rs.getTimestamp("exited").toInstant());
-                                changes.merge(start, 1, Integer::sum);
-                                changes.merge(end, -1, Integer::sum);
-                            }
-                            return viewers.size();
+                            return mergeIntervals(rs, broadcast, changes);
                         });
         if (recorded != visitors) return missing;
+
+        changes.sort(Comparator.comparingLong(Point::offsetMs));
         int current = 0;
         long previous = 0;
         long watchMs = 0;
         Point peak = null;
         var trend = new ArrayList<Point>();
-        for (var change : changes.entrySet()) {
-            if (change.getValue() == 0) continue;
-            long offset = change.getKey();
+        for (int i = 0; i < changes.size(); ) {
+            long offset = changes.get(i).offsetMs();
+            int delta = 0;
+            // 같은 밀리초의 퇴장과 입장을 모두 반영한 뒤에만 최고점을 판단한다.
+            while (i < changes.size() && changes.get(i).offsetMs() == offset) {
+                delta += changes.get(i++).count();
+            }
+            if (delta == 0) continue;
             watchMs += current * (offset - previous);
             previous = offset;
-            current += change.getValue();
+            current += delta;
             Point point = new Point(current, offset);
             trend.add(point);
             if (peak == null || current > peak.count()) peak = point;
         }
         return peak == null ? missing : new Audience(peak, trend, watchMs / visitors);
+    }
+
+    private int mergeIntervals(ResultSet rs, Broadcast broadcast, List<Point> changes)
+            throws SQLException {
+        UUID previous = null;
+        int visitors = 0;
+        long until = 0;
+        while (rs.next()) {
+            Instant entered = rs.getTimestamp("started_at").toInstant();
+            Instant exited = rs.getTimestamp("exited").toInstant();
+            // 재생 신호보다 퇴장이 먼저 온 빈 구간은 시청 기록이 아니다.
+            if (!entered.isBefore(exited)) continue;
+            UUID visitor = rs.getObject("visitor_id", UUID.class);
+            long start = broadcast.offsetMsAt(entered);
+            long end = broadcast.offsetMsAt(exited);
+            // 같은 브라우저는 시작 순서로 읽으므로 겹친 탭은 마지막 퇴장만 늦춘다.
+            if (visitor.equals(previous) && start <= until) {
+                until = Math.max(until, end);
+                continue;
+            }
+            if (previous != null) changes.add(new Point(-1, until));
+            if (!visitor.equals(previous)) visitors++;
+            changes.add(new Point(1, start));
+            previous = visitor;
+            until = end;
+        }
+        if (previous != null) changes.add(new Point(-1, until));
+        return visitors;
     }
 }

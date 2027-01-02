@@ -1,5 +1,6 @@
 package com.tcomuse.product;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
 /**
@@ -17,14 +18,16 @@ record ProductToAdd(
         List<String> colors,
         List<String> tags,
         ProductDetails details,
-        String photosHash) {
+        String photosHash,
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean hasModel) {
 
     static ProductToAdd of(
             ProductRequest written,
             ProductDetails details,
             List<String> colors,
             List<String> tags,
-            String photosHash) {
+            String photosHash,
+            boolean hasModel) {
         return new ProductToAdd(
                 written.name().strip(),
                 written.price(),
@@ -34,7 +37,8 @@ record ProductToAdd(
                 colors,
                 tags,
                 details,
-                photosHash);
+                photosHash,
+                hasModel);
     }
 
     // 적지 않은 것은 비워 둔다. AI가 빈 글을 근거로 쓰지 않는다.
