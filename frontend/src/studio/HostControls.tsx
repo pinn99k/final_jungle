@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import type { ApiError } from "../api/client";
+import { useMember } from "../auth/member";
 import {
   type BroadcastProduct,
   type BroadcastStatus,
@@ -98,6 +99,7 @@ type Props = {
 
 /** 송출과 방송 조작은 진행자만, 진행 상황과 실적은 맡긴 기업도 본다. */
 export function HostControls({ id, title, initialStatus, monitoring }: Props) {
+  const member = useMember();
   const [status, setStatus] = useState<LocalStatus>(initialStatus);
   const queries = useQueryClient();
   const live = useLive(id);
@@ -195,6 +197,25 @@ export function HostControls({ id, title, initialStatus, monitoring }: Props) {
         </div>
       ) : (
         <NoticeForm id={id} status={now} notice={notice} />
+      )}
+      {member?.role === "COMPANY" && (
+        <div className="flex flex-wrap gap-2 px-4 py-2">
+          <LinkButton
+            to={`/seller/inquiries?broadcastId=${id}`}
+            target="_blank"
+            rel="noopener"
+          >
+            라이브 Q&A<span className="sr-only"> (새 창)</span>
+          </LinkButton>
+          <LinkButton
+            tone="plain"
+            to="/seller/inquiries"
+            target="_blank"
+            rel="noopener"
+          >
+            상품 문의함 열기<span className="sr-only"> (새 창)</span>
+          </LinkButton>
+        </div>
       )}
     </>
   );

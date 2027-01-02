@@ -32,6 +32,12 @@ erDiagram
     members |o--o{ product_hold_appeals : "재심사한 운영자다"
     members ||--o{ broadcasts : "기업이 열고, 쇼호스트나 그 기업이 진행한다"
     products ||--|{ product_options : "색과 크기로 나뉜다"
+    members ||--o{ product_inquiries : "전송한 회원이다"
+    products ||--o{ product_inquiries : "구매 전에 묻는다"
+    broadcasts |o--o{ product_inquiries : "라이브 질문을 받는다"
+    chat_messages |o--o| product_inquiries : "선택한 질문을 연결한다"
+    product_options |o--o{ product_inquiries : "고른 옵션이 있을 때만"
+    products ||--o{ product_qas : "기업이 상품별로 공개한 공식 문답이다"
     products ||--o{ product_changes : "가격과 재고를 바꾼 기록이다"
     members ||--o{ product_changes : "바꾼 사람이다"
     broadcasts ||--o| broadcast_videos : "영상이 지나간다"
@@ -322,6 +328,20 @@ erDiagram
 - DB가 막는 것: 한 사람이 같은 상품을 두 번 찜하는 것(`(member_id, product_id)` 기본 키), 0원 이하의 `wished_price`.
 - 서버 코드가 막는 것: 한 사람이 500개를 넘어 찜하는 것(임시 한도). 회원 행을 잠그고 세어 여러 기기에서 동시에 눌러도 넘지 않게 한다.
 
+### 상품 문의 `product_inquiries` (#354, #374, 초안)
+
+- `source`는 기존 글을 포함한 일반 문의 PRODUCT, 공개 라이브 질문 LIVE_CHAT, 개인 AI에서 공개로 넘긴 LIVE_AI 중 하나다. 라이브만 `broadcast_id`와 `product_id`가 함께 `broadcast_products`를 참조한다. `chat_id`는 질문으로 접수한 공개 채팅 한 건에만 연결한다. 원래 글이 지워지면 연결만 비워 출처와 답변은 유지한다.
+
+- 한 줄은 회원이 판매자에게 보내기로 확인한 문의 한 건이다. `id`, `member_id`, `product_id`, `option_id`(선택), `request_id`, `is_public`, `question`, `created_at`, `answer`, `answered_at`을 둔다. 판매자는 상품의 `company_id`로 확인한다. 옵션이 해당 상품에 속하는지도 검사한다.
+- `member_id`와 `request_id` 조합은 유일하다. 같은 전송의 재시도는 같은 문의를 돌려준다. 내용이나 공개 범위가 다르면 거절한다. 공개 범위는 전송할 때 고정한다.
+- 답과 답한 시각은 둘 다 비어 있거나 둘 다 채워진다. 답이 비었을 때만 쓸 수 있다. 한꺼번에 답해도 각자 문의에 글과 알림이 한 번씩 남는다. 일부가 이미 처리됐다면 전부 되돌리고 새로 읽는다.
+- 비공개 문의는 작성자와 상품 소유 기업만 읽는다. 탈퇴 시 작성한 문의를 삭제한다. 개인 AI 질문, 음성 파일, 받아쓰기 원문과 전송 전 초안은 기록하지 않는다.
+
+### 공식 상품 Q&A `product_qas` (#486, 초안)
+
+- 상품 하나에 기업이 별도로 승인한 공개 문답 여러 개를 둔다. `id`, `product_id`, `question`, `answer`, `created_at`, `updated_at`, `revision`을 둔다. 구매자 번호와 문의 원문을 복사하지 않는다. 방송 대본용 FAQ와 분리한다.
+- 같은 상품에 같은 질문을 두 번 올릴 수 없다. 수정·삭제는 소유 기업만 현재 판 번호로 한다. 먼저 반영한 변경이 있으면 다시 읽는다. 수정은 판 번호를 올리고 삭제는 줄을 지운다. 이미 보낸 답은 바뀌지 않는다.
+
 ### 평가 `broadcast_reviews` (초안, 결정 [#331](adr.md#4-3-데이터와-주문))
 - 왜: 방송을 맡긴 기업이 어땠는지 남기고 쇼호스트가 본다 (R-907). 나중에 신뢰 점수가 이 별점을 쓴다 (R-908).
 - 쓰고 읽기: 방송을 맡긴 기업이 쓰고, 그 기업과 진행한 쇼호스트만 읽는다.
@@ -343,6 +363,7 @@ erDiagram
 | `kind` | 누구에게 | `target_id` | 언제 |
 |---|---|---|---|
 | `RECRUITMENT_CLOSED` | 지원한 쇼호스트 | 모집 글 | 직접 마감하면 바로, 시각이 지나면 1분 안에 (R-902) |
+| `PRODUCT_INQUIRY_ANSWERED` | 문의한 회원 | 개별 상품 문의 | 기업이 답하면 답변과 함께 남긴다. 문구에 문의 내용은 넣지 않는다 (R-402) |
 
 ### 주문 `orders`
 - 왜: 방송 화면에서 사고, 어느 방송에서 샀는지 남긴다 (R-803, R-805, R-808).

@@ -7,6 +7,8 @@ import { type Live, useNews } from "../live/useLive";
 
 /** 입력칸에 있는 글. 올라간 것을 확인할 때까지 입력칸에 남는다. */
 export type Draft = {
+  /** 선택 전은 0, 체크하지 않은 채팅은 null 또는 undefined다. */
+  questionProductId?: number | null;
   body: string;
   /** 보낸 적이 있으면 붙는 번호. 고치지 않고 다시 누르면 같은 번호로 가서, 이미 저장된 글이면 서버가 새로 적지 않는다. */
   clientId?: string;
@@ -52,13 +54,23 @@ export function useChat(broadcastId: number, live: Live) {
       setChats((before) =>
         merge(
           before,
-          arrived.map(({ id, body, nickname, offsetMs, clientId }) => ({
-            id,
-            body,
-            nickname,
-            offsetMs,
-            ...(clientId && memberId ? { mine: memberId } : {}),
-          })),
+          arrived.map(
+            ({
+              id,
+              body,
+              nickname,
+              offsetMs,
+              questionProductId,
+              clientId,
+            }) => ({
+              id,
+              body,
+              nickname,
+              offsetMs,
+              questionProductId,
+              ...(clientId && memberId ? { mine: memberId } : {}),
+            }),
+          ),
         ),
       ),
     [memberId],
@@ -152,7 +164,12 @@ export function useChat(broadcastId: number, live: Live) {
       setDraft((now) =>
         seconds > 0
           ? { ...now, rest: now.rest && { ...now.rest, seconds } }
-          : { body: now.body, clientId: now.clientId, state: "writing" },
+          : {
+              body: now.body,
+              clientId: now.clientId,
+              questionProductId: now.questionProductId,
+              state: "writing",
+            },
       );
     }, 1_000);
     return () => clearInterval(timer);
@@ -164,17 +181,25 @@ export function useChat(broadcastId: number, live: Live) {
     banned,
     error,
     reload: () => setRound((value) => value + 1),
-    write: (body: string) =>
+    write: (body: string, questionProductId = draft.questionProductId) =>
       setDraft((now) =>
         now.rest
-          ? { ...now, body, clientId: undefined }
-          : { body, state: "writing" },
+          ? { ...now, body, questionProductId, clientId: undefined }
+          : { body, questionProductId, state: "writing" },
       ),
     submit: () => {
       const clientId = draft.clientId ?? crypto.randomUUID();
-      const sent = live.send("chat", { clientId, body: draft.body.trim() });
+      if (draft.questionProductId === 0) return;
+      const sent = live.send("chat", {
+        clientId,
+        body: draft.body.trim(),
+        ...(draft.questionProductId
+          ? { question: true, questionProductId: draft.questionProductId }
+          : {}),
+      });
       setDraft({
         body: draft.body,
+        questionProductId: draft.questionProductId,
         clientId,
         state: sent ? "sending" : "failed",
       });
